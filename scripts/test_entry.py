@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Test entry: a host-built Open-XY os.ldr into XY Forever's library as an assembled mod set the current
-firmware accepts (a TEST path only: the OP-XY assembles mod firmware itself; host assembly is never a feature).
+"""Test entry: a host-built Open-XY os.ldr into XY Forever's library (a TEST path only, for device tests of an
+Open-XY build).
 
-The entry is what native/mod_job writes (docs/storage/mods-assembly.md, "The assembled entry"; host twin
-modpatch.entry_files): firmware/<id>/ with the candidate's content/... (op1_factory.json, display/, presets/),
+The entry: firmware/<id>/ with the candidate's content/... (op1_factory.json, display/, presets/),
 manifest.json (type=firmware name kind=open-xy bytes crc32 sha256 needs_os
-generation profile machines), files.sha256 over every other file (sorted bytewise) and os.ldr. needs_os is the SHA-256
-of the stock OS from firmware/<--stock-entry>. Generation and profile are taken from the metadata of
-firmware/<--like>, the device's own Open-XY entry.
+generation profile), files.sha256 over every other file (sorted bytewise) and os.ldr. needs_os is the SHA-256
+of the stock OS from firmware/<--stock-entry>. Generation and profile mark it an Open-XY set with its own content, as
+`xyf dev` marks its entry (xy_forever/dev_entry.py): generation test-<the image's SHA-256, 12 hex>, profile
+opxy-1.2.1.
 The candidate's xy-forever/loaded/<id>/... files (runtime-loaded objects) go to /yaffs2/xy-forever/loaded/<id>/.
 
 Modes (each a separate run; the first FAIL stops, exit 1; usage exit 2; with --sim the evidence folder is
@@ -17,8 +17,8 @@ removed when the run passed, unless --keep; each first needs Settings > Ask befo
                    written last; B's catalog then lists <id> as "content not installed" (expected).
   --boot           boots-next <id> --prepare (B's content switch makes /yaffs2/content/ match
                    the entry and writes content-state.json installed, entry <id>, then default=<id>),
-                   then boot <id> once (library.boot). USB goes. The saved inputs stay: the next
-                   plain power-on converges back to the saved setup (#197, #26).
+                   then boot <id> once (library.boot). USB goes. <id> stays picked as the firmware that
+                   boots next (boots-next saves the pick): pick the previous default again afterwards.
   --cleanup        refused while <id> is the default or once, or content-state.json names it (first:
                    `uv run xyf-host boots-next <previous default> --prepare`); removes firmware/<id>/ and
                    loaded/<id>/.
@@ -37,17 +37,29 @@ from pathlib import Path
 
 import device_pass as dp
 
-from xy_forever import modpatch, native_json, package_records, xyf_entry
+from xy_forever import native_json, package_records, xyf_entry
 from xy_forever import xyf_host as host
 
 StepFail = dp.StepFail
 XYF = '/yaffs2/xy-forever'
 RECORD = XYF + '/content-state.json'
+PROFILE = 'opxy-1.2.1'  # Open-XY's profile of stock OS 1.2.1 (dev_entry.PROFILE)
 T_SWITCH = 300.0  # boots-next --prepare with the content switch (a job; xyf_host waits for it)
 
 
-def entry_files(image, content, name, needs_os, generation, profile, machines=None):
-    """{path: bytes} of the entry, as modpatch.entry_files (the device job's host twin) builds one."""
+def tree(folder):
+    """{relative path: bytes} of every file under folder."""
+    folder = Path(folder)
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+
+
+def list_text(files):
+    """files.sha256 for {path: bytes}: one line per file, sorted bytewise."""
+    return ''.join('%s  %s\n' % (hashlib.sha256(files[p]).hexdigest(), p) for p in sorted(files, key=str.encode))
+
+
+def entry_files(image, content, name, needs_os, generation, profile):
+    """{path: bytes} of the entry."""
     files = {'content/' + p: b for p, b in content.items()}
     files['os.ldr'] = image
     files[package_records.NATIVE] = package_records.document(
@@ -61,10 +73,9 @@ def entry_files(image, content, name, needs_os, generation, profile, machines=No
             needs_os=needs_os,
             generation=generation,
             profile=profile,
-            **({'machines': machines} if machines is not None else {}),
         )
     )
-    files['files.sha256'] = modpatch.list_text(files).encode()
+    files['files.sha256'] = list_text(files).encode()
     xyf_entry.read_files_sha256(files['files.sha256'])
     package_records.parse(files[package_records.NATIVE], package_records.NATIVE)
     return files
@@ -73,8 +84,8 @@ def entry_files(image, content, name, needs_os, generation, profile, machines=No
 def candidate(folder, entry_id):
     """(os.ldr, {content path: bytes}, {loaded/<id>/... path: bytes}) of a build's candidate folder."""
     folder = Path(folder)
-    content = modpatch.tree(folder / 'content')
-    extras = modpatch.tree(folder / 'xy-forever') if (folder / 'xy-forever').is_dir() else {}
+    content = tree(folder / 'content')
+    extras = tree(folder / 'xy-forever') if (folder / 'xy-forever').is_dir() else {}
     stray = [p for p in extras if not p.startswith('loaded/%s/' % entry_id)]
     if stray:
         raise ValueError('candidate xy-forever/ holds files outside loaded/%s/: %s' % (entry_id, ', '.join(stray)))
@@ -151,23 +162,15 @@ class TestEntry(dp.Pass):
         if o.id in (default, once):
             raise StepFail('%s is the default or once entry: refused' % o.id)
         stock = self.read_metadata('%s/firmware/%s' % (XYF, o.stock_entry), 'stock', '--all')
-        like = self.read_metadata('%s/firmware/%s' % (XYF, o.like), 'like', '--all')
-        if not stock or not {'generation', 'profile'} <= set(like):
-            raise StepFail(
-                'firmware/%s or firmware/%s package metadata (generation, profile) missing' % (o.stock_entry, o.like)
-            )
-        if 'sha256' not in stock and like.get('needs_os'):  # an official entry's manifest may lack it
-            stock['sha256'] = like['needs_os']
-            self.say(
-                'note: firmware/%s metadata has no SHA-256; needs_os taken from firmware/%s metadata'
-                % (o.stock_entry, o.like)
-            )
-        elif 'sha256' not in stock:
+        if not stock:
+            raise StepFail('firmware/%s package metadata missing' % o.stock_entry)
+        if 'sha256' not in stock:  # an official entry's manifest may lack it
             local = self.artifact('stock-os.ldr')
             self.ok(['get', '%s/firmware/%s/os.ldr' % (XYF, o.stock_entry), local], 60.0)
             stock['sha256'] = hashlib.sha256(local.read_bytes()).hexdigest()
             self.say('needs_os: SHA-256 of firmware/%s/os.ldr read back' % o.stock_entry)
-        files = entry_files(image, content, o.name, stock['sha256'], like['generation'], like['profile'])
+        generation = 'test-' + hashlib.sha256(image).hexdigest()[:12]
+        files = entry_files(image, content, o.name, stock['sha256'], generation, PROFILE)
         local = self.folder / 'entry'
         for path, data in files.items():
             (local / path).parent.mkdir(parents=True, exist_ok=True)
@@ -181,7 +184,7 @@ class TestEntry(dp.Pass):
                 hashlib.sha256(image).hexdigest(),
                 stock['sha256'],
                 o.stock_entry,
-                like['generation'],
+                generation,
             )
         )
         old = self.walk(self.entry())
@@ -247,8 +250,8 @@ class TestEntry(dp.Pass):
         self.ok(['boot', o.id, '--yes-boot'])
         self.gone(dp.T_DRY, 'boot (library.boot)')
         self.say(
-            'library.boot ok; USB gone: %s is booting. Back: a plain power-on converges to the saved setup '
-            '(#197; none saved: hold PLAY at power-on, then `uv run xyf-host boots-next %s --prepare`); then '
+            'library.boot ok; USB gone: %s is booting. It stays picked, so a plain power-on boots it again. Back: '
+            'hold PLAY at power-on, then `uv run xyf-host boots-next %s --prepare`; then '
             '`scripts/test_entry.py --id %s --cleanup`' % (o.id, default, o.id)
         )
 
@@ -274,7 +277,6 @@ def parse_args(argv):
     p.add_argument('--name', default='Loader test', help='display name (at most 47 bytes)')
     p.add_argument('--candidate', type=Path, help='upload: os.ldr, content/, xy-forever/loaded/ (a build folder)')
     p.add_argument('--stock-entry', default='opxy-121-stock', help='its manifest SHA-256 becomes needs_os')
-    p.add_argument('--like', default='mods-a', help='the Open-XY entry whose generation and profile are used')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument(
         '--boot', action='store_true', help='boots-next --prepare <id> (content switch), then boot it once'

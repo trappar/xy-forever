@@ -1,5 +1,5 @@
 // XY Forever's screens on the host (tests and previews; tests/ui_preview.py): the pages, the crash screen, the
-// menu state machine driven by keys (target/xyf_menu*.cpp), and the Mods page's model and view (xyf_mods*.cpp).
+// menu state machine driven by keys (target/xyf_menu*.cpp), and the progress screen's model and view (xyf_mods*.cpp).
 // Framebuffers are writable buffers of ui_framebuffer_halfwords() uint16 values (array.array('H'), ...).
 // C strings the device code keeps a pointer to are copied here first: they outlive the call.
 #include <cstring>
@@ -20,7 +20,6 @@
 
 namespace nb = nanobind;
 using namespace xyf;
-using xyf_glue::bytes_or_none;
 using xyf_glue::CStr;
 
 namespace {
@@ -49,14 +48,12 @@ char bridge_activity[64];
 // The menu flow (ui_flow).
 catalog::Catalog cat;
 menu::State flow_state;
-std::string flow_note, flow_label, flow_continue_note, flow_safe_label;
+std::string flow_note;
 
-// The Mods page (ui_mods).
-mods::Page page;
-mods::Progress run;                             // the progress screen (shown while progress_shown)
-bool progress_shown;
+// The progress screen.
+mods::Progress run;
 mods::Frame frame;
-std::string progress_title, progress_head;
+std::string progress_title;
 
 void bind_screens(nb::module_ m) {
     m.def(
@@ -157,7 +154,7 @@ void bind_flow(nb::module_ m) {
         cat.default_index = 1;
         const char* ids[] = {"granular", "opxy-121", "opxy-125", "noimage"};
         const char* names[] = {"open-xy: granular", "OP-XY 1.2.1", "OP-XY 1.2.5", "My test build"};
-        const uint8_t kinds[] = {2, 1, 1, 3}, flags[] = {7 | 32, 1, 1, 0}; // granular: a mod set (#407)
+        const uint8_t kinds[] = {2, 1, 1, 3}, flags[] = {7 | 32, 1, 1, 0}; // granular: a mod set (#407: not a base)
         for (unsigned i = 0; i != 4; ++i) {
             std::strcpy(cat.items[i].id, ids[i]);
             std::strcpy(cat.items[i].name, names[i]);
@@ -166,22 +163,15 @@ void bind_flow(nb::module_ m) {
         }
         cat.items[0].machines = 6;
         menu::start(flow_state, mode == 1 ? &cat : 0, mode != 2);
-        flow_state.mods_off = false; // the mod rows' tests (#393: flow_mods_off, the launch build's)
     });
-    m.def("flow_mods_off", [] { flow_state.mods_off = true; });
     m.def("flow_key", [](unsigned key) {
         const unsigned a = unsigned(menu::key(flow_state, key, true));
         menu::key(flow_state, key, false);
         return a;
     });
     m.def("flow_hold", [](unsigned key, unsigned pressed) { menu::key(flow_state, key, pressed != 0); });
-    // the Settings page's line; its Mod memory row (settings::Memory) and pending mark, as key_ui and
-    // xyf_mods_io menu_state set them.
-    m.def("flow_settings", [](unsigned memory, unsigned pending, CStr note) {
-        flow_state.memory = memory;
-        flow_state.memory_pending = pending != 0;
-        flow_state.settings_note = kept(flow_note, note, false);
-    });
+    // the Settings page's line, as key_ui sets it.
+    m.def("flow_settings", [](CStr note) { flow_state.settings_note = kept(flow_note, note, false); });
     // #21: the settings.txt settings' values (usb_service settings_view): Menu at power-on, USB mode, a newer record;
     // Ask before USB control and Screen saver follow from them (each of their values drawn across the calls).
     m.def("flow_settings_rows", [](unsigned power_on, unsigned usb, unsigned newer) {
@@ -200,20 +190,9 @@ void bind_flow(nb::module_ m) {
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // 193: xyf::menu::StorageView
     m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // #418: the wait's blink
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
-    // the saved configuration as xyf_mods_io::menu_state sets it (#197: pending, the first row's note).
-    m.def("flow_config", [](CStr label, unsigned pending, CStr note) {
-        flow_state.continue_label = kept(flow_label, label, false);
-        flow_state.pending = pending != 0;
-        flow_state.continue_note = kept(flow_continue_note, note, false);
-    });
-    // The safe-mode row as menu_state sets it (label "": no setup with mods saved) and whether it restores.
-    m.def("flow_safe", [](CStr label, unsigned restore) {
-        flow_state.safe_label = kept(flow_safe_label, label, false);
-        flow_state.safe_restore = restore != 0;
-    });
-    // #187: home's values and dots as menu_state sets them: the base's name, the mods on (mods ~0: not read yet),
-    // a bit per menu::MainItem the next boot changes, and the changes count.
-    m.def("flow_home", [](CStr firmware, unsigned mods, unsigned marks, unsigned changes) {
+    // #187: home's values and dots as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
+    // changes, and the changes count.
+    m.def("flow_home", [](CStr firmware, unsigned marks, unsigned changes) {
         static xyf::catalog::Item item; // the name, then the version after its last space ("" : the default's)
         const char* f = firmware;
         std::string text(f ? f : "");
@@ -224,8 +203,6 @@ void bind_flow(nb::module_ m) {
         name.copy(item.name, sizeof(item.name) - 1);
         version.copy(item.version, sizeof(item.version) - 1);
         flow_state.firmware = text.empty() ? nullptr : &item;
-        flow_state.mods_known = mods != ~0u;
-        flow_state.mods_on = mods;
         flow_state.home_marks = marks;
         flow_state.changes_count = changes;
     });
@@ -361,78 +338,17 @@ void bind_flow(nb::module_ m) {
           [] { return nb::make_tuple(unsigned(flow_state.base_selected), unsigned(flow_state.base_fact)); });
 }
 
-void mods_update(uint16_t* fb) {
-    if (progress_shown) mods::draw_progress(fb, run, &bridge_chrome, frame);
-    else mods::draw(fb, page, &bridge_chrome, frame);
-}
-
 nb::object text_or_empty(const char* s) { return nb::bytes(s ? s : ""); }
 
+// The progress screen (key_ui draws it while a boot plan or the uninstall runs).
 void bind_mods(nb::module_ m) {
-    m.def("mods_reset", [] {
-        std::memset(&page, 0, sizeof(page));
-        std::memset(&run, 0, sizeof(run));
-        progress_shown = false;
-        mods::reset(page);
-    });
-    m.def("mods_base", [](nb::bytes text) {
-        return int(mods::parse_base(page, static_cast<const char*>(text.data()), unsigned(text.size())));
-    });
-    m.def("mods_services", [](nb::bytes text) {
-        return int(mods::parse_services(page, static_cast<const char*>(text.data()), unsigned(text.size())));
-    });
-    m.def("mods_add", [](CStr folder) { return int(mods::add_package(page, folder)); });
-    m.def("mods_package", [](unsigned index, nb::bytes text) {
-        return int(mods::parse_package(page, index, static_cast<const char*>(text.data()), unsigned(text.size())));
-    });
-    // The folder names (xyf_mods_io keeps these: mods.apply takes them) and the list view.
-    m.def("mods_ready", [](CStr profile, CStr generation) {
-        std::strncpy(page.profile, profile, sizeof(page.profile) - 1);
-        std::strncpy(page.generation, generation, sizeof(page.generation) - 1);
-        page.view = mods::View::list;
-        page.line = mods::line_none;
-    });
-    m.def("mods_reading", [](unsigned done) {
-        char a[12];
-        mods::decimal(a, done);
-        page.view = mods::View::reading;
-        mods::say(page, mods::line_info, "Reading mod packages: ", a, "...");
-    });
+    m.def("mods_reset", [] { std::memset(&run, 0, sizeof(run)); });
     // as key_ui: the progress screen has the keys while shown
-    m.def("mods_key", [](unsigned key, unsigned pressed) {
-        return unsigned(progress_shown ? mods::progress_key(run, key, pressed != 0) :
-                                         mods::key(page, key, pressed != 0));
-    });
-    m.def("mods_used", [] { return unsigned(mods::used(page)); });
-    m.def("mods_limit", [] { return unsigned(page.limit); });
-    // Mod memory: the 4 MiB layout's region, the choice (pending, saved), the limit in use, the shared part,
-    // the Settings row and its PLAY.
-    m.def("mods_expanded_limit", [] { return unsigned(page.expanded_limit); });
-    m.def("mods_set_memory", [](unsigned expanded, unsigned saved) {
-        page.expanded = expanded != 0;
-        page.expanded_saved = saved != 0;
-    });
-    m.def("mods_expanded", [] { return unsigned(page.expanded); });
-    m.def("mods_memory_limit", [] { return unsigned(mods::memory_limit(page)); });
-    m.def("mods_shared", [] { return unsigned(mods::shared(page)); });
-    m.def("mods_memory_row", [](unsigned read) { return unsigned(mods::memory_row(page, read != 0)); });
-    m.def("mods_flip_memory", [](unsigned read) { return text_or_empty(mods::flip_memory(page, read != 0)); });
-    m.def("mods_shown", [] { return unsigned(page.shown); });
-    m.def("mods_count", [] { return unsigned(page.count); });
-    m.def("mods_position", [] { return unsigned(mods::position(page)); });
-    m.def("mods_request", [] {
-        if (run.cancel) return unsigned(mods::request_cancel);
-        const unsigned r = page.request;
-        page.request = mods::request_none;
-        return r;
-    });
-    m.def("mods_note", [] { return bytes_or_none(run.note); });
-    // after mods_saving (#197: from the home menu)
+    m.def("mods_key",
+          [](unsigned key, unsigned pressed) { return unsigned(mods::progress_key(run, key, pressed != 0)); });
     m.def("mods_progress_title", [](CStr title) { run.title = kept(progress_title, title); });
-    m.def("mods_progress_head", [](CStr head) { run.head = kept(progress_head, head); }); // #187: the sequence
     // #375: a boot plan's pack step (xyf_mods_save plan_step): step of steps, its done of total, its bar from now
     m.def("mods_plan_step", [](unsigned step, unsigned steps, unsigned done, unsigned total) {
-        if (run.step_now != step) run.bar_step = ~0u;
         if (run.step_now != step) run.bar = 0;
         run.step_now = run.plan_now = step;
         run.steps = run.plan_steps = steps;
@@ -446,7 +362,6 @@ void bind_mods(nb::module_ m) {
         run.plan_weight = weight;
         run.plan_total = total;
     });
-    m.def("step_import_ms", [](unsigned bytes) { return unsigned(xyf::step_times::import_time(bytes)); });
     // a plan's pack steps' times as the plan has them (xyf_mods_save: pack_step_time): (work, tfw, bytes, files) each,
     // work 0 import, 1 delete, 2 freeing space, 3 on/off
     m.def("pack_steps_ms", [](const std::vector<std::vector<unsigned>>& steps) {
@@ -463,10 +378,7 @@ void bind_mods(nb::module_ m) {
     m.def("step_ms", [](CStr name) { // the table's other steps (xyf_step_times.hpp)
         namespace st = xyf::step_times;
         const std::string n(name);
-        return unsigned(n == "content" ? st::content_ms :
-                        n == "record"  ? st::record_ms :
-                        n == "build"   ? st::build_ms :
-                                         0u);
+        return unsigned(n == "content" ? st::content_ms : n == "record" ? st::record_ms : 0u);
     });
     // the first start's step i of 5 by its expected time (xyf_mods_save setup_step)
     m.def("mods_setup_weights", [](unsigned i) {
@@ -498,134 +410,33 @@ void bind_mods(nb::module_ m) {
     // total in unit (2 bytes, 1 files, 0 none), the frame's ms
     m.def("mods_uninstall", [](CStr line, unsigned step, unsigned part, unsigned parts, unsigned done, unsigned total,
                                unsigned unit, unsigned ms) {
-        progress_shown = true;
         mods::uninstall_progress(run, kept(progress_title, line), step, 5, part, parts, done, total, unit, ms);
         return unsigned(run.bar);
     });
-    m.def("mods_refusal", [] { return text_or_empty(mods::build_refusal(page)); });
-    m.def("mods_save_refusal", [] { return text_or_empty(mods::save_refusal(page)); });
-    m.def("mods_changed", [] { return unsigned(mods::changed(page)); });
-    // the toggles as the saved selection (xyf_mods_io read_record)
-    m.def("mods_mark_saved", [] {
-        for (unsigned i = 0; i != page.count; ++i)
-            page.packages[i].flags = (page.packages[i].flags & ~mods::flag_saved) |
-                                     (page.packages[i].flags & mods::flag_on ? mods::flag_saved : 0);
-    });
-    // the save's progress
-    m.def("mods_saving", [](unsigned build, unsigned stage, unsigned done, unsigned total) {
-        if (!progress_shown) run.bar = run.bar_step = run.bar_since = 0;
-        if (!progress_shown) run.title = run.head = "Saving changes";
-        progress_shown = true;
+    // a boot plan's sequence: stage 0 its plan's steps, 1 installing content (its files), 2 saving (its record)
+    m.def("mods_saving", [](unsigned stage, unsigned done, unsigned total) {
+        if (!run.save) {
+            run.bar = 0;
+            run.title = run.head = "Saving changes";
+        }
         run.job = 0x10001;
         run.reading = 0;
         run.note[0] = 0;
-        run.save = mods::save_on | (build ? mods::save_build : 0);
+        run.save = mods::save_on;
         run.save_stage = stage;
         if (stage) {
             run.job_done = done;
             run.job_total = total;
-            run.job_commit = 0;
             run.counted = 1; // #418: installing content its files, saving its record
         }
     });
-    // #183: the base's content read before a build (xyf_mods_save.ipp reading_screen)
-    m.def("mods_reading", [](unsigned done, unsigned total) {
-        progress_shown = true;
-        run.job = 0x20001;
-        run.reading = 1;
-        run.bar = run.bar_step = run.bar_since = 0;
-        run.title = "Reading OS 1.2.1 content";
-        run.note[0] = 0;
-        run.save = mods::save_on;
-        run.save_stage = run.job_commit = 0;
-        run.job_phase = 1;
-        run.job_done = done;
-        run.job_total = total;
-    });
-    m.def("mods_text", [] { return bytes_or_none(page.text); });
-    // #292: the package's own page (#187: knob 2's push on Mods), the base verdict and a package's facts; #187: a
-    // kind's page (knob 1's push), the selected fact on a mod's page, safe mode (xyf_mods_io menu_state sets it).
-    m.def("mods_detail", [] { return page.detail; });
-    m.def("mods_kind_page", [] { return page.kind_page; });
-    m.def("mods_fact", [] { return unsigned(page.fact); });
-    m.def("mods_safe", [](unsigned safe) { page.safe = safe != 0; });
-    // #293: the changes list's mark on a package (its id), as xyf_mods_io changes_marks sets it
-    m.def("mods_set_changes", [](CStr id, unsigned on) {
-        for (unsigned i = 0; i != page.count; ++i)
-            if (!std::strcmp(mods::text_at(page, page.packages[i].id), id))
-                page.packages[i].flags =
-                    uint8_t((page.packages[i].flags & ~mods::flag_changes) | (on ? mods::flag_changes : 0));
-    });
-    m.def("mods_base_other", [](CStr sha256) {
-        mods::set_base_other(page, sha256);
-        return page.base_other;
-    });
-    m.def("mods_needs_os", [] { return bytes_or_none(page.needs_os); });
-    m.def("mods_facts", [] { // the selected package's
-        const mods::Package& p = page.packages[page.selected < page.count ? page.selected : 0];
-        return nb::make_tuple(nb::bytes(mods::text_at(page, p.version)), nb::bytes(mods::text_at(page, p.author)),
-                              nb::bytes(mods::runs_on(page, p)), mods::available(page, p));
-    });
-    m.def("mods_author", [](CStr source) {
-        char out[24];
-        mods::author_of(source, out, sizeof(out));
-        return nb::bytes(out);
-    });
-    m.def("mods_line", [] { return unsigned(page.line); });
-    m.def("mods_row_id",
-          [](unsigned row) { return bytes_or_none(mods::text_at(page, page.packages[page.rows[row]].id)); });
-    // the display: the filter, the rows it lists (id, kind, name), every row in display order.
-    m.def("mods_filter", [] { return unsigned(page.filter); });
-    m.def("mods_all_on", [] { return unsigned(mods::all_on(page)); });
-    m.def("mods_listed", [] { return unsigned(page.listed); });
-    m.def("mods_list_id",
-          [](unsigned row) { return bytes_or_none(mods::text_at(page, page.packages[page.list[row]].id)); });
-    m.def("mods_list_kind", [](unsigned row) { return unsigned(page.packages[page.list[row]].kind); });
-    m.def("mods_list_on", [](unsigned row) { return unsigned(page.packages[page.list[row]].flags & mods::flag_on); });
-    m.def("mods_sorted_name",
-          [](unsigned row) { return bytes_or_none(mods::text_at(page, page.packages[page.sorted[row]].name)); });
-    m.def("mods_sorted_kind", [](unsigned row) { return unsigned(page.packages[page.sorted[row]].kind); });
-    m.def("mods_sorted_id",
-          [](unsigned row) { return bytes_or_none(mods::text_at(page, page.packages[page.sorted[row]].id)); });
-    // mods_payload(base, unverified, capacity) -> mods.apply's request bytes (b'': it does not fit)
-    m.def("mods_payload", [](CStr base, unsigned unverified, unsigned capacity) {
-        char name[16];
-        std::vector<unsigned char> out(capacity ? capacity : 1);
-        const unsigned n = mods::request(page, base, unverified != 0, page.expanded, mods::flag_on, name, sizeof(name),
-                                         out.data(), capacity);
-        return nb::bytes(reinterpret_cast<const char*>(out.data()), n);
-    });
-    m.def("mods_job", [](unsigned job, unsigned phase, unsigned done, unsigned total, CStr name, unsigned cancelling,
-                         unsigned commit) {
-        if (!progress_shown) run.note[0] = 0; // as xyf_mods_io start
-        if (!progress_shown || run.job != job) run.bar = run.bar_step = run.bar_since = 0;
-        progress_shown = true;
-        run.job = job;
-        run.job_phase = phase;
-        run.job_done = done;
-        run.job_total = total;
-        run.job_commit = commit;
-        std::strncpy(run.job_name, name, sizeof(run.job_name) - 1);
-        run.cancel = cancelling ? 1 : 0;
-    });
-    m.def("mods_stop_later", [] { mods::stop_later(run); });
-    m.def("mods_ended", [](unsigned phase, unsigned error, unsigned status, unsigned debris) {
-        progress_shown = false;
-        run.cancel = 0;
-        mods::job_ended(page, run.job_name, phase, error, status, debris);
-    });
-    m.def("mods_refused", [](unsigned status, unsigned missing) { mods::start_refused(page, status, missing); });
-    m.def("mods_compare", [](CStr a, CStr b) { return int(mods::compare_generation(a, b)); });
     // A full repaint (as after any other screen), or an incremental update of what the framebuffer holds.
-    m.def("mods_update", [](nb::handle fb) { mods_update(Frame(fb)); });
+    m.def("mods_update", [](nb::handle fb) { mods::draw_progress(Frame(fb), run, &bridge_chrome, frame); });
     m.def("mods_draw", [](nb::handle fb) {
         frame.drawn = 0;
-        mods_update(Frame(fb));
+        mods::draw_progress(Frame(fb), run, &bridge_chrome, frame);
     });
     m.def("mods_progress", [](unsigned ms) { return unsigned(mods::progress(run, ms)); });
-    m.def("mods_set_bar", [](unsigned bar) { run.bar = bar; });
-    m.def("mods_stage_share", [](unsigned i) { return unsigned(mods::stage_share(i)); });
-    m.def("mods_stage_ms", [](unsigned i) { return unsigned(mods::stage_ms(i)); });
 }
 
 } // namespace

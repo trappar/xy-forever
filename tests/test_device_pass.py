@@ -1,7 +1,6 @@
 """scripts/device_pass.py driven by a fake device (no serial port, no device)."""
 
 import contextlib
-import hashlib
 import importlib.util
 import io
 import json
@@ -257,29 +256,6 @@ class FakeDevice:
             self.files[argv[2]] = Path(argv[1]).read_bytes()
             self.writes += 1
             return 0, '%s: ok\n' % name, ''
-        if name == 'mods' and argv[1] == 'apply':  # into library entry mods-a
-            out = '%sfirmware/mods-a' % BASE
-            image = b'assembled' if 'mods-differ' not in self.faults else b'other'
-            self.files.update(
-                {
-                    out + '/os.ldr': image,
-                    out + '/manifest.json': manifest('Mods', 'open-xy', image, generation='0.0.6', needs_os='0' * 64),
-                    out + '/content/display/fm2op.svg': b'<svg/>',
-                }
-            )
-            self.dirs.update({out, out + '/content', out + '/content/display'})
-            self.writes += 1
-            self.catalog = catalog_blob(self.files)
-            return (
-                0,
-                (
-                    'mods apply: job 1 started; output %stmp/job-1/\njob 1: done 7/7, 45.0 s, 8496 steps\n'
-                    'mods apply: done; library entry mods-a (%s/)\n' % (BASE, out)
-                ),
-                '',
-            )
-        if name == 'boot':  # content not installed: refused
-            return (0, 'boot: ok\n', '') if 'boot-ok' in self.faults else (17, 'boot %s: no_content\n' % argv[1], '')
         if name == 'ls' and 'empty-ls' in self.faults:  # build 165 on the device
             return 0, 'connected fake\n[]', ''
         if name == 'ls':  # files and the folders they imply
@@ -392,45 +368,6 @@ class FakeKeepalive:
         return 4242
 
 
-class ModsRowTest(unittest.TestCase):
-    """The Mods page row of a package: kind, then name (A-Z folded), then folder (packages only)."""
-
-    def test_sorted_order(self):
-        sizes = dict(order='0', objects='1', code='1', data='1', state='1')
-        with tempfile.TemporaryDirectory() as tmp:
-            for folder, kind, name in (
-                ('base', 'synth', 'Base'),
-                ('fm2op', 'synth', 'fm2op'),
-                ('acid', 'synth', 'Zed'),
-                ('kick', 'drum', 'Kick'),
-                ('ext-tool', 'extension', 'A tool'),
-                ('beta', 'synth', 'FM2OP'),
-                ('bad', 'robot', 'Bad'),
-                ('ext-x', 'synth', 'X'),
-            ):
-                (Path(tmp) / folder).mkdir()
-                (Path(tmp) / folder / 'manifest.json').write_bytes(
-                    native_json.package_document(dict(type='mod', name=name, machine=kind, **sizes))
-                )
-                if folder != 'kick':
-                    (Path(tmp) / folder / 'files.sha256').write_text('')
-            # synths: FM2OP (beta), fm2op (fm2op), Zed (acid); extensions: A tool (kick: no files.sha256)
-            self.assertEqual(dp.mods_row(tmp, 'beta'), (0, 4))
-            self.assertEqual(dp.mods_row(tmp, 'fm2op'), (1, 4))
-            self.assertEqual(dp.mods_row(tmp, 'acid'), (2, 4))
-            self.assertIsNone(dp.mods_row(tmp, 'kick'))
-            self.assertEqual(dp.mods_row(tmp, 'ext-tool'), (3, 4))
-            self.assertIsNone(dp.mods_row(tmp, 'bad'))
-            self.assertIsNone(dp.mods_row(tmp, 'ext-x'))
-            self.assertIsNone(dp.mods_row(tmp, 'missing'))
-
-    def test_screen_row(self):
-        self.assertEqual([dp.mods_screen_row(p, 11) for p in range(11)], [0, 1, 2, 3, 3, 3, 3, 3, 4, 5, 6])  # 7 rows
-        self.assertEqual(dp.mods_screen_row(4, 6), 4)
-        self.assertEqual(dp.mods_screen_row(40, 81), 3)
-        self.assertEqual(dp.mods_screen_row(80, 81), 6)
-
-
 class DevicePassTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -456,24 +393,6 @@ class DevicePassTest(unittest.TestCase):
 
     def rows(self):
         return {(r['stage'], r['step']): r for r in self.summary['steps']}
-
-    def test_configuration_guard_uses_the_selected_record(self):
-        from scripts.device_pass_library import read_config
-        from xy_forever import native_json
-
-        rig = dp.Pass(FakeDevice(), None, None)
-        names = ['config.json']
-        native = native_json.config_document(dict(base='opxy-121-stock', mods='alpha', safe='1'))
-        with patch.object(rig, 'names', return_value=names), patch.object(rig, 'read', return_value=native) as read:
-            selected = read_config(rig, dp.StepSkip)
-            self.assertEqual((selected['mods'], selected['safe']), ('alpha', '1'))
-            self.assertTrue(read.call_args.args[0].endswith('/config.json'))
-            names.append('config.json.old')
-            read.reset_mock(return_value=True)
-            read.return_value = native.replace(b'"schema_version":1', b'"schema_version":2')
-            with self.assertRaisesRegex(dp.StepSkip, 'config.json: unsupported JSON schema version'):
-                read_config(rig, dp.StepSkip)
-            read.assert_called_once_with(dp.config_records.ROOT + '/config.json', 'config-before-config.json', '--all')
 
     def test_saved_state_compares_both_records_as_bytes(self):
         rig = dp.Pass(FakeDevice(), None, None)
@@ -566,9 +485,6 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(order, sorted(order, key=stages.index))
         ran = {r['stage'] for r in self.summary['steps'] if r['result'] == 'PASS'}
         self.assertEqual(ran, {'check', 'session', 'read', 'boot', 'writes', 'end'})
-        self.assertEqual(self.rows()[('config', 'pending')]['result'], 'SKIP')  # no package set
-        found = dp.mods_row(dp.MODS_PACKAGES, 'fm2op')  # (position, rows)
-        self.assertTrue(found is None or 0 <= found[0] < found[1])
         for stage in ('install',):
             for r in self.summary['steps']:
                 if r['stage'] == stage:
@@ -658,68 +574,6 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(rows[('boot', 'keys')]['result'], 'FAIL')
         self.assertFalse(any(c.startswith(('key m4', 'key click')) for c in self.dev.calls))  # never m4, nothing blind
 
-    def test_content_switch_skips(self):
-        """content/switch is SKIP with the reason on a device without the package set (the simulator pass
-        runs it for real: scripts/device_pass.py --sim)."""
-        self.assertEqual(self.run_pass(['--stage', 'content']), dp.EXIT_PASS)
-        row = self.rows()[('content', 'switch')]
-        self.assertEqual(row['result'], 'SKIP', row)
-        self.assertIn('package set', row['detail'])
-        self.assertFalse([c for c in self.dev.calls if c.startswith(('boots-next', 'mods'))])
-
-    def test_mods_apply_step(self):
-        """SKIP without a package set on the device (the default fake), or without a base entry holding
-        content.sha256; else mods apply --wait, get os.ldr, equal to the host reference, the output removed
-        (left when it differs)."""
-        self.assertEqual(self.run_pass(['--stage', 'mods']), dp.EXIT_PASS)
-        self.assertEqual(self.rows()[('mods', 'apply')]['result'], 'SKIP')
-        gen = BASE + 'mods/%s/' % dp.MODS_PACKAGES.name
-
-        def holding(base_list=True, faults=()):
-            dev = FakeDevice(faults=faults)
-            dev.files.update({gen + 'base/manifest.json': b'x', gen + 'fm2op/manifest.json': b'y'})
-            if base_list:
-                dev.files[BASE + 'firmware/opxy-121-stock/content.sha256'] = b'z'
-            return dev
-
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            patch.object(dp, 'MODS_PACKAGES', Path(tmp)),
-            patch.object(dp, 'MODS_CATALOG', Path(tmp) / 'base/manifest.json'),
-            patch.object(dp, 'mods_reference', lambda *a: hashlib.sha256(b'assembled').hexdigest()),
-        ):
-            (Path(tmp) / 'base').mkdir()
-            (Path(tmp) / 'base/manifest.json').write_text('x')
-            gen = BASE + 'mods/%s/' % Path(tmp).name
-            self.run_pass(['--stage', 'mods'], dev=holding(base_list=False))
-            self.assertEqual(self.rows()[('mods', 'apply')]['result'], 'SKIP')
-            self.assertIn('content.sha256', self.rows()[('mods', 'apply')]['detail'])
-            self.assertEqual(self.run_pass(['--stage', 'mods'], dev=holding()), dp.EXIT_PASS)
-            row = self.rows()[('mods', 'apply')]
-            self.assertEqual(row['result'], 'PASS', row)
-            self.assertIn('identical to the host reference', row['detail'])
-            self.assertIn('base opxy-121-stock', row['detail'])
-            self.assertIn('library entry mods-a', row['detail'])
-            self.assertIn('boot refused (no_content)', row['detail'])
-            self.assertFalse(
-                [f for f in self.dev.files if '/mods-a' in f] + [d for d in self.dev.dirs if '/mods-a' in d]
-            )
-            self.assertIn('boot mods-a --yes-boot', self.dev.calls)
-            self.run_pass(['--stage', 'mods'], dev=holding(faults={'boot-ok'}))
-            row = self.rows()[('mods', 'apply')]
-            self.assertEqual(row['result'], 'FAIL')
-            self.assertIn('expected no_content', row['detail'])
-            dev = holding()
-            dev.files.update({BASE + 'firmware/mods-a/os.ldr': b'a', BASE + 'firmware/mods-b/os.ldr': b'b'})
-            self.run_pass(['--stage', 'mods'], dev=dev)
-            self.assertEqual(self.rows()[('mods', 'apply')]['result'], 'SKIP')
-            self.assertFalse([c for c in dev.calls if c.startswith('mods apply')])
-            self.run_pass(['--stage', 'mods'], dev=holding(faults={'mods-differ'}))
-            row = self.rows()[('mods', 'apply')]
-            self.assertEqual(row['result'], 'FAIL')
-            self.assertIn('differs from the host reference', row['detail'])
-            self.assertIn(BASE + 'firmware/mods-a/os.ldr', self.dev.files)
-
     def test_write_window_steps(self):
         """Two writes then one window closed by B; the scratch entry's name in the menu catalog;
         a window that never closes is a FAIL that says so."""
@@ -775,13 +629,16 @@ class DevicePassTest(unittest.TestCase):
         self.assertIn('firmware/ lists 1 entries with opxy-121-stock', self.rows()[('read', 'ls-library')]['detail'])
 
     def test_prepare_alt_only_to_a_listed_entry_with_its_content(self):
-        """The device library: opxy-121-stock (the default) and mods-a, content not installed. No opxy-121
-        listed: no boots-next --prepare at all (it would fail, or start a content switch on mods-a); both steps SKIP."""
+        """The device library: opxy-121-stock (the default) and open-xy, content not installed. No opxy-121
+        listed: no boots-next --prepare at all (it would fail, or start a content switch on open-xy); both steps
+        SKIP."""
         dev = FakeDevice()
         dev.files.update(
             {
-                BASE + 'firmware/mods-a/manifest.json': manifest('Mods', 'open-xy', generation='1', needs_os='0' * 64),
-                BASE + 'firmware/mods-a/os.ldr': b'a',
+                BASE + 'firmware/open-xy/manifest.json': manifest(
+                    'Open-XY', 'open-xy', generation='1', needs_os='0' * 64
+                ),
+                BASE + 'firmware/open-xy/os.ldr': b'a',
             }
         )
         self.assertEqual(self.run_pass(['--stage', 'writes'], dev=dev), dp.EXIT_PASS)
@@ -789,7 +646,8 @@ class DevicePassTest(unittest.TestCase):
         alt, back = rows[('writes', 'prepare-alt')], rows[('writes', 'prepare-back')]
         self.assertEqual((alt['result'], back['result']), ('SKIP', 'SKIP'), (alt, back))
         self.assertIn(
-            'the menu lists: mods-a (content not installed), opxy-121-stock, xyf-pass-scratch (unusable)', alt['detail']
+            'the menu lists: open-xy (content not installed), opxy-121-stock, xyf-pass-scratch (unusable)',
+            alt['detail'],
         )
         self.assertFalse([c for c in dev.calls if c.startswith('boots-next')])
         # Listed and installed: chosen (ALT_DEFAULTS first), and back.

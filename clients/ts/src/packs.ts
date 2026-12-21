@@ -249,7 +249,7 @@ async function savePackInputs(
   options: CallOptions & { untilWritten?: boolean } = {},
 ): Promise<void> {
   const { untilWritten = true, ...call } = options;
-  const request = { mods: saved.mods, expanded: saved.expanded, unverified: saved.unverified, packs };
+  const request = { unverified: saved.unverified, packs };
   if (untilWritten) await configSet(client, request, call);
   else await configSend(client, request, call);
 }

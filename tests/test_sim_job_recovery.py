@@ -8,7 +8,7 @@ import unittest
 import pytest
 import test_sim_content_switch as CS
 
-from xy_forever import modsend as MS
+from xy_forever import device_jobs as MS
 from xy_forever import native_json, package_records
 
 Switch, UNAVAILABLE, content, LIB = CS.Switch, CS.UNAVAILABLE, CS.content, CS.LIB
@@ -37,7 +37,6 @@ def intent(root, target, previous, undo=False, default=True):
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class Recovery(Switch, unittest.TestCase):
     base = 'modbase'
-    unverified = True
     setUpClass = classmethod(CS.SyntheticSwitch.setUpClass.__func__)
 
     def wait(self, predicate, what, seconds=30):
@@ -68,7 +67,7 @@ class Recovery(Switch, unittest.TestCase):
     def test_startup_finishes_then_cleans_intent_and_keeps_usb(self):
         """Kept: Power-on replay of a job journal finishes, cleans up and keeps USB."""
         previous = self.default()
-        target = self.build(['alpha'])
+        target = self.build('alpha')
         (self.root / JOURNAL).write_bytes(intent(self.root, target, previous))
         self.restart()
         self.repaired(target)
@@ -79,7 +78,7 @@ class Recovery(Switch, unittest.TestCase):
         boundaries (every mutating A-side operation is one; the native tests cut at every read and close too):
         each cut run powers on the exact snapshot with the boundary armed, and the next power-on repairs."""
         previous = self.default()
-        target = self.build(['alpha'])
+        target = self.build('alpha')
         if undo:
             self.switched(target)
         snapshot = self.dir / 'snapshot'
@@ -124,7 +123,7 @@ class Recovery(Switch, unittest.TestCase):
     @pytest.mark.uses('sim/')
     def test_repeated_interrupted_replay_and_undo(self):
         previous = self.default()
-        target = self.build(['alpha'])
+        target = self.build('alpha')
         for undo in (False, True):
             with self.subTest(undo=undo):
                 (self.root / JOURNAL).write_bytes(intent(self.root, target, previous, undo))

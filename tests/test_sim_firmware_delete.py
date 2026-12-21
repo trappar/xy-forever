@@ -88,7 +88,7 @@ class FirmwareDelete(I.PackSetup):
                 self.press(M4)
                 self.assertEqual(self.logged('firmware: '), 'keep | ' + said[-1][len('delete | ') :])
             self.press(KNOB1_ON)
-        self.assertIn('stays | opxy-121 | OP-XY 1.2.1 stays: uninstall and mods need it.', said)
+        self.assertIn('stays | opxy-121 | OP-XY 1.2.1 stays: uninstall needs it.', said)
         at = top + [KNOB1_ON] * said.index('delete | ' + SLOT)
         self.marked(SLOT)
         # m4 again: the mark goes; m4 once more, then the Changes row's m4 takes it away

@@ -13,7 +13,7 @@ U32 ls_epoch __attribute__((section(".data"))) = 0; // file_client::mount_epoch(
 U32 ls_ms __attribute__((section(".data"))) = 0; // the last page
 char ls_path[file_engine::max_path] __attribute__((section(".data"))) = {0};
 
-bool same_text(const char* a, const char* b); // usb_service_mod_job.ipp
+bool same_text(const char* a, const char* b); // usb_service_job_slot.ipp
 bool transfer_held() { return read_stream_held() || ls_dir != 0 || hash_active; } // (#327: file.hash's job)
 bool list_valid() { return mounted == 1 && file_client::mount_epoch() == ls_epoch; }
 void list_end() {

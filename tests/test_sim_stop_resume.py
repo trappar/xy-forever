@@ -1,9 +1,9 @@
-"""STOP and a power cut in the boot plan (#291), in the simulator. STOP stops the running step at once (a pack import,
-a mod build) and the menu stays; what is done stays done, and the plan's record (xy-forever/converged.json,
+"""STOP and a power cut in the boot plan (#291), in the simulator. STOP stops the running step at once (a pack import)
+and the menu stays; what is done stays done, and the plan's record (xy-forever/converged.json,
 xyf_converge.hpp plan_running_text) says the plan did not finish. The next start goes on before anything else: a
 start holding PLAY (the menu's why_resume, the menu stays after it) or a plain power-on (A doubts the record, the plan
 runs, then the OS). Finished steps do not run again: an import goes on from its progress record (or, in the blob
-phase, from the members already linked), a build from the outputs it wrote. Each ends as an uninterrupted run would.
+phase, from the members already linked). Each ends as an uninterrupted run would.
 Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
@@ -12,12 +12,10 @@ import time
 import unittest
 
 import pytest
-import test_sim_config as C
-import test_sim_mod_job as J
 import test_sim_pack_import as I
-from sim_mods_page import PLAY, STOP, synthetic_setup
+from sim_base import STOP
 
-from xy_forever import bounds, menu_log, moddev, modsend, native_json
+from xy_forever import bounds, device_jobs, menu_log, native_json
 from xy_forever.usb_proto import ids
 
 MARK = 'xy-forever/converged.json'
@@ -74,14 +72,14 @@ class ImportStopResume(unittest.TestCase):
     def converge(self):
         """menu.converge mode 1, as PLAY on the menu's first row."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
 
     def report(self):
         """menu.converge's report ({} while an import answers busy)."""
-        code, f = moddev.converge(self.dev, 0)
+        code, f = device_jobs.converge(self.dev, 0)
         self.assertIn(code, (ids.S_OK, ids.S_BUSY))
         return f if code == ids.S_OK else {}
 
@@ -98,7 +96,7 @@ class ImportStopResume(unittest.TestCase):
         """job.status of test.tfw's import step (its detail: the .tfw, then the folder): (linked: members linked to
         their blobs while it runs, at least, steps: members extracted this run), (0, 0) while another job is the latest.
         #413: its done counts a file seven eighths when extracted, whole when linked: done * 8 - total * 7 linked."""
-        code, f = modsend.job_status(self.dev)
+        code, f = device_jobs.job_status(self.dev)
         if code != ids.S_OK or f['detail'] not in ('test.tfw', 'fixture'):
             return 0, 0
         return max(0, f['done'] * 8 - f['total'] * 7), f['steps']
@@ -280,84 +278,6 @@ class ImportStopResume(unittest.TestCase):
         self.sim.wait_listening(30.0)
         self.dev = self.connect(startup_ready=True)
         self.until(lambda: not any((self.root / TMP).iterdir()), 'the sweep')
-
-
-@pytest.mark.sim
-@unittest.skipIf(J.UNAVAILABLE, J.UNAVAILABLE)
-class BuildStopResume(C.ConfigBase, unittest.TestCase):
-    """A mod build in the boot plan, stopped or cut while it writes its outputs."""
-
-    @classmethod
-    def setUpClass(cls):
-        synthetic_setup(cls)
-        cls.seed_content()
-
-    def parts(self):
-        """The build's output folder's .part files (tmp/job-r-<the inputs' digest>: written in order, each closed
-        before the next opens), oldest first."""
-        files = [p for folder in (self.root / TMP).glob('job-r-*') for p in folder.rglob('*.part')]
-        return sorted(files, key=lambda p: p.stat().st_mtime_ns)
-
-    def writing(self):
-        """Alpha saved; PLAY on the first row; A slowed until the build wrote an output and opened the next. The
-        outputs written whole: {name: inode}."""
-        self.change(['alpha'])
-        self.saved(['alpha'])
-        self.sim.set('a_slow_ms', 20)
-        self.cont()
-        self.wait_log(lambda: len(self.parts()) >= 2, 'an output written', bounds.WAIT_S)
-        return {p.name[: -len('.part')]: p.stat().st_ino for p in self.parts()[:-1]}
-
-    def kept(self, written):
-        """The resumed build wrote again none of the outputs written whole before (the menu log's line, #291:
-        usb_service job_end), and nothing is left in tmp/."""
-        menu = (self.root / 'xy-forever/log/menu.txt').read_text().splitlines()
-        if self.sim.status()['a'] != 'os':  # the menu runs: this boot's lines from B (written at a quiet moment)
-            menu += menu_log.live(self.dev)[3]
-        marker = ' build: outputs kept | '
-        lines = sorted({line.split(marker, 1)[1] for line in menu if marker in line})
-        self.assertEqual(len(lines), 1, lines)
-        kept, total = map(int, lines[0].split(' | '))
-        self.assertGreaterEqual(kept, len(written))
-        self.assertLess(kept, total)
-        self.assertEqual(sorted((self.root / TMP).glob('job-*')), [])
-
-    def test_stop_in_the_build_then_a_plain_power_on_finishes_and_boots(self):
-        written = self.writing()
-        self.key(STOP, 1)
-        self.key(STOP, 0)
-        self.sim.set('a_slow_ms', 0)
-        self.assertEqual(self.failed(), STOPPED)
-        self.key(PLAY, 0)
-        self.assertEqual((self.root / MARK).read_text(), PLAN_RUNNING)
-        self.assertTrue(self.parts())  # the build's output kept
-        self.sim.control('power plain')
-        self.wait_log(lambda: self.sim.status()['a'] == 'os' and self.sim.status()['b'] == 'os', 'the OS')
-        entry = self.lines('menu: boots the default ')[-1]
-        self.saved_as(entry, ['alpha'])
-        self.kept(written)
-        self.assertEqual((self.root / MARK).read_text(), C.mark_text(self.root, entry))
-        # The applying screen's count (#187): the commit's cache step counts the outputs, never past its total.
-        frames = [
-            dict(f.split('=', 1) for f in line.partition(' title=')[0].split(' ') if '=' in f)
-            for line in self.lines('mods bar: ') + self.lines('progress: ')
-            if ' commit=' in line
-        ]
-        self.assertTrue([f for f in frames if f['commit'] == '1'])
-        self.assertEqual([f for f in frames if 0 < int(f['total']) < int(f['done'])], [])
-
-    def test_a_cut_in_the_build_then_a_start_holding_play_goes_on(self):
-        written = self.writing()
-        cuts = self.sim.status()['cuts']
-        self.sim.set('cut_after', 3)
-        self.sim.set('a_slow_ms', 0)
-        self.cut(cuts)
-        self.wait_log(lambda: (self.root / MARK).read_text().startswith(FINISHED), 'the plan finished')
-        entry = self.disk_default()
-        self.saved_as(entry, ['alpha'])
-        self.kept(written)
-        self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
-        self.plain_boots_without_writing(entry)
 
 
 if __name__ == '__main__':

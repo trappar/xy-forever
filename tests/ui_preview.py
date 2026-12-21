@@ -69,8 +69,7 @@ WEB_MENUS = {
 def web_menu(lib, fb, firmware=b'OP-XY 1.2.1'):
     """The menu's home screen with firmware the selected entry, no changes waiting."""
     lib.flow_start(1)
-    lib.flow_mods_off()
-    lib.flow_home(firmware, 0, 0, 0)
+    lib.flow_home(firmware, 0, 0)
     lib.flow_draw(fb, b'')
     return pixels(fb)
 
@@ -90,18 +89,17 @@ def main():
 
     out = Path(sys.argv[1]) if sys.argv[1:] else PREVIEWS
     out.mkdir(parents=True, exist_ok=True)
-    for folder in (out, out / 'mods'):  # #418: no stale screens left beside new ones
+    for folder in (out,):  # #418: no stale screens left beside new ones
         for old in folder.glob('*.png'):
             old.unlink()
     lib = build()
     fb = framebuffer(lib)
     product_previews(lib, fb, out)
-    mods_previews(lib, fb, out / 'mods')
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
 def product_previews(lib, fb, out=None):
-    """#418: every screen of the product build (mods off, #393) and its states, in the redesigned frame (#187), as PNGs
+    """#418: every screen of the product build and its states, in the redesigned frame (#187), as PNGs
     in out (None: none); returns {name: the texts its frame cut or drew past the screen} (the fit check's)."""
     cuts = {}
     lib.ui_cuts()
@@ -121,9 +119,8 @@ def product_previews(lib, fb, out=None):
 
     def start(changes=0):
         lib.flow_start(1)
-        lib.flow_mods_off()
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0, changes)
-        lib.flow_settings(2, 0, b'')
+        lib.flow_home(b'OP-XY 1.2.1', 0, changes)
+        lib.flow_settings(b'')
         lib.flow_settings_rows(1, 0, 0)
 
     def row(index):  # home's row (knob 1 from the top), then knob 1's push
@@ -136,7 +133,7 @@ def product_previews(lib, fb, out=None):
     start()
     save('home.png')
     start(2)
-    lib.flow_home(b'OP-XY 1.2.1', 0, 1 << 1, 2)
+    lib.flow_home(b'OP-XY 1.2.1', 1 << 1, 2)
     save('home-changes.png')
     start()
     lib.flow_storage(4)  # 193: checking (a full scan)
@@ -151,7 +148,6 @@ def product_previews(lib, fb, out=None):
     lib.flow_storage(1)
     save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the default.')
     lib.flow_start(2)
-    lib.flow_mods_off()
     save('home-no-firmware.png')
     # Firmware (base . running / boots next) and a base's own page.
     start()
@@ -170,7 +166,7 @@ def product_previews(lib, fb, out=None):
     lib.flow_turn(1, 1)
     save('firmware-marked.png')
     lib.flow_turn(1, -1)
-    lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall and mods need it.')
+    lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall needs it.')
     save('firmware-stays.png')
     lib.flow_base_note(b'')
     lib.flow_base_marks(0, 0)
@@ -264,8 +260,7 @@ def product_previews(lib, fb, out=None):
         ('progress-4-step-2-of-3.png', b'Installing content', 2, 120, 400),
     ):
         lib.mods_reset()
-        lib.mods_ready(b'', b'')
-        lib.mods_saving(0, 1, done, total)
+        lib.mods_saving(1, done, total)
         lib.mods_progress_title(title)
         lib.mods_plan(plan, 3 if plan else 0)
         lib.mods_progress(3000)
@@ -276,8 +271,7 @@ def product_previews(lib, fb, out=None):
     lib.mods_update(fb)
     keep('progress-4-step-2-of-3-blink.png')
     lib.mods_reset()
-    lib.mods_ready(b'', b'')
-    lib.mods_saving(0, 0, 0, 0)
+    lib.mods_saving(0, 0, 0)
     lib.mods_progress_title(b'Checking the OS')
     lib.mods_plan(1, 5)
     lib.mods_count(1 * MIB, 2_700_000, 1, 1)
@@ -285,15 +279,13 @@ def product_previews(lib, fb, out=None):
     mods_save('progress-5-first-start.png')
     for name, plan in (('progress-6-saving.png', 0), ('progress-7-saving-step-3-of-3.png', 3)):
         lib.mods_reset()
-        lib.mods_ready(b'', b'')
-        lib.mods_saving(0, 2, 0, 1)
+        lib.mods_saving(2, 0, 1)
         lib.mods_progress_title(b'Saving settings')
         lib.mods_plan(plan, 3 if plan else 0)
         lib.mods_progress(3000)
         mods_save(name)
     lib.mods_reset()
-    lib.mods_ready(b'', b'')
-    lib.mods_saving(0, 0, 0, 0)
+    lib.mods_saving(0, 0, 0)
     # #418: a plan's steps share the dots by their expected time (xyf_step_times.hpp): dc (226.6 MB) imported, then
     # turned on with snaps, then the settings saved; dc's import fills most of the grid
     dc = [*lib.pack_steps_ms([[0, 1, 226_559_648, 0], [3, 0, 0, 1733]]), lib.step_ms(b'record')]
@@ -338,8 +330,7 @@ def product_previews(lib, fb, out=None):
     # The first start's setup (#412: an OS file's and the content's bytes in MiB; its content packs read: a moment
     # between counts).
     lib.mods_reset()
-    lib.mods_ready(b'', b'')
-    lib.mods_saving(0, 0, 0, 0)
+    lib.mods_saving(0, 0, 0)
     for step, title, (done, total, mb, phase), name in (
         (1, b'Checking the OS', (1 * MIB, 2_700_000, 1, 1), 'first-start-1.png'),
         (2, b'Adding firmware to the library', (2 * MIB, 2_700_000, 1, 5), 'first-start-2.png'),
@@ -353,7 +344,7 @@ def product_previews(lib, fb, out=None):
         lib.mods_counted(0)
         lib.mods_progress(1000 * step)
         mods_save(name)
-    lib.mods_saving(0, 2, 0, 1)
+    lib.mods_saving(2, 0, 1)
     lib.mods_progress_title(b'Saving settings')
     lib.mods_plan(5, 5)
     lib.mods_setup_weights(5)
@@ -378,49 +369,6 @@ def product_previews(lib, fb, out=None):
     lib.ui_render_saver(fb, 450, 0)
     keep('saver-2-later.png')
     return cuts
-
-
-def mods_previews(lib, fb, out):
-    """The screens only a build with mods shows (#393: off for launch): home's mods row and SHIFT's safe boot, safe mode,
-    its progress screen, a refused key's line, Mod memory pending."""
-    out.mkdir(parents=True, exist_ok=True)
-
-    def save(name):
-        lib.flow_draw(fb, b'')
-        png(out / name, pixels(fb))
-
-    lib.flow_start(1)
-    lib.flow_safe(b'Boot without mods', 0)
-    lib.flow_home(b'OP-XY 1.2.1', 10, 1 << 1 | 1 << 2, 3)
-    lib.flow_turn(1, 2)
-    save('home.png')
-    lib.flow_hold(SHIFT, 1)
-    save('home-shift.png')
-    lib.flow_hold(SHIFT, 0)
-    lib.flow_safe(b'Restore Open-XY (10 mods)', 1)
-    lib.flow_home(b'OP-XY 1.2.1', 10, 1 << 1, 1)
-    save('home-safe-mode.png')
-    lib.flow_safe(b'', 0)
-    lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
-    lib.flow_hold(SHIFT, 1)
-    lib.flow_key(M4)  # SHIFT + m4 with no mods saved: the line says why
-    lib.flow_hold(SHIFT, 0)
-    save('home-refused.png')
-    lib.mods_reset()
-    lib.mods_ready(b'', b'')
-    lib.mods_saving(0, 1, 2, 3)
-    lib.mods_progress_title(b'Booting without mods')
-    lib.mods_progress(1200)
-    lib.mods_draw(fb)
-    png(out / 'safe-mode-running.png', pixels(fb))
-    lib.flow_start(1)
-    lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
-    lib.flow_settings(3, 1, b'')
-    lib.flow_turn(1, -9)
-    lib.flow_turn(1, 4)
-    lib.flow_key(KNOB1)
-    lib.flow_turn(1, 3)
-    save('settings-memory-pending.png')
 
 
 if __name__ == '__main__':

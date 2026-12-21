@@ -305,25 +305,16 @@ const char* start_note();
 const char* version_label();
 const char* image_label();
 #if defined(XYF_USB_FILE_WRITE)
-// b: the menu's Mods page (xyf_mods_io.cpp). mods_start: the start mods.apply runs (the same
-// request bytes, SHA-256 included; status, job id, missing input; missing = mods_ids_taken with
-// status state when both mods ids are the default and the boot-once entry). job_view: the running or last
-// job as job.status sees it (state 0 none, 1 running, 2 ended; the library commit is phase finish,
-// commit = 1 while it runs, done of 3; a failed commit is failed). job_stop (#291): the build paused, its output kept
-// for the next start of the same request (phase cancelled; s_ok; s_state in the commit, which goes on to its end;
-// s_not_found: no job runs; a content switch is shown with its own id, commit 0, and job_stop never stops it:
-// s_not_found). mods_start's build is resumable (usb_service_mods_apply.ipp). page_serving: is A XY Forever's file
-// engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the page's reads. page_busy:
-// a job owns the slot (mods.apply or a content switch) or its write window is closing: the page
-// sends no storage request then (no request; A's handles are gone after the window). It only asks (#379: the menu
-// polls it every frame); page_claim asks as work about to use storage does, and first stops the idle blob collector.
-static const uint32_t mods_ids_taken = 5;
+// b: the menu's state (xyf_mods_io.cpp). job_view: the running or last job as job.status sees it (state 0 none,
+// 1 running, 2 ended; a content switch, the config job, an adoption, a workspace swap; commit 0). page_serving: is A
+// XY Forever's file engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the menu's reads.
+// page_busy: a job owns the slot or its write window is closing: the menu sends no storage request then (no request;
+// A's handles are gone after the window). It only asks (#379: the menu polls it every frame); page_claim asks as work
+// about to use storage does, and first stops the idle blob collector.
 struct JobView {
     uint32_t state, id, phase, done, total, error, status, debris, commit;
 };
-uint32_t mods_start(const uint8_t* payload, uint32_t length, uint32_t& job, uint32_t& missing);
 void job_view(JobView& view);
-uint32_t job_stop();
 // #291: the boot plan is unfinished (xyf_converge.hpp plan_running_text in the fingerprint's place; one read).
 bool plan_running();
 uint32_t page_serving();
@@ -334,7 +325,7 @@ bool page_claim();
 // setting or a pack saved at its quiet moment) or a write window closing. A build, a content switch, an adoption, an
 // import, a host's transfer: not.
 bool page_finishing();
-// One turn of scratch for the Mods metadata reader, after page_busy() clears.
+// One turn of scratch for the menu's record reader (config.json), after page_busy() clears.
 void* mods_metadata_work();
 static const uint32_t mods_metadata_bytes = 0x10000u;
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write
@@ -369,8 +360,7 @@ const char* content_undo();
 // library entry id as a job, without writing the default (status as content_undo's start: s_ok started,
 // s_busy, s_link, s_bad_request). config_store: the config job (job_view: phase 0 running, 8 done, 9 failed;
 // error as a switch's): the record written (replaced by renames), A's window closed, then the default set to
-// default_id unless it is that already ("" or 0: not changed). job_target: the entry the last mod job
-// committed into ("mods-a" / "mods-b").
+// default_id unless it is that already ("" or 0: not changed).
 uint32_t content_switch(const char* id);
 // #204: content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
@@ -383,7 +373,7 @@ bool content_unfinished();
 // #183, mode adopt_content: OS 1.2.1 entry id's content set (firmware.version, content.sha256) from the live
 // /yaffs2/content/ as found (#407: its official paths, whatever their bytes; an op1_factory.json Open-XY added to put
 // back, else as found); the default unchanged; nothing removed. Errors (status s_refused): e_info (9) id is not an
-// OS 1.2.1 entry, e_content (15) the content is not in the official state (mods' content installed or a switch
+// OS 1.2.1 entry, e_content (15) the content is not in the official state (another firmware's content installed or a switch
 // unfinished). Done at once when the entry has its content.sha256.
 // #407, mode adopt_previous: library entry id ("previous") from /yaffs2/previous-os.ldr, the os.ldr the device ran
 // before XY Forever (the install page moved it there), with the files of /yaffs2/content/ that are not official
@@ -412,25 +402,22 @@ uint32_t adopt_start(const char* id, uint32_t mode);
 // #291: STOP while adopt_content reads the content (nothing written yet): it ends now, error 19 (status s_cancelled);
 // s_state past the reading (its writes go on to their end); s_not_found: no content set runs.
 uint32_t adopt_stop();
-// #183: can a mod build have base id's content set? s_ok: it has one, or the live content looks official (the official
-// state, the 1.2.1 catalog) so the build's adopt_content can make it; s_refused with why (a sentence); else the status
-// (busy, link, storage). Reads only.
+// #183: can base id have its content set? s_ok: it has one, or the live content looks official (the official state,
+// the 1.2.1 catalog) so adopt_content can make it; s_refused with why (a sentence); else the status (busy, link,
+// storage). Reads only.
 uint32_t content_set_check(const char* id, const char*& why);
 // #507: XY Forever's official copy (content-official/op1_factory.json) is missing and the content state is official,
 // so adopt_content saves it from the stock set (when the live catalog is its list's). Reads only; false when unsure.
 bool official_copy_due();
-// The save-time log (xyf_save_log.hpp). save_log_begin: the Save key (the times start; the build, the
-// switch and the record add theirs; the record's job writes the line); save_log_selection: what was asked;
-// save_log_lap: the part from now (xyf::save_log::Part); save_log_drop: the Save failed (no line).
+// The save-time log (xyf_save_log.hpp). save_log_begin: the Save key (the times start; the switch and the record add
+// theirs; the record's job writes the line); save_log_lap: the part from now (xyf::save_log::Part); save_log_drop: the
+// Save failed (no line).
 void save_log_begin();
-void save_log_selection(uint32_t mods, bool expanded, uint32_t added, uint32_t removed);
 void save_log_lap(uint32_t part);
 void save_log_drop();
 uint32_t config_store(const char* text, uint32_t length, const char* default_id);
 // #197: the fingerprint (xyf_converge.hpp mark_path) replaced as config.json is, by the config job (no default change).
 uint32_t mark_store(const char* text, uint32_t length);
-// #293: the applied record (xyf_converge.hpp applied_path) replaced as config.json is (the config job, no default change).
-uint32_t applied_store(const char* text, uint32_t length);
 // #289: the first start's setup record (xyf_converge.hpp setup_path): "state=running", or with done "state=done",
 // replaced as config.json is (the config job, no default change; status as config_store).
 uint32_t setup_store(bool done);
@@ -479,7 +466,6 @@ void content_stale();
 // new copy is not the one marked).
 void inbox_put(const char* path);
 void inbox_put_name(const char* name); // (its name in the inbox)
-const char* job_target();
 // settings.json (xyf_settings.hpp). settings_load: once A serves, one bounded read (settings.json, else
 // settings.json.old; absent or unreadable: the defaults); true when done (call each menu pass until then).
 // settings: the record (the defaults until loaded). settings_store: the record replaced as config.json is (the

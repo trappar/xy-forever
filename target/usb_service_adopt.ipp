@@ -17,7 +17,7 @@
 // and when it failed.
 // #183, the content set's mode (adopt_content, job_kind 3 too): an OS 1.2.1 entry without content.sha256 gets its
 // content set from the live content, as `xyf_host.py library-add --content` writes it from the owner's copy. Only read,
-// before anything is written: the content state must be official (no mods' content installed); /yaffs2/content/ is
+// before anything is written: the content state must be official (no other firmware's content installed); /yaffs2/content/ is
 // listed (dlc/ and user/ aside: sound packs and the owner's), its official paths sorted bytewise (#331:
 // xyf_official_content.hpp; other files stay where they are, outside the set) and each file hashed: #407, the content as
 // found, whatever its bytes (a link, a path too long for a list or past the list's bound is left out, and stays). An
@@ -453,7 +453,7 @@ void check_stop() {
     if (job_state != job_busy || job_kind != 3 || a.copy != usb_service::adopt_check) return;
     if (a.in >= 0) a.io.close(a.in);
     a.in = -1;
-    a.error = U32(mj::Error::cancelled);
+    a.error = U32(xyf::content::e_cancelled);
     a.code = P::s_cancelled;
     a.step = ad_ended;
     a.ended_ms = now();
@@ -1169,7 +1169,8 @@ void adopt_step(AdoptSlot& a) {
             a.io.fail(r);
             return adopt_fail(a, xc::e_link, P::s_link);
         }
-        const bool tidy = a.copy == us::adopt_uninstall_tidy; // #334: mods' content (or none known): nothing to clean
+        const bool tidy =
+            a.copy == us::adopt_uninstall_tidy; // #334: another firmware's content (or none known): nothing to clean
         const bool quiet = tidy || a.copy == us::adopt_found || a.keep;
         if (r.value == 0 && previous) { // #407: a switch cut: the previous entry is made, its content not installed
             a.record = 0;

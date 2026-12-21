@@ -60,11 +60,10 @@ LARGE_FRAMES = ('xyf_core::tfw::Archive::open(',)
 # The signature check: its whole call tree, and the bound on its stack.
 SIGNATURE = ('tfw_signature', 'p224', 'hash')
 SIGNATURE_STACK = 3072
-# Mod assembly's patch and content steps: no calls outside xyf_core at all
+# A content pack's manifest check (sound_pack_archive.hpp): no calls outside xyf_core at all
 # (no memcpy, memset or division helpers), no BSS, no recursion.
-MOD_ASSEMBLY = ('mod_patch', 'mod_content')
-MOD_ASSEMBLY_TREE = MOD_ASSEMBLY + ('hash', 'ldr')
-MOD_ASSEMBLY_STACK = 2048
+PACK_MANIFEST = ('pack_manifest',)
+PACK_MANIFEST_STACK = 2048
 
 
 def compiled(test, folder, names, tmp, include=False, assemble=()):
@@ -139,12 +138,12 @@ class FreestandingTest(unittest.TestCase):
         self.assert_no_recursion(graph)
         self.assertLess(total, SIGNATURE_STACK)
 
-    def test_mod_assembly_is_freestanding(self):
+    def test_pack_manifest_is_freestanding(self):
         """Cross-compile check (compile and assemble only; nothing is linked into a firmware build)."""
         total, graph = 0, {}
-        with tempfile.TemporaryDirectory(prefix='xyf-free-mods-') as tmp:
-            heads = compiled(self, 'native', MOD_ASSEMBLY_TREE, tmp, assemble=MOD_ASSEMBLY)
-            for name in MOD_ASSEMBLY_TREE:
+        with tempfile.TemporaryDirectory(prefix='xyf-free-packs-') as tmp:
+            heads = compiled(self, 'native', PACK_MANIFEST, tmp, assemble=PACK_MANIFEST)
+            for name in PACK_MANIFEST:
                 text = (Path(tmp) / (name + '.s')).read_text()
                 function = None
                 for line in text.splitlines():
@@ -157,8 +156,6 @@ class FreestandingTest(unittest.TestCase):
                         graph[function].add(call.group(1))
                 frames = [int(line.split('\t')[1]) for line in (Path(tmp) / (name + '.su')).read_text().splitlines()]
                 total += sum(frames)
-                if name not in MOD_ASSEMBLY:
-                    continue
                 calls = set(re.findall(r'\bcall\s+(_[A-Za-z0-9_.]+)', text))
                 self.assertEqual({c for c in calls if not c.startswith('__Z')}, set(), name)
                 self.assertNotRegex(text, r'\.(bss|lcomm|comm)\b', name + ' uses BSS')
@@ -168,7 +165,7 @@ class FreestandingTest(unittest.TestCase):
                     if len(f) > 2 and f[1].startswith(('.data', '.bss')):
                         self.assertFalse(int(f[2], 16), name + ' ' + f[1])
         self.assert_no_recursion(graph)
-        self.assertLess(total, MOD_ASSEMBLY_STACK)
+        self.assertLess(total, PACK_MANIFEST_STACK)
 
     def assert_no_recursion(self, graph):
         state = {}

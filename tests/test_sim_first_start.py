@@ -8,7 +8,7 @@ xy-forever/found.json says whether OS 1.2.1's content differs from official. Not
 official", and a nearly full device sets up all the same. One test runs the first start on each device state and boots
 every entry (menu.converge mode 2), checking its content byte for byte; another picks OS 1.2.1 on the Firmware page and
 boots it.
-Synthetic images (test_modpatch's stock, test_xyf's assembly) and content. Needs clang++ and the private stock 1.2.1
+Synthetic images (sim_base's stock, test_xyf's assembly) and content. Needs clang++ and the private stock 1.2.1
 images (skipped without them). No device access."""
 
 import hashlib
@@ -19,12 +19,11 @@ import zlib
 import pytest
 import test_sim_adopt as A
 import test_sim_device_uninstall as U
-from test_modpatch import CATALOG, profile_for, stock
+from sim_base import CATALOG, UNAVAILABLE, profile_for, stock
 from test_sim_content_set import open_xy
-from test_sim_mod_job import UNAVAILABLE
 from test_xyf import assemble
 
-from xy_forever import moddev, native_json, sim
+from xy_forever import device_jobs, native_json, sim
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 
@@ -145,7 +144,7 @@ class FirstStart(A.AdoptBase):
 
     def boot_once(self, entry, again=True):
         """menu.converge mode 2 of entry, then both processors in the OS; the content then; the menu again (again)."""
-        code, fields = moddev.converge(self.dev, moddev.ONCE, entry)
+        code, fields = device_jobs.converge(self.dev, device_jobs.ONCE, entry)
         self.assertEqual(code, 0, fields)
         self.wait(self.in_os, 'booted ' + entry)
         content = self.content()

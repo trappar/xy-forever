@@ -32,11 +32,6 @@ words of that processor (the reboot marker after the OS started).
 - **Delays**, in device time: `mount_ms`, `rw_mount_ms`, `unmount_ms`, `a_stall_now`.
 - **Ask before USB control:** `set ask 1` (or `--ask`: #65's setting as settings.json says, or as `settings.set`
   changes it; else it reads Off, and hosts here wait on it at most `XYF_ASK_LIMIT_S`).
-- **Mod builds:** `set hold_mod_verify 1` holds a USB mod build at verification after it writes its output parts.
-  The menu loop continues to answer CDC requests, including status and cancel, and cancellation still removes
-  the output. `set hold_mod_verify 0` lets verification proceed.
-- **Mods on or off** (#393, `target/xyf_mods_switch.hpp`): `set mods 2` on, `set mods 1` off, `set mods 0` the build's
-  (or `--mods on|off`); the next power-on runs as a build with that switch would (an update that turns it).
 
 ## Stock calls and A's requests
 

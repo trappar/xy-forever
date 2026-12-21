@@ -288,22 +288,8 @@ void content_pump() {
     if (pass > c.longest_ms) c.longest_ms = pass;
 }
 U32 content_begin(const char* id, bool menu, bool write_default);
-// The catalog mods.apply reads: the live one in the official state, else the saved official copy.
-const char* content_job_catalog() {
-    uint8_t head[xc::head_bytes];
-    uint32_t bytes = 0;
-    xc::State state;
-    const U32 code = file_client::read_file(xc::record_path, 0, true, head, sizeof(head), bytes, mounted);
-    if (code == P::s_not_found) // only a .old: mid-switch, not official
-        return file_client::read_file(xc::record_old, 0, true, head, sizeof(head), bytes, mounted) == P::s_ok ?
-                   xc::saved_catalog :
-                   job_catalog;
-    if (code != P::s_ok) return job_catalog;
-    xc::parse(head, bytes, state);
-    return state.kind == xc::official ? job_catalog : xc::saved_catalog;
-}
 void config_status(uint8_t seq, U32 want);
-// JOB_STATUS of a content switch: as the mod job's fields (phase inputs / content / finish; done, total: files).
+// JOB_STATUS of a content switch (phase inputs / content / finish; done, total: files).
 void content_status(uint8_t seq, U32 want) {
     ContentSlot& c = cslot();
     uint8_t* p = files;

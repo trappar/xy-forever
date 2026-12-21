@@ -1,18 +1,18 @@
 """The content switch on processor B in the simulator: config.boots_next with prepare of an entry whose content
 is not installed makes /yaffs2/content/ match it first (a job), then writes the default.
 
-official -> mods set A -> mods set B -> official, /yaffs2/content/ compared byte for byte (files and folders)
+official -> Open-XY build A -> Open-XY build B -> official, /yaffs2/content/ compared byte for byte (files and folders)
 with the expected tree at each step: official files untouched, the catalog exact, A's own files gone under B,
-everything of the mods gone at the end, content/dlc/ and an unknown file left alone. A fault, a power cut and A
+everything of the builds gone at the end, content/dlc/ and an unknown file left alone. A fault, a power cut and A
 going silent at every rename of a switch: the record says the old state, switching or the new one (never
 absent), nothing is bootable while it says switching, B answers, the window closes, the default stays; a repeat
 repairs. Refusals before any change; boot once refused; a plain power-on with content not usable changes no content,
 record or default (#197: it converges first, nothing to apply with no setup saved) and the menu says why.
-Synthetic packages (test_sim_mod_job.py's kit) always; the published 0.0.6 set when present. Needs clang++ and
-the private stock 1.2.1 images (skipped without them). No device access."""
+Synthetic builds (sim_base's stock image, test_xyf's assembly), each pushed with its content as `xyf dev` pushes one
+(package_store: its content retained as blobs, then the entry published). Needs clang++ and the private stock 1.2.1
+images (skipped without them). No device access."""
 
 import hashlib
-import json
 import shutil
 import sys
 import tempfile
@@ -22,13 +22,11 @@ import unittest
 from pathlib import Path
 
 import pytest
-from test_modpatch import CATALOG, OFFICIAL, finish, kit_for, profile_for, stock
-from test_sim_mod_job import LIB, UNAVAILABLE, Base
+from sim_base import CATALOG, INSERTS, LIB, OFFICIAL, UNAVAILABLE, Base, profile_for, stock
+from test_xyf import assemble
 
-from xy_forever import bounds, native_json
-from xy_forever import modkit as M
-from xy_forever import modpatch as MP
-from xy_forever import modsend as MS
+from xy_forever import bounds, dev_entry, native_json, package_store
+from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
@@ -37,6 +35,25 @@ RECORD = 'xy-forever/content-state.json'
 SAVED = 'xy-forever/content-official'
 STRAY = {'dlc/pack.bin': b'a dlc pack', 'stray.txt': b'not ours'}
 PLAY, PLUS, SHIFT = 51, 54, 55
+
+
+def with_machine(catalog, machine):
+    """catalog as an Open-XY build leaves it: its machine's entry after the official engines."""
+    at = INSERTS['engine_types']
+    return catalog[:at] + (',\n    {"type": "%s"}\n' % machine).encode() + catalog[at:]
+
+
+BUILDS = {  # each build's own content: A has files B lacks
+    'alpha': {
+        'op1_factory.json': with_machine(CATALOG, 'alpha'),
+        'display/alpha.svg': b'<svg id="alpha"/>',
+        'presets/alpha/default.json': b'{"alpha": 1}',
+    },
+    'gamma': {
+        'op1_factory.json': with_machine(CATALOG, 'gamma'),
+        'display/gamma.svg': b'<svg id="gamma"/>',
+    },
+}
 
 
 def official_list():
@@ -70,10 +87,18 @@ class Switch(Base):
         self.dev.t.close()
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
 
-    def build(self, machines, exts=()):
-        f = self.finished(self.start(machines, exts))
-        self.assertEqual(MS.PHASES[f['phase']], 'done', f)
-        return f['detail']
+    def build(self, name):
+        """Library entry name: an Open-XY build with content of its own (BUILDS[name]), pushed as `xyf dev` pushes
+        one, its content not installed."""
+        stock_bytes = (self.root / LIB / self.base / 'os.ldr').read_bytes()
+        image = assemble(stock_bytes, profile_for(stock_bytes), module=name.encode() * 16)
+        own = BUILDS[name]
+        files = dev_entry.entry_files(image, own, dev_entry.KIND_OPEN_XY, needs_os=dev_entry.sha256(stock_bytes))
+        with package_store.Session(self.dev) as session:
+            session.retain([(dev_entry.sha256(data), rel) for rel, data in own.items()], own)
+            session.publish('%s/%s' % (package_store.LIBRARY, name), files)
+        self.assertIn(MS.served(self.dev, out=lambda line: None), (0, ids.S_NOT_FOUND))
+        return name
 
     def expected(self, entry):
         """content/ after a finished switch to entry (None: the official content)."""
@@ -109,7 +134,9 @@ class Switch(Base):
             self.assertEqual(code, ids.S_STARTED)
             self.assertEqual((MS.PHASES[f['phase']], f['error'], f['detail']), ('done', 0, entry), f)
             self.assertEqual(f['done'], f['total'], f)
-            # the menu's line: the progress, never the entry's id, then blank (the menu shows the new default itself)
+            # the menu's line: the progress, never the entry's id, then blank (the menu shows the new default itself;
+            # its pass after the job's end sets it)
+            self.sim.until(lambda: self.menu_lines()[-1:] == [' '], 'the menu line blank', 2000)
             lines = self.menu_lines()
             self.assertEqual(lines[-1], ' ', lines)
             self.assertEqual([line for line in lines if entry in line], [], lines)
@@ -132,35 +159,24 @@ class Switch(Base):
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class SyntheticSwitch(Switch, unittest.TestCase):
     base = 'modbase'
-    unverified = True
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-simswitch-')
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.work = Path(cls.tmp.name)
-        data = stock()
-        (cls.work / 'kit.json').write_text(json.dumps(kit_for(profile_for(data))))
-        gen = Path(
-            M.split_kit(
-                cls.work / 'kit.json',
-                cls.work / 'packages',
-                finish=finish,
-                sdk_source='https://github.com/example/sdk@abc',
-            )['root']
-        )
-        cls.seed_with(gen, MP.info_values(gen / 'base/manifest.json')['profile'], data, CATALOG, official_list()[1])
+        cls.seed_base(stock(), CATALOG, official_list()[1])
         cls.seed_content()
 
     @pytest.mark.sim
     def test_round_trip_official_a_b_official(self):
         """Kept: The content switch round trip official, A, B, official."""
-        a = self.build(['alpha'])
+        a = self.build('alpha')
         self.assertEqual(self.record(), None)
         self.assertEqual(self.usable()[a], (False, True))
         f = self.switched(a)
         own = {p: b for p, b in content(self.root / LIB / a)[0].items() if p != 'op1_factory.json'}
-        self.assertTrue(own, 'the synthetic set installs files of its own')
+        self.assertTrue(own, 'the synthetic build installs files of its own')
         for path, data in own.items():  # #202: the kept and live paths share the blob, sealed read-only on the way
             blob = self.blob(data).stat()
             self.assertEqual(blob.st_mode & 0o777, 0o444, path)
@@ -192,7 +208,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             % (a, f['steps'], f['longest_ms'], f['elapsed_ms']),
             file=sys.stderr,
         )
-        b = self.build(['gamma'])  # built while A's content is installed
+        b = self.build('gamma')  # pushed while A's content is installed
         rel, data = next(iter(own.items()))
         live = self.root / 'content' / rel
         live.unlink()
@@ -224,7 +240,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
     def test_a_damaged_blob_is_never_published(self):
         """Kept: #202's guard. A damaged blob, writable (its sealed copy fails the SHA-256) or read-only (the
         staged link fails it), fails the switch before any live path changes; the writable one is left as it was."""
-        a = self.build(['alpha'])
+        a = self.build('alpha')
         path, data = next((p, b) for p, b in content(self.root / LIB / a)[0].items() if p != 'op1_factory.json')
         blob = self.blob(data)
         corrupt = bytes([data[0] ^ 1]) + data[1:]
@@ -313,7 +329,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.switched(entry, installed=state == 'installed')  # a repeat repairs
 
     def faults(self, kind):
-        a = self.build(['alpha'])
+        a = self.build('alpha')
         self.switched(a)  # Start each fault with the same published cache state.
         total = self.renames(a)
         self.assertGreater(total, 6)

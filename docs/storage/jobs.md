@@ -1,7 +1,7 @@
 # Content jobs and recovery
 
 Part of [package storage](packages.md). The existing single-job exclusion covers content switches,
-assembly, configuration saves, package sessions, MTP operations and storage-window closing.
+configuration saves, package sessions, MTP operations and storage-window closing.
 `job.status` retains its protocol 1.10 layout. Reporting APIs are in [the protocol](../protocol/cmd-storage.md).
 
 ## Durable intent (`job.json`)
@@ -31,8 +31,8 @@ content change. A cut during replay or undo replays that direction again. A boot
 replace unresolved intent. Neither `job.cancel` nor a new repair command is used for content jobs.
 
 The journal remains through default commit and is removed only after success (`job.json.old`, `.part`,
-then `job.json`, so cleanup cannot resurrect older intent). The menu's converge sequence (Boot
-without mods, Restore, the first row's apply; [state.md](state.md#saved-configuration)) retains intent
+then `job.json`, so cleanup cannot resurrect older intent). The menu's converge sequence (the
+first row's apply; [state.md](state.md#saved-configuration)) retains intent
 through its configuration/default commit: a switch is always followed by the record and the default. If
 power is lost before the configuration is saved, its existing old record remains; recovery installs the
 intended content/default, and the menu's Changes row lists what differs: the first row's PLAY converges to the record.
@@ -77,12 +77,12 @@ lists is there already, unusable (incomplete), else 16, 18, 21 as other jobs.
 
 ## The base's content set (#183) and what the first start keeps (#407)
 
-The first start's setup, a start whose base has no `content.sha256`, and a mod build make the base's content set
+The first start's setup and a start whose base has no `content.sha256` make the base's content set
 from the live content as found; the first start also keeps the previous OS and its content: [the content set](content-set.md).
 
 ## Inspection
 
-Protocol 1.21 adds `package.list` (one item/page, inbox/library/mod store), `state.get` (paged exact
+Protocol 1.21 adds `package.list` (one item/page, inbox and library), `state.get` (paged exact
 boot-slot, content and journal records), and `storage.space` (the existing 64-bit free-byte query).
 All replies are at most 1 KiB. Package identity is the SHA-256 of exact `files.sha256` bytes; a
 single file, including a firmware entry without a list, uses the file's own SHA-256.

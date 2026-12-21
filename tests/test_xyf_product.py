@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from xy_forever import xyf_build as builder
-from xy_forever.paths import DECRYPTED, SESSIONS
+from xy_forever.paths import DECRYPTED
 
 
 class ProductLayoutTest(unittest.TestCase):
@@ -72,38 +72,12 @@ class ProductFlowTest(unittest.TestCase):
         self.assertTrue(f['mtp'])  # 091: MTP mode from the v3 menu
 
 
-class ModsSwitchTest(unittest.TestCase):
-    """#414: the product leaves mods out (target/xyf_mods_switch.hpp); the mods check builds them, never installed."""
-
-    def test_the_product_has_mods_off_and_the_mods_check_on(self):
-        mode = builder.MODS_MODE
-        self.assertIn(mode, builder.MODES)
-        self.assertNotIn(mode, builder.PRODUCT_MODES)
-        self.assertEqual(builder.product_kind(mode), 'xyf-product')  # the product plus XYF_MODS 1
-        self.assertEqual(builder.MODS_DEFINES, ('-DXYF_MODS=1',))
-        self.assertFalse(builder.mods_in('xyf-product'))  # the switch's default: 0 for launch
-        self.assertTrue(builder.mods_in(mode))
-        self.assertEqual(builder.MOD_CONTENT_ONLY, ('mod_content',))  # the content packs' part, always
-        self.assertTrue(set(builder.MOD_CONTENT_ONLY) < set(builder.MOD_JOB_MODULES))
-
-    def test_the_switch_default_turns_mods_on_in_the_product(self):
-        text = builder.target_source('xyf_mods_switch.hpp')
-        on = text.replace('#define XYF_MODS 0', '#define XYF_MODS 1')
-        self.assertNotEqual(on, text)
-        real = builder.target_source
-        try:
-            builder.target_source = lambda name: on if name == 'xyf_mods_switch.hpp' else real(name)
-            self.assertTrue(builder.mods_in('xyf-product'))
-        finally:
-            builder.target_source = real
-
-
 class FrameLogSwitchTest(unittest.TestCase):
-    """#415: the frame log only in the measuring build (installable) and the mods check (compiled, so CI catches it)."""
+    """#415: the frame log only in the measuring build (installable)."""
 
     def test_the_frame_log_is_never_in_the_product(self):
         self.assertEqual(builder.FRAMES_DEFINES, ('-DXYF_FRAME_LOG=1',))
-        self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE, builder.MODS_MODE))
+        self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE,))
         self.assertNotIn(builder.FRAMES_MODE, builder.PRODUCT_MODES)
         self.assertEqual(builder.product_kind(builder.FRAMES_MODE), 'xyf-product')
         self.assertIn(builder.FRAMES_MODE, builder.MODES)
@@ -167,8 +141,6 @@ class PlainImageTest(unittest.TestCase):
         ]
         if not all(p.exists() for p in images):
             self.skipTest('official images absent')
-        # A mod image assembled on the device (scripts/mod_boot.py evidence), when present.
-        images += sorted(SESSIONS.glob('*-mod-boot-*/assembled/os.ldr'))[:1]
         for p in images:
             records = parse_ldr(p.read_bytes())
             validate_memory(records, allowed, protected)

@@ -142,17 +142,4 @@ void bind_manifest(nb::module_ m) {
             return recognised(out);
         },
         nb::arg("name"), nb::arg("names"), nb::arg("info").none(), nb::arg("vendor_pack"));
-    m.def("check_os", [](const Manifest& a, const Manifest& b) { return static_cast<int>(check_os(a, b)); });
-    m.def("check_mod", [](const Manifest& a, const Manifest& b) { return static_cast<int>(check_mod(a, b)); });
-    m.def("check_assembled",
-          [](const Manifest& a, const Manifest& b) { return static_cast<int>(check_assembled(a, b)); });
-    // check_apply(entry, base, mods, count) -> (dependency, the failing mod's index).
-    m.def("check_apply",
-          [](const Manifest& entry, const Manifest& base, const std::vector<const Manifest*>& mods, uint32_t count) {
-              if (count > mods.size()) throw nb::value_error("count past the mods");
-              uint32_t failed = 0;
-              const int d = static_cast<int>(check_apply(entry, base, mods.data(), count, failed));
-              return std::make_tuple(d, failed);
-          });
-    m.def("needs", [](const Manifest& a, const Manifest& b) { return needs(a, b); });
 }

@@ -14,7 +14,6 @@ CMD_LEAVES = (  # (first type, last type, file, title)
     (0x36, 0x37, 'cmd-settings.md', 'device settings'),
     (0x38, 0x3F, 'cmd-boots-next.md', 'what boots next'),
     (0x40, 0x43, 'cmd-library.md', 'library commands'),
-    (0x44, 0x44, 'cmd-mods.md', 'mod building'),
     (0x45, 0x48, 'cmd-jobs.md', 'job commands'),
     (0x49, 0x4C, 'cmd-storage.md', 'package and storage reports'),
     (0x4D, 0x5F, 'cmd-config.md', 'saved inputs'),

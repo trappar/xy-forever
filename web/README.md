@@ -4,8 +4,8 @@ The website of XY Forever, the firmware manager for the OP-XY: it installs XY Fo
 the sound packs, browses the OP-XY's files, and updates or uninstalls XY Forever, talking to the OP-XY over Web
 Serial. Desktop Chrome (or Edge) only.
 
-Mods are off in what ships (#393, `src/flags.ts`): no Mods page or link; its tests turn them on (`globalThis.xyfMods`).
-With them on, the host never assembles firmware: it sends mod packages and asks the OP-XY to build.
+It installs and boots Open-XY like any other firmware. It never builds mods and never reads Open-XY's catalog: the
+Open-XY website hosts that.
 
 ## Run
 
@@ -30,7 +30,7 @@ action is a mutation in one shared scope, so the OP-XY gets one at a time (`src/
 from a click.
 
 Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) introduces XY Forever and links to
-**Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/mods/`, `/manage/files/`,
+**Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/firmware/`, `/manage/content/`, `/manage/files/`,
 `/manage/settings/`). An OP-XY whose XY Forever is older than the site has only the Device page, with its update.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
@@ -42,28 +42,13 @@ header: [Home and the site's flow](docs/site.md).
   Serial (or the simulator with `?sim=PORT`); in browsers without Web Serial, the one thing to do.
 - **Install** (#178, #283): installs XY Forever on a stock OP-XY as one live checklist that ticks itself (the dev
   menu's MTP over WebUSB, or a drag into Explorer on Windows; te-boot over Web MIDI only behind "I don't see 3. dev
-  menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (**Mods** with mods on, else Device). It installs Stable, or the site's Canary (opt-in) or Preview (default on PR previews) build. The whole flow: [the Install page](docs/install.md).
+  menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage's Device page. It installs Stable, or the site's Canary (opt-in) or Preview (default on PR previews) build. The whole flow: [the Install page](docs/install.md).
 - **Device**: what boots next and the XY Forever build, with the Update offer and Uninstall:
   [the Device page](docs/device.md).
 - **Firmware**: the firmware library. Boots next, add a bare `os.ldr` under a name, replace, rename, mark for
   deletion: [the Firmware page](docs/device.md#firmware).
 - **Content**: the sound packs, on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
   [the Content page](docs/device.md#content).
-- **Mods** (while mods are on): **Open-XY mods**: Open-XY's published kit (`https://open-xy.com/kit.json.gz`, read fresh each time, so
-  a newer kit's entries show without a new deployment) and its release's builder (`core.mjs` from
-  `https://open-xy.com/sdk/<version>/builder/`, with its imports beside it in the repository's layout), both loaded at
-  run time (`src/kit/source.ts`; in development the dev server proxies them, the builder falling back to the release
-  tag on jsDelivr). The builder checks the kit and finishes each machine's content; the app splits it into packages
-  exactly as `modkit split` does (`src/kit/`); choose mods, send the base and the chosen packages, and save the
-  selection (`config.set`). A kit it cannot package is refused with the reason, a failed download says what to do.
-  When the live kit cannot be read or split, the site's pinned Open-XY 0.0.7 kit stands in ("(pinned)"): served here
-  without teenage engineering's material (`scripts/web_open_xy.py`, run by the Pages build, with Open-XY's notices and
-  sources), refilled from Open-XY's repository at v0.0.7 (`src/kit/pinned.ts`).
-  The vendored v0.0.7 builder (`src/vendor/open-xy/builder/`) is the tests' reference and the pinned kit's builder.
-  Packages on the device grouped by kind (synths, drums, samplers, effects, players, extensions) with their
-  saved on/off state; add packages from a folder (a `modkit split` generation folder); remove a package or a whole set;
-  **Mods on the OP-XY**: the mods it runs and Mod memory, saved as the device's Mods menu does
-  (`config.set`: checked and kept, or refused with the reason; built the next time XY Forever starts).
 - **Files**: browse the two storages, named as MTP names them: `system` (`/yaffs2`) and `user` (`/fat32`, the OS's
   user files) under OP-XY in the breadcrumbs (the folder shown is `?dir=`, `system/content`; a folder's chevron unfolds
   it in place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.
@@ -80,7 +65,7 @@ user (`storage.space`, `freeSpace`; system alone before protocol 1.44) and the l
 
 On the OP-XY: Settings → about → uninstall, then hold m4 until the band fills. In the web app:
 **Uninstall XY Forever** on the **Device** page (XY Forever 0.2.0 or later). After confirmation
-the OP-XY restores official OS 1.2.1 and its content, removes its XY Forever library, mods and
+the OP-XY restores official OS 1.2.1 and its content, removes its XY Forever library and
 settings, and restarts. Progress appears on the
 device and in the connected browser. The device continues if USB disconnects. The browser confirms
 the same unit returned to stock when its stock USB identity is visible. Otherwise it asks you to
@@ -89,7 +74,7 @@ confirm when the usual instrument screen appears.
 ## Test
 
 ```sh
-mise run web-test    # the client's Vitest run, then this app's (test/: config parsing, mod grouping, path rules,
+mise run web-test    # the client's Vitest run, then this app's (test/: path rules,
                      # the install checks and steps), then both type checks
 mise run web-e2e     # Playwright: the app in the system Chrome against the simulator and fake devices (e2e/)
 ```

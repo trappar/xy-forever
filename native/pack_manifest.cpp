@@ -1,6 +1,10 @@
-// ------------------------------------------------------------------- JSON (RFC 8259), bounded, iterative
+// A content pack's vendor manifest check (pack_manifest.hpp).
+#include "pack_manifest.hpp"
+namespace xyf_core { namespace pack_manifest {
+namespace {
+const U32 none = 0xffffffffu, max_depth = 32;
 #if defined(__bfin__)
-// Keep the shared catalog and pack parser compact in the stage-2 image.
+// Keep the parser compact in the stage-2 image.
 #pragma GCC push_options
 #pragma GCC optimize("Os")
 #endif
@@ -90,27 +94,13 @@ bool ascii_string(const Byte* text, U32 begin, U32 end, const char* wanted) {
     }
     return !*wanted;
 }
-// Where a top-level key's array closes, and the last byte before that.
-struct ArrayEnd {
-    U32 close, last, found;
-};
-// p[0..n) holds exactly one JSON value, at most `levels` deep. For each top-level object key keys[k]
-// whose value is an array, ends[k] says where the array closes. The top-level key whose string starts
-// at `mark`: `marked` = the last byte of its value when that is a number, else none.
-bool json(const Byte* p, U32 n, const char* const* keys, U32 key_count, ArrayEnd* ends, U32 levels, U32 mark,
-          U32& marked, const char* pack_id = 0) {
+// p[0..n) holds exactly one JSON value, at most max_depth deep (folder: see pack_manifest.hpp).
+bool json(const Byte* p, U32 n, const char* folder) {
     enum Want { value, value_or_close, key_or_close, key, colon, comma_or_close };
     Byte stack[max_depth];
-    U32 depth = 0, previous = none;
-    int current = -1, array = -1;
+    U32 depth = 0;
     Want want = value;
-    bool complete = false, marking = false, folder_value = false, saw_folder = false;
-    bool schema_value = false;
-    marked = none;
-    for (U32 k = 0; k != key_count; ++k) {
-        ends[k].close = ends[k].last = none;
-        ends[k].found = 0;
-    }
+    bool complete = false, folder_value = false, saw_folder = false, schema_value = false;
     for (U32 i = 0; i < n;) {
         const Byte c = p[i];
         if (ws(c)) {
@@ -125,7 +115,7 @@ bool json(const Byte* p, U32 n, const char* const* keys, U32 key_count, ArrayEnd
         else if (want == comma_or_close) {
             if (c == ',') {
                 want = stack[depth - 1] == '{' ? key : value;
-                previous = i++;
+                ++i;
                 continue;
             }
             if (c != (stack[depth - 1] == '{' ? '}' : ']')) return false;
@@ -133,59 +123,39 @@ bool json(const Byte* p, U32 n, const char* const* keys, U32 key_count, ArrayEnd
         } else if (want == key || want == key_or_close) {
             if (c != '"' || (end = string_end(p, n, i)) == none) return false;
             if (depth == 1) {
-                schema_value = pack_id && ascii_string(p, i, end, "schema");
-                if (pack_id && ascii_string(p, i, end, "folder")) {
+                schema_value = ascii_string(p, i, end, "schema");
+                if (ascii_string(p, i, end, "folder")) {
                     if (saw_folder) return false;
                     folder_value = saw_folder = true;
                 }
-                marking = i == mark;
-                current = -1;
-                for (U32 k = 0; k != key_count; ++k) {
-                    const U32 len = length(keys[k], 32);
-                    bool match = end - i - 1 == len;
-                    for (U32 x = 0; match && x != len; ++x) match = p[i + 1 + x] == Byte(keys[k][x]);
-                    if (match) current = int(k);
-                }
             }
             want = colon;
-            previous = end;
             i = end + 1;
             continue;
         } else if (want == colon) {
             if (c != ':') return false;
             want = value;
-            previous = i++;
+            ++i;
             continue;
         } else if (c == '"') {
             end = string_end(p, n, i);
-            if (end == none || (folder_value && !ascii_string(p, i, end, pack_id)) ||
+            if (end == none || (folder_value && !ascii_string(p, i, end, folder)) ||
                 (schema_value && ascii_string(p, i, end, "xy-forever.package")))
                 return false;
             folder_value = false;
         } else if (folder_value) return false;
         else if (c == '{' || c == '[') {
-            if (depth == levels) return false;   // levels <= max_depth
-            marking = schema_value = false;
+            if (depth == max_depth) return false;
+            schema_value = false;
             stack[depth++] = c;
-            if (c == '[' && depth == 2 && stack[0] == '{') array = current;
             want = c == '{' ? key_or_close : value_or_close;
-            previous = i++;
+            ++i;
             continue;
-        } else if (c == '-' || digit(c)) {
-            end = number_end(p, n, i);
-            if (marking) marked = end;
-        } else if (c == 't' || c == 'f' || c == 'n') end = literal_end(p, n, i);
+        } else if (c == '-' || digit(c)) end = number_end(p, n, i);
+        else if (c == 't' || c == 'f' || c == 'n') end = literal_end(p, n, i);
         else return false;
-        marking = false;
-        if (closing) {
-            if (c == ']' && depth == 2 && stack[0] == '{' && array >= 0) {
-                ends[array].close = i;
-                ends[array].last = previous;
-                ++ends[array].found;
-            }
-            if (--depth == 1) array = -1;
-        } else if (end == none) return false;
-        previous = end;
+        if (closing) --depth;
+        else if (end == none) return false;
         i = end + 1;
         if (depth == 0) complete = true;
         else want = comma_or_close;
@@ -195,3 +165,10 @@ bool json(const Byte* p, U32 n, const char* const* keys, U32 key_count, ArrayEnd
 #if defined(__bfin__)
 #pragma GCC pop_options
 #endif
+}
+bool valid(const Byte* data, U32 bytes, const char* folder) {
+    U32 i = 0;
+    while (i != bytes && ws(data[i])) ++i;
+    return i < bytes && data[i] == '{' && json(data, bytes, folder);
+}
+}}

@@ -27,30 +27,24 @@ TEST_CASE("changes: every kind's row and value, in the list's order") {
     xch::clear(l);
     xch::add(l, xch::k_base, true, 0, "OP-XY 1.2.5");
     xch::add(l, xch::k_delete, false, 3, "Snaps");
-    xch::add(l, xch::k_mod, true, 7, "alpha");
-    xch::add(l, xch::k_mod, false, 8, "beta");
     xch::add(l, xch::k_pack, true, 2, "DC");
-    xch::add(l, xch::k_memory, true, 0, "");
-    xch::add(l, xch::k_safe, false, 0, "");
     xch::add(l, xch::k_setup, true, 0, "");
-    CHECK(text(l) == "firmware=OP-XY 1.2.5; Snaps=delete; alpha=on; beta=off; DC=on; mod memory=4 MiB; safe mode=off; "
-                     "other changes=apply");
+    CHECK(text(l) == "firmware=OP-XY 1.2.5; Snaps=delete; DC=on; other changes=apply");
     // #187: what stays when a row is undone (#413: m4's press on Changes; the firmware goes back too); the other
     // changes: not on the device
-    static const char* const keeps[] = {" goes back.", " is kept.",     " stays off.", " stays on.",
-                                        " stays off.", " stays 2 MiB.", " stays on.",  0};
+    static const char* const keeps[] = {" goes back.", " is kept.", " stays off.", 0};
     for (uint32_t i = 0; i != l.count; ++i) {
         const char* k = xch::keep(l.rows[i]);
         CHECK(((!k && !keeps[i]) || (k && keeps[i] && std::string(k) == keeps[i])));
     }
-    CHECK(xch::total(l) == 8);
-    CHECK(xch::find(l, xch::k_mod, 8)->on == 0);
-    CHECK(!xch::find(l, xch::k_mod, 9));
-    CHECK(xch::find(l, xch::k_memory, 0));
+    CHECK(xch::total(l) == 4);
+    CHECK(xch::find(l, xch::k_pack, 2)->on == 1);
+    CHECK(!xch::find(l, xch::k_pack, 9));
+    CHECK(xch::find(l, xch::k_setup, 0));
     // Past max_rows: counted, not listed. Names are cut to fit.
     xch::clear(l);
     for (uint32_t i = 0; i != xch::max_rows + 3; ++i)
-        xch::add(l, xch::k_mod, true, i, "a very long mod name that is cut");
+        xch::add(l, xch::k_pack, true, i, "a very long pack name that is cut");
     CHECK((l.count == xch::max_rows && xch::total(l) == xch::max_rows + 3));
     CHECK(strlen(l.rows[0].name) == xch::name_bytes - 1);
 }

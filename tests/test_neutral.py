@@ -15,30 +15,28 @@ class NeutralTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def test_packaged_modes_compare_the_candidate_even_when_a_module_exists(self):
+    def test_the_candidate_is_compared_even_when_a_module_exists(self):
         (self.root / 'module.bin').write_bytes(b'module')
-        self.assertIsNone(neutral.output_digest(self.root, 'xyf-product'))
+        self.assertIsNone(neutral.output_digest(self.root))
         (self.root / 'candidate.ldr').write_bytes(b'packaged')
-        self.assertEqual(neutral.output_digest(self.root, 'xyf-product'), hashlib.sha256(b'packaged').hexdigest())
+        self.assertEqual(neutral.output_digest(self.root), hashlib.sha256(b'packaged').hexdigest())
 
-    def test_mods_check_replaces_the_old_missing_candidate_result_and_detects_a_changed_link(self):
-        mode = neutral.MODS_MODE
+    def test_a_cached_result_is_reused_and_a_changed_build_detected(self):
+        mode = 'xyf-frames'
         out = self.root / mode
-        out.mkdir()
-        (out / 'neutral.txt').write_text('-\nok')
 
-        def link(*args, **kwargs):
+        def build(*args, **kwargs):
             out.mkdir()
-            (out / 'module.bin').write_bytes(b'linked')
+            (out / 'candidate.ldr').write_bytes(b'built')
             return mock.Mock(returncode=0)
 
         with (
             mock.patch.object(neutral, 'MODES', [mode]),
-            mock.patch.object(neutral.container, 'run', side_effect=link) as run,
+            mock.patch.object(neutral.container, 'run', side_effect=build) as run,
         ):
             first = neutral.build_all(self.root, self.root, cached=True)
-            self.assertEqual(first[mode], (hashlib.sha256(b'linked').hexdigest(), 'ok'))
+            self.assertEqual(first[mode], (hashlib.sha256(b'built').hexdigest(), 'ok'))
             self.assertEqual(neutral.build_all(self.root, self.root, cached=True), first)
             run.assert_called_once()
-        (out / 'module.bin').write_bytes(b'changed')
-        self.assertNotEqual(neutral.output_digest(out, mode), first[mode][0])
+        (out / 'candidate.ldr').write_bytes(b'changed')
+        self.assertNotEqual(neutral.output_digest(out), first[mode][0])

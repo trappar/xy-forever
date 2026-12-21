@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 
-from xy_forever import device_client, host_write, modsend, xyf_build
+from xy_forever import device_client, device_jobs, host_write, xyf_build
 from xy_forever import package_store as store
 from xy_forever import usb_proto as P
 from xy_forever.host_screen import SCREEN_BYTES, screen_png
@@ -49,7 +49,7 @@ SKIPPED = 'uninstall: rehearsal: | the stock boot write skipped'  # usb_service_
 POLL_S = 0.25
 UNINSTALL_S = 600.0  # the uninstall's bound, its content restore included
 SETUP_S = 600.0  # the first start's (it copies the OS into the library)
-PHASE_FAILED = modsend.PHASES.index('failed')
+PHASE_FAILED = device_jobs.PHASES.index('failed')
 
 
 class Failed(Exception):
@@ -88,7 +88,7 @@ class Rehearsal:
         mode = hello.keys.get('mode')
         if mode != MODE:  # the product's uninstall writes stock 1.2.1 to the boot partition: never here
             raise Failed('the device runs mode=%s, not the rehearsal build (mode=%s): not started' % (mode, MODE))
-        code, job = modsend.job_status(self.dev)
+        code, job = device_jobs.job_status(self.dev)
         if not code and job and job.get('state') == 1:
             raise Failed('a job is running (%s): not started' % job.get('detail'))
         if self.read(XYF + '/onboarding.json') != SETUP_DONE:
@@ -119,7 +119,7 @@ class Rehearsal:
         job, start, stages = struct.unpack_from('<I', body)[0], time.monotonic(), []
         while time.monotonic() - start < UNINSTALL_S:
             try:
-                code, f = modsend.job_status(self.dev, job)
+                code, f = device_jobs.job_status(self.dev, job)
             except OSError, TimeoutError:
                 break  # the restart
             if code or f is None:

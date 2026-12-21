@@ -17,7 +17,7 @@ import test_sim_pack_import as I
 from test_sim_packs_at_boot import row
 from test_sim_stop_resume import FINISHED, MARK
 
-from xy_forever import bounds, moddev, modsend, native_json, xyf_host
+from xy_forever import bounds, device_jobs, native_json, xyf_host
 from xy_forever.usb_proto import ids
 
 CLICK2 = xyf_host.KEYS['click2']
@@ -139,8 +139,8 @@ class PackTakeOver(I.PackSetup):
         self.until(lambda: self.taking(), 'the take-over step')
         for pressed in (1, 0):
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed))[0], ids.S_OK)
-        self.until(lambda: moddev.converge(self.dev, 0)[1].get('state') == 2, 'the plan stopped')
-        self.assertEqual(moddev.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start goes on from here.')
+        self.until(lambda: device_jobs.converge(self.dev, 0)[1].get('state') == 2, 'the plan stopped')
+        self.assertEqual(device_jobs.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start goes on from here.')
         self.live_as_found(self.theirs)
         self.assertFalse((self.root / 'xy-forever/pack-records/theirs').exists())
         self.sim.set('a_slow_ms', 0)
@@ -148,13 +148,13 @@ class PackTakeOver(I.PackSetup):
         self.until(lambda: self.sim.status()['listening'], 'the start')
         self.dev = self.connect(startup_ready=True)
         self.until(lambda: self.finished(), 'the plan finished')
-        self.until(lambda: moddev.converge(self.dev, 0)[1].get('state') == 0, 'the menu')
+        self.until(lambda: device_jobs.converge(self.dev, 0)[1].get('state') == 0, 'the menu')
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
         self.taken_over(self.root / 'xy-forever/packs/theirs')
         self.assertIsNone(self.off())
 
     def taking(self):
-        code, f = modsend.job_status(self.dev)
+        code, f = device_jobs.job_status(self.dev)
         return code == ids.S_OK and f['plan_label'] == 'Taking over Theirs'
 
     @pytest.mark.gate  # a start and a cut for each storage operation of the take-over
@@ -196,7 +196,7 @@ class PackTakeOver(I.PackSetup):
         self.converge()
         first = None
         while not self.finished():
-            code, f = modsend.job_status(self.dev)
+            code, f = device_jobs.job_status(self.dev)
             taking = code == ids.S_OK and f['plan_label'] == 'Taking over Theirs'
             done = self.sim.status()['storage_ops'] - ops
             if taking and first is None:
@@ -211,7 +211,7 @@ class PackTakeOver(I.PackSetup):
         operations from here."""
         self.sim.set('cut_after', cut_after)
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(10)
         self.assertEqual(code, ids.S_OK)

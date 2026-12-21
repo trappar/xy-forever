@@ -14,9 +14,8 @@ npm install xy-forever
 | Import | Holds |
 |---|---|
 | `xy-forever` | Browser and Node: `connectWebSerial`, `Client` (the call layer), `XyfError`/`isXyfError`, files, firmware, packs, settings, the device's jobs, `protocol` (the generated module) |
-| `xy-forever/node` | Everything above, plus `tcpOpener` (TCP: the simulator) and `folderSource` (a mod package set on disk). Node 20.12 or later; its types need `@types/node` |
+| `xy-forever/node` | Everything above, plus `tcpOpener` (TCP: the simulator). Node 20.12 or later; its types need `@types/node` |
 | `xy-forever/dev` | **Unstable**, outside the version rules below: the raw link, developer commands, the WebSocket transport (the simulator through the development relay; in Node, 22.4 or later) |
-| `xy-forever/experimental` | **Experimental**, outside the version rules below: mod packages on the device, mod builds and the mod index. Mods are not a released XY Forever feature yet |
 
 Web Serial needs a desktop Chromium browser (Chrome, Edge, Opera). TypeScript: `moduleResolution` `bundler`,
 `node16` or `nodenext`.
@@ -73,8 +72,8 @@ straight in (a content switch answers `started`; follow it with `job.status`).
 A call's `timeoutMs` and `signal` bound it. Read-only commands such as `file.read` and `file.list` retry once after
 `RESEND_MS` (3 s). Streamed downloads and pipelined uploads can resume at the missing byte in smaller pieces, up to
 four times without progress. The final attempt gets the full request timeout. Writes, deletes and
-firmware, pack and mod changes change the owner's OP-XY: ask them first. Guide: [files](docs/files.md) (the file
-methods and their errors). The experimental entry: [mod packages and builds](docs/mods.md) (in the repository only).
+firmware and pack changes change the owner's OP-XY: ask them first. Guide: [files](docs/files.md) (the file
+methods and their errors).
 
 ## Versions and protocol
 
@@ -103,7 +102,7 @@ published package (`publishConfig.exports`, `files`): `./app` (strings and value
 
 ```sh
 pnpm install      # from the repository root (one workspace with web/)
-pnpm test         # Vitest: codec, call layer, Web Serial, end to end, relay, files, mods
+pnpm test         # Vitest: codec, call layer, Web Serial, end to end, relay, files
 pnpm typecheck    # tsc (mise run web-test runs it once, after the tests)
 pnpm exec vitest run test/files.spec.ts -t 'rename'   # one file, one test
 node test/conformance.ts --sim 127.0.0.1:7341,7342    # the conformance cases against a running simulator

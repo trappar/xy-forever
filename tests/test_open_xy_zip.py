@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+from sim_base import stock
 from test_ldr import image
-from test_modpatch import stock
 
 from xy_forever import dev_entry, open_xy_zip, package_records, sim, xyf
 from xy_forever import xyf_host as host
@@ -194,7 +194,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
             persist=False,
         )
         with (
-            mock.patch('xy_forever.moddev.ready'),
+            mock.patch('xy_forever.device_jobs.ready'),
             mock.patch('xy_forever.xyf.os_log_names', return_value=[]),
             mock.patch('xy_forever.xyf.remember_dev'),
             mock.patch('xy_forever.dev_entry.preflight', return_value=False),

@@ -131,7 +131,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"fail_mount", &shared->fail_mount},
                       {"otp_fail", &shared->otp_fail},
                       {"otp_preinit", &shared->otp_preinit},
-                      {"hold_mod_verify", &shared->hold_mod_verify},
                       {"hold_clock", &shared->hold_clock},
                       {"fail_select", &shared->fail_select},
                       {"statfs_override", &shared->statfs_override},
@@ -164,8 +163,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"knob_per_pass", &shared->knob_per_pass},
                       {"knob_wrap", &shared->knob_wrap},
                       {"knob_identity_fail", &shared->knob_identity_fail},
-                      {"ask", &shared->ask},
-                      {"mods", &shared->mods}};
+                      {"ask", &shared->ask}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {
                 *f.field = int32_t(value);

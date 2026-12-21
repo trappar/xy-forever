@@ -4,7 +4,7 @@
 #include "file_engine.hpp"
 #include "xyf_blob.hpp"
 #include "xyf_manifest.hpp"
-#include "../native/mod_content.hpp"
+#include "../native/pack_manifest.hpp"
 #include "../native/zip.hpp"
 
 // The caller opens the TFW container and keeps its source immutable.
@@ -175,8 +175,8 @@ inline zip::Status admit_end(Admission& a, const zip::Archive& archive, zip::Inf
     if (read != zip::Status::ok) return read;
     // The unpacked-pack parser allows an omitted folder. A second check against
     // "/" detects omission because no valid pack folder can match it.
-    using xyf_core::mod_content::pack_manifest;
-    if (!pack_manifest(manifest.text, manifest.bytes, pack.folder) || pack_manifest(manifest.text, manifest.bytes, "/"))
+    namespace pm = xyf_core::pack_manifest;
+    if (!pm::valid(manifest.text, manifest.bytes, pack.folder) || pm::valid(manifest.text, manifest.bytes, "/"))
         return zip::Status::layout;
     for (U32 j = 0; j != name_bytes + 1; ++j) result.folder[j] = pack.folder[j];
     result.manifest = pack.manifest;

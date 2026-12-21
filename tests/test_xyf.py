@@ -17,10 +17,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+from sim_base import profile_for, stock
 from test_ldr import header, image
-from test_modpatch import profile_for, stock
 
-from xy_forever import dev_entry, device_client, menu_log, midi_menu, moddev, package_records, sim, transport, xyf
+from xy_forever import dev_entry, device_client, device_jobs, menu_log, midi_menu, package_records, sim, transport, xyf
 from xy_forever import usb_proto as P
 from xy_forever.ldr import parse_ldr
 
@@ -43,7 +43,7 @@ def assemble(base, profile, module=b'\x11' * 64):
 
 
 class Synthetic:
-    """A synthetic stock image and its profile (test_modpatch's), standing in for OS 1.2.1 (the pin patched)."""
+    """A synthetic stock image and its profile (sim_base's), standing in for OS 1.2.1 (the pin patched)."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='xyf-test-'))
@@ -140,7 +140,7 @@ class CheckTest(Synthetic, unittest.TestCase):
     def test_which_it_is(self):
         self.assertTrue(dev_entry.open_xy_build(self.image, self.stock, self.profile))
         changed = bytearray(self.image)
-        changed[112 + 0x90] ^= 1  # a byte of the stock text record outside every edit (test_modpatch's TEXT_AT)
+        changed[112 + 0x90] ^= 1  # a byte of the stock text record outside every edit (sim_base's TEXT_AT)
         for other in (bytes(changed), self.stock, assemble(self.stock, dict(self.profile, module_base=0x8D000000))):
             self.assertFalse(dev_entry.open_xy_build(other, self.stock, self.profile))
         self.assertEqual(dev_entry.which(self.image, self.stock_path, self.sdk), dev_entry.OPEN_XY)
@@ -337,7 +337,7 @@ class DevTest(Synthetic, unittest.TestCase):
                 mock.patch.object(device_client, 'SIM', None),
                 mock.patch.object(device_client, 'device_ports', return_value=ports),
                 mock.patch('xy_forever.dev_persist.single_usb_unit', return_value=alone),
-                mock.patch.object(moddev, 'ready') as ready,
+                mock.patch.object(device_jobs, 'ready') as ready,
             ):
                 connect = mock.Mock(return_value=(dev, 'COM1', HELLO % '1.45'))
                 code, lines = self.dev(build, connect, persist=True)
@@ -412,7 +412,14 @@ class DevTest(Synthetic, unittest.TestCase):
                 code, lines = self.dev(build, connect, stock_os=stock_os)  # can't tell, without content: still pushed
                 self.assertEqual(
                     (code, lines),
-                    (2, [*said, 'xyf dev: ' + moddev.POWER, 'xyf dev: the OP-XY speaks XY Forever protocol 1.21; ...']),
+                    (
+                        2,
+                        [
+                            *said,
+                            'xyf dev: ' + device_jobs.POWER,
+                            'xyf dev: the OP-XY speaks XY Forever protocol 1.21; ...',
+                        ],
+                    ),
                 )
 
     def test_the_os_asked_to_restart_into_the_menu(self):
@@ -464,7 +471,7 @@ class DevTest(Synthetic, unittest.TestCase):
             mock.patch.object(device_client, 'device_ports', side_effect=[[], ['sim']]),
             mock.patch('xy_forever.dev_persist.single_usb_unit', side_effect=[True, True]) as census,
             mock.patch.object(package_store, 'Session', return_value=dev),
-            mock.patch.object(moddev, 'ready'),
+            mock.patch.object(device_jobs, 'ready'),
             mock.patch.object(xyf, 'remember_dev') as remembered,
         ):
             self.assertEqual(xyf.dev(args, lines.append), 0, lines)
@@ -495,10 +502,10 @@ class DevTest(Synthetic, unittest.TestCase):
                 raise xyf.Incompatible('...')
 
             args = SimpleNamespace(wait=600.0, verbose=False)
-            with mock.patch.object(moddev, 'ready'):
+            with mock.patch.object(device_jobs, 'ready'):
                 self.assertEqual(xyf.menu(args, lines.append, connect, menu), 0 if port == 'menu' else 2)
             self.assertEqual(asked, [False] * (tries - 1) + [False])
-            self.assertEqual(lines[0], 'xyf menu: ' + (moddev.POWER if tries > 1 else midi_menu.SENT))
+            self.assertEqual(lines[0], 'xyf menu: ' + (device_jobs.POWER if tries > 1 else midi_menu.SENT))
 
 
 class RestartOutcomeTest(unittest.TestCase):
@@ -537,7 +544,7 @@ class RestartOutcomeTest(unittest.TestCase):
             raise SystemExit('no menu')
 
         args = SimpleNamespace(wait=600.0, verbose=False)
-        with mock.patch.object(xyf.time, 'monotonic', lambda: clock[0]), mock.patch.object(moddev, 'ready'):
+        with mock.patch.object(xyf.time, 'monotonic', lambda: clock[0]), mock.patch.object(device_jobs, 'ready'):
             code = xyf.menu(args, out, connect, request, os_port)
         return code, lines, asked, clock[0] - 1000.0
 
@@ -549,7 +556,7 @@ class RestartOutcomeTest(unittest.TestCase):
             [
                 'xyf menu: ' + midi_menu.SENT,
                 self.WAITING,
-                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu; ' + moddev.POWER,
+                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu; ' + device_jobs.POWER,
             ],
         )
         self.assertLess(took, 5)
@@ -557,13 +564,13 @@ class RestartOutcomeTest(unittest.TestCase):
     def test_an_os_that_never_restarts_or_a_menu_that_never_comes(self):
         code, lines, _, took = self.run_menu([True])
         self.assertEqual(
-            (code, lines[-1]), (1, 'xyf menu: the OS did not restart within 10 s of the request; ' + moddev.POWER)
+            (code, lines[-1]), (1, 'xyf menu: the OS did not restart within 10 s of the request; ' + device_jobs.POWER)
         )
         self.assertLess(took, xyf.GONE_S + 1)
         code, lines, _, took = self.run_menu([True, False])
         self.assertEqual(
             (code, lines[-1]),
-            (1, 'xyf menu: the XY Forever menu did not answer within 60 s of the restart; ' + moddev.POWER),
+            (1, 'xyf menu: the XY Forever menu did not answer within 60 s of the restart; ' + device_jobs.POWER),
         )
         self.assertLess(took, xyf.MENU_S + 1)
 
@@ -595,7 +602,7 @@ class RestartOutcomeTest(unittest.TestCase):
                 self.LOOKING,
                 'xyf menu: ' + midi_menu.SENT,
                 self.WAITING,
-                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu; ' + moddev.POWER,
+                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu; ' + device_jobs.POWER,
             ],
         )
         self.assertLess(took, xyf.GREET_PATIENCE_S + 5)
@@ -604,8 +611,8 @@ class RestartOutcomeTest(unittest.TestCase):
         """No OP-XY MIDI port (the OP-XY off, or an OS without one): the power line once PORT_S passed, then --wait."""
         code, lines, asked, _ = self.run_menu([False], answers_at=10**6)
         self.assertEqual(code, 1)
-        self.assertEqual(lines[:2], [self.LOOKING, 'xyf menu: ' + moddev.POWER])
-        self.assertEqual(self.said['xyf menu: ' + moddev.POWER], xyf.PORT_S)
+        self.assertEqual(lines[:2], [self.LOOKING, 'xyf menu: ' + device_jobs.POWER])
+        self.assertEqual(self.said['xyf menu: ' + device_jobs.POWER], xyf.PORT_S)
         self.assertEqual(asked, [])
 
     def test_each_line_leaves_at_once_into_a_pipe(self):
@@ -714,13 +721,13 @@ class StockOsTest(Synthetic, unittest.TestCase):
             {
                 lib + 'opxy-121/manifest.json': manifest,
                 lib + 'opxy-121/os.ldr': self.stock,
-                lib + 'mods-a/manifest.json': b'{}',
-                lib + 'mods-a/os.ldr': b'other',
+                lib + 'open-xy/manifest.json': b'{}',
+                lib + 'open-xy/os.ldr': b'other',
             }
         )
         target, lines = self.tmp / 'out' / 'os.ldr', []
         args = SimpleNamespace(out=target, wait=1.0, verbose=False)
-        with mock.patch.object(moddev, 'ready'):
+        with mock.patch.object(device_jobs, 'ready'):
             self.assertEqual(xyf.stock_os(args, lines.append, lambda *a, **k: (dev, 'sim', HELLO % '1.30')), 0)
         self.assertEqual(target.read_bytes(), self.stock)
         self.assertEqual(len(lines), 1)
@@ -737,7 +744,7 @@ class StockOsTest(Synthetic, unittest.TestCase):
         dev.files[lib + 'opxy-121/os.ldr'] = self.stock[:200] + b'?' + self.stock[201:]  # read back wrong
         lines.clear()
         args.out = self.tmp / 'again.ldr'
-        with mock.patch.object(moddev, 'ready'):
+        with mock.patch.object(device_jobs, 'ready'):
             self.assertEqual(xyf.stock_os(args, lines.append, lambda *a, **k: (dev, 'sim', HELLO % '1.30')), 1)
         self.assertFalse(args.out.exists())
 
@@ -1000,7 +1007,7 @@ class LogsTest(unittest.TestCase):
                 mock.patch.object(dev_entry, 'entry_files', return_value={}),
                 mock.patch.object(dev_entry, 'preflight', return_value=False),
                 mock.patch.object(dev_entry, 'run', return_value=code),
-                mock.patch.object(moddev, 'ready'),
+                mock.patch.object(device_jobs, 'ready'),
             ):
                 args = SimpleNamespace(stock_os=None, sdk=None, wait=1.0, verbose=False)
                 self.assertEqual(
@@ -1022,7 +1029,7 @@ class LogsTest(unittest.TestCase):
         self.assertEqual(
             lines,
             [
-                'xyf logs: ' + moddev.POWER,
+                'xyf logs: ' + device_jobs.POWER,
                 'xyf logs: the XY Forever menu did not answer within 5 s (--wait): power the OP-XY on holding PLAY, '
                 'then run it again',
             ],
@@ -1038,7 +1045,7 @@ class LogsTest(unittest.TestCase):
         args = SimpleNamespace(out=Path('unused'), wait=1.0, verbose=False)
         self.assertEqual(xyf.logs(args, lines.append, connect), 2)
         self.assertEqual(
-            lines, ['xyf logs: ' + moddev.POWER, 'xyf logs: the OP-XY speaks XY Forever protocol 1.21; ...']
+            lines, ['xyf logs: ' + device_jobs.POWER, 'xyf logs: the OP-XY speaks XY Forever protocol 1.21; ...']
         )
 
 

@@ -35,15 +35,6 @@ bool same(const char* a, uint32_t n, const char* word) {
         if (!word[i] || word[i] != a[i]) return false;
     return !word[i];
 }
-bool equal(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
-bool equal32(const uint8_t* a, const uint8_t* b) {
-    for (uint32_t i = 0; i != 32; ++i)
-        if (a[i] != b[i]) return false;
-    return true;
-}
 uint32_t nibble(char c) {
     return c >= '0' && c <= '9' ? uint32_t(c - '0') : c >= 'a' && c <= 'f' ? uint32_t(c - 'a' + 10) : 16;
 }
@@ -271,54 +262,4 @@ void legacy_info(const Manifest& m, store::Info& info) {
     info.machines = info.has_machines ? m.machines : 0;
 }
 
-namespace {
-bool firmware(const Manifest& m) { return m.type == type_none || m.type == type_firmware; }
-}
-
-Dependency check_os(const Manifest& dependent, const Manifest& entry) {
-    if (dependent.status != ok || entry.status != ok) return dep_invalid;
-    if (!has(dependent, key_needs_os)) return dep_not_dependent;
-    if (!firmware(entry)) return dep_not_firmware;
-    if (!has(entry, key_sha256)) return dep_no_sha256;
-    return equal32(dependent.needs_os, entry.sha256) ? dep_ok : dep_os_mismatch;
-}
-
-Dependency check_mod(const Manifest& base, const Manifest& mod) {
-    if (base.status != ok || mod.status != ok) return dep_invalid;
-    if (base.type != type_mod_base) return dep_not_base;
-    if (mod.type != type_mod) return dep_not_mod;
-    if (!equal(base.generation, mod.generation)) return dep_generation;
-    if (has(mod, key_profile) && !equal(base.profile, mod.profile)) return dep_profile;
-    return dep_ok;
-}
-
-Dependency check_assembled(const Manifest& base, const Manifest& assembled) {
-    if (base.status != ok || assembled.status != ok) return dep_invalid;
-    if (base.type != type_mod_base) return dep_not_base;
-    if (!firmware(assembled)) return dep_not_firmware;
-    if (!has(assembled, key_needs_os)) return dep_not_dependent;
-    if (!equal(base.generation, assembled.generation)) return dep_generation;
-    if (!equal32(base.needs_os, assembled.needs_os)) return dep_os_mismatch;
-    if (has(assembled, key_profile) && !equal(base.profile, assembled.profile)) return dep_profile;
-    return dep_ok;
-}
-
-Dependency check_apply(const Manifest& entry, const Manifest& base, const Manifest* const* mods, uint32_t count,
-                       uint32_t& failed) {
-    failed = count;
-    if (base.status != ok || entry.status != ok) return dep_invalid;
-    if (base.type != type_mod_base) return dep_not_base;
-    Dependency d = check_os(base, entry);
-    if (d != dep_ok) return d;
-    for (uint32_t i = 0; i != count; ++i) {
-        d = mods && mods[i] ? check_mod(base, *mods[i]) : dep_invalid;
-        if (d != dep_ok) {
-            failed = i;
-            return d;
-        }
-    }
-    return dep_ok;
-}
-
-bool needs(const Manifest& dependent, const Manifest& entry) { return check_os(dependent, entry) == dep_ok; }
 }}

@@ -30,7 +30,7 @@ finding stops the commit.
 
 The suite runs under pytest (`pyproject.toml`; tiers, budgets, plugins: `tests/conftest.py`), `-n auto`: the free
 cores, at most six, the concurrency the budgets are measured at (more tests at once raise each one's CPU time). Each
-test is in a tier: `fast` (the default), `gate` (slower: sanitizer builds, fuzzing, the published kit, the
+test is in a tier: `fast` (the default), `gate` (slower: sanitizer builds, fuzzing, the
 short simulator sweeps), `sim` (the simulator core, each test saying why it is kept) or `sweep` (chains of
 simulator restarts: they doubled a shared run, so only `test-sweeps`).
 
@@ -53,8 +53,7 @@ All host C++ (the tests', the host tools', the simulator's) is one CMake build: 
 `mise run check` (`scripts/check.py`) is the PR gate on a clean, committed tree (commit first: a dirty tree is
 refused): the product build into
 `build/product` plus `--verify` (cached, below; a verified build is copied to
-`../private/xy-forever/builds/<image>`), the mods check (`--xyf-mods-check`, #414: mods on, compiled and linked;
-cached the same way), `protogen --check`, `mise run lint`, the TypeScript checks in
+`../private/xy-forever/builds/<image>`), `protogen --check`, `mise run lint`, the TypeScript checks in
 `clients/ts` and `web` when they differ from the merge base with `origin/main` (or with `--js`), then one
 pytest run of every tier but the sweeps. A missing or stale `node_modules` (a fresh worktree) gets
 `pnpm install` first; `mise run build` does the same. A slow step or run is reported against check.py's
@@ -67,7 +66,7 @@ unless `--yes`); check runs its builds-only pass after a receipt. Never pruned: 
 your status notes name, the newest verified build of each checkout's sources, anything touched in the last
 hour.
 
-`mise run neutral [REF]` compares each mode's candidate with REF (`module.bin` for the link-only mods check).
+`mise run neutral [REF]` compares each mode's candidate with REF.
 A clean tree matches HEAD immediately. The product uses the firmware cache. Other modes cache per clean tree,
 REF per commit. All builds use this checkout's pinned image.
 

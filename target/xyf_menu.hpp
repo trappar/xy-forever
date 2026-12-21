@@ -23,7 +23,7 @@ enum Key : uint32_t {
 };
 // A knob push as PLAY; any other key unchanged.
 inline uint32_t as_play(uint32_t k) { return k - key_knob1 < knobs ? uint32_t(key_play) : k; }
-// Or'd into - / + for a knob turn's row (key_ui turn_knobs; the Mods page: SHIFT + turn = its filter), with the knob
+// Or'd into - / + for a knob turn's row (key_ui turn_knobs), with the knob
 // (#187: knob n turns column n) in knob_bits: turn_key(n, forward). A page that knows no knobs reads it as - / +.
 static const uint32_t key_turn = 0x100u, knob_shift = 10u, knob_bits = 3u << knob_shift;
 inline uint32_t turn_key(uint32_t knob, bool forward) {
@@ -34,10 +34,8 @@ inline uint32_t turn_knob(uint32_t k) { return ((k & knob_bits) >> knob_shift) +
 // turns knob n back one row, the next key forward.
 static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // #187: Settings is section . setting . value (Screen::settings), with a section's own page (Screen::section) and a
-// setting's own page (Screen::setting); xyf_settings.hpp. Every build has them (XYF_SETTING_OPTIONS: only the mod
-// code still tests it).
-#define XYF_SETTING_OPTIONS 1
-// content (#292): the Content page (the content packs, beside Mods); pack: a pack's own page. changes (#293): what the
+// setting's own page (Screen::setting); xyf_settings.hpp. Every build has them.
+// content (#292): the Content page (the content packs); pack: a pack's own page. changes (#293): what the
 // next boot changes (xyf_changes.hpp), a row each. firmware (#187): the bases (base switching: #188); base: a base's
 // own page. info: the offline modes' About page. uninstall (#318): About's Uninstall row's own page (a Settings page).
 enum class Screen : uint32_t {
@@ -58,9 +56,6 @@ enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
     continue_boot,   // boot the default (or the built-in copy)
-    safe_mode,       // "Boot without mods" (at once): the base with its official content, booted (the setup is kept)
-    restore,         // "Restore Open-XY": the saved Open-XY back as the default, booted
-    open_mods,       // open the Mods page (xyf_mods; stage 1 runs it)
     set_setting, // #187: setting `entry` (xyf_settings.hpp Row) takes value `setting_pick` at once (the caller's;
                  // settings_note: why not)
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
@@ -75,16 +70,9 @@ enum class Action : uint32_t {
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
 // row (Settings' About). #197: no Uninstall row on home (#318: it is About's last row, and the web app's).
-// #187 (the redesign): home is firmware, content, mods, changes (only while the next boot changes something) and
-// settings, each with its value; m4 boots and SHIFT + m4 is the safe boot (or Restore).
-enum MainItem : uint32_t {
-    item_firmware = 0,
-    item_content = 1,
-    item_mods = 2,
-    item_changes = 3,
-    item_settings = 4,
-    main_items = 5
-};
+// #187 (the redesign): home is firmware, content, changes (only while the next boot changes something) and settings,
+// each with its value; m4 boots.
+enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_changes = 2, item_settings = 3, main_items = 4 };
 // 193: what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not reported (the offline modes, whose stock OS is embedded: "Continue (built-in OP-XY)");
 // waiting: the first 400 ms of A's mount (the first row stays blank: a normal library arrives in about
@@ -100,7 +88,7 @@ enum StorageView : uint32_t {
     storage_repairing,
     storage_unavailable
 };
-// The offline modes: TRACK1..TRACK4 (keys 6..9) jump to Continue, the safe-mode row, Mods and Settings (the last row).
+// The offline modes: TRACK1 and TRACK4 (keys 6, 9) jump to Continue and Settings (the last row).
 // #187: they are m1-m4, the buttons under the screen: m1 back, m4 boot. (Keys 10..13 are the knob pushes.)
 struct State {
     Screen screen, info_return; // info_return: screen PLAY goes back to from Info
@@ -110,15 +98,13 @@ struct State {
     uint32_t entry; // the setting for set_setting (#407: the catalog entry for pick_base)
     // Set by the caller (xyf_mods_io) every pass. pending: the plan of the saved inputs is not empty (#197; or a
     // toggle flipped is not written yet, or the changes list has a row): PLAY on the first row converges, then boots.
-    // continue_label: the first row's text (0: the default's name). continue_note: why the saved selection cannot be
-    // built (the first row's status line while it is selected), 0: none.
-    // #293 (B7): refusal_build, why the saved mods cannot be built (Continue out of safe mode and Restore Open-XY are
-    // refused with it); refusal_disk, why the packs to unpack do not fit (every boot that applies changes is refused):
-    // the row's PLAY then says it (note) and nothing starts.
+    // continue_label: the first row's text (0: the default's name). continue_note: why the saved inputs cannot be
+    // applied (the first row's status line while it is selected), 0: none.
+    // #293 (B7): refusal_disk, why the packs to unpack do not fit (every boot that applies changes is refused): the
+    // row's PLAY then says it (note) and nothing starts.
     bool pending;
     const char* continue_label;
     const char* continue_note;
-    const char* refusal_build;
     const char* refusal_disk;
     // #293 (B6): the changes list (the caller's, every pass): changes_count rows in all (home's Changes row),
     // changes_shown of them listed (change_titles, change_values; change_keeps: what stays when the row is undone,
@@ -128,25 +114,18 @@ struct State {
     const char* const* change_values;
     const char* const* change_keeps;
     const char* changes_note;
-    // Set by the caller every pass: the safe-mode row's text, 0 while no setup with mods is saved (the row reads
-    // "Boot without mods", dimmed, and PLAY says why); safe_restore: it is "Restore Open-XY". PLAY acts at once
-    // (no confirmation). undo_offer: the status line offers to undo a content change whose source is missing
-    // (usb_service content_line): PLAY on the first row does that.
-    const char* safe_label;
-    bool safe_restore, undo_offer;
-    // The Settings pages' line. The Mod memory row (xyf_settings.hpp Memory) and its pending mark (the next boot
-    // builds it), set by the caller (xyf_mods_io menu_state) every pass. The offline modes: the page's row.
+    // Set by the caller every pass: undo_offer, the status line offers to undo a content change whose source is
+    // missing (usb_service content_line): PLAY on the first row does that.
+    bool undo_offer;
+    // The Settings pages' line. The offline modes: the page's row.
     const char* settings_note;
-    uint32_t memory;
-    bool memory_pending;
     // #187: the selected section (knob 1 on Settings), each section's selected row, and the page a setting's own page
-    // goes back to. setting_value: the settings.json settings' values (xyf_settings.hpp Row; Mod memory's is memory),
+    // goes back to. setting_value: the settings.json settings' values (xyf_settings.hpp Row),
     // set by the caller every pass (usb_service settings_view). setting_pick: set_setting's value.
     uint32_t settings_section, setting_pick;
     uint8_t settings_rows[settings::sections], setting_value[settings::rows];
     Screen setting_back;
-    // #292, #187: the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts), as
-    // the Mods page works. The caller (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows),
+    // #292, #187: the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts). The caller (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows),
     // pack_flags (PackFlag below), pack_count (rows), pack_ready (read), pack_note (why they cannot be read), disk_text
     // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
     // (the selected pack's size, runs on, version, by). The keys set pack_selected, pack_fact (the pack's page's row),
@@ -176,19 +155,14 @@ struct State {
     uint32_t passing_since;
     bool passing_timed, pressed;
     bool no_firmware; // start(): nothing to boot (Screen::home_empty is home)
-    // #393: mods switched off (start(): xyf_mods_switch.hpp): home has no Mods row, Settings no mods section, SHIFT +
-    // m4 no safe boot (the caller leaves the rest of the mods out: safe_label, refusal_build, the changes list's rows).
-    bool mods_off;
     // #187: while storage starts, is checked or repaired, home's striped bar moves a step each time this does (the
     // caller's, every ~200 ms).
     uint32_t wait_phase;
     // #187: home's values and dots, set by the caller (xyf_mods_io menu_state) every pass: the base the next boot
-    // starts (firmware, 0: the catalog's default; shown as name and version), how many mods are on (mods_known: the
-    // saved setup is read), and a bit per MainItem the next boot changes (the changes list's rows). Content's count
-    // comes from pack_flags.
+    // starts (firmware, 0: the catalog's default; shown as name and version) and a bit per MainItem the next boot
+    // changes (the changes list's rows). Content's count comes from pack_flags.
     const catalog::Item* firmware;
-    uint32_t mods_on, home_marks;
-    bool mods_known;
+    uint32_t home_marks;
     // #187: the Firmware page (Screen::firmware: base . running / boots next) and a base's own page (Screen::base: its
     // facts). running: the base the last boot applied (the caller's; 0: firmware). base_off: the add-ons on that the
     // next base turns off (the caller's; 0 until bases can be picked, #188). The keys set base_selected (of bases())
@@ -247,17 +221,15 @@ void start(State& state, const catalog::Catalog* catalog, bool has_builtin);
 void rescan(State& state, const catalog::Catalog* catalog);
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);
-// Label of a main-menu row ("mods"; the offline modes' first row: boot_label).
+// Label of a main-menu row ("content"; the offline modes' first row: boot_label).
 const char* main_label(const State& state, uint32_t item);
-// What the next boot starts ("OP-XY 1.2.1", "Open-XY - 2 mods - 1.2.1"; while storage starts, that), as the first
+// What the next boot starts ("OP-XY 1.2.1"; while storage starts, that), as the first
 // row said before #187 (the simulator's log and the menu log still say it).
 const char* boot_label(const State& state);
 // #187: home's rows now, MainItem values in order (changes only while there are some; no firmware: firmware and
 // settings), and the index of the selected one among them (a row that went: the next one).
 uint32_t home_rows(const State& state, uint32_t* rows);
 uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
-// The Settings page's sections now, settings::Section values in order (#393: mods off, no mods section), how many.
-uint32_t settings_sections(const State& state, uint32_t* sections);
 // The Firmware page's rows: the catalog's firmwares that boot alone (the bases; #407: not only official ones), their
 // catalog indices into rows (at most max_bases), how many.
 uint32_t bases(const State& state, uint32_t* rows);
@@ -273,7 +245,7 @@ inline bool in_settings(Screen screen) {
 inline uint32_t settings_row(const State& s) {
     return settings::section_row(s.settings_section, s.settings_rows[s.settings_section]);
 }
-// A setting's value now (Mod memory: from memory; ~0: not known yet).
+// A setting's value now (~0: not known yet).
 uint32_t setting_value(const State& state, uint32_t row);
 // About's facts are on screen (the image hash settles while the menu runs: draw again when it does).
 inline bool about_shown(const State& s) {

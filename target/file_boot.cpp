@@ -14,10 +14,9 @@
 #include "xyf_crc32.hpp"
 #include "xyf_cold_library.hpp"
 #if defined(XYF_MENU_ON_FAILURE) && defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
-#define XYF_POWER_ON_CONVERGE 1 // #197: the menu converges (the Mods page's build: xyf_mods_io.hpp XYF_MODS_PAGE)
+#define XYF_POWER_ON_CONVERGE 1 // #197: the menu converges (xyf_mods_io.hpp XYF_MODS_PAGE)
 #include "xyf_converge.hpp" // the fingerprint a plain power-on compares (a_converge)
 #include "xyf_workspace.hpp" // #508: per-firmware workspace state
-#include "xyf_mods_switch.hpp" // #393: mods off (the fingerprint says so)
 #include "xyf_job_journal.hpp"
 #endif
 #if defined(XYF_ONE_SESSION)
@@ -428,8 +427,7 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     char* want = reinterpret_cast<char*>(text + xyf_core::json::document_bytes);
     Byte* stored = text + xyf_core::json::document_bytes + xc::mark_max;
     uint32_t n = 0, got = 0;
-    if (h.update(text, length) && h.finish(d))
-        n = xc::mark_text(want, xc::mark_max, d.bytes, lib.state.default_id, !xyf::mods_on());
+    if (h.update(text, length) && h.finish(d)) n = xc::mark_text(want, xc::mark_max, d.bytes, lib.state.default_id);
     if (!n || !a_read(storage, xc::mark_path, stored, xc::mark_max, got) || !xc::mark_same(want, n, stored, got))
         doubt |= xc::doubt_mark;
     return doubt;

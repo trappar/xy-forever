@@ -6,7 +6,6 @@
 //   e2e          end-to-end and fault tests
 //   ws           the WebSocket transport through the relay (websocket.spec.ts)
 //   files        the file methods (files.spec.ts)
-//   mods         mod packages (mods.spec.ts)
 //   serial       Web Serial through the fake navigator.serial and a relay (webserial.spec.ts)
 //   chooser      choosing the port (chooser.spec.ts)
 //   buffer       the port's receive buffer (buffer.spec.ts)
@@ -48,7 +47,6 @@ export interface Sims {
   e2e: SimInfo | null;
   ws: SimInfo | null;
   files: SimInfo | null;
-  mods: SimInfo | null;
   serial: RelayedSim | null;
   chooser: RelayedSim | null;
   buffer: RelayedSim | null;
@@ -175,62 +173,6 @@ async function stop(info: SimInfo, child: ChildProcess): Promise<void> {
   if (!(await exited)) stopChild(child);
 }
 
-const MOD_SET = `
-import json, sys
-from pathlib import Path
-sys.path.insert(0, 'tests')
-from xy_forever import modkit as M
-from test_modpatch import finish, kit_for, profile_for, stock
-out = Path(sys.argv[1])
-out.mkdir(parents=True, exist_ok=True)
-(out / 'kit.json').write_text(json.dumps(kit_for(profile_for(stock()))))
-print(M.split_kit(out / 'kit.json', out / 'packages', finish=finish, sdk_source='https://github.com/example/sdk@abc')['root'])
-`;
-
-/**
- * The synthetic mod package set of tests/test_modsend.py (modkit split of tests/test_modpatch.py's
- * kit) written under out (which must not hold one yet); returns its generation folder.
- */
-export function makeModSet(out: string): string {
-  const run = spawnSync(PYTHON, ['-c', MOD_SET, out], { cwd: REPO, encoding: 'utf-8' });
-  if (run.status !== 0) throw new Error(`the synthetic mod package set: ${run.stderr.trim()}`);
-  return run.stdout.trim();
-}
-
-const MOD_BASE = `
-import sys
-from pathlib import Path
-sys.path.insert(0, 'tests')
-from xy_forever import sim
-import hashlib
-from test_modpatch import CATALOG, OFFICIAL, stock
-root, base = Path(sys.argv[1]), sys.argv[2]
-entry = root / 'xy-forever' / 'firmware' / base
-entry.mkdir(parents=True, exist_ok=True)
-data = stock()
-(entry / 'os.ldr').write_bytes(data)
-(entry / 'manifest.json').write_bytes(sim.manifest_document(data, 'Mod base', '1.2.1'))
-# the official content as tests/test_sim_content_switch.py seeds it (each file's bytes are its path, the
-# catalog CATALOG), and its list: a content switch accepts /yaffs2/content/ as the official set
-body = {p: (CATALOG if p == 'op1_factory.json' else p.encode()) for p in OFFICIAL}
-(entry / 'content.sha256').write_text(''.join('%s  %s\\n' % (hashlib.sha256(body[p]).hexdigest(), p) for p in sorted(body)))
-for path, blob in body.items():
-    (root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
-    (root / 'content' / path).write_bytes(blob)
-`;
-
-/**
- * What mods.apply needs beside the synthetic package set, as tests/test_sim_mod_job.py seeds it: a
- * library entry base (the synthetic stock os.ldr, manifest.json, content.sha256) and the synthetic stock
- * catalog in content/op1_factory.json with the other official content files (so a content switch accepts it),
- * written into the simulator's /yaffs2 folder root. The base is
- * not a known one: apply it with unverified.
- */
-export function makeModBase(root: string, base: string): void {
-  const run = spawnSync(PYTHON, ['-c', MOD_BASE, root, base], { cwd: REPO, encoding: 'utf-8' });
-  if (run.status !== 0) throw new Error(`the synthetic mod base: ${run.stderr.trim()}`);
-}
-
 /**
  * cond()'s value once truthy, the simulator's clock moved on between tries (advance 1 ms, doubling to 1 s): no host
  * time waited (xy_forever/sim.py Simulator.until). An Error past limitMs of device time.
@@ -329,7 +271,6 @@ export default async function setup(project: TestProject): Promise<() => Promise
     e2e: null,
     ws: null,
     files: null,
-    mods: null,
     serial: null,
     chooser: null,
     buffer: null,
@@ -348,7 +289,6 @@ export default async function setup(project: TestProject): Promise<() => Promise
       ['serial', []],
       ['chooser', []],
       ['buffer', []],
-      ['mods', ['--mods', 'on']], // #393: the mod commands' tests run with mods on
     ]);
     Object.assign(sims, started.infos);
     stopAll = started.stopAll;

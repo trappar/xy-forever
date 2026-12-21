@@ -8,15 +8,15 @@ Part of [Operating the device](../OPERATING.md). The package: `xy-forever` on np
 
 `pnpm pack` in `clients/ts` builds `dist/` first (`prepack`: `tsc -p tsconfig.build.json`, JavaScript and `.d.ts`) and
 packs `dist/`, `docs/files.md`, the README and the repository's LICENSE. The published `exports` come from
-`publishConfig.exports` and name only built files: `.`, `./node`, `./dev` and `./experimental` (mods). The workspace's
+`publishConfig.exports` and name only built files: `.`, `./node` and `./dev`. The workspace's
 own `exports` point at the TypeScript source and add two entries only this repository uses, never published: `./app`
 (what only the web app shows or uses) and `./test/*` (the simulators and relay).
 
 ## The check
 
 `clients/ts/scripts/pack-check.ts` packs the client, installs the tarball with npm into a new project outside the
-repository, type-checks a browser-style file (DOM, no Node types) and a Node file (`./node`, `./dev`,
-`./experimental`) with plain `tsc`, and imports every published entry in Node, the workspace-only ones refused. CI's
+repository, type-checks a browser-style file (DOM, no Node types) and a Node file (`./node`, `./dev`)
+with plain `tsc`, and imports every published entry in Node, the workspace-only ones refused. CI's
 checks job runs it when the web app or client changes; the publish workflow runs it on the tarball it publishes.
 
 ## Versions and publishing

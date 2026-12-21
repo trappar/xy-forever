@@ -4,8 +4,7 @@
     uv run scripts/neutral.py [REF]        (mise run neutral [REF]; default REF: HEAD)
 
 Builds every mode from REF (a clean export, cached per commit) and from the
-working tree, then compares the SHA-256 of each candidate. The mods check stops
-after linking, so compare its module.bin instead. Exit status: 0
+working tree, then compares the SHA-256 of each candidate. Exit status: 0
 when all match, 1 otherwise. A build whose own verification fails is reported
 but still compared. A mode that REF cannot build (a mode added since) is shown as
 "new" and not compared. Build outputs go to <private>/xy-forever/sessions/neutral/
@@ -33,7 +32,7 @@ import firmware_cache
 
 from xy_forever import container
 from xy_forever.paths import SESSIONS
-from xy_forever.xyf_build import MODES, MODS_MODE
+from xy_forever.xyf_build import MODES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,9 +41,9 @@ def git(*args):
     return subprocess.run(['git', *args], cwd=ROOT, check=True, capture_output=True).stdout
 
 
-def output_digest(out, mode):
-    """Hash the linked module for the compile-only mods check and the packaged image for every other mode."""
-    artifact = out / ('module.bin' if mode == MODS_MODE else 'candidate.ldr')
+def output_digest(out):
+    """Hash the packaged image."""
+    artifact = out / 'candidate.ldr'
     if not artifact.is_file():
         return None
     with artifact.open('rb') as f:
@@ -59,7 +58,7 @@ def build(source, out):
         shutil.rmtree(out)
     argv = ['python', '-m', 'xy_forever.xyf_build', '--' + mode, '--out', container.OUT + '/' + mode]
     run = container.run(argv, root=source, out=out.parent, capture_output=True, text=True)
-    digest = output_digest(out, mode)
+    digest = output_digest(out)
     return digest, 'ok' if run.returncode == 0 else (run.stderr.strip().splitlines() or ['failed'])[-1]
 
 
@@ -69,8 +68,6 @@ def result_of(out):
     if not note.is_file():
         return None
     digest, status = note.read_text().split('\n', 1)
-    if out.name == MODS_MODE and digest == '-':
-        return None  # Older runs looked for candidate.ldr even in a successful link-only build.
     return digest, status
 
 
@@ -79,7 +76,7 @@ def cached_product():
     run = subprocess.run(
         [sys.executable, str(ROOT / 'scripts/firmware_cache.py'), 'build'], cwd=ROOT, capture_output=True, text=True
     )
-    digest = output_digest(firmware_cache.OUT, 'xyf-product')
+    digest = output_digest(firmware_cache.OUT)
     if run.returncode or not digest:
         return '-', ((run.stderr or run.stdout).strip().splitlines() or ['failed'])[-1]
     return digest, 'ok (the firmware cache)'

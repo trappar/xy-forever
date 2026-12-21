@@ -15,7 +15,7 @@ import test_mtp_responder as R
 import test_sim_pack_import as I
 from test_sim_mtp_session import TunnelClient
 
-from xy_forever import bounds, moddev, modsend, native_json, sim, xyf_host
+from xy_forever import bounds, device_jobs, native_json, sim, xyf_host
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
@@ -63,7 +63,7 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.held(lambda: self.dev.list_dir('/yaffs2/xy-forever'))[0], ids.S_BOOTING)
         self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BOOTING)
         self.assertEqual(self.held(lambda: self.dev.call(ids.STATUS))[0], ids.S_OK)
-        self.assertEqual(self.held(lambda: modsend.job_status(self.dev))[0], ids.S_OK)
+        self.assertEqual(self.held(lambda: device_jobs.job_status(self.dev))[0], ids.S_OK)
         # GetObjectHandles, then OpenSession: held too (an answer can need device time, and the clock is held)
         self.assertEqual(self.held(lambda: mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT))[0], R.BUSY)
         self.assertEqual(self.held(lambda: mtp.transaction(0x1002, 2))[0], R.BUSY)
@@ -119,7 +119,9 @@ class UserFirmware(I.PackSetup):
                 self.dev.file_write('/yaffs2/xy-forever/tmp/x.txt', hashlib.sha256(b'x').digest(), 10.0)[0], 0
             )
             logged = len(self.sim.log.read_text(errors='replace').splitlines())
-        send = (lambda: self.dev.library_boot(entry)) if by_name else (lambda: moddev.converge(self.dev, 2, entry)[0])
+        send = (
+            (lambda: self.dev.library_boot(entry)) if by_name else (lambda: device_jobs.converge(self.dev, 2, entry)[0])
+        )
         while (code := self.held(send)) == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)

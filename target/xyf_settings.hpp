@@ -100,15 +100,11 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // does). A value's knob sets it at once: #191, B's copy, saved on its own at a quiet moment, quiet_ms after the last
 // change (quick changes: one write), or at once when the pages are left (usb_service settings_view: the config job, so
 // settings.json or its .old always holds a whole record). A power cut before that loses only that change.
-// Mod memory is part of the saved configuration (config.json memory, xyf_config.hpp), not of this record: saved as the
-// Mods page's toggles (#197, xyf_mods_io memory_flip) and built at the next boot, so it carries the orange dot until
-// then. #516: settings.set (usb_service_settings_cmd.ipp) takes the same path as a knob (usb_service settings_set).
-enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };
+// #516: settings.set (usb_service_settings_cmd.ipp) takes the same path as a knob (usb_service settings_set).
 // A setting (its value: setting_value in xyf_menu State), then About's facts (read-only), then About's last row,
 // Uninstall (#318): no value; its own page (xyf_menu Screen::uninstall) confirms with a held m4.
 enum Row : uint32_t {
-    row_memory = 0,
-    row_power_on,
+    row_power_on = 0,
     row_usb,
     row_confirm,
     row_saver,
@@ -121,30 +117,26 @@ enum Row : uint32_t {
     row_uninstall,
     infos
 };
-enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_mods, section_about, sections };
-static const char* const section_names[sections] = {"start-up", "USB", "screen", "mods", "about"};
+enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_about, sections };
+static const char* const section_names[sections] = {"start-up", "USB", "screen", "about"};
 // Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
-static const uint8_t order[infos] = {row_power_on,    row_workspaces, row_usb,      row_confirm,
-                                     row_saver,       row_memory,     info_version, info_image,
-                                     info_bootloader, info_firmware,  row_uninstall};
-static const uint8_t section_first[sections + 1] = {0, 2, 4, 5, 6, infos};
-static const char* const row_names[infos] = {"mod memory",   "menu at power-on", "USB mode",   "ask before control",
-                                             "screen saver", "workspaces",       "XY Forever", "image",
-                                             "bootloader",   "firmware",         "uninstall"};
-// A setting's values in value order (Memory - memory_standard; PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces
-// 0 off, 1 on), and the line on what each does. Mod memory: the base's reserved region, 2 MiB (reserved_bytes
-// 0x200000, mod_known_bases.inc), or its 4 MiB layout.
-static const char* const memory_options[] = {"2 MiB", "4 MiB"};
+static const uint8_t order[infos] = {row_power_on, row_workspaces, row_usb,         row_confirm,   row_saver,
+                                     info_version, info_image,     info_bootloader, info_firmware, row_uninstall};
+static const uint8_t section_first[sections + 1] = {0, 2, 4, 5, infos};
+static const char* const row_names[infos] = {
+    "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
+    "XY Forever",       "image",    "bootloader",         "firmware",     "uninstall"};
+// A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and the line
+// on what each does.
 static const char* const power_on_options[] = {"play held", "always"};
 static const char* const usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
 static const char* const confirm_options[] = {"off", "on"};
 static const char* const saver_options[saver_modes] = {"1 min", "2 min", "5 min", "10 min", "off"};
 static const char* const workspaces_options[] = {"off", "on"};
-static const char* const* const options[rows] = {memory_options,  power_on_options, usb_options,
-                                                 confirm_options, saver_options,    workspaces_options};
-static const uint8_t option_counts[rows] = {2, 2, usb_modes, 2, saver_modes, 2};
+static const char* const* const options[rows] = {power_on_options, usb_options, confirm_options, saver_options,
+                                                 workspaces_options};
+static const uint8_t option_counts[rows] = {2, usb_modes, 2, saver_modes, 2};
 static const char* const effects[rows][saver_modes] = {
-    {"mods get 2 MiB, from the next boot.", "mods get 4 MiB (experimental), from the next boot."},
     {"the OS starts; hold PLAY at power-on for this menu.", "this menu opens at every power-on."},
     {"files and control over USB.", "files only: no web app or host tools.", "control only: no file transfers."},
     {"a computer takes control without asking.", "the OP-XY asks before a computer takes control."},
@@ -169,14 +161,6 @@ static inline const char* effect(uint32_t row, uint32_t value) {
     return row < rows && value < option_counts[row] ? effects[row][value] : "";
 }
 static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
-// Mod memory as the old page and the simulator's log say it (pending: ": applied when you boot").
-static inline const char* memory_text(uint32_t memory, bool pending) {
-    if (memory == memory_reading) return "Checking...";
-    if (memory == memory_unavailable) return "Not available";
-    if (memory == memory_expanded)
-        return pending ? "4 MiB (experimental): applied when you boot" : "4 MiB (experimental)";
-    return pending ? "2 MiB: applied when you boot" : "2 MiB";
-}
 // The pages' notes, and the lines about a save (#191: quiet_ms after the last change, as xyf_mods_io.hpp quiet_ms).
 static const uint32_t quiet_ms = 1000;
 static const char note_newer[] = "settings.json is from a newer XY Forever: kept unchanged.";

@@ -1,6 +1,6 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-// #26: the saved inputs over USB, the Mods page's own (xyf_mods_io config_view, config_set); a build without the page:
-// unsupported. CONFIG_GET: u32 version. Reply: u32 status, version, record, count, flags, saving, base NUL,
+// #26: the saved inputs over USB (xyf_mods_io config_view, config_set); a build without the menu's state: unsupported.
+// Since #402 there are no mods: CONFIG_GET reports none, and CONFIG_SET takes an empty selection only. CONFIG_GET: u32 version. Reply: u32 status, version, record, count, flags, saving, base NUL,
 // generation NUL, the mods= line. CONFIG_SET: u32 version, u32 flags, mods NUL, SHA-256 of every byte before it.
 // Reply: u32 status, u32 version, the reason (refused). Version 2 (#290, protocol 1.36): CONFIG_GET's mods line ends
 // in NUL and the pack inputs follow (the record's packs= and deleted= lines); CONFIG_SET has base NUL before
@@ -72,11 +72,10 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     const char* reason = "";
 #if defined(XYF_MODS_PAGE)
     const char* const text = reinterpret_cast<const char*>(payload);
-    const U32 crc = code == P::s_ok ? xyf::crc::update(0, payload, length) : 0u;
     if (code == P::s_ok && version == 1)
-        code = xy_forever::mods_io::config_set(P::get32(payload + 4), text + mods, crc, reason);
+        code = xy_forever::mods_io::config_set(P::get32(payload + 4), text + mods, reason);
     else if (code == P::s_ok)
-        code = xy_forever::mods_io::config_set_packs(P::get32(payload + 4), text + base, text + mods, text + packs, crc,
+        code = xy_forever::mods_io::config_set_packs(P::get32(payload + 4), text + base, text + mods, text + packs,
                                                      reason);
 #else
     if (code == P::s_ok) code = P::s_unsupported;
@@ -85,7 +84,7 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     if (code == P::s_busy) {
         status_only(P::t_config_set, seq, code);
         return;
-    }   // as any command's busy
+    } // as any command's busy
     uint8_t* const p = files;
     P::put32(p, code);
     P::put32(p + 4, version == 2 ? 2u : 1u);

@@ -11,8 +11,8 @@ import {
   replaceable,
   userId,
 } from '../src/firmware.ts';
-import { firmwareName } from '../src/mods.ts';
-import type { BaseEntry } from '../src/mods.ts';
+import { firmwareName } from '../src/library.ts';
+import type { BaseEntry } from '../src/library.ts';
 
 /** The smallest image XY Forever boots: one instruction at the entry 0x11a00000. */
 function ldrImage(): Uint8Array {

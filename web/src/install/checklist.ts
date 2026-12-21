@@ -10,7 +10,7 @@
 //   2. Write, then restart: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
 //      cycle starts XY Forever. XY Forever answering ticks "written and started".
 //   3. XY Forever sets itself up: its first start runs the setup in its menu (#289, finish.ts), followed over
-//      job.status; once it ends the page hands the connection to the app (Manage's Mods page) while the OP-XY stays in
+//      job.status; once it ends the page hands the connection to the app (Manage's Device page) while the OP-XY stays in
 //      its menu.
 // The page looks for XY Forever (a port this browser was given before, never the chooser unasked) on load, when a port
 // appears and every few seconds once the copy is done; never while a te-boot check or the MTP copy runs (it looks once

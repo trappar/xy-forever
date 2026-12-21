@@ -236,7 +236,6 @@ enum HostLine : U32 {
     line_install,
     line_uninstall,
     line_default,
-    line_build,
     line_content,
     line_save,
     line_work,
@@ -246,7 +245,6 @@ const char* host_line(U32 line) {
     return line == line_install   ? "USB: installing XY Forever" :
            line == line_uninstall ? "USB: uninstalling XY Forever" :
            line == line_default   ? "USB: setting the default" :
-           line == line_build     ? "USB: building Open-XY" :
            line == line_content   ? "USB: changing content" :
            line == line_save      ? "USB: saving changes" :
            line == line_work      ? "USB: working" :
@@ -263,7 +261,6 @@ U32 change_line(U32 type) {
     if (type == P::t_install) return line_install;
     if (type == P::t_uninstall) return line_uninstall;
     if (type == t_prepare) return line_default;
-    if (type == P::t_mods_apply) return line_build;
     if (type == P::t_config_set) return line_save;
     return line_none;
 }

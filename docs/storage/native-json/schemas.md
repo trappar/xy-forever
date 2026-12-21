@@ -17,8 +17,8 @@ Identity: `"schema":"xy-forever.package","schema_version":1`.
 
 The [package fields and dependencies](../packages.md) retain their semantic limits.
 `type` is required in JSON. Names, versions, hashes, path tokens and source/licence
-metadata remain strings. `bytes` and `machines` are integers. Mod package extras
-from [mod packages](../mods.md) are typed as follows:
+metadata remain strings. `bytes` and `machines` are integers. The extras of the
+`mod-base` and `mod` types are typed as follows:
 
 | JSON type | Fields |
 |---|---|
@@ -37,12 +37,9 @@ readers still own type-specific required fields, dependency and integrity checks
 
 Identity: `"schema":"xy-forever.config","schema_version":1`.
 
-`desired` is an object with `base`, `profile`, `generation`, `memory`
-(`standard`/`expanded`), boolean `unverified`, optional boolean `safe` (default
-`false`), and a `mods` array of package folder names (including `ext-` for
-extensions). The list has no duplicates. Readers and format conversion retain
-missing names. An explicit Save records the selection shown in the menu and
-drops missing names.
+`desired` is an object with `base`, the library entry the next boot starts. A record written before
+on-device mod building was removed (#402) may also hold `profile`, `generation`, `memory`, `unverified`,
+`safe` and `mods` there, and a top-level `built`: they are ignored, and the next write drops them.
 
 Content packs (#290), both optional: `desired.packs` is an array of the pack
 names turned on, one choice for every base (#413; a pack folder, or an inbox
@@ -55,13 +52,6 @@ some other way) that were turned off: the next boot takes each over before turni
 The text view has them as `packs=a,b`, `deleted=a,b` and `off=a,b`. An object
 of base id to names (before #413) is ignored: nothing saved, the packs stay as they are.
 The next boot from the menu plans the pack steps from them (`target/xyf_pack_plan.hpp`).
-
-`built` is `null` before the first build, or an object with `base`, `generation`,
-unsigned integer `set` (the existing order-independent CRC sum), integer `count`,
-`memory`, `slot` (`mods-a`/`mods-b`), and `sha256` (the built firmware stamp).
-This records generated build bookkeeping separately from the desired selection.
-The existing build-reuse rule remains base/generation/set/count/memory plus a
-matching slot stamp; JSON does not change that rule.
 
 ## Bounds and parser
 

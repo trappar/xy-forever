@@ -3,10 +3,9 @@
 
     uv run scripts/firmware_cache.py build [--force]     the product build into build/product (gitignored)
     uv run scripts/firmware_cache.py verify [--force]    the build, then xyf-build --verify of it
-    uv run scripts/firmware_cache.py mods [--force]      #414: xyf-build --xyf-mods-check into build/mods-check
     uv run scripts/firmware_cache.py key                 the outside-the-checkout part of the cache key
 
-Turborepo (turbo.json: //#firmware-build, //#firmware-verify, //#firmware-mods: the build's inputs) hashes the files the build reads in the checkout
+Turborepo (turbo.json: //#firmware-build, //#firmware-verify: the build's inputs) hashes the files the build reads in the checkout
 (its inputs: xyf_build.py own_sources(), which tests/test_firmware_cache.py holds turbo.json to) and, through
 XYF_BUILD_KEY, the rest: the stock pair's SHA-256 and the Python dependencies the container installs (uv.lock). The
 build image (the Blackfin tools and the Python that run the build, xy_forever/container.py) is toolchains.json's
@@ -17,7 +16,7 @@ is never cached. A hit restores bytes that already passed --verify (a build runs
 The cache is local only: .turbo/cache of the main checkout, shared by its worktrees (gitignored; remote caching is
 off in turbo.json and here), as it holds Teenage Engineering-derived bytes. --force runs the tasks past the cache; deleting .turbo/ clears it.
 
-run-build, run-verify and run-mods are the task commands turbo runs (package.json scripts): xyf-build in the container.
+run-build and run-verify are the task commands turbo runs (package.json scripts): xyf-build in the container.
 """
 
 import hashlib
@@ -34,8 +33,7 @@ from xy_forever import container, dev_tools, paths, toolchain
 ROOT = Path(__file__).resolve().parents[1]
 
 OUT = paths.PRODUCT  # the task's output (turbo.json outputs), gitignored
-MODS_OUT = paths.BUILD / 'mods-check'  # #414: the mods check's (mods-check.json; never packaged)
-TASKS = {'build': 'firmware-build', 'verify': 'firmware-verify', 'mods': 'firmware-mods'}
+TASKS = {'build': 'firmware-build', 'verify': 'firmware-verify'}
 KEY = 'XYF_BUILD_KEY'
 LOG = 'XYF_TURBO_LOG'  # set: Turborepo's whole output, as on a failure
 TURBO = ROOT / 'node_modules' / '.bin' / ('turbo.cmd' if os.name == 'nt' else 'turbo')
@@ -94,13 +92,6 @@ def summary(task, status, output):
         return 'firmware %s: FAILED (exit %d; the log above)' % (task, status)
     hit = re.search(r'Cached:\s+(\d+) cached, (\d+) total', output)
     how = 'from the cache' if hit and hit.group(1) == hit.group(2) else 'built'
-    if task == 'mods':
-        try:
-            r = json.loads((MODS_OUT / 'mods-check.json').read_text())
-            size = 'module %d of %d bytes' % (r['module_bytes'], r['window_bytes'])
-        except OSError, ValueError, KeyError:
-            size = 'module ?'
-        return 'firmware mods: %s (%s, %s)' % (os.path.relpath(MODS_OUT, os.getcwd()), size, how)
     try:
         image = json.loads((OUT / 'manifest.json').read_text())['image']
     except OSError, ValueError, KeyError:
@@ -110,10 +101,9 @@ def summary(task, status, output):
 
 def run_task(task):
     """The task itself (turbo runs it on a miss): a fresh build into OUT, or --verify of OUT."""
-    if task in ('build', 'mods'):
-        out = OUT if task == 'build' else MODS_OUT
-        shutil.rmtree(out, ignore_errors=True)  # xyf_build.py builds only into a fresh folder
-        args = ['--xyf-product' if task == 'build' else '--xyf-mods-check', '--out', out]
+    if task == 'build':
+        shutil.rmtree(OUT, ignore_errors=True)  # xyf_build.py builds only into a fresh folder
+        args = ['--xyf-product', '--out', OUT]
     else:
         args = ['--verify', '--out', OUT]
     argv = [
@@ -131,12 +121,12 @@ def run_task(task):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] in (['run-build'], ['run-verify'], ['run-mods']) and len(argv) == 1:
+    if argv[:1] in (['run-build'], ['run-verify']) and len(argv) == 1:
         return run_task(argv[0][4:])
     if argv[:1] == ['key'] and len(argv) == 1:
         print(build_key())
         return 0
-    if argv[:1] in (['build'], ['verify'], ['mods']) and argv[1:] in ([], ['--force']):
+    if argv[:1] in (['build'], ['verify']) and argv[1:] in ([], ['--force']):
         return run_turbo(argv[0], force=argv[1:] == ['--force'])
     print(__doc__.split('\n\n')[1], file=sys.stderr)
     return 2

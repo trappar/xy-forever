@@ -1,4 +1,4 @@
-// Part of sim/devices.cpp: the menu's and the Mods page's keys (as key_ui dispatch), included in place.
+// Part of sim/devices.cpp: the menu's and the progress screen's keys (as key_ui dispatch), included in place.
 #if defined(XYF_MODS_PAGE)
 // As key_ui's undo_change action (#293, #187): the Changes row's input put back (#413: a line only when it cannot be).
 void undo_change() {
@@ -14,17 +14,10 @@ uint32_t sim_boot_waits = 0;
 void sim_act(xyf::menu::Action action) {
     using namespace xy_forever;
     using xyf::menu::Action;
-    if (action == xyf::menu::Action::open_mods) {
-        sim_mods = true;
-        mods_io::open();
-        log_page();
-        return;
-    }
     if (action == Action::continue_boot && (mods_io::unsaved() || mods_io::workspace_mismatch()))
         action = Action::apply; // #470, #508: as key_ui
-    const bool boots = action == Action::continue_boot || action == Action::safe_mode || action == Action::restore ||
-                       action == Action::apply;
-    if (boots && !mods_io::saving()) { // as key_ui (the page's own write: converge waits)
+    const bool boots = action == Action::continue_boot || action == Action::apply;
+    if (boots) { // as key_ui
         if (const char* busy = usb_service::menu_busy()) { // key_ui: the line, back on the home rows
             sim_app.screen = xyf::menu::Screen::main;
             // #418: as key_ui: a save still written: the boot waits for it (sim_boot_waits), then goes on
@@ -56,21 +49,15 @@ void sim_act(xyf::menu::Action action) {
     }
 #if defined(XYF_SETTINGS)
     if (action == xyf::menu::Action::set_setting) { // as key_ui (#187: a value's knob)
-        if (sim_app.entry != xyf::settings::row_memory)
-            sim_app.settings_note = usb_service::settings_set(sim_app.entry, sim_app.setting_pick);
-        else sim_app.settings_note = mods_io::memory_flip(); // (or why not)
+        sim_app.settings_note = usb_service::settings_set(sim_app.entry, sim_app.setting_pick);
         xyf_sim::log("settings: set row %u to %u: note=%s", sim_app.entry, sim_app.setting_pick,
                      sim_app.settings_note ? sim_app.settings_note : "");
         return;
     }
 #endif
     if (boots) { // as key_ui: the inputs set, then converge
-        xyf_sim::log("menu: %s", action == Action::safe_mode ? "safe mode" :
-                                 action == Action::restore   ? "restore" :
-                                                               "apply");
-        mods_io::converge_begin(action == Action::safe_mode ? mods_io::why_safe :
-                                action == Action::restore   ? mods_io::why_restore :
-                                                              mods_io::why_apply);
+        xyf_sim::log("menu: apply");
+        mods_io::converge_begin(mods_io::why_apply);
         log_progress(); // the progress screen's first frame
         return;
     }
@@ -106,25 +93,19 @@ void sim_act(xyf::menu::Action action) {
         xyf_sim::log("menu: action %u (not simulated: no effect)", uint32_t(action));
 }
 #endif
-// The page on screen gets the key (key_ui dispatch): the Mods page or the menu.
+// The page on screen gets the key (key_ui dispatch): the progress screen or the menu.
 void dispatch(uint32_t key, uint32_t pressed) {
 #if defined(XYF_SETTINGS)
     if (xy_forever::usb_service::uninstall_key(key, pressed != 0)) return;
 #endif
 #if defined(XYF_MODS_PAGE)
     using namespace xy_forever;
-    // as key_ui (#187): m1 is STOP on the progress screen; the Mods page takes the keys as they come
+    // as key_ui (#187): m1 is STOP on the progress screen
     if (mods_io::converging()) {                                       // as key_ui: the progress screen has the keys
         const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
         const xyf::mods::Effect effect = mods_io::progress_key(stop, pressed != 0);
         xyf_sim::log("progress: key %u %s: %s", key, pressed ? "pressed" : "released", effect ? "acts" : "nothing");
         if (effect != xyf::mods::effect_none) log_progress();
-        return;
-    }
-    if (sim_mods) {                                                    // as key_ui's on_key
-        const xyf::mods::Effect effect = mods_io::key(key, pressed != 0);
-        if (effect == xyf::mods::effect_leave) sim_mods = false;
-        if (effect != xyf::mods::effect_none) log_page();
         return;
     }
     if (sim_menu) {

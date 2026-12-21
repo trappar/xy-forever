@@ -48,9 +48,8 @@ class UiScreensTest(unittest.TestCase):
 
         def start():
             self.lib.flow_start(1)
-            self.lib.flow_mods_off()
-            self.lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
-            self.lib.flow_settings(2, 0, b'')
+            self.lib.flow_home(b'OP-XY 1.2.1', 0, 0)
+            self.lib.flow_settings(b'')
             self.lib.flow_settings_rows(1, 0, 0)
 
         def home_row(index, push=False):  # home's row, knob 1 from the top; push: into its page

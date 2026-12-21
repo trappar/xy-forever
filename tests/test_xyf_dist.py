@@ -16,7 +16,6 @@ import xyf_dist as D
 ROOT = Path(__file__).resolve().parents[1]
 # Imports of a module outside the package, each inside a function no xyf command reaches.
 LAZY = {
-    ('modsend', 'modindex'): 'xyf-host mods fetch',
     ('paths', 'xyf_build'): 'paths.verified_build',
 }
 

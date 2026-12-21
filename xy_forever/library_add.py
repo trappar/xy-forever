@@ -2,12 +2,12 @@
 
 Writes firmware/ID/os.ldr and manifest.json and, from the user's own extracted official content (--content), the
 entry's content set: firmware.version, then content.sha256 (docs/storage/packages.md: the two come together or
-not at all; the list goes last, so it is never there without its version). Mod builds (`mods apply`; mods are off
-in what ships) need their base's content.sha256. The list is computed here, at run time, from the files the user
-gives; the repository never holds official content, and of its hashes only the 1.2.1 set's digests, which the
-device checks its own content against when it writes a base's content set before a build (#183). Without --content
-the entry is still added (it boots and can be the default; the device's first build writes the set when its content
-is the official 1.2.1 set) and the tool says what is missing and how to add it.
+not at all; the list goes last, so it is never there without its version). A content switch to an Open-XY entry
+with content of its own needs its base's content.sha256. The list is computed here, at run time, from the files the
+user gives; the repository never holds official content, and of its hashes only the 1.2.1 set's digests, which the
+device checks its own content against when it writes a base's content set (#183). Without --content the entry is
+still added (it boots and can be the default; the menu's start writes the set when it is the default) and the tool
+says what is missing and how to add it.
 """
 
 import re
@@ -49,7 +49,7 @@ def add_arguments(parser):
         '--content',
         type=Path,
         help='the official content of this release (see the plan): the entry '
-        'gets content.sha256 + firmware.version, which mod builds need of their base',
+        'gets content.sha256 + firmware.version, which content switches need of their base',
     )
     parser.add_argument('--version-file', type=Path, help='firmware.version for --content (default: two folders up)')
     parser.add_argument('--yes-write', action='store_true')
@@ -79,8 +79,8 @@ def content_set(source, version_file=None):
 
 def missing_note(entry_id):
     return (
-        'note: firmware/%s gets no content.sha256 + firmware.version, so mod builds (`mods apply --base %s`) '
-        'refuse it as their base; booting it and making it the default work.\n      %s' % (entry_id, entry_id, HOW)
+        'note: firmware/%s gets no content.sha256 + firmware.version, so an Open-XY entry with its own content '
+        'cannot switch content against it yet; booting it and making it the default work.\n      %s' % (entry_id, HOW)
     )
 
 

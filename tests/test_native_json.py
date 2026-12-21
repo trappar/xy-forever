@@ -83,30 +83,6 @@ class NativeJson(unittest.TestCase):
         self.assertEqual(root['built']['set'], 0x1234)
         self.assertEqual(self.native(config, True), J.config_text(config))
 
-    def test_existing_modkit_extra_fields_keep_their_semantics(self):
-        # The old strict manifest reader only knows common admission fields. The
-        # real kit's extra fields must survive for patch/link/content/rebuild.
-        from test_modpatch import finish, kit_for, profile_for, stock
-
-        from xy_forever import modkit as M
-
-        kit = self.work / 'kit.json'
-        kit.write_text(json.dumps(kit_for(profile_for(stock()))))
-        generation = Path(
-            M.split_kit(kit, self.work / 'packages', finish=finish, sdk_source='https://example.com/sdk@abc')['root']
-        )
-        for file in sorted(generation.glob('*/info.txt')):
-            with self.subTest(package=file.parent.name):
-                fields = dict(line.split('=', 1) for line in file.read_text().splitlines() if '=' in line)
-                data = J.package_document(fields)
-                view = J.package_text(data)
-                self.assertEqual(self.native(data), view)
-                recovered = dict(line.split('=', 1) for line in view.decode().splitlines())
-                # Decimal/hex renderings and every field are retained, except a
-                # display CPU percentage's insignificant numeric spelling.
-                for key, value in fields.items():
-                    self.assertEqual(recovered[key], value)
-
     def test_explicit_capacity_and_numeric_limits(self):
         # Preserve the old 4096-byte semantic capacity even when JSON quoting
         # doubles its values. This measured 8202-byte document requires >8 KiB.

@@ -45,7 +45,7 @@ xyf_module(manifest target/xyf_manifest.cpp target/xyf_filelist.cpp target/xyf_r
 xyf_module(tfw native/tfw.cpp native/aes.cpp native/hash.cpp)
 xyf_module(crc32 target/xyf_crc32.cpp native/inflate.cpp)
 xyf_module(sound_pack_archive target/file_engine.cpp target/xyf_manifest.cpp native/zip.cpp native/inflate.cpp
-           native/mod_content.cpp native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp)
+           native/pack_manifest.cpp native/hash.cpp native/json.cpp)
 xyf_module(storage_server target/storage_server.cpp target/file_engine.cpp)
 xyf_module(file_write target/storage_server.cpp target/file_engine.cpp)
 xyf_module(store target/xyf_store.cpp)
@@ -236,16 +236,8 @@ install(TARGETS zip_freestanding ARCHIVE DESTINATION xyf_hosttest/bin)
 set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": {\"file\": \
 \"$<TARGET_FILE_NAME:zip_freestanding>\", \"sources\": [\"native/zip.cpp\", \"native/inflate.cpp\", \"target/xyf_crc32.cpp\"]}")
 
-# The host tools (xy_forever/modlink.py, modpatch.py, tfw_extract.py): each also sanitized (XYF_SANITIZE=1).
-set(LINK_SOURCES native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp target/xyf_manifest.cpp
-                 target/xyf_package_record.cpp)
-xyf_program(mod_link_bridge OPTIONS -O2 ${STRICT} -DXYF_MOD_WORK_COUNT SOURCES tests/mod_link_bridge.cpp ${LINK_SOURCES})
-xyf_program(mod_link_bridge_sanitized OPTIONS ${ASAN_STRICT} ${STRICT} -DXYF_MOD_WORK_COUNT
-  SOURCES tests/mod_link_bridge.cpp ${LINK_SOURCES})
 # The product's module + stack reservation (xyf-build --xyf-product), cold.cpp's ranges (gen/cold_policy.inc).
 set(POLICY ${CMAKE_BINARY_DIR}/sim-sources/gen/cold_policy.inc)
-set(ASSEMBLE_SOURCES host/mod_assemble.cpp native/mod_patch.cpp native/mod_content.cpp native/mod_job.cpp
-                     native/ldr.cpp native/inflate.cpp target/xyf_crc32.cpp ${LINK_SOURCES} ${POLICY})
 set(EXTRACT_SOURCES host/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
                     native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp target/xyf_crc32.cpp native/ldr.cpp
                     native/package_policy.cpp ${POLICY})
@@ -257,8 +249,6 @@ foreach(variant "" _sanitized)
     set(flags ${ASAN_STRICT})
     set(each FORK_EACH)  # many runs for one sanitizer start (tests/fork_each.py)
   endif()
-  xyf_program(mod_assemble${variant} OPTIONS ${flags} ${STRICT} ${PRODUCT} INCLUDES ${CMAKE_BINARY_DIR}/sim-sources/gen
-    USES target/cold.cpp SOURCES ${ASSEMBLE_SOURCES})
   xyf_program(tfw_extract${variant} ${each} OPTIONS ${flags} ${STRICT} ${PRODUCT}
     INCLUDES ${CMAKE_BINARY_DIR}/sim-sources/gen USES target/cold.cpp SOURCES ${EXTRACT_SOURCES})
 endforeach()

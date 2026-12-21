@@ -107,8 +107,7 @@ const char* host_activity() {
     if (install_line) return host_line(line_install);
 #if defined(XYF_USB_FILE_WRITE)
     if (job_state == job_busy && job_usb)
-        return host_line(job_kind == 0 ? line_build :
-                         job_kind == 1 ? line_content :
+        return host_line(job_kind == 1 ? line_content :
                          job_kind == 2 ? line_save :
                          job_kind == 3 ? line_files :
                                          line_work);
@@ -283,7 +282,7 @@ uint32_t home_pump() {
         report_turn();
         package_turn();
         XYF_LAP(lap_turns);
-        job_pump(); // a slice of the mod job
+        job_pump(); // a slice of the running job
         XYF_LAP(lap_job);
 #if defined(XYF_CONTENT_SWITCH)
         if (uninstall_turn()) home_reboot(uninstall_restart);
@@ -470,7 +469,6 @@ static U32 home_receive_chunk() {
         else if (type == P::t_package_list) package_list(seq, payload, length);
         else if (type == P::t_state_get) state_get(seq, payload, length);
         else if (type == P::t_storage_space) storage_space(seq, payload, length);
-        else if (type == P::t_mods_apply) mods_apply(seq, payload, length);
         else if (type == P::t_job_status) job_status(seq, payload, length);
         else if (type == P::t_job_cancel) job_cancel(seq, payload, length);
         else if (type == P::t_config_get) config_get(seq, payload, length);

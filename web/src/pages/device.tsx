@@ -50,7 +50,7 @@ export default function DevicePage() {
   const [work, setWork] = useState<Work | null>(null);
   const [facts, setFacts] = useState<HTMLElement | null>(null);
   // the content state only when something is wrong with it (a switch that did not finish, an unknown record)
-  const repair = data && !/^(Official content|Mod content installed)/.test(data.content) ? data.content : null;
+  const repair = data && !/^(Official content|Content installed)/.test(data.content) ? data.content : null;
   return (
     <div className="absolute inset-0 flex flex-col justify-end overflow-hidden px-[clamp(20px,5vw,64px)] pt-14 pb-6">
       <DotField quiet={facts} />

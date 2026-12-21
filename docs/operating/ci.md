@@ -18,7 +18,7 @@ except docs-only pushes. A newer push cancels a pull request's run in progress.
 - **Web app in Chrome** (`mise run web-e2e`) runs when `web` changed. The rig's own hang bound runs when the rig
   changed.
 - **Firmware and site** runs when `site` changed (the firmware's inputs or the site's). It does three things:
-  - It builds the product `os.ldr` once, in the build image, together with the mods check. That is the same bytes
+  - It builds the product `os.ldr` once, in the build image. That is the same bytes
     as any contributor's build of that tree.
   - It builds the site with that image staged as the preview and smoke-tests it with `wrangler pages dev`.
   - For a pull request from this repository, it deploys a Cloudflare Pages preview and comments its address.

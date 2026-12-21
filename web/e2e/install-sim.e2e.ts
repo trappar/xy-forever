@@ -1,8 +1,8 @@
 // The Install page's live checklist (#178, #283) in the system Chrome (headless) against the device simulator, which
 // runs XY Forever's own code and command rules: after the write, XY Forever's first start opens its menu and sets
 // itself up there (#289: it adopts the stock os.ldr as library entry opxy-121 and makes it the default; #407: it asks
-// nothing); the page follows each step over job.status and hands over to Manage's Device page once it ends (#393: mods
-// off), the OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
+// nothing); the page follows each step over job.status and hands over to Manage's Device page once it ends, the
+// OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
 // test/fake-devices.ts; Web Serial is the fake navigator.serial of the client's Web Serial tests
 // (clients/ts/test/fake-serial.ts: Chrome's 255-byte default receive buffer, the chooser, granted ports, a device that
 // goes away and comes back), reaching the simulator through the relay. Each test starts a fresh simulator: a stock
@@ -180,7 +180,7 @@ const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
 const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads);
 
 /** The page handed the owner to the app: every step done and the installed notice over Install, whose Open Device leads
- * to Manage's Device page (#393: mods off), connected. */
+ * to Manage's Device page, connected. */
 async function handedOff(page: Page): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
   expect(new URL(page.url()).pathname).toBe('/install/');

@@ -98,9 +98,6 @@ PREVIEWS = XYF / 'previews'  # ui_preview.py output
 SESSIONS = XYF / 'sessions'  # scratch state of device sessions (scripts/)
 OPEN_XY_UPSTREAM = XYF / 'open-xy-upstream'  # a fresh clone of upstream open-xy (never ../open-xy); its users
 # need the pinned SDK commit in it and skip without it
-MOD_PACKAGES = XYF / 'mod-packages'  # `modkit split --out`: mods/<profile>/<generation>/<package>/
-PUBLISHED_MODS = MOD_PACKAGES / 'mods' / 'opxy-1.2.1' / '0.0.6-370a949e96aa'  # the published 0.0.6 set, split
-PUBLISHED_KIT = FIXTURES / 'open-xy-kit-0.0.6.json'  # open-xy's published plugin kit 0.0.6 (the set's source)
 
 
 BUILD = REPO / 'build'  # a checkout's own firmware output (gitignored: never committed)

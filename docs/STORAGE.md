@@ -1,6 +1,6 @@
 # XY Forever storage layout
 
-Everything XY Forever owns on the OP-XY lives under `/yaffs2/xy-forever/` (processor A's yaffs volume): boot state, the firmware library, mod packages,
+Everything XY Forever owns on the OP-XY lives under `/yaffs2/xy-forever/` (processor A's yaffs volume): boot state, the firmware library,
 reports and the saved configuration. These pages give each file's format and the bounds its readers enforce.
 
 ## Contents
@@ -15,7 +15,3 @@ reports and the saved configuration. These pages give each file's format and the
 - [Pack take-over](storage/pack-take-over.md): a pack put in content/dlc some other way, made ours in place when turned off
 - [Package files](storage/packages.md): `manifest.json` keys, `files.sha256`, recognising a dropped file or folder, stage 2 (`stage2/main.xys2`)
 - [Native JSON schemas](storage/native-json.md): independently versioned package/configuration records and bounded adapters (storage integration in #95)
-- [Mod packages](storage/mods.md): browser-only Open-XY migration boundary; mod packages: base, machine, extension, `edits.bin`, the linker and its bounds
-- [`edits.bin`](storage/edits-bin.md): the base's stock edits in binary form (versions 1–3) and how the patcher applies them
-- [The mod package store](storage/mods-store.md): a package set on the device, flat (`store.json`, stored names), older layouts
-- [Mod assembly](storage/mods-assembly.md): assembly after the link, the job on the device, the assembled entry, into the library, trust

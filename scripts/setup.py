@@ -26,8 +26,7 @@ needs the Python dependencies). Without them (a dry run on a fresh clone), the s
 The stock pair comes from your own OP-XY on stock 1.2.1, in the stock dev menu's MTP: --from-device reads
 /upgrade/firmware/blackfin/bin/os.ldr and bootloader.ldr, and /content/op1_factory.json (fixtures takes it from
 public open-xy only when no stock copy is present); by hand, copy the same files (or the whole /upgrade/ folder).
-Pins: stock.json. Network: fixtures clones public open-xy; bootstrap pulls the build image (toolchains.json). Open-XY's
-published kit 0.0.6 (the mod package set's source) is no longer published: setup uses a copy already in fixtures/.
+Pins: stock.json. Network: fixtures clones public open-xy; bootstrap pulls the build image (toolchains.json).
 """
 
 import argparse
@@ -38,12 +37,11 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))  # bootstrap starts on mise's Python, before uv sync installs the package
-from xy_forever import dev_tools, mtp_read, package_records, paths  # noqa: E402
+from xy_forever import dev_tools, mtp_read, paths  # noqa: E402
 
 PINS = json.loads((REPO / 'stock.json').read_text())
 PAIR = ('os.ldr', 'bootloader.ldr')
@@ -64,7 +62,6 @@ LAYOUT = (
     'ANALYSIS',
     'PREVIEWS',
     'SESSIONS',
-    'MOD_PACKAGES',
 )
 
 
@@ -362,59 +359,6 @@ def fixture_catalog():
     )
 
 
-def fixture_kit():
-    """The published kit 0.0.6, the mod package set's source. open-xy.com serves only Open-XY's newest kit and no
-    copy of 0.0.6 is published anywhere, so setup cannot fetch it: a copy already in fixtures/ is used."""
-    ox, kit = PINS['open_xy'], paths.PUBLISHED_KIT
-    if kit.is_file() and sha256(kit) == ox['kit_sha256']:
-        print('published kit %s: ok' % ox['kit_version'])
-        return True
-    print(
-        'published kit %s: %s. Open-XY no longer publishes it, so the tests that need it and its package set skip'
-        % (ox['kit_version'], 'a different file' if kit.is_file() else 'not here')
-    )
-    return False
-
-
-def mod_packages():
-    return package_records.local_name(paths.PUBLISHED_MODS / 'base')
-
-
-def fixture_mods():
-    ox = PINS['open_xy']
-    if mod_packages():
-        print('mod package set: ok')
-        return
-    if not shutil.which('node'):
-        print('mod package set: skipped (needs Node for open-xy builder/core.mjs)')
-        return
-    with tempfile.TemporaryDirectory(dir=paths.SESSIONS, prefix='setup-') as tmp:
-        catalog = Path(tmp) / 'extensions.json'
-        catalog.write_bytes(git_show('catalog/extensions.json'))
-        run(
-            [
-                sys.executable,
-                '-m',
-                'xy_forever.modkit',
-                'split',
-                str(paths.PUBLISHED_KIT),
-                '--sdk',
-                str(paths.OPEN_XY_UPSTREAM),
-                '--sdk-commit',
-                ox['sdk_commit'],
-                '--out',
-                str(paths.MOD_PACKAGES),
-                '--sdk-source',
-                '%s@%s' % (ox['repository'], ox['sdk_commit']),
-                '--extension-catalog',
-                str(catalog),
-            ]
-        )
-    if not mod_packages():
-        raise SetupError('modkit split did not write %s' % paths.PUBLISHED_MODS)
-    print('mod package set: %s' % paths.PUBLISHED_MODS)
-
-
 def fixture_build():
     found = verified_build()
     if found:
@@ -448,8 +392,6 @@ def cmd_fixtures(args):
     make_layout()
     fixture_open_xy()
     fixture_catalog()
-    if fixture_kit():
-        fixture_mods()
     fixture_build()
 
 
@@ -493,18 +435,10 @@ def doctor():
     ox = PINS['open_xy']
     catalog = paths.CATALOG_121.is_file() and sha256(paths.CATALOG_121) == ox['catalog_sha256']
     upstream = has_commit(paths.OPEN_XY_UPSTREAM, ox['sdk_commit'])
-    kit = paths.PUBLISHED_KIT.is_file()
-    mods = bool(mod_packages())
     build = verified_build()
     rows += [
         ('open-xy clone', upstream, ox['sdk_commit'][:7] if upstream else 'missing: run fixtures'),
         ('stock catalog', catalog, 'ok' if catalog else 'missing: run fixtures'),
-        ('published kit', kit, ox['kit_version'] if kit else 'missing: no longer published, its tests skip'),
-        (
-            'mod package set',
-            mods,
-            paths.PUBLISHED_MODS.name if mods else 'missing: run fixtures' if kit else 'needs the published kit',
-        ),
         (
             'verified build',
             bool(build),
@@ -599,7 +533,6 @@ def fixtures_missing():
         for name, ok in (
             ('open-xy clone', has_commit(paths.OPEN_XY_UPSTREAM, ox['sdk_commit'])),
             ('stock catalog', paths.CATALOG_121.is_file() and sha256(paths.CATALOG_121) == ox['catalog_sha256']),
-            ('mod package set', mod_packages() or not paths.PUBLISHED_KIT.is_file()),  # from the kit, when here
             ('verified build', bool(verified_build()) or image_problem() is not None),
         )
         if not ok

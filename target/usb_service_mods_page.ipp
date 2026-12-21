@@ -3,17 +3,14 @@ uint32_t page_serving() { return a_serving() ? uint32_t(P::s_ok) : uint32_t(P::s
 volatile uint32_t& page_mount() { return mounted; }
 // #379: page_busy only asks; the idle blob collector is not "busy" (it yields to whoever needs storage). page_claim
 // is the ask of work about to use storage: it stops the collector first, then asks.
-bool page_busy() {
-    return boot_probe_active() || rehearsal_active() || recovery_pending || job_running_not_gc() ||
-           closing XYF_OR_MTP_BUSY;
-}
+bool page_busy() { return rehearsal_active() || recovery_pending || job_running_not_gc() || closing XYF_OR_MTP_BUSY; }
 bool page_claim() {
     stop_idle_gc();
     return page_busy();
 }
 bool page_finishing() {
-    const bool other = boot_probe_active() || rehearsal_active() || recovery_pending || pack_import_active ||
-                       package_active || reporting || pack_holding || (false XYF_OR_MTP_BUSY);
+    const bool other = rehearsal_active() || recovery_pending || pack_import_active || package_active || reporting ||
+                       pack_holding || (false XYF_OR_MTP_BUSY);
     return page_busy() && !other && (job_state != job_busy || job_kind == 2);
 }
 void* mods_metadata_work() {
@@ -24,13 +21,6 @@ void save_log_begin() {
     xl::begin(save_times, xl::k_save, now(), xl::p_list);
     save_active = 1;
 }
-void save_log_selection(uint32_t mods, bool expanded, uint32_t added, uint32_t removed) {
-    if (!save_active) return;
-    save_times.mods = mods;
-    save_times.expanded = expanded ? 1u : 0u;
-    save_times.added = added;
-    save_times.removed = removed;
-}
 void save_log_lap(uint32_t part) {
     if (save_active) save_lap(part);
 }
@@ -40,17 +30,7 @@ void save_log_drop() {
         save_active = 0;
     }
 }
-uint32_t mods_start(const uint8_t* payload, uint32_t length, uint32_t& job, uint32_t& missing) {
-    U32 id = 0, why = 0, taken = 0;
-    job = 0;
-    missing = 0;
-    if (job_blocks(P::t_mods_apply)) return P::s_busy;                  // as mods.apply (a job, the close)
-    const U32 code = mods_begin(payload, length, id, why, taken, true); // #291: resumable
-    job = id;
-    missing = taken ? mods_ids_taken : why;                 // the page says why
-    return code;
-}
-void job_view(JobView& v) {                                             // as job_status (the commit too)
+void job_view(JobView& v) {                                             // as job_status
 #if defined(XYF_CONTENT_SWITCH)
     if (job_kind == uninstall_kind) return uninstall_view(v);
     if (job_kind == 2) {                                                 // the config job
@@ -82,35 +62,8 @@ void job_view(JobView& v) {                                             // as jo
         return;
     }
 #endif
-    if (!xyf::mods_on()) { // #414: no mod job without mods
-        v.state = job_none;
-        v.id = v.phase = v.done = v.total = v.error = v.status = v.debris = v.commit = 0;
-        return;
-    }
-    JobSlot& s = slot();
-    mj::Progress g;
-    mj::progress(s.job, g);
-    const bool committing = job_state == job_busy && s.stage >= js_away && s.stage != js_wipe;
-    const bool caching = committing && s.stage >= js_cache; // as job.status counts it: the cached outputs
-    v.state = job_state;
-    v.id = s.id;
-    v.phase = s.commit_error ? U32(mj::Phase::failed) : committing ? U32(mj::Phase::finish) : U32(g.phase);
-    v.done = caching ? s.cache_index : committing ? s.stage - js_away + 1 : g.done;
-    v.total = caching ? s.job.builder.listed_count : committing ? 3u : g.total;
-    v.error = s.commit_error ? s.commit_error : s.link && g.phase == mj::Phase::failed ? job_link_error : U32(g.error);
-    v.status = s.commit_error ? s.commit_code : g.status;
-    v.debris = s.debris;
-    v.commit = committing ? 1u : 0u;
-}
-uint32_t job_stop() {                                                   // #291: a pause (not in the commit)
-    if (job_state != job_busy || job_kind || !xyf::mods_on())
-        return P::s_not_found; // a content switch is not a mod job
-    JobSlot& s = slot();
-    if (s.stage >= js_away) return P::s_state;
-    mj::pause(s.job);
-    s.paused = 1;
-    job_finish(s);
-    return P::s_ok;
+    v.state = job_none;
+    v.id = v.phase = v.done = v.total = v.error = v.status = v.debris = v.commit = 0;
 }
 #if defined(XYF_CONTENT_SWITCH)
 bool content_offer() { return recovery_offer == 1; }
@@ -140,7 +93,7 @@ uint32_t adopt_stop() {
     if (job_state != job_busy || job_kind != 3 || (a.copy != adopt_content && a.copy != adopt_found))
         return P::s_not_found;
     if (a.step < cs_entry || a.step >= cs_window) return P::s_state;
-    adopt_fail(a, U32(mj::Error::cancelled), P::s_cancelled);
+    adopt_fail(a, U32(xyf::content::e_cancelled), P::s_cancelled);
     return P::s_ok;
 }
 uint32_t content_set_check(const char* id, const char*& why) {
@@ -166,7 +119,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
             return file_client::status(r.outcome);
         }
         if (k == 0 && r.value == 0) return P::s_ok;                        // the base has its content set
-        if (k == 1 && r.value == 0) why = "Mods' content is installed, and the base has no content set.";
+        if (k == 1 && r.value == 0) why = "Another firmware's content is installed, and the base has no content set.";
     }
     ContentSetWork& w = cwork();                                         // no job: its work area is free
     uint32_t got = 0;
@@ -174,7 +127,8 @@ uint32_t content_set_check(const char* id, const char*& why) {
     if (code == P::s_ok) {
         xyf::content::State st;
         xyf::content::parse(w.page, got, st);
-        if (st.kind != xyf::content::official) why = "Mods' content is installed, and the base has no content set.";
+        if (st.kind != xyf::content::official)
+            why = "Another firmware's content is installed, and the base has no content set.";
     } else if (code != P::s_not_found) return code;
     return why ? P::s_refused : P::s_ok; // #407: the content as it is (the build reads it all)
 }
@@ -202,10 +156,6 @@ uint32_t config_store(const char* text, uint32_t length, const char* default_id)
 uint32_t mark_store(const char* text, uint32_t length) {
     return config_begin(text, length, "", xyf::converge::mark_path, xyf::converge::mark_old, xyf::converge::mark_part);
 }
-uint32_t applied_store(const char* text, uint32_t length) {
-    return config_begin(text, length, "", xyf::converge::applied_path, xyf::converge::applied_old,
-                        xyf::converge::applied_part);
-}
 bool plan_running() {
     namespace cv = xyf::converge;
     uint8_t text[sizeof(cv::plan_running_text)];
@@ -214,7 +164,6 @@ bool plan_running() {
     if (code == P::s_not_found) code = file_client::read_file(cv::mark_old, 0, false, text, sizeof(text), got, mounted);
     return code == P::s_ok && cv::plan_running(text, got);
 }
-const char* job_target() { return slot().target; }
 void plan_progress(uint32_t step, uint32_t steps, const char* label) {
     plan_step_now = step;
     plan_steps_now = steps;

@@ -129,7 +129,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     else the power line, once), waits for the menu's storage (the wait's time in the details), then work(dev, detail) -> the
     exit code. os_port() (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back,
     or no restart, gives up with the power line. Every way out ends in one line."""
-    from xy_forever import dev_entry, dev_persist, device_client, midi_menu, moddev
+    from xy_forever import dev_entry, dev_persist, device_client, device_jobs, midi_menu
     from xy_forever.startup_ready import StartupNotReady
 
     waited, told = [], []
@@ -161,7 +161,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
         if sent:
             return outcome()
         if not menu:
-            out('%s: %s' % (name, moddev.POWER))
+            out('%s: %s' % (name, device_jobs.POWER))
             return True
         # A silent CDC menu and another running OS must not lead to rebooting the other OP-XY.
         can_restart = True
@@ -195,7 +195,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
             return False
         if not told:
             told.append(1)  # the power line, once
-            out('%s: %s' % (name, moddev.POWER))
+            out('%s: %s' % (name, device_jobs.POWER))
         return False
 
     from xy_forever.device_client import PortBusy
@@ -207,7 +207,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
         out('%s: %s' % (name, error))
         return 2
     except GaveUp as error:
-        out('%s: %s; %s' % (name, error, moddev.POWER))
+        out('%s: %s; %s' % (name, error, device_jobs.POWER))
         return 1
     except PortBusy as error:  # another program holds the port: no power cycle helps
         out('%s: %s' % (name, error.code))
@@ -228,7 +228,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     try:
         if getattr(args, 'persist', False):
             dev_persist.check_target(port)
-        moddev.ready(dev, text)
+        device_jobs.ready(dev, text)
         if waited:
             detail('[wait] %.2f s' % (time.monotonic() - start))
         return work(dev, detail)
@@ -524,7 +524,7 @@ def last_dev():
 def copy_new(dev, folder, out=print):
     """Copies each log file whose bytes are not the ones copied before into folder: ([device path], {device path:
     (local path, bytes)} of every file read)."""
-    from xy_forever import moddev
+    from xy_forever import device_jobs
 
     record = folder / SEEN
     try:
@@ -537,7 +537,7 @@ def copy_new(dev, folder, out=print):
         code, data = dev.read_all(path, limit=LOG_LIMIT)
         whole = not code
         if code and not (P.status_name(code) == 'too_large' and data):
-            out('%s: not read (%s)' % (path, moddev.plain(code)))
+            out('%s: not read (%s)' % (path, device_jobs.plain(code)))
             continue
         local = folder / path[len('/yaffs2/') :]
         read[path] = (local, data)

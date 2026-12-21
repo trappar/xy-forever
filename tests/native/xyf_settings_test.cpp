@@ -73,8 +73,7 @@ TEST_CASE("record, page and gate") {
     CHECK((option_counts[row_usb] == 3 && std::strcmp(option_text(row_usb, usb_mtp_serial), "MTP + serial") == 0 &&
            std::strcmp(option_text(row_usb, usb_mtp_only), "MTP") == 0 &&
            std::strcmp(option_text(row_usb, usb_serial), "serial") == 0));
-    CHECK((std::strcmp(option_text(row_memory, memory_expanded - memory_standard), "4 MiB") == 0 &&
-           std::strcmp(option_text(row_confirm, 1), "on") == 0 && *option_text(row_confirm, 2) == 0));
+    CHECK((std::strcmp(option_text(row_confirm, 1), "on") == 0 && *option_text(row_confirm, 2) == 0));
     CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "files only: no web app or host tools.") == 0 &&
            !*effect(rows, 0)));
     for (uint32_t r = 0; r != rows; ++r)
@@ -96,12 +95,6 @@ TEST_CASE("record, page and gate") {
     }
     CHECK((all == infos && seen == (1u << infos) - 1 && section_row(section_about, 0) == info_version &&
            std::strcmp(row_names[row_confirm], "ask before control") == 0));
-    CHECK(std::strcmp(memory_text(memory_standard, false), "2 MiB") == 0);
-    CHECK(std::strcmp(memory_text(memory_expanded, false), "4 MiB (experimental)") == 0);
-    CHECK(std::strcmp(memory_text(memory_expanded, true), "4 MiB (experimental): applied when you boot") == 0);
-    CHECK(std::strcmp(memory_text(memory_standard, true), "2 MiB: applied when you boot") == 0);
-    CHECK(std::strcmp(memory_text(memory_unavailable, false), "Not available") == 0);   // short: the page's 2x text
-    CHECK(std::strcmp(memory_text(memory_reading, false), "Checking...") == 0);
     Gate g;
     gate_clear(g);
     CHECK(g.state == idle);

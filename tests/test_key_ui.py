@@ -158,9 +158,9 @@ class KeyUiTest(unittest.TestCase):
 
     def test_menu_busy_guard_matches_the_simulator(self):
         """key_ui and the simulator's mirror (sim/devices.cpp) hold the same menu actions
-        while a job owns the write window: Continue, Boot without mods, Restore Open-XY and the first row's apply
-        (#197), the actions that boot (`boots`)."""
-        expected = {'continue_boot', 'safe_mode', 'restore', 'apply'}
+        while a job owns the write window: Continue and the first row's apply (#197), the actions that boot
+        (`boots`)."""
+        expected = {'continue_boot', 'apply'}
         for path in ('target/key_ui.cpp', 'sim/menu_keys.ipp'):
             text = (ROOT / path).read_text()
             at = text.index('menu_busy()')
@@ -178,9 +178,9 @@ class KeyUiTest(unittest.TestCase):
 
     def test_simulator_mirrors_every_menu_action(self):
         """The simulator does not compile key_ui.cpp: sim/devices.cpp handles each menu action key_ui does (but
-        MTP mode, which the simulator now runs as the MTP session, while key_ui has no session yet). Both run Mod memory's value through mods_io::memory_flip, have the
-        Settings page read the mod packages (prepare, pump while it is shown), and no longer turn knob rows by a
-        stored direction (the demo setting left)."""
+        MTP mode, which the simulator now runs as the MTP session, while key_ui has no session yet). Both set every
+        setting through usb_service::settings_set and no longer turn knob rows by a stored direction (the demo setting
+        left)."""
         actions = {}
         for path in ('target/key_ui.cpp', 'sim/devices.cpp'):
             text = (ROOT / path).read_text()
@@ -188,8 +188,8 @@ class KeyUiTest(unittest.TestCase):
                 text += (ROOT / 'sim/menu_keys.ipp').read_text()
             actions[path] = set(re.findall(r'Action::(\w+)', text))
             self.assertIn('set_setting', actions[path], path)
-            self.assertIn('mods_io::memory_flip()', text, path)
-            self.assertIn('mods_io::prepare()', text, path)
+            self.assertIn('usb_service::settings_set(', text, path)
+            self.assertNotIn('memory_flip', text, path)
             self.assertNotIn('settings::direct(', text, path)
             self.assertNotIn('knob_reversed', text, path)
         self.assertEqual(actions['target/key_ui.cpp'] - actions['sim/devices.cpp'], set())

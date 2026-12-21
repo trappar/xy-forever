@@ -390,13 +390,13 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     expect(c.log.every((l) => l === 'job.status' || l.startsWith('entry') || l.startsWith('read'))).toBe(true); // reads only
   });
-  it('installed when the owner runs mods: the stock entry there, the default another library entry (never a reflash)', async () => {
+  it('installed when the default is another firmware: the stock entry there, the default another library entry (never a reflash)', async () => {
     const c = new FakeClient();
     c.info_txt = INFO;
-    c.defaultEntry = 'mods-a';
-    c.others = { 'mods-a': 'type=firmware\nname=Open-XY\n' };
+    c.defaultEntry = 'open-xy';
+    c.others = { 'open-xy': 'type=firmware\nname=Open-XY\n' };
     expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
-    c.defaultEntry = 'mods-b'; // a default naming no entry: not set up
+    c.defaultEntry = 'missing'; // a default naming no entry: not set up
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
   });
   it('adopting while the job runs (its progress), and while reads answer busy', async () => {

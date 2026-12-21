@@ -6,7 +6,7 @@ Part of [Operating the device](../OPERATING.md). The rules in [SAFETY.md](../SAF
 
 A measuring build's menu loop keeps its own timing (`target/xyf_frame_log.hpp`, `XYF_FRAME_LOG`, diag.status
 block FRM1 version 3), in milliseconds on the menu log's clock. The product leaves it out (its verifier refuses
-it); the mods check compiles it, so `mise run check` and CI catch a broken one. To measure, install the measuring
+it). To measure, install the measuring
 build, and the product again after:
 
 ```sh

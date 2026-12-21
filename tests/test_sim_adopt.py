@@ -21,12 +21,10 @@ import zlib
 from pathlib import Path
 
 import pytest
-from test_modpatch import CATALOG
-from test_sim_config import mark_text
-from test_sim_mod_job import UNAVAILABLE
+from sim_base import CATALOG, UNAVAILABLE, mark_text
 
 from xy_forever import bounds, native_json, sim
-from xy_forever import modsend as MS
+from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import xyf_host as host
 
@@ -328,7 +326,7 @@ class Onboarding(AdoptBase):
         def updated(root):  # its entry as the earlier first start left it: no content set
             sim.seed(root, self.image)
             seeder({})(root)
-            (root / 'xy-forever/converged.json').write_text(mark_text(root, 'opxy-121', mods=False))
+            (root / 'xy-forever/converged.json').write_text(mark_text(root, 'opxy-121'))
 
         self.start(play=False, seed=updated)
         self.wait(self.in_os, 'both in the OS')

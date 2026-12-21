@@ -200,7 +200,7 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await expect(crumbs).toHaveText('OP-XY/system');
   await page.goBack();
   await expect(crumbs).toHaveText('OP-XY');
-  await expect(nav(page, 'Mods')).toHaveCount(0); // #393: mods off (open-xy.e2e.ts turns them on for the Mods page)
+  await expect(nav(page, 'Mods')).toHaveCount(0); // no Mods page
   // Disconnect leads Home, which stays: no look without a click
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
@@ -231,7 +231,7 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
   const settings = page.getByTestId('settings');
   for (const section of ['Start-up', 'USB', 'Screen'])
     await expect(settings.getByRole('region', { name: section })).toBeVisible();
-  await expect(settings.getByRole('region', { name: 'Mods' })).toHaveCount(0); // #393: mods off, as on the device
+  await expect(settings.getByRole('region', { name: 'Mods' })).toHaveCount(0); // no Mods section
   const saver = settings.getByRole('radiogroup', { name: 'Screen saver' });
   await expect(saver.getByRole('radio', { name: '1 min', exact: true })).toBeChecked(); // the seed: the defaults
   const usb = settings.getByRole('radiogroup', { name: 'USB mode' });

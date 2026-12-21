@@ -31,7 +31,7 @@ import type { FirmwareStage } from '../src/firmware.ts';
 import { firmwareFiles } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
-import { libraryBases, makeDefault } from '../src/mods.ts';
+import { libraryBases, makeDefault } from '../src/library.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -348,7 +348,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       const stalled = await failure(client.listDir('/yaffs2'));
       expect(stalled).toMatchObject({ code: 'busy', fields: { busy: 'job' } });
       expect(stalled.message).toBe(
-        'file.list /yaffs2: the OP-XY is running a job (building mod firmware or changing content); try again when it ends, or cancel it',
+        'file.list /yaffs2: the OP-XY is running a job (changing content); try again when it ends',
       );
     } finally {
       call.mockRestore();

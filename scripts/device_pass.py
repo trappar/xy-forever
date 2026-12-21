@@ -32,8 +32,8 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            reads of 1-4 KiB, 4 KiB stage.data; Test 038: a 4 KiB reply hung B). Every
            request passes Wire, which refuses anything that could write or leave home.
   boot     default: `continue --dry-run` and back with a new result; REBOOT to the
-           menu and back; keys m1, knob 1 to the first row, then two rows on (#187: the mods row; the
-           screen must change and show the mods row selected, the first row not; never m4).
+           menu and back; keys m1, knob 1 to the first row, then one row on (#187: the content row; the
+           screen must change and show the content row selected, the first row not; never m4).
   writes   default: put-file /yaffs2/xy-forever/log/device-pass.txt (2,500 B,
            overwritten each pass) and log/device-pass-2.txt (1,000 B) back to back,
            ranged read-back of both (one read-write window); no write for ~10 s:
@@ -51,38 +51,10 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            the same folder again: mv a file into a subfolder, mv that subfolder (a whole
            folder), mv onto an existing name (state), rm all; then again: cp a 100,000 B
            file on the device, get both identical, cp onto an existing name (state), rm all;
-           REBOOT; both files and the default checked again, the scratch entry absent.
-  mods     default: only when the device holds the package set (mods/<the local set's
-           generation>/ with fm2op) and a library entry with os.ldr and content.sha256
-           (else SKIP with the reason; also when the library holds mods-a and mods-b): mods apply
-           fm2op --wait (the device assembles, sweeps tmp/job-* first, and commits into library entry
-           mods-a, or mods-b when mods-a is there; --wait ends once file commands are served
-           again), ls tmp/ at once (answered within its bound), get its os.ldr, SHA-256 equal to the
-           host's one-shot assembly of the same inputs (host assembly only here); the menu catalog lists
-           it "content not installed" (only then:) boot of it refused (no_content); the entry removed
-           file by file.
-  content  default: only when the device holds the package set, its default is a stock entry with
-           content.sha256 and content/ is official (no record or "state": "official", op1_factory.json's SHA-256 its
-           content.sha256 line; else SKIP with the reason): mods apply fm2op --wait (entry mods-a or -b),
-           boots-next --prepare to it (B's content switch runs first), the record says installed for it,
-           content/op1_factory.json equals the entry's catalog and its content/ files are there (hashed);
-           boots-next --prepare back to the previous default (the switch restores the official catalog), the record
-           says official, every file of content-official/content.sha256 matches (each file hashed when that
-           read is estimated <= 60 s at the step's measured speed, else sizes against the listing taken before
-           plus the catalog's hash: the row says which), the entry's files and folders are gone, content/ is
-           listed exactly as before; the entry removed. A failure after the first switch still sets the
-           previous default back (the row says the device's state). The OS is never booted.
-           writes (boots-next --prepare), mods and content: before and after, all saved configuration records,
+           REBOOT; both files and the default checked again, the scratch entry absent. Around
+           boots-next --prepare: before and after, all saved configuration records,
            the default, the library and home's rows (m1, knob 1 to the first row, screenshot: no
            orange mark of a pending change) must be as found.
-  config   default (keys): only when the device holds the package set (alone), the saved configuration has
-           no saved mods and the saved base, if given, is the default, the default has its official content (else
-           SKIP, nothing sent but reads): m1, knob 1 to the mods row (seen selected), knob 1's push: the Mods
-           page; knob 2 to fm2op (its row from the local set, seen selected), knob 3's push: on, saved at once
-           (#197: saved mods=fm2op, read back while the page is still shown); m1, home: an orange mark (the mods
-           dot, the changes count); the Mods page again, knob 3's push: fm2op off, saved (mods= empty); home as at
-           the start. Never m4 on home (it would build and boot). A failure: m1 (up to 3) until home shows; the
-           row says what may be saved (fm2op off on the Mods page saves it back).
   end      always once the device answered: status (a crash count left by a
            restart is cleared by a clean REBOOT), hold off, then scripts/keepalive.sh
            started on the session folder. No step anywhere turns a watchdog on: there is none.
@@ -123,7 +95,7 @@ from pathlib import Path
 from PIL import Image
 
 from scripts.device_pass_keepalive import Keepalive
-from xy_forever import census, config_records, native_json, package_records, paths, xyf_build
+from xy_forever import census, config_records, paths, xyf_build
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
@@ -163,34 +135,17 @@ COPY_LEFT = ('a.bin', 'b.bin')  # file.copy's source and target in FILES_DIR
 COPY_BYTES = 100000
 FILES_BIG = 300000  # a few hundred KB: the measured put and get
 T_FILES = 240.0
-# The mods/apply step. fm2op on B: ~8,500 one-KiB requests (simulator count), ~45 s at the measured
-# 5.6 ms per request; the bound leaves room for yaffs write pauses.
-MODS_PROFILE, MODS_MACHINE, MODS_NAME = 'opxy-1.2.1', 'fm2op', 'XY Forever pass'
-MODS_PACKAGES = Path(os.environ.get('XYF_MOD_PACKAGES', paths.PUBLISHED_MODS))
-MODS_CATALOG = paths.CATALOG_121
-T_MODS = 180.0
-# The content/switch step. A switch is one file request per step (fm2op: a few dozen files); its own
-# bound per boots-next --prepare leaves room for yaffs write pauses. The content check hashes every official file only
-# when that read is estimated at most FULL_READ seconds (the speed of the step's own gets), else sizes.
-T_SWITCH = 300.0
-FULL_READ = 60.0
-CONTENT = '/yaffs2/content'
-CONTENT_RECORD = '/yaffs2/xy-forever/content-state.json'
-CONTENT_SAVED_LIST = '/yaffs2/xy-forever/content-official/content.sha256'
 SETTLE = 9.0  # B closes the write window 8 s after the last write (storage_server window_settle_ms) ...
 T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polled once a second
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
 # The saved configuration (target/xyf_config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
 # RGB, filter none) of #187's frame (target/ui_frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
-# firmware, content, mods, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
-# an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The mods row is row 2.
-HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, MODS_HOME_ROW = 5, 49, 23, 2, 2
+# firmware, content, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
+# an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The content row is row 1.
+HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 49, 23, 2, 1
 HOME_BAND = (46, 166)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
 ACCENT = bytes((255, 154, 24))  # ui_frame tone::accent (0xfcc3): the orange dots and the changes count
-MARK_PIXELS = 20  # a change the next boot makes adds at least this many accent pixels to home (a dot, the count)
-T_PAGE = 30  # the Mods page reads its package list (screenshots 1.5 s apart until two equal)
-T_SAVED = 10  # s: a flip on the Mods page is written (quiet_ms after it, then the config job)
 # Protocol stage (docs/PROTOCOL.md).
 PRE_V1 = 'pre-v1 device'
 HELLO_ROUNDS = 5
@@ -269,8 +224,8 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'keys',
                 T_ANSWER,
-                'keys m1, knob 1 to the top, then 2 rows on: screen stable, then changed, the mods row selected and the '
-                'first row not (never m4)',
+                'keys m1, knob 1 to the top, then 1 row on: screen stable, then changed, the content row selected and '
+                'the first row not (never m4)',
             ),
         ),
     ),
@@ -328,49 +283,6 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         ),
     ),
     (
-        'mods',
-        (
-            (
-                'apply',
-                T_MODS + T_FILES,
-                'mods apply %s --wait (device assembly into library entry mods-a/-b; '
-                'then file commands served again: busy while B closes the window); ls '
-                'tmp/ at once: answered; get its os.ldr: SHA-256 equals the host '
-                'reference; listed "content not installed", boot refused (no_content); '
-                'entry removed (SKIP without a package set or a base entry with '
-                'content.sha256, or with mods-a and mods-b there)' % MODS_MACHINE,
-            ),
-        ),
-    ),
-    (
-        'content',
-        (
-            (
-                'switch',
-                T_MODS + 2 * T_SWITCH + T_FILES,
-                'mods apply %s --wait (entry mods-a/-b), boots-next --prepare to it: the content switch runs; record '
-                'installed for it, content/op1_factory.json = its catalog, its files there; boots-next --prepare back: '
-                'record official, every content.sha256 file matches (hashes, or sizes + the catalog hash when a '
-                'full read is over %g s), its files and folders gone, content/ listed as before; entry removed '
-                '(SKIP without a package set, a stock default with content.sha256 and official content)'
-                % (MODS_MACHINE, FULL_READ),
-            ),
-        ),
-    ),
-    (
-        'config',
-        (
-            (
-                'pending',
-                T_ANSWER * 6 + 2 * T_PAGE + 2 * T_SAVED,
-                'keys (only with the package set, official content and a saved configuration without mods; '
-                'else SKIP: reads only, no key): Mods, %s on: saved at once (mods=, the page still '
-                'shown); home: an orange mark (the mods dot, the changes count); Mods, %s off: saved; home: as at '
-                'the start. Never m4 on home, never a boot; on a failure m1 until home' % (MODS_MACHINE, MODS_MACHINE),
-            ),
-        ),
-    ),
-    (
         'end',
         (
             ('end-status', T_BACK + T_GONE + T_BACK, 'STATUS; a clean REBOOT if crash restarts > 0'),
@@ -379,7 +291,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         ),
     ),
 )
-DEFAULT_STAGES = ('read', 'protocol', 'boot', 'writes', 'mods', 'content', 'config')
+DEFAULT_STAGES = ('read', 'protocol', 'boot', 'writes')
 # Steps the device simulator does not host (--sim): SKIP with this reason.
 SIM_SKIPS = {
     'keys': 'simulator: the menu screen and keys are not hosted',
@@ -393,28 +305,6 @@ def confirm_on(out):
     """Whether the HELLO in xyf_host's output ("connected PORT: TEXT") says confirm=1."""
     hello = re.search(r'^connected .*?: (\S+)$', out, re.M)
     return bool(hello) and P.Hello(hello.group(1)).keys.get('confirm') == '1'
-
-
-def mods_reference(packages, machines, name):
-    """SHA-256 of the os.ldr the host's one-shot assembler (host/mod_assemble.cpp, proven against core.mjs)
-    makes from the local package set, the stock 1.2.1 os.ldr and catalog: the device pass's reference only."""
-    import tempfile
-
-    from xy_forever import modpatch as MP
-
-    paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix='mods-ref-', dir=paths.SESSIONS))
-    try:
-        binary = MP.build()
-        (work / 'job.txt').write_text(
-            MP.job_text(packages, machines, [], paths.STOCK_121 / 'os.ldr', MODS_CATALOG, name=name)
-        )
-        report = MP.run(binary, work / 'job.txt', work / 'ref')
-        if [report[k] for k in ('input', 'patch', 'verify', 'content', 'copy')] != ['ok'] * 5:
-            raise RuntimeError('host reference failed: %s' % report)
-        return hashlib.sha256((work / 'ref' / 'os.ldr').read_bytes()).hexdigest()
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
 
 
 def png_pixels(data):
@@ -443,68 +333,6 @@ def accent_pixels(rows, band):
     return sum(r[i : i + 3] == ACCENT for r in rows[band[0] : band[1]] for i in range(0, len(r), 3))
 
 
-MODS_KINDS = ('synth', 'drum', 'sample', 'effect', 'player', 'extension')  # xyf_mods Kind order
-# The Mods page (kind . mod . on/off, xyf_mods_view draw): a page's rows (ui_frame frame_rows_top, frame_row_h, 7 at
-# once); knob 2's selection in the mod column is a dark fill (tone::dark 0x39c7), the only one on the page.
-MODS_VISIBLE_ROWS, MODS_ROWS_TOP, MODS_ROW_HEIGHT = 7, 28, 23
-DARK = bytes((57, 56, 57))
-
-
-def mods_row(packages, machine):
-    """Machine's row on the Mods page and the page's row count, as (position, rows), or None when the local
-    set has no readable package of that name. Rows (packages only, the first selected when the page opens),
-    filter All: the packages xyf_mods sooner() orders: kind (MODS_KINDS order), then name (its first 22 bytes, A-Z folded), then
-    folder (without "ext-")."""
-
-    def fold(text):
-        return bytes(c + 32 if 65 <= c <= 90 else c for c in text)
-
-    rows = []
-    for package in sorted(Path(packages).glob('*')):
-        folder = package.name
-        if folder == 'base' or not (package / 'files.sha256').is_file():
-            continue  # the device lists a package only with its files.sha256
-        try:
-            fields = package_records.read_values(package)
-        except OSError, ValueError:
-            continue
-        extension = folder.startswith('ext-')
-        kind = fields.get('machine', '')
-        if (
-            kind not in MODS_KINDS
-            or (kind == 'extension') != extension
-            or any(k not in fields for k in ('order', 'objects', 'code', 'data', 'state'))
-        ):
-            continue  # the device does not list it
-        ident = (folder[4:] if extension else folder).encode()
-        name = (fields.get('name') or '').encode()[:22] or ident[:22]
-        rows.append(((MODS_KINDS.index(kind), fold(name), ident), folder))
-    rows.sort()
-    folders = [r[1] for r in rows]
-    if folders.count(machine) != 1:
-        return None
-    return folders.index(machine), len(rows)
-
-
-def mods_screen_row(position, rows):
-    """ui_frame first_row(): the selected row's place among the visible rows."""
-    if rows <= MODS_VISIBLE_ROWS or position < 3:
-        return position
-    return position - min(position - 3, rows - MODS_VISIBLE_ROWS)
-
-
-def mods_row_selected(rows, row):
-    """Is visible Mods page row `row` (0..6) the selected mod (knob 2's dark fill: a whole row of it; the scroll rail
-    gives a row one pixel a line)?"""
-    top = MODS_ROWS_TOP + MODS_ROW_HEIGHT * row
-    return sum(r[i : i + 3] == DARK for r in rows[top : top + MODS_ROW_HEIGHT] for i in range(0, len(r), 3)) > 100
-
-
-def record_head(text):
-    """content-state.json's head fields (state, entry or target), {} when it is not one."""
-    return native_json.content_state_head(text.encode('utf-8', 'replace')) or {}
-
-
 class StepFail(Exception):
     pass
 
@@ -527,8 +355,8 @@ class NoAnswer(Exception):
 
 
 def refuse_os(argv, allow_boot=False):
-    """No step may leave the device in the OS or remove XY Forever (allow_boot: scripts/mod_boot.py's
-    boot step, library.boot of its scratch entry)."""
+    """No step may leave the device in the OS or remove XY Forever (allow_boot: scripts/test_entry.py's
+    --boot, library.boot of its test entry)."""
     if argv[0] == 'continue' and '--dry-run' not in argv:
         raise ValueError('device_pass never boots the OS: continue needs --dry-run')
     if argv[0] == 'reboot' and 'os' in argv:
@@ -729,7 +557,7 @@ def pass_file(name):
 
 
 class Pass:
-    allow_boot = False  # refuse_os: never library.boot (mod_boot.py sets it)
+    allow_boot = False  # refuse_os: never library.boot (test_entry.py sets it)
 
     def __init__(self, dev, opts, keepalive, sleep=None):
         # sleep: the host's pause on the device (on the simulator its clock moves on: xyf_host.pause)
@@ -839,15 +667,6 @@ class Pass:
     def sim_lines(self, marker):
         log = Path(self.opts.sim_log).read_text(errors='replace') if Path(self.opts.sim_log).exists() else ''
         return [line[line.find(marker) + len(marker) :] for line in log.splitlines() if marker in line]
-
-    def sim_page(self):
-        """The simulator's last "mods page:" line as a dict (selected, on: list, view, shown), or {}."""
-        lines = self.sim_lines('mods page: ')
-        if not lines:
-            return {}
-        fields = dict(f.split('=', 1) for f in lines[-1].partition(' text=')[0].split(' ') if '=' in f)
-        fields['on'] = [x for x in fields.get('on', '').split(',') if x]
-        return fields
 
     def to_home_top(self):
         """m1 (back: a page, or nothing on home), then knob 1 to the first row (it stops there). Never m4."""
@@ -1336,21 +1155,24 @@ class Pass:
         return 'home in %.1f s' % self.restart()[0]
 
     def step_keys(self):
-        # #187: knob 1 moves home's selection (firmware, content, mods, ...); m1 is back, m4 (never sent) boots.
+        # #187: knob 1 moves home's selection (firmware, content, ...); m1 is back, m4 (never sent) boots.
         self.to_home_top()
         first, second = self.shot('menu-a.png'), self.shot('menu-b.png')
         if first != second:
             raise StepFail('the screen changes by itself: key effects cannot be checked')
-        for _ in range(MODS_HOME_ROW):
-            self.key('knob1+')
+        self.key('knob1+')
         self.sleep(0.3)
         selected = self.shot('selected.png')
         if selected == second:
             raise StepFail('knob 1 did not change the screen')
         rows = png_pixels(selected)
-        if not row_selected(rows, MODS_HOME_ROW) or row_selected(rows, 0) or row_selected(rows, MODS_HOME_ROW + 1):
-            raise StepFail('after knob 1 two rows on, the mods row is not the selected one (or another row is)')
-        return 'knob 1 changed the screen: the mods row selected'
+        if (
+            not row_selected(rows, CONTENT_HOME_ROW)
+            or row_selected(rows, 0)
+            or row_selected(rows, CONTENT_HOME_ROW + 1)
+        ):
+            raise StepFail('after knob 1 one row on, the content row is not the selected one (or another row is)')
+        return 'knob 1 changed the screen: the content row selected'
 
     # -- writes --------------------------------------------------------------------------------
     def step_put_file(self):
@@ -1631,538 +1453,6 @@ class Pass:
                 self.ok(['rm', path])
         self.ok(['rm', '--dir', folder])
 
-    def step_apply(self):
-        """fm2op assembled by the device, its os.ldr compared with the host's reference."""
-        packages = MODS_PACKAGES
-        if not package_records.local_name(packages / 'base') or not MODS_CATALOG.is_file():
-            raise StepSkip('no local package set or stock catalog (%s): the reference needs them' % packages)
-        root = '/yaffs2/xy-forever/mods'  # mods/<generation>/ (#124)
-        code, out, err = self.host(['ls', '%s/%s' % (root, packages.name), '--json'], T_ANSWER)
-        try:
-            held = [e['name'] for e in json.loads(out[out.index('[') :])] if code == 0 else []
-        except ValueError:
-            held = []
-        if 'base' not in held or MODS_MACHINE not in held:
-            raise StepSkip(
-                'the device holds no package set %s/%s with %s (uv run xyf-host mods push %s)'
-                % (root, packages.name, MODS_MACHINE, packages)
-            )
-        library = '/yaffs2/xy-forever/firmware'
-        entries = self.names(library)
-        base = None
-        for entry in sorted(entries, key=lambda e: (e != 'opxy-121', e)):
-            names = self.names('%s/%s' % (library, entry))
-            if 'os.ldr' in names and 'content.sha256' in names:
-                base = entry
-                break
-        if base is None:
-            raise StepSkip(
-                'no library entry holds os.ldr and content.sha256 (put %s to firmware/opxy-121/)'
-                % (paths.XYF / 'content-manifests/1.2.1/content.sha256')
-            )
-        # The build becomes library entry mods-a or mods-b (the absent one); the pass removes it again
-        # and never replaces an entry the device already holds.
-        if 'mods-a' in entries and 'mods-b' in entries:
-            raise StepSkip(
-                'the library holds mods-a and mods-b: the build would replace one (the pass leaves '
-                'the library as it was)'
-            )
-        expect = 'mods-b' if 'mods-a' in entries else 'mods-a'
-        try:
-            want = mods_reference(packages, [MODS_MACHINE], MODS_NAME)
-        except Exception as error:
-            raise StepFail('host reference: %s' % error)
-        as_found = self.saved_state('apply-before')  # the menu compares these with saved configuration
-        start = time.monotonic()
-        out = self.ok(
-            [
-                'mods',
-                'apply',
-                '--base',
-                base,
-                '--generation',
-                '%s/%s' % (MODS_PROFILE, packages.name),
-                MODS_MACHINE,
-                '--name',
-                MODS_NAME,
-                '--wait',
-            ],
-            T_MODS,
-        )
-        seconds = time.monotonic() - start
-        found = re.search(r'job (\d+) started', out)
-        if not found:
-            raise StepFail('mods apply: no job id in %r' % out[-200:])
-        # A new session's file command right after the job (build 172 froze here once): answered.
-        listed = time.monotonic()
-        self.ok(['ls', '/yaffs2/xy-forever/tmp'], T_ANSWER)
-        listed = time.monotonic() - listed
-        closed = re.search(r'storage window closed ([\d.]+) s', out)
-        entry = re.search(r'library entry (mods-[ab])', out)
-        if not entry or entry.group(1) != expect:
-            raise StepFail('mods apply: expected library entry %s, got %r' % (expect, out[-200:]))
-        folder = '%s/%s' % (library, expect)
-        last = [line for line in out.splitlines() if line.startswith('job %s: done' % found.group(1))]
-        local = self.artifact('mods-os.ldr')
-        self.ok(['get', folder + '/os.ldr', local], T_FILES)
-        data = local.read_bytes()
-        if hashlib.sha256(data).hexdigest() != want:
-            raise StepFail(
-                '%s/os.ldr (%d B) differs from the host reference (left for inspection)' % (folder, len(data))
-            )
-        # The menu lists it, content not installed; only then library.boot, which must be refused (no_content):
-        # a mod firmware without its content halts at boot.
-        item = [i for i in self.menu_catalog('mods-catalog.bin')['items'] if i['id'] == expect]
-        if not item or item[0]['usable'] or not item[0]['content_missing']:
-            raise StepFail(
-                'menu catalog: %s missing or not "content not installed": %s (library.boot not sent; '
-                'entry left for inspection)' % (expect, item)
-            )
-        allow, self.allow_boot = self.allow_boot, True
-        try:
-            code, bout, berr = self.host(['boot', expect, '--yes-boot'], T_ANSWER)
-        finally:
-            self.allow_boot = allow
-        if code != ids.S_NO_CONTENT:
-            raise StepFail(
-                'boot %s: exit %d, expected no_content (%d): %s'
-                % (expect, code, ids.S_NO_CONTENT, why(code, bout, berr))
-            )
-        self.remove_tree(folder)
-        if expect in self.names(library):
-            raise StepFail('ls %s still lists %s' % (library, expect))
-        leftovers = [n for n in self.names('/yaffs2/xy-forever/tmp') if n.startswith('job-')]
-        return (
-            '%s on the device in %.1f s (base %s; %s); window closed %s; ls tmp/ right after: %.1f s; library entry '
-            '%s, os.ldr %d B identical to the host reference; listed "content not installed", boot refused '
-            '(no_content); %s removed; tmp/job-* left: %d; %s'
-            % (
-                MODS_MACHINE,
-                seconds,
-                base,
-                last[-1].split(': ', 1)[1] if last else 'done',
-                'after %s s' % closed.group(1) if closed else 'within 1 s',
-                listed,
-                expect,
-                len(data),
-                folder,
-                len(leftovers),
-                self.same_state(as_found, 'apply-after'),
-            )
-        )
-
-    # The content switch, both ways, on the device.
-    def tree(self, folder, rel=''):
-        """Every file under folder ({relative path: size}) and every folder (set of relative paths)."""
-        files, dirs = {}, set()
-        for e in self.ls(folder + ('/' + rel if rel else '')):
-            path = rel + '/' + e['name'] if rel else e['name']
-            if e['type'] == 'dir':
-                dirs.add(path)
-                sub = self.tree(folder, path)
-                files.update(sub[0])
-                dirs |= sub[1]
-            else:
-                files[path] = e['size']
-        return files, dirs
-
-    def fetch(self, path, name, meter=None):
-        """get path; its bytes (meter: [bytes, seconds] the gets took, for the speed estimate)."""
-        local = self.artifact(name)
-        start = time.monotonic()
-        self.ok(['get', path, local], T_FILES)
-        data = local.read_bytes()
-        if meter is not None:
-            meter[0] += len(data)
-            meter[1] += time.monotonic() - start
-        return data
-
-    def record_text(self, name):
-        code, out, err = self.host(['get', CONTENT_RECORD, self.artifact(name)], T_ANSWER)
-        if code == NOT_FOUND:
-            return None
-        if code:
-            raise StepFail('get %s: %s' % (CONTENT_RECORD, why(code, out, err)))
-        return self.artifact(name).read_text(errors='replace')
-
-    @staticmethod
-    def sha_lines(text, prefix=''):
-        """{path: sha256} of a files.sha256 / content.sha256 text (only paths under prefix, without it)."""
-        out = {}
-        for line in text.splitlines():
-            m = re.fullmatch(r'([0-9a-f]{64})  (\S.*)', line.strip())
-            if m and m.group(2).startswith(prefix):
-                out[m.group(2)[len(prefix) :]] = m.group(1)
-        return out
-
-    def step_switch(self):
-        """fm2op built, made the default (content switch), the previous default set back (switch back)."""
-        packages = MODS_PACKAGES
-        root = '/yaffs2/xy-forever/mods'  # mods/<generation>/ (#124)
-        code, out, err = self.host(['ls', '%s/%s' % (root, packages.name), '--json'], T_ANSWER)
-        try:
-            held = [e['name'] for e in json.loads(out[out.index('[') :])] if code == 0 else []
-        except ValueError:
-            held = []
-        if 'base' not in held or MODS_MACHINE not in held:
-            raise StepSkip('the device holds no package set %s/%s with %s' % (root, packages.name, MODS_MACHINE))
-        entries = self.names(LIBRARY)
-        if 'mods-a' in entries and 'mods-b' in entries:
-            raise StepSkip('the library holds mods-a and mods-b: the build would replace one')
-        previous = self.slots('switch-before')[2]['default']
-        item = [i for i in self.menu_catalog('switch-catalog0.bin')['items'] if i['id'] == previous]
-        if not item or not item[0]['usable'] or item[0]['content_missing']:  # official record: a stock entry
-            raise StepSkip('the default %s is not usable with its content installed (%s)' % (previous, item))
-        if 'content.sha256' not in self.names('%s/%s' % (LIBRARY, previous)):
-            raise StepSkip('the default %s has no content.sha256' % previous)
-        record0 = self.record_text('record0.json')
-        if record0 is not None and record_head(record0).get('state') != 'official':
-            raise StepSkip('content/ is not official: the record says %r' % record_head(record0))
-        meter = [0, 0.0]
-        official = self.sha_lines(
-            self.fetch('%s/%s/content.sha256' % (LIBRARY, previous), 'official.sha256').decode(errors='replace')
-        )
-        catalog0 = self.fetch(CONTENT + '/op1_factory.json', 'catalog0.json', meter)
-        if official.get('op1_factory.json') != hashlib.sha256(catalog0).hexdigest():
-            raise StepSkip('content/op1_factory.json is not the official catalog of %s' % previous)
-        before = self.tree(CONTENT)
-        missing = sorted(p for p in official if p not in before[0])
-        if missing:
-            raise StepSkip('content/ lacks %d official files (%s...)' % (len(missing), missing[0]))
-        # The build (as mods/apply, on the default as base).
-        expect = 'mods-b' if 'mods-a' in entries else 'mods-a'
-        as_found = self.saved_state('switch-before')  # the menu compares these with saved configuration
-        start = time.monotonic()
-        out = self.ok(
-            [
-                'mods',
-                'apply',
-                '--base',
-                previous,
-                '--generation',
-                '%s/%s' % (MODS_PROFILE, packages.name),
-                MODS_MACHINE,
-                '--name',
-                MODS_NAME,
-                '--wait',
-            ],
-            T_MODS,
-        )
-        built = time.monotonic() - start
-        found = re.search(r'library entry (mods-[ab])', out)
-        if not found or found.group(1) != expect:
-            raise StepFail(
-                'mods apply: expected library entry %s, got %r (default %s, content official)'
-                % (expect, out[-200:], previous)
-            )
-        folder = '%s/%s' % (LIBRARY, expect)
-        stage = 'built'
-        try:
-            mine = self.sha_lines(
-                self.fetch(folder + '/files.sha256', 'mods-files.sha256').decode(errors='replace'), 'content/'
-            )
-            if 'op1_factory.json' not in mine:
-                raise StepFail('%s/files.sha256 lists no content/op1_factory.json' % folder)
-            # Switch to the mod set.
-            stage = 'switching'
-            start = time.monotonic()
-            self.ok(['boots-next', expect, '--prepare'], T_SWITCH)
-            there = time.monotonic() - start
-            stage = 'installed'
-            if self.slots('switch-mods')[2]['default'] != expect:
-                raise StepFail('the default is not %s after boots-next --prepare' % expect)
-            record = record_head(self.record_text('record1.json') or '')
-            if record != {'state': 'installed', 'entry': expect}:
-                raise StepFail('the record says %r, expected installed for %s' % (record, expect))
-            for path, sha in sorted(mine.items()):
-                data = self.fetch('%s/%s' % (CONTENT, path), 'mods-' + path.replace('/', '_'), meter)
-                if hashlib.sha256(data).hexdigest() != sha:
-                    raise StepFail('content/%s (%d B) differs from %s/files.sha256' % (path, len(data), folder))
-            added = sorted(p for p in mine if p not in official)
-            if not [p for p in added if p.startswith('display/')] or not [p for p in added if p.startswith('presets/')]:
-                raise StepFail('the mod set brought no display/ and presets/ files: %s' % added)
-            # Switch back.
-            stage = 'restoring'
-            start = time.monotonic()
-            self.ok(['boots-next', previous, '--prepare'], T_SWITCH)
-            back = time.monotonic() - start
-            stage = 'restored'
-            if self.slots('switch-back')[2]['default'] != previous:
-                raise StepFail('the default is not %s after boots-next --prepare back' % previous)
-            record = record_head(self.record_text('record2.json') or '')
-            if record.get('state') != 'official':
-                raise StepFail('the record says %r, expected official' % record)
-            saved = self.sha_lines(self.fetch(CONTENT_SAVED_LIST, 'saved.sha256').decode(errors='replace'))
-            if saved != official:
-                raise StepFail('content-official/content.sha256 differs from %s/content.sha256' % previous)
-            after = self.tree(CONTENT)
-            if after != before:
-                gone = sorted(set(before[0]) - set(after[0]) | before[1] - after[1])
-                extra = sorted(set(after[0]) - set(before[0]) | after[1] - before[1])
-                sized = sorted(p for p in before[0] if p in after[0] and before[0][p] != after[0][p])
-                raise StepFail(
-                    'content/ not as before: gone %s, new %s, other size %s' % (gone[:5], extra[:5], sized[:5])
-                )
-            catalog = self.fetch(CONTENT + '/op1_factory.json', 'catalog2.json', meter)
-            if hashlib.sha256(catalog).hexdigest() != official['op1_factory.json']:
-                raise StepFail('content/op1_factory.json is not the official catalog after the switch back')
-            total = sum(before[0][p] for p in official)
-            speed = meter[0] / meter[1] if meter[1] > 0 else 0.0
-            estimate = total / speed if speed else float('inf')
-            if estimate <= FULL_READ:
-                for path, sha in sorted(official.items()):
-                    data = self.fetch('%s/%s' % (CONTENT, path), 'official-file.bin')
-                    if hashlib.sha256(data).hexdigest() != sha:
-                        raise StepFail(
-                            'content/%s (%d B) differs from content-official/content.sha256' % (path, len(data))
-                        )
-                how = 'all %d official files hashed (%d B)' % (len(official), total)
-            else:
-                how = '%d official files by size, the catalog by hash (a full read of %d B: ~%.0f s at %.1f KiB/s)' % (
-                    len(official),
-                    total,
-                    estimate,
-                    speed / 1024,
-                )
-            self.remove_tree(folder)
-            stage = 'removed'
-            if expect in self.names(LIBRARY):
-                raise StepFail('ls %s still lists %s' % (LIBRARY, expect))
-        except Exception as error:
-            raise StepFail('%s; %s' % (error, self.switch_recover(stage, previous, expect, folder)))
-        return (
-            '%s built in %.1f s (entry %s, base %s); switched to it in %.1f s (%d content files, record installed, '
-            'catalog equal); back to %s in %.1f s (record official, %s; its files and folders gone; content/ '
-            'as before: %d files, %d folders); %s removed; %s'
-            % (
-                MODS_MACHINE,
-                built,
-                expect,
-                previous,
-                there,
-                len(mine),
-                previous,
-                back,
-                how,
-                len(before[0]),
-                len(before[1]),
-                folder,
-                self.same_state(as_found, 'switch-after'),
-            )
-        )
-
-    def switch_recover(self, stage, previous, entry, folder):
-        """After a failure in content/switch: the previous default set back when the mod set may be in, the
-        entry removed once that worked; the device's state, in words."""
-        if stage == 'removed':
-            return 'state: default %s, content official, %s removed' % (previous, entry)
-        if stage in ('switching', 'installed', 'restoring'):
-            code, out, err = self.host(['boots-next', previous, '--prepare'], T_SWITCH)
-            if code:
-                return (
-                    "state: boots-next --prepare %s FAILED again (%s): the content may be %s's or mid-switch (the menu "
-                    'says "content needs repair"); %s kept; repair: uv run xyf-host boots-next %s --prepare'
-                    % (previous, why(code, out, err), entry, entry, previous)
-                )
-        try:
-            self.remove_tree(folder)
-            left = '%s removed' % entry
-        except StepFail as error:
-            left = '%s not removed (%s)' % (entry, error)
-        return 'state: default %s set back (content official by the switch; not re-checked), %s' % (previous, left)
-
-    # #197: a flip on the Mods page is saved at once; the pass turns fm2op on, reads the record back while
-    # the page is shown, sees the first row's mark, then turns it off again (saved back). Never PLAY on the first row.
-    def config_ready(self):
-        """The preconditions (reads only; StepSkip with the reason): fm2op's Mods page row."""
-        if self.opts.sim and not self.opts.sim_log:
-            raise StepSkip('simulator without --sim-log: the menu state is read from its log')
-        found = mods_row(MODS_PACKAGES, MODS_MACHINE)
-        if found is None:
-            raise StepSkip(
-                'no local package set with %s readable in it (%s): its Mods page row is not known'
-                % (MODS_MACHINE, MODS_PACKAGES)
-            )
-        root = '/yaffs2/xy-forever/mods'  # mods/<generation>/ (#124)
-        code, out, err = self.host(['ls', root, '--json'], T_ANSWER)
-        try:
-            sets = [e['name'] for e in json.loads(out[out.index('[') :])] if code == 0 else []
-        except ValueError:
-            sets = []
-        if sets != [MODS_PACKAGES.name] or MODS_MACHINE not in self.names('%s/%s' % (root, MODS_PACKAGES.name)):
-            raise StepSkip(
-                'the device holds package sets %s, not %s alone with %s (the page lists the newest)'
-                % (sets, MODS_PACKAGES.name, MODS_MACHINE)
-            )
-        default = self.slots('config-before')[2]['default']
-        from scripts.device_pass_library import read_config
-
-        fields = read_config(self, StepSkip)
-        if fields.get('mods') or fields.get('base', default) not in ('', default):
-            raise StepSkip(
-                'the saved configuration is not "no mods on the default" (mods=%r, base=%r, default %s)'
-                % (fields.get('mods'), fields.get('base'), default)
-            )
-        item = [i for i in self.menu_catalog('config-catalog.bin')['items'] if i['id'] == default]
-        if not item or not item[0]['usable'] or item[0]['content_missing']:
-            raise StepSkip('the default %s is not usable with its content installed (%s)' % (default, item))
-        names = self.names('%s/%s' % (LIBRARY, default))
-        if 'content.sha256' not in names:
-            raise StepSkip('the default %s has no content.sha256' % default)
-        state = self.record_text('config-content.json')
-        if state is not None and record_head(state).get('state') != 'official':
-            raise StepSkip('content/ is not official: the record says %r' % record_head(state))
-        official = self.sha_lines(
-            self.fetch('%s/%s/content.sha256' % (LIBRARY, default), 'config-official.sha256').decode(errors='replace')
-        )
-        if (
-            official.get('op1_factory.json')
-            != hashlib.sha256(self.fetch(CONTENT + '/op1_factory.json', 'config-catalog.json')).hexdigest()
-        ):
-            raise StepSkip('content/op1_factory.json is not the official catalog of %s' % default)
-        return found
-
-    def seen(self, name, before, what):
-        """Device: a screenshot that differs from before (the key acted); simulator: None (its log is read)."""
-        self.sleep(0.3)
-        if self.opts.sim:
-            return None
-        shot = self.shot(name)
-        if shot == before:
-            raise StepFail('%s did not change the screen (%s)' % (what, name))
-        return shot
-
-    def sim_wait(self, cond, what, after=0):
-        for _ in range(30):
-            page = self.sim_page()
-            if len(self.sim_lines('mods page: ')) > after and cond(page):
-                return page
-            self.sleep(0.1)
-        raise StepFail('simulator: %s not seen (last page line %s)' % (what, self.sim_page()))
-
-    def open_mods(self, name):
-        """m1, knob 1 to the mods row, seen selected; knob 1's push opens it; the list read. Never m4."""
-        self.to_home_top()
-        for _ in range(MODS_HOME_ROW):
-            self.key('knob1+')
-        self.sleep(0.3)
-        if self.opts.sim:
-            rows = self.sim_lines('menu: screen ')
-            if not rows or not rows[-1].startswith('0 row 2 '):
-                raise StepFail('simulator: the Mods row is not selected (%s): PLAY not sent' % (rows[-1:] or 'no line'))
-            shown = len(self.sim_lines('mods page: '))
-        else:
-            selected = self.shot(name + '-row.png')
-            rows = png_pixels(selected)
-            if not row_selected(rows, MODS_HOME_ROW) or row_selected(rows, 0):
-                raise StepFail('the mods row is not the selected one: knob 1 not pushed')
-        self.key('click1')
-        if self.opts.sim:
-            return self.sim_wait(lambda p: p.get('view') == '1' and p.get('shown', '0') != '0', 'the list read', shown)
-        last = None
-        for _ in range(T_PAGE * 2 // 3):
-            self.sleep(1.5)
-            shot = self.shot(name)
-            if shot == last and shot != selected:
-                return shot
-            last = shot
-        raise StepFail('the Mods page did not settle within %d s (still reading?)' % T_PAGE)
-
-    def saved_mods(self, name, want):
-        """Wait at most T_SAVED seconds for the saved selection to match the flip."""
-        deadline = time.monotonic() + T_SAVED
-        while True:
-            try:
-                record = config_records.record_name(self.names(config_records.ROOT))
-                data = self.read(config_records.ROOT + '/' + record, name, '--all') if record else None
-                fields = config_records.fields(data, record) if data is not None else {}
-            except StepFail, ValueError:  # busy while the config job writes it: read again
-                fields = {}
-            if fields.get('mods') == want:
-                return
-            if time.monotonic() > deadline:
-                raise StepFail('saved mods=%r, expected %r, %d s after the flip' % (fields.get('mods'), want, T_SAVED))
-            self.sleep(1.0)
-
-    def step_pending(self):
-        position, total = self.config_ready()
-        h0 = self.home_view('config-home0.png')
-        if self.opts.sim and h0['pending']:
-            raise StepSkip('the first row is pending already (%s): the pass does not touch it' % h0['label'])
-        stage = 'nothing changed'
-        try:
-            page0 = self.open_mods('config-page0.png')
-            for _ in range(position):
-                self.key('knob2+')  # #187: knob 2 moves the mod column
-            # Row 0 is selected as the page opens (no key, no change); either way the row is checked below.
-            chosen = self.seen('config-chosen.png', page0, 'knob 2 x%d' % position) if position else page0
-            if self.opts.sim:
-                self.sim_wait(lambda p: p.get('selected') == MODS_MACHINE, '%s selected' % MODS_MACHINE)
-            else:  # the bar on the row worked out (sorted; packages only), alone
-                pixels, row = png_pixels(chosen), mods_screen_row(position, total)
-                if not all(mods_row_selected(pixels, r) == (r == row) for r in range(MODS_VISIBLE_ROWS)):
-                    raise StepFail(
-                        'after knob 2 x%d the selected Mods page row is not visible row %d (of %d rows; '
-                        'config-chosen.png): knob 3 not pushed' % (position, row, total)
-                    )
-            stage = '%s may be saved on' % MODS_MACHINE
-            self.key('click3')  # knob 3's push steps on/off
-            on = self.seen('config-on.png', chosen, 'knob 3 on %s' % MODS_MACHINE)
-            if self.opts.sim:
-                self.sim_wait(lambda p: MODS_MACHINE in p['on'], '%s on' % MODS_MACHINE)
-            self.saved_mods('config1.txt', MODS_MACHINE)  # saved, the page still shown
-            h1 = self.home_view('config-home1.png')
-            if self.opts.sim:
-                if not h1['pending']:
-                    raise StepFail('home shows nothing pending: %r' % h1['band'])
-            elif h1['band'] == h0['band'] or h1['accent'] < h0['accent'] + MARK_PIXELS:
-                raise StepFail(
-                    'home shows no orange mark for the change (orange pixels %d -> %d)' % (h0['accent'], h1['accent'])
-                )
-            again = self.open_mods('config-page1.png')
-            if self.opts.sim:
-                if again.get('selected') != MODS_MACHINE or MODS_MACHINE not in again['on']:
-                    raise StepFail('the page came back without %s selected and on: %s' % (MODS_MACHINE, again))
-            elif again != on:
-                raise StepFail('the page came back differently (config-page1.png, config-on.png): knob 3 not pushed')
-            self.key('click3')
-            self.seen('config-off.png', again, 'knob 3 on %s' % MODS_MACHINE)
-            if self.opts.sim:
-                self.sim_wait(lambda p: MODS_MACHINE not in p['on'], '%s off' % MODS_MACHINE)
-            self.saved_mods('config2.txt', '')
-            stage = '%s off again: saved without mods' % MODS_MACHINE
-            h3 = self.home_view('config-home3.png')
-            if h3['band'] != h0['band']:
-                raise StepFail(
-                    'home is not as before: %s'
-                    % ('%r' % h3['band'] if self.opts.sim else 'see config-home0.png, config-home3.png')
-                )
-        except Exception as error:
-            raise StepFail('%s; %s' % (error, self.config_recover(stage)))
-        return (
-            '%s on (Mods row %d): saved at once, home showed it pending; %s off: saved, home as before (%s). No boot'
-            % (MODS_MACHINE, position, MODS_MACHINE, h3['label'] if self.opts.sim else 'screenshots')
-        )
-
-    def config_recover(self, stage):
-        """m1 until home shows (m1: a page back; never m4); the state in words."""
-        home = None
-        try:
-            for _ in range(3):  # a mod's page -> a kind's -> Mods -> home, home: nothing
-                self.key('m1')
-                self.sleep(0.3)
-            if not self.opts.sim:
-                rows = png_pixels(self.shot('recover.png'))
-                home = any(row_selected(rows, r) for r in range(HOME_ROWS))
-        except StepFail:
-            pass
-        return 'state: %s; m1 sent%s. A saved %s is undone on the Mods page (%s off: saved at once)' % (
-            stage,
-            '' if self.opts.sim else (', the home menu shown' if home else ', the home menu NOT seen'),
-            MODS_MACHINE,
-            MODS_MACHINE,
-        )
-
     def step_content_scratch(self):
         base, name = CONTENT_SCRATCH.rsplit('/', 1)
         data = pass_file('content')
@@ -2390,8 +1680,7 @@ def parse_args(argv):
         '--sim-log',
         metavar='FILE',
         help="with --sim: the simulator's log (its stdout), where the "
-        'menu state is read (stage config, and the first home row the writes, mods and content steps '
-        'compare); without it those checks SKIP',
+        'menu state is read (the first home row the writes steps compare); without it those checks SKIP',
     )
     parser.add_argument(
         '--wait',

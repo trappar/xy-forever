@@ -1,37 +1,24 @@
-// The Settings page's data (#516): the OP-XY's settings (settings.get), and Mod memory while mods are on (config.get).
+// The Settings page's data (#516): the OP-XY's settings (settings.get).
 // A pick is shown at once and sent as the OP-XY's own Settings pages take it: in effect at once, saved by the OP-XY a
 // moment later; nothing waits for that. One the OP-XY refuses is put back, with its reason in the notice. USB mode MTP
 // asks first: serial goes off, so the app disconnects and can reconnect only once it is changed back on the OP-XY.
 // A change made on the OP-XY itself shows when the page opens and when checkDevice (data.ts) sees it.
 import { MutationObserver, useQuery } from '@tanstack/react-query';
-import { SERIAL_OFF_VALUE, configGet, configSend, settingsGet, settingsSet } from 'xy-forever';
-import type { Client, DeviceSettings, SavedInputs, SettingName } from 'xy-forever';
+import { SERIAL_OFF_VALUE, settingsGet, settingsSet } from 'xy-forever';
+import type { Client, DeviceSettings, SettingName } from 'xy-forever';
 import { SERIAL_OFF_TEXT } from 'xy-forever/app';
 import { confirmAction } from './ask.tsx';
 import { useConnection } from './connection.ts';
 import { device, disconnect, queryClient } from './device.ts';
-import { modsOn } from './flags.ts';
 import { notice } from './notice.ts';
 
 export interface Settings {
   readonly device: DeviceSettings;
-  /** Mod memory while mods are on (config.get); else null. */
-  readonly saved: SavedInputs | null;
 }
-
-/** Mod memory, the Mods section's one setting (config.set): the device's names, with a few words on each. */
-export const MEMORY = {
-  label: 'mod memory',
-  values: [
-    { word: '2', label: '2 MiB', doc: 'from the next start' },
-    { word: '4', label: '4 MiB', doc: 'experimental; from the next start' },
-  ],
-} as const;
 
 export async function readSettings(client: Client = device()): Promise<Settings> {
   return {
     device: await settingsGet(client),
-    saved: modsOn() ? await configGet(client) : null,
   };
 }
 
@@ -74,15 +61,6 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
     await disconnect();
     notice(SERIAL_OFF_TEXT, 'error');
   });
-}
-
-/** Mod memory picked (config.set with the saved selection, as the OP-XY's Mods page flips it): shown at once. */
-export async function pickMemory(expanded: boolean): Promise<void> {
-  const before = queryClient.getQueryData<Settings>(['settings']);
-  const saved = before?.saved;
-  if (!saved) return;
-  show((s) => ({ ...s, saved: { ...saved, expanded } }));
-  await send(before, () => configSend(device(), { mods: saved.mods, expanded, unverified: saved.unverified }));
 }
 
 /** checkDevice's part (data.ts): the settings as the OP-XY has them now, shown when a change made there differs. */

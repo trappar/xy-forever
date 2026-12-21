@@ -6,7 +6,6 @@
 #include "usb_proto.hpp"
 #include "xyf_catalog.hpp"
 #include "xyf_converge.hpp"
-#include "xyf_mods_switch.hpp"
 #include <cstring>
 #include <string>
 
@@ -99,7 +98,7 @@ struct {
 } sv;
 struct {
     U32 flipped, stage, written, flips, config_scan;
-} pick, ppick, io;
+} ppick, io;
 struct ConvergeView {
     U32 state, job;
     const char* reason;

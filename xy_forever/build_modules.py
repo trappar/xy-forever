@@ -3,8 +3,8 @@
 TFW_CHECK_MODULES = ('tfw_check', 'tfw', 'tfw_signature', 'p224', 'aes', 'zip')
 JSON_MODULES = ('json',)
 TFW_TARGET_MODULES = ('otp_keys', 'tfw_device_check', 'tfw_import_source')
-MOD_JOB_MODULES = ('mod_job', 'mod_link', 'mod_elf', 'mod_numbers', 'mod_patch', 'mod_content')
-MODS_PAGE_MODULES = ('xyf_mods', 'xyf_mods_view', 'xyf_mods_io')
+PACK_MODULES = ('pack_manifest',)  # content packs' vendor manifests (sound_pack_archive.hpp)
+MENU_STATE_MODULES = ('xyf_mods', 'xyf_mods_view', 'xyf_mods_io')
 USB_STORAGE_MODULES = (
     'usb_proto',
     'xyf_store',
@@ -39,8 +39,8 @@ GC_MODULES = (
     + JSON_MODULES
     + TFW_TARGET_MODULES
     + TFW_CHECK_MODULES
-    + MOD_JOB_MODULES
-    + MODS_PAGE_MODULES
+    + PACK_MODULES
+    + MENU_STATE_MODULES
 )
 
 

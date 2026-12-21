@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import depth, dev_entry, moddev, modsend, native_json, package_records, package_store
+from . import depth, dev_entry, device_jobs, native_json, package_records, package_store
 from . import usb_proto as P
 from .xyf_entry import firmware_fields, read_files_sha256
 
@@ -301,7 +301,7 @@ def _library_entries(dev):
     if code == P.ids.S_NOT_FOUND:
         return []
     if code:
-        raise dev_entry.Refused('the library could not be read (%s)' % moddev.plain(code))
+        raise dev_entry.Refused('the library could not be read (%s)' % device_jobs.plain(code))
     found = []
     for kind, _, raw in sorted(entries, key=lambda item: item[2]):
         if kind != 1:
@@ -323,7 +323,7 @@ def _check_official_content(dev, content):
     if code == P.ids.S_NOT_FOUND:
         return
     if code:
-        raise dev_entry.Refused('could not read official content list (%s)' % moddev.plain(code))
+        raise dev_entry.Refused('could not read official content list (%s)' % device_jobs.plain(code))
     official = {path for _, path in read_files_sha256(data)}
     for rel in content:
         if rel != 'op1_factory.json' and rel in official:
@@ -343,7 +343,7 @@ def _active_switch_plan(dev, entry_id, entries):
         if old_code == 0:
             raise dev_entry.Refused('content needs repair on your OP-XY: repair it before replacing a firmware')
     else:
-        raise dev_entry.Refused('could not read content state (%s)' % moddev.plain(code))
+        raise dev_entry.Refused('could not read content state (%s)' % device_jobs.plain(code))
 
     installed_here = bool(head and head.get('state') == 'installed' and head.get('entry') == entry_id)
     restore_before = None
@@ -363,16 +363,16 @@ def _active_switch_plan(dev, entry_id, entries):
 
 def _prepare(dev, entry_id, detail=lambda line: None):
     """entry_id picked and prepared (config.boots_next with prepare), following its content switch job when started."""
-    code = moddev.patient(dev, lambda: (dev.boots_next(entry_id, prepare=True),))[0]
+    code = device_jobs.patient(dev, lambda: (dev.boots_next(entry_id, prepare=True),))[0]
     if code == P.ids.S_STARTED:
-        final = modsend.wait(dev, 0, out=detail)
-        if final is None or final['phase'] != modsend.DONE:
+        final = device_jobs.wait(dev, 0, out=detail)
+        if final is None or final['phase'] != device_jobs.DONE:
             reason = final.get('detail') if final else 'content switch failed'
             return False, 'content switch failed: %s' % (reason or 'no reason given')
-        modsend.served(dev)
+        device_jobs.served(dev)
         return True, '%s content in place' % entry_id
     if code:
-        return False, moddev.plain(code)
+        return False, device_jobs.plain(code)
     return True, '%s selected' % entry_id
 
 
@@ -410,7 +410,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         entry_id = user_id(target_name, [eid for eid, _ in entries])
 
     files = entry_files(bundle, target_name, source)
-    phases = moddev.Phases(out, 'xyf add', detail)
+    phases = device_jobs.Phases(out, 'xyf add', detail)
     ok = True
     try:
         if restore_before:

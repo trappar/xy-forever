@@ -2,10 +2,41 @@
 import { sha256 } from './client.ts';
 import type { Client, CallOptions, TransferOptions } from './client.ts';
 import { isXyfError } from './errors.ts';
-import { remoteTree } from './modstore.ts';
 import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
 const ROOT = '/yaffs2/xy-forever',
   TMP = `${ROOT}/tmp`;
+
+interface RemoteTree {
+  files: Map<string, number>;
+  dirs: string[];
+  other: string[];
+}
+/** Every file below folder with its size, and every folder (parents first), relative; null when folder does not exist. */
+async function remoteTree(client: Client, folder: string, options: CallOptions): Promise<RemoteTree | null> {
+  const files = new Map<string, number>(),
+    dirs: string[] = [],
+    other: string[] = [],
+    todo = [''];
+  while (todo.length) {
+    const rel = todo.shift()!;
+    let entries;
+    try {
+      entries = await client.listDir(rel ? `${folder}/${rel}` : folder, options);
+    } catch (error) {
+      if (!rel && isXyfError(error, 'not_found')) return null;
+      throw error;
+    }
+    for (const e of entries) {
+      const path = rel ? `${rel}/${e.name}` : e.name;
+      if (e.kind === 'file') files.set(path, e.size);
+      else if (e.kind === 'folder') {
+        dirs.push(path);
+        todo.push(path);
+      } else other.push(path);
+    }
+  }
+  return { files, dirs, other };
+}
 
 export class PackageSession {
   readonly client: Client;

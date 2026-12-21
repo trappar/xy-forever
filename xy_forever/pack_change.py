@@ -6,7 +6,7 @@ import secrets
 import struct
 import time
 
-from . import config_records, depth, modconfig, transport
+from . import config_records, depth, transport
 from . import package_store as store
 from . import usb_proto as P
 
@@ -18,6 +18,8 @@ PACK_RECORD = b'xyf-pack.json'
 # #290: turning a pack on or off, or marking it for deletion, saves the pack inputs (config.set version 2, as the web
 # app and the Content page do); the next boot from the menu applies them. #413: one list for every base.
 SAVE_ACTIONS = ('enable', 'disable', 'delete', 'keep')
+SAVING = ('saved', 'waiting for a quiet moment to be written', 'the last write failed: set it again')  # config.get
+SAVE_S = 60.0  # s: a config.set answered busy is sent again this long
 
 
 def configure(sub):
@@ -180,7 +182,7 @@ def saved(dev):
 
 
 def save_request(f, on, deleted, off=None):
-    """config.set version 2 for config.get version 2's fields f (its selection, Mod memory and safe mode, its base)
+    """config.set version 2 for config.get version 2's fields f (its flags, selection and base sent back as reported)
     with the pack inputs on and deleted, and (#424) off (None: f's, kept)."""
     off = f.get('off', ()) if off is None else off
     body = struct.pack('<II', 2, f['flags']) + b''.join(
@@ -190,10 +192,10 @@ def save_request(f, on, deleted, off=None):
     return body + hashlib.sha256(body).digest()
 
 
-def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=modconfig.READ_S, off=None):
+def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=SAVE_S, off=None):
     """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ([names]) and deleted
-    ([names]) (and #424 off, when given); the selection, Mod memory and safe mode sent back as config.get version 2 has them. Sent again
-    while the device reads its package list (busy). The next boot applies it; modconfig.written follows the write."""
+    ([names]) (and #424 off, when given); the rest sent back as config.get version 2 has it. Sent again while the device
+    answers busy. The next boot applies it."""
     sleep = sleep or (lambda s: transport.pause(dev.t, s))
     code, f = saved(dev)
     if code:
@@ -220,7 +222,7 @@ def print_saved(dev):
         print('on: %s' % (', '.join(f['on']) or 'none'))
     print('marked for deletion: %s' % (', '.join(f['deleted']) or 'none'))
     print('turned off, not ours yet: %s' % (', '.join(f['off']) or 'none'))
-    print('saving: %s' % modconfig.SAVING[f['saving']])
+    print('saving: %s' % SAVING[f['saving']])
     return 0
 
 
@@ -241,7 +243,7 @@ def found(dev, name):
     return code == P.ids.S_NOT_FOUND
 
 
-def edit(dev, action, name, timeout=modconfig.READ_S):
+def edit(dev, action, name, timeout=SAVE_S):
     """Destructive: (status, reason) of saving one pack change as the Content page does (applied at the next boot):
     enable or disable, name on or off (its delete mark kept); delete, name marked (on or off as it was, so keep puts
     it back); keep, the mark taken away. Before the first on or off the enabled packs count as on (a mark alone
