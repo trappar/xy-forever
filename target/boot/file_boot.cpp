@@ -560,7 +560,10 @@ extern "C" void xy_forever_no_image() {
     using namespace xy_forever::file_boot;
     if (result.role != 1) return;
     const U32 o = result.outcome;
-    xy_forever::key_ui::fault_screen(o == outcome_link ? "Internal link lost." :
+    namespace ku = xy_forever::key_ui; // the menu ended without its key link: it never opened
+    const bool no_keys = ku::result.exit_reason == ku::exit_link && !(ku::result.stages & ku::stage_link);
+    xy_forever::key_ui::fault_screen(no_keys           ? "No key link." :
+                                     o == outcome_link ? "Internal link lost." :
                                      o == outcome_copy ? "Firmware copy failed." :
                                                          "No firmware could be started.",
                                      "Turn the OP-XY off and on.");

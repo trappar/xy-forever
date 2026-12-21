@@ -309,9 +309,7 @@ extern "C" void xy_forever_key_ui() {
     if (byte(psoc_open)) r.stages |= stage_link;
     if (byte(psoc_greeted)) r.stages |= stage_greeted;
     if (!byte(psoc_open)) {
-        r.exit_reason = exit_link;
-        starting_why = "no key link.";
-        show(2, "No key link.");
+        r.exit_reason = exit_link; // no menu: the fault screen follows (xy_forever_no_image)
     } else run_menu(r);
     crash_off(); // the vector the stock code left, before any hand-off
     set_key_callback(0);

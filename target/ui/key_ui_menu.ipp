@@ -312,16 +312,14 @@ bool menu_pass(Result& r, Menu& m) {
     return true;
 }
 
-// The menu, on an open key link: its passes until it ends, then the starting screen (the logo) right after home or a
-// boot's progress screen (#455: nothing drawn between).
+// The menu, on an open key link: its passes until it ends. A boot: the starting screen (the logo) right after home or a
+// boot's progress screen (#455: nothing drawn between). A lost link to A: nothing more (the fault screen follows).
 void run_menu(Result& r) {
     Menu m = {" ", false, false};
     menu_begin(r, m);
     while (menu_pass(r, m)) {}
     menu_screen = 0;
+    if (r.exit_reason != exit_play) return;
     starting_name();
-    // It ends to boot (exit_play: the screen names what starts) or on a lost link to A without USB (exit_link: the
-    // fault screen follows).
-    if (r.exit_reason != exit_play) starting_why = "internal link lost.";
-    show(2, r.exit_reason == exit_play ? " " : "Internal link lost.");
+    show(2, " ");
 }

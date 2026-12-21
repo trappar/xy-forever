@@ -6,9 +6,7 @@ const char* volatile ui_status XYF_DATA = 0;
 const char* volatile service_lines[4] XYF_DATA = {"", "", "", ""};
 const char* volatile service_title XYF_DATA = "USB service";
 const char* volatile service_foot XYF_DATA = "connected to a computer.";
-// #187: the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default)
-// and why the menu did not run (0: it did).
-const char* volatile starting_why XYF_DATA = 0;
+// #187: the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default).
 uint32_t boot_entry XYF_DATA = ~0u;
 char starting_what[64] XYF_DATA = "the OP-XY";
 void starting_name() {
@@ -114,7 +112,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     trust_drawn = xy_forever::usb_menu::trust_prompt();
     if (kind == xs::starting) {
         log_shown(ui_status);
-        draw_starting(fb, starting_what, starting_why); // #187
+        draw_starting(fb, starting_what, 0); // #187
     } else if (kind == xs::ask) { // #65: Ask before USB control; #187: the question band, m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
         namespace st = xyf::settings;
