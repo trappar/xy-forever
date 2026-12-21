@@ -50,7 +50,6 @@ enum Type : uint8_t {
     t_settings_get = 0x36,                      // settings.get (product), only with XYF_USB_FILE_WRITE
     t_settings_set = 0x37,                      // settings.set (product), only with XYF_USB_FILE_WRITE
     t_boots_next = 0x38,                        // config.boots_next (product), only with XYF_USB_FILE_WRITE
-    t_set_default = 0x40,                       // library.set_default (product), only with XYF_USB_SET_DEFAULT
     t_tfw_check = 0x41,                         // tfw.check (product), only with XYF_TFW_CHECK
     t_stage2_info = 0x42,                       // stage2.info (dev, test only), only with XYF_STAGE2_LOADED
     t_library_boot = 0x43,                      // library.boot (product)
@@ -89,7 +88,7 @@ enum Status : uint32_t {
     s_busy = 15,                                // a job (mods.apply) is running, or B is still closing A's write window after it ended (seconds); retry later, or job.cancel a running job
     s_cancelled = 16,                           // the job was cancelled (not sent by any command yet)
     s_no_content = 17,                          // the library entry's content is not installed in /yaffs2/content/ (a mod set built on the device, or any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one
-    s_started = 18,                             // the request started a job (library.set_default: the content switch); follow it with job.status, whose end is the request's result
+    s_started = 18,                             // the request started a job (config.boots_next with prepare: the content switch); follow it with job.status, whose end is the request's result
     s_declined = 19,                            // not allowed: the user answered Don't allow (Ask before USB control, hello trust); nothing was done (sent since 1.23)
     s_waiting = 20,                             // the device asks the user to allow this computer (no time limit); nothing done: show "Allow on your OP-XY", retry
     s_serial_off = 21,                          // serial is off: USB mode on the OP-XY is MTP (Settings, hello serial); nothing was done. Show "Serial is off on your OP-XY" and where to turn it on: Settings > USB > USB mode, MTP + serial
@@ -128,20 +127,12 @@ enum Status : uint32_t {
 #else
 #define XYF_USBP_CMDS_44 "0"
 #endif
-#if defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK) && defined(XYF_USB_SET_DEFAULT)
-#define XYF_USBP_CMDS_40 "f"
-#elif defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK) && !defined(XYF_USB_SET_DEFAULT)
+#if defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK)
 #define XYF_USBP_CMDS_40 "e"
-#elif defined(XYF_STAGE2_LOADED) && !defined(XYF_TFW_CHECK) && defined(XYF_USB_SET_DEFAULT)
-#define XYF_USBP_CMDS_40 "d"
-#elif defined(XYF_STAGE2_LOADED) && !defined(XYF_TFW_CHECK) && !defined(XYF_USB_SET_DEFAULT)
+#elif defined(XYF_STAGE2_LOADED) && !defined(XYF_TFW_CHECK)
 #define XYF_USBP_CMDS_40 "c"
-#elif !defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK) && defined(XYF_USB_SET_DEFAULT)
-#define XYF_USBP_CMDS_40 "b"
-#elif !defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK) && !defined(XYF_USB_SET_DEFAULT)
+#elif !defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK)
 #define XYF_USBP_CMDS_40 "a"
-#elif !defined(XYF_STAGE2_LOADED) && !defined(XYF_TFW_CHECK) && defined(XYF_USB_SET_DEFAULT)
-#define XYF_USBP_CMDS_40 "9"
 #else
 #define XYF_USBP_CMDS_40 "8"
 #endif

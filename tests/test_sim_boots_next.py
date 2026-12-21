@@ -26,7 +26,7 @@ class BootsNext(I.PackSetup):
     seeded = F.FirmwareDelete.seeded
 
     def pick(self, entry):
-        return self.dev.call(ids.BOOTS_NEXT, struct.pack('<I', 1) + entry.encode() + b'\0')[0]
+        return self.dev.call(ids.BOOTS_NEXT, struct.pack('<II', 1, 0) + entry.encode() + b'\0')[0]
 
     def written(self, want):
         """config.json's base, once the device wrote it (its quiet moment)."""

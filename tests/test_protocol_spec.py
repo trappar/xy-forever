@@ -245,7 +245,7 @@ class GoldenFramesTest(unittest.TestCase):
         """Six combinations of the build switches (none, all, and four where each switch is on in its own two:
         every switch on and off, and any two differ both ways): the generated #if blocks give the spec's bitmap."""
         switches = sorted({c['switch'] for c in spec()['commands'] if c['switch']})
-        self.assertEqual(len(switches), 5)  # with the run-time XYF_STAGE2_LOADED
+        self.assertEqual(len(switches), 4)  # with the run-time XYF_STAGE2_LOADED
         rows = list(itertools.combinations(range(4), 2))  # distinct pairs of the four mixed combinations
         combos = [set(), set(switches)] + [{s for s, row in zip(switches, rows) if r in row} for r in range(4)]
         for on in combos:
@@ -331,7 +331,7 @@ class SpecDataTest(unittest.TestCase):
         self.assertEqual(payload[19:24], b'caf\xc3\xa9')
         self.assertEqual(P.unpack(fields, payload)['path'], path)
         with self.assertRaises(ValueError):
-            P.pack(ids.COMMANDS[P.SET_DEFAULT]['request'], {'id': 'caf\u00e9'})
+            P.pack(ids.COMMANDS[ids.BOOTS_NEXT]['request'], {'version': 1, 'prepare': 0, 'id': 'caf\u00e9'})
 
     def test_common_errors(self):
         s = spec()
@@ -447,7 +447,7 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertEqual(header_value(text('target/storage_server.hpp'), 'max_path'), k['max_path'])
         self.assertEqual(
             header_value(text('target/xyf_store.hpp'), 'max_id') + 1,
-            command(s, 'library.set_default')['request']['fields'][0]['max_bytes'],
+            command(s, 'config.boots_next')['request']['fields'][2]['max_bytes'],
         )
         self.assertEqual(
             (xyf_host.READ_RANGE, xyf_host.PUT_CHUNK, xyf_host.IMAGE_CAPACITY),
@@ -468,7 +468,7 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertEqual((ids.S_UNSUPPORTED, ids.S_REFUSED, ids.S_BUSY, ids.S_CANCELLED), (2, 14, 15, 16))
         write_path = client_write + text('target/storage_server_engine.ipp')
         self.assertNotIn('s_busy', write_path)  # USB job arbitration happens before file dispatch
-        self.assertIn('else if (job_blocks(type)) status_only(type, seq, P::s_busy);', us)
+        self.assertIn('else if (job_blocks(gate)) status_only(type, seq, P::s_busy);', us)
         # The product A rehearsal can be cancelled; the old staged file writer still cannot.
         self.assertNotIn('s_cancelled', text('target/usb_service_file_write.ipp') + write_path)
 

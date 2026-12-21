@@ -15,15 +15,15 @@ removed when the run passed, unless --keep; each first needs Settings > Ask befo
   upload (default) completes or replaces firmware/<id>/: metadata removed first, files the entry does not
                    hold removed, os.ldr kept when its size and the old metadata's SHA-256 match, manifest.json
                    written last; B's catalog then lists <id> as "content not installed" (expected).
-  --boot           set-default <id> (library.set_default: B's content switch makes /yaffs2/content/ match
+  --boot           boots-next <id> --prepare (B's content switch makes /yaffs2/content/ match
                    the entry and writes content-state.json installed, entry <id>, then default=<id>),
                    then boot <id> once (library.boot). USB goes. The saved inputs stay: the next
                    plain power-on converges back to the saved setup (#197, #26).
   --cleanup        refused while <id> is the default or once, or content-state.json names it (first:
-                   `uv run xyf-host set-default <previous default> --yes-write`); removes firmware/<id>/ and
+                   `uv run xyf-host boots-next <previous default> --prepare`); removes firmware/<id>/ and
                    loaded/<id>/.
 This script writes only firmware/<id>/ and loaded/<id>/; never /yaffs2/content/, content-state.json,
-the saved configuration or the state slots (only the device's set-default does, in --boot).
+the saved configuration or the state slots (only the device's prepared pick does, in --boot).
 """
 
 import argparse
@@ -43,7 +43,7 @@ from xy_forever import xyf_host as host
 StepFail = dp.StepFail
 XYF = '/yaffs2/xy-forever'
 RECORD = XYF + '/content-state.json'
-T_SWITCH = 300.0  # set-default with the content switch (a job; xyf_host waits for it)
+T_SWITCH = 300.0  # boots-next --prepare with the content switch (a job; xyf_host waits for it)
 
 
 def entry_files(image, content, name, needs_os, generation, profile, machines=None):
@@ -239,16 +239,16 @@ class TestEntry(dp.Pass):
         if self.walk(self.entry()) is None:
             raise StepFail('firmware/%s absent: upload first' % o.id)
         self.say('previous default %s; content state %s' % (default, self.record().get('state', 'official')))
-        self.ok(['set-default', o.id, '--yes-write'], T_SWITCH)
+        self.ok(['boots-next', o.id, '--prepare'], T_SWITCH)
         record = self.record()
         if record.get('state') != 'installed' or record.get('entry') != o.id or self.default_once()[0] != o.id:
-            raise StepFail('after set-default: record %s, default %s' % (record, self.default_once()[0]))
+            raise StepFail('after boots-next --prepare: record %s, default %s' % (record, self.default_once()[0]))
         self.say('content switch done: content-state.json installed, entry %s; default=%s' % (o.id, o.id))
         self.ok(['boot', o.id, '--yes-boot'])
         self.gone(dp.T_DRY, 'boot (library.boot)')
         self.say(
             'library.boot ok; USB gone: %s is booting. Back: a plain power-on converges to the saved setup '
-            '(#197; none saved: hold PLAY at power-on, then `uv run xyf-host set-default %s --yes-write`); then '
+            '(#197; none saved: hold PLAY at power-on, then `uv run xyf-host boots-next %s --prepare`); then '
             '`scripts/test_entry.py --id %s --cleanup`' % (o.id, default, o.id)
         )
 
@@ -276,7 +276,9 @@ def parse_args(argv):
     p.add_argument('--stock-entry', default='opxy-121-stock', help='its manifest SHA-256 becomes needs_os')
     p.add_argument('--like', default='mods-a', help='the Open-XY entry whose generation and profile are used')
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument('--boot', action='store_true', help='set-default <id> (content switch), then boot it once')
+    mode.add_argument(
+        '--boot', action='store_true', help='boots-next --prepare <id> (content switch), then boot it once'
+    )
     mode.add_argument('--cleanup', action='store_true', help='remove the entry (not while default or installed)')
     p.add_argument('--sim', metavar='HOST:PORT,CONTROL')
     p.add_argument('--keep', action='store_true', help='with --sim: keep the evidence folder when it passed')

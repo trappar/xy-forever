@@ -104,7 +104,7 @@ export const STATUSES: readonly StatusInfo[] = [
   { code: 15, name: "busy", class: "job", since: "1.10", doc: "a job (`mods.apply`) is running, or B is still closing A's write window after it ended (seconds); retry later, or `job.cancel` a running job" },
   { code: 16, name: "cancelled", class: "job", since: "1.1", doc: "the job was cancelled (not sent by any command yet)" },
   { code: 17, name: "no_content", class: "order", since: "1.10", doc: "the library entry's content is not installed in `/yaffs2/content/` (a mod set built on the device, or any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one" },
-  { code: 18, name: "started", class: "job", since: "1.10", doc: "the request started a job (`library.set_default`: the content switch); follow it with `job.status`, whose end is the request's result" },
+  { code: 18, name: "started", class: "job", since: "1.10", doc: "the request started a job (`config.boots_next` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result" },
   { code: 19, name: "declined", class: "policy", since: "1.11", doc: "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)" },
   { code: 20, name: "waiting", class: "policy", since: "1.23", doc: "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry" },
   { code: 21, name: "serial_off", class: "policy", since: "1.25", doc: "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial" },
@@ -157,7 +157,6 @@ export const TYPE = {
   "settings.get": 0x36,
   "settings.set": 0x37,
   "config.boots_next": 0x38,
-  "library.set_default": 0x40,
   "tfw.check": 0x41,
   "library.boot": 0x43,
   "mods.apply": 0x44,
@@ -177,7 +176,7 @@ export const TYPE = {
   "log": 0xd0,
   "progress": 0xd1,
 } as const;
-export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.boots_next" | "library.set_default" | "tfw.check" | "library.boot" | "mods.apply" | "job.status" | "job.cancel" | "package.session" | "tfw.check_role" | "package.list" | "state.get" | "storage.space" | "dev.a_rehearsal" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
+export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.boots_next" | "tfw.check" | "library.boot" | "mods.apply" | "job.status" | "job.cancel" | "package.session" | "tfw.check_role" | "package.list" | "state.get" | "storage.space" | "dev.a_rehearsal" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
 export type EventName = "log" | "progress";
 
 // ---- values and field tables ---------------------------------------------------------------
@@ -914,27 +913,16 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   },
   "config.boots_next": {
     type: 0x38, name: "config.boots_next", class: "product", since: "1.45",
-    summary: "pick the firmware that boots next, as the menu's Firmware page does",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 5000, destructive: false,
-    errors: ["bad_request", "unsupported", "busy", "not_found", "state"],
-    request: { size: [6, 36], ignored: false, fields: [
+    summary: "pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now",
+    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 75000, destructive: false,
+    errors: ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "no_content", "started"],
+    request: { size: [10, 40], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
+      { name: "prepare", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
       { name: "id", type: "cstr", bytes: null, optional: false, encoding: "ascii", maxBytes: 32, range: null },
     ] },
     reply: { size: [4, 4], onError: "status", extensible: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-    ] },
-  },
-  "library.set_default": {
-    type: 0x40, name: "library.set_default", class: "product", since: "1.0",
-    summary: "make a library entry the default firmware",
-    switch: "XYF_USB_SET_DEFAULT", switchOptional: false, timeoutMs: 75000, destructive: true,
-    errors: ["bad_request", "link", "storage", "no_content", "started"],
-    request: { size: [2, 32], ignored: false, fields: [
-      { name: "id", type: "cstr", bytes: null, optional: false, encoding: "ascii", maxBytes: 32, range: null },
-    ] },
-    reply: { size: [4, 4], onError: "full", extensible: true, fields: [
-      { name: "id_hash", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
     ] },
   },
   "tfw.check": {
@@ -1707,8 +1695,8 @@ export function decodeSettingsSetReply(payload: Uint8Array): SettingsSetReply {
   return decodeReply(COMMANDS["settings.set"], payload) as SettingsSetReply;
 }
 
-// ---- 0x38 config.boots_next: pick the firmware that boots next, as the menu's Firmware page does ----
-export type ConfigBootsNextRequest = { version: number; id: string };
+// ---- 0x38 config.boots_next: pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now ----
+export type ConfigBootsNextRequest = { version: number; prepare: number; id: string };
 export type ConfigBootsNextReplyFields = { version: number };
 export type ConfigBootsNextReply = Reply<ConfigBootsNextReplyFields, never>;
 export function encodeConfigBootsNextRequest(request: ConfigBootsNextRequest): Uint8Array {
@@ -1722,23 +1710,6 @@ export function encodeConfigBootsNextReply(reply: ConfigBootsNextReply): Uint8Ar
 }
 export function decodeConfigBootsNextReply(payload: Uint8Array): ConfigBootsNextReply {
   return decodeReply(COMMANDS["config.boots_next"], payload) as ConfigBootsNextReply;
-}
-
-// ---- 0x40 library.set_default: make a library entry the default firmware ----
-export type LibrarySetDefaultRequest = { id: string };
-export type LibrarySetDefaultReplyFields = { id_hash: number };
-export type LibrarySetDefaultReply = Reply<LibrarySetDefaultReplyFields, LibrarySetDefaultReplyFields>;
-export function encodeLibrarySetDefaultRequest(request: LibrarySetDefaultRequest): Uint8Array {
-  return pack(COMMANDS["library.set_default"].request, request);
-}
-export function decodeLibrarySetDefaultRequest(payload: Uint8Array): LibrarySetDefaultRequest {
-  return decodeRequest(COMMANDS["library.set_default"], payload) as LibrarySetDefaultRequest;
-}
-export function encodeLibrarySetDefaultReply(reply: LibrarySetDefaultReply): Uint8Array {
-  return encodeReply(COMMANDS["library.set_default"], reply);
-}
-export function decodeLibrarySetDefaultReply(payload: Uint8Array): LibrarySetDefaultReply {
-  return decodeReply(COMMANDS["library.set_default"], payload) as LibrarySetDefaultReply;
 }
 
 // ---- 0x41 tfw.check: check that a firmware package on the device is official and that the device's own keys open it ----
@@ -2062,7 +2033,6 @@ export const codecs = {
   "settings.get": { encodeRequest: encodeSettingsGetRequest, decodeRequest: decodeSettingsGetRequest, encodeReply: encodeSettingsGetReply, decodeReply: decodeSettingsGetReply },
   "settings.set": { encodeRequest: encodeSettingsSetRequest, decodeRequest: decodeSettingsSetRequest, encodeReply: encodeSettingsSetReply, decodeReply: decodeSettingsSetReply },
   "config.boots_next": { encodeRequest: encodeConfigBootsNextRequest, decodeRequest: decodeConfigBootsNextRequest, encodeReply: encodeConfigBootsNextReply, decodeReply: decodeConfigBootsNextReply },
-  "library.set_default": { encodeRequest: encodeLibrarySetDefaultRequest, decodeRequest: decodeLibrarySetDefaultRequest, encodeReply: encodeLibrarySetDefaultReply, decodeReply: decodeLibrarySetDefaultReply },
   "tfw.check": { encodeRequest: encodeTfwCheckRequest, decodeRequest: decodeTfwCheckRequest, encodeReply: encodeTfwCheckReply, decodeReply: decodeTfwCheckReply },
   "library.boot": { encodeRequest: encodeLibraryBootRequest, decodeRequest: decodeLibraryBootRequest, encodeReply: encodeLibraryBootReply, decodeReply: decodeLibraryBootReply },
   "mods.apply": { encodeRequest: encodeModsApplyRequest, decodeRequest: decodeModsApplyRequest, encodeReply: encodeModsApplyReply, decodeReply: decodeModsApplyReply },
@@ -2098,8 +2068,8 @@ export const GOLDEN: readonly GoldenFrame[] = [
     fields: {},
     hex: "58460101000000004c8d0632" },
   { name: "hello, answered", message: "hello", direction: "reply", seq: 1, status: "ok",
-    fields: {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffb01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
-    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666662303166373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30e031ae02" },
+    fields: {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffa01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
+    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666661303166373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d305d7904e9" },
   { name: "hello, answered by a pre-v1 device", message: "hello", direction: "reply", seq: 1, status: "ok",
     fields: {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"},
     hex: "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5" },

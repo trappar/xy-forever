@@ -74,24 +74,3 @@ all). The device keeps its own copy of the names (target/xyf_settings.hpp, check
 |  |  | 4 `off` | off |  |
 | 4 `workspaces` | workspaces (start-up) Whether each firmware in your library reopens its own project when you switch firmware. The project your OP-XY has open, saved as you work. | 0 `off` | off | every firmware opens the same project |
 |  |  | 1 `on` | on | each firmware reopens the project you left it on |
-
-### 0x38 `config.boots_next`
-
-Pick the firmware that boots next, as the menu's Firmware page does. As if knob 2 picked the firmware on the menu's Firmware page (#407): it is saved as the
-base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a
-pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the default, it boots. The default and `/yaffs2/content/`
-stay as they are until then (`library.set_default` changes both at once). Not destructive: any firmware can be picked back. `not_found`: no library entry has
-the id; `state`: it does not boot alone (an assembled mod set, a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the
-device converges (its progress screen).
-
-| Request field (6 to 36 bytes) | Type | Meaning |
-|---|---|---|
-| `version` | u32 | API version: 1; newer is unsupported |
-| `id` | cstr ASCII, 2..32 B | library entry id: 1-31 of `a-z 0-9 _ -`, NUL-terminated (the folder name under `/yaffs2/xy-forever/firmware/`) |
-
-| Reply field, after the status (4 bytes) | Type | Meaning |
-|---|---|---|
-| `version` | u32 | reply format: 1 |
-
-On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `not_found`, `state`. The reply never gains fields (it ends in `u32`). Tool timeout:
-5 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.45.

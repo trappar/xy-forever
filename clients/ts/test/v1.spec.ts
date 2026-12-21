@@ -132,7 +132,7 @@ test('text encodings', () => {
   const payload = v1.encodeFileReadRequest({ path, offset: 0, length: 16 });
   assert.equal(v1.toHex(payload.subarray(19, 24)), '636166c3a9');
   assert.deepEqual(v1.decodeFileReadRequest(payload), { path, offset: 0, length: 16 });
-  assert.throws(() => v1.encodeLibrarySetDefaultRequest({ id: 'café' }), RangeError);
+  assert.throws(() => v1.encodeConfigBootsNextRequest({ version: 1, prepare: 0, id: 'café' }), RangeError);
 });
 
 test('common statuses come alone', () => {

@@ -585,7 +585,6 @@ def derived(spec, case, test_area=None):
                 'boot.install',
                 'boot.uninstall',
                 'boot.uninstall_start',
-                'library.set_default',
                 'settings.set',
                 'config.boots_next',
             )

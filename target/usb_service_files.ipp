@@ -470,13 +470,9 @@ void frame_id(char* out, const char* id, U32 n) {
 }
 
 #if defined(XYF_USB_SET_DEFAULT)
-// Test 042: compiled out (module space). Test 048: back in the product build
-// (wide layout); the first storage write run on hardware.
-// SET_DEFAULT: payload = library id NUL. b passes CRC-32(id) to a as eight
-// tagged nibble commands (low three bits 0) and a commit; a looks up the unique usable entry and
-// writes the next A/B state slot (the only storage write). Reply: u32 status
-// (ok = a received all nine commands), u32 hash. The write result is in a's
-// report (a_state_write); the host verifies by READ_FILE of the slot.
+// Test 048: the first storage write run on hardware. config.boots_next with prepare: b passes CRC-32(id) to a as
+// eight tagged nibble commands (low three bits 0) and a commit; a looks up the unique usable entry and writes the
+// next A/B state slot. The write result is in a's report (a_state_write); the host verifies by READ_FILE of the slot.
 #if defined(XYF_CONTENT_SWITCH)
 U32 content_begin(const char* id, bool menu, bool write_default = true);
 bool content_pending(const char* id);
@@ -514,14 +510,14 @@ U32 default_commit(U32 hash) {
     }
     return code;
 }
-void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
+// config.boots_next with prepare: request_id (n bytes, checked by the caller) picked and made ready now, its content
+// put in place and it made the default. Its status: ok, started (the content switch runs as a job, then the default
+// is written), or why not.
+U32 prepare_now(const char* request_id, U32 n) {
     U32 code = P::s_ok;
     char id[xyf::store::max_id + 1] = {};
-    if (length < 2 || length > xyf::store::max_id + 1 || payload[length - 1] ||
-        !xyf::store::valid_id(reinterpret_cast<const char*>(payload)))
-        code = P::s_bad_request;
-    else frame_id(id, reinterpret_cast<const char*>(payload), length - 1);
-    const U32 hash = code == P::s_ok ? xyf::state_write::id_hash(id) : 0;
+    frame_id(id, request_id, n);
+    const U32 hash = xyf::state_write::id_hash(id);
     // A writes the default only with no file or folder of B's open (a_set_default): the menu's background pack scan,
     // which keeps its folder open between passes and starts after every pack change saved (content_stale), is ended
     // first; it starts again on its own. Left open, A wrote nothing and this answered storage (#470).
@@ -529,7 +525,7 @@ void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
     if (code == P::s_ok) settle_writes();
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
     // The content switch installs it first (a job) and writes the default when it succeeded.
-    const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id, length - 1) : 0;
+    const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id, n) : 0;
     if (item && ((item->flags & xyf::catalog::flag_content_missing) || content_pending(id))) {
 #if defined(XYF_CONTENT_SWITCH)
         code = content_begin(id, false);
@@ -542,11 +538,7 @@ void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
 #if defined(XYF_MODS_PAGE)
     if (code == P::s_ok || code == P::s_started) xy_forever::mods_io::base_pick_id(id); // #457: it boots next
 #endif
-    uint8_t p[8];
-    P::put32(p, code);
-    P::put32(p + 4, hash);
-    result.last_status = code;
-    send(P::t_set_default, seq, p, 8);
+    return code;
 }
 #endif
 

@@ -14,7 +14,6 @@ import {
   addFirmware,
   addOpenXyFirmware,
   configGet,
-  makeDefault,
   crc32,
   isXyfError,
   listPacks,
@@ -32,7 +31,7 @@ import type { FirmwareStage } from '../src/firmware.ts';
 import { firmwareFiles } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
-import { libraryBases } from '../src/mods.ts';
+import { libraryBases, makeDefault } from '../src/mods.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -471,7 +470,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await renameFirmware(client, added.id, 'My Firmware'); // back, for the tests after
   });
 
-  test('#457: library.set_default of a base also picks it to boot next, past a saved record, as the menu does', async () => {
+  test('#457: a prepared pick of a base also picks it to boot next, past a saved record, as the menu does', async () => {
     const id = 'user-my-firmware'; // added by the test before
     const saved = (): string =>
       (JSON.parse(readFileSync(host('/yaffs2/xy-forever/config.json'), 'utf8')) as { desired: { base: string } })

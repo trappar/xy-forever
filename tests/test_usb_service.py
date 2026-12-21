@@ -596,7 +596,7 @@ class HostToolTest(unittest.TestCase):
                 host.connect = original
             return code, out.getvalue(), fake.sent
 
-        lean = P.hello_text('0.1.0', 'f458e3cc', 'product', set())  # no file write, set default, MTP test
+        lean = P.hello_text('0.1.0', 'f458e3cc', 'product', set())  # no file write (boots next), MTP test
         full = P.hello_text('0.1.0', 'f458e3cc', 'product', {'XYF_MTP', 'XYF_USB_FILE_WRITE', 'XYF_USB_SET_DEFAULT'})
         old = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
         code, out, sent = run(full, ['wait'])
@@ -612,9 +612,9 @@ class HostToolTest(unittest.TestCase):
         code, out, sent = run(old, ['wait'])
         self.assertEqual(code, 0)
         self.assertIn('protocol 1: pre-v1 device', out)
-        code, out, sent = run(lean, ['set-default', 'opxy-121', '--yes-write'])
+        code, out, sent = run(lean, ['boots-next', 'opxy-121', '--prepare'])
         self.assertEqual(code, P.ids.S_UNSUPPORTED)
-        self.assertIn('does not answer library.set_default (0x40); update XY Forever', out)
+        self.assertIn('does not answer config.boots_next (0x38); update XY Forever', out)
         self.assertEqual(sent, [P.HELLO])  # refused before sending
         with tempfile.TemporaryDirectory() as tmp:
             local = Path(tmp) / 'x.txt'
@@ -629,7 +629,6 @@ class HostToolTest(unittest.TestCase):
         for text in (old, 'XYF1', full):  # every existing command works
             dev = host.Device(Device(text))
             dev.hello()
-            self.assertEqual(dev.call(P.SET_DEFAULT, b'a\0')[0], 0)
             self.assertEqual(dev.call(P.SCREEN, b'\0' * 4)[0], 0)
         dev = host.Device(Device(full))
         dev.hello()

@@ -1,4 +1,4 @@
-"""The content switch on processor B in the simulator: library.set_default of an entry whose content
+"""The content switch on processor B in the simulator: config.boots_next with prepare of an entry whose content
 is not installed makes /yaffs2/content/ match it first (a job), then writes the default.
 
 official -> mods set A -> mods set B -> official, /yaffs2/content/ compared byte for byte (files and folders)
@@ -98,8 +98,8 @@ class Switch(Base):
         return found['items'][found['default']]['id'] if found['default'] < len(found['items']) else None
 
     def switch(self, entry, timeout=bounds.WAIT_S):
-        """library.set_default; for a started switch, its job.status until the end (and the window closed)."""
-        code, _ = self.dev.set_default(entry)
+        """config.boots_next with prepare; for a started switch, its job.status until the end (and the window closed)."""
+        code = self.dev.boots_next(entry, prepare=True)
         return code, (self.finished(0, timeout) if code == ids.S_STARTED else None)
 
     def switched(self, entry, official=False, installed=False):
@@ -214,7 +214,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.assertTrue(all(self.blob(data).read_bytes() == data for data in own.values()))  # kept: A's entry
         self.assertEqual(self.record().encode(), native_json.content_state('official'))
         self.assertEqual(self.usable()['opxy-121'], (True, False))
-        self.assertEqual(self.dev.set_default('opxy-121-stock')[0], 0)  # official: no switch
+        self.assertEqual(self.dev.boots_next('opxy-121-stock', prepare=True), 0)  # official: no switch
         self.assertEqual(self.dev.call(P.STATUS)[0], 0)
 
     def blob(self, data):
@@ -267,12 +267,12 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             self.assertEqual(MS.ERRORS[f['error']], 'write' if f['detail'] == 'journal write' else 'rename', f)
         elif kind == 2:
             cuts = self.sim.status()['cuts']
-            self.assertEqual(self.dev.set_default(entry)[0], ids.S_STARTED)
+            self.assertEqual(self.dev.boots_next(entry, prepare=True), ids.S_STARTED)
             self.wait_sim(lambda s: s['cuts'] == cuts + 1 and s['listening'], 'power cut and restart')
             self.reconnect()
             self.assertEqual(self.dev.hello()[0], 0)
         else:
-            self.assertEqual(self.dev.set_default(entry)[0], ids.S_STARTED)
+            self.assertEqual(self.dev.boots_next(entry, prepare=True), ids.S_STARTED)
             self.wait_sim(lambda s: s['a_silent'] == 1, 'A silent at the rename')
             reply = {}
             thread = threading.Thread(target=lambda: reply.setdefault('r', MS.job_status(self.dev, 0)), daemon=True)

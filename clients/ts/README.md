@@ -67,7 +67,9 @@ Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpac
 OP-XY answers for system only).
 
 What boots next: `await setBootsNext(client, id)` picks a library entry as the OP-XY's knob 2 does (protocol 1.45+):
-saved, reported by `configGet` at once; the next start switches to it, its content included.
+saved, reported by `configGet` at once; the next start switches to it, its content included. With `{ prepare: true }`
+it picks it and gets it ready now: its content is installed at once, still at the menu, so the next start boots
+straight in (a content switch answers `started`; follow it with `job.status`).
 
 A call's `timeoutMs` and `signal` bound it. A read-only command (`file.read`, `file.list`, ...) whose reply does not
 come within `RESEND_MS` (3 s) is sent once more; nothing that changes the device is resent. Writes, deletes and

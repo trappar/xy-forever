@@ -760,16 +760,6 @@ export class Client {
     await this.call('service.hold', { on: on ? 1 : 0 }, options);
   }
 
-  /** Destructive: makes library entry id the default firmware. */
-  async setDefault(id: string, options: CallOptions = {}): Promise<void> {
-    const { id_hash } = await this.call('library.set_default', { id }, options);
-    if (id_hash !== v1.crc32(new TextEncoder().encode(id))) {
-      throw new XyfError('protocol', `library.set_default: the device hashed another id (${id_hash.toString(16)})`, {
-        command: 'library.set_default',
-      });
-    }
-  }
-
   /** Is the .tfw at path official, and do the device's own keys open it? Reads only. */
   async tfwCheck(
     path: string,

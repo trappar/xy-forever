@@ -27,8 +27,9 @@ form.
   `file.read_stream`
 - [Firmware installation and removal](protocol/cmd-boot-write.md): `boot.install`, `boot.uninstall`, `boot.uninstall_start`
 - [Boot and device commands](protocol/cmd-boot.md): `device.reboot`, `menu.continue`, `service.hold`, `menu.converge`
-- [Device settings](protocol/cmd-settings.md): `settings.get`, `settings.set`, `config.boots_next`
-- [Library commands](protocol/cmd-library.md): `library.set_default`, `tfw.check`, `library.boot`
+- [Device settings](protocol/cmd-settings.md): `settings.get`, `settings.set`
+- [What boots next](protocol/cmd-boots-next.md): `config.boots_next`
+- [Library commands](protocol/cmd-library.md): `tfw.check`, `library.boot`
 - [Mod building](protocol/cmd-mods.md): `mods.apply`
 - [Job commands](protocol/cmd-jobs.md): `job.status`, `job.cancel`, `package.session`
 - [Firmware diagnostics](protocol/cmd-firmware.md): `tfw.check_role`

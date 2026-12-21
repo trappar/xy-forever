@@ -98,12 +98,12 @@
     {"command": "boot.uninstall", "status": "link", "why": "as boot.install"},
     {"command": "boot.uninstall", "status": "too_large", "why": "the stock image always fits the boot partition"},
     {"command": "boot.uninstall", "status": "install", "why": "as boot.install"},
-    {"command": "library.set_default", "status": "link", "why": "processor A must fail to answer (as file.read)"},
+    {"command": "config.boots_next", "status": "link", "why": "with prepare: processor A must fail to answer (as file.read)"},
     {"command": "library.boot", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "library.boot", "status": "state", "why": "needs an entry without os.ldr in the menu's catalog, outside the test area; tests/test_simulator.py shows it"},
     {"command": "library.boot", "status": "no_content", "why": "needs a mods entry (content not installed) in the menu's catalog, outside the test area; tests/test_sim_mod_job.py shows it"},
-    {"command": "library.set_default", "status": "no_content", "why": "as library.boot no_content"},
-    {"command": "library.set_default", "status": "started", "why": "starts the content switch, a storage write in /yaffs2/content/; tests/test_sim_content_switch.py shows it"},
+    {"command": "config.boots_next", "status": "no_content", "why": "with prepare, a build without the content switch: as library.boot no_content"},
+    {"command": "config.boots_next", "status": "started", "why": "with prepare, starts the content switch, a storage write in /yaffs2/content/; tests/test_sim_content_switch.py shows it"},
     {"command": "tfw.check", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "tfw.check", "status": "storage", "why": "A's mount must fail (as file.read)"},
     {"command": "tfw.check", "status": "range", "why": "A's seek must fail (as file.read)"},
@@ -234,7 +234,7 @@
         "hello": {"prefix": "XYF1", "keys": {"service": "usb", "role": "b", "proto": {"matches": "^1\\.[0-9]+$"}, "install": "stock-88a06a7e",
           "version": {"matches": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}, "image": {"matches": "^([0-9a-f]{8}|unknown)$"}, "mode": {"matches": "^[a-z0-9-]{1,16}$"}, "payload": {"const": "max_payload"}, "read": {"const": "max_read"},
           "stage": {"const": "max_stage"}, "cmds": {"matches": "^[0-9a-f]{32}$"}},
-          "answers": ["hello", "diag.status", "file.read", "screen.read", "stage.begin", "stage.data", "stage.end", "file.write_staged", "file.list", "file.delete", "file.rmdir", "file.mkdir", "file.rename", "file.copy", "file.write_begin", "file.write_data", "file.write_end", "file.hash", "file.read_stream", "boot.install", "boot.uninstall", "boot.uninstall_start", "device.reboot", "menu.continue", "service.hold", "library.set_default", "library.boot", "mods.apply", "job.status", "job.cancel", "package.session", "package.list", "state.get", "storage.space", "config.get", "config.set", "config.boots_next", "menu.converge", "settings.get", "settings.set"]}}}
+          "answers": ["hello", "diag.status", "file.read", "screen.read", "stage.begin", "stage.data", "stage.end", "file.write_staged", "file.list", "file.delete", "file.rmdir", "file.mkdir", "file.rename", "file.copy", "file.write_begin", "file.write_data", "file.write_end", "file.hash", "file.read_stream", "boot.install", "boot.uninstall", "boot.uninstall_start", "device.reboot", "menu.continue", "service.hold", "library.boot", "mods.apply", "job.status", "job.cancel", "package.session", "package.list", "state.get", "storage.space", "config.get", "config.set", "config.boots_next", "menu.converge", "settings.get", "settings.set"]}}}
      ]},
     {"name": "hello/repeat", "effects": [], "real_device": true,
      "doc": "A build's hello text never changes while it runs, and the device ignores a hello payload.",
@@ -918,37 +918,34 @@
        {"send": "service.hold", "fields": {"on": 1}, "expect": {"status": "ok", "alone": true}},
        {"send": "service.hold", "fields": {"on": 0}, "expect": {"status": "ok", "alone": true}}
      ]},
-    {"name": "library.set_default/round-trip", "effects": ["writes_device"], "needs": ["sim_library"], "real_device": false,
-     "why_not": "processor A writes a state slot (the default firmware)",
-     "doc": "Another entry, then back to the seeded default: ok, with the CRC-32 of the id sent to processor A.",
-     "steps": [
-       {"send": "library.set_default", "fields": {"id": "opxy-121-stock"}, "expect": {"status": "ok", "fields": {"id_hash": {"crc32": "alt_id"}}}},
-       {"send": "library.set_default", "fields": {"id": "opxy-121"}, "expect": {"status": "ok", "fields": {"id_hash": {"crc32": "seed_id"}}}}
-     ]},
     {"name": "config.boots_next/round-trip", "effects": ["writes_device"], "needs": ["sim_library"], "real_device": false,
      "why_not": "It changes what boots next outside the test area; the simulator runs it.",
      "doc": "Another firmware picked to boot next (1.45, #457), as the menu's knob 2 picks it: config.get reports it at once; then the seeded default again.",
      "steps": [
-       {"send": "config.boots_next", "fields": {"version": 1, "id": "opxy-121-stock"}, "expect": {"status": "ok", "fields": {"version": 1}}},
+       {"send": "config.boots_next", "fields": {"version": 1, "prepare": 0, "id": "opxy-121-stock"}, "expect": {"status": "ok", "fields": {"version": 1}}},
        {"send": "config.get", "fields": {"version": 1}, "expect": {"status": "ok", "fields": {"base": "opxy-121-stock"}}},
-       {"send": "config.boots_next", "fields": {"version": 1, "id": "opxy-121"}, "expect": {"status": "ok", "fields": {"version": 1}}},
+       {"send": "config.boots_next", "fields": {"version": 1, "prepare": 0, "id": "opxy-121"}, "expect": {"status": "ok", "fields": {"version": 1}}},
+       {"send": "config.get", "fields": {"version": 1}, "expect": {"status": "ok", "fields": {"base": "opxy-121"}}}
+     ]},
+    {"name": "config.boots_next/prepare", "effects": ["writes_device"], "needs": ["sim_library"], "real_device": false,
+     "why_not": "processor A writes a state slot (the default firmware)",
+     "doc": "Another entry prepared (its content in place: no switch), then the seeded default again: ok, picked and made the default at once.",
+     "steps": [
+       {"send": "config.boots_next", "fields": {"version": 1, "prepare": 1, "id": "opxy-121-stock"}, "expect": {"status": "ok", "fields": {"version": 1}}},
+       {"send": "config.get", "fields": {"version": 1}, "expect": {"status": "ok", "fields": {"base": "opxy-121-stock"}}},
+       {"send": "config.boots_next", "fields": {"version": 1, "prepare": 1, "id": "opxy-121"}, "expect": {"status": "ok", "fields": {"version": 1}}},
        {"send": "config.get", "fields": {"version": 1}, "expect": {"status": "ok", "fields": {"base": "opxy-121"}}}
      ]},
     {"name": "config.boots_next/refusals", "effects": [], "real_device": false,
      "why_not": "The device guard never sends config.boots_next; the simulator runs it.",
-     "doc": "An id no library entry has is not_found; a later version is refused, as a request without its id.",
+     "doc": "An id no library entry has is not_found (prepared: storage, the default stays); a later version is refused; a request without its id, a prepare above 1 or an id outside a-z 0-9 _ - is bad_request.",
      "steps": [
-       {"send": "config.boots_next", "fields": {"version": 1, "id": "conformance-missing"}, "expect": {"status": "not_found", "alone": true}},
-       {"send": "config.boots_next", "fields": {"version": 2, "id": "opxy-121"}, "expect": {"status": "unsupported", "alone": true}},
-       {"send": "config.boots_next", "payload": {"concat": ["01000000"]}, "expect": {"status": "bad_request", "alone": true}}
-     ]},
-    {"name": "library.set_default/refusals", "effects": [], "real_device": false,
-     "why_not": "library.set_default is never sent to a device by these runners (a valid id makes processor A write)",
-     "doc": "An id outside a-z 0-9 _ - or without its NUL is bad_request (id_hash 0); an id no entry has is storage, and the default stays.",
-     "steps": [
-       {"send": "library.set_default", "payload": {"concat": [{"text": "BAD!"}, "00"]}, "expect": {"status": "bad_request", "fields": {"id_hash": 0}}},
-       {"send": "library.set_default", "payload": {"text": "abc"}, "expect": {"status": "bad_request", "fields": {"id_hash": 0}}},
-       {"send": "library.set_default", "fields": {"id": "conformance-missing"}, "expect": {"status": "storage", "fields": {"id_hash": {"crc32": "missing_id"}}}}
+       {"send": "config.boots_next", "fields": {"version": 1, "prepare": 0, "id": "conformance-missing"}, "expect": {"status": "not_found", "alone": true}},
+       {"send": "config.boots_next", "fields": {"version": 1, "prepare": 1, "id": "conformance-missing"}, "expect": {"status": "storage", "alone": true}},
+       {"send": "config.boots_next", "fields": {"version": 2, "prepare": 0, "id": "opxy-121"}, "expect": {"status": "unsupported", "alone": true}},
+       {"send": "config.boots_next", "fields": {"version": 1, "prepare": 2, "id": "opxy-121"}, "expect": {"status": "bad_request", "alone": true}},
+       {"send": "config.boots_next", "payload": {"concat": ["01000000", "00000000", {"text": "BAD!"}, "00"]}, "expect": {"status": "bad_request", "alone": true}},
+       {"send": "config.boots_next", "payload": {"concat": ["01000000", "00000000"]}, "expect": {"status": "bad_request", "alone": true}}
      ]},
     {"name": "library.boot/refusals", "effects": [], "real_device": false,
      "why_not": "library.boot is never sent to a device by these runners (a right token for a usable entry boots it)",

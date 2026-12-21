@@ -3,29 +3,6 @@
 
 Part of the [XY Forever serial protocol 1.45](../PROTOCOL.md).
 
-### 0x40 `library.set_default`
-
-Make a library entry the default firmware. An entry whose content is not installed (listed as content not installed) first gets its content: B starts the
-content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the
-default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not
-the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until this
-request runs again). A build without the switch answers `no_content` (nothing sent to A). Processor A finds the one entry whose id has this hash and an
-`os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`). ok means A finished and the menu shows the new
-default; `storage` means the menu's default did not change. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds
-`default=ID`. With the Mods page's sequence (the product), a base entry (an image, not a mod set) is also picked as the base that boots next, as the menu's
-Firmware page picks it: `config.get` reports it at once, and it is saved to `config.json` at a quiet moment (#457; a saved record's base outranks the default).
-
-| Request field (2 to 32 bytes) | Type | Meaning |
-|---|---|---|
-| `id` | cstr ASCII, 2..32 B | library entry id: 1-31 of `a-z 0-9 _ -`, NUL-terminated (the folder name under `/yaffs2/xy-forever/firmware/`) |
-
-| Reply field, after the status (4 bytes) | Type | Meaning |
-|---|---|---|
-| `id_hash` | u32 | CRC-32 of the id bytes, as sent to processor A (0 for `bad_request`) |
-
-On an error: every field (zero where not reached). Errors: `bad_request`, `link`, `storage`, `no_content`, `started`. Tool timeout: 75 s. **Destructive**: ask
-the user first. Build switch `XYF_USB_SET_DEFAULT`, not optional: the firmware does not build without it. Since 1.0.
-
 ### 0x41 `tfw.check`
 
 Check that a firmware package on the device is official and that the device's own keys open it. Processor B reads the package header, verifies its P-224

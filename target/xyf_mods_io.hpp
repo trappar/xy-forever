@@ -162,7 +162,7 @@ uint32_t pack_save(uint32_t what, const char* name, bool found = false);
 // #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void base_pick(uint32_t index);
-// #457: library.set_default of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
+// #457: a prepared pick (config.boots_next) of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
 // the default: without the pick it would still boot the old one). A mod set or an unknown id picks nothing.
 void base_pick_id(const char* id);
 // #457: config.boots_next, the Firmware page's knob 2 over USB: library entry id picked as base_pick does (it changes

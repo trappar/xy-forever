@@ -36,7 +36,7 @@ build without it. Since 1.10.
 ### 0x46 `job.cancel`
 
 Stop the running job. Removes what the job wrote and answers once that is done; a job that already ended, or is in its library commit (phase `finish`, detail
-`commit`), or a content switch (`library.set_default`), is `state`.
+`commit`), or a content switch (`config.boots_next` with `prepare`), is `state`.
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|

@@ -273,7 +273,7 @@ class TestOpenXyZipSim(unittest.TestCase):
             self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
 
             # Switch to it: automatic content switch installs its files
-            ok, note = open_xy_zip._set_default(dev, entry_id)
+            ok, note = open_xy_zip._prepare(dev, entry_id)
             self.assertTrue(ok, note)
             self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":1}\n')
             self.assertEqual((seeded / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
@@ -289,7 +289,7 @@ class TestOpenXyZipSim(unittest.TestCase):
             self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":2}\n')
 
             # Switch back to opxy-121: removes Open-XY files and restores official catalog
-            ok, note = open_xy_zip._set_default(dev, 'opxy-121')
+            ok, note = open_xy_zip._prepare(dev, 'opxy-121')
             self.assertTrue(ok, note)
             self.assertFalse((seeded / 'content/display/ether.svg').exists())
             self.assertFalse((seeded / 'content/aux_presets/conductor/init.json').exists())

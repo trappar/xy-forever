@@ -14,8 +14,8 @@ oversized length; a frame cut short, then a frame; frames split across reads; an
   00 00 00 00 58 59 46 31 3b 73 65 72 76 69 63 65 3d 75 73 62 3b 72 6f 6c 65 3d 62 3b 70 72 6f 74 6f 3d 31 2e 34 35 3b 69 6e 73 74 61 6c 6c 3d 73 74 6f 63 6b 2d
   38 38 61 30 36 61 37 65 3b 76 65 72 73 69 6f 6e 3d 30 2e 31 2e 30 3b 69 6d 61 67 65 3d 66 34 35 38 65 33 63 63 3b 6d 6f 64 65 3d 70 72 6f 64 75 63 74 3b 70 61
   79 6c 6f 61 64 3d 34 31 36 30 3b 72 65 61 64 3d 31 30 32 34 3b 73 74 61 67 65 3d 37 33 34 30 30 33 32 3b 63 6d 64 73 3d 30 30 30 30 30 30 32 30 30 30 30 30 37
-  66 66 62 30 31 66 37 30 30 30 37 37 66 66 66 30 30 62 65 3b 64 65 76 3d 31 3b 63 6f 6e 66 69 72 6d 3d 31 3b 74 72 75 73 74 3d 6e 6f 6e 65 3b 73 65 72 69 61 6c
-  3d 6f 6e 3b 70 69 70 65 3d 34 3b 73 74 61 67 65 32 3d 30 e0 31 ae 02`
+  66 66 61 30 31 66 37 30 30 30 37 37 66 66 66 30 30 62 65 3b 64 65 76 3d 31 3b 63 6f 6e 66 69 72 6d 3d 31 3b 74 72 75 73 74 3d 6e 6f 6e 65 3b 73 65 72 69 61 6c
+  3d 6f 6e 3b 70 69 70 65 3d 34 3b 73 74 61 67 65 32 3d 30 5d 79 04 e9`
 - Hello, answered by a pre-v1 device (`hello` reply, seq 1, status `ok`); `info` = "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e": `58 46 81 01 3a 00
   00 00 00 00 00 00 58 59 46 31 3b 73 65 72 76 69 63 65 3d 75 73 62 3b 72 6f 6c 65 3d 62 3b 70 72 6f 74 6f 3d 31 3b 69 6e 73 74 61 6c 6c 3d 73 74 6f 63 6b 2d 38
   38 61 30 36 61 37 65 26 35 15 c5`
@@ -49,5 +49,5 @@ Two runners exist: `uv run scripts/conformance.py --sim 127.0.0.1:7341,7342` (or
 refuses any request that could change more than the test area `/yaffs2/xy-forever/log/conformance/`), and `node clients/ts/test/conformance.ts --sim
 127.0.0.1:7341,7342` for the TypeScript module. Both read the same file; `--check` only interprets every case.
 
-98 cases: 71 safe on a real device; 47 read-only, 39 use the staging, 24 write the test area, 6 restart the device, 7 change stored state outside it and 3 boot
+97 cases: 71 safe on a real device; 46 read-only, 39 use the staging, 24 write the test area, 6 restart the device, 7 change stored state outside it and 3 boot
 the OS (simulator only).

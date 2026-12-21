@@ -78,9 +78,9 @@ class CaseFileTest(unittest.TestCase):
             ),
             'device guard refuses',
         )
-        # A real-device case that sends what the guard refuses: set-default, the OS, writes outside the area.
+        # A real-device case that sends what the guard refuses: a firmware pick, the OS, writes outside the area.
         for name, step in (
-            ('library.set_default', {'id': 'opxy-121'}),
+            ('config.boots_next', {'version': 1, 'prepare': 1, 'id': 'opxy-121'}),
             ('device.reboot', {'target': 1}),
             ('service.hold', {'on': 1}),
             ('menu.continue', {'mode': 1}),
@@ -175,7 +175,8 @@ class DeviceGuardTest(unittest.TestCase):
         for name, payload in (
             ('boot.install', bytes(32)),
             ('boot.uninstall', bytes(32)),
-            ('library.set_default', b'opxy-121\0'),
+            ('config.boots_next', struct.pack('<II', 1, 1) + b'opxy-121\0'),
+            ('config.boots_next', struct.pack('<II', 1, 0) + b'opxy-121\0'),
             ('device.reboot', u32(1)),
             ('menu.continue', b''),
             ('menu.continue', u32(0)),
@@ -205,7 +206,7 @@ class DeviceGuardTest(unittest.TestCase):
         port = Port()
         link = C.Link(port, C.Spec(spec()), lambda line: None, guard_area=AREA)
         with self.assertRaises(C.Unsafe):
-            link.write(P.encode(0x40, 1, b'opxy-121\0'))
+            link.write(P.encode(0x38, 1, struct.pack('<II', 1, 1) + b'opxy-121\0'))
         with self.assertRaises(C.Unsafe):  # inside raw bytes too
             link.write(b'\0' * 7 + P.encode(0x31, 2, b''))
         self.assertEqual(port.sent, [])
@@ -309,12 +310,18 @@ class RealDevicePathTest(unittest.TestCase):
             doc='x',
             effects=[],
             real_device=True,
-            steps=[{'send': 'library.set_default', 'fields': {'id': 'opxy-121'}, 'expect': {'status': 'ok'}}],
+            steps=[
+                {
+                    'send': 'config.boots_next',
+                    'fields': {'version': 1, 'prepare': 1, 'id': 'opxy-121'},
+                    'expect': {'status': 'ok'},
+                }
+            ],
         )
         result, detail = runner.run_case(bad)
         self.assertEqual(result, 'FAIL')
         self.assertIn('refused by the device guard', detail)
-        self.assertNotIn(0x40, target.device.got)
+        self.assertNotIn(0x38, target.device.got)
 
 
 def run_script(argv):

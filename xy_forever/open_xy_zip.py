@@ -367,9 +367,9 @@ def _active_switch_plan(dev, entry_id, entries):
     return restore_before, activate_after
 
 
-def _set_default(dev, entry_id, detail=lambda line: None):
-    """library.set_default of entry_id, following its content switch job when started."""
-    code, _ = moddev.patient(dev, lambda: dev.set_default(entry_id))
+def _prepare(dev, entry_id, detail=lambda line: None):
+    """entry_id picked and prepared (config.boots_next with prepare), following its content switch job when started."""
+    code = moddev.patient(dev, lambda: (dev.boots_next(entry_id, prepare=True),))[0]
     if code == P.ids.S_STARTED:
         final = modsend.wait(dev, 0, out=detail)
         if final is None or final['phase'] != modsend.DONE:
@@ -420,7 +420,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
     ok = True
     try:
         if restore_before:
-            ok = phases.run('restore', lambda: _set_default(dev, restore_before, detail))
+            ok = phases.run('restore', lambda: _prepare(dev, restore_before, detail))
         if ok:
 
             def pushed():
@@ -445,7 +445,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
 
             ok = phases.run('push', pushed)
         if ok and activate_after:
-            ok = phases.run('content', lambda: _set_default(dev, entry_id, detail))
+            ok = phases.run('content', lambda: _prepare(dev, entry_id, detail))
     finally:
         phases.total()
     return 0 if ok else 1

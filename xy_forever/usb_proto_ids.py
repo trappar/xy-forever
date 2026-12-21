@@ -60,7 +60,6 @@ MENU_CONVERGE = 0x35    # menu.converge
 SETTINGS_GET = 0x36     # settings.get
 SETTINGS_SET = 0x37     # settings.set
 BOOTS_NEXT = 0x38       # config.boots_next
-SET_DEFAULT = 0x40      # library.set_default
 TFW_CHECK = 0x41        # tfw.check
 STAGE2_INFO = 0x42      # stage2.info
 LIBRARY_BOOT = 0x43     # library.boot
@@ -396,19 +395,11 @@ COMMANDS = {
         versions={}),
     0x38: dict(
         name='config.boots_next', symbol='boots_next', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
-        destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'busy', 'not_found', 'state'),
-        request_size=(6, 36), request_ignored=False,
-        request=(('version', 'u32', 4, False, None), ('id', 'cstr', None, False, 'ascii')),
+        destructive=False, timeout_ms=75000, errors=('bad_request', 'unsupported', 'busy', 'not_found', 'state', 'link', 'storage', 'no_content', 'started'),
+        request_size=(10, 40), request_ignored=False,
+        request=(('version', 'u32', 4, False, None), ('prepare', 'u32', 4, False, None), ('id', 'cstr', None, False, 'ascii')),
         reply_size=(4, 4), reply_on_error='status', reply_extensible=False,
         reply=(('version', 'u32', 4, False, None),),
-        versions={}),
-    0x40: dict(
-        name='library.set_default', symbol='set_default', cls='product', test_only=False, switch='XYF_USB_SET_DEFAULT',
-        destructive=True, timeout_ms=75000, errors=('bad_request', 'link', 'storage', 'no_content', 'started'),
-        request_size=(2, 32), request_ignored=False,
-        request=(('id', 'cstr', None, False, 'ascii'),),
-        reply_size=(4, 4), reply_on_error='full', reply_extensible=True,
-        reply=(('id_hash', 'u32', 4, False, None),),
         versions={}),
     0x41: dict(
         name='tfw.check', symbol='tfw_check', cls='product', test_only=False, switch='XYF_TFW_CHECK',

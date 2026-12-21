@@ -34,9 +34,8 @@ export {
   jobStatus,
   firmwareName,
   libraryBases,
-  makeDefault,
 } from './mods.ts';
-export type { BaseEntry, DefaultResult, JobPhase, JobStatus } from './mods.ts';
+export type { BaseEntry, JobPhase, JobStatus } from './mods.ts';
 export { contentStateHead, nativeRecord, parseRecord } from './native-json.ts';
 export { packInputs, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';

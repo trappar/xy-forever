@@ -141,7 +141,7 @@ bool rehearsal_active();
 #include "usb_service_stage2.ipp"           // the stage 2 loader
 #include "usb_service_identity.ipp"         // hello version= and image=, the menu's labels
 #include "usb_service_menu_log.ipp"         // #356: the menu log's RAM and lines
-#include "usb_service_files.ipp" // READ_FILE, SCREEN, PEEK, the MTP self-test, PUT, SET_DEFAULT, LIBRARY_BOOT
+#include "usb_service_files.ipp" // READ_FILE, SCREEN, PEEK, the MTP self-test, PUT, a prepared pick, LIBRARY_BOOT
 #if defined(XYF_USB_FILE_WRITE)
 #include "usb_service_file_write.ipp" // FILE_DELETE/RMDIR/MKDIR/RENAME/COPY/WRITE
 #include "usb_service_stream.ipp" // FILE_WRITE_BEGIN/DATA/END (#4)

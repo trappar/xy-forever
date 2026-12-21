@@ -97,8 +97,11 @@ static const GreetSite greet_sites[] = {
     {0x8d57abc4u, {0x06, 0x30, 0x00, 0xd8, 0x00, 0x84, 0xac, 0x68, 0x07, 0x0a}, 0x840068acu}};
 // Result.greet: the "OS started" marker's flag as this start found it (none: no such marker).
 enum Greet : uint32_t { greet_none = 0, greet_unset, greet_set, greet_refused };
-// SET_DEFAULT (Test 048): b waits up to this long for a's state write to finish.
+// config.boots_next with prepare (Test 048): b waits up to this long for a's state write of the default to finish.
 static const uint32_t write_patience_ms = 60000;
+// config.boots_next with prepare, for the request gates (busy, the USB line): a storage change, where the pick alone
+// is none. Not a protocol type (above 0xff).
+static const uint32_t t_prepare = 0x100u | xyf::usbp::t_boots_next;
 static const uint32_t image = 0x8b820000u, image_capacity = 0x700000u; // staging (b)
 static const uint32_t readback_buffer = 0x8bf20000u, readback_sectors = 128; // 64 KiB, end of staging
 // Install log (Test 035, version 3): while the stock writer runs, b's stock log

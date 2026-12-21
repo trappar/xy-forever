@@ -1,7 +1,7 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 #if defined(XYF_CONTENT_SWITCH)
 // ---- The content switch (xyf_content_job.hpp) as the job slot's second kind (job_kind 1) ----------
-// library.set_default or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
+// config.boots_next with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
 // single-job rule (job_state; job_blocks answers busy), job.status reports it, job.cancel answers state (a
 // switch is repaired by running it again, not undone). Its state follows the mod job's slot, its work region
 // after that. One file request per step, steps in slices of job_slice_ms. At the end B closes A's write window

@@ -36,7 +36,8 @@ in `rest`). Tool timeout: 600 s. Build switch `XYF_USB_FILE_WRITE`, not optional
 Read boot slots, content record and durable job intent. Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to
 job.json.old when job.json is absent; content falls back to content-state.json.old. A missing part is not_found. The valid highest-sequence boot slot wins.
 Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu
-explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through library.set_default; no separate repair command.
+explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through config.boots_next with prepare; no separate
+repair command.
 
 | Request field (12 bytes) | Type | Meaning |
 |---|---|---|

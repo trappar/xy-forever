@@ -214,8 +214,8 @@ class HostProbeTest(unittest.TestCase):
         self.assertTrue(re.search(r'kind_release = 0, kind_press = 1, kind_turn = 2', knob))
 
 
-class SetDefaultBusyTest(unittest.TestCase):
-    """#288: set-default right after a pack change met busy (the change's write window settling); it is asked again."""
+class PrepareBusyTest(unittest.TestCase):
+    """#288: a prepared pick right after a pack change met busy (the change's write window settling); it is asked again."""
 
     def test_busy_is_asked_again(self):
         from xy_forever import xyf_host
@@ -227,7 +227,7 @@ class SetDefaultBusyTest(unittest.TestCase):
                 Port.waited += seconds
 
         dev = xyf_host.Device(Port())
-        answers = [(P.ids.S_BUSY, b''), (P.ids.S_BUSY, b''), (0, struct.pack('<I', 0x586D1C48))]
+        answers = [(P.ids.S_BUSY, b''), (P.ids.S_BUSY, b''), (0, struct.pack('<I', 1))]
         sent = []
 
         def call(command, payload, timeout):
@@ -235,6 +235,6 @@ class SetDefaultBusyTest(unittest.TestCase):
             return answers.pop(0)
 
         dev.call = call
-        self.assertEqual(dev.set_default('opxy-121'), (0, 0x586D1C48))
-        self.assertEqual(sent, [(P.SET_DEFAULT, b'opxy-121\0')] * 3)
+        self.assertEqual(dev.boots_next('opxy-121', prepare=True), 0)
+        self.assertEqual(sent, [(P.ids.BOOTS_NEXT, struct.pack('<II', 1, 1) + b'opxy-121\0')] * 3)
         self.assertEqual(Port.waited, 0.5)
