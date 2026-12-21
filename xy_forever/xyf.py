@@ -36,7 +36,15 @@ from xy_forever import usb_proto as P
 MAJOR = 1  # every later 1.x answers what an earlier one did
 # The oldest protocol each command needs: dev, menu.converge mode 2 making the base's content set first (1.31, #284);
 # logs and stock-os, file.list (1.5) and file.read.
-NEEDS = {'dev': (1, 31), 'persist': (1, 41), 'add': (1, 41), 'logs': (1, 5), 'stock-os': (1, 5), 'menu': (1, 5)}
+NEEDS = {
+    'dev': (1, 31),
+    'persist': (1, 41),
+    'add': (1, 41),
+    'logs': (1, 5),
+    'stock-os': (1, 5),
+    'menu': (1, 5),
+    'settings': (1, 43),  # settings.get, settings.set (#516)
+}
 SITE = 'https://xy-forever.trappar.com'
 UPDATE_FIRMWARE = 'Update XY Forever at %s (Manage > Device > Update)' % SITE  # ASCII: a Windows pipe is cp1252
 UPDATE_XYF = 'Update xyf: pip install -U xy-forever (or uvx xy-forever@latest)'
@@ -634,6 +642,55 @@ def logs(args, out=print, connect=None):
     return session('xyf logs', args, work, out, connect or connector('logs'))
 
 
+# -- xyf settings ---------------------------------------------------------------------------------------
+def settings(args, out=print, connect=None):
+    """Lists the OP-XY's settings, or sets one (args.change: set NAME VALUE), as its Settings pages do. USB mode MTP
+    turns serial off, so it needs --yes."""
+    from xy_forever import device_settings as ds
+
+    name = 'xyf settings'
+    change = list(args.change)
+    if change and change[0] == 'set':
+        change = change[1:]
+    if change and len(change) != 2:
+        out(
+            '%s: refused: give a setting and its value: xyf settings set NAME VALUE (xyf settings -h lists them)' % name
+        )
+        return 2
+    if change:
+        try:
+            s = ds.setting(change[0])
+            index = ds.value_index(s, change[1])
+        except ds.Refused as error:
+            out('%s: refused: %s' % (name, error))
+            return 2
+        if (s['name'], s['values'][index]['word']) == ds.MTP_ONLY and not args.yes:
+            out('%s: refused: %s Add --yes to do it.' % (name, ds.SERIAL_OFF_WARNING))
+            return 2
+
+    def work(dev, detail):
+        if change:
+            try:
+                ds.change(dev, s['name'], str(index))
+            except ds.Refused as error:
+                out('%s: refused: %s' % (name, error))
+                return 2
+            v = s['values'][index]
+            out('%s: %s is now %s: %s' % (name, s['label'], v['label'], v['doc']))
+            if (s['name'], v['word']) == ds.MTP_ONLY:
+                out('%s: %s' % (name, ds.SERIAL_OFF_WARNING))
+            return 0
+        code, fields = ds.read(dev)
+        if code:
+            out('%s: failed: the OP-XY answered %s' % (name, P.status_name(code)))
+            return 1
+        for line in ds.lines(fields):
+            out(line)
+        return 0
+
+    return session(name, args, work, out, connect or connector('settings'))
+
+
 # -- the command line ---------------------------------------------------------------------------------
 def parser():
     p = argparse.ArgumentParser(
@@ -647,8 +704,9 @@ def parser():
     p.add_argument(
         '--version',
         action='version',
-        version='xyf %s (XY Forever protocol %s for dev, %s for add and dev --persist, %s for menu, logs and stock-os)'
-        % (version(), speaks(), speaks(NEEDS['persist']), speaks(NEEDS['logs'])),
+        version='xyf %s (XY Forever protocol %s for dev, %s for add and dev --persist, %s for settings, %s for menu, '
+        'logs and stock-os)'
+        % (version(), speaks(), speaks(NEEDS['persist']), speaks(NEEDS['settings']), speaks(NEEDS['logs'])),
     )
     sub = p.add_subparsers(dest='command', required=True, metavar='COMMAND')
     s = sub.add_parser(
@@ -714,7 +772,22 @@ def parser():
         '(python-rtmidi required on Windows). With no matching port or OS response, follow the power-on '
         'instructions. Use --verbose to see the reason.',
     )
-    for command in (s, a, d, lg, m):
+    from xy_forever import device_settings
+
+    st = sub.add_parser(
+        'settings',
+        help="list the OP-XY's settings, or change one as its Settings pages do (protocol 1.43+)",
+        description="With no arguments, list the OP-XY's settings and what each value does. With set NAME VALUE, "
+        'change one: in effect at once, and saved by the OP-XY a moment later. NAME and VALUE as below (or as the '
+        "OP-XY's Settings pages name them).",
+        epilog=device_settings.help_text(),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    st.add_argument('change', nargs='*', metavar='set NAME VALUE', help='the setting to change and its new value')
+    st.add_argument(
+        '--yes', action='store_true', help='needed for usb mtp_only, which turns serial off (no tool reaches the OP-XY)'
+    )
+    for command in (s, a, d, lg, m, st):
         command.add_argument(
             '--wait', type=float, default=600.0, metavar='S', help='seconds to wait for the OP-XY (default 600)'
         )
@@ -727,7 +800,8 @@ def main(argv=None):
         if hasattr(stream, 'reconfigure'):  # each line as it is said, also into a pipe (an agent's, a log's)
             stream.reconfigure(errors='replace', line_buffering=True)
     args = parser().parse_args(argv)
-    return {'stock-os': stock_os, 'add': add_firmware_zip, 'dev': dev, 'logs': logs, 'menu': menu}[args.command](args)
+    commands = {'stock-os': stock_os, 'add': add_firmware_zip, 'dev': dev, 'logs': logs, 'menu': menu}
+    return dict(commands, settings=settings)[args.command](args)
 
 
 if __name__ == '__main__':

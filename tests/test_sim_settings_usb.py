@@ -1,0 +1,115 @@
+"""In the simulator: the device settings over USB (#516; settings.get, settings.set: protocol 1.43), through xyf
+settings (xyf.py, xy_forever/device_settings.py). A change takes the Settings pages' own path: in effect at once
+(USB mode MTP turns serial off for the next request), saved to settings.json a quiet moment after the last change,
+Ask before control included (#65's rule lifted); a settings.json from a newer XY Forever is refused with the pages'
+reason and kept. The firmware labels match the spec's: tests/test_settings.py. Needs clang++ and the private stock
+1.2.1 images (skipped without them). No device access."""
+
+import argparse
+import json
+import struct
+import unittest
+
+import pytest
+import test_simulator as T
+
+from xy_forever import device_settings as ds
+from xy_forever import host_trust, xyf
+from xy_forever import usb_proto as P
+
+NEWER = b'{"schema":"xy-forever.settings","schema_version":2,"power_on":"always"}\n'
+
+
+@unittest.skipIf(T.UNAVAILABLE, T.UNAVAILABLE)
+class SettingsOverUsb(unittest.TestCase):
+    setUpClass = classmethod(T.SimulatorTest.setUpClass.__func__)
+    tearDownClass = classmethod(T.SimulatorTest.tearDownClass.__func__)
+    tearDown, connect = T.SimulatorTest.tearDown, T.SimulatorTest.connect
+
+    def setUp(self):
+        if 'newer' in self._testMethodName:  # a newer XY Forever's record, before the menu reads it
+            seeded = self.seeded / 'xy-forever/settings.json'
+            self.addCleanup(seeded.write_bytes, seeded.read_bytes())
+            seeded.write_bytes(NEWER)
+        T.SimulatorTest.setUp(self)
+
+    def stored(self):
+        return json.loads((self.dir / 'yaffs2/xy-forever/settings.json').read_text())
+
+    def saved(self, dev):
+        """settings.get once the latest change is written (the device's quiet moment passed on its clock)."""
+        for _ in range(300):
+            code, f = ds.read(dev)
+            self.assertEqual(code, 0)
+            if not f['saving']:
+                return f
+            self.sim.advance(50)
+        self.fail('never saved: %s' % f)
+
+    def xyf(self, *change, yes=False):
+        """xyf settings on a connection of its own (the simulator serves one: an earlier one ends): (exit code, its
+        lines)."""
+        said = []
+        args = argparse.Namespace(change=list(change), yes=yes, wait=5.0, verbose=False)
+        code = xyf.settings(
+            args, said.append, connect=lambda timeout, log=None, waiting=None: (self.connect(), 'sim', '')
+        )
+        return code, said
+
+    @pytest.mark.sim
+    def test_a_change_applies_at_once_and_is_saved_like_a_knob(self):
+        """Kept: the whole path of a change from a host: read, set (confirm too), saved after the quiet moment,
+        refusals, and MTP only cutting serial off for the next request."""
+        code, said = self.xyf()
+        self.assertEqual(code, 0, said)
+        self.assertTrue(said[0].startswith('menu at power-on   play held'), said)  # the seed: the defaults, confirm off
+        self.assertIn('ask before control off', said[2])
+        dev = self.connect()
+        self.assertEqual(ds.change(dev, 'saver', 'off'), 4)
+        self.assertEqual(ds.change(dev, 'ask before control', 'on'), 1)  # #65's rule lifted: a host may change it
+        code, f = ds.read(dev)
+        self.assertEqual((code, f['saver'], f['confirm'], f['saving']), (0, 4, 1, 1))  # in effect, not written yet
+        self.assertEqual(self.saved(dev)['newer'], 0)
+        self.assertEqual((self.stored()['saver'], self.stored()['confirm']), ('off', True))
+        code, said = self.xyf('set', 'power_on', 'always')
+        self.assertEqual(
+            (code, said), (0, ['xyf settings: menu at power-on is now always: ' + ds.SETTINGS[0]['values'][1]['doc']])
+        )
+        dev = self.connect()
+        self.assertEqual(self.saved(dev)['power_on'], 1)
+        self.assertEqual(self.stored()['power_on'], 'always')
+        for bad in (struct.pack('<III', 1, 4, 0), struct.pack('<III', 1, 3, 5), b''):  # no such setting or value
+            self.assertEqual(dev.call(P.ids.SETTINGS_SET, bad)[0], P.ids.S_BAD_REQUEST)
+        self.assertEqual(self.xyf('set', 'usb', 'mtp_only')[0], 2)  # serial off needs --yes, refused before connecting
+        self.assertEqual(ds.read(dev)[1]['usb'], 0)
+        code, said = self.xyf('set', 'usb', 'mtp_only', yes=True)
+        self.assertEqual((code, said[-1]), (0, 'xyf settings: ' + ds.SERIAL_OFF_WARNING))
+        dev = self.connect()
+        with self.assertRaises(host_trust.SerialOff):  # the next request: serial_off, nothing done
+            ds.read(dev)
+        self.assertIn('serial=off', dev.hello()[1])
+        self.assertEqual(
+            len([line for line in (self.dir / 'log.txt').read_text().splitlines() if 'settings: usb set row' in line]),
+            4,
+        )
+
+    @pytest.mark.sim
+    def test_a_newer_record_is_refused_and_kept(self):
+        """Kept: a newer XY Forever's settings.json reads as the defaults with newer set; a change is refused with the
+        pages' reason and the file stays as it was."""
+        dev = self.connect()
+        code, f = ds.read(dev)
+        self.assertEqual((code, f['newer'], f['power_on']), (0, 1, 0))
+        with self.assertRaisesRegex(ds.Refused, 'settings.json is from a newer XY Forever'):
+            ds.change(dev, 'saver', '5')
+        dev.t.close()
+        code, said = self.xyf()
+        self.assertEqual(
+            said[-1], 'settings.json is from a newer XY Forever: these are the defaults, and nothing can be changed.'
+        )
+        self.sim.advance(2000)
+        self.assertEqual((self.dir / 'yaffs2/xy-forever/settings.json').read_bytes(), NEWER)
+
+
+if __name__ == '__main__':
+    unittest.main()
