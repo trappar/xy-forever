@@ -11,7 +11,7 @@ export interface FileSender {
 /**
  * data put at path by sender, then checked on the OP-XY by SHA-256. True: it is there, whole. False (the sender
  * failed, or the stored file differs): whatever it left at path is deleted, and the caller sends data over serial.
- * onProgress as the serial write reports it.
+ * onProgress as the serial write reports it; onCheck once the sender is done, while the OP-XY hashes the file.
  */
 export async function sendAside(
   client: Client,
@@ -20,9 +20,10 @@ export async function sendAside(
   data: Uint8Array,
   options: TransferOptions = {},
 ): Promise<boolean> {
-  const { onProgress, ...call } = options;
+  const { onProgress, onCheck, ...call } = options;
   try {
     await sender.send(path, data, (fraction) => onProgress?.(Math.round(fraction * data.length), data.length));
+    onCheck?.(); // file.hash reads the whole file before it answers
     const [stored, expected] = await Promise.all([client.fileSha256(path, data.length, call), sha256(data)]);
     if (stored.length === expected.length && stored.every((byte, i) => byte === expected[i])) return true;
   } catch {

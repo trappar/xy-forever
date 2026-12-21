@@ -37,6 +37,10 @@ export interface CallOptions {
 export interface TransferOptions extends CallOptions {
   /** After each chunk: bytes done, and the total when known. */
   onProgress?: ((done: number, total: number | null) => void) | undefined;
+  /** Every byte is sent and the OP-XY now reads the stored file back to check it, with no progress until it answers
+   * (about 5 MB a second: most of a minute for a 200 MB sound pack). A failed check that sends the file again reports
+   * progress again. */
+  onCheck?: (() => void) | undefined;
 }
 export interface ConnectOptions {
   /** The whole search for the device (open the port, hello every helloEveryMs); default 10 s. */

@@ -304,7 +304,7 @@ export async function sendPack(
   if (!/\.tfw$/i.test(fileName)) throw new Error(`${fileName}: a sound pack is a .tfw file.`);
   if ((await list(client, INBOX, transfer)).some((e) => e.name.toLowerCase() === fileName.toLowerCase()))
     throw new Error(`${fileName} is on your OP-XY already: it is imported at the next start.`);
-  const { onProgress: _progress, ...call } = transfer;
+  const { onProgress: _progress, onCheck: _check, ...call } = transfer;
   const saved = await configGet(client, call);
   const path = `${INBOX}/${fileName}`;
   if (!sender || !(await sendAside(client, sender, path, data, transfer))) await client.writeFile(path, data, transfer);
