@@ -120,6 +120,7 @@ TRANSPORT = {
     'control_lines': ('unknown', False),
     'usb_serial_number': ('per unit', True),
     'simulator_port': (7341, True),
+    'stock_os_ldr_sha256': ('60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f', True),
 }
 
 # hello text: HELLO_PREFIX, then each key as ;name=value. A key is (name, since, source, text):

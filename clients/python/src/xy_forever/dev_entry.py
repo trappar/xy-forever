@@ -36,10 +36,10 @@ from . import device_jobs, native_json, package_records, package_store
 from .common import Refused, sha256_hex
 from .device_client import SLOTS, current_state
 from .ldr import parse_ldr, validate_memory
-from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY
+from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY, TRANSPORT
 from .xyf_entry import firmware_fields, read_files_sha256
 
-STOCK_SHA256 = '60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f'  # OS 1.2.1 (pins/stock_facts.json)
+STOCK_SHA256 = TRANSPORT['stock_os_ldr_sha256'][0]  # OS 1.2.1 (protocol/v1.json)
 STOCK_BYTES = 2373336
 PROFILE = 'opxy-1.2.1'  # Open-XY's profile of it: profiles/opxy-1.2.1.json in an Open-XY checkout
 ENTRY = 'xyf-dev'

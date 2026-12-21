@@ -76,6 +76,7 @@ TRANSPORT_FACTS = (
     'control_lines',
     'usb_serial_number',
     'simulator_port',
+    'stock_os_ldr_sha256',
 )
 RANGE_KINDS = ('dev', 'event', 'retired')
 REQUIRED_CONSTANTS = (
@@ -648,6 +649,9 @@ def check_transport(c, t):
         and all(isinstance(v, int) and not isinstance(v, bool) and 0 < v <= 0xFFFF for v in ids)
     ):
         c.fail('transport.product_usb_ids', 'value must be [vendor id, product id], 16-bit numbers')
+    sha = t['stock_os_ldr_sha256'].get('value') if isinstance(t['stock_os_ldr_sha256'], dict) else None
+    if not (isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{64}', sha)):
+        c.fail('transport.stock_os_ldr_sha256', 'value must be 64 lowercase hex digits')
 
 
 def check_streams(c, streams, max_payload):

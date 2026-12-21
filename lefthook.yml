@@ -18,7 +18,6 @@ pre-commit:
       glob:
         - "web/**/*"
         - "clients/ts/**/*"
-        - "scripts/*.mjs"
         - ".oxlintrc.json"
         - ".oxfmtrc.json"
       stage_fixed: true

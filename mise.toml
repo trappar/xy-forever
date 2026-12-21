@@ -141,7 +141,7 @@ description = "Check the generated protocol files (--write: regenerate)"
 usage = 'flag "--write" help="regenerate instead of checking"'
 run = 'uv run scripts/gen/protogen.py {% if usage.write %}{% else %}--check{% endif %}'
 
-# Lint and format: ruff and vulture (Python), oxlint, oxfmt and knip (web/, clients/ts, scripts/*.mjs; knip: unused
+# Lint and format: ruff and vulture (Python), oxlint, oxfmt and knip (web/, clients/ts; knip: unused
 # files, exports and dependencies), clang-format (first-party C++; .clang-format-ignore keeps third_party/ and generated headers out). Configs: pyproject.toml [tool.ruff],
 # .oxlintrc.json, .oxfmtrc.json, knip.json, .clang-format. The pre-commit hook (lefthook.yml) runs the same on staged files.
 [tasks.lint]
@@ -154,7 +154,7 @@ run = ["uv run --no-sync ruff check --quiet", "uv run --no-sync ruff format --ch
 
 [tasks."lint:ts"]
 hide = true
-run = ["pnpm exec oxlint --deny-warnings", "pnpm exec oxfmt --check web clients/ts 'scripts/*.mjs'", "pnpm exec knip"]
+run = ["pnpm exec oxlint --deny-warnings", "pnpm exec oxfmt --check web clients/ts", "pnpm exec knip"]
 
 [tasks."lint:cpp"]
 hide = true
@@ -165,7 +165,7 @@ description = "Format every file in place: ruff (and its import order), oxfmt, c
 run = [
   "uv run --no-sync ruff check --select I --fix --quiet",
   "uv run --no-sync ruff format --quiet",
-  "pnpm exec oxfmt --write web clients/ts 'scripts/*.mjs'",
+  "pnpm exec oxfmt --write web clients/ts",
   "git ls-files -z -co --exclude-standard -- '*.cpp' '*.hpp' '*.ipp' '*.h' | xargs -0 uv run --no-sync clang-format -i",
 ]
 

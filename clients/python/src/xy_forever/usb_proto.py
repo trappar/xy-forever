@@ -44,7 +44,7 @@ from xy_forever.usb_proto_ids import (  # noqa: F401  (re-exported for the host 
 OK, STATE = ids.S_OK, ids.S_STATE
 # Stock 1.2.1 os.ldr (dev-menu restore image): the only image UNINSTALL accepts.
 STOCK_OS_LDR_BYTES = 2373336
-STOCK_OS_LDR_SHA256 = '60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f'
+STOCK_OS_LDR_SHA256 = ids.TRANSPORT['stock_os_ldr_sha256'][0]
 
 
 def status_name(code):

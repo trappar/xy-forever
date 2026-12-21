@@ -3,7 +3,6 @@
   "ignoreBinaries": ["uv", "mise"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs"],
       "ignoreDependencies": ["turbo"]
     },
     "web": {
