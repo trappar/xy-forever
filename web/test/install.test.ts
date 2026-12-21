@@ -99,8 +99,8 @@ describe('the stock os.ldr and free storage', () => {
     expect(spaceVerdict(need - 1, need).detail).toContain('1 B more free space');
     expect(spaceVerdict(need, need).kind).toBe('ok');
   });
-  it('pins the same stock hash as stock.json', () => {
-    const stock = JSON.parse(readFileSync(new URL('../../stock.json', import.meta.url), 'utf8'));
+  it('pins the same stock hash as pins/stock.json', () => {
+    const stock = JSON.parse(readFileSync(new URL('../../pins/stock.json', import.meta.url), 'utf8'));
     expect(STOCK_121.sha256).toBe(stock.stock['1.2.1']['os.ldr']);
   });
 });

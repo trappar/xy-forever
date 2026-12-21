@@ -1,5 +1,5 @@
 # The Open-XY developer's package, `xy-forever` on PyPI (#284): the `xyf` command and only what it runs. Its inputs are
-# this folder: src/xy_forever/ is the package, whatever it holds. scripts/xyf_dist.py builds it
+# this folder: src/xy_forever/ is the package, whatever it holds. scripts/dev/xyf_dist.py builds it
 # (`uv build` here) and .github/workflows/pypi.yml publishes the result (docs/operating/pypi.md). A uv workspace
 # member of the repository's own project, ../../pyproject.toml, whose tooling (xyf_dev) it never imports.
 [project]

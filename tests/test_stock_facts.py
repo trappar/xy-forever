@@ -1,4 +1,4 @@
-"""stock_facts.json (#303): the facts agree with the other pins, the build reads them, and with the private stock pair
+"""pins/stock_facts.json (#303): the facts agree with the other pins, the build reads them, and with the private stock pair
 present every fact is recomputed and a changed one fails."""
 
 import copy
@@ -15,7 +15,7 @@ FACTS = stock_facts.load()
 
 class FactsTest(unittest.TestCase):
     def test_hashes_are_the_stock_pins(self):
-        pins = json.loads((REPO / 'stock.json').read_text())['stock']
+        pins = json.loads((REPO / 'pins/stock.json').read_text())['stock']
         for version, files in pins.items():
             for name, component in (('os.ldr', 'os'), ('bootloader.ldr', 'bootloader')):
                 if version in FACTS[component]:

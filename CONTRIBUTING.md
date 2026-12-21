@@ -67,7 +67,7 @@ never distributed or committed. Tests that need them skip when they're missing. 
 |---|---|
 | `target/` | The firmware: the boot path, the menu and the USB service (C++) |
 | `native/` | Shared C++: file formats, hashing, content handling |
-| `sim/` | The device simulator |
+| `host/` | C++ built for the computer: the device simulator, the tests' bindings, host tools |
 | `xyf_dev/` | Python: the build, host tools, the simulator's driver and tests' helpers |
 | `web/` | The website ([README](web/README.md)) |
 | `clients/ts/` | The TypeScript client ([README](clients/ts/README.md)) |

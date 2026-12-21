@@ -1,7 +1,7 @@
 """Where XY Forever's private inputs and outputs live (outside every checkout).
 
 The private root is, in order: XYF_PRIVATE; "private" in the main checkout's gitignored xyf.local.json
-(written by `scripts/setup.py init --private DIR`); ../private next to the main checkout. Firmware, keys,
+(written by `scripts/dev/setup.py init --private DIR`); ../private next to the main checkout. Firmware, keys,
 builds and device reports never enter git. The main checkout is this checkout in a plain clone; in a
 `git worktree` it is the checkout that holds the shared .git (main_checkout), so a worktree anywhere finds
 the same private root and xyf.local.json as the main checkout. The Blackfin toolchain is in the build image
@@ -39,7 +39,7 @@ LOCAL_CONFIG = MAIN / 'xyf.local.json'  # the main checkout's settings (gitignor
 
 
 def configured(key, config=None):
-    """A folder recorded in the local config (`scripts/setup.py init --private/--toolchain DIR`), or None."""
+    """A folder recorded in the local config (`scripts/dev/setup.py init --private/--toolchain DIR`), or None."""
     config = LOCAL_CONFIG if config is None else config
     try:
         value = json.loads(Path(config).read_text()).get(key)
@@ -114,7 +114,7 @@ def private_output(path):
 
 
 IMAGE_NAME = re.compile(r'[0-9a-f]{8}')  # a build folder's name: its image (hello image=)
-PRODUCT = BUILD / 'product'  # this checkout's own product build and --verify (scripts/firmware_cache.py: cached)
+PRODUCT = BUILD / 'product'  # this checkout's own product build and --verify (scripts/dev/firmware_cache.py: cached)
 REQUIRE_BUILD = 'XYF_REQUIRE_BUILD'  # set (check.py's suite): a test that needs a verified build fails without one
 REQUIRE_CONTAINER = (
     'XYF_REQUIRE_CONTAINER'  # set (check.py, CI): a test that needs the build container fails without it

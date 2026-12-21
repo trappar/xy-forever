@@ -13,7 +13,7 @@ mise run check                   # the PR gate (checks.md): the verified build l
 mise run check --confirm         # this commit's check receipt, with its image
 uv run -m xyf_dev.build.container run xyf-build --xyf-product --out build/repeat   # by hand: same candidate SHA
 uv run -m xyf_dev.build.container run xyf-build --verify --out build/repeat        # {"passed": true}
-uv run scripts/device_pass.py --plan --install ../private/xy-forever/builds/IMAGE  # inspect the qualification plan
+uv run scripts/device/device_pass.py --plan --install ../private/xy-forever/builds/IMAGE  # inspect the qualification plan
 ```
 
 `--xyf-product` is the product (boot model v3) and the only installable mode (the

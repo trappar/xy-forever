@@ -2,7 +2,7 @@
 #define XYF_FRAME_LOG_HPP
 #include <stdint.h>
 // #415: the menu loop's timing for the host, in milliseconds on the menu log's clock (key_ui.hpp Frames, diag.status
-// block FRM1 version 3; `xyf-host frames`, scripts/paces.py). Measuring builds only (XYF_FRAME_LOG: xyf-build
+// block FRM1 version 3; `xyf-host frames`, scripts/device/paces.py). Measuring builds only (XYF_FRAME_LOG: xyf-build
 // --xyf-frames; the product leaves it out and its verifier refuses it). Pure: times in, counters out
 // (tests/native/frame_log_test.cpp). Two series: frame, from one frame sent to the next (a still screen sends none,
 // so an idle wait is one long interval); input, from one key poll to the next (the menu loop's pass: the longest a

@@ -1,4 +1,4 @@
-"""Build time (hosttest/CMakeLists.txt): the production code the C++ tests run, cut from the sources as they are.
+"""Build time (host/CMakeLists.txt): the production code the C++ tests run, cut from the sources as they are.
 
 usage: extract.py ROOT OUT. Writes into OUT:
 - role_a_dispatch.inc: role A's request dispatch in Stock121PeerSession::poll (peer_dispatch_test.cpp);

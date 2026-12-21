@@ -5,7 +5,7 @@ The images the web app installs — Stable, Canary and Preview — and its deplo
 ## The release image
 
 Install and Update use the `os.ldr` whose SHA-256 `src/install/release.json` pins, fetched from this site at
-`release/os.ldr`. `uv run scripts/web_release.py [BUILD] --notes "What changed"` (from the repository root) takes a verified product
+`release/os.ldr`. `uv run scripts/web/web_release.py [BUILD] --notes "What changed"` (from the repository root) takes a verified product
 build, writes the pin (committed in a release pull request) and stages the image in `public/release/` (gitignored);
 `--check` says whether the staged image matches the pin. Without a pin the page says there is nothing to install.
 
@@ -13,7 +13,7 @@ build, writes the pin (committed in a release pull request) and stages the image
 
 Every Cloudflare Pages deployment bakes the commit's own verified product `os.ldr` directly into the site via the shared
 `.github/actions/build-firmware` action (in the pinned GHCR build container, without stock files) and
-`uv run scripts/web_canary.py stage`. No GitHub canary prereleases are created.
+`uv run scripts/web/web_canary.py stage`. No GitHub canary prereleases are created.
 
 - **Canary (live site, `.github/workflows/pages.yml`)**: opt-in and experimental, built from the pushed `main` commit
   and staged under `web/public/canary/{os.ldr,release.json}` with `channel: "canary"`. When the built image matches the
@@ -27,7 +27,7 @@ A canary or preview pin uses the stable pin's fields plus `channel` (`"canary"` 
 and `date` (the commit's UTC ISO 8601 timestamp). `web_canary.py stage` also writes the stable pin to
 `web/public/release/release.json`.
 
-`mise run web` stages releases for the dev server first (`uv run scripts/web_canary.py dev`): it downloads the pinned
+`mise run web` stages releases for the dev server first (`uv run scripts/web/web_canary.py dev`): it downloads the pinned
 stable `v<version>` `os.ldr` from GitHub once if missing, then fetches the live site's canary from
 `https://xy-forever.trappar.com/canary/` (checking its pin and SHA-256). Without `gh`, offline, or if the live site has
 no canary, it logs one line and the dev server starts anyway.
@@ -44,11 +44,11 @@ and the project and third-party notices at `/LICENSES.txt` all come from `web/di
 
 From the repository root, stage the `os.ldr` matching the checked-in pin in `web/public/release/`.
 Check the pin and optionally stage a built artifact (`os.ldr` + `manifest.json`) with `web_canary.py stage` (or
-`uv run scripts/web_release.py --check` for Stable only), build the site, and serve the built files locally with
+`uv run scripts/web/web_release.py --check` for Stable only), build the site, and serve the built files locally with
 Wrangler:
 
 ```sh
-uv run scripts/web_canary.py stage build/artifact --commit "$(git rev-parse HEAD)" --channel canary
+uv run scripts/web/web_canary.py stage build/artifact --commit "$(git rev-parse HEAD)" --channel canary
 pnpm --filter xy-forever-web run build
 pnpm --filter xy-forever-web run serve:pages
 ```
@@ -76,8 +76,8 @@ the **Account → Cloudflare Pages → Edit** permission scoped to the account t
 The site follows `main`. **Deploy the site** (`.github/workflows/pages.yml`) runs on `main` in the `production` environment when:
 
 - a push to `main` changes what the site build or firmware build reads (`web/` outside tests/docs, `clients/ts/`,
-  `target/`, `native/`, the firmware build's Python (`xyf_dev/build/` and what it imports), `third_party/`, `toolchains.json`, `stock.json`, `stock_facts.json`, license
-  files, lockfiles, `scripts/web_*.py`, the workflow or `.github/actions/`);
+  `target/`, `native/`, the firmware build's Python (`xyf_dev/build/` and what it imports), `third_party/`, `pins/`, license
+  files, lockfiles, `scripts/web/`, the workflow or `.github/actions/`);
 - someone chooses **Run workflow** on `main`.
 
 Pull requests never deploy production; same-repo pull requests touching those paths deploy a preview branch

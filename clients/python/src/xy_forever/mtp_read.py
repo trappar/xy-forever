@@ -1,6 +1,6 @@
 """Read-only MTP/PTP client for the OP-XY over USB (host only; pyusb on Homebrew's libusb).
 
-Shared by scripts/mtp_probe.py and `scripts/setup.py import-stock --from-device`. Read only, enforced here:
+Shared by scripts/device/mtp_probe.py and `scripts/dev/setup.py import-stock --from-device`. Read only, enforced here:
 Session.transact is the one place a command leaves the host, and it refuses every operation outside READ_ONLY
 before anything reaches the transport; no data phase is ever sent to the device. A transport is any object
 with write(bytes), read(size) -> bytes (each raising OSError on a failed transfer) and close() (UsbTransport,

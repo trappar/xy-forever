@@ -31,11 +31,11 @@ commands with `mise exec --`. `mise run setup` (`--dry-run`: print, change nothi
 acts only on what is missing and never deletes:
 
 - **Private folder:** `../private/` (layout: `xyf_dev/paths.py`): builds, sessions and your status notes
-  (`xy-forever/status/README.md`, from `docs/maintain/status-template.md`). Elsewhere: `uv run scripts/setup.py init
+  (`xy-forever/status/README.md`, from `docs/maintain/status-template.md`). Elsewhere: `uv run scripts/dev/setup.py init
   --private DIR` first (recorded in `xyf.local.json`), or `XYF_PRIVATE`.
 - **Workspace guide** (`AGENTS.md`, `CLAUDE.md` beside the clone; never overwritten). The workspace is the
   clone's parent folder; another: `mise run setup --workspace DIR`.
-- **Build image:** pulls the image `toolchains.json` pins (Open-XY's Blackfin toolchain, built from its source)
+- **Build image:** pulls the image `pins/toolchains.json` pins (Open-XY's Blackfin toolchain, built from its source)
   once; Docker itself is yours to install and start.
 - **Dependencies:** `uv sync`, `pnpm install`, the git hook. Setup starts on mise's Python and continues under
   `uv run` once `uv sync` is done.

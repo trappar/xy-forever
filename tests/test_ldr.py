@@ -33,7 +33,7 @@ def image(records, entry=0x1000):
 
 
 class Native:
-    """native/ldr.hpp through the host extension (hosttest/bind/ldr.cpp)."""
+    """native/ldr.hpp through the host extension (host/bind/ldr.cpp)."""
 
     def __init__(self):
         import xyf_hosttest  # here, not at the top: web tests import this file's helpers without hosttest

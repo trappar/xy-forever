@@ -16,7 +16,7 @@ from xy_forever import mtp_read as M
 
 ROOT = Path(__file__).resolve().parents[1]
 
-spec = importlib.util.spec_from_file_location('xyf_setup_mtp', ROOT / 'scripts/setup.py')
+spec = importlib.util.spec_from_file_location('xyf_setup_mtp', ROOT / 'scripts/dev/setup.py')
 S = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(S)
 

@@ -1,4 +1,4 @@
-"""scripts/paces.py (#415): an operation's window of the frame log, and the records it writes match the device's."""
+"""scripts/device/paces.py (#415): an operation's window of the frame log, and the records it writes match the device's."""
 
 import types
 import unittest

@@ -10,8 +10,8 @@
 // lock: A's single loop makes every yaffs and FAT access, one at a time.
 // No mount-time write: FatFs's mount reads the MBR, the boot sector and FSINFO. Nothing is ever formatted.
 namespace F = xyf_core::fat;
-// The stock eMMC code the four sector calls reach (re/reach.py 88a08558 88a08566 88a08574 88a08582; re/spans.py
-// over all 26 census files). Their remaining calls are the log (11a01f32) and assert (11a01f4c) helpers.
+// The stock eMMC code the four sector calls reach (scripts/re/reach.py 88a08558 88a08566 88a08574 88a08582; spans.py
+// beside it, over all 26 census files). Their remaining calls are the log (11a01f32) and assert (11a01f4c) helpers.
 const U32 fat_spans[][3] = {
     {0x88a0604cu, 0x18cu, 0xc9630b7eu}, {0x88a06538u, 0x454u, 0xdedae26du}, {0x88a07734u, 0x1b4u, 0x40106742u},
     {0x88a08034u, 0x1a4u, 0xfba9c24eu}, {0x88a08558u, 0x38u, 0x3b07ff94u},

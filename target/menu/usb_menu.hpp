@@ -263,7 +263,7 @@ bool host_requested();
 // that need a get link) until a power cycle; b never resets itself on it.
 bool home_usb();
 // b: what the menu shows of the host (key_ui draw_screen). host_seen: a valid frame arrived within
-// host_seen_ms (the USB mark: steady under scripts/keepalive.sh, one status call about every 2.5 s, and out
+// host_seen_ms (the USB mark: steady under scripts/device/keepalive.sh, one status call about every 2.5 s, and out
 // within 5 s of the host's last frame). host_activity: while a job started over USB runs ("USB: building
 // Open-XY", "USB: changing content"), or within host_activity_ms of a request that changes something
 // ("USB: installing XY Forever", "USB: setting the startup firmware", ...; #413: never a file write), that line; else

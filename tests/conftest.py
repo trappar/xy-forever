@@ -115,7 +115,7 @@ def pytest_collection_modifyitems(items):
         tier = tier_of(item)
         item.add_marker(tier)  # before -m filters (it selects by tier)
         if tier in ('sim', 'sweep'):
-            item.add_marker(pytest.mark.uses('sim/'))
+            item.add_marker(pytest.mark.uses('host/sim/'))
         item.user_properties.append(('xyf_tier', tier))
 
 

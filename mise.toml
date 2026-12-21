@@ -30,14 +30,14 @@ flag "--workspace <dir>" help="the folder that holds this clone and private/"
 flag "--private <dir>" help="the private folder, when not ../private (recorded in xyf.local.json)"
 '''
 run = '''
-python scripts/setup.py bootstrap {% if usage.dry_run %}--dry-run{% endif %} \
+python scripts/dev/setup.py bootstrap {% if usage.dry_run %}--dry-run{% endif %} \
   {% if usage.workspace %}--workspace {{ usage.workspace | quote }}{% endif %} \
   {% if usage.private %}--private {{ usage.private | quote }}{% endif %}
 '''
 
 [tasks.doctor]
 description = "What is set up and which tests will skip"
-run = "uv run scripts/setup.py doctor"
+run = "uv run scripts/dev/setup.py doctor"
 
 # The suite (pytest; tiers, budgets: tests/conftest.py; docs/operating/checks.md). Arguments pass
 # through to pytest. A selection (a file, a node id, a folder, -k or -m) runs whatever its tier; otherwise
@@ -55,7 +55,7 @@ uv run pytest -n auto --dist worksteal {{ tier }}{% for a in usage.args %}{{ a |
 description = "Tests affected by your changes, every tier but the sweeps (testmon: Python, C++, scripts; Vitest: TypeScript); a fresh worktree seeds testmon from a sibling (about 3 s, not 30 s)"
 usage = 'arg "[args]..." help="pytest arguments" var=#true'
 run = [
-  'uv run scripts/seed_testmon.py',   # a fresh worktree: testmon starts from a sibling's data, not from nothing
+  'uv run scripts/dev/seed_testmon.py',   # a fresh worktree: testmon starts from a sibling's data, not from nothing
   'uv run pytest -n auto --dist worksteal -m "not sweep" --testmon-forceselect {% for a in usage.args %}{{ a | quote }} {% endfor %}',
   { task = "web-test-changed" },
 ]
@@ -92,25 +92,25 @@ run = 'uv run pytest -n auto --dist worksteal -m "not sweep" --durations=25 {% f
 [tasks.check]
 description = "PR gate: build, verify (cached), lint, the TS suites when web/ or clients/ts changed, every tier but the sweeps (about 40 s, the tests 21 s of it; 50 s with the TS suites)"
 usage = 'arg "[args]..." help="check.py flags (--js, --force, --confirm [REF])" var=#true'
-run = 'uv run --quiet scripts/check.py {% for a in usage.args %}{{ a | quote }} {% endfor %}'
+run = 'uv run --quiet scripts/dev/check.py {% for a in usage.args %}{{ a | quote }} {% endfor %}'
 
 [tasks.neutral]
 description = "Same firmware as a ref? (reuses the check's product build)"
 usage = 'arg "[ref]" help="the git ref to compare with" default="HEAD"'
-run = 'uv run scripts/neutral.py {{ usage.ref | quote }}'
+run = 'uv run scripts/dev/neutral.py {{ usage.ref | quote }}'
 
-# Through Turborepo's local cache (scripts/firmware_cache.py, turbo.json); each prints one line.
+# Through Turborepo's local cache (scripts/dev/firmware_cache.py, turbo.json); each prints one line.
 [tasks.build]
 description = "Product firmware build into build/product (cached: about 1 s; a fresh build 10-20 s)"
 usage = 'flag "--force" help="build past the cache"'
 quiet = true
-run = 'uv run scripts/firmware_cache.py build {% if usage.force %}--force{% endif %}'
+run = 'uv run scripts/dev/firmware_cache.py build {% if usage.force %}--force{% endif %}'
 
 [tasks.verify]
 description = "Product build, then --verify of it (cached: about 1 s; fresh 15-25 s)"
 usage = 'flag "--force" help="build and verify past the cache"'
 quiet = true
-run = 'uv run scripts/firmware_cache.py verify {% if usage.force %}--force{% endif %}'
+run = 'uv run scripts/dev/firmware_cache.py verify {% if usage.force %}--force{% endif %}'
 
 [tasks.build-frames]
 description = "#415: the measuring build (the product plus the frame log) into build/frames, verified; never the product"
@@ -134,12 +134,12 @@ run = "uv run -m xyf_dev.sim"   # idle device time at the wall's pace (tests pas
 [tasks.conformance]
 description = "Protocol conformance cases against the simulator"
 usage = 'arg "[address]" help="the simulator HOST:PORT,CONTROL (endpoint, control port)" default="127.0.0.1:7341,7342"'
-run = 'uv run scripts/conformance.py --sim {{ usage.address | quote }}'
+run = 'uv run scripts/device/conformance.py --sim {{ usage.address | quote }}'
 
 [tasks.protogen]
 description = "Check the generated protocol files (--write: regenerate)"
 usage = 'flag "--write" help="regenerate instead of checking"'
-run = 'uv run scripts/protogen.py {% if usage.write %}{% else %}--check{% endif %}'
+run = 'uv run scripts/gen/protogen.py {% if usage.write %}{% else %}--check{% endif %}'
 
 # Lint and format: ruff and vulture (Python), oxlint, oxfmt and knip (web/, clients/ts, scripts/*.mjs; knip: unused
 # files, exports and dependencies), clang-format (first-party C++; .clang-format-ignore keeps third_party/ and generated headers out). Configs: pyproject.toml [tool.ruff],
@@ -176,7 +176,7 @@ run = ["uv run --no-sync ruff check --fix --quiet", "pnpm exec oxlint --fix", { 
 [tasks.web]
 description = "Web app dev server on 127.0.0.1:5173, after staging the release files its Update and Canary offers need"
 dir = "web"
-run = ["uv run ../scripts/web_canary.py dev", "pnpm run dev"]
+run = ["uv run ../scripts/web/web_canary.py dev", "pnpm run dev"]
 
 [tasks.web-test]
 description = "Web app and TypeScript client tests, then their type checks (about 7 s)"
@@ -219,5 +219,5 @@ usage = '''
 flag "--keep <n>" help="sessions and builds to keep, newest first" default="10"
 flag "--yes" help="delete; without it, only list what would go"
 '''
-run = 'uv run scripts/clean.py --keep {{ usage.keep }} {% if usage.yes %}--yes{% endif %}'
+run = 'uv run scripts/dev/clean.py --keep {{ usage.keep }} {% if usage.yes %}--yes{% endif %}'
 

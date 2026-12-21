@@ -261,7 +261,7 @@ USB_L1_CALLS = {'11a03518'}  # the stock RCU reset
 # product and test modes): register 88a09d5c / unregister 88a09d44 the slot driver, allocate urb+buffer
 # 88a092ee, submit IN 88a08f24, recycle OUT 88a08f08, free 88a09418, kick an idle endpoint 88a094aa,
 # service a parked RX packet 88a0ba08. Start/stop are USB_CALLS. Reach: USB core and the stock
-# heap only. The product allows these calls with spans (re/spans.py) checked at build and boot.
+# heap only. The product allows these calls with spans (scripts/re/spans.py) checked at build and boot.
 # The two kicks run interrupt-path code from the main loop, so they are admitted
 # separately: 88a094aa (kick: finishes a sent transfer, takes the next from the queue) and 88a0ba08
 # (services reception for an endpoint), MTP only, first in a test build with one device test before
@@ -294,7 +294,7 @@ CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
 )  # the MTP session on the composite's MTP interface
 MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # #415: the frame log (target/diag/frame_log.hpp, key_ui Frames FRM1 version 3) is for measuring, never the product:
-# FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/paces.py). The verifier
+# FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/device/paces.py). The verifier
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE,)
@@ -306,7 +306,7 @@ A_STAGE_IN = FRAMES_IN
 # #417: the uninstall rehearsal (target/menu/usb_menu_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
-# XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/uninstall_rehearsal.py). The verifier
+# XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/device/uninstall_rehearsal.py). The verifier
 # refuses it in every other mode: the product's uninstall always writes.
 REHEARSAL_MODE, REHEARSAL_DEFINES = 'xyf-uninstall-rehearsal', ('-DXYF_UNINSTALL_REHEARSAL=1',)
 REHEARSAL_IN = (REHEARSAL_MODE,)
@@ -745,7 +745,7 @@ def check_os_facts():
     require(
         int(size.group(1)) == facts['bytes']
         and bytes(int(b, 16) for b in digest.group(1).split(',')).hex() == facts['sha256'],
-        'usb_menu.hpp stock os.ldr identity differs from stock_facts.json',
+        'usb_menu.hpp stock os.ldr identity differs from pins/stock_facts.json',
     )
 
 
@@ -1540,7 +1540,7 @@ def main():
         dest='mode',
         action='store_const',
         const=FRAMES_MODE,
-        help='Measuring build (#415): the product plus the frame log (xyf-host frames, scripts/paces.py); never the product',
+        help='Measuring build (#415): the product plus the frame log (xyf-host frames, scripts/device/paces.py); never the product',
     )
     modes.add_argument(
         '--xyf-uninstall-rehearsal',

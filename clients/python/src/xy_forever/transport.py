@@ -105,7 +105,7 @@ class SerialPort:
     """Raw termios transport on a CDC tty, opened for this process only. Not pyserial's Serial: its exclusive
     open is flock (other programs still open the port), and the detached open below would need its private fields.
 
-    macOS does not lock a /dev/cu.* port: a second process (scripts/keepalive.sh's status call every
+    macOS does not lock a /dev/cu.* port: a second process (scripts/device/keepalive.sh's status call every
     2 s) could open it during a transfer, flush its input on open, send its own HELLO and take replies.
     Both processes then wake on the same input and one finds nothing to read (EAGAIN). TIOCEXCL makes
     any other open fail with EBUSY until this one closes (connect() in xyf-host retries an open).
@@ -170,7 +170,7 @@ class SerialPort:
 
     def close(self):
         """Never waits for the device: a detached process makes the last close (the kernel may hold it)."""
-        fd, self.fd = self.fd, None  # idempotent (scripts/device_pass.py closes every port)
+        fd, self.fd = self.fd, None  # idempotent (scripts/device/device_pass.py closes every port)
         if fd is None:
             return
         done, hold = os.pipe()
@@ -249,7 +249,7 @@ def close_sim_control(address):
 def sim_pause(address, seconds):
     """A host's pause against the simulator: its device clock moves on that long (control "advance MS" on the control
     port address names, answered once it is there), in no host time. The device sees the pause as on the OP-XY
-    (sim/clock.cpp: device time stands still while nothing is due). A simulator that cannot be reached is an error,
+    (host/sim/clock.cpp: device time stands still while nothing is due). A simulator that cannot be reached is an error,
     never a wall-clock wait. One kept control connection per simulator: a pause each few milliseconds of host time
     would otherwise use up the local ports."""
     host, _, control = sim_address(address)

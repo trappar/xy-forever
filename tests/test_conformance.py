@@ -1,6 +1,6 @@
 """The conformance suite: protocol/v1.conformance.json validates against the spec and
 every case is interpretable; the validator refuses bad data; the device guard refuses what could
-change a real device beyond the test area; scripts/conformance.py runs every case against the
+change a real device beyond the test area; scripts/device/conformance.py runs every case against the
 simulator (and the pre-v1 variant), and prints one NEED line when nothing answers. The TypeScript
 runner of the same file (clients/ts/test/conformance.ts) runs its pre-v1 cases in the client's own suite.
 No device access: every run uses --sim."""
@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import conformance as script  # (scripts/conformance.py)
+import conformance as script  # (scripts/device/conformance.py)
 import pytest
 
 from xy_forever import transport

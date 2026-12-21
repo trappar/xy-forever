@@ -10,7 +10,7 @@
 // bytes. The parser itself has no clock: usb_menu's home_pump drops a partial
 // frame after idle_reset_ms of silence (an empty receive ring).
 // Numbers (types, status codes, limits): usb_proto_ids.hpp, generated from
-// protocol/v1.json by scripts/protogen.py (docs/PROTOCOL.md).
+// protocol/v1.json by scripts/gen/protogen.py (docs/PROTOCOL.md).
 #include "usb/usb_proto_ids.hpp"
 namespace xyf { namespace usbp {
 static const uint32_t max_frame = header_bytes + max_payload + trailer_bytes;

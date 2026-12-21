@@ -1,4 +1,4 @@
-// sim/stock_boot.ipp: the simulator's real stock writer shim with observable local media/RPC stand-ins: both role
+// host/sim/stock_boot.ipp: the simulator's real stock writer shim with observable local media/RPC stand-ins: both role
 // routes, ABI, retries and commit/cut ordering. Synthetic media only: the XOR representation tests buffer ownership
 // and ciphertext readback; it supplies no cryptographic evidence about the real bootloader. Then B's INSTALL read-back
 // after the writer (target/menu/usb_menu_files.ipp verify, cut from the source at build time) with a failed
@@ -12,7 +12,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
-#include "../../sim/boot_crypto.hpp"
+#include "../../host/sim/boot_crypto.hpp"
 #include "usb/usb_proto.hpp"
 #include "platform/crc32.hpp"
 
@@ -89,7 +89,7 @@ uint32_t b_call(uint32_t cls, uint32_t op, uint32_t a0, uint32_t a1, uint32_t, c
     REQUIRE((cls == cls_write && bytes == a1 * 512));
     return sectors_io(true, a0, a1, static_cast<uint8_t*>(const_cast<void*>(body))) ? 0 : uint32_t(-1);
 }
-#include "../../sim/stock_boot.ipp"
+#include "../../host/sim/stock_boot.ipp"
 
 // The state a fresh process had (each case ran in its own process before).
 void reset(uint32_t r) {

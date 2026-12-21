@@ -42,16 +42,16 @@
         "xyf_dev/build/xyf_build.py",
         "xyf_dev/build/xyf_stage2.py",
         "xyf_dev/paths.py",
-        "toolchains.json",
-        "stock_facts.json",
+        "pins/toolchains.json",
+        "pins/stock_facts.json",
         "third_party/**",
-        "scripts/firmware_cache.py"
+        "scripts/dev/firmware_cache.py"
       ],
       "outputs": ["build/product/**"]
     },
     "//#firmware-verify": {
       "dependsOn": ["//#firmware-build"],
-      "inputs": ["scripts/firmware_cache.py"],
+      "inputs": ["scripts/dev/firmware_cache.py"],
       "outputs": []
     }
   }

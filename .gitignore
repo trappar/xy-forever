@@ -6,7 +6,7 @@ xyf.local.json
 # local status notes from before #237 (now <private>/xy-forever/status/; bootstrap moves them there)
 docs/status/
 docs/STATUS.md
-# the web app's staged release and canary images (scripts/web_release.py, web_canary.py): build outputs
+# the web app's staged release and canary images (scripts/web/web_release.py, web_canary.py): build outputs
 web/public/release/
 web/public/canary/
 .venv/
@@ -15,7 +15,7 @@ web/public/canary/
 # pytest and testmon state
 .pytest_cache/
 .testmondata*
-# Turborepo: the local cache and its run logs (scripts/firmware_cache.py); it holds Teenage Engineering-derived bytes
+# Turborepo: the local cache and its run logs (scripts/dev/firmware_cache.py); it holds Teenage Engineering-derived bytes
 .turbo/
 .wrangler/
 # the TypeScript client's build (clients/ts: pnpm run build, npm pack)

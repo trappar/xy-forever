@@ -19,7 +19,7 @@ uv run -m xyf_dev.device_session --name readback --timeout 120 -- \
   lease holder releases the lease and ends its command group. Within the lease, the host tools
   still serialize access so only one physical command runs at a time.
 - Device passes inside a lease leave keepalive to the session owner. To poll at the end of a lease,
-  run `sh scripts/keepalive.sh STATEDIR` as its final foreground command. Use the stop file to end the
+  run `sh scripts/device/keepalive.sh STATEDIR` as its final foreground command. Use the stop file to end the
   loop. For keepalive after a lease ends, start it separately. Standalone passes hand off automatically.
 - Every device command (`uv run xyf menu`, `xyf-host`, `python -m xy_forever.xyf ...`) runs inside the script, in
   the foreground or under `timeout`. A command started after the lease ended, or from another terminal or

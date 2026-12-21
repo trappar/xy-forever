@@ -1,5 +1,5 @@
 """turbo.json: the firmware build's cache inputs are exactly the sources xyf_build.py hashes (own_sources), and the
-cache stays local (scripts/firmware_cache.py)."""
+cache stays local (scripts/dev/firmware_cache.py)."""
 
 import json
 import re
@@ -19,7 +19,7 @@ from xyf_dev.build.build_modules import BUILD_PYTHON
 ROOT = Path(__file__).resolve().parents[1]
 TURBO = json.loads((ROOT / 'turbo.json').read_text())
 BUILD, VERIFY = '//#firmware-build', '//#firmware-verify'
-WRAPPER = 'scripts/firmware_cache.py'  # the task commands: an input too
+WRAPPER = 'scripts/dev/firmware_cache.py'  # the task commands: an input too
 
 
 class FirmwareCache(unittest.TestCase):
@@ -44,7 +44,7 @@ class FirmwareCache(unittest.TestCase):
     def test_only_build_modules_change_the_fingerprint(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
-            for name in ('target', 'native', 'third_party', 'toolchains.json', 'stock_facts.json'):
+            for name in ('target', 'native', 'third_party', 'pins'):
                 (tree / name).symlink_to(ROOT / name)
             for name in ('clients/python/src/xy_forever', 'xyf_dev'):
                 shutil.copytree(ROOT / name, tree / name, ignore=shutil.ignore_patterns('__pycache__'))

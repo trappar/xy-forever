@@ -4,7 +4,7 @@ Part of [Operating the device](../OPERATING.md).
 
 The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 
-## Device pass (`scripts/device_pass.py`)
+## Device pass (`scripts/device/device_pass.py`)
 
 The regression that proves a build on the device; one at a time
 ([device lease](device-lease.md)). `--plan` prints every step and its wait and sends
@@ -24,7 +24,7 @@ The session stage always runs: hold on. Default stages: read, protocol, boot (dr
   exits 3 with nothing changed. To start it before asking for the power-on, give
   it `--wait 120`.
 - **Stops at the first FAIL** (later steps SKIP), but the end steps always run: crash count cleared,
-  hold off, then `scripts/keepalive.sh` on the session folder for a standalone pass. Inside a
+  hold off, then `scripts/device/keepalive.sh` on the session folder for a standalone pass. Inside a
   [device lease](device-lease.md), the lease owner handles keepalive. The pass ends with hold off.
 - **Evidence:** `../private/xy-forever/sessions/<date>-device-pass-<n>/` (one file
   per step, `summary.json`); it prints a PASS/FAIL/SKIP table and the folder.
@@ -38,5 +38,5 @@ The session stage always runs: hold on. Default stages: read, protocol, boot (dr
 Before a future approved full device pass, confirm `content-state.json` says `official`.
 A nonofficial content state needs scoped checks rather than a full write pass.
 
-Use `scripts/test_entry.py` to prepare a host-built test entry, subject to SAFETY.md; a library
+Use `scripts/device/test_entry.py` to prepare a host-built test entry, subject to SAFETY.md; a library
 entry must carry its own content so the device's content switch can install it.

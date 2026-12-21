@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CC: clang # the host C++ build (hosttest/) with clang, as on a Mac, through ccache
+      CC: clang # the host C++ build (host/) with clang, as on a Mac, through ccache
       CXX: clang++
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -238,11 +238,11 @@ jobs:
       - uses: ./.github/actions/mise
       - run: uv sync --locked --no-group native
       - name: Build
-        run: uv run scripts/xyf_dist.py build --version "$(uv run scripts/xyf_dist.py version --dev)" --out dist
+        run: uv run scripts/dev/xyf_dist.py build --version "$(uv run scripts/dev/xyf_dist.py version --dev)" --out dist
       - name: Check (installed on Python 3.11, the oldest supported)
         env:
           UV_PYTHON_DOWNLOADS: automatic # mise.toml says never; this one environment needs 3.11
-        run: uv run scripts/xyf_dist.py check dist --python 3.11
+        run: uv run scripts/dev/xyf_dist.py check dist --python 3.11
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xyf-dist
@@ -264,7 +264,7 @@ jobs:
           name: xyf-dist
           path: dist/
       - name: Check (installed on Python 3.11)
-        run: uv run --no-project --python 3.13 scripts/xyf_dist.py check dist --python 3.11
+        run: uv run --no-project --python 3.13 scripts/dev/xyf_dist.py check dist --python 3.11
 
   passed:
     name: CI passed

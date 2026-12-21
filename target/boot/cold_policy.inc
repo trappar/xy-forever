@@ -1,6 +1,6 @@
 // cold.cpp's ranges: what a cold LDR may load into (allowed) and never into (protected_ranges). Included
-// inside a namespace with xyf_core::Range in scope: by cold.cpp, the simulator (sim/devices.cpp) and
-// host/tfw_extract.cpp, so all three hold the same ranges.
+// inside a namespace with xyf_core::Range in scope: by cold.cpp, the simulator (host/sim/devices.cpp) and
+// host/tools/tfw_extract.cpp, so all three hold the same ranges.
 const Range allowed[] = {{0x08000000u, 0x08040000u}, {0x11800000u, 0x11c00000u}, {0x80000000u, 0x90000000u}};
 const Range protected_ranges[] = {
     {0x0803e0c0u, 0x0803e142u}, // stock L1-copy routine, including tail

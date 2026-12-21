@@ -1,6 +1,6 @@
 # The firmware build image: docker/toolchain.Dockerfile, built for linux/amd64 and linux/arm64 and published to GHCR
 # as ghcr.io/trappar/xy-forever-toolchain:<commit>, when the Dockerfile or this file changes (a pull request's image
-# is named after its head commit; a fork's pull request only builds and checks). toolchains.json pins the digest a
+# is named after its head commit; a fork's pull request only builds and checks). pins/toolchains.json pins the digest a
 # commit uses. Why: docs/operating/dev-tools.md.
 name: Build the toolchain image
 
@@ -76,7 +76,7 @@ jobs:
           digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
           echo "REF=$IMAGE@$digest" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${digest#sha256:}"
-      - name: Its tools match toolchains.json
+      - name: Its tools match pins/toolchains.json
         run: |
           docker run --rm -v "$PWD:/src:ro" "$REF" uv run --no-project python -I -c \
             "import sys; sys.path[:0] = ['/src', '/src/clients/python/src']; from xyf_dev.build import toolchain; toolchain.authenticate(); print('pins ok')"
@@ -110,4 +110,4 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx imagetools create -t "$IMAGE:$TAG" $(printf "$IMAGE@sha256:%s " *)
           digest=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
-          echo "Pin in toolchains.json: \`\"image\": \"$IMAGE@$digest\"\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Pin in pins/toolchains.json: \`\"image\": \"$IMAGE@$digest\"\`" | tee -a "$GITHUB_STEP_SUMMARY"

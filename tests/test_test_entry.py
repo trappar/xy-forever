@@ -1,4 +1,4 @@
-"""scripts/test_entry.py: the Open-XY entry it builds (its manifest's fields, files.sha256 over every file) and the
+"""scripts/device/test_entry.py: the Open-XY entry it builds (its manifest's fields, files.sha256 over every file) and the
 candidate folder it reads. No device access."""
 
 import hashlib
@@ -11,7 +11,7 @@ from xy_forever import package_records
 
 ROOT = Path(__file__).resolve().parents[1]
 
-spec = importlib.util.spec_from_file_location('test_entry', ROOT / 'scripts/test_entry.py')
+spec = importlib.util.spec_from_file_location('test_entry', ROOT / 'scripts/device/test_entry.py')
 te = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(te)
 PROFILE, GENERATION = 'opxy-1.2.1', 'test-370a949e96aa'

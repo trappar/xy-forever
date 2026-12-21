@@ -1,4 +1,4 @@
-"""The developer package (scripts/xyf_dist.py, clients/python/; #284): it imports only itself, the standard library
+"""The developer package (scripts/dev/xyf_dist.py, clients/python/; #284): it imports only itself, the standard library
 and its third-party packages, never the repository's tooling (xyf_dev) or scripts; and its versions. The build, the
 install on Python 3.11 and the run against a stand-in OP-XY are CI's (the Python package job in
 .github/workflows/ci.yml), not the suite's."""
@@ -21,7 +21,7 @@ THIRD_PARTY = {
 }
 
 
-@pytest.mark.uses('scripts/xyf_dist.py')
+@pytest.mark.uses('scripts/dev/xyf_dist.py')
 class ContentsTest(unittest.TestCase):
     def test_it_imports_only_itself_the_standard_library_and_its_dependencies(self):
         """Every import, a function's too: an installed xyf has nothing else."""
@@ -43,7 +43,7 @@ class ContentsTest(unittest.TestCase):
         from xy_forever import dev_entry
         from xyf_dev.build import xyf_build
 
-        facts = json.loads((ROOT / 'stock_facts.json').read_text())
+        facts = json.loads((ROOT / 'pins/stock_facts.json').read_text())
         found = [v for v in _walk(facts) if v.get('sha256') == dev_entry.STOCK_SHA256]
         self.assertEqual([v['bytes'] for v in found], [dev_entry.STOCK_BYTES])
         cold = (

@@ -43,14 +43,14 @@ machine; `--testmon` by its tracing. Wall time is only reported. The TS suites' 
 simulator and Chrome processes it drives (`clients/ts/test/cpu.ts`). Every test is also bounded, to end a hang,
 never a slow run (`clients/python/src/xy_forever/bounds.py`): past it the run prints HUNG with every thread's traceback and its
 worker's process group ends. `test-changed` adds to testmon's Python tracking the C++ each test used (a
-`hosttest/` module, doctest file or program and its includes) and files it runs as a subprocess
-(`@pytest.mark.uses('scripts/x.py')`).
+`host/` module, doctest file or program and its includes) and files it runs as a subprocess
+(`@pytest.mark.uses('scripts/device/x.py')`).
 
 All host C++ (the tests', the host tools', the simulator's) is one CMake build: [host C++](host-build.md).
 
 ## The PR gate
 
-`mise run check` (`scripts/check.py`) is the PR gate on a clean, committed tree (commit first: a dirty tree is
+`mise run check` (`scripts/dev/check.py`) is the PR gate on a clean, committed tree (commit first: a dirty tree is
 refused): the product build into
 `build/product` plus `--verify` (cached, below; a verified build is copied to
 `../private/xy-forever/builds/<image>`), `protogen --check`, `mise run lint`, the TypeScript checks in
@@ -61,7 +61,7 @@ wall figures, never failed. Step output goes to a log in `../private/xy-forever/
 passing run writes the receipt `../private/xy-forever/checks/<tree>.json` (`git rev-parse HEAD^{tree}`): a
 cache, so a rerun on the same tree stops at once (`--force` reruns); `--confirm [REF]` prints what it records.
 
-Old builds are pruned in one place, `scripts/clean.py` (`mise run clean`: sessions and builds, a dry run
+Old builds are pruned in one place, `scripts/dev/clean.py` (`mise run clean`: sessions and builds, a dry run
 unless `--yes`); check runs its builds-only pass after a receipt. Never pruned: the known-good build, anything
 your status notes name, the newest verified build of each checkout's sources, anything touched in the last
 hour.
@@ -77,7 +77,7 @@ The tests that run the Blackfin toolchain (marker `toolchain`) do it in the buil
 and `check` and CI fail them instead (`XYF_REQUIRE_CONTAINER`).
 
 The product build needs no stock files: the only stock values its image holds (the cold descriptor's helper
-CRC-32s) and the pair's sizes and SHA-256s come from `stock_facts.json`, by component and version
+CRC-32s) and the pair's sizes and SHA-256s come from `pins/stock_facts.json`, by component and version
 (`xyf_dev/build/stock_facts.py`). With the stock pair present, as in `check`, it first recomputes every fact from
 the files and fails on a difference, and checks the span tables in `target/` (their only home) against the
 bootloader; without it those checks are skipped. No build mode embeds the stock OS.
@@ -87,8 +87,8 @@ uploaded.
 ## Firmware cache
 
 `mise run build`, `mise run verify` and the check's build steps go through Turborepo's local cache
-(`scripts/firmware_cache.py`, `turbo.json`), on the host; only a miss starts the build container. The build's key
-is every file `xyf-build` hashes as its sources (`toolchains.json` among them: the image and its pins), plus the
+(`scripts/dev/firmware_cache.py`, `turbo.json`), on the host; only a miss starts the build container. The build's key
+is every file `xyf-build` hashes as its sources (`pins/toolchains.json` among them: the image and its pins), plus the
 SHA-256 of the stock pair and of `uv.lock`, computed on every run; verify's key is the build's. With all of them unchanged, `build/product` and the `--verify` log are restored; anything else
 rebuilds. A failed build or verify is never cached. The cache is the main checkout's `.turbo/cache`, shared by its worktrees ([dev tools](dev-tools.md#a-fresh-worktree); gitignored, 1 GB, never uploaded). `--force` builds past it; deleting `.turbo/` clears it.
 

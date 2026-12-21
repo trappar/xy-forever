@@ -92,6 +92,6 @@ def own_sources(source, suffixes):
     """Build fingerprints include pinned vendor code and its provenance/license."""
     files = [p for d in ('target', 'native') for p in (source / d).rglob('*') if p.is_file() and p.suffix in suffixes]
     files += [source / name for name in BUILD_PYTHON if '.py' in suffixes]
-    files += [source / 'toolchains.json', source / 'stock_facts.json']
+    files += [source / 'pins/toolchains.json', source / 'pins/stock_facts.json']
     files += [p for p in (source / 'third_party').rglob('*') if p.is_file()]
     return sorted(str(p.relative_to(source)) for p in files)

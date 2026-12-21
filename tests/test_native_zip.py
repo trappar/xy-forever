@@ -110,7 +110,7 @@ class NativeZipTests(unittest.TestCase):
         cls.temporary.cleanup()
 
     def run_bridge(self, command, data, *args, binary=None, name='input'):
-        """The driver's command on data: in the host extension, or in a built binary (tests/zip_bridge.cpp)."""
+        """The driver's command on data: in the host extension, or in a built binary (host/test/zip_bridge.cpp)."""
         if binary is None:
             code, out, err = self.lib.run(command, bytes(data), [str(a) for a in args])
             return types.SimpleNamespace(returncode=code, stdout=out, stderr=err)
@@ -419,7 +419,7 @@ class NativeZipTests(unittest.TestCase):
             self.assertEqual(result.stderr.strip(), status)
 
     def test_freestanding_objects_have_no_runtime_symbols(self):
-        # zip, inflate and the CRC they share with the firmware (target/platform/crc32.cpp), freestanding -O2 (hosttest/)
+        # zip, inflate and the CRC they share with the firmware (target/platform/crc32.cpp), freestanding -O2 (host/)
         objects = [xyf_hosttest.program('zip_freestanding')]
         output = subprocess.run(
             ['/usr/bin/nm', '-u', *map(str, objects)], check=True, capture_output=True, text=True
@@ -429,7 +429,7 @@ class NativeZipTests(unittest.TestCase):
                 self.assertTrue('xyf_core3zip' in line or '3xyf3crc' in line, line)
 
     def test_deterministic_damage_under_address_and_undefined_sanitizers(self):
-        sanitized = xyf_hosttest.program('zip_bridge_sanitized')  # with tests/fork_each.cpp
+        sanitized = xyf_hosttest.program('zip_bridge_sanitized')  # with host/test/fork_each.cpp
         rng = random.Random(1951)
         original = zip_bytes([('os.ldr', b'abc' * 3000)])
         compressed = raw(b'abc' * 3000)

@@ -17,7 +17,7 @@ def exact(cycles):
 class ClockTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        lib = xyf_hosttest.program('clock')  # tests/clock_bridge.cpp
+        lib = xyf_hosttest.program('clock')  # host/test/clock_bridge.cpp
         cls.lib = ctypes.CDLL(str(lib))
         for f in (cls.lib.clock_ms, cls.lib.clock_units):
             f.restype = ctypes.c_uint

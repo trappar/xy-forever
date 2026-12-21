@@ -11,8 +11,8 @@
     "test": "mise run web-test",
     "lint": "mise run lint",
     "typecheck": "pnpm --recursive --parallel run typecheck",
-    "firmware-build": "uv run --frozen scripts/firmware_cache.py run-build",
-    "firmware-verify": "uv run --frozen scripts/firmware_cache.py run-verify"
+    "firmware-build": "uv run --frozen scripts/dev/firmware_cache.py run-build",
+    "firmware-verify": "uv run --frozen scripts/dev/firmware_cache.py run-verify"
   },
   "devDependencies": {
     "knip": "6.47.0",

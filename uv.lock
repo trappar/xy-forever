@@ -665,10 +665,10 @@ native = [
     { name = "nanobind", specifier = ">=3.0" },
     { name = "ninja", specifier = ">=1.11" },
     { name = "scikit-build-core", specifier = ">=1.0" },
-    { name = "xyf-hosttest", directory = "hosttest" },
+    { name = "xyf-hosttest", directory = "host" },
 ]
 
 [[package]]
 name = "xyf-hosttest"
 version = "0.1.0"
-source = { directory = "hosttest" }
+source = { directory = "host" }

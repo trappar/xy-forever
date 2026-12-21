@@ -1,4 +1,4 @@
-"""scripts/clean.py on a synthetic private folder: it keeps the newest N sessions and builds, never the protected
+"""scripts/dev/clean.py on a synthetic private folder: it keeps the newest N sessions and builds, never the protected
 build, a build named in a status file, the newest verified build of each checkout, or anything recent, and deletes
 only with --yes."""
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from xyf_dev.build.build_modules import BUILD_PYTHON
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('xyf_clean', ROOT / 'scripts/clean.py')
+spec = importlib.util.spec_from_file_location('xyf_clean', ROOT / 'scripts/dev/clean.py')
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 
@@ -49,14 +49,14 @@ class Clean(unittest.TestCase):
     def checkout(self, name, text):
         """A synthetic checkout with one source file, and a verified build folder of those sources."""
         tree = self.xyf.parent / name
-        for d in ('target', 'native', 'third_party'):
+        for d in ('target', 'native', 'third_party', 'pins'):
             (tree / d).mkdir(parents=True)
         (tree / 'target/a.cpp').write_text(text)
         for name in BUILD_PYTHON:
             (tree / name).parent.mkdir(parents=True, exist_ok=True)
             (tree / name).write_text('')
-        (tree / 'toolchains.json').write_text('{}')
-        (tree / 'stock_facts.json').write_text('{}')
+        (tree / 'pins/toolchains.json').write_text('{}')
+        (tree / 'pins/stock_facts.json').write_text('{}')
         return tree
 
     def verified_build(self, name, tree, age):

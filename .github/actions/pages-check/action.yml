@@ -29,7 +29,7 @@ runs:
         release_version=$(node -p "require('./web/src/install/release.json').version")
         mkdir -p web/public/release
         gh release download "v${release_version}" --repo "$GITHUB_REPOSITORY" --pattern os.ldr --output web/public/release/os.ldr
-        uv run scripts/web_release.py --check
+        uv run scripts/web/web_release.py --check
     - name: Stage the built firmware artifact
       if: inputs.artifact != '' && inputs.channel != ''
       shell: bash
@@ -39,7 +39,7 @@ runs:
         COMMIT_SHA: ${{ inputs.commit }}
       run: |
         set -o pipefail
-        uv run scripts/web_canary.py stage "$ARTIFACT" --commit "$COMMIT_SHA" --channel "$CHANNEL" | tee -a "$GITHUB_STEP_SUMMARY"
+        uv run scripts/web/web_canary.py stage "$ARTIFACT" --commit "$COMMIT_SHA" --channel "$CHANNEL" | tee -a "$GITHUB_STEP_SUMMARY"
     - shell: bash
       run: pnpm --filter xy-forever-web run build
     - name: Check the build with Cloudflare Pages

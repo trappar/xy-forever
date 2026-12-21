@@ -1,4 +1,4 @@
-"""scripts/setup.py with synthetic stand-ins for the stock files (never the real bytes): the pin check, the 1.2.5
+"""scripts/dev/setup.py with synthetic stand-ins for the stock files (never the real bytes): the pin check, the 1.2.5
 refusal, unknown files, a copied /upgrade/ tree as input, and where the private folder comes from
 (XYF_PRIVATE > xyf.local.json > ../private), the Python check (3.14+), and `bootstrap` in a temporary workspace
 with the build image's pull and the tool steps (mise, uv, pnpm) stubbed (no network or Docker)."""
@@ -24,7 +24,7 @@ from xyf_dev.build import outer
 
 ROOT = Path(__file__).resolve().parents[1]
 
-spec = importlib.util.spec_from_file_location('xyf_setup', ROOT / 'scripts/setup.py')
+spec = importlib.util.spec_from_file_location('xyf_setup', ROOT / 'scripts/dev/setup.py')
 S = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(S)
 
@@ -335,7 +335,7 @@ class Bootstrap(unittest.TestCase):
         self.assertRegex(
             out,
             r'Next:\n  1\. Add your name, emails and host name as regexes to "leak_patterns" .*\n'
-            r'  2\. Put your OP-XY .* in MTP mode: hold COM .*\n  3\. uv run scripts/setup\.py '
+            r'  2\. Put your OP-XY .* in MTP mode: hold COM .*\n  3\. uv run scripts/dev/setup\.py '
             r'import-stock --from-device +\(reads them into %s.*/upgrade/firmware/blackfin/bin/os\.ldr'
             % (self.ws / 'private/incoming'),
         )
@@ -442,7 +442,7 @@ class BareInterpreter(unittest.TestCase):
             if path is not None:
                 env['PATH'] = path
             bare = getattr(sys, '_base_executable', sys.executable)
-            cmd = [bare, '-S', str(ROOT / 'scripts/setup.py'), *args]
+            cmd = [bare, '-S', str(ROOT / 'scripts/dev/setup.py'), *args]
             run = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
             self.assertFalse(list(Path(tmp).iterdir()), 'a dry run or doctor changed nothing')
         self.assertNotIn('Traceback', run.stderr)

@@ -26,10 +26,10 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | Flag | What | Use |
 |---|---|---|
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
-| `--xyf-crash-trigger` | device test (#102): the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
+| `--xyf-crash-trigger` | device test (#102): the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/device/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
-`scripts/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
+`scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
 candidates (for changes that must not alter the firmware). Builds are deterministic. Only the modules in
 `GC_MODULES` (`xyf_build.py`) get section garbage collection, so unreferenced code in the others is
 linked into the product. The pre-v3 flow and the stock MTP code were removed;

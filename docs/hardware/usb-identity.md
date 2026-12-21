@@ -52,7 +52,7 @@ bootloader and XY Forever; the strings differ, and XY Forever keeps its own. Two
 explain: through the dev-menu MTP an ioreg poll every second saw only the composite "OP-XY Boot", yet the MTP
 probe listed one interface; and GetDeviceInfo's Model said "OP-XY" although the stock builder takes it from
 iProduct. Read with no hands: `ioreg -p IOUSB -l -w0` (it shows `OP_XY Boot`, `OP_XY _XY Forever_`); MTP's
-strings: `uv run scripts/mtp_probe.py`. Never commit a unit's serial.
+strings: `uv run scripts/device/mtp_probe.py`. Never commit a unit's serial.
 
 ## What a browser keys a permission on
 

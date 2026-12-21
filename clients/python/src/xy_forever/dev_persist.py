@@ -57,7 +57,7 @@ def single_usb_unit():
             return False
         return windows_units(ids[:].rstrip('\0').split('\0')) == 1
     if sys.platform == 'darwin':
-        # As in scripts/usb_timeline.py, count USB devices independently of user-editable MIDI names.
+        # As in scripts/device/usb_timeline.py, count USB devices independently of user-editable MIDI names.
         try:
             result = subprocess.run(['/usr/sbin/ioreg', '-p', 'IOUSB', '-l', '-a'], capture_output=True, timeout=2)
             return result.returncode == 0 and mac_units(result.stdout) == 1

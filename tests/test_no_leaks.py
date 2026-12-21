@@ -12,7 +12,7 @@ Scans every file `git ls-files` lists (binaries skipped) and fails, naming file:
   in protocol/v1.json's "golden" and "streams" vectors), the line labels it (DIGEST_LABEL: SHA-256, CRC, digest, hash,
   vector, ...; a run labelled on one line is known on every line), or the line carries the marker `leak-ok`;
 - the private regexes in the gitignored xyf.local.json, key "leak_patterns" (a list of regexes: your name,
-  emails, hostnames), so they never have to be written into the repository (see `scripts/setup.py doctor`).
+  emails, hostnames), so they never have to be written into the repository (see `scripts/dev/setup.py doctor`).
 
 A line ending in a `leak-ok` comment is exempt from every rule; use it only with a reason on the same line.
 """
@@ -44,14 +44,14 @@ HOME = re.compile(r'(?:/Users|/home)/(?!<|Shared\b)[A-Za-z0-9._-]+|[A-Za-z]:\\+U
 EVIDENCE = re.compile(r'xy-forever/(sessions|analysis|reports)/([^\s/`\'"<>)]+)')
 TOOL_FOLDERS = {
     'simulator',  # xyf_dev/sim.py's state and stock image
-    'neutral',  # scripts/neutral.py's worktrees
+    'neutral',  # scripts/dev/neutral.py's worktrees
     'bootloader-121-listing',
-}  # paths.LISTING_121, the re/ tools' input
+}  # paths.LISTING_121, the scripts/re/ tools' input
 KEY_FILE = re.compile(r'\bkeys/([A-Za-z0-9._-]+\.[A-Za-z0-9]+)')
 KEY_FILES = {'opxy-update-keys.json', 'opxy-tfw-public-key.json'}  # read by tfw_extract, xyf_package, sim
 HEX = re.compile(r'(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{64}|[0-9A-Fa-f]{32})(?![0-9A-Fa-f])')
 DIGEST_LABEL = re.compile(r'sha-?(1|256|512)|crc|digest|hash|vector|checksum|md5', re.I)
-PIN_FILES = ('stock.json', 'toolchains.json')
+PIN_FILES = ('pins/stock.json', 'pins/toolchains.json')
 
 
 def tracked_texts(root=ROOT):
@@ -124,7 +124,7 @@ class NoLeaksTest(unittest.TestCase):
         self.assertEqual(hits, [], '\n'.join(hits))
 
     def test_rules(self):
-        base = {'stock.json': '{"os": "%s"}\n' % ('ab' * 32), 'protocol/v1.json': '{"golden": []}\n'}
+        base = {'pins/stock.json': '{"os": "%s"}\n' % ('ab' * 32), 'protocol/v1.json': '{"golden": []}\n'}
         clean = [
             'commit trailer Co-Authored-By: Claude <noreply@anthropic.com>',
             'mail dev@example.com or ops@lists.example.org',
