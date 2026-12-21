@@ -232,6 +232,10 @@ def product_previews(lib, fb, out=None):
     lib.flow_turn(1, 3)
     lib.flow_turn(2, 4)
     lib.flow_key(KNOB2)
+    for state, name in ((1, 'checking'), (3, 'previous'), (4, 'none'), (5, 'upgrade'), (6, 'incomplete'), (7, 'error')):
+        lib.flow_uninstall_check(state)
+        save(f'uninstall-{name}.png')
+    lib.flow_uninstall_check(2)
     save('uninstall.png')
     lib.flow_hold(M4, 1)
     for ms in range(0, 700, 100):

@@ -277,6 +277,8 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_uninstall_restores(0, 2), b'OP-XY 1.2.1')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 4), b'no OS found')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'official firmware')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 6), b'OP-XY 1.2.1')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 7), b'check failed')
 
     def test_a_firmware_from_the_host_shows_its_name_only(self):
         """A firmware added from the host (kind custom) carries the image's hash as its version: its name alone shows. An
