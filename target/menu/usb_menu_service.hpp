@@ -147,6 +147,7 @@ const char* content_undo();
 // error as a switch's): the record written (replaced by renames), A's window closed, then the default set to
 // default_id unless it is that already ("" or 0: not changed).
 uint32_t content_switch(const char* id);
+uint32_t factory_adopt();
 // content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
 uint32_t content_switch_once(const char* id);

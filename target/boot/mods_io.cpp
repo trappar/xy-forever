@@ -246,7 +246,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.why = why;
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
-    sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
+    sv.migrated = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
@@ -308,7 +308,7 @@ uint32_t converge_once(const char* id, bool content) {
     sv.next = sv_switch;
     sv.stage = sv_pack_scan;
     const char* base = base_entry();
-    if (!base || !own) return s_ok;
+    if (!base || !own || !cset_due(base)) return s_ok;
     copy(sv.base, base, sizeof(sv.base));
     content_set(); // sv_content_set, or failed with the build's reason (the menu says it; mode 0 reports it)
     return s_ok;

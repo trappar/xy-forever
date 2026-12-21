@@ -825,3 +825,112 @@ TEST_CASE("content: a standalone development base survives a trial and rolls bac
     }
 }
 TEST_CASE("content: the previous entry's files, kept in content/ only") { previous_kept(); }
+
+namespace {
+void add_factory(Tree& t, const std::string& id, const Files& files) {
+    const std::string base = F + id + "/";
+    t.dirs.insert(F + id);
+    auto m = manifest("OP-XY", false);
+    m.insert(m.size() - 1, ",\"content\":\"factory\"");
+    t.files[base + "manifest.json"] = m;
+    t.files[base + "content.sha256"] = list_text(files);
+    for (const auto& f : files) {
+        const auto blob = std::string(xyf::blob::root) + "/" + hex(f.second);
+        t.files[blob] = f.second;
+        t.objects[blob] = t.object(blob) | Tree::sealed;
+    }
+}
+
+static Tree migrate_seed() {
+    Tree t = seed();
+    t.dirs.insert("/yaffs2/xy-forever/tmp");
+    t.dirs.insert(saved_folder);
+    t.files[original_list] = t.files[saved_list] = list_text(official_files);
+    t.files[saved_catalog] = official_files.at(catalog);
+    return t;
+}
+
+void migrate(FakeIo& io) {
+    REQUIRE(start(job, "opxy-121", candidates, 3, work.data(), uint32_t(work.size())));
+    job.stage = st_adopt_factory;
+    for (long guard = 0; guard != 100000 && !io.cut && step(job, io) < phase_done; ++guard) {}
+    if (!io.cut) {
+        INFO(job.detail);
+        REQUIRE(job.stage == st_done);
+    }
+}
+}
+
+TEST_CASE("factory content: preserve edits since setup and resume adoption at each cut") {
+    Tree before = migrate_seed();
+    Files edited = official_files;
+    before.files[C + "display/a.svg"] = edited["display/a.svg"] = "owner edit";
+    edited.erase("samples/s.wav");
+    before.files.erase(C + "samples/s.wav");
+    FakeIo count;
+    count.t = before;
+    migrate(count);
+    for (long n = 1; n <= count.requests; ++n) {
+        FakeIo interrupted;
+        interrupted.t = before;
+        interrupted.cut_at = n;
+        migrate(interrupted);
+        FakeIo resumed;
+        resumed.t = interrupted.t;
+        migrate(resumed);
+        CHECK(resumed.t.files.at(original_list) == list_text(edited));
+        CHECK(resumed.t.files.at(managed_list) == list_text(edited));
+        add_factory(resumed.t, "opxy-126", official_files);
+        REQUIRE(run(resumed, "opxy-126") == st_done);
+        REQUIRE(run(resumed, "opxy-121") == st_done);
+        CHECK(resumed.t.files.at(C + "display/a.svg") == "owner edit");
+        CHECK_FALSE(resumed.t.files.count(C + "samples/s.wav"));
+    }
+}
+
+TEST_CASE("factory content: no live changes between identical sets, even the catalog") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    add_factory(io.t, "opxy-126", official_files);
+    io.written.clear();
+    for (const char* id : {"opxy-126", "opxy-121"}) {
+        REQUIRE(run(io, id) == st_done);
+        CHECK(job.written == 0);
+        CHECK(job.removed == 0);
+        for (const auto& p : io.written) CHECK(p.compare(0, C.size(), C) != 0);
+    }
+}
+
+TEST_CASE("factory content: one changed asset, one addition and one removal survive each cut") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    Files changed = official_files;
+    changed.erase("samples/s.wav");
+    changed["display/a.svg"] = "new icon";
+    changed["display/b.svg"] = "extra";
+    add_factory(io.t, "older", changed);
+    const Tree before = io.t;
+    io.requests = 0;
+    REQUIRE(run(io, "older") == st_done);
+    CHECK(job.removed == 1);
+    CHECK(job.written == 2);
+    for (long n = 1; n <= io.requests; ++n) {
+        FakeIo interrupted;
+        interrupted.t = before;
+        interrupted.cut_at = n;
+        run(interrupted, "older");
+        FakeIo resumed;
+        resumed.t = interrupted.t;
+        REQUIRE(run(resumed, "older") == st_done);
+        for (const auto& f : changed) CHECK(resumed.t.files.at(C + f.first) == f.second);
+        CHECK_FALSE(resumed.t.files.count(C + "samples/s.wav"));
+        REQUIRE(run(resumed, "mods-a") == st_done);
+        REQUIRE(run(resumed, "opxy-121") == st_done);
+        for (const auto& f : official_files) CHECK(resumed.t.files.at(C + f.first) == f.second);
+        CHECK_FALSE(resumed.t.files.count(C + "display/b.svg"));
+        CHECK(resumed.t.files.at(C + "dlc/pack.bin") == "dlc");
+        CHECK(resumed.t.files.at(C + "stray.txt") == "unknown");
+    }
+}

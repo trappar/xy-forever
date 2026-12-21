@@ -344,9 +344,10 @@ bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf
                        const xyf::library::Entry& e) {
     namespace xn = xyf::content;
     if (!e.has_info || e.info.kind == xyf::store::kind_custom || xn::same(e.id, xn::previous_entry)) return false;
-    const bool own = e.info.has_generation || e.info.has_content;
-    if (own ? lib.content.kind != xn::installed || !xn::same(lib.content.entry, e.id) :
-              lib.content.kind != xn::official)
+    const bool factory = e.info.kind == xyf::store::kind_official && lib.content.kind == xn::installed;
+    const bool own = !factory && (e.info.has_generation || e.info.has_content);
+    if ((own || factory) ? lib.content.kind != xn::installed || !xn::same(lib.content.entry, e.id) :
+                           lib.content.kind != xn::official)
         return false;
     char path[xyf::library::detail::path_capacity];
     Byte want[64];
@@ -357,7 +358,7 @@ bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf
     xyf_core::hash::Digest d;
     const int live = a_file_sha(storage, "/yaffs2/content/op1_factory.json", d);
     if (live < 0 || (live && xn::hash_equal(want, d.bytes))) return false;
-    if (own) return true;
+    if (own || factory) return true;
     return live && a_file_sha(storage, xn::saved_catalog, d) == 1 && xn::hash_equal(want, d.bytes);
 }
 U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib,

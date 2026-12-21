@@ -66,6 +66,8 @@ int32_t find(const Library& library, const char* id);
 // runs on whatever content/ holds: XY Forever boots it as it is and never switches content for it.
 inline bool content_installed(const content::State& state, const Entry& e) {
     if (e.has_info && e.info.kind == store::kind_custom) return true;
+    if (state.kind == content::installed && e.has_info && e.info.kind == store::kind_official)
+        return content::same(state.entry, e.id);
     return content::matches(state, e.id, e.has_info && (e.info.has_generation || e.info.has_content));
 }
 

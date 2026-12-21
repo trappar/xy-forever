@@ -27,6 +27,7 @@ enum SaveStage : uint32_t {
     sv_unmarking,
     sv_upgrade, // upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
     sv_once_mark, // a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
+    sv_factory,
     sv_workspace // per-firmware workspace swap for sv.target
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
@@ -49,6 +50,7 @@ struct Save {
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
     uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
+    uint32_t migrated;
     uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
@@ -266,6 +268,26 @@ uint32_t check() {
     }
     if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
         return fail("Complete setup before saving startup firmware.");
+    if (c && xyf::catalog::inbox_firmware(*c) && !sv.migrated && sv.why != why_tidy && sv.why != why_persist &&
+        sv.why != why_adopt && !present(xyf::content::managed_list)) {
+        if (cset_due(adopt_id)) {
+            copy(sv.base, adopt_id, sizeof(sv.base));
+            sv.cset = 1;
+            return content_set();
+        }
+        const uint32_t status = usb_menu::factory_adopt();
+        if (status == xyf::usbp::s_busy) return moved(false);
+        if (status != s_ok) return fail("Could not start saving factory content.");
+        usb_menu::JobView v;
+        usb_menu::job_view(v);
+        sv.job = v.id;
+        sv.stage = sv_factory;
+        sv.shown = 1;
+        run.title = "Saving factory content";
+        run.job_done = run.job_total = 0;
+        run.counted = 1;
+        return 1;
+    }
     if (have && (!base || pack_marked(base))) {
         // Do not select another entry implicitly. Empty desired.base survives cuts,
         // library rescans and a later import with the same id as the deleted image.
@@ -936,6 +958,21 @@ uint32_t converge_follow() {
         const uint32_t packs = packs_pick(true); // a change not written yet first: the plan is of what is saved
         if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
         return packs ? moved(false) : check();
+    }
+    case sv_factory: {
+        usb_menu::JobView v;
+        usb_menu::job_view(v);
+        if (v.state == 1 && v.id == sv.job) {
+            run.job_done = v.done;
+            run.job_total = v.total;
+            if (run.cancel) m::stop_later(run);
+            return moved(false);
+        }
+        if (v.id != sv.job || v.state != 2 || v.phase != 8) return fail("Could not save factory content.");
+        sv.migrated = 1;
+        sv.stage = sv_check;
+        run.title = "Applying changes";
+        return 1;
     }
     case sv_adopting: return adopting();
     case sv_content_set: return content_setting();

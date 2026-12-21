@@ -1,0 +1,131 @@
+// The migrated 1.2.1 list is the base layer of Open-XY builds. A firmware imported
+// from a package instead brings a complete content.sha256 of its own.
+template<class Io> static void managed_step(Job& j, Io& io) {
+    const uint32_t r = load(j, io, managed_list, j.official, j.official.capacity);
+    if (r == x_more || r == x_failed) return;
+    if (r == x_missing && !j.factory) {
+        j.stage = j.state.kind == official ? st_live : st_load_saved;
+        return;
+    }
+    j.managed = true;
+    j.factory = !j.mods;
+    if (r == x_done && (!index_official(j) || j.official_catalog == ~0u)) return fail(j, e_list, 0, managed_list);
+    j.stage = st_target;
+}
+
+// Before migration, the active record listed only the overlay. Include the underlying factory files
+// in the first transition so files missing in the new release are removed and recorded for replay.
+static inline bool include_previous(Job& j) {
+    if (j.state.kind == switching || !j.official_count) return true;
+    for (uint32_t i = 0; i < j.record_count; ++i) {
+        const Ref& f = j.record_refs[i];
+        if (official_file(j, j.record.data + f.path, f.bytes)) return true;
+    }
+    const uint32_t at = j.record.length;
+    if (!put(j.record, j.official.data, j.official.length)) return false;
+    for (uint32_t i = 0; i < j.official_count; ++i) {
+        const Ref& f = j.official_refs[i];
+        if (f.hash == j.official_catalog) continue;
+        if (j.record_count == max_files) return false;
+        j.record_refs[j.record_count++] = {at + f.path, f.bytes, at + f.hash};
+    }
+    return true;
+}
+
+// Append the baseline to an overlay's list. Merge the two sorted indexes backwards in place.
+// The byte offset distinguishes files kept under an entry from factory blobs.
+static inline bool overlay_base(Job& j) {
+    j.overlay_bytes = j.list.length;
+    if (!put(j.list, j.official.data, j.official.length) || j.official_count + j.list_count > max_files + 1)
+        return false;
+    uint32_t i = j.list_count, k = j.official_count;
+    j.list_count += j.official_count - 1;
+    uint32_t n = j.list_count;
+    while (k) {
+        const Ref& f = j.official_refs[--k];
+        if (f.hash == j.official_catalog) continue;
+        if (!rule(j, Use::install, j.official.data + f.path, f.bytes, false)) return false;
+        while (i && compare_ref(j.list, j.list_refs[i - 1], j.official.data + f.path, f.bytes) > 0)
+            j.list_refs[--n] = j.list_refs[--i];
+        j.list_refs[--n] = {j.overlay_bytes + f.path, f.bytes, j.overlay_bytes + f.hash};
+    }
+    return true;
+}
+
+template<class Io> static bool factory_target(Job& j, Io& io) {
+    if (!join(j.path, firmware, bytes(j.target), length(j.target), "/content.sha256")) {
+        fail(j, e_path, 0, j.target);
+        return false;
+    }
+    const uint32_t r = load(j, io, j.path, j.list, j.list.capacity);
+    if (r == x_more || r == x_failed) return false;
+    if (r == x_missing || !index_target(j)) {
+        if (r == x_missing) fail(j, e_open, 0, j.path);
+        return false;
+    }
+    return true;
+}
+
+// Unlike an overlay file, a factory asset has no other kept name. Compare its sealed blob
+// directly to the live inode. Equal files require no scratch link, rename, unlink or data IO.
+// If they differ, validate the staged link before replacing any live name.
+template<class Io> static void factory_asset(Job& j, Io& io, const Ref& f, const uint8_t* rel) {
+    auto& a = j.asset;
+    const uint8_t* hex = j.list.data + f.hash;
+    if (!j.leg) {
+        ++j.compared;
+        managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
+        if (io.stat_asset(j.path, a.kept) != 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+        j.leg = 8;
+        return;
+    }
+    if (j.leg == 8) {
+        join(j.path, root, rel, f.bytes);
+        note(j, j.path);
+        managed_asset::File live;
+        const int r = io.stat_asset(j.path, live);
+        if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+        if (!r && managed_asset::same_file(a.kept, live)) {
+            ++j.index;
+            ++j.done;
+            j.leg = 0;
+            return;
+        }
+        managed_asset::ml::temporary(a.alias, a.kept.size);
+        j.leg = 9;
+        return;
+    }
+    if (j.leg == 9) {
+        if (io.unlink(a.alias) < 0) return fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        j.leg = 10;
+        return;
+    }
+    if (j.leg == 10) {
+        if (io.stage_blob_link(a.alias, hex) != 0) return fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        j.leg = 11;
+        return;
+    }
+    if (j.leg == 11) {
+        j.fd = io.open(a.alias, false);
+        if (j.fd < 0) return fail(j, io.lost() ? e_link : e_open, 0, a.alias);
+        j.sha.reset();
+        j.leg = 12;
+        return;
+    }
+    if (j.leg == 12) {
+        const int n = io.read(j.fd, j.buffer, chunk);
+        if (n < 0 || n > int(chunk) || (n && !j.sha.update(j.buffer, uint32_t(n)))) {
+            abandon(j, io);
+            return fail(j, io.lost() ? e_link : e_read, 0, a.alias);
+        }
+        if (!n) j.leg = 13;
+        return;
+    }
+    const int closed = io.close(j.fd);
+    j.fd = -1;
+    if (closed || !j.sha.finish(j.digest) || !hash_equal(hex, j.digest.bytes))
+        return fail(j, io.lost() ? e_link : e_verify, 0, a.alias);
+    a.bound = true;
+    j.cursor = 0;
+    j.leg = 4;
+}

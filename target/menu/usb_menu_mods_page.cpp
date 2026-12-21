@@ -92,6 +92,12 @@ const char* content_undo() {                                             // the 
                                "Content switch: could not start.";
 }
 uint32_t content_switch(const char* id) { return content_begin(id, true, false); }
+uint32_t factory_adopt() {
+    if (content_unfinished()) return P::s_busy;
+    const uint32_t code = content_begin("opxy-121", true, false);
+    if (!code) cslot().job.stage = xc::st_adopt_factory;
+    return code;
+}
 bool content_unfinished() { return journal_present || recovery_pending || recovery_offer; }
 uint32_t content_switch_once(const char* id) {
     const U32 code = content_begin(id, true, false);

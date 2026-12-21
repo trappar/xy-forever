@@ -129,6 +129,7 @@ template<class Io> static void copy_step(Job& j, Io& io) {
     }
     const Ref& f = j.list_refs[j.index];
     const uint8_t* rel = j.list.data + f.path;
+    if (j.managed && f.path >= j.overlay_bytes && (!j.leg || j.leg >= 8)) return factory_asset(j, io, f, rel);
     switch (j.leg) {
     case 0: copy_begin(j, f, rel); return;
     case 1: copy_prepare(j, io); return;

@@ -33,6 +33,8 @@ XYF_SHARED_CONST char head_text[] = "{\"schema\":\"xy-forever.content-state\",\"
 XYF_SHARED_CONST char files_text[] = "\",\"files\":[\n";
 XYF_SHARED_CONST char saved_folder[] = "/yaffs2/xy-forever/content-official";
 XYF_SHARED_CONST char saved_list[] = "/yaffs2/xy-forever/content-official/content.sha256";
+XYF_SHARED_CONST char managed_list[] = "/yaffs2/xy-forever/content-official/managed.sha256";
+XYF_SHARED_CONST char original_list[] = "/yaffs2/xy-forever/firmware/opxy-121/content.sha256";
 XYF_SHARED_CONST char saved_catalog[] = "/yaffs2/xy-forever/content-official/op1_factory.json";
 XYF_SHARED_CONST char root[] = "/yaffs2/content/";         // the OS's content folder
 XYF_SHARED_CONST char catalog[] = "op1_factory.json";       // relative to root
@@ -191,7 +193,9 @@ static inline bool allowed(Use use, const char* path, bool official) {
     if (with_part(rel, catalog)) return false;
     const bool dlc =
         (rel[0] | 0x20) == 'd' && (rel[1] | 0x20) == 'l' && (rel[2] | 0x20) == 'c' && (!rel[3] || rel[3] == '/');
-    if (dlc) return false;
+    if (dlc || ((rel[0] | 0x20) == 'u' && (rel[1] | 0x20) == 's' && (rel[2] | 0x20) == 'e' && (rel[3] | 0x20) == 'r' &&
+                (!rel[4] || rel[4] == '/')))
+        return false;
     if (use == Use::make_folder) return true;           // making a folder that exists changes nothing
     return !official;
 }

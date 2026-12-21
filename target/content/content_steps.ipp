@@ -26,7 +26,8 @@ template<class Io> static void info_step(Job& j, Io& io) {
         return;
     }
     manifest::legacy_info(work.manifest, info);
-    j.mods = info.has_generation || info.has_content; // its own content (what a first start found)
+    j.factory = info.kind == store::kind_official && info.has_content;
+    j.mods = !j.factory && (info.has_generation || info.has_content);
     j.stage = st_record;
     note(j, "record");
 }
@@ -51,7 +52,7 @@ template<class Io> static void record_step(Job& j, Io& io) {
         fail(j, e_size, 0, record_path);
         return;
     }
-    j.stage = j.state.kind == official ? st_live : st_load_saved;
+    j.stage = st_managed;
     note(j, j.state.kind == official ? "official" : "saved official list");
 }
 
@@ -212,7 +213,9 @@ template<class Io> static void load_saved_step(Job& j, Io& io) {
 // st_target: what the target installs (refusals before any change).
 template<class Io> static void target_step(Job& j, Io& io) {
     char* const p = j.path;
-    if (j.mods) {
+    if (j.factory) {
+        if (!factory_target(j, io)) return;
+    } else if (j.mods) {
         if (!join(p, firmware, bytes(j.target), length(j.target), "/files.sha256")) {
             fail(j, e_path, 0, j.target);
             return;
@@ -224,20 +227,22 @@ template<class Io> static void target_step(Job& j, Io& io) {
             return;
         }
         if (!index_target(j)) return;
+        if (j.managed && !overlay_base(j)) return fail(j, e_list, 0, "factory overlay");
     } else {
         j.list_count = 0;
         j.list.length = 0;
         for (uint32_t i = 0; i != 64; ++i) j.target_catalog[i] = j.official.data[j.official_catalog + i];
     }
+    if (j.managed && !include_previous(j)) return fail(j, e_size, 0, record_path);
     j.total = j.list_count + 1;
     for (uint32_t i = 0; i != j.record_count; ++i)
         if (removable(j, i)) ++j.total;
     j.leg = j.index = 0;
-    j.stage = j.state.kind == official ? st_saved_list :            // the official copies saved first
+    j.stage = j.state.kind == official && !j.managed ? st_saved_list :            // the official copies saved first
                   j.state.kind == installed && !order(bytes(j.state.entry), length(j.state.entry),
                                                       bytes(previous_entry), length(previous_entry)) ?
-                                         st_keep :
-                                         st_mark;
+                                                       st_keep :
+                                                       st_mark;
     note(j, "switching");
 }
 
@@ -252,6 +257,10 @@ template<class Io> static void keep_step(Job& j, Io& io) {
     const Ref& f = j.record_refs[j.index];
     const uint8_t* rel = j.record.data + f.path;
     managed_asset::File file;
+    if (j.managed && official_file(j, rel, f.bytes)) {
+        ++j.index;
+        return;
+    }
     if (!join(p, root, rel, f.bytes) || !allowed(Use::remove_file, p, false) ||
         !join(j.folder, firmware, bytes(previous_entry), length(previous_entry), "/content/") ||
         !join(j.folder + length(j.folder), "", rel, f.bytes)) {
@@ -314,7 +323,7 @@ template<class Io> static void remove_file(Job& j, Io& io, const Ref& f, const u
 // st_remove, leg 2: the folders left empty, deepest first, never an official one.
 template<class Io> static void remove_folders(Job& j, Io& io, const uint8_t* rel) {
     char* const p = j.path;
-    bool next = !j.cursor || official_folder(j, rel, j.cursor) || !join(p, root, rel, j.cursor) ||
+    bool next = !j.cursor || (!j.managed && official_folder(j, rel, j.cursor)) || !join(p, root, rel, j.cursor) ||
                 !allowed(Use::remove_folder, p, false);
     if (!next) {
         const int d = io.rmdir(p);
@@ -356,8 +365,24 @@ template<class Io> static void remove_step(Job& j, Io& io) {
 // st_catalog: the catalog last (a stock target: the saved official one).
 template<class Io> static void catalog_step(Job& j, Io& io) {
     char* const p = j.path;
-    if (j.leg == 0) {
+    if (j.managed && j.leg == 0) {
+        join(p, root, bytes(catalog), length(catalog));
+        const uint32_t r = load(j, io, p, j.file, j.file.capacity);
+        if (r == x_more || r == x_failed) return;
+        if (r == x_done && hash_equal(j.target_catalog, j.digest.bytes)) {
+            ++j.done;
+            j.stage = st_final;
+            return;
+        }
+        j.leg = 2;
+        return;
+    }
+    if (j.leg != 1) {
         const char* source = saved_catalog;
+        if (j.factory) {
+            managed_asset::ml::blob_path(p, reinterpret_cast<const char*>(j.target_catalog));
+            source = p;
+        }
         if (j.mods) {
             if (!join(p, firmware, bytes(j.target), length(j.target), "/content/op1_factory.json")) {
                 fail(j, e_path, 0, j.target);
