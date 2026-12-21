@@ -219,7 +219,14 @@ void draw_frame(uint16_t* fb, const Frame& f) {
     clear(fb, black);
     const bool tall = !f.title;
     const int base = tall ? 30 : 19, line = tall ? 44 : 26, top = tall ? frame_rows_top_home : frame_rows_top;
-    const uint32_t rows = frame_rows(f);
+    // The bottom line: the activity or a note in accent, else the foot in grey (where the rows leave room). A note
+    // takes the last row's place: the lists show one row fewer, so a list's rail and its selection end above it.
+    char said[128];
+    const char* note = f.chrome && f.chrome->activity && *f.chrome->activity ? f.chrome->activity :
+                       f.line                                                ? plain(said, sizeof(said), f.line) :
+                                                                               0;
+    if (note && !*note) note = 0;
+    const uint32_t rows = frame_rows(f) - (note ? 1u : 0u);
     // The header: the logo or the title, the marks, the shift mark, the detail, the divider.
     if (tall) logo(fb, 8, 5, accent, white);
     else font::draw(fb, 8, base, f.title, font::body, tone::fg, black, 300);
@@ -262,14 +269,7 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         } else if (c) draw_values(fb, col, f.columns[c - 1], c, x, w, top, rows);
         x += w + gap;
     }
-    // The bottom line: the activity or a note in accent (over a black band: it covers a full list's last row, as the
-    // prototype's note), else the foot in grey (where the rows leave room).
-    char said[128];
-    const char* note = ch && ch->activity && *ch->activity ? ch->activity :
-                       f.line                              ? plain(said, sizeof(said), f.line) :
-                                                             0;
-    if (note && *note) {                         // a long one in the small face (no wrap: one line)
-        fill(fb, 0, 167, frame_w, 21, black);
+    if (note) {                                  // a long one in the small face (no wrap: one line)
         const font::Face face = font::width(note, font::body) > x1 - 12 ? font::small : font::body;
         font::draw(fb, 8, 182, note, face, tone::accent, black, x1 - 12);
     } else if (f.foot && *f.foot && top + int(used < rows ? used : rows) * frame_row_h <= 168)

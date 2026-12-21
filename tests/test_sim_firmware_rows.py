@@ -1,15 +1,20 @@
 """A full firmware library (16 entries) on the menu: the Firmware page lists every entry (it scrolls), so knob 1
 reaches each row, m4 marks each one (and takes the mark away again), knob 1's push and knob 2 pick the last
-one, and knob 2 on home's firmware row steps through every entry to the last. Needs clang++ and the private stock
-1.2.1 images (skipped without them). No device access."""
+one, and knob 2 on home's firmware row steps through every entry to the last, also in the pass the library is read
+again. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import os
+import struct
+import time
 import unittest
 
 import pytest
 import test_sim_firmware_delete as F
 import test_sim_pack_import as I
 
+from xy_forever import bounds
+from xy_forever import usb_proto as P
+from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import pack_change as packs
 from xyf_dev.host import xyf_host
@@ -82,6 +87,42 @@ class FullLibrary(I.PackSetup):
         for _ in range(LIBRARY - 1):
             self.press(KNOB2_ON)
         self.assertEqual(self.startup(), rows[-1])
+
+    def at_once(self, *frames):
+        """The requests in one write, so the menu takes them in one pass; their statuses."""
+        data, seqs = b'', []
+        for kind, payload in frames:
+            self.dev.seq = self.dev.seq % 255 + 1
+            seqs.append(self.dev.seq)
+            data += P.encode(kind, self.dev.seq, payload)
+        self.dev.t.write(data)
+        got, deadline = {}, time.monotonic() + bounds.WAIT_S
+        while len(got) < len(seqs):
+            self.assertLess(time.monotonic(), deadline, got)
+            for _, seq, body in self.dev.parser.feed(self.dev.t.read(0.2)):
+                if seq in seqs:
+                    got[seq] = struct.unpack_from('<I', body)[0]
+        return [got[seq] for seq in seqs]
+
+    def test_knob2_steps_in_the_pass_the_library_is_read_again(self):
+        """On the device, knob 2 on home jumped to the first entry when the host's key came in the pass a save's
+        window close read the library again: until the pass's own update, home had no startup firmware to step from.
+        Here config.startup's prepare reads the library again, and the key follows it in the same pass."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1], KNOB2_ON, KNOB2_ON)
+        startup = self.startup()
+        self.assertNotIn(startup, (self.ids[0], self.ids[-1]))
+        prepare = struct.pack('<II', 1, 1) + startup.encode() + b'\0'  # the startup it is: nothing else changes
+        # a control: one request at a time, the key in a pass of its own
+        self.assertEqual(self.dev.call(ids.STARTUP, prepare)[0], ids.S_OK)
+        self.press(KNOB2_ON)
+        after = self.startup()
+        self.press(KNOB2_BACK)
+        self.assertEqual(self.startup(), startup)
+        # the key in the same pass as the library read again
+        turn = [(ids.KEY, struct.pack('<II', KNOB2_ON, pressed)) for pressed in (1, 0)]
+        self.assertEqual(self.at_once((ids.STARTUP, prepare), *turn), [ids.S_OK] * 3)
+        self.assertEqual(self.startup(), after)
 
 
 if __name__ == '__main__':

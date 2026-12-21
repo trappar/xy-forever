@@ -412,6 +412,9 @@ void inject_key(uint32_t key, uint32_t pressed) {
 void refresh_catalog() {
     XYF_SIM_LOG("menu: the library read again");
     xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // the data, never the home row or the page shown
+    // home's values (the startup firmware, pending, the marks) back at once: a key later in this pass (the host's,
+    // after a write's window close) reads them, and knob 2 stepped from no firmware to the top row
+    xy_forever::mods_io::menu_state(app);
     app_action = 0;
     dirty = 1;
 }

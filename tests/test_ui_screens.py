@@ -146,6 +146,37 @@ class UiScreensTest(unittest.TestCase):
             self.assertLessEqual(to - frm, w)  # one px a frame: the two boxes overlap
             self.assertTrue(frm <= x and x + w - 1 <= to)
 
+    def test_a_note_keeps_clear_of_a_long_list(self):
+        """A page's note (its bottom line) under a list that scrolls: the list ends above it, its scroll rail and
+        the selected row too (the Firmware page's note ran across the rail, and covered the last row selected)."""
+        OUTLINE, RAIL, THUMB, NOTE_TOP = 0xDEDB, 0x39C7, 0xF79E, 167
+
+        def drawn(note):
+            self.lib.flow_start(1)
+            self.lib.flow_home(b'OP-XY 1.2.1', 0, 0)
+            self.lib.flow_turn(1, -9)
+            self.lib.flow_turn(1, 1)
+            self.lib.flow_key(P.KNOB1)  # Content
+            packs = [(b'Pack %02d' % i, P.PF_OURS | P.PF_ON) for i in range(12)]
+            self.lib.flow_packs(packs, [b'1 MiB', b'every firmware', b'1.0.0', b'TE'], b'1856.0 MiB free', note)
+            self.lib.flow_turn(1, len(packs))  # the last row
+            self.lib.flow_draw(self.fb, b'')
+            return {
+                (x, y): self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
+                for x in range(P.WIDTH)
+                for y in range(P.HEIGHT)
+                if self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
+            }
+
+        plain = drawn(b'')
+        rail = [x for x in range(P.WIDTH) if sum(plain.get((x, y)) in (RAIL, THUMB) for y in range(P.HEIGHT)) > 150]
+        self.assertEqual(len(rail), 1, rail)  # the list scrolls: its rail (and thumb), a line down the rows
+        noted = drawn(b'Packs unreadable: storage busy')
+        rail_x = rail[0]
+        self.assertEqual(max(y for (x, y), v in noted.items() if x == rail_x and v in (RAIL, THUMB)), NOTE_TOP - 2)
+        self.assertLess(max(y for (_, y), v in noted.items() if v == OUTLINE), NOTE_TOP)  # the selected row shows
+        self.assertTrue(any(v == OUTLINE for v in noted.values()))
+
     def test_device_strings_fit_the_screen(self):
         # 6 px per character per scale unit; message lines use scale 1.
         text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # draw_screen is in its part key_ui_display.ipp

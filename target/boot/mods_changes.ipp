@@ -84,24 +84,20 @@ void changes_compute(const char* base, uint32_t ops) {
     const bool switched = was && base && !xg::same(was, base); // the firmware row, whether or not known
     if (!switched && ops) xch::add(l, xch::k_setup, true, 0, "");
     if (switched) {
-        char name[xch::name_bytes]; // as home's firmware row ("Open-XY 0.0.8")
-        xg::Out o = {name, name + sizeof(name) - 1, true};
-        if (c && b < c->count) {
-            xg::put(o, c->items[b].name);
-            if (c->items[b].version[0]) xg::put(o, " "), xg::put(o, c->items[b].version);
-        } else xg::put(o, base);
-        *o.at = 0;
+        char name[xch::name_bytes]; // as home's firmware row ("Open-XY 0.0.8"; one added from a host: its name)
+        if (c && b < c->count) xyf::menu::firmware_name(name, sizeof(name), c->items[b]);
+        else {
+            xg::Out o = {name, name + sizeof(name) - 1, true};
+            xg::put(o, base);
+            *o.at = 0;
+        }
         xch::add(l, xch::k_startup, true, 0, name);
     }
     for (uint32_t i = 0; c && i != c->count;
          ++i) // the firmwares marked for deletion, as home's firmware row names them
         if (base_doomed(i)) {
             char name[xch::name_bytes];
-            xg::Out o = {name, name + sizeof(name) - 1, true};
-            xg::put(o, c->items[i].name);
-            if (c->items[i].version[0]) xg::put(o, " "), xg::put(o, c->items[i].version);
-            *o.at = 0;
-            xch::add(l, xch::k_base_delete, false, i, name);
+            xch::add(l, xch::k_base_delete, false, i, xyf::menu::firmware_name(name, sizeof(name), c->items[i]));
         }
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);
