@@ -4,11 +4,11 @@
 // install-sim.e2e.ts, parallel). Projects: app (Web Serial off) and install (Web Serial and WebUSB off: the pages use
 // the fakes); bounds runs the planted hang (planted-hang.ts) in a nested run, the only place it runs (XYF_E2E_PLANTED),
 // and only when asked for (`pnpm run test:e2e:bounds`, `mise run web-e2e-bounds`: CI runs it when the rig changes).
-// Budgets (e2e/budgets.ts, enforced, on CPU time: a test's worker, Chrome and the simulators, e2e/cpu.ts; about twice
-// an unloaded run's and at least 1.5x a run's beside `mise run test-all`, whose load adds CPU too: polls and the
-// page's timers run longer; scaled on slower hardware): each test's, by project, and the sum of the run's. The hang bounds,
-// on wall time, stay the outer limit: each test (timeout) and the run (globalTimeout); a hung page fails its test by
-// name within its bound.
+// Budgets (e2e/budgets.ts, enforced, on the work of a test's worker, Chrome and the simulators, e2e/cpu.ts: on macOS
+// instructions retired, which a busy machine does not raise, on Linux CPU time; about twice an unloaded run's; scaled
+// on slower hardware): each test's, by project, and the sum of the run's. The hang bounds, on wall time, stay the outer
+// limit: each test (timeout) and the run (globalTimeout: twice the 90 s of a run beside a busy loop on every core and
+// other checks); a hung page fails its test by name within its bound.
 import { createServer } from 'node:net';
 import { defineConfig } from '@playwright/test';
 import type { PlaywrightTestOptions, PlaywrightWorkerOptions } from '@playwright/test';
@@ -38,7 +38,7 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.e2e.ts',
   timeout: 15_000,
-  globalTimeout: planted ? 20_000 : 90_000,
+  globalTimeout: planted ? 20_000 : 180_000,
   expect: { timeout: 5_000 },
   reporter: planted
     ? 'list'

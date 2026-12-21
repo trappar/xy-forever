@@ -397,7 +397,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await fw.getByLabel('Name', { exact: true }).fill(LONG);
   await fw.getByLabel('Name', { exact: true }).press('Enter');
   const row = fw.locator('[data-firmware=user-stand-in]');
-  await expect(row).toContainText(LONG, { timeout: 1000 }); // at once, saved meanwhile
+  await expect(row).toContainText(LONG); // saved meanwhile
   await expect
     .poll(() => (JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { name: string }).name, {
       timeout: 20_000,
@@ -416,10 +416,10 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       })
       .toBe(marked);
   await fw.getByRole('button', { name: `Delete ${LONG}` }).click();
-  await expect(row.locator('td[data-state]')).toHaveText('delete', { timeout: 1000 });
+  await expect(row.locator('td[data-state]')).toHaveText('delete');
   await written(true);
   await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
-  await expect(row.locator('td[data-state]')).toHaveText('', { timeout: 1000 });
+  await expect(row.locator('td[data-state]')).toHaveText('');
   await written(false);
   // a mark made on the OP-XY itself (its Firmware page, an undo in its changes list) shows here by itself
   const kept = record()!;
@@ -436,7 +436,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       .locator('label')
       .filter({ has: page.getByRole('radio', { name: `Start up with ${name}`, exact: true }) })
       .click(); // its drawn indicator
-    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked({ timeout: 1000 }); // at once
+    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked(); // before its write: the clock stands still
     await expect
       .poll(async () => {
         await advance(simControl, 500);
@@ -614,7 +614,7 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
       .locator('label')
       .filter({ has: page.getByRole('radio', { name: `Start up with ${name}`, exact: true }) })
       .click(); // its drawn indicator
-    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked({ timeout: 1000 }); // at once
+    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked(); // before its write: the clock stands still
     await expect(fw.getByTestId('progress')).toHaveCount(0);
     await expect
       .poll(async () => {

@@ -37,7 +37,8 @@ drives the app in the system Chrome, headless, never a downloaded browser:
   private sessions folder (`XYF_PRIVATE` applies; `XYF_SIM_STATE` overrides app.e2e.ts's), removed afterwards;
   skipped with the reason without the private stock files or clang++; a missing venv fails the run. Device time
   moves only when a test moves it; the page's own timers run on Playwright's clock.
-- **Budgets** (`e2e/budgets.ts`, enforced on CPU time: the worker's, Chrome's and the simulators', `e2e/cpu.ts`):
+- **Budgets** (`e2e/budgets.ts`, enforced on the work of the worker, Chrome and the simulators, `e2e/cpu.ts`: on macOS
+  instructions retired, which a busy machine does not raise, on Linux CPU time):
   each test's, by project, and the sum of the run's, about twice an unloaded run's and scaled on slower hardware
   (the client's `test/cpu.ts`); over one fails the run and names the test. Wall time is only reported. The hang
   bounds, on wall time, stay the outer limit: each test (`timeout`) and the run (`globalTimeout`). New specs import
