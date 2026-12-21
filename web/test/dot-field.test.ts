@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Field } from '../src/lib/dot-field.ts';
+import { Field } from '@/lib/dot-field.ts';
 
 it('reshades the same dots when text moves and rebuilds the grid when the canvas grows', () => {
   const canvas = {

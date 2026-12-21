@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
-import { staticPaths } from '../src/routing.ts';
+import { staticPaths } from '../src/app/routing.ts';
 
 const site = 'http://127.0.0.1:8788/';
 const browser = await chromium.launch({
@@ -49,7 +49,7 @@ try {
   assert((await page.request.get(site + 'LICENSES.txt')).ok(), 'Serve the notices with the web assets');
 
   await page.goto(site + 'manage/files/?sim=smoke');
-  await page.waitForURL(site + '?sim=smoke'); // Home keeps ?sim=, the one query the app retains (routing.ts)
+  await page.waitForURL(site + '?sim=smoke'); // Home keeps ?sim=, the one query the app retains (app/routing.ts)
   const install = page.getByRole('link', { name: 'Install XY Forever', exact: true }).first();
   assert.equal(await install.getAttribute('href'), '/install/?sim=smoke'); // ?sim= is kept
   await install.click();

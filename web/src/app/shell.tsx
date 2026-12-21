@@ -15,12 +15,12 @@ import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
-import { AskDialog } from './ask.tsx';
-import { useConnection } from './connection.ts';
-import { useDeviceCheck, useFreeSpace, usePacksOn } from './data.ts';
-import { disconnect, useAction } from './device.ts';
-import { openManage } from './detect.ts';
-import { navigatePath } from './routing.ts';
+import { AskDialog } from '@/app/ask.tsx';
+import { useConnection } from '@/link/connection.ts';
+import { useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
+import { disconnect, useAction } from '@/link/device.ts';
+import { openManage } from '@/link/detect.ts';
+import { navigatePath } from '@/app/routing.ts';
 import { SiteFooter } from '@/components/site-footer.tsx';
 import { SiteHeader } from '@/components/site-header.tsx';
 

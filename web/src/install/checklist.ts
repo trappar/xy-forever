@@ -20,15 +20,15 @@
 // (Stable or Canary, #301) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
 import type { Client } from 'xy-forever';
 import { create } from 'zustand';
-import { STOCK_WRONG } from './checks.ts';
-import type { Computer, Verdict } from './checks.ts';
-import { installState, otherImage } from './finish.ts';
-import type { Setup } from './finish.ts';
-import { BUSY, InstallStop, TeBoot, copyOverMtp } from './installer.ts';
-import type { MidiAccess } from './installer.ts';
-import { channelOf, fetchCanary, fetchRelease, pinned, validPin } from './release.ts';
-import type { Channel, ReleasePin } from './release.ts';
-import { downloadBlob } from '../lib/download.ts';
+import { STOCK_WRONG } from '@/install/checks.ts';
+import type { Computer, Verdict } from '@/install/checks.ts';
+import { installState, otherImage } from '@/install/finish.ts';
+import type { Setup } from '@/install/finish.ts';
+import { BUSY, InstallStop, TeBoot, copyOverMtp } from '@/install/installer.ts';
+import type { MidiAccess } from '@/install/installer.ts';
+import { channelOf, fetchCanary, fetchRelease, pinned, validPin } from '@/install/release.ts';
+import type { Channel, ReleasePin } from '@/install/release.ts';
+import { downloadBlob } from '@/lib/download.ts';
 
 /** A connection to XY Forever; close releases it (a no-op for the app's own). */
 export interface Lease {

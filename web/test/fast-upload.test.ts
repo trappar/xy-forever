@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FakeUsb } from './fake-devices.ts';
 
-vi.mock('../src/routing.ts', () => ({ simPort: () => null }));
+vi.mock('@/app/routing.ts', () => ({ simPort: () => null }));
 
 const MAC = 'MacIntel';
 let usb: FakeUsb;
@@ -11,7 +11,7 @@ async function load(platform = MAC) {
   vi.resetModules(); // the "closed once, not asked again" flag is per page load
   vi.stubGlobal('isSecureContext', true);
   vi.stubGlobal('navigator', { usb, platform });
-  return import('../src/fast-upload.ts');
+  return import('@/link/fast-upload.ts');
 }
 
 describe('uploads over MTP', () => {

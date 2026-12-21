@@ -1,31 +1,31 @@
 // Install switches to Manage by itself when XY Forever answers on a
 // port this browser was given (on load, or when a port appears), and stays where it is when nothing answers. The
-// install checklist (#283) and the app's finder (detect.ts) run as they do in the page; the router's navigation and
+// install checklist (#283) and the app's finder (link/detect.ts) run as they do in the page; the router's navigation and
 // the port's opening are stand-ins.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import { STOCK_121 } from '../src/install/checks.ts';
-import { ENTRY } from '../src/install/finish.ts';
-import { installFlow } from '../src/install/checklist.ts';
-import type { InstallDeps } from '../src/install/checklist.ts';
+import { STOCK_121 } from '@/install/checks.ts';
+import { ENTRY } from '@/install/finish.ts';
+import { installFlow } from '@/install/checklist.ts';
+import type { InstallDeps } from '@/install/checklist.ts';
 
 const app = vi.hoisted(() => ({ paths: [] as string[], answering: null as unknown, opens: 0 }));
-vi.mock('../src/routing.ts', () => ({
+vi.mock('@/app/routing.ts', () => ({
   navigatePath: (path: string) => app.paths.push(path),
   simPort: () => '7341', // a port to look on (the simulator's stand-in)
 }));
-vi.mock('../src/device.ts', async (actual) => ({
-  ...(await actual<typeof import('../src/device.ts')>()),
+vi.mock('@/link/device.ts', async (actual) => ({
+  ...(await actual<typeof import('@/link/device.ts')>()),
   openDevice: async () => {
     app.opens++;
     if (!app.answering) throw new XyfError('disconnected', 'no granted XY Forever port answered');
     return app.answering;
   },
 }));
-const { useConnection } = await import('../src/connection.ts');
-const { disconnect } = await import('../src/device.ts');
-const { findDevice, openManage, toManage, watchForDevice } = await import('../src/detect.ts');
+const { useConnection } = await import('@/link/connection.ts');
+const { disconnect } = await import('@/link/device.ts');
+const { findDevice, openManage, toManage, watchForDevice } = await import('@/link/detect.ts');
 
 const INFO: Record<string, string> = { type: 'firmware', name: 'OP-XY', version: '1.2.1', sha256: STOCK_121.sha256 };
 /** XY Forever as its setup leaves it: no job, the stock entry in the library and the default. */

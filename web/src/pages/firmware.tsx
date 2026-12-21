@@ -34,10 +34,10 @@ import {
 } from '@/components/kit.tsx';
 import { OpXy } from '@/components/op-xy.tsx';
 import { cn } from '@/lib/utils.ts';
-import { reread, rereadStopped, savePack, showChange, useLibrary } from '../data.ts';
-import type { FirmwareRow, Library } from '../data.ts';
-import { device, queryClient, useAction } from '../device.ts';
-import { uploadSender } from '../fast-upload.ts';
+import { reread, rereadStopped, savePack, showChange, useLibrary } from '@/manage/data.ts';
+import type { FirmwareRow, Library } from '@/manage/data.ts';
+import { device, queryClient, useAction } from '@/link/device.ts';
+import { uploadSender } from '@/link/fast-upload.ts';
 
 const WARNING = "XY Forever doesn't check what this firmware does. Only install firmware from someone you trust.";
 

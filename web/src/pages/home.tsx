@@ -10,13 +10,13 @@ import { doc, SiteHeader, SOURCE } from '@/components/site-header.tsx';
 import { cn } from '@/lib/utils.ts';
 import { PlayKey } from '@/components/play-key.tsx';
 import type { MotifName } from '@/lib/dot-motif.ts';
-import { useConnection } from '../connection.ts';
-import { enterManage, useDeviceDiscovery } from '../detect.ts';
+import { useConnection } from '@/link/connection.ts';
+import { enterManage, useDeviceDiscovery } from '@/link/detect.ts';
 // Rendered from the device code (mise run web-menu); tests/test_ui_pages.py fails while one is stale.
 import menuOfficial from '@/assets/menu-official.png';
 import menuOpenXy from '@/assets/menu-open-xy.png';
 import menuCustom from '@/assets/menu-custom.png';
-import './home.css';
+import '@/pages/home.css';
 
 function InstallLink() {
   return (

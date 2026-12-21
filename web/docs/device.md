@@ -41,7 +41,7 @@ Delete marks a firmware for deletion, saved at once in the selection's `deleted`
 does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1 and the startup one can't be marked, and
 a marked one can't be picked (its radio is disabled). The one that ran is deleted after the switch to the new startup one.
 
-A startup pick, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
+A startup pick, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/manage/data.ts`). The OP-XY
 writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change
 right after waits that out (`config.get` asked again; every file command follows `job.status` until the job ends), never
 fails on it.
@@ -62,13 +62,13 @@ On a Mac, a firmware's `os.ldr` and a `.tfw` pack go over the OP-XY's own MTP (W
 about four times serial's speed, when the browser may use the OP-XY over WebUSB (granted at install or here): the pack
 straight into the inbox, the image into `xy-forever/tmp/mtp-*/` and renamed into its package in the transaction. Each
 is checked over serial by `file.hash` first; a failed send or a different hash goes over serial instead, with the same
-progress (`clients/ts/src/aside.ts`, `web/src/fast-upload.ts`). Firmware's Add/Replace click asks for the permission
+progress (`clients/ts/src/aside.ts`, `web/src/link/fast-upload.ts`). Firmware's Add/Replace click asks for the permission
 (once a load); Content offers one link, "Allow faster uploads", until it is granted. Not on Windows (its own MTP driver
 holds the interface) or with the simulator.
 
 ## Settings
 
-`src/pages/settings.tsx`, `src/settings.ts` (#516): every setting of the OP-XY's own Settings pages, by its sections,
+`src/pages/settings.tsx`, `src/manage/settings.ts` (#516): every setting of the OP-XY's own Settings pages, by its sections,
 under the device's names, each value as a radio with a few words beside it (none where the name says it all: the screen saver's minutes, in one row), On before Off. The names and words are the
 spec's (`protocol/v1.json` `settings`, generated into both clients as `SETTINGS`), so the page and `xyf settings` say
 the same; `tests/test_settings.py` checks the names against the firmware's. Read with `settings.get` (busy until A

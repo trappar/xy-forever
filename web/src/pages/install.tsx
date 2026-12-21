@@ -1,5 +1,5 @@
 // The Install page (#178, #283): the live checklist (install/checklist.ts) in one instance kept for the document, and
-// the app's side of it: the connection it may lend, find or open, and the switch to Manage (detect.ts).
+// the app's side of it: the connection it may lend, find or open, and the switch to Manage (link/detect.ts).
 import { useEffect } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
 import { COLUMN_TITLE } from '@/components/site-header.tsx';
@@ -11,18 +11,18 @@ import type { Client } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
 import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
-import { channelOf } from '../install/release.ts';
-import type { Channel } from '../install/release.ts';
+import { channelOf } from '@/install/release.ts';
+import type { Channel } from '@/install/release.ts';
 import { Bar, Disclosure, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
-import { remembered, useConnection } from '../connection.ts';
-import { findDevice, toManage } from '../detect.ts';
-import { askNotice, canConnect, openDevice } from '../device.ts';
-import { OFFICIAL_121_TFW, STOCK_KB, STOCK_PATH } from '../install/checks.ts';
-import { STALL_MS, computerOf, installFlow } from '../install/checklist.ts';
-import type { Group, InstallDeps, InstallFlow, Lease, View } from '../install/checklist.ts';
-import { simPort } from '../routing.ts';
+import { remembered, useConnection } from '@/link/connection.ts';
+import { findDevice, toManage } from '@/link/detect.ts';
+import { askNotice, canConnect, openDevice } from '@/link/device.ts';
+import { OFFICIAL_121_TFW, STOCK_KB, STOCK_PATH } from '@/install/checks.ts';
+import { STALL_MS, computerOf, installFlow } from '@/install/checklist.ts';
+import type { Group, InstallDeps, InstallFlow, Lease, View } from '@/install/checklist.ts';
+import { simPort } from '@/app/routing.ts';
 
 /** This app's connection, lent (close keeps it): while it holds the port, the Install page uses it and never opens a
  * second link (two readers on one OP-XY split its replies). */

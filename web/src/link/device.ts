@@ -7,9 +7,9 @@ import { Client, JobError, connectWebSerial, fileReason, isXyfError, webSerial }
 import type { SerialConnectOptions } from 'xy-forever';
 import { ASK_TEXT, SERIAL_OFF_TEXT } from 'xy-forever/app';
 import { webSocketOpener } from 'xy-forever/dev';
-import { remember, useConnection } from './connection.ts';
-import { notice } from './notice.ts';
-import { simPort } from './routing.ts';
+import { remember, useConnection } from '@/link/connection.ts';
+import { notice } from '@/app/notice.ts';
+import { simPort } from '@/app/routing.ts';
 
 type DeviceMeta = { label?: string };
 declare module '@tanstack/react-query' {

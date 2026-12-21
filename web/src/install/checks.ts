@@ -2,7 +2,7 @@
 // test/install.test.ts. The stock pins equal stock.json (tests/test_web.py checks that).
 
 import { STOCK_SHA256, XYF_ROOT, hex, sha256 } from 'xy-forever';
-import { bytesText, explorerSize } from '../lib/size.ts';
+import { bytesText, explorerSize } from '@/lib/size.ts';
 
 /** The official stock os.ldr every OP-XY keeps, relative to the dev menu's MTP top level (/yaffs2). */
 export const STOCK_PATH = 'upgrade/firmware/blackfin/bin/os.ldr';

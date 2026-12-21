@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { protocol } from 'xy-forever';
 import type { DeviceInfo } from 'xy-forever';
-import { sha256Hex } from '../src/install/checks.ts';
-import type { ReleasePin } from '../src/install/release.ts';
-import { NOT_BACK, UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '../src/update.ts';
-import type { UpdateStep } from '../src/update.ts';
+import { sha256Hex } from '@/install/checks.ts';
+import type { ReleasePin } from '@/install/release.ts';
+import { NOT_BACK, UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '@/manage/update.ts';
+import type { UpdateStep } from '@/manage/update.ts';
 
 const image = new Uint8Array(1024).fill(17);
 const sha256 = await sha256Hex(image);

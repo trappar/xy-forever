@@ -1,19 +1,19 @@
-// The Settings page's picks (src/settings.ts, #516): shown at once and sent as the OP-XY's own knob; one the OP-XY
+// The Settings page's picks (src/manage/settings.ts, #516): shown at once and sent as the OP-XY's own knob; one the OP-XY
 // refuses goes back with its reason; USB mode MTP asks first and, once sent, ends the connection with the way back; a
 // change made on the OP-XY shows at the next check. A fake connection whose settings.get answers what settings.set set.
 import { afterEach, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { SERIAL_OFF_TEXT } from 'xy-forever/app';
-import { confirmAction } from '../src/ask.tsx';
-import { useConnection } from '../src/connection.ts';
-import { queryClient } from '../src/device.ts';
-import { notice } from '../src/notice.ts';
-import { checkSettings, pickSetting, readSettings } from '../src/settings.ts';
-import type { Settings } from '../src/settings.ts';
+import { confirmAction } from '@/app/ask.tsx';
+import { useConnection } from '@/link/connection.ts';
+import { queryClient } from '@/link/device.ts';
+import { notice } from '@/app/notice.ts';
+import { checkSettings, pickSetting, readSettings } from '@/manage/settings.ts';
+import type { Settings } from '@/manage/settings.ts';
 
-vi.mock('../src/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
-vi.mock('../src/ask.tsx', () => ({ confirmAction: vi.fn() }));
+vi.mock('@/app/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
+vi.mock('@/app/ask.tsx', () => ({ confirmAction: vi.fn() }));
 const failures = () =>
   vi
     .mocked(notice)

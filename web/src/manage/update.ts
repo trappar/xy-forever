@@ -1,6 +1,6 @@
 import type { Client, DeviceInfo } from 'xy-forever';
-import { channelOf, fetchRelease, releaseName } from './install/release.ts';
-import type { ReleasePin } from './install/release.ts';
+import { channelOf, fetchRelease, releaseName } from '@/install/release.ts';
+import type { ReleasePin } from '@/install/release.ts';
 
 // Three byte-sized components match xy_forever/release.py.
 function releaseCode(version: string | null): number | null {

@@ -2,7 +2,7 @@
 // inputs, and the firmware library with the startup firmware. Each is one TanStack Query, read again after a change. A
 // change saved from here shows at once (showChange, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
-import { shownEntry } from './startup.ts';
+import { shownEntry } from '@/manage/startup.ts';
 import { useEffect } from 'react';
 import { MutationObserver, useQuery } from '@tanstack/react-query';
 import {
@@ -17,10 +17,10 @@ import {
   savePackChanges,
 } from 'xy-forever';
 import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
-import { useConnection } from './connection.ts';
-import { device, deviceBusy, errorText, queryClient } from './device.ts';
-import { notice } from './notice.ts';
-import { checkSettings } from './settings.ts';
+import { useConnection } from '@/link/connection.ts';
+import { device, deviceBusy, errorText, queryClient } from '@/link/device.ts';
+import { notice } from '@/app/notice.ts';
+import { checkSettings } from '@/manage/settings.ts';
 
 /** Free bytes on the OP-XY's two storages. */
 export interface Space {

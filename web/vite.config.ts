@@ -1,6 +1,6 @@
 // pnpm run dev: the app on http://127.0.0.1:5173/. The client library (a workspace package) is used from its
 // TypeScript source; xyfRelay lets ?sim=PORT reach the simulator over a WebSocket. appType 'spa':
-// every path without a file serves index.html in dev and preview (the router's paths, src/routing.ts).
+// every path without a file serves index.html in dev and preview (the router's paths, src/app/routing.ts).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -21,8 +21,8 @@ const staticSite: Plugin = {
       const index = bundle['index.html'];
       if (index?.type !== 'asset') throw new Error('The web build did not produce index.html.');
       // The router's paths, read at build time by Node itself (the config bundle would follow its lazy pages).
-      const routing = new URL('./src/routing.ts', import.meta.url).href;
-      const { staticPaths } = (await import(/* @vite-ignore */ routing)) as typeof import('./src/routing.ts');
+      const routing = new URL('./src/app/routing.ts', import.meta.url).href;
+      const { staticPaths } = (await import(/* @vite-ignore */ routing)) as typeof import('./src/app/routing.ts');
       for (const path of staticPaths())
         this.emitFile({ type: 'asset', fileName: `${path}/index.html`, source: index.source });
       // the app for every other address too, served with status 404: the router shows its Page not found

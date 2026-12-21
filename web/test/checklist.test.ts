@@ -6,12 +6,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import { STOCK_121, STOCK_PATH, sha256Hex } from '../src/install/checks.ts';
-import { ADOPT_DETAIL, ENTRY } from '../src/install/finish.ts';
+import { STOCK_121, STOCK_PATH, sha256Hex } from '@/install/checks.ts';
+import { ADOPT_DETAIL, ENTRY } from '@/install/finish.ts';
 
-import { POLL_MS, WAIT_START_MS, computerOf, installFlow } from '../src/install/checklist.ts';
-import type { InstallDeps, Lease } from '../src/install/checklist.ts';
-import type { ReleasePin } from '../src/install/release.ts';
+import { POLL_MS, WAIT_START_MS, computerOf, installFlow } from '@/install/checklist.ts';
+import type { InstallDeps, Lease } from '@/install/checklist.ts';
+import type { ReleasePin } from '@/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
 
 const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts."; // the installed note (#407)

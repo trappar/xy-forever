@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { XyfError, protocol } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import { stockVisible, uninstallXyf } from '../src/uninstall.ts';
+import { stockVisible, uninstallXyf } from '@/manage/uninstall.ts';
 
 const status = (phase: number, detail: string, code = 0) => ({
   phase,

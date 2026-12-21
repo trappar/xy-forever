@@ -13,7 +13,8 @@ import {
   rootRouteId,
   stringifySearchWith,
 } from '@tanstack/react-router';
-import { useConnection } from './connection.ts';
+// relative, the one import here without @/: Node reads this file (staticPaths), and Node has no @/ alias
+import { useConnection } from '../link/connection.ts';
 
 /** ?sim=PORT: the device simulator on 127.0.0.1:PORT through the dev server's relay (development and tests). */
 export interface AppSearch {
@@ -32,26 +33,26 @@ const root = createRootRoute({
     if (useConnection.getState().uninstalling && !location.pathname.endsWith('/manage/'))
       throw redirect({ to: '/manage/' });
   },
-  component: lazyRouteComponent(() => import('./shell.tsx'), 'AppShell'),
+  component: lazyRouteComponent(() => import('@/app/shell.tsx'), 'AppShell'),
 });
 
 /** Home: an OP-XY that answers by itself (a browser that connected before) leads on to Manage. */
 const home = createRoute({
   getParentRoute: () => root,
   path: '/',
-  component: lazyRouteComponent(() => import('./pages/home.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/home.tsx')),
 });
 /** Manage: its pages need a connection; without one it sends the visitor Home (pages/manage.tsx). */
 const manage = createRoute({
   getParentRoute: () => root,
   path: 'manage',
-  component: lazyRouteComponent(() => import('./pages/manage.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/manage.tsx')),
 });
 const device = createRoute({
   getParentRoute: () => manage,
   path: '/',
   staticData: { title: 'Device' },
-  component: lazyRouteComponent(() => import('./pages/device.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/device.tsx')),
 });
 /** Files: ?dir= the folder shown, by its storage's name ("system/content/dlc", "user/projects"; none: both storages),
  * so that a link, a reload and back and forward land on it. */
@@ -66,32 +67,32 @@ const files = createRoute({
     const dir = typeof search['dir'] === 'string' ? search['dir'].replace(/^\/+|\/+$/g, '') : '';
     return dir ? { dir } : {};
   },
-  component: lazyRouteComponent(() => import('./pages/files.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/files.tsx')),
 });
 const firmware = createRoute({
   getParentRoute: () => manage,
   path: 'firmware',
   staticData: { title: 'Firmware' },
-  component: lazyRouteComponent(() => import('./pages/firmware.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/firmware.tsx')),
 });
 const content = createRoute({
   getParentRoute: () => manage,
   path: 'content',
   staticData: { title: 'Content' },
-  component: lazyRouteComponent(() => import('./pages/content.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/content.tsx')),
 });
 const settings = createRoute({
   getParentRoute: () => manage,
   path: 'settings',
   staticData: { title: 'Settings' },
-  component: lazyRouteComponent(() => import('./pages/settings.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/settings.tsx')),
 });
 const install = createRoute({ getParentRoute: () => root, path: 'install' });
 const installIndex = createRoute({
   getParentRoute: () => install,
   path: '/',
   staticData: { title: 'Install' },
-  component: lazyRouteComponent(() => import('./pages/install.tsx')),
+  component: lazyRouteComponent(() => import('@/pages/install.tsx')),
 });
 const routeTree = root.addChildren([
   home,

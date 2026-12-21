@@ -5,7 +5,7 @@
 //   (sent: {type, payload}); the dev-menu command 0xac gets no reply, as on the device.
 // - FakeUsb: navigator.usb with one OP-XY in "mtp file transfer (mac)" mode: a storage with folders and files
 //   (files: path -> bytes), free/total bytes, and the MTP operations mtp.mjs sends.
-import { decode, encode } from '../src/vendor/open-xy/ferret.mjs';
+import { decode, encode } from '@/vendor/open-xy/ferret.mjs';
 
 export interface MidiFrame {
   type: number;

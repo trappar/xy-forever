@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeRefusal, contentText, folderWritable, joinPath, nameProblem, parentOf, TOP } from '../src/model.ts';
+import { changeRefusal, contentText, folderWritable, joinPath, nameProblem, parentOf, TOP } from '@/manage/model.ts';
 
 describe('content state', () => {
   it('describes the content state', () => {

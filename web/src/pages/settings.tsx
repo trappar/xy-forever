@@ -8,7 +8,7 @@ import { SETTINGS } from 'xy-forever';
 import type { SettingName } from 'xy-forever';
 import { PageTitle, Reading } from '@/components/kit.tsx';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group.tsx';
-import { pickSetting, useSettings } from '../settings.ts';
+import { pickSetting, useSettings } from '@/manage/settings.ts';
 
 const cap = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 /** The sections in the OP-XY's order, each with its settings. */
