@@ -859,3 +859,34 @@ test('a browser that connected before opens on Home; its button offers Find and 
   expect(new URL(page.url()).pathname).toBe('/install/');
   await page.close();
 });
+
+test('a link cut while a pack is sent: the notice says so, not "Not connected"', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  let pieces = 0;
+  await page.routeWebSocket('**/xyf-relay?*', (socket) => {
+    const server = socket.connectToServer();
+    const requests = new v1.FrameParser();
+    socket.onMessage((message) => {
+      if (pieces >= 3) return;
+      for (const frame of requests.feed(Buffer.from(message)))
+        if (frame.type === v1.TYPE['file.write_data'] && ++pieces === 3) {
+          socket.close(); // the cable pulled mid-send
+          server.close();
+          return;
+        }
+      server.send(message);
+    });
+    server.onMessage((message) => socket.send(message));
+  });
+  await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+  await expect(page.getByTestId('drop-zone')).toBeVisible({ timeout: 20_000 });
+  const pack = Buffer.alloc(64 * 1024);
+  pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
+  pack.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+  pack[0x44] = 6; // a sound pack, not an OS update
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'cut.tfw', mimeType: '', buffer: pack });
+  await expect(page.getByTestId('notice')).toHaveText('The connection to your OP-XY was lost while sending cut.tfw.');
+  await expect(page.getByTestId('link')).toHaveText('Not connected');
+  await page.close();
+});

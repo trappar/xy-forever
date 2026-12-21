@@ -69,6 +69,15 @@ export function device(): Client {
   return client;
 }
 
+/**
+ * An action's error when the link went away during it (the cable, a restart): what was cut, in place of the reads
+ * after it, which only say "Not connected". null: the link is still up.
+ */
+export function linkLost(client: Client, error: unknown, doing: string): Error | null {
+  if (client.connected && !isXyfError(error, 'disconnected')) return null;
+  return new Error(`The connection to your OP-XY was lost while ${doing}.`, { cause: error });
+}
+
 /** Web Serial or the simulator can be used here. */
 export const canConnect = (): boolean => simPort() !== null || webSerial() !== null;
 

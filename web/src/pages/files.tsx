@@ -15,7 +15,7 @@ import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '@/app/ask.tsx';
-import { device, queryClient, useAction } from '@/link/device.ts';
+import { device, linkLost, queryClient, useAction } from '@/link/device.ts';
 import {
   STORAGES,
   TOP,
@@ -114,14 +114,19 @@ export default function FilesPage() {
       ))
     )
       return;
+    const client = device();
     try {
       for (const f of files) {
         const target = joinPath(cwd, f.name);
         refuse(changeRefusal(target));
-        await device().writeFile(target, new Uint8Array(await f.arrayBuffer()), {
-          onProgress: (done, total) => setProgress(total ? done / total : null),
-          onCheck: () => setProgress(null), // the OP-XY reads it back: no measure
-        });
+        try {
+          await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
+            onProgress: (done, total) => setProgress(total ? done / total : null),
+            onCheck: () => setProgress(null), // the OP-XY reads it back: no measure
+          });
+        } catch (error) {
+          throw linkLost(client, error, `uploading ${f.name}`) ?? error;
+        }
       }
     } finally {
       setProgress(undefined);
