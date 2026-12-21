@@ -1,4 +1,4 @@
-"""The progress screen on the host (target/xyf_mods.cpp, xyf_mods_view.cpp): a boot plan's steps and the
+"""The progress screen on the host (target/ui/mods.cpp, mods_view.cpp): a boot plan's steps and the
 uninstall's, each step's share of the dots by its expected time, the count's text, and the incremental drawing (an
 update draws what a full repaint draws). No device, no simulator."""
 
@@ -9,7 +9,7 @@ import ui_preview as P
 
 M1 = 6  # #187: STOP on the progress screen
 REDRAW = 1  # mods::Effect
-ACCENT, TONE_ACCENT, TONE_FG = 0xFD20, 0xFCC3, 0xF79E  # the progress screen's accent; the frame's (ui_frame tone)
+ACCENT, TONE_ACCENT, TONE_FG = 0xFD20, 0xFCC3, 0xF79E  # the progress screen's accent; the frame's (frame tone)
 
 
 def press(lib, key):
@@ -137,7 +137,7 @@ class Progress(unittest.TestCase):
             self.assertEqual(dots(), want, done)
 
     def test_each_step_shares_the_dots_by_its_expected_time(self):
-        """#418: a plan's step gets the share of the dots its expected time is of the plan's (xyf_step_times.hpp): dc
+        """#418: a plan's step gets the share of the dots its expected time is of the plan's (step_times.hpp): dc
         (226.6 MB) imported then turned on, then the settings saved; its import fills nearly all of the grid, its count's
         half about half of that, and the later steps only the rest; the dots never go back."""
         lib, fb = self.lib, self.fb

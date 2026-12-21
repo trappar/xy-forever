@@ -65,9 +65,9 @@ class ScriptTest(unittest.TestCase):
             '8ab02e3c <xyf_crash_at_illegal>:\n8ab02e48 <xyf_crash_at_unmapped>:\n'
             '8ab03ba4 <__ZN10xy_forever6key_ui11crash_faultEm>:\n'
             '8ab03bb2:\tff e2 2f f9 \tJUMP.L 0x8ab02e10 <xyf_crash_fault>;\n'
-            '8ab0f7ac <__ZN10xy_forever11usb_service13crash_commandEhPKhj>:\n'
+            '8ab0f7ac <__ZN10xy_forever8usb_menu13crash_commandEhPKhj>:\n'
             '8ab0f7fe:\tff e2 d3 a1 \tJUMP.L 0x8ab03ba4 <__ZN10xy_forever6key_ui11crash_faultEm>;\n'
-            '8ab10888:\tff e3 92 f7 \tCALL 0x8ab0f7ac <__ZN10xy_forever11usb_service13crash_commandEhPKhj>;\n'
+            '8ab10888:\tff e3 92 f7 \tCALL 0x8ab0f7ac <__ZN10xy_forever8usb_menu13crash_commandEhPKhj>;\n'
         )
         self.assertEqual(ct.expected(asm, 'excpt'), (0x8AB02E2C, 0x8AB1088C))  # EXCPT: the next instruction
         self.assertEqual(ct.expected(asm, 'unmapped'), (0x8AB02E48, 0x8AB1088C))

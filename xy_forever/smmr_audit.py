@@ -1,5 +1,5 @@
 """System MMR read audit for xyf_build.py (#314): ADSP-BF70x anomaly 19000058, "System MMR Reads Can Cause Core
-Hang". Every system MMR read in our own code is the padded load of target/xyf_smmr.hpp: NOPs on both sides, the
+Hang". Every system MMR read in our own code is the padded load of target/platform/smmr.hpp: NOPs on both sides, the
 load on an 8-byte boundary. The compiler does not know the rule, so the linked image is checked."""
 
 import re
@@ -67,4 +67,6 @@ def check_smmr_reads(out, names):
         path = out / (name + '.asm')
         if path.is_file():
             faults = smmr_read_faults(path.read_text())
-            require(not faults, '%s: %s (target/xyf_smmr.hpp, anomaly 19000058)' % (path.name, '; '.join(faults[:8])))
+            require(
+                not faults, '%s: %s (target/platform/smmr.hpp, anomaly 19000058)' % (path.name, '; '.join(faults[:8]))
+            )

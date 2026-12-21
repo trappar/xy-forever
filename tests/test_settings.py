@@ -1,5 +1,5 @@
-"""The settings record (/yaffs2/xy-forever/settings.json) and the confirm gate, target/xyf_settings.hpp, on the
-host (tests/native/xyf_settings_test.cpp): defaults when absent (confirm on, PLAY held, MTP + Serial), exact values (usb=mtp from before MTP alone: MTP + Serial), round trip, a record with the old
+"""The settings record (/yaffs2/xy-forever/settings.json) and the confirm gate, target/records/settings.hpp, on the
+host (tests/native/settings_test.cpp): defaults when absent (confirm on, PLAY held, MTP + Serial), exact values (usb=mtp from before MTP alone: MTP + Serial), round trip, a record with the old
 knob= key, one before power_on / usb (#21), a newer format (the defaults, newer set), the page rows and their texts,
 and the gate (only
 a real PLAY / STOP answers; injected keys and releases are ignored; 30 s bound, wrap-safe)."""
@@ -19,21 +19,21 @@ class SettingsTests(unittest.TestCase):
         with the default's check (settings.json, else settings.old) before it builds the check's status in the same
         scratch, and B opens the menu only for always after a good check. (The simulator has no composite:
         the simulator checked the rest until #233.)"""
-        composite = (ROOT / 'target/usb_service_composite.ipp').read_text()
+        composite = (ROOT / 'target/menu/usb_menu_composite.ipp').read_text()
         self.assertNotIn('settings()', composite)
         self.assertIn('    const bool trial = true;\n#endif', composite)
         self.assertIn('mu::begin(mu::stock_port())', composite)
-        self.assertNotIn('kConfigMtp', (ROOT / 'target/mtp_usb.cpp').read_text())  # #186's MTP alone: gone
-        settings = (ROOT / 'target/usb_service_settings.ipp').read_text()
+        self.assertNotIn('kConfigMtp', (ROOT / 'target/usb/mtp_usb.cpp').read_text())  # #186's MTP alone: gone
+        settings = (ROOT / 'target/menu/usb_menu_settings.ipp').read_text()
         self.assertIn('bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }', settings)
         self.assertIn('bool mtp_off() { return settings_record.usb == xs::usb_serial; }', settings)
-        session = (ROOT / 'target/usb_service_mtp_session.ipp').read_text()
-        self.assertIn('xy_forever::usb_service::mtp_off() ? mr::r_access_denied : 0; // #191', session)
+        session = (ROOT / 'target/menu/usb_menu_mtp_session.ipp').read_text()
+        self.assertIn('xy_forever::usb_menu::mtp_off() ? mr::r_access_denied : 0; // #191', session)
         self.assertIn('m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off);', session)  # #456
-        home_text = (ROOT / 'target/usb_service_home.ipp').read_text()
+        home_text = (ROOT / 'target/menu/usb_menu_home.ipp').read_text()
         self.assertIn('off = type != P::t_hello && serial_refuses(type);', home_text)
         self.assertIn('else if (off) status_only(type, seq, P::s_serial_off);', home_text)
-        home = (ROOT / 'target/usb_service_home.ipp').read_text()
+        home = (ROOT / 'target/menu/usb_menu_home.ipp').read_text()
         wait = home.index(
             'if (usb_deferred && !settings_load() && now() - usb_deferred_ms < usb_settings_ms) return 0;'
         )
@@ -43,11 +43,11 @@ class SettingsTests(unittest.TestCase):
                 'if (usb_deferred) {\n        usb_deferred = 0;\n        usb_begin();\n        return 0;\n    }'
             ),
         )
-        a_menu = (ROOT / 'target/file_boot_a_menu.ipp').read_text()
+        a_menu = (ROOT / 'target/boot/file_boot_a_menu.ipp').read_text()
         self.assertLess(
             a_menu.index('a_settings(storage, mounted, settings)'), a_menu.index('xyf_boot::CheckStatus& s = ')
         )
-        b_menu = (ROOT / 'target/file_boot_b_menu.ipp').read_text()
+        b_menu = (ROOT / 'target/boot/file_boot_b_menu.ipp').read_text()
         self.assertIn(
             '} else if ((reason == reason_ok || reason == reason_content) &&\n'
             '                   b_status().power_on == xyf::settings::power_always)',
@@ -56,11 +56,11 @@ class SettingsTests(unittest.TestCase):
 
     def test_the_spec_names_what_the_device_names(self):
         """#516: the spec's settings (protocol/v1.json `settings`: what the web app and xyf show) are the device's
-        Settings rows, sections, values and settings.json words, in settings.set's order (xyf_settings.hpp usb_row)."""
+        Settings rows, sections, values and settings.json words, in settings.set's order (settings.hpp usb_row)."""
         import json
         import re
 
-        hpp = (ROOT / 'target/xyf_settings.hpp').read_text()
+        hpp = (ROOT / 'target/records/settings.hpp').read_text()
 
         def words(name):
             body = re.search(r'%s(?:\[[a-z_]*\])?\s*=\s*\{(.*?)\};' % re.escape(name), hpp, re.S).group(1)

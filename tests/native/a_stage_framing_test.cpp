@@ -1,8 +1,8 @@
-// target/storage_server_a_stage.ipp: the production A quarantine seam, with independently addressed stock request
+// target/link/storage_server_a_stage.ipp: the production A quarantine seam, with independently addressed stock request
 // fields: count, queue and body stay distinct. State/admission and storage effects are covered by
 // test_a_install_stage's full simulator.
 #include "doctest.h"
-#include "xyf_hw.hpp"
+#include "platform/hw.hpp"
 #include <stdint.h>
 #include <map>
 
@@ -69,7 +69,7 @@ struct Stock121PeerSession {
 };
 #define XYF_A_STAGE 1
 #define __attribute__(x) // The firmware's ELF data section has no role in this host-only seam test.
-#include "storage_server_a_stage.ipp"
+#include "link/storage_server_a_stage.ipp"
 #undef __attribute__
 }  // namespace
 

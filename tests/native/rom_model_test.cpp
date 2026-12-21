@@ -1,6 +1,6 @@
-// target/boot_rom.hpp: the ROM reader context layout and the bounded source.
+// target/platform/boot_rom.hpp: the ROM reader context layout and the bounded source.
 #include "doctest.h"
-#include "boot_rom.hpp"
+#include "platform/boot_rom.hpp"
 #include <string.h>
 
 using namespace xy_forever::boot_rom;

@@ -11,11 +11,11 @@
   "tasks": {
     "//#firmware-build": {
       "inputs": [
-        "target/*.cpp",
-        "target/*.hpp",
-        "target/*.ipp",
-        "target/*.inc",
-        "target/*.s",
+        "target/**/*.cpp",
+        "target/**/*.hpp",
+        "target/**/*.ipp",
+        "target/**/*.inc",
+        "target/**/*.s",
         "native/*.cpp",
         "native/*.hpp",
         "native/*.ipp",

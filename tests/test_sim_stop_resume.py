@@ -1,6 +1,6 @@
 """STOP and a power cut in the boot plan (#291), in the simulator. STOP stops the running step at once (a pack import)
 and the menu stays; what is done stays done, and the plan's record (xy-forever/converged.json,
-xyf_converge.hpp plan_running_text) says the plan did not finish. The next start goes on before anything else: a
+converge.hpp plan_running_text) says the plan did not finish. The next start goes on before anything else: a
 start holding PLAY (the menu's why_resume, the menu stays after it) or a plain power-on (A doubts the record, the plan
 runs, then the OS). Finished steps do not run again: an import goes on from its progress record (or, in the blob
 phase, from the members already linked). Each ends as an uninterrupted run would.
@@ -23,7 +23,7 @@ TMP = 'xy-forever/tmp'
 PLAN_RUNNING = native_json.record(native_json.CONVERGED_SCHEMA, {'plan': 'running'}).decode()
 FINISHED = PLAN_RUNNING.split('"plan"')[0] + '"inputs":'  # a fingerprint: the plan finished
 STOPPED = 'Stopped: the next start goes on from here.'
-MEMBERS = 300  # past one progress record (usb_service_pack_import.ipp progress_members: every 256 members)
+MEMBERS = 300  # past one progress record (usb_menu_pack_import.ipp progress_members: every 256 members)
 RECORDED = 256
 ENTRIES = MEMBERS + 2  # the archive's members: the samples, the manifest and the marker (partial_upgrade)
 SMALL = 20  # a pack for the phases after the extraction (no progress record needed)

@@ -1,7 +1,7 @@
 // Original bounded decoder implementing RFC 1951 (https://www.rfc-editor.org/rfc/rfc1951).
 // No source is copied from zlib, puff, miniz or another implementation.
 #include "inflate.hpp"
-#include "../target/xyf_crc32.hpp"
+#include "../target/platform/crc32.hpp"
 
 namespace xyf_core { namespace zip {
 namespace {
@@ -521,7 +521,7 @@ bool compressed(Bits& bits, Output& output, InflateWorkspace& workspace) {
 }
 }
 
-// Running (pre-inverted) CRC-32 state, over target/xyf_crc32's table (the one copy in the image).
+// Running (pre-inverted) CRC-32 state, over target/platform/crc32's table (the one copy in the image).
 U32 crc32_update(U32 running, const Byte* data, U32 count) { return ~xyf::crc::update(~running, data, count); }
 
 Status inflate_raw(const Reader& reader, U32 offset, U32 compressed_size, U32 expected_size,

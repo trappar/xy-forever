@@ -4,9 +4,9 @@ Part of [content jobs](jobs.md). The adoption it runs is described there; the co
 [content-set.md](content-set.md).
 
 A first start is a fresh install: no OS in the library. A's check of the default then reports
-`doubt_onboard` (`xyf_converge.hpp`), and B opens the menu whatever Menu at power-on says; with PLAY held it opens
+`doubt_onboard` (`converge.hpp`), and B opens the menu whatever Menu at power-on says; with PLAY held it opens
 anyway. Once the menu has read the library and the record, it runs the setup as the converge sequence (`why_adopt`,
-`xyf_mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 5, `plan_label`) and the menu
+`mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 5, `plan_label`) and the menu
 log names (`setup: step | i/5 | label`):
 
 1. "Checking the OS": first `xy-forever/onboarding.json` (`state` `running`, written as `config.json` is), then the
@@ -24,7 +24,7 @@ log names (`setup: step | i/5 | label`):
 
 It asks nothing (#407): no `settings.json` is written, so Menu at power-on stays PLAY held (its default). The
 computer connected during this boot is not asked "Allow this computer?" (#65): its first connection is allowed at
-once, and once that cable is out the next one is asked as before (`usb_service_trust.ipp`).
+once, and once that cable is out the next one is asked as before (`usb_menu_trust.ipp`).
 
 While `onboarding.json` says `running`, A reports `doubt_onboard` again and the menu runs the setup again: each
 step skips what is done (a power cut after the copy goes on at its content set), so a cut setup resumes. An OP-XY updated from an earlier XY Forever has an OS in the library and no

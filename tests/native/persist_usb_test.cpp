@@ -1,18 +1,18 @@
 // The USB dispatcher, package.session and persistence guards from the product source.
 // Test doubles provide the clock, transport, menu progress and the results of completed jobs.
-// The content job and crash boundaries run separately in xyf_content_test.cpp and converge_test.cpp.
+// The content job and crash boundaries run separately in content_test.cpp and converge_test.cpp.
 #include "doctest.h"
 #include "hash.hpp"
-#include "usb_proto.hpp"
-#include "xyf_catalog.hpp"
-#include "xyf_converge.hpp"
+#include "usb/usb_proto.hpp"
+#include "boot/catalog.hpp"
+#include "boot/converge.hpp"
 #include <cstring>
 #include <string>
 
 namespace {
 using U32 = uint32_t;
 namespace P = xyf::usbp;
-const U32 t_prepare = 0x100u | P::t_startup; // usb_service.hpp
+const U32 t_prepare = 0x100u | P::t_startup; // usb_menu.hpp
 namespace xg = xyf::config;
 namespace xc = xyf::converge;
 constexpr U32 s_ok = P::s_ok;
@@ -73,7 +73,7 @@ U32 read_file(const char* path, U32, bool, uint8_t* data, U32 room, U32& got, U3
     return s_ok;
 }
 }
-namespace usb_service {
+namespace usb_menu {
 struct JobView {
     U32 id, state;
 };
@@ -109,7 +109,7 @@ void converge_begin(U32 why) {
 }
 U32 converge_once(const char*, bool) { return P::s_unsupported; }
 U32 moved(bool) { return 0; }
-namespace m { // the progress screen (xyf_mods.hpp): mark() lights every dot before the boot
+namespace m { // the progress screen (mods.hpp): mark() lights every dot before the boot
 struct Progress {
     U32 complete;
 };
@@ -119,7 +119,7 @@ m::Progress run;
 }}
 #define XYF_OR_MTP_BUSY
 #include "persist.inc"
-#include "usb_service_package_session.ipp"
+#include "menu/usb_menu_package_session.ipp"
 #undef XYF_OR_MTP_BUSY
 
 U32 session(U32 action, uint8_t token) {

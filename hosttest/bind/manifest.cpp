@@ -1,5 +1,5 @@
-// target/xyf_manifest.hpp: the strict info.txt reader, the files.sha256 list reader, the recogniser and the
-// dependency rules (tests/test_xyf_manifest.py).
+// target/records/manifest.hpp: the strict info.txt reader, the files.sha256 list reader, the recogniser and the
+// dependency rules (tests/test_manifest.py).
 #include <cstddef>
 #include <cstring>
 #include <string>
@@ -9,8 +9,8 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
-#include "target/xyf_manifest.hpp"
-#include "target/xyf_store.hpp"
+#include "target/records/manifest.hpp"
+#include "target/records/store.hpp"
 
 namespace nb = nanobind;
 using namespace xyf::manifest;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Put the XY Forever menu through its paces (#415) with no hands, and time each operation by the device's frame log
-(target/xyf_frame_log.hpp, `xyf-host frames`): its duration, the frames sent, the worst frame interval, the worst
+(target/diag/frame_log.hpp, `xyf-host frames`): its duration, the frames sent, the worst frame interval, the worst
 input gap, the hitches (input gaps over 50 ms) and, for a key, the time from the key to the frame that showed it.
 
 It never boots a firmware. A boot plan (a pack on or off, a base's content switch) runs as a resumed plan (#291): the
@@ -32,7 +32,7 @@ from xy_forever import usb_proto as P
 from xy_forever.xyf_host import KEYS
 
 XYF = '/yaffs2/xy-forever'
-PLAN_RECORD = XYF + '/converged.json'  # target/xyf_converge.hpp mark_path, plan_running_text
+PLAN_RECORD = XYF + '/converged.json'  # target/boot/converge.hpp mark_path, plan_running_text
 PLAN_RUNNING = b'{"schema":"xy-forever.converged","schema_version":1,"plan":"running"}\n'
 SETUP_RECORD = XYF + '/onboarding.json'  # setup_path, setup_running_text
 SETUP_RUNNING = b'{"schema":"xy-forever.onboarding","schema_version":1,"state":"running"}\n'

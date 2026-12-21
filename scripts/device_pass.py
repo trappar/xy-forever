@@ -110,7 +110,7 @@ NOT_FOUND = P.STATUS_NAMES.index('not_found')
 SESSIONS = paths.SESSIONS
 STOCK_OS_LDR = paths.STOCK_121 / 'os.ldr'
 
-# Waits (s), sized to the known outcome time (OPERATING.md, usb_service.hpp).
+# Waits (s), sized to the known outcome time (OPERATING.md, usb_menu.hpp).
 T_ANSWER = 5.0  # home answers HELLO within ~10 ms (session logs); xyf_host: 5 s per call
 T_GONE = 5.0  # REBOOT: USB stops ~150 ms after the reply (home_reboot: 50 + 100 ms)
 T_BACK = 15.0  # REBOOT -> service answers again in ~3.7 s (Test 040)
@@ -118,7 +118,7 @@ T_DRY = 20.0  # dry run: A mounts (up to ~5 s, 076), reads the default (0.5 s, 0
 # 0.4 s (090), then the reset drops USB
 T_INSTALL = 120.0  # install ~14 s + verify 1.3 s (039); xyf_host's own bound is 900 s
 T_KEEPALIVE = 10.0  # keepalive.sh's first status
-MARKER, MARKER_MAGIC = 0x8BFFF000, 0x52465859  # usb_service.hpp reboot marker ("YXFR")
+MARKER, MARKER_MAGIC = 0x8BFFF000, 0x52465859  # usb_menu.hpp reboot marker ("YXFR")
 MARKER_BITS = ((0x100, 'held'), (0x400, 'menu'))
 PASS_FILE = '/yaffs2/xy-forever/log/device-pass.txt'
 PASS_FILE2 = '/yaffs2/xy-forever/log/device-pass-2.txt'
@@ -140,13 +140,13 @@ SETTLE = 9.0  # B closes the write window 8 s after the last write (storage_serv
 T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polled once a second
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
-# The saved configuration (target/xyf_config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
-# RGB, filter none) of #187's frame (target/ui_frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
+# The saved configuration (target/records/config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
+# RGB, filter none) of #187's frame (target/ui/frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
 # firmware, content, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
 # an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The content row is row 1.
 HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 49, 23, 2, 1
 HOME_BAND = (46, 166)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
-ACCENT = bytes((255, 154, 24))  # ui_frame tone::accent (0xfcc3): the orange dots and the changes count
+ACCENT = bytes((255, 154, 24))  # frame tone::accent (0xfcc3): the orange dots and the changes count
 # Protocol stage (docs/PROTOCOL.md).
 PRE_V1 = 'pre-v1 device'
 HELLO_ROUNDS = 5

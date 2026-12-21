@@ -3,7 +3,7 @@
 The stock dev-menu MTP walks /yaffs2 with fixed 10-entry stacks (889f1ff6): after it has walked a file 7
 folders deep, the dev menu's Track 5 in that boot hangs and the next boot needs a storage repair (8: it cannot
 read or delete the file; 9: it crashes). XY Forever's file service refuses deeper folders and files
-(target/file_engine.hpp, file_client::rename for a folder moved deeper); the host tools check first so that
+(target/link/file_engine.hpp, file_client::rename for a folder moved deeper); the host tools check first so that
 they say why. Reads, listing and removals work at any depth, so an older deep tree can still be deleted.
 """
 

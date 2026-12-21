@@ -20,7 +20,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 The menu logs its last 32 raw input events: `uv run xyf-host inputs` (`--watch`: each new one as
 it comes). Each key event as the stock callback gives it (id, press or release; the host's `key`
 command marked "(host)"), and each record of an accepted knob frame (id, signed count), on the
-menu's millisecond clock (`target/knob_input.hpp` `InputLog`, diag.status block INP1).
+menu's millisecond clock (`target/ui/knob_input.hpp` `InputLog`, diag.status block INP1).
 
 Checked on the device (2026-11-23, build `242505c6`):
 
@@ -66,7 +66,7 @@ this is the only count. The menu moves one row per 2 counts of all knobs togethe
 
 ### Where codes (#114)
 
-Each blocking wait on B sets a where code (`target/where.hpp`; product builds only). A wait still running after
+Each blocking wait on B sets a where code (`target/diag/where.hpp`; product builds only). A wait still running after
 500 ms while the menu has the screen paints `W<code>` in the top-right corner once, from its own loop through the
 menu's present (never from an interrupt), and the menu redraws without it when the wait ends. Normal waits paint
 nothing. The crash screen names the wait B was in, else the last one it left.

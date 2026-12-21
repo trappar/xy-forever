@@ -1,8 +1,8 @@
-// target/xyf_hw.hpp's simulator side: a device address maps through emulated memory and back, and a stock
+// target/platform/hw.hpp's simulator side: a device address maps through emulated memory and back, and a stock
 // function at a fixed address reaches the simulator's shims with its address and arguments.
 #include "doctest.h"
 #define XYF_SIM 1
-#include "xyf_hw.hpp"
+#include "platform/hw.hpp"
 #undef XYF_SIM
 
 // The doctest binary does not link the simulator's board runtime.

@@ -1,5 +1,5 @@
 // Included by stock.cpp in namespace xyf_sim.
-// ---- Each processor's boot ROM: the OTP init and read (target/otp_keys.cpp) ------------------------------
+// ---- Each processor's boot ROM: the OTP init and read (target/platform/otp_keys.cpp) ------------------------------
 bool rom_otp_initialised = false;                      // per processor start, as the ROM's own state
 void otp_start() {
     rom_otp_initialised = (role ? shared->otp_preinit.load() : shared->a_otp_preinit.load()) != 0;

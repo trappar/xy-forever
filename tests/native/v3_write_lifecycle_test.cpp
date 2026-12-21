@@ -1,8 +1,8 @@
-// target/cold_storage.cpp, storage_server.cpp: the device's write-window lifecycle functions (cut at build time:
+// target/boot/cold_storage.cpp, storage_server.cpp: the device's write-window lifecycle functions (cut at build time:
 // tests/native/extract.py) against fault-injected YAFFS calls. Only the Blackfin memory barrier is replaced; this
 // validates control flow, not the stock implementation or physical storage.
 #include "doctest.h"
-#include "xyf_hw.hpp"
+#include "platform/hw.hpp"
 #include <cstdint>
 #include <map>
 #include <vector>

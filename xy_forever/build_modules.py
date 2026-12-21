@@ -4,37 +4,37 @@ TFW_CHECK_MODULES = ('tfw_check', 'tfw', 'tfw_signature', 'p224', 'aes', 'zip')
 JSON_MODULES = ('json',)
 TFW_TARGET_MODULES = ('otp_keys', 'tfw_device_check', 'tfw_import_source')
 PACK_MODULES = ('pack_manifest',)  # content packs' vendor manifests (sound_pack_archive.hpp)
-MENU_STATE_MODULES = ('xyf_mods', 'xyf_mods_view', 'xyf_mods_io')
+MENU_STATE_MODULES = ('mods', 'mods_view', 'mods_io')
 USB_STORAGE_MODULES = (
     'usb_proto',
-    'xyf_store',
-    'xyf_state',
-    'xyf_state_write',
-    'xyf_filelist',
-    'xyf_manifest',
-    'xyf_recognise',
+    'store',
+    'state',
+    'state_write',
+    'filelist',
+    'manifest',
+    'recognise',
 )
 GC_MODULES = (
     (
         'inflate',
-        'xyf_stage2',
-        'xyf_store',
-        'xyf_state',
-        'xyf_state_write',
-        'xyf_library',
-        'xyf_cold_library',
-        'xyf_catalog',
-        'xyf_crc32',
-        'ui_pages',
-        'ui_frame',
-        'ui_gfx',
-        'xyf_menu',
-        'xyf_menu_view',
-        'xyf_manifest',
-        'xyf_package_record',
-        'xyf_recognise',
+        'stage2',
+        'store',
+        'state',
+        'state_write',
+        'library',
+        'cold_library',
+        'catalog',
+        'crc32',
+        'pages',
+        'frame',
+        'gfx',
+        'menu',
+        'menu_view',
+        'manifest',
+        'package_record',
+        'recognise',
         'usb_proto',
-        'xyf_filelist',
+        'filelist',
     )
     + JSON_MODULES
     + TFW_TARGET_MODULES
@@ -44,11 +44,17 @@ GC_MODULES = (
 )
 
 
+def target_file(source, name):
+    """target/<area>/<name>: a file name is unique across target/'s area folders."""
+    (path,) = (source / 'target').glob('*/' + name)
+    return path
+
+
 def compile_tfw(cpp, source):
     for name in TFW_CHECK_MODULES:
         cpp(name, source / ('native/' + name + '.cpp'))
     for name in TFW_TARGET_MODULES:
-        cpp(name, source / ('target/' + name + '.cpp'))
+        cpp(name, target_file(source, name + '.cpp'))
 
 
 # The Python modules the firmware build runs: xyf_build and what it imports. Only these are firmware inputs
@@ -78,7 +84,7 @@ BUILD_PYTHON = (
 
 def own_sources(source, suffixes):
     """Build fingerprints include pinned vendor code and its provenance/license."""
-    files = [p for d in ('target', 'native') for p in (source / d).iterdir() if p.is_file() and p.suffix in suffixes]
+    files = [p for d in ('target', 'native') for p in (source / d).rglob('*') if p.is_file() and p.suffix in suffixes]
     files += [source / 'xy_forever' / (name + '.py') for name in BUILD_PYTHON if '.py' in suffixes]
     files += [source / 'toolchains.json', source / 'stock_facts.json']
     files += [p for p in (source / 'third_party').rglob('*') if p.is_file()]

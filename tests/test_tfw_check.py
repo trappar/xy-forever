@@ -389,16 +389,16 @@ class BuilderRules(unittest.TestCase):
         builder.check_otp_data({}, symbols)
 
     def test_sources(self):
-        keys = (ROOT / 'target/otp_keys.cpp').read_text()
+        keys = (ROOT / 'target/platform/otp_keys.cpp').read_text()
         self.assertIn('#if defined(__bfin__) || defined(XYF_SIM)\nnamespace xy_forever { namespace otp_keys {', keys)
         self.assertEqual(keys.count('stock<0x04000054u, void>(0u)'), 1)
         self.assertEqual(keys.count('stock<0x04000048u, U32>(selector, buffer)'), 1)
         self.assertNotRegex(keys, r'0x0400004c|0x04000050|selector, 5|5u, scratch|6u, scratch')
-        for path in [*ROOT.glob('target/*.?pp'), *ROOT.glob('native/*.?pp')]:
+        for path in [*ROOT.glob('target/*/*.?pp'), *ROOT.glob('native/*.?pp')]:
             if path.name not in ('otp_keys.cpp', 'boot_services.cpp'):
                 self.assertNotIn('0x04000048', path.read_text(), path.name)
                 self.assertNotIn('0x04000054', path.read_text(), path.name)
-        service = unit_text(ROOT / 'target/usb_service.cpp')
+        service = unit_text(ROOT / 'target/menu/usb_menu.cpp')
         self.assertIn(
             '\n        else if (type == P::t_tfw_check) tfw_check(seq, payload, length);',
             service,

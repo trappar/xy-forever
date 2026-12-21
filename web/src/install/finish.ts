@@ -3,7 +3,7 @@
 // plan_steps, plan_label): with no stock entry in its library it adopts the device's own
 // /yaffs2/upgrade/firmware/blackfin/bin/os.ldr (hashed on the device, against the stock 1.2.1 SHA-256), copies it into
 // library entry opxy-121 and saves it as the base and the default (#407: asking nothing); the menu stays
-// (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/usb_service_adopt.ipp;
+// (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/menu/usb_menu_adopt.ipp;
 // docs/storage/jobs.md). #407: it also adds the OS the install page kept (/yaffs2/previous-os.ldr) as library entry
 // `previous`, with the content as found, and makes it the default; a stock os.ldr that is missing or not 1.2.1 means no
 // OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json says whether OS 1.2.1's

@@ -212,7 +212,7 @@ class Base:
 PLAY, STOP, SHIFT = 51, 52, 55
 M1, M4, CLICK1 = 6, 9, 10  # #187: back, boot, knob 1's push
 TURN_BACK, TURN_ON = 56, 57  # diag.key: knob 1 turned one row (injected only); knob n: + 2 (n - 1)
-CONTENT_ROW = 1  # home's rows from the top: firmware, content (xyf_menu MainItem)
+CONTENT_ROW = 1  # home's rows from the top: firmware, content (menu MainItem)
 
 
 class Menu(Base):

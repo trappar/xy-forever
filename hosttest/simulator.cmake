@@ -1,5 +1,5 @@
 # The device simulator (xy_forever/sim.py, docs/architecture/simulator.md): the device's own sources (target/, native/)
-# as they are, built with XYF_SIM (target/xyf_hw.hpp) and a variant's product defines. Included by
+# as they are, built with XYF_SIM (target/platform/hw.hpp) and a variant's product defines. Included by
 # hosttest/CMakeLists.txt (the variants `uv sync` builds) and hosttest/sim/CMakeLists.txt (another variant, on demand).
 # Needs ROOT and Python_EXECUTABLE.
 set(GENERATE ${CMAKE_CURRENT_LIST_DIR}/generate.py)

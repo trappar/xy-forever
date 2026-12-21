@@ -117,7 +117,7 @@ from xy_forever.xyf_entry import ID, ID_RULE
 
 # Test 049 put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
 WRITE_PATH_RE = re.compile(r'^/yaffs2/xy-forever(/[A-Za-z0-9._-]{1,64}){1,4}$')
-# Test 058: key numbers (xyf_menu.hpp / key_ui.cpp): KPlay 51, KStop 52, -/+ 53/54, shift 55, track1 6.
+# Test 058: key numbers (menu.hpp / key_ui.cpp): KPlay 51, KStop 52, -/+ 53/54, shift 55, track1 6.
 # #187: m1-m4 are track1-track4 (the buttons under the screen), click1-click4 the knob pushes (track5-track8), and
 # knobN- / knobN+ turn knob N one row (diag.key 56..63: injected only).
 KEYS = dict(
@@ -767,7 +767,7 @@ def files_command(dev, hello, args):
     return 0
 
 
-SAVE_TIMES = '/yaffs2/xy-forever/log/save-times.txt'  # target/xyf_save_log.hpp
+SAVE_TIMES = '/yaffs2/xy-forever/log/save-times.txt'  # target/records/save_log.hpp
 
 
 def save_times_table(text):
@@ -807,7 +807,7 @@ def decode_status(body):
         regions.append(dict(address=0, bytes=len(data), offset=len(dump)))
         dump += data
     return dict(
-        usb_service=census_usb.usb_service(regions, dump),
+        usb_service=census_usb.usb_menu(regions, dump),
         remote_read=census.remote_read(regions, dump),
         boot_timing=census.boot_timing(regions, dump),
         storage_start=census.storage_start(regions, dump),  # 191

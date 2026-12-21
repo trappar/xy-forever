@@ -6,13 +6,13 @@ from pathlib import Path
 import ui_preview as P
 from ui_preview import shot
 
-NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(10)  # xyf_menu Action
+NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_STARTUP, MARK_BASE = range(10)  # menu Action
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE = range(10)  # Screen
-PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
-OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # xyf_menu PackOp
+PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
+OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
 M1, M3, M4 = 6, 8, 9  # #187: the buttons under the screen
-FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # xyf_menu MainItem (#187)
+FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # menu MainItem (#187)
 
 
 class UiFlowTest(unittest.TestCase):
@@ -129,7 +129,7 @@ class UiFlowTest(unittest.TestCase):
 
     def test_settings_pages(self):
         """#187: Settings is section . setting . value, a section's own page and a setting's own page (every value, the
-        line on what the selected one does); the keys as tests/native/xyf_menu_test.cpp has them. Here: every page
+        line on what the selected one does); the keys as tests/native/menu_test.cpp has them. Here: every page
         draws inside the visible rows with each value, and a newer record's line.
         Previews into XYF_SETTINGS_PREVIEW when set."""
         import os
@@ -187,7 +187,7 @@ class UiFlowTest(unittest.TestCase):
         changes it), the disk free after the next boot in the header; knob 1's push opens a pack's page (its facts),
         knob 2 its on/off, SHIFT + m3 every pack, m4 the delete mark (#413: the row then "delete", m4 its undo); m1
         back. The keys as
-        tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the visible rows. Previews into
+        tests/native/menu_test.cpp has them; here, that each screen draws inside the visible rows. Previews into
         XYF_CONTENT_PREVIEW when set."""
         import os
 
@@ -306,12 +306,12 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_key(KNOB1), REDRAW)  # nor by knob 1's push
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 2))  # the undo
         self.lib.flow_base_marks(0, 1 << 2)
-        self.assertEqual((self.lib.flow_key(KNOB2), self.lib.flow_key(KNOB1)), (PICK_BASE, PICK_BASE))
+        self.assertEqual((self.lib.flow_key(KNOB2), self.lib.flow_key(KNOB1)), (PICK_STARTUP, PICK_STARTUP))
 
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is the bases with their status (a check mark on the startup one, "delete" or "can't boot"; the line: why a key
         did nothing); Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
-        why at m4's press. The keys as tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the
+        why at m4's press. The keys as tests/native/menu_test.cpp has them; here, that each screen draws inside the
         visible rows. Previews into XYF_FIRMWARE_PREVIEW when set."""
         import os
 
@@ -340,7 +340,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertNotEqual(bytes(self.fb), drawn)
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (NONE, FIRMWARE_PAGE))  # not picked
         self.lib.flow_item_flags(2, 1)
-        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_entry()), (PICK_BASE, 2))  # knob 1's push picks
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_entry()), (PICK_STARTUP, 2))  # knob 1's push picks
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
         rows = [
             (b'firmware', b'OP-XY 1.2.5', b''),

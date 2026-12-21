@@ -1,6 +1,6 @@
-// target/xyf_frame_log.hpp (#415): the menu loop's frame and input intervals, hitches, key latency and the ring.
+// target/diag/frame_log.hpp (#415): the menu loop's frame and input intervals, hitches, key latency and the ring.
 #include "doctest.h"
-#include "xyf_frame_log.hpp"
+#include "diag/frame_log.hpp"
 using namespace xyf::frame_log;
 
 TEST_CASE("frame log: buckets at their bounds") {

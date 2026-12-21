@@ -55,7 +55,7 @@ Tool timeout: 5 s. Since 1.43.
 Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line
 the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with
 its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it
-all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
+all). The device keeps its own copy of the names (target/records/settings.hpp, checked against these); the sentences are for the web app and the host tools.
 
 | `setting` | Setting | Value | Name | What it does |
 |---|---|---|---|---|

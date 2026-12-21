@@ -1,4 +1,4 @@
-// target/xyf_official_content.hpp: the official paths and op1_factory.json put back (#331).
+// target/content/official_content.hpp: the official paths and op1_factory.json put back (#331).
 #include <string>
 #include <tuple>
 #include <vector>
@@ -6,7 +6,7 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
-#include "target/xyf_official_content.hpp"
+#include "target/content/official_content.hpp"
 
 namespace nb = nanobind;
 namespace o = xyf::official;

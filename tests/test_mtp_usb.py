@@ -40,7 +40,7 @@ class MtpUsbTest(unittest.TestCase):
 
         from xy_forever import xyf_build as B
 
-        text = (ROOT / 'target/mtp_usb_stock.cpp').read_text()
+        text = (ROOT / 'target/usb/mtp_usb_stock.cpp').read_text()
         called = set(re.findall(r'stock<0x([0-9a-f]{8})u', text))
         self.assertEqual(called, B.MTP_USB_CALLS | B.MTP_USB_KICK_CALLS | {'88a35044', '88a34fec'})
         # The kick calls are the two the kick wrappers make.
@@ -53,12 +53,12 @@ class MtpUsbTest(unittest.TestCase):
         # 88a0ba08 takes the EP0 path for 0: the wrapper refuses anything but bulk OUT before calling it.
         import re
 
-        text = (ROOT / 'target/mtp_usb_stock.cpp').read_text()
+        text = (ROOT / 'target/usb/mtp_usb_stock.cpp').read_text()
         body = re.search(r'void kick_rx\(U32 n\) \{(.*?)\n\}', text, re.S).group(1)
         self.assertLess(body.index('if (!rx_service_allowed(n)) return;'), body.index('stock<0x88a0ba08u'))
         self.assertIn(
             'return ep_number == (kBulkOut & 0x0fu) || ep_number == (kSerialOut & 0x0fu);',
-            (ROOT / 'target/mtp_usb.hpp').read_text(),
+            (ROOT / 'target/usb/mtp_usb.hpp').read_text(),
         )
 
 
@@ -107,18 +107,18 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         # (stop(0): GP timer 7 kept) before a restart or a boot; the flag deleted before anything starts.
         import re
 
-        stock = (ROOT / 'target/mtp_usb_stock.cpp').read_text()
+        stock = (ROOT / 'target/usb/mtp_usb_stock.cpp').read_text()
         self.assertIn('void stop(U32) { stock<0x88a34fecu, void>(U32(kStopKeepTimer)); }', stock)
         self.assertIn('void start(U32 flags) { stock<0x88a35044u, void>(flags); }', stock)
-        header = (ROOT / 'target/mtp_usb.hpp').read_text()
+        header = (ROOT / 'target/usb/mtp_usb.hpp').read_text()
         self.assertIn('kCompositeFlags = 0x200,', header)
-        driver = (ROOT / 'target/mtp_usb.cpp').read_text()
+        driver = (ROOT / 'target/usb/mtp_usb.cpp').read_text()
         begin = re.search(r'bool begin\(const Port& port\) \{(.*?)\n\}', driver, re.S).group(1)
         self.assertNotIn('stop(', begin)
         self.assertEqual(re.findall(r'port\.start\((\w+)\)', driver), ['kCompositeFlags'])
         self.assertEqual(len(re.findall(r'port\.stop\(kStopKeepTimer\)', driver)), 1)
         self.assertLess(begin.index('register_driver'), begin.index('port.start(kCompositeFlags)'))
-        service = unit_text(ROOT / 'target/usb_service.cpp')
+        service = unit_text(ROOT / 'target/menu/usb_menu.cpp')
         self.assertNotIn('start_serial', service)
         boot = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1)
         order = [
@@ -158,12 +158,12 @@ class MtpUsbBuildGateTest(unittest.TestCase):
 
     def test_config_record_is_the_stock_size(self):
         # the stock config record is 0x18 (n_iads at +0x10, IAD array at +0x14); ours ends in two zeros.
-        header = (ROOT / 'target/mtp_usb.hpp').read_text()
+        header = (ROOT / 'target/usb/mtp_usb.hpp').read_text()
         self.assertIn('uint32_t n_iads;\n    const struct Iad* iads;\n};', header)
         self.assertIn('sizeof(ConfigDesc) == 0x18', header)
         self.assertIn(
             'const ConfigDesc kConfig = {kName, 0xc0, 50, 0, 3, kIfaces, 1, kIads};',
-            (ROOT / 'target/mtp_usb.cpp').read_text(),
+            (ROOT / 'target/usb/mtp_usb.cpp').read_text(),
         )
         self.assertIn(
             'static_assert(sizeof(Iad) == 0xc && __builtin_offsetof(Iad, first) == 7 && sizeof(CdcExtra) == 0x3c',
@@ -173,7 +173,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
     def test_start_does_not_repeat_identity(self):
         import re
 
-        service = unit_text(ROOT / 'target/usb_service.cpp')
+        service = unit_text(ROOT / 'target/menu/usb_menu.cpp')
         start = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1) + re.search(
             r'U32 trial_start\(\) \{(.*?)\n\}', service, re.S
         ).group(1)
@@ -187,7 +187,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertIn('if (probe_spans()) return P::s_identity;', start)
         # Only the test build compiles the gate; menu_start_usb (product) still runs identity() at menu start.
         self.assertIn('usb_off = identity() ? 1u : file_client::identity() ? 2u : 0u;', service)
-        include = service.index('#include "mtp_usb_gate.hpp"')
+        include = service.index('#include "usb/mtp_usb_gate.hpp"')
         self.assertLess(service.rindex('#if defined(XYF_MTP_USB)', 0, include), include)
         self.assertGreater(service.index('#endif', include), include)
 
@@ -198,8 +198,8 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertNotIn(self.B.MTP_USB_TX_START_SPAN, [(a, n) for a, n, _ in self.B.mtp_spans()])
         spans = self.B.mtp_spans() + self.B.mtp_usb_spans()
         self.assertTrue(all(any(a <= int(c, 16) < a + n for a, n, _ in spans) for c in self.B.MTP_USB_CALLS))
-        for path in (ROOT / 'target').glob('*.?pp'):  # host tests (*_test.cpp) are no build source
-            if '#include "mtp_usb_spans.hpp"' in path.read_text() and not path.name.endswith('_test.cpp'):
+        for path in (ROOT / 'target').glob('*/*.?pp'):  # host tests (*_test.cpp) are no build source
+            if '#include "spans/mtp_usb_spans.hpp"' in path.read_text() and not path.name.endswith('_test.cpp'):
                 self.assertIn('defined(XYF_MTP_USB)', path.read_text(), path.name)
 
     def test_mtp_spans_match_bootloader(self):

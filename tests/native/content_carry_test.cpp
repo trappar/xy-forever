@@ -1,8 +1,9 @@
-// #416: the Content page's rows across a rescan (target/usb_service_pack_list.ipp content_carry, cut from the source
+// #416: the Content page's rows across a rescan (target/menu/usb_menu_pack_list.ipp content_carry, cut from the
+// source
 // at build time): a pack still listed keeps the name and facts it showed, at its new place, while they are read again;
 // a new one shows its file's name until read.
 #include "doctest.h"
-#include "xyf_pack_plan.hpp"
+#include "content/pack_plan.hpp"
 #include <stdio.h>
 #include <string.h>
 namespace {

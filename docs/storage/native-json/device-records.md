@@ -27,7 +27,7 @@ newer `schema_version` is treated as the table says; nothing is migrated.
 
 Some records are read by their bytes, not only by their fields, so their layout is the format.
 `converged.json` and `onboarding.json` are compared byte for byte with what the firmware would write
-(`target/xyf_converge.hpp`): only XY Forever writes them.
+(`target/boot/converge.hpp`): only XY Forever writes them.
 
 **State slots.** `crc32` is the last field: 8 lowercase hex digits, the CRC-32 of every byte before
 `,"crc32":"`. Cold boot cannot rename, so writes alternate between the two slots and read back;

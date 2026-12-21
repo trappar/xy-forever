@@ -32,8 +32,8 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
   converged.json            the last convergence's fingerprint: inputs (SHA-256 of the saved configuration), default (#197; state.md); plan running|failed: a plan not finished (#291); plan once: a boot once's plan finished (#455)
   found.json                differs: whether OS 1.2.1's content differs from official, at the first start (#407; content-set.md)
   onboarding.json           state running|done: the first start's setup (#289; onboarding.md); absent: never ran (an update)
-  settings.json             device settings (#21, the Settings page; target/xyf_settings.hpp): power_on, usb (#191), confirm (Ask before USB control, #65), saver (#315), workspaces (#508: per-firmware workspace swapping, default true); written by the device only: the menu's Settings pages, or `settings.set` over USB (#516: the website, `xyf settings`), each saved a moment after the last change; a file written over it is never read back; absent, unreadable or a missing field: the defaults; a newer schema version: the defaults, never rewritten
-  workspace-state.json      per-firmware workspace state (#508; target/xyf_workspace.hpp): active|parking|restoring; atomic .part/.old replacement
+  settings.json             device settings (#21, the Settings page; target/records/settings.hpp): power_on, usb (#191), confirm (Ask before USB control, #65), saver (#315), workspaces (#508: per-firmware workspace swapping, default true); written by the device only: the menu's Settings pages, or `settings.set` over USB (#516: the website, `xyf settings`), each saved a moment after the last change; a file written over it is never read back; absent, unreadable or a missing field: the defaults; a newer schema version: the defaults, never rewritten
+  workspace-state.json      per-firmware workspace state (#508; target/content/workspace.hpp): active|parking|restoring; atomic .part/.old replacement
 /fat32/xy-forever/
   workspaces/<id>/          parked workspace.xy and workspace.oxy for library entry <id> (same /fat32 volume as /fat32/projects/ for instant rename)
 ```

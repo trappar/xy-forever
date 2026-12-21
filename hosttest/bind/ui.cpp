@@ -1,5 +1,6 @@
 // XY Forever's screens on the host (tests and previews; tests/ui_preview.py): the pages, the crash screen, the
-// menu state machine driven by keys (target/xyf_menu*.cpp), and the progress screen's model and view (xyf_mods*.cpp).
+// menu state machine driven by keys (target/ui/menu*.cpp), and the progress screen's model and view (ui/mods*.cpp,
+// boot/mods_io.cpp).
 // Framebuffers are writable buffers of ui_framebuffer_halfwords() uint16 values (array.array('H'), ...).
 // C strings the device code keeps a pointer to are copied here first: they outlive the call.
 #include <cstring>
@@ -8,15 +9,15 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/vector.h>
 #include "hosttest/bind/glue.hpp"
-#include "target/crash_screen.hpp"
-#include "target/ui_gfx.hpp"
-#include "target/ui_frame.hpp"
-#include "target/ui_pages.hpp"
-#include "target/xyf_menu_view.hpp"
-#include "target/xyf_mods_view.hpp"
-#include "target/xyf_step_times.hpp"
-#include "target/xyf_saver.hpp"
-#include "target/xyf_settings.hpp"
+#include "target/ui/crash_screen.hpp"
+#include "target/ui/gfx.hpp"
+#include "target/ui/frame.hpp"
+#include "target/ui/pages.hpp"
+#include "target/ui/menu_view.hpp"
+#include "target/ui/mods_view.hpp"
+#include "target/ui/step_times.hpp"
+#include "target/ui/saver.hpp"
+#include "target/records/settings.hpp"
 
 namespace nb = nanobind;
 using namespace xyf;
@@ -40,7 +41,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
     return store.c_str();
 }
 
-// The chrome every page draws with (ui_pages.hpp): the version, the USB mark, the activity line, the image.
+// The chrome every page draws with (pages.hpp): the version, the USB mark, the activity line, the image.
 ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false};
 char bridge_version[32];
 char bridge_activity[64];
@@ -89,7 +90,8 @@ void bind_screens(nb::module_ m) {
         ui::font::cuts = 0;
         return n;
     });
-    // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114), in
+    // B's crash screen (target/ui/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word
+    // (#114), in
     // the frame (#187).
     m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where) {
         static crash::Text text;
@@ -172,7 +174,7 @@ void bind_flow(nb::module_ m) {
     m.def("flow_hold", [](unsigned key, unsigned pressed) { menu::key(flow_state, key, pressed != 0); });
     // the Settings page's line, as key_ui sets it.
     m.def("flow_settings", [](CStr note) { flow_state.settings_note = kept(flow_note, note, false); });
-    // #21: the settings.txt settings' values (usb_service settings_view): Menu at power-on, USB mode, a newer record;
+    // #21: the settings.txt settings' values (usb_menu settings_view): Menu at power-on, USB mode, a newer record;
     // Ask before USB control and Screen saver follow from them (each of their values drawn across the calls).
     m.def("flow_settings_rows", [](unsigned power_on, unsigned usb, unsigned newer) {
         flow_state.setting_value[settings::row_power_on] = uint8_t(power_on);
@@ -215,7 +217,7 @@ void bind_flow(nb::module_ m) {
     });
     m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
-    // #292: the Content page as usb_service_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
+    // #292: the Content page as usb_menu_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
     // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and
     // the selection.
     m.def("flow_packs", [](nb::list rows, nb::list facts, CStr disk, CStr note) {
@@ -255,7 +257,7 @@ void bind_flow(nb::module_ m) {
     m.def("flow_hold_fill",
           [] { return nb::make_tuple(unsigned(flow_state.hold_fill), unsigned(flow_state.pack_fact)); });
     m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
-    // #187: the Changes page as xyf_mods_io menu_state leaves it: rows (title, new value, what stays when undone: b''
+    // #187: the Changes page as mods_io menu_state leaves it: rows (title, new value, what stays when undone: b''
     // none), the count home shows; then the selection, the last undo_change's entry and the hold.
     m.def("flow_changes", [](nb::list rows) {
         static std::string texts[3][40];
@@ -340,7 +342,7 @@ void bind_mods(nb::module_ m) {
     m.def("mods_key",
           [](unsigned key, unsigned pressed) { return unsigned(mods::progress_key(run, key, pressed != 0)); });
     m.def("mods_progress_title", [](CStr title) { run.title = kept(progress_title, title); });
-    // #375: a boot plan's pack step (xyf_mods_save plan_step): step of steps, its done of total, its bar from now
+    // #375: a boot plan's pack step (mods_save plan_step): step of steps, its done of total, its bar from now
     m.def("mods_plan_step", [](unsigned step, unsigned steps, unsigned done, unsigned total) {
         if (run.step_now != step) run.bar = 0;
         run.step_now = run.plan_now = step;
@@ -349,13 +351,13 @@ void bind_mods(nb::module_ m) {
         run.job_total = total;
         run.counted = 1; // #418: every plan step counts
     });
-    // #418: the plan's steps by expected time (xyf_mods_save plan_step): before this one, this one's, the plan's
+    // #418: the plan's steps by expected time (mods_save plan_step): before this one, this one's, the plan's
     m.def("mods_plan_weights", [](unsigned before, unsigned weight, unsigned total) {
         run.plan_before = before;
         run.plan_weight = weight;
         run.plan_total = total;
     });
-    // a plan's pack steps' times as the plan has them (xyf_mods_save: pack_step_time): (work, tfw, bytes, files) each,
+    // a plan's pack steps' times as the plan has them (mods_save: pack_step_time): (work, tfw, bytes, files) each,
     // work 0 import, 1 delete, 2 freeing space, 3 on/off
     m.def("pack_steps_ms", [](const std::vector<std::vector<unsigned>>& steps) {
         namespace st = xyf::step_times;
@@ -368,19 +370,19 @@ void bind_mods(nb::module_ m) {
         }
         return out;
     });
-    m.def("step_ms", [](CStr name) { // the table's other steps (xyf_step_times.hpp)
+    m.def("step_ms", [](CStr name) { // the table's other steps (step_times.hpp)
         namespace st = xyf::step_times;
         const std::string n(name);
         return unsigned(n == "content" ? st::content_ms : n == "record" ? st::record_ms : 0u);
     });
-    // the first start's step i of 5 by its expected time (xyf_mods_save setup_step)
+    // the first start's step i of 5 by its expected time (mods_save setup_step)
     m.def("mods_setup_weights", [](unsigned i) {
         namespace st = xyf::step_times;
         run.plan_before = st::before(st::setup_ms, i - 1, 5);
         run.plan_weight = st::setup_ms[i - 1];
         run.plan_total = st::before(st::setup_ms, 5, 5);
     });
-    // #418: a plan's step now of steps (xyf_mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
+    // #418: a plan's step now of steps (mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
     // the running job's done of total (mb: bytes, as an adoption's; phase: its pass)
     m.def("mods_plan", [](unsigned now, unsigned steps) {
         run.plan_now = now;

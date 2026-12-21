@@ -38,14 +38,14 @@ from xy_forever.host_screen import SCREEN_BYTES, screen_png
 MODE = xyf_build.REHEARSAL_MODE[len('xyf-') :]
 XYF = '/yaffs2/xy-forever'
 SETTINGS = XYF + '/settings.json'
-SETUP_DONE = b'{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n'  # xyf_converge.hpp
+SETUP_DONE = b'{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n'  # converge.hpp
 FIRMWARE = XYF + '/firmware'
 ENTRY = FIRMWARE + '/opxy-121/manifest.json'
 RESTARTING = 'Restarting into '  # the uninstall's last line: "Restarting into OP-XY 1.2.1" or into the previous OS
 STOCK = 'OP-XY 1.2.1'
 CONTENT_STATE = XYF + '/content-state.json'
 MENU_LOG = XYF + '/log/menu.txt'
-SKIPPED = 'uninstall: rehearsal: | the stock boot write skipped'  # usb_service_uninstall.ipp uninstall_rehearsal
+SKIPPED = 'uninstall: rehearsal: | the stock boot write skipped'  # usb_menu_uninstall.ipp uninstall_rehearsal
 POLL_S = 0.25
 UNINSTALL_S = 600.0  # the uninstall's bound, its content restore included
 SETUP_S = 600.0  # the first start's (it copies the OS into the library)

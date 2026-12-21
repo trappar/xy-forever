@@ -1,10 +1,10 @@
-// The simulator's stage-2 trampoline (on the device: target/xyf_stage2_enter.s). Stage 1
+// The simulator's stage-2 trampoline (on the device: target/boot/stage2_enter.s). Stage 1
 // reads, checks and copies the stage-2 file into the emulated window exactly as on the device, but
 // that image is Blackfin code; in its place runs the same stage-2 source compiled for the Mac
-// (target/stage2_main.cpp, through the same Services3 table). The entry must lie in the copied
+// (target/boot/stage2_main.cpp, through the same Services3 table). The entry must lie in the copied
 // image: stage 1 jumps nowhere else on the device either.
 #include "runtime.hpp"
-#include "xyf_stage2.hpp"
+#include "boot/stage2.hpp"
 
 extern "C" uint32_t xyf_stage2_main(const xyf::stage2::Call* call) __asm__("xyf_stage2_main");
 extern "C" uint32_t xyf_stage2_enter(uint32_t entry, const xyf::stage2::Call* call) __asm__("xyf_stage2_enter");

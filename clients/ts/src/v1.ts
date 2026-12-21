@@ -23,7 +23,7 @@ export const PUT_CHUNK = 1024;
 export const MAX_PATH = 240;
 /** largest staged image (7 MiB) */
 export const MAX_STAGE = 7340032;
-/** largest os.ldr a tool adds to the firmware library (7 MiB, as max_stage): below what the device's file boot reads (target/file_boot.cpp read_image, under 0x7e0000 bytes less one sector), so it also stays clear of B's reboot-marker page at the top of that staging; images this large are not tested on the device */
+/** largest os.ldr a tool adds to the firmware library (7 MiB, as max_stage): below what the device's file boot reads (target/boot/file_boot.cpp read_image, under 0x7e0000 bytes less one sector), so it also stays clear of B's reboot-marker page at the top of that staging; images this large are not tested on the device */
 export const MAX_FIRMWARE = 7340032;
 /** most entries in the device's firmware library: adding one is refused at this many */
 export const MAX_LIBRARY = 16;
@@ -2076,7 +2076,7 @@ export const STREAMS: readonly StreamVector[] = [
 ];
 
 // ---- the device settings ------------------------------------------------------------------------
-/** The device settings (settings.get, settings.set). Each setting in settings.set's order (its setting number), its section, its name on the device's Settings pages and what it is for (with a note: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number settings.get reports), each with its word in settings.json (confirm and workspaces: false, true), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools. */
+/** The device settings (settings.get, settings.set). Each setting in settings.set's order (its setting number), its section, its name on the device's Settings pages and what it is for (with a note: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number settings.get reports), each with its word in settings.json (confirm and workspaces: false, true), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/records/settings.hpp, checked against these); the sentences are for the web app and the host tools. */
 export interface SettingValue { readonly word: string; readonly label: string; readonly doc: string }
 export interface SettingSpec { readonly name: SettingName; readonly section: string; readonly label: string; readonly doc: string; readonly note: string; readonly values: readonly SettingValue[] }
 export type SettingName = "power_on" | "usb" | "confirm" | "saver" | "workspaces";

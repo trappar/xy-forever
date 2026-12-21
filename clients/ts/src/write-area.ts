@@ -1,4 +1,4 @@
-// Where the OP-XY allows changes by hand (split out of client.ts; the device checks again: target/file_engine.hpp).
+// Where the OP-XY allows changes by hand (split out of client.ts; the device checks again: target/link/file_engine.hpp).
 
 /**
  * Where the device allows changes (file.write_staged, file.delete, file.rmdir, file.mkdir, file.rename, file.copy's

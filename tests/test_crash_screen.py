@@ -11,6 +11,8 @@ import ui_preview as P
 import xyf_hosttest
 from source_text import unit_text
 
+from xy_forever.build_modules import target_file
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -97,23 +99,23 @@ class CrashScreenTest(unittest.TestCase):
         self.assertLess(max(y for _, y in changed), 11)
 
     def test_where_paints_only_from_a_wait_with_the_screen(self):
-        part = (ROOT / 'target/where.hpp').read_text()
+        part = (ROOT / 'target/diag/where.hpp').read_text()
         self.assertIn('paint_ms = 500;', part)
-        ui = (ROOT / 'target/key_ui_where.ipp').read_text()
+        ui = (ROOT / 'target/ui/key_ui_where.ipp').read_text()
         wait = ui[ui.index('void where_wait() {') : ui.index('void where_leave(')]
         self.assertIn('if (!where_screen || where_shown) return;', wait)  # once, and only while the menu has it
         self.assertIn('(word(0x1fc02108u) & 0x7fe0u)', wait)  # never from an interrupt (IPEND)
-        crash = (ROOT / 'target/key_ui_crash.ipp').read_text()
+        crash = (ROOT / 'target/ui/key_ui_crash.ipp').read_text()
         on, off = crash[crash.index('void crash_on() {') :], crash[crash.index('void crash_off() {') :]
         self.assertLess(on.index('where_screen = 1;'), on.index('\n}\n'))  # crash_on: the menu has the screen
         self.assertLess(off.index('where_screen = 0;'), off.index('\n}\n'))  # crash_off: before the hand-off
-        display = (ROOT / 'target/key_ui_display.ipp').read_text()
+        display = (ROOT / 'target/ui/key_ui_display.ipp').read_text()
         self.assertLess(display.index('draw_screen(reinterpret_cast'), display.index('where_draw(reinterpret_cast'))
 
     def test_every_blocking_wait_on_b_has_a_code(self):
         # #114: each code is set at exactly the waits it names; the USB log write never paints.
         def count(name, code):
-            return unit_text(ROOT / 'target' / name).count('key_ui::Where where(xyf::where::%s);' % code)
+            return unit_text(target_file(ROOT, name)).count('key_ui::Where where(xyf::where::%s);' % code)
 
         self.assertEqual(count('file_client.cpp', 'file_answer'), 1)
         for code, n in (
@@ -127,13 +129,13 @@ class CrashScreenTest(unittest.TestCase):
             ('boot_image', 1),
         ):
             self.assertEqual(count('file_boot.cpp', code), n, code)
-        self.assertEqual((count('usb_service.cpp', 'usb_reply'), count('usb_service.cpp', 'usb_log')), (1, 1))
-        log = unit_text(ROOT / 'target/usb_service.cpp')
+        self.assertEqual((count('usb_menu.cpp', 'usb_reply'), count('usb_menu.cpp', 'usb_log')), (1, 1))
+        log = unit_text(ROOT / 'target/menu/usb_menu.cpp')
         log = log[log.index('bool raw_send(') : log.index('void log_line(')]
         self.assertNotIn('where.wait()', log)
 
     def test_vector_only_while_the_menu_has_the_screen(self):
-        ui = unit_text(ROOT / 'target/key_ui.cpp')
+        ui = unit_text(ROOT / 'target/ui/key_ui.cpp')
         body = ui[ui.index('extern "C" void xy_forever_key_ui() {') :]
         body = body[: body.index('\n}\n')]
         on, off = body.index('crash_on();'), body.index('crash_off();')
@@ -143,12 +145,12 @@ class CrashScreenTest(unittest.TestCase):
         self.assertLess(on, body.index('set_key_callback(on_key);'))
         self.assertLess(off, body.index('set_key_callback(0);'))  # before the stock teardown and the hand-off
         self.assertNotIn('return', body[on:off])  # no way out of the menu skips it
-        home = unit_text(ROOT / 'target/usb_service.cpp')
+        home = unit_text(ROOT / 'target/menu/usb_menu.cpp')
         reset = home[home.index('void reset_self() {') :]
         self.assertLess(reset.index('key_ui::crash_disarm();'), reset.index('stock<0x11a03518u'))
 
     def test_vector_touches_only_its_record(self):
-        part = (ROOT / 'target/key_ui_crash.ipp').read_text()
+        part = (ROOT / 'target/ui/key_ui_crash.ipp').read_text()
         self.assertIn('const uint32_t evt3 = 0x1fc0200cu;', part)  # EVT3 only: EVT5, IMASK untouched
         self.assertEqual(re.findall(r'0x1fc0\w+', part), ['0x1fc0200cu', '0x1fc02000'])
         vector = part[part.index('"xyf_crash_vector:\\n"') : part.index('".size xyf_crash_vector')]

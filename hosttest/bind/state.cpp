@@ -1,9 +1,9 @@
-// target/xyf_state.hpp: the device's state slot text (write_slot) for the host tool's parser.
+// target/records/state.hpp: the device's state slot text (write_slot) for the host tool's parser.
 #include <cstring>
 #include <vector>
 #include <nanobind/nanobind.h>
 #include "hosttest/bind/glue.hpp"
-#include "target/xyf_state.hpp"
+#include "target/records/state.hpp"
 
 namespace nb = nanobind;
 

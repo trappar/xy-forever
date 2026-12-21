@@ -260,7 +260,7 @@ export interface BaseEntry {
   readonly version?: string;
 }
 
-/** A firmware as the OP-XY's menu names it: its name, then its version (xyf_menu_view.cpp firmware_text); a firmware
+/** A firmware as the OP-XY's menu names it: its name, then its version (menu_view.cpp firmware_text); a firmware
  * added from the website (kind custom) by its name alone (its version is its image's hash), nor twice when the name has
  * it already. */
 export function firmwareName(entry: Pick<BaseEntry, 'name' | 'kind' | 'version'>): string {

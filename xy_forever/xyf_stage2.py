@@ -1,4 +1,4 @@
-"""Pack / inspect XY Forever stage-2 files (target/xyf_stage2.hpp). Offline."""
+"""Pack / inspect XY Forever stage-2 files (target/boot/stage2.hpp). Offline."""
 
 import hashlib
 import struct
@@ -6,7 +6,7 @@ import zlib
 
 MAGIC, HEADER_BYTES = 0x32535958, 96
 ABI = ABI_SERVICE = 3  # the product's (ABIs 1 and 2 were the retired offline demos)
-WINDOW = (0x8AB90000, 0x8AC00000)  # target/xyf_stage2.hpp window_begin..window_end
+WINDOW = (0x8AB90000, 0x8AC00000)  # target/boot/stage2.hpp window_begin..window_end
 PATH = '/yaffs2/xy-forever/stage2/main.xys2'
 
 

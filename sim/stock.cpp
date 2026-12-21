@@ -1,5 +1,6 @@
 // Host shims for the stock 1.2.1 bootloader functions the hosted XY Forever code calls, with the same call
-// shapes (each source's stock<ADDRESS, R>(args...) through target/xyf_hw.hpp fn<F>(ADDRESS)). Grouped by what they
+// shapes (each source's stock<ADDRESS, R>(args...) through target/platform/hw.hpp fn<F>(ADDRESS)). Grouped by what
+// they
 // stand for: the USB CDC endpoint (a local TCP port), interrupt registration and reset,
 // the SPI link (sim/link.cpp), B's stock storage client (each call one request to A, waiting
 // without a bound as the stock RPC does), A's stock request executors, the yaffs device and
@@ -8,9 +9,9 @@
 // A function the simulator does not stand in for ends the processor (crash), never guesses.
 #include "runtime.hpp"
 #include "boot_crypto.hpp"
-#include "usb_service.hpp"
-#include "managed_blob_link.hpp"
-#include "xyf_crc32.hpp"
+#include "menu/usb_menu.hpp"
+#include "link/managed_blob_link.hpp"
+#include "platform/crc32.hpp"
 #define XYF_FAT_MKFS 1                                 // #513: the sim's /fat32 image (stock_fat.ipp)
 #include "../native/fat_volume.hpp"
 #include <arpa/inet.h>
@@ -326,7 +327,7 @@ bool trim(uint32_t block) {
     return count && sectors_io(true, first, count < erase_block / 512u ? count : erase_block / 512u, zero.data());
 }
 
-// B: one stock log line to the hooked sinks (usb_service's install log), as 11a01d96 does.
+// B: one stock log line to the hooked sinks (usb_menu's install log), as 11a01d96 does.
 void stock_log(const char* text) {
     if (r32(0x11b00074u) < 3) return;
     char line[160];
@@ -372,8 +373,8 @@ void a_boot_request(uint32_t request) {
     finish(request, -1);
 }
 
-uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_service_trust.ipp usb_connection)
-uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_service_trust.ipp confirm_on)
+uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_menu_trust.ipp usb_connection)
+uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_menu_trust.ipp confirm_on)
 uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     (void)count;
     host_poll();
@@ -535,7 +536,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889fbffcu: return uint64_t(int64_t(close_directory(u(0))));
     case 0x889f9982u: return uint64_t(int64_t(-last_error));
     case 0x88a344a8u: return 1;
-    // Each processor's boot ROM (target/otp_keys.cpp), with independent fields/state.
+    // Each processor's boot ROM (target/platform/otp_keys.cpp), with independent fields/state.
     case 0x04000054u:
         if (role) ++shared->otp_inits;
         else ++shared->a_otp_inits;

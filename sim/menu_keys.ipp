@@ -15,17 +15,17 @@ void sim_act(xyf::menu::Action action) {
         action = Action::apply; // #470, #508: as key_ui
     const bool boots = action == Action::continue_boot || action == Action::apply;
     if (boots) { // as key_ui
-        if (const char* busy = usb_service::menu_busy()) { // key_ui: the line, back on the home rows
+        if (const char* busy = usb_menu::menu_busy()) { // key_ui: the line, back on the home rows
             sim_app.screen = xyf::menu::Screen::main;
             // #418: as key_ui: a save still written: the boot waits for it (sim_boot_waits), then goes on
-            if (usb_service::page_finishing()) {
+            if (usb_menu::page_finishing()) {
                 sim_boot_waits = uint32_t(action);
                 xyf_sim::log("menu: boot waits for a save");
             } else sim_set_line(busy);
             return;
         }
-        if (usb_service::settings_waiting()) { // #455: as key_ui: a setting saved now, in this boot
-            usb_service::settings_now();
+        if (usb_menu::settings_waiting()) { // #455: as key_ui: a setting saved now, in this boot
+            usb_menu::settings_now();
             sim_boot_waits = uint32_t(action);
             xyf_sim::log("menu: boot waits for a setting's save");
             return;
@@ -34,14 +34,14 @@ void sim_act(xyf::menu::Action action) {
     if (action != Action::none && action != Action::redraw) sim_boot_waits = 0; // as key_ui: another action
     if (action == xyf::menu::Action::continue_boot) { // as key_ui
         sim_leaving = true;                           // #455
-        usb_service::boot_claim(true);                // #456: as key_ui's set_leaving
+        usb_menu::boot_claim(true);                // #456: as key_ui's set_leaving
         xyf_sim::log("menu: continue");
-        usb_service::menu_log_leave("leave: boot the startup firmware (PLAY)"); // as key_ui
+        usb_menu::menu_log_leave("leave: boot the startup firmware (PLAY)"); // as key_ui
         sim_leave = true;
         return;
     }
     if (action == xyf::menu::Action::set_setting) { // as key_ui (#187: a value's knob)
-        sim_app.settings_note = usb_service::settings_set(sim_app.entry, sim_app.setting_pick);
+        sim_app.settings_note = usb_menu::settings_set(sim_app.entry, sim_app.setting_pick);
         xyf_sim::log("settings: set row %u to %u: note=%s", sim_app.entry, sim_app.setting_pick,
                      sim_app.settings_note ? sim_app.settings_note : "");
         return;
@@ -53,7 +53,7 @@ void sim_act(xyf::menu::Action action) {
         return;
     }
     if (action == xyf::menu::Action::undo) { // as key_ui (the first row's PLAY)
-        const char* line = usb_service::content_undo();
+        const char* line = usb_menu::content_undo();
         xyf_sim::log("menu: undo: %s", line ? line : "-");
         return;
     }
@@ -61,8 +61,8 @@ void sim_act(xyf::menu::Action action) {
         undo_change();
         return;
     }
-    if (action == xyf::menu::Action::pick_base) { // as key_ui (#407: the Firmware page's knob 2)
-        xy_forever::mods_io::base_pick(sim_app.entry);
+    if (action == xyf::menu::Action::pick_startup) { // as key_ui (#407: the Firmware page's knob 2)
+        xy_forever::mods_io::startup_pick(sim_app.entry);
         xyf_sim::log("menu: base picked: %s", sim_app.catalog->items[sim_app.entry].id);
         return;
     }
@@ -77,13 +77,13 @@ void sim_act(xyf::menu::Action action) {
         xyf_sim::log("menu: line: %s", sim_app.note);
     else if (action == xyf::menu::Action::redraw)
         xyf_sim::log("menu: screen %u row %u setting %u", uint32_t(sim_app.screen), sim_app.main_selected,
-                     xyf::menu::settings_row(sim_app)); // #187: the setting (xyf_settings.hpp Row) or fact
+                     xyf::menu::settings_row(sim_app)); // #187: the setting (settings.hpp Row) or fact
     else if (action != xyf::menu::Action::none)
         xyf_sim::log("menu: action %u (not simulated: no effect)", uint32_t(action));
 }
 // The page on screen gets the key (key_ui dispatch): the progress screen or the menu.
 void dispatch(uint32_t key, uint32_t pressed) {
-    if (xy_forever::usb_service::uninstall_key(key, pressed != 0)) return;
+    if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return;
     using namespace xy_forever;
     // as key_ui (#187): m1 is STOP on the progress screen
     if (mods_io::converging()) {                                       // as key_ui: the progress screen has the keys

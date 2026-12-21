@@ -148,7 +148,7 @@ class UiScreensTest(unittest.TestCase):
 
     def test_device_strings_fit_the_screen(self):
         # 6 px per character per scale unit; message lines use scale 1.
-        text = unit_text(ROOT / 'target/key_ui.cpp')  # draw_screen is in its part key_ui_display.ipp
+        text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # draw_screen is in its part key_ui_display.ipp
         body = text[text.index('void draw_screen(') : text.index('void flush_framebuffer(')]
         literals = re.findall(r'"((?:[^"\\\n]|\\.)*)"', body)
         self.assertIn('USB control: allow this computer? (asked)', literals)

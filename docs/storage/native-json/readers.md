@@ -16,7 +16,7 @@ and USB protocol versions do not change.
 
 ## Caller ownership and measurements
 
-`target/xyf_package_record` extracts typed fields directly through the strict
+`target/records/package_record` extracts typed fields directly through the strict
 manifest reader's shared semantic assignment and final validation. It validates
 all JSON payload fields, including ignored extras, before assigning semantics;
 the 4096-byte internal-view bound still applies without rendering that view.

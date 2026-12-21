@@ -1,11 +1,11 @@
-// target/xyf_package_record.hpp: direct typed extraction of a package record, against the former JSON-to-text
+// target/records/package_record.hpp: direct typed extraction of a package record, against the former JSON-to-text
 // pipeline (tests/test_native_package_record.py).
 #include <cstring>
 #include <memory>
 #include <tuple>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/tuple.h>
-#include "target/xyf_package_record.hpp"
+#include "target/records/package_record.hpp"
 
 namespace nb = nanobind;
 

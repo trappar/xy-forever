@@ -19,8 +19,8 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
   names the change.
 - Every loop is bounded, and every failure falls back to a bootable state.
 - No data loads from L1 instruction memory. No implicit BSS; no memcpy, memset or
-  division helpers (`test_xyf_freestanding`).
-- Every system MMR read (0x2000_0000 up) in our own code goes through `xyf::smmr` (`target/xyf_smmr.hpp`): the
+  division helpers (`test_freestanding`).
+- Every system MMR read (0x2000_0000 up) in our own code goes through `xyf::smmr` (`target/platform/smmr.hpp`): the
   ADSP-BF70x anomaly 19000058 workaround, NOPs on both sides and the load 8-byte aligned. Without it a read can
   hang the core for good, with no interrupt getting in. Our GCC does not apply it; Analog Devices' toolchain,
   which built the stock code, does (#314). The build checks the linked listings (`xy_forever/smmr_audit.py`);

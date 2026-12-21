@@ -38,7 +38,7 @@ def manifest(name, kind='official', data=b'x', **extra):
 
 
 def catalog_blob(files):
-    """The menu's catalog (target/xyf_catalog.cpp encode) of the firmware/<id>/manifest.json files."""
+    """The menu's catalog (target/boot/catalog.cpp encode) of the firmware/<id>/manifest.json files."""
     ids = sorted({p[len(BASE + 'firmware/') :].split('/')[0] for p in files if p.startswith(BASE + 'firmware/')})
     out = struct.pack('<4I', 0x32435958, len(ids), 0xFFFFFFFF, 0)
     for i in ids:
@@ -142,7 +142,7 @@ class FakeDevice:
         return FakeLink(self), self.hello_text
 
     def frame(self, kind, payload):
-        """One request as XY Forever's home_pump answers it (target/usb_service.cpp), with faults."""
+        """One request as XY Forever's home_pump answers it (target/menu/usb_menu.cpp), with faults."""
         self.wire.append((kind, bytes(payload)))
         f, none = self.faults, bytes(8)
         if kind == P.HELLO:

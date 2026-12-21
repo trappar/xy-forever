@@ -6,7 +6,7 @@ files), or any other image. Here:
 
   check  on the computer, before anything is sent, what the device checks of a library image when it boots one
          (file_boot.cpp admit; native/ldr.cpp inspect): an LDR stream within the staging buffer, every write inside
-         the cold policy's allowed RAM and outside its protected ranges (target/cold.cpp), entry 0x11a00000 on a
+         the cold policy's allowed RAM and outside its protected ranges (target/boot/cold.cpp), entry 0x11a00000 on a
          stored instruction. The manifest's CRC-32 and SHA-256 are computed from the bytes sent
   which  "Open-XY build on 1.2.1" when the image is exactly Open-XY's assembly of the stock 1.2.1 image (Open-XY's
          tooling/firmware.py `assemble`, inverted: the stock records plus one module record at the profile's module
@@ -14,7 +14,7 @@ files), or any other image. Here:
          "can't tell" without the stock os.ldr (`xyf stock-os`) or Open-XY's profile (--sdk) to compare with
   kind   one rule for every firmware added to the library, here and on the website (clients/ts/src/firmware.ts): an
          Open-XY build is kind open-xy and may ship content/; any other image is kind custom and boots as given (no
-         content, packs or mods; target/xyf_store.hpp kind_custom). An image that is not Open-XY, or that xyf can't
+         content, packs or mods; target/records/store.hpp kind_custom). An image that is not Open-XY, or that xyf can't
          tell, is refused with content/
   push   one package transaction (package_store: staged, read back, published by one rename) of library entry
          xyf-dev. With content: os.ldr, content/... and a manifest marking it an assembled set (generation,
@@ -47,7 +47,7 @@ NAME = 'Development build (xyf)'
 ENTRY_POINT = 0x11A00000
 MAX_IMAGE = MAX_FIRMWARE  # the largest os.ldr a tool adds to the library (below file boot's read limit)
 LIBRARY_MAX = MAX_LIBRARY  # library entries: a new one is refused at this many
-# target/cold_policy.inc (allowed, protected_ranges) in the product build (XYF_STACK_END: xyf_build.WIDE_STACK_END)
+# target/boot/cold_policy.inc (allowed, protected_ranges) in the product build (XYF_STACK_END: xyf_build.WIDE_STACK_END)
 ALLOWED = ((0x08000000, 0x08040000), (0x11800000, 0x11C00000), (0x80000000, 0x90000000))
 PROTECTED = (
     (0x0803E0C0, 0x0803E142),

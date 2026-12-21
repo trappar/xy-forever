@@ -1,11 +1,11 @@
-// B's file client (target/file_client.cpp, non-device part): request bounds and the USB status of an outcome;
+// B's file client (target/link/file_client.cpp, non-device part): request bounds and the USB status of an outcome;
 // change statuses, list entries, child paths; readdir results.
 #include <cstdint>
 #include <vector>
 #include <nanobind/nanobind.h>
 #include "hosttest/bind/glue.hpp"
-#include "target/file_client.hpp"
-#include "target/file_engine.hpp"
+#include "target/link/file_client.hpp"
+#include "target/link/file_engine.hpp"
 
 namespace nb = nanobind;
 using namespace xy_forever::file_client;

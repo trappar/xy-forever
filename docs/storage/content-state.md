@@ -29,7 +29,7 @@ state; an entry with its own content only when the record is installed for it; a
 converges (#204: `menu.converge` mode 2 installed another entry's content for a boot once), and so does one whose
 catalog another tool changed (#507: the switch to it runs again; [convergence](../architecture/boot/convergence.md)).
 
-The switch (B's job, `target/xyf_content_job.hpp`; one file request per step, USB live): the target's manifest (`content`: its own content), the record (or its
+The switch (B's job, `target/content/content_job.hpp`; one file request per step, USB live): the target's manifest (`content`: its own content), the record (or its
 `.old`); in the official state the live catalog's SHA-256 matches the `op1_factory.json` line of a library entry's `content.sha256` (#507: none does,
 then the saved `content-official/op1_factory.json`, then the live one put back as #331 does; another tool's catalog is
 never saved as official; none matches, so the saved copy is missing or damaged: refused, code 5; no stock list at

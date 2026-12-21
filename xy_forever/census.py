@@ -7,7 +7,7 @@ import struct
 import zlib
 from pathlib import Path
 
-from .census_usb import usb_service
+from .census_usb import usb_menu
 from .probe_report import decode
 
 MAGIC = 0x31534E43
@@ -135,7 +135,7 @@ def key_ui(regions, dump):
     return None
 
 
-# Test022 processor link probe (target/peer_probe.hpp, peer_services.hpp).
+# Test022 processor link probe (target/link/peer_services.hpp).
 PEER_MAGIC = 0x31525050
 PEER_FIELDS = (
     'magic version role begin_result poll_result end_result polls safe_handoff '
@@ -236,7 +236,7 @@ def _peer_diagnostic(words, at):
     return d
 
 
-# Test024 held processor link + menu (target/menu_link.hpp).
+# Test024 held processor link + menu (target/link/menu_link.hpp).
 MENU_LINK_MAGIC = 0x314B4C4D
 MENU_LINK_FIELDS = (
     'magic version role begin_result final_result end_result polls safe_handoff '
@@ -323,7 +323,7 @@ KNOB_STATES = ('off', 'on', 'identity')
 
 
 def knob_summary(block):
-    """The knob reader's counters (target/knob_input.hpp Result, diag.status block KNB1); None if not one."""
+    """The knob reader's counters (target/ui/knob_input.hpp Result, diag.status block KNB1); None if not one."""
     if len(block) != 4 * len(KNOB_FIELDS):
         return None
     out = dict(zip(KNOB_FIELDS, struct.unpack('<13I4i3I', block)))
@@ -335,7 +335,7 @@ def knob_summary(block):
     return out
 
 
-INPUT_MAGIC = 0x31504E49  # "INP1": target/knob_input.hpp InputLog
+INPUT_MAGIC = 0x31504E49  # "INP1": target/ui/knob_input.hpp InputLog
 INPUT_EVENTS = 32
 INPUT_KINDS = ('release', 'press', 'turn')
 KNOB_CLICKS = {10: 1, 11: 2, 12: 3, 13: 4}  # KEncClick1..4 (docs/hardware/devices.md)
@@ -373,7 +373,7 @@ def input_line(event):
     return '%8d ms  %s%s' % (event['ms'], what, ' (host)' if event.get('injected') else '')
 
 
-FRAMES_MAGIC = 0x314D5246  # "FRM1": target/key_ui.hpp Frames
+FRAMES_MAGIC = 0x314D5246  # "FRM1": target/ui/key_ui.hpp Frames
 FRAMES_VERSION = (
     3  # 1 (build 242505c6 only) guessed at the DMA; 2 times the stock transfer; 3 adds the frame log (#415)
 )
@@ -382,14 +382,14 @@ FRAMES_FIELDS = (
     'present_last present_min present_max wait_last wait_max'
 ).split()
 UNIT_US = 1024 / 400  # one unit: 1024 cycles at 400 MHz
-# Version 3's frame log (target/xyf_frame_log.hpp Log), after the version 2 fields: two series, then the counters and
+# Version 3's frame log (target/diag/frame_log.hpp Log), after the version 2 fields: two series, then the counters and
 # the ring of recent intervals over HITCH_MS. Milliseconds on the menu log's clock.
 FRAME_BUCKETS = ('<20', '<33', '<50', '<100', '<200', '<500', '<1000', '>=1000')  # histogram buckets, ms
 FRAME_BOUNDS = (20, 33, 50, 100, 200, 500, 1000)
 FRAME_RING = 32
 HITCH_MS = 50
 FRAME_KINDS = {1: 'frame', 2: 'input'}
-# #416: an input gap's longest part of its pass (target/key_ui.hpp Lap; 0x100 + type: a host request's handling).
+# #416: an input gap's longest part of its pass (target/ui/key_ui.hpp Lap; 0x100 + type: a host request's handling).
 FRAME_LAPS = (
     '-',
     'tail: pause and key poll',
@@ -443,7 +443,7 @@ FRAMES_V3_BYTES = FRAMES_V2_BYTES + 2 * SERIES.size + LOG_TAIL.size + FRAME_RING
 
 
 def frame_bucket(ms):
-    """The histogram bucket an interval of ms falls in (xyf_frame_log.hpp bucket)."""
+    """The histogram bucket an interval of ms falls in (frame_log.hpp bucket)."""
     return sum(ms >= b for b in FRAME_BOUNDS)
 
 
@@ -703,7 +703,7 @@ def file_boot(regions, dump):
     return None
 
 
-# The menu's catalog as B holds it (target/xyf_catalog.hpp; B's copy at xyf_boot catalog_buffer,
+# The menu's catalog as B holds it (target/boot/catalog.hpp; B's copy at xyf_boot catalog_buffer,
 # read with PEEK): None when the bytes are not a whole, CRC-checked catalog.
 CATALOG_MAGIC, CATALOG_ADDRESS, CATALOG_ITEM = 0x32435958, 0x8B810000, 116
 
@@ -730,7 +730,7 @@ def catalog(data):
     return dict(count=count, default=None if default == 0xFFFFFFFF else default, items=items)
 
 
-# Test027 remote read (target/storage_server.hpp): RSV1 block, then the
+# Test027 remote read (target/link/storage_server.hpp): RSV1 block, then the
 # cold_storage Diagnostic of a's read-only mount.
 REMOTE_READ_MAGIC = 0x31565352
 REMOTE_READ_FIELDS = (
@@ -747,7 +747,7 @@ INSTALL_ACTIONS = (
     'install_none install_select install_trim install_read install_write install_refuse_partition '
     'install_refuse_selected install_refuse_op install_refuse_files'
 ).split()
-# File engine actions (target/file_engine.hpp Action, logged from 0x60; build 155 on).
+# File engine actions (target/link/file_engine.hpp Action, logged from 0x60; build 155 on).
 ENGINE_ACTIONS = (
     'refuse_off refuse_class refuse_op refuse_raw_layer refuse_bad_path refuse_outside_path '
     'refuse_protected_path refuse_tmp_path refuse_mount refuse_read_only refuse_handle refuse_full '
@@ -823,7 +823,7 @@ def main():
                 menu_link=menu_link(regions, dump),
                 file_boot=file_boot(regions, dump),
                 remote_read=remote_read(regions, dump),
-                usb_service=usb_service(regions, dump),
+                usb_service=usb_menu(regions, dump),
             ),
             indent=2,
         )

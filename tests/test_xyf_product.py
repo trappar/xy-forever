@@ -73,12 +73,12 @@ class FrameLogSwitchTest(unittest.TestCase):
         self.assertEqual(builder.product_kind(builder.FRAMES_MODE), 'xyf-product')
         self.assertIn(builder.FRAMES_MODE, builder.MODES)
         self.assertIn(builder.FRAMES_MODE, builder.FILE_VARIANT_REPORTS)
-        for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_service_home.ipp'):
+        for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_menu_home.ipp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
 
 
 class HostInstallTest(unittest.TestCase):
-    def test_host_installs_only_builds_with_the_usb_service(self):
+    def test_host_installs_only_builds_with_the_usb_menu(self):
         import hashlib
         import json
         import tempfile

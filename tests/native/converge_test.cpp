@@ -1,7 +1,7 @@
-// target/xyf_converge.hpp (#197): the plan table, then every combination of inputs and actual state run through a
+// target/boot/converge.hpp (#197): the plan table, then every combination of inputs and actual state run through a
 // model of the operations and planned again (nothing left).
 #include "doctest.h"
-#include "xyf_converge.hpp"
+#include "boot/converge.hpp"
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -18,16 +18,17 @@ struct World {
 void set(char* out, uint32_t room, const char* s) { snprintf(out, room, "%s", s); }
 // The actual state for the inputs: their base's content installed or not.
 xc::Actual actual_for(const World& w, const xc::Inputs& in) {
-    return xc::Actual{&w.rec, w.def, strcmp(w.installed, in.base) == 0, w.def[0] && strcmp(w.installed, w.def) == 0, 0};
+    return xc::Actual{&w.rec, w.def, strcmp(w.installed, in.startup) == 0, w.def[0] && strcmp(w.installed, w.def) == 0,
+                      0};
 }
-// Runs plan p's operations on w as the converge sequence does (xyf_mods_save.ipp).
+// Runs plan p's operations on w as the converge sequence does (mods_save.ipp).
 void run(const xc::Plan& p, const xc::Inputs& in, World& w) {
     char target[32];
     set(target, sizeof(target), p.target);
     if (p.ops & xc::op_switch) set(w.installed, sizeof(w.installed), target); // no record: the default's own content
     if (p.ops & xc::op_record) {
         w.rec.state = xg::present;
-        set(w.rec.base, sizeof(w.rec.base), in.base);
+        set(w.rec.base, sizeof(w.rec.base), in.startup);
     }
     if (p.ops & xc::op_default) set(w.def, sizeof(w.def), target);
 }
@@ -145,26 +146,26 @@ TEST_CASE("converge: persistent development image, interrupted save, trial and r
     // The selected record determines which image and content the next ordinary start reconciles.
     const uint32_t committed[] = {0, S, S | R, S | R | D};
     for (uint32_t done : committed) {
-        World w = world(true, old.base, old.base, old.base);
-        run(xc::Plan{done, next.base}, next, w);
+        World w = world(true, old.startup, old.startup, old.startup);
+        run(xc::Plan{done, next.startup}, next, w);
         const xc::Inputs& saved = (done & R) ? next : old;
-        CHECK(std::string(w.rec.base) == saved.base);
+        CHECK(std::string(w.rec.base) == saved.startup);
         run(xc::plan(saved, actual_for(w, saved)), saved, w);
-        CHECK(std::string(w.def) == saved.base);
-        CHECK(std::string(w.installed) == saved.base);
+        CHECK(std::string(w.def) == saved.startup);
+        CHECK(std::string(w.installed) == saved.startup);
         CHECK(ops(w, saved) == 0);
 
         // A trial installs its own assets without changing the saved setup.
         set(w.installed, sizeof(w.installed), "xyf-dev");
         CHECK(ops(w, saved) == (S | R | D));
         run(xc::plan(saved, actual_for(w, saved)), saved, w);
-        CHECK(std::string(w.def) == saved.base);
-        CHECK(std::string(w.installed) == saved.base);
+        CHECK(std::string(w.def) == saved.startup);
+        CHECK(std::string(w.installed) == saved.startup);
         CHECK(ops(w, saved) == 0);
 
         run(xc::plan(old, actual_for(w, old)), old, w);
-        CHECK(std::string(w.def) == old.base);
-        CHECK(std::string(w.installed) == old.base);
+        CHECK(std::string(w.def) == old.startup);
+        CHECK(std::string(w.installed) == old.startup);
         CHECK(ops(w, old) == 0);
     }
 }

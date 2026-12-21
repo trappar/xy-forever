@@ -1,7 +1,7 @@
-// target/xyf_job_journal.hpp: durable intent: every publication IO boundary, canonical/newer formats and source
+// target/records/job_journal.hpp: durable intent: every publication IO boundary, canonical/newer formats and source
 // identity.
 #include "doctest.h"
-#include "xyf_job_journal.hpp"
+#include "records/job_journal.hpp"
 #include <map>
 #include <string>
 #include <stdexcept>

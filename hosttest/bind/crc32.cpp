@@ -1,10 +1,10 @@
-// target/xyf_crc32.hpp's CRC-32 and native/inflate.hpp's zip CRC, fed from a chosen alignment.
+// target/platform/crc32.hpp's CRC-32 and native/inflate.hpp's zip CRC, fed from a chosen alignment.
 #include <cstdint>
 #include <cstring>
 #include <vector>
 #include <nanobind/nanobind.h>
 #include "native/inflate.hpp"
-#include "target/xyf_crc32.hpp"
+#include "target/platform/crc32.hpp"
 
 namespace nb = nanobind;
 

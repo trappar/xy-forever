@@ -78,7 +78,7 @@ reference; a later idle collection resumes by deriving reachability again.
 ## Reader and writer decisions
 
 The library scan and boot check read `manifest.json` through its native adapter and the strict manifest
-reader (`xyf_package_record`), then take the library's fields from it (`legacy_info`). New host/browser
+reader (`package_record.hpp`), then take the library's fields from it (`legacy_info`). New host/browser
 packages use the strict manifest/list rules, with the existing native readers as the reference.
 
 The restrictions in [Package files](packages.md) are retained individually:

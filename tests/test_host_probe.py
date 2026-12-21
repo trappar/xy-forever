@@ -184,16 +184,16 @@ class HostProbeTest(unittest.TestCase):
         )
 
     def test_layouts_match_the_device_headers(self):
-        knob = (ROOT / 'target/knob_input.hpp').read_text()
+        knob = (ROOT / 'target/ui/knob_input.hpp').read_text()
         self.assertIn('log_events = %d;' % census.INPUT_EVENTS, knob)
         self.assertIn('log_magic = 0x%08xu;' % census.INPUT_MAGIC, knob)
-        key_ui = (ROOT / 'target/key_ui.hpp').read_text()
+        key_ui = (ROOT / 'target/ui/key_ui.hpp').read_text()
         self.assertIn('frames_magic = 0x%08xu;' % census.FRAMES_MAGIC, key_ui)
         self.assertIn('frames_version = %d;' % census.FRAMES_VERSION, key_ui)
         self.assertIn('frames_version = 2;', key_ui)  # the product's, without XYF_FRAME_LOG
         self.assertIn('sizeof(Frames) == %d * 4, ' % len(census.FRAMES_FIELDS), key_ui)
         self.assertIn('sizeof(Frames) == %d * 4 + sizeof(xyf::frame_log::Log)' % len(census.FRAMES_FIELDS), key_ui)
-        log = (ROOT / 'target/xyf_frame_log.hpp').read_text()
+        log = (ROOT / 'target/diag/frame_log.hpp').read_text()
         self.assertIn(
             'buckets = %d, ring = %d, hitch_ms = %d;' % (len(census.FRAME_BUCKETS), census.FRAME_RING, census.HITCH_MS),
             log,

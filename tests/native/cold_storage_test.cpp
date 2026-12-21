@@ -1,6 +1,6 @@
-// target/cold_storage.hpp: the readiness policy (no card, mount or target execution).
+// target/boot/cold_storage.hpp: the readiness policy (no card, mount or target execution).
 #include "doctest.h"
-#include "cold_storage.hpp"
+#include "boot/cold_storage.hpp"
 using namespace xy_forever;
 using namespace xy_forever::cold_storage;
 TEST_CASE("retained state requires a local, unmounted, IRQ-ready device") {

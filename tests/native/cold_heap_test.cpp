@@ -1,6 +1,6 @@
-// target/cold_heap.hpp: the readonly allocator guard, with adversarial metadata and bounded reads.
+// target/platform/cold_heap.hpp: the readonly allocator guard, with adversarial metadata and bounded reads.
 #include "doctest.h"
-#include "cold_heap.hpp"
+#include "platform/cold_heap.hpp"
 #include <map>
 using namespace xy_forever::cold_heap;
 

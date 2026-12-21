@@ -1,6 +1,6 @@
-// target/xyf_changes.hpp (#293): the changes list's rows, their values and the pack rows of a boot plan.
+// target/boot/changes.hpp (#293): the changes list's rows, their values and the pack rows of a boot plan.
 #include "doctest.h"
-#include "xyf_changes.hpp"
+#include "boot/changes.hpp"
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -25,7 +25,7 @@ std::string text(const xch::List& l) {
 TEST_CASE("changes: every kind's row and value, in the list's order") {
     xch::List l;
     xch::clear(l);
-    xch::add(l, xch::k_base, true, 0, "OP-XY 1.2.5");
+    xch::add(l, xch::k_startup, true, 0, "OP-XY 1.2.5");
     xch::add(l, xch::k_delete, false, 3, "Snaps");
     xch::add(l, xch::k_pack, true, 2, "DC");
     xch::add(l, xch::k_setup, true, 0, "");

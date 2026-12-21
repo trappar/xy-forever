@@ -19,7 +19,7 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`) (#513), 
 ## How XY Forever reaches it
 
 - A registers its own provider for `/fat32` in the stock posix registry, after yaffs, so the stock executors serve
-  B's `/fat32` requests as they serve yaffs's (`target/storage_server_fat.ipp`). Its methods run ChaN's FatFs R0.16
+  B's `/fat32` requests as they serve yaffs's (`target/link/storage_server_fat.ipp`). Its methods run ChaN's FatFs R0.16
   (`third_party/fatfs`, `native/fat_volume.cpp`).
 - Sectors go through the bootloader's own eMMC calls on A: 88a08558 one sector and 88a08574 a run (read),
   88a08566 and 88a08582 (write); arguments (sector, buffer[, count]), 0 done, a 32-byte aligned buffer, 128 sectors

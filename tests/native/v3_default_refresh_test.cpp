@@ -1,13 +1,14 @@
-// target/usb_service.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.startup) and the A/B cache updates
+// target/menu/usb_menu.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.startup) and the A/B
+// cache updates
 // (cut at build time: tests/native/extract.py) with fake I/O: same-session default and the failure paths.
 #include "doctest.h"
-#include "xyf_hw.hpp"
-#include "xyf_library.hpp"
-#include "xyf_state_write.hpp"
-#include "xyf_catalog.hpp"
-#include "xyf_menu.hpp"
-#include "cold_storage.hpp"
-#include "usb_proto.hpp"
+#include "platform/hw.hpp"
+#include "boot/library.hpp"
+#include "records/state_write.hpp"
+#include "boot/catalog.hpp"
+#include "ui/menu.hpp"
+#include "boot/cold_storage.hpp"
+#include "usb/usb_proto.hpp"
 #include <cstring>
 using namespace xyf;
 using U32 = uint32_t;
@@ -81,11 +82,11 @@ namespace xy_forever {
 namespace xyf_boot {
 const catalog::Catalog* catalog() { return ::xyf_boot::catalog(); }
 }
-// The saved pick (xyf_mods_io) and the content switch have their own tests: here every pick is allowed and has its
+// The saved pick (mods_io) and the content switch have their own tests: here every pick is allowed and has its
 // content.
 namespace mods_io {
 U32 startup_check(const char*) { return P::s_ok; }
-void base_pick_id(const char*) {}
+void startup_pick_id(const char*) {}
 }
 }
 U32 content_begin(const char*, bool) { return P::s_ok; }

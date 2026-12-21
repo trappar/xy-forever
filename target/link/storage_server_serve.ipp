@@ -1,0 +1,32 @@
+// Part of storage_server.cpp, included there at this point (file scope, after serve()): not compiled alone.
+#include "platform/clock.hpp"
+namespace {
+#include "storage_server_a_stage.ipp"
+// The serve hook: A's own queries first, then serve().
+void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
+    if (stage_query(request, session)) return;
+    if (managed_link_query(context, request, session)) return;
+    // While B writes create's file (#195) it still reads its source: reads and seeks pass, as anything else waits.
+    const bool source =
+        managed_writing() && ((word(request) == file_engine::read_class && byte(request + 5) == 0x2au) ||
+                              (word(request) == partition_class && byte(request + 5) == 0x2cu));
+    if (managed_blob_active() && !source && (word(request) != partition_class || byte(request + 5) != 9) &&
+        !peer_services::boot_request(word(request), byte(request + 5), word(request + 8), word(request + 0x18))) {
+        storage_busy_reply(request, session);
+        return;
+    }
+    serve(context, request, session);
+}
+}
+namespace xy_forever { namespace storage_server {
+uint32_t engine_identity() { return xyf::spans::mismatch(xyf::mtp_spans::table); }
+volatile U32 spans_matched XYF_DATA = 0;
+uint64_t spans_matched_at XYF_DATA = 0;
+bool spans_match() {
+    const uint64_t now = xyf::clock::cycles();
+    if (spans_matched && now - spans_matched_at < uint64_t(spans_recheck_ms) * 400000u) return true;   // 400 MHz
+    spans_matched = engine_identity() == 0 ? 1u : 0u;
+    spans_matched_at = now;
+    return spans_matched != 0;
+}
+}}

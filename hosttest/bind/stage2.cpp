@@ -1,7 +1,7 @@
-// target/xyf_stage2.hpp: stage 2 image checks, its constants and path.
+// target/boot/stage2.hpp: stage 2 image checks, its constants and path.
 #include <cstdint>
 #include <nanobind/nanobind.h>
-#include "target/xyf_stage2.hpp"
+#include "target/boot/stage2.hpp"
 
 namespace nb = nanobind;
 using namespace xyf;
