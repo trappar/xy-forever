@@ -216,14 +216,14 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
     line: 'Open-XY or your own builds, side by side. Uninstall any time to go back to stock.',
   },
   {
-    motif: 'guard',
+    motif: 'lock',
     title: 'Never locked out',
     line: 'Nothing you install through XY Forever can touch the bootloader, so custom firmware always stays an option.',
   },
   {
     motif: 'browser',
     title: 'Manage from your browser',
-    line: 'Add firmware, turn packs on or off, change settings and update, all from this site.',
+    line: 'Firmware, packs, files and settings, all from this site. Nothing to install on your computer.',
   },
   {
     motif: 'storages',
