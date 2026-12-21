@@ -96,6 +96,31 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
+test('Home demonstrates an official firmware install with either startup choice', async ({ page }) => {
+  const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
+  await serveRelease(page, { ...stable, protocol: '1.48' });
+  await page.goto(appUrl());
+  const demo = page.getByRole('link', { name: 'official .tfw files' });
+  await expect(demo).toBeInViewport();
+  await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
+  const channel = page.getByText(/choose Preview or Canary/);
+  await expect(channel).toBeVisible();
+  await demo.click();
+  const version = page.getByRole('radio', { name: 'OP-XY 1.2.6 Queued' });
+  await expect(version).toBeInViewport();
+  await expect(version).toBeChecked();
+  const result = page.locator('#firmware output');
+  await expect(result).toHaveText('Unpack 1.2.6 Boot 1.2.6');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('radio', { name: 'OP-XY 1.2.1 Installed' }).check();
+  await expect(result).toHaveText('Unpack 1.2.6 Boot 1.2.1');
+  await expect(version).not.toBeChecked();
+  await serveRelease(page, { ...stable, protocol: '1.49' });
+  await page.reload();
+  await expect(demo).toBeVisible();
+  await expect(channel).toHaveCount(0);
+});
+
 test('Home opens the boot sequence into the menu and copies the pip line', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' }); // its motion, on the page's own clock (below)
   await page.setViewportSize({ width: 375, height: 812 });

@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
-import { ArrowRight, RotateCcw } from '@/components/icons.tsx';
+import { ArrowRight, RotateCcw, Upload } from '@/components/icons.tsx';
 import { NoBreak, OpXy } from '@/components/op-xy.tsx';
 import { Link } from '@tanstack/react-router';
+import { firmwareInboxSupported } from 'xy-forever';
+import { pinned } from '@/install/release.ts';
 import { SiteFooter } from '@/components/site-footer.tsx';
 import { doc, SiteHeader, SOURCE } from '@/components/site-header.tsx';
 import { cn } from '@/lib/utils.ts';
@@ -34,6 +36,33 @@ function Reference({ href, children }: { href: string; children: string }) {
     <ExternalLink className="reference" href={href}>
       {children}
     </ExternalLink>
+  );
+}
+
+// The demo belongs to Home, even with a device connected. Picking a version changes only its own readout.
+function FirmwareDemo() {
+  const [startup, choose] = useState('1.2.6');
+  return (
+    <figure className="firmware-demo">
+      <figcaption>
+        <Upload aria-hidden size={16} /> opxy_firmware_1_2_6.tfw
+      </figcaption>
+      <i className="wire" />
+      <fieldset>
+        <legend>Startup demo · Pick a version</legend>
+        {['1.2.1', '1.2.6'].map((version) => (
+          <label key={version}>
+            <input type="radio" name="demo-startup" checked={startup === version} onChange={() => choose(version)} />
+            OP-XY {version}
+            <span>{version === '1.2.6' ? 'Queued' : 'Installed'}</span>
+          </label>
+        ))}
+      </fieldset>
+      <i className="wire" />
+      <output>
+        Unpack 1.2.6 <ArrowRight aria-hidden size={16} /> Boot {startup}
+      </output>
+    </figure>
   );
 }
 
@@ -198,12 +227,8 @@ function Recovery() {
 const cards: { motif: MotifName; title: ReactNode; line: ReactNode }[] = [
   {
     motif: 'firmware',
-    title: 'Switch firmware',
-    line: (
-      <>
-        Your startup firmware starts on its own. Hold <PlayKey /> at power-on to pick another.
-      </>
-    ),
+    title: 'Keep a firmware library',
+    line: 'Keep up to 16 versions on your OP-XY. Remove one you no longer use to free up space.',
   },
   {
     motif: 'packs',
@@ -345,21 +370,46 @@ export default function HomePage() {
               Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              XY Forever keeps the official OS, <NoBreak>Open-XY</NoBreak> and your own builds on your <OpXy />, and a
-              way back in if one goes wrong.
+              Try OS 1.2.6 without giving up 1.2.1. Install <a href="#firmware">official .tfw files</a> alongside{' '}
+              <NoBreak>Open-XY</NoBreak> and your own builds, with a way back in if one goes wrong.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
               <Reference href={SOURCE}>View source</Reference>
             </div>
-            <p className="requirements">Requires OS 1.2.1 and desktop Chrome or Edge.</p>
+            <p className="requirements">
+              Installing XY Forever requires OS 1.2.1 and desktop Chrome or Edge.
+              {!firmwareInboxSupported(pinned()?.protocol ?? '') && (
+                <span>For firmware .tfw files, choose Preview or Canary during install.</span>
+              )}
+            </p>
           </div>
+        </section>
+        <section id="firmware" className="split">
+          <div>
+            <span className="eyebrow">Official firmware</span>
+            <h2>Keep both versions.</h2>
+            <p>
+              Drop your <OpXy /> firmware <code>.tfw</code> file on the Firmware page. Pick the queued version under
+              Startup to try it, or keep your current choice. Your <OpXy /> unpacks it at the next start either way.
+            </p>
+            <p>
+              OS 1.2.1 and 1.2.6 share all 839 factory files. XY Forever stores them once and leaves them in place when
+              you switch.
+            </p>
+          </div>
+          <FirmwareDemo />
         </section>
         <section id="startup" className="split">
           <div>
             <h2>Choose what boots.</h2>
             <p>
-              Your <OpXy /> starts as usual. Hold <PlayKey /> while you turn it on to pick something else.
+              XY Forever leaves the 1.2.1 bootloader and companion chips untouched. A newer OS that needs updates to
+              those chips may not run.
+            </p>
+            <p>
+              Your chosen firmware starts automatically. Hold <PlayKey /> at power-on to pick another, even if the last
+              one failed.
             </p>
           </div>
           <BootSequence />

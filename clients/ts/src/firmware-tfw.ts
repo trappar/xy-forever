@@ -10,8 +10,10 @@ export const magic = (head: Uint8Array, at: number, a: number, b: number): boole
   head.length >= at + 4 && head[at] === a && head[at + 1] === b && head[at + 2] === 0xca && head[at + 3] === 0xfe;
 
 /** The firmware inbox and deletion of any base arrived together in protocol 1.49. */
-export const firmwareInboxSupported = (client: Client): boolean =>
-  client.info.proto.startsWith('1.') && Number(client.info.proto.slice(2)) >= 49;
+export function firmwareInboxSupported(clientOrProtocol: Client | string): boolean {
+  const proto = typeof clientOrProtocol === 'string' ? clientOrProtocol : clientOrProtocol.info.proto;
+  return proto.startsWith('1.') && Number(proto.slice(2)) >= 49;
+}
 
 /** Files visible to the device firmware inbox (firmware_inbox::archive_name). */
 export const inboxFirmwareFile = (file: DirEntry) =>

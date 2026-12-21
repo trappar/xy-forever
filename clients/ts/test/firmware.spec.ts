@@ -110,6 +110,8 @@ test('firmware inbox uses the package version, including the build number, and n
   expect(firmwareTfw(header)).toEqual({ id: 'opxy-1-1-33-1', name: 'OP-XY 1.1.33+1', version: '1.1.33+1' });
   header[68] = 6;
   expect(firmwareTfw(header)).toBeNull();
+  expect(firmwareInboxSupported('1.48')).toBe(false);
+  expect(firmwareInboxSupported('1.49')).toBe(true);
   expect(firmwareInboxSupported({ info: { proto: '1.48' } } as Client)).toBe(false);
   expect(firmwareInboxSupported({ info: { proto: '1.49' } } as Client)).toBe(true);
 });
