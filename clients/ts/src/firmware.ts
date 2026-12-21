@@ -31,7 +31,7 @@ export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
 export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';
 /** The library entry of the stock OS 1.2.1, which the OP-XY always keeps. */
 export const STOCK_ID = 'opxy-121';
-/** The largest os.ldr the OP-XY boots from its library (protocol constant `max_firmware`). */
+/** The largest os.ldr a tool adds to the OP-XY's library (protocol constant `max_firmware`). */
 export const MAX_IMAGE = MAX_FIRMWARE;
 /** Library entries (protocol constant `max_library`): a new one is refused at this many. */
 export const LIBRARY_MAX = MAX_LIBRARY;

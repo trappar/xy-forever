@@ -444,7 +444,11 @@ class DeviceAgreesTest(unittest.TestCase):
             [int(v) for v in sorted(targets)],
         )
         self.assertEqual(header_value(text('target/storage_server.hpp'), 'max_path'), k['max_path'])
-        self.assertEqual(header_value(text('target/file_boot.hpp'), 'staging_bytes') - 512, k['max_firmware'])
+        # Tools add at most max_firmware; file boot reads less than its staging less one sector, and the reboot
+        # marker sits in B's staging above the USB staging and read-back buffers.
+        self.assertEqual(k['max_firmware'], k['max_stage'])
+        self.assertLess(k['max_firmware'], header_value(text('target/file_boot.hpp'), 'staging_bytes') - 512)
+        self.assertLessEqual(header_value(usb, 'image') + k['max_firmware'] + 512, header_value(usb, 'reboot_marker'))
         self.assertEqual(header_value(text('target/xyf_library.hpp'), 'max_entries'), k['max_library'])
         self.assertEqual(header_value(text('target/xyf_pack_plan.hpp'), 'max_packs'), k['max_packs'])
         self.assertEqual(header_value(text('target/xyf_menu.hpp'), 'max_packs'), k['max_packs'])

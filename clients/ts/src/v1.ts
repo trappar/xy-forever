@@ -23,8 +23,8 @@ export const PUT_CHUNK = 1024;
 export const MAX_PATH = 240;
 /** largest staged image (7 MiB) */
 export const MAX_STAGE = 7340032;
-/** largest os.ldr the device boots from its firmware library: its boot staging (0x7e0000 bytes) less one 512-byte sector (target/file_boot.cpp admit) */
-export const MAX_FIRMWARE = 8257024;
+/** largest os.ldr a tool adds to the firmware library (7 MiB, as max_stage): below what the device's file boot reads (target/file_boot.cpp read_image, under 0x7e0000 bytes less one sector), so it also stays clear of B's reboot-marker page at the top of that staging; images this large are not tested on the device */
+export const MAX_FIRMWARE = 7340032;
 /** most entries in the device's firmware library: adding one is refused at this many */
 export const MAX_LIBRARY = 16;
 /** most sound packs turned on at once */

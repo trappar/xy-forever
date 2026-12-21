@@ -42,7 +42,7 @@ def make_entry(ldr, out_root, entry_id, name, version='', kind='custom'):
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
     data = Path(ldr).read_bytes()
     if len(data) > MAX_FIRMWARE:
-        raise ValueError('LDR exceeds %d bytes, the most the device boots from its library' % MAX_FIRMWARE)
+        raise ValueError('LDR exceeds %d bytes, the most a library entry holds' % MAX_FIRMWARE)
     structure = inspect_ldr(data)
     folder = Path(out_root) / 'xy-forever' / 'firmware' / entry_id
     if folder.exists():

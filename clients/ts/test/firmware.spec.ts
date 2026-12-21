@@ -34,7 +34,7 @@ function ldrImage(): Uint8Array {
 test('an image is refused with the reason the OP-XY would refuse it', () => {
   expect(firmwareRefusal(ldrImage())).toBeNull();
   expect(firmwareRefusal(ldrImage().slice(0, 31))).toBe(
-    'it is 31 bytes: XY Forever starts one of 32 to 8,257,024 bytes.',
+    'it is 31 bytes: XY Forever starts one of 32 to 7,340,032 bytes.',
   );
   expect(firmwareRefusal(new Uint8Array(8_257_025))).toMatch(/is 8,257,025 bytes/);
   expect(firmwareRefusal(new TextEncoder().encode('PK\x03\x04 a zip, not an image....... '))).toMatch(
