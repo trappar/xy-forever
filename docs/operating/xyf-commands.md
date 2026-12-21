@@ -25,14 +25,14 @@ xyf settings -h                 # every setting and value, with what each does
 ```
 
 A setting and a value can be given by name (`power_on`, `usb`, `confirm`, `saver`, `workspaces`; `mtp_serial`, `off`, `10`) or as
-the OP-XY's pages name them (`"menu at power-on"`, `"MTP + serial"`). The names and sentences are the protocol
+the OP-XY's pages name them (`"menu at power-on"`, `"MTP + serial"`). The names and words are the protocol
 spec's (`protocol/v1.json` `settings`), the same the website shows.
 
 | Output | Meaning, and what to do |
 |---|---|
-| `menu at power-on   play held    Your OP-XY starts …` | One line per setting: its name on the OP-XY, its value, what that value does. |
+| `menu at power-on   play held    hold PLAY at power-on to open it` | One line per setting: its name on the OP-XY, its value, a few words on what that value does. |
 | `Not saved yet: …` | A change waits for the OP-XY's quiet moment, or its write failed (it says which); it is in effect either way. |
-| `xyf settings: screen saver is now off: …` | The change is in effect on the OP-XY and shows on its Settings page; it saves it by itself. |
+| `xyf settings: workspaces is now off: all firmwares share one session` | The change is in effect on the OP-XY and shows on its Settings page; it saves it by itself. |
 | `refused: … has no setting …` or `… has no value …` (exit 2) | Nothing was sent: use a name `xyf settings -h` lists. |
 | `refused: USB mode MTP turns serial off … Add --yes to do it.` (exit 2) | `usb mtp_only` needs `--yes`: after it no tool reaches the OP-XY until USB mode is changed back on the OP-XY itself (Settings → usb → usb mode). |
 | `refused: settings.json is from a newer XY Forever` (exit 2) | The OP-XY keeps that file unchanged and runs on the defaults: update XY Forever, or change nothing. |

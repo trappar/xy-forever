@@ -1,6 +1,6 @@
 // The device settings over USB (#516, protocol 1.43): settings.get reads them, settings.set changes one as picking a
 // value on the OP-XY's own Settings pages does: in effect at once, shown on those pages, and saved by the device a
-// moment later. The settings, their values and one sentence on what each does are the spec's (`SETTINGS`, generated
+// moment later. The settings, their values and a few words on what each does are the spec's (`SETTINGS`, generated
 // from protocol/v1.json): the device's own names, the same words xyf shows. USB mode MTP only turns serial off: the
 // set answers ok, then every request but hello answers serial_off until it is changed back on the device.
 import type { CallOptions, Client } from './client.ts';

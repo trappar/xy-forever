@@ -54,22 +54,23 @@ Tool timeout: 5 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware
 ### Settings
 
 Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value
-order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and what it
-does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
+order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few
+words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the
+sentences are for the web app and the host tools.
 
 | `setting` | Setting | Value | Name | What it does |
 |---|---|---|---|---|
-| 0 `power_on` | menu at power-on (start-up) When the XY Forever menu opens as your OP-XY switches on. | 0 `play` | play held | Your OP-XY starts its firmware as usual; hold PLAY while switching it on to open the XY Forever menu. |
-|  |  | 1 `always` | always | The XY Forever menu opens every time your OP-XY switches on, without holding PLAY. |
-| 1 `usb` | USB mode (USB) What a computer can do with your OP-XY over USB while the XY Forever menu runs. | 0 `mtp_serial` | MTP + serial | Both: the computer sees its files (MTP), and the web app and xyf can control it (serial). |
-|  |  | 1 `mtp_only` | MTP | Files only: the web app and xyf can't connect until you pick another mode on the OP-XY. |
-|  |  | 2 `serial` | serial | Control only: the web app and xyf work, but the computer doesn't see its files and uploads take the slower serial way. |
-| 2 `confirm` | ask before control (USB) Whether your OP-XY asks you before a computer can control it over USB. | 0 `off` | off | Any computer you plug in can control your OP-XY at once. |
-|  |  | 1 `on` | on | Each time a computer is plugged in, your OP-XY asks you to allow it (m4) before it takes control. |
-| 3 `saver` | screen saver (screen) How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts. | 0 `1` | 1 min | Starts after 1 minute idle. |
-|  |  | 1 `2` | 2 min | Starts after 2 minutes idle. |
-|  |  | 2 `5` | 5 min | Starts after 5 minutes idle. |
-|  |  | 3 `10` | 10 min | Starts after 10 minutes idle. |
-|  |  | 4 `off` | off | No screen saver: the screen stays on. |
-| 4 `workspaces` | workspaces (start-up) Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them. | 0 `off` | off | All firmwares share one workspace: switching firmware keeps the same session. |
-|  |  | 1 `on` | on | Each firmware keeps its own workspace: switching firmware sets yours aside and brings back that firmware's own. |
+| 0 `power_on` | menu at power-on (start-up) When the XY Forever menu opens as your OP-XY switches on. | 0 `play` | play held | hold PLAY at power-on to open it |
+|  |  | 1 `always` | always | opens at every power-on |
+| 1 `usb` | USB mode (USB) What a computer can do with your OP-XY over USB while the XY Forever menu runs. | 0 `mtp_serial` | MTP + serial | files and control |
+|  |  | 1 `mtp_only` | MTP | files only; web app and xyf can't connect |
+|  |  | 2 `serial` | serial | control only; slower uploads |
+| 2 `confirm` | ask before control (USB) Whether your OP-XY asks you before a computer can control it over USB. | 0 `off` | off | any computer controls it at once |
+|  |  | 1 `on` | on | asks before a computer takes control |
+| 3 `saver` | screen saver (screen) How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts. | 0 `1` | 1 min |  |
+|  |  | 1 `2` | 2 min |  |
+|  |  | 2 `5` | 5 min |  |
+|  |  | 3 `10` | 10 min |  |
+|  |  | 4 `off` | off |  |
+| 4 `workspaces` | workspaces (start-up) Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them. | 0 `off` | off | all firmwares share one session |
+|  |  | 1 `on` | on | each firmware keeps its own session |

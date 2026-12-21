@@ -20,13 +20,12 @@ export interface Settings {
   readonly saved: SavedInputs | null;
 }
 
-/** Mod memory, the Mods section's one setting (config.set): the device's names, with what each does. */
+/** Mod memory, the Mods section's one setting (config.set): the device's names, with a few words on each. */
 export const MEMORY = {
   label: 'mod memory',
-  doc: 'How much memory mods get; a change applies from the next start.',
   values: [
-    { label: '2 MiB', doc: 'Mods get 2 MiB, from the next start.' },
-    { label: '4 MiB', doc: 'Mods get 4 MiB (experimental), from the next start.' },
+    { word: '2', label: '2 MiB', doc: 'from the next start' },
+    { word: '4', label: '4 MiB', doc: 'experimental; from the next start' },
   ],
 } as const;
 

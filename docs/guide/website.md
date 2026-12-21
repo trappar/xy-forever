@@ -47,7 +47,7 @@ What will change at the next start shows in orange. Up to 24 packs can be on at 
 
 ## Settings
 
-The same settings as the OP-XY's own Settings pages, under the same names, with a line on what each value does. A
+The same settings as the OP-XY's own Settings pages, under the same names, with a few words on each value (On listed first). A
 pick applies at once and the OP-XY saves it by itself, as its knob does; a change made on the OP-XY shows here too.
 
 - **USB mode → MTP** turns serial off, so the website asks first: after it, the website can connect again only once

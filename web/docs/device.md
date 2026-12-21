@@ -63,7 +63,7 @@ holds the interface) or with the simulator.
 ## Settings
 
 `src/pages/settings.tsx`, `src/settings.ts` (#516): every setting of the OP-XY's own Settings pages, by its sections,
-under the device's names, each value as a radio with one sentence on what it does. The names and sentences are the
+under the device's names, each value as a radio with a few words beside it (none where the name says it all: the screen saver's minutes, in one row), On before Off. The names and words are the
 spec's (`protocol/v1.json` `settings`, generated into both clients as `SETTINGS`), so the page and `xyf settings` say
 the same; `tests/test_settings.py` checks the names against the firmware's. Read with `settings.get` (busy until A
 answers, asked again); a pick is shown at once and sent with `settings.set` in the device scope, applied by the OP-XY

@@ -51,7 +51,7 @@ try { await client.reboot(); await client.reconnect(); } catch (e) { if (isXyfEr
 ```
 
 The OP-XY's settings (protocol 1.43+; `settingsAnswered(client)` says whether it has them): `SETTINGS` lists each
-with its sections, the device's names and one sentence on what each value does, the words `xyf settings` uses.
+with its sections, the device's names and a few words on what each value does, the words `xyf settings` uses.
 
 ```ts
 const { values, newer, write } = await settingsGet(client); // values.saver: an index in SETTINGS' saver values

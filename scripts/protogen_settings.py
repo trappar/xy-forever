@@ -1,9 +1,12 @@
 """The spec's `settings` section (#516; split out of scripts/protogen.py, which imports it): every setting
-`settings.get` reports and `settings.set` changes, with the device's own names and one plain sentence on what each
-does, checked against those two commands and generated into the host module, the TypeScript module and the
-settings commands' docs leaf, so the web app, the client and xyf show the same words."""
+`settings.get` reports and `settings.set` changes, with the device's own names, one plain sentence on what each setting
+is for and a few words on what each value does, checked against those two commands and generated into the host
+module, the TypeScript module and the settings commands' docs leaf, so the web app, the client and xyf show the same
+words."""
 
 import json
+
+VALUE_DOC = 45  # a value's few words: beside its label on one line of the web app's Settings page
 
 KEYS = {
     'settings': ({'doc', 'items'}, set()),
@@ -40,9 +43,16 @@ def check_settings(c, spec):
         for j, v in enumerate(item['values']):
             c.obj(v, 'setting_value', '%s.values[%d]' % (where, j))
         c.unique([v.get('word') for v in item['values']], where + '.values', 'word')
-        for text in [item['doc']] + [v.get('doc', '') for v in item['values']]:
-            if not text.endswith('.'):
-                c.fail(where, 'each doc is one sentence ending in a full stop: %r' % text)
+        if not item['doc'].endswith('.'):
+            c.fail(where, "a setting's doc is one sentence ending in a full stop: %r" % item['doc'])
+        for v in item['values']:
+            text = v.get('doc', '')
+            if text.endswith('.') or text[:1].isupper() or len(text) > VALUE_DOC:
+                c.fail(
+                    where,
+                    "a value's doc is a few words, lowercase, no full stop, at most %d bytes (or empty "
+                    'where its label says it all): %r' % (VALUE_DOC, text),
+                )
 
 
 def render_py(spec):

@@ -1425,31 +1425,31 @@
      "doc": "`XF` and a byte, then the `stage.data` reply seq 14 in three reads"}
   ],
   "settings": {
-    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and what it does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.",
+    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.",
     "items": [
       {"name": "power_on", "section": "start-up", "label": "menu at power-on", "doc": "When the XY Forever menu opens as your OP-XY switches on.", "values": [
-        {"word": "play", "label": "play held", "doc": "Your OP-XY starts its firmware as usual; hold PLAY while switching it on to open the XY Forever menu."},
-        {"word": "always", "label": "always", "doc": "The XY Forever menu opens every time your OP-XY switches on, without holding PLAY."}
+        {"word": "play", "label": "play held", "doc": "hold PLAY at power-on to open it"},
+        {"word": "always", "label": "always", "doc": "opens at every power-on"}
       ]},
       {"name": "usb", "section": "USB", "label": "USB mode", "doc": "What a computer can do with your OP-XY over USB while the XY Forever menu runs.", "values": [
-        {"word": "mtp_serial", "label": "MTP + serial", "doc": "Both: the computer sees its files (MTP), and the web app and xyf can control it (serial)."},
-        {"word": "mtp_only", "label": "MTP", "doc": "Files only: the web app and xyf can't connect until you pick another mode on the OP-XY."},
-        {"word": "serial", "label": "serial", "doc": "Control only: the web app and xyf work, but the computer doesn't see its files and uploads take the slower serial way."}
+        {"word": "mtp_serial", "label": "MTP + serial", "doc": "files and control"},
+        {"word": "mtp_only", "label": "MTP", "doc": "files only; web app and xyf can't connect"},
+        {"word": "serial", "label": "serial", "doc": "control only; slower uploads"}
       ]},
       {"name": "confirm", "section": "USB", "label": "ask before control", "doc": "Whether your OP-XY asks you before a computer can control it over USB.", "values": [
-        {"word": "off", "label": "off", "doc": "Any computer you plug in can control your OP-XY at once."},
-        {"word": "on", "label": "on", "doc": "Each time a computer is plugged in, your OP-XY asks you to allow it (m4) before it takes control."}
+        {"word": "off", "label": "off", "doc": "any computer controls it at once"},
+        {"word": "on", "label": "on", "doc": "asks before a computer takes control"}
       ]},
       {"name": "saver", "section": "screen", "label": "screen saver", "doc": "How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts.", "values": [
-        {"word": "1", "label": "1 min", "doc": "Starts after 1 minute idle."},
-        {"word": "2", "label": "2 min", "doc": "Starts after 2 minutes idle."},
-        {"word": "5", "label": "5 min", "doc": "Starts after 5 minutes idle."},
-        {"word": "10", "label": "10 min", "doc": "Starts after 10 minutes idle."},
-        {"word": "off", "label": "off", "doc": "No screen saver: the screen stays on."}
+        {"word": "1", "label": "1 min", "doc": ""},
+        {"word": "2", "label": "2 min", "doc": ""},
+        {"word": "5", "label": "5 min", "doc": ""},
+        {"word": "10", "label": "10 min", "doc": ""},
+        {"word": "off", "label": "off", "doc": ""}
       ]},
       {"name": "workspaces", "section": "start-up", "label": "workspaces", "doc": "Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them.", "values": [
-        {"word": "off", "label": "off", "doc": "All firmwares share one workspace: switching firmware keeps the same session."},
-        {"word": "on", "label": "on", "doc": "Each firmware keeps its own workspace: switching firmware sets yours aside and brings back that firmware's own."}
+        {"word": "off", "label": "off", "doc": "all firmwares share one session"},
+        {"word": "on", "label": "on", "doc": "each firmware keeps its own session"}
       ]}
     ]
   },

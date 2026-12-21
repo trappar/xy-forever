@@ -80,7 +80,7 @@ def lines(fields):
     out = []
     for s in SETTINGS:
         v = s['values'][fields[s['name']]]
-        out.append('%-18s %-12s %s' % (s['label'], v['label'], v['doc']))
+        out.append(('%-18s %-12s %s' % (s['label'], v['label'], v['doc'])).rstrip())
     if fields['newer']:
         out.append('settings.json is from a newer XY Forever: these are the defaults, and nothing can be changed.')
     elif fields['saving']:
@@ -93,5 +93,5 @@ def help_text():
     rows = []
     for s in SETTINGS:
         rows.append('%s (%s): %s' % (s['name'], s['label'], s['doc']))
-        rows += ['  %s: %s' % (v['word'], v['doc']) for v in s['values']]
+        rows.append('  ' + ', '.join(v['word'] + (' (%s)' % v['doc'] if v['doc'] else '') for v in s['values']))
     return '\n'.join(rows)

@@ -676,7 +676,7 @@ def settings(args, out=print, connect=None):
                 out('%s: refused: %s' % (name, error))
                 return 2
             v = s['values'][index]
-            out('%s: %s is now %s: %s' % (name, s['label'], v['label'], v['doc']))
+            out('%s: %s is now %s%s' % (name, s['label'], v['label'], ': ' + v['doc'] if v['doc'] else ''))
             if (s['name'], v['word']) == ds.MTP_ONLY:
                 out('%s: %s' % (name, ds.SERIAL_OFF_WARNING))
             return 0

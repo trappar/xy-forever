@@ -1,7 +1,8 @@
-// Settings (#516): every setting of the OP-XY's own Settings pages, by its sections, with the device's names and a
-// sentence on what each setting and each value does (the spec's: xy-forever SETTINGS). A pick applies at once and the
-// OP-XY saves it a moment later, as its own knob does; one it refuses goes back, with the reason in the notice. Mod
-// memory only while mods are on, as on the OP-XY.
+// Settings (#516): every setting of the OP-XY's own Settings pages, by its sections, with the device's names and a few
+// words on what each value does (the spec's: xy-forever SETTINGS); none where the name says it all (the screen saver's
+// minutes, in one row). On comes before Off here (the device lists Off first: a display choice). A pick applies at once
+// and the OP-XY saves it a moment later, as its own knob does; one it refuses goes back, with the reason in the notice.
+// Mod memory only while mods are on, as on the OP-XY.
 import type { ReactNode } from 'react';
 import { SETTINGS } from 'xy-forever';
 import type { SettingName } from 'xy-forever';
@@ -37,7 +38,6 @@ export default function SettingsPage() {
                 key={s.name}
                 name={s.name}
                 label={s.label}
-                doc={s.doc}
                 values={s.values}
                 value={device.values[s.name]}
                 disabled={device.newer}
@@ -51,7 +51,6 @@ export default function SettingsPage() {
           <Setting
             name="memory"
             label={MEMORY.label}
-            doc={MEMORY.doc}
             values={MEMORY.values}
             value={saved.expanded ? 1 : 0}
             onPick={(v) => void pickMemory(v === 1)}
@@ -71,11 +70,17 @@ function Section({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** One setting: its name and what it is for, then its values, each with what it does; a pick is sent at once. */
+/** The order values are shown in: their own, but On before Off. */
+const shown = (values: readonly { readonly word: string }[]): number[] => {
+  const order = values.map((_, i) => i);
+  return values.map((v) => v.word).join() === 'off,on' ? order.reverse() : order;
+};
+
+/** One setting: its name, then its values, each with a few words on what it does (in one row when none has any); a
+ * pick is sent at once. */
 function Setting({
   name,
   label,
-  doc,
   values,
   value,
   disabled = false,
@@ -83,49 +88,55 @@ function Setting({
 }: {
   name: SettingName | 'memory';
   label: string;
-  doc: string;
-  values: readonly { readonly label: string; readonly doc: string }[];
+  values: readonly { readonly word: string; readonly label: string; readonly doc: string }[];
   value: number;
   disabled?: boolean;
   onPick: (value: number) => void;
 }) {
   const id = `setting-${name}`;
+  const inline = values.every((v) => !v.doc);
   return (
     <div
       data-setting={name}
       className="grid gap-x-10 gap-y-3 border-t border-line py-5 md:grid-cols-[minmax(0,260px)_1fr]"
     >
-      <div className="flex flex-col gap-1">
-        <h3 id={id} className="m-0 text-xl font-normal text-soft">
-          {cap(label)}
-        </h3>
-        <p className="m-0 text-sm text-muted-foreground">{doc}</p>
-      </div>
+      <h3 id={id} className="m-0 text-xl font-normal text-soft">
+        {cap(label)}
+      </h3>
       <RadioGroup
         aria-labelledby={id}
         value={String(value)}
         disabled={disabled}
         onValueChange={(v) => onPick(Number(v))}
-        className="gap-2"
+        className={
+          inline ? 'flex flex-wrap gap-x-7 gap-y-2' : 'grid grid-cols-[max-content_1fr] items-center gap-x-5 gap-y-2'
+        }
       >
-        {values.map((v, i) => (
-          <label key={v.label} className="flex cursor-pointer items-start gap-3">
-            <RadioGroupItem
-              value={String(i)}
-              aria-labelledby={`${id}-${i}-name`}
-              aria-describedby={`${id}-${i}`}
-              className="mt-[5px]"
-            />
-            <span className="flex flex-col">
-              <span id={`${id}-${i}-name`} className={i === value ? 'text-foreground' : 'text-soft'}>
-                {cap(v.label)}
+        {shown(values).map((i) => {
+          const v = values[i]!;
+          return (
+            <label
+              key={v.word}
+              className={inline ? 'flex cursor-pointer items-center gap-3' : 'contents cursor-pointer'}
+            >
+              <span className="flex items-center gap-3">
+                <RadioGroupItem
+                  value={String(i)}
+                  aria-labelledby={`${id}-${i}-name`}
+                  aria-describedby={v.doc ? `${id}-${i}` : undefined}
+                />
+                <span id={`${id}-${i}-name`} className={i === value ? 'text-foreground' : 'text-soft'}>
+                  {cap(v.label)}
+                </span>
               </span>
-              <span id={`${id}-${i}`} className="text-sm text-muted-foreground">
-                {v.doc}
-              </span>
-            </span>
-          </label>
-        ))}
+              {v.doc && (
+                <span id={`${id}-${i}`} className="text-sm text-muted-foreground">
+                  {v.doc}
+                </span>
+              )}
+            </label>
+          );
+        })}
       </RadioGroup>
     </div>
   );

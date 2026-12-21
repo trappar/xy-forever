@@ -211,7 +211,7 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await page.close();
 });
 
-test('Settings: the device menu settings, what each value does; a pick is saved as the knob saves it', async () => {
+test('Settings: the device menu settings, a few words on each value; a pick is saved as the knob saves it', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
   await page.goto(appUrl(`?sim=${simPort}`));
@@ -222,9 +222,13 @@ test('Settings: the device menu settings, what each value does; a pick is saved 
   await expect(settings.getByRole('region', { name: 'Mods' })).toHaveCount(0); // #393: mods off, as on the device
   const saver = settings.getByRole('radiogroup', { name: 'Screen saver' });
   await expect(saver.getByRole('radio', { name: '1 min', exact: true })).toBeChecked(); // the seed: the defaults
-  await expect(saver.getByRole('radio', { name: 'Off', exact: true })).toHaveAccessibleDescription(
-    'No screen saver: the screen stays on.',
+  const usb = settings.getByRole('radiogroup', { name: 'USB mode' });
+  await expect(usb.getByRole('radio', { name: 'MTP', exact: true })).toHaveAccessibleDescription(
+    "files only; web app and xyf can't connect",
   );
+  const workspaces = settings.getByRole('radiogroup', { name: 'Workspaces' });
+  await expect(workspaces.getByRole('radio').first()).toHaveAccessibleName('On'); // On first (the device: Off first)
+  await expect(workspaces.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
   await saver.getByRole('radio', { name: 'Off', exact: true }).click();
   await expect(saver.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
   const stored = join(simRoot, 'xy-forever/settings.json');
@@ -235,7 +239,6 @@ test('Settings: the device menu settings, what each value does; a pick is saved 
     })
     .toBe('off');
   // MTP only asks first (the app would lose its connection); Cancel leaves it
-  const usb = settings.getByRole('radiogroup', { name: 'USB mode' });
   await usb.getByRole('radio', { name: 'MTP', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toContainText('stops answering this site');
   await page.getByRole('button', { name: 'Cancel' }).click();
