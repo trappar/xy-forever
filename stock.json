@@ -16,7 +16,6 @@
     "sdk_commit": "52c8de911a415e043fd4d1afc396c3869fcd1029",
     "catalog_path": "profiles/opxy-1.2.1/content/op1_factory.json",
     "catalog_sha256": "36d14444dcc12cac8f33784c4d0e96079cfa0b5042ac9edfe31d34cc9b303ff0",
-    "kit_url": "https://open-xy.com/kit.json",
     "kit_version": "0.0.6",
     "kit_sha256": "ca0c09570a4e49c250c5c0265ee2f6971c4e91d8c48f38c53007b7ec244e2423"
   }

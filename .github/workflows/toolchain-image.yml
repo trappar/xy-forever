@@ -2,8 +2,7 @@
 # published to GHCR as one multi-platform image, ghcr.io/trappar/xy-forever-toolchain:<commit>. It runs only when the
 # Dockerfile (or this file) changes. Each platform's tools are checked against toolchains.json before the image is
 # assembled; the repository then pins the image's digest ("image" in toolchains.json), so nothing uses a new image
-# until a commit says so. The package is private: CI pulls it with GITHUB_TOKEN, developers with their gh login
-# (docs/operating/dev-tools.md).
+# until a commit says so. The package is public: anyone pulls it without logging in.
 name: Toolchain image
 
 on:

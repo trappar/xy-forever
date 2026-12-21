@@ -26,8 +26,8 @@ needs the Python dependencies). Without them (a dry run on a fresh clone), the s
 The stock pair comes from your own OP-XY on stock 1.2.1, in the stock dev menu's MTP: --from-device reads
 /upgrade/firmware/blackfin/bin/os.ldr and bootloader.ldr, and /content/op1_factory.json (fixtures takes it from
 public open-xy only when no stock copy is present); by hand, copy the same files (or the whole /upgrade/ folder).
-Pins: stock.json. Network: fixtures clones public open-xy and fetches its published kit; bootstrap
-pulls the build image (toolchains.json).
+Pins: stock.json. Network: fixtures clones public open-xy; bootstrap pulls the build image (toolchains.json). Open-XY's
+published kit 0.0.6 (the mod package set's source) is no longer published: setup uses a copy already in fixtures/.
 """
 
 import argparse
@@ -39,8 +39,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -365,35 +363,17 @@ def fixture_catalog():
 
 
 def fixture_kit():
+    """The published kit 0.0.6, the mod package set's source. open-xy.com serves only Open-XY's newest kit and no
+    copy of 0.0.6 is published anywhere, so setup cannot fetch it: a copy already in fixtures/ is used."""
     ox, kit = PINS['open_xy'], paths.PUBLISHED_KIT
     if kit.is_file() and sha256(kit) == ox['kit_sha256']:
         print('published kit %s: ok' % ox['kit_version'])
         return True
-    print('fetching %s (about 21 MB)' % ox['kit_url'])
-    kit.parent.mkdir(parents=True, exist_ok=True)
-    tmp = kit.with_suffix('.part')
-    request = urllib.request.Request(ox['kit_url'], headers={'User-Agent': 'xy-forever-setup'})
-    try:
-        with urllib.request.urlopen(request, timeout=120) as r, open(tmp, 'wb') as f:
-            shutil.copyfileobj(r, f)
-    except OSError as e:
-        tmp.unlink(missing_ok=True)
-        print('  could not fetch it (%s): the tests that need kit %s and its package set skip' % (e, ox['kit_version']))
-        return False
-    if sha256(tmp) != ox['kit_sha256']:
-        try:
-            version = json.loads(tmp.read_bytes()).get('version')
-        except ValueError:
-            version = 'unreadable'
-        tmp.unlink()
-        print(
-            '  %s now serves kit %s, not the pinned %s: the tests that need kit %s and its package set skip'
-            % (ox['kit_url'], version, ox['kit_version'], ox['kit_version'])
-        )
-        return False
-    tmp.replace(kit)
-    print('published kit %s: ok' % ox['kit_version'])
-    return True
+    print(
+        'published kit %s: %s. Open-XY no longer publishes it, so the tests that need it and its package set skip'
+        % (ox['kit_version'], 'a different file' if kit.is_file() else 'not here')
+    )
+    return False
 
 
 def mod_packages():
@@ -519,8 +499,12 @@ def doctor():
     rows += [
         ('open-xy clone', upstream, ox['sdk_commit'][:7] if upstream else 'missing: run fixtures'),
         ('stock catalog', catalog, 'ok' if catalog else 'missing: run fixtures'),
-        ('published kit', kit, ox['kit_version'] if kit else 'missing: run fixtures'),
-        ('mod package set', mods, paths.PUBLISHED_MODS.name if mods else 'missing: run fixtures'),
+        ('published kit', kit, ox['kit_version'] if kit else 'missing: no longer published, its tests skip'),
+        (
+            'mod package set',
+            mods,
+            paths.PUBLISHED_MODS.name if mods else 'missing: run fixtures' if kit else 'needs the published kit',
+        ),
         (
             'verified build',
             bool(build),
@@ -626,8 +610,7 @@ def fixtures_missing():
         for name, ok in (
             ('open-xy clone', has_commit(paths.OPEN_XY_UPSTREAM, ox['sdk_commit'])),
             ('stock catalog', paths.CATALOG_121.is_file() and sha256(paths.CATALOG_121) == ox['catalog_sha256']),
-            ('published kit', paths.PUBLISHED_KIT.is_file()),
-            ('mod package set', mod_packages()),
+            ('mod package set', mod_packages() or not paths.PUBLISHED_KIT.is_file()),  # from the kit, when here
             ('verified build', bool(verified_build()) or image_problem() is not None),
         )
         if not ok
@@ -808,9 +791,7 @@ class Bootstrap:
         missing = fixtures_missing()
         print('fixtures: %s' % ('ok' if not missing else 'missing ' + ', '.join(missing)))
         if missing:
-            self.do(
-                'run setup.py fixtures (network: public open-xy and its kit; one product build)', cmd_fixtures, None
-            )
+            self.do('run setup.py fixtures (network: public open-xy; one product build)', cmd_fixtures, None)
 
     def next_steps(self):
         incoming = self.private_root / 'incoming'

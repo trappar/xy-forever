@@ -1,13 +1,10 @@
 # Build the product os.ldr in the pinned build container (toolchains.json's "image", #321), without stock files, and
 # write os.ldr, manifest.json and os.ldr.sha256 into the artifact directory. Shared by firmware.yml, pages.yml and
 # pages-smoke.yml so every workflow produces the exact same bytes for a commit (#477).
-# Runs after the mise action and `uv sync --locked --no-group native`, in a job with `packages: read`.
+# Runs after the mise action and `uv sync --locked --no-group native`. The image is public: no login.
 name: build-firmware
 description: Build the product os.ldr in the pinned GHCR build container
 inputs:
-  token:
-    description: GitHub token with packages:read for GHCR login
-    required: true
   mods-check:
     description: Also run --xyf-mods-check ('true' in firmware.yml)
     default: 'false'
@@ -24,11 +21,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Log in to GHCR (the build image)
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.token }}
-      run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
     - name: Build the product in the build container (xyf-build verifies it before it finishes)
       shell: bash
       env:
