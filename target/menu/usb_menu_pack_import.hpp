@@ -51,6 +51,7 @@ struct PackImportJob {
     tf::Source source;
     xyf::firmware_inbox::Preview firmware{};
     U32 os_index = 0, buffered = 0;
+    bool stock = false, repair = false; // verified 1.2.1 image; keep the existing library entry intact
     uint8_t os_hash[64];
     xyf_core::Work work;
     ContentIo io;

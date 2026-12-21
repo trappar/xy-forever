@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 import test_sim_adopt as adopt
 import test_sim_pack_import as packs
+from test_sim_firmware_import import FACTORY, GOOD_OS, firmware
 
 from xy_forever.usb_proto import ids
 
@@ -55,3 +56,61 @@ class StockRecovery(packs.PackSetup):
         (self.root / 'content' / path).unlink()
         blob.unlink()
         self.assertEqual(self.check(), (1, 0))
+
+    def test_verified_backup_and_content_are_independent(self):
+        self.assertEqual(self.check(), (1, 1))
+        original = self.os.read_bytes()
+        for path in self.library.glob('*/os.ldr'):
+            path.unlink()
+        (self.recovery / 'os.ldr').unlink()
+        (self.recovery / 'backup.ldr').write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+        self.assertEqual(self.check(), (0, 1))
+        (self.recovery / 'backup.ldr').write_bytes(original)
+        self.assertEqual(self.check(), (1, 1))
+        self.assertEqual((self.recovery / 'os.ldr').read_bytes(), original)
+
+
+@pytest.mark.sim
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class RecoveryImport(packs.PackSetup):
+    check = StockRecovery.check
+
+    def setUp(self):
+        env = patch.dict(
+            os.environ,
+            {
+                adopt.ENV: adopt.official_env(FACTORY, FACTORY['op1_factory.json']),
+                'XYF_SIM_STOCK_OS': f'{hashlib.sha256(GOOD_OS).hexdigest()} {len(GOOD_OS)}',
+            },
+        )
+        env.start()
+        self.addCleanup(env.stop)
+        super().setUp()
+        self.sim.settle()
+
+    def seeded(self):
+        self.base = self.root / 'xy-forever'
+        self.recovery = self.base / 'recovery'
+        self.stock = self.base / 'firmware/opxy-121'
+        self.os = (self.stock / 'os.ldr').read_bytes()
+        self.archive = self.inbox / 'recovery-121.tfw'
+        self.archive.write_bytes(firmware((1, 2, 1, 0)))
+        self.edited = self.root / 'content/samples/hat.wav'
+        self.edited.parent.mkdir(exist_ok=True)
+        self.edited.write_bytes(b'owner edit')
+
+    def test_repair_preserves_owner_files_and_replaces_damaged_blob(self):
+        blob = self.base / 'blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
+        blob.parent.mkdir(exist_ok=True)
+        blob.write_bytes(b'damaged')
+        blob.chmod(0o444)
+        listing = (self.stock / 'content.sha256').read_bytes()
+        self.boot()
+        self.assertFalse(self.archive.exists())
+        self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)
+        self.assertEqual((self.stock / 'content.sha256').read_bytes(), listing)
+        self.assertEqual(self.edited.read_bytes(), b'owner edit')
+        self.assertEqual((self.recovery / 'os.ldr').read_bytes(), GOOD_OS)
+        self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list(FACTORY))
+        self.assertEqual(blob.read_bytes(), packs.SAMPLE)
+        self.assertEqual(self.check(), (1, 1))
