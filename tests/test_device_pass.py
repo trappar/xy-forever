@@ -12,11 +12,11 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
+import device_pass_keepalive
 import pytest
+from device_pass_keepalive import keepalive_dir
 from PIL import Image
 
-from scripts.device import device_pass_keepalive
-from scripts.device.device_pass_keepalive import keepalive_dir
 from xy_forever import device_lock, native_json, package_records, xyf_entry
 
 ROOT = Path(__file__).resolve().parents[1]

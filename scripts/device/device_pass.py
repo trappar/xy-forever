@@ -92,9 +92,9 @@ import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
+from device_pass_keepalive import Keepalive
 from PIL import Image
 
-from scripts.device.device_pass_keepalive import Keepalive
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever.common import POWER_ON_WITH_PLAY
@@ -744,7 +744,7 @@ class Pass:
         return 'default %s (%s seq %d)' % (fields['default'], Path(path).name, seq)
 
     def read_metadata(self, folder, artifact, *extra, names=None):
-        from scripts.device.device_pass_library import read_metadata
+        from device_pass_library import read_metadata
 
         return read_metadata(self, folder, artifact, extra, names, StepFail)
 
@@ -1246,7 +1246,7 @@ class Pass:
         return found
 
     def step_library_change(self):
-        from scripts.device.device_pass_library import change
+        from device_pass_library import change
 
         return change(self, SCRATCH_INFO, SCRATCH_ID, StepFail)
 
