@@ -22,7 +22,7 @@ jobs:
   changes:
     name: What changed
     if: github.event_name != 'push' # main always runs just the Python suite
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -34,17 +34,18 @@ jobs:
       site: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.site }}
       pypi: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.pypi }}
     steps:
-      - if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/filters.yml
-          sparse-checkout-cone-mode: false
+      - name: Fetch the path filters from the merge commit
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/filters.yml?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > filters.yml
       - id: filter
         if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          filters: .github/filters.yml
+          filters: filters.yml
           predicate-quantifier: some-with-excludes
 
   checks:
@@ -297,7 +298,7 @@ jobs:
     name: CI passed
     needs: [changes, checks, python, e2e, site, pypi, pypi-windows]
     if: always()
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every job that ran passed (a skipped one was not needed)
