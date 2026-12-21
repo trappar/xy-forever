@@ -1,7 +1,7 @@
 // Conformance runner: the cases of protocol/v1.conformance.json, run with the generated module's
 // codecs (src/v1.ts) through the call layer's link (src/link.ts) and TCP transport (src/tcp.ts)
 // against the device simulator. Same data and meaning as the Python
-// runner (xy_forever/conformance.py, scripts/conformance.py); validation and coverage live there.
+// runner (xyf_dev/conformance.py, scripts/conformance.py); validation and coverage live there.
 // test/pre-v1.spec.ts runs its pre-v1 cases under Vitest; this file also runs alone under Node.
 //
 //   node test/conformance.ts --check                  interpret every case (no simulator)
@@ -1072,7 +1072,7 @@ async function main(argv: string[]): Promise<number> {
     },
   );
   if (rows === null) {
-    console.log(`NEED: start the simulator (uv run python -m xy_forever.sim), then rerun with --sim ${opts['sim']}`);
+    console.log(`NEED: start the simulator (uv run python -m xyf_dev.sim), then rerun with --sim ${opts['sim']}`);
     return 3;
   }
   const width = Math.max(4, ...rows.map((r) => r.name.length));

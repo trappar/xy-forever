@@ -6,8 +6,8 @@ import struct
 import sys
 import time
 
-from . import content_manifest, paths
-from . import usb_proto as P
+from xy_forever import usb_proto as P
+from xyf_dev import content_manifest, paths
 
 
 def configure(sub):

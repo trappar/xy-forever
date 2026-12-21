@@ -8,17 +8,8 @@ from pathlib import Path
 
 import xyf_hosttest
 
-from xy_forever.build_modules import target_file
-from xy_forever.census import (
-    REMOTE_READ_ACTIONS,
-    REMOTE_READ_BYTES,
-    REMOTE_READ_FIELDS,
-    REMOTE_READ_MAGIC,
-    STORAGE_DIAGNOSTIC_WORDS,
-    remote_read,
-)
-from xy_forever.paths import STOCK_121
-from xy_forever.xyf_build import (
+from xyf_dev.build.build_modules import target_file
+from xyf_dev.build.xyf_build import (
     A_FIND_CALLS,
     A_MARKER_CALLS,
     A_RENAME_CALLS,
@@ -27,6 +18,15 @@ from xy_forever.xyf_build import (
     peer_spans,
     server_spans,
 )
+from xyf_dev.host.census import (
+    REMOTE_READ_ACTIONS,
+    REMOTE_READ_BYTES,
+    REMOTE_READ_FIELDS,
+    REMOTE_READ_MAGIC,
+    STORAGE_DIAGNOSTIC_WORDS,
+    remote_read,
+)
+from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -116,7 +116,7 @@ class RemoteReadTest(unittest.TestCase):
             self.skipTest('private bootloader absent')
         import zlib
 
-        from xy_forever.build_formats import Firmware
+        from xyf_dev.build.build_formats import Firmware
 
         firmware = Firmware(boot.read_bytes())
         for address, length, crc in server_spans():

@@ -8,9 +8,10 @@ import zlib
 import pytest
 import test_simulator as T
 
-from xy_forever import a_rehearsal as R
-from xy_forever import sim, xyf_build
 from xy_forever import usb_proto_ids as P
+from xyf_dev import sim
+from xyf_dev.build import xyf_build
+from xyf_dev.host import a_rehearsal as R
 
 HANDLE, MAGIC = 0x41535447, 0x31534941
 

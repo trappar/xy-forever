@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from . import usb_proto as P
+from xy_forever import usb_proto as P
 
 
 def configure(sub):

@@ -12,8 +12,9 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-from xy_forever import host_write, package_store, xyf_host
+from xy_forever import host_write, package_store
 from xy_forever import usb_proto as P
+from xyf_dev.host import xyf_host
 
 TOO_LARGE = P.ids.S_TOO_LARGE
 

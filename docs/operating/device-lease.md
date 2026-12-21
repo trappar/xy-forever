@@ -2,13 +2,13 @@
 
 Part of [Operating the device](../OPERATING.md).
 
-XY Forever's host tools take an OS lock on the OP-XY for each command (`xy_forever/device_lock.py`), across
+XY Forever's host tools take an OS lock on the OP-XY for each command (`clients/python/src/xy_forever/device_lock.py`), across
 worktrees, the automated Chrome test included. A lease holds it for a whole session, including the gaps between
 install, probes and MTP commands. Run a foreground script under the lease from the checkout. The script has no
 interactive input. Follow [device safety](../SAFETY.md).
 
 ```sh
-uv run -m xy_forever.device_session --name readback --timeout 120 -- \
+uv run -m xyf_dev.device_session --name readback --timeout 120 -- \
   sh -ec 'xyf-host --timeout 5 status; xyf-host --timeout 5 space'
 ```
 

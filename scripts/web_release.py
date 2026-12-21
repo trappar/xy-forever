@@ -18,7 +18,8 @@ import shutil
 import sys
 from pathlib import Path
 
-from xy_forever import paths, release
+from xyf_dev import paths
+from xyf_dev.build import release
 
 ROOT = Path(__file__).resolve().parents[1]
 

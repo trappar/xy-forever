@@ -11,10 +11,9 @@ from pathlib import Path
 import pytest
 from source_text import unit_text
 
-from xy_forever import xyf_build as builder
-from xy_forever.build_modules import target_file
-from xy_forever.paths import STOCK_121
-from xy_forever.xyf_build import (
+from xyf_dev.build import xyf_build as builder
+from xyf_dev.build.build_modules import target_file
+from xyf_dev.build.xyf_build import (
     A_MARKER_CALLS,
     FORBIDDEN_TARGETS,
     MTP_CALLS,
@@ -24,6 +23,7 @@ from xy_forever.xyf_build import (
     peer_spans,
     server_spans,
 )
+from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -102,7 +102,7 @@ class MtpTest(unittest.TestCase):
         boot = STOCK_121 / 'bootloader.ldr'
         if not boot.exists():
             self.skipTest('private bootloader absent')
-        from xy_forever.build_formats import Firmware
+        from xyf_dev.build.build_formats import Firmware
 
         firmware = Firmware(boot.read_bytes())
         for address, length, crc in mtp_spans():
@@ -111,7 +111,7 @@ class MtpTest(unittest.TestCase):
     def test_only_the_product_has_mtp(self):
         self.assertNotIn('xyf-mtp', builder.MODES)  # removed
         self.assertEqual([m for m in builder.MODES if builder.features(m)['mtp']], ['xyf-product'])
-        src = (ROOT / 'xy_forever/xyf_build.py').read_text()
+        src = (ROOT / 'xyf_dev/build/xyf_build.py').read_text()
         self.assertIn("require(not has('serve_only')", src)
 
     def test_ranged_read_lseek_is_the_file_client_s(self):

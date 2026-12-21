@@ -41,7 +41,7 @@ over fails the run, naming the test or tier: make it faster or move it a tier. A
 time far more than CPU time; a probe raises the limits on slower hardware and, rerun as the tests run, on a busy
 machine; `--testmon` by its tracing. Wall time is only reported. The TS suites' budgets (Vitest, Playwright) are on CPU time too: a test's process plus, sampled, the
 simulator and Chrome processes it drives (`clients/ts/test/cpu.ts`). Every test is also bounded, to end a hang,
-never a slow run (`xy_forever/bounds.py`): past it the run prints HUNG with every thread's traceback and its
+never a slow run (`clients/python/src/xy_forever/bounds.py`): past it the run prints HUNG with every thread's traceback and its
 worker's process group ends. `test-changed` adds to testmon's Python tracking the C++ each test used (a
 `hosttest/` module, doctest file or program and its includes) and files it runs as a subprocess
 (`@pytest.mark.uses('scripts/x.py')`).
@@ -78,7 +78,7 @@ and `check` and CI fail them instead (`XYF_REQUIRE_CONTAINER`).
 
 The product build needs no stock files: the only stock values its image holds (the cold descriptor's helper
 CRC-32s) and the pair's sizes and SHA-256s come from `stock_facts.json`, by component and version
-(`xy_forever/stock_facts.py`). With the stock pair present, as in `check`, it first recomputes every fact from
+(`xyf_dev/build/stock_facts.py`). With the stock pair present, as in `check`, it first recomputes every fact from
 the files and fails on a difference, and checks the span tables in `target/` (their only home) against the
 bootloader; without it those checks are skipped. No build mode embeds the stock OS.
 Firmware may also be built into the checkout's gitignored `build/` folder; TE bytes are never committed or
@@ -96,6 +96,6 @@ rebuilds. A failed build or verify is never cached. The cache is the main checko
 
 Tests never open a real device: `tests/conftest.py` and `check.py` set
 `XYF_NO_DEVICE` for themselves and every process they start, and with it every real-device opener (the serial
-port, USB; `xy_forever/no_device.py`) raises "tests may not open a real device" before it looks for
+port, USB; `clients/python/src/xy_forever/no_device.py`) raises "tests may not open a real device" before it looks for
 one. There is no opt-out: a test fakes the opener, or uses the simulator (TCP) or a pty. The browser tests run
 Chrome without Web Serial.

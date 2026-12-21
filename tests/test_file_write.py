@@ -13,8 +13,8 @@ import xyf_hosttest
 from PIL import Image
 
 from xy_forever import usb_proto as P
-from xy_forever import xyf_build as builder
-from xy_forever.paths import STOCK_121
+from xyf_dev.build import xyf_build as builder
+from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -84,7 +84,7 @@ class StockOpenFlagsTest(unittest.TestCase):
         table = [0, 0, 1, 2]  # 0x0803ca24 (checked below when the firmware is present)
         boot = STOCK_121 / 'bootloader.ldr'
         if boot.exists():
-            from xy_forever.build_formats import Firmware
+            from xyf_dev.build.build_formats import Firmware
 
             table = list(struct.unpack('<4I', Firmware(boot.read_bytes()).read(0x0803CA24, 16)))
             self.assertEqual(table, [0, 0, 1, 2])
@@ -114,7 +114,7 @@ class FileWriteBuilderTest(unittest.TestCase):
 
 class FileWriteHostTest(unittest.TestCase):
     def setUp(self):
-        from xy_forever import xyf_host
+        from xyf_dev.host import xyf_host
 
         self.host = xyf_host
 
@@ -187,7 +187,7 @@ class LibraryAddTest(unittest.TestCase):
     # test_sim_package_store (a parked power-cut sweep).
 
     def test_refusals(self):
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         with tempfile.TemporaryDirectory() as tmp:
             junk = Path(tmp) / 'junk'
@@ -205,7 +205,7 @@ class LibraryAddTest(unittest.TestCase):
 
         from test_ldr import image
 
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -248,7 +248,7 @@ class ScreenTest(unittest.TestCase):
     """Test 053: the host's PNG conversion of the framebuffer view (SCREEN)."""
 
     def test_png_orientation_and_colours(self):
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         raw = bytearray(host.SCREEN_BYTES)
 

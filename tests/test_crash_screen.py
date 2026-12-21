@@ -11,7 +11,7 @@ import ui_preview as P
 import xyf_hosttest
 from source_text import unit_text
 
-from xy_forever.build_modules import target_file
+from xyf_dev.build.build_modules import target_file
 
 ROOT = Path(__file__).resolve().parents[1]
 

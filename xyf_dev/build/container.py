@@ -3,8 +3,8 @@ in the image toolchains.json pins ("image": docker/toolchain.Dockerfile, publish
 OS, so the bytes come from the image, never from the host that ran it.
 
     container.run(['xyf-build', '--xyf-mtp-usb', '--out', 'build/mtp-usb'])
-    uv run -m xy_forever.container run xyf-build --xyf-mtp-usb --out build/mtp-usb     (the same, by hand)
-    uv run -m xy_forever.container pull                                                 (pull the image, once)
+    uv run -m xyf_dev.build.container run xyf-build --xyf-mtp-usb --out build/mtp-usb     (the same, by hand)
+    uv run -m xyf_dev.build.container pull                                                 (pull the image, once)
 
 Inside, the checkout is /src (the working directory: give paths relative to it), with its own venv
 (build/container-venv/, synced from uv.lock on each run, so a run starts in about 0.3 s) and uv's download cache
@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import paths
+from xyf_dev import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = '/src'
@@ -118,7 +118,7 @@ def blackfin(commands, work, root=ROOT):
         return arg
 
     (work / BATCH).write_text(json.dumps([[tool, *map(inside, args)] for tool, *args in commands]))
-    argv = ['python', '-m', 'xy_forever.container', 'batch', OUT + '/' + BATCH]
+    argv = ['python', '-m', 'xyf_dev.build.container', 'batch', OUT + '/' + BATCH]
     done = run(argv, root, work, capture_output=True, text=True)
     if done.returncode:
         raise ContainerError('the container run failed: ' + (done.stderr.strip() or 'exit %d' % done.returncode))

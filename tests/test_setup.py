@@ -18,7 +18,9 @@ from unittest import mock
 
 import pytest
 
-from xy_forever import dev_tools, outer, paths, usb_proto
+from xy_forever import usb_proto
+from xyf_dev import dev_tools, paths
+from xyf_dev.build import outer
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -466,7 +468,7 @@ class BareInterpreter(unittest.TestCase):
 
 @pytest.mark.gate
 class DevToolRows(unittest.TestCase):
-    """doctor's tool rows (xy_forever/dev_tools.py): mise, its pins, the Python and the JS dependencies."""
+    """doctor's tool rows (xyf_dev/dev_tools.py): mise, its pins, the Python and the JS dependencies."""
 
     def test_tool_and_dependency_rows_must_pass(self):
         fine = [

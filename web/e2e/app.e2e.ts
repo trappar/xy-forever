@@ -1,8 +1,8 @@
 // The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Home and
 // switches to Manage by itself (#316); Disconnect leads Home; Manage without a connection leads Home, and connecting
-// there returns to it; the header's button connects in place; shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xy_forever.sim` from this repository's venv
+// there returns to it; the header's button connects in place; shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xyf_dev.sim` from this repository's venv
 // through the client's simulator helpers, with its state under <private sessions>/web-e2e (the
-// private folder of xy_forever/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
+// private folder of xyf_dev/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

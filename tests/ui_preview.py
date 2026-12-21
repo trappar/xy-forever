@@ -85,7 +85,7 @@ def main():
     if sys.argv[1:2] and sys.argv[1].startswith('-'):
         print(__doc__)
         return
-    from xy_forever.paths import PREVIEWS
+    from xyf_dev.paths import PREVIEWS
 
     out = Path(sys.argv[1]) if sys.argv[1:] else PREVIEWS
     out.mkdir(parents=True, exist_ok=True)

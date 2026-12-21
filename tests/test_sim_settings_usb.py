@@ -1,5 +1,5 @@
 """In the simulator: the device settings over USB (#516; settings.get, settings.set: protocol 1.43), through xyf
-settings (xyf.py, xy_forever/device_settings.py). A change takes the Settings pages' own path: in effect at once
+settings (xyf.py, clients/python/src/xy_forever/device_settings.py). A change takes the Settings pages' own path: in effect at once
 (USB mode MTP turns serial off for the next request), saved to settings.json a quiet moment after the last change,
 Ask before control included (#65's rule lifted); a settings.json from a newer XY Forever is refused with the pages'
 reason and kept. The firmware labels match the spec's: tests/test_settings.py. Needs clang++ and the private stock

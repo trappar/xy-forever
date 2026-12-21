@@ -31,7 +31,7 @@ namespace xyf_sim {
 const char* stock_path = 0;
 void cdc_wait(int ms, uint64_t event);
 namespace {
-std::vector<uint8_t> stock_image;    // {u32 address, u32 bytes, bytes...} records (xy_forever/sim.py)
+std::vector<uint8_t> stock_image;    // {u32 address, u32 bytes, bytes...} records (xyf_dev/sim.py)
 }
 uint32_t driver() { return role ? b_driver : a_driver; }
 uint32_t greet_flag_address() { return xy_forever::usb_menu::greet_sites[0].flag; }
@@ -58,7 +58,7 @@ void load_stock(bool fresh, bool fresh_sdram) {
         memcpy(&address, &stock_image[at], 4);
         memcpy(&bytes, &stock_image[at + 4], 4);
         at += 8;
-        if (bytes & 0x80000000u) { // zero_run (xy_forever/sim.py)
+        if (bytes & 0x80000000u) { // zero_run (xyf_dev/sim.py)
             bytes &= 0x7fffffffu;
             const bool zero = address >= 0x80000000u ? fresh_sdram : fresh;
             if (!zero && mapped(address, bytes)) memset(host(address), 0, bytes);
@@ -175,7 +175,7 @@ const xyf_core::Policy sim_policy = {allowed, sizeof(allowed) / sizeof(allowed[0
 extern "C" {
 const xyf_core::Policy* volatile xy_forever_cold_policy = &sim_policy;
 }
-// The build's report fixture (xy_forever.probe_report.report_only_fixture).
+// The build's report fixture (xyf_dev.build.probe_report.report_only_fixture).
 extern "C" const xyf_core::Byte xy_forever_trace_expected[sizeof(xy_forever::storage_probe::Report)] = {
 #include "trace_expected.inc"
 };

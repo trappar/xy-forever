@@ -10,7 +10,7 @@ docs/STATUS.md
 web/public/release/
 web/public/canary/
 .venv/
-# firmware output inside the checkout (xy_forever/paths.py BUILD): Teenage Engineering bytes, never committed
+# firmware output inside the checkout (xyf_dev/paths.py BUILD): Teenage Engineering bytes, never committed
 /build/
 # pytest and testmon state
 .pytest_cache/

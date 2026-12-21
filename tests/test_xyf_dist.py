@@ -75,7 +75,8 @@ class ContentsTest(unittest.TestCase):
         """dev_entry's stock OS 1.2.1 pin and the cold policy are the repository's."""
         import re
 
-        from xy_forever import dev_entry, xyf_build
+        from xy_forever import dev_entry
+        from xyf_dev.build import xyf_build
 
         facts = json.loads((ROOT / 'stock_facts.json').read_text())
         found = [v for v in _walk(facts) if v.get('sha256') == dev_entry.STOCK_SHA256]

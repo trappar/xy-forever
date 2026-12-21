@@ -40,7 +40,7 @@ every stock call target and every symbol rule; see "Safety rules" below.
 
 ### Stage-2 image audit
 
-`xy_forever/stage2_audit.py::check_stage2_image` checks the product's stage-2 image (ABI 3): no BSS, entry at the
+`xyf_dev/build/stage2_audit.py::check_stage2_image` checks the product's stage-2 image (ABI 3): no BSS, entry at the
 window start, direct calls inside the image, no high-half load of a foreign address (stock code/data, L1, MMIO, core
 MMRs, SDRAM outside the image), every aligned word of `.rodata` and `.data` free of one, and the packed `main.xys2`.
 Not caught: an address inside a string, a `{hi, lo}` `uint16_t` pair, unaligned words, an address built in code

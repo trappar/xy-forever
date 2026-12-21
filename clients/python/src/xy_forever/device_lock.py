@@ -18,7 +18,8 @@ try:
 except ImportError:  # Windows (the developer package's xyf): no lock, as without a private folder
     fcntl = None
 
-from xy_forever import no_device, paths
+from xy_forever import no_device
+from xyf_dev import paths
 
 SESSION_ENV = 'XYF_DEVICE_SESSION'
 _held = {}  # lock path: the process's open file holding the lock
@@ -56,7 +57,7 @@ def hold(wait=0.0, path=None, root=None):
             raise DeviceBusy('device lock folder disappeared; check the private folder before continuing')
         if session and not _active_session(path, session):
             raise DeviceBusy(
-                'no live device lease for this command: run it as a line of a `uv run -m xy_forever.device_session '
+                'no live device lease for this command: run it as a line of a `uv run -m xyf_dev.device_session '
                 '-- CMD` script, or the lease ended; start a new lease'
             )
     except BaseException:

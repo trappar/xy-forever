@@ -1,5 +1,5 @@
 // Vitest global setup: starts the device simulators the spec files use and stops them after the
-// run. Each is `python -m xy_forever.sim --port 0 --state DIR` (the repository's own simulator,
+// run. Each is `python -m xyf_dev.sim --port 0 --state DIR` (the repository's own simulator,
 // built from target/; python: the project venv's, PYTHON, however Vitest was started), one per spec file so that
 // files can run in parallel:
 //   preV1        the pre-v1 hello (--pre-v1)
@@ -9,7 +9,7 @@
 //   serial       Web Serial through the fake navigator.serial and a relay (webserial.spec.ts)
 //   chooser      choosing the port (chooser.spec.ts)
 //   buffer       the port's receive buffer (buffer.spec.ts)
-// Its USB endpoint and control port are ports the system picks, named in its output (xy_forever/sim_main.py, B's
+// Its USB endpoint and control port are ports the system picks, named in its output (xyf_dev/sim_main.py, B's
 // "USB on: listening" line): nothing here picks a port, so parallel runs never race for one. preV1 and the Web
 // Serial ones have a relay too (test/relay.ts, a free port). They start at the same time. State under
 // <private sessions>/ts-client-PID (XYF_TS_SIM_STATE), removed afterwards unless XYF_KEEP_SIM=1. Without the private stock images or clang++ (CI), the simulator tests are
@@ -74,7 +74,7 @@ print(json.dumps({
     'xyf_build': str(build / 'candidate.ldr') if build else None}))
 `;
 
-/** xy_forever/sim_main.py's line naming the control port, and B's naming its endpoint's once it listens. */
+/** xyf_dev/sim_main.py's line naming the control port, and B's naming its endpoint's once it listens. */
 const CONTROL = /simulator: USB endpoint .* control 127\.0\.0\.1:(\d+)/;
 const LISTENING = /USB on: listening on 127\.0\.0\.1:(\d+)/;
 
@@ -84,12 +84,12 @@ async function start(name: string, state: string, extra: string[]): Promise<[Sim
   mkdirSync(dir, { recursive: true });
   const log = openSync(join(dir, 'sim.log'), 'a');
   // In this process's group (a group kill of the test run reaches it); the wrapper ends its own
-  // xyf_sim group when it is terminated or this process is gone (xy_forever/procgroup.py, #133).
+  // xyf_sim group when it is terminated or this process is gone (xyf_dev/procgroup.py, #133).
   // Device time moves only under the simulator's control, so a loaded host never runs out a device
   // time-out (sim/clock.cpp). Its output goes to sim.log through here: its first line names its control port, then
   // B's "USB on: listening" line its endpoint's and that it is up (no polling); then the control port's settle answers once the power-on's work is done and the
   // device's clock stands still, as a host that comes a moment later finds it.
-  const child = spawn(PYTHON, ['-m', 'xy_forever.sim', '--port', '0', '--idle-still', '--state', dir, ...extra], {
+  const child = spawn(PYTHON, ['-m', 'xyf_dev.sim', '--port', '0', '--idle-still', '--state', dir, ...extra], {
     cwd: REPO,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -175,7 +175,7 @@ async function stop(info: SimInfo, child: ChildProcess): Promise<void> {
 
 /**
  * cond()'s value once truthy, the simulator's clock moved on between tries (advance 1 ms, doubling to 1 s): no host
- * time waited (xy_forever/sim.py Simulator.until). An Error past limitMs of device time.
+ * time waited (xyf_dev/sim.py Simulator.until). An Error past limitMs of device time.
  */
 export async function until<T>(
   controlPort: number,
@@ -206,7 +206,7 @@ export async function advance(controlPort: number, ms: number): Promise<void> {
 }
 
 /** tcpOpener to a simulator whose transport pauses on the simulator's clock (Transport.pause): a client's polls
- * and waits take device time, never host time, as xy_forever/transport.py's sim_pause. */
+ * and waits take device time, never host time, as clients/python/src/xy_forever/transport.py's sim_pause. */
 export function simOpener(info: SimInfo, options: { timeoutMs?: number } = {}): Opener {
   const open = tcpOpener(info.address, options);
   return async (signal) => Object.assign(await open(signal), { pause: (ms: number) => advance(info.control, ms) });

@@ -1,4 +1,4 @@
-"""xy_forever/mtp_read.py and `setup.py import-stock --from-device` against a fake OP-XY: a bulk transport that
+"""clients/python/src/xy_forever/mtp_read.py and `setup.py import-stock --from-device` against a fake OP-XY: a bulk transport that
 answers PTP containers from an in-memory tree (synthetic bytes, never the stock files; the pins patched as
 test_setup.py does). Covers the fetch + import, a missing file, the read-only choke point and the USB messages."""
 

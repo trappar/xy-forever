@@ -1,12 +1,12 @@
-"""uv run -m xy_forever.sim: the device simulator in the foreground, for a host tool or the web app
-(xy_forever/sim.py has the simulator itself)."""
+"""uv run -m xyf_dev.sim: the device simulator in the foreground, for a host tool or the web app
+(xyf_dev/sim.py has the simulator itself)."""
 
 import subprocess
 import sys
 from pathlib import Path
 
-from xy_forever import paths, procgroup
-from xy_forever.sim import (
+from xyf_dev import paths, procgroup
+from xyf_dev.sim import (
     DEFAULT_CONTROL_PORT,
     DEFAULT_PORT,
     PRE_V1_HELLO,
@@ -17,7 +17,7 @@ from xy_forever.sim import (
     otp_fields,
     seed,
 )
-from xy_forever.sim_fresh import seed_fresh
+from xyf_dev.sim_fresh import seed_fresh
 
 
 def main(argv=None):

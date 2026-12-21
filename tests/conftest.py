@@ -37,7 +37,9 @@ import pytest
 import xyf_bounds
 import xyf_select
 
-from xy_forever import bounds, container, no_device, paths
+from xy_forever import bounds, no_device
+from xyf_dev import paths
+from xyf_dev.build import container
 
 ROOT = Path(__file__).resolve().parents[1]
 

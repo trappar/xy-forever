@@ -1,4 +1,4 @@
-"""The device simulator (xy_forever/sim.py, sim/): the real B service, A storage server, file
+"""The device simulator (xyf_dev/sim.py, sim/): the real B service, A storage server, file
 boot and peer session, built for the Mac, driven over TCP by xyf_host.py's own client.
 Covers every command the product build answers, the HELLO, a device pass and each fault hook.
 Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
@@ -18,10 +18,13 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import bounds, census, release, sim, xyf_build
+from xy_forever import bounds
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_host as host
+from xyf_dev import sim
+from xyf_dev.build import release, xyf_build
+from xyf_dev.host import census
+from xyf_dev.host import xyf_host as host
 
 ROOT = Path(__file__).resolve().parents[1]
 

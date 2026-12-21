@@ -1,4 +1,4 @@
-# The device simulator (xy_forever/sim.py, docs/architecture/simulator.md): the device's own sources (target/, native/)
+# The device simulator (xyf_dev/sim.py, docs/architecture/simulator.md): the device's own sources (target/, native/)
 # as they are, built with XYF_SIM (target/platform/hw.hpp) and a variant's product defines. Included by
 # hosttest/CMakeLists.txt (the variants `uv sync` builds) and hosttest/sim/CMakeLists.txt (another variant, on demand).
 # Needs ROOT and Python_EXECUTABLE.
@@ -7,13 +7,13 @@ set(SIMGEN ${CMAKE_BINARY_DIR}/sim-gen)
 execute_process(COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-lists ${ROOT} ${CMAKE_BINARY_DIR}/sim-lists.cmake
                 COMMAND_ERROR_IS_FATAL ANY)
 include(${CMAKE_BINARY_DIR}/sim-lists.cmake)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GENERATE} ${ROOT}/xy_forever/sim_sources.py)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim_sources.py)
 
 # The trace fixture sim/devices.cpp includes (gen/trace_expected.inc).
 set(SIM_GENERATED ${SIMGEN}/gen/trace_expected.inc)
 add_custom_command(OUTPUT ${SIM_GENERATED}
   COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-generated ${ROOT} ${SIMGEN}
-  DEPENDS ${GENERATE} ${ROOT}/xy_forever/sim.py ${ROOT}/xy_forever/probe_report.py
+  DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim.py ${ROOT}/xyf_dev/build/probe_report.py
   COMMENT "Generating the simulator's trace fixture" VERBATIM)
 add_custom_target(sim_generated DEPENDS ${SIM_GENERATED})
 
@@ -36,7 +36,7 @@ function(xyf_simulator target variant)
   set(defines ${CMAKE_BINARY_DIR}/${target}-defines.h)
   add_custom_command(OUTPUT ${defines}
     COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-defines ${ROOT} ${variant} ${defines}
-    DEPENDS ${GENERATE} ${ROOT}/xy_forever/sim.py ${ROOT}/xy_forever/release.py ${ROOT}/xy_forever/xyf_build.py
+    DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim.py ${ROOT}/xyf_dev/build/release.py ${ROOT}/xyf_dev/build/xyf_build.py
     VERBATIM)
   add_executable(${target} ${SIM_TARGET_CPP} ${SIM_HOST_CPP} ${defines} $<TARGET_OBJECTS:sim_native>)
   add_dependencies(${target} sim_generated)

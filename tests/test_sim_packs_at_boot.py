@@ -14,10 +14,11 @@ import unittest
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, menu_log, native_json, xyf_host
-from xy_forever import pack_change as packs
+from xy_forever import bounds, menu_log, native_json
 from xy_forever import usb_proto as P
 from xy_forever.usb_proto import ids
+from xyf_dev.host import pack_change as packs
+from xyf_dev.host import xyf_host
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'

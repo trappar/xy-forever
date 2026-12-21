@@ -67,20 +67,7 @@ import time
 import zlib
 from pathlib import Path
 
-from xy_forever import (
-    depth,
-    device_client,
-    device_jobs,
-    host_inventory,
-    host_probe,
-    host_read,
-    host_trust,
-    host_write,
-    library_add,
-    menu_log,
-    pack_change,
-    transport,
-)
+from xy_forever import depth, device_client, device_jobs, host_trust, host_write, menu_log, transport
 from xy_forever import usb_proto as P
 from xy_forever.device_client import (  # noqa: F401 (re-exported: scripts and tests use host.Device, host.connect, ...)
     COPY_RATE,
@@ -101,7 +88,12 @@ from xy_forever.device_client import (  # noqa: F401 (re-exported: scripts and t
     print_log,
     sim_listening,
 )
-from xy_forever.host_install import (  # noqa: F401 (re-exported: scripts and tests use host.load_build, ...)
+from xy_forever.host_write import AREA_TEXT, in_write_area
+from xy_forever.ldr import MAX_IMAGE, inspect_ldr  # noqa: F401
+from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address  # noqa: F401
+from xy_forever.xyf_entry import ID, ID_RULE
+from xyf_dev.host import host_inventory, host_probe, host_read, library_add, pack_change
+from xyf_dev.host.host_install import (  # noqa: F401 (re-exported: scripts and tests use host.load_build, ...)
     DESCRIPTOR,
     IMAGE_CAPACITY,
     MIN_IMAGE,
@@ -109,11 +101,7 @@ from xy_forever.host_install import (  # noqa: F401 (re-exported: scripts and te
     load_build,
     load_stock,
 )
-from xy_forever.host_screen import SCREEN_BYTES, SCREEN_H, SCREEN_STRIDE, SCREEN_W, screen_png  # noqa: F401
-from xy_forever.host_write import AREA_TEXT, in_write_area
-from xy_forever.ldr import MAX_IMAGE, inspect_ldr  # noqa: F401
-from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address  # noqa: F401
-from xy_forever.xyf_entry import ID, ID_RULE
+from xyf_dev.host.host_screen import SCREEN_BYTES, SCREEN_H, SCREEN_STRIDE, SCREEN_W, screen_png  # noqa: F401
 
 # Test 049 put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
 WRITE_PATH_RE = re.compile(r'^/yaffs2/xy-forever(/[A-Za-z0-9._-]{1,64}){1,4}$')
@@ -198,7 +186,7 @@ def fresh(dev, timeout, ports):
 
 
 def put(dev, data, remote):
-    """Write data to remote, streamed and renamed onto it (1.18, xy_forever/host_write.py); 0 only when written and
+    """Write data to remote, streamed and renamed onto it (1.18, clients/python/src/xy_forever/host_write.py); 0 only when written and
     read back exactly."""
     return host_write.put(dev, data, remote, sent_progress)
 
@@ -250,7 +238,7 @@ def _run(argv, ports):
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('wait')
     sub.add_parser('status')
-    from xy_forever import a_rehearsal
+    from xyf_dev.host import a_rehearsal
 
     rehearsal = sub.add_parser(
         'dev-a-rehearsal', help='RAM-only B-to-A transfer and admission (lab build: --xyf-frames); writes nothing'
@@ -335,7 +323,7 @@ def _run(argv, ports):
     peek.add_argument('bytes', type=lambda s: int(s, 0))
     peek.add_argument('--out', type=Path, required=True)
     shot.add_argument('--out', type=Path, required=True)
-    from xy_forever import tfw_check_cli
+    from xyf_dev.host import tfw_check_cli
 
     tfw_check_cli.configure(sub)
     library_add.configure(sub)
@@ -552,11 +540,11 @@ def _run(argv, ports):
     if args.command in ('ls', 'get', 'put', 'rm', 'mkdir', 'rmdir', 'mv'):
         return files_command(dev, hello, args)
     if args.command == 'cp':
-        from xy_forever import filecopy
+        from xyf_dev.host import filecopy
 
         return filecopy.copy_command(dev, args.source.rstrip('/'), args.target.rstrip('/'), args.recursive)
     if args.command == 'tfw-check':
-        from xy_forever import tfw_check_cli
+        from xyf_dev.host import tfw_check_cli
 
         return tfw_check_cli.command(dev, args, TFW_CHECK_TIMEOUT)
     if args.command == 'peek':
@@ -795,7 +783,7 @@ def save_times_table(text):
 
 
 def decode_status(body):
-    from xy_forever import census, census_usb
+    from xyf_dev.host import census, census_usb
 
     blocks, at = [], 0
     while at + 8 <= len(body):

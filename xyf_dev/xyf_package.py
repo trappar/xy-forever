@@ -21,11 +21,11 @@ import sys
 import time
 from pathlib import Path
 
-from xy_forever.paths import private_output
+from xyf_dev.paths import private_output
 
 
 def extract_os(argv):
-    from xy_forever.tfw_extract import extract_os as extract
+    from xyf_dev.tfw_extract import extract_os as extract
 
     parser = argparse.ArgumentParser(
         prog='uv run xyf-package extract-os', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -71,7 +71,7 @@ def main(argv=None):
     if argv[:1] == ['extract-os']:
         return extract_os(argv[1:])
     if argv[:1] in (['content-manifest'], ['content-compare']):
-        from xy_forever.content_manifest import main as content_main
+        from xyf_dev.content_manifest import main as content_main
 
         return content_main(argv)
     parser = argparse.ArgumentParser(

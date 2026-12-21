@@ -22,7 +22,7 @@ Neither `xyf add` nor `xyf dev <zip>` requires a local Open-XY checkout or `xyf 
 
 ## Validation and content switching
 
-Before uploading, both the web client (`clients/ts/src/open-xy-zip.ts`) and `xyf` (`xy_forever/open_xy_zip.py`) enforce the same rules:
+Before uploading, both the web client (`clients/ts/src/open-xy-zip.ts`) and `xyf` (`clients/python/src/xy_forever/open_xy_zip.py`) enforce the same rules:
 
 - `build.json` has `format: "opxy-kit-build/1"`, `source_sha256` matching stock OS 1.2.1, `os.ldr`, and `content/op1_factory.json`.
 - Every listed file is present and matches its SHA-256; no unexpected files exist outside `build.json`, `layout.json`, and `files`.

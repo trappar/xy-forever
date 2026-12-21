@@ -5,7 +5,7 @@
                                                    all that needs no OP-XY: the pinned tools (mise install),
                                                    uv sync, pnpm install, the git hook, the private layout, your
                                                    status notes (private xy-forever/status/), the firmware build
-                                                   image (Docker: xy_forever/container.py) and the fixtures; safe
+                                                   image (Docker: xyf_dev/build/container.py) and the fixtures; safe
                                                    to rerun
     uv run scripts/setup.py init [--private DIR]   create the private layout; --private records a folder outside
                                                    the standard layout in xyf.local.json (gitignored;
@@ -15,7 +15,7 @@
                                                    stock catalog op1_factory.json if beside them or in DIR/content/
     uv run scripts/setup.py import-stock --from-device
                                                    the same, read off the OP-XY in the dev menu's MTP mode
-                                                   into private/incoming/ (read only: xy_forever/mtp_read.py)
+                                                   into private/incoming/ (read only: clients/python/src/xy_forever/mtp_read.py)
     uv run scripts/setup.py fixtures               what tests need from the stock pair + public open-xy
     mise run doctor                                what is set up, what is missing, what will skip
 
@@ -40,8 +40,10 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO))  # bootstrap starts on mise's Python, before uv sync installs the package
-from xy_forever import dev_tools, mtp_read, paths  # noqa: E402
+# bootstrap starts on mise's Python, before uv sync installs the packages
+sys.path[:0] = [str(REPO), str(REPO / 'clients/python/src')]
+from xy_forever import mtp_read  # noqa: E402
+from xyf_dev import dev_tools, paths  # noqa: E402
 
 PINS = json.loads((REPO / 'stock.json').read_text())
 PAIR = ('os.ldr', 'bootloader.ldr')
@@ -364,7 +366,7 @@ def fixture_build():
     if found:
         print('verified product build: %s' % found.name)
         return
-    from xy_forever import container
+    from xyf_dev.build import container
 
     problem = container.problem()
     if problem:
@@ -372,7 +374,7 @@ def fixture_build():
         return
     print('building and verifying the product in the build container (under a minute)')
     for step in ('--xyf-product', '--verify'):
-        argv = ['python', '-m', 'xy_forever.xyf_build', step, '--out', container.OUT + '/setup-build']
+        argv = ['python', '-m', 'xyf_dev.build.xyf_build', step, '--out', container.OUT + '/setup-build']
         if container.run(argv, out=paths.BUILDS).returncode:
             raise SetupError('the product build failed (above)')
     out = paths.name_by_image(paths.BUILDS / 'setup-build')  # builds/<image>
@@ -400,13 +402,13 @@ def cmd_fixtures(args):
 
 def doctor():
     """[(label, ok, detail)] plus the list of what will skip."""
-    from xy_forever import sim
+    from xyf_dev import sim
 
     rows, skips = [], []
     problem = python_problem()
     rows.append(('python', problem is None, problem or '%d.%d.%d' % tuple(sys.version_info[:3])))
     rows.append(('private folder', paths.PRIVATE_ROOT.is_dir(), '%s (%s)' % (paths.PRIVATE_ROOT, private_source())))
-    from xy_forever import container
+    from xyf_dev.build import container
 
     problem = container.problem()
     rows.append(('build image', problem is None, problem or container.image()))
@@ -511,13 +513,13 @@ inside it. How the maintainer runs development with agents: `%(repo)s/docs/maint
 
 
 def image_problem():
-    from xy_forever import container
+    from xyf_dev.build import container
 
     return container.problem()
 
 
 def pull_image():
-    from xy_forever import container
+    from xyf_dev.build import container
 
     try:
         container.ensure_image()
@@ -636,7 +638,7 @@ class Bootstrap:
         missing = [d for d in wanted if not d.is_dir()]
         if missing:
             self.do(
-                'create %s of the private layout (xy_forever/paths.py) under it'
+                'create %s of the private layout (xyf_dev/paths.py) under it'
                 % ('%d folders' % len(missing) if len(missing) > 1 else missing[0].name),
                 lambda: [d.mkdir(parents=True, exist_ok=True) for d in missing],
             )

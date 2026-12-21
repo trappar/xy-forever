@@ -1,6 +1,6 @@
 // Part of usb_menu.cpp, included there at this point: not compiled alone.
 // ---- Build identity: hello version= and image=, the menu's corner and Info page ----------------
-// version: the release version (XYF_VERSION; xy_forever/release.py). image: the first 8 hex digits of
+// version: the release version (XYF_VERSION; xyf_dev/build/release.py). image: the first 8 hex digits of
 // the SHA-256 of the os.ldr this boot runs, which name its build (builds/<image>/). B hashes the
 // image the stock bootloader read from the boot partition into the RAM-boot source 0x8a000000
 // (plain there, also when the partition holds it encrypted), so a build installed through the dev

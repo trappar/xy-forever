@@ -3,7 +3,7 @@
 import json
 import struct
 
-from . import usb_proto as P
+from xy_forever import usb_proto as P
 
 REASONS = P.ids.VALUES['tfw.check', 'reply', 'reason']
 

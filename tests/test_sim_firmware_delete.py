@@ -11,8 +11,10 @@ import unittest
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, dev_entry, menu_log, sim, xyf_host
+from xy_forever import bounds, dev_entry, menu_log
 from xy_forever.usb_proto import ids
+from xyf_dev import sim
+from xyf_dev.host import xyf_host
 
 M1, M4 = xyf_host.KEYS['m1'], xyf_host.KEYS['m4']
 KNOB1 = 10  # its push (menu key_knob1)

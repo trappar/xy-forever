@@ -11,8 +11,8 @@ cd xy-forever        # firmware builds run in the build container (docs/operatin
 mise run doctor                  # stock pair + fixtures in place? (first: operating/first-install.md)
 mise run check                   # the PR gate (checks.md): the verified build lands in builds/<image>
 mise run check --confirm         # this commit's check receipt, with its image
-uv run -m xy_forever.container run xyf-build --xyf-product --out build/repeat   # by hand: same candidate SHA
-uv run -m xy_forever.container run xyf-build --verify --out build/repeat        # {"passed": true}
+uv run -m xyf_dev.build.container run xyf-build --xyf-product --out build/repeat   # by hand: same candidate SHA
+uv run -m xyf_dev.build.container run xyf-build --verify --out build/repeat        # {"passed": true}
 uv run scripts/device_pass.py --plan --install ../private/xy-forever/builds/IMAGE  # inspect the qualification plan
 ```
 
@@ -24,9 +24,9 @@ fails with "Source changed since build": re-verify an old build from its own com
 Only the install's verify reply proves an install; a later successful boot does not.
 
 A build is named by its image: the first 8 hex digits of its candidate's SHA-256 (`builds/<image>/`,
-`xy_forever/paths.py name_by_image`; HELLO `image=` on the device, the Info page). Nothing is bumped
+`xyf_dev/paths.py name_by_image`; HELLO `image=` on the device, the Info page). Nothing is bumped
 per build: the same source gives the same image, and a doc-only commit leaves it unchanged. The
-release version (`xy_forever/release.py`, from `0.1.0`; HELLO `version=`, the menu's corner) changes
+release version (`xyf_dev/build/release.py`, from `0.1.0`; HELLO `version=`, the menu's corner) changes
 only in a release pull request. `check.py`'s receipt and `builds/<image>/check.json` map an image to
 its commit and tree. Delete the repeat build once its SHA matches. Prepare a dev-menu kit (copy
 `candidate.ldr` to `../private/xy-forever/recovery/known-good-<image>/os.ldr`) once a build has proven

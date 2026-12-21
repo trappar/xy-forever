@@ -25,10 +25,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from xy_forever import bounds, paths, procgroup, usb_proto_ids
+from xy_forever import bounds, usb_proto_ids
+from xy_forever.common import sha256_hex
 from xy_forever.startup_ready import wait_startup_ready
-
-from .common import sha256_hex
+from xyf_dev import paths, procgroup
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / 'sim'
@@ -43,7 +43,7 @@ STATE = paths.SESSIONS / 'simulator'  # default storage folder, boot partition a
 def product_defines(version=None, mode='xyf-product', switches=None, hello=None):
     """The product build's defines (xyf_build.py build()), the hello release version (another one: version)
     and mode, and optionally other usb build switches or a whole hello text (a pre-v1 device, say)."""
-    from xy_forever import release, xyf_build
+    from xyf_dev.build import release, xyf_build
 
     switches = set(xyf_build.usb_switches(mode) if switches is None else switches)
     flags = [
@@ -72,7 +72,7 @@ ZERO_CHUNK = 4096
 def stock_image(out):
     """The stock 1.2.1 bootloader's loaded memory as {u32 address, u32 bytes, bytes} records, its zeros (whole
     ZERO_CHUNK chunks) as {u32 address, u32 bytes | ZERO_RUN} records: a processor's fresh memory skips them."""
-    from xy_forever.build_formats import Firmware
+    from xyf_dev.build.build_formats import Firmware
 
     firmware = Firmware(STOCK_BOOTLOADER.read_bytes())
     spans = sorted((r.address, r.address + r.length) for r in firmware.records if r.length and not r.ignored)
@@ -155,33 +155,33 @@ def stock_mem():
 def write_generated(out, write):
     """The simulator's generated include (hosttest/generate.py, at build time): gen/trace_expected.inc, the trace
     fixture. write(path, bytes) writes one file."""
-    from xy_forever.probe_report import report_only_fixture
+    from xyf_dev.build.probe_report import report_only_fixture
 
     write(Path(out) / 'gen/trace_expected.inc', ','.join(str(b) for b in report_only_fixture()) + '\n')
 
 
 def slot_text(default, seq):
-    from .native_json import state_slot
+    from xy_forever.native_json import state_slot
 
     return state_slot({'default': default}, seq)
 
 
 def manifest_document(data, name, version):
-    from .xyf_entry import firmware_document
+    from xy_forever.xyf_entry import firmware_document
 
     return firmware_document(name, version, 'official', data)
 
 
 def found_text(differs):
     """xy-forever/found.json as the first start writes it (#407: whether OS 1.2.1's content differs from official)."""
-    from .native_json import FOUND_SCHEMA, record
+    from xy_forever.native_json import FOUND_SCHEMA, record
 
     return record(FOUND_SCHEMA, {'differs': differs})
 
 
 def settings_text(**fields):
     """settings.json with these fields (confirm=False: tests run unattended)."""
-    from .native_json import SETTINGS_SCHEMA, record
+    from xy_forever.native_json import SETTINGS_SCHEMA, record
 
     return record(SETTINGS_SCHEMA, fields)
 
@@ -228,7 +228,7 @@ def seed(root, image=None):
 
 def otp_fields(keys=None, public_key_file=None):
     """Processor B's OTP for the simulator's ROM stand-in, from the private area (keys/
-    opxy-update-keys.json, keys/opxy-tfw-public-key.json; xy_forever/tfw_extract.py reads them):
+    opxy-update-keys.json, keys/opxy-tfw-public-key.json; xyf_dev/tfw_extract.py reads them):
     selectors 3/4 = the .tfw key of index 0 (16 bytes each), 5/6 = index 1, 9 = the vendor public
     key, as the stock wrappers read them. Bytes for --otp-stdin; None when a file is missing."""
     from .tfw_extract import ExtractError, key_records, public_key
@@ -544,7 +544,7 @@ class Simulator:
 
 
 def main(argv=None):
-    """uv run -m xy_forever.sim: the simulator in the foreground (xy_forever/sim_main.py)."""
+    """uv run -m xyf_dev.sim: the simulator in the foreground (xyf_dev/sim_main.py)."""
     from .sim_main import main as run
 
     return run(argv)

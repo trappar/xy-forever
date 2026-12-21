@@ -23,6 +23,6 @@ cache-keys = [
   { file = "../sim/*" }, { file = "../host/*" }, { file = "../tests/*.cpp" }, { file = "../third_party/**/*" },
   { file = "generate.py" }, { file = "simulator.cmake" }, { file = "sim/CMakeLists.txt" },
   # The simulator's source lists, defines and trace fixture (generate.py).
-  { file = "../xy_forever/sim.py" }, { file = "../xy_forever/sim_sources.py" }, { file = "../xy_forever/release.py" },
-  { file = "../xy_forever/xyf_build.py" }, { file = "../xy_forever/probe_report.py" },
+  { file = "../xyf_dev/sim.py" }, { file = "../xyf_dev/sim_sources.py" }, { file = "../xyf_dev/build/release.py" },
+  { file = "../xyf_dev/build/xyf_build.py" }, { file = "../xyf_dev/build/probe_report.py" },
 ]

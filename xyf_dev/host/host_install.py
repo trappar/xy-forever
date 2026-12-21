@@ -5,9 +5,8 @@ import struct
 from pathlib import Path
 
 from xy_forever import usb_proto as P
+from xy_forever.common import sha256_hex
 from xy_forever.ldr import inspect_ldr
-
-from .common import sha256_hex
 
 DESCRIPTOR = struct.pack('<II', 0x584C4348, 1)
 MIN_IMAGE, IMAGE_CAPACITY = 0x10000, P.ids.MAX_STAGE  # an install is staged whole

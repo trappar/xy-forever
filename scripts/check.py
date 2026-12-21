@@ -45,7 +45,8 @@ from pathlib import Path
 import clean
 import firmware_cache
 
-from xy_forever import dev_tools, no_device, paths, procgroup
+from xy_forever import no_device
+from xyf_dev import dev_tools, paths, procgroup
 
 ROOT = Path(__file__).resolve().parents[1]
 

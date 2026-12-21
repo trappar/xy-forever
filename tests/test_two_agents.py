@@ -19,7 +19,8 @@ from unittest import mock
 
 import pytest
 
-from xy_forever import device_lock, paths
+from xy_forever import device_lock
+from xyf_dev import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -186,7 +187,7 @@ class DeviceLock(unittest.TestCase):
         return [
             sys.executable,
             '-m',
-            'xy_forever.device_session',
+            'xyf_dev.device_session',
             '--name',
             'host qualification',
             '--wait',
@@ -278,7 +279,7 @@ class DeviceLock(unittest.TestCase):
         self.assertFalse(self.lock.exists())
 
     def test_the_simulator_takes_no_lock(self):
-        from xy_forever import xyf_host
+        from xyf_dev.host import xyf_host
 
         with (
             mock.patch.object(xyf_host.device_client, 'SIM', '127.0.0.1:1,2'),

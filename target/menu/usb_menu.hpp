@@ -163,7 +163,7 @@ struct Result {
     // (service started anyway).
     uint32_t power_status, boot_reason, crash_restarts; // present: presence() | held << 4
 };
-static_assert(sizeof(Result) == 76 * 4, "Result layout"); // version 8 (xy_forever/census_usb.py)
+static_assert(sizeof(Result) == 76 * 4, "Result layout"); // version 8 (xyf_dev/host/census_usb.py)
 // stage2[] (usb_menu.cpp stage2_load): words, and the status word's values. detail: the
 // file client's status (missing, link, read), the xyf::stage2::Check (check), or stage 2's answer
 // (init, hook). reads: stage-2 file reads this boot (a plain boot: none).

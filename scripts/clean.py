@@ -24,9 +24,10 @@ import sys
 import time
 from pathlib import Path
 
-from xy_forever import paths, xyf_build
-from xy_forever.build_modules import own_sources
 from xy_forever.common import sha256_hex
+from xyf_dev import paths
+from xyf_dev.build import xyf_build
+from xyf_dev.build.build_modules import own_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 

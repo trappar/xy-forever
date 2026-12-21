@@ -17,10 +17,13 @@ import re
 import struct
 import zlib
 
-from xy_forever import release, stock_facts, usb_proto
-from xy_forever import xyf_stage2 as S2
-from xy_forever.build_formats import Firmware, elf32, header, parse_stream, require
-from xy_forever.build_modules import (
+from xy_forever import usb_proto
+from xy_forever.common import sha256_hex
+from xy_forever.ldr import parse_ldr, validate_memory
+from xyf_dev.build import release, stock_facts
+from xyf_dev.build import xyf_stage2 as S2
+from xyf_dev.build.build_formats import Firmware, elf32, header, parse_stream, require
+from xyf_dev.build.build_modules import (
     GC_MODULES,
     JSON_MODULES,
     MENU_STATE_MODULES,
@@ -31,24 +34,21 @@ from xy_forever.build_modules import (
     compile_tfw,
     target_file,
 )
-from xy_forever.build_modules import own_sources as build_sources
-from xy_forever.compile import SOURCE, compile_core, invoke, toolchain
-from xy_forever.ldr import parse_ldr, validate_memory
-from xy_forever.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
-from xy_forever.otp_audit import (
+from xyf_dev.build.build_modules import own_sources as build_sources
+from xyf_dev.build.compile import SOURCE, compile_core, invoke, toolchain
+from xyf_dev.build.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
+from xyf_dev.build.otp_audit import (
     check_otp_data,
     check_otp_rules,
     functions_loading,
     referencing_symbols,
     rom_references,
 )
-from xy_forever.outer import ALLOWED, PROTECTED, package, verify_outer
-from xy_forever.paths import STOCK_121, private_output
-from xy_forever.probe_report import report_only_fixture
-from xy_forever.smmr_audit import check_smmr_reads
-from xy_forever.stage2_audit import STAGE2_ENTER, STAGE2_WINDOW, check_stage2_image, stage2_enter_sites
-
-from .common import sha256_hex
+from xyf_dev.build.outer import ALLOWED, PROTECTED, package, verify_outer
+from xyf_dev.build.probe_report import report_only_fixture
+from xyf_dev.build.smmr_audit import check_smmr_reads
+from xyf_dev.build.stage2_audit import STAGE2_ENTER, STAGE2_WINDOW, check_stage2_image, stage2_enter_sites
+from xyf_dev.paths import STOCK_121, private_output
 
 # Layout names (historical): "reporter" is the small program added to the stock OS
 # image that writes the cold report to storage, "carry" the report slot it reads,
@@ -77,7 +77,7 @@ PROBE_PROTECTED = tuple(r for r in PROTECTED if r != (0x8A000000, 0x8A810000)) +
     (CARRY, END),
 )  # the inner OS never loads either layout
 # Build mode -> cold report file name (# = the processor letter). A build is named by its image (the
-# first 8 hex digits of its candidate's SHA-256) and carries the release version (xy_forever/release.py);
+# first 8 hex digits of its candidate's SHA-256) and carries the release version (xyf_dev/build/release.py);
 # a report says both in its contents (the USB service block), not in its name.
 MODES = {
     'xyf-product': 'prod-#.bin',

@@ -11,7 +11,7 @@ import unittest
 
 import xyf_hosttest
 
-from xy_forever import paths
+from xyf_dev import paths
 
 HEADER = paths.REPO / 'target/menu/usb_menu.hpp'
 MANIFEST = paths.XYF / 'content-manifests/1.2.1/content.sha256'

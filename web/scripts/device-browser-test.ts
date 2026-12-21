@@ -54,7 +54,7 @@ if ((!out && !grant) || (!sim && !serial) || (sim && serial) || (grant && args.i
   process.exit(2);
 }
 if (out) mkdirSync(out, { recursive: true });
-const privateRoot = resolve(process.env['XYF_PRIVATE'] ?? join(web, '../../private')); // as xy_forever/paths.py
+const privateRoot = resolve(process.env['XYF_PRIVATE'] ?? join(web, '../../private')); // as xyf_dev/paths.py
 const profile = resolve(opt('--profile') ?? join(privateRoot, 'xy-forever/chrome-device-test'));
 const DIR = '/yaffs2/xy-forever';
 const scratchName = `xyf-browser-test-${Date.now()}.txt`;

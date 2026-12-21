@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from xy_forever.build_modules import BUILD_PYTHON
+from xyf_dev.build.build_modules import BUILD_PYTHON
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('xyf_clean', ROOT / 'scripts/clean.py')

@@ -88,7 +88,7 @@ write under the rules above (protected names, depth).
 
 1. **XY Forever's USB service:** reinstall a build, or `uninstall` (verified: stock 1.2.1, else previous OS).
 2. **Dev menu.** Hold COM at power-on, then Track 5 installs `/os.ldr`.
-   Kits (`RECOVERY` in `xy_forever/paths.py`):
+   Kits (`RECOVERY` in `xyf_dev/paths.py`):
    - `known-good-<image>/os.ldr` (your known-good build; keep older kits)
    - `stock-1.2.1/os.ldr` (stock)
    - Procedure: [operating/at-the-device.md](operating/at-the-device.md#dev-menu).

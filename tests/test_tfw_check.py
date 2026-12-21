@@ -1,6 +1,6 @@
 """tfw.check: the native verdict (native/tfw_check) on synthetic packages and cuts, the
 official packages with the private keys, and the command on the simulator, whose boot-ROM stand-in
-answers B's OTP reads with the private keys (xy_forever/sim.py otp_fields) or fails on request.
+answers B's OTP reads with the private keys (xyf_dev/sim.py otp_fields) or fails on request.
 
 Synthetic packages use the public test AES vector and a synthetic P-224 key (test_tfw_os.py). The
 private parts skip without ../private/keys and the official packages; nothing here prints a key.
@@ -19,10 +19,12 @@ from source_text import unit_text
 from test_tfw import KEY, container
 from test_tfw_os import BOOTLOADER, KEYS, OS, PUBLIC_KEY, SIGNING_KEY, Extractor, build_zip, package, signed, standard
 
-from xy_forever import bounds, otp_audit, paths, sim, tfw_extract
+from xy_forever import bounds
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_build as builder
-from xy_forever import xyf_host as host
+from xyf_dev import paths, sim, tfw_extract
+from xyf_dev.build import otp_audit
+from xyf_dev.build import xyf_build as builder
+from xyf_dev.host import xyf_host as host
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -356,7 +358,7 @@ class BuilderRules(unittest.TestCase):
         builder.check_otp_rules(plain, self.symbols(plain), False)
 
     def test_old_reader_cannot_be_linked_in_any_mode(self):
-        from xy_forever.otp_audit import OLD_READERS
+        from xyf_dev.build.otp_audit import OLD_READERS
 
         good = self.listing()
         for name in OLD_READERS:

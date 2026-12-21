@@ -1,4 +1,4 @@
-"""The Blackfin toolchain in the build image (xy_forever/container.py): its location there and its authentication
+"""The Blackfin toolchain in the build image (xyf_dev/build/container.py): its location there and its authentication
 against toolchains.json; no SDK imports or downloads."""
 
 import hashlib
@@ -7,7 +7,7 @@ import os
 import platform
 from pathlib import Path
 
-from .common import sha256_hex
+from xy_forever.common import sha256_hex
 
 ROOT = Path(__file__).resolve().parents[1]
 IN_IMAGE = '/opt/opxy-toolchain/out/blackfin'  # docker/toolchain.Dockerfile (open-xy's build path)

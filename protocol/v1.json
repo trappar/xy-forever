@@ -1,5 +1,5 @@
 {
-  "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
+  "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
     "version": "1.47",
@@ -20,7 +20,7 @@
     "line_settings": {"value": "ignored", "verified": true, "doc": "baud rate, parity, stop bits and flow control do not matter (an API that needs a baud rate may pass any); open the port raw (no echo, no line editing)"},
     "control_lines": {"value": "unknown", "verified": false, "doc": "whether the device needs DTR or RTS set: `uv run xyf-host` leaves them as macOS sets them on open"},
     "usb_serial_number": {"value": "per unit", "verified": true, "doc": "the OP-XY's own serial (the stock metadata's `serial`, 8 characters), which the stock USB stack sends in every mode, XY Forever's included (2026-11-23), and MTP's DeviceInfo repeats; never assume a value. Vendor id, product id and serial match in every mode, the product strings do not. Chrome keeps a Web Serial or WebUSB permission only for a device with a serial; on macOS (2026-11-23) one grant per API covers the OP-XY in every mode and across power cycles: Web Serial's one remembered port is also the stock recovery menu's `OP-XY Boot` port, which does not speak this protocol; on Windows 11 in Chrome (2026-12-20) Windows bound a serial port to the menu's composite (CDC interfaces 0-1 plus MTP interface 2), Web Serial worked and the port chooser listed one OP-XY entry; not checked: whether a reload reconnects by itself, or whether the grant carries over to the recovery menu's port ([USB identity](../hardware/usb-identity.md))"},
-    "simulator_port": {"value": 7341, "verified": true, "doc": "default TCP port of the device simulator (`uv run -m xy_forever.sim`, 127.0.0.1 only; its control port is a separate setting, 7342 by default), one client at a time"}
+    "simulator_port": {"value": 7341, "verified": true, "doc": "default TCP port of the device simulator (`uv run -m xyf_dev.sim`, 127.0.0.1 only; its control port is a separate setting, 7342 by default), one client at a time"}
   },
   "frame": {
     "magic": "XF",
@@ -123,7 +123,7 @@
       "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"ignored": true, "size": [0, 0], "fields": []},
       "reply": {"size": [0, 4092], "extensible": false, "on_error": "status", "fields": [
-        {"name": "blocks", "type": "rest", "max_bytes": 4092, "doc": "a sequence of blocks `{u32 magic, u32 bytes, bytes...}`; the block layouts belong to the build (decoder: `xy_forever/census.py`) and change without notice"}
+        {"name": "blocks", "type": "rest", "max_bytes": 4092, "doc": "a sequence of blocks `{u32 magic, u32 bytes, bytes...}`; the block layouts belong to the build (decoder: `xyf_dev/host/census.py`) and change without notice"}
       ]},
       "errors": [],
       "doc": "Development aid: the USB service's counters, the processor link, the file server, boot timing, the last dry-run boot, the menu's last input events and its frame times (`uv run xyf-host inputs`, `frames`)."

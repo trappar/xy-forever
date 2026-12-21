@@ -13,10 +13,11 @@ A later OS base (#188) is one more entry under "os"; the bootloader stays 1.2.1 
 import json
 import zlib
 
+from xy_forever.common import sha256_hex
+from xyf_dev.paths import REPO
+
 from .build_formats import Firmware, require
-from .common import sha256_hex
 from .outer import HELPERS
-from .paths import REPO
 
 PATH = REPO / 'stock_facts.json'
 BASE = '1.2.1'  # the product's OS base and the only bootloader XY Forever runs on

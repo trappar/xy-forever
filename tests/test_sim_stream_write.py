@@ -13,9 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import bounds, host_inventory, host_write, sim, usb_proto
+from xy_forever import bounds, host_write, usb_proto
 from xy_forever import usb_proto_ids as P
-from xy_forever import xyf_host as host
+from xyf_dev import sim
+from xyf_dev.host import host_inventory
+from xyf_dev.host import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 TARGET = '/yaffs2/user/stream/song.bin'

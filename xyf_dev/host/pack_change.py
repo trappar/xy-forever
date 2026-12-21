@@ -6,9 +6,10 @@ import secrets
 import struct
 import time
 
-from . import config_records, depth, transport
-from . import package_store as store
-from . import usb_proto as P
+from xy_forever import depth, transport
+from xy_forever import package_store as store
+from xy_forever import usb_proto as P
+from xyf_dev.host import config_records
 
 DLC = '/yaffs2/content/dlc'
 INBOX = store.ROOT + '/inbox'

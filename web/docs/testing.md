@@ -33,7 +33,7 @@ drives the app in the system Chrome, headless, never a downloaded browser:
   off. `bounds` (`e2e/hang-bound.e2e.ts`, only in `mise run web-e2e-bounds`: a check of the rig, so CI runs it when
   the rig's files change): a nested run of a planted hung page (`e2e/planted-hang.ts`) must fail, naming that test,
   within its bound.
-- **The simulator.** The specs start `python -m xy_forever.sim` from the project venv on random ports, state in the
+- **The simulator.** The specs start `python -m xyf_dev.sim` from the project venv on random ports, state in the
   private sessions folder (`XYF_PRIVATE` applies; `XYF_SIM_STATE` overrides app.e2e.ts's), removed afterwards;
   skipped with the reason without the private stock files or clang++; a missing venv fails the run. Device time
   moves only when a test moves it; the page's own timers run on Playwright's clock.

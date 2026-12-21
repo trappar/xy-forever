@@ -14,10 +14,10 @@ import re
 import zlib
 from pathlib import Path
 
-from . import package_records, package_store
-from .content_manifest import LIST, VERSION, ContentError, list_text, read_version, scan
-from .ldr import parse_ldr
-from .xyf_entry import ID, ID_RULE, ListError, firmware_document, read_files_sha256
+from xy_forever import package_records, package_store
+from xy_forever.ldr import parse_ldr
+from xy_forever.xyf_entry import ID, ID_RULE, ListError, firmware_document, read_files_sha256
+from xyf_dev.content_manifest import LIST, VERSION, ContentError, list_text, read_version, scan
 
 INFO_TEXT_RE = re.compile(r'^[ -<>-~]{1,47}$')  # printable ASCII except '='
 LIBRARY = package_store.LIBRARY + '/'
@@ -146,7 +146,7 @@ def plan(args, capacity, out=print):
 
 def _workspace_active(session, entry_id):
     """True when entry_id is currently active (or mid-park/restore) in workspace-state.json."""
-    from . import native_json
+    from xy_forever import native_json
 
     for suffix in ('', '.old'):
         raw = session.read(WORKSPACE_STATE + suffix, optional=True)

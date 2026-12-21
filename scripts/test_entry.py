@@ -6,7 +6,7 @@ The entry: firmware/<id>/ with the candidate's content/... (op1_factory.json, di
 manifest.json (type=firmware name kind=open-xy bytes crc32 sha256 needs_os
 generation profile), files.sha256 over every other file (sorted bytewise) and os.ldr. needs_os is the SHA-256
 of the stock OS from firmware/<--stock-entry>. Generation and profile mark it an Open-XY set with its own content, as
-`xyf dev` marks its entry (xy_forever/dev_entry.py): generation test-<the image's SHA-256, 12 hex>, profile
+`xyf dev` marks its entry (clients/python/src/xy_forever/dev_entry.py): generation test-<the image's SHA-256, 12 hex>, profile
 opxy-1.2.1.
 The candidate's xy-forever/loaded/<id>/... files (runtime-loaded objects) go to /yaffs2/xy-forever/loaded/<id>/.
 
@@ -38,7 +38,7 @@ from pathlib import Path
 import device_pass as dp
 
 from xy_forever import native_json, package_records, xyf_entry
-from xy_forever import xyf_host as host
+from xyf_dev.host import xyf_host as host
 
 StepFail = dp.StepFail
 XYF = '/yaffs2/xy-forever'

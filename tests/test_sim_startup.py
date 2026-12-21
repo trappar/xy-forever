@@ -14,9 +14,11 @@ import pytest
 import test_sim_firmware_delete as F
 import test_sim_pack_import as I
 
-from xy_forever import bounds, menu_log, native_json, sim, xyf_host
-from xy_forever import pack_change as packs
+from xy_forever import bounds, menu_log, native_json
 from xy_forever.usb_proto import ids
+from xyf_dev import sim
+from xyf_dev.host import pack_change as packs
+from xyf_dev.host import xyf_host
 
 SLOT = F.SLOT
 STOCK = 'opxy-121'

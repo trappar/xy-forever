@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "provenance": "Facts of the stock OP-XY files (the pins in stock.json), never their bytes: size, SHA-256 and the CRC-32 of each bootloader helper the cold descriptor names (xy_forever/outer.py HELPERS); xy_forever/stock_facts.py recomputes them when the stock files are present",
+  "provenance": "Facts of the stock OP-XY files (the pins in stock.json), never their bytes: size, SHA-256 and the CRC-32 of each bootloader helper the cold descriptor names (xyf_dev/build/outer.py HELPERS); xyf_dev/build/stock_facts.py recomputes them when the stock files are present",
   "bootloader": {
     "1.2.1": {
       "sha256": "139459f2a8b7bbe5cd9432d4870a758f4e9e9d7e875ebb10701144b73f40f75d",

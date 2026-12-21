@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from xy_forever import host_inventory, xyf_host
 from xy_forever import usb_proto as P
+from xyf_dev.host import host_inventory, xyf_host
 
 
 class ReadOnlyDevice:

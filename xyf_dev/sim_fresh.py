@@ -1,4 +1,4 @@
-"""The simulator's seed of a stock OP-XY just after Track 5 wrote XY Forever (#178; xy_forever/sim.py)."""
+"""The simulator's seed of a stock OP-XY just after Track 5 wrote XY Forever (#178; xyf_dev/sim.py)."""
 
 from pathlib import Path
 

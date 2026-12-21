@@ -15,9 +15,9 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from xy_forever import paths as xyf_paths
 from xy_forever import usb_proto as P
-from xy_forever import xyf_host as host
+from xyf_dev import paths as xyf_paths
+from xyf_dev.host import xyf_host as host
 
 
 def plan(state=False, reports=()):

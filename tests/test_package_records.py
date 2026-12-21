@@ -5,9 +5,10 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from xy_forever import config_records, native_json, package_store
+from xy_forever import native_json, package_store
 from xy_forever import package_records as R
 from xy_forever import usb_proto as P
+from xyf_dev.host import config_records
 
 ROOT = Path(__file__).resolve().parents[1]
 REFUSED = object()  # config_records.read raises ValueError

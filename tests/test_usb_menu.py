@@ -20,8 +20,8 @@ import xyf_hosttest
 from conftest import verified_build
 
 from xy_forever import usb_proto as P
-from xy_forever.census_usb import USB_MENU_FIELDS, USB_MENU_WORDS, usb_menu
-from xy_forever.paths import STOCK_121
+from xyf_dev.host.census_usb import USB_MENU_FIELDS, USB_MENU_WORDS, usb_menu
+from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -206,7 +206,7 @@ class UsbMenuTest(unittest.TestCase):
         boot = STOCK_121 / 'bootloader.ldr'
         if not boot.exists():
             self.skipTest('private bootloader absent')
-        from xy_forever import xyf_build as B
+        from xyf_dev.build import xyf_build as B
 
         B.check_usb_spans(boot.read_bytes())
         for a, _n, _ in B.usb_spans():
@@ -310,7 +310,7 @@ class ReadThenContinueTest(unittest.TestCase):
 
     def test_nested_cli_restores_simulator_and_closes_both_sockets_on_interrupt(self):
         from xy_forever import device_client, transport
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         outer, inner = '127.0.0.1:101,102', '127.0.0.1:103,104'
         sockets = [mock.Mock() for _ in range(4)]
@@ -346,7 +346,7 @@ class ReadThenContinueTest(unittest.TestCase):
             sock.close.assert_called_once()
 
     def test_host_reboots_then_continues(self):
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         class Booting(FakeDevice):
             def __init__(self, log, read_done):
@@ -391,7 +391,7 @@ class ReadThenContinueTest(unittest.TestCase):
 @pytest.mark.gate
 class HostToolTest(unittest.TestCase):
     def setUp(self):
-        from xy_forever import xyf_host
+        from xyf_dev.host import xyf_host
 
         self.host = xyf_host
 
@@ -607,7 +607,7 @@ class PutChunkTest(unittest.TestCase):
     def test_put_frames_fit_the_cdc_ring(self):
         import importlib.util
 
-        spec = importlib.util.spec_from_file_location('xyf_host_chunk', ROOT / 'xy_forever/xyf_host.py')
+        spec = importlib.util.spec_from_file_location('xyf_host_chunk', ROOT / 'xyf_dev/host/xyf_host.py')
         host = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(host)
         frame = len(P.encode(P.PUT_DATA, 1, bytes(4 + host.PUT_CHUNK)))
@@ -630,7 +630,7 @@ class InstallLogTest(unittest.TestCase):
     frames to the host while it waits for the install."""
 
     def test_host_collects_log_frames_while_waiting(self):
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         class Logging(FakeDevice):
             def handle(self, kind, payload):
@@ -660,7 +660,7 @@ class RangedReadTest(unittest.TestCase):
     """Test 038: ranged READ_FILE brings reports (~1 MB) over USB in small ranges."""
 
     def test_host_reads_a_large_file_in_ranges(self):
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         self.assertLessEqual(host.READ_RANGE, 1024)  # ranged reads stay small
         report = bytes(range(256)) * 4000 + b'tail'  # 1,024,004 bytes
@@ -680,7 +680,7 @@ class HoldTest(unittest.TestCase):
     (GUARD, HANG) is gone."""
 
     def test_host_commands(self):
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         self.assertEqual(P.HOLD, 0x32)
         for gone in (['guard', 'on'], ['test-hang']):

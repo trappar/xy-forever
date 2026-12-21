@@ -4,7 +4,7 @@ Every record XY Forever keeps on the OP-XY is a JSON document with the
 `schema` / `schema_version` identity and the [bounds](schemas.md#bounds-and-parser) of the
 other native records. The firmware writes them with `xyf_core::json::Writer` (`native/json.hpp`):
 compact, the identity first, one LF at the end. The host and browser helpers that read or write
-them are `xy_forever/native_json.py` (`record`, `parse`, `state_slot`, `content_state`) and
+them are `clients/python/src/xy_forever/native_json.py` (`record`, `parse`, `state_slot`, `content_state`) and
 `clients/ts/src/native-json.ts` (`nativeRecord`, `parseRecord`, `contentStateHead`).
 
 There is no older format to read. A record that does not parse, names another schema or a

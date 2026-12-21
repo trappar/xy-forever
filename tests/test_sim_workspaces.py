@@ -17,10 +17,12 @@ import test_sim_device_uninstall as U
 import test_sim_pack_import as I
 import test_simulator as S
 
-from xy_forever import bounds, device_jobs, host_write, library_add, native_json, sim, xyf_host
-from xy_forever import pack_change as packs
+from xy_forever import bounds, device_jobs, host_write, native_json
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
+from xyf_dev import sim
+from xyf_dev.host import library_add, xyf_host
+from xyf_dev.host import pack_change as packs
 
 MINE, OLD, BASE = 'mine', 'a-old', 'opxy-121'
 WS_STATE = 'xy-forever/workspace-state.json'

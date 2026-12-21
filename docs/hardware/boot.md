@@ -6,7 +6,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 
 | Item | Value |
 |---|---|
-| Real bootloader (SPI) | 1000.0.20+0 (1.2.1), SHA-256 `139459f2…f75d`, `STOCK_121/bootloader.ldr` (`xy_forever/paths.py`) |
+| Real bootloader (SPI) | 1000.0.20+0 (1.2.1), SHA-256 `139459f2…f75d`, `STOCK_121/bootloader.ldr` (`xyf_dev/paths.py`) |
 | 1.2.5 bootloader (never install) | 1000.0.23+0 |
 | Stock 1.2.1 `os.ldr` | SHA-256 `60358afd…2b52f`, 2,373,336 B, `STOCK_121/os.ldr` |
 | 1.2.5 `os.ldr` | SHA-256 `bed98a00…4283` |

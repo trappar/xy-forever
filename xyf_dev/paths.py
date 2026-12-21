@@ -5,7 +5,7 @@ The private root is, in order: XYF_PRIVATE; "private" in the main checkout's git
 builds and device reports never enter git. The main checkout is this checkout in a plain clone; in a
 `git worktree` it is the checkout that holds the shared .git (main_checkout), so a worktree anywhere finds
 the same private root and xyf.local.json as the main checkout. The Blackfin toolchain is in the build image
-(xy_forever/container.py).
+(xyf_dev/build/container.py).
 """
 
 import json
@@ -28,7 +28,7 @@ def main_checkout(repo=REPO):
         common = subprocess.run(
             ['git', 'rev-parse', '--git-common-dir'], cwd=str(repo), capture_output=True, text=True, check=True
         ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         return repo
     common = (repo / common).resolve()
     return common.parent if common.name == '.git' and common.is_dir() else repo
@@ -91,7 +91,9 @@ BUILDS = XYF / 'builds'  # build outputs (xyf-build --out BUILDS/<name>)
 RECOVERY = XYF / 'recovery'  # dev-menu kits: known-good build, stock 1.2.1
 FIXTURES = XYF / 'fixtures'  # files some tests read (they skip when absent)
 REPORTS = XYF / 'reports'  # device report files (census dumps)
-DEVICE_LOCK = XYF / 'device.lock'  # held while a host tool talks to the OP-XY (xy_forever/device_lock.py)
+DEVICE_LOCK = (
+    XYF / 'device.lock'
+)  # held while a host tool talks to the OP-XY (clients/python/src/xy_forever/device_lock.py)
 ANALYSIS = XYF / 'analysis'  # reverse-engineering evidence (FINDINGS.md per study)
 LISTING_121 = ANALYSIS / 'bootloader-121-listing'  # 1.2.1 bootloader image + annotated listing
 PREVIEWS = XYF / 'previews'  # ui_preview.py output
@@ -125,7 +127,7 @@ def verified(folder):
     try:
         v = json.loads((folder / 'verification.json').read_text())
         m = json.loads((folder / 'manifest.json').read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not (
         v.get('passed') is True
@@ -165,7 +167,7 @@ def verified_build():
     This checkout's own build/product comes first: no other checkout writes it, so a worktree that builds the same
     image from other sources (and replaces BUILDS/<image>) cannot take it away. Else the newest BUILDS/<image>
     of these sources (a setup.py build). The manifest's source hashes must still match, as with --verify."""
-    from xy_forever import xyf_build
+    from xyf_dev.build import xyf_build
 
     source = xyf_build.source_hashes()
     own = verified(PRODUCT)

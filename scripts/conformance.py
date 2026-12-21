@@ -6,7 +6,7 @@
     uv run scripts/conformance.py --check                  interpret every case; no device, no session
     uv run scripts/conformance.py --plan                   list the cases and what each does
 
-The cases are data (xy_forever/conformance.py loads, validates and runs them; the TypeScript runner
+The cases are data (xyf_dev/conformance.py loads, validates and runs them; the TypeScript runner
 clients/ts/test/conformance.ts runs the same file). One way to run the suite: this script. It is
 not a stage of scripts/device_pass.py, but follows its conventions: no interactive input; the
 device must answer HELLO within --wait s, else one `NEED:` line and exit 3 with no session folder;
@@ -15,7 +15,7 @@ evidence in ../private/xy-forever/sessions/<date>-conformance-<n>/ (sim-conforma
 one PASS/FAIL/SKIP table; exit 1 if any case failed.
 
 On a real device (no --sim) only cases marked real_device run, and every frame passes the device
-guard (xy_forever.conformance.device_guard): reads, screenshots, staging, file.write_staged into
+guard (xyf_dev.conformance.device_guard): reads, screenshots, staging, file.write_staged into
 the test area /yaffs2/xy-forever/log/conformance/, restarts into the menu, and requests the device
 refuses without acting; never boot.install, boot.uninstall, config.startup, the OS or a test
 command. keepalive.sh processes are stopped first (they share the port) and one is started on the
@@ -39,9 +39,10 @@ from pathlib import Path
 import device_pass  # (NEED, session folders)
 from device_pass_keepalive import Keepalive
 
-from xy_forever import bounds, paths, transport
-from xy_forever import conformance as C
-from xy_forever import xyf_host as host
+from xy_forever import bounds, transport
+from xyf_dev import conformance as C
+from xyf_dev import paths
+from xyf_dev.host import xyf_host as host
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE, EXIT_NEED = 0, 1, 2, 3
 REPLY_CAP = {'sim': bounds.SIM_CALL_S, 'device': 20.0}  # longest wait for one reply (spec timeouts: longer)

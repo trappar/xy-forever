@@ -8,7 +8,7 @@ import zlib
 
 import xyf_hosttest
 
-from xy_forever import xyf_stage2 as S
+from xyf_dev.build import xyf_stage2 as S
 
 OK, SIZE, MAGIC, ABI, HEADER_CRC, FLAGS, WINDOW, ENTRY, IMAGE_CRC, STAGE1, BUILD_ID, IMAGE_SHA = range(12)
 BEGIN, END = 0x8AB90000, 0x8AC00000

@@ -545,7 +545,7 @@ int usage() {
 }
 
 // --deadline-s (#230): the board stops on its own S seconds of host time after it started (tests: SIM_DEADLINE_S in
-// xy_forever/bounds.py), and exits 124; past S + 2 s, in case the board itself is stuck, SIGALRM ends both processors
+// clients/python/src/xy_forever/bounds.py), and exits 124; past S + 2 s, in case the board itself is stuck, SIGALRM ends both processors
 // and the board.
 const int exit_deadline = 124;
 void deadline_passed(int) {
@@ -608,7 +608,7 @@ int main(int argc, char** argv) {
         else if (a == "--stock") stock_path = v;
         else if (a == "--port") shared->port = atoi(v);
         else if (a == "--control") control_port = atoi(v);
-        else if (a == "--control-fd") control_listener = atoi(v); // listening already (xy_forever/sim.py)
+        else if (a == "--control-fd") control_listener = atoi(v); // listening already (xyf_dev/sim.py)
         else if (a == "--capacity") shared->capacity = uint32_t(strtoul(v, 0, 0));
         else if (a == "--deadline-s") deadline_us = uint64_t(atof(v) * 1e6);
         else if (a == "--set" && strchr(v, '=')) faults.push_back(std::string("set ") + v);

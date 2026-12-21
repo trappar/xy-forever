@@ -5,9 +5,10 @@ import copy
 import json
 import unittest
 
-from xy_forever import probe_report, stock_facts, usb_proto
-from xy_forever import xyf_build as B
-from xy_forever.paths import REPO, STOCK_121
+from xy_forever import usb_proto
+from xyf_dev.build import probe_report, stock_facts
+from xyf_dev.build import xyf_build as B
+from xyf_dev.paths import REPO, STOCK_121
 
 FACTS = stock_facts.load()
 

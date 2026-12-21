@@ -1,4 +1,4 @@
-"""xyf_host.py's serial transport (xy_forever/transport.py SerialPort) on a fake non-blocking tty: a ready
+"""xyf_host.py's serial transport (clients/python/src/xy_forever/transport.py SerialPort) on a fake non-blocking tty: a ready
 poll followed by EAGAIN is no data yet (issue #128), writes survive EAGAIN and partial writes, and a whole
 stage completes with its data intact. The call's own timeout still applies. On a pty: a port that does
 not open, drain or answer costs no more than the caller's timeout, and a close never waits (issue #118)."""
@@ -15,8 +15,9 @@ from unittest import mock
 
 import pytest
 
-from xy_forever import transport, xyf_host
+from xy_forever import transport
 from xy_forever import usb_proto as P
+from xyf_dev.host import xyf_host
 
 
 class FakeDevice:

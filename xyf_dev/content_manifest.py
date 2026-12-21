@@ -14,8 +14,8 @@ import stat
 import sys
 from pathlib import Path
 
-from .common import sha256_hex
-from .xyf_entry import LIST_LIMITS, ListError, _list_path_ok, read_files_sha256
+from xy_forever.common import sha256_hex
+from xy_forever.xyf_entry import LIST_LIMITS, ListError, _list_path_ok, read_files_sha256
 
 LIST = 'content.sha256'
 SIZES = 'content.sizes'

@@ -17,10 +17,10 @@ import time
 import zlib
 from pathlib import Path
 
-from xy_forever.conformance_connection import ConformanceConnection
-from xy_forever.device_guard import REPLY_BIT, device_guard
-from xy_forever.device_guard import path_in as _path_in
 from xy_forever.transport import pause
+from xyf_dev.conformance_connection import ConformanceConnection
+from xyf_dev.device_guard import REPLY_BIT, device_guard
+from xyf_dev.device_guard import path_in as _path_in
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / 'protocol' / 'v1.conformance.json'

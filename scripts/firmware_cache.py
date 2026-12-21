@@ -8,7 +8,7 @@
 Turborepo (turbo.json: //#firmware-build, //#firmware-verify: the build's inputs) hashes the files the build reads in the checkout
 (its inputs: xyf_build.py own_sources(), which tests/test_firmware_cache.py holds turbo.json to) and, through
 XYF_BUILD_KEY, the rest: the stock pair's SHA-256 and the Python dependencies the container installs (uv.lock). The
-build image (the Blackfin tools and the Python that run the build, xy_forever/container.py) is toolchains.json's
+build image (the Blackfin tools and the Python that run the build, xyf_dev/build/container.py) is toolchains.json's
 "image", one of the inputs. This script computes the key on every run, so nobody has to set it. The cache stays on
 the host: a hit never starts the container. Same hash: turbo restores build/product and
 replays the logs in about 0.2 s; else it runs the task. A failed task (a build or --verify that exits non-zero)
@@ -28,7 +28,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from xy_forever import container, dev_tools, paths, toolchain
+from xyf_dev import dev_tools, paths
+from xyf_dev.build import container, toolchain
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -109,7 +110,7 @@ def run_task(task):
     argv = [
         'python',
         '-m',
-        'xy_forever.xyf_build',
+        'xyf_dev.build.xyf_build',
         *(a if isinstance(a, str) else os.path.relpath(a, ROOT) for a in args),
     ]
     try:

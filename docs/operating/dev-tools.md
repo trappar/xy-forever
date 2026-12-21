@@ -21,11 +21,11 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
 
 ## Folders outside the checkout
 
-- **Private folder:** `../private/` (layout: `xy_forever/paths.py`): firmware, keys, decompiled listings,
+- **Private folder:** `../private/` (layout: `xyf_dev/paths.py`): firmware, keys, decompiled listings,
   build outputs, device reports, sessions, your status notes. Firmware may also go to the checkout's
   gitignored `build/`. Elsewhere: `uv run scripts/setup.py init --private DIR` (recorded in `xyf.local.json`),
   or `XYF_PRIVATE` for one shell.
-- A worktree finds it, and `xyf.local.json`, through the main checkout (`main_checkout` in `xy_forever/paths.py`).
+- A worktree finds it, and `xyf.local.json`, through the main checkout (`main_checkout` in `xyf_dev/paths.py`).
 
 ## A fresh worktree
 
@@ -49,7 +49,7 @@ starts from what the others hold:
 ## Docker
 
 Every firmware build, and every test that runs the Blackfin toolchain, runs in one pinned Linux image
-(`xy_forever/container.py`), so a tree gives the same `os.ldr` on every OS and in CI. The host keeps the firmware
+(`xyf_dev/build/container.py`), so a tree gives the same `os.ldr` on every OS and in CI. The host keeps the firmware
 cache: a cached `mise run build` never starts the container.
 
 - **What each OS needs:** macOS: Docker Desktop. Linux: Docker Engine, your user in the `docker` group (the
@@ -60,7 +60,7 @@ cache: a cached `mise run build` never starts the container.
   publishes it to `ghcr.io/trappar/xy-forever-toolchain` for linux/amd64 and linux/arm64, each checked against its
   tool hashes (a pull request that changes it publishes one named after its head commit; a registry layer cache,
   `:buildcache-amd64`/`-arm64`, keeps a small Dockerfile change quick); `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
-  xy_forever.container pull`, or any command in it: `uv run -m xy_forever.container run xyf-build --xyf-mtp-usb
+  xyf_dev.build.container pull`, or any command in it: `uv run -m xyf_dev.build.container run xyf-build --xyf-mtp-usb
   --out build/mtp-usb`.
 - **A toolchain change:** publish the new image (a pull request that changes the Dockerfile publishes it, named
   after its head commit), then pin its digest and tool hashes. The usual checks and device tests verify it.
@@ -77,6 +77,6 @@ website).
 
 ```sh
 uv run xyf-host status                      # the device over USB (--sim 127.0.0.1:7341,7342: the simulator)
-uv run -m xy_forever.census REPORT.bin      # decode a device report
+uv run -m xyf_dev.host.census REPORT.bin      # decode a device report
 uv run scripts/setup.py import-stock --from-device   # the stock pair off the OP-XY (first device install)
 ```

@@ -1,7 +1,7 @@
 """Selection and bounded decoding of saved Mods configuration on the host."""
 
-from . import native_json
-from . import usb_proto as P
+from xy_forever import native_json
+from xy_forever import usb_proto as P
 
 ROOT = '/yaffs2/xy-forever'
 NAMES = ('config.json', 'config.json.old')

@@ -9,9 +9,9 @@ of booting. Keys only for the menu's own navigation (pages, a setting, the base 
 Every pack and base change it makes it undoes; the pack's .tfw goes through the inbox. Exit 1 when an operation
 failed (the table still lists the others).
 
-  uv run -m xy_forever.device_session --name 415-paces --wait 1800 --timeout 1800 -- \\
+  uv run -m xyf_dev.device_session --name 415-paces --wait 1800 --timeout 1800 -- \\
       uv run scripts/paces.py --pack opxy_content_snaps_1_0_0.tfw --json build/paces.json
-  uv run -m xy_forever.sim --fresh stock --state build/sim-fresh &   # then, once it listens:
+  uv run -m xyf_dev.sim --fresh stock --state build/sim-fresh &   # then, once it listens:
   uv run scripts/paces.py --sim 127.0.0.1:7341,7342 --ops first-start
 
 first-start waits for this boot's own first start (a fresh install: the simulator's --fresh, or a device just
@@ -26,10 +26,11 @@ import sys
 import time
 from pathlib import Path
 
-from xy_forever import census, device_client, device_jobs, host_probe, host_write, menu_log, pack_change
+from xy_forever import device_client, device_jobs, host_write, menu_log
 from xy_forever import package_store as store
 from xy_forever import usb_proto as P
-from xy_forever.xyf_host import KEYS
+from xyf_dev.host import census, host_probe, pack_change
+from xyf_dev.host.xyf_host import KEYS
 
 XYF = '/yaffs2/xy-forever'
 PLAN_RECORD = XYF + '/converged.json'  # target/boot/converge.hpp mark_path, plan_running_text

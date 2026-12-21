@@ -15,7 +15,7 @@ from xy_forever.transport import pause
 
 class ConformanceConnection:
     def open(self, hello=True, wait=None, ready=False):
-        from xy_forever.conformance import Fail, Link
+        from xyf_dev.conformance import Fail, Link
 
         wait = self.timing['back_ms'] / 1000.0 if wait is None else wait
         deadline = time.monotonic() + wait

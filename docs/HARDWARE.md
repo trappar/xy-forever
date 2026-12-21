@@ -3,7 +3,7 @@
 Reference for the OP-XY and its stock 1.2.1 bootloader, as used by XY Forever's
 cold code. Addresses are processor addresses in the 1.2.1 bootloader image unless
 noted. The full listing lives in the private folder (`LISTING_121` in
-`xy_forever/paths.py`); research evidence and decisions live in GitHub issues. Verify claims against the
+`xyf_dev/paths.py`); research evidence and decisions live in GitHub issues. Verify claims against the
 raw listing: Ghidra's decompiler C is unreliable for parallel instructions and indirect jumps.
 
 ## Contents

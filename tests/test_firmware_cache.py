@@ -13,8 +13,8 @@ from unittest import mock
 import clean
 import firmware_cache
 
-from xy_forever import xyf_build
-from xy_forever.build_modules import BUILD_PYTHON
+from xyf_dev.build import xyf_build
+from xyf_dev.build.build_modules import BUILD_PYTHON
 
 ROOT = Path(__file__).resolve().parents[1]
 TURBO = json.loads((ROOT / 'turbo.json').read_text())
@@ -61,9 +61,9 @@ class FirmwareCache(unittest.TestCase):
                 (tree / name).symlink_to(ROOT / name)
             shutil.copytree(ROOT / 'xy_forever', tree / 'xy_forever', ignore=shutil.ignore_patterns('__pycache__'))
             before = clean.source_hashes(tree)
-            (tree / 'xy_forever/xyf.py').write_text('# edited\n')
+            (tree / 'clients/python/src/xy_forever/xyf.py').write_text('# edited\n')
             self.assertEqual(clean.source_hashes(tree), before)
-            (tree / 'xy_forever/xyf_stage2.py').write_text('# edited\n')
+            (tree / 'xyf_dev/build/xyf_stage2.py').write_text('# edited\n')
             self.assertNotEqual(clean.source_hashes(tree), before)
 
     def test_verify_keys_on_the_build(self):

@@ -1,4 +1,4 @@
-"""The conformance runner's device guard (xy_forever/conformance.py): which frames a real device may get.
+"""The conformance runner's device guard (xyf_dev/conformance.py): which frames a real device may get.
 Split out of conformance.py (source budget). Stdlib only."""
 
 import struct

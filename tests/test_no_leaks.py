@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import paths
+from xyf_dev import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,7 +43,7 @@ EXAMPLE_DOMAINS = re.compile(r'@(.+\.)?example\.(com|org|net)$', re.I)
 HOME = re.compile(r'(?:/Users|/home)/(?!<|Shared\b)[A-Za-z0-9._-]+|[A-Za-z]:\\+Users\\+(?!<)[A-Za-z0-9._-]+')
 EVIDENCE = re.compile(r'xy-forever/(sessions|analysis|reports)/([^\s/`\'"<>)]+)')
 TOOL_FOLDERS = {
-    'simulator',  # xy_forever/sim.py's state and stock image
+    'simulator',  # xyf_dev/sim.py's state and stock image
     'neutral',  # scripts/neutral.py's worktrees
     'bootloader-121-listing',
 }  # paths.LISTING_121, the re/ tools' input

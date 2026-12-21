@@ -1,5 +1,5 @@
 // Host adapter for native/tfw_os: runs the device's freestanding extractor
-// and signature check against a .tfw file on the Mac. Built and driven by xy_forever/tfw_extract.py.
+// and signature check against a .tfw file on the Mac. Built and driven by xyf_dev/tfw_extract.py.
 //
 //   tfw_extract digest PACKAGE
 //   tfw_extract extract PACKAGE OUT (--public-key-stdin | --unverified | --reject-signature)

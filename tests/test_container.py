@@ -1,4 +1,4 @@
-"""xy_forever/container.py and docker/toolchain.Dockerfile: the image runs mise.toml's Python and uv, and a run
+"""xyf_dev/build/container.py and docker/toolchain.Dockerfile: the image runs mise.toml's Python and uv, and a run
 mounts the checkout, its venv and the private folder's firmware as the docstring says (no Docker needed here)."""
 
 import re
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from xy_forever import container
+from xyf_dev.build import container
 
 ROOT = Path(__file__).resolve().parents[1]
 

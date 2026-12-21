@@ -12,9 +12,10 @@ import unittest
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, native_json, sim
+from xy_forever import bounds, native_json
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
+from xyf_dev import sim
 
 M1, M4, KNOB1 = 6, 9, 10  # back, boot, knob 1's push
 MINE = 'mine'  # sorted before opxy-121: knob 2 back picks it

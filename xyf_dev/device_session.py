@@ -7,14 +7,15 @@ import subprocess
 import sys
 import uuid
 
-from xy_forever import device_lock, paths, procgroup
+from xy_forever import device_lock
+from xyf_dev import paths, procgroup
 
 # The child leads a session; its id is the proof of membership (`timeout`, `set -m` and the like move commands to
 # other process groups of that session, and they stay members). The group leader watches the lock owner. If the
 # owner is killed, the kernel drops its lease and the watcher ends the remaining commands in that process group.
 CHILD = """
 import os, subprocess, sys
-from xy_forever import procgroup
+from xyf_dev import procgroup
 procgroup.end_group_with_parent()
 if os.getppid() != int(sys.argv[1]):
     sys.exit("device session owner exited")

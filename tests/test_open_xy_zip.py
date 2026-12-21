@@ -1,4 +1,4 @@
-"""Open-XY builder ZIP import (`xy_forever/open_xy_zip.py`, `xyf add`, `xyf dev <zip>`)."""
+"""Open-XY builder ZIP import (`clients/python/src/xy_forever/open_xy_zip.py`, `xyf add`, `xyf dev <zip>`)."""
 
 import hashlib
 import io
@@ -15,9 +15,10 @@ import pytest
 from sim_base import stock
 from test_ldr import image
 
-from xy_forever import dev_entry, open_xy_zip, package_records, sim, xyf
-from xy_forever import xyf_host as host
+from xy_forever import dev_entry, open_xy_zip, package_records, xyf
 from xy_forever.common import sha256_hex
+from xyf_dev import sim
+from xyf_dev.host import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 

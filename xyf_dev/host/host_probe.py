@@ -7,8 +7,9 @@ storage.space.
 import struct
 import time
 
+from xy_forever import usb_proto as P
+
 from . import census, host_inventory
-from . import usb_proto as P
 
 WATCH_S = 0.2  # inputs --watch: the pause between two diag.status reads
 FRAMES_WATCH_S = 1.0  # frames --watch: a line a second

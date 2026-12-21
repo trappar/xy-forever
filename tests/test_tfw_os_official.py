@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import paths, tfw_extract
 from xy_forever.xyf_entry import firmware_document
+from xyf_dev import paths, tfw_extract
 
 OFFICIAL = paths.FIRMWARE / 'official'
 PACKAGES = (  # package, reference ZIP (directory only), reference os.ldr / os.version folder, firmware label

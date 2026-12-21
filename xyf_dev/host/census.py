@@ -1,4 +1,4 @@
-"""Decode a census file (a device report: `uv run -m xy_forever.census REPORT.bin`): the 360-byte report, the
+"""Decode a census file (a device report: `uv run -m xyf_dev.host.census REPORT.bin`): the 360-byte report, the
 cold memory census and the result blocks after it (key UI, link probe, file boot). Offline only."""
 
 import argparse
@@ -7,8 +7,9 @@ import struct
 import zlib
 from pathlib import Path
 
+from xyf_dev.build.probe_report import decode
+
 from .census_usb import usb_menu
-from .probe_report import decode
 
 MAGIC = 0x31534E43
 HEADER = 64

@@ -11,7 +11,7 @@ from sim_base import UNAVAILABLE
 from sim_settings import Rows
 
 from xy_forever import package_store
-from xy_forever import xyf_host as host
+from xyf_dev.host import xyf_host as host
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)

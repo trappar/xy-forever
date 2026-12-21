@@ -7,7 +7,7 @@ from pathlib import Path
 
 import paces
 
-from xy_forever import census
+from xyf_dev.host import census
 
 ROOT = Path(__file__).resolve().parents[1]
 

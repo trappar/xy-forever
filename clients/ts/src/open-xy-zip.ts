@@ -1,6 +1,6 @@
 // Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json;
 // open-xy-upstream builder/app.mjs). Parsed and checked on the host before anything goes to the OP-XY; the same rules
-// as xy_forever/open_xy_zip.py (firmware-parity.spec.ts).
+// as clients/python/src/xy_forever/open_xy_zip.py (firmware-parity.spec.ts).
 import { hex, sha256 } from './client.ts';
 import { depthRefusal } from './depth.ts';
 import { MAX_IMAGE, firmwareRefusal } from './firmware.ts';

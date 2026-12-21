@@ -1,4 +1,4 @@
-"""`xyf menu`'s USB MIDI messages (#345, #349, xy_forever/midi_menu.py): the stock OS's greet and reboot commands and
+"""`xyf menu`'s USB MIDI messages (#345, #349, clients/python/src/xy_forever/midi_menu.py): the stock OS's greet and reboot commands and
 nothing else.
 
 The bytes are derived here from Open-XY's builder/ferret.mjs (etcetc000/open-xy e18bb03e): its SysEx head and its

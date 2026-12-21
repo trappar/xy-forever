@@ -1,6 +1,6 @@
 """#65 Ask before USB control, for host tools (xyf_host.py Device.call): while the device asks "Allow this computer to
 control your OP-XY?" every request but hello answers `waiting`; the host says so once and sends it again every
-RETRY_S, with no time limit (the device has none), unless XYF_ASK_LIMIT_S is set (xy_forever/sim.py Simulator.start
+RETRY_S, with no time limit (the device has none), unless XYF_ASK_LIMIT_S is set (xyf_dev/sim.py Simulator.start
 sets 30 for the tests): then a TimeoutError after that long. After Don't allow every request answers `declined`:
 NotAllowed. #191: with USB mode MTP, hello says serial=off (said once per hello) and every other request answers
 `serial_off`: SerialOff. #474: until the device has read its settings (a slow storage start or a repair) every request

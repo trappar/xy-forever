@@ -33,7 +33,7 @@ _opening = {}  # path: the socket of an open that outlived its wait (the next Se
 
 def device_ports():
     """The OP-XY's CDC ports (USB vendor 0x2367, pyserial's list_ports), sorted; a test run is refused before it
-    looks (xy_forever/no_device.py). Takes the device lock first (xy_forever/device_lock.py)."""
+    looks (clients/python/src/xy_forever/no_device.py). Takes the device lock first (clients/python/src/xy_forever/device_lock.py)."""
     no_device.refuse('the serial port (/dev/cu.usbmodem*)')
     device_lock.hold()
     return sorted(p.device for p in list_ports.comports() if p.vid == OP_XY_VID)
@@ -222,7 +222,7 @@ if sys.platform == 'win32':
 
 def sim_address(address):
     """--sim HOST:PORT,CONTROL: the simulator's USB endpoint and its control port, two independent ports (uv run -m
-    xy_forever.sim prints the value; a test's Simulator.address). Returns (host, port, control)."""
+    xyf_dev.sim prints the value; a test's Simulator.address). Returns (host, port, control)."""
     host, _, ports = address.rpartition(':')
     port, _, control = ports.partition(',')
     if host not in ('127.0.0.1', 'localhost', '::1') or not port.isdigit() or not control.isdigit():
@@ -293,7 +293,7 @@ def pause(port, seconds):
 
 
 class TcpPort:
-    """The device simulator's USB endpoint (uv run -m xy_forever.sim): the same raw byte stream
+    """The device simulator's USB endpoint (uv run -m xyf_dev.sim): the same raw byte stream
     on a local TCP port. Only loopback addresses: the simulator never listens elsewhere."""
 
     def __init__(self, address):

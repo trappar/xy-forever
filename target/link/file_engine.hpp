@@ -114,7 +114,7 @@ uint32_t root_length(const char* path);
 // sector class 0x11 / 0x12 reads, write class 0x15 / 0x16 writes.
 bool raw_request(uint32_t vtable, uint32_t op);
 // A's decision for one stock request in engine mode (codes 0x60.. as logged in the report;
-// xy_forever/census.py ENGINE_ACTIONS).
+// xyf_dev/host/census.py ENGINE_ACTIONS).
 enum Action : uint32_t {
     refuse_off = 0x60,  // no engine entry yet, or its stock code check failed
     refuse_class,

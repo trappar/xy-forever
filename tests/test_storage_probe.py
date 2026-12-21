@@ -10,9 +10,9 @@ from pathlib import Path
 
 import xyf_hosttest
 
-from xy_forever.build_formats import header
-from xy_forever.probe_report import decode, report_only_fixture
-from xy_forever.xyf_build import (
+from xyf_dev.build.build_formats import header
+from xyf_dev.build.probe_report import decode, report_only_fixture
+from xyf_dev.build.xyf_build import (
     CARRY,
     END,
     HEAP_BASE,
@@ -177,7 +177,7 @@ class StorageProbeTests(unittest.TestCase):
         self.assertEqual(fresh['mount_ms'], 4500.0)
 
     def test_fresh_io_version8_stock_payload(self):
-        from xy_forever.probe_report import STOCK121_OS
+        from xyf_dev.build.probe_report import STOCK121_OS
 
         words = [0] * 90
         words[:3] = [0x32525058, 1, 360]
@@ -225,7 +225,7 @@ class StorageProbeTests(unittest.TestCase):
         self.assertFalse(boot['passed'])
 
     def test_census_file_round_trip(self):
-        from xy_forever.census import HEADER, MAGIC, parse, read
+        from xyf_dev.host.census import HEADER, MAGIC, parse, read
 
         words = [0] * 90
         words[:3] = [0x32525058, 1, 360]

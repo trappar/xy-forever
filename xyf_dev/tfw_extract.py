@@ -16,9 +16,10 @@ import struct
 import subprocess
 from pathlib import Path
 
-from . import package_records, paths
-from .common import crc32_hex
-from .xyf_entry import firmware_document
+from xy_forever import package_records
+from xy_forever.common import crc32_hex
+from xy_forever.xyf_entry import firmware_document
+from xyf_dev import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 KEYS = paths.PRIVATE_ROOT / 'keys' / 'opxy-update-keys.json'

@@ -1,8 +1,8 @@
 """Build time (hosttest/CMakeLists.txt, hosttest/sim/CMakeLists.txt): the C++ files the build generates.
 
 usage:
-  generate.py sim-lists ROOT OUT.cmake        the simulator's source names (xy_forever/sim_sources.py), as CMake lists
-  generate.py sim-generated ROOT OUT          the simulator's generated include (xy_forever/sim.py write_generated)
+  generate.py sim-lists ROOT OUT.cmake        the simulator's source names (xyf_dev/sim_sources.py), as CMake lists
+  generate.py sim-generated ROOT OUT          the simulator's generated include (xyf_dev/sim.py write_generated)
   generate.py sim-defines ROOT VARIANT OUT.h  a simulator variant's defines (sim.VARIANTS name, or JSON options)
 Every output is written only when its content changes: ninja then recompiles only what an edit touched.
 """
@@ -27,7 +27,7 @@ def write(path, data):
 def main(argv):
     command, root = argv[0], Path(argv[1]).resolve()
     sys.path.insert(0, str(root))
-    from xy_forever import sim, sim_sources
+    from xyf_dev import sim, sim_sources
 
     if command == 'sim-lists':
         lists = dict(

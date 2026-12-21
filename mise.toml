@@ -116,20 +116,20 @@ run = 'uv run scripts/firmware_cache.py verify {% if usage.force %}--force{% end
 description = "#415: the measuring build (the product plus the frame log) into build/frames, verified; never the product"
 run = """
 rm -rf build/frames
-uv run -m xy_forever.container run xyf-build --xyf-frames --out build/frames
-uv run -m xy_forever.container run xyf-build --verify --out build/frames
+uv run -m xyf_dev.build.container run xyf-build --xyf-frames --out build/frames
+uv run -m xyf_dev.build.container run xyf-build --verify --out build/frames
 """
 
 [tasks.build-rehearsal]
 description = "#417: the uninstall rehearsal build (the product whose uninstall skips the stock boot write) into build/rehearsal, verified; never the product"
 run = """
 rm -rf build/rehearsal
-uv run -m xy_forever.container run xyf-build --xyf-uninstall-rehearsal --out build/rehearsal
-uv run -m xy_forever.container run xyf-build --verify --out build/rehearsal
+uv run -m xyf_dev.build.container run xyf-build --xyf-uninstall-rehearsal --out build/rehearsal
+uv run -m xyf_dev.build.container run xyf-build --verify --out build/rehearsal
 """
 [tasks.sim]
 description = "Device simulator: USB endpoint 127.0.0.1:7341, control port 7342"
-run = "uv run -m xy_forever.sim"   # idle device time at the wall's pace (tests pass --idle-still)
+run = "uv run -m xyf_dev.sim"   # idle device time at the wall's pace (tests pass --idle-still)
 
 [tasks.conformance]
 description = "Protocol conformance cases against the simulator"
