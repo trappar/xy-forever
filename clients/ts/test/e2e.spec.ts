@@ -52,7 +52,7 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
   test('settings: read, one changed as its knob would (in effect at once, then saved), put back', async () => {
     expect(settingsAnswered(client)).toBe(true);
     const before = await settingsGet(client);
-    expect(before).toMatchObject({ newer: false, values: { power_on: 0, usb: 0, confirm: 0 } }); // the seed: confirm off
+    expect(before).toMatchObject({ newer: false, values: { power_on: 0, usb: 0, confirm: 0, workspaces: 1 } }); // the seed: confirm off
     await settingsSet(client, 'saver', 4);
     expect((await settingsGet(client)).values.saver).toBe(4);
     let now = await settingsGet(client);
@@ -66,7 +66,7 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     });
     await settingsSet(client, 'saver', before.values.saver);
     await expect(settingsSet(client, 'saver', 5)).rejects.toThrow(TypeError); // no such value: nothing sent
-    expect(SETTINGS.map((s) => s.name)).toEqual(['power_on', 'usb', 'confirm', 'saver']);
+    expect(SETTINGS.map((s) => s.name)).toEqual(['power_on', 'usb', 'confirm', 'saver', 'workspaces']);
   });
 
   test('read files and compare with what was written', async () => {

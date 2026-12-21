@@ -879,18 +879,19 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   },
   "settings.get": {
     type: 0x36, name: "settings.get", class: "product", since: "1.43",
-    summary: "read the device settings: menu at power-on, USB mode, ask before control, screen saver",
+    summary: "read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver",
     switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 5000, destructive: false,
     errors: ["bad_request", "unsupported", "busy"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
     ] },
-    reply: { size: [28, 28], onError: "status", extensible: true, fields: [
+    reply: { size: [32, 32], onError: "status", extensible: true, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
       { name: "power_on", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
       { name: "usb", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 2] },
       { name: "confirm", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
       { name: "saver", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 4] },
+      { name: "workspaces", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
       { name: "newer", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
       { name: "saving", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 2] },
     ] },
@@ -902,7 +903,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     errors: ["bad_request", "unsupported", "busy", "refused"],
     request: { size: [12, 12], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "setting", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 3] },
+      { name: "setting", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 4] },
       { name: "value", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
     ] },
     reply: { size: [4, 84], onError: "full", extensible: false, fields: [
@@ -1657,9 +1658,9 @@ export function decodeMenuConvergeReply(payload: Uint8Array): MenuConvergeReply 
   return decodeReply(COMMANDS["menu.converge"], payload) as MenuConvergeReply;
 }
 
-// ---- 0x36 settings.get: read the device settings: menu at power-on, USB mode, ask before control, screen saver ----
+// ---- 0x36 settings.get: read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver ----
 export type SettingsGetRequest = { version: number };
-export type SettingsGetReplyFields = { version: number; power_on: number; usb: number; confirm: number; saver: number; newer: number; saving: number };
+export type SettingsGetReplyFields = { version: number; power_on: number; usb: number; confirm: number; saver: number; workspaces: number; newer: number; saving: number };
 export type SettingsGetReply = Reply<SettingsGetReplyFields, never>;
 export function encodeSettingsGetRequest(request: SettingsGetRequest): Uint8Array {
   return pack(COMMANDS["settings.get"].request, request);
@@ -2142,10 +2143,10 @@ export const STREAMS: readonly StreamVector[] = [
 ];
 
 // ---- the device settings ------------------------------------------------------------------------
-/** The device settings (settings.get, settings.set). Each setting in settings.set's order (its setting number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number settings.get reports), each with its word in settings.json (confirm: false, true), its name on the device and what it does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools. */
+/** The device settings (settings.get, settings.set). Each setting in settings.set's order (its setting number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number settings.get reports), each with its word in settings.json (confirm and workspaces: false, true), its name on the device and what it does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools. */
 export interface SettingValue { readonly word: string; readonly label: string; readonly doc: string }
 export interface SettingSpec { readonly name: SettingName; readonly section: string; readonly label: string; readonly doc: string; readonly values: readonly SettingValue[] }
-export type SettingName = "power_on" | "usb" | "confirm" | "saver";
+export type SettingName = "power_on" | "usb" | "confirm" | "saver" | "workspaces";
 export const SETTINGS: readonly SettingSpec[] = [
   { name: "power_on", section: "start-up", label: "menu at power-on", doc: "When the XY Forever menu opens as your OP-XY switches on.", values: [
     { word: "play", label: "play held", doc: "Your OP-XY starts its firmware as usual; hold PLAY while switching it on to open the XY Forever menu." },
@@ -2166,5 +2167,9 @@ export const SETTINGS: readonly SettingSpec[] = [
     { word: "5", label: "5 min", doc: "Starts after 5 minutes idle." },
     { word: "10", label: "10 min", doc: "Starts after 10 minutes idle." },
     { word: "off", label: "off", doc: "No screen saver: the screen stays on." },
+  ] },
+  { name: "workspaces", section: "start-up", label: "workspaces", doc: "Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them.", values: [
+    { word: "off", label: "off", doc: "All firmwares share one workspace: switching firmware keeps the same session." },
+    { word: "on", label: "on", doc: "Each firmware keeps its own workspace: switching firmware sets yours aside and brings back that firmware's own." },
   ] },
 ];

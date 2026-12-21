@@ -5,21 +5,22 @@ Part of the [XY Forever serial protocol 1.43](../PROTOCOL.md).
 
 ### 0x36 `settings.get`
 
-Read the device settings: menu at power-on, USB mode, ask before control, screen saver. The settings as the device's Settings pages show them: in effect now,
-maybe not saved yet (`saving`). `busy` until the device has read `settings.json` (once per boot, before USB starts). Mod memory is not here: `config.get`. Later
-fields may follow (the reply is extensible); `settings` lists every setting and value with the device's names.
+Read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver. The settings as the device's Settings pages show them: in
+effect now, maybe not saved yet (`saving`). `busy` until the device has read `settings.json` (once per boot, before USB starts). Mod memory is not here:
+`config.get`. Later fields may follow (the reply is extensible); `settings` lists every setting and value with the device's names.
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | API version: 1; newer is unsupported |
 
-| Reply field, after the status (28 bytes) | Type | Meaning |
+| Reply field, after the status (32 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | reply format: 1 |
 | `power_on` | u32 | Menu at power-on (`settings` power_on: 0 play held, 1 always) (0..1) |
 | `usb` | u32 | USB mode (`settings` usb: 0 MTP + serial, 1 MTP only: every request but `hello` then answers `serial_off`, 2 serial only: MTP refused) (0..2) |
 | `confirm` | u32 | Ask before control (`settings` confirm: 0 off, 1 on); `hello` `confirm` says what is saved (0..1) |
 | `saver` | u32 | Screen saver (`settings` saver: 0 1 min, 1 2 min, 2 5 min, 3 10 min, 4 off) (0..4) |
+| `workspaces` | u32 | Workspaces, per-firmware workspace swapping (#508; `settings` workspaces: 0 off, 1 on) (0..1) |
 | `newer` | u32 | 1: `settings.json` is from a newer XY Forever: the fields are the defaults and `settings.set` is `refused` (0..1) |
 | `saving` | u32 | 0 = saved: the fields are what `settings.json` holds; 1 = a change waits for its quiet moment (1 s after the last) or is being written; 2 = the last write failed: the next change, or leaving the Settings pages, writes it again. The write of the latest change |
 
@@ -39,7 +40,7 @@ with `config.set`.
 | Request field (12 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | API version: 1; newer is unsupported |
-| `setting` | u32 | 0 = power_on; 1 = usb; 2 = confirm; 3 = saver. The setting, in `settings.get`'s order |
+| `setting` | u32 | 0 = power_on; 1 = usb; 2 = confirm; 3 = saver; 4 = workspaces. The setting, in `settings.get`'s order |
 | `value` | u32 | its value, as `settings.get` reports it; one the setting does not have is `bad_request` |
 
 | Reply field, after the status (4 to 84 bytes) | Type | Meaning |
@@ -53,8 +54,8 @@ Tool timeout: 5 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware
 ### Settings
 
 Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value
-order (the number `settings.get` reports), each with its word in `settings.json` (confirm: `false`, `true`), its name on the device and what it does. The device
-keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
+order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and what it
+does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
 
 | `setting` | Setting | Value | Name | What it does |
 |---|---|---|---|---|
@@ -70,3 +71,5 @@ keeps its own copy of the names (target/xyf_settings.hpp, checked against these)
 |  |  | 2 `5` | 5 min | Starts after 5 minutes idle. |
 |  |  | 3 `10` | 10 min | Starts after 10 minutes idle. |
 |  |  | 4 `off` | off | No screen saver: the screen stays on. |
+| 4 `workspaces` | workspaces (start-up) Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them. | 0 `off` | off | All firmwares share one workspace: switching firmware keeps the same session. |
+|  |  | 1 `on` | on | Each firmware keeps its own workspace: switching firmware sets yours aside and brings back that firmware's own. |

@@ -1247,17 +1247,18 @@
     {
       "type": "0x36", "name": "settings.get", "symbol": "settings_get", "class": "product",
       "since": "1.43", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
-      "summary": "read the device settings: menu at power-on, USB mode, ask before control, screen saver",
+      "summary": "read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver",
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [4, 4], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"}
       ]},
-      "reply": {"size": [28, 28], "on_error": "status", "extensible": true, "fields": [
+      "reply": {"size": [32, 32], "on_error": "status", "extensible": true, "fields": [
         {"name": "version", "type": "u32", "doc": "reply format: 1"},
         {"name": "power_on", "type": "u32", "range": [0, 1], "doc": "Menu at power-on (`settings` power_on: 0 play held, 1 always)"},
         {"name": "usb", "type": "u32", "range": [0, 2], "doc": "USB mode (`settings` usb: 0 MTP + serial, 1 MTP only: every request but `hello` then answers `serial_off`, 2 serial only: MTP refused)"},
         {"name": "confirm", "type": "u32", "range": [0, 1], "doc": "Ask before control (`settings` confirm: 0 off, 1 on); `hello` `confirm` says what is saved"},
         {"name": "saver", "type": "u32", "range": [0, 4], "doc": "Screen saver (`settings` saver: 0 1 min, 1 2 min, 2 5 min, 3 10 min, 4 off)"},
+        {"name": "workspaces", "type": "u32", "range": [0, 1], "doc": "Workspaces, per-firmware workspace swapping (#508; `settings` workspaces: 0 off, 1 on)"},
         {"name": "newer", "type": "u32", "range": [0, 1], "doc": "1: `settings.json` is from a newer XY Forever: the fields are the defaults and `settings.set` is `refused`"},
         {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what `settings.json` holds", "1": "a change waits for its quiet moment (1 s after the last) or is being written", "2": "the last write failed: the next change, or leaving the Settings pages, writes it again"}, "doc": "the write of the latest change"}
       ]},
@@ -1271,7 +1272,7 @@
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [12, 12], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
-        {"name": "setting", "type": "u32", "range": [0, 3], "values": {"0": "power_on", "1": "usb", "2": "confirm", "3": "saver"}, "doc": "the setting, in `settings.get`'s order"},
+        {"name": "setting", "type": "u32", "range": [0, 4], "values": {"0": "power_on", "1": "usb", "2": "confirm", "3": "saver", "4": "workspaces"}, "doc": "the setting, in `settings.get`'s order"},
         {"name": "value", "type": "u32", "doc": "its value, as `settings.get` reports it; one the setting does not have is `bad_request`"}
       ]},
       "reply": {"size": [4, 84], "on_error": "full", "extensible": false, "fields": [
@@ -1424,7 +1425,7 @@
      "doc": "`XF` and a byte, then the `stage.data` reply seq 14 in three reads"}
   ],
   "settings": {
-    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm: `false`, `true`), its name on the device and what it does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.",
+    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and what it does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.",
     "items": [
       {"name": "power_on", "section": "start-up", "label": "menu at power-on", "doc": "When the XY Forever menu opens as your OP-XY switches on.", "values": [
         {"word": "play", "label": "play held", "doc": "Your OP-XY starts its firmware as usual; hold PLAY while switching it on to open the XY Forever menu."},
@@ -1445,6 +1446,10 @@
         {"word": "5", "label": "5 min", "doc": "Starts after 5 minutes idle."},
         {"word": "10", "label": "10 min", "doc": "Starts after 10 minutes idle."},
         {"word": "off", "label": "off", "doc": "No screen saver: the screen stays on."}
+      ]},
+      {"name": "workspaces", "section": "start-up", "label": "workspaces", "doc": "Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them.", "values": [
+        {"word": "off", "label": "off", "doc": "All firmwares share one workspace: switching firmware keeps the same session."},
+        {"word": "on", "label": "on", "doc": "Each firmware keeps its own workspace: switching firmware sets yours aside and brings back that firmware's own."}
       ]}
     ]
   },

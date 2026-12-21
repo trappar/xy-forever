@@ -78,7 +78,10 @@ class SettingsOverUsb(unittest.TestCase):
         dev = self.connect()
         self.assertEqual(self.saved(dev)['power_on'], 1)
         self.assertEqual(self.stored()['power_on'], 'always')
-        for bad in (struct.pack('<III', 1, 4, 0), struct.pack('<III', 1, 3, 5), b''):  # no such setting or value
+        self.assertEqual(ds.change(dev, 'workspaces', 'off'), 0)  # #508's setting, as the others
+        self.assertEqual(self.saved(dev)['workspaces'], 0)
+        self.assertIs(self.stored()['workspaces'], False)
+        for bad in (struct.pack('<III', 1, 5, 0), struct.pack('<III', 1, 4, 2), b''):  # no such setting or value
             self.assertEqual(dev.call(P.ids.SETTINGS_SET, bad)[0], P.ids.S_BAD_REQUEST)
         self.assertEqual(self.xyf('set', 'usb', 'mtp_only')[0], 2)  # serial off needs --yes, refused before connecting
         self.assertEqual(ds.read(dev)[1]['usb'], 0)
@@ -90,7 +93,7 @@ class SettingsOverUsb(unittest.TestCase):
         self.assertIn('serial=off', dev.hello()[1])
         self.assertEqual(
             len([line for line in (self.dir / 'log.txt').read_text().splitlines() if 'settings: usb set row' in line]),
-            4,
+            5,
         )
 
     @pytest.mark.sim

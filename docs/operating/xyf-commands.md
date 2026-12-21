@@ -24,7 +24,7 @@ xyf settings set saver off      # change one: in effect at once, saved by the OP
 xyf settings -h                 # every setting and value, with what each does
 ```
 
-A setting and a value can be given by name (`power_on`, `usb`, `confirm`, `saver`; `mtp_serial`, `off`, `10`) or as
+A setting and a value can be given by name (`power_on`, `usb`, `confirm`, `saver`, `workspaces`; `mtp_serial`, `off`, `10`) or as
 the OP-XY's pages name them (`"menu at power-on"`, `"MTP + serial"`). The names and sentences are the protocol
 spec's (`protocol/v1.json` `settings`), the same the website shows.
 

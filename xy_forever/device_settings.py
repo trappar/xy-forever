@@ -51,7 +51,7 @@ def _call(dev, kind, payload, sleep, clock, timeout):
 
 
 def read(dev, sleep=None, clock=time.monotonic, timeout=READ_S):
-    """(status, fields or None) of settings.get: power_on, usb, confirm, saver (value numbers), newer, saving."""
+    """(status, fields or None) of settings.get: power_on, usb, confirm, saver, workspaces (value numbers), newer, saving."""
     sleep = sleep or (lambda s: transport.pause(dev.t, s))
     code, body = _call(dev, P.ids.SETTINGS_GET, struct.pack('<I', 1), sleep, clock, timeout)
     _, f = P.decode_reply(P.ids.SETTINGS_GET, struct.pack('<I', code) + body)

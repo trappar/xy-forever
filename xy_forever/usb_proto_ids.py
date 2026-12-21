@@ -382,8 +382,8 @@ COMMANDS = {
         destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'busy'),
         request_size=(4, 4), request_ignored=False,
         request=(('version', 'u32', 4, False, None),),
-        reply_size=(28, 28), reply_on_error='status', reply_extensible=True,
-        reply=(('version', 'u32', 4, False, None), ('power_on', 'u32', 4, False, None), ('usb', 'u32', 4, False, None), ('confirm', 'u32', 4, False, None), ('saver', 'u32', 4, False, None), ('newer', 'u32', 4, False, None), ('saving', 'u32', 4, False, None)),
+        reply_size=(32, 32), reply_on_error='status', reply_extensible=True,
+        reply=(('version', 'u32', 4, False, None), ('power_on', 'u32', 4, False, None), ('usb', 'u32', 4, False, None), ('confirm', 'u32', 4, False, None), ('saver', 'u32', 4, False, None), ('workspaces', 'u32', 4, False, None), ('newer', 'u32', 4, False, None), ('saving', 'u32', 4, False, None)),
         versions={}),
     0x37: dict(
         name='settings.set', symbol='settings_set', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
@@ -539,7 +539,7 @@ EVENTS = {
              payload=(('zero', 'u32', 4, False, None), ('phase', 'u32', 4, False, None), ('done', 'u32', 4, False, None), ('total', 'u32', 4, False, None))),
 }
 
-# The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm: `false`, `true`), its name on the device and what it does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
+# The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and what it does. The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
 SETTINGS = (
     dict(name='power_on', section='start-up', label='menu at power-on', doc='When the XY Forever menu opens as your OP-XY switches on.', values=(
         dict(word='play', label='play held', doc='Your OP-XY starts its firmware as usual; hold PLAY while switching it on to open the XY Forever menu.'),
@@ -560,5 +560,9 @@ SETTINGS = (
         dict(word='5', label='5 min', doc='Starts after 5 minutes idle.'),
         dict(word='10', label='10 min', doc='Starts after 10 minutes idle.'),
         dict(word='off', label='off', doc='No screen saver: the screen stays on.'),
+    )),
+    dict(name='workspaces', section='start-up', label='workspaces', doc="Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them.", values=(
+        dict(word='off', label='off', doc='All firmwares share one workspace: switching firmware keeps the same session.'),
+        dict(word='on', label='on', doc="Each firmware keeps its own workspace: switching firmware sets yours aside and brings back that firmware's own."),
     )),
 )

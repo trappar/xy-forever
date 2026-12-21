@@ -77,6 +77,7 @@ restarts. The same settings can be changed from the website's [Settings page](we
 | Setting | Values |
 |---|---|
 | start-up → menu at power-on | **play held** (default) or always |
+| start-up → workspaces | **on** (default): each firmware keeps its own workspace, set aside when you boot another; off: all share one |
 | usb → usb mode | **mtp + serial** (default), mtp or serial |
 | usb → ask before control | **on** (default): a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
 | screen → screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |

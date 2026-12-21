@@ -47,7 +47,7 @@ async function patient<T>(client: Client, options: Wait, call: (o: CallOptions) 
 export async function settingsGet(client: Client, options: Wait = {}): Promise<DeviceSettings> {
   const r = await patient(client, options, (o) => client.call('settings.get', { version: 1 }, o));
   return {
-    values: { power_on: r.power_on, usb: r.usb, confirm: r.confirm, saver: r.saver },
+    values: { power_on: r.power_on, usb: r.usb, confirm: r.confirm, saver: r.saver, workspaces: r.workspaces },
     newer: r.newer === 1,
     write: r.saving === 0 ? 'saved' : r.saving === 1 ? 'writing' : 'failed',
   };

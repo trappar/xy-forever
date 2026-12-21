@@ -25,14 +25,14 @@ const NEWER = 'settings.json is from a newer XY Forever: kept unchanged.';
 
 /** A connected OP-XY (confirm on, the rest the defaults); refuse: settings.set answers refused, as with a newer file. */
 async function connected(refuse = false) {
-  const values = { power_on: 0, usb: 0, confirm: 1, saver: 0 };
+  const values = { power_on: 0, usb: 0, confirm: 1, saver: 0, workspaces: 1 };
   const sets: number[][] = [];
   const call = vi.fn(async (name: string, request: { setting: number; value: number }) => {
     if (name === 'settings.get') return { version: 1, ...values, newer: 0, saving: 0 };
     if (name !== 'settings.set') throw new Error(name);
     sets.push([request.setting, request.value]);
     if (refuse) throw new XyfError('refused', 'settings.set: refused', { status: 14, fields: { reason: NEWER } });
-    values[(['power_on', 'usb', 'confirm', 'saver'] as const)[request.setting]!] = request.value;
+    values[(['power_on', 'usb', 'confirm', 'saver', 'workspaces'] as const)[request.setting]!] = request.value;
     return { version: 1, reason: '' };
   });
   const client = {

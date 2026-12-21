@@ -2,7 +2,7 @@
 // #516: the device settings over USB, the Settings pages' own (usb_service_settings.ipp settings, settings_set): a
 // change takes the path a value's knob takes, applied at once and saved quiet_ms after the last change; the pages
 // show it on their next pass (settings_view). A build without them: unsupported.
-// SETTINGS_GET: u32 version. Reply: u32 status, version, power_on, usb, confirm, saver, newer, saving.
+// SETTINGS_GET: u32 version. Reply: u32 status, version, power_on, usb, confirm, saver, workspaces, newer, saving.
 // SETTINGS_SET: u32 version, setting (xyf_settings.hpp usb_row), value. Reply: u32 status, version, the reason
 // (refused: the line the pages would show). busy until settings.json is read.
 void settings_get(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -20,10 +20,10 @@ void settings_get(uint8_t seq, const uint8_t* payload, U32 length) {
     }
 #if defined(XYF_SETTINGS)
     const xyf::settings::Record& r = us::settings();
-    const U32 words[8] = {code, 1, r.power_on, r.usb, r.confirm, r.saver, r.newer, us::settings_saving()};
+    const U32 words[] = {code, 1, r.power_on, r.usb, r.confirm, r.saver, r.workspaces, r.newer, us::settings_saving()};
     uint8_t* const p = files;
-    for (U32 i = 0; i != 8; ++i) P::put32(p + 4 * i, words[i]);
-    send(P::t_settings_get, seq, p, 32);
+    for (U32 i = 0; i != sizeof(words) / sizeof(words[0]); ++i) P::put32(p + 4 * i, words[i]);
+    send(P::t_settings_get, seq, p, sizeof(words));
 #endif
 }
 void settings_put(uint8_t seq, const uint8_t* payload, U32 length) {

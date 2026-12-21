@@ -32,7 +32,7 @@ Part of the [XY Forever serial protocol 1.43](../PROTOCOL.md).
 | 0x31 | [`menu.continue`](cmd-boot.md#0x31-menucontinue) | leave the menu and boot the default firmware |
 | 0x32 | [`service.hold`](cmd-boot.md#0x32-servicehold) | keep the device in the menu across restarts |
 | 0x35 | [`menu.converge`](cmd-boot.md#0x35-menuconverge) | boot the saved setup or a trial, save a new startup image, or report progress |
-| 0x36 | [`settings.get`](cmd-settings.md#0x36-settingsget) | read the device settings: menu at power-on, USB mode, ask before control, screen saver |
+| 0x36 | [`settings.get`](cmd-settings.md#0x36-settingsget) | read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver |
 | 0x37 | [`settings.set`](cmd-settings.md#0x37-settingsset) | change one device setting, applied at once and saved at a quiet moment |
 | 0x40 | [`library.set_default`](cmd-library.md#0x40-libraryset_default) | make a library entry the default firmware |
 | 0x41 | [`tfw.check`](cmd-library.md#0x41-tfwcheck) | check that a firmware package on the device is official and that the device's own keys open it |
