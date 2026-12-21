@@ -171,20 +171,6 @@ def _connect(timeout, ports):
     return dev, port, text
 
 
-def fresh(dev, timeout, ports):
-    """REBOOT (proven path) and reconnect: a fresh boot has no storage use yet, which
-    FILE_WRITE and CONTINUE need."""
-    code, _ = dev.call(P.REBOOT)
-    if code:
-        print('reboot: %s' % P.status_name(code))
-        return None
-    dev.t.close()
-    pause(1.0)
-    dev, port, text = _connect(timeout, ports)
-    print('connected %s: %s' % (port, text))
-    return dev
-
-
 def put(dev, data, remote):
     """Write data to remote, streamed and renamed onto it (1.18, clients/python/src/xy_forever/host_write.py); 0 only when written and
     read back exactly."""
@@ -268,7 +254,7 @@ def build_parser():
         '--to',
         choices=('service', 'os', 'menu'),
         default='service',
-        help='Test 064: where the device goes (works from the service and from the menu)',
+        help='where the device goes (works from the service and from the menu)',
     )
     bootp = sub.add_parser(
         'boot',
@@ -342,7 +328,7 @@ def build_parser():
     )
     mlog = sub.add_parser(
         'menu-log',
-        help="the menu's log (#356): this boot's lines from RAM (diag.menu_log; --follow: then new ones live), or "
+        help="the menu's log: this boot's lines from RAM (diag.menu_log; --follow: then new ones live), or "
         '--file: the lines kept on the OP-XY (%s) from earlier boots too' % menu_log.PATH,
     )
     mlog.add_argument('--follow', action='store_true', help='keep printing new lines (Ctrl-C ends)')
@@ -393,9 +379,6 @@ class Session:
             )
             raise Stop(2)
         return dev, hello
-
-    def fresh(self, dev):
-        return fresh(dev, self.timeout, self.ports)
 
 
 def refused_deep(args):
@@ -537,7 +520,7 @@ def cmd_put_file(args, session):
         % (len(data), zlib.crc32(data) & 0xFFFFFFFF)
     )
     print('      back and compares, then processor a renames the file onto %s in one step' % args.remote)
-    print('      (replacing it). Missing folders are created first (mkdir, Test 050).')
+    print('      (replacing it). Missing folders are created first (mkdir).')
     if dry_run(args.yes_write, '--yes-write', 'write'):
         return 0
     dev, _ = session.connect()
@@ -751,14 +734,6 @@ def cmd_continue(args, session):
     # No --menu (CONTINUE modes 2/3): on boot model v3 the menu is home (docs/PROTOCOL.md).
     payload = struct.pack('<I', 1) if args.dry_run else b''
     code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE, payload))  # busy while a save ends
-    if code == P.STATE:
-        # v2 service builds only (boot model v3 never answers state here): a file was read
-        # this boot, so a's storage cannot mount fresh for the file boot. REBOOT and continue.
-        print('continue: storage was read this boot; rebooting first')
-        dev = session.fresh(dev)
-        if dev is None:
-            return 11
-        code, _ = dev.call(P.CONTINUE, payload)
     if code == 0 and not args.dry_run:  # the saved plan runs first, in the menu: done once USB goes away
         booted, why = device_jobs.follow(dev, detail=lambda _: None)
         if not booted:

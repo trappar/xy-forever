@@ -97,7 +97,7 @@ def pytest_configure(config):  # a conftest's runs before pytest-timeout's, whic
         config.option.timeout = bounds.TEST_S  # past it, HUNG (xyf_bounds.py)
     config.addinivalue_line('markers', 'fast: the fast tier (every test not gate or sim)')
     config.addinivalue_line('markers', 'gate: the gate tier: run by mise run check, not mise run test')
-    config.addinivalue_line('markers', 'sim: the simulator core (#233): mise run test-all and CI')
+    config.addinivalue_line('markers', 'sim: the simulator core: mise run test-all and CI')
     config.addinivalue_line('markers', 'sweep: a long simulator sweep, in no shared run: mise run test-sweeps')
     config.addinivalue_line('markers', 'toolchain: runs Blackfin tools in the build container (conftest.blackfin)')
     config.pluginmanager.register(xyf_bounds, 'xyf-bounds')

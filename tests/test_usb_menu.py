@@ -304,9 +304,8 @@ class FakeDevice:
         return ok
 
 
-class ReadThenContinueTest(unittest.TestCase):
-    """A READ_FILE left a's storage unable to mount fresh in the v2 service, which
-    refused CONTINUE (state); the host REBOOTs, reconnects and continues (still supported)."""
+class ContinueTest(unittest.TestCase):
+    """xyf-host continue: CONTINUE, then (not a dry run) the saved plan followed until the device boots."""
 
     def test_nested_cli_restores_simulator_and_closes_both_sockets_on_interrupt(self):
         from xy_forever import device_client, transport
@@ -345,47 +344,30 @@ class ReadThenContinueTest(unittest.TestCase):
         for sock in sockets:
             sock.close.assert_called_once()
 
-    def test_host_reboots_then_continues(self):
+    def test_continue_follows_the_plan_and_dry_run_does_not(self):
         from xyf_dev.host import xyf_host as host
 
+        calls = []
+
         class Booting(FakeDevice):
-            def __init__(self, log, read_done):
-                super().__init__()
-                self.calls = log
-                self.read_done = read_done
-
-            def close(self):
-                self.calls.append('close')
-
             def handle(self, kind, payload):
                 if kind != P.HELLO:
-                    self.calls.append(kind)
-                if kind == P.CONTINUE and self.read_done:
-                    return struct.pack('<I', P.STATE)
+                    calls.append(kind)
                 if kind == P.ids.MENU_CONVERGE:  # the saved plan ran: booting
                     return struct.pack('<IIII', 0, 1, 3, 0) + b'\0'
                 return super().handle(kind, payload)
 
-        calls, devices = [], []
-
         def connect(timeout):
-            fake = Booting(calls, read_done=not devices)  # first boot had a read
-            devices.append(fake)
-            dev = host.Device(fake)
+            dev = host.Device(Booting())
             dev.hello()
-            return dev, 'fake%d' % len(devices), 'XYF1'
+            return dev, 'fake', 'XYF1'
 
-        original, sleep = host.connect, host.time.sleep
-        host.connect, host.time.sleep = connect, lambda s: None
-        try:
+        with mock.patch.object(host, 'connect', connect), mock.patch.object(host.time, 'sleep'):
             self.assertEqual(host.main(['continue']), 0)
-            self.assertEqual(calls, [P.CONTINUE, P.REBOOT, 'close', P.CONTINUE, P.ids.MENU_CONVERGE])
+            self.assertEqual(calls, [P.CONTINUE, P.ids.MENU_CONVERGE])
             calls.clear()
-            devices.clear()
             self.assertEqual(host.main(['continue', '--dry-run']), 0)
-            self.assertEqual(calls, [P.CONTINUE, P.REBOOT, 'close', P.CONTINUE])
-        finally:
-            host.connect, host.time.sleep = original, sleep
+            self.assertEqual(calls, [P.CONTINUE])
 
 
 @pytest.mark.gate

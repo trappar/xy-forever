@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canary and preview XY Forever builds for the web app (#301, #477).
+"""Canary and preview XY Forever builds for the web app.
 
     uv run scripts/web/web_canary.py stage ARTIFACT --commit SHA --channel {canary,preview} [--date ISO]
         The Pages deploy (pages.yml: canary) and PR preview (ci.yml: preview): validates ARTIFACT/os.ldr

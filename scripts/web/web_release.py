@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pin and stage XY Forever's os.ldr for the web app's install page (#178).
+"""Pin and stage XY Forever's os.ldr for the web app's install page.
 
     uv run scripts/web/web_release.py [BUILD] --notes "What changed in this release"
     uv run scripts/web/web_release.py --check   (the staged image matches the pin; exit 1 when not)

@@ -237,7 +237,7 @@ def _peer_diagnostic(words, at):
     return d
 
 
-# Held processor link + menu (target/link/menu_link.hpp).
+# The menu link's result block (target/link/menu_link.hpp): the USB service's command link.
 MENU_LINK_MAGIC = 0x314B4C4D
 MENU_LINK_FIELDS = (
     'magic version role begin_result final_result end_result polls safe_handoff '
@@ -249,7 +249,7 @@ MENU_LINK_BYTES = 4 * (len(MENU_LINK_FIELDS) + len(PEER_DIAGNOSTIC_FIELDS) + 2 *
 
 
 def menu_link(regions, dump):
-    """Held link result block, or None."""
+    """The menu link's result block, or None."""
     for r in regions:
         block = dump[r['offset'] : r['offset'] + r['bytes']]
         if r['bytes'] != MENU_LINK_BYTES or struct.unpack_from('<I', block)[0] != MENU_LINK_MAGIC:

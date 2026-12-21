@@ -10,7 +10,7 @@ def configure(sub):
     read = sub.add_parser('read')
     read.add_argument('path')
     read.add_argument('--out', type=Path)
-    read.add_argument('--all', action='store_true', help='any size (ranged reads; needs the Test 038 service)')
+    read.add_argument('--all', action='store_true', help='any size (in ranged reads)')
     read.add_argument('--offset', type=int, help='one ranged read (up to READ_RANGE bytes) at this offset')
 
 

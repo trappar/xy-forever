@@ -1,4 +1,4 @@
-"""The developer package `xy-forever` (#284; clients/python/): build, check, and what to publish.
+"""The developer package `xy-forever` (clients/python/): build, check, and what to publish.
 
     uv run scripts/dev/xyf_dist.py build [--version V] [--out DIR]       `uv build` of clients/python at version V
     uv run scripts/dev/xyf_dist.py check DIR [--python PY]               the built wheel, installed and run (below)

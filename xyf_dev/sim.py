@@ -398,7 +398,7 @@ class Simulator:
             ):
                 raise DeadlinePassed(
                     'simulator: stopped at its %g s deadline (--deadline-s; a test that needs '
-                    'longer: it is not a simulator core test, #233)' % self.deadline_s
+                    'longer: it is not a simulator core test)' % self.deadline_s
                 ) from e
             raise
 

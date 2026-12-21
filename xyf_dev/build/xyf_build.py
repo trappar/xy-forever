@@ -4,8 +4,8 @@
     uv run xyf-build --xyf-product --out DIR    build a mode into DIR (a fresh folder)
     uv run xyf-build --verify --out DIR         re-check a build (its mode from the manifest)
 
-Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-frames (#415: the measuring build, the product plus the frame log);
---xyf-uninstall-rehearsal (#417: the product whose uninstall skips the stock boot write); the device
+Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-frames (the measuring build, the product plus the frame log);
+--xyf-uninstall-rehearsal (the product whose uninstall skips the stock boot write); the device
 tests --xyf-mtp-usb and --xyf-crash-trigger.
 """
 
@@ -1543,14 +1543,14 @@ def main():
         dest='mode',
         action='store_const',
         const=FRAMES_MODE,
-        help='Measuring build (#415): the product plus the frame log (xyf-host frames, scripts/device/paces.py); never the product',
+        help='Measuring build: the product plus the frame log (xyf-host frames, scripts/device/paces.py); never the product',
     )
     modes.add_argument(
         '--xyf-uninstall-rehearsal',
         dest='mode',
         action='store_const',
         const=REHEARSAL_MODE,
-        help='Uninstall rehearsal (#417): the product whose uninstall skips the stock boot write; never the product',
+        help='Uninstall rehearsal: the product whose uninstall skips the stock boot write; never the product',
     )
     modes.add_argument(
         '--xyf-mtp-usb',
@@ -1564,7 +1564,7 @@ def main():
         dest='mode',
         action='store_const',
         const=CRASH_TRIGGER_MODE,
-        help='Device test (#102): the product plus diag.crash, a fault on purpose; never the product',
+        help='Device test: the product plus diag.crash, a fault on purpose; never the product',
     )
     args = parser.parse_args()
     require(args.verify or args.mode, 'Choose a build mode (normally --xyf-product)')
