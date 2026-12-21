@@ -80,6 +80,13 @@ def version():
 
         return installed('xy-forever')
     except Exception:
+        pass
+    try:  # a checkout (the package is not installed under its own name): pypi/pyproject.toml's floor, marked
+        import tomllib
+
+        meta = Path(__file__).resolve().parent.parent / 'pypi' / 'pyproject.toml'
+        return '%s (checkout)' % tomllib.loads(meta.read_text())['project']['version']
+    except Exception:
         return '?'
 
 

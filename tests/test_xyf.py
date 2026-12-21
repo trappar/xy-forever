@@ -627,6 +627,16 @@ class RestartOutcomeTest(unittest.TestCase):
                 xyf.main(['--version'])
         self.assertTrue(stdout.line_buffering and stderr.line_buffering)
 
+    def test_version_from_a_checkout_names_the_pypi_floor(self):
+        import importlib.metadata
+        import tomllib
+
+        floor = tomllib.loads((Path(__file__).resolve().parents[1] / 'pypi/pyproject.toml').read_text())['project'][
+            'version'
+        ]
+        with mock.patch.object(importlib.metadata, 'version', side_effect=importlib.metadata.PackageNotFoundError):
+            self.assertEqual(xyf.version(), floor + ' (checkout)')
+
 
 class WatchTest(Synthetic, unittest.TestCase):
     def test_persist_watch_refuses_stale_marker_and_uses_completed_rebuild(self):
