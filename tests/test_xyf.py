@@ -21,7 +21,17 @@ import pytest
 from sim_base import profile_for, stock
 from test_ldr import header, image
 
-from xy_forever import dev_entry, device_client, device_jobs, menu_log, midi_menu, package_records, transport, xyf
+from xy_forever import (
+    dev_entry,
+    device_client,
+    device_jobs,
+    host_trust,
+    menu_log,
+    midi_menu,
+    package_records,
+    transport,
+    xyf,
+)
 from xy_forever import device_settings as xyf_settings
 from xy_forever import usb_proto as P
 from xy_forever.common import sha256_hex
@@ -840,6 +850,29 @@ class SettingsTest(unittest.TestCase):
                 self.assertEqual(lines, ['xyf settings: refused: saver takes 1, 2, 5, 10, off'])
         saver = xyf_settings.setting('saver')
         self.assertEqual([xyf_settings.value_index(saver, v) for v in ('1', '10', 'off', '5 min')], [0, 3, 4, 2])
+
+
+class SessionTest(unittest.TestCase):
+    def test_serial_off_declined_or_unsupported_is_one_line(self):
+        """No traceback when a request is refused for the whole connection: the reason (with how to get serial back, or
+        to be asked again), exit 2."""
+        for error in (
+            host_trust.SerialOff(host_trust.SERIAL_OFF),
+            host_trust.NotAllowed(host_trust.NOT_ALLOWED),
+            device_client.Unsupported('the device (XY Forever 0.4.0) does not answer settings.get (0x5a); update'),
+        ):
+            with self.subTest(error=type(error).__name__), mock.patch.object(device_jobs, 'ready'):
+                lines = []
+
+                def work(dev, detail):
+                    raise error
+
+                def connect(*_, **__):
+                    return FakeDevice({}), 'port', 'hello'
+
+                args = SimpleNamespace(wait=1.0, verbose=False)
+                self.assertEqual(xyf.session('xyf settings', args, work, lines.append, connect), 2)
+                self.assertEqual(lines, ['xyf settings: %s' % error])
 
 
 class PreflightTest(unittest.TestCase):

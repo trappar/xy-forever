@@ -96,6 +96,8 @@ class SettingsOverUsb(unittest.TestCase):
         with self.assertRaises(host_trust.SerialOff):  # the next request: serial_off, nothing done
             ds.read(dev)
         self.assertIn('serial=off', dev.hello()[1])
+        dev.t.close()
+        self.assertEqual(self.xyf(), (2, ['xyf settings: ' + host_trust.SERIAL_OFF]))  # one line on how to get it back
         self.assertEqual(
             len([line for line in (self.dir / 'log.txt').read_text().splitlines() if 'settings: usb set row' in line]),
             5,

@@ -125,7 +125,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     the exit code. A boot the menu runs (m4) is followed until USB goes, then the connect starts again. os_port()
     (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back, or no restart, gives up
     with the power line. Every way out ends in one line."""
-    from xy_forever import dev_persist, device_client, device_jobs, midi_menu
+    from xy_forever import dev_persist, device_client, device_jobs, host_trust, midi_menu
     from xy_forever.startup_ready import StartupNotReady
 
     waited, told = [], []
@@ -263,6 +263,9 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     except StartupNotReady as error:
         out('%s: %s' % (name, error))
         return 1
+    except (host_trust.NotAllowed, device_client.Unsupported) as error:  # serial off, Don't allow, an older menu
+        out('%s: %s' % (name, error))
+        return 2
     except (OSError, TimeoutError) as error:
         out('%s: connection lost (%s); run it again' % (name, error))
         return 1
