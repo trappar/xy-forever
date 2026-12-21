@@ -81,7 +81,8 @@ struct FileOps {
     void (*log)(void* context, U32 code, const U32* params, U32 nparams, U32 response, U32 data);
     // SendObject: upload opens a temporary file for path (size: the announced bytes; tag: the handle) and
     // returns its handle for write/close, the name untouched; commit (after close) renames it onto path in one
-    // step, replacing a file there (keep), or removes it (!keep). 0 done, else a FileError.
+    // step, replacing a file there (keep; /fat32: an unlink, then the rename), or removes it (!keep). 0 done, else a
+    // FileError.
     int (*upload)(void* context, const char* path, U32 size, U32 tag);
     int (*commit)(void* context, const char* path, bool keep);
     // (optional, null: none): GetObject and GetPartialObject will read count more bytes from fd, in order, until

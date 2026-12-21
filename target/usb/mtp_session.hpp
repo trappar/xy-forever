@@ -48,7 +48,8 @@ struct Files {
     uint32_t ahead_left, ahead_half, ahead_at, ahead_end, ahead_asked;
     int open[max_open]; // files the responder holds (closed when the session ends)
     uint8_t open_write[max_open];
-    char upload[45]; // SendObject's temporary file (file_engine::upload_name)
+    uint32_t fat; // the upload's target is on /fat32 (upload: fat_temp; commit: replace)
+    char upload[240]; // SendObject's temporary file (file_engine::upload_name; /fat32: fat_temp)
     char put[64]; // the name of an upload just committed into xy-forever/inbox ("" none; usb_menu takes it)
     uint8_t page[M::page * (6 + 255)] __attribute__((aligned(4))); // one list page (file_client::list_entry)
 };

@@ -216,6 +216,18 @@ class BoundsTest(unittest.TestCase):
         self.assertEqual(len(self.lib.child_path(b'/yaffs2/' + b'd' * 220, b'n' * 10)), 239)  # 239 B + NUL
         self.assertIsNone(self.lib.child_path(b'/yaffs2/' + b'd' * 220, b'n' * 11))
 
+    def test_fat_temp_path(self):
+        """A /fat32 write's temporary file sits in its target's folder; never the target itself (FAT names ignore
+        ASCII case), and only when it fits."""
+        t = self.lib.fat_temp_path
+        self.assertEqual(t(b'/fat32/projects/workspace.xy', b'.xyf-write'), b'/fat32/projects/.xyf-write')
+        self.assertEqual(t(b'/fat32/a.bin', b'.xyf-write'), b'/fat32/.xyf-write')
+        self.assertEqual(t(b'/fat32/x/.xyf-writer', b'.xyf-write'), b'/fat32/x/.xyf-write')
+        for target in (b'/fat32/x/.xyf-write', b'/fat32/x/.XYF-Write', b'/fat32/x/', b''):
+            self.assertIsNone(t(target, b'.xyf-write'), target)
+        self.assertEqual(len(t(b'/fat32/' + b'd' * 221 + b'/a', b'.xyf-write')), 239)  # 239 B + NUL
+        self.assertIsNone(t(b'/fat32/' + b'd' * 222 + b'/a', b'.xyf-write'))
+
 
 if __name__ == '__main__':
     unittest.main()

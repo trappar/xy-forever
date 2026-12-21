@@ -234,6 +234,36 @@ class MtpSessionTests(unittest.TestCase):
         self.leave()
 
     @pytest.mark.sim
+    def test_a_failed_fat32_upload_keeps_the_file_it_would_replace(self):
+        """On /fat32 an upload goes to a temporary name in its folder, put onto the name after the last byte: an
+        incomplete one leaves the file it was replacing as it was, and no temporary file; a whole one replaces it.
+        (Before, the upload was the file itself, written in place, and a failed one was removed.)"""
+        self.enter()
+        self.opened()
+
+        def named(parent=0xFFFFFFFF):
+            code, _, data = self.c.transaction(0x1007, R.USER, 0, parent)
+            self.assertEqual(code, R.OK, hex(code))
+            handles = struct.unpack_from('<%dI' % struct.unpack_from('<I', data)[0], data, 4)
+            return {self.c.info(h)['name']: h for h in handles}
+
+        projects = named()['projects']
+        body = random.Random(4).randbytes(5000)
+        info = R.object_info('workspace.xy', len(body) + 1)  # one byte more than comes: incomplete
+        self.assertEqual(self.c.transaction(0x100C, R.USER, projects, data=info)[0], R.OK)
+        self.assertEqual(self.c.transaction(0x100D, data=body)[0], 0x2007)  # Incomplete_Transfer
+        files = named(projects)
+        self.assertEqual(set(files), {'workspace.xy'})
+        self.assertEqual(self.c.transaction(0x1009, files['workspace.xy'])[2], b'song')
+        info = R.object_info('workspace.xy', len(body))
+        self.assertEqual(self.c.transaction(0x100C, R.USER, projects, data=info)[0], R.OK)
+        self.assertEqual(self.c.transaction(0x100D, data=body)[0], R.OK)
+        files = named(projects)
+        self.assertEqual(set(files), {'workspace.xy'})
+        self.assertEqual(self.c.transaction(0x1009, files['workspace.xy'])[2], body)
+        self.leave()
+
+    @pytest.mark.sim
     def test_upload_during_a_file_hash(self):
         """An MTP upload that comes while file.hash runs goes through: the hash lets go of its file for the
         operation (A opens its write window only with nothing of B's open) and goes on after it, still right. (Before,

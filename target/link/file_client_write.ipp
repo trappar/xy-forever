@@ -354,3 +354,10 @@ uint32_t rename(const char* from, const char* to, uint32_t& error, volatile uint
     }
     return xyf::usbp::s_ok;
 }
+uint32_t replace(const char* from, const char* to, uint32_t& error, volatile uint32_t& mounted, bool& gone) {
+    gone = false;
+    uint32_t code = change(0x25, to, error, mounted); // op 0x25: a file only (a folder: EISDIR)
+    if (code == xyf::usbp::s_not_found) code = xyf::usbp::s_ok;
+    else gone = code == xyf::usbp::s_ok;
+    return code == xyf::usbp::s_ok ? rename(from, to, error, mounted) : code;
+}

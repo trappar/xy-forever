@@ -13,8 +13,10 @@ namespace usb_service {
 // rename_over: A checks the upload's size against its name and replaces the target in one yaffs rename
 // (storage_server_marker.ipp rename_now). A cut cable or a power cut leaves the target old or new; only the tmp file
 // can be left, and it is removed when the abandoned write is noticed (stream_turn, the next write_begin) or at the
-// next USB start (boot_sweep_turn). On /fat32 (another volume: no rename from tmp/) the bytes go into the
-// target itself, as MTP's uploads (stream_tmp empty); a failed or abandoned write removes it (and a file it replaced).
+// next USB start (boot_sweep_turn). On /fat32 (another volume: no rename from tmp/) the bytes go into fat_temp
+// in the target's own folder, and file_client::replace puts it onto the target after the checks (FatFs renames
+// never replace: unlink, then rename); a failed or abandoned write removes it, the target untouched. A power cut can
+// leave it (one per folder, dot-named): the next streamed write into that folder takes it over.
 static volatile U32 stream_open XYF_DATA = 0;       // a streamed write is in progress
 static volatile U32 stream_done XYF_DATA = 0;       // the last write_end succeeded (its retry: ok)
 static volatile U32 stream_ms XYF_DATA = 0;         // now() at the last piece
@@ -25,13 +27,12 @@ static uint32_t stream_received XYF_DATA = 0, stream_running XYF_DATA = 0;
 static uint32_t stream_back XYF_DATA = 0, stream_error XYF_DATA = 0;
 static uint8_t stream_sha[32] XYF_DATA = {0};
 static uint8_t stream_back_sha[32] XYF_DATA = {0}; // the read-back's (zero: not read)
-static char stream_tmp[file_engine::upload_bytes] XYF_DATA = {0};
+static char stream_tmp[file_engine::max_path] XYF_DATA = {0}; // the file written: tmp/'s, or /fat32's fat_temp
+static const char fat_temp[] = ".xyf-write";
+static uint32_t stream_fat XYF_DATA = 0; // the target is on /fat32
 static char stream_target[file_engine::max_path] XYF_DATA = {0};
 static U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 static xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
-static const char* stream_file() {
-    return stream_tmp[0] ? stream_tmp : stream_target;
-} // the file written: tmp/'s, or the target itself (/fat32, written in place)
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
 // the last piece's write left out on A (file_client::write_start: its bytes), so B takes the next piece from
 // USB while A writes, as MTP's writes. Collected (stream_collect) at the next piece, at write_end, before any
@@ -62,7 +63,7 @@ static void stream_abandon() {
     stream_collect(); // the write left out first: its answer no longer matters
     if (mounted == file_client::mounted_stale) return;
     file_client::close_write(stream_fd, mounted);
-    file_client::remove_partial(stream_file(), mounted);
+    file_client::remove_partial(stream_tmp, mounted);
     writes_due = 1;
     writes_ms = now();
 }
@@ -95,10 +96,13 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
         stream_crc = P::get32(payload + n + 5);
         for (U32 i = 0; i != 32; ++i) stream_sha[i] = payload[n + 9 + i];
         for (U32 i = 0; i <= n; ++i) stream_target[i] = path[i];
-        if (file_engine::volume(path) == file_engine::volume_fat) stream_tmp[0] = 0;
-        else file_engine::upload_name(stream_tmp, stream_size, stream_crc);
-        say("Writing a file...", path, "Do not unplug or power off.");
-        code = file_client::open_write(stream_file(), stream_fd, mounted); // op 8, mkdir -p, open "wb"
+        stream_fat = file_engine::volume(path) == file_engine::volume_fat;
+        if (!stream_fat) file_engine::upload_name(stream_tmp, stream_size, stream_crc);
+        else if (!file_client::fat_temp_path(path, fat_temp, stream_tmp)) code = P::s_refused;
+        if (code == P::s_ok) {
+            say("Writing a file...", path, "Do not unplug or power off.");
+            code = file_client::open_write(stream_tmp, stream_fd, mounted); // op 8, mkdir -p, open "wb"
+        }
         if (code == P::s_ok && (code = file_client::make_folders(path, mounted)) != P::s_ok) {
             if (mounted != file_client::mounted_stale) file_client::close_write(stream_fd, mounted);
         }
@@ -160,8 +164,8 @@ void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
 }
 
 // FILE_WRITE_END: close, the received bytes' CRC-32, the read-back's CRC-32 and SHA-256, then A's rename_over
-// onto the target. Any failure removes the tmp file. Reply: u32 status, u32 written, u32 read-back CRC, u32 A's error,
-// the read-back's SHA-256 (1.40).
+// onto the target (/fat32: file_client::replace). Any failure removes the tmp file, unless it is the only copy left.
+// Reply: u32 status, u32 written, u32 read-back CRC, u32 A's error, the read-back's SHA-256 (1.40).
 void write_end(uint8_t seq) {
     U32 code = P::s_ok;
     if (stream_done) {
@@ -187,10 +191,10 @@ void write_end(uint8_t seq) {
         // MTP operation in flight: a package session's write may run beside one); else 4 KiB reads into the reply
         // buffer (free until the reply), one after another.
         if (code == P::s_ok && !mtp_busy() && !file_client::left_out())
-            code = file_client::read_crc_ahead(stream_file(), stream_size, total, stream_back, mounted, stream_hash());
+            code = file_client::read_crc_ahead(stream_tmp, stream_size, total, stream_back, mounted, stream_hash());
         else if (code == P::s_ok)
-            code = file_client::read_crc(stream_file(), stream_size, total, stream_back, mounted, files + 64,
-                                         &stream_hash());
+            code =
+                file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, files + 64, &stream_hash());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_crc)) code = P::s_crc;
         if (code == P::s_ok) { // the stored bytes against write_begin's SHA-256
             if (!stream_hash().finish(digest)) code = P::s_sha;
@@ -199,10 +203,12 @@ void write_end(uint8_t seq) {
                 if (!sha_equal(digest.bytes, stream_sha)) code = P::s_sha;
             }
         }
-        if (code == P::s_ok && stream_tmp[0])
-            code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
-        if (code != P::s_ok && mounted != file_client::mounted_stale)
-            file_client::remove_partial(stream_file(), mounted);
+        bool gone = false; // /fat32: the old target removed, the temporary file the only copy (kept)
+        if (code == P::s_ok && stream_fat)
+            code = file_client::replace(stream_tmp, stream_target, stream_error, mounted, gone);
+        else if (code == P::s_ok) code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
+        if (code != P::s_ok && !gone && mounted != file_client::mounted_stale)
+            file_client::remove_partial(stream_tmp, mounted);
         stream_done = code == P::s_ok;
         if (stream_done) inbox_put(stream_target);
         stream_ending = 0;

@@ -302,7 +302,7 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual(c.transaction(0x100D, data=b'x')[0], NO_OBJECT_INFO)
 
     def test_user_storage(self):
-        """/fat32 is the second storage, user: its own root and handles, written in place (no tmp/ upload),
+        """/fat32 is the second storage, user: its own root and handles, uploads in their own folder (no tmp/ upload),
         and none of /yaffs2's protections (the marker and upgrade/ are plain names there)."""
         user = Path(str(self.folder) + '.fat32')
         (user / 'projects').mkdir()
@@ -328,13 +328,14 @@ class MtpResponderTests(unittest.TestCase):
         code, _, data = c.transaction(0x1008, workspace)
         self.assertEqual((code, struct.unpack_from('<I', data)[0]), (OK, USER))
         self.assertEqual(c.transaction(0x1009, workspace)[2], b'song')
-        # an upload is written in place: nothing in /yaffs2's tmp/
+        # an upload goes through its own folder: nothing in /yaffs2's tmp/, nothing left beside it
         code, params, _ = c.transaction(0x100C, USER, ROOT_PARENT, data=object_info('new.txt', 5))
         self.assertEqual((code, params[:2]), (OK, (USER, 0)))  # parent 0: the root
         c.out(c.command(0x100D))
         c.send_data(0x100D, b'hello')
         self.assertEqual(c.answers(c.take())[-1][1], OK)
         self.assertEqual((user / 'new.txt').read_bytes(), b'hello')
+        self.assertFalse((user / '.xyf-upload').exists())
         self.assertFalse((self.folder / 'xy-forever/tmp').exists() and any((self.folder / 'xy-forever/tmp').iterdir()))
         # yaffs's protections are not /fat32's
         self.assertEqual(c.transaction(0x9804, root['bootloader.dev'], 0xDC07, data=ptp_string('b.dev'))[0], OK)

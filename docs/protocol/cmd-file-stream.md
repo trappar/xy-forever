@@ -6,9 +6,10 @@ Part of the [XY Forever serial protocol 1.48](../PROTOCOL.md).
 ### 0x1a `file.write_begin`
 
 Start a streamed, replace-safe write of one file. Opens the write window and creates `/yaffs2/xy-forever/tmp/put-<size>-<crc>` (8 lowercase hex digits each),
-replacing a leftover of that name; the target is not touched. Any earlier streamed write is abandoned first (its temporary file removed). A job in progress is
-`busy`. The bytes follow with `file.write_data`; `file.write_end` finishes. A write left without data for 5 s is abandoned the same way (a cut cable); temporary
-files left by a power cut are removed when the USB service next starts.
+replacing a leftover of that name; the target is not touched. A `/fat32` target's temporary file is `.xyf-write` in the target's own folder instead (a target of
+that name is `refused`). Any earlier streamed write is abandoned first (its temporary file removed). A job in progress is `busy`. The bytes follow with
+`file.write_data`; `file.write_end` finishes. A write left without data for 5 s is abandoned the same way (a cut cable); temporary files left by a power cut are
+removed when the USB service next starts (`/fat32`'s: the next streamed write into that folder takes it over).
 
 | Request field (50 to 280 bytes) | Type | Meaning |
 |---|---|---|
@@ -45,9 +46,10 @@ On an error: the status only. Errors: `state`, `range`, `link`, `storage`. Tool 
 Check the streamed file and rename it onto its target. Closes the temporary file, checks the received bytes' CRC-32 against `file.write_begin` (`crc`), reads
 the file back and compares its CRC-32 (`crc`) and, since 1.40, its SHA-256 (`sha`; before 1.40 the received bytes' SHA-256 was checked instead, and the
 read-back only by CRC-32), then processor A checks its size against its name and renames it onto the target in one step (yaffs replaces an existing file
-atomically: after a power cut the target is the old file or the new one, never a partial one). A target that is a folder is `storage` (error 21). On any failure
-the temporary file is removed and the target is unchanged. `state` when not every announced byte arrived or no streamed write is in progress. The host waits 60
-s plus 1 s per 20000 bytes.
+atomically: after a power cut the target is the old file or the new one, never a partial one). On `/fat32`, which has no replacing rename, processor B removes
+the target, then renames the file onto it: a power cut between the two leaves the new file as `.xyf-write` and no target, and a rename that fails then keeps it
+there. A target that is a folder is `storage` (error 21). On any other failure the temporary file is removed and the target is unchanged. `state` when not every
+announced byte arrived or no streamed write is in progress. The host waits 60 s plus 1 s per 20000 bytes.
 
 Request: empty (the device ignores any payload).
 

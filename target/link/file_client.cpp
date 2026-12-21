@@ -57,6 +57,21 @@ bool child_path(const char* folder, const char* name, char* out) {
     out[k] = 0;
     return true;
 }
+bool fat_temp_path(const char* target, const char* name, char* out) {
+    uint32_t slash = 0, n = 0;
+    for (; target[n]; ++n)
+        if (target[n] == '/') slash = n;
+    if (!n || slash + 1 == n) return false; // no file name
+    uint32_t i = 0; // the target's name is the temporary one (FAT: ASCII case aside)
+    for (; name[i] && slash + 1 + i < n; ++i) {
+        const char a = target[slash + 1 + i], b = name[i];
+        if ((a >= 'A' && a <= 'Z' ? char(a + 32) : a) != b) break;
+    }
+    if (!name[i] && slash + 1 + i == n) return false;
+    for (uint32_t k = 0; k != slash; ++k) out[k] = target[k];
+    out[slash] = 0;
+    return child_path(out, name, out); // the target's folder, in place
+}
 }}
 
 #if defined(__bfin__) || defined(XYF_SIM)

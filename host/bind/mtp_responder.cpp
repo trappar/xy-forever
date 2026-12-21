@@ -144,13 +144,15 @@ int rename_call(void* c, const char* a, const char* b) {             // as A's r
     if (!::lstat(of(c).host(b).c_str(), &st)) return m::f_exists;
     return ::rename(of(c).host(a).c_str(), of(c).host(b).c_str()) ? fail() : 0;
 }
-// SendObject's upload, as B's mtp_session: tmp/put-<size>-<tag>, then a rename that replaces (A checks the size).
+// SendObject's upload, as B's mtp_session: tmp/put-<size>-<tag> (/fat32: .xyf-upload in path's folder), then a
+// rename that replaces (A checks the size; /fat32: B's unlink and rename).
 int upload_call(void* c, const char* path, U32 size, U32 tag) {     // one call: open_call counts it
     Bridge& b = of(c);
     b.upload_bytes = size;
-    if (std::strncmp(path, "/fat32/", 7) == 0) {                     // /fat32 written in place
-        b.upload_path.clear();
-        return open_call(c, path, true);
+    if (std::strncmp(path, "/fat32/", 7) == 0) {
+        b.upload_path.assign(path, std::strrchr(path, '/') - path);
+        b.upload_path += "/.xyf-upload";
+        return open_call(c, b.upload_path.c_str(), true);
     }
     char name[64];
     std::snprintf(name, sizeof name, "/yaffs2/xy-forever/tmp/put-%08x-%08x", unsigned(size), unsigned(tag));
@@ -163,7 +165,6 @@ int commit_call(void* c, const char* path, bool keep) {
     Bridge& b = of(c);
     ++b.calls;
     struct stat st;
-    if (b.upload_path.empty()) return keep ? 0 : ::unlink(b.host(path).c_str()) ? fail() : 0;   // in place
     if (!keep) return ::unlink(b.host(b.upload_path.c_str()).c_str()) ? fail() : 0;
     if (::stat(b.host(b.upload_path.c_str()).c_str(), &st) || U32(st.st_size) != b.upload_bytes) return m::f_storage;
     if (!::stat(b.host(path).c_str(), &st) && S_ISDIR(st.st_mode)) return m::f_storage;
