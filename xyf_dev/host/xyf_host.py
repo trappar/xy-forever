@@ -92,7 +92,7 @@ from xy_forever.host_write import AREA_TEXT, in_write_area
 from xy_forever.ldr import MAX_IMAGE, inspect_ldr  # noqa: F401
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address  # noqa: F401
 from xy_forever.xyf_entry import ID, ID_RULE
-from xyf_dev.host import host_inventory, host_probe, host_read, library_add, pack_change
+from xyf_dev.host import host_inventory, host_probe, host_read, library_add, pack_change, tfw_check_cli
 from xyf_dev.host.host_install import (  # noqa: F401 (re-exported: scripts and tests use host.load_build, ...)
     DESCRIPTOR,
     IMAGE_CAPACITY,
@@ -225,6 +225,18 @@ def run(argv):
 
 
 def _run(argv, ports):
+    args = build_parser().parse_args(argv)
+    if args.sim:
+        sim_address(args.sim)
+        device_client.SIM = args.sim
+    try:
+        return COMMANDS[args.command](args, Session(args.timeout, ports))
+    except Stop as stop:
+        return stop.code
+
+
+def build_parser():
+    """The command line: every subcommand, its arguments and help."""
     parser = argparse.ArgumentParser(
         prog='uv run xyf-host', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -238,8 +250,6 @@ def _run(argv, ports):
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('wait')
     sub.add_parser('status')
-    from xyf_dev.host import a_rehearsal
-
     rehearsal = sub.add_parser(
         'dev-a-rehearsal', help='RAM-only B-to-A transfer and admission (lab build: --xyf-frames); writes nothing'
     )
@@ -323,8 +333,6 @@ def _run(argv, ports):
     peek.add_argument('bytes', type=lambda s: int(s, 0))
     peek.add_argument('--out', type=Path, required=True)
     shot.add_argument('--out', type=Path, required=True)
-    from xyf_dev.host import tfw_check_cli
-
     tfw_check_cli.configure(sub)
     library_add.configure(sub)
     sub.add_parser(
@@ -356,311 +364,473 @@ def _run(argv, ports):
     uninst = sub.add_parser('uninstall')
     uninst.add_argument('stock_os_ldr')
     uninst.add_argument('--yes-uninstall', action='store_true')
-    args = parser.parse_args(argv)
-    if args.sim:
-        sim_address(args.sim)
-        device_client.SIM = args.sim
-    if args.command == 'packs':
-        result = pack_change.plan(args)
-        if result is not None:
-            return result
+    return parser
 
-    if args.command == 'install':
-        data, notes = load_build(args.build)
-        print('\n'.join(notes))
-        print('Plan: stage %d bytes on processor b (CRC + SHA-256), then the device validates it,' % len(data))
-        print('      writes the NAND boot partition with the stock commit-last writer (88a06a7e),')
-        print('      and reads the active partition back sector by sector.')
-        if not args.yes_install:
-            print('DRY RUN: nothing sent. Re-run with --yes-install to install.')
-            return 0
-    if args.command in ('ls', 'get', 'rm', 'mkdir', 'rmdir'):
-        device_path(args.path if args.command != 'get' else args.remote)
+
+class Stop(Exception):
+    """Ends a command with this exit code (the device answered a protocol this tool does not speak)."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+class Session:
+    """A command's way to the device: it connects once its own checks pass, and reconnects after a reboot."""
+
+    def __init__(self, timeout, ports):
+        self.timeout, self.ports = timeout, ports
+
+    def connect(self):
+        """Connect and check HELLO's protocol: (device, hello), or Stop(2)."""
+        dev, port, text = _connect(self.timeout, self.ports)
+        print('connected %s: %s' % (port, text))
+        hello = P.Hello(text)
+        if hello.major != '1':
+            print(
+                'refused: the device speaks protocol %s; this tool speaks 1.x (update the XY Forever tools)'
+                % hello.proto
+            )
+            raise Stop(2)
+        return dev, hello
+
+    def fresh(self, dev):
+        return fresh(dev, self.timeout, self.ports)
+
+
+def refused_deep(args):
+    """depth.command_refusal (mkdir, put, put-file, mv, cp): 2 after printing why, else 0."""
     deep = depth.command_refusal(args)
     if deep:
         print(deep)
         return 2
-    if args.command == 'mv' and not (in_write_area(args.source.rstrip('/')) and in_write_area(args.target.rstrip('/'))):
+    return 0
+
+
+def dry_run(confirmed, flag, what):
+    """True after printing the dry-run line when the command's --yes flag is missing."""
+    if not confirmed:
+        print('DRY RUN: nothing sent. Re-run with %s to %s.' % (flag, what))
+    return not confirmed
+
+
+# One function per subcommand: its checks and plan (before any device contact), then session.connect(), then the
+# device side. Each returns the exit code.
+
+
+def cmd_wait(args, session):
+    _, hello = session.connect()
+    print(hello.describe())
+    return 0
+
+
+def cmd_status(args, session):
+    dev, hello = session.connect()
+    print(hello.describe())
+    code, body = dev.call(P.STATUS)
+    print(json.dumps(decode_status(body), indent=2))
+    return code
+
+
+def cmd_a_rehearsal(args, session):
+    from xyf_dev.host import a_rehearsal
+
+    data, _ = (load_stock if args.uninstall else load_build)(args.input)
+    if not 1 <= args.deadline_ms <= 120000:
+        raise ValueError('deadline must be 1..120000 ms')
+    dev, _ = session.connect()
+    code, state = a_rehearsal.run(dev, data, args.uninstall, args.deadline_ms, stage_progress)
+    print(json.dumps(state, indent=2))
+    return code
+
+
+def cmd_read(args, session):
+    dev, _ = session.connect()
+    return host_read.read(dev, args)
+
+
+def cmd_probe(args, session):
+    """inputs, frames, space."""
+    dev, _ = session.connect()
+    return host_probe.command(dev, args)
+
+
+def cmd_packs(args, session):
+    result = pack_change.plan(args)
+    if result is not None:
+        return result
+    dev, _ = session.connect()
+    return pack_change.command(dev, args)
+
+
+def cmd_content(args, session):
+    dev, _ = session.connect()
+    return host_inventory.content_status(dev)
+
+
+def cmd_install(args, session):
+    data, notes = load_build(args.build)
+    print('\n'.join(notes))
+    print('Plan: stage %d bytes on processor b (CRC + SHA-256), then the device validates it,' % len(data))
+    print('      writes the NAND boot partition with the stock commit-last writer (88a06a7e),')
+    print('      and reads the active partition back sector by sector.')
+    if dry_run(args.yes_install, '--yes-install', 'install'):
+        return 0
+    dev, _ = session.connect()
+    code = dev.stage(data, stage_progress)
+    print()
+    if code:
+        print('stage failed: %s (nothing installed)' % P.status_name(code))
+        return code
+    code, written, partition, sectors = dev.install(hashlib.sha256(data).digest())
+    print(
+        'install: %s, written %d, active partition %d, verified sectors %d'
+        % (P.status_name(code), written, partition, sectors)
+    )
+    print(progress_summary(dev.progress))
+    return code
+
+
+def cmd_uninstall(args, session):
+    try:
+        data, notes = load_stock(args.stock_os_ldr)
+    except ValueError as error:
+        print('refused: %s' % error)
+        return 2
+    print('\n'.join(notes))
+    print('Plan: stage the stock 1.2.1 os.ldr on processor b, then the device checks its exact size and')
+    print('      SHA-256, writes the NAND boot partition with the stock commit-last writer (88a06a7e, as')
+    print('      dev-menu Track 5 does) and reads it back. Afterwards the OP-XY boots stock 1.2.1 and this')
+    print('      USB service is gone; /yaffs2/xy-forever/ stays. The SPI bootloader is not touched.')
+    if dry_run(args.yes_uninstall, '--yes-uninstall', 'uninstall'):
+        return 0
+    dev, _ = session.connect()
+    code = dev.stage(data, stage_progress)
+    print()
+    if code:
+        print('stage failed: %s (nothing written)' % P.status_name(code))
+        return code
+    code, written, partition, sectors = dev.uninstall(hashlib.sha256(data).digest())
+    print(
+        'uninstall: %s, written %d, active partition %d, verified sectors %d'
+        % (P.status_name(code), written, partition, sectors)
+    )
+    if code == 0:
+        print('Power-cycle the OP-XY: it now boots stock 1.2.1.')
+    return code
+
+
+def cmd_put_file(args, session):
+    deep = refused_deep(args)
+    if deep:
+        return deep
+    if not WRITE_PATH_RE.match(args.remote) or '/../' in args.remote + '/' or '/./' in args.remote + '/':
+        print('refused: remote path must be /yaffs2/xy-forever/<name>[/<name>...] ([A-Za-z0-9._-] names)')
+        return 2
+    data = args.local.read_bytes()
+    if not data:
+        print('refused: %s is empty' % args.local)
+        return 2
+    print(
+        'Plan: stream %d bytes (CRC-32 %08x, SHA-256) into /yaffs2/xy-forever/tmp/; processor b reads them'
+        % (len(data), zlib.crc32(data) & 0xFFFFFFFF)
+    )
+    print('      back and compares, then processor a renames the file onto %s in one step' % args.remote)
+    print('      (replacing it). Missing folders are created first (mkdir, Test 050).')
+    if dry_run(args.yes_write, '--yes-write', 'write'):
+        return 0
+    dev, _ = session.connect()
+    return put(dev, args.local.read_bytes(), args.remote)
+
+
+def cmd_files(args, session):
+    """ls, get, rm, rmdir: the device path checked first."""
+    device_path(args.path if args.command != 'get' else args.remote)
+    dev, hello = session.connect()
+    return files_command(dev, hello, args)
+
+
+def cmd_mkdir(args, session):
+    device_path(args.path)
+    deep = refused_deep(args)
+    if deep:
+        return deep
+    dev, hello = session.connect()
+    return files_command(dev, hello, args)
+
+
+def cmd_put(args, session):
+    deep = refused_deep(args)
+    if deep:
+        return deep
+    if not in_write_area(args.remote) or args.remote.endswith('/'):
+        print('refused: put writes only files %s (file.write_staged)' % AREA_TEXT)
+        return 2
+    if not args.local.is_file():
+        print('refused: %s is not a file' % args.local)
+        return 2
+    dev, hello = session.connect()
+    return files_command(dev, hello, args)
+
+
+def cmd_mv(args, session):
+    deep = refused_deep(args)
+    if deep:
+        return deep
+    if not (in_write_area(args.source.rstrip('/')) and in_write_area(args.target.rstrip('/'))):
         print('refused: mv moves only %s (file.rename)' % AREA_TEXT)
         return 2
-    if args.command == 'mv' and args.source.split('/')[1] != args.target.split('/')[1]:
+    if args.source.split('/')[1] != args.target.split('/')[1]:
         print('refused: mv moves within /yaffs2 or within /fat32, never between them (file.rename)')
         return 2
-    if args.command == 'cp':
-        source, target = device_path(args.source).rstrip('/'), args.target.rstrip('/')
-        if not in_write_area(target):
-            print('refused: cp writes only %s (file.copy)' % AREA_TEXT)
-            return 2
-        if target == source or target.startswith(source + '/'):
-            print('refused: cp: the target %s is inside the source %s' % (target, source))
-            return 2
-    if args.command == 'put':
-        if not in_write_area(args.remote) or args.remote.endswith('/'):
-            print('refused: put writes only files %s (file.write_staged)' % AREA_TEXT)
-            return 2
-        if not args.local.is_file():
-            print('refused: %s is not a file' % args.local)
-            return 2
-    if args.command == 'put-file':
-        if not WRITE_PATH_RE.match(args.remote) or '/../' in args.remote + '/' or '/./' in args.remote + '/':
-            print('refused: remote path must be /yaffs2/xy-forever/<name>[/<name>...] ([A-Za-z0-9._-] names)')
-            return 2
-        data = args.local.read_bytes()
-        if not data:
-            print('refused: %s is empty' % args.local)
-            return 2
-        print(
-            'Plan: stream %d bytes (CRC-32 %08x, SHA-256) into /yaffs2/xy-forever/tmp/; processor b reads them'
-            % (len(data), zlib.crc32(data) & 0xFFFFFFFF)
-        )
-        print('      back and compares, then processor a renames the file onto %s in one step' % args.remote)
-        print('      (replacing it). Missing folders are created first (mkdir, Test 050).')
-        if not args.yes_write:
-            print('DRY RUN: nothing sent. Re-run with --yes-write to write.')
-            return 0
-    if args.command.startswith('library-'):
-        code, files = library_add.plan(args, P.ids.MAX_FIRMWARE)
-        if files is None:
-            return code
-    if args.command == 'startup' and not ID.match(args.id):
+    dev, hello = session.connect()
+    return files_command(dev, hello, args)
+
+
+def cmd_cp(args, session):
+    deep = refused_deep(args)
+    if deep:
+        return deep
+    source, target = device_path(args.source).rstrip('/'), args.target.rstrip('/')
+    if not in_write_area(target):
+        print('refused: cp writes only %s (file.copy)' % AREA_TEXT)
+        return 2
+    if target == source or target.startswith(source + '/'):
+        print('refused: cp: the target %s is inside the source %s' % (target, source))
+        return 2
+    dev, _ = session.connect()
+    from xyf_dev.host import filecopy
+
+    return filecopy.copy_command(dev, args.source.rstrip('/'), args.target.rstrip('/'), args.recursive)
+
+
+def cmd_tfw_check(args, session):
+    dev, _ = session.connect()
+    return tfw_check_cli.command(dev, args, TFW_CHECK_TIMEOUT)
+
+
+def cmd_library(args, session):
+    """library-add, library-remove, library-gc."""
+    code, files = library_add.plan(args, P.ids.MAX_FIRMWARE)
+    if files is None:
+        return code
+    dev, _ = session.connect()
+    return library_add.write(dev, args, files, session.fresh, put)
+
+
+def cmd_peek(args, session):
+    dev, _ = session.connect()
+    data = bytearray()
+    while len(data) < args.bytes:
+        n = min(1024, args.bytes - len(data))
+        code, body = dev.call(P.PEEK, struct.pack('<II', args.address + len(data), n))
+        if code or len(body) != 4 + n:  # call() strips the status word
+            print('peek: %s at 0x%08x' % (P.status_name(code), args.address + len(data)))
+            return code or 1
+        data += body[4:]
+    args.out.write_bytes(bytes(data))
+    print('peek: %d bytes from 0x%08x -> %s' % (len(data), args.address, args.out))
+    return 0
+
+
+def cmd_screenshot(args, session):
+    dev, _ = session.connect()
+    raw = bytearray()
+    while len(raw) < SCREEN_BYTES:
+        code, body = dev.call(P.SCREEN, struct.pack('<I', len(raw)))
+        if code or len(body) < 5:
+            print('screenshot: %s at offset %d' % (P.status_name(code), len(raw)))
+            return code or 1
+        raw += body[4:]
+    args.out.write_bytes(screen_png(bytes(raw[:SCREEN_BYTES])))
+    print('screenshot: framebuffer %08x -> %s' % (struct.unpack_from('<I', body)[0], args.out))
+    return 0
+
+
+def cmd_save_times(args, session):
+    dev, _ = session.connect()
+    code, body = dev.read_all(SAVE_TIMES)
+    if code:
+        print('read failed: %s (no Save logged yet?)' % P.status_name(code))
+        return code
+    print(save_times_table(body.decode('utf-8', 'replace')))
+    return 0
+
+
+def cmd_menu_log(args, session):
+    dev, _ = session.connect()
+    if args.file:
+        code, body = dev.read_all(menu_log.PATH)
+        print(body.decode('utf-8', 'replace').rstrip('\n') if not code else 'read failed: %s' % P.status_name(code))
+        return code
+    if not args.follow:
+        code, _, _, lines = menu_log.live(dev)
+        print('\n'.join(lines) if not code else 'diag.menu_log: %s' % P.status_name(code))
+        return code
+    try:
+        return menu_log.follow(dev, seconds=args.seconds)
+    except KeyboardInterrupt:
+        return 0
+
+
+def cmd_startup(args, session):
+    if not ID.match(args.id):
         print('refused: ' + ID_RULE)
         return 2
-    if args.command == 'boot':
-        if not ID.match(args.id):
-            print('refused: ' + ID_RULE)
-            return 2
-        print('Plan: the device boots firmware/%s once: the saved pack' % args.id)
-        print('      changes first, then the menu closes, USB goes away and the OS does not answer this tool (this')
-        print('      waits for that). The startup firmware and the state files stay.')
-        print('      Back to XY Forever: uv run xyf menu (the OS restarts into the menu), else power off, then on')
-        print('      holding PLAY, release it at the logo.')
-        if not args.yes_boot:
-            print('DRY RUN: nothing sent. Re-run with --yes-boot to boot.')
-            return 0
-    if args.command == 'uninstall':
-        try:
-            data, notes = load_stock(args.stock_os_ldr)
-        except ValueError as error:
-            print('refused: %s' % error)
-            return 2
-        print('\n'.join(notes))
-        print('Plan: stage the stock 1.2.1 os.ldr on processor b, then the device checks its exact size and')
-        print('      SHA-256, writes the NAND boot partition with the stock commit-last writer (88a06a7e, as')
-        print('      dev-menu Track 5 does) and reads it back. Afterwards the OP-XY boots stock 1.2.1 and this')
-        print('      USB service is gone; /yaffs2/xy-forever/ stays. The SPI bootloader is not touched.')
-        if not args.yes_uninstall:
-            print('DRY RUN: nothing sent. Re-run with --yes-uninstall to uninstall.')
-            return 0
-    if args.command == 'reboot' and not args.yes_reboot:
+    dev, _ = session.connect()
+    code = dev.set_startup(args.id, prepare=args.prepare)
+    if not args.prepare:
+        print(
+            'startup: %s%s'
+            % (P.status_name(code), ' (%s starts the next time the OP-XY starts)' % args.id if code == 0 else '')
+        )
+        return code
+    print('startup, prepared: %s' % P.status_name(code))
+    if code == P.ids.S_STARTED:  # the content switch runs first, then the state
+        f = device_jobs.wait(dev, 0)
+        if f is None or f['phase'] != device_jobs.DONE:
+            return 1
+        device_jobs.served(dev)
+        code = 0
+    if code:
+        return code
+    # Test 048: ok means a answered again after its write of the default (remounted read-only).
+    slots = {}
+    for path in SLOTS:
+        rc, body = dev.read_file(path)
+        slots[path] = body if rc == 0 else None
+        if rc and rc != 8:  # 8 = not found (a slot may not exist yet)
+            print('  read %s: %s' % (path, P.status_name(rc)))
+    best = current_state(slots)
+    if best and best[2].get('default') == args.id:
+        print('verified: %s seq %d has default=%s' % (best[0], best[1], args.id))
+        return 0
+    print('NOT verified: newest valid slot %s' % (best,))
+    return 1
+
+
+def cmd_boot(args, session):
+    if not ID.match(args.id):
+        print('refused: ' + ID_RULE)
+        return 2
+    print('Plan: the device boots firmware/%s once: the saved pack' % args.id)
+    print('      changes first, then the menu closes, USB goes away and the OS does not answer this tool (this')
+    print('      waits for that). The startup firmware and the state files stay.')
+    print('      Back to XY Forever: uv run xyf menu (the OS restarts into the menu), else power off, then on')
+    print('      holding PLAY, release it at the logo.')
+    if dry_run(args.yes_boot, '--yes-boot', 'boot'):
+        return 0
+    dev, _ = session.connect()
+    code = dev.library_boot(args.id)
+    if code == 0:  # #455: the saved pack changes run first, in the menu: done once USB goes away
+        booted, why = device_jobs.follow(dev, detail=lambda _: None)
+        if not booted:
+            print('boot %s: %s' % (args.id, why))
+            return 1
+    print(
+        'boot %s: %s%s'
+        % (args.id, P.status_name(code), ' (the device leaves the menu and boots it once)' if code == 0 else '')
+    )
+    return code
+
+
+def cmd_reboot(args, session):
+    if not args.yes_reboot:
         print('DRY RUN: would reboot both processors. Re-run with --yes-reboot.')
         return 0
+    dev, _ = session.connect()
+    target = {'service': 0, 'os': 1, 'menu': 2}[args.to]
+    code, _ = dev.call(P.REBOOT, struct.pack('<I', target) if target else b'')
+    print('reboot: %s' % P.status_name(code))
+    return code
 
-    if args.command == 'dev-a-rehearsal':
-        data, _ = (load_stock if args.uninstall else load_build)(args.input)
-        if not 1 <= args.deadline_ms <= 120000:
-            raise ValueError('deadline must be 1..120000 ms')
 
-    dev, port, text = _connect(args.timeout, ports)
-    print('connected %s: %s' % (port, text))
-    hello = P.Hello(text)
-    if hello.major != '1':
-        print(
-            'refused: the device speaks protocol %s; this tool speaks 1.x (update the XY Forever tools)' % hello.proto
-        )
+def cmd_continue(args, session):
+    dev, _ = session.connect()
+    # No --menu (CONTINUE modes 2/3, Test 058): on boot model v3 the menu is home (docs/PROTOCOL.md).
+    payload = struct.pack('<I', 1) if args.dry_run else b''
+    code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE, payload))  # #471: busy while a save ends
+    if code == P.STATE:
+        # Test 046 (v2 service builds; boot model v3 never answers state here): a file was read
+        # this boot, so a's storage cannot mount fresh for the file boot. REBOOT and continue.
+        print('continue: storage was read this boot; rebooting first')
+        dev = session.fresh(dev)
+        if dev is None:
+            return 11
+        code, _ = dev.call(P.CONTINUE, payload)
+    if code == 0 and not args.dry_run:  # #471: the saved plan runs first, in the menu: done once USB goes away
+        booted, why = device_jobs.follow(dev, detail=lambda _: None)
+        if not booted:
+            print('continue: %s' % why)
+            return 1
+    print('continue%s: %s' % (' (dry run)' if args.dry_run else '', P.status_name(code)))
+    return code
+
+
+def cmd_key(args, session):
+    dev, _ = session.connect()
+    key = KEYS.get(args.name, None)
+    if key is None:
+        key = int(args.name) if args.name.isdigit() else None
+    if key is None or not 0 <= key < 64:
+        print('refused: unknown key %r' % args.name)
         return 2
-    if args.command in ('wait', 'status'):
-        print(hello.describe())
-    if args.command == 'dev-a-rehearsal':
-        code, state = a_rehearsal.run(dev, data, args.uninstall, args.deadline_ms, stage_progress)
-        print(json.dumps(state, indent=2))
-        return code
-    if args.command == 'wait':
-        return 0
-    if args.command == 'status':
-        code, body = dev.call(P.STATUS)
-        print(json.dumps(decode_status(body), indent=2))
-        return code
-    if args.command in ('inputs', 'frames', 'space'):
-        return host_probe.command(dev, args)
-    if args.command == 'menu-log':
-        if args.file:
-            code, body = dev.read_all(menu_log.PATH)
-            print(body.decode('utf-8', 'replace').rstrip('\n') if not code else 'read failed: %s' % P.status_name(code))
-            return code
-        if not args.follow:
-            code, _, _, lines = menu_log.live(dev)
-            print('\n'.join(lines) if not code else 'diag.menu_log: %s' % P.status_name(code))
-            return code
+    code, _ = dev.call(P.KEY, struct.pack('<II', key, 1))
+    if code == 0 and not args.hold:
+        pause(0.15)
         try:
-            return menu_log.follow(dev, seconds=args.seconds)
-        except KeyboardInterrupt:
+            code, _ = dev.call(P.KEY, struct.pack('<II', key, 0))
+        except OSError:
+            # The press ended the menu (e.g. PLAY boots an entry) and released USB first.
+            print('key %s (%d): pressed; the menu closed and released USB' % (args.name, key))
             return 0
-    if args.command == 'save-times':
-        code, body = dev.read_all(SAVE_TIMES)
-        if code:
-            print('read failed: %s (no Save logged yet?)' % P.status_name(code))
-            return code
-        print(save_times_table(body.decode('utf-8', 'replace')))
-        return 0
-    if args.command == 'content':
-        return host_inventory.content_status(dev)
-    if args.command == 'read':
-        return host_read.read(dev, args)
-    if args.command == 'packs':
-        return pack_change.command(dev, args)
-    if args.command == 'install':
-        code = dev.stage(data, stage_progress)
-        print()
-        if code:
-            print('stage failed: %s (nothing installed)' % P.status_name(code))
-            return code
-        code, written, partition, sectors = dev.install(hashlib.sha256(data).digest())
-        print(
-            'install: %s, written %d, active partition %d, verified sectors %d'
-            % (P.status_name(code), written, partition, sectors)
-        )
-        print(progress_summary(dev.progress))
-        return code
-    if args.command == 'uninstall':
-        code = dev.stage(data, stage_progress)
-        print()
-        if code:
-            print('stage failed: %s (nothing written)' % P.status_name(code))
-            return code
-        code, written, partition, sectors = dev.uninstall(hashlib.sha256(data).digest())
-        print(
-            'uninstall: %s, written %d, active partition %d, verified sectors %d'
-            % (P.status_name(code), written, partition, sectors)
-        )
-        if code == 0:
-            print('Power-cycle the OP-XY: it now boots stock 1.2.1.')
-        return code
-    if args.command == 'put-file':
-        return put(dev, args.local.read_bytes(), args.remote)
-    if args.command in ('ls', 'get', 'put', 'rm', 'mkdir', 'rmdir', 'mv'):
-        return files_command(dev, hello, args)
-    if args.command == 'cp':
-        from xyf_dev.host import filecopy
+    print('key %s (%d): %s' % (args.name, key, P.status_name(code)))
+    return code
 
-        return filecopy.copy_command(dev, args.source.rstrip('/'), args.target.rstrip('/'), args.recursive)
-    if args.command == 'tfw-check':
-        from xyf_dev.host import tfw_check_cli
 
-        return tfw_check_cli.command(dev, args, TFW_CHECK_TIMEOUT)
-    if args.command == 'peek':
-        data = bytearray()
-        while len(data) < args.bytes:
-            n = min(1024, args.bytes - len(data))
-            code, body = dev.call(P.PEEK, struct.pack('<II', args.address + len(data), n))
-            if code or len(body) != 4 + n:  # call() strips the status word
-                print('peek: %s at 0x%08x' % (P.status_name(code), args.address + len(data)))
-                return code or 1
-            data += body[4:]
-        args.out.write_bytes(bytes(data))
-        print('peek: %d bytes from 0x%08x -> %s' % (len(data), args.address, args.out))
-        return 0
-    if args.command == 'screenshot':
-        raw = bytearray()
-        while len(raw) < SCREEN_BYTES:
-            code, body = dev.call(P.SCREEN, struct.pack('<I', len(raw)))
-            if code or len(body) < 5:
-                print('screenshot: %s at offset %d' % (P.status_name(code), len(raw)))
-                return code or 1
-            raw += body[4:]
-        args.out.write_bytes(screen_png(bytes(raw[:SCREEN_BYTES])))
-        print('screenshot: framebuffer %08x -> %s' % (struct.unpack_from('<I', body)[0], args.out))
-        return 0
-    if args.command.startswith('library-'):
-        return library_add.write(dev, args, files, lambda d: fresh(d, args.timeout, ports), put)
-    if args.command == 'startup':
-        code = dev.set_startup(args.id, prepare=args.prepare)
-        if not args.prepare:
-            print(
-                'startup: %s%s'
-                % (P.status_name(code), ' (%s starts the next time the OP-XY starts)' % args.id if code == 0 else '')
-            )
-            return code
-        print('startup, prepared: %s' % P.status_name(code))
-        if code == P.ids.S_STARTED:  # the content switch runs first, then the state
-            f = device_jobs.wait(dev, 0)
-            if f is None or f['phase'] != device_jobs.DONE:
-                return 1
-            device_jobs.served(dev)
-            code = 0
-        if code:
-            return code
-        # Test 048: ok means a answered again after its write of the default (remounted read-only).
-        slots = {}
-        for path in SLOTS:
-            rc, body = dev.read_file(path)
-            slots[path] = body if rc == 0 else None
-            if rc and rc != 8:  # 8 = not found (a slot may not exist yet)
-                print('  read %s: %s' % (path, P.status_name(rc)))
-        best = current_state(slots)
-        if best and best[2].get('default') == args.id:
-            print('verified: %s seq %d has default=%s' % (best[0], best[1], args.id))
-            return 0
-        print('NOT verified: newest valid slot %s' % (best,))
-        return 1
-    if args.command == 'boot':
-        code = dev.library_boot(args.id)
-        if code == 0:  # #455: the saved pack changes run first, in the menu: done once USB goes away
-            booted, why = device_jobs.follow(dev, detail=lambda _: None)
-            if not booted:
-                print('boot %s: %s' % (args.id, why))
-                return 1
-        print(
-            'boot %s: %s%s'
-            % (args.id, P.status_name(code), ' (the device leaves the menu and boots it once)' if code == 0 else '')
-        )
-        return code
-    if args.command == 'reboot':
-        target = {'service': 0, 'os': 1, 'menu': 2}[args.to]
-        code, _ = dev.call(P.REBOOT, struct.pack('<I', target) if target else b'')
-        print('reboot: %s' % P.status_name(code))
-        return code
-    if args.command == 'continue':
-        # No --menu (CONTINUE modes 2/3, Test 058): on boot model v3 the menu is home (docs/PROTOCOL.md).
-        payload = struct.pack('<I', 1) if args.dry_run else b''
-        code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE, payload))  # #471: busy while a save ends
-        if code == P.STATE:
-            # Test 046 (v2 service builds; boot model v3 never answers state here): a file was read
-            # this boot, so a's storage cannot mount fresh for the file boot. REBOOT and continue.
-            print('continue: storage was read this boot; rebooting first')
-            dev = fresh(dev, args.timeout, ports)
-            if dev is None:
-                return 11
-            code, _ = dev.call(P.CONTINUE, payload)
-        if code == 0 and not args.dry_run:  # #471: the saved plan runs first, in the menu: done once USB goes away
-            booted, why = device_jobs.follow(dev, detail=lambda _: None)
-            if not booted:
-                print('continue: %s' % why)
-                return 1
-        print('continue%s: %s' % (' (dry run)' if args.dry_run else '', P.status_name(code)))
-        return code
-    if args.command == 'key':
-        key = KEYS.get(args.name, None)
-        if key is None:
-            key = int(args.name) if args.name.isdigit() else None
-        if key is None or not 0 <= key < 64:
-            print('refused: unknown key %r' % args.name)
-            return 2
-        code, _ = dev.call(P.KEY, struct.pack('<II', key, 1))
-        if code == 0 and not args.hold:
-            pause(0.15)
-            try:
-                code, _ = dev.call(P.KEY, struct.pack('<II', key, 0))
-            except OSError:
-                # The press ended the menu (e.g. PLAY boots an entry) and released USB first.
-                print('key %s (%d): pressed; the menu closed and released USB' % (args.name, key))
-                return 0
-        print('key %s (%d): %s' % (args.name, key, P.status_name(code)))
-        return code
-    if args.command == 'hold':
-        code, _ = dev.call(P.HOLD, struct.pack('<I', 1 if args.state == 'on' else 0))
-        print('hold %s: %s' % (args.state, P.status_name(code)))
-        return code
-    return 0
+def cmd_hold(args, session):
+    dev, _ = session.connect()
+    code, _ = dev.call(P.HOLD, struct.pack('<I', 1 if args.state == 'on' else 0))
+    print('hold %s: %s' % (args.state, P.status_name(code)))
+    return code
+
+
+COMMANDS = {
+    'wait': cmd_wait,
+    'status': cmd_status,
+    'dev-a-rehearsal': cmd_a_rehearsal,
+    'read': cmd_read,
+    'inputs': cmd_probe,
+    'frames': cmd_probe,
+    'space': cmd_probe,
+    'packs': cmd_packs,
+    'install': cmd_install,
+    'reboot': cmd_reboot,
+    'boot': cmd_boot,
+    'startup': cmd_startup,
+    'put-file': cmd_put_file,
+    'ls': cmd_files,
+    'content': cmd_content,
+    'get': cmd_files,
+    'put': cmd_put,
+    'rm': cmd_files,
+    'mkdir': cmd_mkdir,
+    'rmdir': cmd_files,
+    'mv': cmd_mv,
+    'cp': cmd_cp,
+    'screenshot': cmd_screenshot,
+    'peek': cmd_peek,
+    'tfw-check': cmd_tfw_check,
+    'library-add': cmd_library,
+    'library-remove': cmd_library,
+    'library-gc': cmd_library,
+    'save-times': cmd_save_times,
+    'menu-log': cmd_menu_log,
+    'continue': cmd_continue,
+    'key': cmd_key,
+    'hold': cmd_hold,
+    'uninstall': cmd_uninstall,
+}
 
 
 def files_command(dev, hello, args):

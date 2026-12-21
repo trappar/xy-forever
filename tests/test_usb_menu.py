@@ -600,6 +600,12 @@ class HostToolTest(unittest.TestCase):
             self.host.connect = original
         self.assertEqual(called, [])  # never touched the device
 
+    def test_every_subcommand_has_a_handler(self):
+        import argparse
+
+        sub = next(a for a in self.host.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+        self.assertEqual(set(sub.choices), set(self.host.COMMANDS))
+
 
 class PutChunkTest(unittest.TestCase):
     """Test 034: a PUT_DATA frame must fit the device's 0x800-byte CDC receive ring."""
