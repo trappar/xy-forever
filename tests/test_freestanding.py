@@ -24,9 +24,9 @@ MODULES = (
     'records/state_write',
     'boot/stage2',
     'usb/usb_proto',
-    'ui/ui_gfx',
-    'ui/ui_pages',
-    'ui/ui_frame',
+    'ui/gfx',
+    'ui/pages',
+    'ui/frame',
     'link/file_engine',
 )
 FLAGS = [

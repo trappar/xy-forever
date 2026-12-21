@@ -1,6 +1,6 @@
 #include "ui/mods.hpp"
 #include "ui/menu.hpp"
-#include "ui/ui_pages.hpp"
+#include "ui/pages.hpp"
 // The progress screen's pure part (mods.hpp). Every loop is bounded by its input or a fixed size.
 namespace xyf { namespace mods {
 namespace {

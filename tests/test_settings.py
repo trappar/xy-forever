@@ -1,5 +1,5 @@
 """The settings record (/yaffs2/xy-forever/settings.json) and the confirm gate, target/records/settings.hpp, on the
-host (tests/native/xyf_settings_test.cpp): defaults when absent (confirm on, PLAY held, MTP + Serial), exact values (usb=mtp from before MTP alone: MTP + Serial), round trip, a record with the old
+host (tests/native/settings_test.cpp): defaults when absent (confirm on, PLAY held, MTP + Serial), exact values (usb=mtp from before MTP alone: MTP + Serial), round trip, a record with the old
 knob= key, one before power_on / usb (#21), a newer format (the defaults, newer set), the page rows and their texts,
 and the gate (only
 a real PLAY / STOP answers; injected keys and releases are ignored; 30 s bound, wrap-safe)."""

@@ -1,7 +1,7 @@
-#ifndef XYF_UI_PAGES_HPP
-#define XYF_UI_PAGES_HPP
+#ifndef XYF_PAGES_HPP
+#define XYF_PAGES_HPP
 #include <stdint.h>
-// What every page shares (the pages themselves are ui_frame's, #187): the Chrome and the USB and MTP marks every page
+// What every page shares (the pages themselves are frame's, #187): the Chrome and the USB and MTP marks every page
 // draws, and scale(). No stock calls, no division helpers.
 namespace xyf { namespace ui {
 // What every page shows besides its own content. usb: a host is talking serial frames (the USB mark,

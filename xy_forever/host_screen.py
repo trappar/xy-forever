@@ -5,7 +5,7 @@ import struct
 
 from PIL import Image
 
-SCREEN_BYTES, SCREEN_W, SCREEN_H, SCREEN_STRIDE = 0x3C000, 480, 216, 256  # ui_gfx.hpp
+SCREEN_BYTES, SCREEN_W, SCREEN_H, SCREEN_STRIDE = 0x3C000, 480, 216, 256  # gfx.hpp
 
 
 def screen_png(raw):

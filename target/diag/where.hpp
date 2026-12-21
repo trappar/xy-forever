@@ -1,7 +1,7 @@
 #ifndef XYF_WHERE_HPP
 #define XYF_WHERE_HPP
 #include <stdint.h>
-#include "ui/ui_gfx.hpp"
+#include "ui/gfx.hpp"
 // B's where codes (#114; the list: docs/hardware/devices.md, "Where codes"). Each blocking wait on B names
 // itself in one word while it runs (key_ui::Where); a wait past paint_ms while the menu has the screen
 // paints its label ("W3") in the screen's top-right corner from the wait's own loop (key_ui_where.ipp),

@@ -31,7 +31,7 @@ SHAPE_FIELDS = (
     'is_yaffs2 f3c f7c write_chunk read_chunk erase mark_bad deinit init f98 '
     'write_tags read_tags query_block tag_mark_bad remove_obj f58 mounted readonly'
 ).split()
-# Mirrors target/construct_spans.hpp (a test keeps them equal).
+# The constructor chain the probe checked (the cold code's check today: target/boot/cold_storage.cpp construct_identity).
 CONSTRUCT_SPANS = (
     ('yaffs_configure_device', 0x889F963E, 0xC2),
     ('calloc', 0x0803E06C, 0x18),
@@ -108,7 +108,7 @@ def decode(data):
     )
     if words[12] in (7, 8, 9, 10):
         # Version7 (Test013): fresh mount plus direct YAFFS I/O. The after block
-        # is an I/O record (see target/fresh_mount_probe.cpp).
+        # is an I/O record.
         io = words[48:79]
         signed = lambda v: v - (1 << 32) if v & 0x80000000 else v
 

@@ -1,7 +1,7 @@
 #ifndef XYF_SAVER_HPP
 #define XYF_SAVER_HPP
 #include <stdint.h>
-#include "ui/ui_gfx.hpp"
+#include "ui/gfx.hpp"
 #include "ui/menu.hpp"
 // #315: the menu's screen saver (processor b: key_ui; the simulator drives the same). Header only, pure: times are
 // the caller's millisecond clock (wrap-safe differences), no stock calls, no division.
@@ -19,7 +19,7 @@
 namespace xyf { namespace saver {
 static const uint32_t frame_ms = 33, none = 0xffffffffu;
 static const int step = 1;
-#include "ui_mark_large.ipp"
+#include "mark_large.ipp"
 static const int mark_w = 96, mark_h = 53;   // the logo's mark, 1.5x (scripts/mark_mask.py large)
 static_assert(sizeof(mark_large_alpha) == mark_w * mark_h, "saver mask size");
 static const gfx::Mask mark = {mark_w, mark_h, mark_large_alpha};

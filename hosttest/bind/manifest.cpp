@@ -1,5 +1,5 @@
 // target/records/manifest.hpp: the strict info.txt reader, the files.sha256 list reader, the recogniser and the
-// dependency rules (tests/test_xyf_manifest.py).
+// dependency rules (tests/test_manifest.py).
 #include <cstddef>
 #include <cstring>
 #include <string>

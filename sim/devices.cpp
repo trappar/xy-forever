@@ -13,7 +13,7 @@
 #include <vector>
 #include "../native/ldr.hpp"
 #include "ui/key_ui.hpp"
-#include "ui/ui_pages.hpp"
+#include "ui/pages.hpp"
 #include "menu/usb_menu.hpp"
 #include "boot/boot.hpp"
 #include "diag/warm_snapshot.hpp"

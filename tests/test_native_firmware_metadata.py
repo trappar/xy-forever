@@ -2,7 +2,7 @@
 
 import unittest
 
-import test_xyf_manifest as M
+import test_manifest as M
 
 
 class NativeFirmwareMetadata(unittest.TestCase):

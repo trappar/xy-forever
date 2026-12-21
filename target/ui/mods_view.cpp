@@ -1,7 +1,7 @@
 #include "ui/mods_view.hpp"
-#include "ui/ui_gfx.hpp"
-#include "ui/ui_frame.hpp"
-#include "ui/ui_pages.hpp"
+#include "ui/gfx.hpp"
+#include "ui/frame.hpp"
+#include "ui/pages.hpp"
 #include "ui/step_times.hpp"
 namespace xyf { namespace mods {
 namespace {

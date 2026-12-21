@@ -9,7 +9,7 @@ import ui_preview as P
 
 M1 = 6  # #187: STOP on the progress screen
 REDRAW = 1  # mods::Effect
-ACCENT, TONE_ACCENT, TONE_FG = 0xFD20, 0xFCC3, 0xF79E  # the progress screen's accent; the frame's (ui_frame tone)
+ACCENT, TONE_ACCENT, TONE_FG = 0xFD20, 0xFCC3, 0xF79E  # the progress screen's accent; the frame's (frame tone)
 
 
 def press(lib, key):

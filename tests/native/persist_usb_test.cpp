@@ -1,6 +1,6 @@
 // The USB dispatcher, package.session and persistence guards from the product source.
 // Test doubles provide the clock, transport, menu progress and the results of completed jobs.
-// The content job and crash boundaries run separately in xyf_content_test.cpp and converge_test.cpp.
+// The content job and crash boundaries run separately in content_test.cpp and converge_test.cpp.
 #include "doctest.h"
 #include "hash.hpp"
 #include "usb/usb_proto.hpp"

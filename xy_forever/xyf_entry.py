@@ -65,7 +65,7 @@ def make_entry(ldr, out_root, entry_id, name, version='', kind='unverified'):
 
 # The package manifests (docs/storage/packages.md, docs/STORAGE.md): the host twin of
 # target/records/manifest.hpp. parse_manifest and read_files_sha256 give the same answer as the
-# device readers (tests/test_xyf_manifest.py compares them); the writers emit only what they accept.
+# device readers (tests/test_manifest.py compares them); the writers emit only what they accept.
 MANIFEST_LIMITS = dict(text=4096, line=255, keys=32, key=31, value=127)
 MANIFEST_KEYS = (
     'type',

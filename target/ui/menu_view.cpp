@@ -1,8 +1,8 @@
 #include "ui/menu_view.hpp"
 #include "platform/hw.hpp"
-#include "ui/ui_frame.hpp"
-#include "ui/ui_pages.hpp"
-#include "ui/ui_pages.hpp"
+#include "ui/frame.hpp"
+#include "ui/pages.hpp"
+#include "ui/pages.hpp"
 #include "records/settings.hpp"
 #include "records/store.hpp"
 namespace xyf { namespace menu {

@@ -1,8 +1,8 @@
 #ifndef XYF_CRASH_SCREEN_HPP
 #define XYF_CRASH_SCREEN_HPP
 #include <stdint.h>
-#include "ui/ui_frame.hpp"
-#include "ui/ui_pages.hpp"
+#include "ui/frame.hpp"
+#include "ui/pages.hpp"
 #include "diag/where.hpp"
 // B's crash screen (key_ui_crash.ipp): what B's exception vector recorded, as the lines the screen shows.
 // Freestanding and host-tested (tests/test_crash_screen.py); no stock calls.

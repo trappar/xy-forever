@@ -1,13 +1,13 @@
-#ifndef XYF_UI_FRAME_HPP
-#define XYF_UI_FRAME_HPP
+#ifndef XYF_FRAME_HPP
+#define XYF_FRAME_HPP
 #include <stdint.h>
-#include "ui/ui_gfx.hpp"
-#include "ui/ui_pages.hpp"
+#include "ui/gfx.hpp"
+#include "ui/pages.hpp"
 // The redesigned menu's frame (#187): the OP-XY's own look. A header (home: the logo; a page: its title), a divider,
 // a right-aligned detail (a budget, or why the menu cannot boot), the page as columns of rows (each as wide as its
 // longest entry, a list with room for its dots; knob n moves column n and its selection takes that knob's shade), one
 // line at the bottom, and the m1-m4 labels under it. Text is Inter (third_party/inter), rasterised at three sizes by scripts/font_tables.py.
-// Same rules as ui_gfx: full repaint, integers only, no stock calls, no divide or memset.
+// Same rules as gfx: full repaint, integers only, no stock calls, no divide or memset.
 namespace xyf { namespace ui {
 namespace font {
 enum Face : uint32_t { body = 0, small = 1, tiny = 2 };   // 18, 13 and 11 px

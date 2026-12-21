@@ -10,9 +10,9 @@
 #include <nanobind/stl/vector.h>
 #include "hosttest/bind/glue.hpp"
 #include "target/ui/crash_screen.hpp"
-#include "target/ui/ui_gfx.hpp"
-#include "target/ui/ui_frame.hpp"
-#include "target/ui/ui_pages.hpp"
+#include "target/ui/gfx.hpp"
+#include "target/ui/frame.hpp"
+#include "target/ui/pages.hpp"
 #include "target/ui/menu_view.hpp"
 #include "target/ui/mods_view.hpp"
 #include "target/ui/step_times.hpp"
@@ -41,7 +41,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
     return store.c_str();
 }
 
-// The chrome every page draws with (ui_pages.hpp): the version, the USB mark, the activity line, the image.
+// The chrome every page draws with (pages.hpp): the version, the USB mark, the activity line, the image.
 ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false};
 char bridge_version[32];
 char bridge_activity[64];

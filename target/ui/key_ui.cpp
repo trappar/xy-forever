@@ -8,8 +8,8 @@
 // The menu runs inside file boot's link session (every build mode has file boot).
 #include "ui/menu_view.hpp"   // XY Forever menu state machine + pages
 #include "boot/boot.hpp"        // Test030: link hooks, library catalog and boot choice
-#include "ui/ui_pages.hpp"  // XY Forever screens (own font/logo; no stock console)
-#include "ui/ui_frame.hpp"    // #187: the redesigned frame (the starting, question, message screens)
+#include "ui/pages.hpp"  // XY Forever screens (own font/logo; no stock console)
+#include "ui/frame.hpp"    // #187: the redesigned frame (the starting, question, message screens)
 #include "boot/mods_io.hpp"     // the saved inputs and the boot plan
 #include "ui/mods_view.hpp"   // the progress screen
 #include "ui/key_repeat.hpp"        // - / + repeat while held

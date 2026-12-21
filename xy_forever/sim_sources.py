@@ -33,8 +33,8 @@ TARGET_SOURCES = (
     'ui/menu',
     'ui/mods',
     'boot/mods_io',  # the menu's saved inputs and the boot plan
-    'ui/ui_pages',
-    'ui/ui_gfx',  # the bar's scale() (nothing is drawn)
+    'ui/pages',
+    'ui/gfx',  # the bar's scale() (nothing is drawn)
     'ui/knob_input',  # the knob reader
     'usb/mtp_session',
 )

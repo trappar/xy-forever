@@ -1,7 +1,7 @@
 #ifndef XYF_MODS_VIEW_HPP
 #define XYF_MODS_VIEW_HPP
 #include "ui/mods.hpp"
-#include "ui/ui_pages.hpp"
+#include "ui/pages.hpp"
 // draw_progress: the progress screen (#197: the converge sequence's, key_ui shows it in place of any page; #418: one
 // layout, the "E · Dots" design): what runs as the
 // heading, "step n of N" beside it, a grid of 400 dots for the whole plan (plan_bar: lit up to the position, the dot

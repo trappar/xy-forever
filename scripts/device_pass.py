@@ -141,12 +141,12 @@ T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polle
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
 # The saved configuration (target/records/config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
-# RGB, filter none) of #187's frame (target/ui/ui_frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
+# RGB, filter none) of #187's frame (target/ui/frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
 # firmware, content, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
 # an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The content row is row 1.
 HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 49, 23, 2, 1
 HOME_BAND = (46, 166)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
-ACCENT = bytes((255, 154, 24))  # ui_frame tone::accent (0xfcc3): the orange dots and the changes count
+ACCENT = bytes((255, 154, 24))  # frame tone::accent (0xfcc3): the orange dots and the changes count
 # Protocol stage (docs/PROTOCOL.md).
 PRE_V1 = 'pre-v1 device'
 HELLO_ROUNDS = 5

@@ -1,5 +1,5 @@
-#ifndef XYF_UI_GFX_HPP
-#define XYF_UI_GFX_HPP
+#ifndef XYF_GFX_HPP
+#define XYF_GFX_HPP
 #include <stdint.h>
 // XY Forever drawing layer: integer-only, freestanding, no stock calls.
 // Framebuffer layout follows the stock 1.2.1 plotter 889ee89a: 480 columns

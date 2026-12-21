@@ -1,5 +1,5 @@
-#include "ui/ui_pages.hpp"
-#include "ui/ui_gfx.hpp"
+#include "ui/pages.hpp"
+#include "ui/gfx.hpp"
 namespace xyf { namespace ui {
 using namespace gfx;
 

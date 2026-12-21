@@ -4,7 +4,7 @@ usage: extract.py ROOT OUT. Writes into OUT:
 - role_a_dispatch.inc: role A's request dispatch in Stock121PeerSession::poll (peer_dispatch_test.cpp);
 - lifecycle.inc: the write window's open/close/reopen and the server's open_window/close_engine
   (v3_write_lifecycle_test.cpp; only the Blackfin memory barrier is dropped);
-- fake_fs.inc, default.inc: xyf_library_test.cpp's in-memory file system, and config.startup's prepare with the
+- fake_fs.inc, default.inc: library_test.cpp's in-memory file system, and config.startup's prepare with the
   A/B cache updates it drives (v3_default_refresh_test.cpp);
 - install_verify.inc: B's INSTALL read-back of the boot partition, verify and header_matches
   (sim_stock_writer_test.cpp);
@@ -57,7 +57,7 @@ def default_refresh():
     usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
     boot = unit_text(ROOT / 'target/boot/file_boot.cpp')
     ui = (ROOT / 'target/ui/key_ui.cpp').read_text()
-    fs = (ROOT / 'tests/native/xyf_library_test.cpp').read_text()
+    fs = (ROOT / 'tests/native/library_test.cpp').read_text()
     fs = fs[fs.index('struct File {') : fs.index('static uint8_t scratch')]
     owner = function(usb, 'void a_set_default(').replace('cold_storage::Stock121ReadOnlySession&', 'TestFs&')
     for name, area in [('a_scan', 'scan_data'), ('a_plan', 'test_plan'), ('a_readback', 'readback')]:

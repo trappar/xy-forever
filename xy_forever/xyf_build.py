@@ -1441,8 +1441,8 @@ def build(out, stock, boot, mode):
             (out / 'boot.ldr').write_bytes(file_image)
     probe_defines = tuple(census_defines)
     names = ['cold_storage', 'cold_heap', 'retained_lookup', 'warm_snapshot', 'census', 'key_ui', 'knob_input']
-    cpp('ui_gfx', SOURCE / 'target/ui/ui_gfx.cpp')
-    for name in ('ui_pages', 'ui_frame', 'menu', 'menu_view', 'catalog', 'store'):
+    cpp('gfx', SOURCE / 'target/ui/gfx.cpp')
+    for name in ('pages', 'frame', 'menu', 'menu_view', 'catalog', 'store'):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     names += ['boot_services']
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
@@ -1564,9 +1564,9 @@ def build(out, stock, boot, mode):
             'census',
             'key_ui',
             'knob_input',
-            'ui_gfx',
-            'ui_pages',
-            'ui_frame',
+            'gfx',
+            'pages',
+            'frame',
             'menu',
             'menu_view',
             'catalog',

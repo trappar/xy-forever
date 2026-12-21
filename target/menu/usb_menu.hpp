@@ -44,7 +44,7 @@ static const uint32_t rx_chunk = 0x8b80c000u, rx_chunk_bytes = 0x800u; // CDC re
 // has); ranged reads return at most 1 KiB until that is understood.
 static const uint32_t read_range_max = 1024;
 // SCREEN (Test 053): read-only view of b's display framebuffer (pointer at the
-// stock word 0x8803dc58, as key_ui; layout in ui_gfx.hpp: 480 columns stored
+// stock word 0x8803dc58, as key_ui; layout in gfx.hpp: 480 columns stored
 // right-to-left, 256 RGB565 pixels each). Only inside [fb, fb + screen_bytes).
 static const uint32_t screen_pointer = 0x8803dc58u, screen_bytes = 0x3c000u;
 // PSoC power status (stock 88a1c8fc reads it; 88a1cc38 stores it): 0x16 = USB power.

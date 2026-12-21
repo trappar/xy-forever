@@ -1,5 +1,5 @@
-#include "ui/ui_gfx.hpp"
-// XY Forever drawing layer (see ui_gfx.hpp). The font is a classic 5x7
+#include "ui/gfx.hpp"
+// XY Forever drawing layer (see gfx.hpp). The font is a classic 5x7
 // column-major bitmap (bit 0 = top row, bit 7 = descender row).
 namespace xyf { namespace gfx {
 namespace {
@@ -43,7 +43,7 @@ inline void put(uint16_t* fb, int x, int y, Color color) {
     fb[(width - 1 - x) * column_stride + y] = color;
 }
 
-#include "ui_mark_logo.ipp"
+#include "mark_logo.ipp"
 // A colour channel at alpha / 15 (x * a * 273 / 4096, rounded: exact at 0 and 15, no divide).
 inline uint32_t faded(uint32_t x, uint32_t a) { return (x * a * 273u + 2048u) >> 12; }
 }

@@ -129,7 +129,7 @@ class UiFlowTest(unittest.TestCase):
 
     def test_settings_pages(self):
         """#187: Settings is section . setting . value, a section's own page and a setting's own page (every value, the
-        line on what the selected one does); the keys as tests/native/xyf_menu_test.cpp has them. Here: every page
+        line on what the selected one does); the keys as tests/native/menu_test.cpp has them. Here: every page
         draws inside the visible rows with each value, and a newer record's line.
         Previews into XYF_SETTINGS_PREVIEW when set."""
         import os
@@ -187,7 +187,7 @@ class UiFlowTest(unittest.TestCase):
         changes it), the disk free after the next boot in the header; knob 1's push opens a pack's page (its facts),
         knob 2 its on/off, SHIFT + m3 every pack, m4 the delete mark (#413: the row then "delete", m4 its undo); m1
         back. The keys as
-        tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the visible rows. Previews into
+        tests/native/menu_test.cpp has them; here, that each screen draws inside the visible rows. Previews into
         XYF_CONTENT_PREVIEW when set."""
         import os
 
@@ -311,7 +311,7 @@ class UiFlowTest(unittest.TestCase):
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is the bases with their status (a check mark on the startup one, "delete" or "can't boot"; the line: why a key
         did nothing); Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
-        why at m4's press. The keys as tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the
+        why at m4's press. The keys as tests/native/menu_test.cpp has them; here, that each screen draws inside the
         visible rows. Previews into XYF_FIRMWARE_PREVIEW when set."""
         import os
 

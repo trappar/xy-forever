@@ -135,7 +135,7 @@ def key_ui(regions, dump):
     return None
 
 
-# Test022 processor link probe (target/peer_probe.hpp, peer_services.hpp).
+# Test022 processor link probe (target/link/peer_services.hpp).
 PEER_MAGIC = 0x31525050
 PEER_FIELDS = (
     'magic version role begin_result poll_result end_result polls safe_handoff '

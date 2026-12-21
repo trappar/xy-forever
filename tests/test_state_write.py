@@ -1,4 +1,4 @@
-"""The set-default write window (the planning and command decoding: tests/native/xyf_state_write_test.cpp)."""
+"""The set-default write window (the planning and command decoding: tests/native/state_write_test.cpp)."""
 
 import re
 import unittest
@@ -17,7 +17,7 @@ class StateWriteTest(unittest.TestCase):
             src.index('Result Stock121ReadOnlySession::write_state_slot(') : src.index(
                 'Result Stock121ReadOnlySession::open_write_window('
             )
-        ]  # MTP window: test_xyf_mtp
+        ]  # MTP window: test_mtp
         self.assertIn(
             'if (!state_slot_path(path) || !data || !readback || !count || count > 4096) return Result::write_refused;',
             body,
