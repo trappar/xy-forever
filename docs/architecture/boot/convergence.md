@@ -35,7 +35,7 @@ If `workspace-state.json` is present and `active` for `default_id`, zero doubt i
 path); otherwise (absent, `.old`-only, `parking`/`restoring`, malformed, or another entry) A sets
 `doubt_workspace`. A newer `schema_version` never sets `doubt_workspace` and is never overwritten. On B,
 convergence swaps `/fat32/projects/workspace.{xy,oxy}` with `/fat32/xy-forever/workspaces/<id>/` by pure
-`rename` for every boot target (including Boot Once and `user`-kind firmwares), skipping gracefully if
+`rename` for every boot target (including Boot Once and `custom`-kind firmwares), skipping gracefully if
 `/fat32` is absent or unmountable; `Action::continue_boot` in the menu promotes to converge when the active
 workspace does not match the default.
 

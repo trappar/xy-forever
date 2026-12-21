@@ -342,7 +342,7 @@ bool a_list_line(cold_storage::Stock121ReadOnlySession& storage, const char* lis
 bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,
                        const xyf::library::Entry& e) {
     namespace xn = xyf::content;
-    if (!e.has_info || e.info.kind == xyf::store::kind_user || xn::same(e.id, xn::previous_entry)) return false;
+    if (!e.has_info || e.info.kind == xyf::store::kind_custom || xn::same(e.id, xn::previous_entry)) return false;
     const bool own = e.info.has_generation || e.info.has_content;
     if (own ? lib.content.kind != xn::installed || !xn::same(lib.content.entry, e.id) :
               lib.content.kind != xn::official)

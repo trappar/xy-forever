@@ -423,7 +423,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await client.removeDir(`${six}/f`);
   });
 
-  test('a custom firmware added under a name (kind user), refused twice, then replaced in place', async () => {
+  test('a custom firmware added under a name (kind custom), refused twice, then replaced in place', async () => {
     const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
     const added = await addFirmware(client, stock, { name: 'My Firmware' });
     expect(added).toEqual({ id: 'user-my-firmware', name: 'My Firmware', replaced: false });
@@ -432,10 +432,10 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({
       type: 'firmware',
       name: 'My Firmware',
-      kind: 'user',
+      kind: 'custom',
       bytes: stock.length,
     });
-    expect((await libraryBases(client)).find((b) => b.id === added.id)).toMatchObject({ kind: 'user' });
+    expect((await libraryBases(client)).find((b) => b.id === added.id)).toMatchObject({ kind: 'custom' });
     await expect(addFirmware(client, stock, { name: 'my firmware' })).rejects.toThrow(/already: replace it/);
     await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added before/);
     await expect(addFirmware(client, stock, { name: 'Development A' })).rejects.toThrow(/kept for xyf dev --persist/);
@@ -457,7 +457,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const manifest = readFileSync(join(folder, 'manifest.json'));
     expect(JSON.parse(manifest.toString('utf8'))).toMatchObject({
       name: 'My Renamed',
-      kind: 'user',
+      kind: 'custom',
       bytes: newer.length,
     });
     const digest = async (data: Uint8Array) => Buffer.from(await sha256(data)).toString('hex');
@@ -615,7 +615,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     });
     expect(JSON.parse(readFileSync(host(`${slot}/manifest.json`), 'utf8'))).toMatchObject({
       name: 'Development B',
-      kind: 'user',
+      kind: 'custom',
       source: 'xyf-persist',
     });
     expect(new Uint8Array(readFileSync(host(`${slot}/os.ldr`)))).toEqual(newer);

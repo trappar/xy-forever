@@ -151,19 +151,19 @@ class CheckTest(Synthetic, unittest.TestCase):
 
     def test_the_kind_of_an_added_firmware(self):
         """One rule for xyf dev and the website: an Open-XY build is open-xy and may ship content; any other image is
-        user (it boots as given), and content with it is refused, whether it is told apart or can't be."""
+        custom (it boots as given), and content with it is refused, whether it is told apart or can't be."""
         assets = {'op1_factory.json': b'{}'}
         known, none = (self.stock_path, self.sdk), (self.tmp / 'none', self.sdk)
         for data, given, where, kind in (
             (self.image, assets, known, 'open-xy'),
             (self.image, {}, known, 'open-xy'),
-            (self.stock, {}, known, 'user'),
+            (self.stock, {}, known, 'custom'),
             (self.stock, assets, known, 'remove content/'),
-            (self.image, {}, none, 'user'),  # can't tell, bare: user
+            (self.image, {}, none, 'custom'),  # can't tell, bare: custom
             (self.image, assets, none, "can't tell.*xyf stock-os.*--sdk"),
         ):
             with self.subTest(kind=kind, content=bool(given), where=where[0].name):
-                if kind in ('open-xy', 'user'):
+                if kind in ('open-xy', 'custom'):
                     self.assertEqual(dev_entry.entry_kind(data, given, *where), kind)
                 else:
                     with self.assertRaisesRegex(dev_entry.Refused, kind):
@@ -193,12 +193,12 @@ class CheckTest(Synthetic, unittest.TestCase):
                 sha256=digest,
             ),
         )
-        plain = dev_entry.entry_files(self.stock, {}, dev_entry.KIND_USER)  # any other image: a plain firmware entry
+        plain = dev_entry.entry_files(self.stock, {}, dev_entry.KIND_CUSTOM)  # any other image: a plain firmware entry
         self.assertEqual(sorted(plain), ['files.sha256', 'manifest.json', 'os.ldr'])
         fields = package_records.parse(plain['manifest.json'], 'manifest.json')
-        self.assertEqual((fields['kind'], 'generation' in fields, 'needs_os' in fields), ('user', False, False))
+        self.assertEqual((fields['kind'], 'generation' in fields, 'needs_os' in fields), ('custom', False, False))
         with self.assertRaisesRegex(dev_entry.Refused, 'only an Open-XY build ships content'):
-            dev_entry.entry_files(self.stock, content, dev_entry.KIND_USER)
+            dev_entry.entry_files(self.stock, content, dev_entry.KIND_CUSTOM)
         with self.assertRaisesRegex(dev_entry.Refused, 'cannot be a library entry'):
             dev_entry.entry_files(image, {'bootloader.dev': b'x'}, dev_entry.KIND_OPEN_XY)
         (self.build() / 'candidate' / 'notes.txt').write_text('?')

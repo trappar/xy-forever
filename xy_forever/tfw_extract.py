@@ -8,7 +8,7 @@ on a pipe; they are never printed, logged or written.
 
 The signature is required by default: without the public key extraction stops ("no .tfw public
 key"). require_signature=False (xyf-package --allow-unverified) extracts anyway, reports the
-signature as not checked and labels the entry kind=custom, not official.
+signature as not checked and labels the entry kind=unverified, not official.
 """
 
 import json
@@ -99,7 +99,7 @@ def extract_os(package, out, *, keys=None, public_key_file=None, require_signatu
 
     The header signature is verified with the vendor public key; without the key this fails
     unless require_signature is False, and then the report says 'not checked' and the entry is
-    kind=custom. out must not exist (an entry is never overwritten). On any failure nothing is
+    kind=unverified. out must not exist (an entry is never overwritten). On any failure nothing is
     left behind."""
     package, out = Path(package), Path(out)
     if out.exists():
@@ -137,7 +137,7 @@ def extract_os(package, out, *, keys=None, public_key_file=None, require_signatu
         partial.rename(out / 'os.ldr')
         (out / package_records.NATIVE).write_bytes(
             firmware_document(
-                name or entry_name(report['version']), report['version'], 'official' if vendor else 'custom', data
+                name or entry_name(report['version']), report['version'], 'official' if vendor else 'unverified', data
             )
         )
     except BaseException:

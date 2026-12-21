@@ -20,7 +20,7 @@ def package(label, content):
     data = image([(4, 0x1000, 2, 0, label.encode())])
     files = {
         'os.ldr': data,
-        'manifest.json': xyf_entry.firmware_document(label, '0', 'custom', data),
+        'manifest.json': xyf_entry.firmware_document(label, '0', 'unverified', data),
         'content.sha256': S.list_text(content),
         'firmware.version': b'test-v1\n',
     }

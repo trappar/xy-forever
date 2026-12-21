@@ -100,7 +100,7 @@ test('the entry files are the ones xyf dev writes, byte for byte: one-shot, and 
   const data = ldr([code()]);
   const [shot, slot] = python<{ name: string; source: string; files: Record<string, string> }[]>(
     'data = bytes.fromhex(json.load(sys.stdin))\n' +
-      'def entry(**kw):\n files = dev_entry.entry_files(data, {}, dev_entry.KIND_USER, **kw)\n' +
+      'def entry(**kw):\n files = dev_entry.entry_files(data, {}, dev_entry.KIND_CUSTOM, **kw)\n' +
       ' fields = dev_entry.package_records.parse(files["manifest.json"])\n' +
       ' return dict(name=fields["name"], source=fields.get("source", ""), files={k: v.hex() for k, v in files.items()})\n' +
       'print(json.dumps([entry(), entry(slot="xyf-keep-b")]))',

@@ -355,7 +355,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     except (Refused, OSError) as error:
         out('xyf dev: refused: %s' % error)
         return 2
-    if kind == dev_entry.KIND_USER:
+    if kind == dev_entry.KIND_CUSTOM:
         out('xyf dev: not an Open-XY build on 1.2.1 as far as xyf can tell: it %s' % dev_entry.AS_GIVEN)
 
     def work(dev, detail):

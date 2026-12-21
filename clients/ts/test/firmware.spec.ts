@@ -61,13 +61,13 @@ test('every added entry can be replaced, from the website or xyf dev --persist, 
   const entry = (id: string, kind: string): BaseEntry => ({ id, name: id, contentList: false, kind, source: '' });
   expect(
     [
-      entry('user-mine', 'user'),
+      entry('user-mine', 'custom'),
       entry('xyf-keep-a', 'open-xy'),
-      entry('xyf-keep-b', 'user'),
+      entry('xyf-keep-b', 'custom'),
       entry('xyf-dev', 'open-xy'),
-      entry('xyf-dev', 'user'),
+      entry('xyf-dev', 'custom'),
       entry('opxy-121', 'official'),
-      entry('previous-os', 'custom'),
+      entry('previous-os', 'unverified'),
       entry('old', ''),
     ]
       .filter(replaceable)
@@ -95,7 +95,7 @@ test('a firmware is named as the menu names it: its name and version, an added o
   expect(named('OP-XY', 'official', '1.2.1')).toBe('OP-XY 1.2.1'); // the adopted stock OS
   expect(named('OP-XY 1.2.1', 'official', '1.2.1')).toBe('OP-XY 1.2.1');
   expect(named('Open-XY', 'open-xy', '0.0.7')).toBe('Open-XY 0.0.7');
-  expect(named('Previous OS', 'custom', '')).toBe('Previous OS');
-  expect(named('My build', 'user', 'd28b760830b6')).toBe('My build');
+  expect(named('Previous OS', 'unverified', '')).toBe('Previous OS');
+  expect(named('My build', 'custom', 'd28b760830b6')).toBe('My build');
   expect(named('Old', '')).toBe('Old');
 });

@@ -23,9 +23,9 @@ struct State {
     uint32_t stage2_tries;
 };
 
-// kind_user: a firmware added that is not Open-XY (the web app's custom firmware, any other image xyf dev sends): booted
+// kind_custom: a firmware added that is not Open-XY (the web app's custom firmware, any other image xyf dev sends): booted
 // as it is, no content switch or mod steps (the content packs are global: their steps run whatever the base)
-enum Kind : uint32_t { kind_unknown = 0, kind_official = 1, kind_open_xy = 2, kind_custom = 3, kind_user = 4 };
+enum Kind : uint32_t { kind_unknown = 0, kind_official = 1, kind_open_xy = 2, kind_unverified = 3, kind_custom = 4 };
 struct Info {
     char name[48], version[32];
     Kind kind;

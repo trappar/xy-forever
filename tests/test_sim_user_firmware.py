@@ -1,4 +1,4 @@
-"""A firmware the user added (manifest.json kind user: the web app's custom firmware) is picked as any base and boots as
+"""A firmware the user added (manifest.json kind custom: the web app's custom firmware) is picked as any base and boots as
 it is: its plan runs no content switch (content/'s other files as they are) and no mod build. The content packs are
 global: a pack turned on is imported, one turned off or marked goes, whatever the base; a firmware marked for deletion
 goes too. Picking OP-XY 1.2.1 again keeps the packs as they are. Needs clang++ and the private stock 1.2.1 images
@@ -34,11 +34,11 @@ class UserFirmware(I.PackSetup):
         entry.mkdir(parents=True)
         image = sim.STOCK_OS.read_bytes()  # a stand-in: any image the simulator boots
         (entry / 'os.ldr').write_bytes(image)
-        (entry / 'manifest.json').write_bytes(firmware_document('Mine', '', 'user', image))
+        (entry / 'manifest.json').write_bytes(firmware_document('Mine', '', 'custom', image))
         old = self.root / 'xy-forever/firmware' / OLD  # one to delete
         old.mkdir()
         (old / 'os.ldr').write_bytes(image)
-        (old / 'manifest.json').write_bytes(firmware_document('Old', '', 'user', image))
+        (old / 'manifest.json').write_bytes(firmware_document('Old', '', 'custom', image))
         self.extra = self.root / 'content/mine.txt'  # a file content/ holds that no list names
         self.extra.write_bytes(ONLY_MINE)
 

@@ -21,7 +21,7 @@ class EntryTest(unittest.TestCase):
             % (zlib.crc32(data) & 0xFFFFFFFF),
         )
         with self.assertRaises(ValueError):
-            info_text('a\nb', '', 'custom', data)
+            info_text('a\nb', '', 'unverified', data)
 
     def test_make_entry_with_real_ldr(self):
         payload = STOCK_121 / 'os.ldr'  # the stock 1.2.1 OS (setup.py import-stock)

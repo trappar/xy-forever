@@ -57,7 +57,7 @@ root `os.ldr` and then `previous-os.ldr` are checked the same way, and the first
 entry takes `previous-os.ldr`, else the root `os.ldr` itself (as an uninstall rehearsal leaves it), whichever is another
 OS (not stock 1.2.1, not an XY Forever), moved in; with none and no OS 1.2.1 entry, upgrade/'s other `os.ldr` (copied);
 a stock `previous-os.ldr` the OS 1.2.1 entry holds is removed. An upgrade/ `os.ldr` that is neither stock 1.2.1 nor the
-previous entry's image is copied in as entry `upgrade` (kind custom, never the default). upgrade/'s image is named from
+previous entry's image is copied in as entry `upgrade` (kind unverified, never the default). upgrade/'s image is named from
 its `os.version` ("OP-XY 1.2.5"), else "Official firmware". The uninstall restores stock 1.2.1 from upgrade/'s copy or
 the library's `opxy-121/os.ldr`, else the `previous` entry (its image as its manifest's SHA-256, with its content), else
 the `upgrade` entry (the content as it is), and says which ("Restoring Open-XY 0.0.8"); with none it stops. No match ends the adoption with

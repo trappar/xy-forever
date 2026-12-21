@@ -548,7 +548,7 @@ class ExtractorTests(Extractor):
         self.assertEqual(report['signature'], 'not checked')
         self.assertEqual(
             (self.root / 'waive' / 'manifest.json').read_bytes(),
-            firmware_document('OP-XY 1.2.5', '1.2.5+0', 'custom', GOOD_OS),
+            firmware_document('OP-XY 1.2.5', '1.2.5+0', 'unverified', GOOD_OS),
         )
 
 

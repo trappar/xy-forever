@@ -360,7 +360,7 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
     rmSync(file(ENTRY), { recursive: true });
     const entry = file('xy-forever/firmware/previous');
     mkdirSync(entry, { recursive: true });
-    const fields = { type: 'firmware', name: previous, version: '0.0.8', kind: 'custom', bytes: stock.length };
+    const fields = { type: 'firmware', name: previous, version: '0.0.8', kind: 'unverified', bytes: stock.length };
     writeFileSync(
       join(entry, 'manifest.json'),
       `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...fields, crc32: wire.crc32(stock).toString(16).padStart(8, '0'), sha256: digestOf(stock) })}\n`,

@@ -20,7 +20,7 @@ DATA = ROOT / 'tests/manifests'
 KEYS = E.MANIFEST_KEYS
 STATUS = E.MANIFEST_STATUS
 TYPES = (None, 'firmware', 'mod-base', 'mod', 'companion')
-KINDS = (None, 'official', 'open-xy', 'custom', 'user')
+KINDS = (None, 'official', 'open-xy', 'unverified', 'custom')
 MACHINES = (None,) + E.MACHINES
 FILE_KINDS = (
     'unknown',

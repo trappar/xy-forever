@@ -88,12 +88,12 @@ bool is_base(uint32_t i) {
            (c->items[i].flags & (xyf::catalog::flag_usable | xyf::catalog::flag_content_missing)) &&
            !(c->items[i].flags & xyf::catalog::flag_invalid_record);
 }
-// A firmware the user added (manifest.json kind user): it boots as it is, so a plan for it runs no content switch (its
+// A firmware the user added (manifest.json kind custom): it boots as it is, so a plan for it runs no content switch (its
 // own files stay as they are). The content packs are global: their steps run whatever the base.
 bool is_user(const char* id) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = id ? index_of(id) : ~0u;
-    return i != ~0u && c->items[i].kind == xyf::store::kind_user;
+    return i != ~0u && c->items[i].kind == xyf::store::kind_custom;
 }
 // The base of the configuration: the record's when it is a base of the library, else the default when it is one (#407:
 // the previous OS the first start made the default), else base_entry().

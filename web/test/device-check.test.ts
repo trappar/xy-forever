@@ -42,7 +42,7 @@ it('shows a known firmware delete mark and its undo, keeping the running firmwar
       lib && {
         ...lib,
         running: 'opxy-121',
-        entries: [{ id: 'user-mine', name: 'Mine', kind: 'user', own: true, source: '', contentList: false }],
+        entries: [{ id: 'user-mine', name: 'Mine', kind: 'custom', own: true, source: '', contentList: false }],
       },
   );
   const library = () => queryClient.getQueryData<Library>(['firmware']);

@@ -224,7 +224,7 @@ class FirstStart(A.AdoptBase):
             ),
             'many files, long paths, links; root os.ldr unknown bytes': (
                 self.seed('unknown', extras={**many, LONG: b'long', DEEP: b'deep'}, links=True),
-                ('Previous OS', None, 'custom'),
+                ('Previous OS', None, 'unverified'),
                 True,
                 False,
                 'Previous OS boots by default; OP-XY 1.2.1 is on Firmware.',
@@ -259,7 +259,7 @@ class FirstStart(A.AdoptBase):
             ),
             'official 1.2.5': (
                 self.seed('1.2.5', upgrade='1.2.5', catalog=CATALOG.replace(b'"f1"', b'"f5"')),
-                ('Previous OS', None, 'custom'),
+                ('Previous OS', None, 'unverified'),
                 False,
                 None,
                 'Previous OS boots by default; no OP-XY 1.2.1 in upgrade/.',
@@ -406,7 +406,7 @@ class FirstStart(A.AdoptBase):
                     'type': 'firmware',
                     'name': name,
                     'version': number,
-                    'kind': 'custom',
+                    'kind': 'unverified',
                     'bytes': str(len(image)),
                 }
                 fields = {k: v for k, v in fields.items() if v is not None}
@@ -427,7 +427,13 @@ class FirstStart(A.AdoptBase):
         self.assertEqual(self.default(), PREVIOUS)
         self.assertIn('OP-XY 1.2.5 boots by default; no OP-XY 1.2.1 in upgrade/.', self.lines('menu: line: '))
         entry = self.root / 'xy-forever/firmware' / PREVIOUS
-        fields = {'type': 'firmware', 'name': 'OP-XY', 'version': '1.2.5', 'kind': 'custom', 'bytes': str(len(image))}
+        fields = {
+            'type': 'firmware',
+            'name': 'OP-XY',
+            'version': '1.2.5',
+            'kind': 'unverified',
+            'bytes': str(len(image)),
+        }
         fields['crc32'] = '%08x' % (zlib.crc32(image) & 0xFFFFFFFF)
         fields['sha256'] = hashlib.sha256(image).hexdigest()
         self.assertEqual(

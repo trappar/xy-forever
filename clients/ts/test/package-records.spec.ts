@@ -39,7 +39,7 @@ test('a library entry is read from its manifest.json only (an absent one is not_
         if (native instanceof Error) throw native;
         return native;
       }
-      return encode(' name = Old \nkind=custom\n');
+      return encode(' name = Old \nkind=unverified\n');
     },
   } as Client;
   await expect(readLibraryEntry(client, 'entry', {})).rejects.toThrow('absent');

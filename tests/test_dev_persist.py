@@ -74,7 +74,7 @@ class Memory:
             record.append(('display/stale.svg', sha256_hex(b'stale')))
         if self.error == 'old':
             self.data[dev_entry.CONTENT_STATE + '.old'] = records.content_state('switching', slot)
-        user = package_records.parse(self.data[folder + 'manifest.json'])['kind'] == dev_entry.KIND_USER
+        user = package_records.parse(self.data[folder + 'manifest.json'])['kind'] == dev_entry.KIND_CUSTOM
         if not user or self.error == 'touched':  # a user image boots as given: its save leaves the content state
             self.data[dev_entry.CONTENT_STATE] = (
                 records.content_state('installed', slot, record) if assets else records.content_state('official')
@@ -169,10 +169,10 @@ class Persist(unittest.TestCase):
         self.assertEqual(self.device.data[dev_entry.CONTENT_STATE], records.content_state('official'))
 
     def test_a_user_image_boots_as_given(self):
-        """Not an Open-XY build: kind user, os.ldr and the manifest alone, and the content state as it was."""
+        """Not an Open-XY build: kind custom, os.ldr and the manifest alone, and the content state as it was."""
         before = records.content_state('installed', 'opxy-121', [('display/mine.svg', sha256_hex(b'mine'))])
         self.device.data[dev_entry.CONTENT_STATE] = before
-        self.assertEqual(self.install(assets=False, kind=dev_entry.KIND_USER), 0, self.lines)
+        self.assertEqual(self.install(assets=False, kind=dev_entry.KIND_CUSTOM), 0, self.lines)
         self.assertIn('xyf-keep-a selected for startup: it boots as given', self.lines[-2])
         folder = package_store.LIBRARY + '/xyf-keep-a/'
         self.assertEqual(
@@ -180,28 +180,28 @@ class Persist(unittest.TestCase):
             ['files.sha256', 'manifest.json', 'os.ldr'],
         )
         fields = package_records.parse(self.device.data[folder + 'manifest.json'])
-        self.assertEqual((fields['kind'], fields['source'], fields['name']), ('user', 'xyf-persist', 'Development A'))
+        self.assertEqual((fields['kind'], fields['source'], fields['name']), ('custom', 'xyf-persist', 'Development A'))
         self.assertEqual(self.device.data[dev_entry.CONTENT_STATE], before)
         self.device.calls.clear()
         self.device.error = 'touched'  # a save that changed the content state is not confirmed
-        self.assertEqual(self.install(b'other', assets=False, kind=dev_entry.KIND_USER), 1, self.lines)
+        self.assertEqual(self.install(b'other', assets=False, kind=dev_entry.KIND_CUSTOM), 1, self.lines)
         self.assertIn('installed content does not match', self.lines[-1])
         self.assertNotIn(P.CONTINUE, self.device.calls)
 
     def test_a_user_image_never_ships_content(self):
         with self.assertRaisesRegex(dev_entry.Refused, 'only an Open-XY build ships content'):
-            self.install(kind=dev_entry.KIND_USER)
+            self.install(kind=dev_entry.KIND_CUSTOM)
         self.assertFalse(self.device.calls)
 
     def test_a_name_taken_by_another_firmware(self):
         """Development A belongs to its slot: another entry of that name (case aside) stops the save."""
         other = package_store.LIBRARY + '/user-dev-a/manifest.json'
-        self.device.data[other] = xyf_entry.firmware_document('development a', '', 'user', b'x')
+        self.device.data[other] = xyf_entry.firmware_document('development a', '', 'custom', b'x')
         with self.assertRaisesRegex(dev_entry.Refused, 'another firmware is named development a'):
             self.install()
         self.assertFalse(self.device.calls)
         del self.device.data[other]
-        for path, data in dev_entry.entry_files(b'old', {}, dev_entry.KIND_USER, slot=keep.BUILDS[0]).items():
+        for path, data in dev_entry.entry_files(b'old', {}, dev_entry.KIND_CUSTOM, slot=keep.BUILDS[0]).items():
             self.device.data[package_store.LIBRARY + '/' + keep.BUILDS[0] + '/' + path] = data
         self.assertEqual(self.install(), 0, self.lines)  # the slot's own name, Development A, is no clash
 
@@ -243,7 +243,7 @@ class Persist(unittest.TestCase):
 
     def test_never_overwrite_unrelated_firmware_or_interrupted_switch(self):
         path = package_store.LIBRARY + '/' + keep.BUILDS[0] + '/manifest.json'
-        self.device.data[path] = dev_entry.entry_files(b'other', {}, dev_entry.KIND_USER)['manifest.json']
+        self.device.data[path] = dev_entry.entry_files(b'other', {}, dev_entry.KIND_CUSTOM)['manifest.json']
         with self.assertRaisesRegex(dev_entry.Refused, 'already used'):
             self.install()
         self.device.data[dev_entry.CONTENT_STATE] = records.content_state('switching', 'other')
@@ -263,7 +263,7 @@ class Persist(unittest.TestCase):
         self.assertNotIn(keep.BUILDS[1].encode(), [name for _, _, name in self.device.entries(package_store.LIBRARY)])
 
     def test_another_session_after_upload_invalidates_confirmation(self):
-        (slot, token, _), _ = keep.stage(self.device, b'image', {}, dev_entry.KIND_USER)
+        (slot, token, _), _ = keep.stage(self.device, b'image', {}, dev_entry.KIND_CUSTOM)
         self.device.token = b'B' * 32
         self.assertFalse(keep.save(self.device, slot, token, self.lines.append)[0])
         self.assertEqual(keep.default(self.device), 'opxy-121')

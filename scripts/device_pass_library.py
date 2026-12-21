@@ -8,7 +8,7 @@ def change(self, scratch_info, scratch_id, fail):
     before = self.state['window1']
     label = 'Pass %s' % (self.folder.name[-24:] if self.folder else 'plan')
     local = self.artifact('scratch-manifest.json')
-    local.write_bytes(firmware_document(label, '0', 'custom', b'scratch'))
+    local.write_bytes(firmware_document(label, '0', 'unverified', b'scratch'))
     self.ok(['put-file', local, scratch_info, '--yes-write'])
     usb, server = self.settled(before, 'library-change')
     if server['b_window'] != 3:

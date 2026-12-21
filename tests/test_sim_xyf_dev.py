@@ -2,7 +2,7 @@
 synthetic stock image, test_xyf's assembly) is pushed as library entry xyf-dev with its content, then booted once
 (menu.converge mode 2): the content switch installs exactly the build's content/ files over the official content; the
 default, the state files and the saved inputs stay; a second push of the same build sends no os.ldr again. An Open-XY
-build without content boots once with the official content; any other image (kind user) boots once, and when saved
+build without content boots once with the official content; any other image (kind custom) boots once, and when saved
 with --persist (mode 3 takes a user base) on every plain power-on, as given, on whatever content is there. On an OP-XY
 whose stock base has no content set an Open-XY build's boot once first makes it (#183's job:
 [content], once; a second run skips it); with a build's content installed it goes on with the saved official list (the
@@ -39,7 +39,7 @@ def steps(details):
 
 
 SET = 'xy-forever/firmware/modbase/'
-OPEN_XY, USER = dev_entry.KIND_OPEN_XY, dev_entry.KIND_USER
+OPEN_XY, USER = dev_entry.KIND_OPEN_XY, dev_entry.KIND_CUSTOM
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -319,7 +319,7 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(found[0], {**self.official[0], **BUILD})
         code, lines, details = self.xyf_dev(self.user)
         self.assertEqual(code, 0, lines)
-        self.assertRegex(lines[0], PUSH + r'user, os\.ldr \d+ KB, boots as given: no content, packs or mods$')
+        self.assertRegex(lines[0], PUSH + r'custom, os\.ldr \d+ KB, boots as given: no content, packs or mods$')
         self.assertEqual(steps(details), ['[push]', '[boot]', 'total'])
         self.assertEqual(content(self.root), found)
         self.assertFalse((self.root / SET / 'content.sha256').exists())
