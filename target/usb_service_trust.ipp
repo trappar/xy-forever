@@ -32,6 +32,13 @@ uint32_t confirm_on() {
 #endif
     return stored_confirm;
 }
+// #474: whether the setting is known: settings.json read (in the simulator without --ask: Off, known at once).
+bool confirm_known() {
+#if defined(XYF_SIM)
+    if (!::xyf_sim::ask()) return true;
+#endif
+    return settings_load();
+}
 bool trust_prompt() { return trust_state == trust_asking; }
 // hello trust=: none (not asked on this connection), asking, allowed, refused.
 const char* trust_word() {
@@ -51,10 +58,12 @@ void trust_check() {
     trust_first = 0;
     xs::gate_clear(confirm_gate);
 }
-// A request but hello: the status that refuses it (waiting, declined), or 0 to answer it. Until settings.json is read
-// the setting is the default, on (on the device USB starts once it is read, or after usb_settings_ms without it).
+// A request but hello: the status that refuses it (not_ready, waiting, declined), or 0 to answer it. #474: until
+// settings.json is read (a slow storage start or a repair; on the device USB starts after usb_settings_ms without it)
+// every request is not_ready: the rule is unknown, so neither asked nor answered.
 U32 trust_refuses(U32 type) {
     if (type == t_mtp_tunnel) return 0; // MTP, as on its own interface
+    if (!confirm_known()) return P::s_not_ready;
     trust_check();
     if (trust_first && trust_state != trust_allowed && trust_state != trust_refused) { // #407: the first start
         const bool asking = trust_state == trust_asking;

@@ -100,6 +100,7 @@ class Device:
             ),
             kind,
             self.on_ask,
+            lambda seconds: transport.pause(self.t, seconds),  # #474: not_ready waits on the device's clock
         )
 
     def once(self, kind, payload=b'', timeout=5.0):

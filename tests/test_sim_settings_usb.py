@@ -24,13 +24,16 @@ NEWER = b'{"schema":"xy-forever.settings","schema_version":2,"power_on":"always"
 class SettingsOverUsb(unittest.TestCase):
     setUpClass = classmethod(T.SimulatorTest.setUpClass.__func__)
     tearDownClass = classmethod(T.SimulatorTest.tearDownClass.__func__)
-    tearDown, connect = T.SimulatorTest.tearDown, T.SimulatorTest.connect
+    tearDown, connect, wait = T.SimulatorTest.tearDown, T.SimulatorTest.connect, T.SimulatorTest.wait
 
     def setUp(self):
         if 'newer' in self._testMethodName:  # a newer XY Forever's record, before the menu reads it
             seeded = self.seeded / 'xy-forever/settings.json'
             self.addCleanup(seeded.write_bytes, seeded.read_bytes())
             seeded.write_bytes(NEWER)
+        if 'repair' in self._testMethodName:  # #474: a start that repairs storage (a slow checkpoint), #65 as stored
+            T.SimulatorTest.setUp(self, ask=True, faults={'needs_repair': 1, 'unmount_ms': 600000})
+            return
         T.SimulatorTest.setUp(self)
 
     def stored(self):
@@ -112,6 +115,28 @@ class SettingsOverUsb(unittest.TestCase):
         )
         self.sim.advance(2000)
         self.assertEqual((self.dir / 'yaffs2/xy-forever/settings.json').read_bytes(), NEWER)
+
+    @pytest.mark.sim
+    def test_usb_is_refused_until_the_settings_are_read_after_a_storage_repair(self):
+        """Kept: #474: while a start repairs storage, settings.json is not read yet: every request but hello is refused
+        as not ready, with no "Allow this computer?" (the seed's Ask before control is off); once the repair ends and
+        the settings are read, the same request is answered, still without a question."""
+        dev = self.connect()  # hello: answered during the repair
+        self.wait(lambda s: s['rw_open'] == 1, what='the repair mounted read-write')
+        code, _ = dev.once(P.ids.JOB_STATUS, struct.pack('<I', 0))
+        self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_NOT_READY, []))
+        self.assertIn(';trust=none', dev.hello()[1])
+        self.sim.set('unmount_ms', 0)  # the checkpoint ends: the repair is done, A serves, B reads its settings
+        for _ in range(200):
+            code, _ = dev.once(P.ids.JOB_STATUS, struct.pack('<I', 0))
+            if code != P.ids.S_NOT_READY:
+                break
+            self.sim.advance(50)
+        self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_OK, []))
+
+    def lines(self, marker):
+        log = (self.dir / 'log.txt').read_text(errors='replace')
+        return [line[line.find(marker) + len(marker) :] for line in log.splitlines() if marker in line]
 
 
 if __name__ == '__main__':

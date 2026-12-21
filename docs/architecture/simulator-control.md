@@ -31,7 +31,8 @@ words of that processor (the reboot marker after the OS started).
   `fail_unmount` (while set), `fail_open` (A's), `full_path` (240 B, no NUL).
 - **Delays**, in device time: `mount_ms`, `rw_mount_ms`, `unmount_ms`, `a_stall_now`.
 - **Ask before USB control:** `set ask 1` (or `--ask`: #65's setting as settings.json says, or as `settings.set`
-  changes it; else it reads Off, and hosts here wait on it at most `XYF_ASK_LIMIT_S`).
+  changes it, so requests answer `not_ready` until settings.json is read, #474; else it reads Off, and hosts here
+  wait on it at most `XYF_ASK_LIMIT_S`).
 
 ## Stock calls and A's requests
 

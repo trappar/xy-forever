@@ -79,12 +79,13 @@ class SimulatorTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def setUp(self):
+    def setUp(self, **options):
+        """options: sim.Simulator's (ask, faults) for this run."""
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
         sim.copy_seed(self.seeded, self.dir / 'yaffs2')
         self.sim = sim.Simulator(
-            self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
+            self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt', **options
         ).start()
         self.links = []
 

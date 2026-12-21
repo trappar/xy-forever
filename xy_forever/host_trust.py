@@ -3,7 +3,8 @@ control your OP-XY?" every request but hello answers `waiting`; the host says so
 RETRY_S, with no time limit (the device has none), unless XYF_ASK_LIMIT_S is set (xy_forever/sim.py Simulator.start
 sets 30 for the tests): then a TimeoutError after that long. After Don't allow every request answers `declined`:
 NotAllowed. #191: with USB mode MTP, hello says serial=off (said once per hello) and every other request answers
-`serial_off`: SerialOff."""
+`serial_off`: SerialOff. #474: until the device has read its settings (a slow storage start or a repair) every request
+but hello answers `not_ready`: sent again the same way, said once (STARTING), under the same limit."""
 
 import os
 import sys
@@ -19,6 +20,7 @@ NOT_ALLOWED = (
 SERIAL_OFF = (
     'Serial is off on your OP-XY: its USB mode is MTP. On the OP-XY, set Settings > USB > USB mode to MTP + serial.'
 )
+STARTING = 'Waiting for the OP-XY to finish starting: it reads its settings first'
 RETRY_S = 0.5
 
 
@@ -40,8 +42,9 @@ def say_ask(text=ASK):
 
 
 def call(once, kind, on_ask=say_ask, sleep=time.sleep):
-    """once() -> (status, body), sent again while the device asks; on_ask(ASK) once per call (None: silent)."""
-    asked, limit = False, float(os.environ.get('XYF_ASK_LIMIT_S') or 0)
+    """once() -> (status, body), sent again while the device asks or is not ready; on_ask(ASK or STARTING) once per
+    call (None: silent)."""
+    asked, limit = 0, float(os.environ.get('XYF_ASK_LIMIT_S') or 0)
     deadline = time.monotonic() + limit
     while True:
         code, body = once()
@@ -51,11 +54,13 @@ def call(once, kind, on_ask=say_ask, sleep=time.sleep):
             raise SerialOff(SERIAL_OFF)
         if kind == ids.HELLO and code == ids.S_OK and b';serial=off' in body and on_ask:
             on_ask(SERIAL_OFF)
-        if code != ids.S_WAITING or kind == ids.HELLO:
+        if code not in (ids.S_WAITING, ids.S_NOT_READY) or kind == ids.HELLO:
             return code, body
         if limit and time.monotonic() > deadline:
-            raise TimeoutError('the device still asks after %g s (XYF_ASK_LIMIT_S): nobody answered it' % limit)
-        if not asked and on_ask:
-            on_ask(ASK)
-        asked = True
+            raise TimeoutError(
+                'the device still answers %s after %g s (XYF_ASK_LIMIT_S)' % (ids.STATUS_NAMES[code], limit)
+            )
+        if asked != code and on_ask:
+            on_ask(ASK if code == ids.S_WAITING else STARTING)
+        asked = code
         sleep(RETRY_S)
