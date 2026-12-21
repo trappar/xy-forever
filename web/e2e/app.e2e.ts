@@ -656,6 +656,7 @@ function as040(info: string): string {
 }
 
 test('0.4.0, the pinned release: every page but Settings; its startup firmware picked on the OP-XY', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
   try {
     await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
