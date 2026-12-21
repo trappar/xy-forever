@@ -15,7 +15,7 @@ OS doesn't answer it: open the menu first (power on holding ▶ PLAY, or `xyf me
 ## xyf
 
 The [`xy-forever`](https://pypi.org/project/xy-forever/) package on PyPI. `xyf` boots builds, adds firmware ZIPs,
-fetches logs and restarts the OP-XY into the menu; [firmware development](firmware.md) walks through the loop. Its
+fetches logs, changes the OP-XY's settings and restarts the OP-XY into the menu; [firmware development](firmware.md) walks through the loop. Its
 [reference](../../pypi/README.md) lists every output line and what to do about each failure, with a section for
 coding agents.
 
@@ -41,7 +41,7 @@ console.log(client.info.version);
 await client.close();
 ```
 
-Its README covers the entries, files, firmware, packs and which protocol versions each release speaks.
+Its README covers the entries, files, firmware, packs, settings and which protocol versions each release speaks.
 
 ## The protocol
 

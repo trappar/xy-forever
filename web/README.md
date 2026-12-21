@@ -31,7 +31,7 @@ from a click.
 Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) introduces XY Forever and links to
 **Install** (`/install/`, also reached by earlier links such as `/install/transfer`) and
 **Manage** (`/manage` for the Device page, `/manage/mods/`,
-`/manage/files/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
+`/manage/files/`, `/manage/settings/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
 The site opens on Home, or on Manage in a browser that connected before; a granted port (or the simulator) answering
@@ -69,6 +69,9 @@ header: [Home and the site's flow](docs/site.md).
   it in place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.
   Manual transfers can change all of `user`, and `user/` and most of `system`. The page and device keep `bootloader.dev`
   and the stock `upgrade/` inbox read-only.
+
+- **Settings**: the OP-XY's settings, each value with what it does, applied at once:
+  [the Settings page](docs/device.md#settings).
 
 File and package removals ask first in plain words. The sidebar shows the pages, the free space (`storage.space`)
 and the link with Disconnect; the Device page links to Firmware and Content.

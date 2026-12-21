@@ -1,8 +1,8 @@
 # xy-forever
 
 The TypeScript client for [XY Forever](https://xy-forever.trappar.com) on the OP-XY: talk to an OP-XY running XY
-Forever from a web app (Web Serial) or from Node (the device simulator's TCP port). Files, firmware, content packs and
-mod packages, with typed errors. ES modules, `.d.ts` included, no runtime dependencies. XY Forever's own web app uses
+Forever from a web app (Web Serial) or from Node (the device simulator's TCP port). Files, firmware, content packs,
+settings and mod packages, with typed errors. ES modules, `.d.ts` included, no runtime dependencies. XY Forever's own web app uses
 it for every device call.
 
 ```sh
@@ -13,7 +13,7 @@ npm install xy-forever
 
 | Import | Holds |
 |---|---|
-| `xy-forever` | Browser and Node: `connectWebSerial`, `Client` (the call layer), `XyfError`/`isXyfError`, files, firmware, packs, mods, `protocol` (the generated module) |
+| `xy-forever` | Browser and Node: `connectWebSerial`, `Client` (the call layer), `XyfError`/`isXyfError`, files, firmware, packs, settings, mods, `protocol` (the generated module) |
 | `xy-forever/node` | Everything above, plus `tcpOpener` (TCP: the simulator) and `folderSource` (a package set on disk). Node 20.12 or later; its types need `@types/node` |
 | `xy-forever/dev` | **Unstable**, outside the version rules below: the raw link, developer commands, the WebSocket transport (the simulator through the development relay; in Node, 22.4 or later) |
 
@@ -50,6 +50,16 @@ await client.writeFile('/yaffs2/xy-forever/notes.txt', data, { onProgress: (done
 try { await client.reboot(); await client.reconnect(); } catch (e) { if (isXyfError(e, 'timeout')) {} }
 ```
 
+The OP-XY's settings (protocol 1.43+; `settingsAnswered(client)` says whether it has them): `SETTINGS` lists each
+with its sections, the device's names and one sentence on what each value does, the words `xyf settings` uses.
+
+```ts
+const { values, newer, write } = await settingsGet(client); // values.saver: an index in SETTINGS' saver values
+await settingsSet(client, 'saver', 4); // in effect at once, saved by the OP-XY; refused (a newer settings.json): why
+```
+
+`SERIAL_OFF_VALUE` (USB mode MTP) turns serial off: ask first; after it every call but hello fails with `serial_off`.
+
 A call's `timeoutMs` and `signal` bound it. A read-only command (`file.read`, `file.list`, ...) whose reply does not
 come within `RESEND_MS` (3 s) is sent once more; nothing that changes the device is resent. Writes, deletes and
 firmware, pack and mod changes change the owner's OP-XY: ask them first. Guides: [files](docs/files.md) (the file
@@ -62,7 +72,7 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 
 | Package | Protocol spec | Devices it connects to |
 |---|---|---|
-| 0.1.x | 1.42 | protocol 1.1 and every later 1.x |
+| 0.1.x | 1.43 | protocol 1.1 and every later 1.x |
 
 A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device older than
 1.1 (XY Forever build 153 or earlier) and `protocol` for another major version. A command the device's `hello` does

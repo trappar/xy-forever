@@ -1,0 +1,42 @@
+# xyf logs and xyf settings
+
+[← The xyf reference](../../pypi/README.md)
+
+Two `xyf` commands in full: what they print and what each line means. Both wait for the XY Forever menu as every
+command does (`--wait`, the power line).
+
+## xyf logs
+
+`xyf logs` copies the OS's logs (the stock OS writes one per start, `/yaffs2/logs`) and XY Forever's reports of the
+last boot that are new into `./xyf-logs`, then prints the last 40 lines of the OS's newest log (`--all`: every line)
+and says whether that start was your last `xyf dev` boot (noted on this computer). Lines read
+`seconds.ms.us: I module[line]: text` (`bfm` instead of `I`: the OS's other processor). After `xyf menu` it ends with
+`[close log file]` (the OS's restart; its last seconds' lines can be missing); your machine's lines appear there when
+it calls the OS's logger. Then the XY Forever menu's log (its boot decision, screen, jobs, restarts).
+
+## xyf settings
+
+The OP-XY's own settings (its Settings pages; protocol 1.43 or later), the same the website's Settings page changes.
+
+```sh
+xyf settings                    # each setting, its value and what that value does
+xyf settings set saver off      # change one: in effect at once, saved by the OP-XY a moment later
+xyf settings -h                 # every setting and value, with what each does
+```
+
+A setting and a value can be given by name (`power_on`, `usb`, `confirm`, `saver`; `mtp_serial`, `off`, `10`) or as
+the OP-XY's pages name them (`"menu at power-on"`, `"MTP + serial"`). The names and sentences are the protocol
+spec's (`protocol/v1.json` `settings`), the same the website shows.
+
+| Output | Meaning, and what to do |
+|---|---|
+| `menu at power-on   play held    Your OP-XY starts …` | One line per setting: its name on the OP-XY, its value, what that value does. |
+| `Not saved yet: …` | A change waits for the OP-XY's quiet moment, or its write failed (it says which); it is in effect either way. |
+| `xyf settings: screen saver is now off: …` | The change is in effect on the OP-XY and shows on its Settings page; it saves it by itself. |
+| `refused: … has no setting …` or `… has no value …` (exit 2) | Nothing was sent: use a name `xyf settings -h` lists. |
+| `refused: USB mode MTP turns serial off … Add --yes to do it.` (exit 2) | `usb mtp_only` needs `--yes`: after it no tool reaches the OP-XY until USB mode is changed back on the OP-XY itself (Settings → usb → usb mode). |
+| `refused: settings.json is from a newer XY Forever` (exit 2) | The OP-XY keeps that file unchanged and runs on the defaults: update XY Forever, or change nothing. |
+| `the OP-XY speaks XY Forever protocol X; xyf needs 1.43 …` | Update XY Forever at the website first. |
+
+**Ask before control** (`confirm`) can be turned off here too, as on the OP-XY: then any computer plugged in controls
+it without the question.

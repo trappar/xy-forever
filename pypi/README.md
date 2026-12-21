@@ -45,14 +45,14 @@ numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --
 Any other firmware works too: `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip`. The push line says
 `open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile):
 only it may ship `content/`, and without it boots with the official content. Any other image is `user`: it boots as
-given (no content, packs or mods), and `content/` beside it is refused, as it is when `xyf` can't tell. `xyf logs` copies the OS's logs (the stock OS writes one
-per start, `/yaffs2/logs`) and XY Forever's reports of the last boot that are new into `./xyf-logs`, then prints the
-last 40 lines of the OS's newest log (`--all`: every line) and says whether that start was your last `xyf dev` boot
-(noted on this computer). Lines read `seconds.ms.us: I module[line]: text` (`bfm` instead of `I`: the OS's other
-processor). After `xyf menu` it ends with `[close log file]` (the OS's restart; its last seconds' lines can be
-missing); your machine's lines appear there when it calls the OS's logger. Then the XY Forever menu's log (its boot decision,
-screen, jobs, restarts). On macOS and Windows (with `python-rtmidi`), `xyf menu` and `xyf dev` can restart OP-XY 1.2.1
+given (no content, packs or mods), and `content/` beside it is refused, as it is when `xyf` can't tell. `xyf logs` copies the OS's logs and XY Forever's reports of the last boot into `./xyf-logs` and prints the newest OS log's tail ([what it prints](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-logs)). On macOS and Windows (with `python-rtmidi`), `xyf menu` and `xyf dev` can restart OP-XY 1.2.1
 and Open-XY builds into the menu over USB MIDI. See [automatic restart](https://github.com/trappar/xy-forever/blob/main/docs/operating/menu-restart.md).
+
+## Settings
+
+`xyf settings` lists the OP-XY's settings and what each value does; `xyf settings set saver off` changes one at once
+(protocol 1.43+). `usb mtp_only` needs `--yes`: it turns serial off until changed back on the OP-XY.
+[Every line](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-settings).
 
 ## For AI agents
 
@@ -101,5 +101,5 @@ again.
 ## Compatibility
 
 `xyf --version` lists the minimum XY Forever protocol within the 1.x series. Use 1.31 or later for a one-time
-boot, 1.41 or later for `xyf add` and `xyf dev --persist` and 1.5 or later for the other commands. The package has separate
+boot, 1.41 or later for `xyf add` and `xyf dev --persist`, 1.43 or later for `xyf settings` and 1.5 or later for the other commands. The package has separate
 versions. Use `pip install xy-forever` for a release or `pip install --pre xy-forever` for a development build.

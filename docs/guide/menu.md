@@ -71,7 +71,8 @@ If the packs to unpack won't fit, m4 refuses and says how much space is missing:
 ## Settings
 
 Each setting's page lists its values and what each does. A value applies at once and is saved by itself; nothing
-restarts.
+restarts. The same settings can be changed from the website's [Settings page](website.md#settings) and with
+`xyf settings`; a change made there shows here at once.
 
 | Setting | Values |
 |---|---|
