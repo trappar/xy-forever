@@ -30,8 +30,8 @@ step's phase is 4, its detail the pack.
 | `plan_steps` | u32 | Optional. 1.35: of this many |
 | `plan_label` | bytes[32] | Optional. 1.35: UTF-8, NUL-padded: the step's label |
 
-On an error: the status only. Errors: `bad_request`, `not_found`. Tool timeout: 5 s. Answered while a job holds the device (others answer `busy` then). Build
-switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.10.
+On an error: the status only. Errors: `bad_request`, `not_found`. Tool timeout: 5 s. Answered while a job holds the device (others answer `busy` then). Since
+1.10.
 
 ### 0x46 `job.cancel`
 
@@ -46,8 +46,7 @@ cancelled a `mods.apply` build.
 |---|---|---|
 | `debris` | u32 | 0 = nothing left behind; 1 = files or folders may remain in its output folder. After the clean-up |
 
-On an error: every field (zero where not reached). Errors: `bad_request`, `not_found`, `state`. Tool timeout: 60 s. Build switch `XYF_USB_FILE_WRITE`, not
-optional: the firmware does not build without it. Since 1.10.
+On an error: every field (zero where not reached). Errors: `bad_request`, `not_found`, `state`. Tool timeout: 60 s. Since 1.10.
 
 ### 0x47 `package.session`
 
@@ -65,5 +64,4 @@ authorization boundary. Raw file/MTP operations remain available outside a packa
 
 Reply: the status only.
 
-Errors: `bad_request`, `unsupported`, `busy`, `state`, `link`. Tool timeout: 5 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build
-without it. Since 1.19.
+Errors: `bad_request`, `unsupported`, `busy`, `state`, `link`. Tool timeout: 5 s. Since 1.19.

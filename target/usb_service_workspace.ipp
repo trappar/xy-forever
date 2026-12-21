@@ -1,7 +1,6 @@
 // Part of usb_service.cpp, included after usb_service_content.ipp: per-firmware workspace swapper (#508, job_kind 4).
 // Pure rename(..., over=false) swaps between /fat32/projects/workspace.{xy,oxy} and
 // /fat32/xy-forever/workspaces/<id>/workspace.{xy,oxy}, journaled in /yaffs2/xy-forever/workspace-state.json.
-#if defined(XYF_CONTENT_SWITCH)
 namespace xw = xyf::workspace;
 const U32 ws_kind = 4;
 struct WorkspaceSlot {
@@ -425,4 +424,3 @@ bool ws_needs_swap(const char* id) {
     xw::parse(text, bytes, r);
     return xw::needs_converge(true, true, r, id);
 }
-#endif

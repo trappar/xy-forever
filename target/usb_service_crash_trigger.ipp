@@ -1,5 +1,5 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-#if defined(XYF_CRASH_TRIGGER) && defined(XYF_USB_FILE_WRITE)
+#if defined(XYF_CRASH_TRIGGER)
 // diag.crash (0x63; dev, test build xyf-crash-trigger only, never the product; not in the published spec, so in
 // no build's cmds) (#102): one chosen fault on B while the menu has the screen, to see the crash screen
 // (key_ui_crash.ipp) on real faults. Request: u8 kind: 1 EXCPT, 3 undefined instruction, 4 read of unmapped

@@ -20,7 +20,7 @@ Rename or move one file or folder. Renames, or moves between folders, a file or 
 | `error` | u32 | the device file system's error number (0 when none; 2 no source or no target parent, 17 the target exists, 22 a folder into itself) |
 
 On an error: every field (zero where not reached). Errors: `bad_request`, `refused`, `sha`, `state`, `link`, `storage`, `not_found`. Tool timeout: 60 s.
-**Destructive**: ask the user first. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.8.
+**Destructive**: ask the user first. Since 1.8.
 
 ### 0x19 `file.copy`
 
@@ -42,4 +42,4 @@ target that exists `state` (nothing replaced). After a failed write the device d
 | `partial` | u32 | 0 = no partial target left; 1 = a partial target may remain. After a failed write: whether its target may remain (the device deletes it when it can) |
 
 On an error: every field (zero where not reached). Errors: `bad_request`, `refused`, `sha`, `state`, `link`, `storage`, `not_found`, `too_large`, `crc`. Tool
-timeout: 60 s. **Destructive**: ask the user first. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.9.
+timeout: 60 s. **Destructive**: ask the user first. Since 1.9.

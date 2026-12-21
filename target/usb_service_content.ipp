@@ -1,5 +1,4 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-#if defined(XYF_CONTENT_SWITCH)
 // ---- The content switch (xyf_content_job.hpp) as the job slot's second kind (job_kind 1) ----------
 // config.boots_next with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
 // single-job rule (job_state; job_blocks answers busy), job.status reports it, job.cancel answers state (a
@@ -31,7 +30,7 @@ struct ContentSlot {
     xc::Job job;
     ContentIo io;
     U32 id, started_ms, ended_ms, longest_ms, stage, menu, said_ms, said_phase, line_seq;
-    U32 write_default;                                                   // 0 for the save sequence's switch
+    U32 write_default; // 0 for the save sequence's switch
     U32 once; // #204: no default either, and the journal ends at success (a boot once, the switch back to the default)
     char line[96], progress[24];
     xj::Record intent;
@@ -319,8 +318,6 @@ void content_status(uint8_t seq, U32 want) {
     result.last_status = code;
     job_status_send(seq, p);
 }
-#endif
-#if defined(XYF_CONTENT_SWITCH)
 // ---- The config job (job_kind 2): the saved configuration's record (xyf_config.hpp), then the default ---
 // Save writes config.json.part, then moves config.json to config.json.old,
 // publishes .part as config.json, removes the backup and closes A's window. It then sets the
@@ -536,4 +533,3 @@ void config_status(uint8_t seq, U32 want) {
     result.last_status = code;
     job_status_send(seq, p);
 }
-#endif

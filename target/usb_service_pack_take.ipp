@@ -15,7 +15,6 @@
 //   working as found, and the next plan takes it over again (each linked file only read).
 // The scratch folder tmp/pkg-take/ (the copy, the records) is removed first and last; the startup sweep removes it
 // after a cut.
-#if defined(XYF_TFW_CHECK)
 enum TakeStage : U32 { tk_sweep, tk_walk, tk_file, tk_record, tk_publish, tk_clean, tk_done };
 enum TakeStep : U32 { tf_stat, tf_hash, tf_copy, tf_blob, tf_stage, tf_clear, tf_replace, tf_verify, tf_link, tf_done };
 constexpr char take_scratch[] = "/yaffs2/xy-forever/tmp/pkg-take";
@@ -399,15 +398,12 @@ U32 take_pump(PackJob& j) {
         }
     } while (!code && t.stage != tk_done && now() - start < job_slice_ms);
     if (code == P::s_storage && t.io.lost()) code = P::s_link;
-#if defined(XYF_MENU_LOG)
     if (code && code != P::s_busy) { // where it stopped: the stage, the file's step, why; the file (or folder)
         char at[12], file[12];
         at[decimal_text(at, t.stage << 16 | t.step << 8 | code)] = 0;
         file[decimal_text(file, t.file)] = 0;
         menu_log_event("take: stopped at", at, t.stage == tk_walk ? t.walk.path : file);
     }
-#endif
     if (code) return code;
     return t.stage == tk_done ? U32(P::s_ok) : U32(P::s_busy);
 }
-#endif

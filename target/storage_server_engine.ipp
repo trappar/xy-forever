@@ -6,14 +6,8 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
                   Stock121PeerSession& session) {
     Result& r = result;
     const bool writable = engine == entry_write;
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     const bool window = writable && mounted && window_open && window_result == U32(cold_storage::Result::ok);
-#else
-    const bool window = false;
-#endif
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     protect_reset();                                                  // #144: the marker and the inbox: asked anew
-#endif
     const U32 path_pointer = vtable == path_class || vtable == file_engine::query_class ? word(request + 0x18) : 0;
     if (path_pointer == path_buffer) {
         for (U32 i = 0; i != max_path; ++i)
@@ -21,7 +15,6 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         word(request + 0x18) = reinterpret_cast<U32>(path_copy);
     }
     const U32 handle = word(request + 8);
-#if defined(XYF_USB_FILE_WRITE)
     const char* source = rename_armed ? rename_source : 0;           // the request just before only
     rename_armed = 0;
     // #144: rename_upload carries its source in its path (file_engine::split_upload: path_copy keeps the target).
@@ -30,41 +23,28 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
                          file_engine::split_upload(path_copy, rename_source) ?
                      rename_source :
                      0;
-#else
-    const char* source = 0;
-#endif
     file_engine::State state;
     state.on = engine != entry_none && !engine_refused;
     state.session = mounted != 0; // the write entry opens it lazily
     state.window = window;
     state.fd_known = known(int(handle));
     state.fd_space = space();
-#if defined(XYF_MTP)
     state.dir_known = dir_known(handle);
     state.dir_space = dir_space();
-#else
-    state.dir_known = 0;
-    state.dir_space = 0;                // no folder requests without XYF_MTP
-#endif
     state.partition = boot_selected();
     file_engine::Action action;
     for (;;) {
         action = file_engine::decide_request(vtable, op, handle, path_pointer,
                                              path_pointer == path_buffer ? path_copy : 0, state, source);
-#if defined(XYF_USB_FILE_WRITE)
         // The write entry's first change opens the window (the policy has passed:
         // refuse_read_only comes after it); the request is then decided again with the window open.
         if (action == file_engine::refuse_read_only && engine == entry_write && !state.window && open_window(storage)) {
             state.window = true;
             continue;
         }
-#endif
         break;
     }
-#if defined(XYF_USB_FILE_WRITE)
     if (window_open) window_touched = 1;
-#endif
-#if defined(XYF_USB_FILE_WRITE)
     // B's write area on A too (MTP and the serial file commands): open for
     // writing, unlink, mkdir and rmdir only where write_root passes and no link reaches the marker or the inbox
     // (reaches_protected; rename: rename_now), whatever B checked. A writable open also follows a final link
@@ -79,7 +59,6 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         note(op, file_engine::refuse_outside_path, 0xfff6u);
         return;
     }
-#endif
     const U32 executor =
         action == file_engine::run_file || action == file_engine::run_closedir ? 0x889f76cau :
         action == file_engine::run_open || action == file_engine::run_opendir || action == file_engine::run_path ?
@@ -104,17 +83,12 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         return;
     }
     case file_engine::run_unmount: {
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
         const bool had = window_open != 0;
         close_engine(storage);
         // As build 154: failure while the window is still open, and when this close's
         // read-only reopen failed (a's storage is then unmounted).
         const bool ok = !window_open && (!had || window_result == U32(cold_storage::Result::ok));
         if (!window_open && engine == entry_write) engine = entry_read; // Test 066: one write per item
-#else
-        close_engine(storage);
-        const bool ok = true, had = false;
-#endif
         // Stock success is 1 (889f7710); 3 when this op 9 closed a window.
         session.reply(request, ok ? (had ? 3 : 1) : 0, ok ? 0 : error_access);
         ++r.executed;
@@ -132,7 +106,6 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         break;
     }
     case file_engine::run_path: { // access, unlink, mkdir, rmdir
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
         const bool marker = (op == 0x25u || op == 0x27u) && marker_exists();
         if (marker && stat_into(path_copy, marker_record[1]) && same_object()) {
             session.reply(request, 0xffffffffu, error_access);
@@ -142,12 +115,8 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         }
         stock<0x889f6feau, void>(request);
         if (marker && !stat_into(marker_path, marker_record[1])) restore_marker(op);
-#else
-        stock<0x889f6feau, void>(request);
-#endif
         break;
     }
-#if defined(XYF_USB_FILE_WRITE)
     case file_engine::run_rename_from: { // keep the source
         const bool ok = writable && write_root(path_copy);
         if (ok) {
@@ -168,10 +137,8 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         note(op, action, error ? 0xff00u | error : 0);
         return;
     }
-#endif
     case file_engine::run_read: stock<0x889f6cd6u, void>(request); break; // may re-post itself (889f66fc)
     case file_engine::run_write: stock<0x889f6dcau, void>(request); break;
-#if defined(XYF_MTP)
     case file_engine::run_closedir:
         stock<0x889f76cau, void>(request);
         untrack_dir(handle);
@@ -183,16 +150,12 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         break;
     }
     case file_engine::run_readdir: stock<0x889f6b7cu, void>(request); break;
-#endif
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE) // #171: stat and statfs (storage.space) in every USB build
     case file_engine::run_query: stock<0x889f72e4u, void>(request); break;
-#endif
     default: {
         const U32 error = action == file_engine::refuse_handle || action == file_engine::refuse_mount ? error_badf :
                           action == file_engine::refuse_full                                          ? error_mfile :
                           action == file_engine::refuse_read_only                                     ? error_rofs :
                                                                                                         error_access;
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE) // #171
         if (vtable == file_engine::query_class) {
             // 131: the query class always answers with a body too (stock 889f72e4: 0x22 stat
             // 0x34 bytes, 0x23 statfs 0x0c, 0x31 a 64-bit value 8). Refuse with a zeroed one
@@ -207,8 +170,6 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             note(op, action, 0xfffcu);
             return;
         }
-#endif
-#if defined(XYF_MTP)
         if (vtable == sector_class && op == 0x2fu) {
             // 128: b's readdir always waits for a 0x10c-byte entry (stock 889f6b7c sends one
             // even at the end of a folder). A refusal without it froze b inside its USB
@@ -224,7 +185,6 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             note(op, action, 0xfffdu);
             return;
         }
-#endif
         session.reply(request, 0xffffffffu, error);
         ++r.refused;
         note(op, action, 0xffffu);

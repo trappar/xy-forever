@@ -34,15 +34,11 @@ uint32_t menu_pause_us() {
     if (loop_from) return mtp_pause_us;
 #endif
     if (serial_traffic()) return serial_pause_us;
-#if defined(XYF_USB_FILE_WRITE)
     // #416: while a job works (an import, a build, a content switch, a record, a plan's pack step), no pause: its slices
     // and the frames are the pass (the pause was a fifth of a 20 ms slice's time).
     if (job_running_not_gc()) return 0u;
     if (hash_active) return 0u; // #327: a file.hash's slices too
-#if defined(XYF_TFW_CHECK)
     if (pack_job_running() || pack_import_active) return 0u; // (the Content page's peek too)
-#endif
-#endif
     return 5000u;
 }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
@@ -63,31 +59,21 @@ U32 host_answered() {
     return host_answers;
 }
 bool host_hollow() {
-#if defined(XYF_USB_FILE_WRITE)
     const bool work = package_active || stream_ending || uploading() || host_installs;
-#else
-    const bool work = host_installs || (put_expected && result.put_received != put_expected);
-#endif
     return xyf::usb_pulse::step(host_pulse, work, host_answered() + result.put_received + install_moves, now());
 }
 volatile U32 boot_claimed __attribute__((section(".data"))) = 0;
 void boot_claim(bool on) { boot_claimed = on ? 1u : 0u; }
 bool boot_running() {
-#if defined(XYF_MODS_PAGE)
     if (xy_forever::mods_io::booting()) return true;
-#endif
     return boot_claimed != 0;
 }
 // #456 (usb_service.hpp boot_claim): a serial request refused while a boot runs (#470: answered booting).
 bool boot_refuses(U32 type) {
     if (!boot_running()) return false;
-#if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
     if (type == t_mtp_tunnel) return false; // MTP, as on its own interface: the responder answers Device_Busy
-#endif
-#if defined(XYF_SETTINGS)
     trust_check();
     if (confirm_on() && trust_state != trust_allowed) return true; // no question over the progress screen
-#endif
     return type != P::t_status && type != P::t_job_status && type != P::t_menu_converge && type != P::t_menu_log &&
            type != P::t_screen && type != P::t_key;
 }
@@ -99,19 +85,15 @@ uint32_t host_marks() {
     return host_hollow() ? marks | 4u : marks;
 }
 const char* host_activity() {
-#if defined(XYF_CONTENT_SWITCH)
     if (const char* message = uninstall_message()) return message;
-#endif
     if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // #314: never silent
     if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
     if (install_line) return host_line(line_install);
-#if defined(XYF_USB_FILE_WRITE)
     if (job_state == job_busy && job_usb)
         return host_line(job_kind == 1 ? line_content :
                          job_kind == 2 ? line_save :
                          job_kind == 3 ? line_files :
                                          line_work);
-#endif
     return host_change && now() - host_change_ms < host_activity_ms ? host_line(host_change) : nullptr;
 }
 const char* version_label() { return "v" XYF_VERSION; }
@@ -252,42 +234,32 @@ uint32_t home_pump() {
     XYF_LAP(lap_image);
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
-#if defined(XYF_SETTINGS)
     // #21: the settings first (USB mode, #65's question: settings.json through A, which serves within a pass or two); a
     // slow storage start (a full scan) or no answer: the defaults after usb_settings_ms. USB starts the same either way.
     if (usb_deferred && !settings_load() && now() - usb_deferred_ms < usb_settings_ms) return 0;
-#endif
     if (usb_deferred) {
         usb_deferred = 0;
         usb_begin();
         return 0;
     } // the flag, then the boot's only start
 #endif
-#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
-    if (!pack_import_active && !uninstall_active())
-#endif
-        stage2_turn();
+    if (!pack_import_active && !uninstall_active()) stage2_turn();
     XYF_LAP(lap_stage2);
-#if defined(XYF_USB_FILE_WRITE)
     rehearsal_pump();
     XYF_LAP(lap_rehearsal);
     if (!rehearsal_active()) {
-#if defined(XYF_TFW_CHECK)
         pack_import_pump();
         XYF_LAP(lap_pack_import);
         pack_job_pump(); // #290: a boot plan's pack step
         XYF_LAP(lap_pack_job);
-#endif
         recovery_turn();
         report_turn();
         package_turn();
         XYF_LAP(lap_turns);
         job_pump(); // a slice of the running job
         XYF_LAP(lap_job);
-#if defined(XYF_CONTENT_SWITCH)
         if (uninstall_turn()) home_reboot(uninstall_restart);
         XYF_LAP(lap_uninstall);
-#endif
         boot_sweep_turn(); // #3: leftover tmp/job-* folders, a step per pass
         XYF_LAP(lap_sweep);
         stream_turn(); // #4: a streamed write left without data
@@ -297,28 +269,21 @@ uint32_t home_pump() {
         XYF_LAP(lap_streams);
         settle_turn(); // a window close still out
         XYF_LAP(lap_settle);
-#if defined(XYF_MENU_LOG)
         menu_log_turn(); // #356: jobs' lines; the log's file read or written once quiet
         XYF_LAP(lap_menu_log);
-#endif
         if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
             settle_writes();
         XYF_LAP(lap_close);
     }
-#endif
 #if defined(XYF_MTP_USB)
     composite_turn(); // the driver's pass, the HELLO bound (fallback restart)
 #endif
-#if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
     mtp_pump(); // responder steps for a slice (one file request each)
-#endif
 #if defined(XYF_MTP_USB)
     mtp_burst(); // speed: more passes of both while MTP traffic is active
 #endif
     XYF_LAP(lap_mtp);
-#if defined(XYF_SETTINGS)
     trust_turn(); // #65: the question's answer (the keys came this pass)
-#endif
     XYF_LAP(lap_trust);
     return home_receive();
 }
@@ -351,9 +316,7 @@ static U32 home_receive() {
             moved = now();
         } else if (now() - moved >= serial_quiet_ms) break;
     }
-#if defined(XYF_USB_FILE_WRITE)
     stream_settle(); // never left out past the serial requests
-#endif
     host_answered();
     host_serving = 0;
     return leave;
@@ -394,38 +357,28 @@ static U32 home_receive_chunk() {
         const U32 gate = request_gate(type, payload, length);
         ++r.frames;
         r.last_type = type;
-#if defined(XYF_USB_FILE_WRITE)
         if (type != P::t_write_data) stream_settle(); // a streamed write's piece left out on A, collected first
         if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
         if (type != P::t_list_dir) list_end(); // a listing's folder too
-#endif
         host_framed = 1;
         host_frame_ms = now(); // the USB mark
         if (transfer_type(type) || type == P::t_screen) serial_ms = host_frame_ms | 1u; // the short pause
         bool off = false; // #191: USB mode MTP refuses it
-#if defined(XYF_SETTINGS)
         off = type != P::t_hello && serial_refuses(type);
-#endif
         if (starts_change(gate)) install_line = 0; // the host goes on to something else
         if (const U32 line = off ? 0u : change_line(gate)) {
             host_change = line;
             host_change_ms = host_frame_ms;
-#if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
             if (mtp_on) mslot().responder.invalidate(); // speed: MTP's cached object facts (mtp_responder.hpp)
-#endif
         }
-#if defined(XYF_SERVICE_SCREEN)
         key_ui::host_view(); // drawn before a long request runs
-#endif
         U32 leave = 0;
         if (type == P::t_hello) {
             if (!home_greeted) {
                 home_greeted = 1;
                 if (!r.hello_at_ms) r.hello_at_ms = now();
             }
-#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
             if (!pack_import_active && !uninstall_active())
-#endif
                 if (!s2_tried) stage2_load(); // once per boot, before the reply
             hello(seq);
 #if defined(XYF_MTP_USB)
@@ -434,36 +387,27 @@ static U32 home_receive_chunk() {
         } else if (!home_greeted) status_only(type, seq, P::s_state);
         else if (off) status_only(type, seq, P::s_serial_off); // #191: answered at once, nothing done
         else if (boot_refuses(type)) status_only(type, seq, P::s_booting); // #456, #470: a boot runs
-#if defined(XYF_SETTINGS)
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // #65: asks, or not allowed
-#endif
 #if defined(XYF_MTP_USB)
         else if (type == t_mtp_usb) mtp_usb_command(seq, payload, length); // the probe (test build only)
 #endif
-#if defined(XYF_CRASH_TRIGGER) && defined(XYF_USB_FILE_WRITE)
+#if defined(XYF_CRASH_TRIGGER)
         else if (type == t_crash) crash_command(seq, payload, length); // a fault on purpose (test build only)
 #endif
-#if defined(XYF_USB_FILE_WRITE)
-        else if (hash_active && !P::answers_while_busy(type)
-#if defined(XYF_MTP_SESSION)
-                 && type != t_mtp_tunnel // the MTP test transport goes on, as MTP over USB does
-#endif
+        else if (hash_active && !P::answers_while_busy(type) &&
+                 type != t_mtp_tunnel // the MTP test transport goes on, as MTP over USB does
         )
             status_only(type, seq, P::s_busy); // #327: a file.hash runs (hash_turn); what reads RAM only answers
         else if (uninstall_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
         else if (serial_change_blocked(gate)) status_only(type, seq, P::s_busy);
         else if (type == P::t_uninstall_start) uninstall_command(seq, payload, length);
-#if defined(XYF_TFW_CHECK)
         else if ((pack_import_active || pack_taking) && !P::answers_while_busy(type)) // #291: STOP is a key
             status_only(type, seq, P::s_busy);
-#endif
 #if defined(XYF_A_STAGE)
         else if (type == P::t_a_rehearsal) rehearsal_command(seq, payload, length);
         else if (rehearsal_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
 #endif
-#if defined(XYF_MTP_SESSION)
         else if (type == t_mtp_tunnel) mtp_tunnel(seq, payload, length); // the test transport
-#endif
         else if (type == P::t_package_session) package_session(seq, payload, length);
         else if (job_blocks(gate)) status_only(type, seq, P::s_busy); // one request slot
         else if (type == P::t_package_list) package_list(seq, payload, length);
@@ -477,7 +421,6 @@ static U32 home_receive_chunk() {
         else if (type == P::t_settings_get) settings_get(seq, payload, length);
         else if (type == P::t_settings_set) settings_put(seq, payload, length);
         else if (type == P::t_menu_converge) menu_converge(seq, payload, length);
-#endif
         else if (type == P::t_status) status(seq);
         else if (type == P::t_read_file) read_file(seq, payload, length);
         else if (type == P::t_screen) screen(seq, payload, length);
@@ -487,7 +430,6 @@ static U32 home_receive_chunk() {
         else if (type == P::t_put_end) put_end(seq);
         else if (type == P::t_install) host_install(seq, payload, length, false);
         else if (type == P::t_uninstall) host_install(seq, payload, length, true);
-#if defined(XYF_USB_FILE_WRITE)
         else if (type == P::t_file_write) file_write(seq, payload, length);
         else if (type == P::t_list_dir) list_dir(seq, payload, length);
         else if (type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir)
@@ -499,13 +441,8 @@ static U32 home_receive_chunk() {
         else if (type == P::t_write_end) write_end(seq);
         else if (type == P::t_hash_file) hash_file(seq, payload, length);
         else if (type == P::t_read_stream) read_stream(seq, payload, length);
-#endif
-#if defined(XYF_TFW_CHECK)
         else if (type == P::t_tfw_check) tfw_check(seq, payload, length);
-#endif
-#if defined(XYF_USB_FILE_WRITE)
         else if (type == P::t_menu_log) menu_log_read(seq, payload, length); // #356
-#endif
         else if (type == P::t_key) {
             const bool ok = length == 8 && P::get32(payload) < 64u && P::get32(payload + 4) <= 1u;
             if (ok) key_ui::inject_key(P::get32(payload), P::get32(payload + 4));
@@ -513,9 +450,7 @@ static U32 home_receive_chunk() {
         } else if (type == P::t_library_boot) { // boot a named entry once; the default stays
             const U32 chosen = library_boot(seq, payload, length);
             if (chosen) {
-#if defined(XYF_MENU_LOG)
                 menu_log_leave("leave: boot once (library.boot):", xyf_boot::catalog()->items[chosen - 1].id);
-#endif
                 dry_run = 0;
                 carried_flags = flags();
                 held = 0;
@@ -525,10 +460,8 @@ static U32 home_receive_chunk() {
             const U32 mode = length == 4 ? P::get32(payload) : 0;
             bool ok = length == 0 || (length == 4 && mode <= 1);
             if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
-#if defined(XYF_MENU_LOG)
             if (ok && mode == 1) menu_log_restart("restart: dry run (menu.continue)");
             else if (ok) menu_log_leave("leave: boot the default (menu.continue)");
-#endif
             if (ok) settle_writes(false); // A's window closed before the boot
             if (ok && mode == 1) ok = menu_link::usb_command(storage_server::dry_run_item);
             if (ok) {
@@ -551,10 +484,8 @@ static U32 home_receive_chunk() {
             if (target > reboot_menu) status_only(type, seq, P::s_bad_request);
             else {
                 status_only(type, seq, P::s_ok);
-#if defined(XYF_MENU_LOG)
                 if (target == reboot_os) menu_log_leave("restart: device.reboot", "to the default firmware");
                 else menu_log_restart("restart: device.reboot", "to the menu");
-#endif
                 settle_writes(false);
                 const U32 t = now();
                 while (now() - t < 50u) {}
@@ -564,12 +495,10 @@ static U32 home_receive_chunk() {
         } // stage 2's types (stage2.info)
         else
             status_only(type, seq, P::s_unsupported);
-#if defined(XYF_USB_FILE_WRITE)
         if (package_file) {
             package_ms = now();
             package_file = 0;
         }
-#endif
         XYF_LAP_COMMAND(type);
         P::next(parser);
         if (leave) {

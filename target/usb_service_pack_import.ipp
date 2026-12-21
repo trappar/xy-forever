@@ -1,5 +1,4 @@
 // B owns the file session until the pack is published or scratch cleanup ends.
-#if defined(XYF_TFW_CHECK)
 namespace sp = xy_forever::sound_pack_archive;
 namespace tf = xy_forever::tfw_import;
 namespace zip = xyf_core::zip;
@@ -97,9 +96,6 @@ struct PackImportJob {
 };
 constexpr U32 pack_import_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack import workspace");
-#if !defined(XYF_MTP_SESSION)
-static_assert(pack_import_work + sizeof(PackImportJob) <= file_client::stream_buffer, "the read-ahead buffer is free");
-#endif
 PackImportJob& import_job() { return *reinterpret_cast<PackImportJob*>(pack_import_work); }
 
 bool pack_import_checkpoint(void* context) {
@@ -259,14 +255,12 @@ void pack_import_end(PackImportJob& j, U32 code) {
     }
     pack_import_error = code;
     if (code) pack_import_site |= (closed ? U32(pack_source_close) : 0u) | (j.io.lost() ? U32(pack_link_lost) : 0u);
-#if defined(XYF_MENU_LOG)
     if (code && code != P::s_cancelled && !j.peek) { // #195: where it stopped (pack_change.failure_site reads it)
         char at[12], detail[12];
         at[decimal_text(at, pack_import_site)] = 0;
         detail[decimal_text(detail, pack_import_detail)] = 0;
         menu_log_event("pack: stopped at", at, detail);
     }
-#endif
     const bool kept = code == P::s_cancelled && j.pause; // #291: a pause keeps what is done for the resume
     if (j.created && code && !kept && !closed && !j.io.lost() && tree_begin(j.tree, j.staging)) {
         pack_import_site |= pack_cleanup;
@@ -868,5 +862,3 @@ U32 pack_import_toggle(const char* name, bool enable) {
     settle_begin();
     return ok ? P::s_ok : io.lost() ? P::s_link : P::s_storage;
 }
-
-#endif

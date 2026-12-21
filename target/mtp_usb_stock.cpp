@@ -23,7 +23,6 @@ void free_urb(Urb* u) { stock<0x88a09418u, void>(u); } // urb + buffer
 // #348: the event a SET_CONFIGURATION raises (88a09c56), for the configuration the device already has: the stack
 // sets its endpoints up again (88a08b16) and tells the driver (event 6).
 void reconfigure(uintptr_t dev) { stock<0x88a094fau, int>(dev, 6u); }
-#if XYF_MTP_USB_KICK // off: needs the developer's yes
 void kick(Endpoint* e) { stock<0x88a094aau, void>(e); } // idle endpoint takes its queue head
 void kick_rx(U32 n) { // service a parked RX packet
     if (!rx_service_allowed(n)) return; // never EP0 or another endpoint
@@ -32,11 +31,6 @@ void kick_rx(U32 n) { // service a parked RX packet
 bool rx_parked(U32 n) { // MUSB RxCSR: RxPktRdy
     return (xyf::smmr::read16(0x200d0106u + 0x10u * n) & 1u) != 0;
 }
-#else
-void (*const kick)(Endpoint*) = 0;
-void (*const kick_rx)(U32) = 0;
-bool (*const rx_parked)(U32) = 0;
-#endif
 U32 mask() {
     U32 old;
     __asm__ volatile("CLI %0;" : "=d"(old) : : "memory");

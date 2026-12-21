@@ -28,7 +28,7 @@ Directory contents may change between pages; use package.session for a stable co
 | `item` | rest, 0..980 B | At most one item: LF key=value ASCII text; empty on end |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `link`, `storage`, `not_found`, `too_large`. The reply never gains fields (it ends
-in `rest`). Tool timeout: 600 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.21.
+in `rest`). Tool timeout: 600 s. Since 1.21.
 
 ### 0x4a `state.get`
 
@@ -53,7 +53,7 @@ repair command.
 | `text` | rest, 0..1004 B | Exact stored bytes (up to 1004); slot CRCs and journal version remain visible |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `link`, `storage`, `not_found`, `range`. The reply never gains fields (it ends in
-`rest`). Tool timeout: 60 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.21.
+`rest`). Tool timeout: 60 s. Since 1.21.
 
 ### 0x4b `storage.space`
 
@@ -73,5 +73,4 @@ zero free blocks is valid. Does not mount storage for writing.
 | `free_low` | u32 | low 32 bits of free bytes |
 | `free_high` | u32 | high 32 bits of free bytes |
 
-On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `link`, `storage`, `not_found`. Tool timeout: 60 s. Build switch
-`XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.44.
+On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `link`, `storage`, `not_found`. Tool timeout: 60 s. Since 1.44.

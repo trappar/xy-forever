@@ -130,22 +130,18 @@ class FileBootTest(unittest.TestCase):
             'trace_slot::locate_zero(',
         ):
             self.assertIn(check, admit)
-        # a (role 0): an image is admitted before it is hashed and frozen for b
-        # (in a_prepare for the CHECK-before-BOOT flow, inline otherwise).
+        # a (role 0): an image is admitted before it is hashed and frozen for b (in a_prepare: CHECK before BOOT).
         self.assertIn('r.admit_reason = admit(', body(SOURCE, 'U32 a_prepare('))
         owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
         self.assertLess(
             owner.index('a_prepare(storage, mounted, lib, index, bytes, crc)'), owner.index('session.freeze_image(')
         )
-        inline = owner[owner.index('#else\n        if (item != xyf_boot::item_boot_default') :]
-        self.assertLess(inline.index('r.admit_reason = admit('), inline.index('session.freeze_image('))
         # b (role 1): every received image is admitted before the session may release.
         client = body(SOURCE, 'bool role1_menu_boot(U32& bytes) {')
         parts = client.split('session.admit(received)')
-        self.assertEqual(len(parts), 3)  # two receive loops
-        for part in parts[:2]:
-            self.assertIn('r.admit_reason = admit(', part)
-            self.assertIn('if (r.admit_reason != reason_ok) break;', part)
+        self.assertEqual(len(parts), 2)  # one receive loop
+        self.assertIn('r.admit_reason = admit(', parts[0])
+        self.assertIn('if (r.admit_reason != reason_ok) break;', parts[0])
 
     def test_owner_refuses_only_without_data_body_and_before_release(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')

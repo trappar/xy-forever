@@ -131,7 +131,7 @@ def check_otp_rules(raw, symbols, enabled):
     if not enabled:
         require(
             not rom_references(raw) & OTP_CALLS and not has('otp_keys') and not has('tfw_check'),
-            'OTP provider or tfw.check linked without XYF_TFW_CHECK',
+            'OTP provider or tfw.check linked in a mode without tfw.check',
         )
         return
     for address in (OTP_READ, OTP_INIT):

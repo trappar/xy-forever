@@ -48,22 +48,17 @@ without a `.h =` immediate, register-call targets.
 
 ### Feature switches
 
-The C++ is one source tree compiled with different `-DXYF_…` switches per mode.
-`features(mode)` and the mode tuples near the top of `xyf_build.py` decide them.
+The C++ is one source tree; every product feature is compiled in every build. Only diagnostic and test builds
+add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 
-| Switch | Modes | What it adds |
+| Switch | Builds | What it adds |
 |---|---|---|
-| `XYF_FILE_BOOT` | product | file/library boot with the menu inside its session (`file_boot.cpp`, `xyf_boot.hpp`) |
-| `XYF_MENU_LINK`, `XYF_REMOTE_READ` | product | the USB service's command link (`menu_link.cpp`), and A's storage server |
-| `XYF_USB_SERVICE` | product | the USB service on B |
-| `XYF_MTP` | product | A's file executor |
-| `XYF_TFW_CHECK` | product | `tfw.check`: B reads its OTP keys (`otp_keys.cpp`) and checks a `.tfw` (`native/tfw_check`) |
-| `XYF_USB_SET_DEFAULT`, `XYF_USB_FILE_WRITE`, `XYF_PLAIN_IMAGES`, `XYF_SERVICE_SCREEN`, `XYF_USB_MENU`, `XYF_MENU_ON_FAILURE`, `XYF_SERVICE_ON_MARKER_ONLY` | product | product boot, storage and USB features, proven on hardware |
-| `XYF_ONE_SESSION` | product | boot model v3 |
+| `XYF_MTP_USB` | every device build, not the simulator | the composite MTP USB driver on the stock USB stack (`mtp_usb*.cpp`); the simulator has its own USB |
 | `XYF_FRAME_LOG`, `XYF_A_STAGE` | `--xyf-frames` (the simulator's `frames` variant has `XYF_A_STAGE`) | lab diagnostics, never the product (its verifier refuses them): the frame log (#415), and #8's RAM-only A staging rehearsal (`dev.a_rehearsal`) |
-| `XYF_NO_EMBEDDED` | product | no embedded OS; `xy_forever_no_image()` halt screen |
-
-Host tests compile `usb_service.cpp` and `storage_server.cpp` with subsets.
+| `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write (#417) |
+| `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose (#102) |
+| `XYF_MTP_USB_TRIAL` | `--xyf-mtp-usb` | the old MTP USB trial's flag file, marks and fallback |
+| `XYF_SIM` | the simulator | its stand-ins for the hardware |
 
 ## Source layout
 

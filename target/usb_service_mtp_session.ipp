@@ -1,5 +1,4 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-#if defined(XYF_MTP_SESSION)
 #if defined(XYF_SIM)
 }
 namespace xyf_sim {
@@ -169,11 +168,7 @@ void mtp_pump() {
     const U32 start = now();
     if (m.stage == ms::st_running) {
         if (job_running()) m.responder.invalidate(); // speed: the job changes files (cache)
-#if defined(XYF_SETTINGS)
         const uint16_t off = xy_forever::usb_service::mtp_off() ? mr::r_access_denied : 0; // #191: USB mode Serial
-#else
-        const uint16_t off = 0;
-#endif
         m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off); // #456: a boot runs
         for (;;) { // one file request per step
             if (!m.responder.step()) break;
@@ -193,12 +188,10 @@ void mtp_pump() {
             m.progress_ms = now();
             m.held_ms = 0; // (a cancelled wait)
         }
-#if defined(XYF_CONTENT_SWITCH)
         if (m.files.put[0]) { // a copy into the inbox: a delete mark on its name goes
             inbox_put_name(m.files.put);
             m.files.put[0] = 0;
         }
-#endif
         mtp_say(false);
     } else if (m.stage == ms::st_leaving) {
         if (m.responder.step()) return; // the cancel: close, remove a partial upload
@@ -323,4 +316,3 @@ void mtp_tunnel(uint8_t seq, const uint8_t* payload, U32 length) {
     result.last_status = code;
     send(t_mtp_tunnel, seq, files, n);
 }
-#endif

@@ -56,15 +56,10 @@ xyf_module(peer_services target/peer_services.cpp native/peer_boot.cpp native/ha
 xyf_module(file_engine target/file_engine.cpp)
 xyf_module(stage2 target/xyf_stage2.cpp target/xyf_crc32.cpp native/hash.cpp)
 xyf_module(usb_service target/usb_proto.cpp target/xyf_crc32.cpp target/usb_service.cpp target/storage_server.cpp)
-set_source_files_properties(${ROOT}/target/usb_service.cpp PROPERTIES COMPILE_DEFINITIONS XYF_USB_SERVICE=1)
 xyf_module(trace_slot native/trace_slot.cpp native/ldr.cpp)
 xyf_module(ui target/ui_gfx.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp native/json.cpp
            target/xyf_library.cpp target/xyf_state.cpp target/xyf_crc32.cpp target/xyf_catalog.cpp target/xyf_menu.cpp
            target/xyf_menu_view.cpp target/xyf_mods.cpp target/xyf_mods_view.cpp)
-# storage_server.cpp: these defines only add host functions (the write scope, the install allowlist), so one
-# build serves the default, file-write and USB-service tests.
-set_source_files_properties(${ROOT}/target/storage_server.cpp PROPERTIES
-                            COMPILE_DEFINITIONS "XYF_USB_FILE_WRITE=1;XYF_USB_SERVICE=1")
 
 add_library(firmware OBJECT ${FIRMWARE_SOURCES})
 set_target_properties(firmware PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
@@ -128,8 +123,7 @@ target_include_directories(doctest PRIVATE ${ROOT}/native ${ROOT}/target ${ROOT}
                            ${ROOT}/third_party/doctest)
 install(TARGETS doctest RUNTIME DESTINATION xyf_hosttest)
 
-# Five case files run production code cut from the sources at build time (tests/native/extract.py), with the
-# defines that code is built with.
+# Five case files run production code cut from the sources at build time (tests/native/extract.py).
 set(EXTRACTED ${CMAKE_CURRENT_BINARY_DIR}/extracted)
 set(EXTRACT_OUT ${EXTRACTED}/role_a_dispatch.inc ${EXTRACTED}/lifecycle.inc ${EXTRACTED}/fake_fs.inc
                 ${EXTRACTED}/default.inc ${EXTRACTED}/install_verify.inc ${EXTRACTED}/content_row.inc
@@ -145,10 +139,6 @@ add_custom_command(OUTPUT ${EXTRACT_OUT}
   VERBATIM)
 target_sources(doctest PRIVATE ${EXTRACT_OUT})
 target_include_directories(doctest PRIVATE ${EXTRACTED})
-set_source_files_properties(${ROOT}/tests/native/v3_write_lifecycle_test.cpp PROPERTIES
-                            COMPILE_DEFINITIONS "XYF_ONE_SESSION=1;XYF_USB_FILE_WRITE=1")
-set_source_files_properties(${ROOT}/tests/native/v3_default_refresh_test.cpp PROPERTIES
-                            COMPILE_DEFINITIONS XYF_ONE_SESSION=1)
 
 # Programs and loadable libraries the tests and the host tools run (#229), each its own build with its own defines and
 # flags where the extension's one build cannot serve: fresh static state per test (a library copied and loaded
@@ -208,18 +198,15 @@ add_custom_command(OUTPUT ${REWRITTEN}
   COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/generate.py rewrite ${ROOT}
           ${ROOT}/target/tfw_device_check.cpp ${REWRITTEN}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/generate.py ${ROOT}/xy_forever/sim.py ${ROOT}/target/tfw_device_check.cpp VERBATIM)
-xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__bfin__=1 -DXYF_TFW_CHECK=1
+xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__bfin__=1
   -DXYF_HOST_CYCLES=1
   INCLUDES ${ROOT}/target USES target/tfw_device_check.cpp
   SOURCES tests/tfw_import_source_bridge.cpp ${REWRITTEN} target/tfw_import_source.cpp target/file_engine.cpp
           target/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/tfw_signature.cpp native/p224.cpp
           native/aes.cpp native/hash.cpp)
 xyf_program(clock LIBRARY OPTIONS ${STRICT} INCLUDES ${ROOT}/target SOURCES tests/clock_bridge.cpp)
-# The composite USB driver against the stack model, without and with the RX kick (XYF_MTP_USB_KICK).
-foreach(kick 0 1)
-  xyf_program(mtp_usb_kick${kick} OPTIONS ${STRICT} ${ASAN} -DXYF_MTP_USB_KICK=${kick}
-    SOURCES target/mtp_usb.cpp target/mtp_usb_test.cpp native/mtp_responder.cpp)
-endforeach()
+# The composite USB driver against the stack model.
+xyf_program(mtp_usb OPTIONS ${STRICT} ${ASAN} SOURCES target/mtp_usb.cpp target/mtp_usb_test.cpp native/mtp_responder.cpp)
 xyf_program(proto LIBRARY OPTIONS -O1 ${STRICT} INCLUDES ${ROOT}/target
   SOURCES target/usb_proto.cpp target/xyf_crc32.cpp tests/proto_bridge.cpp)
 xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES ${ROOT}/target

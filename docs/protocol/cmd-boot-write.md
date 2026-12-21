@@ -59,5 +59,4 @@ Confirm the return of the stock OS before reporting success.
 | `job` | u32 | job id to pass to job.status |
 | `serial` | bytes[16] | unit USB serial, zero padded when unavailable; match it to the stock USB device after restart |
 
-On an error: the status only. Errors: `bad_request`, `busy`, `link`, `storage`, `refused`. Tool timeout: 5 s. **Destructive**: ask the user first. Build switch
-`XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.38.
+On an error: the status only. Errors: `bad_request`, `busy`, `link`, `storage`, `refused`. Tool timeout: 5 s. **Destructive**: ask the user first. Since 1.38.

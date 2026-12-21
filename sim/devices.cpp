@@ -213,7 +213,6 @@ void sim_line_key() { // as key_ui: a key takes a failure's or a note's line awa
     sim_line = " ";
 }
 #include "settings_page.ipp"
-#if defined(XYF_MODS_PAGE)
 // The progress screen (#197: the converge sequence, key_ui draws it in place of any page): a full redraw, with the
 // home row and screen under it (they never change).
 // #418: the dots the progress screen lights (xyf_mods_view: 400 for the whole plan's bar)
@@ -233,7 +232,6 @@ void log_bar() {                        // a progress-only redraw (the bar and i
     xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u ms=%u plan_now=%u plan_steps=%u dots=%u", r.job,
                  r.bar, r.job_phase, r.job_done, r.job_total, device_ms(), r.plan_now, r.plan_steps, plan_dots(r));
 }
-#endif
 // The USB mark and the activity line key_ui draws (draw_screen), logged on each change ("menu: usb mark on", "hollow",
 // "menu: usb line: USB: installing XY Forever") where key_ui redraws them: every menu pass and key_ui::host_view.
 bool sim_usb_seen = false, sim_usb_hollow = false, sim_mtp_hollow = false;
@@ -308,15 +306,11 @@ void sim_frame(bool starting = false) {
     xyf::screen::Facts f = {};
     f.starting = starting;
     f.leaving = sim_leaving;
-#if defined(XYF_SETTINGS)
     f.ask = xy_forever::usb_service::trust_prompt();
     f.uninstall = xy_forever::usb_service::uninstall_message() != 0;
     f.saver = sim_saver.on != 0;
-#endif
-#if defined(XYF_MODS_PAGE)
     f.converging = xy_forever::mods_io::converging();
     f.progress = xy_forever::mods_io::progress_shown();
-#endif
     const xyf::screen::Kind k = xyf::screen::kind(f);
     if (k == xyf::screen::held || k == sim_drawn) return;
     sim_drawn = k;
@@ -326,7 +320,6 @@ void sim_frame(bool starting = false) {
 // A key from the PSoC (real_keys_deliver) or the host's KEY command (inject_key), as key_ui's on_key.
 void key_event(uint32_t key, uint32_t pressed, bool injected) {
     xy_forever::knob_input::log_key(key, pressed != 0, injected, device_ms()); // as key_ui's on_key
-#if defined(XYF_SETTINGS)
     const bool on = sim_saver.on != 0;
     if (xyf::saver::input(sim_saver, key, pressed != 0, device_ms())) { // as key_ui: nothing else
         if (on)
@@ -338,7 +331,6 @@ void key_event(uint32_t key, uint32_t pressed, bool injected) {
         xyf_sim::log("trust: key %u %s (%s)", key, pressed ? "pressed" : "released", injected ? "injected" : "real");
         return;
     }
-#endif
     if (key == xyf::menu::key_minus || key == xyf::menu::key_plus) // the repeat tests time from these
         xyf_sim::log("menu: key %u %s at %u ms", key, pressed ? "pressed" : "released", device_ms());
     xyf::key_repeat::event(sim_held, key, pressed != 0, device_ms());
@@ -424,13 +416,11 @@ extern "C" void xy_forever_key_ui() {
     xyf::menu::start(sim_app, xyf_boot::catalog(), true);
     sim_app.storage = xyf_boot::storage_view(); // 193: as key_ui.cpp
     if (const char* note = usb_service::start_note()) sim_set_line(note, false, true);
-#if defined(XYF_MODS_PAGE)
     if (const uint32_t doubt = xyf_boot::take_converge()) { // #197: as key_ui.cpp (a plain power-on A doubted)
         xyf_sim::log("menu: power-on converge: doubt %u%s", doubt, // #507: the reason a test cannot guess
                      doubt & xyf::converge::doubt_catalog ? " (op1_factory.json changed)" : "");
         mods_io::converge_begin(mods_io::why_power_on, doubt);
     }
-#endif
     sim_menu = true;
     sim_leave = false;
     sim_pending = -1;
@@ -446,23 +436,15 @@ extern "C" void xy_forever_key_ui() {
     sim_screen = true;
     sim_frame();
     bool noted = false;
-#if defined(XYF_SETTINGS)
     bool settings_logged = false;
-#endif
     for (;;) {
-#if defined(XYF_SETTINGS)
         sim_settings_pass(settings_logged);
-#endif
         knob_deliver(); // where key_ui's stock poll runs
         real_keys_deliver(); // the PSoC's key events
         { // as key_ui.cpp turn_knobs
             const knob_input::Result& k = knob_input::result;
             const uint32_t before[] = {k.frames, k.dropped, k.resyncs, k.idle, k.pass_read, k.max_read};
-#if defined(XYF_MODS_PAGE)
             const bool job = mods_io::converging();
-#else
-            const bool job = false;
-#endif
             int32_t moves[4];
             const int32_t rows = knob_input::pass(device_ms(), !job, moves);
             const bool woke = k.frames != before[0] && // as key_ui turn_knobs (#315): a turn that wakes moves nothing
@@ -495,20 +477,16 @@ extern "C" void xy_forever_key_ui() {
         if (held != xyf::menu::Action::none) { // as key_ui.cpp (#187)
             xyf_sim::log("menu: hold %u of %u%s at %u ms", sim_app.hold_fill, xyf::menu::hold_steps,
                          sim_app.hold ? "" : ", done", device_ms());
-#if defined(XYF_SETTINGS)
             if (held == xyf::menu::Action::uninstall) { // #318: the Uninstall page's hold, to its end
                 sim_app.settings_note = usb_service::menu_uninstall();
                 xyf_sim::log("menu: %s", sim_app.settings_note);
             }
-#endif
         }
-#if defined(XYF_SETTINGS)
         { // #417: as key_ui
             const uint32_t os = usb_service::uninstall_check(sim_app.screen == xyf::menu::Screen::uninstall);
             if (os != sim_app.uninstall_os) xyf_sim::log("menu: uninstall restores: %u", os);
             sim_app.uninstall_os = os;
         }
-#endif
         if (xyf::key_repeat::due(sim_held, device_ms())) {
             xyf_sim::log("menu: repeat key %u at %u ms", sim_held.key, device_ms()); // as key_ui.cpp
             dispatch(sim_held.key, 1);
@@ -524,7 +502,6 @@ extern "C" void xy_forever_key_ui() {
                              xyf_boot::status());
             }
         }
-#if defined(XYF_MODS_PAGE)
         if (const uint32_t redraw = mods_io::pump()) { // as key_ui.cpp
             if (mods_io::converging() && redraw == 1) log_progress();
             else if (mods_io::converging()) log_bar();
@@ -572,16 +549,12 @@ extern "C" void xy_forever_key_ui() {
                 xyf_sim::log("menu: %s", now);
             }
         }
-#endif
-#if defined(XYF_CONTENT_SWITCH)
         uint32_t kind = 0;
         if (const char* line = usb_service::content_line(kind)) {
             sim_set_line(line, kind == usb_service::line_progress);
             if (!(line[0] == ' ' && !line[1])) usb_service::menu_log_shown("screen:", line); // #356: as key_ui's draw
         }
         sim_app.undo_offer = usb_service::content_offer(); // as key_ui.cpp
-#endif
-#if defined(XYF_MODS_PAGE)
         if (const uint32_t saved = mods_io::converge_state()) { // as key_ui.cpp
             if (saved == mods_io::converge_boot) {
                 // Deterministically hold a REAL completed Save at its pending boot boundary.
@@ -603,12 +576,10 @@ extern "C" void xy_forever_key_ui() {
                 const char* line = mods_io::converge_reason(&passes);
                 sim_set_line(line, false, passes);
                 mods_io::converge_done();
-#if defined(XYF_SETTINGS)
                 if (mods_io::setup_ended()) { // #289: as key_ui.cpp
                     usb_service::setup_end();
                     xyf_sim::log("setup: ended");
                 }
-#endif
             } else if (saved == mods_io::converge_failed) {
                 xyf_sim::log("menu: save failed: %s", mods_io::converge_reason());
                 sim_line = mods_io::converge_reason(); // as key_ui: it stays until a key
@@ -617,7 +588,6 @@ extern "C" void xy_forever_key_ui() {
                 mods_io::converge_done();
             }
         }
-#endif
         if (sim_leave) {
             const xyf::catalog::Catalog* c = xyf_boot::catalog();
             sim_leave = false;
@@ -633,15 +603,10 @@ extern "C" void xy_forever_key_ui() {
             break;
         }
         usb_view(); // as key_ui.cpp (before its redraw)
-#if defined(XYF_SETTINGS)
         { // as key_ui.cpp (#315)
             const bool was = sim_saver.on != 0;
             const uint32_t timeout = xyf::settings::saver_ms(usb_service::settings().saver);
-#if defined(XYF_MODS_PAGE)
             const bool build = usb_service::page_busy() || mods_io::converging();
-#else
-            const bool build = false;
-#endif
             if (xyf::saver::pass(sim_saver, device_ms(), timeout,
                                  xyf::saver::holds(sim_app, usb_service::trust_prompt()) || build ||
                                      usb_service::host_activity() != 0 || usb_service::host_requested())) {
@@ -653,7 +618,6 @@ extern "C" void xy_forever_key_ui() {
                 else ++sim_saver_frames;
             }
         }
-#endif
         if (xyf_boot::link_lost() && !usb_service::home_usb()) {
             xyf_sim::log("menu: storage link lost");
             break;

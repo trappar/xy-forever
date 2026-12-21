@@ -117,12 +117,10 @@ void plan_complete(Progress& p) { p.complete = 1; }
 }
 m::Progress run;
 }}
-#define XYF_MODS_PAGE 1
 #define XYF_OR_MTP_BUSY
 #include "persist.inc"
 #include "usb_service_package_session.ipp"
 #undef XYF_OR_MTP_BUSY
-#undef XYF_MODS_PAGE
 
 U32 session(U32 action, uint8_t token) {
     uint8_t data[40] = {};

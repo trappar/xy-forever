@@ -34,25 +34,15 @@ void read_file(uint8_t seq, const uint8_t* payload, U32 length) {
     file_client::finish_read(left, mounted);
 }
 
-// Test 054: the service screen (b's display); no-op without XYF_SERVICE_SCREEN,
-// and before the first HELLO of this boot: a boot without the host tool never
-// draws (normal use is unchanged even if drawing were ever to fail).
+// Test 054: the service screen (b's display); no-op before the first HELLO of this boot: a boot without the host
+// tool never draws (normal use is unchanged even if drawing were ever to fail).
 volatile U32 screen_on __attribute__((section(".data"))) = 0;
 volatile U32 home __attribute__((section(".data"))) = 0;             // Test 065: our reboot -> the menu is home
 volatile U32 home_greeted __attribute__((section(".data"))) = 0;
 volatile U32 menu_usb __attribute__((section(".data"))) = 0;     // Test 058: USB kept up for the menu
 void say(const char* a, const char* b = "", const char* c = "", const char* d = "") {
-#if defined(XYF_MENU_LOG)
     menu_log_add(true, a, b, c, d);                      // #356: what the service says, logged too
-#endif
-#if defined(XYF_SERVICE_SCREEN)
     if (screen_on) key_ui::service_screen(a, b, c, d);
-#else
-    (void)a;
-    (void)b;
-    (void)c;
-    (void)d;
-#endif
 }
 
 // SCREEN (Test 053): reply u32 status, u32 framebuffer address, then up to
@@ -259,7 +249,6 @@ U32 verify(U32 size, U32 crc) {
     return code;
 }
 
-#if defined(XYF_USB_FILE_WRITE)
 // A keeps its read-write window across this boot's FILE_WRITEs. B closes it (op 9, bounded)
 // once no write came for storage_server::window_settle_ms, and before a command A would close it
 // for (install, set default, CONTINUE, REBOOT): A closing it in its own loop (window_idle_ms, the
@@ -272,12 +261,10 @@ volatile U32 closing __attribute__((section(".data"))) = 0;
 // #21: the next close ends a settings.json save: no catalog fetch (the library is unchanged and the menu keeps its
 // row). Taken by that close's settle_end.
 U32 settle_quiet __attribute__((section(".data"))) = 0;
-#if defined(XYF_CONTENT_SWITCH)
 // Every close from the confirmed job (including its content switch and tidy) must acknowledge
 // success. No close needed leaves this clear; stale close results from earlier work do not count.
 bool uninstall_active();
 bool uninstall_close_failed __attribute__((section(".data"))) = false;
-#endif
 void settle_end(U32 v, bool catalog);
 void settle_writes(bool catalog = true) {
     if (!writes_due) return;
@@ -314,9 +301,7 @@ void settle_turn() {
     settle_end(u.outcome ? ~0u : U32(u.value), !u.outcome); // past its bound: no catalog request
 }
 void settle_end(U32 v, bool catalog) {
-#if defined(XYF_CONTENT_SWITCH)
     if (uninstall_active() && v != 1 && v != 3) uninstall_close_failed = true;
-#endif
     storage_server::Result& s = storage_server::result;
     mounted = v == ~0u ? file_client::mounted_stale : 0;
     s.b_window = v;
@@ -327,9 +312,6 @@ void settle_end(U32 v, bool catalog) {
     if (xyf_boot::refresh_catalog()) ++s.b_catalogs;
     key_ui::refresh_catalog();
 }
-#else
-void settle_writes(bool = true) {}
-#endif
 
 // The catalog item B's menu lists for a library id (n bytes), or 0.
 const xyf::catalog::Item* catalog_item(const char* id, U32 n) {
@@ -351,21 +333,12 @@ void frame_id(char* out, const char* id, U32 n) {
     out[n] = 0;
 }
 
-#if defined(XYF_USB_SET_DEFAULT)
 // Test 048: the first storage write run on hardware. config.boots_next with prepare: b passes CRC-32(id) to a as
 // eight tagged nibble commands (low three bits 0) and a commit; a looks up the unique usable entry and writes the
 // next A/B state slot. The write result is in a's report (a_state_write); the host verifies by READ_FILE of the slot.
-#if defined(XYF_CONTENT_SWITCH)
 U32 content_begin(const char* id, bool menu, bool write_default = true);
 bool content_pending(const char* id);
-#else
-bool content_pending(const char*) { return false; }
-#endif
-#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
 void pack_scan_end();
-#else
-void pack_scan_end() {}
-#endif
 // The A/B state write of the default (the entry with this id hash): eight tagged nibble commands and the commit,
 // the barrier, B's catalog fetched again and checked. Also the content switch's last step.
 U32 default_commit(U32 hash) {
@@ -406,27 +379,18 @@ U32 prepare_now(const char* request_id, U32 n) {
     // first; it starts again on its own. Left open, A wrote nothing and this answered storage (#470).
     if (code == P::s_ok) pack_scan_end();
     if (code == P::s_ok) settle_writes();
-#if defined(XYF_MODS_PAGE)
     if (code == P::s_ok) code = xy_forever::mods_io::boots_next_check(id); // the catalog as A has it now
-#endif
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
     // The content switch installs it first (a job) and writes the default when it succeeded.
     const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id, n) : 0;
     if (item && ((item->flags & xyf::catalog::flag_content_missing) || content_pending(id))) {
-#if defined(XYF_CONTENT_SWITCH)
         code = content_begin(id, false);
         if (code == P::s_ok) code = P::s_started;
-#else
-        code = P::s_no_content;
-#endif
     }
     if (code == P::s_ok) code = default_commit(hash);
-#if defined(XYF_MODS_PAGE)
     if (code == P::s_ok || code == P::s_started) xy_forever::mods_io::base_pick_id(id); // #457: it boots next
-#endif
     return code;
 }
-#endif
 
 // LIBRARY_BOOT: payload = library id NUL + 32-byte confirmation (the SHA-256 of the id
 // bytes). A boot once of that entry (key_ui.cpp: xyf_boot::choose of its catalog index, as home_pump
@@ -456,12 +420,10 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
                (item->flags & xyf::catalog::flag_content_missing) ? P::s_no_content :
                                                                     P::s_state;
         if (item) chosen = U32(item - xyf_boot::catalog()->items) + 1;
-#if defined(XYF_MODS_PAGE)
         if (code == P::s_ok) { // #455: the saved pack changes first, as on every boot: menu.converge mode 2's sequence
             code = xy_forever::mods_io::converge_request(2, id, false); // its content is installed: no switch
             chosen = 0; // the sequence boots it (key_ui), not home_pump
         }
-#endif
         if (code == P::s_no_content)
             say("Its content is not installed:", "make it the default to install its content.");
     }

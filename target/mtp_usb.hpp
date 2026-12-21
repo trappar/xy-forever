@@ -116,9 +116,6 @@ static_assert(sizeof(Driver) == 0x20 && __builtin_offsetof(Urb, buf) == 0x18 && 
 static_assert(__builtin_offsetof(Endpoint, active) == 0xc && __builtin_offsetof(Endpoint, max_packet) == 0x12,
               "stock USB endpoint offsets");
 #endif
-#ifndef XYF_MTP_USB_KICK
-#define XYF_MTP_USB_KICK 0 // kick / kick_rx (88a094aa / 88a0ba08): off, separate approval required
-#endif
 struct Port {
     int (*register_driver)(Driver*); // 88a09d5c: 0 / -1
     void (*unregister_driver)(Driver*); // 88a09d44
@@ -129,8 +126,8 @@ struct Port {
     void (*recycle)(Urb*); // 88a08f08 (OUT urb back to its queue)
     void (*free_urb)(Urb*); // 88a09418
     void (*reconfigure)(uintptr_t dev); // 88a094fa(dev, 6): the stack's SET_CONFIGURATION event again (after a resume)
-    void (*kick)(Endpoint*); // 88a094aa (only with XYF_MTP_USB_KICK; else 0)
-    void (*kick_rx)(uint32_t ep_number); // 88a0ba08 (only when rx_parked; same option)
+    void (*kick)(Endpoint*); // 88a094aa
+    void (*kick_rx)(uint32_t ep_number); // 88a0ba08 (only when rx_parked)
     bool (*rx_parked)(uint32_t ep_number); // MUSB RxCSR bit 0 (W[0x200d0106 + 0x10n])
     uint32_t (*mask)(); // USB interrupt off; returns the old state
     void (*unmask)(uint32_t);

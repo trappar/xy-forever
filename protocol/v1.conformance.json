@@ -101,7 +101,6 @@
     {"command": "library.boot", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "library.boot", "status": "state", "why": "needs an entry without os.ldr in the menu's catalog, outside the test area; tests/test_simulator.py shows it"},
     {"command": "library.boot", "status": "no_content", "why": "needs an entry whose content is not installed in the menu's catalog, outside the test area"},
-    {"command": "config.boots_next", "status": "no_content", "why": "with prepare, a build without the content switch: as library.boot no_content"},
     {"command": "config.boots_next", "status": "started", "why": "with prepare, starts the content switch, a storage write in /yaffs2/content/; tests/test_sim_content_switch.py shows it"},
     {"command": "tfw.check", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "tfw.check", "status": "storage", "why": "A's mount must fail (as file.read)"},
@@ -216,7 +215,7 @@
         "hello": {"prefix": "XYF1", "keys": {"service": "usb", "role": "b", "proto": {"matches": "^1\\.[0-9]+$"}, "install": "stock-88a06a7e",
           "version": {"matches": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}, "image": {"matches": "^([0-9a-f]{8}|unknown)$"}, "mode": {"matches": "^[a-z0-9-]{1,16}$"}, "payload": {"const": "max_payload"}, "read": {"const": "max_read"},
           "stage": {"const": "max_stage"}, "cmds": {"matches": "^[0-9a-f]{32}$"}},
-          "answers": ["hello", "diag.status", "file.read", "screen.read", "stage.begin", "stage.data", "stage.end", "file.write_staged", "file.list", "file.delete", "file.rmdir", "file.mkdir", "file.rename", "file.copy", "file.write_begin", "file.write_data", "file.write_end", "file.hash", "file.read_stream", "boot.install", "boot.uninstall", "boot.uninstall_start", "device.reboot", "menu.continue", "service.hold", "library.boot", "job.status", "job.cancel", "package.session", "package.list", "state.get", "storage.space", "config.get", "config.set", "config.boots_next", "menu.converge", "settings.get", "settings.set"]}}}
+          "answers": ["hello", "diag.status", "file.read", "screen.read", "stage.begin", "stage.data", "stage.end", "file.write_staged", "file.list", "file.delete", "file.rmdir", "file.mkdir", "file.rename", "file.copy", "file.write_begin", "file.write_data", "file.write_end", "file.hash", "file.read_stream", "boot.install", "boot.uninstall", "boot.uninstall_start", "device.reboot", "menu.continue", "service.hold", "library.boot", "job.status", "job.cancel", "package.session", "package.list", "state.get", "storage.space", "config.get", "config.set", "config.boots_next", "menu.converge", "settings.get", "settings.set", "tfw.check", "diag.menu_log"]}}}
      ]},
     {"name": "hello/repeat", "effects": [], "real_device": true,
      "doc": "A build's hello text never changes while it runs, and the device ignores a hello payload.",

@@ -120,11 +120,11 @@ class CrashScreenTest(unittest.TestCase):
             ('link_settle', 1),
             ('command', 1),
             ('check_blob', 1),
-            ('catalog_blob', 3),
+            ('catalog_blob', 2),
             ('handshake', 1),
             ('catalog_first', 1),
             ('link_close', 1),
-            ('boot_image', 2),
+            ('boot_image', 1),
         ):
             self.assertEqual(count('file_boot.cpp', code), n, code)
         self.assertEqual((count('usb_service.cpp', 'usb_reply'), count('usb_service.cpp', 'usb_log')), (1, 1))

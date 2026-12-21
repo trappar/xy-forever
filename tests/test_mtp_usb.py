@@ -19,20 +19,17 @@ class MtpUsbTest(unittest.TestCase):
         # line coding, control lines, break; MTP), the serial ring with held urbs (flow control), serial writes
         # (one in flight, ZLP), deconfigure / bus reset / suspend mid-transfer, opens on a stack that keeps urbs past
         # a reset (the strangers go), leave with a held urb; twice.
-        for kick in ('0', '1'):  # default (no kick) and the off-by-default option
-            binary = xyf_hosttest.program('mtp_usb_kick' + kick)
-            result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
-            self.assertRegex(result.stdout, r'[1-9][0-9]* checks passed')
-            if kick == '0':  # without a kick a parked RX packet is never resumed
-                self.assertRegex(result.stdout, r'no kick: OUT stalled after 49152 bytes')
-            # 186-005: a freeze in each stock step leaves the marks naming it (forked children).
-            for line in (
-                'freeze in register: last mark 2 flag-deleted',
-                "freeze in start(0x200): the controller init's 5-tick wait: last mark 4 before-start-0x200",
-                'freeze in configure (the first alloc): last mark 8 first-setup',
-            ):
-                self.assertIn(line, result.stdout)
-            self.assertEqual(result.stdout.count('freeze in '), 5)
+        binary = xyf_hosttest.program('mtp_usb')
+        result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+        self.assertRegex(result.stdout, r'[1-9][0-9]* checks passed')
+        # 186-005: a freeze in each stock step leaves the marks naming it (forked children).
+        for line in (
+            'freeze in register: last mark 2 flag-deleted',
+            "freeze in start(0x200): the controller init's 5-tick wait: last mark 4 before-start-0x200",
+            'freeze in configure (the first alloc): last mark 8 first-setup',
+        ):
+            self.assertIn(line, result.stdout)
+        self.assertEqual(result.stdout.count('freeze in '), 5)
         # The model fires the USB interrupt (which mallocs) inside any unmasked heap call: it must fail.
         bad = subprocess.run([str(binary), 'unmasked-free'], capture_output=True, text=True)
         self.assertNotEqual(bad.returncode, 0)
@@ -46,10 +43,9 @@ class MtpUsbTest(unittest.TestCase):
         text = (ROOT / 'target/mtp_usb_stock.cpp').read_text()
         called = set(re.findall(r'stock<0x([0-9a-f]{8})u', text))
         self.assertEqual(called, B.MTP_USB_CALLS | B.MTP_USB_KICK_CALLS | {'88a35044', '88a34fec'})
-        # The kick calls exist only under XYF_MTP_USB_KICK, which defaults to 0.
-        kick = text[text.index('#if XYF_MTP_USB_KICK') : text.index('#endif', text.index('#if XYF_MTP_USB_KICK'))]
-        self.assertEqual(set(re.findall(r'stock<0x([0-9a-f]{8})u', kick.split('#else')[0])), B.MTP_USB_KICK_CALLS)
-        self.assertIn('#define XYF_MTP_USB_KICK 0', (ROOT / 'target/mtp_usb.hpp').read_text())
+        # The kick calls are the two the kick wrappers make.
+        kick = text[text.index('void kick(Endpoint* e)') : text.index('bool rx_parked(U32 n)')]
+        self.assertEqual(set(re.findall(r'stock<0x([0-9a-f]{8})u', kick)), B.MTP_USB_KICK_CALLS)
         self.assertTrue(B.FORBIDDEN_TARGETS.isdisjoint(B.MTP_USB_CALLS))
         self.assertFalse(any(a.startswith('889f') for a in B.MTP_USB_CALLS))  # no storage client
 

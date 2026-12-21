@@ -1,5 +1,5 @@
 #include "tfw_device_check.hpp"
-#if defined(__bfin__) && defined(XYF_TFW_CHECK)
+#if defined(__bfin__)
 #include "otp_keys.hpp"
 #include "usb_proto.hpp"
 namespace {

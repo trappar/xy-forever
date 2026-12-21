@@ -8,15 +8,11 @@
 const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
 // #356: the menu log's slot (usb_service_menu_log.ipp) above the work, then the MTP session's slot at the top.
 const U32 job_work_end = menu_log_area;
-#if defined(XYF_MTP_SESSION)
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
 static_assert(menu_log_area + menu_log_bytes == mtp_slot, "the menu log's slot, then the MTP session's");
-#endif
 const char job_tmp[] = "/yaffs2/xy-forever/tmp";
 const U32 uninstall_kind = 5;
-#if defined(XYF_CONTENT_SWITCH)
 void uninstall_view(JobView& view);
-#endif
 enum JobState : U32 { job_none = 0, job_busy, job_ended };
 // Removing one folder tree under tmp/ in bounded steps (tree_step), and the sweep of leftovers.
 struct Tree {
@@ -67,13 +63,7 @@ volatile U32 package_closed __attribute__((section(".data"))) = 0;
 uint8_t package_token[32] __attribute__((section(".data"))) = {0};
 // Keep the verified upload stable until the choice is committed. Only external writers
 // participate: the menu's own log and the save's content and config jobs also use enter_writes.
-bool startup_busy() {
-#if defined(XYF_MODS_PAGE)
-    return xy_forever::mods_io::saving_startup();
-#else
-    return false;
-#endif
-}
+bool startup_busy() { return xy_forever::mods_io::saving_startup(); }
 bool external_change_blocked() {
     if (startup_busy()) return true;
     package_closed = 0;
@@ -100,11 +90,7 @@ bool journal_kept() {
     }
     return false;
 }
-#if defined(XYF_TFW_CHECK)
 volatile U32 pack_import_active __attribute__((section(".data"))) = 0;
-#else
-constexpr U32 pack_import_active = 0;
-#endif
 // #290: a boot plan's pack step that writes or collects (usb_service_pack_plan.ipp): no other job starts meanwhile.
 volatile U32 pack_holding __attribute__((section(".data"))) = 0;
 // #424: a take-over's file read or copied (usb_service_pack_take.ipp) turns the USB: its requests answer busy.
@@ -116,16 +102,10 @@ bool job_running() { return job_running_not_gc() || blob_collecting; }
 // The file client held by a transfer: an MTP operation in flight, or a serial read stream's open file or
 // listing's open folder (usb_service_read_stream.ipp, usb_service_list.ipp). job_blocks takes only MTP's: a request
 // continues its own stream or listing, and every other request ends it before it runs (home_receive).
-#if defined(XYF_MTP_SESSION)
 bool mtp_busy(); // an MTP operation in flight
 #define XYF_OR_MTP_BUSY || mtp_busy() || transfer_held()
 #define XYF_AND_NOT_MTP_BUSY &&!mtp_busy() && !transfer_held()
 #define XYF_AND_NOT_MTP_ONLY &&!mtp_busy()
-#else
-#define XYF_OR_MTP_BUSY || transfer_held()
-#define XYF_AND_NOT_MTP_BUSY &&!transfer_held()
-#define XYF_AND_NOT_MTP_ONLY
-#endif
 void stop_idle_gc();
 bool job_blocks(U32 type) { // also while settle_begin's op 9 is out
     if (blob_collecting && type != P::t_status && type != P::t_screen && type != P::t_peek && type != P::t_job_status &&
@@ -381,11 +361,7 @@ void boot_sweep_turn() {
         return;
     }
     if (closing || uploading() XYF_OR_MTP_BUSY) return;
-#if defined(XYF_ONE_SESSION)
     if (!boot_sweep && xyf_boot::storage_view() != xyf::menu::storage_ready) return;
-#else
-    if (!boot_sweep && !read_enabled) return;
-#endif
     JobSlot& s = slot();
     if (boot_sweep == 3) {
         // #291: nor while the sweep kept resumable work: an import cut between its member's rename into the blob and

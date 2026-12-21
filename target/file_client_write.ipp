@@ -1,5 +1,5 @@
 // Part of file_client.cpp, included there at this point: not compiled alone.
-// B's file client's write commands (file_client.hpp, XYF_USB_FILE_WRITE): folders, a streamed write, its
+// B's file client's write commands (file_client.hpp): folders, a streamed write, its
 // check, removals and the rename with its depth walk.
 namespace {
 uint32_t failed(const Reply& r, volatile uint32_t& mounted) {

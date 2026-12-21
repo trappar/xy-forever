@@ -113,7 +113,6 @@ U32 flags() { return held ? marker_held : 0; }
 // stop USB afterwards. A lone B restart hangs in its stock bootloader until A restarts too.
 // False: the link could not be shown closed, so B does not reset or retry this boot.
 volatile U32 reset_refused __attribute__((section(".data"))) = 0;
-#if defined(XYF_ONE_SESSION) && defined(XYF_SERVICE_ON_MARKER_ONLY)
 bool b_link_closed(bool wait) {
     if (reset_refused || !xyf_boot::link_close(wait)) {
         reset_refused = 1;
@@ -121,9 +120,6 @@ bool b_link_closed(bool wait) {
     }
     return true;
 }
-#else
-bool b_link_closed(bool) { return true; }
-#endif
 void marker_write(U32 reason, U32 crashes) {
     word(reboot_marker + 8) = reason;
     word(reboot_marker + 12) = crashes;
@@ -195,12 +191,10 @@ volatile U32 progress_total __attribute__((section(".data"))) = 0;
 volatile U32 host_installs __attribute__((section(".data"))) = 0;
 volatile U32 install_moves __attribute__((section(".data"))) = 0;
 void install_progress(U32 phase, U32 done, U32 total) {
-#if defined(XYF_SERVICE_SCREEN) && defined(XYF_ONE_SESSION)
     if (host_installs && !in_interrupt()) {
         install_moves = install_moves + 1;
         key_ui::host_view();
     }
-#endif
     if (!event_open()) return;
     uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
     P::put32(payload, P::s_ok);
@@ -346,12 +340,8 @@ void status(uint8_t seq) {
     n = append_block(p, n, &menu_link::result, sizeof(menu_link::Result));
     n = append_block(p, n, &storage_server::result, sizeof(storage_server::Result));
     n = append_block(p, n, &knob_input::result, sizeof(knob_input::Result));   // the knob reader's counters
-#if defined(XYF_MENU_ON_FAILURE)
     n = append_block(p, n, &file_boot::result.timing, sizeof(xyf_boot::TimingInfo));
-#endif
-#if defined(XYF_ONE_SESSION)
     n = append_block(p, n, &xyf_boot::storage_start, sizeof(xyf_boot::StorageStart));   // 191
-#endif
     if (word(dry_run_area) == dry_run_magic && word(dry_run_area + 4) <= dry_run_max_bytes)   // last dry-run boot
         n = append_block(p, n, reinterpret_cast<const void*>(dry_run_area + 8), word(dry_run_area + 4));
     // #288, last: a block that does not fit is left out (append_block), never an earlier one

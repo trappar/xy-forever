@@ -1,5 +1,4 @@
 // Included by storage_server.cpp after the normal mount/marker helpers: #202's managed content links.
-#if defined(XYF_CONTENT_SWITCH)
 namespace HP = xyf::usbp;
 constexpr U32 yaffs_device_at = 0x08, yaffs_mode_at = 0x34;
 constexpr U32 yaffs_file = 1, yaffs_hardlink = 4;
@@ -184,5 +183,3 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
     session.reply(request, code, detail);
     return true;
 }
-
-#endif

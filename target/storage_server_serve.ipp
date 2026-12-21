@@ -5,7 +5,6 @@ namespace {
 // The serve hook: A's own queries first, then serve().
 void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
     if (stage_query(request, session)) return;
-#if defined(XYF_CONTENT_SWITCH)
     if (managed_link_query(context, request, session)) return;
     // While B writes create's file (#195) it still reads its source: reads and seeks pass, as anything else waits.
     const bool source =
@@ -16,11 +15,9 @@ void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
         storage_busy_reply(request, session);
         return;
     }
-#endif
     serve(context, request, session);
 }
 }
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 namespace xy_forever { namespace storage_server {
 uint32_t engine_identity() {
     uint32_t bits = 0;
@@ -40,4 +37,3 @@ bool spans_match() {
     return spans_matched != 0;
 }
 }}
-#endif

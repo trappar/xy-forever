@@ -1,6 +1,5 @@
-// The USB service's host-checkable parts (XYF_USB_SERVICE): the frame codec (target/usb_proto.hpp), b's install
+// The USB service's host-checkable parts: the frame codec (target/usb_proto.hpp), b's install
 // allowlist (storage_server.hpp), the image and boot header checks, the stock image constants, the report size.
-#define XYF_USB_SERVICE 1
 #include <cstdint>
 #include <vector>
 #include <nanobind/nanobind.h>

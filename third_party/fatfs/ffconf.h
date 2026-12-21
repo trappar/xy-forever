@@ -1,14 +1,10 @@
 /* XY Forever's FatFs configuration (third_party/fatfs/README.md), for native/fat_volume.cpp: one volume
  * (the stock OS's /fat32 on the eMMC user area, native/fat_region.hpp), long names in UTF-8, code page 437,
  * no format (f_mkfs only in the host tests' build, XYF_FAT_MKFS), no clock (a fixed date), no threads.
- * XYF_FAT_READ_ONLY compiles every writing function out. Upstream's ffconf.h (R0.16) documents each option. */
+ * Upstream's ffconf.h (R0.16) documents each option. */
 #define FFCONF_DEF 80386
 
-#if defined(XYF_FAT_READ_ONLY)
-#define FF_FS_READONLY 1
-#else
 #define FF_FS_READONLY 0
-#endif
 #define FF_FS_MINIMIZE 0
 #define FF_USE_FIND 0
 #if defined(XYF_FAT_MKFS)
@@ -53,10 +49,6 @@
 #define FF_NORTC_YEAR 2026
 #define FF_FS_CRTIME 0
 #define FF_FS_NOFSINFO 0
-#if defined(XYF_FAT_READ_ONLY)
-#define FF_FS_LOCK 0
-#else
 #define FF_FS_LOCK 8
-#endif
 #define FF_FS_REENTRANT 0
 #define FF_FS_TIMEOUT 1000

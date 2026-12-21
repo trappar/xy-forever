@@ -69,4 +69,4 @@ bytes. To be replaced by streaming file commands.
 | `readback_crc` | u32 | CRC-32 of the file read back |
 
 On an error: every field (zero where not reached). Errors: `bad_request`, `refused`, `state`, `sha`, `link`, `storage`, `not_found`, `crc`. Tool timeout: 60 s.
-**Destructive**: ask the user first. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.1.
+**Destructive**: ask the user first. Since 1.1.

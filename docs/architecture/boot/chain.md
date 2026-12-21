@@ -51,7 +51,7 @@ every user-facing decision.
 | Agent attached to the menu | menu and USB service are one: every command works from the menu, never a reboot to switch (a transient "working" screen is fine) |
 | Menu timeout | never |
 
-Implementation: **one link session per boot** (`XYF_ONE_SESSION`). A keeps one fresh read-only storage
+Implementation: **one link session per boot**. A keeps one fresh read-only storage
 session for the whole link session and unmounts only right before an image is frozen for the boot (a
 second `begin_fresh` in one boot is `busy`: the constructed yaffs device stays in the stock device
 list). While nothing is frozen, B's file requests are routed to the storage server; while a transfer is

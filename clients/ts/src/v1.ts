@@ -668,7 +668,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.write_staged": {
     type: 0x13, name: "file.write_staged", class: "product", since: "1.1",
     summary: "write the staged image to a file under /yaffs2/ (the write area)",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: true,
     errors: ["bad_request", "refused", "state", "sha", "link", "storage", "not_found", "crc"],
     request: { size: [42, 272], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -682,7 +682,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.list": {
     type: 0x14, name: "file.list", class: "product", since: "1.5",
     summary: "list one folder, a page at a time",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 30000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["bad_request", "refused", "link", "storage", "not_found"],
     request: { size: [12, 244], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -697,7 +697,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.delete": {
     type: 0x15, name: "file.delete", class: "product", since: "1.5",
     summary: "delete one file",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: true,
     errors: ["bad_request", "refused", "sha", "link", "storage", "not_found"],
     request: { size: [42, 272], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -710,7 +710,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.rmdir": {
     type: 0x16, name: "file.rmdir", class: "product", since: "1.5",
     summary: "remove one empty folder",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: true,
     errors: ["bad_request", "refused", "sha", "state", "link", "storage", "not_found"],
     request: { size: [42, 272], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -723,7 +723,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.mkdir": {
     type: 0x17, name: "file.mkdir", class: "product", since: "1.5",
     summary: "create one folder",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: true,
     errors: ["bad_request", "refused", "sha", "link", "storage", "not_found"],
     request: { size: [42, 272], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -736,7 +736,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.rename": {
     type: 0x18, name: "file.rename", class: "product", since: "1.8",
     summary: "rename or move one file or folder",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: true,
     errors: ["bad_request", "refused", "sha", "state", "link", "storage", "not_found"],
     request: { size: [60, 512], ignored: false, fields: [
       { name: "source", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -750,7 +750,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.copy": {
     type: 0x19, name: "file.copy", class: "product", since: "1.9",
     summary: "copy one file on the device",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: true,
     errors: ["bad_request", "refused", "sha", "state", "link", "storage", "not_found", "too_large", "crc"],
     request: { size: [60, 512], ignored: false, fields: [
       { name: "source", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -766,7 +766,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.write_begin": {
     type: 0x1a, name: "file.write_begin", class: "product", since: "1.18",
     summary: "start a streamed, replace-safe write of one file",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: true,
     errors: ["bad_request", "refused", "busy", "link", "storage"],
     request: { size: [50, 280], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -779,7 +779,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.write_data": {
     type: 0x1b, name: "file.write_data", class: "product", since: "1.18",
     summary: "send the next piece of a streamed write",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 30000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["state", "range", "link", "storage"],
     request: { size: [5, 4160], ignored: false, fields: [
       { name: "offset", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -792,7 +792,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.write_end": {
     type: 0x1c, name: "file.write_end", class: "product", since: "1.18",
     summary: "check the streamed file and rename it onto its target",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 120000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 120000, destructive: true,
     errors: ["state", "crc", "sha", "link", "storage", "not_found"],
     request: { size: [0, 0], ignored: true, fields: [] },
     reply: { size: [12, 44], onError: "full", extensible: true, fields: [
@@ -805,7 +805,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.hash": {
     type: 0x1d, name: "file.hash", class: "product", since: "1.32",
     summary: "hash a stored file on the device: its size and SHA-256",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 120000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 120000, destructive: false,
     errors: ["bad_request", "refused", "link", "storage", "not_found", "too_large"],
     request: { size: [10, 240], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -818,7 +818,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "file.read_stream": {
     type: 0x1e, name: "file.read_stream", class: "product", since: "1.33",
     summary: "read the next piece of a file, kept open between pieces",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 15000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 15000, destructive: false,
     errors: ["bad_request", "refused", "link", "storage", "not_found", "range"],
     request: { size: [18, 248], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -860,7 +860,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "boot.uninstall_start": {
     type: 0x22, name: "boot.uninstall_start", class: "product", since: "1.38",
     summary: "start the device's stock restoration and restart",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 5000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 5000, destructive: true,
     errors: ["bad_request", "busy", "link", "storage", "refused"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "confirm", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -903,7 +903,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "menu.converge": {
     type: 0x35, name: "menu.converge", class: "product", since: "1.31",
     summary: "boot the saved setup or a trial, save a new startup image, or report progress",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 30000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 30000, destructive: true,
     errors: ["bad_request", "unsupported", "sha", "busy", "link", "not_found", "state"],
     request: { size: [41, 72], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -921,7 +921,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "settings.get": {
     type: 0x36, name: "settings.get", class: "product", since: "1.43",
     summary: "read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 5000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
     errors: ["bad_request", "unsupported", "busy"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -940,7 +940,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "settings.set": {
     type: 0x37, name: "settings.set", class: "product", since: "1.43",
     summary: "change one device setting, applied at once and saved at a quiet moment",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 5000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "refused"],
     request: { size: [12, 12], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -955,8 +955,8 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "config.boots_next": {
     type: 0x38, name: "config.boots_next", class: "product", since: "1.45",
     summary: "pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 75000, destructive: false,
-    errors: ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "no_content", "started"],
+    switch: null, switchOptional: null, timeoutMs: 75000, destructive: false,
+    errors: ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "started"],
     request: { size: [10, 40], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
       { name: "prepare", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
@@ -969,7 +969,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "tfw.check": {
     type: 0x41, name: "tfw.check", class: "product", since: "1.2",
     summary: "check that a firmware package on the device is official and that the device's own keys open it",
-    switch: "XYF_TFW_CHECK", switchOptional: true, timeoutMs: 60000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: false,
     errors: ["bad_request", "refused", "link", "storage", "not_found", "range"],
     request: { size: [10, 240], ignored: false, fields: [
       { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
@@ -994,7 +994,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "job.status": {
     type: 0x45, name: "job.status", class: "product", since: "1.10",
     summary: "progress of the running or last job",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 5000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
     errors: ["bad_request", "not_found"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "job", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1020,7 +1020,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "job.cancel": {
     type: 0x46, name: "job.cancel", class: "product", since: "1.10",
     summary: "stop the running job",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: false,
     errors: ["bad_request", "not_found", "state"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "job", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1032,7 +1032,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "package.session": {
     type: 0x47, name: "package.session", class: "product", since: "1.19",
     summary: "exclude other storage jobs during a host package transaction",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 5000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "state", "link"],
     request: { size: [40, 40], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [1, 1] },
@@ -1044,7 +1044,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "package.list": {
     type: 0x49, name: "package.list", class: "product", since: "1.21",
     summary: "list packages and their exact identity",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 600000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 600000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "link", "storage", "not_found", "too_large"],
     request: { size: [16, 16], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1063,7 +1063,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "state.get": {
     type: 0x4a, name: "state.get", class: "product", since: "1.21",
     summary: "read boot slots, content record and durable job intent",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "link", "storage", "not_found", "range"],
     request: { size: [12, 12], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1081,7 +1081,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "storage.space": {
     type: 0x4b, name: "storage.space", class: "product", since: "1.44",
     summary: "report free storage bytes",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 60000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 60000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "link", "storage", "not_found"],
     request: { size: [4, 8], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1096,7 +1096,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "config.get": {
     type: 0x4d, name: "config.get", class: "product", since: "1.24",
     summary: "read the saved inputs: the base that boots next (version 2: content packs too)",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 30000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "link", "storage"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1115,7 +1115,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "config.get_v2": {
     type: 0x4d, name: "config.get_v2", class: "product", since: "1.36",
     summary: "read the saved inputs: the base that boots next (version 2: content packs too)",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 30000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "link", "storage"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1135,7 +1135,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "config.set": {
     type: 0x4e, name: "config.set", class: "product", since: "1.24",
     summary: "save the content packs (version 2), applied at the next boot",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 30000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 30000, destructive: true,
     errors: ["bad_request", "unsupported", "sha", "link", "refused"],
     request: { size: [41, 2088], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1151,7 +1151,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "config.set_v2": {
     type: 0x4e, name: "config.set_v2", class: "product", since: "1.36",
     summary: "save the content packs (version 2), applied at the next boot",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: false, timeoutMs: 30000, destructive: true,
+    switch: null, switchOptional: null, timeoutMs: 30000, destructive: true,
     errors: ["bad_request", "unsupported", "sha", "link", "refused"],
     request: { size: [43, 3144], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
@@ -1169,7 +1169,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   "diag.menu_log": {
     type: 0x65, name: "diag.menu_log", class: "product", since: "1.34",
     summary: "read the XY Forever menu's log of this boot, live",
-    switch: "XYF_USB_FILE_WRITE", switchOptional: true, timeoutMs: 5000, destructive: false,
+    switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
     errors: ["bad_request", "state"],
     request: { size: [4, 4], ignored: false, fields: [
       { name: "from", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },

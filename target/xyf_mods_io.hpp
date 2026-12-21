@@ -7,13 +7,9 @@
 // Processor B's menu state: the saved configuration (xyf_config.hpp), the converge sequence (xyf_converge.hpp) and the
 // changes list (xyf_changes.hpp). It reads through B's timed file client (one bounded request per step) and writes
 // nothing itself: every write is a job's (the content switch, the config job's config.json).
-// The product build only (one link session and the jobs); elsewhere the menu boots as it is.
-#if defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
-#define XYF_MODS_PAGE 1
-#endif
 namespace xy_forever { namespace mods_io {
 static const uint32_t redraw_ms = 150, quiet_ms = 1000, read_bytes = 2048;
-#if defined(__bfin__) && defined(XYF_MODS_PAGE)
+#if defined(__bfin__)
 // One slice of the work, every menu-loop pass: the converge sequence's step, the record's read, a pack change's write.
 // Nonzero: draw again (the progress screen changed; #416: the progress screen's motion is key_ui's, every frame_ms).
 uint32_t pump();

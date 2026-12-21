@@ -360,9 +360,7 @@ static void content_peeked() {
         if (c.inbox == 1) c.inbox = 2;
         if (same) content_fill(c.rows[c.peek_row], *f, pack_peek.tfw);
     } else if (same) c.rows[c.peek_row].read = 2;
-#if defined(XYF_MENU_LOG)
     menu_log_event("content: read", pack_peek.tfw, ok ? pack_peek.folder : "cannot");
-#endif
 }
 // The rows as the menu shows them (every pass: a save shows at once), the selected pack's facts, the disk figure.
 static bool content_rows(xmenu::State& s) {
@@ -474,14 +472,12 @@ static bool content_save(xmenu::State& s) {
         code = mi::pack_save(what, p.id, p.kind == xpk::k_foreign);
         if (!code && what == mi::pack_keep && p.source[0] && mi::pack_marked(p.source))
             code = mi::pack_save(what, p.source);
-#if defined(XYF_MENU_LOG)
         if (!code)
             menu_log_event(what == mi::pack_delete ? "content: delete" :
                            what == mi::pack_keep   ? "content: keep" :
                            what == mi::pack_on     ? "content: on" :
                                                      "content: off",
                            p.id);
-#endif
     }
     if (code == P::s_busy && ++c.busy_passes < 400) return false; // the record not read yet: the next passes
     c.busy_passes = 0;
@@ -524,9 +520,7 @@ static void content_dropped(const file_client::Reply& r) {
     const U32 same = failed ? a.count : xpk::duplicate_of(a, c.dropping, c.folders, c.gone);
     if (same != a.count)
         xy_forever::mods_io::pack_found_as(a.packs[c.dropping].id, a.packs[same].id); // #470: the upload asked it on
-#if defined(XYF_MENU_LOG)
     menu_log_event("content: removed", shown_packs().packs[c.dropping].id, failed ? "failed" : "");
-#endif
     settle_quiet = 1;
     settle_begin();
     c.stale = true;

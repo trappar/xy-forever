@@ -3,7 +3,6 @@
 namespace xy_forever { namespace xyf_boot {
 StorageStart storage_start
     __attribute__((section(".data"))) = {start_magic, 2, 0, 0, 0, 0, 0, 0};   // 192: version 2 (repair)
-#if defined(XYF_ONE_SESSION)
 // 191: a link user (a USB file command, a menu command) while the catalog request is out: its end
 // first (A's answer is normally milliseconds away), at most fetch_wait_ms. True when none is out.
 bool fetch_wait() {
@@ -16,11 +15,9 @@ bool fetch_wait() {
     }
     return !b_fetching;
 }
-#endif
 bool tick() {
     Stock121PeerSession* session = b_session;
     if (!session || b_lost) return false;
-#if defined(XYF_ONE_SESSION)
     // 191: A's first answer (its mount) or a retry after a failed mount, without blocking the menu.
     if (b_fetching) {
         const U32 phase = storage_start.phase;
@@ -32,32 +29,24 @@ bool tick() {
         b_fetch_begin(*session);
         return false;
     }
-#endif
     const U32 before = b_lost;
     if (b_step(*session)) {
         const U32 t = now();
         if (session->busy()) {
-#if defined(XYF_ONE_SESSION)
             // A file request left at link_sent(); it may stay out up to lost_ms.
             if (t - b_last_send > (session->filing() ? xyf_boot::lost_ms :
                                    b_patience_ms     ? b_patience_ms :
                                                        2 * answer_ms))
                 b_lost = 1;
-#else
-            if (t - b_last_send > 2 * answer_ms) b_lost = 1;
-#endif
         } else if (t - b_last_send >= keepalive_ms) {
             if (session->command(keepalive_tag << 16 | (++b_sequence & 0xffffu)) == SessionResult::waiting) {
                 b_last_send = t;
-#if defined(XYF_ONE_SESSION)
                 ++b_keepalives;
-#endif
             }
         }
     }
     return b_lost != before;
 }
-#if defined(XYF_ONE_SESSION)
 bool link_value(uint32_t value) {
     Stock121PeerSession* session = b_session;
     return session && !b_lost && fetch_wait() &&
@@ -106,8 +95,6 @@ bool refresh_catalog() {
     b_catalog_ok = 0;
     return b_session && !b_lost && b_fetch_catalog(*b_session);
 }
-#endif
-#if defined(XYF_ONE_SESSION)
 // 193: the menu's view of A's storage (xyf_menu StorageView). A rescan after a write (answered before)
 // keeps the library the menu shows; the first mount's first 400 ms stay blank (a normal mount answers in
 // about 250 ms); past 2 s it is yaffs's full scan, which runs whenever the mount finds no checkpoint: after an unclean
@@ -126,15 +113,9 @@ uint32_t storage_view() {
     const U32 waited = b_fetching ? now() - b_fetch_at : 0u;
     return waited < 400u ? m::storage_waiting : waited < 2000u ? m::storage_starting : m::storage_checking;
 }
-#endif
 const char* status() {
-#if defined(XYF_USB_SERVICE) && defined(XYF_ONE_SESSION)
     if (const char* off = usb_service::usb_notice()) return off;    // 097: the menu came up without USB
-#endif
-#if defined(XYF_MENU_ON_FAILURE)
     if (!b_lost && b_notice[0]) return b_notice;      // Test 059: why the menu opened
-#endif
-#if defined(XYF_ONE_SESSION)
     if (b_lost) return "Internal link lost: turn the OP-XY off and on.";   // the menu (USB) stays
     // 193: the header says what storage is doing (xyf_menu_view storage_detail); this line only why, when it adds that.
     switch (storage_view()) {
@@ -144,7 +125,6 @@ const char* status() {
     case xyf::menu::storage_unavailable: return ""; // #418: the header says it, the foot what to do
     default: return "";
     }
-#endif
     return b_lost ? "Storage link lost: starting the built-in OP-XY." : // nothing when storage is OK
                b_catalog_ok ? "" :
                               "Storage link: OK (library unavailable)";
@@ -156,9 +136,7 @@ void choose_default() {
     b_choice = 1;
     b_dev_once = 0;
 }
-#if defined(XYF_ONE_SESSION)
 uint32_t clock_ms() { return now(); }
-#endif
 void choose(uint32_t entry) {
     b_choice = 2;
     b_entry = entry;
@@ -168,15 +146,10 @@ void choose_dev(uint32_t entry) {
     choose(entry);
     b_dev_once = 1;
 }
-#if defined(XYF_MENU_ON_FAILURE)
 bool menu_forced() { return b_failed != 0 || b_power_on != 0 || b_doubt != 0 || b_onboard != 0; }
 uint32_t take_converge() {
     if (b_doubt_taken) return 0;
     b_doubt_taken = 1;
     return b_doubt;
 }
-#else
-bool menu_forced() { return false; }
-uint32_t take_converge() { return 0; }
-#endif
 }}

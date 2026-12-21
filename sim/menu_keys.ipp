@@ -1,5 +1,4 @@
 // Part of sim/devices.cpp: the menu's and the progress screen's keys (as key_ui dispatch), included in place.
-#if defined(XYF_MODS_PAGE)
 // As key_ui's undo_change action (#293, #187): the Changes row's input put back (#413: a line only when it cannot be).
 void undo_change() {
     bool done = false;
@@ -7,8 +6,6 @@ void undo_change() {
     sim_app.changes_note = done ? 0 : said;
     xyf_sim::log("menu: undo change %u: %s", sim_app.entry, said ? said : "-");
 }
-#endif
-#if defined(XYF_MODS_PAGE)
 // The menu's action (key_ui's): what a key on the menu did, or a boot that waited for a save (#418).
 uint32_t sim_boot_waits = 0;
 void sim_act(xyf::menu::Action action) {
@@ -27,47 +24,39 @@ void sim_act(xyf::menu::Action action) {
             } else sim_set_line(busy);
             return;
         }
-#if defined(XYF_SETTINGS)
         if (usb_service::settings_waiting()) { // #455: as key_ui: a setting saved now, in this boot
             usb_service::settings_now();
             sim_boot_waits = uint32_t(action);
             xyf_sim::log("menu: boot waits for a setting's save");
             return;
         }
-#endif
     }
     if (action != Action::none && action != Action::redraw) sim_boot_waits = 0; // as key_ui: another action
     if (action == xyf::menu::Action::continue_boot) { // as key_ui
         sim_leaving = true;                           // #455
         usb_service::boot_claim(true);                // #456: as key_ui's set_leaving
         xyf_sim::log("menu: continue");
-#if defined(XYF_MENU_LOG)
         usb_service::menu_log_leave("leave: boot the default (PLAY)"); // as key_ui
-#endif
         sim_leave = true;
         return;
     }
-#if defined(XYF_SETTINGS)
     if (action == xyf::menu::Action::set_setting) { // as key_ui (#187: a value's knob)
         sim_app.settings_note = usb_service::settings_set(sim_app.entry, sim_app.setting_pick);
         xyf_sim::log("settings: set row %u to %u: note=%s", sim_app.entry, sim_app.setting_pick,
                      sim_app.settings_note ? sim_app.settings_note : "");
         return;
     }
-#endif
     if (boots) { // as key_ui: the inputs set, then converge
         xyf_sim::log("menu: apply");
         mods_io::converge_begin(mods_io::why_apply);
         log_progress(); // the progress screen's first frame
         return;
     }
-#if defined(XYF_CONTENT_SWITCH)
     if (action == xyf::menu::Action::undo) { // as key_ui (the first row's PLAY)
         const char* line = usb_service::content_undo();
         xyf_sim::log("menu: undo: %s", line ? line : "-");
         return;
     }
-#endif
     if (action == xyf::menu::Action::undo_change) { // as key_ui (#293: a row that can't be undone here)
         undo_change();
         return;
@@ -92,13 +81,9 @@ void sim_act(xyf::menu::Action action) {
     else if (action != xyf::menu::Action::none)
         xyf_sim::log("menu: action %u (not simulated: no effect)", uint32_t(action));
 }
-#endif
 // The page on screen gets the key (key_ui dispatch): the progress screen or the menu.
 void dispatch(uint32_t key, uint32_t pressed) {
-#if defined(XYF_SETTINGS)
     if (xy_forever::usb_service::uninstall_key(key, pressed != 0)) return;
-#endif
-#if defined(XYF_MODS_PAGE)
     using namespace xy_forever;
     // as key_ui (#187): m1 is STOP on the progress screen
     if (mods_io::converging()) {                                       // as key_ui: the progress screen has the keys
@@ -114,6 +99,5 @@ void dispatch(uint32_t key, uint32_t pressed) {
         sim_act(action);
         return;
     }
-#endif
     xyf_sim::log("key %u %s (the menu is not simulated: no effect)", key, pressed ? "pressed" : "released");
 }

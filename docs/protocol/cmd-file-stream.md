@@ -19,8 +19,7 @@ files left by a power cut are removed when the USB service next starts.
 
 Reply: the status only.
 
-Errors: `bad_request`, `refused`, `busy`, `link`, `storage`. Tool timeout: 60 s. **Destructive**: ask the user first. Build switch `XYF_USB_FILE_WRITE`, not
-optional: the firmware does not build without it. Since 1.18.
+Errors: `bad_request`, `refused`, `busy`, `link`, `storage`. Tool timeout: 60 s. **Destructive**: ask the user first. Since 1.18.
 
 ### 0x1b `file.write_data`
 
@@ -39,8 +38,7 @@ or to `file.write_end`.
 |---|---|---|
 | `received` | u32 | bytes received so far |
 
-On an error: the status only. Errors: `state`, `range`, `link`, `storage`. Tool timeout: 30 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware
-does not build without it. Since 1.18.
+On an error: the status only. Errors: `state`, `range`, `link`, `storage`. Tool timeout: 30 s. Since 1.18.
 
 ### 0x1c `file.write_end`
 
@@ -61,7 +59,7 @@ Request: empty (the device ignores any payload).
 | `readback_sha256` | bytes[32] | Optional. 1.40: SHA-256 of the temporary file read back (zeros when it was not read to its end): with `ok`, the stored file is the one `file.write_begin` announced, so a tool needs no `file.hash` after it |
 
 On an error: every field (zero where not reached). Errors: `state`, `crc`, `sha`, `link`, `storage`, `not_found`. Tool timeout: 120 s. **Destructive**: ask the
-user first. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.18.
+user first. Since 1.18.
 
 ### 0x1d `file.hash`
 
@@ -81,8 +79,7 @@ requests until the reply. Changes nothing. The host waits 60 s plus 1 s per 2000
 | `size` | u32 | bytes read to the end of the file |
 | `sha256` | bytes[32] | SHA-256 of those bytes |
 
-On an error: the status only. Errors: `bad_request`, `refused`, `link`, `storage`, `not_found`, `too_large`. Tool timeout: 120 s. Build switch
-`XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.32.
+On an error: the status only. Errors: `bad_request`, `refused`, `link`, `storage`, `not_found`, `too_large`. Tool timeout: 120 s. Since 1.32.
 
 ### 0x1e `file.read_stream`
 
@@ -102,4 +99,4 @@ offset or command), or no request for 1 s, closes it first; a resend of an earli
 | `data` | rest, 0..4096 B | up to `length` bytes, fewer only at the end of the file |
 
 On an error: the status only. Errors: `bad_request`, `refused`, `link`, `storage`, `not_found`, `range`. The reply never gains fields (it ends in `rest`). Tool
-timeout: 15 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.33.
+timeout: 15 s. Since 1.33.

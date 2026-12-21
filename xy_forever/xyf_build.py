@@ -120,14 +120,7 @@ def image_name(candidate_sha256):
 
 def usb_switches(mode):
     """Build switches the USB service of a mode is compiled with that the protocol spec names."""
-    lab = {'XYF_A_STAGE'} if mode in A_STAGE_IN else set()
-    mode = product_kind(mode)  # the MTP USB test build answers what the product does
-    return lab | (
-        ({'XYF_MTP'} if features(mode)['mtp'] else set())
-        | ({'XYF_USB_FILE_WRITE'} if mode in FILE_WRITE_MODES else set())
-        | ({'XYF_USB_SET_DEFAULT'} if mode in USB_SET_DEFAULT_MODES else set())
-        | ({'XYF_TFW_CHECK'} if mode in TFW_CHECK_MODES else set())
-    )
+    return {'XYF_A_STAGE'} if mode in A_STAGE_IN else set()
 
 
 def features(mode):
@@ -218,13 +211,9 @@ A_FIND_CALLERS = ('24final_link_reaches_inbox',)
 # #513: the bootloader's eMMC sector calls on a (one sector 88a08558 read / 88a08566 write, a run 88a08574 read /
 # 88a08582 write), for /fat32 only: called only from storage_server::a_side::fat_sectors, which refuses any run
 # outside the /fat32 region (native/fat_region.hpp). Admitted for #513 with the developer's yes (docs/SAFETY.md).
-# CRC gate: the FAT spans (storage_server_fat.ipp). FAT_READ_ONLY: the read-only build (the first device test)
-# links the two reads only.
-A_FAT_READS = {'88a08558', '88a08574'}
-A_FAT_CALLS = A_FAT_READS | {'88a08566', '88a08582'}
+# CRC gate: the FAT spans (storage_server_fat.ipp).
+A_FAT_CALLS = {'88a08558', '88a08574', '88a08566', '88a08582'}
 A_FAT_CALLERS = ('11fat_sectors',)
-FAT_READ_ONLY = False
-FAT_DEFINES = ('-DXYF_FAT_READ_ONLY=1',) if FAT_READ_ONLY else ()
 # B's own timed file client (file_client.cpp; changing this list needs the
 # developer's explicit yes, docs/SAFETY.md) builds its requests with the five stock request builders (path 889f8d22, read
 # 889f6c5c, write 889f8c10, query 889f8e36, readdir 889f88ac; the partition builder 889f87d4 is a
@@ -280,7 +269,7 @@ USB_L1_CALLS = {'11a03518'}  # the stock RCU reset
 # separately: 88a094aa (kick: finishes a sent transfer, takes the next from the queue) and 88a0ba08
 # (services reception for an endpoint), MTP only, first in a test build with one device test before
 # the normal build; changing this needs the developer's explicit yes (docs/SAFETY.md).
-# So: first in MTP_USB_MODE (the test build; 188: the product too), compiled with XYF_MTP_USB_KICK=1; 88a0ba08 never for
+# So: first in MTP_USB_MODE (the test build; 188: the product too); 88a0ba08 never for
 # endpoint 0 (mtp_usb_stock.cpp refuses every endpoint but our bulk OUT before the call).
 MTP_USB_CALLS = {'88a09d5c', '88a09d44', '88a092ee', '88a08f24', '88a08f08', '88a09418', '88a094fa'}
 MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
@@ -299,9 +288,8 @@ MTP_USB_MODES = (
     'xyf-frames',
     'xyf-uninstall-rehearsal',
 )  # 188: the composite (product_kind)
-MTP_USB_DEFINES = ('-DXYF_MTP_USB=1', '-DXYF_MTP_USB_KICK=1')
+MTP_USB_DEFINES = ('-DXYF_MTP_USB=1',)
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
-MTP_SESSION_DEFINES = ('-DXYF_MTP_SESSION=1',)
 # #102: diag.crash (target/usb_service_crash_trigger.ipp, key_ui_crash.ipp) only in this test mode; never the product.
 CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     'xyf-crash-trigger',
@@ -412,7 +400,7 @@ BOOT_ROM = (0x04000000, 0x04100000)
 ROM_TARGETS = {'040201c4', '04000048', '04000054'}
 OTP_CALLS = {'04000048', '04000054'}
 OTP_READ, OTP_INIT, OTP_INIT_FLAG = 0x04000048, 0x04000054, 0x11B01650  # the flag: stock 11a05a32's guard byte
-# tfw.check (XYF_TFW_CHECK): the only feature that reads OTP, and with it the native
+# tfw.check: the only feature that reads OTP, and with it the native
 # .tfw check (native/tfw_check and the decoder parts it uses) and the key provider.
 TFW_CHECK_MODES = ('xyf-product',)
 
@@ -425,18 +413,6 @@ MTP_CALLS = {'889f72e4', '889f6b7c', '889f6dca', '889f44f4'}
 # XY Forever USB file write (Test 049, --xyf-product): b's file client, a's write
 # executor 889f6dca (a USB and MTP call).
 FILE_WRITE_MODES = PRODUCT_MODES
-# Test 051: the library may hold plain official os.ldr images (no report slot).
-PLAIN_IMAGE_MODES = PRODUCT_MODES
-# Test 054: the USB service draws its own XY Forever screen (key_ui present path).
-SERVICE_SCREEN_MODES = PRODUCT_MODES
-# Test 058: the XY Forever menu over USB (SCREEN/KEY in the menu; its CONTINUE modes 2/3 ended with v3).
-USB_MENU_MODES = PRODUCT_MODES
-# Test 059: a default that can't boot opens the menu (CHECK before BOOT).
-MENU_ON_FAILURE_MODES = PRODUCT_MODES
-# Test 060: service only after our reboots; PLAY menu starts USB; HOLD in the menu enters the service.
-SERVICE_ON_MARKER_MODES = PRODUCT_MODES
-# Test 065 (boot model v3): one link session per boot; the menu is home for every USB command.
-ONE_SESSION_MODES = ('xyf-product',)
 # No embedded OS (project rule): the outer os.ldr is only the trampoline and
 # the cold module; a boot that loads no library image shows a message and halts.
 NO_EMBEDDED_MODES = ('xyf-product',)
@@ -1124,7 +1100,7 @@ def verify(out, stock, boot):
         check_fat_spans(boot)
         linked = A_FAT_CALLS & targets
         require(
-            linked == (A_FAT_READS if FAT_READ_ONLY else A_FAT_CALLS),
+            linked == A_FAT_CALLS,
             'FAT sector calls differ from the build: ' + ', '.join(sorted(linked)),
         )
     else:
@@ -1344,29 +1320,6 @@ def build(out, stock, boot, mode):
         flags = [*flags, *A_STAGE_DEFINES]
     if mode_name in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
-    flags = [*flags, '-DXYF_CENSUS_REGIONS=24']
-    if mode in USB_SET_DEFAULT_MODES:
-        flags = [*flags, '-DXYF_USB_SET_DEFAULT=1']
-    if mode in FILE_WRITE_MODES:
-        flags = [*flags, '-DXYF_USB_FILE_WRITE=1']
-    if mode in TFW_CHECK_MODES:
-        flags = [*flags, '-DXYF_TFW_CHECK=1']
-    if features(mode)['mtp']:
-        flags = [*flags, *FAT_DEFINES]  # #513: every module sees /fat32's write switch
-    if mode in PLAIN_IMAGE_MODES:
-        flags = [*flags, '-DXYF_PLAIN_IMAGES=1']
-    if mode in SERVICE_SCREEN_MODES:
-        flags = [*flags, '-DXYF_SERVICE_SCREEN=1']
-    if mode in USB_MENU_MODES:
-        flags = [*flags, '-DXYF_USB_MENU=1']
-    if mode in MENU_ON_FAILURE_MODES:
-        flags = [*flags, '-DXYF_MENU_ON_FAILURE=1']
-    if mode in SERVICE_ON_MARKER_MODES:
-        flags = [*flags, '-DXYF_SERVICE_ON_MARKER_ONLY=1']
-    if mode in ONE_SESSION_MODES:
-        flags = [*flags, '-DXYF_ONE_SESSION=1']
-    if mode in NO_EMBEDDED_MODES:
-        flags = [*flags, '-DXYF_NO_EMBEDDED=1']
 
     def cpp(name, path, defines=()):
         sections = (
@@ -1482,14 +1435,7 @@ def build(out, stock, boot, mode):
             verify_inner(stock, file_image, variant, fixture, dump_bytes)
             require(file_image != inner, 'File image must differ from embedded payload')
             (out / 'boot.ldr').write_bytes(file_image)
-    probe_defines = (
-        tuple(census_defines)
-        + (('-DXYF_MENU_LINK=1',) if menu_link else ())
-        + (('-DXYF_FILE_BOOT=1',) if file_boot else ())
-        + (('-DXYF_REMOTE_READ=1',) if remote_read else ())
-        + (('-DXYF_USB_SERVICE=1',) if usb else ())
-        + (('-DXYF_MTP=1',) if mtp else ())
-    )
+    probe_defines = tuple(census_defines)
     names = ['cold_storage', 'cold_heap', 'retained_lookup', 'warm_snapshot', 'census', 'key_ui', 'knob_input']
     cpp('ui_gfx', SOURCE / 'target/ui_gfx.cpp')
     for name in ('ui_pages', 'ui_frame', 'xyf_menu', 'xyf_menu_view', 'xyf_catalog', 'xyf_store'):
@@ -1507,7 +1453,7 @@ def build(out, stock, boot, mode):
         for name in USB_STORAGE_MODULES:
             cpp(name, SOURCE / ('target/' + name + '.cpp'))
     if stage2_service:
-        cpp('xyf_stage2', SOURCE / 'target/xyf_stage2.cpp', ('-DXYF_STAGE2_SERVICE=1',))
+        cpp('xyf_stage2', SOURCE / 'target/xyf_stage2.cpp')
         assembly('xyf_stage2_enter', SOURCE / 'target/xyf_stage2_enter.s')
     if file_boot:
         for name in ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_manifest', 'xyf_package_record'):
@@ -1523,7 +1469,7 @@ def build(out, stock, boot, mode):
     packs = PACK_MODULES if mode in FILE_WRITE_MODES else ()
     for name in packs:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
         cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
-    menu_state = '-DXYF_ONE_SESSION=1' in flags and mode in FILE_WRITE_MODES  # target/xyf_mods_io.hpp XYF_MODS_PAGE
+    menu_state = mode in FILE_WRITE_MODES  # the menu's saved state (target/xyf_mods_io.hpp)
     if menu_state:
         for name in MENU_STATE_MODULES:
             cpp(name, SOURCE / ('target/' + name + '.cpp'))
@@ -1551,8 +1497,7 @@ def build(out, stock, boot, mode):
             )
             + (
                 hello_defines(mode_name)
-                + (('-DXYF_STAGE2_SERVICE=1',) if stage2_service else ())
-                + (MTP_USB_DEFINES + MTP_SESSION_DEFINES if mtp_usb else ())
+                + (MTP_USB_DEFINES if mtp_usb else ())
                 + (MTP_USB_TRIAL_DEFINES if mode_name == MTP_USB_MODE else ())
                 if name == 'usb_service'
                 else ()
@@ -1568,7 +1513,7 @@ def build(out, stock, boot, mode):
         cpp(
             'mtp_session',
             SOURCE / 'target/mtp_session.cpp',
-            MTP_SESSION_DEFINES + ('-fno-zero-initialized-in-bss', '-fno-function-cse'),
+            ('-fno-zero-initialized-in-bss', '-fno-function-cse'),
         )
         cpp(
             'mtp_responder',
@@ -1652,7 +1597,7 @@ def build(out, stock, boot, mode):
         cpp(
             'stage2_main',
             SOURCE / 'target/stage2_main.cpp',
-            ('-DXYF_STAGE2_SERVICE=1', '-ffunction-sections', '-fdata-sections'),
+            ('-ffunction-sections', '-fdata-sections'),
         )
         link('stage2', STAGE2_WINDOW[0], STAGE2_WINDOW[1], 'xyf_stage2_main', ('stage2_main',))
         image = (out / 'stage2.bin').read_bytes()

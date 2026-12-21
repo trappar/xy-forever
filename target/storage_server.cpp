@@ -4,28 +4,18 @@
 #include "xyf_workspace.hpp"
 #include "cold_heap.hpp"
 #include "xyf_clock.hpp"
-#if defined(XYF_USB_SERVICE)
 #include "usb_service.hpp"
-#endif
 #include "managed_blob_link.hpp"
-#if defined(XYF_CONTENT_SWITCH)
 #include "retained_lookup.hpp"
-#endif
 #if defined(XYF_A_STAGE)
 #include "a_install_stage.hpp"
 #endif
-#if defined(XYF_TFW_CHECK)
 #include "file_boot.hpp"
 #include "file_client.hpp"
 #include "../native/tfw.hpp"
-#endif
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 #include "mtp_spans.hpp"
-#endif
-#if defined(XYF_MTP)
 #include "../native/fat_region.hpp"     // #513: /fat32 (storage_server_fat.ipp)
 #include "../native/fat_volume.hpp"
-#endif
 // Processor a's storage server and the file engine (see storage_server.hpp). Stock addresses:
 // the authenticated 1.2.1 bootloader, mapped offline (docs/hardware/storage-server.md, Stock storage server requests).
 namespace xy_forever { namespace storage_server {
@@ -66,15 +56,11 @@ static_assert(max_path == file_engine::max_path && path_buffer == file_engine::p
                   write_class == file_engine::write_class,
               "the engine decides on the server's request shapes");
 
-#if defined(XYF_USB_FILE_WRITE)
 // The write rule (since 1.13): the USB write area is all of /yaffs2; decide_engine refuses
-// the marker's changes and /yaffs2/upgrade (file_engine.hpp). #513: and all of /fat32 (none with XYF_FAT_READ_ONLY).
+// the marker's changes and /yaffs2/upgrade (file_engine.hpp). #513: and all of /fat32.
 uint32_t write_root(const char* path) {
     if (!valid_path(path)) return 0;
     const uint32_t root = file_engine::root_length(path) + 1;
-#if defined(XYF_FAT_READ_ONLY)
-    if (root == 7) return 0;
-#endif
     return root;
 }
 uint32_t own_area(const char* path) {
@@ -107,9 +93,7 @@ bool valid_rename(const char* from, const char* to) {
     return write_root(from) && write_root(to) &&
            file_engine::decide_engine(file_engine::op_rename, from, to) == file_engine::allow;
 }
-#endif
 
-#if defined(XYF_USB_SERVICE)
 InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t selected) {
     const bool boot = selected == 1 || selected == 2;
     if (vtable == partition_class) {
@@ -124,7 +108,6 @@ InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, ui
     }
     return boot ? install_refuse_files : install_none;         // path/read classes only on partition 0
 }
-#endif
 }}
 
 #if defined(__bfin__)
@@ -135,7 +118,6 @@ typedef peer_services::U32 U32;      // unsigned int (uint32_t is unsigned long 
 template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
     return reinterpret_cast<R (*)(Args...)>(A)(args...);
 }
-#if defined(XYF_USB_FILE_WRITE)
 // The admitted yaffs rename (xyf_build.py A_RENAME_CALLS): 889fa834(old, new)
 // -> yaffsfs rename 889fa604 -> yaffs_rename_obj 88a01afa (1.2.1 listing). Stock convention: 0 done,
 // -1 failed with the negative error number in yaffs's error word (889f998c stores it at 0x8806f940,
@@ -146,25 +128,18 @@ __attribute__((noinline)) int rename_object(const char* from, const char* to) {
     if (!spans_match()) return -2;
     return stock<0x889fa834u, int>(from, to);
 }
-#endif
-#if defined(XYF_MTP)
 // #513: the bootloader's eMMC sector calls (xyf_build.py A_FAT_CALLS: one sector 88a08558 / 88a08566, a run
 // 88a08574 / 88a08582; (sector, buffer[, count]), 0 done), on the user area, only for a run inside the /fat32 region
 // (native/fat_region.hpp) of at most 128 sectors (the driver's limit). The FAT layer's one way to the eMMC
 // (storage_server_fat.ipp); its buffer is 32-byte aligned (the driver's DMA). The read-only build links no write.
 __attribute__((noinline)) bool fat_sectors(U32 physical, uint8_t* buffer, U32 count, bool write) {
     if (!xyf_core::fat_region::inside(physical, count) || count > 128) return false;
-#if defined(XYF_FAT_READ_ONLY)
-    if (write) return false;
-#else
     if (write)
         return (count == 1 ? stock<0x88a08566u, int>(physical, buffer) :
                              stock<0x88a08582u, int>(physical, buffer, count)) == 0;
-#endif
     return (count == 1 ? stock<0x88a08558u, int>(physical, buffer) :
                          stock<0x88a08574u, int>(physical, buffer, count)) == 0;
 }
-#endif
 }}}
 namespace {
 using namespace xy_forever;
@@ -266,13 +241,11 @@ __attribute__((noinline)) void close_handles() {
             stock<0x889f285au, int>(int(fds[i]));
             fds[i] = -1;
         }   // stock posix close
-#if defined(XYF_MTP)
     for (U32 i = 0; i != max_fds; ++i)
         if (dirs[i]) {
             stock<0x889f44f4u, int>(U32(dirs[i]));
             dirs[i] = 0;
         }      // stock posix closedir
-#endif
     result.open_fds = 0;
 }
 
@@ -357,7 +330,6 @@ void unmount(cold_storage::Stock121ReadOnlySession& storage) {
     mounted = 0;
 }
 
-#if defined(XYF_USB_SERVICE)
 // Install mode (a): exact Track-5 request set, see storage_server.hpp.
 volatile U32 install_enabled __attribute__((section(".data"))) = 0;
 volatile U32 selected_partition __attribute__((section(".data"))) = 0;
@@ -414,16 +386,9 @@ bool serve_install(U32 request, U32 vtable, U32 op, Stock121PeerSession& session
     note(op, 0x40u + U32(action), word(request + 0x10));   // 0x4n: install
     return true;
 }
-#endif
 // Install mode has a boot partition selected. yaffs (partition 0) is then not what the
 // chip's partition register addresses: no engine request, no window, no state write.
-bool boot_selected() {
-#if defined(XYF_USB_SERVICE)
-    return selected_partition != 0 || select_attempted != 0;
-#else
-    return false;
-#endif
-}
+bool boot_selected() { return selected_partition != 0 || select_attempted != 0; }
 
 // The file engine (a): see storage_server.hpp. Entries: 0 none, 1 read-only, 2 one write
 // window (file_write_item).
@@ -437,12 +402,9 @@ volatile U32 engine_refused __attribute__((section(".data"))) = 0;    // the sto
 // on this copy and points the request at it: both executors read the path only through +0x18
 // (889f6fea, 889f72e4), and the next request's stage 1 sets +0x18 afresh.
 char path_copy[max_path] __attribute__((section(".data"))) = {0};
-#if defined(XYF_USB_FILE_WRITE)
 // file.rename's source (a's copy, from its rename_from request), armed for the next request only.
 char rename_source[max_path] __attribute__((section(".data"))) = {0};
 volatile U32 rename_armed __attribute__((section(".data"))) = 0;
-#endif
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 volatile U32 window_open __attribute__((section(".data"))) = 0;
 volatile U32 window_step __attribute__((section(".data"))) = 0;
 volatile U32 window_result __attribute__((section(".data"))) = 0;
@@ -451,11 +413,8 @@ volatile U32 window_result __attribute__((section(".data"))) = 0;
 volatile U32 window_touched __attribute__((section(".data"))) = 0;
 volatile U32 window_since __attribute__((section(".data"))) = 0;
 volatile U32 library_dirty __attribute__((section(".data"))) = 0;
-#endif
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)   // #171: a query's refusal body too (storage.space)
 static const U32 dirent_bytes = 0x10cu;                              // stock readdir reply body
 volatile U32 dirent_zero[0x120 / 4] __attribute__((section(".data"), aligned(32))) = {};   // 128
-#endif
 
 // Latch the entry b's latest command names (one latch per command). Writable entries need the engine's stock code to match (mtp_spans.hpp).
 void latch(Stock121PeerSession& session) {
@@ -463,23 +422,18 @@ void latch(Stock121PeerSession& session) {
     const U32 seen = session.commands_seen(), item = session.last_command() >> 8 & 0xffu;
     if (!seen || seen == engine_latched) return;
     U32 entry = item == command_item && engine == entry_none ? entry_read : entry_none;
-#if defined(XYF_USB_FILE_WRITE)
-    if (item == file_write_item && engine != entry_write) entry = entry_write;   // Test 066: once per item
-#endif
+    if (item == file_write_item && engine != entry_write) entry = entry_write; // Test 066: once per item
     if (entry == entry_none) return;
     engine_latched = seen;
     engine_refused = 0;
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     if (entry != entry_read) {
         r.identity_mismatch = engine_identity();
         engine_refused = r.identity_mismatch != 0;
     }
-#endif
     engine = entry;
     r.enabled = entry | (engine_refused ? 0x10u : 0u);
 }
 
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 // The read-write window on a's read-only mount (fresh, or the adopted one): in the write entry the
 // first request that changes storage.
 __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession& storage) { // noinline: builder scope
@@ -509,9 +463,7 @@ __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession
     if (engine == entry_write) library_dirty = 1;
     return true;
 }
-#endif
 
-#if defined(XYF_CONTENT_SWITCH)
 int managed_blob_in __attribute__((section(".data"))) = -1;
 int managed_blob_out __attribute__((section(".data"))) = -1;
 U32 managed_blob_left __attribute__((section(".data"))) = 0;
@@ -521,20 +473,16 @@ bool close_managed_blob(cold_storage::Stock121ReadOnlySession& storage) {
     if (managed_blob_in >= 0 && !storage.direct_close(managed_blob_in)) managed_blob_in = -1;
     return !managed_blob_active();
 }
-#endif
 
 // Op 9 (or any end): close b's leftovers, close the read-write window (yaffs unmount writes its
 // checkpoint; gates back; the shared read-only mount again), then end the session (end; not
 // when a closes the window between requests). A window that fails to close stays mounted (never
 // hand off read-write).
 __attribute__((noinline)) void close_engine(cold_storage::Stock121ReadOnlySession& storage, bool end = true) {
-#if defined(XYF_CONTENT_SWITCH)
     if (!close_managed_blob(storage)) return;
-#endif
     if (!mounted) return;
     close_handles();
     fat_close(); // #513: B's /fat32 files closed above; A's own too
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     if (window_open) {
         window_result = U32(storage.close_write_window());
         if (window_result == U32(cold_storage::Result::ok)) {
@@ -544,10 +492,8 @@ __attribute__((noinline)) void close_engine(cold_storage::Stock121ReadOnlySessio
         note(9, 0x20u, window_result); // 0x20: a window close (any trigger)
         if (window_open) return;
     }
-#endif
     if (end) unmount(storage);
 }
-#if defined(XYF_USB_FILE_WRITE)
 // a closes the window between requests (idle, another command item). A failed close keeps it
 // open (reported in a's log; retried after the next idle time; the restart paths still reset, the
 // boot paths refuse); a failed read-only reopen ends the session's mount, as op 9 reports it.
@@ -556,7 +502,6 @@ void close_between(cold_storage::Stock121ReadOnlySession& storage) {
     close_engine(storage, false);
     if (had && !window_open && window_result != U32(cold_storage::Result::ok)) unmount(storage);
 }
-#endif
 
 #include "storage_server_marker.ipp" // the marker checks, rename_now
 #include "storage_server_hardlink.ipp" // #202: managed content links (content switch only)
@@ -569,7 +514,6 @@ void serve(void* context, U32 request, Stock121PeerSession& session) {
     ++r.requests;
     latch(session);
     const U32 vtable = word(request), op = byte(request + 5);
-#if defined(XYF_USB_SERVICE)
     if (!install_enabled && session.commands_seen() && (session.last_command() >> 8 & 0xffu) == install_item) {
         usb_service::result.a_identity = usb_service::identity();
         install_enabled = usb_service::result.a_identity == 0;
@@ -584,9 +528,6 @@ void serve(void* context, U32 request, Stock121PeerSession& session) {
     // partition is selected, not for the rest of the boot.
     const bool install_mode = install_enabled && engine != entry_write &&
                               ((session.last_command() >> 8 & 0xffu) == install_item || boot_selected());
-#else
-    const bool install_mode = false;
-#endif
     // F1: outside install mode a boot request is b's stock bootloader (b
     // restarted alone): no answer; the session holds it and the owner closes storage and restarts a.
     if (!install_mode && peer_services::boot_request(vtable, op, word(request + 8), word(request + 0x18))) {
@@ -595,11 +536,9 @@ void serve(void* context, U32 request, Stock121PeerSession& session) {
         note(op, file_engine::refuse_raw_layer, 0xfffbu);
         return;
     }
-#if defined(XYF_USB_SERVICE)
     // Install mode answers the boot-partition writer's requests (and refuses file requests
     // while a boot partition is selected), except while a writable engine entry is open.
     if (install_mode && serve_install(request, vtable, op, session)) return;
-#endif
     serve_engine(request, vtable, op, storage, session);
 }
 
@@ -641,7 +580,6 @@ uint32_t held_files() {
     for (U32 i = 0; i != max_fds; ++i) n += (fds[i] >= 0 ? 1u : 0u) + (dirs[i] ? 1u : 0u);
     return n;
 }
-#if defined(XYF_USB_FILE_WRITE)
 void tick(cold_storage::Stock121ReadOnlySession& storage, uint32_t now) {
 #if defined(XYF_A_STAGE)
     const U32 clock = xyf::clock::ms();
@@ -670,7 +608,6 @@ bool library_changed() {
     library_dirty = 0;
     return true;
 }
-#endif
 
 }}
 #endif

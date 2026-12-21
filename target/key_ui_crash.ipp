@@ -14,7 +14,6 @@
 //     before the menu showed its first frame), then stops in an IDLE loop until a power cycle. No storage,
 //     no reset, no link: A ends its session when B goes silent (it closes its read-write window itself).
 // Built with the USB service (the product builds); the narrow offline modes have no room for it (no vector).
-#if defined(XYF_USB_SERVICE)
 const uint32_t evt3 = 0x1fc0200cu;      // core event vector table + 3 * 4 (stock 88a33b86: base 0x1fc02000)
 volatile xyf::crash::Record crash_record __asm__("xyf_crash_record")
     __attribute__((section(".data"), used)) = {0, 0, 0, 0};
@@ -131,10 +130,4 @@ __asm__(".text\n"
         "    RTS;\n"
         ".size xyf_crash_fault, .-xyf_crash_fault\n");
 extern "C" void xyf_crash_fault(uint32_t kind) __asm__("xyf_crash_fault");
-#endif
-#else
-const uint32_t crash_shown = 0;
-const xyf::crash::Text crash_text = {{0}, {0}, {0}, {0}};
-void crash_on() {}
-void crash_off() {}
 #endif

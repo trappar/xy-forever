@@ -57,7 +57,7 @@ static const uint32_t max_log = 16, max_fds = 4, max_path = 240;
 static const uint32_t partition_class = 0x11907694u, path_class = 0x119076b4u, read_class = 0x11907368u;
 static const uint32_t path_buffer = 0x8803f6e0u;    // stock slave path body (889f8d94 stage 1)
 enum ErrorCode : uint32_t { error_badf = 9, error_access = 13, error_busy = 16, error_mfile = 24, error_rofs = 30 };
-// XY Forever USB install (XYF_USB_SERVICE): after b's op-10 command
+// XY Forever USB install: after b's op-10 command
 // install_item, a additionally answers exactly the requests the stock boot
 // partition writer mmc_tools 88a06a7e (role 1, dev-menu Track 5) and the
 // read-back emit, routed to the stock executors:
@@ -96,13 +96,12 @@ InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, ui
 // b's READ_FILE path format: "/yaffs2/<...>" or "/fat32/<...>" (#513), NUL within max_path, no empty, "." or ".."
 // components (file.read's bad_request). b then applies the engine's path policy (refused).
 bool valid_path(const char* path);
-#if defined(XYF_USB_FILE_WRITE)
 // XY Forever USB file write (Test 049, --xyf-product): file_write_item enters the engine's
 // write entry (one read-write window). b writes only in the write area below (a's policy is the engine's).
 static const uint32_t file_write_item = 10;
 static const uint32_t write_open_flags = 0x8301u;   // 0803c928 for "wb": table[2]=1 | 0x200 | 0x100 | 0x8000
-// The USB write area (since 1.13): every valid_path() below /yaffs2/ and (#513) below /fat32/ (not with
-// XYF_FAT_READ_ONLY); decide_engine refuses changing the marker and anything in /yaffs2/upgrade (file_engine.hpp),
+// The USB write area (since 1.13): every valid_path() below /yaffs2/ and (#513) below /fat32/;
+// decide_engine refuses changing the marker and anything in /yaffs2/upgrade (file_engine.hpp),
 // and A also refuses a change that reaches either through a link. write_root: the root's length with its '/'
 // (8 /yaffs2/, 7 /fat32/), else 0.
 uint32_t write_root(const char* path);
@@ -123,14 +122,10 @@ bool valid_write_path(const char* path);
 // file.rename: both paths in the write area and the engine's policy for the pair (B before it
 // sends; A again before it renames).
 bool valid_rename(const char* from, const char* to);
-#endif
-#if defined(XYF_USB_FILE_WRITE)
 // a closes an idle window on its own after window_idle_ms (the fallback: b closes it with op 9
 // after window_settle_ms without a write, before a would, so a's loop never leaves b's probes
 // unanswered while yaffs writes its checkpoint). Op 9's reply: 1, or 3 when it closed a window.
 static const uint32_t window_idle_ms = 10000, window_settle_ms = 8000;
-#endif
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 // Both roles: CRC of every span in mtp_spans.hpp (the whole stock path of the engine on both
 // processors; bit i set, folded; 0 = ok).
 uint32_t engine_identity();
@@ -139,7 +134,6 @@ uint32_t engine_identity();
 // engine entry checks the spans too (latch).
 static const uint32_t spans_recheck_ms = 1000;
 bool spans_match();
-#endif
 struct Result {
     uint32_t magic, version, role, enabled;
     uint32_t identity_mismatch, mount_begin, mount_end, mount_safe;
@@ -160,7 +154,6 @@ void install(peer_services::Stock121PeerSession& session, cold_storage::Stock121
 // Role 0: after the session loop (b never sent op 9): close leftovers and the read-write window
 // then unmount.
 void finish(cold_storage::Stock121ReadOnlySession& storage);
-#if defined(XYF_ONE_SESSION)
 // Test 065 (a): the caller's storage session is already mounted (fresh, read-only) and lives as
 // long as the link session: op 8 registers the provider once, op 9 only closes b's files.
 void adopt();
@@ -168,13 +161,11 @@ void adopt();
 // checkpoint, read-only again; a reset or boot with it open is a power cut for yaffs), then
 // b's open files.
 void close_files(cold_storage::Stock121ReadOnlySession& storage);
-#endif
 // Role 0: the read-only mount shared by the file server and the state write
 // (one mount per boot); true when mounted; false while install mode has a boot partition
 // selected. held_files(): files and folders B holds open.
 bool ensure_mounted(cold_storage::Stock121ReadOnlySession& storage);
 uint32_t held_files();
-#if defined(XYF_USB_FILE_WRITE)
 // Role 0, a's loop between polls: tick closes the write window after window_idle_ms without
 // a request (now: a's clock); end_writes closes it and ends the write entry before any other
 // command item (catalog, check, boot, set default, install, dry run, reboot); library_changed is
@@ -182,6 +173,5 @@ uint32_t held_files();
 void tick(cold_storage::Stock121ReadOnlySession& storage, uint32_t now);
 void end_writes(cold_storage::Stock121ReadOnlySession& storage);
 bool library_changed();
-#endif
 }}
 #endif

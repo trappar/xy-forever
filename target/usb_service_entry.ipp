@@ -1,5 +1,4 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-#if defined(XYF_CONTENT_SWITCH)
 const char* menu_uninstall() {
     const U32 code = uninstall_begin();
     return code == P::s_ok   ? "Checking the OS to restore..." :
@@ -91,7 +90,6 @@ uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uin
 }
 uint32_t workspace_swap(const char* target) { return workspace_begin(target, false); }
 bool workspace_needs_swap(const char* id) { return ws_needs_swap(id); }
-#endif
 uint32_t presence() {
     // 1: the stock bootloader started USB (MSC). It does so only on its "wait
     // for battery" path (88a1dbae: 88a1c8fc -> 88a35044(0x40)), i.e. powered on
@@ -106,7 +104,6 @@ uint32_t presence() {
     return 0;
 }
 
-#if defined(XYF_USB_SET_DEFAULT)
 void a_set_default(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& library,
                    uint32_t hash) {
     using namespace xyf;
@@ -151,7 +148,6 @@ void a_set_default(cold_storage::Stock121ReadOnlySession& storage, const xyf::li
     }
     result.a_state_write = status | (written & 0xffu) << 8 | (step & 0xffu) << 16 | (seq & 0xffu) << 24;
 }
-#endif
 
 bool dry_run_requested() { return dry_run != 0; }
 void a_dry_run() { dry_run = 1; }
@@ -176,7 +172,6 @@ void dry_run_finish(const void* block, uint32_t bytes) {
 
 // Test 058: the XY Forever menu keeps USB (key_ui opens the menu without PLAY).
 bool menu_requested() { return menu_usb == 1u || menu_usb == 2u; }   // 3: USB kept, no menu asked
-#if defined(XYF_SERVICE_ON_MARKER_ONLY)
 // Test 060: PLAY at power-on: the menu starts USB itself so the host can attach.
 volatile U32 usb_off __attribute__((section(".data"))) = 0;   // 097: why the menu has no USB (0 = none)
 #if defined(XYF_MTP_USB)
@@ -208,7 +203,6 @@ const char* usb_notice() {
            usb_off == 2u ? "USB off: stock storage code changed (2)." :
                            0;
 }
-#endif
 // Test 062: file-boot progress on the service screen (only after a HELLO this boot).
 void progress(const char* a, const char* b) { say(a, b); }
 // ---- Test 065: one link session; the menu is home and answers every USB command ----
@@ -270,12 +264,8 @@ bool starts_change(U32 type) {
 
 #if defined(XYF_SIM)
 uint32_t idle_gc_state() {
-#if defined(XYF_USB_FILE_WRITE)
     return blob_collecting ?
                1u | (slot().garbage.fd >= 0 || slot().garbage.dir ? 2u : 0u) | (slot().garbage.refs.count << 16) :
                0u;
-#else
-    return 0;
-#endif
 }
 #endif

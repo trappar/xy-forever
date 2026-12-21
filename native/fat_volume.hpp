@@ -12,7 +12,6 @@
 // Writes: never at mount (it reads the boot sector and FSINFO only), never a format (f_mkfs is compiled only in
 // the host tests' build), only by a write, close of a written file, make_folder, remove_* and rename. FatFs keeps
 // no other state to flush: after close of every written file (detach does it) the volume is consistent.
-// XYF_FAT_READ_ONLY compiles FatFs without its writing functions; every change then answers e_rofs.
 namespace xyf_core { namespace fat {
 enum Error : int {
     e_noent = 2,

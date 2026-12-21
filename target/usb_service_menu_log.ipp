@@ -4,7 +4,6 @@
 // (usb_service_job_slot.ipp job_work_end), in every mode. RAM only here; usb_service_menu_log_io.ipp reads and writes
 // the file. A line costs no storage request: B's loop never waits on A for one.
 const U32 menu_log_bytes = 0x10000u, menu_log_area = XYF_JOB_REGION_END - 0x20000u;
-#if defined(XYF_MENU_LOG)
 namespace mlg = xyf::menu_log;
 static_assert(sizeof(mlg::Log) <= menu_log_bytes, "the menu log fits its slot");
 mlg::Log& mlog() { return *reinterpret_cast<mlg::Log*>(menu_log_area); }
@@ -25,4 +24,3 @@ void menu_log_add(bool once, const char* a, const char* b, const char* c, const 
     mlg::add(l, t, parts, 4);
     menu_log_ms = t;
 }
-#endif

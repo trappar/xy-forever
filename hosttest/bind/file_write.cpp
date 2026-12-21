@@ -1,6 +1,5 @@
-// The XY Forever USB file write (Test 049; target/storage_server.cpp's non-device part with
-// XYF_USB_FILE_WRITE): B's FILE_WRITE path scope and its constants.
-#define XYF_USB_FILE_WRITE 1
+// The XY Forever USB file write (Test 049; target/storage_server.cpp's non-device part): B's FILE_WRITE path scope
+// and its constants.
 #include <nanobind/nanobind.h>
 #include "hosttest/bind/glue.hpp"
 #include "target/storage_server.hpp"

@@ -124,10 +124,8 @@ void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length) {
     }
     uint8_t p[24] = {};
     P::put32(p + 4, uninstall_job.id);
-#if defined(XYF_MTP_SESSION)
     const char* serial = unit_serial();
     for (U32 i = 0; i < 16 && serial[i]; ++i) p[8 + i] = serial[i];
-#endif
     send(P::t_uninstall_start, seq, p, sizeof(p));
 }
 void uninstall_view(JobView& v) {
@@ -250,10 +248,8 @@ void uninstall_restore(UninstallJob& u) {
 // then removed and the restart (uninstall_restart) opens the menu: XY Forever, still in the boot partition, runs the
 // first start there. Strictly less than the uninstall: no stock call of its own.
 __attribute__((noinline)) void uninstall_rehearsal() {
-#if defined(XYF_MENU_LOG)
     menu_log_event("uninstall: rehearsal:", "the stock boot write skipped");
-#endif
-#if defined(XYF_SIM) && defined(XYF_MTP_SESSION)
+#if defined(XYF_SIM)
     ::xyf_sim::log("uninstall: rehearsal: the stock boot write skipped");
 #endif
 }
@@ -580,7 +576,7 @@ bool uninstall_turn() {
         if (now() - u.ended < 3000u) return false; // the host can read the final job result
         u.step = un_idle; // no repeated restart on a lost link
         job_state = job_ended;
-#if defined(XYF_UNINSTALL_REHEARSAL) && defined(XYF_MENU_LOG)
+#if defined(XYF_UNINSTALL_REHEARSAL)
         menu_log_restart("restart: uninstall rehearsal", "to the menu"); // the next boot's log carries this one's
 #endif
         return true;

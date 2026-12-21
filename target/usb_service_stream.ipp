@@ -30,9 +30,7 @@ static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons fi
 // other request (home_receive_chunk) and at the end of home_receive: never left out past the serial requests.
 // stream_failed: a left write's failure found after its piece was answered, reported by the next write_data or
 // write_end instead of s_state.
-#if defined(XYF_MTP_SESSION)
 bool mtp_busy(); // usb_service_mtp_session.ipp
-#endif
 uint32_t stream_left __attribute__((section(".data"))) = 0;
 uint32_t stream_failed __attribute__((section(".data"))) = 0;
 
@@ -181,12 +179,9 @@ void write_end(uint8_t seq) {
         // #327: A reads the next 8 KiB while B hashes these (read_crc_ahead), when the read-ahead buffer is free (no
         // MTP operation in flight: a package session's write may run beside one); else 4 KiB reads into the reply
         // buffer (free until the reply), one after another.
-#if defined(XYF_MTP_SESSION) // the buffer is the MTP slot's top (usb_service_mtp_session.ipp)
         if (code == P::s_ok && !mtp_busy() && !file_client::left_out())
             code = file_client::read_crc_ahead(stream_file(), stream_size, total, stream_back, mounted, stream_hash());
-        else
-#endif
-            if (code == P::s_ok)
+        else if (code == P::s_ok)
             code = file_client::read_crc(stream_file(), stream_size, total, stream_back, mounted, files + 64,
                                          &stream_hash());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_crc)) code = P::s_crc;
@@ -202,9 +197,7 @@ void write_end(uint8_t seq) {
         if (code != P::s_ok && mounted != file_client::mounted_stale)
             file_client::remove_partial(stream_file(), mounted);
         stream_done = code == P::s_ok;
-#if defined(XYF_CONTENT_SWITCH)
         if (stream_done) inbox_put(stream_target);
-#endif
         stream_ending = 0;
         writes_due = 1;
         writes_ms = now();
@@ -257,7 +250,6 @@ file_client::Reply hash_take() {
     if (r.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
     return r;
 }
-#if defined(XYF_MTP_SESSION)
 // #327: an MTP operation is about to run (mtp_pump): the job lets go of its file, so the operation has A, the file
 // client and the read-ahead buffer to itself (A opens its read-write window only with nothing of B's open). The read
 // left out is taken and hashed, then the file closed (finish_read's probe: not at EOF); hash_turn opens it again at
@@ -279,7 +271,6 @@ void hash_suspend() {
     if (mounted == 1 && fc::mount_epoch() == hash_epoch) fc::finish_read(fc::Open{hash_fd, true}, mounted);
     hash_fd = -1;
 }
-#endif
 // The reply, and the file closed (probe: the reads stopped before EOF) while its handle is still A's.
 void hash_end(U32 code, bool probe) {
     namespace fc = file_client;
@@ -305,7 +296,6 @@ void hash_end(U32 code, bool probe) {
 void hash_turn() {
     namespace fc = file_client;
     if (!hash_active) return;
-#if defined(XYF_MTP_SESSION)
     if (hash_fd < 0) { // let go for an MTP operation (hash_suspend): opened again at hash_size once it ended
         if (mtp_busy()) return;
         U32 code = fc::mount_ready(mounted);
@@ -322,13 +312,11 @@ void hash_turn() {
         if (k.outcome || k.value != int(hash_size))
             return hash_end(k.outcome ? fc::status(k.outcome) : U32(P::s_storage), true);
     }
-#endif
     if (mounted != 1 || fc::mount_epoch() != hash_epoch) // the handle is gone (op 9): A closed the file
         return hash_end(mounted == fc::mounted_stale ? U32(P::s_link) : U32(P::s_storage), false);
     const U32 start = now();
     U32 code = P::s_ok;
     bool done = false;
-#if defined(XYF_MTP_SESSION) // the read-ahead buffer is the MTP slot's top, as write_end's read-back
     const bool ahead = !mtp_busy();
     if (hash_out || (ahead && !fc::left_out())) {
         for (;;) {
@@ -367,9 +355,7 @@ void hash_turn() {
             if (code != P::s_ok || !hash_out || now() - start >= hash_slice_ms) break;
         }
     }
-    if (code == P::s_ok && !done && !hash_out && ahead && hash_size <= hash_max && now() - start < hash_slice_ms)
-#endif
-    {
+    if (code == P::s_ok && !done && !hash_out && ahead && hash_size <= hash_max && now() - start < hash_slice_ms) {
         uint8_t* const piece = files + 64; // the reply buffer: free within the pass
         while (code == P::s_ok && hash_size <= hash_max && now() - start < hash_slice_ms) {
             const fc::Reply g = fc::read(hash_fd, piece, fc::piece_max); // op 0x2a

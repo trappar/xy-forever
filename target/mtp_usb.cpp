@@ -309,9 +309,8 @@ void requeue(Urb* urb) {                 // recycle (append to the stack's queue
         return;
     }
     g_port->recycle(urb);
-#if XYF_MTP_USB_KICK
-    // Off by default: the two kicks run interrupt-path stack code from the main loop
-    // admitted separately (MTP_USB_KICK_CALLS), each needs the developer's explicit yes.
+    // The two kicks run interrupt-path stack code from the main loop, admitted separately
+    // (MTP_USB_KICK_CALLS); changing them needs the developer's explicit yes.
     Endpoint* ep = reinterpret_cast<Endpoint*>(urb->ep);
     if (ep && !ep->active) {
         g_port->kick(ep);
@@ -322,7 +321,6 @@ void requeue(Urb* urb) {                 // recycle (append to the stack's queue
             ++g_stats.kick_rx;
         }
     }
-#endif
     g_port->unmask(m);
 }
 void configure() {

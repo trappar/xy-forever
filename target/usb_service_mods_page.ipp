@@ -31,7 +31,6 @@ void save_log_drop() {
     }
 }
 void job_view(JobView& v) {                                             // as job_status
-#if defined(XYF_CONTENT_SWITCH)
     if (job_kind == uninstall_kind) return uninstall_view(v);
     if (job_kind == 2) {                                                 // the config job
         const ConfigSlot& g = gslot();
@@ -61,11 +60,9 @@ void job_view(JobView& v) {                                             // as jo
         v.commit = 0;
         return;
     }
-#endif
     v.state = job_none;
     v.id = v.phase = v.done = v.total = v.error = v.status = v.debris = v.commit = 0;
 }
-#if defined(XYF_CONTENT_SWITCH)
 bool content_offer() { return recovery_offer == 1; }
 const char* content_undo() {                                             // the menu's PLAY on the first row
     if (recovery_offer != 1) return 0;
@@ -171,7 +168,6 @@ void plan_progress(uint32_t step, uint32_t steps, const char* label) {
     for (; label && label[i] && i + 1 < sizeof(plan_label_now); ++i) plan_label_now[i] = label[i];
     for (; i != sizeof(plan_label_now); ++i) plan_label_now[i] = 0;
 }
-#if defined(XYF_TFW_CHECK)
 uint32_t pack_scan(xyf::packs::Actual& a) { return ::pack_scan(a); }
 uint32_t pack_scan_now(xyf::packs::Actual& a) {
     U32 code = P::s_busy;
@@ -179,9 +175,7 @@ uint32_t pack_scan_now(xyf::packs::Actual& a) {
     return code;
 }
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) { return ::pack_job_start(op, p, link); }
-#if defined(XYF_CONTENT_SWITCH)
 bool inbox_name(const char* tfw, char* out, U32 room); // usb_service_pack_list.ipp
-#endif
 uint32_t pack_bytes(const xyf::packs::Pack& p) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes];
@@ -201,13 +195,7 @@ uint32_t pack_files(const xyf::packs::Pack& p) {
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     namespace xpk = xyf::packs;
     out[0] = 0;
-    if (p.kind == xpk::k_archive) {
-#if defined(XYF_CONTENT_SWITCH)
-        return inbox_name(p.id, out, room);
-#else
-        return false;
-#endif
-    }
+    if (p.kind == xpk::k_archive) { return inbox_name(p.id, out, room); }
     if (p.kind != xpk::k_retained && p.kind != xpk::k_enabled && p.kind != xpk::k_foreign) return false;
     char path[file_engine::max_path], json[512];
     uint32_t got = 0;
@@ -273,7 +261,6 @@ uint32_t pack_job_stop() {
     }
     return pack_job_running() ? P::s_state : P::s_not_found; // one request each: it ends at its next pass
 }
-#endif
 const char* content_line(uint32_t& kind) {
     ContentSlot& c = cslot();
     kind = line_stays;
@@ -295,4 +282,3 @@ const char* content_line(uint32_t& kind) {
     kind = c.stage != cs_ended ? line_progress : line_stays; // a success's blank line, or a failure's
     return c.line;
 }
-#endif
