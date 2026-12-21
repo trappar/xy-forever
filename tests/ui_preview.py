@@ -3,7 +3,6 @@ Usage: uv run tests/ui_preview.py [OUTDIR] (mise run preview)  (default: private
        uv run tests/ui_preview.py --web (mise run web-menu): the website's menu screens, WEB_MENUS."""
 
 import sys
-import tempfile
 from array import array
 from pathlib import Path
 
@@ -91,16 +90,13 @@ def main():
 
     out = Path(sys.argv[1]) if sys.argv[1:] else PREVIEWS
     out.mkdir(parents=True, exist_ok=True)
-    for folder in (out, out / 'mods', out / 'offline', out / 'stage2'):  # #418: no stale screens left beside new ones
+    for folder in (out, out / 'mods'):  # #418: no stale screens left beside new ones
         for old in folder.glob('*.png'):
             old.unlink()
-    with tempfile.TemporaryDirectory() as tmp:
-        lib = build()
-        fb = framebuffer(lib)
-        product_previews(lib, fb, out)
-        mods_previews(lib, fb, out / 'mods')
-        offline_previews(lib, fb, out / 'offline')
-        stage2_previews(tmp, out / 'stage2')
+    lib = build()
+    fb = framebuffer(lib)
+    product_previews(lib, fb, out)
+    mods_previews(lib, fb, out / 'mods')
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
@@ -375,7 +371,7 @@ def product_previews(lib, fb, out=None):
         fb, b'USB service', b'Installing XY Forever', b'Writing os.ldr', b'', b'connected to a computer.'
     )
     keep('usb-service.png')
-    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, 0)
+    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)
     keep('crash.png')
     lib.ui_render_saver(fb, 0, 0)
     keep('saver-1-start.png')
@@ -425,44 +421,6 @@ def mods_previews(lib, fb, out):
     lib.flow_key(KNOB1)
     lib.flow_turn(1, 3)
     save('settings-memory-pending.png')
-
-
-def offline_previews(lib, fb, out):
-    """The offline modes' screens (the 5x7 font: the stage-2 and dev builds that keep the first menu)."""
-    out.mkdir(parents=True, exist_ok=True)
-    lib.ui_render_menu(fb, 0, b'')
-    png(out / 'menu.png', pixels(fb))
-    lib.ui_render_menu(fb, 3, b'Not available in this build.')
-    png(out / 'menu-status.png', pixels(fb))
-    lib.ui_render_message(fb)
-    png(out / 'info.png', pixels(fb))
-    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, 1)
-    png(out / 'crash.png', pixels(fb))
-    lib.ui_render_where(fb, 3)
-    png(out / 'where.png', pixels(fb))  # a wait past 500 ms (#114)
-    lib.ui_render_library(fb, 3, 7)
-    png(out / 'library.png', pixels(fb))
-    lib.ui_render_home(fb, 0)
-    png(out / 'home-empty.png', pixels(fb))
-
-
-def stage2_previews(tmp, out):
-    """Main stage 2 (ABI 2): the real stage-2 program (target/stage2_menu.cpp)
-    run against a scripted stage 1 (tests/stage2_menu_bridge.cpp); each frame
-    is what it presents through begin_frame/end_frame."""
-    from test_xyf_stage2_menu import PLAY, PLUS, Stage2Program, build_stage2, press
-
-    out.mkdir(parents=True, exist_ok=True)
-    p = Stage2Program(build_stage2(tmp, 'preview'))
-    p.run(lost=0)
-    png(out / 'stage2-1-main.png', pixels(p.fb))
-    p.run(press(PLUS) + press(PLAY), lost=4)
-    png(out / 'stage2-2-safe-row.png', pixels(p.fb))  # nothing saved: why
-    p.run(lost=0, note='Not available in this build.')
-    png(out / 'stage2-3-note.png', pixels(p.fb))
-    q = Stage2Program(build_stage2(tmp, 'preview-empty'))
-    q.run(lost=0, blob=None)
-    png(out / 'stage2-4-no-library.png', pixels(q.fb))
 
 
 if __name__ == '__main__':

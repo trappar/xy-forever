@@ -19,12 +19,12 @@ import protogen
 import protogen_hello
 import pytest
 import xyf_hosttest
+from source_text import unit_text
 
 from xy_forever import release, xyf_host
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_build as builder
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -314,7 +314,6 @@ class SpecDataTest(unittest.TestCase):
                 ('file.hash', 'path'),
                 ('file.read_stream', 'path'),
                 ('tfw.check', 'path'),
-                ('tfw.check_role', 'path'),
                 ('file.list', 'path'),
                 ('file.delete', 'path'),
                 ('file.rmdir', 'path'),
@@ -445,6 +444,14 @@ class DeviceAgreesTest(unittest.TestCase):
             [int(v) for v in sorted(targets)],
         )
         self.assertEqual(header_value(text('target/storage_server.hpp'), 'max_path'), k['max_path'])
+        # Tools add at most max_firmware; file boot reads less than its staging less one sector, and the reboot
+        # marker sits in B's staging above the USB staging and read-back buffers.
+        self.assertEqual(k['max_firmware'], k['max_stage'])
+        self.assertLess(k['max_firmware'], header_value(text('target/file_boot.hpp'), 'staging_bytes') - 512)
+        self.assertLessEqual(header_value(usb, 'image') + k['max_firmware'] + 512, header_value(usb, 'reboot_marker'))
+        self.assertEqual(header_value(text('target/xyf_library.hpp'), 'max_entries'), k['max_library'])
+        self.assertEqual(header_value(text('target/xyf_pack_plan.hpp'), 'max_packs'), k['max_packs'])
+        self.assertEqual(header_value(text('target/xyf_menu.hpp'), 'max_packs'), k['max_packs'])
         self.assertEqual(
             header_value(text('target/xyf_store.hpp'), 'max_id') + 1,
             command(s, 'config.boots_next')['request']['fields'][2]['max_bytes'],

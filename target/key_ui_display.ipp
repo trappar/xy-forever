@@ -78,7 +78,7 @@ void log_shown(const char* line) {
     (void)line;
 #endif
 }
-#if defined(XYF_SETTINGS) && defined(XYF_SETTING_OPTIONS) && defined(XYF_MODS_PAGE)
+#if defined(XYF_SETTINGS) && defined(XYF_MODS_PAGE)
 // #418: the uninstall's progress screen (xyf_mods_view.hpp uninstall_progress), in the plans' layout.
 xyf::mods::Progress uninstall_run __attribute__((section(".data"))) = {};
 bool uninstall_runs() {
@@ -144,11 +144,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
 #endif
     if (kind == xs::crash) {                         // key_ui_crash.ipp: the marks off (USB no longer answers)
         const Chrome still = {chrome.version, false, 0, false, chrome.image, false};
-#if defined(XYF_SETTING_OPTIONS)
         xyf::crash::draw(fb, crash_text, &still);        // #187: in the frame; #387: the cause and address big
-#else
-        draw_message(fb, xyf::crash::message(crash_text, &still));
-#endif
         return;
     }
 #if defined(XYF_SETTINGS)
@@ -156,12 +152,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
 #endif
     if (kind == xs::starting) {
         log_shown(ui_status);
-#if defined(XYF_SETTING_OPTIONS)
         draw_starting(fb, starting_what, starting_why); // #187
-#else
-        const Message bye = {"Starting", {ui_status}, 1, "", &chrome};
-        draw_message(fb, bye);
-#endif
 #if defined(XYF_SETTINGS)
     } else if (kind == xs::ask) { // #65: Ask before USB control; #187: the question band, m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
@@ -171,7 +162,6 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         const char* message = xy_forever::usb_service::uninstall_message();
         if (!message) message = ""; // (ended since screen_kind asked)
         log_shown(message);
-#if defined(XYF_SETTING_OPTIONS)
         const Chrome quiet = {chrome.version, chrome.usb,       0, chrome.mtp, chrome.image,
                               chrome.hollow,  chrome.mtp_hollow}; // #418: its line once
 #if defined(XYF_MODS_PAGE)
@@ -179,26 +169,13 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
 #endif
         const char* const lines[1] = {message}; // its end: m1 (PLAY, STOP) back
         draw_lines(fb, "uninstall failed", lines, 1, "", &quiet, "back");
-#else
-        const Message progress = {"Uninstall XY Forever", {message}, 1, "", &chrome};
-        draw_message(fb, progress);
-#endif
     } else if (kind == xs::saver) {                  // #315: the screen saver (the menu's state stays under it)
         draw_saver(fb);
 #endif
 #if defined(XYF_SERVICE_SCREEN)
     } else if (kind == xs::service) {
         const char* const lines[4] = {service_lines[0], service_lines[1], service_lines[2], service_lines[3]};
-#if defined(XYF_SETTING_OPTIONS)
         draw_lines(fb, service_title, lines, 4, service_foot, &chrome); // #187
-#else
-        const Message usb = {service_title,
-                             {lines[0], lines[1], lines[2], lines[3]},
-                             4,
-                             "Connected to a computer (xyf_host.py)",
-                             &chrome};
-        draw_message(fb, usb);
-#endif
 #endif
 #if defined(XYF_MODS_PAGE)
     } else if (kind == xs::progress) {                // #197: the progress screen, from the home menu
@@ -221,10 +198,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
                           app.screen == Screen::uninstall ?
                                                app.settings_note :
                                                0);
-#if defined(XYF_SETTING_OPTIONS)
         if (app.screen == Screen::content || app.screen == Screen::pack)   // #292
             log_shown(app.pack_result ? app.pack_result : app.pack_note);
-#endif
         xyf::menu::draw(fb, app, status, &chrome);
     }
 #if defined(XYF_MODS_PAGE)
@@ -313,13 +288,7 @@ void present() {
 void show(uint32_t screen, const char* status) {
     ui_screen = screen;
     ui_status = status;
-#if defined(XYF_ONE_SESSION)
-    const uint64_t start = xyf::clock::cycles();   // #144: redraws while MTP traffic runs (usb_service drawn)
     present();
-    xy_forever::usb_service::drawn(start);
-#else
-    present();
-#endif
 }
 // A lost link ends the menu only when nothing can answer (#3): with USB on, B never resets itself; the
 // live menu stays (its status line says so, commands that need A answer link) until a power cycle.

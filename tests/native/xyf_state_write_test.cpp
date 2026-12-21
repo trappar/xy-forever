@@ -9,6 +9,16 @@ namespace {
 static library::Library lib;
 static state_write::Plan plan;
 // parse_slot parses in place: a copy, so the plan's text stays whole.
+// The default for library entry index, planned from the library's current state.
+bool plan_default(const library::Library& l, uint32_t index, state_write::Plan& out) {
+    out.path = 0;
+    if (index >= l.count || !l.entries[index].usable) return false;
+    state::Choice current;
+    memcpy(&current.state, &l.state, sizeof(current.state));
+    current.source = state::Source(l.has_state ? l.state_source : state::source_none);
+    current.seq = l.state_seq;
+    return state_write::plan_default_id(current, l.entries[index].id, out);
+}
 bool parsed(const char* text, uint32_t n, state::Slot& slot) {
     static char copy[state_write::max_bytes + 1];
     memcpy(copy, text, n);
@@ -25,7 +35,7 @@ TEST_CASE("set-default planning and command decoding") {
     strcpy(lib.entries[2].id, "opxy-121");
     lib.entries[2].usable = true;
     // No state yet: first write goes to slot a with seq 1.
-    REQUIRE(state_write::plan_default(lib, 0, plan));
+    REQUIRE(plan_default(lib, 0, plan));
     REQUIRE((!strcmp(plan.path, state_write::slot_a_path) && plan.seq == 1 && plan.length == strlen(plan.text)));
     state::Slot slot;
     REQUIRE((parsed(plan.text, plan.length, slot) && slot.seq == 1 && !strcmp(slot.state.default_id, "granular")));
@@ -36,7 +46,7 @@ TEST_CASE("set-default planning and command decoding") {
     strcpy(lib.state.default_id, "granular");
     strcpy(lib.state.once, "granular");
     strcpy(lib.state.stage2, "xyf-1.ldr");
-    REQUIRE(state_write::plan_default(lib, 2, plan));
+    REQUIRE(plan_default(lib, 2, plan));
     REQUIRE((!strcmp(plan.path, state_write::slot_b_path) && plan.seq == 2));
     REQUIRE((parsed(plan.text, plan.length, slot) && !strcmp(slot.state.default_id, "opxy-121") &&
              !slot.state.once[0] && !strcmp(slot.state.stage2, "xyf-1.ldr")));
@@ -50,22 +60,14 @@ TEST_CASE("set-default planning and command decoding") {
     state::consider(c, state::source_b, plan.text, plan.length);
     REQUIRE((c.source == state::source_b && !strcmp(c.state.default_id, "opxy-121")));
     // Refusals: unusable entry, out of range, invalid id.
-    REQUIRE((!state_write::plan_default(lib, 1, plan) && !plan.path));
-    REQUIRE(!state_write::plan_default(lib, 3, plan));
+    REQUIRE((!plan_default(lib, 1, plan) && !plan.path));
+    REQUIRE(!plan_default(lib, 3, plan));
     strcpy(lib.entries[0].id, "Bad");
-    REQUIRE(!state_write::plan_default(lib, 0, plan));
+    REQUIRE(!plan_default(lib, 0, plan));
     strcpy(lib.entries[0].id, "granular");
-    // Hash lookup: unique usable match only.
+    // The id hash: zlib's CRC-32 of the id.
     const uint32_t h = state_write::id_hash("opxy-121");
     REQUIRE(h == crc::update(0, reinterpret_cast<const uint8_t*>("opxy-121"), 8));
-    REQUIRE(state_write::find_by_hash(lib, h) == 2);
-    REQUIRE(state_write::find_by_hash(lib, state_write::id_hash("noimage")) == -1);   // not usable
-    REQUIRE(state_write::find_by_hash(lib, 0x12345678u) == -1);
-    lib.count = 4;
-    strcpy(lib.entries[3].id, "opxy-121");
-    lib.entries[3].usable = true;  // duplicate (never from a scan)
-    REQUIRE(state_write::find_by_hash(lib, h) == -2);
-    lib.count = 3;
     // Collector: all eight nibbles, any order, then commit; incomplete commit refused and resets.
     // Every command value keeps its low three bits 0 (a's bootloader's select: the user area).
     state_write::Collector col = {0, 0};

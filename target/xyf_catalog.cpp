@@ -1,4 +1,5 @@
 #include "xyf_catalog.hpp"
+#include "xyf_crc32.hpp"
 namespace xyf { namespace catalog {
 namespace {
 void put32(uint8_t* p, uint32_t v) {
@@ -8,14 +9,7 @@ void put32(uint8_t* p, uint32_t v) {
     p[3] = uint8_t(v >> 24);
 }
 uint32_t get32(const uint8_t* p) { return p[0] | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
-uint32_t crc32(const uint8_t* data, uint32_t count) {
-    uint32_t crc = 0xffffffffu;
-    for (uint32_t i = 0; i != count; ++i) {
-        crc ^= data[i];
-        for (uint32_t b = 0; b != 8; ++b) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
-    return ~crc;
-}
+uint32_t crc32(const uint8_t* data, uint32_t count) { return crc::update(0, data, count); }
 void field(uint8_t* out, uint32_t size, const char* text) {
     uint32_t i = 0;
     for (; text[i] && i + 1 < size; ++i) out[i] = uint8_t(text[i]);

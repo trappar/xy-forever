@@ -6,10 +6,10 @@ import struct
 from pathlib import Path
 
 from xy_forever import usb_proto as P
-from xy_forever.ldr import MAX_IMAGE, inspect_ldr
+from xy_forever.ldr import inspect_ldr
 
 DESCRIPTOR = struct.pack('<II', 0x584C4348, 1)
-MIN_IMAGE, IMAGE_CAPACITY = 0x10000, 0x700000
+MIN_IMAGE, IMAGE_CAPACITY = 0x10000, P.ids.MAX_STAGE  # an install is staged whole
 # Keep the historical USB fixture mode and the supported product/device-test modes.
 USB_MODES = ('xyf-usb', 'xyf-product', 'xyf-mtp-usb', 'xyf-crash-trigger', 'xyf-frames', 'xyf-uninstall-rehearsal')
 
@@ -34,7 +34,7 @@ def load_build(target):
     else:
         # docs/SAFETY.md: only builds whose --verify passed.
         raise ValueError('install needs a build directory whose verification passed, not a bare file: %s' % path)
-    if not MIN_IMAGE <= len(data) <= min(IMAGE_CAPACITY, MAX_IMAGE):
+    if not MIN_IMAGE <= len(data) <= IMAGE_CAPACITY:
         raise ValueError('size %d outside %d..%d' % (len(data), MIN_IMAGE, IMAGE_CAPACITY))
     if DESCRIPTOR not in data:
         raise ValueError('not an XY Forever build: cold descriptor missing')

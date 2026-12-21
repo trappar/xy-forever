@@ -80,9 +80,6 @@ struct Result {
     xyf_boot::TimingInfo timing;                       // version 5 (product), after menu
     xyf_boot::TimingDetail detail;                     // version 6 (product), after timing
 #endif
-#if defined(XYF_STAGE2)
-    xyf_boot::Stage2Info stage2;                       // version 4 only (after menu)
-#endif
 };
 static const uint32_t library_bytes = sizeof(LibraryInfo);
 static const uint32_t menu_bytes = sizeof(xyf_boot::MenuInfo);
@@ -91,11 +88,7 @@ static const uint32_t timing_bytes = sizeof(xyf_boot::TimingInfo) + sizeof(xyf_b
 #else
 static const uint32_t timing_bytes = 0;
 #endif
-#if defined(XYF_STAGE2)
-static const uint32_t stage2_bytes = sizeof(xyf_boot::Stage2Info);
-#else
 static const uint32_t stage2_bytes = 0;
-#endif
 static_assert(sizeof(Result) == 36 * 4 + sizeof(cold_storage::Diagnostic) + sizeof(peer_services::Diagnostic) +
                                     library_bytes + menu_bytes + timing_bytes + stage2_bytes,
               "Result layout");

@@ -31,25 +31,18 @@ endfunction()
 xyf_module(aes native/aes.cpp)
 xyf_module(hash native/hash.cpp)
 xyf_module(official_content native/hash.cpp)
-xyf_module(content native/content.cpp native/package_policy.cpp native/hash.cpp)
 xyf_module(ldr native/ldr.cpp)
 xyf_module(policy native/package_policy.cpp)
 xyf_module(p224 native/p224.cpp native/tfw_signature.cpp native/hash.cpp)
 xyf_module(json native/json.cpp)
 xyf_module(peer_boot native/peer_boot.cpp native/hash.cpp native/inflate.cpp)
-xyf_module(companions native/companions.cpp)
-xyf_module(ble_session native/companions.cpp native/ble_session.cpp native/hash.cpp)
 xyf_module(zip native/zip.cpp native/inflate.cpp)
 xyf_module(mtp_responder native/mtp_responder.cpp)
-xyf_module(package native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp native/hash.cpp
-           native/package_policy.cpp native/companions.cpp native/ldr.cpp)
 xyf_module(package_record native/json.cpp target/xyf_manifest.cpp target/xyf_package_record.cpp)
 xyf_module(tfw_work native/tfw_os.cpp native/tfw.cpp native/tfw_signature.cpp native/p224.cpp native/aes.cpp
            native/hash.cpp native/inflate.cpp native/ldr.cpp native/zip.cpp native/package_policy.cpp)
 xyf_module(manifest target/xyf_manifest.cpp target/xyf_filelist.cpp target/xyf_recognise.cpp target/xyf_store.cpp)
 xyf_module(tfw native/tfw.cpp native/aes.cpp native/hash.cpp)
-xyf_module(tfw_package native/tfw.cpp native/aes.cpp native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp
-           native/hash.cpp native/package_policy.cpp native/companions.cpp native/ldr.cpp)
 xyf_module(crc32 target/xyf_crc32.cpp native/inflate.cpp)
 xyf_module(sound_pack_archive target/file_engine.cpp target/xyf_manifest.cpp native/zip.cpp native/inflate.cpp
            native/mod_content.cpp native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp)
@@ -65,7 +58,7 @@ xyf_module(stage2 target/xyf_stage2.cpp target/xyf_crc32.cpp native/hash.cpp)
 xyf_module(usb_service target/usb_proto.cpp target/xyf_crc32.cpp target/usb_service.cpp target/storage_server.cpp)
 set_source_files_properties(${ROOT}/target/usb_service.cpp PROPERTIES COMPILE_DEFINITIONS XYF_USB_SERVICE=1)
 xyf_module(trace_slot native/trace_slot.cpp native/ldr.cpp)
-xyf_module(ui target/ui_gfx.cpp target/ui_screens.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp native/json.cpp
+xyf_module(ui target/ui_gfx.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp native/json.cpp
            target/xyf_library.cpp target/xyf_state.cpp target/xyf_crc32.cpp target/xyf_catalog.cpp target/xyf_menu.cpp
            target/xyf_menu_view.cpp target/xyf_mods.cpp target/xyf_mods_view.cpp)
 # storage_server.cpp: these defines only add host functions (the write scope, the install allowlist), so one
@@ -115,7 +108,7 @@ xyf_doctest_sources(target/xyf_store.cpp native/json.cpp target/xyf_manifest.cpp
 xyf_doctest_sources(target/boot_services.cpp target/cold_heap.cpp target/cold_storage.cpp target/retained_lookup.cpp
                     target/xyf_filelist.cpp target/xyf_crc32.cpp target/xyf_library.cpp target/xyf_state.cpp
                     target/xyf_catalog.cpp target/xyf_menu.cpp target/xyf_state_write.cpp
-                    target/xyf_state_write_library.cpp target/storage_probe_record.cpp target/usb_proto.cpp)
+                    target/storage_probe_record.cpp target/usb_proto.cpp)
 # FatFs with its format function, which only these tests use (to make a volume); the device build has none.
 xyf_doctest_sources(native/fat_volume.cpp)
 set_source_files_properties(${ROOT}/native/fat_volume.cpp PROPERTIES COMPILE_DEFINITIONS XYF_FAT_MKFS=1)
@@ -144,7 +137,7 @@ set(EXTRACT_OUT ${EXTRACTED}/role_a_dispatch.inc ${EXTRACTED}/lifecycle.inc ${EX
 file(GLOB EXTRACT_PARTS CONFIGURE_DEPENDS ${ROOT}/target/usb_service*.ipp ${ROOT}/target/file_boot*.ipp)
 add_custom_command(OUTPUT ${EXTRACT_OUT}
   COMMAND ${Python_EXECUTABLE} ${ROOT}/tests/native/extract.py ${ROOT} ${EXTRACTED}
-  DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/xy_forever/source_text.py ${ROOT}/target/peer_services.cpp
+  DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/tests/source_text.py ${ROOT}/target/peer_services.cpp
           ${ROOT}/target/cold_storage.cpp ${ROOT}/target/storage_server.cpp ${ROOT}/target/storage_server_engine.ipp
           ${ROOT}/target/usb_service.cpp ${ROOT}/target/file_boot.cpp ${ROOT}/target/key_ui.cpp
           ${ROOT}/target/xyf_mods_io.cpp ${ROOT}/target/xyf_mods_save.ipp ${ROOT}/target/xyf_mods_config.ipp
@@ -209,10 +202,6 @@ set(ASAN -fsanitize=address,undefined -fno-omit-frame-pointer)
 set(ASAN_STRICT -O1 -g ${ASAN} -fno-sanitize-recover=all)
 set(FREESTANDING -ffreestanding -fno-builtin)
 
-# The stage-2 menu with its bridge: each test loads its own copy (fresh static state).
-xyf_program(stage2_menu LIBRARY OPTIONS -O1 ${STRICT} ${FREESTANDING} -fno-exceptions -fno-rtti -DXYF_SMALL_CRC=1
-  SOURCES target/stage2_menu.cpp target/xyf_menu.cpp target/xyf_menu_view.cpp target/ui_pages.cpp target/ui_screens.cpp
-          target/ui_gfx.cpp target/xyf_catalog.cpp target/xyf_store.cpp tests/stage2_menu_bridge.cpp)
 # tfw_import_source on the device's path (__bfin__) with the simulator's rewrite of the dispatcher.
 set(REWRITTEN ${CMAKE_BINARY_DIR}/rewritten/tfw_device_check.cpp)
 add_custom_command(OUTPUT ${REWRITTEN}
@@ -237,21 +226,15 @@ xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES
   SOURCES tests/crash_screen_main.cpp)
 # The device's memcpy family (native/memory.cpp) against libc, symbols renamed in the program.
 xyf_program(memory_check OPTIONS ${STRICT} INCLUDES ${ROOT}/native SOURCES tests/memory_main.cpp USES native/memory.cpp)
-xyf_program(package_bridge_sanitized OPTIONS -O1 ${STRICT} ${ASAN}
-  SOURCES tests/package_bridge.cpp native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp native/hash.cpp
-          native/package_policy.cpp native/companions.cpp native/ldr.cpp)
 xyf_program(zip_bridge_sanitized FORK_EACH OPTIONS -O1 ${STRICT} ${ASAN}
-  SOURCES tests/zip_bridge.cpp native/zip.cpp native/inflate.cpp)
+  SOURCES tests/zip_bridge.cpp native/zip.cpp native/inflate.cpp target/xyf_crc32.cpp)
 # zip and inflate as the freestanding firmware builds them: their objects call no runtime (test_native_zip.py).
-add_library(zip_freestanding STATIC ${ROOT}/native/zip.cpp ${ROOT}/native/inflate.cpp)
+add_library(zip_freestanding STATIC ${ROOT}/native/zip.cpp ${ROOT}/native/inflate.cpp ${ROOT}/target/xyf_crc32.cpp)
 set_target_properties(zip_freestanding PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS OFF PREFIX "")
 target_compile_options(zip_freestanding PRIVATE -O2 ${FREESTANDING} -fno-exceptions -fno-rtti -fno-stack-protector)
 install(TARGETS zip_freestanding ARCHIVE DESTINATION xyf_hosttest/bin)
 set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": {\"file\": \
-\"$<TARGET_FILE_NAME:zip_freestanding>\", \"sources\": [\"native/zip.cpp\", \"native/inflate.cpp\"]}")
-# The narrow modes' nibble CRC table (XYF_SMALL_CRC): the extension builds these sources without it.
-xyf_program(crc32_small LIBRARY OPTIONS -O1 ${STRICT} ${FREESTANDING} -DXYF_SMALL_CRC=1
-  SOURCES native/inflate.cpp target/xyf_crc32.cpp tests/xyf_crc32_bridge.cpp tests/zip_crc_bridge.cpp)
+\"$<TARGET_FILE_NAME:zip_freestanding>\", \"sources\": [\"native/zip.cpp\", \"native/inflate.cpp\", \"target/xyf_crc32.cpp\"]}")
 
 # The host tools (xy_forever/modlink.py, modpatch.py, tfw_extract.py): each also sanitized (XYF_SANITIZE=1).
 set(LINK_SOURCES native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp target/xyf_manifest.cpp
@@ -262,9 +245,9 @@ xyf_program(mod_link_bridge_sanitized OPTIONS ${ASAN_STRICT} ${STRICT} -DXYF_MOD
 # The product's module + stack reservation (xyf-build --xyf-product), cold.cpp's ranges (gen/cold_policy.inc).
 set(POLICY ${CMAKE_BINARY_DIR}/sim-sources/gen/cold_policy.inc)
 set(ASSEMBLE_SOURCES host/mod_assemble.cpp native/mod_patch.cpp native/mod_content.cpp native/mod_job.cpp
-                     native/ldr.cpp native/inflate.cpp ${LINK_SOURCES} ${POLICY})
+                     native/ldr.cpp native/inflate.cpp target/xyf_crc32.cpp ${LINK_SOURCES} ${POLICY})
 set(EXTRACT_SOURCES host/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
-                    native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp native/ldr.cpp
+                    native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp target/xyf_crc32.cpp native/ldr.cpp
                     native/package_policy.cpp ${POLICY})
 set(PRODUCT -DXYF_STACK_END=0x8ab84000u)
 foreach(variant "" _sanitized)

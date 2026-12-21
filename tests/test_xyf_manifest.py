@@ -585,7 +585,7 @@ class ManifestTest(unittest.TestCase):
                     renamed, ('ldr_image', 'ok', True) if name == 'os.ldr' else ('unknown', 'unknown', False)
                 )
                 found += 1
-        for path in sorted(paths.BUILDS.glob('*/xyf-stage2*/main.xys2'))[:1]:
+        for path in sorted(paths.BUILDS.glob('*/main.xys2'))[:1]:
             self.assertEqual(
                 self.file('main.xys2', path.read_bytes()[:96], size=path.stat().st_size), ('xyf_stage2', 'ok', True)
             )

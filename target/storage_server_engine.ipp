@@ -5,7 +5,7 @@
 void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnlySession& storage,
                   Stock121PeerSession& session) {
     Result& r = result;
-    const bool writable = engine == entry_write || engine == entry_run;
+    const bool writable = engine == entry_write;
 #if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     const bool window = writable && mounted && window_open && window_result == U32(cold_storage::Result::ok);
 #else
@@ -35,7 +35,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
 #endif
     file_engine::State state;
     state.on = engine != entry_none && !engine_refused;
-    state.session = engine == entry_run ? window : mounted != 0; // the write entry opens it lazily
+    state.session = mounted != 0; // the write entry opens it lazily
     state.window = window;
     state.fd_known = known(int(handle));
     state.fd_space = space();
@@ -64,23 +64,15 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
 #if defined(XYF_USB_FILE_WRITE)
     if (window_open) window_touched = 1;
 #endif
-    if (action == file_engine::refuse_raw_layer && engine == entry_run) {
-        // b's bootloader (b restarted alone): no answer. run_engine closes storage and restarts
-        // a; the request, still in flight on b, is then answered by a's bootloader.
-        session.follow(request);
-        ++r.refused;
-        note(op, action, 0xfffbu);
-        return;
-    }
 #if defined(XYF_USB_FILE_WRITE)
-    // B's write area on A too, outside the run entry (diag.engine_test, MTP): open for
+    // B's write area on A too (MTP and the serial file commands): open for
     // writing, unlink, mkdir and rmdir only where write_root passes and no link reaches the marker or the inbox
     // (reaches_protected; rename: rename_now), whatever B checked. A writable open also follows a final link
     // (final_link_reaches_inbox); unlink, mkdir and rmdir act on the name itself.
     const bool writing = action == file_engine::run_open && handle;
     const bool change = writing || (action == file_engine::run_path && (op == 0x25u || op == 0x26u || op == 0x27u));
-    // The run entry also enforces object protection: its narrower lexical area can contain directory aliases.
-    if (change && ((engine != entry_run && !write_root(path_copy)) || reaches_protected(path_copy) ||
+    // Object protection too: a lexical area can contain directory aliases.
+    if (change && (!write_root(path_copy) || reaches_protected(path_copy) ||
                    (writing && inbox_exists() && final_link_reaches_inbox(path_copy)))) {
         session.reply(request, 0xffffffffu, error_access);
         ++r.refused;
@@ -105,11 +97,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     }
     switch (action) {
     case file_engine::run_mount: {
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
-        const bool ok = engine == entry_run ? open_window(storage) : mount(storage);
-#else
         const bool ok = mount(storage);
-#endif
         session.reply(request, ok ? 0 : 0xffffffffu, ok ? 0 : held_files() ? error_busy : error_access); // 0 = mounted
         ++r.executed;
         note(op, action, ok ? 0 : 0xffffu);

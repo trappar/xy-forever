@@ -79,8 +79,8 @@ bool child_path(const char* folder, const char* name, char* out);
 // A's yaffs_dirent (any nonzero word, high bit set on the device), 0 at the end of the folder; the
 // error word at the end is the stock posix errno (0x8807da98), which stays from earlier calls, so it
 // says nothing. A's own refusal of a readdir answers -1 (storage_server, with a zeroed entry). Build
-// 165 took only 1 as an entry: every folder listed empty on the device. The MTP self-test and
-// file.list both read entries through this.
+// 165 took only 1 as an entry: every folder listed empty on the device. MTP and file.list read
+// entries through this.
 enum Folder : uint32_t { folder_entry = 0, folder_end, folder_error };
 uint32_t readdir_result(int32_t value);
 // CRC of the stock code the client calls (the builders, the master's request path, the class
@@ -132,8 +132,6 @@ Reply unlink_start(const char* path);
 Reply open(const char* path, uint32_t flags);
 Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max
 Reply write(int fd, const uint8_t* data, uint32_t count);           // count <= piece_max
-// #144: A's request timing words 2k and 2k + 1 (value, error), or k = file_engine::timing_clear zeroes them.
-Reply a_timing(uint32_t k);
 // #195 diagnostic: B's own log of its last log_entries requests to A, kept without A: every request this client
 // sends (or could not send) and the USB service's command items. An entry is 4 words: op | outcome << 8 | flags << 12
 // | (argument & 0xffff) << 16 (outcome log_pending until its caller saw one), B's clock when it left (ms), A's value,
@@ -145,11 +143,6 @@ uint32_t log_add(uint32_t op, uint32_t argument);
 void log_end(uint32_t entry, uint32_t outcome, int32_t value, uint32_t error, uint32_t flags = 0);
 void log_note(uint32_t op, uint32_t argument);
 uint32_t log_copy(uint32_t* out);
-// #7: only the dedicated read-only diagnostic uses these. A gates every raw request independently.
-Reply boot_probe(uint32_t operation);
-Reply tfw_probe(const char* path, uint32_t operation);
-Reply boot_select(uint32_t partition);
-Reply boot_sector(uint32_t sector, uint8_t* out);
 Reply seek(int fd, int offset);                                     // SEEK_SET
 Reply close(int fd);
 Reply mkdir(const char* path);

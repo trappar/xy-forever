@@ -7,7 +7,8 @@ import zlib
 from pathlib import Path
 
 from . import package_records
-from .ldr import MAX_IMAGE, inspect_ldr
+from .ldr import inspect_ldr
+from .usb_proto_ids import MAX_FIRMWARE
 
 ID = re.compile(r'^[a-z0-9_-]{1,31}$')
 KINDS = ('official', 'open-xy', 'custom', 'user')
@@ -40,8 +41,8 @@ def make_entry(ldr, out_root, entry_id, name, version='', kind='custom'):
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
     data = Path(ldr).read_bytes()
-    if len(data) > MAX_IMAGE:
-        raise ValueError('LDR exceeds 16 MiB')
+    if len(data) > MAX_FIRMWARE:
+        raise ValueError('LDR exceeds %d bytes, the most a library entry holds' % MAX_FIRMWARE)
     structure = inspect_ldr(data)
     folder = Path(out_root) / 'xy-forever' / 'firmware' / entry_id
     if folder.exists():

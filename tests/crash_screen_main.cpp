@@ -1,4 +1,4 @@
-// target/crash_screen.hpp's screens for tests/test_crash_screen.py, sanitized (hosttest/CMakeLists.txt).
+// target/crash_screen.hpp's texts for tests/test_crash_screen.py, sanitized (hosttest/CMakeLists.txt).
 #include "crash_screen.hpp"
 #include <stdio.h>
 int main() {
@@ -12,10 +12,7 @@ int main() {
         const xyf::crash::Record& r = records[i];
         xyf::crash::Text t;
         xyf::crash::describe(r, wheres[i], t);
-        const xyf::ui::Chrome chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false};
-        const xyf::ui::Message m = xyf::crash::message(t, &chrome);
-        for (unsigned i = 0; i != m.count; ++i) printf("%s\n", m.lines[i]);
-        printf("%s\n--\n", m.hint);
+        printf("%s\n%s\n%s\n%s\n%s\n%s\n--\n", t.cause, t.name, t.at, t.from, t.seqstat, t.where);
     }
     return 0;
 }

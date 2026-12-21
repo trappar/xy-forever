@@ -1,9 +1,21 @@
 """Sound-pack layout and manifest admission through the stock filesystem limits."""
 
+import io
 import unittest
+import zipfile
 
 import xyf_hosttest
-from test_native_package import package
+
+
+def package(rows, *, comment=b'', method=zipfile.ZIP_DEFLATED):
+    """A ZIP of (name, data) rows, in memory."""
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, 'w', compression=method) as archive:
+        for name, data in rows:
+            archive.writestr(name, data)
+        archive.comment = comment
+    return output.getvalue()
+
 
 PREFIX = 'firmware/blackfin/content/dlc/'
 MARKER = 'firmware/blackfin/content/partial_upgrade'

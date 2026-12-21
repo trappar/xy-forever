@@ -77,7 +77,7 @@ struct {
     U32 open_fds = 0;
 } result;
 U32 mounted = 0, adopted = 1, used = 0, window_open = 0, window_step = 0, window_result = 0;
-const U32 entry_write = 2, entry_run = 3;
+const U32 entry_write = 2;
 U32 engine = entry_write, handles_closed = 0;
 void close_handles() {
     ++handles_closed;
@@ -125,13 +125,6 @@ TEST_CASE("write window: success and fault paths") {
     REQUIRE((mounts == std::vector<int>{0, 1, 0, 1}));
     REQUIRE(handles_closed == 2);
     REQUIRE(fat_closed == 2); // #513: /fat32 closed (flushed) whenever B's handles are
-
-    reset();
-    Stock121ReadOnlySession run;
-    engine = entry_run;
-    REQUIRE((open_window(run) && window_open));
-    close_engine(run);
-    REQUIRE((!window_open && !mounted && window_result == U32(Result::ok) && run.ready()));
 
     reset();
     Stock121ReadOnlySession rw_failed;

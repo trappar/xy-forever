@@ -1,4 +1,5 @@
 #include "cold_storage.hpp"
+#include "xyf_crc32.hpp"
 #include "retained_lookup.hpp"
 #include "xyf_smmr.hpp"
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_USB_SET_DEFAULT) && defined(XYF_ONE_SESSION)
@@ -69,12 +70,7 @@ int deny_media_change() {
     return 0; // YAFFS_FAIL, never invoke the saved media operation.
 }
 U32 crc32(U32 address, U32 size) {
-    U32 crc = 0xffffffffu;
-    for (U32 i = 0; i != size; ++i) {
-        crc ^= byte(address + i);
-        for (U32 b = 0; b != 8; ++b) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
-    return ~crc;
+    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), size);
 }
 bool identity() {
     if (word(0x88a2a4c8u) != 96 || word(0x88a2a4ccu) != 96) return false;
@@ -272,7 +268,7 @@ int Stock121ReadOnlySession::direct_closedir(U32 dir) {
     return result;
 }
 int Stock121ReadOnlySession::direct_error() const { return direct_ok_ ? call<int()>(0x889f9982u)() : 0; }
-#if defined(XYF_STATE_WRITE) || defined(XYF_USB_SET_DEFAULT) || defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
+#if defined(XYF_USB_SET_DEFAULT) || defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 namespace {
 // Stock code only the read-write window reaches (raw 1.2.1 disassembly; each
 // span runs to its final RTS). yaffs_mount/unmount and the media write
@@ -302,7 +298,7 @@ __attribute__((noinline)) int y_unmount(U32 device) {
 }
 }
 #endif
-#if defined(XYF_STATE_WRITE) || defined(XYF_USB_SET_DEFAULT)
+#if defined(XYF_USB_SET_DEFAULT)
 #include "cold_storage_direct_write.ipp"
 #endif
 Result Stock121ReadOnlySession::begin_fresh(services::Phase phase) {
@@ -393,7 +389,7 @@ bool Stock121ReadOnlySession::ready() const {
            byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
            !word(0x11b002acu);
 }
-#if defined(XYF_STATE_WRITE) || defined(XYF_USB_SET_DEFAULT)
+#if defined(XYF_USB_SET_DEFAULT)
 // Only in the XY Forever modes that offer "set default" (--xyf-boot, --xyf-usb):
 // every other image keeps the builder's ban on yaffs_write.
 Result Stock121ReadOnlySession::write_state_slot(const char* path, const services::Byte* data, U32 count,

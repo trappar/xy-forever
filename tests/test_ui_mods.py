@@ -638,12 +638,10 @@ class Progress(Base, unittest.TestCase):
             lib.mods_job(1, phase, done, total, b'Mods: 7', 0, commit)
             lib.mods_progress(ms)
             self.draw(REAL_PREVIEWS / ('176-building-%s.png' % name) if KEEP else None)
-        if KEEP:  # home (unchanged), the compact library
+        if KEEP:  # home (unchanged)
             lib.flow_start(1)
             lib.flow_draw(self.fb, b'')
             P.png(REAL_PREVIEWS / '176-home.png', P.pixels(self.fb))
-            lib.ui_render_library(self.fb, 3, 7)
-            P.png(REAL_PREVIEWS / '176-library.png', P.pixels(self.fb))
 
 
 CONFIG_PREVIEWS = paths.PREVIEWS / 'mods-config'

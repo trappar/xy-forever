@@ -1,4 +1,4 @@
-import { TYPE, isXyfError, jobStatus } from 'xy-forever';
+import { LIBRARY_ROOT as LIBRARY, STATUS, STOCK_ID, TYPE, isXyfError, jobStatus, protocol } from 'xy-forever';
 import type { Client, DeviceInfo } from 'xy-forever';
 
 export const UNINSTALL_PROTOCOL = '1.38';
@@ -26,14 +26,15 @@ interface Usb {
 export async function stockVisible(serial: string, usb: Usb | undefined): Promise<boolean> {
   if (!serial || !usb?.getDevices) return false;
   const devices = await usb.getDevices().catch(() => []);
-  return devices.some((d) => d.vendorId === 0x2367 && d.productId === 0x8021 && d.serialNumber === serial);
+  return devices.some(
+    (d) => d.vendorId === protocol.TRANSPORT.usbVendorId.value && d.productId === 0x8021 && d.serialNumber === serial,
+  );
 }
 
-const LIBRARY = '/yaffs2/xy-forever/firmware';
 /** #417: the copies the OP-XY may restore, in its order (target/usb_service_adopt.ipp check_sources): OS 1.2.1 from
  * upgrade/ (any os.ldr there counts: only its bytes say whether it is OS 1.2.1) or the library's OS 1.2.1 entry, then
  * the previous OS's entry, then the upgrade entry's. */
-const STOCK_COPIES = ['/yaffs2/upgrade/firmware/blackfin/bin', `${LIBRARY}/opxy-121`];
+const STOCK_COPIES = ['/yaffs2/upgrade/firmware/blackfin/bin', `${LIBRARY}/${STOCK_ID}`];
 const OTHER_ENTRIES = ['previous', 'upgrade'];
 
 /** Whether folder holds an os.ldr (a missing folder: no). */
@@ -68,7 +69,7 @@ async function restoredOs(client: Client): Promise<string | null> {
     for (const folder of STOCK_COPIES) stock ||= await holdsOs(client, folder);
     const others: string[] = [];
     for (const id of OTHER_ENTRIES) if (await holdsOs(client, `${LIBRARY}/${id}`)) others.push(id);
-    if (stock && others.length === 0) return await entryName(client, 'opxy-121', 'OP-XY 1.2.1');
+    if (stock && others.length === 0) return await entryName(client, STOCK_ID, 'OP-XY 1.2.1');
     if (!stock && others.length === 1) return await entryName(client, others[0]!, 'Previous OS');
     return null;
   } catch {
@@ -79,14 +80,14 @@ async function restoredOs(client: Client): Promise<string | null> {
 /** The page's own words for a failed uninstall's status code (job.status code; protocol statuses), with the OS it
  * restores when that is known; the OP-XY's own line (at most 31 characters over USB) only for a code not here. */
 const FAILURES: Record<number, (os: string | null) => string> = {
-  6: () => 'An OS copy on your OP-XY did not verify',
-  7: () => 'Your OP-XY could not read or write its storage',
-  8: () => 'A file the uninstall needs is missing on your OP-XY',
-  9: (os) => `${os ?? 'The OS to restore'} is too large to restore`,
-  10: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
-  11: (os) => (os ? `${os}: boot partition check failed` : 'Boot partition check failed'),
-  12: () => 'Your OP-XY lost the link to its storage',
-  14: () => 'Files on your OP-XY are not as the uninstall expects',
+  [STATUS.sha]: () => 'An OS copy on your OP-XY did not verify',
+  [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
+  [STATUS.not_found]: () => 'A file the uninstall needs is missing on your OP-XY',
+  [STATUS.too_large]: (os) => `${os ?? 'The OS to restore'} is too large to restore`,
+  [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
+  [STATUS.install]: (os) => (os ? `${os}: boot partition check failed` : 'Boot partition check failed'),
+  [STATUS.link]: () => 'Your OP-XY lost the link to its storage',
+  [STATUS.refused]: () => 'Files on your OP-XY are not as the uninstall expects',
 };
 
 /** Starts the OP-XY's job once, after confirmation. USB only carries its receipt and progress: step gets what the

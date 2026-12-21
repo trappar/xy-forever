@@ -15,6 +15,7 @@ from pathlib import Path
 
 import p224_reference as ecdsa
 import pytest
+from source_text import unit_text
 from test_tfw import KEY, container
 from test_tfw_os import BOOTLOADER, KEYS, OS, PUBLIC_KEY, SIGNING_KEY, Extractor, build_zip, package, signed, standard
 
@@ -22,7 +23,6 @@ from xy_forever import bounds, otp_audit, paths, sim, tfw_extract
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_build as builder
 from xy_forever import xyf_host as host
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -334,7 +334,6 @@ class BuilderRules(unittest.TestCase):
         self.assertFalse(builder.ROM_TARGETS & builder.FORBIDDEN_TARGETS)
         self.assertEqual(builder.TFW_CHECK_MODES, ('xyf-product',))
         self.assertIn('XYF_TFW_CHECK', builder.usb_switches('xyf-product'))
-        self.assertNotIn('XYF_TFW_CHECK', builder.usb_switches('xyf-stage2'))
 
     def test_otp_rules(self):
         good = self.listing()

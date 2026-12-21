@@ -20,7 +20,6 @@
 //                         serves every request until it closes (yaffs checkpoint, gates back,
 //                         read-only again): op 9 (which also returns to read-only), window_idle_ms
 //                         without a request (tick), any other command item (end_writes), b gone
-//   engine_run_item (6)   the same window, held by run_engine until b's engine_leave_item
 // Served (class and op together; stock executors, each checked against the class's vtable):
 //   partition 0x11907694: 8 mount, 9 unmount (answered by a itself), 0x2c lseek, 0x2d close,
 //                         0x30 closedir (889f76ca)
@@ -36,8 +35,8 @@
 // Handles: a tracks the files and folders it opened for b (max_fds each); every handle request
 // must name one. Everything else gets a stock-shaped error reply (result -1, errno), so every b
 // request gets its answer. The raw boot-partition layer is never served here. Per record
-// 016 F1: a boot request (peer_services::boot_request) outside install mode, in every entry, and
-// any raw-layer request in the run entry, is b's bootloader asking (b restarted alone): a gives no
+// 016 F1: a boot request (peer_services::boot_request) outside install mode, in every entry, is
+// b's bootloader asking (b restarted alone): a gives no
 // answer (the session holds it), closes storage and restarts; the rest of the raw layer is refused,
 // or served by install mode below.
 // Mount: never the stock op-8 path (889f75dc mounts read-write). a mounts with the proven
@@ -48,7 +47,7 @@
 // 889f7b12 waits without a bound). a's own posix calls (stat, open, close: the marker check; close
 // and closedir: b's leftovers) run on a, where they reach yaffs directly.
 namespace xy_forever { namespace storage_server {
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
 bool discard_install_stage(); // A: release RAM staging before any competing command
 #endif
 static const uint32_t magic = 0x31565352u;          // "RSV1"
@@ -97,10 +96,6 @@ InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, ui
 // b's READ_FILE path format: "/yaffs2/<...>" or "/fat32/<...>" (#513), NUL within max_path, no empty, "." or ".."
 // components (file.read's bad_request). b then applies the engine's path policy (refused).
 bool valid_path(const char* path);
-#if defined(XYF_MTP)
-// The engine's run entry (097: the storage self-test).
-static const uint32_t engine_run_item = 6;
-#endif
 #if defined(XYF_USB_FILE_WRITE)
 // XY Forever USB file write (Test 049, --xyf-product): file_write_item enters the engine's
 // write entry (one read-write window). b writes only in the write area below (a's policy is the engine's).
@@ -187,13 +182,6 @@ uint32_t held_files();
 void tick(cold_storage::Stock121ReadOnlySession& storage, uint32_t now);
 void end_writes(cold_storage::Stock121ReadOnlySession& storage);
 bool library_changed();
-#endif
-#if defined(XYF_MTP) && defined(__bfin__)
-// Role 0 (097): the engine's run entry (no idle window, no cap). Returns when b sends
-// engine_leave_item (read-write window closed, back to the read-only entry). It restarts a
-// (storage closed first) when b's bootloader asks (the session's follow_now), or when the session fails.
-static const uint32_t engine_leave_item = 11;
-void run_engine(peer_services::Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage);
 #endif
 }}
 #endif

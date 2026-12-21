@@ -1,10 +1,9 @@
 #include "tfw_device_check.hpp"
-#include "tfw_role_probe.hpp"
+#include "xyf_crc32.hpp"
 #include "storage_server.hpp"
 #include "xyf_workspace.hpp"
 #include "cold_heap.hpp"
 #include "xyf_clock.hpp"
-#include "boot_partition_probe.hpp"
 #if defined(XYF_USB_SERVICE)
 #include "usb_service.hpp"
 #endif
@@ -12,8 +11,10 @@
 #if defined(XYF_CONTENT_SWITCH)
 #include "retained_lookup.hpp"
 #endif
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
 #include "a_install_stage.hpp"
+#endif
+#if defined(XYF_TFW_CHECK)
 #include "file_boot.hpp"
 #include "file_client.hpp"
 #include "../native/tfw.hpp"
@@ -22,7 +23,6 @@
 #include "mtp_spans.hpp"
 #endif
 #if defined(XYF_MTP)
-#include "xyf_boot.hpp"                 // run_engine's clock
 #include "../native/fat_region.hpp"     // #513: /fat32 (storage_server_fat.ipp)
 #include "../native/fat_volume.hpp"
 #endif
@@ -175,12 +175,7 @@ typedef peer_services::U32 U32;
 volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
 volatile uint8_t& byte(U32 address) { return *reinterpret_cast<volatile uint8_t*>(address); }
 U32 crc(U32 address, U32 count) {
-    U32 value = 0xffffffffu;
-    for (U32 i = 0; i < count; ++i) {
-        value ^= byte(address + i);
-        for (U32 b = 0; b < 8; ++b) value = (value >> 1) ^ (0xedb88320u & (0u - (value & 1u)));
-    }
-    return ~value;
+    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), count);
 }
 // Stock code reached through the served/client calls, beyond the peer
 // session's own identity() spans (which cover 889f4d00..889f9300 with the
@@ -370,7 +365,6 @@ volatile U32 selected_partition __attribute__((section(".data"))) = 0;
 // stock select may have switched the chip's partition register before it failed, so a failed
 // select counts as selected for storage (boot_selected); boot writes still need a confirmed one.
 volatile U32 select_attempted __attribute__((section(".data"))) = 0;
-volatile U32 probe_mode __attribute__((section(".data"))) = 0;
 
 bool serve_install(U32 request, U32 vtable, U32 op, Stock121PeerSession& session) {
     usb_service::Result& u = usb_service::result;
@@ -425,7 +419,6 @@ bool serve_install(U32 request, U32 vtable, U32 op, Stock121PeerSession& session
 // chip's partition register addresses: no engine request, no window, no state write.
 bool boot_selected() {
 #if defined(XYF_USB_SERVICE)
-    if (probe_mode) return true;
     return selected_partition != 0 || select_attempted != 0;
 #else
     return false;
@@ -433,8 +426,8 @@ bool boot_selected() {
 }
 
 // The file engine (a): see storage_server.hpp. Entries: 0 none, 1 read-only, 2 one write
-// window (file_write_item), 3 held window (engine_run_item, run_engine).
-const U32 entry_none = 0, entry_read = 1, entry_write = 2, entry_run = 3;
+// window (file_write_item).
+const U32 entry_none = 0, entry_read = 1, entry_write = 2;
 volatile U32 engine __attribute__((section(".data"))) = 0;
 volatile U32 engine_latched __attribute__((section(".data"))) = 0;    // commands_seen of the entry
 volatile U32 engine_refused __attribute__((section(".data"))) = 0;    // the stock code check failed
@@ -464,18 +457,14 @@ static const U32 dirent_bytes = 0x10cu;                              // stock re
 volatile U32 dirent_zero[0x120 / 4] __attribute__((section(".data"), aligned(32))) = {};   // 128
 #endif
 
-// Latch the entry b's latest command names (one latch per command; the run entry ends only
-// in run_engine). Writable entries need the engine's stock code to match (mtp_spans.hpp).
+// Latch the entry b's latest command names (one latch per command). Writable entries need the engine's stock code to match (mtp_spans.hpp).
 void latch(Stock121PeerSession& session) {
     Result& r = result;
     const U32 seen = session.commands_seen(), item = session.last_command() >> 8 & 0xffu;
-    if (!seen || seen == engine_latched || engine == entry_run) return;
+    if (!seen || seen == engine_latched) return;
     U32 entry = item == command_item && engine == entry_none ? entry_read : entry_none;
 #if defined(XYF_USB_FILE_WRITE)
     if (item == file_write_item && engine != entry_write) entry = entry_write;   // Test 066: once per item
-#endif
-#if defined(XYF_MTP)
-    if (item == engine_run_item) entry = entry_run;
 #endif
     if (entry == entry_none) return;
     engine_latched = seen;
@@ -491,8 +480,8 @@ void latch(Stock121PeerSession& session) {
 }
 
 #if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
-// The read-write window on a's read-only mount (fresh, or the adopted one): op 8 in the run entry;
-// in the write entry the first request that changes storage.
+// The read-write window on a's read-only mount (fresh, or the adopted one): in the write entry the
+// first request that changes storage.
 __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession& storage) { // noinline: builder scope
     if (window_open) return window_result == U32(cold_storage::Result::ok); // not after a failed close
     if (boot_selected()) return false; // never read-write on a boot partition
@@ -517,7 +506,7 @@ __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession
     }
     window_open = 1;
     window_touched = 1;
-    if (engine == entry_write) library_dirty = 1; // (the run entry rescans after itself)
+    if (engine == entry_write) library_dirty = 1;
     return true;
 }
 #endif
@@ -569,7 +558,6 @@ void close_between(cold_storage::Stock121ReadOnlySession& storage) {
 }
 #endif
 
-#include "storage_server_boot_probe.ipp" // #7: read-only raw requests and fixed RAM snapshot
 #include "storage_server_marker.ipp" // the marker checks, rename_now
 #include "storage_server_hardlink.ipp" // #202: managed content links (content switch only)
 
@@ -582,61 +570,56 @@ void serve(void* context, U32 request, Stock121PeerSession& session) {
     latch(session);
     const U32 vtable = word(request), op = byte(request + 5);
 #if defined(XYF_USB_SERVICE)
-    if (probe_mode && serve_boot_probe(request, session)) return;
-    if (!probe_mode) {
-#endif
-#if defined(XYF_USB_SERVICE)
-        if (!install_enabled && session.commands_seen() && (session.last_command() >> 8 & 0xffu) == install_item) {
-            usb_service::result.a_identity = usb_service::identity();
-            install_enabled = usb_service::result.a_identity == 0;
-            usb_service::result.a_install_enabled = install_enabled;
-            if (install_enabled && engine == entry_none) { // install mode also serves reads
-                engine = entry_read;
-                r.enabled = entry_read;
-            }
+    if (!install_enabled && session.commands_seen() && (session.last_command() >> 8 & 0xffu) == install_item) {
+        usb_service::result.a_identity = usb_service::identity();
+        install_enabled = usb_service::result.a_identity == 0;
+        usb_service::result.a_install_enabled = install_enabled;
+        if (install_enabled && engine == entry_none) { // install mode also serves reads
+            engine = entry_read;
+            r.enabled = entry_read;
         }
-        // The exemption from F1 holds only while the boot-partition writer is active (b's latest
-        // command is install_item; b sends command_item once the install ends, failed or not) or a boot
-        // partition is selected, not for the rest of the boot.
-        const bool install_mode = install_enabled && engine != entry_write && engine != entry_run &&
-                                  ((session.last_command() >> 8 & 0xffu) == install_item || boot_selected());
+    }
+    // The exemption from F1 holds only while the boot-partition writer is active (b's latest
+    // command is install_item; b sends command_item once the install ends, failed or not) or a boot
+    // partition is selected, not for the rest of the boot.
+    const bool install_mode = install_enabled && engine != entry_write &&
+                              ((session.last_command() >> 8 & 0xffu) == install_item || boot_selected());
 #else
     const bool install_mode = false;
 #endif
-        // F1: outside install mode a boot request is b's stock bootloader (b
-        // restarted alone): no answer; the session holds it and the owner closes storage and restarts a.
-        if (!install_mode && peer_services::boot_request(vtable, op, word(request + 8), word(request + 0x18))) {
-            session.follow(request);
-            ++r.refused;
-            note(op, file_engine::refuse_raw_layer, 0xfffbu);
-            return;
-        }
+    // F1: outside install mode a boot request is b's stock bootloader (b
+    // restarted alone): no answer; the session holds it and the owner closes storage and restarts a.
+    if (!install_mode && peer_services::boot_request(vtable, op, word(request + 8), word(request + 0x18))) {
+        session.follow(request);
+        ++r.refused;
+        note(op, file_engine::refuse_raw_layer, 0xfffbu);
+        return;
+    }
 #if defined(XYF_USB_SERVICE)
-        // Install mode answers the boot-partition writer's requests (and refuses file requests
-        // while a boot partition is selected), except while a writable engine entry is open.
-        if (install_mode && serve_install(request, vtable, op, session)) return;
-    } // !probe_mode
+    // Install mode answers the boot-partition writer's requests (and refuses file requests
+    // while a boot partition is selected), except while a writable engine entry is open.
+    if (install_mode && serve_install(request, vtable, op, session)) return;
 #endif
     serve_engine(request, vtable, op, storage, session);
 }
 
 }
-#include "storage_server_timing.ipp" // #144: timed_serve; engine_identity
+#include "storage_server_serve.ipp" // serve_hook; engine_identity
 
 namespace xy_forever { namespace storage_server {
 void install(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage) {
     result.version = 1;
     result.role = 0;
-    session.serve(timed_serve, &storage);
+    session.serve(serve_hook, &storage);
 }
 
 void finish(cold_storage::Stock121ReadOnlySession& storage) {
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
     a_stage.clear();
 #endif
     close_engine(storage);
 } // the window too
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
 bool discard_install_stage() {
     const bool held = a_stage.active;
     a_stage.clear();
@@ -645,7 +628,7 @@ bool discard_install_stage() {
 #endif
 void adopt() { adopted = 1; }
 void close_files(cold_storage::Stock121ReadOnlySession& storage) {
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
     a_stage.clear();
 #endif
     close_engine(storage); // the read-write window first (checkpoint), then b's handles
@@ -660,11 +643,11 @@ uint32_t held_files() {
 }
 #if defined(XYF_USB_FILE_WRITE)
 void tick(cold_storage::Stock121ReadOnlySession& storage, uint32_t now) {
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
     const U32 clock = xyf::clock::ms();
     if (a_stage.expired(clock)) a_stage.clear();
 #endif
-    if (!window_open || engine != entry_write) return; // the run entry holds its own window (097)
+    if (!window_open || engine != entry_write) return;
     if (window_touched) {
         window_touched = 0;
         window_since = now;
@@ -686,38 +669,6 @@ bool library_changed() {
     if (window_open || !library_dirty) return false;
     library_dirty = 0;
     return true;
-}
-#endif
-
-#if defined(XYF_MTP)
-void run_engine(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage) {
-    // v3: the boot session (RPC mode, no cap) serves b's requests through the serve hook, with
-    // no idle window (a refreshes its own activity). engine_leave_item ends the run entry and
-    // returns to the read-only entry. Every other way out restarts a, with storage closed first
-    // (see storage_server.hpp: the raw layer).
-    U32 seen = session.commands_seen();
-    for (;;) {
-        session.touch(xyf_boot::clock_ms());
-        const peer_services::Result s = session.poll(xyf_boot::clock_ms());
-        if (s != peer_services::Result::waiting && s != peer_services::Result::choose_image) break;
-        if (session.follow_now(xyf_boot::clock_ms())) break; // b restarted: follow it (F1)
-        if (session.commands_seen() != seen) {
-            seen = session.commands_seen();
-            const U32 item = session.last_command() >> 8 & 0xffu;
-            if (item == engine_leave_item) {
-                close_engine(storage);
-                if (window_open) continue; // still read-write: stay in the run entry
-                engine = entry_read; // home read-only serving again
-                result.enabled = entry_read;
-                return;
-            }
-        }
-    }
-#if defined(XYF_TFW_CHECK)
-    a_stage.clear();
-#endif
-    close_engine(storage); // the read-write window first, always
-    usb_service::reset_self(); // never returns
 }
 #endif
 

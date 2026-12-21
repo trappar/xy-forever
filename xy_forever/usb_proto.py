@@ -25,7 +25,6 @@ from xy_forever.usb_proto_ids import (  # noqa: F401  (re-exported for the host 
     MAKE_DIR,
     MAX_DATA,
     MAX_PAYLOAD,
-    MTP_TEST,
     PEEK,
     PROGRESS,
     PUT_BEGIN,

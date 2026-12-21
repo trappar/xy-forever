@@ -20,14 +20,11 @@
 #include "xyf_mods_switch.hpp" // #393: mods off (the fingerprint says so)
 #include "xyf_job_journal.hpp"
 #endif
-#if defined(XYF_STATE_WRITE) || defined(XYF_ONE_SESSION)
+#if defined(XYF_ONE_SESSION)
 #include "xyf_state_write.hpp"
 #endif
 #if defined(XYF_ONE_SESSION)
 #include "storage_server.hpp" // Test 065: a serves b's file requests in this session
-#endif
-#if defined(XYF_STAGE2)
-#include "xyf_stage2.hpp"
 #endif
 #include "key_ui.hpp" // xy_forever_key_ui(): the menu on b
 // Test025 (see file_boot.hpp).
@@ -40,7 +37,6 @@ Result result __attribute__((section(".data"))) = {magic};
 extern "C" {
 volatile uint32_t xy_forever_storage_image_loaded = 0xffffffffu;
 volatile uint32_t xy_forever_storage_image_bytes __attribute__((section(".data"))) = 0;
-volatile uint32_t xy_forever_storage_image_crc __attribute__((section(".data"))) = 0;
 extern const xyf_core::Policy* volatile xy_forever_cold_policy;
 }
 extern "C" char xy_forever_module_end[] __asm__("__end");
@@ -146,7 +142,6 @@ bool hand_off(U32 bytes, U32 crc) {
 #endif
     if (r.copy_crc != crc) return false;
     xy_forever_storage_image_bytes = bytes;
-    xy_forever_storage_image_crc = crc;
     return true;
 }
 
@@ -197,61 +192,6 @@ U32 read_image(cold_storage::Stock121ReadOnlySession& storage, const char* path,
     if (storage.direct_close(fd) || got < 0) reason = reason ? reason : reason_read;
     return reason;
 }
-
-#if defined(XYF_STAGE2)
-// ---- Stage 2 "hello" (see xyf_boot.hpp, FINDINGS-stage2.md) -----------------
-// Read-only on a, a blob over the held link, then copy + cache maintenance on
-// b. Every failure leaves the stage-1 menu and boot paths exactly as before.
-volatile U32 b_stage2_entry __attribute__((section(".data"))) = 0;
-static_assert(xyf::stage2::window_end <= staging && xyf::stage2::window_begin >= XYF_STACK_END,
-              "stage-2 window overlaps the module/stack or the transfer staging");
-static_assert(xyf::stage2::window_end <= xyf_boot::catalog_buffer, "stage-2 window overlaps the catalog");
-
-// a: answer STAGE2 with the accepted file, or an 8-byte refusal blob.
-__attribute__((noinline)) void a_serve_stage2(Stock121PeerSession& session,
-                                              cold_storage::Stock121ReadOnlySession& storage, bool mounted) {
-    xyf_boot::Stage2Info& s = result.stage2;
-    U32 status = xyf_boot::s2_storage, bytes = 0;
-    U32 check = 0;
-    if (mounted && storage.direct_ready()) {
-        const U32 reason = read_image(storage, xyf::stage2::path, bytes);
-        s.file_bytes = bytes;
-        if (reason == reason_open) status = xyf_boot::s2_open;
-        else if (reason != reason_ok) status = xyf_boot::s2_read;
-        else {
-            xyf::stage2::Header header;
-            const xyf::stage2::Check c =
-                xyf::stage2::accept(reinterpret_cast<const Byte*>(staging), bytes, xyf::stage2::this_stage1, header);
-            check = U32(c);
-            if (c == xyf::stage2::Check::ok) {
-                status = xyf_boot::s2_ready;
-                s.version = header.version;
-                s.entry = header.entry;
-            } else status = xyf_boot::s2_check;
-        }
-    }
-    s.status = status;
-    s.check = check;
-    if (status != xyf_boot::s2_ready) {
-        volatile U32* note = reinterpret_cast<volatile U32*>(staging);
-        note[0] = xyf::stage2::refusal_magic;
-        note[1] = status | check << 8;
-        bytes = 8;
-    }
-    session.touch(now());
-    if (session.freeze_blob(reinterpret_cast<const Byte*>(staging), bytes) != SessionResult::ok)
-        s.status |= 0x100u; // could not freeze: b times out, both boot built-in
-    s.load_ms = now();
-}
-
-// b: data-cache flush, then instruction-cache invalidate, over [begin, end).
-__attribute__((noinline)) void prepare_code(U32 begin, U32 end) {
-    for (U32 a = begin & ~31u; a < end; a += 32) __asm__ volatile("FLUSH [%0];" : : "a"(a) : "memory");
-    __asm__ volatile("SSYNC;" : : : "memory");
-    for (U32 a = begin & ~31u; a < end; a += 32) __asm__ volatile("IFLUSH [%0];" : : "a"(a) : "memory");
-    __asm__ volatile("SSYNC; CSYNC;" : : : "memory");
-}
-#endif
 
 #if defined(XYF_ONE_SESSION)
 // a: before a reset on b's command, let the answer to that command leave. poll() only
@@ -621,10 +561,7 @@ void discard_prepared() { a_prepared = 0xffffffffu; }
 
 extern "C" void xy_forever_file_boot() {
     Result& r = result;
-#if defined(XYF_STAGE2)
-    r.version = 4;
-    r.stage2.exit = 0xffffffffu;
-#elif defined(XYF_MENU_ON_FAILURE)
+#if defined(XYF_MENU_ON_FAILURE)
     r.version = 6;
     r.timing.magic = xyf_boot::timing_magic;
     r.timing.version = 1;
@@ -674,7 +611,6 @@ extern "C" void xy_forever_file_boot() {
 #endif
 }
 
-#if defined(XYF_NO_EMBEDDED)
 // No library image was loaded and there is no embedded OS (project rule):
 // B says why on screen; cold.cpp then halts both processors until a power cycle.
 extern "C" void xy_forever_no_image() {
@@ -686,4 +622,3 @@ extern "C" void xy_forever_no_image() {
                                                          "No firmware could be started.",
                                      "Turn the OP-XY off and on.");
 }
-#endif

@@ -7,7 +7,7 @@
 Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-mods-check (#414: the product with mods
 on, compiled and linked only); --xyf-frames (#415: the measuring build, the product plus the frame log);
 --xyf-uninstall-rehearsal (#417: the product whose uninstall skips the stock boot write); the device
-tests --xyf-mtp-usb and --xyf-crash-trigger; the offline stage-2 demos --xyf-stage2 (ABI 1 "hello") and --xyf-stage2-menu (ABI 2 menu).
+tests --xyf-mtp-usb and --xyf-crash-trigger.
 """
 
 import argparse
@@ -47,7 +47,6 @@ from xy_forever.paths import STOCK_121, private_output
 from xy_forever.probe_report import report_only_fixture
 from xy_forever.smmr_audit import check_smmr_reads
 from xy_forever.stage2_audit import STAGE2_ENTER, STAGE2_WINDOW, check_stage2_image, stage2_enter_sites
-from xy_forever.stage2_audit import STAGE2_LITERALS as S2_LITERALS
 
 # Layout names (historical): "reporter" is the small program added to the stock OS
 # image that writes the cold report to storage, "carry" the report slot it reads,
@@ -55,19 +54,19 @@ from xy_forever.stage2_audit import STAGE2_LITERALS as S2_LITERALS
 HEAP_BASE, HEAP_BYTES = 0x8C0D0380, 0x1400000
 REPORTER, CARRY, END = 0x8D4CE380, 0x8D4CF380, 0x8D4D0380
 HOOK = 0x8D506A02
-MODULE, STACK, STACK_END = 0x8AB00000, 0x8AB0E000, 0x8AB12000
+MODULE = 0x8AB00000
 # Wide product layout (target/cold_layout.hpp; build 171): a 512 KiB code window
 # 0x8ab00000..0x8ab80000, then the 16 KiB stack to 0x8ab84000. The whole reservation lies in
-# FREE_GAP (check_memory_map). Only WIDE_MODES use it; every other mode keeps the narrow layout.
+# FREE_GAP (check_memory_map). Every mode uses it.
 WIDE_STACK, WIDE_STACK_END = 0x8AB80000, 0x8AB84000
 # The product build: boot model v3 (one link session per boot).
 PRODUCT_MODES = ('xyf-product',)
-WIDE_MODES = PRODUCT_MODES
 
 
 def layout(mode):
-    """(module base, code limit = stack bottom, stack top) for a build mode."""
-    return (MODULE, WIDE_STACK, WIDE_STACK_END) if product_kind(mode) in WIDE_MODES else (MODULE, STACK, STACK_END)
+    """(module base, code limit = stack bottom, stack top) for a build mode: the wide product layout for each."""
+    require(product_kind(mode) in PRODUCT_MODES, 'Unknown build mode')
+    return (MODULE, WIDE_STACK, WIDE_STACK_END)
 
 
 PROBE_PROTECTED = tuple(r for r in PROTECTED if r != (0x8A000000, 0x8A810000)) + (
@@ -80,8 +79,6 @@ PROBE_PROTECTED = tuple(r for r in PROTECTED if r != (0x8A000000, 0x8A810000)) +
 # a report says both in its contents (the USB service block), not in its name.
 MODES = {
     'xyf-product': 'prod-#.bin',
-    'xyf-stage2': 'stage2-#.bin',
-    'xyf-stage2-menu': 'stage2m-#.bin',
     # The MTP USB test build: 188: the product (which has the composite, XYF_MTP_USB) plus the old
     # trial (XYF_MTP_USB_TRIAL: the flag file, progress marks, the result file, the 20 s no-HELLO fallback
     # restart, diag.mtp_usb op 0). Builds and verifies as the product (product_kind) apart from its name,
@@ -102,8 +99,6 @@ REPORT_DIR = '/yaffs2/xy-forever/log/'
 # Report name written by the file image (the library os.ldr); it shows which image a processor booted.
 FILE_VARIANT_REPORTS = {
     'xyf-product': 'pfile-#.bin',
-    'xyf-stage2': 'file2-#.bin',
-    'xyf-stage2-menu': 'file2m-#.bin',
     'xyf-mtp-usb': 'fmtpu-#.bin',
     'xyf-crash-trigger': 'fcrash-#.bin',
     'xyf-frames': 'fframe-#.bin',
@@ -131,8 +126,9 @@ def image_name(candidate_sha256):
 
 def usb_switches(mode):
     """Build switches the USB service of a mode is compiled with that the protocol spec names."""
+    lab = {'XYF_A_STAGE'} if mode in A_STAGE_IN else set()
     mode = product_kind(mode)  # the MTP USB test build answers what the product does
-    return (
+    return lab | (
         ({'XYF_MTP'} if features(mode)['mtp'] else set())
         | ({'XYF_USB_FILE_WRITE'} if mode in FILE_WRITE_MODES else set())
         | ({'XYF_USB_SET_DEFAULT'} if mode in USB_SET_DEFAULT_MODES else set())
@@ -141,18 +137,15 @@ def usb_switches(mode):
 
 
 def features(mode):
-    """Feature switches of a build mode (xyf-stage2-menu shares xyf-stage2's stage 1)."""
-    kind = 'xyf-stage2' if mode == 'xyf-stage2-menu' else mode
-    product, stage2, mtp = kind in PRODUCT_MODES, kind == 'xyf-stage2', kind == 'xyf-product'
+    """Feature switches of a build mode."""
+    product = mode in PRODUCT_MODES
     # stage2_service: the product's stage 2, loaded by B's USB service (ABI 3).
     return dict(
-        stage2_menu=mode == 'xyf-stage2-menu',
-        stage2=stage2,
-        mtp=mtp,
+        mtp=product,
         usb=product,
         menu_link=product,
         remote_read=product,
-        file_boot=product or stage2,
+        file_boot=product,
         stage2_service=product,
     )
 
@@ -335,6 +328,11 @@ MODS_MODE, MODS_DEFINES = 'xyf-mods-check', ('-DXYF_MODS=1',)
 # counts the log's bytes (about 0.7 KB). The verifier refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE, MODS_MODE)
+# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/usb_service_a_stage.ipp and A's
+# storage_server_a_stage.ipp) is a lab diagnostic, never the product: XYF_A_STAGE, in the measuring build beside the frame
+# log (and the mods check, so CI compiles it) and in the simulator. The verifier refuses it in every other mode.
+A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
+A_STAGE_IN = FRAMES_IN
 # #417: the uninstall rehearsal (target/usb_service_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
@@ -508,10 +506,7 @@ LEGACY_STORAGE_SYMBOLS = (
 # with the services it needs (min_stage1, a release.code; services only grow). 0x100 = 0.1.0 lies
 # above every old build number, which earlier stage 1s compared it with: they refuse it.
 STAGE2_SERVICE_VERSION, STAGE2_SERVICE_MIN_STAGE1 = 1, release.code('0.1.0')
-GC_MODES = (*PRODUCT_MODES, 'xyf-stage2', 'xyf-stage2-menu')
-# Stage 2 main (--xyf-stage2-menu, ABI 2): the stage-1 build is --xyf-stage2
-# plus XYF_STAGE2_MENU; the image links the XY Forever menu modules.
-STAGE2_MENU_MODULES = ('ui_gfx', 'ui_screens', 'ui_pages', 'xyf_menu', 'xyf_menu_view', 'xyf_catalog', 'xyf_store')
+GC_MODES = PRODUCT_MODES
 
 
 L1_CODE = (0x11A00000, 0x11A0C000)  # L1 instruction SRAM: callable, never read (Tests 002/005/006)
@@ -982,14 +977,6 @@ def verify_elf(out, stem, base, limit):
     return module, symbols
 
 
-def needs_stock(mode, stock):
-    """A mode that embeds the stock OS (every mode but NO_EMBEDDED_MODES) builds and verifies only from the files."""
-    require(
-        stock is not None or product_kind(mode) in NO_EMBEDDED_MODES,
-        '--%s embeds the stock OS: it needs the stock 1.2.1 pair (scripts/setup.py import-stock)' % mode,
-    )
-
-
 def verify(out, stock, boot):
     """Re-check a build; stock and boot: the stock pair's bytes, or both None."""
     check_boot_reservations(boot)
@@ -1004,7 +991,7 @@ def verify(out, stock, boot):
         'Manifest stack layout differs',
     )
     f = features(mode)
-    stage2_menu, stage2, mtp, usb = f['stage2_menu'], f['stage2'], f['mtp'], f['usb']
+    mtp, usb = f['mtp'], f['usb']
     menu_link, remote_read, file_boot = f['menu_link'], f['remote_read'], f['file_boot']
     stage2_service = f['stage2_service']
     dump_bytes = CENSUS_BYTES
@@ -1075,12 +1062,11 @@ def verify(out, stock, boot):
         | (OTP_CALLS if mode in TFW_CHECK_MODES else set())
         | ({'%08x' % STATE_WRITE_ENTRY} if state_write else set())
         | ({HARDLINK_CREATOR} if managed_link else set())
-        | ({'stage2-enter'} if stage2 or stage2_service else set())
+        | ({'stage2-enter'} if stage2_service else set())
     )
-    entering = stage2 or stage2_service
     require(
-        stage2_enter_sites(listing) == (1 if entering else 0) and (STAGE2_ENTER in symbols) == entering,
-        'Stage-2 trampoline must exist exactly once, and only in --xyf-stage2 and the product',
+        stage2_enter_sites(listing) == (1 if stage2_service else 0) and (STAGE2_ENTER in symbols) == stage2_service,
+        'Stage-2 trampoline must exist exactly once, and only in the product',
     )
     require(
         not (targets & FORBIDDEN_TARGETS) and not any('=0x%s' % t in listing for t in FORBIDDEN_TARGETS),
@@ -1112,6 +1098,10 @@ def verify(out, stock, boot):
         'Mod builder linked' + (' outside ' + MODS_MODE if not mods else ': missing'),
     )
     require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
+    require(
+        has('rehearsal_command') == (mode_name in A_STAGE_IN),
+        'A staging rehearsal linked outside ' + ', '.join(A_STAGE_IN),
+    )
     require(
         has('uninstall_rehearsal') == (mode_name in REHEARSAL_IN),
         'Uninstall rehearsal linked outside ' + ', '.join(REHEARSAL_IN),
@@ -1216,7 +1206,7 @@ def verify(out, stock, boot):
         check_usb_spans(boot)
         require(USB_CALLS <= targets, 'USB service lacks its stock calls: ' + ', '.join(sorted(USB_CALLS - targets)))
         name = mode_name[len('xyf-') :]
-        hello = usb_proto.hello_text(release.VERSION, None, name, usb_switches(mode)).encode('ascii')
+        hello = usb_proto.hello_text(release.VERSION, None, name, usb_switches(mode_name)).encode('ascii')
         require(
             len(hello) <= usb_proto.ids.MAX_HELLO and module.count(hello + b'\0') == 1,
             'USB service hello text differs from the protocol spec',
@@ -1266,7 +1256,7 @@ def verify(out, stock, boot):
         check_mtp_spans(boot)
         check_write_spans(boot)
         require(MTP_CALLS <= targets, 'MTP mode lacks its stock calls: ' + ', '.join(sorted(MTP_CALLS - targets)))
-        for needed in ('run_engine', 'decide_request', 'decide_engine', 'close_write_window', 'write_identity'):
+        for needed in ('decide_request', 'decide_engine', 'close_write_window', 'write_identity'):
             require(has(needed), 'MTP mode lacks ' + needed)
     check_peer_spans(boot)
     require(
@@ -1308,32 +1298,13 @@ def verify(out, stock, boot):
             require(file_image != inner, 'File image equals embedded payload')
             require(len(file_image) <= FILE_STAGING[1] - FILE_STAGING[0] - 0x20000 - 512, 'File image exceeds staging')
     stage2_info = None
-    if stage2:
-        stage2_info = check_stage2_image(out, relocated=True)
-        for needed in ('a_serve_stage2', 'b_load_stage2', 'prepare_code', 'run_stage2', 'stage26accept') + (
-            ('stage26decide', 'catalog_blob') if stage2_menu else ()
-        ):
-            require(has(needed), 'Stage 2 path lacks ' + needed)
-        require(stage2_menu or not has('stage26decide'), 'ABI-2 request handling linked into the hello build')
-        require(
-            stage2_info['abi'] == (S2.ABI_MENU if stage2_menu else S2.ABI_HELLO)
-            and stage2_info['min_stage1'] == (2 if stage2_menu else 1),
-            'Stage-2 image ABI differs from this stage 1',
-        )
-        require(
-            not any(
-                lo < STAGE2_WINDOW[1] and STAGE2_WINDOW[0] < hi
-                for lo, hi, _ in Firmware((out / 'candidate.ldr').read_bytes()).segments
-            ),
-            'Outer image loads into the stage-2 window',
-        )
-    elif stage2_service:
-        # B's USB service loads stage 2 (ABI 3); none of the offline modes' loader is linked.
+    if stage2_service:
+        # B's USB service loads stage 2 (ABI 3); no other loader is linked.
         stage2_info = check_stage2_image(out)
         for needed in ('stage2_load', 'prepare_code', 'stage26accept', 's2_now', 's2_trace', 's2_reply'):
             require(has(needed), 'Stage 2 path lacks ' + needed)
         for banned in ('a_serve_stage2', 'b_load_stage2', 'run_stage2', 'stage26decide', 'stage28classify'):
-            require(not has(banned), 'Product links the offline stage-2 path ' + banned)
+            require(not has(banned), 'Product links a retired stage-2 path ' + banned)
         require(
             stage2_info['abi'] == S2.ABI_SERVICE
             and stage2_info['version'] == STAGE2_SERVICE_VERSION
@@ -1348,7 +1319,7 @@ def verify(out, stock, boot):
             'Outer image loads into the stage-2 window',
         )
     else:
-        require(not has('stage2'), 'Stage-2 loader linked outside --xyf-stage2')
+        require(not has('stage2'), 'Stage-2 loader linked outside the product')
     entry_asm = (out / 'module.asm').read_text().partition('xy_forever_cold_run')[0]
     require(
         re.search(r'\bP0\.H = 0x%x;.*\n[^\n]*\bP0\.L = 0x%x;' % (stack_end >> 16, stack_end & 0xFFFF), entry_asm)
@@ -1391,14 +1362,13 @@ def mods_check(out, stack, commands):
 
 
 def build(out, stock, boot, mode):
-    """Build a mode into out; stock and boot: the stock pair's bytes, or both None (needs_stock)."""
+    """Build a mode into out; stock and boot: the stock pair's bytes, or both None (no mode embeds the stock OS)."""
     require(mode in MODES, 'Unknown build mode')
-    needs_stock(mode, stock)
     mode_name, mode = mode, product_kind(mode)  # the MTP USB test build is the product plus its probe
     mtp_usb = mode_name in MTP_USB_MODES  # 188: the product has the composite
     _, stack, stack_end = layout(mode)
     f = features(mode)
-    stage2_menu, stage2, mtp, usb = f['stage2_menu'], f['stage2'], f['mtp'], f['usb']
+    mtp, usb = f['mtp'], f['usb']
     menu_link, remote_read, file_boot = f['menu_link'], f['remote_read'], f['file_boot']
     stage2_service = f['stage2_service']
     dump_bytes = CENSUS_BYTES
@@ -1411,19 +1381,18 @@ def build(out, stock, boot, mode):
     hashes = source_hashes()
     out.mkdir(parents=True)
     commands = []
-    flags = compile_core(
-        out, compiler, tools, commands, ('ldr', 'memory', 'trace_slot', 'trace_slot_zero'), split_sections=stage2
-    )
+    flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory', 'trace_slot', 'trace_slot_zero'))
     flags = [*flags, '-DXYF_STACK_END=%#xu' % stack_end]
     mods = mods_in(mode_name)  # #414: the mod builder only with mods on
     if mode_name == MODS_MODE:
         flags = [*flags, *MODS_DEFINES]
     if mode_name in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
+    if mode_name in A_STAGE_IN:
+        flags = [*flags, *A_STAGE_DEFINES]
     if mode_name in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
-    if mode in WIDE_MODES:
-        flags = [*flags, '-DXYF_CENSUS_REGIONS=24']
+    flags = [*flags, '-DXYF_CENSUS_REGIONS=24']
     if mode in USB_SET_DEFAULT_MODES:
         flags = [*flags, '-DXYF_USB_SET_DEFAULT=1']
     if mode in FILE_WRITE_MODES:
@@ -1441,13 +1410,11 @@ def build(out, stock, boot, mode):
     if mode in MENU_ON_FAILURE_MODES:
         flags = [*flags, '-DXYF_MENU_ON_FAILURE=1']
     if mode in SERVICE_ON_MARKER_MODES:
-        flags = [*flags, '-DXYF_SERVICE_ON_MARKER_ONLY=1', '-DXYF_REBOOT_TARGETS=1']
+        flags = [*flags, '-DXYF_SERVICE_ON_MARKER_ONLY=1']
     if mode in ONE_SESSION_MODES:
         flags = [*flags, '-DXYF_ONE_SESSION=1']
     if mode in NO_EMBEDDED_MODES:
         flags = [*flags, '-DXYF_NO_EMBEDDED=1']
-    if mode not in WIDE_MODES:
-        flags = [*flags, '-DXYF_SMALL_CRC=1']  # offline modules: the nibble CRC table
 
     def cpp(name, path, defines=()):
         sections = (
@@ -1496,40 +1463,36 @@ def build(out, stock, boot, mode):
             pending.pop(0).result()  # the first failure raises here
         outputs.clear()
 
-    def link(stem, base, limit, entry, names, audited=False):
+    def link(stem, base, limit, entry, names):
         compiled()
-        # audited (standalone stage 2): bracket the merged strings, then relink with -q (stage2_audit.py).
-        literals = '%s = .; *(.rodata*.str1.*) %s = .; ' % S2_LITERALS if audited else ''
         script = out / (stem + '.ld')
         script.write_text(
             'OUTPUT_FORMAT("elf32-bfin")\nENTRY(' + entry + ')\nSECTIONS {\n'
             ' . = ' + hex(base) + ';\n'
             ' .text : { KEEP(*(.text.entry)) *(.text*) }\n'
-            ' .rodata : ALIGN(4) { ' + literals + '*(.rodata*) *(.data.rel.ro*) }\n'
+            ' .rodata : ALIGN(4) { *(.rodata*) *(.data.rel.ro*) }\n'
             ' .data : ALIGN(4) { *(.data*) *(.sdata*) }\n'
             ' .bss (NOLOAD) : ALIGN(4) { *(.bss*) *(.sbss*) *(COMMON) }\n'
             ' __end = .;\n /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) }\n}\n'
             'ASSERT(SIZEOF(.bss) == 0, "No implicit BSS")\n'
             'ASSERT(__end <= ' + hex(limit) + ', "Module exceeds reservation")\n'
         )
-        gc = ['--gc-sections'] if stem == 'module' or (stem == 'stage2' and (stage2_menu or stage2_service)) else []
-        for suffix, keep in [('', [])] + ([('.audit', ['-q'])] if audited else []):
-            invoke(
-                [
-                    tools['ld'],
-                    '--no-undefined',
-                    *gc,
-                    *keep,
-                    '-T',
-                    script,
-                    '-Map',
-                    out / (stem + suffix + '.map'),
-                    '-o',
-                    out / (stem + suffix + '.elf'),
-                    *[out / (n + '.o') for n in names],
-                ],
-                commands,
-            )
+        gc = ['--gc-sections'] if stem in ('module', 'stage2') else []
+        invoke(
+            [
+                tools['ld'],
+                '--no-undefined',
+                *gc,
+                '-T',
+                script,
+                '-Map',
+                out / (stem + '.map'),
+                '-o',
+                out / (stem + '.elf'),
+                *[out / (n + '.o') for n in names],
+            ],
+            commands,
+        )
         invoke([tools['objcopy'], '-O', 'binary', out / (stem + '.elf'), out / (stem + '.bin')], commands)
         (out / (stem + '.asm')).write_text(invoke([tools['objdump'], '-d', out / (stem + '.elf')], commands))
 
@@ -1573,13 +1536,10 @@ def build(out, stock, boot, mode):
         + (('-DXYF_FILE_BOOT=1',) if file_boot else ())
         + (('-DXYF_REMOTE_READ=1',) if remote_read else ())
         + (('-DXYF_USB_SERVICE=1',) if usb else ())
-        + (('-DXYF_STAGE2=1',) if stage2 else ())
-        + (('-DXYF_STAGE2_MENU=1',) if stage2_menu else ())
         + (('-DXYF_MTP=1',) if mtp else ())
     )
     names = ['cold_storage', 'cold_heap', 'retained_lookup', 'warm_snapshot', 'census', 'key_ui', 'knob_input']
     cpp('ui_gfx', SOURCE / 'target/ui_gfx.cpp')
-    cpp('ui_screens', SOURCE / 'target/ui_screens.cpp')
     for name in ('ui_pages', 'ui_frame', 'xyf_menu', 'xyf_menu_view', 'xyf_catalog', 'xyf_store'):
         cpp(name, SOURCE / ('target/' + name + '.cpp'))  # 188: the marks come in Chrome (no define)
     names += ['boot_services']
@@ -1594,9 +1554,6 @@ def build(out, stock, boot, mode):
         names += ['usb_service', 'file_client']
         for name in USB_STORAGE_MODULES:
             cpp(name, SOURCE / ('target/' + name + '.cpp'))
-    if stage2:
-        cpp('xyf_stage2', SOURCE / 'target/xyf_stage2.cpp', ('-DXYF_STAGE2_MENU=1',) if stage2_menu else ())
-        assembly('xyf_stage2_enter', SOURCE / 'target/xyf_stage2_enter.s')
     if stage2_service:
         cpp('xyf_stage2', SOURCE / 'target/xyf_stage2.cpp', ('-DXYF_STAGE2_SERVICE=1',))
         assembly('xyf_stage2_enter', SOURCE / 'target/xyf_stage2_enter.s')
@@ -1709,7 +1666,6 @@ def build(out, stock, boot, mode):
             'key_ui',
             'knob_input',
             'ui_gfx',
-            'ui_screens',
             'ui_pages',
             'ui_frame',
             'xyf_menu',
@@ -1721,7 +1677,7 @@ def build(out, stock, boot, mode):
         + (('storage_server', 'file_engine') if remote_read else ())
         + (('fat_volume',) if mtp else ())
         + (('usb_service', 'file_client', 'xyf_crc32') + USB_STORAGE_MODULES if usb else ())
-        + (('xyf_stage2', 'xyf_stage2_enter') if stage2 or stage2_service else ())
+        + (('xyf_stage2', 'xyf_stage2_enter') if stage2_service else ())
         + (
             ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_manifest', 'xyf_package_record') + JSON_MODULES
             if file_boot
@@ -1741,30 +1697,7 @@ def build(out, stock, boot, mode):
         return mods_check(out, stack, commands)
     link('module', MODULE, stack, 'xy_forever_cold_entry', module_objects)
     module, _ = verify_elf(out, 'module', MODULE, stack)
-    if stage2_menu:
-        # Main stage 2 (ABI 2): its own freestanding copy of the XY Forever
-        # menu modules, linked at the window start (unused functions dropped),
-        # packed as main.xys2 for this stage-1 version.
-        s2_flags = ('-DXYF_STAGE2_MENU=1', '-ffunction-sections', '-fdata-sections')
-        cpp('stage2_menu', SOURCE / 'target/stage2_menu.cpp', s2_flags)
-        for name in STAGE2_MENU_MODULES:
-            cpp('stage2_' + name, SOURCE / ('target/' + name + '.cpp'), s2_flags)
-        link(
-            'stage2',
-            STAGE2_WINDOW[0],
-            STAGE2_WINDOW[1],
-            'xyf_stage2_main',
-            ('stage2_menu',) + tuple('stage2_' + n for n in STAGE2_MENU_MODULES),
-            audited=True,
-        )
-        image = (out / 'stage2.bin').read_bytes()
-        (out / 'main.xys2').write_bytes(
-            S2.pack(
-                image, STAGE2_WINDOW[0], STAGE2_WINDOW[0], version=1, build_id='menu-034', min_stage1=2, abi=S2.ABI_MENU
-            )
-        )
-        check_stage2_image(out, relocated=True)
-    elif stage2_service:
+    if stage2_service:
         # The product's stage 2 (ABI 3): a freestanding image at the window start, packed
         # as main.xys2 (device path /yaffs2/xy-forever/stage2/main.xys2) for this stage 1.
         cpp(
@@ -1786,24 +1719,6 @@ def build(out, stock, boot, mode):
             )
         )
         check_stage2_image(out)
-    elif stage2:
-        # Hello stage 2: its own freestanding image (own copy of the drawing
-        # layer), linked at the window start, packed as main.xys2.
-        cpp('stage2_hello', SOURCE / 'target/stage2_hello.cpp')
-        cpp('stage2_gfx', SOURCE / 'target/ui_gfx.cpp')
-        link(
-            'stage2',
-            STAGE2_WINDOW[0],
-            STAGE2_WINDOW[1],
-            'xyf_stage2_main',
-            ('stage2_hello', 'stage2_gfx'),
-            audited=True,
-        )
-        image = (out / 'stage2.bin').read_bytes()
-        (out / 'main.xys2').write_bytes(
-            S2.pack(image, STAGE2_WINDOW[0], STAGE2_WINDOW[0], version=1, build_id='hello-032')
-        )
-        check_stage2_image(out, relocated=True)
     embedded = None if mode in NO_EMBEDDED_MODES else inner
     candidate = package(module, embedded, MODULE)
     verify_outer(candidate, module, embedded, MODULE)
@@ -1924,20 +1839,6 @@ def main():
         action='store_const',
         const=CRASH_TRIGGER_MODE,
         help='Device test (#102): the product plus diag.crash, a fault on purpose; never the product',
-    )
-    modes.add_argument(
-        '--xyf-stage2',
-        dest='mode',
-        action='store_const',
-        const='xyf-stage2',
-        help='Offline demo: menu boot + read-only "hello" stage 2, ABI 1 (PLAY: load, check, run, return)',
-    )
-    modes.add_argument(
-        '--xyf-stage2-menu',
-        dest='mode',
-        action='store_const',
-        const='xyf-stage2-menu',
-        help='Offline demo: --xyf-stage2 stage 1 with a stage 2 of ABI 2; main.xys2 runs the menu',
     )
     args = parser.parse_args()
     require(args.verify or args.mode, 'Choose a build mode (normally --xyf-product)')

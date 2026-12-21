@@ -2,8 +2,6 @@ import unittest
 
 import xyf_hosttest
 
-from xy_forever.packages import destination_for
-
 ROLES = ('os', 'backplane', 'ble', 'metadata', 'content', 'excluded-bootloader', 'excluded-host-metadata')
 
 
@@ -16,28 +14,28 @@ class NativePolicyTests(unittest.TestCase):
         status, role, path = self.native.destination(name.encode('utf-8'))
         return status, ROLES[role], path.decode('ascii') or None
 
-    def test_host_and_native_component_rules_agree(self):
-        paths = [
-            'firmware/blackfin/bin/os.ldr',
-            'firmware/backplane/bin/backplane.cyacd',
-            'firmware/ble/bin/ble.bin',
-            'firmware/blackfin/bin/os.version',
-            'firmware/backplane/bin/backplane.version',
-            'firmware/ble/bin/ble.version',
-            'firmware/firmware.version',
-            'firmware/versions.txt',
-            'firmware/blackfin/content/presets/custom/default.json',
-            'firmware/blackfin/bin/bootloader.ldr',
-            'firmware/ble/bin/nordic_bootloader_0.bin',
-            'firmware/blackfin/content/BoOtLoAdEr/future.bin',
-            '__MACOSX/x',
-            'firmware/.DS_Store',
-        ]
-        for name in paths:
+    def test_component_rules(self):
+        expected = {
+            'firmware/blackfin/bin/os.ldr': ('os', 'payload/os.ldr'),
+            'firmware/backplane/bin/backplane.cyacd': ('backplane', 'companions/backplane.cyacd'),
+            'firmware/ble/bin/ble.bin': ('ble', 'companions/ble.bin'),
+            'firmware/blackfin/bin/os.version': ('metadata', 'metadata/os.version'),
+            'firmware/backplane/bin/backplane.version': ('metadata', 'metadata/backplane.version'),
+            'firmware/ble/bin/ble.version': ('metadata', 'metadata/ble.version'),
+            'firmware/firmware.version': ('metadata', 'metadata/firmware.version'),
+            'firmware/versions.txt': ('metadata', 'metadata/versions.txt'),
+            'firmware/blackfin/content/presets/custom/default.json': ('content', 'content/presets/custom/default.json'),
+            'firmware/blackfin/bin/bootloader.ldr': ('excluded-bootloader', None),
+            'firmware/ble/bin/nordic_bootloader_0.bin': ('excluded-bootloader', None),
+            'firmware/blackfin/content/BoOtLoAdEr/future.bin': ('excluded-bootloader', None),
+            '__MACOSX/x': ('excluded-host-metadata', None),
+            'firmware/.DS_Store': ('excluded-host-metadata', None),
+        }
+        for name, want in expected.items():
             with self.subTest(name=name):
                 status, role, destination = self.classify(name)
                 self.assertEqual(status, 0)
-                self.assertEqual((role, destination), destination_for(name))
+                self.assertEqual((role, destination), want)
                 self.assertNotEqual(destination, 'os.ldr')
 
     def test_unknown_paths_and_aliases_never_get_a_destination(self):

@@ -519,7 +519,6 @@ extern "C" void xy_forever_key_ui() {
             break;
         }
         xyf_sim::shared->package_gc = usb_service::idle_gc_state();
-#if defined(XYF_SETTING_OPTIONS)
         const xyf::menu::Action held = xyf::menu::hold_step(sim_app, device_ms());
         if (held != xyf::menu::Action::none) { // as key_ui.cpp (#187)
             xyf_sim::log("menu: hold %u of %u%s at %u ms", sim_app.hold_fill, xyf::menu::hold_steps,
@@ -537,7 +536,6 @@ extern "C" void xy_forever_key_ui() {
             if (os != sim_app.uninstall_os) xyf_sim::log("menu: uninstall restores: %u", os);
             sim_app.uninstall_os = os;
         }
-#endif
 #endif
         if (xyf::key_repeat::due(sim_held, device_ms())) {
             xyf_sim::log("menu: repeat key %u at %u ms", sim_held.key, device_ms()); // as key_ui.cpp
@@ -558,11 +556,8 @@ extern "C" void xy_forever_key_ui() {
         const bool settings_shown =
             !sim_mods && (sim_app.screen == xyf::menu::Screen::settings || // as key_ui.cpp
                           sim_app.screen == xyf::menu::Screen::section || sim_app.screen == xyf::menu::Screen::setting);
-        const bool home_shown = !sim_mods && (sim_app.screen == xyf::menu::Screen::main
-#if defined(XYF_SETTING_OPTIONS)
-                                              || sim_app.screen == xyf::menu::Screen::changes
-#endif
-                                             );
+        const bool home_shown =
+            !sim_mods && (sim_app.screen == xyf::menu::Screen::main || sim_app.screen == xyf::menu::Screen::changes);
         if ((settings_shown || home_shown) && xyf::mods_on()) mods_io::prepare(); // #393
         if (const uint32_t redraw = mods_io::pump(sim_mods || settings_shown || home_shown)) { // as key_ui.cpp
             if (mods_io::converging() && redraw == 1) log_progress();
@@ -591,7 +586,6 @@ extern "C" void xy_forever_key_ui() {
                          sim_app.continue_note ? sim_app.continue_note : "",
                          sim_app.safe_label ? sim_app.safe_label : "-");
         }
-#if defined(XYF_SETTING_OPTIONS)
         { // #293: home's row and the list, on a change ("menu: changes Changes: 2: alpha=on; Mod memory=4 MiB")
             static char sim_changes[512] = "-";
             char now[512];
@@ -621,7 +615,6 @@ extern "C" void xy_forever_key_ui() {
                 xyf_sim::log("menu: %s", now);
             }
         }
-#endif
 #endif
 #if defined(XYF_CONTENT_SWITCH)
         uint32_t kind = 0;
@@ -721,9 +714,7 @@ extern "C" void xy_forever_key_ui() {
         }
         uint32_t due = sim_held.key != xyf::key_repeat::none ? sim_held.due_ms : 0;
         if (const uint32_t passing = xyf::menu::passing_due(sim_app)) due = due && due < passing ? due : passing;
-#if defined(XYF_SETTING_OPTIONS)
         if (const uint32_t hold = xyf::menu::hold_due(sim_app)) due = due && due < hold ? due : hold; // #187: m4 held
-#endif
         sim_frame(); // #455: as key_ui's redraw at the pass's end
         xyf_sim::cdc_wait(1, uint64_t(due) * 400000u);
     }

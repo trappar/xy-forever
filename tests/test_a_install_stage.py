@@ -9,7 +9,7 @@ import pytest
 import test_simulator as T
 
 from xy_forever import a_rehearsal as R
-from xy_forever import sim
+from xy_forever import sim, xyf_build
 from xy_forever import usb_proto_ids as P
 
 HANDLE, MAGIC = 0x41535447, 0x31534941
@@ -21,7 +21,11 @@ def envelope(op, token=100, offset=0, count=0, crc=0, kind=0, data=b'', version=
 
 @unittest.skipIf(T.UNAVAILABLE, T.UNAVAILABLE)
 class AStagingTests(unittest.TestCase):
-    setUpClass = classmethod(T.SimulatorTest.setUpClass.__func__)
+    @classmethod
+    def setUpClass(cls):
+        T.SimulatorTest.setUpClass.__func__(cls)
+        cls.out = sim.build(mode=xyf_build.FRAMES_MODE)  # the lab build's rehearsal (XYF_A_STAGE), never the product
+
     tearDownClass = classmethod(T.SimulatorTest.tearDownClass.__func__)
     setUp = T.SimulatorTest.setUp
     tearDown = T.SimulatorTest.tearDown

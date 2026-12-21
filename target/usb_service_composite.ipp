@@ -302,16 +302,6 @@ void fallback_restart() {
     menu_usb = 0;                                    // then: no USB this boot (our driver left; no stock CDC to call)
 }
 #endif
-// #144: the driver's pass, its cycles counted as the MTP session's USB side while the session runs.
-void timed_pump() {
-    const uint64_t start = xyf::clock::cycles();
-    mu::pump();
-    if (mtp_live()) {
-        ms::Timing& t = mslot().files.timing;
-        ++t.pumps;
-        t.pump_units += units_since(start);
-    }
-}
 // The MTP mark's clock (mtp_ms): a new command, or (#413) an operation still in flight. A long one (a 226 MB
 // SendObject: 55 s) counts from its end, not from its command: else, once it answered, the mark
 // were off (mtp_seen: no command for 5 s) until the host's next command, a frame or two later.
@@ -330,7 +320,7 @@ void composite_turn() {
     mtp_pass_ms = probe[p_max_gap];
     probe[p_last] = t;
     ++probe[p_passes];
-    timed_pump();
+    mu::pump();
     mtp_clock();
 #if defined(XYF_MTP_USB_TRIAL)
     if (!probe[p_hello] && now() - probe[p_started] >= composite_hello_ms) fallback_restart();
@@ -355,7 +345,7 @@ void mtp_burst() {
     U32 moved = now();
     while (now() - start < mtp_burst_ms) {
         const U32 before = m.bytes_in + m.bytes_out + m.steps;
-        timed_pump();
+        mu::pump();
         mtp_clock();
         mtp_pump();
         if (m.bytes_in + m.bytes_out + m.steps != before) moved = now();

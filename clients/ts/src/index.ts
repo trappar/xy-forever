@@ -41,6 +41,9 @@ export { packInputs, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';
 export type { FileSender } from './aside.ts';
 export {
+  CONTENT_STATE,
+  CONTENT_STATE_OLD,
+  STOCK_ID,
   addFirmware,
   addOpenXyFirmware,
   firmwareRefusal,

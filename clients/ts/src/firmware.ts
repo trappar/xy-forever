@@ -18,7 +18,7 @@ import { contentStateHead, nativePackageDocument, nativePackageText } from './na
 import type { OpenXyBundle } from './open-xy-zip.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
-import { crc32 } from './v1.ts';
+import { MAX_FIRMWARE, MAX_LIBRARY, crc32 } from './v1.ts';
 import { isXyfError } from './errors.ts';
 
 /** The kind of a bare custom firmware entry added here. */
@@ -26,13 +26,15 @@ const USER_KIND = 'user';
 /** The kind and content marker of an Open-XY builder ZIP added here. */
 const OPEN_XY_KIND = 'open-xy';
 const OPEN_XY_CONTENT = 'open-xy';
-const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
-const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';
-const STOCK_ID = 'opxy-121';
-/** The largest os.ldr the OP-XY boots from its library (target/file_boot.cpp admit; dev_entry.MAX_IMAGE). */
-export const MAX_IMAGE = 0x7e0000 - 512;
-/** Library entries (xyf_library.hpp max_entries; dev_entry.LIBRARY_MAX): a new one is refused at this many. */
-export const LIBRARY_MAX = 16;
+/** The installed content's record, and its previous copy while a switch runs. */
+export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
+export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';
+/** The library entry of the stock OS 1.2.1, which the OP-XY always keeps. */
+export const STOCK_ID = 'opxy-121';
+/** The largest os.ldr a tool adds to the OP-XY's library (protocol constant `max_firmware`). */
+export const MAX_IMAGE = MAX_FIRMWARE;
+/** Library entries (protocol constant `max_library`): a new one is refused at this many. */
+export const LIBRARY_MAX = MAX_LIBRARY;
 /** Where an image must start (dev_entry.ENTRY_POINT). */
 export const ENTRY_POINT = 0x11a00000;
 /** target/cold.cpp's cold policy in the product build, as dev_entry.ALLOWED and dev_entry.PROTECTED hold it. */

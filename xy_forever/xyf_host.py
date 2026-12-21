@@ -125,7 +125,6 @@ from xy_forever.ldr import MAX_IMAGE, inspect_ldr  # noqa: F401
 from xy_forever.library_add import ID_RE
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address  # noqa: F401
 
-MTP_TEST_TIMEOUT = 60.0  # host bound for one MTP_TEST, plus its hold time
 # Test 049 put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
 WRITE_PATH_RE = re.compile(r'^/yaffs2/xy-forever(/[A-Za-z0-9._-]{1,64}){1,4}$')
 # Test 058: key numbers (xyf_menu.hpp / key_ui.cpp): KPlay 51, KStop 52, -/+ 53/54, shift 55, track1 6.
@@ -263,7 +262,9 @@ def _run(argv, ports):
     sub.add_parser('status')
     from xy_forever import a_rehearsal
 
-    rehearsal = sub.add_parser('dev-a-rehearsal', help='RAM-only B-to-A transfer and admission; writes nothing')
+    rehearsal = sub.add_parser(
+        'dev-a-rehearsal', help='RAM-only B-to-A transfer and admission (lab build: --xyf-frames); writes nothing'
+    )
     rehearsal.add_argument('input', help='verified XY Forever build directory, or stock os.ldr with --uninstall')
     rehearsal.add_argument('--uninstall', action='store_true')
     rehearsal.add_argument('--deadline-ms', type=int, default=120000)
@@ -374,11 +375,6 @@ def _run(argv, ports):
     keyp.add_argument('--hold', action='store_true', help='press only (no release)')
     hold = sub.add_parser('hold', help='device stays in the service across reboots (until continue/power-off/unplug)')
     hold.add_argument('state', choices=('on', 'off'))
-    mtpt = sub.add_parser(
-        'mtp-test', help="097: MTP's storage calls from b's main loop (a opens its read-write window), then home"
-    )
-    mtpt.add_argument('--hold-ms', type=int, default=5000)
-    mtpt.add_argument('--yes-test', action='store_true')
     uninst = sub.add_parser('uninstall')
     uninst.add_argument('stock_os_ldr')
     uninst.add_argument('--yes-uninstall', action='store_true')
@@ -456,7 +452,7 @@ def _run(argv, ports):
             print('DRY RUN: nothing sent. Re-run with --yes-write to write.')
             return 0
     if args.command.startswith('library-'):
-        code, files = library_add.plan(args, IMAGE_CAPACITY)
+        code, files = library_add.plan(args, P.ids.MAX_FIRMWARE)
         if files is None:
             return code
     if args.command == 'boots-next' and not ID_RE.match(args.id):
@@ -488,10 +484,6 @@ def _run(argv, ports):
         if not args.yes_uninstall:
             print('DRY RUN: nothing sent. Re-run with --yes-uninstall to uninstall.')
             return 0
-    if args.command == 'mtp-test' and not args.yes_test:
-        print("DRY RUN: would put a into MTP mode (read-write window open, reads only), run MTP's storage calls")
-        print('from b, unmount and return home. A hang needs a power cycle. Re-run with --yes-test.')
-        return 0
     if args.command == 'reboot' and not args.yes_reboot:
         print('DRY RUN: would reboot both processors. Re-run with --yes-reboot.')
         return 0
@@ -697,39 +689,6 @@ def _run(argv, ports):
     if args.command == 'hold':
         code, _ = dev.call(P.HOLD, struct.pack('<I', 1 if args.state == 'on' else 0))
         print('hold %s: %s' % (args.state, P.status_name(code)))
-        return code
-    if args.command == 'mtp-test':
-        names = (
-            'step',
-            'mounted',
-            'space',
-            'stat',
-            'dir',
-            'entries',
-            'closedir',
-            'fd',
-            'read',
-            'closed',
-            'wait_ms',
-            'stat2',
-            'space2',
-            'unmounted',
-            'entry_bytes',
-            'reserved',
-        )
-        code, body = dev.call(
-            P.MTP_TEST, struct.pack('<I', args.hold_ms), timeout=MTP_TEST_TIMEOUT + args.hold_ms / 1000.0
-        )
-        values = struct.unpack('<16I', body[:64]) if len(body) >= 64 else ()
-        print(
-            json.dumps(
-                dict(
-                    status=P.status_name(code),
-                    **{n: (v if v < 0x80000000 else v - (1 << 32)) for n, v in zip(names, values)},
-                ),
-                indent=1,
-            )
-        )
         return code
     return 0
 

@@ -37,8 +37,8 @@ Any other known key for a type is refused. Dependencies are exact matches, check
 on the device: a base or an assembled set runs only on the entry whose `sha256` is
 its `needs_os`; a mod's `generation` (and `profile`, if given) equals its base's; an
 assembled set's `generation`, `needs_os` and `profile` equal its base's. Host twin:
-`xy_forever/package_records.py` (`parse`, `document`). The `uv run -m
-xy_forever library-entry` command builds an entry and `uv run xyf-host library-add` sends one.
+`xy_forever/package_records.py` (`parse`, `document`). `uv run xyf-host
+library-add` builds an entry from an `os.ldr` and sends it.
 
 ## `files.sha256`
 

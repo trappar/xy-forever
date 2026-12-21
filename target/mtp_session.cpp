@@ -45,7 +45,6 @@ void files_init(Files& f, volatile uint32_t* mounted, uint32_t (*on_change)()) {
     f.mounted = mounted;
     f.on_change = on_change;
     f.link = f.window = f.writing = f.last_change_ms = f.requests = f.data_requests = f.data_bytes = 0;
-    f.timing = Timing();
     f.write_fd = -1;
     f.write_n = 0;
     f.ahead_fd = -1;
@@ -64,35 +63,6 @@ Files& of(void* c) {
     ++static_cast<Files*>(c)->requests;
     return *static_cast<Files*>(c);
 }
-// #144: one file call's cycles into f.timing (data: a read or write request of bytes, else another call).
-struct Span {
-    Timing& t;
-    const uint64_t start;
-    explicit Span(Files& f) : t(f.timing), start(xyf::clock::cycles()) {}
-    uint64_t took() const { return xyf::clock::cycles() - start; }
-    static uint32_t longest(uint32_t was, uint64_t c) { return c > was ? (c >> 32 ? 0xffffffffu : uint32_t(c)) : was; }
-    void read(int32_t got) {
-        const uint64_t c = took();
-        ++t.reads;
-        t.read_units += uint32_t(c >> 10);
-        t.read_max = longest(t.read_max, c);
-        if (got > 0) t.read_bytes += uint32_t(got);
-    }
-    void write(int32_t put) {
-        const uint64_t c = took();
-        ++t.writes;
-        t.write_units += uint32_t(c >> 10);
-        t.write_max = longest(t.write_max, c);
-        if (put > 0) t.write_bytes += uint32_t(put);
-    }
-};
-struct Call : Span {                                                // every other file call
-    explicit Call(Files& f) : Span(f) {}
-    ~Call() {
-        ++t.calls;
-        t.call_units += uint32_t(took() >> 10);
-    }
-};
 int fail(Files& f, const C::Reply& r) {
     if (r.outcome == C::link || r.outcome == C::lost || r.outcome == C::busy) {
         if (r.outcome == C::link) *f.mounted = C::mounted_stale;
@@ -138,7 +108,6 @@ void name_copy(char* out, const uint8_t* name, uint32_t n) {
 int list(void* c, const char* folder, xyf_core::U32 skip, M::Entry* out, xyf_core::U32 room, xyf_core::U32& count,
          xyf_core::U32& more) {
     Files& f = of(c);
-    const Call span(f);
     count = more = 0;
     if (f.link) return M::f_link;
     if (room > M::page) room = M::page;
@@ -163,7 +132,6 @@ int list(void* c, const char* folder, xyf_core::U32 skip, M::Entry* out, xyf_cor
 }
 int stat(void* c, const char* path, M::Entry& out) {
     Files& f = of(c);
-    const Call span(f);
     if (f.link) return M::f_link;
     uint8_t record[C::record_bytes];
     const C::Reply r = C::stat(path, record);
@@ -179,7 +147,6 @@ int stat(void* c, const char* path, M::Entry& out) {
 // proven on the device; a zero block answers storage, so the responder reports no capacity).
 int space(void* c, const char* path, xyf_core::U32& block, xyf_core::U32& blocks, xyf_core::U32& free_blocks) {
     Files& f = of(c);
-    const Call span(f);
     if (f.link) return M::f_link;
     uint8_t record[C::space_bytes];
     const C::Reply r = C::statfs(path, record);
@@ -192,7 +159,6 @@ int space(void* c, const char* path, xyf_core::U32& block, xyf_core::U32& blocks
 }
 int open(void* c, const char* path, bool write) {
     Files& f = of(c);
-    const Call span(f);
     if (f.link) return M::f_link;
     uint32_t slot = 0;
     while (slot != max_open && f.open[slot] >= 0) ++slot;
@@ -224,9 +190,7 @@ void ask(Files& f) {                                                // the next 
 int take(Files& f) {                                                // the request out, awaited: its half is next
     const uint32_t n = f.ahead_asked;
     f.ahead_asked = 0;
-    Span span(f);
     const C::Reply r = C::left_poll(true);                          // bounded (request_ms)
-    span.read(r.outcome ? 0 : r.value);
     if (r.outcome) {
         f.ahead_left = 0;
         return fail(f, r);
@@ -246,7 +210,6 @@ int take(Files& f) {                                                // the reque
 }
 void ahead(void* c, int fd, xyf_core::U32 count) {
     Files& f = of(c);
-    const Call span(f);
     drop_ahead(f);
     if (f.link || f.write_fd >= 0 || C::left_out()) return;         // another request is left out: none
     f.ahead_fd = fd;
@@ -275,9 +238,7 @@ int read(void* c, int fd, xyf_core::Byte* out, xyf_core::U32 n) {
         f.ahead_fd = -1;                                            // all taken, none asked: one by one again
     }
     if (n > C::piece_max) n = C::piece_max;
-    Span span(f);
     const C::Reply r = C::read(fd, out, n);                        // op 0x2a
-    span.read(r.outcome ? 0 : r.value);
     if (r.outcome) return fail(f, r);
     if (r.value < 0 || uint32_t(r.value) > n) return M::f_storage;
     ++f.data_requests;
@@ -300,9 +261,7 @@ int collect(Files& f) {
     const uint32_t n = f.write_n;
     f.write_fd = -1;
     f.write_n = 0;
-    Span span(f);
     const C::Reply r = C::left_poll(true);
-    span.write(r.outcome ? 0 : r.value);
     if (r.outcome) return fail(f, r);
     if (r.value < 0 || uint32_t(r.value) != n) return M::f_storage;
     ++f.data_requests;
@@ -336,7 +295,6 @@ int seek(void* c, int fd, xyf_core::U32 offset) {
 int close(void* c, int fd) {
     Files& f = of(c);
     const int was = collect(f);                                     // the last piece's answer (or read-ahead) first
-    const Call span(f);
     bool wrote = false;
     for (uint32_t i = 0; i != max_open; ++i)
         if (f.open[i] == fd) {
@@ -355,7 +313,6 @@ int close(void* c, int fd) {
 }
 int change(void* c, uint32_t op, const char* path) {
     Files& f = of(c);
-    const Call span(f);
     if (f.link) return M::f_link;
     const file_engine::Operation policy = op == 0x25u ? file_engine::op_unlink :
                                           op == 0x27u ? file_engine::op_rmdir :
@@ -370,7 +327,6 @@ int unlink(void* c, const char* path) { return change(c, 0x25u, path); }
 int rmdir(void* c, const char* path) { return change(c, 0x27u, path); }
 int move(void* c, const char* from, const char* to, bool over) {
     Files& f = of(c);
-    const Call span(f);
     if (f.link) return M::f_link;
     if (!may_change(f, from, file_engine::op_rename, to)) return f.link ? M::f_link : M::f_refused;
     uint32_t error = 0;
@@ -390,7 +346,6 @@ int rename(void* c, const char* from, const char* to) { return move(c, from, to,
 static_assert(sizeof(Files::upload) == file_engine::upload_bytes, "an upload's name");
 int upload(void* c, const char* path, xyf_core::U32 size, xyf_core::U32 tag) {
     Files& f = of(c);
-    const Call span(f);
     if (f.link) return M::f_link;
     uint32_t slot = 0;
     while (slot != max_open && f.open[slot] >= 0) ++slot;

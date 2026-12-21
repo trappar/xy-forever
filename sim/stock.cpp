@@ -457,11 +457,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889f87d4u: b_build(p(0), cls_partition, u(1), u(2), u(3), u(4), 0, 0, 0, 0); return 0;
     case 0x889f8872u: b_build(p(0), cls_sector, u(1), u(2), u(3), 0, 0, 0, p(5), u(6)); return 0;
     case 0x889f8d22u: {
-        uint32_t argument = u(3);
-        // A stale peer version: alter only the transported tag, never checker decisions.
-        if (shared->tfw_rpc_version && (argument & 0x00ffff00u) == 0x00544600u)
-            argument = (argument & 0x00ffffffu) | (uint32_t(shared->tfw_rpc_version.load()) << 24);
-        b_build(p(0), cls_path, u(1), argument, 0, 0, s(2), uint32_t(strlen(s(2)) + 1), 0, 0);
+        b_build(p(0), cls_path, u(1), u(3), 0, 0, s(2), uint32_t(strlen(s(2)) + 1), 0, 0);
         return 0;
     }
     case 0x889f8e36u: b_build(p(0), cls_query, u(1), 0, 0, 0, s(2), uint32_t(strlen(s(2)) + 1), p(5), u(6)); return 0;

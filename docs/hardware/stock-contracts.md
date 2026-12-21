@@ -51,10 +51,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The storage requests th
   30 s), and its reset `8c04319c` writes no cache back. The bootloader stays in itself for codes `0x0a`, `0x1e`,
   `0x28`, `0x3c` (`88a3568e`) and boots NAND for the others; with no mailbox it reads `0x14`, so a host's reboot and a
   power-on look the same to XY Forever (`boot_reason`, from `0x88a35938`). 1.2.5's dispatcher (`8c177a2c`) has the
-  same shape; its flag is not confirmed (`8c177b32` stores `B[0x8400cb98]`). `diag.mtp` op 7 admits A's normal read service before reading or clearing
-  its counters: a catalog refresh leaves A outside file RPC, where a raw timing request would remain
-  unanswered. Busy jobs, uploads, MTP operations and window closes exclude these queries. An outstanding
-  file request keeps its slot; unavailable counters never cancel it or reset a processor.
+  same shape; its flag is not confirmed (`8c177b32` stores `B[0x8400cb98]`).
 - **WDOG0 as an interrupt (SEC source 3;** found with the removed guard, unused now): the expiry flag
   WDRO (`WDOG_CTL` bit 15, write 1 to clear) clears only while the watchdog is disabled. Write the disable value first,
   then the disable value with bit 15, then reload and enable. Clearing it in the disable

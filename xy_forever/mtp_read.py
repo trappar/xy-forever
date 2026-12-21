@@ -13,8 +13,9 @@ import subprocess
 from pathlib import Path
 
 from xy_forever import device_lock, no_device
+from xy_forever.usb_proto_ids import TRANSPORT
 
-OP_XY_VID = 0x2367  # teenage engineering (the serial port too: transport.device_ports)
+OP_XY_VID = TRANSPORT['usb_vendor_id'][0]  # teenage engineering (the serial port too: transport.device_ports)
 READ_ONLY = {
     0x1001: 'GetDeviceInfo',
     0x1002: 'OpenSession',

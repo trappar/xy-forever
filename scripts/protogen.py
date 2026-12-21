@@ -148,7 +148,7 @@ KEYS = {
             'errors',
             'doc',
         },
-        {'test_only', 'switch_optional', 'versions'},
+        {'test_only', 'switch_optional', 'versions', 'answers_while_busy'},
     ),
     # A later API version of a command (#290): the request's `version` field selects its own layouts.
     'version': ({'version', 'since', 'doc', 'request', 'reply'}, set()),
@@ -483,6 +483,8 @@ def validate(spec):
             c.fail(where, 'class must be one of %s' % ', '.join(CLASSES))
         if 'test_only' in cmd and (cmd['test_only'] is not True or cmd['class'] != 'dev'):
             c.fail(where, 'test_only must be true and only on dev commands')
+        if 'answers_while_busy' in cmd and (cmd['answers_while_busy'] is not True or cmd['destructive']):
+            c.fail(where, 'answers_while_busy must be true and only on commands that change nothing')
         if not isinstance(cmd['since'], str) or not VERSION.match(cmd['since']):
             c.fail(where, 'since must be MAJOR.MINOR')
         if cmd['switch'] is not None and (not isinstance(cmd['switch'], str) or not SWITCH.match(cmd['switch'])):
@@ -778,7 +780,7 @@ def render_cpp(spec):
         '// ' + NOTICE,
         '// %s %s (docs/PROTOCOL.md): constants, message types, status codes and the hello'
         % (spec['protocol']['name'], spec['protocol']['version']),
-        '// text macros. Freestanding: integers, enums and string-literal macros; no tables, no storage.',
+        '// text macros. Freestanding: integers, enums, one inline test and string-literal macros; no tables, no storage.',
         '#ifndef XYF_USB_PROTO_IDS_HPP',
         '#define XYF_USB_PROTO_IDS_HPP',
         '#include <stdint.h>',
@@ -802,6 +804,13 @@ def render_cpp(spec):
     for t, symbol, note in sorted(entries):
         lines.append(('    t_%s = 0x%02x,' % (symbol, t)).ljust(48) + '// ' + note)
     lines.append('};')
+    quick = ['t_' + c['symbol'] for c in spec['commands'] if c.get('answers_while_busy')]
+    lines.append(
+        '// answers_while_busy: answered while a job, a file hash, an uninstall or a pack import holds the device.'
+    )
+    lines.append('inline bool answers_while_busy(uint32_t type) {')
+    lines.append('    return ' + ' || '.join('type == ' + q for q in quick) + ';')
+    lines.append('}')
     lines.append('enum Status : uint32_t {')
     for s in spec['statuses']:
         lines.append(('    s_%s = %d,' % (s['name'], s['code'])).ljust(48) + '// ' + plain(s['doc']))
@@ -822,6 +831,17 @@ def py_fields(layout):
     return tuple(
         (f['name'], field_kind(f), field_bytes(f), bool(f.get('optional')), f.get('encoding')) for f in layout['fields']
     )
+
+
+def field_values(commands):
+    """(command, part, field, {value: meaning}) of every request and reply field with `values`."""
+    return [
+        (cmd['name'], part, f['name'], {int(k): v for k, v in f['values'].items()})
+        for cmd in sorted(commands, key=lambda c: int(c['type'], 16))
+        for part in ('request', 'reply')
+        for f in cmd[part].get('fields', ())
+        if 'values' in f
+    ]
 
 
 def render_py(spec):
@@ -931,6 +951,11 @@ def render_py(spec):
         )
         out.append('             payload=%r),' % (py_fields(ev['payload']),))
     out.append('}')
+    out.append("# What a field's values mean: (command, 'request' or 'reply', field) -> {value: meaning}.")
+    out.append('VALUES = {')
+    for name, part, field, values in field_values(spec['commands']):
+        out.append('    %r: %r,' % ((name, part, field), values))
+    out.append('}')
     out += protogen_settings.render_py(spec)
     out.append('')
     return '\n'.join(out)
@@ -992,6 +1017,8 @@ def render_command(cmd, md):
     facts.append('Tool timeout: %s.' % seconds(cmd['timeout_ms']))
     if cmd['destructive']:
         facts.append('**Destructive**: ask the user first.')
+    if cmd.get('answers_while_busy'):
+        facts.append('Answered while a job holds the device (others answer `busy` then).')
     if cmd['switch'] in RUNTIME_SWITCHES:
         facts.append('Answered only while stage 2 is loaded (`hello` key `stage2` not 0; otherwise `unsupported`).')
     elif cmd['switch'] and cmd['switch_optional']:
@@ -1898,6 +1925,19 @@ def render_ts(spec):
     ]
     out += [
         '];',
+        "/** What a field's values mean: `command.request.field` or `command.reply.field` -> value -> meaning. */",
+        'export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> = {',
+    ]
+    out += [
+        '  %s: { %s },'
+        % (
+            json.dumps('%s.%s.%s' % (name, part, field)),
+            ', '.join('%d: %s' % (k, json.dumps(v)) for k, v in values.items()),
+        )
+        for name, part, field, values in field_values([c for c in spec['commands'] if published(c)])
+    ]
+    out += [
+        '};',
         '',
         '// ---- message types -----------------------------------------------------------------------------',
         '',

@@ -261,8 +261,7 @@ void home_os_start(bool dev, const uint8_t* image, uint32_t bytes);
 // #349: the greet flag's address when the image holds a known greet site with the flag 0 at load, else 0.
 uint32_t greet_flag(const uint8_t* image, uint32_t bytes);
 uint32_t home_pump();
-// #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active; #416: 0 while a job works. drawn(start): a redraw
-// that began at start (cycles), counted in MTP's timing while that traffic is active.
+// #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active; #416: 0 while a job works.
 uint32_t menu_pause_us();
 #if defined(XYF_FRAME_LOG)
 // #415: the menu log's clock (ms since this boot's service began), for key_ui's frame log (measuring builds).
@@ -271,7 +270,6 @@ uint32_t clock_ms();
 // A valid request (any, hello and diag.status too) came within host_activity_ms: the screen saver counts it as activity
 // (key_ui), so it never spends the menu loop's time on frames while a host talks to the device.
 bool host_requested();
-void drawn(uint64_t start);
 // b: the menu has USB on. A lost link then keeps the menu: USB still answers (commands
 // that need a get link) until a power cycle; b never resets itself on it.
 bool home_usb();

@@ -22,7 +22,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   `fe` is no bypass. The vendor public key (signature key index 0) was recovered
   from the three official signatures (one common key, verified by our
   verifier and OpenSSL): `keys/opxy-tfw-public-key.json` in the private folder. Not yet read from
-  a device (OTP selector 9; `tfw.check`, #15: `scripts/tfw_probe.py`).
+  a device (OTP selector 9; `tfw.check`, #15).
 - **OTP and the on-device check:** the boot-ROM table, XY Forever's reader, `tfw.check` and A's ciphertext
   hash: [OTP and the package check](otp.md).
 - **Companion images:** CYACD has 367 data rows. BLE updates go through a TE
@@ -51,9 +51,8 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   (125,790,852 B) are identical. 1.1.33 has 829 content files: 825 identical, 3
   changed, 1 added, 11 only in 1.2.1; its firmware label is 1.1.33+1, its OS 1.1.33+0.
   Skip a content write only after comparing the device's actual files.
-- **Host tools:** `../tools/tfw-decrypt/`; `uv run xyf-package ZIP [--baseline ZIP]
-  [--stage DIR]` reviews and stages a decrypted vendor ZIP (host only, unauthenticated,
-  bootloader members never staged).
+- **Host tools:** `../tools/tfw-decrypt/`; `uv run xyf-package extract-os` makes an OS-only
+  library entry from an official `.tfw` (bootloader member never read).
 
 ## Companion recovery hazards (offline findings; programming is not built yet)
 
@@ -62,8 +61,7 @@ keys and power management depend on it. Recovery after interrupted programming w
 external hardware is unproven. Do not substitute a stock handler: it can reach SPI metadata.
 
 The Nordic bootloader accepts application data without a signature, platform or rollback
-check; the host-only `native/ble_session` models a response-driven transfer, not a safe
-on-device feature. Never write its bootloader slots. With an invalid application, `0x18`
+check; a response-driven transfer is not a safe on-device feature. Never write its bootloader slots. With an invalid application, `0x18`
 inside a DFU session enters System OFF with no proven power-cycle recovery; outside a
 session it jumps to the application without validating it. Stock reinstall is therefore
 not a proven recovery for interrupted BLE programming. None of these findings relaxes

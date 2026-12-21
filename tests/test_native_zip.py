@@ -419,13 +419,14 @@ class NativeZipTests(unittest.TestCase):
             self.assertEqual(result.stderr.strip(), status)
 
     def test_freestanding_objects_have_no_runtime_symbols(self):
-        objects = [xyf_hosttest.program('zip_freestanding')]  # zip and inflate, freestanding -O2 (hosttest/)
+        # zip, inflate and the CRC they share with the firmware (target/xyf_crc32.cpp), freestanding -O2 (hosttest/)
+        objects = [xyf_hosttest.program('zip_freestanding')]
         output = subprocess.run(
             ['/usr/bin/nm', '-u', *map(str, objects)], check=True, capture_output=True, text=True
         ).stdout
         for line in output.splitlines():
             if ' U ' in line:
-                self.assertIn('xyf_core3zip', line)
+                self.assertTrue('xyf_core3zip' in line or '3xyf3crc' in line, line)
 
     def test_deterministic_damage_under_address_and_undefined_sanitizers(self):
         sanitized = xyf_hosttest.program('zip_bridge_sanitized')  # with tests/fork_each.cpp

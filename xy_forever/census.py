@@ -285,10 +285,6 @@ FILE_BOOT_MENU_FIELDS = (
     'blobs catalog_ms menu_ms boot_ms last_command scan_error refused state_write'
 ).split()
 MENU_CHOICES = ('none', 'default', 'entry')
-FILE_BOOT_STAGE2_BYTES = 32  # xyf_boot::Stage2Info (--xyf-stage2, version 4)
-FILE_BOOT_STAGE2_FIELDS = 'status check file_bytes version entry exit load_ms run_ms'.split()
-STAGE2_STATUS = 'none ready storage open read check link copy refused'.split()
-STAGE2_CHECKS = ('ok size magic abi header_crc flags window entry image_crc stage1 build_id image_sha').split()
 BOOT_TIMING_MAGIC = 0x31544D42
 BOOT_TIMING_FIELDS = (
     'magic version valid a_mount_start_ms a_mount_ms a_scan_ms a_read_ms a_crc_ms '
@@ -584,38 +580,6 @@ def boot_timing(regions, dump):
     return None
 
 
-STAGE2_REQUESTS = 'continue menu boot_once set_default mtp uninstall'.split()  # target/xyf_stage2.hpp Request
-
-
-def stage2_exit_name(exit):
-    """Last stage-2 exit: ABI 1 codes, or an ABI-2 request (code | entry << 8)."""
-    if exit == 0xFFFFFFFF:
-        return None
-    code, entry = exit & 0xFF, exit >> 8
-    if code >= len(STAGE2_REQUESTS):
-        return exit
-    if code in (2, 3):
-        return '%s %d' % (STAGE2_REQUESTS[code], entry)
-    return STAGE2_REQUESTS[code] if not entry else exit
-
-
-def stage2_summary(words):
-    """XY Forever stage-2 record (target/xyf_boot.hpp Stage2Info)."""
-    out = dict(zip(FILE_BOOT_STAGE2_FIELDS, words))
-    status = out['status']
-    out['freeze_failed'] = bool(status & 0x100)
-    out['status'] = _peer_name(STAGE2_STATUS, status & 0xFF)
-    if out['status'] == 'refused':  # b got a's note: a's status | check << 8
-        note = out['check']
-        out['a_status'] = _peer_name(STAGE2_STATUS, note & 0xFF)
-        out['check'] = _peer_name(STAGE2_CHECKS, note >> 8 & 0xFF)
-    else:
-        out['check'] = _peer_name(STAGE2_CHECKS, out['check'])
-    out['entry'] = hex(out['entry'])
-    out['exit'] = stage2_exit_name(out['exit'])
-    return out
-
-
 FILE_BOOT_REASONS = (
     'ok',
     'storage',
@@ -668,7 +632,6 @@ def file_boot(regions, dump):
                 FILE_BOOT_BYTES,
                 FILE_BOOT_BYTES + FILE_BOOT_LIBRARY_BYTES,
                 menu_end,
-                menu_end + FILE_BOOT_STAGE2_BYTES,
                 menu_end + BOOT_TIMING_BYTES,
                 menu_end + BOOT_TIMING_BYTES + BOOT_DETAIL_BYTES,
             )
@@ -730,8 +693,6 @@ def file_boot(regions, dump):
             menu['last_item'] = hex(command >> 8 & 0xFF) if command >> 16 == 0x434D else None
             menu['state_write'] = state_write_summary(menu['state_write'])
             out['menu'] = menu
-        if r['bytes'] == menu_end + FILE_BOOT_STAGE2_BYTES:
-            out['stage2'] = stage2_summary(struct.unpack_from('<8I', block, menu_end))
         if r['bytes'] == menu_end + BOOT_TIMING_BYTES and out['version'] == 5:
             out['timing'] = boot_timing_summary(block[menu_end:])
         if r['bytes'] == menu_end + BOOT_TIMING_BYTES + BOOT_DETAIL_BYTES and out['version'] == 6:

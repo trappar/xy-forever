@@ -1,5 +1,5 @@
-"""The file engine's run entry on a (historically "MTP mode", product build): the read-write
-window and serve hook pins, stock calls, spans. A's decisions: tests/test_file_engine.py. No
+"""The file engine on a (historically "MTP mode", product build): the read-write window and serve
+hook pins, stock calls, spans. A's decisions: tests/test_file_engine.py. No
 device execution."""
 
 import subprocess
@@ -9,10 +9,10 @@ import zlib
 from pathlib import Path
 
 import pytest
+from source_text import unit_text
 
 from xy_forever import xyf_build as builder
 from xy_forever.paths import STOCK_121
-from xy_forever.source_text import unit_text
 from xy_forever.xyf_build import (
     A_MARKER_CALLS,
     FORBIDDEN_TARGETS,
@@ -29,22 +29,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.gate
 class MtpTest(unittest.TestCase):
-    """The engine's run entry (097's storage self-test; historically "MTP mode"): the read-write
-    window, the serve hook, the stock calls and spans. The decisions: tests/test_file_engine.py."""
+    """The engine (historically "MTP mode"): the read-write window, the serve hook, the stock calls and
+    spans. The decisions: tests/test_file_engine.py."""
 
-    def test_run_entry_pins(self):
+    def test_entry_pins(self):
         ss = ''.join((ROOT / 'target' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
-        hpp = (ROOT / 'target/storage_server.hpp').read_text()
-        self.assertIn('static const uint32_t engine_run_item = 6;', hpp)  # distinct from items 1-5 (menu, read, ...)
         latch = ss[ss.index('void latch(Stock121PeerSession& session) {') :]
         latch = latch[: latch.index('\n}\n')]
-        self.assertIn('if (item == engine_run_item) entry = entry_run;', latch)
         # A failed stock code check refuses everything (refuse_off) but still follows b's restart.
         self.assertIn('engine_refused = r.identity_mismatch != 0;', latch)
         engine = ss[ss.index('void serve_engine(') :]
         engine = engine[: engine.index('\n}\n')]
         self.assertIn('state.on = engine != entry_none && !engine_refused;', engine)
-        self.assertIn('state.session = engine == entry_run ? window : mounted != 0;', engine)  # lazy write window
+        self.assertIn('state.session = mounted != 0;', engine)  # lazy write window
 
     def test_write_window_pins(self):
         src = (ROOT / 'target/cold_storage.cpp').read_text()

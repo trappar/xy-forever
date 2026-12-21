@@ -12,7 +12,6 @@
 #include "target/ui_gfx.hpp"
 #include "target/ui_frame.hpp"
 #include "target/ui_pages.hpp"
-#include "target/ui_screens.hpp"
 #include "target/xyf_menu_view.hpp"
 #include "target/xyf_mods_view.hpp"
 #include "target/xyf_step_times.hpp"
@@ -93,35 +92,14 @@ void bind_screens(nb::module_ m) {
         ui::font::cuts = 0;
         return n;
     });
-    m.def("ui_render_menu", [](nb::handle fb, unsigned selected, CStr status) {
-        ui::Menu menu = {{"Continue: OP-XY 1.2.1", "Boot without mods", "Mods", "Settings"},
-                         4,
-                         selected,
-                         status,
-                         "- / +  choose      PLAY  select",
-                         &bridge_chrome,
-                         0};
-        ui::draw_menu(Frame(fb), menu);
-    });
-    m.def("ui_render_message", [](nb::handle fb) {
-        ui::Message message = {"About",
-                               {"XY Forever", "v0.1.0", "image f458e3cc", "Real bootloader: 1.2.1 (never updated)",
-                                "Hold PLAY at power-on to open this menu."},
-                               5,
-                               "PLAY  back",
-                               &bridge_chrome};
-        ui::draw_message(Frame(fb), message);
-    });
-    // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114); #187:
-    // in the frame (the product's), or old: the 5x7 message the offline stage-2 modes keep.
-    m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where,
-                                unsigned old) {
+    // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114), in
+    // the frame (#187).
+    m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where) {
         static crash::Text text;
         const crash::Record record = {1, seqstat, retx, rets};
         crash::describe(record, where, text);
         const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false};
-        if (old) ui::draw_message(Frame(fb), crash::message(text, &still));
-        else crash::draw(Frame(fb), text, &still);
+        crash::draw(Frame(fb), text, &still);
     });
     // #187: the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
     m.def("ui_render_starting",
@@ -138,17 +116,10 @@ void bind_screens(nb::module_ m) {
         const char* const lines[1] = {line};
         ui::draw_lines(Frame(fb), title, lines, 1, nullptr, &bridge_chrome, back);
     });
-    // The menu with a long wait's code in the corner (key_ui present: the screen, then where::draw).
+    // A long wait's code in the corner (key_ui present: the screen, then where::draw), over a blank screen.
     m.def("ui_render_where", [](nb::handle fb, unsigned code) {
         Frame f(fb);
-        ui::Menu menu = {{"Continue: OP-XY 1.2.1", "Boot without mods", "Mods", "Settings"},
-                         4,
-                         0,
-                         "",
-                         "- / +  choose      PLAY  select",
-                         &bridge_chrome,
-                         0};
-        ui::draw_menu(f, menu);
+        gfx::clear(f, gfx::black);
         where::draw(f, code);
     });
     m.def("ui_render_text", [](nb::handle fb, int x, int y, CStr s, int scale) {
@@ -156,23 +127,6 @@ void bind_screens(nb::module_ m) {
         gfx::clear(f, gfx::black);
         gfx::text(f, x, y, s, gfx::white, scale);
     });
-    // The pages (ui_pages.hpp).
-    m.def("ui_render_library", [](nb::handle fb, unsigned selected, unsigned count) {
-        static const ui::ListRow rows[] = {
-            {"OP-XY 1.2.1", "official", true},          {"OP-XY 1.2.5", "official", false},
-            {"open-xy: granular", "6 machines", false}, {"open-xy: braids", "3 machines", false},
-            {"My test build", "custom", false},         {"OP-XY 1.2.4", "official", false},
-            {"open-xy: karplus", "1 machine", false}};
-        ui::List list = {"Firmware library",
-                         rows,
-                         count > 7 ? 7 : count,
-                         selected,
-                         "- / +  choose      PLAY  boot once      SHIFT+PLAY  set default",
-                         &bridge_chrome};
-        ui::draw_list(Frame(fb), list);
-    });
-    // #21: one row, always selected
-    m.def("ui_render_home", [](nb::handle fb, unsigned) { ui::draw_home_empty(Frame(fb), &bridge_chrome); });
     // #315: the screen saver's frame after `frames` frames from its start (key_ui draw_screen); its mark's box.
     // then: more frames after that one, each drawn as key_ui does (only the mark's old and new boxes), the last
     // frame's touched columns returned too.
@@ -191,7 +145,6 @@ void bind_screens(nb::module_ m) {
                               span.from, span.to);
     });
     m.def("ui_scale", [](uint32_t a, uint32_t b, uint32_t c) { return ui::scale(a, b, c); });
-    m.def("ui_list_first", [](unsigned count, unsigned selected) { return unsigned(ui::list_first(count, selected)); });
 }
 
 nb::object text_or_empty(const char* s);

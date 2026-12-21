@@ -76,32 +76,3 @@ zero free blocks is valid. Does not mount storage for writing.
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `link`, `storage`, `not_found`. Tool timeout: 60 s. Build switch
 `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.44.
-
-### 0x4c `dev.a_rehearsal`
-
-Transfer staged B input to A and admit it without writing. Developer RAM-only rehearsal. Starts from the current stage.end-verified B input. Transfers
-contiguous chunks into A-owned staging, checks chunk and full CRC/SHA on A, and applies the existing boot.install or boot.uninstall policy independently on A.
-Poll status until phase 0; result 0 plus A SHA-256 proves admission. Cancel and deadline abort the transfer. Success collects A proof then releases A ownership.
-No boot-partition write, filesystem write, read-write mount or reset. A delayed request never blocks USB/status. A link failure stops without reset, retry or
-fallback; ordinary lost-link behavior is retained. Shipping boot.install and boot.uninstall are unchanged.
-
-| Request field (8 to 48 bytes) | Type | Meaning |
-|---|---|---|
-| `version` | u32 | format 1; newer is unsupported |
-| `operation` | u32 | 0 start, 1 status, 2 cancel |
-| `kind` | u32 | Optional. Start only: 0 XY Forever install, 1 exact stock uninstall |
-| `deadline_ms` | u32 | Optional. Start only: 1..120000 ms |
-| `sha256` | bytes[32] | Optional. Start only: staged input token |
-
-| Reply field, after the status (56 bytes) | Type | Meaning |
-|---|---|---|
-| `version` | u32 | reply format 1 |
-| `phase` | u32 | 0 finished or idle, 1..8 cooperative transfer phase |
-| `done` | u32 | A-acknowledged bytes |
-| `total` | u32 | input bytes |
-| `crc32` | u32 | staged input CRC-32 |
-| `result` | u32 | terminal status; meaningful when phase is 0 |
-| `sha256` | bytes[32] | A-computed readback digest; zero until admission |
-
-On an error: the status only. Errors: `bad_request`, `unsupported`, `state`, `sha`, `busy`. Tool timeout: 5 s. Build switch `XYF_TFW_CHECK` (on in product
-builds; without it: `unsupported`). Since 1.22.

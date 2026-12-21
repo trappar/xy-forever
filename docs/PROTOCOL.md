@@ -32,8 +32,8 @@ form.
 - [Library commands](protocol/cmd-library.md): `tfw.check`, `library.boot`
 - [Mod building](protocol/cmd-mods.md): `mods.apply`
 - [Job commands](protocol/cmd-jobs.md): `job.status`, `job.cancel`, `package.session`
-- [Firmware diagnostics](protocol/cmd-firmware.md): `tfw.check_role`
-- [Package and storage reports](protocol/cmd-storage.md): `package.list`, `state.get`, `storage.space`, `dev.a_rehearsal`
+- [Package and storage reports](protocol/cmd-storage.md): `package.list`, `state.get`, `storage.space`
 - [Saved inputs](protocol/cmd-config.md): `config.get`, `config.set`
+- [Diagnostics](protocol/cmd-diag.md): `diag.menu_log`
 - [Examples and conformance](protocol/examples.md): whole frames in hex, and the conformance suite
 - [Events, developer commands, reserved](protocol/events-dev.md): device events, unstable developer commands, numbers reserved for later versions

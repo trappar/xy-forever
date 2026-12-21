@@ -1,4 +1,5 @@
 #include "census.hpp"
+#include "xyf_crc32.hpp"
 #include "xyf_smmr.hpp"
 #include "cold_heap.hpp"
 #include "key_ui.hpp"
@@ -33,13 +34,6 @@ const Region fixed[] = {
     {0x88a0d000u, 0x29000},     // DDR data/BSS 0x88a0d000..0x88a36000
     {0x88a36000u, 0x2dbf8},     // DDR BSS ..0x88a63bf8 (end of loaded image)
 };
-uint32_t crc_update(uint32_t crc, const uint8_t* p, uint32_t n) {
-    for (uint32_t i = 0; i != n; ++i) {
-        crc ^= p[i];
-        for (uint32_t b = 0; b != 8; ++b) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
-    return crc;
-}
 void put(uint8_t* p, uint32_t v) {
     p[0] = uint8_t(v);
     p[1] = uint8_t(v >> 8);
@@ -152,7 +146,7 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
     put(out + 24, low);
     put(out + 28, high);
     put(out + 32, brk);
-    put(out + 36, ~crc_update(0xffffffffu, out + header_bytes, at - header_bytes));
+    put(out + 36, xyf::crc::update(0, out + header_bytes, at - header_bytes));
     put(out + 40, uint32_t(heap_result));
     return at;
 }

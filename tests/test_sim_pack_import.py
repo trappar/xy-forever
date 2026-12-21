@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 import test_simulator as S
-from test_native_package import package
+from test_sound_pack_archive import package
 from test_tfw import KEY, container
 from test_tfw_os import PUBLIC_KEY, signed
 

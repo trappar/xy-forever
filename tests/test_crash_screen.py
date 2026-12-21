@@ -9,8 +9,7 @@ from pathlib import Path
 import pytest
 import ui_preview as P
 import xyf_hosttest
-
-from xy_forever.source_text import unit_text
+from source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +27,7 @@ class CrashScreenTest(unittest.TestCase):
     def test_lines_name_the_cause_and_the_addresses(self):
         miss, undefined, software, unknown = self.screens
         self.assertEqual(
-            miss[:8],
+            miss,
             [
                 'Cause 0x26',  # #387: these two are the screen's big lines
                 'data access to unmapped memory',
@@ -36,8 +35,6 @@ class CrashScreenTest(unittest.TestCase):
                 'Called from 0x8ab05a20',
                 'SEQSTAT 0x00000026',
                 'Waiting in W1',
-                'image f458e3cc',
-                'Turn the OP-XY off and on.',
             ],
         )
         self.assertEqual(undefined[:2], ['Cause 0x21', 'undefined instruction'])  # EXCAUSE is bits 0-5 only
@@ -59,26 +56,25 @@ class CrashScreenTest(unittest.TestCase):
                 self.assertLessEqual(len(line) * 6 - 1, P.WIDTH - 2 * 16, line)
 
     def test_screen_draws_within_the_visible_rows(self):
-        for old in (0, 1):  # #187: the product's, in the frame; the offline stage-2 modes' 5x7 one
-            self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, old)
-            lit = hidden = 0
-            for col in range(P.WIDTH):
-                base = (P.WIDTH - 1 - col) * P.STRIDE
-                for y in range(P.STRIDE):
-                    if self.fb[base + y]:
-                        if y < P.HEIGHT:
-                            lit += 1
-                        else:
-                            hidden += 1
-            self.assertGreater(lit, 1000, old)
-            self.assertEqual(hidden, 0, old)
+        self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)  # #187: in the frame
+        lit = hidden = 0
+        for col in range(P.WIDTH):
+            base = (P.WIDTH - 1 - col) * P.STRIDE
+            for y in range(P.STRIDE):
+                if self.fb[base + y]:
+                    if y < P.HEIGHT:
+                        lit += 1
+                    else:
+                        hidden += 1
+        self.assertGreater(lit, 1000)
+        self.assertEqual(hidden, 0)
 
     def test_cause_and_fault_address_are_in_the_largest_type(self):
         # #387: "Cause 0xNN" and "At 0x........" are the 5x7 font at 4 (28 px tall, 24 px a character); the rest is in
         # the 18 px face. Each fits across the screen, the widest address included.
         white = P.rgb888(0xF79E)
         for args in ((0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003), (0x2B, 0xFFFFFFFF, 0xFFFFFFFF, 0x000C0003)):
-            self.lib.ui_render_crash(self.fb, *args, 0)
+            self.lib.ui_render_crash(self.fb, *args)
             rows = P.pixels(self.fb)
             for name, top, characters in (('cause', 30, 10), ('at', 82, 13)):
                 lit = [
@@ -89,8 +85,8 @@ class CrashScreenTest(unittest.TestCase):
                 self.assertLessEqual(max(x for x, _ in lit), 8 + characters * 24, name)
 
     def test_where_corner_is_small_and_top_right(self):
-        # #114: the code a wait past 500 ms paints over the menu: accent pixels only in the top-right corner box.
-        self.lib.ui_render_menu(self.fb, 0, b'')
+        # #114: the code a wait past 500 ms paints over the screen: accent pixels only in the top-right corner box.
+        self.lib.ui_render_text(self.fb, 0, 0, b'', 1)  # a blank screen
         plain = list(self.fb)
         self.lib.ui_render_where(self.fb, 12)
         changed = [
@@ -125,7 +121,6 @@ class CrashScreenTest(unittest.TestCase):
             ('command', 1),
             ('check_blob', 1),
             ('catalog_blob', 3),
-            ('stage2_blob', 1),
             ('handshake', 1),
             ('catalog_first', 1),
             ('link_close', 1),

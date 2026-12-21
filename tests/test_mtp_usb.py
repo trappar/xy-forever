@@ -6,8 +6,7 @@ from pathlib import Path
 
 import pytest
 import xyf_hosttest
-
-from xy_forever.source_text import unit_text
+from source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,7 +76,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertEqual(self.B.check_mtp_usb(None, 'xyf-product', {'88a35044'}), set())
 
     def test_refused_outside_the_mtp_usb_modes(self):  # 188: the product is one of them
-        for mode in ('xyf-stage2', 'xyf-stage2-menu', 'xyf-mtp', None):
+        for mode in ('xyf-mtp', None):
             with self.assertRaises(SystemExit if self._exits() else Exception):
                 self.B.check_mtp_usb(None, mode, {'88a092ee'})
 

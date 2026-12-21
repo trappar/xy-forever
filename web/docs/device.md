@@ -24,7 +24,7 @@ it as the OP-XY's own Firmware page does with knob 2 (`config.boots_next`, `setB
 at a quiet moment). Nothing else changes then: the next start switches to it, its content included.
 
 Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
-8,257,024 bytes; an OS update `.tfw` is refused as not supported yet), name it, read the one warning, and it is sent
+7,340,032 bytes; an OS update `.tfw` is refused as not supported yet), name it, read the one warning, and it is sent
 as a library entry of kind `user` (`clients/ts/src/firmware.ts`). A new name is refused when another firmware has it,
 case aside, or it is Development A, B or C (`xyf dev --persist`'s), and a new firmware when the library holds 16. A
 firmware added here or by `xyf dev --persist` can be replaced (chosen, or a file dropped on its row: the name is kept)

@@ -95,8 +95,8 @@ U32 uninstall_begin() {
     if (!menu_usb) return P::s_refused; // the stock service identity gate did not open
     stop_idle_gc();
     check_stop(); // #417: the Uninstall page's check: the uninstall checks again
-    if (uninstall_active() || boot_probe_active() || rehearsal_active() || recovery_pending || job_running() ||
-        closing || uploading() || file_client::left_out() XYF_OR_MTP_BUSY || xy_forever::mods_io::converging())
+    if (uninstall_active() || rehearsal_active() || recovery_pending || job_running() || closing || uploading() ||
+        file_client::left_out() XYF_OR_MTP_BUSY || xy_forever::mods_io::converging())
         return P::s_busy;
     if (!a_serving()) return P::s_link;
     const U32 code = file_client::mount_ready(mounted);

@@ -276,12 +276,7 @@ volatile U32 owner = 0xffffffffu; // initialized data; the cold link has no CRT.
 volatile U32 stale_deferred_node __attribute__((section(".data"))) = 0;     // first (cold entry)
 volatile U32 stale_deferred_latest __attribute__((section(".data"))) = 0;     // latest (e.g. after release 7)
 U32 crc(U32 address, U32 count) {
-    U32 value = 0xffffffffu;
-    for (U32 i = 0; i < count; ++i) {
-        value ^= byte(address + i);
-        for (U32 b = 0; b < 8; ++b) value = (value >> 1) ^ (0xedb88320u & (0u - (value & 1u)));
-    }
-    return ~value;
+    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), count);
 }
 bool identity() {
     // Never L1 instruction SRAM (0x11a00000..0x11a0c000): cold core data

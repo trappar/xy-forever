@@ -126,7 +126,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cut_after", &shared->cut_after},
                       {"fail_write", &shared->fail_write},
                       {"vanish_marker", &shared->vanish_marker},
-                      {"tfw_rpc_version", &shared->tfw_rpc_version},
                       {"a_otp_fail", &shared->a_otp_fail},
                       {"a_otp_preinit", &shared->a_otp_preinit},
                       {"fail_mount", &shared->fail_mount},

@@ -91,7 +91,6 @@ uint32_t writer_sectors(const char* line) {
 #include "menu_link.hpp"
 #include "storage_server.hpp"
 #include "file_client.hpp"
-#include "boot_partition_probe.hpp"
 #include "../native/hash.hpp"
 #include "../native/ldr.hpp"
 #include "../native/mod_job.hpp"
@@ -128,20 +127,20 @@ inline void* operator new(__SIZE_TYPE__, void* address) noexcept { return addres
 #endif
 #include "a_install_stage.hpp"
 #include "tfw_device_check.hpp"
-#include "tfw_role_probe.hpp"
 #include "../native/tfw_check.hpp"
 #endif
 extern "C" {
 extern const xyf_core::Policy* volatile xy_forever_cold_policy;
 }   // cold.cpp
 namespace {
-bool boot_probe_active();
+// Only the mod-build parts still ask (#402 deletes them with their callers).
+inline bool boot_probe_active() { return false; }
 bool rehearsal_active();
 #include "usb_service_transport.ipp"        // stock wrappers, transport, PUT state, install log, HELLO, STATUS
 #include "usb_service_stage2.ipp"           // the stage 2 loader
 #include "usb_service_identity.ipp"         // hello version= and image=, the menu's labels
 #include "usb_service_menu_log.ipp"         // #356: the menu log's RAM and lines
-#include "usb_service_files.ipp" // READ_FILE, SCREEN, PEEK, the MTP self-test, PUT, a prepared pick, LIBRARY_BOOT
+#include "usb_service_files.ipp" // READ_FILE, SCREEN, PEEK, PUT, a prepared pick, LIBRARY_BOOT
 #if defined(XYF_USB_FILE_WRITE)
 #include "usb_service_file_write.ipp" // FILE_DELETE/RMDIR/MKDIR/RENAME/COPY/WRITE
 #include "usb_service_stream.ipp" // FILE_WRITE_BEGIN/DATA/END (#4)
@@ -173,12 +172,9 @@ bool uninstall_owned();
 #include "usb_service_package_session.ipp"
 #include "usb_service_job_status.ipp" // JOB_STATUS, JOB_CANCEL
 #include "usb_service_settings_cmd.ipp" // SETTINGS_GET, SETTINGS_SET (#516)
-#include "usb_service_boot_probe.ipp" // #7: read-only boot-partition diagnostic
-#else
-bool boot_probe_active() { return false; }
 #endif
 
-#include "usb_service_a_stage.ipp" // product RAM-only A admission rehearsal
+#include "usb_service_a_stage.ipp" // #8: the RAM-only A admission rehearsal (lab build)
 #include "usb_service_install.ipp" // TFW_CHECK, INSTALL
 #if defined(XYF_CONTENT_SWITCH)
 #include "usb_service_uninstall.ipp"

@@ -17,8 +17,8 @@ import sys
 from pathlib import Path
 
 ROOT, OUT = Path(sys.argv[1]), Path(sys.argv[2])
-sys.path.insert(0, str(ROOT))
-from xy_forever.source_text import unit_text  # noqa: E402
+sys.path.insert(0, str(ROOT / 'tests'))
+from source_text import unit_text  # noqa: E402
 
 
 def function(source, signature):

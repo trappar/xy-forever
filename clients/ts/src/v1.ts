@@ -23,6 +23,12 @@ export const PUT_CHUNK = 1024;
 export const MAX_PATH = 240;
 /** largest staged image (7 MiB) */
 export const MAX_STAGE = 7340032;
+/** largest os.ldr a tool adds to the firmware library (7 MiB, as max_stage): below what the device's file boot reads (target/file_boot.cpp read_image, under 0x7e0000 bytes less one sector), so it also stays clear of B's reboot-marker page at the top of that staging; images this large are not tested on the device */
+export const MAX_FIRMWARE = 7340032;
+/** most entries in the device's firmware library: adding one is refused at this many */
+export const MAX_LIBRARY = 16;
+/** most sound packs turned on at once */
+export const MAX_PACKS = 24;
 /** largest text of a log event */
 export const MAX_LOG_TEXT = 200;
 /** most file.read_stream, file.write_data and stage.data requests a tool keeps in flight when hello says pipe is above 1 (1.33) */
@@ -124,6 +130,29 @@ export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly exc
   { status: "serial_off", except: ["hello"], doc: "1.25: USB mode is MTP (`serial`); answered at once" },
   { status: "booting", except: ["hello", "diag.status", "job.status", "menu.converge", "diag.menu_log", "screen.read"], doc: "1.42: from a boot's start on the device to the OS (#456; `busy` before 1.42), from a trusted computer, which may also send a key (for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`" },
 ];
+/** What a field's values mean: `command.request.field` or `command.reply.field` -> value -> meaning. */
+export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> = {
+  "file.list.reply.more": { 0: "the folder ends in this page", 1: "ask again with skip + count" },
+  "file.copy.reply.partial": { 0: "no partial target left", 1: "a partial target may remain" },
+  "device.reboot.request.target": { 0: "the XY Forever menu with USB", 1: "the default firmware (OS)", 2: "the XY Forever menu with USB" },
+  "menu.continue.request.mode": { 0: "boot the default firmware", 1: "dry run: the whole boot path without starting the OS, then back to the menu" },
+  "service.hold.request.on": { 0: "off", 1: "on" },
+  "menu.converge.request.mode": { 0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the default (as PLAY on the menu's first row)", 2: "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay", 3: "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)" },
+  "menu.converge.reply.state": { 0: "idle: no sequence runs (the last one, if any, booted or ended with a note)", 1: "running on the menu's progress screen", 2: "the last sequence ended without booting: `reason`", 3: "booting: the menu closes on its next pass and USB goes away" },
+  "settings.get.reply.saving": { 0: "saved: the fields are what `settings.json` holds", 1: "a change waits for its quiet moment (1 s after the last) or is being written", 2: "the last write failed: the next change, or leaving the Settings pages, writes it again" },
+  "settings.set.request.setting": { 0: "power_on", 1: "usb", 2: "confirm", 3: "saver", 4: "workspaces" },
+  "config.boots_next.request.prepare": { 0: "save the pick only: the next start does the rest", 1: "pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in" },
+  "tfw.check.reply.verdict": { 0: "pass", 1: "fail" },
+  "tfw.check.reply.reason": { 0: "pass", 1: "a read failed", 2: "not a package, or its sizes differ from the file", 3: "an AES key index other than 0", 4: "the device's one-time-programmable memory gave no key", 5: "the device's public key is not on the curve", 6: "the signature does not verify", 7: "the device's key does not decrypt the package", 8: "the decrypted ZIP directory is malformed" },
+  "mods.apply.request.flags": { 0: "a known base only, standard memory", 1: "the user confirmed a base that is not a known one", 2: "the 4 MiB mod memory layout (since 1.12; the base's `expanded_module_base`)", 3: "both" },
+  "mods.apply.reply.missing": { 0: "none", 1: "the base's `os.ldr`", 2: "the base's `content.sha256`", 3: "`/yaffs2/content/op1_factory.json`", 4: "the generation's base package metadata (`manifest.json`)", 5: "the generation's `store.json` (1.16; absent: an older layout, push the set again)" },
+  "job.status.reply.phase": { 0: "idle", 1: "inputs", 2: "link", 3: "patch", 4: "content", 5: "write", 6: "verify", 7: "finish", 8: "done", 9: "failed", 10: "cancelled" },
+  "job.status.reply.error": { 0: "none", 1: "argument", 2: "path", 3: "region", 4: "open", 5: "read", 6: "truncated", 7: "size", 8: "list", 9: "unlisted", 10: "sha256", 11: "info", 12: "base", 13: "linker", 14: "patch", 15: "content", 16: "write", 17: "rename", 18: "verify", 19: "cancelled", 20: "image", 21: "link", 22: "catalog" },
+  "job.status.reply.debris": { 0: "nothing left behind", 1: "a failed job's files or folders may remain in its output folder" },
+  "job.cancel.reply.debris": { 0: "nothing left behind", 1: "files or folders may remain in its output folder" },
+  "storage.space.request.storage": { 0: "system storage (/yaffs2)", 1: "user storage (/fat32)" },
+  "config.get.reply.saving": { 0: "saved: the fields are what boots next", 1: "a set (or a Mods-page flip) waits for its quiet moment or is being written", 2: "the last write failed: the next set or flip writes it again" },
+};
 
 // ---- message types -----------------------------------------------------------------------------
 
@@ -163,11 +192,9 @@ export const TYPE = {
   "job.status": 0x45,
   "job.cancel": 0x46,
   "package.session": 0x47,
-  "tfw.check_role": 0x48,
   "package.list": 0x49,
   "state.get": 0x4a,
   "storage.space": 0x4b,
-  "dev.a_rehearsal": 0x4c,
   "config.get": 0x4d,
   "config.get_v2": 0x4d,
   "config.set": 0x4e,
@@ -176,7 +203,7 @@ export const TYPE = {
   "log": 0xd0,
   "progress": 0xd1,
 } as const;
-export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.boots_next" | "tfw.check" | "library.boot" | "mods.apply" | "job.status" | "job.cancel" | "package.session" | "tfw.check_role" | "package.list" | "state.get" | "storage.space" | "dev.a_rehearsal" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
+export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.boots_next" | "tfw.check" | "library.boot" | "mods.apply" | "job.status" | "job.cancel" | "package.session" | "package.list" | "state.get" | "storage.space" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
 export type EventName = "log" | "progress";
 
 // ---- values and field tables ---------------------------------------------------------------
@@ -1037,24 +1064,6 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     ] },
     reply: { size: [0, 0], onError: "status", extensible: true, fields: [] },
   },
-  "tfw.check_role": {
-    type: 0x48, name: "tfw.check_role", class: "product", since: "1.20",
-    summary: "check an official firmware cut with the selected processor\u2019s own OTP keys",
-    switch: "XYF_TFW_CHECK", switchOptional: true, timeoutMs: 6000, destructive: false,
-    errors: ["bad_request", "refused", "link", "storage", "not_found", "range", "busy", "unsupported"],
-    request: { size: [18, 248], ignored: false, fields: [
-      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "role", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
-    ] },
-    reply: { size: [48, 48], onError: "status", extensible: true, fields: [
-      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "role", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "verdict", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
-      { name: "reason", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 8] },
-      { name: "public_key_sha256", type: "bytes", bytes: 32, optional: false, encoding: null, maxBytes: null, range: null },
-    ] },
-  },
   "package.list": {
     type: 0x49, name: "package.list", class: "product", since: "1.21",
     summary: "list packages and their exact identity",
@@ -1105,28 +1114,6 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
       { name: "free_low", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
       { name: "free_high", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-    ] },
-  },
-  "dev.a_rehearsal": {
-    type: 0x4c, name: "dev.a_rehearsal", class: "product", since: "1.22",
-    summary: "transfer staged B input to A and admit it without writing",
-    switch: "XYF_TFW_CHECK", switchOptional: true, timeoutMs: 5000, destructive: false,
-    errors: ["bad_request", "unsupported", "state", "sha", "busy"],
-    request: { size: [8, 48], ignored: false, fields: [
-      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "operation", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "kind", type: "u32", bytes: 4, optional: true, encoding: null, maxBytes: null, range: null },
-      { name: "deadline_ms", type: "u32", bytes: 4, optional: true, encoding: null, maxBytes: null, range: null },
-      { name: "sha256", type: "bytes", bytes: 32, optional: true, encoding: null, maxBytes: null, range: null },
-    ] },
-    reply: { size: [56, 56], onError: "status", extensible: true, fields: [
-      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "phase", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "done", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "total", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "crc32", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "result", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "sha256", type: "bytes", bytes: 32, optional: false, encoding: null, maxBytes: null, range: null },
     ] },
   },
   "config.get": {
@@ -1203,7 +1190,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     ] },
   },
   "diag.menu_log": {
-    type: 0x65, name: "diag.menu_log", class: "dev", since: "1.34",
+    type: 0x65, name: "diag.menu_log", class: "product", since: "1.34",
     summary: "read the XY Forever menu's log of this boot, live",
     switch: "XYF_USB_FILE_WRITE", switchOptional: true, timeoutMs: 5000, destructive: false,
     errors: ["bad_request", "state"],
@@ -1831,23 +1818,6 @@ export function decodePackageSessionReply(payload: Uint8Array): PackageSessionRe
   return decodeReply(COMMANDS["package.session"], payload) as PackageSessionReply;
 }
 
-// ---- 0x48 tfw.check_role: check an official firmware cut with the selected processor’s own OTP keys ----
-export type TfwCheckRoleRequest = { version: number; role: number; path: string };
-export type TfwCheckRoleReplyFields = { version: number; role: number; verdict: number; reason: number; public_key_sha256: Uint8Array };
-export type TfwCheckRoleReply = Reply<TfwCheckRoleReplyFields, never>;
-export function encodeTfwCheckRoleRequest(request: TfwCheckRoleRequest): Uint8Array {
-  return pack(COMMANDS["tfw.check_role"].request, request);
-}
-export function decodeTfwCheckRoleRequest(payload: Uint8Array): TfwCheckRoleRequest {
-  return decodeRequest(COMMANDS["tfw.check_role"], payload) as TfwCheckRoleRequest;
-}
-export function encodeTfwCheckRoleReply(reply: TfwCheckRoleReply): Uint8Array {
-  return encodeReply(COMMANDS["tfw.check_role"], reply);
-}
-export function decodeTfwCheckRoleReply(payload: Uint8Array): TfwCheckRoleReply {
-  return decodeReply(COMMANDS["tfw.check_role"], payload) as TfwCheckRoleReply;
-}
-
 // ---- 0x49 package.list: list packages and their exact identity --------------
 export type PackageListRequest = { version: number; area: number; outer: number; inner: number };
 export type PackageListReplyFields = { version: number; outer: number; inner: number; more: number; item: Uint8Array };
@@ -1897,23 +1867,6 @@ export function encodeStorageSpaceReply(reply: StorageSpaceReply): Uint8Array {
 }
 export function decodeStorageSpaceReply(payload: Uint8Array): StorageSpaceReply {
   return decodeReply(COMMANDS["storage.space"], payload) as StorageSpaceReply;
-}
-
-// ---- 0x4c dev.a_rehearsal: transfer staged B input to A and admit it without writing ----
-export type DevARehearsalRequest = { version: number; operation: number; kind?: undefined; deadline_ms?: undefined; sha256?: undefined } | { version: number; operation: number; kind: number; deadline_ms: number; sha256: Uint8Array };
-export type DevARehearsalReplyFields = { version: number; phase: number; done: number; total: number; crc32: number; result: number; sha256: Uint8Array };
-export type DevARehearsalReply = Reply<DevARehearsalReplyFields, never>;
-export function encodeDevARehearsalRequest(request: DevARehearsalRequest): Uint8Array {
-  return pack(COMMANDS["dev.a_rehearsal"].request, request);
-}
-export function decodeDevARehearsalRequest(payload: Uint8Array): DevARehearsalRequest {
-  return decodeRequest(COMMANDS["dev.a_rehearsal"], payload) as DevARehearsalRequest;
-}
-export function encodeDevARehearsalReply(reply: DevARehearsalReply): Uint8Array {
-  return encodeReply(COMMANDS["dev.a_rehearsal"], reply);
-}
-export function decodeDevARehearsalReply(payload: Uint8Array): DevARehearsalReply {
-  return decodeReply(COMMANDS["dev.a_rehearsal"], payload) as DevARehearsalReply;
 }
 
 // ---- 0x4d config.get: read the saved inputs: mod selection, safe mode, Mod memory (version 2: content packs too) ----
@@ -1988,16 +1941,16 @@ export function decodeConfigSetV2Reply(payload: Uint8Array): ConfigSetV2Reply {
 export type DiagMenuLogRequest = { from: number };
 export type DiagMenuLogReplyFields = { boot: number; at: number; end: number; durable: number; text: Uint8Array };
 export type DiagMenuLogReply = Reply<DiagMenuLogReplyFields, never>;
-function encodeDiagMenuLogRequest(request: DiagMenuLogRequest): Uint8Array {
+export function encodeDiagMenuLogRequest(request: DiagMenuLogRequest): Uint8Array {
   return pack(COMMANDS["diag.menu_log"].request, request);
 }
-function decodeDiagMenuLogRequest(payload: Uint8Array): DiagMenuLogRequest {
+export function decodeDiagMenuLogRequest(payload: Uint8Array): DiagMenuLogRequest {
   return decodeRequest(COMMANDS["diag.menu_log"], payload) as DiagMenuLogRequest;
 }
-function encodeDiagMenuLogReply(reply: DiagMenuLogReply): Uint8Array {
+export function encodeDiagMenuLogReply(reply: DiagMenuLogReply): Uint8Array {
   return encodeReply(COMMANDS["diag.menu_log"], reply);
 }
-function decodeDiagMenuLogReply(payload: Uint8Array): DiagMenuLogReply {
+export function decodeDiagMenuLogReply(payload: Uint8Array): DiagMenuLogReply {
   return decodeReply(COMMANDS["diag.menu_log"], payload) as DiagMenuLogReply;
 }
 
@@ -2056,20 +2009,18 @@ export const codecs = {
   "job.status": { encodeRequest: encodeJobStatusRequest, decodeRequest: decodeJobStatusRequest, encodeReply: encodeJobStatusReply, decodeReply: decodeJobStatusReply },
   "job.cancel": { encodeRequest: encodeJobCancelRequest, decodeRequest: decodeJobCancelRequest, encodeReply: encodeJobCancelReply, decodeReply: decodeJobCancelReply },
   "package.session": { encodeRequest: encodePackageSessionRequest, decodeRequest: decodePackageSessionRequest, encodeReply: encodePackageSessionReply, decodeReply: decodePackageSessionReply },
-  "tfw.check_role": { encodeRequest: encodeTfwCheckRoleRequest, decodeRequest: decodeTfwCheckRoleRequest, encodeReply: encodeTfwCheckRoleReply, decodeReply: decodeTfwCheckRoleReply },
   "package.list": { encodeRequest: encodePackageListRequest, decodeRequest: decodePackageListRequest, encodeReply: encodePackageListReply, decodeReply: decodePackageListReply },
   "state.get": { encodeRequest: encodeStateGetRequest, decodeRequest: decodeStateGetRequest, encodeReply: encodeStateGetReply, decodeReply: decodeStateGetReply },
   "storage.space": { encodeRequest: encodeStorageSpaceRequest, decodeRequest: decodeStorageSpaceRequest, encodeReply: encodeStorageSpaceReply, decodeReply: decodeStorageSpaceReply },
-  "dev.a_rehearsal": { encodeRequest: encodeDevARehearsalRequest, decodeRequest: decodeDevARehearsalRequest, encodeReply: encodeDevARehearsalReply, decodeReply: decodeDevARehearsalReply },
   "config.get": { encodeRequest: encodeConfigGetRequest, decodeRequest: decodeConfigGetRequest, encodeReply: encodeConfigGetReply, decodeReply: decodeConfigGetReply },
   "config.get_v2": { encodeRequest: encodeConfigGetV2Request, decodeRequest: decodeConfigGetV2Request, encodeReply: encodeConfigGetV2Reply, decodeReply: decodeConfigGetV2Reply },
   "config.set": { encodeRequest: encodeConfigSetRequest, decodeRequest: decodeConfigSetRequest, encodeReply: encodeConfigSetReply, decodeReply: decodeConfigSetReply },
   "config.set_v2": { encodeRequest: encodeConfigSetV2Request, decodeRequest: decodeConfigSetV2Request, encodeReply: encodeConfigSetV2Reply, decodeReply: decodeConfigSetV2Reply },
+  "diag.menu_log": { encodeRequest: encodeDiagMenuLogRequest, decodeRequest: decodeDiagMenuLogRequest, encodeReply: encodeDiagMenuLogReply, decodeReply: decodeDiagMenuLogReply },
 } as const;
 /** Developer commands: unstable, outside the compatibility rules; not for an app's UI. */
 export const dev = {
   "diag.status": { encodeRequest: encodeDiagStatusRequest, decodeRequest: decodeDiagStatusRequest, encodeReply: encodeDiagStatusReply, decodeReply: decodeDiagStatusReply },
-  "diag.menu_log": { encodeRequest: encodeDiagMenuLogRequest, decodeRequest: decodeDiagMenuLogRequest, encodeReply: encodeDiagMenuLogReply, decodeReply: decodeDiagMenuLogReply },
 } as const;
 export const events = {
   "log": { encode: encodeLogEvent, decode: decodeLogEvent },
@@ -2085,8 +2036,8 @@ export const GOLDEN: readonly GoldenFrame[] = [
     fields: {},
     hex: "58460101000000004c8d0632" },
   { name: "hello, answered", message: "hello", direction: "reply", seq: 1, status: "ok",
-    fields: {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffa01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
-    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666661303166373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d305d7904e9" },
+    fields: {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006efa01f700077fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
+    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656661303166373030303737666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3030b6deb5" },
   { name: "hello, answered by a pre-v1 device", message: "hello", direction: "reply", seq: 1, status: "ok",
     fields: {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"},
     hex: "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5" },

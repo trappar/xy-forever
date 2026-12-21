@@ -5,6 +5,8 @@ import struct
 import unittest
 from pathlib import Path
 
+from source_text import unit_text
+
 from xy_forever import xyf_build as builder
 from xy_forever.census import (
     FILE_BOOT_BYTES,
@@ -15,7 +17,6 @@ from xy_forever.census import (
     STORAGE_DIAGNOSTIC_WORDS,
     file_boot,
 )
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -116,8 +117,8 @@ class FileBootTest(unittest.TestCase):
             hand_off.index('if (r.copy_crc != crc) return false;'),
             hand_off.index('xy_forever_storage_image_bytes = bytes;'),
         )
-        # cold.cpp re-admits the handed-off image by CRC and LDR policy before RAM boot.
-        self.assertIn('xy_forever_storage_image_crc &&', COLD)
+        # cold.cpp re-admits the handed-off (CRC-checked) image by LDR policy before RAM boot.
+        self.assertIn('xyf_core::inspect(reinterpret_cast<const Byte*>(0x8a000000u), n, policy, loaded)', COLD)
         self.assertIn('xy_forever_file_boot();', COLD)
 
     def test_same_admission_on_both_processors_before_agreement(self):

@@ -1,53 +1,5 @@
 // Part of file_boot.cpp: B's menu boot (the checks and catalog requests, stage 2's load, role1_menu_boot),
 // included in place (in file_boot's anonymous namespace).
-#if defined(XYF_STAGE2)
-// b: fetch, accept, copy and prepare stage 2 (bounded by stage2_ms).
-__attribute__((noinline)) void b_load_stage2(Stock121PeerSession& session) {
-    xyf_boot::Stage2Info& s = result.stage2;
-    s.status = xyf_boot::s2_link;
-    if (!b_send(session, xyf_boot::item_stage2)) return;          // b_lost already set
-    if (session.transfer(reinterpret_cast<Byte*>(staging), staging_bytes, true) != SessionResult::waiting) {
-        b_lost = 1;                                     // a holds a frozen blob nobody fetches: give up
-        return;
-    }
-    const key_ui::Where where(xyf::where::stage2_blob);
-    const U32 start = now();
-    while (!session.blob_done() && now() - start < xyf_boot::stage2_ms && b_step(session)) where.wait();
-    if (!session.blob_done()) {
-        b_lost = 1;
-        return;
-    }
-    b_last_send = now();
-    const U32 size = session.image_size();
-    s.file_bytes = size;
-    xyf::stage2::Header header;
-    uint32_t detail = 0;
-    const xyf::stage2::Blob blob =
-        xyf::stage2::classify(reinterpret_cast<const Byte*>(staging), size, xyf::stage2::this_stage1, header, detail);
-    s.check = detail;                                   // a's note (refused) or b's Check
-    if (blob == xyf::stage2::Blob::refused) {
-        s.status = xyf_boot::s2_refused;
-        return;
-    }
-    if (blob != xyf::stage2::Blob::ready) {
-        s.status = xyf_boot::s2_check;
-        return;
-    }
-    const Byte* file = reinterpret_cast<const Byte*>(staging);
-    s.version = header.version;
-    s.entry = header.entry;
-    volatile Byte* to = reinterpret_cast<volatile Byte*>(header.load_address);
-    for (U32 i = 0; i != header.image_bytes; ++i) to[i] = file[xyf::stage2::header_bytes + i];
-    if (crc32(to, header.image_bytes) != header.image_crc32) {
-        s.status = xyf_boot::s2_copy;
-        return;
-    }
-    prepare_code(header.load_address, header.load_address + header.image_bytes);
-    s.status = xyf_boot::s2_ready;
-    s.load_ms = now();
-    b_stage2_entry = header.entry;
-}
-#endif
 #if defined(XYF_MENU_ON_FAILURE)
 // Test 059 (b): menu-on-failure state and helpers.
 volatile U32 b_failed __attribute__((section(".data"))) = 0;   // a check failed: the menu waits (no idle timeout)
@@ -415,9 +367,6 @@ bool role1_menu_boot(U32& bytes) {
             } else b_lost = 1;                          // a request still outstanding: give up
         }
         r.menu.catalog_ms = now();
-#if defined(XYF_STAGE2)
-        if (!b_lost) b_load_stage2(session);
-#endif
         if (!b_lost) {
             b_session = &session;
             b_last_send = now();

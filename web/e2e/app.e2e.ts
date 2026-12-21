@@ -363,7 +363,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       buffer: Buffer.from('not a firmware image'),
     });
   await expect(refusal).toContainText('notes.txt can');
-  await expect(refusal).toContainText('it is 20 bytes: XY Forever starts one of 32 to 8,257,024 bytes.');
+  await expect(refusal).toContainText('it is 20 bytes: XY Forever starts one of 32 to 7,340,032 bytes.');
   const tfw = Buffer.alloc(400);
   tfw.set([0xba, 0xbe, 0xca, 0xfe]);
   await refusal.locator('input[type=file]').setInputFiles({ name: 'update.tfw', mimeType: '', buffer: tfw });

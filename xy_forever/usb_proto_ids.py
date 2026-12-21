@@ -21,6 +21,9 @@ MAX_READ = 1024
 PUT_CHUNK = 1024
 MAX_PATH = 240
 MAX_STAGE = 7340032
+MAX_FIRMWARE = 7340032
+MAX_LIBRARY = 16
+MAX_PACKS = 24
 MAX_LOG_TEXT = 200
 MAX_PIPE = 4
 IDLE_RESET_MS = 250
@@ -33,7 +36,6 @@ STATUS = 0x02           # diag.status
 READ_FILE = 0x03        # file.read
 SCREEN = 0x04           # screen.read
 PEEK = 0x05             # diag.peek
-MTP_TEST = 0x07         # diag.engine_test
 PUT_BEGIN = 0x10        # stage.begin
 PUT_DATA = 0x11         # stage.data
 PUT_END = 0x12          # stage.end
@@ -67,7 +69,6 @@ MODS_APPLY = 0x44       # mods.apply
 JOB_STATUS = 0x45       # job.status
 JOB_CANCEL = 0x46       # job.cancel
 PACKAGE_SESSION = 0x47  # package.session
-TFW_CHECK_ROLE = 0x48   # tfw.check_role
 PACKAGE_LIST = 0x49     # package.list
 STATE_GET = 0x4a        # state.get
 STORAGE_SPACE = 0x4b    # storage.space
@@ -184,14 +185,6 @@ COMMANDS = {
         request=(('address', 'u32', 4, False, None), ('bytes', 'u32', 4, False, None)),
         reply_size=(5, 1028), reply_on_error='status', reply_extensible=False,
         reply=(('address', 'u32', 4, False, None), ('data', 'rest', None, False, None)),
-        versions={}),
-    0x07: dict(
-        name='diag.engine_test', symbol='mtp_test', cls='dev', test_only=True, switch='XYF_MTP',
-        destructive=False, timeout_ms=60000, errors=('bad_request', 'identity', 'link'),
-        request_size=(4, 4), request_ignored=False,
-        request=(('hold_ms', 'u32', 4, False, None),),
-        reply_size=(64, 64), reply_on_error='full', reply_extensible=True,
-        reply=(('step', 'u32', 4, False, None), ('mounted', 'u32', 4, False, None), ('space', 'u32', 4, False, None), ('stat', 'u32', 4, False, None), ('dir', 'u32', 4, False, None), ('entries', 'u32', 4, False, None), ('closedir', 'u32', 4, False, None), ('fd', 'u32', 4, False, None), ('read', 'u32', 4, False, None), ('closed', 'u32', 4, False, None), ('wait_ms', 'u32', 4, False, None), ('stat2', 'u32', 4, False, None), ('space2', 'u32', 4, False, None), ('unmounted', 'u32', 4, False, None), ('entry_bytes', 'u32', 4, False, None), ('reserved', 'u32', 4, False, None)),
         versions={}),
     0x10: dict(
         name='stage.begin', symbol='put_begin', cls='product', test_only=False, switch=None,
@@ -457,14 +450,6 @@ COMMANDS = {
         reply_size=(0, 0), reply_on_error='status', reply_extensible=True,
         reply=(),
         versions={}),
-    0x48: dict(
-        name='tfw.check_role', symbol='tfw_check_role', cls='product', test_only=False, switch='XYF_TFW_CHECK',
-        destructive=False, timeout_ms=6000, errors=('bad_request', 'refused', 'link', 'storage', 'not_found', 'range', 'busy', 'unsupported'),
-        request_size=(18, 248), request_ignored=False,
-        request=(('version', 'u32', 4, False, None), ('role', 'u32', 4, False, None), ('path', 'cstr', None, False, 'utf-8')),
-        reply_size=(48, 48), reply_on_error='status', reply_extensible=True,
-        reply=(('version', 'u32', 4, False, None), ('role', 'u32', 4, False, None), ('verdict', 'u32', 4, False, None), ('reason', 'u32', 4, False, None), ('public_key_sha256', 'bytes', 32, False, None)),
-        versions={}),
     0x49: dict(
         name='package.list', symbol='package_list', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
         destructive=False, timeout_ms=600000, errors=('bad_request', 'unsupported', 'busy', 'link', 'storage', 'not_found', 'too_large'),
@@ -490,7 +475,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('free_low', 'u32', 4, False, None), ('free_high', 'u32', 4, False, None)),
         versions={}),
     0x4c: dict(
-        name='dev.a_rehearsal', symbol='a_rehearsal', cls='product', test_only=False, switch='XYF_TFW_CHECK',
+        name='dev.a_rehearsal', symbol='a_rehearsal', cls='dev', test_only=True, switch='XYF_A_STAGE',
         destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'state', 'sha', 'busy'),
         request_size=(8, 48), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('operation', 'u32', 4, False, None), ('kind', 'u32', 4, True, None), ('deadline_ms', 'u32', 4, True, None), ('sha256', 'bytes', 32, True, None)),
@@ -524,7 +509,7 @@ COMMANDS = {
                 reply=(('version', 'u32', 4, False, None), ('reason', 'text', None, False, 'ascii'))),
         }),
     0x65: dict(
-        name='diag.menu_log', symbol='menu_log', cls='dev', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='diag.menu_log', symbol='menu_log', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
         destructive=False, timeout_ms=5000, errors=('bad_request', 'state'),
         request_size=(4, 4), request_ignored=False,
         request=(('from', 'u32', 4, False, None),),
@@ -537,6 +522,29 @@ EVENTS = {
              payload=(('zero', 'u32', 4, False, None), ('ms', 'u32', 4, False, None), ('text', 'text', None, False, 'ascii'))),
     0xd1: dict(name='progress', symbol='progress', size=(16, 16), extensible=False,
              payload=(('zero', 'u32', 4, False, None), ('phase', 'u32', 4, False, None), ('done', 'u32', 4, False, None), ('total', 'u32', 4, False, None))),
+}
+# What a field's values mean: (command, 'request' or 'reply', field) -> {value: meaning}.
+VALUES = {
+    ('file.list', 'reply', 'more'): {0: 'the folder ends in this page', 1: 'ask again with skip + count'},
+    ('file.copy', 'reply', 'partial'): {0: 'no partial target left', 1: 'a partial target may remain'},
+    ('device.reboot', 'request', 'target'): {0: 'the XY Forever menu with USB', 1: 'the default firmware (OS)', 2: 'the XY Forever menu with USB'},
+    ('menu.continue', 'request', 'mode'): {0: 'boot the default firmware', 1: 'dry run: the whole boot path without starting the OS, then back to the menu'},
+    ('service.hold', 'request', 'on'): {0: 'off', 1: 'on'},
+    ('menu.converge', 'request', 'mode'): {0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the default (as PLAY on the menu's first row)", 2: 'boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay', 3: 'save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)'},
+    ('menu.converge', 'reply', 'state'): {0: 'idle: no sequence runs (the last one, if any, booted or ended with a note)', 1: "running on the menu's progress screen", 2: 'the last sequence ended without booting: `reason`', 3: 'booting: the menu closes on its next pass and USB goes away'},
+    ('settings.get', 'reply', 'saving'): {0: 'saved: the fields are what `settings.json` holds', 1: 'a change waits for its quiet moment (1 s after the last) or is being written', 2: 'the last write failed: the next change, or leaving the Settings pages, writes it again'},
+    ('settings.set', 'request', 'setting'): {0: 'power_on', 1: 'usb', 2: 'confirm', 3: 'saver', 4: 'workspaces'},
+    ('config.boots_next', 'request', 'prepare'): {0: 'save the pick only: the next start does the rest', 1: 'pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in'},
+    ('tfw.check', 'reply', 'verdict'): {0: 'pass', 1: 'fail'},
+    ('tfw.check', 'reply', 'reason'): {0: 'pass', 1: 'a read failed', 2: 'not a package, or its sizes differ from the file', 3: 'an AES key index other than 0', 4: "the device's one-time-programmable memory gave no key", 5: "the device's public key is not on the curve", 6: 'the signature does not verify', 7: "the device's key does not decrypt the package", 8: 'the decrypted ZIP directory is malformed'},
+    ('mods.apply', 'request', 'flags'): {0: 'a known base only, standard memory', 1: 'the user confirmed a base that is not a known one', 2: "the 4 MiB mod memory layout (since 1.12; the base's `expanded_module_base`)", 3: 'both'},
+    ('mods.apply', 'reply', 'missing'): {0: 'none', 1: "the base's `os.ldr`", 2: "the base's `content.sha256`", 3: '`/yaffs2/content/op1_factory.json`', 4: "the generation's base package metadata (`manifest.json`)", 5: "the generation's `store.json` (1.16; absent: an older layout, push the set again)"},
+    ('job.status', 'reply', 'phase'): {0: 'idle', 1: 'inputs', 2: 'link', 3: 'patch', 4: 'content', 5: 'write', 6: 'verify', 7: 'finish', 8: 'done', 9: 'failed', 10: 'cancelled'},
+    ('job.status', 'reply', 'error'): {0: 'none', 1: 'argument', 2: 'path', 3: 'region', 4: 'open', 5: 'read', 6: 'truncated', 7: 'size', 8: 'list', 9: 'unlisted', 10: 'sha256', 11: 'info', 12: 'base', 13: 'linker', 14: 'patch', 15: 'content', 16: 'write', 17: 'rename', 18: 'verify', 19: 'cancelled', 20: 'image', 21: 'link', 22: 'catalog'},
+    ('job.status', 'reply', 'debris'): {0: 'nothing left behind', 1: "a failed job's files or folders may remain in its output folder"},
+    ('job.cancel', 'reply', 'debris'): {0: 'nothing left behind', 1: 'files or folders may remain in its output folder'},
+    ('storage.space', 'request', 'storage'): {0: 'system storage (/yaffs2)', 1: 'user storage (/fat32)'},
+    ('config.get', 'reply', 'saving'): {0: 'saved: the fields are what boots next', 1: 'a set (or a Mods-page flip) waits for its quiet moment or is being written', 2: 'the last write failed: the next set or flip writes it again'},
 }
 
 # The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.

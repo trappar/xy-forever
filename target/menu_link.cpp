@@ -36,9 +36,6 @@ bool usb_command(uint32_t item) {
 #if defined(XYF_USB_FILE_WRITE)
     files = files || item == storage_server::file_write_item;
 #endif
-#if defined(XYF_MTP)
-    files = files || item == storage_server::engine_run_item;
-#endif
     if (ok && files) file_client::rpc_entered();
     return ok;
 }

@@ -1,5 +1,6 @@
-// Product-only, RAM-only rehearsal: one request left out per menu pass. No writer or filesystem mutation.
-#if defined(XYF_TFW_CHECK)
+// #8's RAM-only rehearsal (XYF_A_STAGE: the lab build, never the product): one request left out per menu pass. No
+// writer or filesystem mutation.
+#if defined(XYF_A_STAGE)
 namespace ais = xy_forever::a_install_stage;
 enum RehearsalStep { rs_enter, rs_preflight, rs_close, rs_begin, rs_chunk, rs_finalize, rs_digest, rs_abort };
 struct Rehearsal {
@@ -126,15 +127,15 @@ void rehearsal_pump() {
     if (r.outcome) rehearsal_end(file_client::status(r.outcome));
     else s.pending = 1;
 }
-void rehearsal_command(uint8_t seq, const uint8_t* p, U32 length) {
+// noinline: the verifier finds it in the lab build only (xyf_build.py A_STAGE_IN).
+__attribute__((noinline)) void rehearsal_command(uint8_t seq, const uint8_t* p, U32 length) {
     U32 code = P::s_bad_request;
     const U32 op = length >= 8 ? P::get32(p + 4) : ~0u;
     Rehearsal& s = rehearsal;
     if (length >= 4 && P::get32(p) != ais::version) code = P::s_unsupported;
     else if (op == 0 && length == 48) {
         stop_idle_gc();
-        if (boot_probe_active() || s.active || recovery_pending || job_running() || closing || uploading() ||
-            boot_sweep < 2 XYF_OR_MTP_BUSY)
+        if (s.active || recovery_pending || job_running() || closing || uploading() || boot_sweep < 2 XYF_OR_MTP_BUSY)
             code = P::s_busy;
         else if (writes_due || file_client::left_out() || !menu_link::usb_idle()) code = P::s_busy;
         else if (P::get32(p + 8) > 1 || !P::get32(p + 12) || P::get32(p + 12) > ais::max_ms) code = P::s_bad_request;

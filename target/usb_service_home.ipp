@@ -10,8 +10,8 @@ bool mtp_hollow() {
 // The MTP mark: a transfer runs or a command came within mtp_seen_ms (an open session alone does not light it).
 bool mtp_seen() { return composite_on && (mtp_busy() || (last_commands && now() - mtp_ms < mtp_seen_ms)); }
 // #144: the menu loop around MTP traffic (mtp_traffic): its pause after a pass is mtp_pause_us, not 5 ms (a host's
-// next command waited for it: about 4 ms of each small file's 15). loop_from: when home_pump's pass ended while
-// MTP traffic was active (0: it was not); the time to the next pass and the redraws in it count in MTP's timing.
+// next command waited for it: about 4 ms of each small file's 15). loop_from: nonzero when home_pump's pass ended
+// while MTP traffic was active.
 const U32 mtp_pause_us = 500;
 uint64_t loop_from __attribute__((section(".data"))) = 0;
 #endif
@@ -44,17 +44,6 @@ uint32_t menu_pause_us() {
 #endif
 #endif
     return 5000u;
-}
-void drawn(uint64_t start) {
-#if defined(XYF_MTP_USB)
-    if (loop_from && mtp_live()) {
-        ms::Timing& t = mslot().files.timing;
-        ++t.draws;
-        t.draw_units += units_since(start);
-    }
-#else
-    (void)start;
-#endif
 }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
 // A host's write: a package transaction (its listing, hashing and renames too), a streamed file with its read-back, a
@@ -246,16 +235,9 @@ void home_reboot(U32 target) {
 }
 
 #if defined(XYF_MTP_USB)
-// #144: one home_pump pass: the menu loop since the last one counted (MTP traffic active then), its end marked.
+// #144: one home_pump pass: its end marked while MTP traffic is active (menu_pause_us).
 struct LoopMark {
-    LoopMark() {
-        if (loop_from && mtp_live()) {
-            ms::Timing& t = mslot().files.timing;
-            ++t.loops;
-            t.loop_units += units_since(loop_from);
-        }
-        loop_from = 0;
-    }
+    LoopMark() { loop_from = 0; }
     ~LoopMark() { loop_from = mtp_traffic() ? xyf::clock::cycles() | 1u : 0u; }
 };
 #endif
@@ -264,7 +246,7 @@ struct LoopMark {
 static U32 home_receive();
 uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
-    const LoopMark loop; // #144: the menu loop between passes
+    const LoopMark loop; // #144: the pause after this pass
 #endif
     XYF_LAP(lap_keys);
     image_step(); // the image's hash, a slice per pass
@@ -290,7 +272,7 @@ uint32_t home_pump() {
 #if defined(XYF_USB_FILE_WRITE)
     rehearsal_pump();
     XYF_LAP(lap_rehearsal);
-    if (!boot_probe_active() && !rehearsal_active()) {
+    if (!rehearsal_active()) {
 #if defined(XYF_TFW_CHECK)
         pack_import_pump();
         XYF_LAP(lap_pack_import);
@@ -345,7 +327,7 @@ uint32_t home_pump() {
 // request (pipe=) whole, and the requests a tool sent ahead of their replies, each answered in this pass.
 const U32 rx_chunks_per_pass = 4;
 // #327: a serial burst. While transfer requests come (serial_traffic) the pass goes on taking them past
-// rx_chunks_per_pass, as mtp_burst around MTP traffic: on our composite the driver's pass between reads (timed_pump),
+// rx_chunks_per_pass, as mtp_burst around MTP traffic: on our composite the driver's pass between reads (mu::pump),
 // since the serial OUT urbs held while the 8 KiB receive ring was full go back to the host only there, so a pass took
 // at most two 4 KiB write pieces and four read requests, and waited a whole pass for the next. The burst ends after
 // serial_quiet_ms without a byte, or after serial_burst_ms; the menu redraws and reads its keys between bursts. Not on
@@ -363,7 +345,7 @@ static U32 home_receive() {
     }
     for (U32 start = now(), moved = start; !leave && serial_burst_on() && now() - start < serial_burst_ms;) {
 #if defined(XYF_MTP_USB)
-        if (composite_on) timed_pump(); // held OUT urbs back to the host as the ring has room
+        if (composite_on) mu::pump(); // held OUT urbs back to the host as the ring has room
 #endif
         if (cdc_available()) {
             leave = home_receive_chunk();
@@ -463,29 +445,23 @@ static U32 home_receive_chunk() {
         else if (type == t_crash) crash_command(seq, payload, length); // a fault on purpose (test build only)
 #endif
 #if defined(XYF_USB_FILE_WRITE)
-        else if (hash_active && type != P::t_status && type != P::t_screen && type != P::t_key && type != P::t_peek &&
-                 type != P::t_menu_log && type != P::t_job_status
+        else if (hash_active && !P::answers_while_busy(type)
 #if defined(XYF_MTP_SESSION)
                  && type != t_mtp_tunnel // the MTP test transport goes on, as MTP over USB does
 #endif
         )
             status_only(type, seq, P::s_busy); // #327: a file.hash runs (hash_turn); what reads RAM only answers
-        else if (uninstall_active() && type != P::t_job_status && type != P::t_status && type != P::t_screen)
-            status_only(type, seq, P::s_busy);
+        else if (uninstall_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
         else if (serial_change_blocked(gate)) status_only(type, seq, P::s_busy);
         else if (type == P::t_uninstall_start) uninstall_command(seq, payload, length);
 #if defined(XYF_TFW_CHECK)
-        else if ((pack_import_active || pack_taking) && type != P::t_status && type != P::t_screen &&
-                 type != P::t_key && // #291: STOP
-                 type != P::t_menu_log && type != P::t_job_status) // #375: what reads RAM only answers too
-            status_only(type, seq, P::s_busy);
-        else if (type == P::t_a_rehearsal) rehearsal_command(seq, payload, length);
-        else if (rehearsal_active() && type != P::t_status && type != P::t_screen && type != P::t_peek)
+        else if ((pack_import_active || pack_taking) && !P::answers_while_busy(type)) // #291: STOP is a key
             status_only(type, seq, P::s_busy);
 #endif
-        else if (type == xy_forever::boot_partition_probe::command) boot_probe_command(seq, payload, length);
-        else if (boot_probe_active() && type != P::t_status && type != P::t_screen && type != P::t_peek)
-            status_only(type, seq, P::s_busy);
+#if defined(XYF_A_STAGE)
+        else if (type == P::t_a_rehearsal) rehearsal_command(seq, payload, length);
+        else if (rehearsal_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
+#endif
 #if defined(XYF_MTP_SESSION)
         else if (type == t_mtp_tunnel) mtp_tunnel(seq, payload, length); // the test transport
 #endif
@@ -508,9 +484,6 @@ static U32 home_receive_chunk() {
         else if (type == P::t_read_file) read_file(seq, payload, length);
         else if (type == P::t_screen) screen(seq, payload, length);
         else if (type == P::t_peek) peek(seq, payload, length);
-#if defined(XYF_MTP)
-        else if (type == P::t_mtp_test) mtp_test(seq, payload, length);
-#endif
         else if (type == P::t_put_begin) put_begin(seq, payload, length);
         else if (type == P::t_put_data) put_data(seq, payload, length);
         else if (type == P::t_put_end) put_end(seq);
@@ -531,7 +504,6 @@ static U32 home_receive_chunk() {
 #endif
 #if defined(XYF_TFW_CHECK)
         else if (type == P::t_tfw_check) tfw_check(seq, payload, length);
-        else if (type == P::t_tfw_check_role) tfw_check_role(seq, payload, length);
 #endif
 #if defined(XYF_USB_FILE_WRITE)
         else if (type == P::t_menu_log) menu_log_read(seq, payload, length); // #356

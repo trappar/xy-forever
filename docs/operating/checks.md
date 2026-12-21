@@ -81,7 +81,7 @@ The product build needs no stock files: the only stock values its image holds (t
 CRC-32s) and the pair's sizes and SHA-256s come from `stock_facts.json`, by component and version
 (`xy_forever/stock_facts.py`). With the stock pair present, as in `check`, it first recomputes every fact from
 the files and fails on a difference, and checks the span tables in `target/` (their only home) against the
-bootloader; without it those checks are skipped. The offline modes, which embed the stock OS, still need the files.
+bootloader; without it those checks are skipped. No build mode embeds the stock OS.
 Firmware may also be built into the checkout's gitignored `build/` folder; TE bytes are never committed or
 uploaded.
 

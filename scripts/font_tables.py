@@ -1,5 +1,5 @@
 """The menu's proportional font (#187): Inter (SIL Open Font License, third_party/inter) rasterised by FreeType
-into target/ui_font_data.ipp, which ui_font.cpp includes. Three faces, the prototype's sizes: body (Light 18 px:
+into target/ui_font_data.ipp, which ui_frame.cpp includes. Three faces, the prototype's sizes: body (Light 18 px:
 rows, values, the m1-m4 labels, titles), small (Regular 13 px: the header's detail and the bottom line) and tiny
 (Medium 11 px: the changes count, the shift mark). ASCII 32..126, and the ellipsis as 127.
 

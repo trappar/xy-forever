@@ -7,6 +7,8 @@ import struct
 import unittest
 from pathlib import Path
 
+from source_text import unit_text
+
 from xy_forever import xyf_build as builder
 from xy_forever.census import (
     BOOT_DETAIL_BYTES,
@@ -25,7 +27,6 @@ from xy_forever.census import (
     boot_timing_summary,
     file_boot,
 )
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -357,16 +358,16 @@ class XyfBootTest(unittest.TestCase):
         # status line shows the lost link at once.
         self.assertEqual(
             KEY_UI.count(
-                'if (lost_ends_menu()) {\n                    r.exit_reason = exit_link;\n                    break;\n                }'
+                'if (lost_ends_menu()) {\n                r.exit_reason = exit_link;\n                break;\n            }'
             ),
             1,
         )
         self.assertNotIn(
-            'link_lost()) {\n                    r.exit_reason = exit_link;\n                    break;\n                }',
+            'link_lost()) {\n                r.exit_reason = exit_link;\n                break;\n            }',
             KEY_UI,
         )
         self.assertIn(
-            'if (lost && !shown_lost) {\n                    shown_lost = true;\n                    status = " ";\n                    dirty = 1;\n                }',
+            'if (lost && !shown_lost) {\n                shown_lost = true;\n                status = " ";\n                dirty = 1;\n            }',
             KEY_UI,
         )
         display = (ROOT / 'target/key_ui_display.ipp').read_text()

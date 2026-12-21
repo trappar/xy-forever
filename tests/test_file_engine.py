@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 import xyf_hosttest
+from source_text import unit_text
 
 from xy_forever.census import ENGINE_ACTIONS
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -557,7 +557,7 @@ class FileEngineTest(unittest.TestCase):
     def test_a_selected_boot_partition_refuses_every_request(self):
         """Install mode selected a boot partition: yaffs is not what the chip addresses, so every
         request is refused in every state (mount, unmount, reads and changes alike); the raw layer
-        keeps its own refusal (the run entry's sign that b's bootloader asks)."""
+        keeps its own refusal."""
         requests = [
             (PARTITION, 8, 0, 0, None),
             (PARTITION, 9, 0, 0, None),
@@ -628,7 +628,7 @@ class FileEngineWiringTest(unittest.TestCase):
         before anything reaches A."""
         gate = self.body(self.server, 'int rename_object(const char* from, const char* to) {')
         self.assertLess(gate.index('if (!spans_match()) return -2;'), gate.index('stock<0x889fa834u, int>(from, to)'))
-        timing = (ROOT / 'target/storage_server_timing.ipp').read_text()
+        timing = (ROOT / 'target/storage_server_serve.ipp').read_text()
         match = self.body(timing, 'bool spans_match() {')  # #144: a pass kept 1 s, a mismatch never
         self.assertIn(
             'if (spans_matched && now - spans_matched_at < uint64_t(spans_recheck_ms) * 400000u) return true;', match
@@ -660,7 +660,7 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertIn('const uint32_t deep = over ? U32(xyf::usbp::s_ok) : deeper_ok(from, to, mounted);', client)
         # The write rule: every change by hand, on A, also through links (reaches_protected: the marker, /yaffs2/upgrade)
         self.assertIn(
-            '((engine != entry_run && !write_root(path_copy)) || reaches_protected(path_copy) ||\n'
+            '(!write_root(path_copy) || reaches_protected(path_copy) ||\n'
             '                   (writing && inbox_exists() && final_link_reaches_inbox(path_copy))))',
             self.server,
         )
@@ -723,12 +723,6 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertLess(first, engine.index('stock<'))
         self.assertLess(first, engine.index('session.reply('))
         self.assertEqual(engine.count('file_engine::decide_request('), 1)
-        # The raw layer in the run entry: no answer, nothing runs, a follows b's restart.
-        peer = engine[engine.index('if (action == file_engine::refuse_raw_layer && engine == entry_run) {') :]
-        peer = peer[: peer.index('return;')]
-        self.assertIn('session.follow(request);', peer)
-        self.assertNotIn('reply', peer)
-        self.assertNotIn('stock<', peer)
         # F1: outside install mode a boot request is b's bootloader in every entry: no answer either.
         boot = serve[serve.index('if (!install_mode && peer_services::boot_request(') :]
         boot = boot[: boot.index('return;')]
@@ -737,14 +731,10 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertLess(serve.index('if (!install_mode && peer_services::boot_request('), serve.index('serve_install('))
         # the exemption holds only while the writer is active or a boot partition is selected.
         self.assertIn(
-            'const bool install_mode = install_enabled && engine != entry_write && engine != entry_run &&\n'
-            '                                  ((session.last_command() >> 8 & 0xffu) == install_item || boot_selected());',
+            'const bool install_mode = install_enabled && engine != entry_write &&\n'
+            '                              ((session.last_command() >> 8 & 0xffu) == install_item || boot_selected());',
             serve,
         )
-        run = self.body(self.server, 'void run_engine(Stock121PeerSession& session')
-        self.assertIn('if (session.follow_now(xyf_boot::clock_ms())) break;', run)
-        tail = run[run.rindex('close_engine(storage);') :]
-        self.assertIn('usb_service::reset_self();', tail)
         # Each run action has exactly its executor; refusals never reach one.
         for action, executor in (
             ('run_file', '0x889f76cau'),
@@ -860,7 +850,6 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertLess(
             fw.index('storage_server::valid_write_path(path)) code = P::s_refused;'), fw.index('enter_writes()')
         )
-        self.assertNotIn('stock<0x889f', self.body(self.usb, 'bool mtp_do(U32 n, MtpSelfTest& t, uint8_t* out)'))
 
 
 if __name__ == '__main__':

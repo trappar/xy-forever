@@ -106,14 +106,14 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         const U32 command = session.last_command(), item = (command >> 8) & 0xffu;
         r.menu.commands_seen = handled;
         r.menu.last_command = command;
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
         // A staging can never become a normal BOOT/default prepared image. Every new
         // command revokes its ownership before any rescan, default plan or engine use.
         if (storage_server::discard_install_stage()) continue; // refuse this competing command, too
 #endif
 #if defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
         // Every command item but reads, writes and the USB switch closes the write window
-        // first (catalog, check, boot, set default, install, dry run, reboot, run entry).
+        // first (catalog, check, boot, set default, install, dry run, reboot).
         if (item != storage_server::command_item && item != storage_server::file_write_item &&
             item != storage_server::usb_mode_item) {
             storage_server::end_writes(storage);
@@ -149,19 +149,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             usb_service::a_dry_run();
             continue;
         }
-#if defined(XYF_MTP)
-        if (item == storage_server::engine_run_item) {  // the engine's run entry until b's leave item (097)
-            a_prepared = 0xffffffffu;
-            session.set_rpc(true);                      // b's stock file requests reach the serve hook
-            storage_server::run_engine(session, storage);
-            handled = session.commands_seen();          // the leave item was consumed in run_engine
-            // 139: the run entry may have changed the library: rescan before b's next command (b asks
-            // for the catalog right after the leave item and returns to its menu).
-            catalog_bytes = a_rescan(storage, mounted, lib);
-            session.touch(now());
-            continue;
-        }
-#endif
         if (xyf::state_write::collect(a_collector, command)) {
             a_prepared = 0xffffffffu;
             usb_service::a_set_default(storage, lib, a_collector.hash);
@@ -202,45 +189,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
 #endif
             continue;
         }
-#if defined(XYF_STAGE2)
-        if (item == xyf_boot::item_stage2) {
-            a_serve_stage2(session, storage, mounted);
-            continue;
-        }
-#endif
-#if defined(XYF_STATE_WRITE)
-        if (item >= xyf::state_write::item_set_default &&
-            item < xyf::state_write::item_set_default + xyf::library::max_entries) {
-            // The only storage write: next A/B state slot, then rescan so the
-            // next catalog shows the result. The image boot path is untouched.
-            using namespace xyf::state_write;
-            U32 status = status_not_mounted, seq = 0;
-            services::U32 step = 0;
-            U32 write_result = 0;
-            if (mounted && storage.direct_ready()) {
-                Plan& plan = *reinterpret_cast<Plan*>(xyf_boot::plan_buffer);
-                if (!plan_default(lib, item - item_set_default, plan)) status = status_plan;
-                else {
-                    seq = plan.seq;
-                    const cold_storage::Result w =
-                        storage.write_state_slot(plan.path, reinterpret_cast<const Byte*>(plan.text), plan.length,
-                                                 reinterpret_cast<Byte*>(xyf_boot::readback_buffer), step);
-                    write_result = U32(w);
-                    status = w == cold_storage::Result::ok ? status_ok : status_storage;
-                }
-                if (storage.direct_ready()) {
-                    const xyf::library::Error error = xyf::library::scan_direct(
-                        storage, lib, reinterpret_cast<Byte*>(xyf_boot::scan_buffer), xyf_boot::scan_capacity);
-                    if (error != xyf::library::Error::ok) xyf::library::detail::reset(lib);
-                    catalog_bytes = xyf::catalog::encode(lib, reinterpret_cast<Byte*>(xyf_boot::catalog_buffer),
-                                                         xyf_boot::catalog_capacity);
-                }   // else: remount failed; boot commands refuse, end() still runs below
-            }
-            r.menu.state_write = status | (write_result & 0xffu) << 8 | (step & 0xffu) << 16 | (seq & 0xffu) << 24;
-            session.touch(now());
-            continue;
-        }
-#endif
 #if defined(XYF_MENU_ON_FAILURE)
         // Test 059: CHECK (default or entry) reads, matches and admits the image while
         // storage stays mounted, and answers with a status blob; the following BOOT of the
@@ -379,7 +327,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         r.hash_ms = now();
         session.touch(now());
     }
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
     storage_server::discard_install_stage(); // session end, including failed/unmounted storage
 #endif
     if (mounted) {

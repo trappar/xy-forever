@@ -31,13 +31,13 @@ Every entry goes through the device's own checks too (the content switch's rules
 import hashlib
 import json
 import stat
-import zlib
 from pathlib import Path
 
 from . import moddev, native_json, package_records, package_store
 from .device_client import SLOTS, current_state
 from .ldr import parse_ldr, validate_memory
-from .xyf_entry import read_files_sha256
+from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY
+from .xyf_entry import firmware_fields, read_files_sha256
 
 STOCK_SHA256 = '60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f'  # stock OS 1.2.1 (stock_facts.json)
 STOCK_BYTES = 2373336
@@ -45,9 +45,8 @@ PROFILE = 'opxy-1.2.1'  # Open-XY's profile of it: profiles/opxy-1.2.1.json in a
 ENTRY = 'xyf-dev'
 NAME = 'Development build (xyf)'
 ENTRY_POINT = 0x11A00000
-STAGING_BYTES = 0x7E0000  # file_boot.hpp staging_bytes: admit takes at most this less 512 bytes
-MAX_IMAGE = STAGING_BYTES - 512  # the largest os.ldr the device boots from its library (target/file_boot.cpp admit)
-LIBRARY_MAX = 16  # library entries (xyf_library.hpp max_entries): a new one is refused at this many
+MAX_IMAGE = MAX_FIRMWARE  # the largest os.ldr a tool adds to the library (below file boot's read limit)
+LIBRARY_MAX = MAX_LIBRARY  # library entries: a new one is refused at this many
 # target/cold.cpp's cold policy (allowed, protected_ranges) in the product build (XYF_STACK_END: xyf_build.WIDE_STACK_END)
 ALLOWED = ((0x08000000, 0x08040000), (0x11800000, 0x11C00000), (0x80000000, 0x90000000))
 PROTECTED = (
@@ -63,7 +62,7 @@ PROTECTED = (
 OPEN_XY, OTHER, UNKNOWN = 'Open-XY build on 1.2.1', 'not Open-XY', "can't tell"  # which()
 KIND_OPEN_XY, KIND_USER = 'open-xy', 'user'  # manifest.json kind of an added firmware: entry_kind()
 AS_GIVEN = 'boots as given: no content, packs or mods'
-CONTENT_STATE = '/yaffs2/xy-forever/content-state.json'
+CONTENT_STATE = package_store.ROOT + '/content-state.json'
 
 
 class Refused(Exception):
@@ -285,15 +284,7 @@ def entry_files(image, content, kind, needs_os=None, *, slot=None):
         raise Refused('only an Open-XY build ships content/: this one boots as given')
     digest = sha256(image)
     files = {'os.ldr': image, **{'content/' + rel: data for rel, data in content.items()}}
-    fields = dict(
-        type='firmware',
-        name=NAME,
-        version=digest[:12],
-        kind=kind,
-        bytes=len(image),
-        crc32='%08x' % (zlib.crc32(image) & 0xFFFFFFFF),
-        sha256=digest,
-    )
+    fields = firmware_fields(NAME, digest[:12], kind, image)
     if slot:
         # A standalone base with its own content (#407) can be picked again from Firmware.
         fields.update(name=slot_name(slot), source='xyf-persist')

@@ -48,8 +48,7 @@ const U32 staging_bytes = sizeof(staging);
 void discard_prepared() { FAIL("discarded"); } // preflight must not discard the normal lease
 }
 enum { write_class = 0x11907710, sector_class = 9, error_busy = 16, entry_read = 1 };
-uint8_t probe_zero[512];
-bool probe_mode = false, window_open = false;
+bool window_open = false;
 U32 engine = entry_read;
 bool boot_selected() { return false; }
 bool held_files() { return false; }
@@ -67,6 +66,7 @@ struct Stock121PeerSession {
     }
 };
 #define XYF_TFW_CHECK 1
+#define XYF_A_STAGE 1
 #define __attribute__(x) // The firmware's ELF data section has no role in this host-only seam test.
 #include "storage_server_a_stage.ipp"
 #undef __attribute__
