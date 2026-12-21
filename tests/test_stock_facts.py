@@ -6,7 +6,7 @@ import json
 import unittest
 
 from xy_forever import usb_proto
-from xyf_dev.build import probe_report, stock_facts
+from xyf_dev.build import stock_facts
 from xyf_dev.build import xyf_build as B
 from xyf_dev.paths import REPO, STOCK_121
 
@@ -24,7 +24,6 @@ class FactsTest(unittest.TestCase):
         self.assertEqual(
             (usb_proto.STOCK_OS_LDR_BYTES, usb_proto.STOCK_OS_LDR_SHA256), (os_facts['bytes'], os_facts['sha256'])
         )
-        self.assertEqual(probe_report.STOCK121_OS[0], os_facts['bytes'])
 
     def test_the_build_reads_the_facts_without_the_stock_files(self):
         B.check_boot_reservations(None)

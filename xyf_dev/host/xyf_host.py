@@ -171,20 +171,6 @@ def _connect(timeout, ports):
     return dev, port, text
 
 
-def fresh(dev, timeout, ports):
-    """REBOOT (proven path) and reconnect: a fresh boot has no storage use yet, which
-    FILE_WRITE and CONTINUE need."""
-    code, _ = dev.call(P.REBOOT)
-    if code:
-        print('reboot: %s' % P.status_name(code))
-        return None
-    dev.t.close()
-    pause(1.0)
-    dev, port, text = _connect(timeout, ports)
-    print('connected %s: %s' % (port, text))
-    return dev
-
-
 def put(dev, data, remote):
     """Write data to remote, streamed and renamed onto it (1.18, clients/python/src/xy_forever/host_write.py); 0 only when written and
     read back exactly."""
@@ -393,9 +379,6 @@ class Session:
             )
             raise Stop(2)
         return dev, hello
-
-    def fresh(self, dev):
-        return fresh(dev, self.timeout, self.ports)
 
 
 def refused_deep(args):
@@ -751,14 +734,6 @@ def cmd_continue(args, session):
     # No --menu (CONTINUE modes 2/3): on boot model v3 the menu is home (docs/PROTOCOL.md).
     payload = struct.pack('<I', 1) if args.dry_run else b''
     code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE, payload))  # busy while a save ends
-    if code == P.STATE:
-        # v2 service builds only (boot model v3 never answers state here): a file was read
-        # this boot, so a's storage cannot mount fresh for the file boot. REBOOT and continue.
-        print('continue: storage was read this boot; rebooting first')
-        dev = session.fresh(dev)
-        if dev is None:
-            return 11
-        code, _ = dev.call(P.CONTINUE, payload)
     if code == 0 and not args.dry_run:  # the saved plan runs first, in the menu: done once USB goes away
         booted, why = device_jobs.follow(dev, detail=lambda _: None)
         if not booted:
