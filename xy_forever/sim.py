@@ -70,12 +70,12 @@ REWRITES = (  # (pattern, replacement, files it must match in: exact count per f
     (
         re.compile(r'__asm__ volatile\("(?:FLUSHINV|FLUSH|IFLUSH) \[%0\];" : : "a"\((\w+)\) : "memory"\);'),
         r'(void)(\1);',
-        {'usb_service_transport.ipp': 2, 'usb_service_stage2.ipp': 1, 'file_client.cpp': 2, 'file_boot.cpp': 2},
+        {'usb_service_transport.ipp': 2, 'usb_service_stage2.ipp': 1, 'file_client.cpp': 2},
     ),
     (
         re.compile(r'__asm__ volatile\("SSYNC;(?: CSYNC;)?" : : : "memory"\);'),
         ';',
-        {'usb_service_transport.ipp': 1, 'usb_service_stage2.ipp': 1, 'file_client.cpp': 1, 'file_boot.cpp': 2},
+        {'usb_service_transport.ipp': 1, 'usb_service_stage2.ipp': 1, 'file_client.cpp': 1},
     ),
     (re.compile(r'section\("\.text\.entry"\), '), '', {'stage2_main.cpp': 1}),  # no such Mach-O section
     (  # the anomaly 19000058 padding around a system MMR read (never compiled here: its host branch reads plainly)
@@ -132,7 +132,6 @@ def product_defines(version=None, mode='xyf-product', switches=None, hello=None)
         '-DXYF_USB_MENU=1',
         '-DXYF_MENU_ON_FAILURE=1',
         '-DXYF_SERVICE_ON_MARKER_ONLY=1',
-        '-DXYF_REBOOT_TARGETS=1',
         '-DXYF_ONE_SESSION=1',
         '-DXYF_NO_EMBEDDED=1',
         '-DXYF_CENSUS_BASE=%#xu' % (xyf_build.REPORTER - xyf_build.CENSUS_BYTES),

@@ -179,44 +179,4 @@ uint32_t take_converge() {
 bool menu_forced() { return false; }
 uint32_t take_converge() { return 0; }
 #endif
-#if defined(XYF_STATE_WRITE)
-const char* set_default(uint32_t entry) {
-    Stock121PeerSession* session = b_session;
-    if (!session || b_lost) return "Storage link lost.";
-    if (!b_catalog_ok || entry >= b_catalog().count) return "Set default: no such entry.";
-    if (!b_send(*session, xyf::state_write::item_set_default + entry)) return "Storage link lost.";
-    // a writes, remounts and rescans before it answers this catalog command.
-    if (!b_send(*session, xyf_boot::item_catalog, xyf_boot::write_ms) ||
-        session->transfer(reinterpret_cast<Byte*>(xyf_boot::catalog_buffer), xyf_boot::catalog_capacity, true) !=
-            SessionResult::waiting) {
-        b_lost = 1;
-        return "Storage link lost.";
-    }
-    const U32 start = now();
-    while (!session->blob_done() && now() - start < xyf_boot::write_ms && b_step(*session)) {}
-    if (!session->blob_done()) {
-        b_lost = 1;
-        return "Storage link lost.";
-    }
-    b_last_send = now();
-    b_catalog_ok = xyf::catalog::decode(reinterpret_cast<const Byte*>(xyf_boot::catalog_buffer), session->image_size(),
-                                        b_catalog());
-    result.menu.catalog_entries = b_catalog_ok ? b_catalog().count : 0;
-    if (!b_catalog_ok) return "Library unavailable after the write.";
-    return b_catalog().default_index == entry ? "Default saved." : "Could not save the default.";
-}
-#endif
-#if defined(XYF_STAGE2)
-uint32_t stage2_entry() { return b_lost ? 0 : b_stage2_entry; }
-void stage2_done(uint32_t exit, uint32_t run_ms) {
-    result.stage2.exit = exit;
-    result.stage2.run_ms = run_ms;
-}
-#if defined(XYF_STAGE2_MENU)
-const uint8_t* catalog_blob(uint32_t& bytes) {
-    bytes = b_catalog_ok ? result.menu.catalog_bytes : 0;
-    return bytes ? reinterpret_cast<const uint8_t*>(catalog_buffer) : 0;
-}
-#endif
-#endif
 }}

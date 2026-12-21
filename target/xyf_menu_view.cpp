@@ -12,29 +12,8 @@
 #endif
 namespace xyf { namespace menu {
 namespace {
-#if !defined(XYF_SETTING_OPTIONS)
-const char* const hint_main = "- / +  choose      PLAY  select";
-#endif
 const char* const hint_unavailable = "Turn the OP-XY off and on; if it stays, hold COM at power-on.";   // 193
-#if defined(XYF_SETTING_OPTIONS)
 const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over USB"; // #418: one wording (firmware or a pack)
-#endif
-#if !defined(XYF_SETTING_OPTIONS)
-// A large list drawn: its fields assigned one by one (an aggregate of ui::List's size is zeroed with memset first,
-// which the cold build has not).
-void draw_rows(uint16_t* fb, const char* heading, const ui::ListRow* rows, uint32_t count, uint32_t selected,
-               const char* hint, const ui::Chrome* chrome) {
-    ui::List list;
-    list.heading = heading;
-    list.rows = rows;
-    list.count = count;
-    list.selected = selected;
-    list.hint = hint;
-    list.chrome = chrome;
-    ui::draw_list(fb, list);
-}
-#endif
-#if defined(XYF_SETTING_OPTIONS)
 // n as decimal, then tail ("3 on"), into out (no divide).
 const char* count_text(char* out, uint32_t n, const char* tail) {
     char rev[10];
@@ -447,91 +426,28 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.lit = 8u;
     ui::draw_frame(fb, f);
 }
-#endif
 }
 
-#if defined(XYF_SETTING_OPTIONS)
 const char* uninstall_restores(char* out, uint32_t bytes, const State& s) { return restores_text(out, bytes, s); }
-#endif
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     switch (s.screen) {
-#if defined(XYF_SETTING_OPTIONS)
     case Screen::main:
     case Screen::home_empty: draw_home(fb, s, status, chrome); return;
-#else
-    case Screen::main: {
-        ui::Menu m;                                   // field by field: no memset in the cold build
-        for (uint32_t i = 0; i != ui::max_items; ++i) m.items[i] = i < main_items ? main_label(s, i) : "";
-        m.count = main_items;
-        m.selected = s.main_selected;
-        // 193: rows that need storage dimmed while it starts (not in its first 400 ms: no flicker on a normal
-        // boot) or is unavailable; a refused row's line in place of the status; the way out when unavailable.
-        // The safe-mode row dimmed too while no setup with mods is saved.
-        m.dimmed = s.safe_label ? 0u : 1u << item_safe;
-        for (uint32_t i = 0; i != main_items; ++i)
-            if (s.storage != storage_waiting && needs_storage(s, i)) m.dimmed |= 1u << i;
-        const char* note = main_note(s);
-        m.status = note ? note : status;
-        m.hint = s.storage == storage_unavailable ? hint_unavailable : hint_main;
-        m.chrome = chrome;
-        ui::draw_menu(fb, m);
-        return;
-    }
-#endif
-#if defined(XYF_SETTING_OPTIONS)
     case Screen::settings:
     case Screen::section:
     case Screen::setting: draw_settings(fb, s, chrome); return;
     case Screen::uninstall: draw_uninstall(fb, s, chrome); return;
-#else
-    case Screen::settings: {                             // the compact title bar
-        static ui::ListRow rows[settings::rows] XYF_DATA = {       // xyf_settings.hpp Row, labels
-                                                            {"Mod memory", 0, false},
-                                                            {"Menu at power-on", 0, false},
-                                                            {"USB mode", 0, false},
-                                                            {"About", 0, false}};
-        rows[settings::row_memory].detail = settings::memory_text(s.memory, s.memory_pending);
-        draw_rows(fb, "Settings", rows, settings::rows, s.settings_selected,
-                  s.settings_note ? s.settings_note : "PLAY  change   STOP  back", chrome);
-        return;
-    }
-    case Screen::section:
-    case Screen::setting:
-    case Screen::uninstall: return; // never opened here
-#endif
     case Screen::pack:
     case Screen::content:
-#if defined(XYF_SETTING_OPTIONS)
         draw_content(fb, s, chrome); // #187
-#endif
         return;
     case Screen::changes:
     case Screen::firmware:
     case Screen::base:
-#if defined(XYF_SETTING_OPTIONS)
         if (s.screen == Screen::changes) draw_changes(fb, s, chrome); // #187
         else draw_firmware(fb, s, chrome);
-#endif
         return;
-#if !defined(XYF_SETTING_OPTIONS)
-    case Screen::info: {
-        // Every slot explicit: a zero-filled tail would compile to memset.
-        // The release version as the home page shows it (v0.1.0) and the running image (hello image=).
-        const char* version = chrome && chrome->version ? chrome->version : "";
-        const char* image = chrome && chrome->image ? chrome->image : "";
-        const ui::Message info = {"About",
-                                  {"XY Forever", version, image, "Real bootloader: 1.2.1 (never updated)",
-                                   "Hold PLAY at power-on to open this menu.", "", "", ""},
-                                  5,
-                                  "PLAY / STOP  back",
-                                  chrome};
-        ui::draw_message(fb, info);
-        return;
-    }
-    case Screen::home_empty: ui::draw_home_empty(fb, chrome); return;
-#else
     case Screen::info: return; // the offline modes' About
-#endif
     }
 }
 }}

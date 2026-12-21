@@ -4,14 +4,14 @@ import hashlib
 import struct
 import zlib
 
-MAGIC, ABI, HEADER_BYTES = 0x32535958, 1, 96
-ABI_HELLO, ABI_MENU, ABI_SERVICE = 1, 2, 3  # hello test image; menu; the product's
+MAGIC, HEADER_BYTES = 0x32535958, 96
+ABI = ABI_SERVICE = 3  # the product's (ABIs 1 and 2 were the retired offline demos)
 WINDOW = (0x8AB90000, 0x8AC00000)  # target/xyf_stage2.hpp window_begin..window_end
 PATH = '/yaffs2/xy-forever/stage2/main.xys2'
 
 
 def pack(image, load_address, entry, version, build_id, min_stage1=1, abi=ABI):
-    if abi not in (ABI_HELLO, ABI_MENU, ABI_SERVICE):
+    if abi != ABI:
         raise ValueError('unknown ABI')
     if not image or len(image) > WINDOW[1] - WINDOW[0]:
         raise ValueError('image size outside the load window')
@@ -46,14 +46,7 @@ def inspect(data):
         raise ValueError('too short')
     fields = struct.unpack_from('<8I32sII16sII', data)
     magic, abi, hb, flags, load, entry, size, crc, sha, min1, ver, bid, reserved, hcrc = fields
-    if (
-        magic != MAGIC
-        or abi not in (ABI_HELLO, ABI_MENU, ABI_SERVICE)
-        or hb != HEADER_BYTES
-        or hcrc != zlib.crc32(data[:92])
-        or flags
-        or reserved
-    ):
+    if magic != MAGIC or abi != ABI or hb != HEADER_BYTES or hcrc != zlib.crc32(data[:92]) or flags or reserved:
         raise ValueError('bad header')
     image = data[HEADER_BYTES:]
     if len(image) != size or zlib.crc32(image) != crc or hashlib.sha256(image).digest() != sha:

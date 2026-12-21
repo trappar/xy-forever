@@ -103,10 +103,7 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // Mod memory is part of the saved configuration (config.json memory, xyf_config.hpp), not of this record: saved as the
 // Mods page's toggles (#197, xyf_mods_io memory_flip) and built at the next boot, so it carries the orange dot until
 // then. #516: settings.set (usb_service_settings_cmd.ipp) takes the same path as a knob (usb_service settings_set).
-// The offline stage-2 modes (XYF_SMALL_CRC: no settings.json, no USB service) keep the old page: Mod memory and the
-// rest as rows, then About (xyf_menu.cpp).
 enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };
-#if !defined(XYF_SMALL_CRC)
 // A setting (its value: setting_value in xyf_menu State), then About's facts (read-only), then About's last row,
 // Uninstall (#318): no value; its own page (xyf_menu Screen::uninstall) confirms with a held m4.
 enum Row : uint32_t {
@@ -172,9 +169,6 @@ static inline const char* effect(uint32_t row, uint32_t value) {
     return row < rows && value < option_counts[row] ? effects[row][value] : "";
 }
 static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
-#else
-enum Row : uint32_t { row_memory = 0, row_power_on, row_usb, row_about, rows };
-#endif
 // Mod memory as the old page and the simulator's log say it (pending: ": applied when you boot").
 static inline const char* memory_text(uint32_t memory, bool pending) {
     if (memory == memory_reading) return "Checking...";

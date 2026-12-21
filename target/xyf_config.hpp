@@ -109,21 +109,6 @@ static inline bool listed(const char* t, uint32_t length, const char* prefix, co
     }
     return false;
 }
-// The stamp of a library entry: its manifest.json sha256= (64 lowercase hex), or "" (out: 65 bytes).
-static inline void stamp_of(const char* t, uint32_t length, char* out) {
-    uint32_t n = 0;
-    const char* v = value(t, length, "sha256", n);
-    out[0] = 0;
-    if (!v || n != 64) return;
-    for (uint32_t i = 0; i != 64; ++i) {
-        if (!((v[i] >= '0' && v[i] <= '9') || (v[i] >= 'a' && v[i] <= 'f'))) {
-            out[0] = 0;
-            return;
-        }
-        out[i] = v[i];
-    }
-    out[64] = 0;
-}
 // Text writer (bounded; ok false when it did not fit).
 struct Out {
     char* at;

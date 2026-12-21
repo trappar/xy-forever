@@ -1,9 +1,7 @@
 #ifndef XYF_COLD_LAYOUT_HPP
 #define XYF_COLD_LAYOUT_HPP
-// Cold module + stack reservation (xyf_build.py layout()). The offline stage-2
-// modes have a 56 KiB code window from 0x8ab00000 to 0x8ab0e000 and a 16 KiB
-// stack to 0x8ab12000. The wide product layout specifies
-// -DXYF_STACK_END=0x8ab84000u: a 512 KiB code window to 0x8ab80000, stack to
+// Cold module + stack reservation (xyf_build.py layout()). The wide product layout,
+// every build mode's, specifies -DXYF_STACK_END=0x8ab84000u: a 512 KiB code window to 0x8ab80000, stack to
 // 0x8ab84000, below the stage-2 window (0x8ab90000). The whole range lies above
 // the stock allocator arena and below A's job region, where no stock reference,
 // stock allocation or outer LDR load exists (xyf_build.py check_memory_map;

@@ -34,19 +34,14 @@ class StateWriteTest(unittest.TestCase):
             sorted(re.findall(r'"(/yaffs2/[^"]+)"', allow)),
             ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'],
         )
-        # Exactly two callers: the menu (file_boot.cpp, only in XYF_STATE_WRITE
-        # builds: none today) and the USB service (usb_service.cpp); never cold.cpp
-        # or any normal-boot code.
+        # Exactly one caller: the USB service (usb_service.cpp); never cold.cpp or any normal-boot code.
         users = sorted(p.name for p in (ROOT / 'target').glob('*.cpp') if 'write_state_slot(' in unit_text(p))
-        self.assertEqual(users, ['cold_storage.cpp', 'file_boot.cpp', 'usb_service.cpp'])
+        self.assertEqual(users, ['cold_storage.cpp', 'usb_service.cpp'])
         us_src = unit_text(ROOT / 'target/usb_service.cpp')  # Test 042: USB write compiled out by default
         self.assertLess(
             us_src.index('#if defined(XYF_USB_SET_DEFAULT)\nvoid a_set_default'),
             us_src.index('storage.write_state_slot('),
         )
-        fb = unit_text(ROOT / 'target/file_boot.cpp')
-        at = fb.index('storage.write_state_slot(')
-        self.assertNotIn('#endif', fb[fb.rindex('#if defined(XYF_STATE_WRITE)\n', 0, at) : at])
         us = unit_text(ROOT / 'target/usb_service.cpp')
         commit = us[us.index('void a_set_default(') : us.index('bool dry_run_requested()')]
         self.assertLess(commit.index('!entry->usable'), commit.index('storage.write_state_slot('))

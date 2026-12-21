@@ -13,7 +13,7 @@ enum Code : uint32_t {
     command = 3,        // file_boot b_ask: A's answer to a command item
     check_blob = 4,     // file_boot b_check: A's check status blob
     catalog_blob = 5,   // file_boot: the catalog blob (b_fetch_catalog, b_fetch_step, the menu without checks)
-    stage2_blob = 6,    // file_boot b_load_stage2 (the stage-2 test modes, built without where codes: reserved)
+    stage2_blob = 6,    // retired with the offline stage-2 modes: reserved
     handshake = 7,      // file_boot role1_menu_boot: the link handshake
     catalog_first = 8,  // xyf_boot fetch_wait: a link user waits for the catalog request in flight
     link_close = 9,     // xyf_boot link_close: the open request, before B resets

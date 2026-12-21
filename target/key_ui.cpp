@@ -1,4 +1,5 @@
 #include "xyf_clock.hpp"
+#include "xyf_crc32.hpp"
 #include "xyf_smmr.hpp"
 #include "cold_layout.hpp"
 #include "key_ui.hpp"
@@ -19,10 +20,6 @@
 #include "xyf_screen.hpp"        // #455: which screen a frame shows
 // B's exception vector while the menu has the screen (key_ui_crash.ipp, asm).
 extern "C" void xyf_crash_vector() __asm__("xyf_crash_vector");
-#if defined(XYF_STAGE2)
-#include "xyf_stage2.hpp"      // stage-2 ABI; the call goes through xyf_stage2_enter (asm)
-extern "C" uint32_t xyf_stage2_enter(uint32_t entry, const xyf::stage2::Abi* abi) __asm__("xyf_stage2_enter");
-#endif
 // Test018 (see key_ui.hpp). Addresses are the authenticated 1.2.1 bootloader,
 // mapped offline in private/xy-forever/analysis/bootloader-121-listing/FINDINGS.md.
 namespace xy_forever { namespace key_ui {
@@ -75,13 +72,7 @@ const Span spans[] = {
 };
 
 uint32_t crc32(uint32_t address, uint32_t bytes) {
-    uint32_t crc = 0xffffffffu;
-    const volatile uint8_t* p = reinterpret_cast<const volatile uint8_t*>(address);
-    for (uint32_t i = 0; i != bytes; ++i) {
-        crc ^= p[i];
-        for (uint32_t b = 0; b != 8; ++b) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
-    return ~crc;
+    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), bytes);
 }
 uint8_t byte(uint32_t address) { return *reinterpret_cast<const volatile uint8_t*>(address); }
 uint32_t word(uint32_t address) { return *reinterpret_cast<const volatile uint32_t*>(address); }
@@ -142,14 +133,6 @@ xyf::key_repeat::Held held __attribute__((section(".data"))) = {xyf::key_repeat:
 // #315 (xyf_saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
 xyf::saver::State saver __attribute__((section(".data"))) = {};
 #endif
-#if defined(XYF_STAGE2)
-// Key events for stage 2 (filled by on_key while stage 2 runs).
-const uint32_t stage2_queue = 8;
-volatile uint32_t stage2_active __attribute__((section(".data"))) = 0;
-volatile uint32_t stage2_head __attribute__((section(".data"))) = 0;
-volatile uint32_t stage2_tail __attribute__((section(".data"))) = 0;
-volatile uint32_t stage2_events[stage2_queue] __attribute__((section(".data"))) = {};
-#endif
 
 void dispatch(uint32_t key, uint32_t pressed);
 // Set while inject_key runs (the host's KEY command): an injected key never answers a confirm prompt.
@@ -163,18 +146,6 @@ void on_key(uint32_t key, uint32_t pressed) {
     r.last_event = entry;
     last_key_ms = ms;
     xy_forever::knob_input::log_key(key, pressed != 0, key_injected != 0, ms);   // #288: the raw input log
-#if defined(XYF_STAGE2)
-    if (stage2_active) {
-        if (key == play_key) {
-            if (!pressed) play_released = 1;
-            else if (!(play_released || ms > link_ms + 1000u)) return;   // the held boot key
-        }
-        if (stage2_head - stage2_tail < stage2_queue)     // full: drop the newest
-            stage2_events[stage2_head++ & (stage2_queue - 1)] =
-                (key & 0xffu) | (pressed & 1u) << 8 | xyf::stage2::event_key;
-        return;
-    }
-#endif
     if (key == play_key) {
         if (!pressed) play_released = 1;
         // The held boot key's report must not select: a press counts once PLAY was
@@ -291,7 +262,6 @@ void read_keys() {
 // Test 054: 0 unchecked, 1 display code matches its CRC, 2 refused (never draws).
 volatile uint32_t service_checked __attribute__((section(".data"))) = 0;
 #endif
-#include "key_ui_stage2.ipp"     // the stage-2 services and run_stage2 (XYF_STAGE2 modes)
 }
 
 extern "C" void xy_forever_key_ui() {
@@ -371,390 +341,373 @@ extern "C" void xy_forever_key_ui() {
         const char* status = " ";
         bool status_runs = false; // #413: status is a running job's line (a key leaves it)
         last_key_ms = r.link_ms;
-#if defined(XYF_STAGE2)
-        if (run_stage2()) {         // false: stage 2 chose to boot (or the link was lost)
-            last_key_ms = ms_since(r.start_cycles);
-#endif
-            set_leaving(false); // #455: (a choice that could not boot comes back here)
-            xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
+        set_leaving(false); // #455: (a choice that could not boot comes back here)
+        xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
 #if defined(XYF_ONE_SESSION)
-            app.storage = xy_forever::xyf_boot::storage_view();   // 193: the first row waits for the library
-            if (const char* note = xy_forever::usb_service::start_note()) { // the first start after an install
-                status = note;
-                xyf::menu::pass_line(app, note);
-            }
+        app.storage = xy_forever::xyf_boot::storage_view();   // 193: the first row waits for the library
+        if (const char* note = xy_forever::usb_service::start_note()) { // the first start after an install
+            status = note;
+            xyf::menu::pass_line(app, note);
+        }
 #endif
 #if defined(XYF_MODS_PAGE)
-            // #197: A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot
-            if (const uint32_t doubt = xy_forever::xyf_boot::take_converge())
-                xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_power_on, doubt);
+        // #197: A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot
+        if (const uint32_t doubt = xy_forever::xyf_boot::take_converge())
+            xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_power_on, doubt);
 #endif
-            show(0, status);
-            xy_forever::knob_input::start(!r.identity_mismatch && (r.stages & stage_identity));
+        show(0, status);
+        xy_forever::knob_input::start(!r.identity_mismatch && (r.stages & stage_identity));
 #if defined(XYF_SETTINGS)
-            xyf::saver::start(saver, xyf::clock::ms());
+        xyf::saver::start(saver, xyf::clock::ms());
 #endif
 #if defined(XYF_ONE_SESSION)
-            menu_screen = 1;                             // key_ui::host_view may redraw from here
-            bool shown_lost = false;                     // the status line already shows the lost link
+        menu_screen = 1;                             // key_ui::host_view may redraw from here
+        bool shown_lost = false;                     // the status line already shows the lost link
 #endif
-            for (;;) {
-                read_keys();
+        for (;;) {
+            read_keys();
 #if defined(XYF_SETTINGS)
-                { // once A serves; the rows, marks, the save on leaving
-                    const char* line = 0;
-                    if (xy_forever::usb_service::settings_view(app, line)) dirty = 1;
-                    if (line) {
-                        status = line;
-                        status_runs = false;
-                        dirty = 1;
-                    }
-                }
-#endif
-                XYF_LAP(lap_settings);
-                turn_knobs(ms_since(r.start_cycles)); // after the stock poll
-                XYF_LAP(lap_knobs);
-                if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
-#if defined(XYF_SETTING_OPTIONS)
-                // #187: m4 held on Uninstall (#318): the band, then the uninstall (as a key's)
-                {
-                    const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
-                    if (held == xyf::menu::Action::uninstall) app_action = uint32_t(held);
-                    else if (held != xyf::menu::Action::none) dirty = 1;
-                }
-#if defined(XYF_SETTINGS)
-                { // #417: the OS the Uninstall page names, checked as the uninstall checks it
-                    const uint32_t os =
-                        xy_forever::usb_service::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
-                    if (os != app.uninstall_os) dirty = 1;
-                    app.uninstall_os = os;
-                }
-#endif
-#endif
-#if defined(XYF_ONE_SESSION)
-                // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
-                if (const uint32_t leave = xy_forever::usb_service::home_pump()) {
-                    // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
-                    set_leaving(true); // #455, #456: nothing drawn but the starting screen
-                    if (leave == 1) xy_forever::xyf_boot::choose_default();
-                    else xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);
-                    r.exit_reason = exit_play;
-                    break;
-                }
-#endif
-                XYF_LAP(lap_receive);
-                if (xy_forever::xyf_boot::tick()) dirty = 1;
-                XYF_LAP(lap_tick);
-#if defined(XYF_ONE_SESSION)
-                if (const uint32_t view =
-                        xy_forever::xyf_boot::storage_view()) { // 193: the first row, the rows that need it
-                    if (view != app.storage) {
-                        app.storage = view;
-                        dirty = 1;
-                    }
-                }
-#if defined(XYF_SETTING_OPTIONS)
-                { // #187: home's storage wait moves (#418: its dot blinks about every 0.5 s)
-                    using xyf::menu::Screen;
-                    const uint32_t v = app.storage;
-                    if (app.screen == Screen::main &&
-                        (v == xyf::menu::storage_starting || v == xyf::menu::storage_checking ||
-                         v == xyf::menu::storage_repairing)) {
-                        const uint32_t step = ms_since(r.start_cycles) >> 9;
-                        if (step != app.wait_phase) {
-                            app.wait_phase = step;
-                            dirty = 1;
-                        }
-                    }
-                }
-#endif
-#endif
-#if defined(XYF_ONE_SESSION)
-                const bool lost = xy_forever::xyf_boot::link_lost();
-                if (lost && !shown_lost) {
-                    shown_lost = true;
-                    status = " ";
+            { // once A serves; the rows, marks, the save on leaving
+                const char* line = 0;
+                if (xy_forever::usb_service::settings_view(app, line)) dirty = 1;
+                if (line) {
+                    status = line;
+                    status_runs = false;
                     dirty = 1;
-                } // #3: shown at once
+                }
+            }
+#endif
+            XYF_LAP(lap_settings);
+            turn_knobs(ms_since(r.start_cycles)); // after the stock poll
+            XYF_LAP(lap_knobs);
+            if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
+                // #187: m4 held on Uninstall (#318): the band, then the uninstall (as a key's)
+            {
+                const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
+                if (held == xyf::menu::Action::uninstall) app_action = uint32_t(held);
+                else if (held != xyf::menu::Action::none) dirty = 1;
+            }
+#if defined(XYF_SETTINGS)
+            { // #417: the OS the Uninstall page names, checked as the uninstall checks it
+                const uint32_t os =
+                    xy_forever::usb_service::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
+                if (os != app.uninstall_os) dirty = 1;
+                app.uninstall_os = os;
+            }
+#endif
+#if defined(XYF_ONE_SESSION)
+            // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
+            if (const uint32_t leave = xy_forever::usb_service::home_pump()) {
+                // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
+                set_leaving(true); // #455, #456: nothing drawn but the starting screen
+                if (leave == 1) xy_forever::xyf_boot::choose_default();
+                else xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);
+                r.exit_reason = exit_play;
+                break;
+            }
+#endif
+            XYF_LAP(lap_receive);
+            if (xy_forever::xyf_boot::tick()) dirty = 1;
+            XYF_LAP(lap_tick);
+#if defined(XYF_ONE_SESSION)
+            if (const uint32_t view =
+                    xy_forever::xyf_boot::storage_view()) { // 193: the first row, the rows that need it
+                if (view != app.storage) {
+                    app.storage = view;
+                    dirty = 1;
+                }
+            }
+            { // #187: home's storage wait moves (#418: its dot blinks about every 0.5 s)
+                using xyf::menu::Screen;
+                const uint32_t v = app.storage;
+                if (app.screen == Screen::main &&
+                    (v == xyf::menu::storage_starting || v == xyf::menu::storage_checking ||
+                     v == xyf::menu::storage_repairing)) {
+                    const uint32_t step = ms_since(r.start_cycles) >> 9;
+                    if (step != app.wait_phase) {
+                        app.wait_phase = step;
+                        dirty = 1;
+                    }
+                }
+            }
+#endif
+#if defined(XYF_ONE_SESSION)
+            const bool lost = xy_forever::xyf_boot::link_lost();
+            if (lost && !shown_lost) {
+                shown_lost = true;
+                status = " ";
+                dirty = 1;
+            } // #3: shown at once
 #else
             const bool lost = false;
 #endif
-                if (lost_ends_menu()) {
-                    r.exit_reason = exit_link;
+            if (lost_ends_menu()) {
+                r.exit_reason = exit_link;
+                break;
+            }
+#if defined(XYF_MODS_PAGE)
+            // The Settings pages read the mod packages too (Mod memory needs the base's layouts)
+            const bool settings_shown =
+                !page_shown() && (app.screen == xyf::menu::Screen::settings ||
+                                  app.screen == xyf::menu::Screen::section || app.screen == xyf::menu::Screen::setting);
+            // #293: home and Changes read them too (the changes list's mods rows, the build refusal)
+            const bool home_shown =
+                !page_shown() && (app.screen == xyf::menu::Screen::main || app.screen == xyf::menu::Screen::changes);
+            if ((settings_shown || home_shown) && xyf::mods_on()) xy_forever::mods_io::prepare(); // #393
+            XYF_LAP(lap_mods_prepare);
+            if (xy_forever::mods_io::pump(page_shown() || settings_shown || home_shown) &&
+                (page_shown() || xy_forever::mods_io::converging()))
+                dirty = 1; // the page's reading, the progress screen
+            if (xy_forever::mods_io::menu_state(app) && !page_shown()) dirty = 1; // pending, the first row
+            if ((xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms))
+                dirty = 1; // #416: the progress screen moves (#418: the uninstall's too)
+            XYF_LAP(lap_mods_pump);
+#endif
+#if defined(XYF_CONTENT_SWITCH)
+            uint32_t kind = 0;
+            if (const char* line = xy_forever::usb_service::content_line(kind)) {
+                status = line;
+                status_runs = kind == xy_forever::usb_service::line_progress;
+                dirty = 1;
+            }
+            app.undo_offer = xy_forever::usb_service::content_offer(); // PLAY on the first row undoes
+#endif
+#if defined(XYF_MODS_PAGE)
+            // The converge sequence ended (#197): boot the default (the desired state), or back to the menu with
+            // the reason (the changes stay pending).
+            if (const uint32_t saved = xy_forever::mods_io::converge_state()) {
+                if (saved == xy_forever::mods_io::converge_boot) {
+#if defined(XYF_TFW_CHECK)
+                    // A finished converge can still have its boot deferred when a USB rehearsal starts.
+                    if (lost || !xy_forever::xyf_boot::link_idle() || xy_forever::usb_service::page_busy()) continue;
+#endif
+                    present(); // #418: the progress screen's last frame (the plan done: every dot lit) first
+                    set_leaving(true); // #455, #456: then nothing more (the menu log's write waits draw no frame)
+                    const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
+                    xy_forever::mods_io::converge_done();
+#if defined(XYF_MENU_LOG)
+                    xy_forever::usb_service::menu_log_leave("leave: the saved setup applied, booting",
+                                                            once != ~0u ? "once" : "the default");
+#endif
+                    if (once != ~0u) xy_forever::xyf_boot::choose_dev(boot_entry = once);
+                    else xy_forever::xyf_boot::choose_default();
+                    r.exit_reason = exit_play;
                     break;
                 }
-#if defined(XYF_MODS_PAGE)
-                // The Settings pages read the mod packages too (Mod memory needs the base's layouts)
-                const bool settings_shown = !page_shown() && (app.screen == xyf::menu::Screen::settings ||
-                                                              app.screen == xyf::menu::Screen::section ||
-                                                              app.screen == xyf::menu::Screen::setting);
-                // #293: home and Changes read them too (the changes list's mods rows, the build refusal)
-                const bool home_shown = !page_shown() && (app.screen == xyf::menu::Screen::main
-#if defined(XYF_SETTING_OPTIONS)
-                                                          || app.screen == xyf::menu::Screen::changes
+                if (saved == xy_forever::mods_io::converge_failed || saved == xy_forever::mods_io::converge_note) {
+                    bool passes = false;
+                    status = xy_forever::mods_io::converge_reason(&passes);
+                    status_runs = false;
+                    xyf::menu::pass_line(app, passes ? status : 0); // #413: a note only for information
+                    xy_forever::mods_io::converge_done();
+                    dirty = 1;
+#if defined(XYF_SETTINGS)
+                    // #289: the first start's setup ends: its record "done" (#407: no question)
+                    if (xy_forever::mods_io::setup_ended()) xy_forever::usb_service::setup_end();
 #endif
-                                                         );
-                if ((settings_shown || home_shown) && xyf::mods_on()) xy_forever::mods_io::prepare(); // #393
-                XYF_LAP(lap_mods_prepare);
-                if (xy_forever::mods_io::pump(page_shown() || settings_shown || home_shown) &&
-                    (page_shown() || xy_forever::mods_io::converging()))
-                    dirty = 1; // the page's reading, the progress screen
-                if (xy_forever::mods_io::menu_state(app) && !page_shown()) dirty = 1; // pending, the first row
-                if ((xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms))
-                    dirty = 1; // #416: the progress screen moves (#418: the uninstall's too)
-                XYF_LAP(lap_mods_pump);
+                }
+            }
 #endif
-#if defined(XYF_CONTENT_SWITCH)
-                uint32_t kind = 0;
-                if (const char* line = xy_forever::usb_service::content_line(kind)) {
-                    status = line;
-                    status_runs = kind == xy_forever::usb_service::line_progress;
+            if (app.pressed) { // #413: a key: a failure's or a note's line goes (not a running job's, an offer)
+                app.pressed = false;
+                if (!status_runs && !app.undo_offer && !(status[0] == ' ' && !status[1])) {
+                    status = " ";
                     dirty = 1;
                 }
-                app.undo_offer = xy_forever::usb_service::content_offer(); // PLAY on the first row undoes
+            }
+#if defined(XYF_USB_FILE_WRITE)
+            boot_waits = xyf::menu::waiting_boot(app, boot_waits); // #411: home left: the waiting boot goes
+            if (boot_waits && !app_action && !xy_forever::usb_service::page_busy()) { // #418: its save written
+                app_action = boot_waits;
+                boot_waits = 0;
+            }
 #endif
+            if (uint32_t action = app_action) {
+                using xyf::menu::Action;
+                app_action = 0;
+                dirty = 1;
 #if defined(XYF_MODS_PAGE)
-                // The converge sequence ended (#197): boot the default (the desired state), or back to the menu with
-                // the reason (the changes stay pending).
-                if (const uint32_t saved = xy_forever::mods_io::converge_state()) {
-                    if (saved == xy_forever::mods_io::converge_boot) {
-#if defined(XYF_TFW_CHECK)
-                        // A finished converge can still have its boot deferred when a USB rehearsal starts.
-                        if (lost || !xy_forever::xyf_boot::link_idle() || xy_forever::usb_service::page_busy())
-                            continue;
-#endif
-                        present(); // #418: the progress screen's last frame (the plan done: every dot lit) first
-                        set_leaving(true); // #455, #456: then nothing more (the menu log's write waits draw no frame)
-                        const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
-                        xy_forever::mods_io::converge_done();
-#if defined(XYF_MENU_LOG)
-                        xy_forever::usb_service::menu_log_leave("leave: the saved setup applied, booting",
-                                                                once != ~0u ? "once" : "the default");
-#endif
-                        if (once != ~0u) xy_forever::xyf_boot::choose_dev(boot_entry = once);
-                        else xy_forever::xyf_boot::choose_default();
-                        r.exit_reason = exit_play;
-                        break;
-                    }
-                    if (saved == xy_forever::mods_io::converge_failed || saved == xy_forever::mods_io::converge_note) {
-                        bool passes = false;
-                        status = xy_forever::mods_io::converge_reason(&passes);
-                        status_runs = false;
-                        xyf::menu::pass_line(app, passes ? status : 0); // #413: a note only for information
-                        xy_forever::mods_io::converge_done();
-                        dirty = 1;
-#if defined(XYF_SETTINGS)
-                        // #289: the first start's setup ends: its record "done" (#407: no question)
-                        if (xy_forever::mods_io::setup_ended()) xy_forever::usb_service::setup_end();
-#endif
-                    }
+                // The converge sequence runs (the progress screen): no other action.
+                if (action != uint32_t(Action::redraw) && xy_forever::mods_io::converging()) {
+                    app.screen = xyf::menu::Screen::main;
+                    continue;
                 }
+                // #470, #508: the key found nothing pending, then home_pump took a change over USB before the
+                // action runs here, or the active workspace does not match the default: converge first
+                if (action == uint32_t(Action::continue_boot) &&
+                    (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch()))
+                    action = uint32_t(Action::apply);
 #endif
-                if (app.pressed) { // #413: a key: a failure's or a note's line goes (not a running job's, an offer)
-                    app.pressed = false;
-                    if (!status_runs && !app.undo_offer && !(status[0] == ' ' && !status[1])) {
-                        status = " ";
-                        dirty = 1;
-                    }
+                const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::safe_mode) ||
+                                   action == uint32_t(Action::restore) || action == uint32_t(Action::apply);
+                if (lost && boots) {
+                    app.screen = xyf::menu::Screen::main;
+                    status = " "; // the status line shows the lost link
+                    continue;
                 }
 #if defined(XYF_USB_FILE_WRITE)
-                boot_waits = xyf::menu::waiting_boot(app, boot_waits); // #411: home left: the waiting boot goes
-                if (boot_waits && !app_action && !xy_forever::usb_service::page_busy()) { // #418: its save written
-                    app_action = boot_waits;
-                    boot_waits = 0;
-                }
-#endif
-                if (uint32_t action = app_action) {
-                    using xyf::menu::Action;
-                    app_action = 0;
-                    dirty = 1;
 #if defined(XYF_MODS_PAGE)
-                    // The converge sequence runs (the progress screen): no other action.
-                    if (action != uint32_t(Action::redraw) && xy_forever::mods_io::converging()) {
-                        app.screen = xyf::menu::Screen::main;
-                        continue;
-                    }
-                    // #470, #508: the key found nothing pending, then home_pump took a change over USB before the
-                    // action runs here, or the active workspace does not match the default: converge first
-                    if (action == uint32_t(Action::continue_boot) &&
-                        (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch()))
-                        action = uint32_t(Action::apply);
-#endif
-                    const bool boots = action == uint32_t(Action::continue_boot) ||
-                                       action == uint32_t(Action::safe_mode) || action == uint32_t(Action::restore) ||
-                                       action == uint32_t(Action::apply);
-                    if (lost && boots) {
-                        app.screen = xyf::menu::Screen::main;
-                        status = " "; // the status line shows the lost link
-                        continue;
-                    }
-#if defined(XYF_USB_FILE_WRITE)
-#if defined(XYF_MODS_PAGE)
-                    const bool own =
-                        xy_forever::mods_io::saving(); // the Mods page's own write: converging waits for it
+                const bool own = xy_forever::mods_io::saving(); // the Mods page's own write: converging waits for it
 #else
-                    const bool own = false;
+                const bool own = false;
 #endif
-                    if (boots && !own) { // not while a USB job runs
-                        if (const char* busy = xy_forever::usb_service::menu_busy()) {
-                            app.screen = xyf::menu::Screen::main;
-                            // #418: a save still written (a setting, a pack turned on): the boot waits for it, then
-                            // goes on by itself; only a job that does not end by itself refuses
-                            if (xy_forever::usb_service::page_finishing()) boot_waits = action;
-                            else status = busy;
-                            continue;
-                        }
+                if (boots && !own) { // not while a USB job runs
+                    if (const char* busy = xy_forever::usb_service::menu_busy()) {
+                        app.screen = xyf::menu::Screen::main;
+                        // #418: a save still written (a setting, a pack turned on): the boot waits for it, then
+                        // goes on by itself; only a job that does not end by itself refuses
+                        if (xy_forever::usb_service::page_finishing()) boot_waits = action;
+                        else status = busy;
+                        continue;
+                    }
 #if defined(XYF_SETTINGS)
-                        if (xy_forever::usb_service::settings_waiting()) { // #455: a setting saved now, in this boot
-                            xy_forever::usb_service::settings_now();
-                            boot_waits = action;
-                            continue;
-                        }
-#endif
+                    if (xy_forever::usb_service::settings_waiting()) { // #455: a setting saved now, in this boot
+                        xy_forever::usb_service::settings_now();
+                        boot_waits = action;
+                        continue;
                     }
-                    if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes
 #endif
-                    if (action == uint32_t(Action::continue_boot)) {
-                        set_leaving(true); // #455, #456: nothing drawn but the starting screen
+                }
+                if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes
+#endif
+                if (action == uint32_t(Action::continue_boot)) {
+                    set_leaving(true); // #455, #456: nothing drawn but the starting screen
 #if defined(XYF_MENU_LOG)
-                        xy_forever::usb_service::menu_log_leave("leave: boot the default (PLAY)");
+                    xy_forever::usb_service::menu_log_leave("leave: boot the default (PLAY)");
 #endif
-                        xy_forever::xyf_boot::choose_default();
-                        r.exit_reason = exit_play;
-                        break;
-                    }
+                    xy_forever::xyf_boot::choose_default();
+                    r.exit_reason = exit_play;
+                    break;
+                }
 #if defined(XYF_CONTENT_SWITCH)
-                    if (action == uint32_t(Action::undo)) { // the source-missing line's offer: the previous entry back
-                        if (const char* line = xy_forever::usb_service::content_undo()) status = line;
-                        continue;
-                    }
+                if (action == uint32_t(Action::undo)) { // the source-missing line's offer: the previous entry back
+                    if (const char* line = xy_forever::usb_service::content_undo()) status = line;
+                    continue;
+                }
 #endif
-#if defined(XYF_MODS_PAGE) && defined(XYF_SETTING_OPTIONS)
-                    if (action == uint32_t(Action::pick_base)) { // #407: the Firmware page's knob 2
-                        xy_forever::mods_io::base_pick(app.entry);
-                        continue;
-                    }
-                    if (action == uint32_t(Action::mark_base)) { // the Firmware page's m4: a delete mark, or its undo
-                        app.base_note = xy_forever::mods_io::base_mark(app.entry);
-                        continue;
-                    }
-                    if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back (#413: its row
-                        bool done = false; // goes; a line only when it cannot be)
-                        const char* said = xy_forever::mods_io::undo_change(app.entry, done);
-                        app.changes_note = done ? 0 : said;
+#if defined(XYF_MODS_PAGE)
+                if (action == uint32_t(Action::pick_base)) { // #407: the Firmware page's knob 2
+                    xy_forever::mods_io::base_pick(app.entry);
+                    continue;
+                }
+                if (action == uint32_t(Action::mark_base)) { // the Firmware page's m4: a delete mark, or its undo
+                    app.base_note = xy_forever::mods_io::base_mark(app.entry);
+                    continue;
+                }
+                if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back (#413: its row
+                    bool done = false; // goes; a line only when it cannot be)
+                    const char* said = xy_forever::mods_io::undo_change(app.entry, done);
+                    app.changes_note = done ? 0 : said;
 #if defined(XYF_MENU_LOG)
-                        xy_forever::usb_service::menu_log_event("changes: undo:", said ? said : "-");
+                    xy_forever::usb_service::menu_log_event("changes: undo:", said ? said : "-");
 #endif
-                        continue;
-                    }
+                    continue;
+                }
 #endif
 #if defined(XYF_MODS_PAGE)
-                    if (boots) { // #197: the inputs set, then converge (the progress screen)
-                        using namespace xy_forever::mods_io;
-                        converge_begin(action == uint32_t(Action::safe_mode) ? why_safe :
-                                       action == uint32_t(Action::restore)   ? why_restore :
-                                                                               why_apply);
-                        continue;
-                    }
+                if (boots) { // #197: the inputs set, then converge (the progress screen)
+                    using namespace xy_forever::mods_io;
+                    converge_begin(action == uint32_t(Action::safe_mode) ? why_safe :
+                                   action == uint32_t(Action::restore)   ? why_restore :
+                                                                           why_apply);
+                    continue;
+                }
 #endif
-#if defined(XYF_SETTINGS) && defined(XYF_SETTING_OPTIONS)
-                    // #187: a value's knob on the Settings pages: #191, in effect at once and saved on its own at a
-                    // quiet moment (Mod memory as the Mods page, built at the next boot); the line says why not.
-                    if (action == uint32_t(Action::set_setting)) {
-                        if (app.entry != xyf::settings::row_memory)
-                            app.settings_note = xy_forever::usb_service::settings_set(app.entry, app.setting_pick);
+#if defined(XYF_SETTINGS)
+                // #187: a value's knob on the Settings pages: #191, in effect at once and saved on its own at a
+                // quiet moment (Mod memory as the Mods page, built at the next boot); the line says why not.
+                if (action == uint32_t(Action::set_setting)) {
+                    if (app.entry != xyf::settings::row_memory)
+                        app.settings_note = xy_forever::usb_service::settings_set(app.entry, app.setting_pick);
 #if defined(XYF_MODS_PAGE)
-                        else if (xyf::mods_on()) app.settings_note = xy_forever::mods_io::memory_flip(); // (or why not)
-                        else app.settings_note = "Mods: not available in this build."; // #414: no Mod memory row
+                    else if (xyf::mods_on()) app.settings_note = xy_forever::mods_io::memory_flip(); // (or why not)
+                    else app.settings_note = "Mods: not available in this build."; // #414: no Mod memory row
 #else
-                        else app.settings_note = "Mods: not available in this build.";
+                    else app.settings_note = "Mods: not available in this build.";
 #endif
-                        continue;
-                    }
-                    if (action == uint32_t(Action::uninstall)) { // #318: the Uninstall page's hold, to its end
-                        app.settings_note = xy_forever::usb_service::menu_uninstall();
-                        dirty = 1;
-                        continue;
-                    }
+                    continue;
+                }
+                if (action == uint32_t(Action::uninstall)) { // #318: the Uninstall page's hold, to its end
+                    app.settings_note = xy_forever::usb_service::menu_uninstall();
+                    dirty = 1;
+                    continue;
+                }
 #endif
-                    if (action == uint32_t(Action::open_mods)) {
+                if (action == uint32_t(Action::open_mods)) {
 #if defined(XYF_MODS_PAGE)
-                        if (xyf::mods_on()) {
-                            mods_shown = 1;
-                            xy_forever::mods_io::open();
-                        }
+                    if (xyf::mods_on()) {
+                        mods_shown = 1;
+                        xy_forever::mods_io::open();
+                    }
 #else
                     status = "Mods: not available in this build.";
 #endif
-                        continue;
-                    }
-                    app.screen = xyf::menu::Screen::main; // show the result line
-                    status = "Not available in this build.";
+                    continue;
                 }
+                app.screen = xyf::menu::Screen::main; // show the result line
+                status = "Not available in this build.";
+            }
 #if defined(XYF_ONE_SESSION)
-                XYF_LAP(lap_action);
-                if (usb_view_changed()) dirty = 1; // the USB mark, the activity line or the Info page's image changed
+            XYF_LAP(lap_action);
+            if (usb_view_changed()) dirty = 1; // the USB mark, the activity line or the Info page's image changed
 #endif
 #if defined(XYF_SETTINGS)
-                // #315: the saver's start, frames and end; while it has the screen, nothing else redraws (one full
-                // redraw on the wake shows the menu as it is then).
-                {
-                    // A screen that stays, USB work, a build or a content change: it ends, idle starts again.
+            // #315: the saver's start, frames and end; while it has the screen, nothing else redraws (one full
+            // redraw on the wake shows the menu as it is then).
+            {
+                // A screen that stays, USB work, a build or a content change: it ends, idle starts again.
 #if defined(XYF_MODS_PAGE)
-                    const bool build = xy_forever::usb_service::page_busy() || xy_forever::mods_io::converging();
+                const bool build = xy_forever::usb_service::page_busy() || xy_forever::mods_io::converging();
 #else
-                    const bool build = false;
+                const bool build = false;
 #endif
-                    const bool frame = xyf::saver::pass(
-                        saver, xyf::clock::ms(), xyf::settings::saver_ms(xy_forever::usb_service::settings().saver),
-                        xyf::saver::holds(app, xy_forever::usb_service::trust_prompt()) || build ||
-                            xy_forever::usb_service::host_activity() != 0 || xy_forever::usb_service::host_requested());
-                    if (saver.on) dirty = frame;
-                    else if (frame) dirty = 1;
-                }
+                const bool frame = xyf::saver::pass(
+                    saver, xyf::clock::ms(), xyf::settings::saver_ms(xy_forever::usb_service::settings().saver),
+                    xyf::saver::holds(app, xy_forever::usb_service::trust_prompt()) || build ||
+                        xy_forever::usb_service::host_activity() != 0 || xy_forever::usb_service::host_requested());
+                if (saver.on) dirty = frame;
+                else if (frame) dirty = 1;
+            }
 #endif
-                XYF_LAP(lap_saver);
-                // #413: home's passing line (pass_line) goes passing_ms after it is first drawn, drawn once more
-                if (app.passing && app.passing != status) xyf::menu::pass_line(app, 0); // replaced or gone
-                if (const char* gone = xyf::menu::passing_step(app, ms_since(r.start_cycles))) {
-                    status = " ";
-                    dirty = 1;
+            XYF_LAP(lap_saver);
+            // #413: home's passing line (pass_line) goes passing_ms after it is first drawn, drawn once more
+            if (app.passing && app.passing != status) xyf::menu::pass_line(app, 0); // replaced or gone
+            if (const char* gone = xyf::menu::passing_step(app, ms_since(r.start_cycles))) {
+                status = " ";
+                dirty = 1;
 #if defined(XYF_MENU_LOG)
-                    xy_forever::usb_service::menu_log_event("screen: gone:", gone);
+                xy_forever::usb_service::menu_log_event("screen: gone:", gone);
 #endif
-                }
-                if (dirty || redraw_owed) {
-                    dirty = redraw_owed = 0;
-                    show(0, status);
-                }
-                XYF_LAP(lap_present);
-                // Test 059: after a failed check the menu waits for a choice (never the broken default).
+            }
+            if (dirty || redraw_owed) {
+                dirty = redraw_owed = 0;
+                show(0, status);
+            }
+            XYF_LAP(lap_present);
+            // Test 059: after a failed check the menu waits for a choice (never the broken default).
 #if defined(XYF_ONE_SESSION)
-                // Test 066 (project rule): the boot menu never times out.
-                if (false) {
+            // Test 066 (project rule): the boot menu never times out.
+            if (false) {
 #else
             if (!xy_forever::xyf_boot::menu_forced() && ms_since(r.start_cycles) > last_key_ms + idle_timeout_ms) {
 #endif
-                    r.exit_reason = exit_timeout;
-                    break;
-                }
+                r.exit_reason = exit_timeout;
+                break;
+            }
 #if defined(XYF_ONE_SESSION)
 #if defined(XYF_MODS_PAGE)
-                const bool plan = xy_forever::mods_io::converging(); // #416: a plan's steps run every pass, no pause
+            const bool plan = xy_forever::mods_io::converging(); // #416: a plan's steps run every pass, no pause
 #else
-                const bool plan = false;
+            const bool plan = false;
 #endif
-                // #144: shorter while MTP traffic runs; #416: none while a job works
-                if (const uint32_t pause = plan ? 0u : xy_forever::usb_service::menu_pause_us()) delay_us(pause);
+            // #144: shorter while MTP traffic runs; #416: none while a job works
+            if (const uint32_t pause = plan ? 0u : xy_forever::usb_service::menu_pause_us()) delay_us(pause);
 #else
             delay_us(5000);
 #endif
-            }
-#if defined(XYF_ONE_SESSION)
-            menu_screen = 0;
-#endif
-#if defined(XYF_STAGE2)
         }
+#if defined(XYF_ONE_SESSION)
+        menu_screen = 0;
 #endif
         starting_name();
         if (r.exit_reason != exit_play) starting_why = "no keys for 60 s.";

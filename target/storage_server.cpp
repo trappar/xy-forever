@@ -1,4 +1,5 @@
 #include "tfw_device_check.hpp"
+#include "xyf_crc32.hpp"
 #include "tfw_role_probe.hpp"
 #include "storage_server.hpp"
 #include "xyf_workspace.hpp"
@@ -175,12 +176,7 @@ typedef peer_services::U32 U32;
 volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
 volatile uint8_t& byte(U32 address) { return *reinterpret_cast<volatile uint8_t*>(address); }
 U32 crc(U32 address, U32 count) {
-    U32 value = 0xffffffffu;
-    for (U32 i = 0; i < count; ++i) {
-        value ^= byte(address + i);
-        for (U32 b = 0; b < 8; ++b) value = (value >> 1) ^ (0xedb88320u & (0u - (value & 1u)));
-    }
-    return ~value;
+    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), count);
 }
 // Stock code reached through the served/client calls, beyond the peer
 // session's own identity() spans (which cover 889f4d00..889f9300 with the

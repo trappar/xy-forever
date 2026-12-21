@@ -1,6 +1,5 @@
 """Table CRC-32 matches zlib (host build of the device C++)."""
 
-import ctypes as C
 import random
 import unittest
 import zlib
@@ -41,36 +40,12 @@ if __name__ == '__main__':
 
 @pytest.mark.gate
 class WordCrcAlignmentTest(unittest.TestCase):
-    """Both CRCs read aligned input a word at a time: every start offset and length must agree with zlib."""
+    """The CRC reads aligned input a word at a time: every start offset and length must agree with zlib (the zip CRC
+    runs on the same table)."""
 
     def test_every_alignment(self):
         crc = xyf_hosttest.module('crc32')
         functions = [lambda d, o: crc.update(0, d, o), lambda d, o: crc.update_volatile(0, d, o), crc.zip]
-        # The narrow modes' nibble table (XYF_SMALL_CRC) is the same sources built with another define: the
-        # extension builds each source once, so this one is its own program (crc32_small, hosttest/CMakeLists.txt).
-        small_crc = C.CDLL(str(xyf_hosttest.program('crc32_small')))
-        buffer = C.create_string_buffer(5000 + 8)
-
-        def native(f, *head):
-            def call(data, offset):
-                C.memmove(C.addressof(buffer) + offset, data, len(data))
-                return f(*head, C.addressof(buffer) + offset, len(data))
-
-            return call
-
-        small_crc.zip_crc.restype = C.c_uint32
-        small_crc.zip_crc.argtypes = [C.c_void_p, C.c_uint32]
-        functions.append(native(small_crc.zip_crc))
-        for name in ('crc_update', 'crc_update_volatile'):
-            f = getattr(small_crc, name)
-            f.restype = C.c_uint32
-            f.argtypes = [C.c_uint32, C.c_void_p, C.c_uint32]
-            functions.append(native(f, 0))
-            for sample in (b'', b'123456789', bytes(range(256)) * 15):
-                split = len(sample) // 3
-                first = C.create_string_buffer(sample[:split])
-                last = C.create_string_buffer(sample[split:])
-                self.assertEqual(f(f(0, first, split), last, len(sample) - split), zlib.crc32(sample))
         rng = random.Random(77)
         data = bytes(rng.getrandbits(8) for _ in range(5000))
         for offset in range(4):

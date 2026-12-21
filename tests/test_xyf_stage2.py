@@ -5,13 +5,10 @@ import re
 import struct
 import unittest
 import zlib
-from pathlib import Path
 
 import xyf_hosttest
 
 from xy_forever import xyf_stage2 as S
-
-ROOT = Path(__file__).resolve().parents[1]
 
 OK, SIZE, MAGIC, ABI, HEADER_CRC, FLAGS, WINDOW, ENTRY, IMAGE_CRC, STAGE1, BUILD_ID, IMAGE_SHA = range(12)
 BEGIN, END = 0x8AB90000, 0x8AC00000
@@ -82,12 +79,11 @@ class Stage2Test(unittest.TestCase):
             self.assertEqual(self.check(bytes(good)), expect, hex(load))
 
     def test_constants_match_host_tool_and_layout(self):
-        v = [self.lib.constant(i) for i in range(10)]
+        v = [self.lib.constant(i) for i in range(5)]
         self.assertEqual((v[0], v[1]), S.WINDOW)
         self.assertEqual((v[0], v[1]), (BEGIN, END))
         self.assertEqual(v[2], END - BEGIN)
-        self.assertEqual((v[3], v[4], v[5]), (S.HEADER_BYTES, S.ABI, 1))
-        self.assertEqual((v[6], v[7], v[8], v[9]), (0, 1, 0x10000, 0xFFFFFFFF))
+        self.assertEqual((v[3], v[4]), (S.HEADER_BYTES, S.ABI))
         self.assertEqual(self.lib.path().decode(), S.PATH)
         # Window lies in the module's 1 MiB region, above the stack top, clear of every other buffer.
         self.assertEqual(BEGIN >> 20, 0x8AB00000 >> 20)
@@ -101,8 +97,6 @@ class Stage2Test(unittest.TestCase):
             (0x8C000000, 0x8C03C000),
         ):
             self.assertTrue(END <= lo or BEGIN >= hi, (hex(lo), hex(hi)))
-        header = (ROOT / 'target/xyf_stage2.hpp').read_text()
-        self.assertIn('sizeof(Services) == 20 && sizeof(Abi) == 32', header)
 
     def test_sha_digest_matches_hashlib(self):
         image = b'stage two' * 100

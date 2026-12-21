@@ -122,9 +122,6 @@ static const uint32_t catalog_buffer = 0x8b810000u, catalog_capacity = 0x1000u; 
 static const uint32_t library_buffer = 0x8b812000u;                                 // a: Library; b: Catalog
 static const uint32_t scan_buffer = 0x8b814000u, scan_capacity = 0xa000u;          // a: scan scratch
 static const uint32_t blob_ms = 15000;          // b: bound for the catalog transfer
-static const uint32_t write_ms = 30000;         // b: bound for set-default (a's write + remount + rescan)
-// a: set-default plan and read-back, in staging (free until a boot command).
-static const uint32_t plan_buffer = 0x8b820000u, readback_buffer = 0x8b822000u;
 #if defined(XYF_ONE_SESSION)
 // v3: no session cap (wrap-safe xyf_clock); the menu stays up as long as the user wants.
 // A's idle rule still ends a session whose B stopped talking.
@@ -188,44 +185,6 @@ void link_answer(uint32_t& value, uint32_t& error);
 // off. close_ms bounds the wait for a request still open (wait: false: not waited for).
 static const uint32_t close_ms = 500;
 bool link_close(bool wait);
-#endif
-// b: set the default to catalog entry (blocks at most write_ms); status text.
-const char* set_default(uint32_t entry);
-#if defined(XYF_STAGE2)
-// Stage 2 "hello" (--xyf-stage2, FINDINGS-stage2.md): with PLAY held, after
-// the catalog, b sends STAGE2; a reads xyf::stage2::path read-only, runs
-// xyf::stage2::accept (header, window, CRC, SHA-256) and serves the file as a
-// blob, or an 8-byte refusal blob ("XYSN", status | check << 8). b accepts it
-// again, copies the image into the load window, verifies the copy, flushes
-// the data cache and invalidates the instruction cache. key_ui then calls it
-// once (xyf_stage2_enter) before the stage-1 menu. Read-only: no write of any
-// kind. Never on a normal (no-PLAY) boot.
-static const uint32_t item_stage2 = 0x12;
-static const uint32_t stage2_ms = 15000;        // b: bound for the stage-2 blob (incl. a's read + hash)
-enum Stage2Status : uint32_t {
-    s2_none = 0,
-    s2_ready = 1,
-    s2_storage = 2,
-    s2_open = 3,
-    s2_read = 4,
-    s2_check = 5,
-    s2_link = 6,
-    s2_copy = 7,
-    s2_refused = 8
-};
-struct Stage2Info {
-    uint32_t status, check, file_bytes, version;   // a: served/refused; b: received/accepted
-    uint32_t entry, exit, load_ms, run_ms;          // b: entry called, exit code (0xffffffff not run)
-};
-static_assert(sizeof(Stage2Info) == 32, "Stage2Info layout");
-// key_ui hooks (b): validated entry (0 if none), and the run's outcome.
-uint32_t stage2_entry();
-void stage2_done(uint32_t exit, uint32_t run_ms);
-#if defined(XYF_STAGE2_MENU)
-// Stage 2 main (ABI 2, --xyf-stage2-menu): the catalog blob exactly as a
-// sent it (catalog_buffer; 0 and bytes = 0 when b could not decode it).
-const uint8_t* catalog_blob(uint32_t& bytes);
-#endif
 #endif
 }}
 #endif

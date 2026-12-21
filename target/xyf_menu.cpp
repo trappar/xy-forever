@@ -3,13 +3,6 @@
 #include "xyf_mods_switch.hpp"
 namespace xyf { namespace menu {
 namespace {
-#if !defined(XYF_SETTING_OPTIONS)
-uint32_t step(uint32_t value, uint32_t count, bool forward) {
-    if (!count) return 0;
-    if (forward) return value + 1 >= count ? 0 : value + 1;
-    return value == 0 ? count - 1 : value - 1;
-}
-#endif
 bool usable(const State& s, uint32_t i) { return s.catalog && i < s.catalog->count && (s.catalog->items[i].flags & 1); }
 const char* const no_setup = "No mods are saved: the OP-XY already boots without them.";
 bool storage_down(const State& s) { return s.storage != storage_unknown && s.storage != storage_ready; }
@@ -31,7 +24,6 @@ void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
 
 void rescan(State& s, const catalog::Catalog* catalog) {
     const uint32_t row = s.main_selected, storage = s.storage;
-#if defined(XYF_SETTING_OPTIONS)
     // Field by field: a copy of the whole state could compile to memcpy.
     const Screen screen = s.screen, back = s.setting_back;
     const bool packs = screen == Screen::content || screen == Screen::pack;
@@ -44,11 +36,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     const char* const base_note = s.base_note;
     const bool hold = s.hold, timed = s.hold_timed;
     const uint32_t since = s.hold_since, fill = s.hold_fill;
-#endif
     const char* const passing = s.passing; // #413: home's passing line keeps its time
     const uint32_t passing_since = s.passing_since;
     const bool passing_timed = s.passing_timed;
-#if defined(XYF_SETTING_OPTIONS)
     // The packs as read (the caller's): kept on every screen, so no frame shows them gone while they are read again
     const char* const* const pack_names = s.pack_names;
     const uint8_t* const pack_flags = s.pack_flags;
@@ -59,14 +49,12 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     uint8_t rows[settings::sections + settings::rows];
     for (uint32_t i = 0; i != settings::sections; ++i) rows[i] = s.settings_rows[i];
     for (uint32_t i = 0; i != settings::rows; ++i) rows[settings::sections + i] = s.setting_value[i];
-#endif
     start(s, catalog, true);
     s.storage = storage; // 193: the view stays (the caller's loop updates it)
     s.passing = passing;
     s.passing_since = passing_since;
     s.passing_timed = passing_timed;
     s.main_selected = row;
-#if defined(XYF_SETTING_OPTIONS)
     for (uint32_t i = 0; i != settings::sections; ++i) s.settings_rows[i] = rows[i];
     for (uint32_t i = 0; i != settings::rows; ++i) s.setting_value[i] = rows[settings::sections + i];
     s.pack_names = pack_names;
@@ -100,7 +88,6 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.pack_fact = pack_fact;
     s.pack_result = result;
     s.pack_op = op; // a flip made as a job ended: saved once the list is read again
-#endif
 }
 
 const char* boot_label(const State& s) {
@@ -115,7 +102,6 @@ const char* boot_label(const State& s) {
     return "Continue (built-in OP-XY)"; // offline modes: the embedded stock OS
 }
 
-#if defined(XYF_SETTING_OPTIONS)
 const char* main_label(const State&, uint32_t item) {
     static const char* const names[main_items] = {"firmware", "content", "mods", "changes", "settings"};
     return item < main_items ? names[item] : "";
@@ -159,25 +145,7 @@ const char* main_note(const State& s) { // a refused key's line; the saved selec
     if (storage_down(s)) return 0;
     return s.continue_note ? s.continue_note : s.refusal_disk;
 }
-#else
-const char* main_label(const State& s, uint32_t item) {
-    switch (item) {
-    case item_continue: return boot_label(s);
-    case item_safe: return s.safe_label ? s.safe_label : "Boot without mods";
-    case item_mods: return "Mods";
-    case item_settings: return "Settings";
-    default: return "";
-    }
-}
 
-const char* main_note(const State& s) {     // a storage line while storage is down; the safe row's while it stands
-    if (s.note && (storage_down(s) || (s.note == no_setup && !s.safe_label))) return s.note;
-    if (s.note && s.note != no_setup && (s.note == s.refusal_build || s.note == s.refusal_disk)) return s.note; // #293
-    return s.main_selected == item_continue && !storage_down(s) ? s.continue_note : 0; // the saved selection's
-}
-#endif
-
-#if defined(XYF_SETTING_OPTIONS)
 uint32_t setting_value(const State& s, uint32_t row) {
     if (row == settings::row_memory)
         return s.memory == settings::memory_standard || s.memory == settings::memory_expanded ?
@@ -371,7 +339,6 @@ Action content_key(State& s, uint32_t k) {
     return pack_toggle(s);
 }
 }
-#endif
 
 namespace {
 // The first row's PLAY before #187, m4 since: converge to what is saved, then boot (#197).
@@ -397,7 +364,6 @@ const char* storage_refusal(const State& s) {
     return s.storage == storage_unavailable ? "Storage unavailable: the firmware library can't be read." :
                                               "Storage is still starting.";
 }
-#if defined(XYF_SETTING_OPTIONS)
 // #407: knob 2 turned on home's firmware row: the next (or previous) base that can boot, clamped, picked as the
 // Firmware page's knob 2 picks one (pick_base).
 Action base_step(State& s, bool down) {
@@ -480,107 +446,30 @@ Action home_key(State& s, uint32_t k) {
     default: return Action::none;
     }
 }
-#endif
 }
 
 Action key(State& s, uint32_t k, bool pressed) {
     if (k == key_shift) {
-#if defined(XYF_SETTING_OPTIONS)
         // #187: home labels m1-m4 with what SHIFT does, so its press and release show at once
         const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::home_empty ||
                                                        s.screen == Screen::content || s.screen == Screen::pack);
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
-#else
-        s.shift_held = pressed;
-        return Action::none;
-#endif
     }
-#if defined(XYF_SETTING_OPTIONS)
     if (s.hold) { // the band has the keys: only m4's release counts (let go before the end: nothing happens)
         if (k != key_track1 + 3 || pressed) return Action::none;
         s.hold = false;
         return Action::redraw;
     }
-#endif
     if (!pressed) return Action::none;
     s.pressed = true; // #413: a failure's line stays until a key: the caller's home line, the pages' own here
     s.settings_note = 0;
-#if defined(XYF_SETTING_OPTIONS)
     s.pack_result = s.changes_note = s.base_note = 0;
     if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
     if (in_settings(s.screen)) return settings_key(s, k);
     if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
     if (s.screen == Screen::changes) return changes_key(s, k);
     if (s.screen == Screen::firmware || s.screen == Screen::base) return firmware_key(s, k);
-#else
-    if (k & key_turn) k &= ~(key_turn | knob_bits); // a knob turn: - / + on these pages
-    k = as_play(k);
-    const bool minus = k == key_minus, plus = k == key_plus, play = k == key_play;
-    if (k == key_stop) { // back
-        const Screen back = s.screen == Screen::info       ? s.info_return :
-                            s.screen == Screen::home_empty ? Screen::home_empty :
-                                                             home(s);
-        if (back == s.screen) return Action::none;
-        s.screen = back;
-        return Action::redraw;
-    }
-    switch (s.screen) {
-    case Screen::main:
-        if (minus || plus) {
-            s.note = 0;
-            s.main_selected = step(s.main_selected, main_items, plus);
-            return Action::redraw;
-        }
-        if (k - key_track1 < tracks) {
-            s.note = 0;
-            s.main_selected = k == key_track1 + 3 ? uint32_t(item_settings) : k - key_track1;
-            return Action::redraw;
-        }
-        if (!play) return Action::none;
-        if (needs_storage(s, s.main_selected)) { // 193: refused with the reason (Settings still opens)
-            s.note = storage_refusal(s);
-            return Action::redraw;
-        }
-        s.note = 0;
-        switch (s.main_selected) {
-        case item_continue: return boot(s); // #197: converge to what is saved, then boot
-        case item_safe: return safe_boot(s); // at once: Boot without mods, or Restore
-        case item_mods: return Action::open_mods;
-        default:
-            s.screen = Screen::settings;
-            s.settings_note = 0;
-            return Action::redraw;
-        }
-    case Screen::info:
-        if (play) {
-            s.screen = s.info_return;
-            return Action::redraw;
-        }
-        return Action::none;
-    case Screen::settings: {
-        if (minus || plus) {
-            s.settings_selected = step(s.settings_selected, settings::rows, plus);
-            s.settings_note = 0;
-            return Action::redraw;
-        }
-        if (!play) return Action::none;
-        if (s.settings_selected != settings::row_about) {
-            s.entry = s.settings_selected;
-            return Action::set_setting;
-        }
-        s.info_return = Screen::settings;
-        s.screen = Screen::info; // #21: the About page (once Info on the home menu)
-        return Action::redraw;
-    }
-    case Screen::home_empty:
-        if (!play) return Action::none; // 188: one row, About (MTP is always on)
-        s.info_return = Screen::home_empty;
-        s.screen = Screen::info;
-        return Action::redraw;
-    default: break; // the redesigned pages: never opened here
-    }
-#endif
     return Action::none;
 }
 void pass_line(State& s, const char* line) {
@@ -600,7 +489,6 @@ const char* passing_step(State& s, uint32_t now_ms) {
     return gone;
 }
 uint32_t passing_due(const State& s) { return s.passing && s.passing_timed ? s.passing_since + passing_ms : 0; }
-#if defined(XYF_SETTING_OPTIONS)
 namespace {
 const uint32_t hold_step_ms = hold_ms / hold_steps;
 }
@@ -626,5 +514,4 @@ uint32_t hold_due(const State& s) {
     if (!s.hold || !s.hold_timed) return 0;
     return s.hold_since + (s.hold_fill + 1) * hold_step_ms;
 }
-#endif
 }}

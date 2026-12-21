@@ -3,7 +3,6 @@ Usage: uv run tests/ui_preview.py [OUTDIR] (mise run preview)  (default: private
        uv run tests/ui_preview.py --web (mise run web-menu): the website's menu screens, WEB_MENUS."""
 
 import sys
-import tempfile
 from array import array
 from pathlib import Path
 
@@ -91,16 +90,14 @@ def main():
 
     out = Path(sys.argv[1]) if sys.argv[1:] else PREVIEWS
     out.mkdir(parents=True, exist_ok=True)
-    for folder in (out, out / 'mods', out / 'offline', out / 'stage2'):  # #418: no stale screens left beside new ones
+    for folder in (out, out / 'mods', out / 'offline'):  # #418: no stale screens left beside new ones
         for old in folder.glob('*.png'):
             old.unlink()
-    with tempfile.TemporaryDirectory() as tmp:
-        lib = build()
-        fb = framebuffer(lib)
-        product_previews(lib, fb, out)
-        mods_previews(lib, fb, out / 'mods')
-        offline_previews(lib, fb, out / 'offline')
-        stage2_previews(tmp, out / 'stage2')
+    lib = build()
+    fb = framebuffer(lib)
+    product_previews(lib, fb, out)
+    mods_previews(lib, fb, out / 'mods')
+    offline_previews(lib, fb, out / 'offline')
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
@@ -444,25 +441,6 @@ def offline_previews(lib, fb, out):
     png(out / 'library.png', pixels(fb))
     lib.ui_render_home(fb, 0)
     png(out / 'home-empty.png', pixels(fb))
-
-
-def stage2_previews(tmp, out):
-    """Main stage 2 (ABI 2): the real stage-2 program (target/stage2_menu.cpp)
-    run against a scripted stage 1 (tests/stage2_menu_bridge.cpp); each frame
-    is what it presents through begin_frame/end_frame."""
-    from test_xyf_stage2_menu import PLAY, PLUS, Stage2Program, build_stage2, press
-
-    out.mkdir(parents=True, exist_ok=True)
-    p = Stage2Program(build_stage2(tmp, 'preview'))
-    p.run(lost=0)
-    png(out / 'stage2-1-main.png', pixels(p.fb))
-    p.run(press(PLUS) + press(PLAY), lost=4)
-    png(out / 'stage2-2-safe-row.png', pixels(p.fb))  # nothing saved: why
-    p.run(lost=0, note='Not available in this build.')
-    png(out / 'stage2-3-note.png', pixels(p.fb))
-    q = Stage2Program(build_stage2(tmp, 'preview-empty'))
-    q.run(lost=0, blob=None)
-    png(out / 'stage2-4-no-library.png', pixels(q.fb))
 
 
 if __name__ == '__main__':

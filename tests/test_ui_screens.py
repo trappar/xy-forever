@@ -237,7 +237,7 @@ class UiScreensTest(unittest.TestCase):
         text = unit_text(ROOT / 'target/key_ui.cpp')  # draw_screen is in its part key_ui_display.ipp
         body = text[text.index('void draw_screen(') : text.index('void flush_framebuffer(')]
         literals = re.findall(r'"((?:[^"\\\n]|\\.)*)"', body)
-        self.assertIn('Connected to a computer (xyf_host.py)', literals)
+        self.assertIn('USB control: allow this computer? (asked)', literals)
         for line in literals:
             self.assertLessEqual(len(line) * 6 - 1, P.WIDTH - 2 * 16, line)
 

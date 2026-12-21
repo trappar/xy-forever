@@ -1,5 +1,5 @@
 // Part of sim/devices.cpp: the menu's and the Mods page's keys (as key_ui dispatch), included in place.
-#if defined(XYF_MODS_PAGE) && defined(XYF_SETTING_OPTIONS)
+#if defined(XYF_MODS_PAGE)
 // As key_ui's undo_change action (#293, #187): the Changes row's input put back (#413: a line only when it cannot be).
 void undo_change() {
     bool done = false;
@@ -55,7 +55,6 @@ void sim_act(xyf::menu::Action action) {
         return;
     }
 #if defined(XYF_SETTINGS)
-#if defined(XYF_SETTING_OPTIONS)
     if (action == xyf::menu::Action::set_setting) { // as key_ui (#187: a value's knob)
         if (sim_app.entry != xyf::settings::row_memory)
             sim_app.settings_note = usb_service::settings_set(sim_app.entry, sim_app.setting_pick);
@@ -64,7 +63,6 @@ void sim_act(xyf::menu::Action action) {
                      sim_app.settings_note ? sim_app.settings_note : "");
         return;
     }
-#endif
 #endif
     if (boots) { // as key_ui: the inputs set, then converge
         xyf_sim::log("menu: %s", action == Action::safe_mode ? "safe mode" :
@@ -83,7 +81,6 @@ void sim_act(xyf::menu::Action action) {
         return;
     }
 #endif
-#if defined(XYF_SETTING_OPTIONS)
     if (action == xyf::menu::Action::undo_change) { // as key_ui (#293: a row that can't be undone here)
         undo_change();
         return;
@@ -99,17 +96,12 @@ void sim_act(xyf::menu::Action action) {
                      sim_app.base_note ? sim_app.base_note : "");
         return;
     }
-#endif
     if (action == xyf::menu::Action::redraw) info_drawn();
     if (action == xyf::menu::Action::redraw && sim_app.note) // 193: a row refused while storage starts
         xyf_sim::log("menu: line: %s", sim_app.note);
     else if (action == xyf::menu::Action::redraw)
         xyf_sim::log("menu: screen %u row %u setting %u", uint32_t(sim_app.screen), sim_app.main_selected,
-#if defined(XYF_SETTING_OPTIONS)
                      xyf::menu::settings_row(sim_app)); // #187: the setting (xyf_settings.hpp Row) or fact
-#else
-                     sim_app.settings_selected);
-#endif
     else if (action != xyf::menu::Action::none)
         xyf_sim::log("menu: action %u (not simulated: no effect)", uint32_t(action));
 }

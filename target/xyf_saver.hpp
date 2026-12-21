@@ -108,9 +108,7 @@ inline bool pass(State& s, uint32_t now, uint32_t timeout_ms, bool busy) {
 // The screens that stay (an error or a question): the #65 question (asked), m4 held on Changes or Uninstall (the hold band), storage
 // unavailable (the main menu says how out).
 inline bool holds(const menu::State& m, bool asked) {
-#if defined(XYF_SETTING_OPTIONS)
     if (m.hold) return true;
-#endif
     return asked || m.storage == menu::storage_unavailable;
 }
 // The frame: black but the mark. full (or the first frame, or another framebuffer): the whole screen; else only the

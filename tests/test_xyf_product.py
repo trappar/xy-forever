@@ -9,14 +9,10 @@ from xy_forever.paths import DECRYPTED, SESSIONS
 
 
 class ProductLayoutTest(unittest.TestCase):
-    def test_only_the_product_modes_are_wide(self):
+    def test_every_mode_is_the_wide_product(self):
         for mode in builder.MODES:
-            wide = builder.product_kind(mode) in builder.PRODUCT_MODES  # the MTP USB test build is the product's
-            if wide:
-                self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB80000, 0x8AB84000), mode)
-            else:
-                self.assertIn(mode, ('xyf-stage2', 'xyf-stage2-menu'))
-                self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB0E000, 0x8AB12000), mode)
+            self.assertEqual(builder.product_kind(mode), 'xyf-product', mode)  # each test build is the product's
+            self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB80000, 0x8AB84000), mode)
 
     def test_one_product_mode(self):
         # xyf-product-v2 (build 064's two-session flow) was removed.
@@ -73,7 +69,7 @@ class ProductFlowTest(unittest.TestCase):
         self.assertIn('xyf-product', builder.GC_MODES)
         f = builder.features('xyf-product')
         self.assertTrue(all(f[k] for k in ('usb', 'menu_link', 'remote_read', 'file_boot')))
-        self.assertFalse(f['stage2'] or f['stage2_menu'])
+        self.assertTrue(f['stage2_service'])
         self.assertTrue(f['mtp'])  # 091: MTP mode from the v3 menu
 
 
@@ -99,7 +95,6 @@ class ModsSwitchTest(unittest.TestCase):
         try:
             builder.target_source = lambda name: on if name == 'xyf_mods_switch.hpp' else real(name)
             self.assertTrue(builder.mods_in('xyf-product'))
-            self.assertFalse(builder.mods_in('xyf-stage2'))
         finally:
             builder.target_source = real
 

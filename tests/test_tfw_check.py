@@ -334,7 +334,6 @@ class BuilderRules(unittest.TestCase):
         self.assertFalse(builder.ROM_TARGETS & builder.FORBIDDEN_TARGETS)
         self.assertEqual(builder.TFW_CHECK_MODES, ('xyf-product',))
         self.assertIn('XYF_TFW_CHECK', builder.usb_switches('xyf-product'))
-        self.assertNotIn('XYF_TFW_CHECK', builder.usb_switches('xyf-stage2'))
 
     def test_otp_rules(self):
         good = self.listing()

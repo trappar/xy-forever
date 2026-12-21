@@ -51,8 +51,8 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   `0x1fc00200`, `0x1fc01004`, `0x1fc01100`, `0x1fc01200`).
 - **Retained heap:** `0x88a65bf8..0x8aa65bf4` (allocator table at `0x88a2a4d0`). The
   old default module address `0x8a800000` lay inside it.
-- **Cold layout:** ROM trampoline at `0x11a00000`, RAM loader `0x88a3477a`; the embedded OS at
-  `0x8b000000` exists in offline modes only (none in the product). Memory map below.
+- **Cold layout:** ROM trampoline at `0x11a00000`, RAM loader `0x88a3477a`; no build mode embeds the
+  stock OS (the old offline modes put it at `0x8b000000`). Memory map below.
 - **Reboot marker:** SDRAM `0x8bfff000` ("YXFR"; magic, ~magic, reason, crash
   restarts). SDRAM survives a soft reset, not a power cycle. As B starts the OS
   (`usb_service::home_os_start`) it leaves "menu" (`0x401`, 0 restarts) after a boot once asked over USB

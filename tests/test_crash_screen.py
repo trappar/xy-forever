@@ -125,7 +125,6 @@ class CrashScreenTest(unittest.TestCase):
             ('command', 1),
             ('check_blob', 1),
             ('catalog_blob', 3),
-            ('stage2_blob', 1),
             ('handshake', 1),
             ('catalog_first', 1),
             ('link_close', 1),

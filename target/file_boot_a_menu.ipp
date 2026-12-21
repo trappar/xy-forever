@@ -202,45 +202,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
 #endif
             continue;
         }
-#if defined(XYF_STAGE2)
-        if (item == xyf_boot::item_stage2) {
-            a_serve_stage2(session, storage, mounted);
-            continue;
-        }
-#endif
-#if defined(XYF_STATE_WRITE)
-        if (item >= xyf::state_write::item_set_default &&
-            item < xyf::state_write::item_set_default + xyf::library::max_entries) {
-            // The only storage write: next A/B state slot, then rescan so the
-            // next catalog shows the result. The image boot path is untouched.
-            using namespace xyf::state_write;
-            U32 status = status_not_mounted, seq = 0;
-            services::U32 step = 0;
-            U32 write_result = 0;
-            if (mounted && storage.direct_ready()) {
-                Plan& plan = *reinterpret_cast<Plan*>(xyf_boot::plan_buffer);
-                if (!plan_default(lib, item - item_set_default, plan)) status = status_plan;
-                else {
-                    seq = plan.seq;
-                    const cold_storage::Result w =
-                        storage.write_state_slot(plan.path, reinterpret_cast<const Byte*>(plan.text), plan.length,
-                                                 reinterpret_cast<Byte*>(xyf_boot::readback_buffer), step);
-                    write_result = U32(w);
-                    status = w == cold_storage::Result::ok ? status_ok : status_storage;
-                }
-                if (storage.direct_ready()) {
-                    const xyf::library::Error error = xyf::library::scan_direct(
-                        storage, lib, reinterpret_cast<Byte*>(xyf_boot::scan_buffer), xyf_boot::scan_capacity);
-                    if (error != xyf::library::Error::ok) xyf::library::detail::reset(lib);
-                    catalog_bytes = xyf::catalog::encode(lib, reinterpret_cast<Byte*>(xyf_boot::catalog_buffer),
-                                                         xyf_boot::catalog_capacity);
-                }   // else: remount failed; boot commands refuse, end() still runs below
-            }
-            r.menu.state_write = status | (write_result & 0xffu) << 8 | (step & 0xffu) << 16 | (seq & 0xffu) << 24;
-            session.touch(now());
-            continue;
-        }
-#endif
 #if defined(XYF_MENU_ON_FAILURE)
         // Test 059: CHECK (default or entry) reads, matches and admits the image while
         // storage stays mounted, and answers with a status blob; the following BOOT of the
