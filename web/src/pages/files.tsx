@@ -9,6 +9,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DirEntry } from 'xy-forever';
 import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button.tsx';
+import { ChevronRight } from '@/components/icons.tsx';
 import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
@@ -279,18 +280,11 @@ export default function FilesPage() {
                               onClick={() => fold(path)}
                               className="-ml-2 grid size-8 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 text-soft hover:text-primary"
                             >
-                              <svg
+                              <ChevronRight
                                 aria-hidden
-                                width="16"
-                                height="16"
-                                viewBox="0 0 16 16"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.75"
+                                size={16}
                                 className={cn('transition-transform', open_ && 'rotate-90')}
-                              >
-                                <path d="M6 3l5 5-5 5" />
-                              </svg>
+                              />
                             </button>
                           ) : (
                             <span aria-hidden className="-ml-2 size-8 shrink-0" />

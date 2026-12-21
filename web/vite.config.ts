@@ -11,7 +11,7 @@ import { xyfRelay } from 'xy-forever/test/relay.ts';
 
 export const alias = [{ find: /^@\//, replacement: fileURLToPath(new URL('./src/', import.meta.url)) }];
 
-// Copy the rewritten HTML for static routes and keep the notices with the published files.
+// Copy the rewritten HTML for static routes and as 404.html, and keep the notices with the published files.
 const staticSite: Plugin = {
   name: 'xyf-static-site',
   apply: 'build',
@@ -25,6 +25,8 @@ const staticSite: Plugin = {
       const { staticPaths } = (await import(/* @vite-ignore */ routing)) as typeof import('./src/routing.ts');
       for (const path of staticPaths())
         this.emitFile({ type: 'asset', fileName: `${path}/index.html`, source: index.source });
+      // the app for every other address too, served with status 404: the router shows its Page not found
+      this.emitFile({ type: 'asset', fileName: '404.html', source: index.source });
       const notices = [
         '../LICENSE',
         'src/vendor/open-xy/LICENSE',

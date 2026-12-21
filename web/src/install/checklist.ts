@@ -128,7 +128,7 @@ export const POLL_MS = 700,
   STALL_MS = 20_000;
 /** An earlier XY Forever boots OS 1.2.1 after its setup: the link then drops. */
 const STARTED =
-  'Your OP–XY added OS 1.2.1 and is starting it. Switch it off, then on while holding PLAY: this page finds it.';
+  'Your OP-XY added OS 1.2.1 and is starting it. Switch it off, then on while holding PLAY: this page finds it.';
 
 /** The computer from the browser's platform: a Mac, else Windows (the page supports only these two). */
 export function computerOf(nav: { userAgentData?: { platform?: string }; platform?: string }): Computer {
@@ -314,7 +314,7 @@ export function installFlow(deps: InstallDeps) {
             problem = {
               group: 3,
               title: 'The setup has not started',
-              detail: 'XY Forever runs, but has not started adding OS 1.2.1. Switch your OP–XY off and on.',
+              detail: 'XY Forever runs, but has not started adding OS 1.2.1. Switch your OP-XY off and on.',
             };
           render();
           return;
@@ -354,11 +354,11 @@ export function installFlow(deps: InstallDeps) {
           e instanceof DOMException && e.name === 'NotFoundError'
             ? {
                 group: 1,
-                title: 'No OP–XY in file transfer yet',
-                detail: 'Press 3, then 2, until your OP–XY shows "mtp mode active". Then send again.',
+                title: 'No OP-XY in file transfer yet',
+                detail: 'Press 3, then 2, until your OP-XY shows "mtp mode active". Then send again.',
               }
             : message === BUSY
-              ? { group: 1, title: 'Another app is using your OP–XY', detail: `${message} Nothing was copied.` }
+              ? { group: 1, title: 'Another app is using your OP-XY', detail: `${message} Nothing was copied.` }
               : { group: current(), title: 'That did not work', detail: message };
       }
     } finally {
@@ -413,7 +413,7 @@ export function installFlow(deps: InstallDeps) {
   async function send(): Promise<void> {
     setWork({ label: 'Getting XY Forever', fraction: null });
     const data = await ourImage();
-    setWork({ label: 'Choose your OP–XY when your browser asks', fraction: null });
+    setWork({ label: 'Choose your OP-XY when your browser asks', fraction: null });
     await copyOverMtp(deps.usb, data, (text, f) =>
       setWork({ label: text.replace(/\.\.\.$/, ''), fraction: f ?? null }),
     );
@@ -438,10 +438,10 @@ export function installFlow(deps: InstallDeps) {
   async function switchDevMenuOn(): Promise<void> {
     if (!teBoot) throw new Error('This browser has no Web MIDI: open this page in Chrome or Edge.');
     devMenu = 'checking';
-    setWork({ label: 'Checking your OP–XY in te-boot', fraction: null });
+    setWork({ label: 'Checking your OP-XY in te-boot', fraction: null });
     const { verdict } = await teBoot.check().catch(() => {
       throw new Error(
-        'Your OP–XY did not answer in te-boot. Hold COM while switching it on, connect USB, then try again.',
+        'Your OP-XY did not answer in te-boot. Hold COM while switching it on, connect USB, then try again.',
       );
     });
     if (verdict.kind !== 'ok') throw new InstallStop(verdict);
@@ -465,13 +465,13 @@ export function installFlow(deps: InstallDeps) {
             group: 2,
             title: 'No XY Forever answered',
             detail:
-              'If your OP–XY started its usual OS, the write did not happen: hold COM while switching it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
+              'If your OP-XY started its usual OS, the write did not happen: hold COM while switching it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
           }
         : {
             group: 0,
             title: 'No XY Forever found',
             detail:
-              'Hold PLAY while switching your OP–XY on, then find it again. Not installed yet? Follow the steps below.',
+              'Hold PLAY while switching your OP-XY on, then find it again. Not installed yet? Follow the steps below.',
           };
       return;
     }

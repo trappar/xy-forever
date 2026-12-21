@@ -11,6 +11,7 @@ import {
   lazyRouteComponent,
   redirect,
   retainSearchParams,
+  rootRouteId,
 } from '@tanstack/react-router';
 import { remembered, useConnection } from './connection.ts';
 import { modsOn } from './flags.ts';
@@ -55,12 +56,14 @@ const manage = createRoute({
 const device = createRoute({
   getParentRoute: () => manage,
   path: '/',
+  staticData: { title: 'Device' },
   component: lazyRouteComponent(() => import('./pages/device.tsx')),
 });
 /** #393: with mods off (flags.ts) the page's links lead to the Device page. */
 const mods = createRoute({
   getParentRoute: () => manage,
   path: 'mods',
+  staticData: { title: 'Mods' },
   beforeLoad: () => {
     if (!modsOn()) throw redirect({ to: '/manage/', replace: true });
   },
@@ -74,6 +77,7 @@ export interface FilesSearch {
 const files = createRoute({
   getParentRoute: () => manage,
   path: 'files',
+  staticData: { title: 'Files' },
   validateSearch: (search: Record<string, unknown>): FilesSearch => {
     const dir = typeof search['dir'] === 'string' ? search['dir'].replace(/^\/+|\/+$/g, '') : '';
     return dir ? { dir } : {};
@@ -83,16 +87,19 @@ const files = createRoute({
 const firmware = createRoute({
   getParentRoute: () => manage,
   path: 'firmware',
+  staticData: { title: 'Firmware' },
   component: lazyRouteComponent(() => import('./pages/firmware.tsx')),
 });
 const content = createRoute({
   getParentRoute: () => manage,
   path: 'content',
+  staticData: { title: 'Content' },
   component: lazyRouteComponent(() => import('./pages/content.tsx')),
 });
 const settings = createRoute({
   getParentRoute: () => manage,
   path: 'settings',
+  staticData: { title: 'Settings' },
   component: lazyRouteComponent(() => import('./pages/settings.tsx')),
 });
 /** The earlier pages' links (bookmarks, the README of a release) lead to their Manage pages. */
@@ -108,6 +115,7 @@ const install = createRoute({ getParentRoute: () => root, path: 'install' });
 const installIndex = createRoute({
   getParentRoute: () => install,
   path: '/',
+  staticData: { title: 'Install' },
   component: lazyRouteComponent(() => import('./pages/install.tsx')),
 });
 /** The earlier install flow had a path per stage (#178): each leads to the one Install page, and the static build
@@ -143,11 +151,22 @@ export const router = createRouter({
 
 router.subscribe('onResolved', () => {
   entry = false;
+  const { matches } = router.state;
+  // no route but the root: an address the site does not have (its Page not found)
+  const title =
+    matches.at(-1)?.routeId === rootRouteId
+      ? 'Page not found'
+      : matches.findLast((m) => m.staticData.title)?.staticData.title;
+  document.title = title ? `${title} · XY Forever` : 'XY Forever';
 });
 
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;
+  }
+  /** A page's name in the browser's tab, before " · XY Forever" (none: the site's name alone). */
+  interface StaticDataRouteOption {
+    title?: string;
   }
 }
 

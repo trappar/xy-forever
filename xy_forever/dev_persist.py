@@ -254,7 +254,7 @@ def boot(dev, always):
     code, _ = dev.call(P.CONTINUE)
     if code:
         return False, moddev.plain(code)
-    return True, 'boot requested' if always else 'boot requested. Hold PLAY at power-on for Firmware'
+    return True, 'boot requested' if always else 'boot requested; hold PLAY at power-on to switch firmware'
 
 
 def run(dev, image, content, kind, out=print, detail=lambda line: None):

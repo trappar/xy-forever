@@ -185,7 +185,7 @@ async function handedOff(page: Page): Promise<void> {
   expect(new URL(page.url()).pathname).toBe('/install/');
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '4');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
-  expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP–XY on');
+  expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP-XY on');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
   await page.getByRole('button', { name: 'Open Device' }).click();
   await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'attached' });
@@ -539,7 +539,7 @@ test('an uninstall that would restore a custom firmware with a long name names i
   }
 });
 
-test('Mac: sent, then (never granted here) Connect to your OP–XY; the page follows the setup step by step and hands over once it ends', async () => {
+test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follows the setup step by step and hands over once it ends', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch the setup's steps

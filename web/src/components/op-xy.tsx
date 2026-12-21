@@ -1,0 +1,9 @@
+// The device's name in running text, and the words more than one page uses for it. "OP-XY" never breaks across lines.
+import type { ReactNode } from 'react';
+
+/** Words kept on one line (a product name with a hyphen). */
+export const NoBreak = ({ children }: { children: ReactNode }) => <span className="whitespace-nowrap">{children}</span>;
+export const OpXy = () => <NoBreak>OP-XY</NoBreak>;
+
+/** The button that opens the browser's port chooser, and the words that point to it. */
+export const FIND_MY_OP_XY = 'Find my OP-XY';

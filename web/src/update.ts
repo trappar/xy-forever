@@ -53,14 +53,14 @@ type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | '
 /** The update's five steps (#283), in order. */
 export const UPDATE_STEPS = [
   'Downloading and checking',
-  'Sending to your OP–XY',
+  'Sending to your OP-XY',
   'Writing and reading back',
   'Restarting into the XY Forever menu',
   'Checking the version',
 ] as const;
 
 /** Where an update stands: its step (an index into UPDATE_STEPS), the bar (null: no measure) with its words, and,
- * while the OP–XY does not come back by itself, what to do. */
+ * while the OP-XY does not come back by itself, what to do. */
 export interface UpdateStep {
   readonly step: number;
   readonly fraction: number | null;
@@ -71,13 +71,13 @@ export interface UpdateStep {
 /** How long the restart is waited for before the owner is asked to switch on holding PLAY; each later try's bound. */
 const RESTART_MS = 20_000;
 export const NOT_BACK =
-  'Your OP–XY did not come back by itself. The update is written and checked. Switch your OP–XY off, then on while holding PLAY: this page reconnects by itself.';
+  'Your OP-XY did not come back by itself. The update is written and checked. Switch your OP-XY off, then on while holding PLAY: this page reconnects by itself.';
 
 /**
  * Installs the chosen release (Stable or Canary) and confirms its image from HELLO after a restart into the menu.
- * report: each step and its progress; alive: every sign of the OP–XY while it works (a staged piece, a log line, a
+ * report: each step and its progress; alive: every sign of the OP-XY while it works (a staged piece, a log line, a
  * progress event), so the page can say when it stops answering. A restart that does not come back within RESTART_MS
- * asks for PLAY at power-on and reconnects once the OP–XY answers (until signal fires).
+ * asks for PLAY at power-on and reconnects once the OP-XY answers (until signal fires).
  */
 export async function updateXyf(
   client: UpdateClient,
@@ -100,12 +100,12 @@ export async function updateXyf(
       report({ step: 1, fraction: done / image.length, detail: '' });
     },
   });
-  report({ step: 2, fraction: null, detail: 'Keep your OP–XY powered and connected.' });
+  report({ step: 2, fraction: null, detail: 'Keep your OP-XY powered and connected.' });
   alive();
   const stopLog = client.onLog(alive);
   const stopProgress = client.onProgress(({ phase, done, total }) => {
     alive();
-    // the bar: written in its first half, read back in its second (1.37; an older OP–XY sends no progress)
+    // the bar: written in its first half, read back in its second (1.37; an older OP-XY sends no progress)
     const part = total > 0 ? Math.min(1, done / total) : 0;
     report({
       step: 2,

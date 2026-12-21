@@ -2,36 +2,24 @@
 // file", and dropping a file anywhere on a page.
 import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, ReactNode } from 'react';
+import { ArrowRightLeft, Check, Copy, Download, Pencil, Trash2, Undo2, Upload, X } from '@/components/icons.tsx';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
+import { errorText } from '../device.ts';
 
-const PATHS = {
-  replace: 'M4 9h13l-3-3M20 15H7l3 3',
-  rename: 'M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4',
-  remove: 'M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
-  keep: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
-  save: 'M5 12l5 5 9-10',
-  cancel: 'M6 6l12 12M18 6L6 18',
-  download: 'M12 4v12M7 11l5 5 5-5M5 20h14',
-  copy: 'M9 9h11v11H9zM5 15V4h11M14.5 12v5M12 14.5h5',
+const ICONS = {
+  replace: ArrowRightLeft,
+  rename: Pencil,
+  remove: Trash2,
+  keep: Undo2,
+  save: Check,
+  cancel: X,
+  download: Download,
+  copy: Copy,
 } as const;
-export type IconName = keyof typeof PATHS;
-
-const Icon = ({ name, size = 26 }: { name: IconName; size?: number }) => (
-  <svg
-    aria-hidden
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d={PATHS[name]} />
-  </svg>
-);
+export type IconName = keyof typeof ICONS;
 
 /** A row's icon button: label names it for screen readers and as its tooltip. */
 export function IconButton({
@@ -47,6 +35,7 @@ export function IconButton({
   tone?: 'del' | 'ok';
   disabled?: boolean | undefined;
 }) {
+  const Shown = ICONS[icon];
   return (
     <button
       type="button"
@@ -56,7 +45,7 @@ export function IconButton({
       onClick={onClick}
       disabled={disabled}
     >
-      <Icon name={icon} />
+      <Shown aria-hidden size={26} />
     </button>
   );
 }
@@ -165,12 +154,6 @@ export function ChooseFile({
   );
 }
 
-const Upload = () => (
-  <svg aria-hidden width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.5">
-    <path d="M14 19V5M8 11l6-6 6 6M5 23h18" />
-  </svg>
-);
-
 /** The dashed area that takes a file: dropped on the page, or chosen; over: a file is dragged over the page (a drop
  * anywhere on it lands here). */
 export function DropZone({
@@ -201,7 +184,7 @@ export function DropZone({
         over ? 'border-primary bg-[#1a1206] text-primary' : 'border-input',
       )}
     >
-      <Upload />
+      <Upload aria-hidden size={28} />
       <p className="m-0 text-lg">{text}</p>
       <ChooseFile accept={accept} onFile={onFile} disabled={disabled} />
       {extra}
@@ -266,3 +249,29 @@ export function Refused({ title, children, actions }: { title: string; children:
 
 /** A visually hidden page heading (the sidebar names the page). */
 export const PageTitle = ({ children }: { children: string }) => <h1 className="sr-only">{children}</h1>;
+
+/** A page's first read of the OP-XY, until it lands: one quiet line, or why it failed with Try again. */
+export function Reading({
+  query,
+  what,
+}: {
+  query: Pick<UseQueryResult, 'error' | 'isFetching' | 'refetch'>;
+  what: string;
+}) {
+  if (!query.error)
+    return (
+      <p role="status" className="m-0 text-muted-foreground">
+        Reading {what}…
+      </p>
+    );
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3">
+      <p className="m-0">
+        Couldn't read {what}: {errorText(query.error)}
+      </p>
+      <Button size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+        Try again
+      </Button>
+    </div>
+  );
+}

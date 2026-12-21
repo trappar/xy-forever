@@ -440,7 +440,7 @@ def watch(args, out=print, sleep=time.sleep, run=dev_build):
     if not folder.is_dir():
         out('xyf dev: refused: %s is not a folder' % folder)
         return 2
-    out('xyf dev: watching %s for new builds (Ctrl-C stops)' % folder)
+    out('xyf dev: watching %s; each new build boots once (Ctrl-C stops)' % folder)
     try:
         seen = builds(folder)
         while True:
@@ -449,7 +449,7 @@ def watch(args, out=print, sleep=time.sleep, run=dev_build):
             seen = now
             if new:
                 build = max(new, key=lambda b: now[b])
-                out('build %s' % build)
+                out('xyf dev: new build %s' % build)
                 if run(args, build, out) == STOPPED:
                     return STOPPED
             sleep(POLL_S)
@@ -561,7 +561,7 @@ def copy_new(dev, folder, out=print):
             show(out, data, local)
     folder.mkdir(parents=True, exist_ok=True)
     record.write_text(json.dumps(seen, indent=1, sort_keys=True) + '\n')
-    out('xyf logs: %d new of %d on the OP-XY' % (len(new), len(files)))
+    out('xyf logs: copied %d new of %d files on the OP-XY' % (len(new), len(files)))
     return new, read
 
 

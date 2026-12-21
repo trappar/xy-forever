@@ -676,9 +676,9 @@ class WatchTest(Synthetic, unittest.TestCase):
         self.assertEqual(
             lines,
             [
-                'xyf dev: watching %s for new builds (Ctrl-C stops)' % root,
-                'build %s' % (root / 'mine-002'),
-                'build %s' % old,
+                'xyf dev: watching %s; each new build boots once (Ctrl-C stops)' % root,
+                'xyf dev: new build %s' % (root / 'mine-002'),
+                'xyf dev: new build %s' % old,
                 'xyf dev: stopped',
             ],
         )
@@ -849,7 +849,7 @@ class LogsTest(unittest.TestCase):
         self.assertIn('/yaffs2/xy-forever/log/notes.txt (31 bytes): %s' % (out / 'xy-forever/log/notes.txt'), lines)
         self.assertIn('  at engine.cpp:42', lines)
         self.assertNotIn('  I main[1]: start', lines)  # the OS's logs: only the newest's tail, by newest_os_log
-        self.assertEqual(lines[-1], 'xyf logs: 4 new of 4 on the OP-XY')
+        self.assertEqual(lines[-1], 'xyf logs: copied 4 new of 4 files on the OP-XY')
         lines.clear()
         files['/yaffs2/xy-forever/log/prod-b.bin'] = b'\xee' * (xyf.LOG_LIMIT + 5)  # the next boot's report
         new, read = xyf.copy_new(dev, out, lines.append)
@@ -859,7 +859,7 @@ class LogsTest(unittest.TestCase):
             [
                 '/yaffs2/xy-forever/log/prod-b.bin (%d bytes, the first %d): %s'
                 % (xyf.LOG_LIMIT + 5, xyf.LOG_LIMIT, out / 'xy-forever/log/prod-b.bin'),
-                'xyf logs: 1 new of 4 on the OP-XY',
+                'xyf logs: copied 1 new of 4 files on the OP-XY',
             ],
         )
 
@@ -1066,7 +1066,7 @@ class LogsInTheSimulatorTest(unittest.TestCase):
                 [
                     '%s (25 bytes): %s' % (path, local),
                     lines[1],
-                    'xyf logs: 2 new of 2 on the OP-XY',
+                    'xyf logs: copied 2 new of 2 files on the OP-XY',
                     "%s, the OS's newest log (its last start; no xyf dev boot noted on this computer): all 1 lines"
                     % path,
                     '  got request to reboot...',

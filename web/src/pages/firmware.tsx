@@ -20,7 +20,18 @@ import {
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
-import { ChooseFile, DropZone, IconButton, PageTitle, ProgressPanel, Refused, useFileDrop } from '@/components/kit.tsx';
+import { ArrowRightLeft } from '@/components/icons.tsx';
+import {
+  ChooseFile,
+  DropZone,
+  IconButton,
+  PageTitle,
+  ProgressPanel,
+  Reading,
+  Refused,
+  useFileDrop,
+} from '@/components/kit.tsx';
+import { OpXy } from '@/components/op-xy.tsx';
 import { cn } from '@/lib/utils.ts';
 import { reread, rereadStopped, savePack, showChange, useLibrary } from '../data.ts';
 import type { FirmwareRow, Library } from '../data.ts';
@@ -77,13 +88,14 @@ async function inspectFile(
 /** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, xyf_mods_changes.ipp base_kept). */
 function kept(row: FirmwareRow, lib: Library): string | null {
   if (row.id === STOCK) return 'OP-XY 1.2.1 stays: uninstall and mods need it.';
-  if (row.id === lib.saved.base) return 'Boots next: it can’t be deleted.';
-  if (row.id === lib.running) return 'The default: it can’t be deleted.';
+  if (row.id === lib.saved.base) return "Boots next: it can't be deleted.";
+  if (row.id === lib.running) return "The default: it can't be deleted.";
   return null;
 }
 
 export default function FirmwarePage() {
-  const { data: lib } = useLibrary();
+  const libQuery = useLibrary();
+  const lib = libQuery.data;
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [name, setName] = useState('');
   const [sending, setSending] = useState<{ title: string; fraction: number | null } | null>(null);
@@ -196,7 +208,13 @@ export default function FirmwarePage() {
 
   const working = install.isPending || switching !== null;
   const drop = useFileDrop((file) => void take(file), !working);
-  if (!lib) return <PageTitle>Firmware</PageTitle>;
+  if (!lib)
+    return (
+      <>
+        <PageTitle>Firmware</PageTitle>
+        <Reading query={libQuery} what="the firmware library" />
+      </>
+    );
   const own = lib.entries.filter((e) => e.own).length;
   const marked = (row: FirmwareRow) => packMarked({ id: row.id, source: '' }, lib.saved.packs);
   const nameWhy = chosen && !chosen.replace && name ? nameRefusal(name) : null;
@@ -334,19 +352,7 @@ export default function FirmwarePage() {
                                 aria-label={`Replace ${firmwareName(row)} with another .ldr or .zip`}
                                 title="Replace"
                               >
-                                <svg
-                                  aria-hidden
-                                  width="26"
-                                  height="26"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="1.75"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                >
-                                  <path d="M4 9h13l-3-3M20 15H7l3 3" />
-                                </svg>
+                                <ArrowRightLeft aria-hidden size={26} />
                                 <input
                                   type="file"
                                   accept=".ldr,.zip"
@@ -386,7 +392,7 @@ export default function FirmwarePage() {
         </table>
         {lib.entries.some(marked) && (
           <p className="-mt-4 m-0 text-muted-foreground">
-            Firmware marked <span className="text-primary">delete</span> is deleted the next time your OP-XY starts.
+            Firmware marked <span className="text-primary">delete</span> is deleted the next time your <OpXy /> starts.
           </p>
         )}
 
