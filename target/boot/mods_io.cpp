@@ -220,9 +220,10 @@ bool menu_state(xyf::menu::State& a) {
         uint32_t marks = 0;
         for (uint32_t i = 0; i != l.count; ++i) {
             const uint32_t k = l.rows[i].kind;
-            marks |= k == xch::k_delete || k == xch::k_pack         ? 1u << xyf::menu::item_content :
-                     k == xch::k_startup || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
-                                                                      0u; // other changes: the Changes row
+            marks |= k == xch::k_delete || k == xch::k_pack ? 1u << xyf::menu::item_content :
+                     k == xch::k_startup || k == xch::k_base_delete || k == xch::k_base_import ?
+                                                              1u << xyf::menu::item_firmware :
+                                                              0u; // other changes: the Changes row
         }
         uint32_t doomed = 0, deletable = 0; // the Firmware page's delete marks, and the rows m4 can mark
         for (uint32_t i = 0; c && i != c->count && i != 32; ++i) {

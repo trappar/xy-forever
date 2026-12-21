@@ -9,12 +9,13 @@
 namespace xyf { namespace catalog {
 static const uint32_t magic = 0x32435958u; // "XYC2"
 static const uint32_t max_entries = library::max_entries;
-static const uint8_t flag_usable = 1, flag_content_missing = 8, flag_invalid_record = 16;
+static const uint8_t flag_usable = 1, flag_pending = 2, flag_duplicate = 4, flag_content_missing = 8,
+                     flag_invalid_record = 16;
 static const uint8_t flag_mod_set = 32; // an assembled mod set (a generation): never a base
 struct Item {
     char id[32], name[48], version[32];
     uint8_t kind, flags;                             // flags: 1 usable, 8 content not installed, 16 bad metadata,
-                                                     // 32 an assembled mod set; bits 2/4 unused
+                                                     // 32 an assembled mod set; 2 pending, 4 duplicate in inbox
     uint16_t machines;
 };
 static_assert(sizeof(Item) == 116, "Item layout");
@@ -22,6 +23,11 @@ struct Catalog {
     uint32_t count, default_index;                   // default_index = 0xffffffff when none
     Item items[max_entries];
 };
+inline bool inbox_firmware(const Catalog& c) {
+    for (uint32_t i = 0; i < c.count; ++i)
+        if (c.items[i].flags & (flag_pending | flag_duplicate)) return true;
+    return false;
+}
 static const uint32_t header_bytes = 16;             // magic, count, default_index, reserved
 static const uint32_t max_bytes = header_bytes + max_entries * sizeof(Item) + 4;
 // Returns bytes written (0 if capacity is too small).

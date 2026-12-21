@@ -364,6 +364,8 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     namespace xc = xyf::converge;
     if (!mounted || !storage.direct_ready()) return 0;
     U32 doubt = 0;
+    for (U32 i = 0; i < lib.count; ++i)
+        if (lib.entries[i].inbox) doubt |= xc::doubt_firmware;
     if (a_present(storage, xyf::journal::path) || a_present(storage, xyf::journal::old)) doubt |= xc::doubt_job;
     if (lib.content.kind == xyf::content::switching) doubt |= xc::doubt_switching;
     const int32_t def = xyf::library::find(lib, lib.state.default_id);

@@ -98,6 +98,9 @@ void changes_compute(const char* base, uint32_t ops) {
         if (base_doomed(i)) {
             char name[xch::name_bytes];
             xch::add(l, xch::k_base_delete, false, i, xyf::menu::firmware_name(name, sizeof(name), c->items[i]));
+        } else if (c->items[i].flags & xyf::catalog::flag_pending) {
+            char name[xch::name_bytes];
+            xch::add(l, xch::k_base_import, true, i, xyf::menu::firmware_name(name, sizeof(name), c->items[i]));
         }
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);

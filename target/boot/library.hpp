@@ -4,6 +4,7 @@
 #include "records/store.hpp"
 #include "records/state.hpp"
 #include "content/content.hpp"
+#include "content/firmware_inbox.hpp"
 #include "records/package_record.hpp"
 // XY Forever firmware library (docs/STORAGE.md): scans
 // /yaffs2/xy-forever/{state-a.json, state-b.json, firmware/<id>/{manifest.json,os.ldr}}
@@ -32,7 +33,7 @@ static const uint32_t dirent_type = 10, dirent_name = 11, dirent_regular = 8;
 struct Entry {
     char id[store::max_id + 1];
     store::Info info;
-    bool has_info, image_present;
+    bool has_info, image_present, pending, inbox;
     bool invalid_record;        // selected JSON exists but cannot be used; no legacy fallback
     uint32_t machines;         // optional native manifest.json count; no inference from external layout history
     bool content_missing;      // its content is not installed in /yaffs2/content/ (content_installed)
@@ -128,6 +129,47 @@ template<class Fs> bool list(Fs& fs, const char* directory, Library& out, bool& 
 }
 }
 
+// Scan only the public envelope. Never treat these selectable placeholders as bootable files.
+template<class Fs> void scan_firmware_inbox(Fs& fs, Library& out) {
+    using namespace detail;
+    const uint32_t dir = fs.direct_opendir("/yaffs2/xy-forever/inbox");
+    if (!dir) return;
+    for (uint32_t i = 0; i != 256; ++i) {
+        const uint8_t* e = fs.direct_readdir(dir);
+        if (!e) break;
+        if (e[dirent_type] != dirent_regular) continue;
+        const char* name = reinterpret_cast<const char*>(e + dirent_name);
+        uint32_t n = 0;
+        while (n < 64 && name[n]) ++n;
+        if (n == 64 || n <= 4 || name[n - 4] != '.' || (name[n - 3] | 32) != 't' || (name[n - 2] | 32) != 'f' ||
+            (name[n - 1] | 32) != 'w')
+            continue;
+        char file[path_capacity];
+        if (!path(file, root, "/inbox/", name)) continue;
+        const int fd = fs.direct_open(file);
+        if (fd < 0) continue;
+        uint8_t head[0x48];
+        const int got = fs.direct_read(fd, head, sizeof(head));
+        firmware_inbox::Preview p;
+        if (fs.direct_close(fd) || got < 0 || !firmware_inbox::preview(head, uint32_t(got), p)) continue;
+        const int32_t idx = find(out, p.id);
+        if (idx >= 0) {
+            out.entries[idx].inbox = true;
+            continue;
+        }
+        const uint32_t before = out.count;
+        add_entry(out, p.id);
+        if (before == out.count) continue;
+        Entry& pending = out.entries[before];
+        pending.inbox = pending.pending = pending.has_info = pending.content_missing = true;
+        pending.info.kind = store::kind_official;
+        for (uint32_t k = 0; (pending.info.name[k] = "OP-XY"[k]); ++k) {}
+        for (uint32_t k = 0; (pending.info.version[k] = p.version[k]); ++k) {}
+    }
+    fs.direct_closedir(dir);
+    sort(out);
+}
+
 template<class Fs> Error scan_direct(Fs& fs, Library& out, uint8_t* scratch, uint32_t scratch_bytes) {
     using namespace detail;
     reset(out);
@@ -145,7 +187,6 @@ template<class Fs> Error scan_direct(Fs& fs, Library& out, uint8_t* scratch, uin
         out.count = 0;
         return Error::directory;
     }
-    if (missing) return Error::ok;                 // no firmware folder yet: empty library
     sort(out);
     for (uint32_t i = 0; i != out.count; ++i) {
         Entry& e = out.entries[i];
@@ -167,6 +208,7 @@ template<class Fs> Error scan_direct(Fs& fs, Library& out, uint8_t* scratch, uin
         e.content_missing = !content_installed(out.content, e);
         finish(out, e);
     }
+    scan_firmware_inbox(fs, out);
     return Error::ok;
 }
 }}

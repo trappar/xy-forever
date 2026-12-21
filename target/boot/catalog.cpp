@@ -43,6 +43,9 @@ uint32_t encode(const library::Library& library, uint8_t* out, uint32_t capacity
         field(r + 80, 32, e.info.version);
         r[112] = uint8_t(e.info.kind);
         r[113] = uint8_t((e.usable ? 1 : 0) |
+                         (e.pending ? flag_pending | flag_content_missing :
+                          e.inbox   ? flag_duplicate :
+                                      0) |
                          (e.image_present && e.content_missing && !e.invalid_record ? flag_content_missing : 0) |
                          (e.invalid_record ? flag_invalid_record : 0) |
                          (e.has_info && e.info.has_generation ? flag_mod_set : 0));
@@ -90,6 +93,7 @@ void describe(const Item& item, char* out, uint32_t capacity) {
         for (; *s && at + 1 < capacity; ++s) out[at++] = *s;
     };
     if (item.flags & flag_invalid_record) put("invalid manifest.json");
+    else if (item.flags & flag_pending) put("installs at next boot");
     else if (item.flags & flag_content_missing) put("content not installed");
     else if (!(item.flags & 1)) put("missing os.ldr");
     else {
