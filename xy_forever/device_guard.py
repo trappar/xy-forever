@@ -17,7 +17,7 @@ def path_in(path, area):
 
 def device_guard(spec, kind, payload, test_area):
     """None when a real device may get this request, else why not. Allowed: reads (file.hash and file.read_stream among them), the screenshot,
-    staging, storage.space version 1, file.write_staged, file.delete, file.rmdir, file.mkdir, file.rename, file.copy (its target) and
+    staging, storage.space version 1 (either storage), file.write_staged, file.delete, file.rmdir, file.mkdir, file.rename, file.copy (its target) and
     file.write_begin (1.18; with file.write_data and file.write_end) in the test area (or with a token
     no staging or path matches), file.list, job.status, a mods.apply or job.cancel the device refuses, every
     restart into the menu, and the requests the device refuses without doing anything (unknown
@@ -53,8 +53,8 @@ def device_guard(spec, kind, payload, test_area):
         'settings.get',  # 1.43: reads RAM only
     ):
         return None
-    if name == 'storage.space' and value == 1:
-        return None  # read-only startup readiness probe, version 1
+    if name == 'storage.space' and len(payload) in (4, 8) and payload[:4] == struct.pack('<I', 1):
+        return None  # read-only: version 1, with or without the storage (1.44)
     if name == 'mods.apply':  # 1.10: only requests refused before anything
         if (
             len(payload) < 33

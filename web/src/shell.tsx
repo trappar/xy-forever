@@ -135,12 +135,25 @@ function Status() {
   const free = useFreeSpace(true);
   return (
     <section aria-label="OP-XY status" className="flex flex-col gap-[18px] border-t px-2.5 pt-[18px] text-sm">
-      {free !== null && (
-        <div className="flex justify-between gap-2" data-testid="free-space">
-          <span className="text-muted-foreground">Free space</span>
-          <span>{bytesText(free)}</span>
-        </div>
-      )}
+      {free !== null &&
+        (free.user === null ? (
+          <div className="flex justify-between gap-2" data-testid="free-space">
+            <span className="text-muted-foreground">Free space</span>
+            <span>{bytesText(free.system)}</span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5" data-testid="free-space">
+            <span className="text-muted-foreground">Free space</span>
+            <dl className="m-0 flex flex-col gap-1.5">
+              {(['system', 'user'] as const).map((name) => (
+                <div key={name} className="flex justify-between gap-2" data-testid={`free-space-${name}`}>
+                  <dt className="pl-3 text-muted-foreground">{name}</dt>
+                  <dd className="m-0">{bytesText(free[name] ?? 0)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
       <div className="flex min-h-8 items-center justify-between gap-2">
         <span
           className="flex items-center gap-2"

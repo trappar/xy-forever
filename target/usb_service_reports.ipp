@@ -332,11 +332,14 @@ void storage_space_product(U32 a, U32 b, U32& hi, U32& lo) {
     lo = (ll & 0xffffu) | (mid << 16);
     hi = hh + (lh >> 16) + (hl >> 16) + (mid >> 16);
 }
+// 1.44: an optional second word names the storage, 0 system (/yaffs2), 1 user (/fat32); without it, system.
 void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
-    U32 code = length != 4            ? P::s_bad_request :
-               P::get32(payload) > 1  ? P::s_unsupported :
-               P::get32(payload) != 1 ? P::s_bad_request :
-                                        P::s_ok;
+    const U32 storage = length == 8 ? P::get32(payload + 4) : 0;
+    U32 code = length != 4 && length != 8 ? P::s_bad_request :
+               P::get32(payload) > 1      ? P::s_unsupported :
+               P::get32(payload) != 1     ? P::s_bad_request :
+               storage > 1                ? P::s_bad_request :
+                                            P::s_ok;
     if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
         code = P::s_busy;
     if (!code && !a_serving()) code = P::s_link;
@@ -346,7 +349,7 @@ void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
     if (!code) code = file_client::mount_ready(mounted);
     if (!code) {
         uint8_t record[file_client::space_bytes];
-        const file_client::Reply r = file_client::statfs("/yaffs2", record);
+        const file_client::Reply r = file_client::statfs(storage ? "/fat32" : "/yaffs2", record);
         if (r.outcome) code = file_client::status(r.outcome);
         else if (r.value != 0) code = r.error == file_client::enoent ? P::s_not_found : P::s_storage;
         else if (!P::get32(record)) code = P::s_storage;

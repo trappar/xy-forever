@@ -53,14 +53,16 @@ def frames_v3(frame=(0, 0, 0, 0, [0] * 8), input=(0, 0, 0, 0, [0] * 8), tail=(0,
 
 
 class Device:
-    def __init__(self, *bodies):
+    def __init__(self, *bodies, proto='1.43'):
         self.bodies = list(bodies)
+        self.hello_info = P.Hello('XYF1;proto=%s;cmds=%032x' % (proto, 1 << P.ids.STORAGE_SPACE))
 
     def call(self, command, payload=b'', timeout=None):
         if command == P.STATUS:
             return 0, self.bodies.pop(0) if len(self.bodies) > 1 else self.bodies[0]
-        assert command == P.ids.STORAGE_SPACE and payload == struct.pack('<I', 1)
-        return 0, struct.pack('<IQ', 1, 3 * 2**20)
+        assert command == P.ids.STORAGE_SPACE
+        storage = {struct.pack('<I', 1): 0, struct.pack('<II', 1, 0): 0, struct.pack('<II', 1, 1): 1}[payload]
+        return 0, struct.pack('<IQ', 1, (3, 5)[storage] * 2**20)
 
 
 class HostProbeTest(unittest.TestCase):
@@ -175,7 +177,18 @@ class HostProbeTest(unittest.TestCase):
         printed.assert_called_once_with('x', flush=True)
 
     def test_space(self):
-        self.assertEqual(self.run_lines(host_probe.space, Device(b'')), ['free: 3145728 bytes (3.0 MiB)'])
+        """Both storages from protocol 1.44; the system storage alone before."""
+        self.assertEqual(
+            self.run_lines(host_probe.space, Device(b'', proto='1.44')),
+            ['system: 3145728 bytes free (3.0 MiB)', 'user: 5242880 bytes free (5.0 MiB)'],
+        )
+        self.assertEqual(self.run_lines(host_probe.space, Device(b'')), ['system: 3145728 bytes free (3.0 MiB)'])
+
+    def test_hello_since(self):
+        self.assertTrue(P.Hello('XYF1;proto=1.44').since('1.44'))
+        self.assertTrue(P.Hello('XYF1;proto=2.0').since('1.44'))
+        self.assertFalse(P.Hello('XYF1;proto=1.9').since('1.44'))
+        self.assertFalse(P.Hello('XYF1').since('1.44'))  # pre-v1: 1
 
     def test_layouts_match_the_device_headers(self):
         knob = (ROOT / 'target/knob_input.hpp').read_text()

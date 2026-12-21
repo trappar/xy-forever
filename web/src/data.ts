@@ -8,12 +8,14 @@ import { MutationObserver, useQuery } from '@tanstack/react-query';
 import {
   changedInputs,
   configGet,
+  freeSpace,
   isXyfError,
   libraryBases,
   listPacks,
   packOn,
   replaceable,
   savePackChanges,
+  userSpaceAnswered,
 } from 'xy-forever';
 import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
 import { useConnection } from './connection.ts';
@@ -21,19 +23,26 @@ import { device, deviceBusy, errorText, queryClient } from './device.ts';
 import { notice } from './notice.ts';
 import { checkSettings } from './settings.ts';
 
-/** Free bytes on the OP-XY's storage (storage.space); while a job holds the storage (busy), the last value read. */
-async function freeSpace(): Promise<number | null> {
+/** Free bytes on the OP-XY's two storages; user is null on an OP-XY before protocol 1.44 (system only). */
+export interface Space {
+  readonly system: number;
+  readonly user: number | null;
+}
+
+/** storage.space for each storage; while a job holds the storage (busy), the last value read. */
+export async function readSpace(): Promise<Space | null> {
   try {
-    const r = await device().call('storage.space', { version: 1 });
-    return r.free_high * 2 ** 32 + r.free_low;
+    const client = device();
+    const system = await freeSpace(client, 'system');
+    return { system, user: userSpaceAnswered(client) ? await freeSpace(client, 'user') : null };
   } catch (error) {
-    if (isXyfError(error, 'busy')) return queryClient.getQueryData<number | null>(['space']) ?? null;
+    if (isXyfError(error, 'busy')) return queryClient.getQueryData<Space | null>(['space']) ?? null;
     throw error;
   }
 }
 
 export const useFreeSpace = (enabled: boolean) =>
-  useQuery({ queryKey: ['space'], queryFn: freeSpace, enabled }).data ?? null;
+  useQuery({ queryKey: ['space'], queryFn: readSpace, enabled }).data ?? null;
 
 export interface Packs {
   readonly packs: readonly ContentPack[];

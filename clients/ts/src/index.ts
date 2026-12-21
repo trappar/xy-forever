@@ -1,5 +1,5 @@
 // Public entry (browser and Node): connecting (Web Serial), the call layer, typed errors, files, firmware, packs,
-// settings, the device's jobs, and the generated protocol module. Node's TCP transport: the `./node` entry. Mod
+// settings, free space, the device's jobs, and the generated protocol module. Node's TCP transport: the `./node` entry. Mod
 // packages, builds and the mod index: the `./experimental` entry. Developer commands and the raw link: the `./dev`
 // entry (unstable). Test-only commands exist in none (src/v1.ts leaves them out). Only what another
 // app needs is here; strings and values only XY Forever's own web app uses: `./app` (workspace only, unpublished).
@@ -76,6 +76,8 @@ export type { ContentPack, PackChange, PackWhere } from './packs.ts';
 export { CONFIG_FLAGS, configGet, configSend, configSet } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { SERIAL_OFF_VALUE, SETTINGS, settingsAnswered, settingsGet, settingsSet } from './settings.ts';
+export { freeSpace, userSpaceAnswered } from './space.ts';
+export type { StorageName } from './space.ts';
 export type { DeviceSettings, SettingName, SettingSpec, SettingValue } from './settings.ts';
 export type { ErrorCode } from './errors.ts';
 export type { Opener, Transport, TransportSink } from './transport.ts';

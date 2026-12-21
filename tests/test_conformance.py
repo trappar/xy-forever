@@ -152,6 +152,7 @@ class DeviceGuardTest(unittest.TestCase):
             ('stage.data', bytes(5)),
             ('stage.end', b''),
             ('storage.space', u32(1)),
+            ('storage.space', u32(1) + u32(1)),  # 1.44: the user storage
             ('device.reboot', b''),
             ('device.reboot', u32(2)),
             ('device.reboot', u32(0)),
@@ -181,6 +182,7 @@ class DeviceGuardTest(unittest.TestCase):
             ('menu.continue', u32(1)),
             ('service.hold', u32(1)),
             ('service.hold', u32(0)),
+            ('storage.space', u32(2)),  # not version 1: unknown to the guard
             (0x05, bytes(8)),
             (0x33, u32(0)),
             (0x34, bytes(8)),

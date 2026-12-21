@@ -11,6 +11,10 @@ Power on holding ▶ (PLAY) so the XY Forever menu is open, plug in USB, and cho
 time a computer sends a command, the OP-XY asks whether to allow it: press m4 (allow). A browser that has connected
 before connects by itself when the menu opens.
 
+While connected, the sidebar shows the pages, the free space on each of the OP-XY's storages, **system** and
+**user** (named as on [Files](#files)), and **Disconnect**. An OP-XY on an XY Forever before the user figure shows
+the system one only.
+
 ## Device
 
 Shows the firmware that boots next and the version of XY Forever.

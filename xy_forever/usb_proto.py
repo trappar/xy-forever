@@ -108,6 +108,16 @@ class Hello:
     def answers(self, kind):
         return self.pre_v1 or bool(self.cmds >> kind & 1)
 
+    def since(self, version):
+        """True when the device speaks protocol version ('1.44') or later."""
+        have = tuple(int(p) if p.isdigit() else 0 for p in self.proto.split('.'))
+        return have >= tuple(int(p) for p in version.split('.'))
+
+    @property
+    def user_space(self):
+        """storage.space answers for the user storage (/fat32) too (1.44)."""
+        return self.answers(ids.STORAGE_SPACE) and self.since('1.44')
+
     @property
     def pipe(self):
         """Requests a tool may keep in flight for file.read_stream and file.write_data (1.33 `pipe`; 1 before), and
