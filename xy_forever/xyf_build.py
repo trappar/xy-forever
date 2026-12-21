@@ -1206,7 +1206,7 @@ def verify(out, stock, boot):
         check_usb_spans(boot)
         require(USB_CALLS <= targets, 'USB service lacks its stock calls: ' + ', '.join(sorted(USB_CALLS - targets)))
         name = mode_name[len('xyf-') :]
-        hello = usb_proto.hello_text(release.VERSION, None, name, usb_switches(mode)).encode('ascii')
+        hello = usb_proto.hello_text(release.VERSION, None, name, usb_switches(mode_name)).encode('ascii')
         require(
             len(hello) <= usb_proto.ids.MAX_HELLO and module.count(hello + b'\0') == 1,
             'USB service hello text differs from the protocol spec',

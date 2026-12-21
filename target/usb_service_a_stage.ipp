@@ -127,7 +127,8 @@ void rehearsal_pump() {
     if (r.outcome) rehearsal_end(file_client::status(r.outcome));
     else s.pending = 1;
 }
-void rehearsal_command(uint8_t seq, const uint8_t* p, U32 length) {
+// noinline: the verifier finds it in the lab build only (xyf_build.py A_STAGE_IN).
+__attribute__((noinline)) void rehearsal_command(uint8_t seq, const uint8_t* p, U32 length) {
     U32 code = P::s_bad_request;
     const U32 op = length >= 8 ? P::get32(p + 4) : ~0u;
     Rehearsal& s = rehearsal;
