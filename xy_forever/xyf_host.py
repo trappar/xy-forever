@@ -634,7 +634,7 @@ def _run(argv, ports):
     if args.command == 'continue':
         # No --menu (CONTINUE modes 2/3, Test 058): on boot model v3 the menu is home (docs/PROTOCOL.md).
         payload = struct.pack('<I', 1) if args.dry_run else b''
-        code, _ = dev.call(P.CONTINUE, payload)
+        code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE, payload))  # #471: busy while a save ends
         if code == P.STATE:
             # Test 046 (v2 service builds; boot model v3 never answers state here): a file was read
             # this boot, so a's storage cannot mount fresh for the file boot. REBOOT and continue.
@@ -643,6 +643,11 @@ def _run(argv, ports):
             if dev is None:
                 return 11
             code, _ = dev.call(P.CONTINUE, payload)
+        if code == 0 and not args.dry_run:  # #471: the saved plan runs first, in the menu: done once USB goes away
+            booted, why = device_jobs.follow(dev, detail=lambda _: None)
+            if not booted:
+                print('continue: %s' % why)
+                return 1
         print('continue%s: %s' % (' (dry run)' if args.dry_run else '', P.status_name(code)))
         return code
     if args.command == 'key':

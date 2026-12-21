@@ -460,17 +460,22 @@ static U32 home_receive_chunk() {
             const U32 mode = length == 4 ? P::get32(payload) : 0;
             bool ok = length == 0 || (length == 4 && mode <= 1);
             if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
-            if (ok && mode == 1) menu_log_restart("restart: dry run (menu.continue)");
-            else if (ok) menu_log_leave("leave: boot the default (menu.continue)");
             if (ok) settle_writes(false); // A's window closed before the boot
-            if (ok && mode == 1) ok = menu_link::usb_command(storage_server::dry_run_item);
-            if (ok) {
-                dry_run = mode;
-                carried_flags = flags();
-                held = 0;
-                leave = 1;
+            U32 code = ok ? P::s_ok : P::s_link;
+            if (ok && mode == 0) // #471: the saved plan first, as m4 (menu.converge mode 1); key_ui boots
+                code = xy_forever::mods_io::converge_request(1, 0, false);
+            else if (ok) {
+                menu_log_restart("restart: dry run (menu.continue)");
+                ok = menu_link::usb_command(storage_server::dry_run_item);
+                code = ok ? P::s_ok : P::s_link;
+                if (ok) {
+                    dry_run = mode;
+                    carried_flags = flags();
+                    held = 0;
+                    leave = 1;
+                }
             }
-            status_only(type, seq, ok ? P::s_ok : P::s_link);
+            status_only(type, seq, code);
         } else if (type == P::t_hold) {
             const U32 on = length == 4 ? P::get32(payload) : 2;
             if (on <= 1) {

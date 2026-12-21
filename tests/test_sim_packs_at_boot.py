@@ -677,6 +677,24 @@ class PacksAtBoot(I.PackSetup):
         )
         self.assertEqual(sorted((self.saved()[0] or '').split(',')), sorted(names))
 
+    def test_menu_continue_runs_the_saved_plan_as_m4_does(self):
+        """#471: menu.continue (xyf-host continue, the npm client's continueBoot) boots through the saved plan, as m4
+        on home does: a pack turned on is imported before the OS starts, never left for a later boot."""
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.dev.call(ids.CONTINUE, b'')[0], ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
+        self.assertTrue(self.live.exists())
+        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.sim.settle()
+        self.assertIn('plan: step | 1/2 | Importing a content pack', self.plan_lines())
+        self.assertEqual(self.saved(), ('fixture', None))
+
     def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):
         """A delete mark stays while PLAY boots without the plan. It goes when its .tfw is gone (the next reading of
         the packs) or when a new copy comes in under its name (an MTP copy): the new copy is not the one marked."""

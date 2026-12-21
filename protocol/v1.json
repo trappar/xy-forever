@@ -464,8 +464,8 @@
         {"name": "mode", "type": "u32", "optional": true, "range": [0, 1], "values": {"0": "boot the default firmware", "1": "dry run: the whole boot path without starting the OS, then back to the menu"}, "doc": "without it: 0"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
-      "errors": ["link"],
-      "doc": "After the ok reply the menu closes and USB goes away. Any other payload, or a mode above 1, is answered with `link` (not `bad_request`); so is a dry run processor A did not accept. Modes 2 and 3 (\"open the menu with USB\", outside boot model v3) are not part of v1: the menu is the home loop that answers this protocol, so a tool that is connected is already in the menu."
+      "errors": ["busy", "link"],
+      "doc": "Mode 0 runs the saved plan first, as m4 on the menu does (`menu.converge` mode 1's sequence, #471: the menu's progress screen when there is anything to apply; `menu.converge` mode 0 reports it); then the menu closes and USB goes away. `busy` while a sequence or a job runs, or a change is still being saved. Mode 1 restarts at once. Any other payload, or a mode above 1, is answered with `link` (not `bad_request`); so is a dry run processor A did not accept. Modes 2 and 3 (\"open the menu with USB\", outside boot model v3) are not part of v1: the menu is the home loop that answers this protocol, so a tool that is connected is already in the menu."
     },
     {
       "type": "0x32", "name": "service.hold", "symbol": "hold", "class": "product", "since": "1.0", "switch": null,

@@ -252,9 +252,12 @@ def verify(dev, slot, image, content, kind, state):
 
 
 def boot(dev, always):
-    code, _ = dev.call(P.CONTINUE)
+    code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE))  # #471: busy while a save ends
     if code:
         return False, device_jobs.plain(code)
+    booted, why = device_jobs.follow(dev, detail=lambda _: None)  # the saved plan runs first, as m4's
+    if not booted:
+        return False, why
     return True, 'boot requested' if always else 'boot requested; hold PLAY at power-on to switch firmware'
 
 

@@ -340,7 +340,7 @@ COMMANDS = {
         versions={}),
     0x31: dict(
         name='menu.continue', symbol='continue', cls='product', test_only=False, switch=None,
-        destructive=False, timeout_ms=5000, errors=('link',),
+        destructive=False, timeout_ms=5000, errors=('busy', 'link'),
         request_size=(0, 4), request_ignored=False,
         request=(('mode', 'u32', 4, True, None),),
         reply_size=(0, 0), reply_on_error='status', reply_extensible=True,

@@ -18,9 +18,11 @@ Errors: `bad_request`. Tool timeout: 5 s. Since 1.0.
 
 ### 0x31 `menu.continue`
 
-Leave the menu and boot the default firmware. After the ok reply the menu closes and USB goes away. Any other payload, or a mode above 1, is answered with
-`link` (not `bad_request`); so is a dry run processor A did not accept. Modes 2 and 3 ("open the menu with USB", outside boot model v3) are not part of v1: the
-menu is the home loop that answers this protocol, so a tool that is connected is already in the menu.
+Leave the menu and boot the default firmware. Mode 0 runs the saved plan first, as m4 on the menu does (`menu.converge` mode 1's sequence, #471: the menu's
+progress screen when there is anything to apply; `menu.converge` mode 0 reports it); then the menu closes and USB goes away. `busy` while a sequence or a job
+runs, or a change is still being saved. Mode 1 restarts at once. Any other payload, or a mode above 1, is answered with `link` (not `bad_request`); so is a dry
+run processor A did not accept. Modes 2 and 3 ("open the menu with USB", outside boot model v3) are not part of v1: the menu is the home loop that answers this
+protocol, so a tool that is connected is already in the menu.
 
 | Request field (0 to 4 bytes) | Type | Meaning |
 |---|---|---|
@@ -28,7 +30,7 @@ menu is the home loop that answers this protocol, so a tool that is connected is
 
 Reply: the status only.
 
-Errors: `link`. Tool timeout: 5 s. Since 1.0.
+Errors: `busy`, `link`. Tool timeout: 5 s. Since 1.0.
 
 ### 0x32 `service.hold`
 
