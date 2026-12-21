@@ -44,6 +44,7 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     const uint32_t base_marks = s.base_marks, base_deletable = s.base_deletable; // the caller's, until its next pass
     const char *const note = s.settings_note, *const result = s.pack_result, *const said = s.changes_note;
     const char* const base_note = s.base_note;
+    const char* const recovery_note = s.recovery_note;
     const bool hold = s.hold, timed = s.hold_timed;
     const uint32_t since = s.hold_since, fill = s.hold_fill;
     const char* const passing = s.passing; // home's passing line keeps its time
@@ -87,6 +88,7 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.base_marks = base_marks;
     s.base_deletable = base_deletable;
     s.base_note = base_note;
+    s.recovery_note = recovery_note;
     s.hold = hold; // a held m4 (the save's rescan): a delete waits for the list
     s.hold_timed = timed;
     s.hold_since = since;
@@ -251,6 +253,7 @@ Action firmware_key(State& s, uint32_t k) {
     }
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
+    if (k == key_track1 + 2 && !s.shift_held) return Action::check_stock;
     if (s.base_selected < n && k == key_track1 + 3 && !s.shift_held) {
         s.entry = rows[s.base_selected];
         return Action::mark_base;

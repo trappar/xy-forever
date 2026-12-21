@@ -28,6 +28,7 @@ enum SaveStage : uint32_t {
     sv_upgrade, // upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
     sv_once_mark, // a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
     sv_factory,
+    sv_recovery,
     sv_workspace // per-firmware workspace swap for sv.target
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
@@ -50,7 +51,7 @@ struct Save {
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
     uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
-    uint32_t migrated;
+    uint32_t migrated, verified;
     uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
@@ -262,10 +263,6 @@ uint32_t check() {
     }
     const char* base = config_startup();
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (!base && sv.why == why_adopt) { // nothing to boot: the setup ends, the menu says so
-        sv.stage = sv_boot;
-        return 1;
-    }
     if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
         return fail("Complete setup before saving startup firmware.");
     if (c && (xyf::catalog::inbox_firmware(*c) || pack_marked(adopt_id)) && !sv.migrated && sv.why != why_tidy &&
@@ -294,12 +291,28 @@ uint32_t check() {
         run.counted = 1;
         return 1;
     }
-    if (have && (!base || pack_marked(base))) {
+    // Setup and upgrades hash local sources once, never on a routine power-on. A missing
+    // or unreadable recovery source must not prevent setup or access to an empty library.
+    if (!sv.verified && (sv.why == why_adopt || (sv.why == why_tidy && sv.cset))) {
+        const uint32_t status = usb_menu::check_recovery();
+        if (status == xyf::usbp::s_busy) return moved(false);
+        sv.verified = 1;
+        if (status == s_ok) {
+            usb_menu::JobView v;
+            usb_menu::job_view(v);
+            sv.job = v.id;
+            sv.stage = sv_recovery;
+            run.job_done = run.job_total = 0;
+            run.counted = 1;
+            return 1;
+        }
+    }
+    if ((!base && (have || sv.why == why_adopt)) || (base && have && pack_marked(base))) {
         // Do not select another entry implicitly. Empty desired.base survives cuts,
         // library rescans and a later import with the same id as the deleted image.
-        sv.stay = 1;
+        sv.stay = sv.why != why_adopt;
         sv.base[0] = sv.target[0] = 0;
-        sv.ops = rec.base[0] ? uint32_t(xc::op_record) : 0u;
+        sv.ops = !have || rec.base[0] ? uint32_t(xc::op_record) : 0u;
         sv.next = sv.ops ? sv_switch : sv_mark;
         sv.stage = sv_pack_scan;
         return 1;
@@ -784,7 +797,6 @@ uint32_t previous_adding() {
     }
     if (v.error == 4 ||
         v.error == 9) { // none, or not another OS (nor upgrade/'s): with no OS 1.2.1 either, nothing boots
-        if (!upgrade && sv.no_stock) return fail("No OS found: put OP-XY 1.2.1 in upgrade/, then start again.");
         done = 3;
         sv.stage = sv_check;
         return 1;
@@ -1006,6 +1018,7 @@ uint32_t converge_follow() {
         if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
         return packs ? moved(false) : check();
     }
+    case sv_recovery:
     case sv_factory: {
         usb_menu::JobView v;
         usb_menu::job_view(v);
@@ -1014,6 +1027,10 @@ uint32_t converge_follow() {
             run.job_total = v.total;
             if (run.cancel) m::stop_later(run);
             return moved(false);
+        }
+        if (sv.stage == sv_recovery) {
+            sv.stage = sv_check;
+            return 1;
         }
         if (v.id != sv.job || v.state != 2 || v.phase != 8) return fail("Could not save factory content.");
         sv.migrated = 1;

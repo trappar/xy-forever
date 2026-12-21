@@ -218,6 +218,7 @@ void menu_log_jobs() {
     static const char* const kinds[5] = {"job", "content switch", "record write", "content adoption/cleanup",
                                          "workspace swap"};
     const char* kind = kinds[job_kind < 5 ? job_kind : 0];
+    if (job_kind == 1 && cslot().verify_stock) kind = "stock recovery";
     JobView v;
     job_view(v);
     char id[12];

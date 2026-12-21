@@ -128,8 +128,8 @@ class FirstStart(A.AdoptBase):
                 out[rel] = ('link', os.readlink(path)) if os.path.islink(path) else open(path, 'rb').read()
         return out
 
-    def first_start(self, seed, stops=None, faults=None):
-        """The setup run to its end, or stopped with the line stops: the content as seeded (found)."""
+    def first_start(self, seed, faults=None):
+        """Run setup to the end and return the original content."""
         found = {}
 
         def seeded(root):
@@ -137,9 +137,6 @@ class FirstStart(A.AdoptBase):
             found.update(self.content())
 
         self.start(seed=seeded, faults=faults)
-        if stops:
-            self.wait(lambda: stops in self.lines('menu: save failed: '), stops)
-            return found
         self.finished()
         return found
 
@@ -270,7 +267,7 @@ class FirstStart(A.AdoptBase):
                 None,
                 False,
                 None,
-                'No OS found: put OP-XY 1.2.1 in upgrade/, then start again.',
+                'Add firmware anytime. Stock recovery is optional.',
             ),
         }
         upgrade_entry = {'upgrade os.ldr changed'}  # upgrade/'s OS, not OS 1.2.1 nor the previous one, kept too
@@ -283,22 +280,14 @@ class FirstStart(A.AdoptBase):
                 full = name.startswith('nearly full')  # room for the setup's own files, not for BIG again
                 os.environ['XYF_SIM_KEPT_MAX'] = str(bound)
                 try:
-                    found = self.first_start(
-                        seed, note if note.startswith('No OS') else None, {'space': ROOM} if full else None
-                    )
+                    found = self.first_start(seed, {'space': ROOM} if full else None)
                 finally:
                     del os.environ['XYF_SIM_KEPT_MAX']
-                stopped = note.startswith('No OS')  # nothing to boot: the setup stops there, the menu says why
-                self.assertEqual(self.lines('menu: save failed: '), [note] if stopped else [])
-                self.assertIn(note, self.lines('menu: save failed: ' if stopped else 'menu: line: '))  # its last line
-                # What the setup did goes passing_ms after it is drawn; a line to act on stays until a key
+                self.assertEqual(self.lines('menu: save failed: '), [])
+                self.assertIn(note, self.lines('menu: line: '))
                 self.sim.advance(5100)
                 gone = [line.split(' at ', 1)[0] for line in self.lines('menu: line gone: ')]
-                self.assertEqual(gone, [] if stopped else [note])
-                if stopped:
-                    self.key(6)  # m1: nothing on home, but a key
-                    self.wait(lambda: self.lines('menu: line gone: '), 'the key')
-                    self.assertEqual(self.lines('menu: line gone: ')[0].split(' at ', 1)[0], note + ' (a key)')
+                self.assertEqual(gone, [note])
                 log = (self.dir / 'log.txt').read_text(errors='replace').lower()
                 self.assertNotIn('not official', log)
                 self.assertNotIn('not the official', log)

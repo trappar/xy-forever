@@ -117,7 +117,9 @@ class Startup(I.PackSetup):
         self.assertEqual(self.saved()[1], SLOT)
 
     def test_delete_startup_without_replacement_then_pick(self):
-        self.save('delete', STOCK, (self.saved()[0], STOCK))
+        self.assertEqual(self.pick(SLOT), ids.S_OK)
+        self.written(SLOT)
+        self.save('delete', SLOT, (self.saved()[0], SLOT))
         deadline = time.monotonic() + bounds.WAIT_S
         while (code := device_jobs.converge(self.dev, device_jobs.SAVED)[0]) == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
@@ -127,10 +129,10 @@ class Startup(I.PackSetup):
             self.assertLess(time.monotonic(), deadline, report)
             self.sim.advance(50)
         self.assertEqual(report['state'], 0, report)
-        self.assertFalse((self.root / 'xy-forever/firmware' / STOCK).exists())
+        self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
         self.assertEqual(json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'], '')
-        self.assertEqual(self.pick(SLOT), ids.S_OK)
-        while json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'] != SLOT:
+        self.assertEqual(self.pick(STOCK), ids.S_OK)
+        while json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'] != STOCK:
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)
 

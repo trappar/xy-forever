@@ -1,6 +1,6 @@
 """A firmware deleted from the library, as a content pack is: m4 on the Firmware page saves its delete mark (its id among
 config.json's desired.deleted), m4 again or the Changes row's m4 takes it away, and the next boot's plan deletes it
-(its files counted), frees its space and clears the mark. The default (OP-XY 1.2.1 here) can be marked too. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
+(its files counted), frees its space and clears the mark. The OP-XY 1.2.1 recovery entry stays. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
 import struct
@@ -90,7 +90,7 @@ class FirmwareDelete(I.PackSetup):
                 self.press(M4)
                 self.assertEqual(self.logged('firmware: '), 'keep | ' + said[-1][len('delete | ') :])
             self.press(KNOB1_ON)
-        self.assertIn('delete | opxy-121', said)
+        self.assertIn('stays | opxy-121 | OP-XY 1.2.1 is kept for recovery.', said)
         at = top + [KNOB1_ON] * said.index('delete | ' + SLOT)
         FirmwareDelete.marked(self, SLOT)
         # m4 again: the mark goes; m4 once more, then the Changes row's m4 takes it away

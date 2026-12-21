@@ -65,6 +65,7 @@ enum class Action : uint32_t {
                // settings_note)
     pick_startup, // knob 1's push or knob 2 on a Firmware row: catalog entry `entry` is saved as the startup
     // base
+    check_stock, // m3 on Firmware verifies stock recovery, independent of the selection
     mark_base // m4 on a Firmware row: catalog entry `entry` marked for deletion, or its mark taken away (the caller's;
     // base_note: why not)
 };
@@ -169,7 +170,7 @@ struct State {
     // base_marks, base_deletable (the caller's, every pass): a bit per catalog entry marked for deletion (the next boot
     // deletes it), and one per entry m4 can mark; base_note: the page's line (why m4 or knob 2 did nothing).
     uint32_t base_selected, base_marks, base_deletable;
-    const char* base_note;
+    const char *base_note, *recovery_note;
 };
 // Holding + or - moves through lists.
 // A row's flags (pack_flags): on (saved on for the current base; a pack installed without our records too, until

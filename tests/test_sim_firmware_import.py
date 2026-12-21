@@ -226,16 +226,27 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(self.entry.exists())
 
     def test_delete_and_reimport_without_startup(self):
-        self.save('delete', 'opxy-121', (self.saved()[0], 'opxy-121'))
+        self.assertEqual(self.change('delete', 'opxy-121'), ids.S_REFUSED)
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        self.boot()
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
         self.converge()
         self.until(lambda: self.report().get('state') == 0, 'no startup')
-        self.assertFalse((self.library / 'opxy-121').exists())
-        self.assertTrue(self.entry.is_dir())
+        self.assertTrue((self.library / 'opxy-121').exists())
+        self.assertFalse(self.entry.is_dir())
         self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], '')
-        self.file.write_bytes(firmware((1, 2, 1, 0)))
+        self.file.write_bytes(firmware())
         self.restart_menu()
         self.converge()
         self.until(lambda: self.report().get('state') == 0, 'no startup after reinstall')
+        self.assertEqual((self.entry / 'os.ldr').read_bytes(), GOOD_OS)
+
+    def test_reinstall_missing_stock_baseline(self):
+        (self.library / 'opxy-121').rename(self.library.parent / 'outside-library')
+        self.file.write_bytes(firmware((1, 2, 1, 0)))
+        self.restart_menu()
+        self.boot()
         self.assertEqual((self.library / 'opxy-121/os.ldr').read_bytes(), GOOD_OS)
         baseline = self.root / 'xy-forever/content-official'
         expected = (self.library / 'opxy-121/content.sha256').read_bytes()
@@ -247,11 +258,10 @@ class FirmwareInbox(packs.PackSetup):
         (baseline / 'managed.sha256').write_bytes(b'stale')
         self.file.write_bytes(firmware((1, 2, 1, 0)))
         self.restart_menu()
-        self.converge()
-        self.until(lambda: self.report().get('state') == 0, 'after interrupted baseline refresh')
+        self.boot()
         self.assertEqual((baseline / 'managed.sha256').read_bytes(), expected)
         self.assertFalse(self.file.exists())
-        self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], '')
+        self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], 'opxy-121')
 
     def test_a_change_waiting_for_its_owner_is_named(self):
         """A content journal whose source is gone waits for the owner's undo: PLAY says so, it does not spin."""
