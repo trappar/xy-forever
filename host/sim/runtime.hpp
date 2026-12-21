@@ -46,7 +46,7 @@ struct Shared {
     // yaffs's own record across restarts and power cuts: a read-write mount not yet unmounted (no
     // checkpoint written), and the mounts that found one (on the device: a full scan, a slow boot).
     std::atomic<int32_t> rw_open, unclean_mounts;
-    std::atomic<int32_t> mount_calls, raw_boot_changes, stage_executor_hits, a_stage_corrupt, defer_save_boot;
+    std::atomic<int32_t> mount_calls, raw_boot_changes, stage_executor_hits, a_stage_corrupt;
     std::atomic<int32_t> rw_mounts; // read-write mounts since the simulator started (window opens)
     // Test hook (control "swap PATH"): the next path or query executor on A finds PATH in the stock
     // path buffer, as if a second request's body had arrived between A's check and the executor.
@@ -138,18 +138,18 @@ struct Shared {
     std::atomic<uint32_t> package_gc; // B: idle collector state, for deterministic foreground/preemption tests
     // Test hooks (control "knob ID DELTA [COUNT]", "knob_raw HEX [COUNT]", "knob_jump N"): PSoC frames for
     // B's stock receive queue, as the stock UART handler stores them. B's menu loop takes them where the stock
-    // poll runs (host/sim/devices.cpp): each into slot write % 128, the write index advanced, then the read index
+    // poll runs (host/sim/key_ui.cpp): each into slot write % 128, the write index advanced, then the read index
     // set to it (the poll pops them; type 0x45 is dropped). set knob_per_pass N: at most N frames per pass (0
     // all); set knob_wrap 1: the indexes wrap at 128 (else they count on); knob_jump: both indexes step by N
     // once every frame sent before it is in the queue (knob_jump_at: the mailbox position it applies at)
-    // (frames lost or a restart); set knob_identity_fail 1: the stock identity the reader depends on differs.
+    // (frames lost or a restart).
     struct KnobFrame {
         uint8_t length, bytes[47];
     };
     static const uint32_t knob_frames = 512;
     KnobFrame knob_frame[knob_frames];
     std::atomic<uint32_t> knob_head, knob_tail, knob_jump_at;
-    std::atomic<int32_t> knob_jump, knob_per_pass, knob_wrap, knob_identity_fail;
+    std::atomic<int32_t> knob_jump, knob_per_pass, knob_wrap;
     // Test hook (control "realkey K P"): key events from the PSoC (not the host's KEY command), key | P << 8;
     // B's menu loop takes them where the stock poll runs.
     static const uint32_t real_keys = 64;
@@ -234,7 +234,7 @@ void board_settle(int client); // control "settle": answered once the clock stan
 void board_idle_wall(); // --idle-wall: idle device time follows the host's (interactive only)
 void board_forget(int client);
 void board_jump(int64_t ms); // control "jump MS": both clocks jump at once (a slow pass)
-std::string input_command(const std::string& line, const char* verb); // host/sim/devices.cpp: knob*, realkey
+std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob*, realkey
 void board_link_cost(uint32_t bytes); // a relayed link message's transfer time
 void board_reset_flight(int which); // processor which stopped: its link messages are gone
 void host_start(); // processor start: this thread is main

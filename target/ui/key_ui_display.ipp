@@ -1,4 +1,4 @@
-// Part of key_ui.cpp: B's screen (the screen model, the draw, the present), included in place.
+// Part of key_ui.cpp: B's screen (the draw, the present), included in place; the screen's facts: key_ui_keys.ipp.
 // Screen model for the next present (set by show()).
 volatile uint32_t ui_screen XYF_DATA = 0;
 const char* volatile ui_status XYF_DATA = 0;
@@ -6,37 +6,6 @@ const char* volatile ui_status XYF_DATA = 0;
 const char* volatile service_lines[4] XYF_DATA = {"", "", "", ""};
 const char* volatile service_title XYF_DATA = "USB service";
 const char* volatile service_foot XYF_DATA = "connected to a computer.";
-// #187: the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default).
-uint32_t boot_entry XYF_DATA = ~0u;
-char starting_what[64] XYF_DATA = "the OP-XY";
-void starting_name() {
-    const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
-    const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;
-    if (!c || i >= c->count) return;
-    const xyf::catalog::Item& f = c->items[i];
-    uint32_t at = 0;
-    for (uint32_t k = 0; k != sizeof(f.name) && f.name[k] && at + 1 < sizeof(starting_what); ++k)
-        starting_what[at++] = f.name[k];
-    if (f.version[0] && at + 1 < sizeof(starting_what)) starting_what[at++] = ' ';
-    for (uint32_t k = 0; k != sizeof(f.version) && f.version[k] && at + 1 < sizeof(starting_what); ++k)
-        starting_what[at++] = f.version[k];
-    starting_what[at] = 0;
-}
-
-// The USB mark, activity line and image line on screen (set by draw_screen), and whether the menu loop has
-// the screen (key_ui::host_view redraws only then). The image line counts only on the Info page, the one that
-// shows it: it redraws when the image's hash settles (image_label's pointer changes) while it is open.
-volatile uint32_t usb_drawn XYF_DATA = 0;
-const char* volatile usb_drawn_line XYF_DATA = 0;
-const char* volatile image_drawn XYF_DATA = 0;
-volatile uint32_t menu_screen XYF_DATA = 0;
-volatile uint32_t trust_drawn XYF_DATA = 0;      // #65: the question on screen
-bool usb_view_changed() {
-    if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0)) return true;
-    return xy_forever::usb_menu::host_marks() != usb_drawn || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
-           (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
-}
-
 // The framebuffer bytes a present flushes (draw_screen narrows it for a saver frame; present resets it).
 uint32_t flush_from XYF_DATA = 0;
 uint32_t flush_to XYF_DATA = framebuffer_bytes;
@@ -59,10 +28,6 @@ void log_shown(const char* line) {
 }
 // #418: the uninstall's progress screen (mods_view.hpp uninstall_progress), in the plans' layout.
 xyf::mods::Progress uninstall_run XYF_DATA = {};
-bool uninstall_runs() {
-    uint32_t part, parts, done, total, unit;
-    return xy_forever::usb_menu::uninstall_progress(part, parts, done, total, unit) != 0;
-}
 bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrome) {
     uint32_t part = 0, parts = 1, done = 0, total = 0, unit = 0;
     const uint32_t step = xy_forever::usb_menu::uninstall_progress(part, parts, done, total, unit);
@@ -72,26 +37,17 @@ bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrom
     xyf::mods::draw_progress(fb, uninstall_run, &chrome, mods_frame);
     return true;
 }
-// #455: the screen a frame shows (screen.hpp; the simulator's frame log asks the same): leaving, set when the menu
-// leaves for a boot (only the starting screen from then on).
-volatile uint32_t leaving XYF_DATA = 0;
-// #456: and USB refuses anything new from then on (usb_menu boot_claim)
-void set_leaving(bool on) {
-    leaving = on ? 1u : 0u;
-    xy_forever::usb_menu::boot_claim(on);
-}
+// #455: the screen a frame shows (screen.hpp; the simulator's frame log asks the same).
 xyf::screen::Kind screen_kind() {
-    xyf::screen::Facts f = {};
+    xyf::screen::Facts f = screen_facts();
     f.crash = crash_shown != 0;
     f.starting = ui_screen == 2;
-    f.leaving = leaving != 0;
-    f.ask = xy_forever::usb_menu::trust_prompt();
-    f.uninstall = xy_forever::usb_menu::uninstall_message() != 0;
-    f.saver = saver.on != 0;
     f.service = ui_screen == 4;
-    f.converging = xy_forever::mods_io::converging();
-    f.progress = xy_forever::mods_io::progress_shown();
     return xyf::screen::kind(f);
+}
+// From present, after the screen: a long wait's label in the top-right corner (where.hpp draw).
+void where_draw(uint16_t* fb) {
+    if (where_shown) xyf::where::draw(fb, where_shown);
 }
 void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     using namespace xyf::ui;
@@ -175,15 +131,7 @@ void sample(uint32_t value, uint32_t& last, uint32_t& low, uint32_t& high) {
     if (value > high) high = value;
 }
 
-// #416: when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
-uint32_t presented_at XYF_DATA = 0;
-volatile uint32_t presenting XYF_DATA = 0;
 volatile uint32_t frame_sending XYF_DATA = 0; // #416: a frame's DMA was started (B only)
-// #416: a plan's progress screen: a frame every frame_ms, about 25 a second, each about 3 ms of B's time (the draw and
-// the transfer's start; the display DMA then runs on its own). #413: host work draws no progress (its frames cost the
-// transfer's pace): the USB mark's turns say it advances (usb_pulse.hpp), at most four frames a second.
-const uint32_t frame_ms = 40;
-bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
 
 // Finish the previous frame (its DMA done: the stock wait stops it and clears the busy flag), then draw the screen and
 // start sending it. #416: the stock transfer returns once its DMA started (it took 15 ms of B's time while it ran to
@@ -234,6 +182,3 @@ void show(uint32_t screen, const char* status) {
     ui_status = status;
     present();
 }
-// A lost link ends the menu only when nothing can answer (#3): with USB on, B never resets itself; the
-// live menu stays (its status line says so, commands that need A answer link) until a power cycle.
-bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb(); }

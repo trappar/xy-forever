@@ -15,7 +15,7 @@ import unittest
 import pytest
 import test_sim_pack_import as I
 from test_sim_packs_at_boot import row
-from test_sim_stop_resume import FINISHED, MARK
+from test_sim_stop_resume import FINISHED, MARK, PLAN_RUNNING
 
 from xy_forever import bounds, device_jobs, native_json
 from xy_forever.usb_proto import ids
@@ -174,7 +174,7 @@ class PackTakeOver(I.PackSetup):
         shutil.copytree(self.root, seed, symlinks=True)
         self.sim.set('hold_clock', 1)  # device time moves by the test's advances alone: each run as the last
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        first, last = self.take_over_window()
+        first, last = self.take_over_window(seed)
         self.assertGreater(last - first, 30)  # every file's copy, blob and link, and the records
         for at in range(first, last + 2):
             with self.subTest(cut_after=at):
@@ -191,17 +191,24 @@ class PackTakeOver(I.PackSetup):
                 self.assertFalse(self.theirs.exists())
                 self.assertIsNone(self.off())
 
-    def take_over_window(self):
-        """The storage operations, counted from menu.converge, of the take-over step: (its first, its last)."""
+    def take_over_window(self, seed):
+        """The storage operations, counted from menu.converge, of the take-over step: (its first, its last). Measured
+        from the start each cut run makes (restore), so the operations before the step are theirs."""
+        self.restore(seed)
         ops = self.sim.status()['storage_ops']
         self.converge()
-        first = None
+        first = running = None
         while not self.finished():
             code, f = device_jobs.job_status(self.dev)
             taking = code == ids.S_OK and f['plan_label'] == 'Taking over Theirs'
             done = self.sim.status()['storage_ops'] - ops
+            mark = self.root / MARK
+            if running is None and mark.exists() and mark.read_text() == PLAN_RUNNING:
+                running = done  # the plan's record says it runs: a cut from here goes on at the next start
             if taking and first is None:
-                first = max(1, done - 2)  # (it may have begun a moment before)
+                # It may have begun a moment before it was seen; its label shows as it is picked, before its first
+                # operation, so never before the record that makes a cut go on.
+                first = max(1, done - 2, running or done)
             if first is not None and not taking:
                 return first, done
             self.sim.advance(2)

@@ -56,7 +56,7 @@ def product_defines(version=None, mode='xyf-product', switches=None, hello=None)
         '-DXYF_BUILD_MODE="%s"' % mode[len('xyf-') :],
     ]
     flags += ['-D%s=1' % s for s in sorted(switches)]
-    if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; host/sim/devices.cpp halts B in place of the fault
+    if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; host/sim/key_ui.cpp halts B in place of the fault
         flags += xyf_build.CRASH_TRIGGER_DEFINES
     if mode == xyf_build.REHEARSAL_MODE:  # #417: the uninstall rehearsal
         flags += xyf_build.REHEARSAL_DEFINES

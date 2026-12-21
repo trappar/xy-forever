@@ -1,0 +1,220 @@
+// Part of key_ui.cpp and of the simulator's B menu (host/sim/key_ui.cpp): the menu's keys, the screen's facts and whether the
+// menu opens, with no hardware. Each includes it in place (in its anonymous namespace) and provides the hardware:
+//  - poll_keys(): the key link's poll, which calls on_key for each key that came (the device: the stock PSoC poll; the
+//    simulator: the PSoC frames and keys its control queued);
+//  - present(), show(screen, status): a frame (the device: the display; the simulator: its log of what the frame
+//    shows); each sets presenting while it runs and presented_at when it sent the frame;
+//  - in_interrupt(): B runs an interrupt handler now; pass_pause(plan): the end of a menu pass (key_ui_menu.ipp);
+//  - result (key_ui.hpp), ms_since (on xyf::clock), byte (a device address's byte, XYF_PTR).
+// XYF_SIM_LOG / XYF_SIM_ONLY (hw.hpp): the simulator's log, which its tests read; nothing on the device.
+const uint32_t role_byte = 0x8807cac4u; // 0 = storage processor a, 1 = b
+const uint32_t snapshot = 0x8807ce7eu; // key status reply (request 0x41)
+const uint32_t play_key = 51;
+
+// Callback state (written from the stock poll, in this thread).
+volatile uint32_t play_released XYF_DATA = 0;
+volatile uint32_t dirty XYF_DATA = 0;
+volatile uint32_t redraw_owed XYF_DATA = 0; // #416: a wait drew for a key (job_frame)
+volatile uint32_t link_ms XYF_DATA = 0;
+volatile uint32_t last_key_ms XYF_DATA = 0;
+// XY Forever menu (menu.hpp): keys go to the state machine; the loop runs
+// the action it returns. No catalog yet (built-in copy only).
+xyf::menu::State app XYF_DATA = {};
+volatile uint32_t app_action XYF_DATA = 0;
+uint32_t boot_waits XYF_DATA = 0; // #418: a boot's action waiting for a save to be written
+xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
+// #315 (saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
+xyf::saver::State saver XYF_DATA = {};
+
+// The USB mark, activity line and image line on screen (set by the frame's draw), and whether the menu loop has
+// the screen (key_ui::host_view redraws only then). The image line counts only on the Info page, the one that
+// shows it: it redraws when the image's hash settles (image_label's pointer changes) while it is open.
+volatile uint32_t usb_drawn XYF_DATA = 0;
+const char* volatile usb_drawn_line XYF_DATA = 0;
+const char* volatile image_drawn XYF_DATA = 0;
+volatile uint32_t menu_screen XYF_DATA = 0;
+volatile uint32_t trust_drawn XYF_DATA = 0; // #65: the question on screen
+bool usb_view_changed() {
+    if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0)) return true;
+    return xy_forever::usb_menu::host_marks() != usb_drawn || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
+           (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
+}
+// #418: the uninstall's progress screen (mods_view.hpp uninstall_progress) runs.
+bool uninstall_runs() {
+    uint32_t part, parts, done, total, unit;
+    return xy_forever::usb_menu::uninstall_progress(part, parts, done, total, unit) != 0;
+}
+// #455: the screen a frame shows (screen.hpp): leaving, set when the menu leaves for a boot (only the starting screen
+// from then on).
+volatile uint32_t leaving XYF_DATA = 0;
+// #456: and USB refuses anything new from then on (usb_menu boot_claim)
+void set_leaving(bool on) {
+    leaving = on ? 1u : 0u;
+    xy_forever::usb_menu::boot_claim(on);
+}
+// The facts of the menu's screen (screen.hpp); the includer adds its own (the crash screen, the starting screen, the
+// USB service's).
+xyf::screen::Facts screen_facts() {
+    xyf::screen::Facts f = {};
+    f.leaving = leaving != 0;
+    f.ask = xy_forever::usb_menu::trust_prompt();
+    f.uninstall = xy_forever::usb_menu::uninstall_message() != 0;
+    f.saver = saver.on != 0;
+    f.converging = xy_forever::mods_io::converging();
+    f.progress = xy_forever::mods_io::progress_shown();
+    return f;
+}
+// #187: the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default).
+uint32_t boot_entry XYF_DATA = ~0u;
+char starting_what[64] XYF_DATA = "the OP-XY";
+void starting_name() {
+    const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
+    const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;
+    if (!c || i >= c->count) return;
+    const xyf::catalog::Item& f = c->items[i];
+    uint32_t at = 0;
+    for (uint32_t k = 0; k != sizeof(f.name) && f.name[k] && at + 1 < sizeof(starting_what); ++k)
+        starting_what[at++] = f.name[k];
+    if (f.version[0] && at + 1 < sizeof(starting_what)) starting_what[at++] = ' ';
+    for (uint32_t k = 0; k != sizeof(f.version) && f.version[k] && at + 1 < sizeof(starting_what); ++k)
+        starting_what[at++] = f.version[k];
+    starting_what[at] = 0;
+}
+// #416: when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
+uint32_t presented_at XYF_DATA = 0;
+volatile uint32_t presenting XYF_DATA = 0;
+// #416: a plan's progress screen: a frame every frame_ms, about 25 a second, each about 3 ms of B's time (the draw and
+// the transfer's start; the display DMA then runs on its own). #413: host work draws no progress (its frames cost the
+// transfer's pace): the USB mark's turns say it advances (usb_pulse.hpp), at most four frames a second.
+const uint32_t frame_ms = 40;
+bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
+// A lost link ends the menu only when nothing can answer (#3): with USB on, B never resets itself; the
+// live menu stays (its status line says so, commands that need A answer link) until a power cycle.
+bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb(); }
+
+void dispatch(uint32_t key, uint32_t pressed);
+// Set while inject_key runs (the host's KEY command): an injected key never answers a confirm prompt.
+volatile uint32_t key_injected XYF_DATA = 0;
+void on_key(uint32_t key, uint32_t pressed) {
+    Result& r = result;
+    const uint32_t ms = ms_since(r.start_cycles);
+    const uint32_t entry = (key & 0xffu) | ((pressed & 1u) << 8) | ((ms > 0xffffu ? 0xffffu : ms) << 16);
+    if (r.events < max_events) r.event[r.events] = entry;
+    ++r.events;
+    r.last_event = entry;
+    last_key_ms = ms;
+    xy_forever::knob_input::log_key(key, pressed != 0, key_injected != 0, ms); // #288: the raw input log
+    if (key == play_key) {
+        if (!pressed) play_released = 1;
+        // The held boot key's report must not select: a press counts once PLAY was
+        // seen released, or if it arrives well after the link opened (the initial
+        // state report reflects the held boot key).
+        else if (!(play_released || ms > link_ms + 1000u)) return;
+    }
+    if (xyf::saver::input(saver, key, pressed != 0, xyf::clock::ms())) { // #315: it woke the menu: nothing else
+        XYF_SIM_ONLY(saver_key(key));
+        dirty = 1;
+        return;
+    }
+    if (xy_forever::usb_menu::confirm_key(key, pressed, key_injected != 0)) { // a prompt has the keys
+        XYF_SIM_LOG("trust: key %u %s (%s)", key, pressed ? "pressed" : "released", key_injected ? "injected" : "real");
+        if (!pressed) xyf::key_repeat::event(held, key, false, ms); // a held - / + stops repeating
+        return;
+    }
+    xyf::key_repeat::event(held, key, pressed != 0, ms);
+    dispatch(key, pressed);
+}
+
+// A key to the screen shown: the progress screen or the menu (on_key, and the repeat of a held - / +).
+#if defined(XYF_FRAME_LOG)
+void dispatch_key(uint32_t key, uint32_t pressed);
+void dispatch(uint32_t key, uint32_t pressed) { // #415: a press that asks for a redraw or an action: its key latency
+    dispatch_key(key, pressed);
+    if (pressed && (dirty || app_action)) frame_log_mark(mark_key);
+}
+void dispatch_key(uint32_t key, uint32_t pressed) {
+#else
+void dispatch(uint32_t key, uint32_t pressed) {
+#endif
+    if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return;
+    // #187: m1 stops the progress screen, as STOP.
+    if (xy_forever::mods_io::converging()) { // #197: the progress screen (STOP stops the running step)
+        const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
+        const xyf::mods::Effect effect = xy_forever::mods_io::progress_key(stop, pressed != 0);
+        XYF_SIM_LOG("progress: key %u %s: %s", key, pressed ? "pressed" : "released", effect ? "acts" : "nothing");
+        if (effect != xyf::mods::effect_none) {
+            XYF_SIM_ONLY(log_progress());
+            dirty = 1;
+        }
+        return;
+    }
+    const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
+    XYF_SIM_ONLY(log_key(action));
+    if (action == xyf::menu::Action::redraw) dirty = 1;
+    else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
+}
+
+// Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (#187: knob n turns column n on
+// the redesigned pages; the others read any knob as - / +).
+void turn_knobs(uint32_t now_ms) {
+    const bool job = xy_forever::mods_io::converging();
+    const uint32_t frames = xy_forever::knob_input::result.frames;
+    int32_t moves[4];
+    xy_forever::knob_input::pass(now_ms, !job, moves);
+    if (xy_forever::knob_input::result.frames != frames && // #315: a turn is activity; one that wakes moves nothing
+        xyf::saver::input(saver, xyf::saver::none, true, xyf::clock::ms())) {
+        XYF_SIM_ONLY(saver_key(xyf::saver::none));
+        dirty = 1;
+        return;
+    }
+    for (uint32_t k = 0; k != 4; ++k) {
+        const uint32_t step = xyf::menu::turn_key(k + 1, moves[k] > 0);
+        for (int32_t i = moves[k] < 0 ? -moves[k] : moves[k]; i; --i) dispatch(step, 1);
+    }
+}
+
+// The menu's key poll: the poll calls on_key for each key that came. #416: also from inside a long wait (job_frame);
+// key_polling: a key's own handling runs (nothing polls or draws inside it); keys_at: the last poll.
+volatile uint32_t key_polling XYF_DATA = 0;
+uint32_t keys_at XYF_DATA = 0;
+void read_keys() {
+    key_polling = 1;
+    poll_keys();
+    key_polling = 0;
+    keys_at = cycles_div1024();
+    ++result.polls;
+#if defined(XYF_FRAME_LOG)
+    frame_log_mark(mark_input); // #415: the gap between key polls
+#endif
+}
+
+// The key status reply the bootloader left (0x8807ce7e, only 2-aligned: read bytewise, as a 32-bit load would fault).
+void read_snapshot(Result& r) {
+    r.frame_header =
+        byte(snapshot) | byte(snapshot + 1) << 8 | byte(snapshot + 2) << 16 | uint32_t(byte(snapshot + 3)) << 24;
+    for (uint32_t i = 0; i != 3; ++i)
+        r.bitmap[i] = byte(snapshot + 4 + i * 4) | byte(snapshot + 5 + i * 4) << 8 | byte(snapshot + 6 + i * 4) << 16 |
+                      uint32_t(byte(snapshot + 7 + i * 4)) << 24;
+}
+
+// Whether the menu is wanted: on B, with the key status reply, PLAY held (or the menu asked for). False: r.exit_reason
+// says why not. The device then checks the stock code it calls (key_ui.cpp menu_opens).
+bool menu_wanted(Result& r) {
+    if (r.role != 1) {
+        r.exit_reason = exit_role;
+        return false;
+    }
+    if (byte(snapshot + 2) != 0x42 || byte(snapshot + 3) != 0x0a) {
+        r.exit_reason = exit_snapshot;
+        return false;
+    }
+    r.play_snapshot = (byte(snapshot + 4 + play_key / 8) >> (play_key % 8)) & 1u;
+    // Test 058: the host asked for the menu (CONTINUE mode 2/3) without PLAY.
+    if (!r.play_snapshot && !xy_forever::usb_menu::menu_requested() && !xy_forever::xyf_boot::menu_forced() &&
+        !xy_forever::usb_menu::home_active()) {
+        r.exit_reason = exit_no_play;
+        return false;
+    }
+    r.stages |= stage_play;
+    return true;
+}

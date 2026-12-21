@@ -133,7 +133,7 @@ add_custom_command(OUTPUT ${EXTRACT_OUT}
   COMMAND ${Python_EXECUTABLE} ${ROOT}/tests/native/extract.py ${ROOT} ${EXTRACTED}
   DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/tests/source_text.py ${ROOT}/target/link/peer_services.cpp
           ${ROOT}/target/boot/cold_storage.cpp ${ROOT}/target/link/storage_server.cpp ${ROOT}/target/link/storage_server_engine.ipp
-          ${ROOT}/target/boot/file_boot.cpp ${ROOT}/target/ui/key_ui.cpp
+          ${ROOT}/target/boot/file_boot.cpp ${ROOT}/target/ui/key_ui.cpp ${ROOT}/target/ui/key_ui_menu.ipp
           ${ROOT}/target/boot/mods_io.cpp ${ROOT}/target/boot/mods_save.ipp ${ROOT}/target/boot/mods_config.ipp
           ${ROOT}/tests/native/library_test.cpp ${EXTRACT_PARTS}
   VERBATIM)

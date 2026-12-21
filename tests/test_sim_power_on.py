@@ -14,7 +14,7 @@ from test_sim_content_switch import Switch, content
 
 from xy_forever import dev_persist
 
-CONVERGE = 'menu: power-on converge: doubt '  # host/sim/devices.cpp, as key_ui.cpp
+CONVERGE = 'menu: power-on converge: doubt '  # key_ui_menu.ipp's simulator log
 CATALOG_CHANGED = 256  # #507: converge.hpp doubt_catalog
 SAVED = 'xy-forever/content-official'
 

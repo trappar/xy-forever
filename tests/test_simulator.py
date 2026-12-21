@@ -712,11 +712,15 @@ class SimulatorTest(unittest.TestCase):
         self.sim.set('needs_repair', 1)
         self.sim.set('unmount_ms', 600000)
         dev = self.reboot_home(dev)
+        # Device time moves by the test's advances alone: the repair's checkpoint (600 s) cannot end on its own before
+        # the cut, nor the next start's repair before the check below.
+        self.sim.set('hold_clock', 1)
         self.wait(lambda s: s['rw_open'] == 1, what='the repair mounted read-write')
         boots = self.sim.status()['b_boots']
         self.sim.control('cut')  # before the checkpoint
+        self.assertEqual(self.sim.status()['needs_repair'], 1)  # the next start's repair held by the slow checkpoint
         self.sim.set('unmount_ms', 0)
-        self.assertEqual(self.sim.status()['needs_repair'], 1)
+        self.sim.set('hold_clock', 0)
         self.restarted(boots)
         dev = self.connect()
         st = self.storage_phase(dev, 'up')
@@ -1149,7 +1153,7 @@ class SimulatorTest(unittest.TestCase):
         key(51, 1, 'woken by key 51')  # PLAY wakes it: nothing else
         key(51, 0, 'saver: key 51 released: goes nowhere')
         self.sim.settle()
-        self.assertNotIn('menu: continue', log())
+        self.assertNotIn('menu: boots the default', log())  # PLAY did not boot
         self.assertEqual((self.sim.status()['b'], self.sim.status()['listening']), ('running', 1))  # still the menu
         self.sim.advance(60000)
         self.sim.until(lambda: log().count('saver: on at ') == 4, 'the saver again', 1000)

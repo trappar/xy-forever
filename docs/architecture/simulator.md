@@ -20,9 +20,11 @@ framing of its own). Code reaches the device only after it passes here.
   queues class requests in the pool slot; the stock request builders B's client uses; A's executors; yaffs = a
   host folder with read-only/read-write mounts and media gates; the boot partition = a file, two slots, header
   last, the other erased even on verify failure; model encryption below), the retained cold state, `cold.cpp` (its policy is extracted; an OS
-  start stops both processes: `os`; no image: `halted`) and `key_ui` (the menu loop without screen or keys:
-  `home_pump`, tick, link check; SCREEN shows a test pattern, KEY does nothing). #455: its log names each screen key_ui
-  would draw ("frame: progress at N ms", by `screen.hpp` as `draw_screen` picks it), where key_ui presents.
+  start stops both processes: `os`; no image: `halted`) and `key_ui.cpp`'s hardware (`host/sim/key_ui.cpp`: the key
+  poll takes the PSoC frames and keys control queues, a frame logs what it shows, each pass ends in B's pause; SCREEN
+  shows a test pattern). B's keys and menu loop are key_ui's own (`key_ui_keys.ipp`, `key_ui_where.ipp`,
+  `key_ui_menu.ipp`, hosted; `XYF_SIM_LOG` adds their log lines). #455: the log names each screen key_ui draws
+  ("frame: progress at N ms", by `screen.hpp`), where it presents.
 - **Device time** (`host/sim/clock.cpp`, every run: tests, `uv run -m xyf_dev.sim`, the web app, `conformance.py
   --sim`): a clock only the simulator moves, never host time. The board steps it (1 ms after activity, doubling
   up to 10 ms, 100 ms with B at rest, never past a known event: a reset delay, a delayed link message, a fault's delay, a held key's
@@ -40,7 +42,7 @@ framing of its own). Code reaches the device only after it passes here.
   never run that way: their launcher passes `--idle-still`, and device time moves only by `advance`, `until`, `settle`.
 - **Resets** (`host/sim/boot.cpp`): a stock reset always lands in the bootloader stand-in (no WDOG0 model). B's probes A
   first: on only if A reset <= `boot_a_window_ms` (400; device 0.15-1.4 s) before B or later, else waits (`b_waits_a`).
-- **Not hosted:** the menu's screen and keys, os.ldr itself, CDC ring and USB timing, NAND timing, real encryption,
+- **Not hosted:** the menu's drawing and the stock key link, os.ldr itself, CDC ring and USB timing, NAND timing, real encryption,
   stage 2; yaffs is a (case-insensitive) host folder.
 - **Run:** `mise run sim` (`uv run -m xyf_dev.sim`; `SESSIONS/simulator/` in the private folder: seeded `yaffs2/`, `bootpart.bin`,
   the stock image; `uv sync` builds it; `--port`, `--control`, `--plain`, `--version V`, `--pre-v1`, `--ask`), then `uv run xyf-host --sim 127.0.0.1:7341,7342` (endpoint, control port; or `XYF_SIM`),

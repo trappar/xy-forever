@@ -156,16 +156,13 @@ class KeyUiTest(unittest.TestCase):
             ms = (units_per_second * seconds * mul) >> shift  # clock: no 32-bit overflow
             self.assertAlmostEqual(ms / (seconds * 1000), 1, delta=0.005)
 
-    def test_menu_busy_guard_matches_the_simulator(self):
-        """key_ui and the simulator's mirror (host/sim/devices.cpp) hold the same menu actions
-        while a job owns the write window: Continue and the first row's apply (#197), the actions that boot
-        (`boots`)."""
-        expected = {'continue_boot', 'apply'}
-        for path in ('target/ui/key_ui.cpp', 'host/sim/menu_keys.ipp'):
-            text = unit_text(ROOT / path)
-            at = text.index('menu_busy()')
-            head = text[text.rindex('const bool boots =', 0, at) : at]
-            self.assertEqual(set(re.findall(r'Action::(\w+)', head)), expected, path)
+    def test_menu_busy_guard_holds_the_actions_that_boot(self):
+        """key_ui holds the menu actions while a job owns the write window: Continue and the first row's apply (#197),
+        the actions that boot (`boots`)."""
+        text = unit_text(ROOT / 'target/ui/key_ui.cpp')
+        at = text.index('menu_busy()')
+        head = text[text.rindex('const bool boots =', 0, at) : at]
+        self.assertEqual(set(re.findall(r'Action::(\w+)', head)), {'continue_boot', 'apply'})
 
     def test_the_menu_loop_only_asks_page_busy_and_never_stops_the_idle_collector(self):
         """#379: the loop polls page_busy every frame (the screen saver's check), so it must not stop the idle blob
@@ -176,23 +173,35 @@ class KeyUiTest(unittest.TestCase):
         self.assertIn('job_running_not_gc()', busy)
         self.assertNotIn('page_claim', unit_text(ROOT / 'target/ui/key_ui.cpp'))
 
-    def test_simulator_mirrors_every_menu_action(self):
-        """The simulator does not compile key_ui.cpp: host/sim/devices.cpp handles each menu action key_ui does (but
-        MTP mode, which the simulator now runs as the MTP session, while key_ui has no session yet). Both set every
-        setting through usb_menu::settings_set and no longer turn knob rows by a stored direction (the demo setting
-        left)."""
-        actions = {}
-        for path in ('target/ui/key_ui.cpp', 'host/sim/devices.cpp'):
-            text = unit_text(ROOT / path)
-            if path == 'host/sim/devices.cpp':  # its part: the keys (dispatch)
-                text += (ROOT / 'host/sim/menu_keys.ipp').read_text()
-            actions[path] = set(re.findall(r'Action::(\w+)', text))
-            self.assertIn('set_setting', actions[path], path)
-            self.assertIn('usb_menu::settings_set(', text, path)
-            self.assertNotIn('memory_flip', text, path)
-            self.assertNotIn('settings::direct(', text, path)
-            self.assertNotIn('knob_reversed', text, path)
-        self.assertEqual(actions['target/ui/key_ui.cpp'] - actions['host/sim/devices.cpp'], set())
+    def test_the_simulator_runs_key_uis_own_keys_and_menu_loop(self):
+        """The simulator compiles key_ui's keys, where codes and menu loop (the parts key_ui.cpp includes), never a copy
+        of them: its own file has only the hardware (the key poll, the frame, the pause) and its log. The menu sets
+        every setting through usb_menu::settings_set and no longer turns knob rows by a stored direction (the demo
+        setting left)."""
+        parts = ('key_ui_keys.ipp', 'key_ui_where.ipp', 'key_ui_menu.ipp')
+        device = (ROOT / 'target/ui/key_ui.cpp').read_text()
+        simulator = (ROOT / 'host/sim/key_ui.cpp').read_text()
+        for part in parts:
+            self.assertIn('#include "%s"' % part, device)
+            self.assertIn('#include "../../target/ui/%s"' % part, simulator)
+        for name in (
+            'void on_key(',
+            'void dispatch(',
+            'void turn_knobs(',
+            'bool menu_pass(',
+            'void run_menu(',
+            'Pass action_step(',
+            'Pass converge_step(',
+            'void inject_key(',
+            'void job_frame(',
+        ):
+            self.assertNotIn(name, simulator, name)
+            self.assertIn(name, unit_text(ROOT / 'target/ui/key_ui.cpp'), name)
+        text = unit_text(ROOT / 'target/ui/key_ui.cpp')
+        self.assertIn('Action::set_setting', text)
+        self.assertIn('usb_menu::settings_set(', text)
+        for gone in ('memory_flip', 'settings::direct(', 'knob_reversed'):
+            self.assertNotIn(gone, text)
 
     def test_call_audit_is_straight_line_only(self):
         listing = '\n'.join(

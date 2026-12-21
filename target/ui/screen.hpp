@@ -1,7 +1,7 @@
 #ifndef XYF_SCREEN_HPP
 #define XYF_SCREEN_HPP
 #include <stdint.h>
-// #455: which screen B's menu draws (key_ui draw_screen; the simulator's frame log, host/sim/devices.cpp, from the same
+// #455: which screen B's menu draws (key_ui draw_screen; the simulator's frame log, host/sim/key_ui.cpp, from the same
 // facts). held: no frame at all, the screen stays as it is: a boot plan that is still being worked out (its progress
 // screen shows only once the plan is known and has work worth showing: mods_io progress_shown), and the menu leaving
 // for a boot (from then on only the starting screen is drawn, and none after a progress screen). So a boot goes from

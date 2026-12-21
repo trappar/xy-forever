@@ -13,7 +13,9 @@
 //    32-bit stand-in. Any other cast (pointer to pointer, uintptr_t arithmetic) stays a reinterpret_cast;
 //  - XYF_FN(F, address): the stock function of type F at a fixed address (the simulator: host/sim/stock.cpp's shims);
 //  - XYF_CYCLES(low, high), XYF_STACK_POINTER(sp): read the cycle counter, the stack pointer; XYF_FLUSH(a),
-//    XYF_FLUSHINV(a), XYF_IFLUSH(a): a cache line; XYF_SSYNC(), XYF_CSYNC(); XYF_MODULE_END: the linked module's end.
+//    XYF_FLUSHINV(a), XYF_IFLUSH(a): a cache line; XYF_SSYNC(), XYF_CSYNC(); XYF_MODULE_END: the linked module's end;
+//  - XYF_SIM_LOG(format, ...): a line in the simulator's log (its tests read it), XYF_SIM_ONLY(expression): one the
+//    simulator runs; elsewhere neither compiles its arguments (so they may name the simulator's own code).
 #include <stdint.h>
 
 #if defined(XYF_SIM)
@@ -38,7 +40,11 @@ template<class F> using Fn = ::xyf_sim::Call<F>;
 #define XYF_SSYNC() ((void)0)
 #define XYF_CSYNC() ((void)0)
 #define XYF_MODULE_END (static_cast<char*>(::xyf_sim::host(::xyf_sim::module_end)))
+#define XYF_SIM_LOG(...) ::xyf_sim::log(__VA_ARGS__)
+#define XYF_SIM_ONLY(...) (__VA_ARGS__)
 #else
+#define XYF_SIM_LOG(...) ((void)0)
+#define XYF_SIM_ONLY(...) ((void)0)
 namespace xyf { namespace hw {
 template<class F> using Fn = F*;
 }}
