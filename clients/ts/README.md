@@ -40,7 +40,8 @@ button.onclick = async () => {
 };
 ```
 
-In Node, against the simulator (`python -m xy_forever.sim` in a checkout of this repository):
+In Node, against the device simulator (`mise run sim` in a checkout of this repository; it needs the stock firmware
+files from your own OP-XY, see [contributing](../../CONTRIBUTING.md)):
 
 ```ts
 import { Client, isXyfError, tcpOpener } from 'xy-forever/node';
@@ -72,10 +73,10 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 
 | Package | Protocol spec | Devices it connects to |
 |---|---|---|
-| 0.1.x | 1.43 | protocol 1.1 and every later 1.x |
+| 0.1.x | 1.43 (XY Forever's next release; 1.42: 0.4.0) | every XY Forever release (0.1.0 and later) |
 
 A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device older than
-1.1 (XY Forever build 153 or earlier) and `protocol` for another major version. A command the device's `hello` does
+protocol 1.1 (a development build from before the first release) and `protocol` for another major version. A command the device's `hello` does
 not list (`cmds`: an older XY Forever) throws `update_required` naming it, before anything is sent. A newer 1.x device
 answers every command this release knows.
 

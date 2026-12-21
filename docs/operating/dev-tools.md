@@ -54,8 +54,6 @@ cache: a cached `mise run build` never starts the container.
   tool hashes; `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
   xy_forever.container pull`, or any command in it: `uv run -m xy_forever.container run xyf-build --xyf-mtp-usb
   --out build/mtp-usb`.
-- **Access:** while the package is private, a pull logs Docker in to ghcr.io with your gh login, which needs
-  `gh auth refresh -h github.com -s read:packages` once. CI pulls with its `GITHUB_TOKEN`.
 - **A toolchain change** is on purpose and proved: publish the new image (a push that changes the Dockerfile), pin
   its digest and tool hashes, and show in the pull request each build mode's `os.ldr` SHA-256 from the old image
   and the new one, on both platforms.

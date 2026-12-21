@@ -16,7 +16,7 @@ MTP_ONLY = ('usb', 'mtp_only')  # serial goes off: no host tool reaches the OP-X
 READ_S = 10.0  # s: busy only until the device has read settings.json, once per boot
 SERIAL_OFF_WARNING = (
     'USB mode MTP turns serial off: xyf and the web app cannot reach your OP-XY until you pick MTP + serial (or '
-    'serial) in Settings > USB mode on the OP-XY itself.'
+    'serial) in Settings > USB > USB mode on the OP-XY itself.'
 )
 
 

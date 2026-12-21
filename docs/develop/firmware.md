@@ -19,7 +19,7 @@ An agent can run every step but a power cycle.
 
 ## What you need
 
-- An OP-XY with [XY Forever installed](../guide/install.md) and up to date (website → Device → Update).
+- An OP-XY with [XY Forever installed](../guide/install.md) and up to date (on the website: **Connect device**, then **Update** on the Device page).
 - macOS, Linux or Windows, and what Open-XY's
   [build guide](https://github.com/etcetc000/open-xy/blob/staging/docs/build.md) asks for.
 - Python 3.11 or later in a virtual environment, shared by Open-XY's `sdk.py` and `xyf`. A stock Mac has only
@@ -83,6 +83,7 @@ into your firmware.
 
 ```sh
 uv tool install git+https://github.com/trappar/opxy-dev
+git clone https://github.com/trappar/opxy-dev ../opxy-dev    # the dev mod's source, beside your Open-XY checkout
 python sdk.py build --machine ../mymachine --extension ../opxy-dev/extension --stock-os "STOCK" --out ../builds/mine-003
 xyf dev ../builds/mine-003
 opxy-dev synth --track 1 --engine organ     # pick a track's synth engine

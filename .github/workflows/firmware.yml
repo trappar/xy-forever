@@ -54,7 +54,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      packages: read   # the build image (GHCR)
     outputs:
       image: ${{ steps.build.outputs.image }}
     env:
@@ -68,7 +67,6 @@ jobs:
       - id: build
         uses: ./.github/actions/build-firmware
         with:
-          token: ${{ github.token }}
           mods-check: 'true'
       - uses: actions/upload-artifact@v7
         with:

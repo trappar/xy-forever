@@ -46,7 +46,9 @@ NEEDS = {
     'settings': (1, 43),  # settings.get, settings.set (#516)
 }
 SITE = 'https://xy-forever.trappar.com'
-UPDATE_FIRMWARE = 'Update XY Forever at %s (Manage > Device > Update)' % SITE  # ASCII: a Windows pipe is cp1252
+UPDATE_FIRMWARE = (
+    'Update XY Forever at %s (Connect device, then Update on the Device page)' % SITE
+)  # ASCII: a Windows pipe is cp1252
 UPDATE_XYF = 'Update xyf: pip install -U xy-forever (or uvx xy-forever@latest)'
 DONE = 'verification.json'  # `sdk.py build` writes it last, once the build passed its checks
 POLL_S = 0.5  # --watch: how often it looks for a new build

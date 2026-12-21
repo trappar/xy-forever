@@ -107,7 +107,7 @@ export const STATUSES: readonly StatusInfo[] = [
   { code: 18, name: "started", class: "job", since: "1.10", doc: "the request started a job (`library.set_default`: the content switch); follow it with `job.status`, whose end is the request's result" },
   { code: 19, name: "declined", class: "policy", since: "1.11", doc: "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)" },
   { code: 20, name: "waiting", class: "policy", since: "1.23", doc: "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry" },
-  { code: 21, name: "serial_off", class: "policy", since: "1.25", doc: "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY: Settings > USB mode\"" },
+  { code: 21, name: "serial_off", class: "policy", since: "1.25", doc: "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial" },
   { code: 22, name: "booting", class: "policy", since: "1.42", doc: "the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken (#456, #470); nothing was done, and it will not be: answered at once. Show that the change was not made" },
 ];
 /** A status code's name; an unknown code (a newer device) is shown by number and is a failure. */
@@ -939,7 +939,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   },
   "library.boot": {
     type: 0x43, name: "library.boot", class: "product", since: "1.7",
-    summary: "boot a library entry once, as PLAY on it in the library menu",
+    summary: "boot a library entry once; the firmware that boots next stays",
     switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["bad_request", "sha", "link", "not_found", "state", "no_content"],
     request: { size: [34, 64], ignored: false, fields: [
@@ -1726,7 +1726,7 @@ export function decodeTfwCheckReply(payload: Uint8Array): TfwCheckReply {
   return decodeReply(COMMANDS["tfw.check"], payload) as TfwCheckReply;
 }
 
-// ---- 0x43 library.boot: boot a library entry once, as PLAY on it in the library menu ----
+// ---- 0x43 library.boot: boot a library entry once; the firmware that boots next stays ----
 export type LibraryBootRequest = { id: string; sha256: Uint8Array };
 export type LibraryBootReplyFields = Record<string, never>;
 export type LibraryBootReply = Reply<LibraryBootReplyFields, never>;

@@ -34,7 +34,7 @@ spec's (`protocol/v1.json` `settings`), the same the website shows.
 | `Not saved yet: …` | A change waits for the OP-XY's quiet moment, or its write failed (it says which); it is in effect either way. |
 | `xyf settings: workspaces is now off: all firmwares share one session` | The change is in effect on the OP-XY and shows on its Settings page; it saves it by itself. |
 | `refused: … has no setting …` or `… has no value …` (exit 2) | Nothing was sent: use a name `xyf settings -h` lists. |
-| `refused: USB mode MTP turns serial off … Add --yes to do it.` (exit 2) | `usb mtp_only` needs `--yes`: after it no tool reaches the OP-XY until USB mode is changed back on the OP-XY itself (Settings → usb → usb mode). |
+| `refused: USB mode MTP turns serial off … Add --yes to do it.` (exit 2) | `usb mtp_only` needs `--yes`: after it no tool reaches the OP-XY until USB mode is changed back on the OP-XY itself (Settings → USB → USB mode, MTP + serial). |
 | `refused: settings.json is from a newer XY Forever` (exit 2) | The OP-XY keeps that file unchanged and runs on the defaults: update XY Forever, or change nothing. |
 | `the OP-XY speaks XY Forever protocol X; xyf needs 1.43 …` | Update XY Forever at the website first. |
 

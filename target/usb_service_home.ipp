@@ -541,7 +541,7 @@ static U32 home_receive_chunk() {
             const bool ok = length == 8 && P::get32(payload) < 64u && P::get32(payload + 4) <= 1u;
             if (ok) key_ui::inject_key(P::get32(payload), P::get32(payload + 4));
             status_only(type, seq, ok ? P::s_ok : P::s_bad_request);
-        } else if (type == P::t_library_boot) { // boot a named entry once (as PLAY on it)
+        } else if (type == P::t_library_boot) { // boot a named entry once; the default stays
             const U32 chosen = library_boot(seq, payload, length);
             if (chosen) {
 #if defined(XYF_MENU_LOG)

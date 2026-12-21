@@ -36,7 +36,7 @@ Part of the [XY Forever serial protocol 1.43](../PROTOCOL.md).
 | 0x37 | [`settings.set`](cmd-settings.md#0x37-settingsset) | change one device setting, applied at once and saved at a quiet moment |
 | 0x40 | [`library.set_default`](cmd-library.md#0x40-libraryset_default) | make a library entry the default firmware |
 | 0x41 | [`tfw.check`](cmd-library.md#0x41-tfwcheck) | check that a firmware package on the device is official and that the device's own keys open it |
-| 0x43 | [`library.boot`](cmd-library.md#0x43-libraryboot) | boot a library entry once, as PLAY on it in the library menu |
+| 0x43 | [`library.boot`](cmd-library.md#0x43-libraryboot) | boot a library entry once; the firmware that boots next stays |
 | 0x44 | [`mods.apply`](cmd-mods.md#0x44-modsapply) | start assembling mod firmware on the device (a job) |
 | 0x45 | [`job.status`](cmd-jobs.md#0x45-jobstatus) | progress of the running or last job |
 | 0x46 | [`job.cancel`](cmd-jobs.md#0x46-jobcancel) | stop the running job |

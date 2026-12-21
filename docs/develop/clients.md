@@ -43,6 +43,18 @@ await client.close();
 
 Its README covers the entries, files, firmware, packs, settings and which protocol versions each release speaks.
 
+## Releases and protocol versions
+
+Each XY Forever release speaks one version of the protocol, which `hello` reports; a newer 1.x answers everything an
+older one did.
+
+| XY Forever | Protocol |
+|---|---|
+| 0.1.0 | 1.29 |
+| 0.2.0 | 1.38 |
+| 0.3.0 | 1.41 |
+| 0.4.0 | 1.42 |
+
 ## The protocol
 
 The [protocol reference](../PROTOCOL.md) describes the transport, frames, rules, status codes and every command.
@@ -57,4 +69,4 @@ say what it will do before it does it.
 ## Without a device
 
 A checkout of this repository runs the device simulator (`mise run sim`), which answers the same protocol on a local
-TCP port. It needs the stock files from your own OP-XY; see [contributing](contributing.md).
+TCP port. It needs the stock files from your own OP-XY; see [contributing](../../CONTRIBUTING.md).
