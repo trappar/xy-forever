@@ -493,9 +493,10 @@ class FirstStart(A.AdoptBase):
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(image), zlib.crc32(image)))
         self.assertEqual(self.content(), found)
-        lines = [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
-        self.assertIn('Restoring Open-XY 0.0.6', lines)
-        self.assertEqual(lines[-1], 'Restarting into Open-XY 0.0.6')
+        lines = lambda: [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
+        # The last line comes after the files are gone: wait for it, not for the folder alone.
+        self.wait(lambda: lines()[-1:] == ['Restarting into Open-XY 0.0.6'], 'the restart line')
+        self.assertIn('Restoring Open-XY 0.0.6', lines())
 
     @pytest.mark.gate
     def test_uninstall_page_names_the_os_its_check_finds(self):
