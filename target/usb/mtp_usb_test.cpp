@@ -2,7 +2,7 @@
 //: one driver slot, start/stop, descriptors built from the driver tables, the stack's
 // OUT urb queue (completion when full or on a short packet, a packet parks while no urb is active,
 // recycle only appends, kick / kick_rx resume), IN urbs completing later through urb_sent, and the
-// stop/deconfigure teardown that frees queued OUT urbs without a callback. 186-005: the
+// stop/deconfigure teardown that frees queued OUT urbs without a callback. Also the
 // serial service (CDC) in the slot before and after, stop(arg) closing GP timer 7 only for arg != 0 and a
 // start with the timer closed never returning (candidate 1), progress marks, and freezes injected at
 // every stock step (each in a forked child) leaving the marks file naming that step.

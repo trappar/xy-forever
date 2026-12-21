@@ -20,7 +20,7 @@
 #include "ui/screen.hpp"        // which screen a frame shows
 // B's exception vector while the menu has the screen (key_ui_crash.ipp, asm).
 extern "C" void xyf_crash_vector() __asm__("xyf_crash_vector");
-// (see key_ui.hpp). Addresses are the authenticated 1.2.1 bootloader,
+// Hold-key UI (see key_ui.hpp). Addresses are the authenticated 1.2.1 bootloader,
 // mapped offline in private/xy-forever/analysis/bootloader-121-listing/FINDINGS.md.
 namespace xy_forever { namespace key_ui {
 // Initialized data, not BSS: the cold link has no zero-initialization.
@@ -74,7 +74,7 @@ using xyf::clock::cycles_div1024;
 // 400 MHz core clock (stock timer rate word 0x88a2ef28 = 400000000):
 // 390625 units of 1024 cycles per second, so ms = units / 390.625 = units *
 // 0.00256 ~= units * 21 / 8192 (+0.14%; no division; clock: no overflow for ~3 h).
-// used *41/16, which is microseconds: its "20 s" timeout was 20 ms.
+// Not *41/16, which gives microseconds: a "20 s" timeout would be 20 ms.
 uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }
 
 const uint32_t paint = 0x5ca1ab1eu, stack_top = XYF_STACK_END;
@@ -247,7 +247,7 @@ void crash_fault(uint32_t kind) {
 }}
 
 namespace xy_forever { namespace key_ui {
-// (b, USB service): XY Forever header + "USB service" + four lines.
+// b, USB service: XY Forever header + "USB service" + four lines.
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
 // the display span; never touches the PSoC link. Returns false if not drawn.
 bool service_screen(const char* a, const char* b, const char* c, const char* d) {

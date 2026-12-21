@@ -130,8 +130,8 @@ void log_bar() {
     xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u ms=%u plan_now=%u plan_steps=%u dots=%u", r.job,
                  r.bar, r.job_phase, r.job_done, r.job_total, device_ms(), r.plan_now, r.plan_steps, plan_dots(r));
 }
-// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting (
-// settings.hpp Row, or a fact), or the line saying why a row is refused (while storage starts).
+// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting
+// (settings.hpp Row, or a fact), or the line saying why a row is refused (while storage starts).
 void log_key(xyf::menu::Action action) {
     if (action != xyf::menu::Action::redraw) return;
     if (app.note) xyf_sim::log("menu: line: %s", app.note);

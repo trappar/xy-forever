@@ -131,8 +131,8 @@ void executor(uint32_t address, uint32_t request) {
         return finish(request, ok ? 0 : fail(5));
     }
     if (address == 0x889f6b7cu && cls == cls_sector && op == 0x2f) { // MTP: readdir
-        // Stock 889f6bfa..889f6c26: the result is yaffs_readdir's dirent address (was 1, which
-        // hid build 165's empty listings), 0 at the end with the posix errno, which earlier calls
+        // Stock 889f6bfa..889f6c26: the result is yaffs_readdir's dirent address (not 1, which
+        // would hide empty listings), 0 at the end with the posix errno, which earlier calls
         // left (last_error is never cleared either); a 0x10c-byte body either way.
         const uint32_t entry = fat_folder(a0) ? fat_readdir(a0) : next_entry(a0);
         w32(request + 0x20, entry ? entry : a_out_buffer);

@@ -15,8 +15,8 @@ static const uint32_t redraw_ms = 150, quiet_ms = 1000;
 uint32_t pump();
 // The longest pump pass this boot (ms).
 uint32_t longest_ms();
-// The saved configuration (config.hpp; read once the menu runs) and the converge sequence (
-// converge.hpp). menu_state: the menu's view of it (pending: the plan of the saved inputs is not empty, or a change
+// The saved configuration (config.hpp; read once the menu runs) and the converge sequence
+// (converge.hpp). menu_state: the menu's view of it (pending: the plan of the saved inputs is not empty, or a change
 // is not written yet; continue_note: why the saved configuration cannot be used; continue_label, the base the next boot
 // starts; the changes list's rows; home's values); true when any of them changed.
 // converge_begin(why) converges to the saved inputs and boots (a change not written yet is written first): why_apply,
@@ -140,7 +140,7 @@ bool pack_marked(const char* name);
 // unread (the next reading tries again).
 void pack_unmark(const char* name);
 // a .tfw put in the inbox (tfw, its file name) that is a pack on the device already (id), removed as a duplicate
-// : its name among the packs turned on becomes that pack's id (the upload asked for it on; it turns on), so a
+// Its name among the packs turned on becomes that pack's id (the upload asked for it on; it turns on), so a
 // file name that names nothing never stays in the list. Nothing while a sequence runs or the record is unread (the
 // boot plan forgets the name then: pack_scan_step).
 void pack_found_as(const char* tfw, const char* id);

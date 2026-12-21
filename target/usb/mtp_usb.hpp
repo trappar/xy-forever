@@ -66,7 +66,7 @@ struct IfaceDesc {
     const AltDesc* alts;
 };
 // ConfigDesc is 0x18: +0x10 n_iads (at most 4, 88a0aa0e), +0x14 the IAD array (88a0aa34);
-// stock records end in two zero words (CDC 0x88a13460, MTP 0x88a12504). 186-005's 0x10 record let the stack read
+// stock records end in two zero words (CDC 0x88a13460, MTP 0x88a12504). A 0x10 record let the stack read
 // the next record's name pointer as n_iads: the descriptor build failed and attach 88a08d52 returned -1.
 // The other records match the stock ones word for word (DevInfo 0x14: 0x88a1251c; Driver 0x20: 0x88a12534;
 // IfaceDesc 0x10: 0x88a12674, 0x88a13530; AltDesc 0x18: 0x88a1265c, 0x88a13500; EpDesc 8: 0x88a1262c, 0x88a134bc).
@@ -185,7 +185,7 @@ struct Stats {
     uint64_t sink_bytes, source_bytes;
     uint32_t sink_sum; // byte sum of the last sink's data
     uint32_t device_infos, sessions_opened, sessions_closed; // what the probe's host did
-    uint32_t marks_written, marks_failed; // 186-005: progress marks (mark hook) written, failed (<= 1)
+    uint32_t marks_written, marks_failed; // progress marks (mark hook) written, failed (<= 1)
     uint32_t mtp_commands; // MTP commands received (the screen's MTP mark)
     uint32_t serial_rx, serial_tx, serial_held,
         serial_busy; // bytes in / out, urbs held (ring full), writes refused busy
@@ -199,7 +199,7 @@ struct Stats {
 typedef void (*SinkHook)(const uint8_t* data, uint32_t n, bool first);
 void set_sink_hook(SinkHook hook);
 
-// 186-005: progress marks that survive a power cycle. The hook (usb_menu: a whole rewrite of a small file
+// Progress marks that survive a power cycle. The hook (usb_menu: a whole rewrite of a small file
 // through A's file engine, each request bounded by the file client) runs in the main loop only, before
 // each step that could freeze; false = the mark was not written: no further mark is tried until the hook
 // is set again (one failed request costs at most its bound once). Interrupt-side facts (first SETUP)

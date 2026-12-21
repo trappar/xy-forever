@@ -175,7 +175,7 @@ public:
     Result transfer(Byte* destination, U32 capacity, bool blob);
     bool blob_done() const;
     bool blob_pending() const { return blob_; } // role0, a frozen blob not yet restored
-    // (one link session): role0 staged session with a serve hook. While RPC mode
+    // One link session: role0 staged session with a serve hook. While RPC mode
     // is on and nothing is frozen, b's stock storage requests go to the serve hook (storage
     // server); otherwise the image protocol. The owner switches modes from b's command items.
     void set_rpc(bool on) { rpc_ = on; }
@@ -243,8 +243,8 @@ public:
     bool safe_to_handoff() const;
     static bool capture(Snapshot& snapshot);
     // poll() re-checks the stock code identity (bitwise CRC over ~29 KB, a few
-    // ms) at most every identity_interval_ms instead of on every poll (
-    // the per-poll CRC set the link round trip, ~4 ms per request, and the USB
+    // ms) at most every identity_interval_ms instead of on every poll
+    // (the per-poll CRC set the link round trip, ~4 ms per request, and the USB
     // upload rate). begin(), end() and capture() still check it every time.
     static const U32 identity_interval_ms = 250;
     // Role1 at cold entry: the stock master's deferred list

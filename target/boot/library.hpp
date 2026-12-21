@@ -26,7 +26,7 @@
 namespace xyf { namespace library {
 using xy_forever::services::Error;
 static const uint32_t max_entries = 16;
-// Dirent layout as decoded by type byte at +10 (8 = regular file),
+// Dirent layout as decoded from the stock bootloader: type byte at +10 (8 = regular file),
 // NUL-terminated name at +11.
 static const uint32_t dirent_type = 10, dirent_name = 11, dirent_regular = 8;
 struct Entry {

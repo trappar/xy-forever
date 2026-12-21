@@ -71,7 +71,8 @@ uint32_t plan_ms XYF_DATA = 0; // and the whole plan's
 char pk_label[xpk::label_bytes] XYF_DATA = {};
 const char* pk_title XYF_DATA = 0; // the sequence's own title, back after the pack steps
 static const char firmware[] = "/yaffs2/xy-forever/firmware/";
-static const char adopt_id[] = "opxy-121", previous_id[] = "previous"; // #178; the previous OS
+static const char adopt_id[] = "opxy-121",
+                  previous_id[] = "previous"; // the OS 1.2.1 entry the first start adopts; the previous OS
 static const char upgrade_id[] = "upgrade"; // upgrade/'s OS, not OS 1.2.1
 uint32_t index_of(const char* id) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -99,8 +100,8 @@ bool is_user(const char* id) {
     const uint32_t i = id ? index_of(id) : ~0u;
     return i != ~0u && c->items[i].kind == xyf::store::kind_custom;
 }
-// The base of the configuration: the record's when it is a base of the library, else the default when it is one (
-// the previous OS the first start made the default), else base_entry().
+// The base of the configuration: the record's when it is a base of the library, else the default when it is one
+// (the previous OS the first start made the default), else base_entry().
 const char* config_startup() { // a base picked (startup_next) and not read back yet, else the record's
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = startup_next[0] ? index_of(startup_next) : rec.state == xg::present ? index_of(rec.base) : ~0u;

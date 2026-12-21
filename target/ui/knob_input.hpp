@@ -21,7 +21,7 @@ static const int32_t max_change = 32;                    // a record's change, e
 static const uint32_t max_frames = 32;                   // slots read per pass (the rest next pass)
 static const uint32_t window = slots - max_frames - 8;   // further behind the writer: resynchronise
 static const uint32_t wrap_window = 16;                  // a step from 127 to 0..: the indexes wrap
-static const int32_t counts_per_row = 2;                 // N: counts per list row: one click (2 counts; build 178)
+static const int32_t counts_per_row = 2;                 // N: counts per list row: one click (2 counts)
 static const int32_t max_moves = 4;                      // rows per pass; a spin's excess is dropped
 static const uint32_t leftover_ms = 600;                 // counts below N are dropped after this long (a slow click)
 enum State : uint32_t { state_off = 0, state_on = 1, state_identity = 2 };

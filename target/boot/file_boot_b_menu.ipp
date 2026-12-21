@@ -76,7 +76,7 @@ U32 b_check(Stock121PeerSession& session, U32 item) {
         b_lost = 1;
         return reason_storage;
     }
-    if (session.image_size() < sizeof(xyf_boot::CheckStatus) || b_status().magic != xyf_boot::check_magic)   // >=
+    if (session.image_size() < sizeof(xyf_boot::CheckStatus) || b_status().magic != xyf_boot::check_magic)
         return reason_read;
     if (b_status().timing.magic == xyf_boot::timing_magic && b_status().timing.version == 1)
         result.timing = b_status().timing;

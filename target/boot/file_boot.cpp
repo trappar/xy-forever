@@ -18,7 +18,7 @@
 #include "records/state_write.hpp"
 #include "link/storage_server.hpp" // a serves b's file requests in this session
 #include "ui/key_ui.hpp" // xy_forever_key_ui(): the menu on b
-// (see file_boot.hpp).
+// File boot (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
 // Initialized data, not BSS: the cold link has no zero-initialization.
 Result result XYF_DATA = {magic};
@@ -124,7 +124,7 @@ bool hand_off(U32 bytes, U32 crc) {
 // ---- XY Forever menu boot (see boot.hpp) --------------------------------
 using peer_services::Stock121PeerSession;
 const U32 keepalive_ms = 250, answer_ms = 500, keepalive_tag = 0x4b41u; // as the held link
-const U32 handshake_ms = 2000; // b: took 540 ms
+const U32 handshake_ms = 2000; // b: the handshake took 540 ms on the device
 static_assert(xyf_boot::scan_capacity >= xyf::library::scratch_needed, "scan scratch");
 static_assert(sizeof(xyf::library::Library) <= xyf_boot::scan_buffer - xyf_boot::library_buffer, "library");
 static_assert(sizeof(xyf::catalog::Catalog) <= xyf_boot::scan_buffer - xyf_boot::library_buffer, "catalog");

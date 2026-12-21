@@ -264,7 +264,7 @@ int unmount(uint32_t device) {
 // ---- the posix layer on A (the stock provider registry, then yaffs) --------------------------
 bool provider() { return r32(0x8803f6bcu) != r32(0x8803f6c0u); }
 void register_provider(uintptr_t object, uint32_t name) {
-    const uint32_t table = 0x88b189c0u;                // as saw it
+    const uint32_t table = 0x88b189c0u;                // as the device showed it
     if (provider()) {                                  // another provider (/fat32) after yaffs: appended
         const uint32_t end = r32(0x8803f6c0u);
         w32(end, device(object));
@@ -331,7 +331,7 @@ bool trim(uint32_t block) {
 void stock_log(const char* text) {
     if (r32(0x11b00074u) < 3) return;
     char line[160];
-    line[0] = line[1] = line[2] = line[3] = 1; // 4 binary time bytes (never zero)
+    line[0] = line[1] = line[2] = line[3] = 1; // 4 binary time bytes (never zero: a zero time byte empties the line)
     snprintf(line + 4, sizeof(line) - 4, "mmc_tools.cpp: %s", text);
     for (uint32_t i = 0; i != 4; ++i)
         if (const uint32_t sink = r32(0x8803d06cu + 4 * i)) {

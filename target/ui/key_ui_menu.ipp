@@ -349,7 +349,7 @@ bool menu_pass(Result& r, Menu& m) {
     }
     XYF_LAP(lap_present);
     // after a failed check the menu waits for a choice (never the broken default).
-    // (project rule): the boot menu never times out.
+    // The boot menu never times out.
     pass_pause(xy_forever::mods_io::converging()); // a plan's steps run every pass, no pause
     return true;
 }

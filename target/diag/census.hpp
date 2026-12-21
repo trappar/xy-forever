@@ -1,7 +1,7 @@
 #ifndef XYF_CENSUS_HPP
 #define XYF_CENSUS_HPP
 #include <stdint.h>
-// cold-entry memory census. Read-only: volatile 32-bit loads of
+// Cold-entry memory census. Read-only: volatile 32-bit loads of
 // bootloader-initialized RAM (L1 data/scratch, loaded L2, DDR data/BSS, the
 // validated live heap) and a few MMIO words already shown safe or side-effect
 // free (IMASK/IPEND/ILAT, PORT A/B/C FER..LOCK). Never L1 instruction memory,

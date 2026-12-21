@@ -51,8 +51,8 @@ void crash_command(uint8_t seq, const uint8_t* payload, U32 length);
 // waiting, as is every request while it asks: nothing is held, the host retries. A real m4 trusts the computer, a
 // real m1 refuses every request (declined; the question band's keys); injected keys (diag.key) never answer (confirm_key). There is no time
 // limit. The answer lasts until the cable is unplugged or the device restarts: closing and reopening the port keeps
-// it. Unplugging is seen as a USB bus reset, which every new connection starts with (usb_connection). MTP stays open
-// , so the MTP tunnel (diag.mtp, the same session over serial) is never refused. In a boot that runs the
+// it. Unplugging is seen as a USB bus reset, which every new connection starts with (usb_connection). MTP stays open,
+// so the MTP tunnel (diag.mtp, the same session over serial) is never refused. In a boot that runs the
 // first start's setup (trust_first) the connection is allowed without asking (the computer that just installed XY
 // Forever finishes it), a question already open closing; once that connection ends the next one is asked as before.
 enum Trust : U32 { trust_none = 0, trust_asking, trust_allowed, trust_refused };

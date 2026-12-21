@@ -88,7 +88,7 @@ static_assert(sizeof(CheckStatus) == 124, "CheckStatus layout");
 // whatever a is busy with: the mount and scan (5.1 s seen once, normally 0.1 s), an
 // image read, a hash.
 static const uint32_t command_ms = 15000;
-// 191 (incident 2026-11-16): A's storage start. A's read-only mount (a full yaffs scan after an
+// A's storage start. A's read-only mount (a full yaffs scan after an
 // unclean shutdown: 4.5-17 s seen) may outlast every other bound, and may fail. B asks for the catalog
 // without blocking its menu ("Storage: starting..."), waits up to start_ms per attempt (A answers
 // after its mount), and while A's mount has failed asks again every retry_ms (A mounts again first).
@@ -97,10 +97,10 @@ static const uint32_t start_ms = 300000, retry_ms = 5000;
 static const uint32_t fetch_wait_ms = 1000;
 // A's word in the catalog's reserved header field (+12): result (cold_storage::Result; 0xff: mounted
 // but the direct reads are gated off) | attempts << 8 | denied media changes << 16 | the last attempt's
-// time in 1.024 s units << 24 (each <= 255). 0: an A before 191. Mounted and readable: attempts != 0, result 0.
+// time in 1.024 s units << 24 (each <= 255). 0: an A too old to write it. Mounted and readable: attempts != 0, result 0.
 static const uint32_t storage_unreadable = 0xffu;
 inline bool storage_failed(uint32_t word) { return (word >> 8 & 0xffu) && (word & 0xffu); }
-// 192 (StorageStart version 2): denied media changes take bits 16-21 (<= 63); bits 22-23 are A's
+// StorageStart version 2: denied media changes take bits 16-21 (<= 63); bits 22-23 are A's
 // storage repair this boot: none, pending (the read-only mount failed with write_attempt; A repairs
 // at B's next ask, which B sends at once), done, failed (final: A mounts no more, B stops asking).
 // After done or failed the result and time bytes are the repair's (with its read-only mount).

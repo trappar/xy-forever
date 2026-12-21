@@ -25,7 +25,7 @@ static_assert(sizeof(Report) == 360, "Report decoder ABI changed");
 Byte marker_byte(U32 index);
 void seal(Report& report);
 bool valid(const Report& report);
-// pre-copy probe result, carried by the stream patch.
+// Pre-copy probe result, carried by the stream patch.
 extern Report fresh_report;
 }}
 #endif

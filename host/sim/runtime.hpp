@@ -116,13 +116,13 @@ struct Shared {
     // checkpoint after megabytes of writes took 0.3 s to about 17 s) takes MS ms more of device time (set 0:
     // a checkpoint in progress ends).
     std::atomic<int32_t> unmount_ms;
-    // 191 (set mount_ms MS): every read-only yaffs mount on A (a full scan after an unclean shutdown)
+    // set mount_ms MS: every read-only yaffs mount on A (a full scan after an unclean shutdown)
     // takes MS ms more of device time; set 0: a mount in progress ends.
     std::atomic<int32_t> mount_ms;
-    // 193 (set rw_mount_ms MS): every read-write yaffs mount on A (the write window's open: the first after
+    // set rw_mount_ms MS: every read-write yaffs mount on A (the write window's open: the first after
     // an unclean shutdown is slow on the device) takes MS ms more of device time; set 0: a mount in progress ends.
     std::atomic<int32_t> rw_mount_ms;
-    // 192 (set needs_repair 1): A's yaffs after an unclean shutdown: every read-only mount wants a
+    // set needs_repair 1: A's yaffs after an unclean shutdown: every read-only mount wants a
     // media change (it calls the erase callback, dev +0x88) and fails, until a read-write mount is
     // followed by its unmount (the checkpoint; a power cut before that leaves it set).
     std::atomic<int32_t> needs_repair;

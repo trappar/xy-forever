@@ -3,9 +3,9 @@
 #include <stdint.h>
 #include "link/peer_services.hpp"
 // The USB service's command link (processor b, boot model v3): every USB command
-// item goes to a as one tagged command on the file boot's link session (
-// one link session per boot; xyf_boot link_*). The held session that ran
-// before file boot, and with it the separate USB service session of builds 034-064,
+// item goes to a as one tagged command on the file boot's link session
+// (one link session per boot; xyf_boot link_*). The held session that ran
+// before file boot, and with it the separate USB service session of older builds,
 // is gone. Result keeps its layout: STATUS and the census still carry it.
 namespace xy_forever { namespace menu_link {
 static const uint32_t magic = 0x314b4c4du;           // "MLK1"

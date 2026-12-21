@@ -4,7 +4,7 @@
 using namespace xy_forever;
 using namespace xy_forever::cold_storage;
 TEST_CASE("retained state requires a local, unmounted, IRQ-ready device") {
-    // Exact controller/IRQ state reported by hardware and 009.
+    // Exact controller/IRQ state reported by the hardware.
     Snapshot fresh = {};
     fresh.initialized = 1;
     fresh.references = 1;

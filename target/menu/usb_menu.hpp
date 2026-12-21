@@ -49,8 +49,8 @@ static const uint32_t read_range_max = 1024;
 // right-to-left, 256 RGB565 pixels each). Only inside [fb, fb + screen_bytes).
 static const uint32_t screen_pointer = 0x8803dc58u, screen_bytes = 0x3c000u;
 // PSoC power status (stock 88a1c8fc reads it; 88a1cc38 stores it): 0x16 = USB power.
-// Recorded only: it read 0x10 on charging-path boots and fast power cycles alike
-// (reports 031-033 / 038), so it cannot detect USB.
+// Recorded only: it read 0x10 on charging-path boots and fast power cycles alike,
+// so it cannot detect USB.
 static const uint32_t power_status_address = 0x88a1cdb4u, power_status_usb = 0x16;
 // Reboot marker: REBOOT writes {magic, ~magic, count} here and flushes
 // it before the processor reset; SDRAM survives the reset (not a power-off). The
@@ -63,8 +63,8 @@ static const uint32_t reboot_marker = 0x8bfff000u, reboot_magic = 0x52465859u; /
 // therefore comes back into the service, at most max_crash_restarts times
 // in a row, then the boot is normal.
 static const uint32_t marker_reboot = 1, marker_active = 2, max_crash_restarts = 3;
-// Test 057's USB probe (b started USB itself and waited probe_ms for the stock
-// host bus-reset flag at host_flag/host_stamp) was removed after Test 060; its
+// An earlier USB probe (b started USB itself and waited probe_ms for the stock
+// host bus-reset flag at host_flag/host_stamp) was removed; its
 // constants stay for report decoding. present = 4 meant "probe found a host".
 static const uint32_t probe_ms = 1500, probe_present = 4;
 static const uint32_t play_present = 5; // service entered with PLAY at power-on
@@ -73,7 +73,7 @@ static const uint32_t host_flag = 0x88a35929u, host_stamp = 0x88a3592cu;
 // to the menu's own rules; the marker reason flag carries it across REBOOT.
 static const uint32_t marker_held = 0x100u;
 // Reason bit 0x200 (the removed watchdog guard) is retired: never set, ignored.
-// (project rule): REBOOT payload u32 target: 0 (or none) = back into the
+// REBOOT payload u32 target: 0 (or none) = back into the
 // USB service (as before), 1 = straight to the OS (no marker), 2 = the boot menu
 // with USB (marker_menu; like PLAY at power-on). Also from the menu over USB.
 static const uint32_t marker_menu = 0x400u;
@@ -141,7 +141,7 @@ struct Result {
     uint32_t a_identity, a_install_enabled, a_selects, a_trims;
     uint32_t a_reads, a_writes, a_refused, a_selected;
     uint32_t a_last_refused, a_reboot, stack_used, a_state_write; // status | result << 8 | step << 16 | seq << 24
-    // CDC receive counters (found 0 bytes received after the host opened the port).
+    // CDC receive counters (whether bytes arrive after the host opens the port).
     uint32_t rx_events, rx_bytes,
         stock_callback; // CDC receive callback found at start (cleared while serving)
     uint32_t stage2[8]; // stage-2 load record (s2w_* words below)
@@ -157,10 +157,10 @@ struct Result {
     // boot_marker: the marker's reason word this start found (0: none; marker_os, marker_reboot | marker_menu,
     // marker_active | ...); greet: Greet, what the "OS started" marker's flag said.
     uint32_t boot_marker, greet;
-    // (INSTALL gave no reply): install log forwarding.
+    // Install log forwarding.
     uint32_t log_lines, log_sent, log_skipped, log_level_before;
     uint32_t log_sink_before, install_step, install_step_ms, session_cap;
-    // (REBOOT / fast power cycle skipped the service): present = 1 stock USB running, 2 USB power only
+    // Why the service started (REBOOT and a fast power cycle skip it otherwise): present = 1 stock USB running, 2 USB power only
     // (service started anyway).
     uint32_t power_status, boot_reason, crash_restarts; // present: presence() | held << 4
 };

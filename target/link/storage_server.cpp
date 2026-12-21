@@ -150,7 +150,7 @@ volatile uint8_t& byte(U32 address) { return *XYF_PTR(volatile uint8_t*, address
 // Stock code reached through the served/client calls, beyond the peer
 // session's own identity() spans (which cover 889f4d00..889f9300 with the
 // executors 889f76ca/889f6fea/889f6cd6, the slave factory and the class
-// tables). Ranges equal the image in all 18 cold census files (017-024),
+// tables). Ranges equal the image in all 18 cold census files,
 // excluding the mutable words 0x88a2ef28 and L2 data 0x0803ca38..0x0803cb5c.
 // Never L1 instruction memory (0x11a00000..0x11a0c000).
 const U32 spans[][3] = {
@@ -280,8 +280,8 @@ bool mount(cold_storage::Stock121ReadOnlySession& storage) {
     if (r.identity_mismatch) return false;
     // Stock registry at 0x8803f6b8: {0, begin, end, capacity} (889f2afc reads
     // begin at +4, 889f2b14 end at +8; a: {0, 88b189c0, 88b189c8,
-    // 88b189c8} after one registration). All zero at every cold entry (Tests
-    // 023/024/031/032), and the stock op-8 provider vtable must be the
+    // 88b189c8} after one registration). All zero at every cold entry seen,
+    // and the stock op-8 provider vtable must be the
     // CRC-checked one.
     if (word(0x8803f6b8u) || word(0x8803f6bcu) || word(0x8803f6c0u) || word(0x8803f6c4u) ||
         word(0x1190733cu) != 0x11906448u)

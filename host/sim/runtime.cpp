@@ -229,8 +229,8 @@ uint32_t inject_count = 0;
 // Class requests B sent that A took and has not answered (by tag). After a reset of A
 // they reach A's bootloader once it is on the link (a_redeliver; "the request still in
 // flight" was answered by A's bootloader [F]; how the stock link carries it over is not known [U]).
-// A request sent while a processor is resetting is lost (forward(): nobody on the link) [I: 154's
-// USB loss 25 s + B's 1 s patience after A's alone reset needs B's keepalive to go unanswered].
+// A request sent while a processor is resetting is lost (forward(): nobody on the link) [I: a
+// USB loss of 25 s + B's 1 s patience after A's alone reset needs B's keepalive to go unanswered].
 struct Held {
     Message m;
     std::vector<uint8_t> body;
@@ -562,7 +562,7 @@ int main(int argc, char** argv) {
     shared->capacity = 0x400000u;
     shared->port = 7341;
     // [U] bootloader start times: A's comes first after a REBOOT's 100 ms stagger (REBOOTs
-    // work on the device) and outlasts B's 250 ms keepalive interval (154: B lost the link).
+    // work on the device) and outlasts B's 250 ms keepalive interval (else B loses the link).
     shared->a_boot_ms = 300;
     shared->b_boot_ms = 400;
     shared->a_redeliver = 1;

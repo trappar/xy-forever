@@ -56,7 +56,7 @@ void load_stock(bool fresh, bool fresh_sdram) {
     }
 }
 // The retained state at cold entry that the hosted code checks (cold_storage capture_state,
-// peer_services capture_state, cold_heap inspect, retained_lookup), as saw it.
+// peer_services capture_state, cold_heap inspect, retained_lookup), as the device's cold-entry reports showed it.
 void cold_state(int which, bool power_on, bool play) {
     otp_start();                                      // stock may have initialized B's OTP before XY Forever
     w8(0x8807cac4u, uint8_t(which));                    // role

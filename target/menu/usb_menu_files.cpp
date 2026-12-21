@@ -80,10 +80,10 @@ static bool peek_allowed(U32 address, U32 bytes) {
     return bytes && bytes <= read_range_max &&
            (within(address, bytes, 0x88000000u, 0x88b00000u) || within(address, bytes, 0x08000000u, 0x08040000u) ||
             within(address, bytes, 0x11b00000u, 0x11b02000u) ||  // L1 data: stock IRQ/driver tables
-            within(address, bytes, 0x8bfff000u, 0x8bfff800u) ||  // 111: the reboot-marker page
+            within(address, bytes, 0x8bfff000u, 0x8bfff800u) ||  // the reboot-marker page
             within(address, bytes, 0x8b810000u, 0x8b811000u));   // the menu's catalog (xyf_boot catalog_buffer)
 }
-// 095/096: interrupt-controller state, 32-bit reads only, and only registers the stock
+// Interrupt-controller state, 32-bit reads only, and only registers the stock
 // bootloader itself reads or writes: SEC0 GCTL/GSTAT, FCTL/FSTAT, core interface 0
 // CCTL/CSTAT, SCTL/SSTAT of sources 0..0x4f (stock uses up to 0x4e); core IMASK/IPEND/ILAT.
 // 095 allowed SCTL of sources 0..127: one 1 KiB read of them hung b (2026-11-13), most
@@ -98,11 +98,11 @@ static bool mmr_allowed(U32 address, U32 bytes) {
             within(address, bytes, 0x1fc00004u, 0x1fc00008u) || within(address, bytes, 0x1fc00100u, 0x1fc00140u) ||
             within(address, bytes, 0x1fc00200u, 0x1fc00240u) || within(address, bytes, 0x1fc01004u, 0x1fc01008u) ||
             within(address, bytes, 0x1fc01100u, 0x1fc01140u) || within(address, bytes, 0x1fc01200u, 0x1fc01240u) ||
-            // 101: RCU0 registers the stock reset 11a03518 writes: CTL/STAT, 0x1c, 0x68
+            // RCU0 registers the stock reset 11a03518 writes: CTL/STAT, 0x1c, 0x68
             within(address, bytes, 0x20000000u, 0x20000008u) || within(address, bytes, 0x2000001cu, 0x20000020u) ||
             within(address, bytes, 0x20000068u, 0x2000006cu) ||
             within(address, bytes, 0x20046000u,
-                   0x2004600cu));   // 106: WDOG0 CTL/CNT/STAT only (105 allowed +0xc: a read hung b)
+                   0x2004600cu));   // WDOG0 CTL/CNT/STAT only (not +0xc: a read hung b)
 }
 void peek(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 address = length == 8 ? P::get32(payload) : 0, bytes = length == 8 ? P::get32(payload + 4) : 0;

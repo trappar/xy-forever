@@ -26,8 +26,8 @@ namespace usb_service {
 // the content set's mode (adopt_content, job_kind 3 too): an OS 1.2.1 entry without content.sha256 gets its
 // content set from the live content, as `xyf_host.py library-add --content` writes it from the owner's copy. Only read,
 // before anything is written: the content state must be official (no other firmware's content installed); /yaffs2/content/ is
-// listed (dlc/ and user/ aside: sound packs and the owner's), its official paths sorted bytewise (
-// official_content.hpp; other files stay where they are, outside the set) and each file hashed: the content as
+// listed (dlc/ and user/ aside: sound packs and the owner's), its official paths sorted bytewise
+// (official_content.hpp; other files stay where they are, outside the set) and each file hashed: the content as
 // found, whatever its bytes (a link, a path too long for a list or past the list's bound is left out, and stays). An
 // op1_factory.json that is not the official one is put back by keeping only the official lists' official entries
 // (xo::restore) when that gives the official SHA-256, else it is listed as found. Then, in A's write window:

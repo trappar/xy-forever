@@ -136,7 +136,7 @@ void xy_forever_cold_run() {
                                      sizeof(protected_ranges) / sizeof(protected_ranges[0])};
     xy_forever_cold_policy = &policy;
     xy_forever_guard_spi2_window();   // before any link traffic
-    // (XY Forever): both processors, every boot; a reads the firmware
+    // XY Forever: both processors, every boot; a reads the firmware
     // file and serves it to b; each boots it only after a commit. Always
     // returns.
     xy_forever_file_boot();

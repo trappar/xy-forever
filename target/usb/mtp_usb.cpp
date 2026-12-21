@@ -23,7 +23,7 @@ int on_recv_setup(Urb* ep0);
 const Ops kOps = {on_event, on_urb_sent, on_recv_urb, on_recv_setup};
 // VID/PID: the stock pair 2367:0021 that the stock MTP and CDC drivers both declare (teenage
 // engineering's pair, reused and kept for good; xyf_build.py
-// MTP_USB_IDS). Builds 186 to 189-001 used pid.codes' test pair 1209:0001. The device class 0xEF (below)
+// MTP_USB_IDS). Early test builds used pid.codes' test pair 1209:0001. The device class 0xEF (below)
 // tells the composite from the stock OS's MTP and the stock serial fallback on the same pair.
 // Class EF/02/01 (miscellaneous, IAD): Windows and Linux bind the CDC pair through the IAD.
 const DevInfo kDevInfo = {0xef, 2, 1, 0, 0x2367u, 0x0021u, kMaker, kProduct, kSerial};
@@ -90,7 +90,7 @@ const uint8_t kLineCoding[7] = {0x00, 0xc2, 0x01, 0x00, 0, 0, 8};   // 115200 8N
 uint8_t line_coding[7] = {0x00, 0xc2, 0x01, 0x00, 0, 0, 8};
 Urb* serial_out[kSerialOutUrbs] = {};
 
-// 186-005: progress marks (mark()); marked_*: each run-time mark once per enter().
+// Progress marks (mark()); marked_*: each run-time mark once per enter().
 MarkHook g_mark_hook = 0;
 bool marks_off = false;
 bool marked_setup = false, marked_config = false, marked_command = false;

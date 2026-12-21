@@ -274,7 +274,7 @@ volatile U32 stale_deferred_node XYF_DATA = 0;     // first (cold entry)
 volatile U32 stale_deferred_latest XYF_DATA = 0;     // latest (e.g. after release 7)
 bool identity() {
     // Never L1 instruction SRAM (0x11a00000..0x11a0c000): cold core data
-    // loads there stalled Tests 002/005/006. Mutable data inside stock code
+    // loads there stalled the boot. Mutable data inside stock code
     // ranges is excluded: 0x88a31134..40 (0x88a3113c differs at every cold
     // entry), 0x88a3187c..0x88a318fc (byte store 88a312c6) and the counter
     // 0x88a33f0c (differs at every cold entry).

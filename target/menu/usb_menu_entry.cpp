@@ -106,10 +106,10 @@ bool workspace_needs_swap(const char* id) { return ws_needs_swap(id); }
 uint32_t presence() {
     // 1: the stock bootloader started USB (MSC). It does so only on its "wait
     // for battery" path (88a1dbae: 88a1c8fc -> 88a35044(0x40)), i.e. powered on
-    // from the USB-powered off state (run 2 / 021 vs 017 run 1 / 023).
+    // from the USB-powered off state.
     // 2: not started, but the PSoC power status says USB power (stock 88a1c8fc:
-    // [0x88a1cdb4] == 0x16): fast power cycle or software reset (
-    // REBOOT and a quick off/on both skipped the service).
+    // [0x88a1cdb4] == 0x16): fast power cycle or software reset
+    // (REBOOT and a quick off/on both skipped the service).
     if (byte(0x88a35934u) == 1 && (word(0x88a3593cu) & 0x40u)) return 1;
     // 3: our own REBOOT left the marker (usb_menu.hpp). The PSoC power status
     // is not used: it read 0x10 with and without USB.

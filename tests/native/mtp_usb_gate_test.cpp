@@ -1,4 +1,4 @@
-// target/usb/mtp_usb_gate.hpp: which check refuses an MTP USB probe start. 186-003: the start uses the boot-time
+// target/usb/mtp_usb_gate.hpp: which check refuses an MTP USB probe start. The start uses the boot-time
 // identity() result and still scans engine_identity()'s and probe_spans()'s spans: census words changed -> start;
 // an MTP or the probe span changed -> refused, naming the check and span; boot-time check failed -> refused.
 // Model memory: one byte per device address, derived from the address; the stock image is that memory
