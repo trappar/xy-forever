@@ -107,7 +107,251 @@ const safe: Layout = (w, h, step) => {
   };
 };
 
-export const motifs = { firmware, packs, safe };
+type Pt = [number, number];
+/** v moved to the nearest dot's middle (dots sit at step / 2 + k * step). */
+const snapper = (step: number) => (v: number) => Math.round((v - step / 2) / step) * step + step / 2;
+const span = (v: number, a: number, b: number, pad: number) => v > Math.min(a, b) - pad && v < Math.max(a, b) + pad;
+const runs = (path: Pt[]) =>
+  path.slice(1).map((b, i) => {
+    const a = path[i]!;
+    return { a, b, len: Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) };
+  });
+/** A dot's distance along a path of level and plumb runs, or -1 off it. */
+const along = (path: Pt[], step: number) => {
+  const half = step / 2,
+    parts = runs(path);
+  return (x: number, y: number) => {
+    let d = 0;
+    for (const { a, b, len } of parts) {
+      const on =
+        a[0] === b[0]
+          ? Math.abs(x - a[0]) < half && span(y, a[1], b[1], half)
+          : Math.abs(y - a[1]) < half && span(x, a[0], b[0], half);
+      if (on) return d + Math.abs(x - a[0]) + Math.abs(y - a[1]);
+      d += len;
+    }
+    return -1;
+  };
+};
+/** The point d along a path, and the path's length. */
+const walk = (path: Pt[]) => {
+  const parts = runs(path),
+    length = parts.reduce((n, r) => n + r.len, 0);
+  const at = (d: number): Pt => {
+    for (const { a, b, len } of parts) {
+      if (d <= len) {
+        const f = len ? d / len : 0;
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      }
+      d -= len;
+    }
+    return path.at(-1)!;
+  };
+  return { at, length };
+};
+
+// A padlock: a still body with its keyhole, and a shackle (lit) that drops closed, rests, and lifts open again.
+const lock: Layout = (w, h, step) => {
+  const at = snapper(step),
+    cx = at(w / 2),
+    r = Math.max(2, Math.round((h * 0.14) / step)) * step,
+    half = r + step * 2,
+    lift = r + step,
+    rows = Math.ceil((h - step / 2) / step),
+    // The body takes a row more when that leaves the same number of rows above the lifted shackle's crown as below
+    // the body's base, so the whole lock sits centred among the grid's rows.
+    bodyRows = Math.round((h * 0.34) / step),
+    tall = bodyRows + (2 * r) / step + 3,
+    body = (bodyRows + ((rows - tall) % 2)) * step,
+    crown = step / 2 + Math.floor((rows - tall) / 2) * step,
+    top = crown + 2 * r + step * 2,
+    bottom = top + body,
+    arch = top - step,
+    hole = at(top + (bottom - top) * 0.38),
+    th2 = (step * 0.7) ** 2,
+    lap = 3600;
+  /** Distance from (x, y) to the plumb run at px from y a down to y b. */
+  const leg = (x: number, y: number, px: number, a: number, b: number) =>
+    Math.hypot(x - px, y < a ? a - y : y > b ? y - b : 0);
+  return (x, y, t) => {
+    if (Math.abs(x - cx) < half + step / 2 && span(y, top, bottom, step / 2)) {
+      const keyhole =
+        Math.hypot(x - cx, y - hole) < step * 1.1 ||
+        (Math.abs(x - cx) < step / 2 && span(y, hole, hole + step * 2.5, 0));
+      return keyhole ? [0, 0] : [0, 0.7];
+    }
+    const phase = (t / lap) % 1,
+      open = phase < 0.6 ? 1 - ease((phase - 0.45) / 0.12) : ease((phase - 0.85) / 0.12),
+      cy = arch - lift * open,
+      d =
+        y < cy
+          ? Math.abs(Math.hypot(x - cx, y - cy) - r)
+          : Math.min(leg(x, y, cx - r, cy, top + step * 4), leg(x, y, cx + r, cy, cy + top - arch + step / 2));
+    return [Math.exp(-(d * d) / th2), 0];
+  };
+};
+
+// One setting, changed in either place: a browser window (title bar with its three dots) where the pointer clicks
+// the switch on, then an OP-XY (screen, four knobs, two key rows) where a knob turns the same switch off. Each
+// drawing dissolves into the other, sweeping from the top left.
+const browser: Layout = (w, h, step) => {
+  const at = snapper(step),
+    half = step / 2,
+    page = { l: at(w * 0.06), r: at(w * 0.94), top: at(h * 0.06), bottom: at(h * 0.94) },
+    bar = page.top + step * 2,
+    sy = at((bar + page.bottom) / 2),
+    sx = at(w * 0.55),
+    len = step * 2,
+    rad = step * 2,
+    home: Pt = [at(w * 0.82), sy + rad],
+    press: Pt = [sx, sy + rad],
+    scene = 3200,
+    blend = 1000,
+    lap = 2 * (scene + blend);
+  const arrow = ['X', 'XX', 'XXX', 'XXXX', 'XXXXX', 'XXX', '  XX', '   X'];
+  /** 1 on the pointer whose tip is at p, 0.5 on its dark rim, 0 elsewhere. */
+  const pointer = (x: number, y: number, [px, py]: Pt) => {
+    const u = Math.round((x - px) / step),
+      v = Math.round((y - py) / step),
+      on = (a: number, b: number) => arrow[b]?.[a] === 'X';
+    if (on(u, v)) return 1;
+    for (const [a, b] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ] as const)
+      if (on(u + a, v + b)) return 0.5;
+    return 0;
+  };
+  /** The browser at phase 0..1: the switch goes from off to on. */
+  const web = (x: number, y: number, phase: number): Light => {
+    const on = ease((phase - 0.3) / 0.1),
+      go = ease((phase - 0.06) / 0.22) * (1 - ease((phase - 0.5) / 0.25)),
+      tip: Pt = [at(home[0] + (press[0] - home[0]) * go), at(home[1] + (press[1] - home[1]) * go)],
+      p = pointer(x, y, tip);
+    if (p === 1) return [0, 1];
+    if (p) return [0, 0];
+    if (
+      ((Math.abs(x - page.l) < half || Math.abs(x - page.r) < half) && span(y, page.top, page.bottom, half)) ||
+      ((Math.abs(y - page.top) < half || Math.abs(y - page.bottom) < half) && span(x, page.l, page.r, half))
+    )
+      return [0, 0.5];
+    if (Math.abs(y - (page.top + step)) < half)
+      return [0, [1, 2, 3].some((k) => Math.abs(x - page.l - k * step) < half) ? 0.7 : 0];
+    if (Math.abs(y - bar) < half && span(x, page.l, page.r, half)) return [0, 0.5];
+    if (Math.max(Math.abs(x - (sx - len + 2 * len * on)), Math.abs(y - sy)) < step * 1.5) return [0, 1];
+    const track = Math.hypot(Math.max(0, Math.abs(x - sx) - len), y - sy);
+    if (track < rad - half) return [0.9 * on, 0];
+    if (track < rad + half) return [0.9 * on, 0.6 * (1 - on)];
+    if (Math.abs(y - sy) < half && x > page.l + step * 1.5 && x < sx - len - rad - step * 1.5) return [0, 0.35];
+    return [0, 0];
+  };
+  // The OP-XY, laid out in whole dots (c, r) from its body's top left corner; it shares the window's sides.
+  const cols = Math.round((page.r - page.l) / step),
+    rows = 12,
+    top = at(h / 2 - (rows * step) / 2),
+    knobs = Math.min(4, Math.floor((cols - 12) / 4)),
+    first = 13 + Math.floor((cols - 13 - (4 * knobs - 1)) / 2),
+    turned = 0,
+    onAngle = -Math.PI / 4,
+    offAngle = (-3 * Math.PI) / 4,
+    idle = [onAngle, -Math.PI / 2, (-5 * Math.PI) / 6, -Math.PI / 6];
+  /** The OP-XY at phase 0..1: a knob turns back and the switch goes from on to off. */
+  const device = (x: number, y: number, phase: number): Light => {
+    const c = Math.round((x - page.l) / step),
+      r = Math.round((y - top) / step);
+    if (c < 0 || c > cols || r < 0 || r > rows) return [0, 0];
+    const corner = (c === 0 || c === cols) && (r === 0 || r === rows);
+    if (c === 0 || c === cols || r === 0 || r === rows) return corner ? [0, 0] : [0, 0.5];
+    const turn = ease((phase - 0.25) / 0.15),
+      on = 1 - ease((phase - 0.3) / 0.1),
+      lit = ease((phase - 0.1) / 0.12) * (1 - ease((phase - 0.55) / 0.15));
+    // The screen, with the switch on it: a rounded track and a round thumb.
+    if (c >= 2 && c <= 10 && r >= 2 && r <= 6) {
+      const dr = r - 4,
+        thumb = 4 + 4 * on;
+      if (Math.abs(dr) <= 1 && Math.abs(c - thumb) + Math.abs(dr) <= 1) return [0, 1];
+      if (Math.abs(dr) <= 1 && c >= 3 && c <= 9 && !(Math.abs(dr) === 1 && (c === 3 || c === 9))) return [0.9 * on, 0];
+      return [0, 0.3];
+    }
+    // The knobs: a ring of eight dots, each with a bright mark at its angle.
+    const k = Math.floor((c - first + 0.5) / 4);
+    if (k >= 0 && k < knobs && Math.max(Math.abs(r - 4), Math.abs(c - (first + 1 + 4 * k))) === 1) {
+      const angle = k === turned ? onAngle + (offAngle - onAngle) * turn : idle[k]!,
+        dx = x - (page.l + (first + 1 + 4 * k) * step) - step * 1.2 * Math.cos(angle),
+        dy = y - (top + 4 * step) - step * 1.2 * Math.sin(angle),
+        mark = Math.exp(-(dx * dx + dy * dy) / (step * 0.6) ** 2);
+      if (k === turned) return [mark * lit, 0.45 + 0.55 * mark * (1 - lit)];
+      return [0, 0.45 + 0.55 * mark];
+    }
+    // Two rows of keys, two dots wide each.
+    return (r === 8 || r === 10) && c >= 2 && c <= cols - 2 && (c - 2) % 3 < 2 ? [0, 0.45] : [0, 0];
+  };
+  return (x, y, t) => {
+    const p = t % lap,
+      sweep = (x + y) / (w + h),
+      mix = (a: Light, b: Light, m: number): Light => [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
+    if (p < scene) return web(x, y, p / scene);
+    if (p < scene + blend) return mix(web(x, y, 1), device(x, y, 0), ease(((p - scene) / blend - 0.4 * sweep) / 0.6));
+    if (p < 2 * scene + blend) return device(x, y, (p - scene - blend) / scene);
+    return mix(device(x, y, 1), web(x, y, 0), ease(((p - 2 * scene - blend) / blend - 0.4 * sweep) / 0.6));
+  };
+};
+
+// One cable splits to the system and the user storage, side by side and both lit; each pulse reaches both together
+// and lights a row of files in each.
+const storages: Layout = (w, h, step) => {
+  const at = snapper(step),
+    cx = at(w / 2),
+    top = at(h * 0.44),
+    bottom = at(h * 0.88),
+    boxes = [
+      [at(w * 0.1), cx - step * 2],
+      [cx + step * 2, at(w * 0.9)],
+    ] as const,
+    plug = at(h * 0.08),
+    paths = boxes.map(([l, r]): Pt[] => {
+      const mid = at((l + r) / 2);
+      return [
+        [cx, plug],
+        [cx, at(h * 0.26)],
+        [mid, at(h * 0.26)],
+        [mid, top - step],
+      ];
+    }),
+    on = paths.map((p) => along(p, step)),
+    { length } = walk(paths[0]!),
+    rows: number[] = [],
+    lengths = [0.86, 0.55, 0.72, 0.4],
+    half = step / 2,
+    lap = 1800;
+  for (let y = top + step * 2; y <= bottom - step * 2 + 0.1; y += step * 2) rows.push(y);
+  return (x, y, t) => {
+    const turn = t / lap,
+      j = Math.floor(turn),
+      phase = turn - j,
+      d = length * ease(phase / 0.45),
+      gone = ease((phase - 0.45) / 0.2),
+      arrive = phase > 0.45 ? 1 - ease((phase - 0.45) / 0.4) : 0;
+    if (Math.abs(x - cx) < step * 1.5 && Math.abs(y - plug) < half) return [0, 0.45];
+    const k = Math.max(on[0]!(x, y), on[1]!(x, y));
+    if (k >= 0) return [k <= d ? Math.exp(-(d - k) / (step * 2.5)) * (1 - gone) : 0, 0.3];
+    const b = boxes.findIndex(([l, r]) => span(x, l, r, half));
+    if (b < 0 || !span(y, top, bottom, half)) return [0, 0];
+    const [l, r] = boxes[b]!;
+    if (Math.abs(x - l) < half || Math.abs(x - r) < half || Math.abs(y - top) < half || Math.abs(y - bottom) < half)
+      return [0.5 + 0.4 * arrive, 0];
+    const i = rows.findIndex((v) => Math.abs(y - v) < half);
+    if (i < 0 || x < l + step * 1.5 || x > l + step * 1.5 + (r - l - step * 3) * lengths[(i + b * 2) % 4]!)
+      return [0, 0];
+    const lit =
+      i === j % rows.length ? (phase > 0.45 ? ease((phase - 0.45) / 0.1) * (1 - ease((phase - 0.8) / 0.2)) : 0) : 0;
+    return [lit, 0.22 * (1 - lit)];
+  };
+};
+
+export const motifs = { firmware, packs, safe, lock, browser, storages };
 export type MotifName = keyof typeof motifs;
 
 interface Dot {

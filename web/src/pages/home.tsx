@@ -166,7 +166,36 @@ function BootSequence() {
   );
 }
 
-const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
+// A way back in, drawn like the boot diagram and still: TE Boot's dev menu MTP fails; XY Forever's line runs lit to its
+// own MTP and to this site's files.
+function Recovery() {
+  return (
+    <figure className="recovery">
+      <div
+        role="img"
+        className="recovery-diagram"
+        aria-label="TE Boot's dev menu MTP fails; XY Forever's MTP and files on this site work"
+      >
+        <div className="box te">TE Boot</div>
+        <div className="box xyf">XY Forever</div>
+        <i className="wire dead" />
+        <i className="wire live" />
+        <div className="fan" />
+        <div className="box fails">
+          Dev menu MTP <b>✗</b>
+        </div>
+        <div className="box mtp">
+          MTP <b>✓</b>
+        </div>
+        <div className="box site">
+          Files on this site <b>✓</b>
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+const cards: { motif: MotifName; title: ReactNode; line: ReactNode }[] = [
   {
     motif: 'firmware',
     title: 'Switch firmware',
@@ -178,13 +207,32 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   },
   {
     motif: 'packs',
-    title: 'Keep every content pack',
-    line: 'Install a pack once, then turn it on or off whenever you like. Turning it off never deletes it.',
+    title: 'Install content packs',
+    line: 'Add packs and turn them on or off whenever you like. Every firmware shares them.',
   },
   {
     motif: 'safe',
     title: 'Try builds safely',
-    line: 'Open-XY or your own builds. The bootloader stays untouched, and you can uninstall any time.',
+    line: 'Open-XY or your own builds, side by side. Uninstall any time to go back to stock.',
+  },
+  {
+    motif: 'lock',
+    title: 'Never locked out',
+    line: 'Nothing you install through XY Forever can touch the bootloader, so custom firmware always stays an option.',
+  },
+  {
+    motif: 'browser',
+    title: (
+      <>
+        In your browser or on the <OpXy />
+      </>
+    ),
+    line: 'Switch firmware, turn packs on or off and change settings from this site or right on the device.',
+  },
+  {
+    motif: 'storages',
+    title: 'Both storages at once',
+    line: 'System and user storage over MTP together, from the menu. No dev menu needed.',
   },
 ];
 
@@ -238,6 +286,7 @@ function Developers() {
           <h2 className="eyebrow">For developers</h2>
           <p className="lead">Test a build from your terminal.</p>
           <CopyPip />
+          <p className="note">No dev menu, no button presses: each new build boots by itself.</p>
           <p className="note">Python 3.11 or later.</p>
           <nav aria-label="Developer docs" className="links">
             <Reference href={doc('clients/python/README.md')}>CLI</Reference>
@@ -296,8 +345,8 @@ export default function HomePage() {
               Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              XY Forever keeps the official OS, <NoBreak>Open-XY</NoBreak> and your own builds on your <OpXy />. The
-              bootloader stays untouched.
+              XY Forever keeps the official OS, <NoBreak>Open-XY</NoBreak> and your own builds on your <OpXy />, and a
+              way back in if one goes wrong.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
@@ -314,6 +363,16 @@ export default function HomePage() {
             </p>
           </div>
           <BootSequence />
+        </section>
+        <section id="recovery" className="split">
+          <div>
+            <h2>A way back in.</h2>
+            <p>
+              TE Boot's dev menu MTP can crash and leave no way to reach your files. XY Forever's menu has its own MTP
+              for both storages, and this site can browse and fix files too. The bootloader is never written.
+            </p>
+          </div>
+          <Recovery />
         </section>
         <section id="owners">
           <h2 className="sr-only">Features</h2>
