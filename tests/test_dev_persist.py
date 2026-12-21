@@ -96,6 +96,7 @@ class Memory:
     def call(self, kind, payload=b'', timeout=None):
         self.calls.append(kind)
         if kind == P.CONTINUE:
+            self.continued = True
             return 0, b''
         version, mode = struct.unpack_from('<II', payload)
         token = self.token if mode == keep.SAVE else b''
@@ -106,6 +107,11 @@ class Memory:
         if mode == 3:
             self.selected = payload[8:-33].decode()
             return 0, struct.pack('<III', 1, 1, 0)
+        if getattr(self, 'continued', False):  # #471: the saved plan after menu.continue: booting, or the menu stays
+            self.continued = False
+            if self.error == 'plan':
+                return 0, struct.pack('<III', 1, 2, 0) + b'pack import failed'
+            return 0, struct.pack('<III', 1, 3, 0)
         if self.error == 'lost':
             raise TimeoutError('USB gone')
         if self.error == 'switch':
@@ -146,7 +152,9 @@ class Persist(unittest.TestCase):
             self.assertEqual(self.install(image), 0, self.lines)
             slot = keep.BUILDS[index % 3]
             self.assertEqual(keep.default(self.device), slot)
-            self.assertEqual(self.device.calls[-3:], [P.ids.MENU_CONVERGE, P.ids.MENU_CONVERGE, P.CONTINUE])
+            self.assertEqual(
+                self.device.calls[-4:], [P.ids.MENU_CONVERGE, P.ids.MENU_CONVERGE, P.CONTINUE, P.ids.MENU_CONVERGE]
+            )
             folder = package_store.LIBRARY + '/' + slot
             manifest = package_records.parse(self.device.data[folder + '/manifest.json'])
             self.assertNotIn('generation', manifest)
@@ -226,6 +234,13 @@ class Persist(unittest.TestCase):
                 if problem in ('upload', 'switch', 'lost'):
                     self.assertEqual(keep.default(self.device), 'opxy-121')
                     self.assertNotIn(keep.CONFIG, self.device.data)
+
+    def test_a_plan_that_stays_in_the_menu_is_a_failure(self):
+        """#471: menu.continue runs the saved plan first; when it ends without booting, the boot step says why."""
+        self.device.error = 'plan'
+        self.assertEqual(self.install(), 1, self.lines)
+        self.assertEqual(self.device.calls[-2:], [P.CONTINUE, P.ids.MENU_CONVERGE])
+        self.assertEqual(self.lines[-1], 'xyf dev: the OP-XY stayed in its menu: pack import failed')
 
     def test_never_overwrite_unrelated_firmware_or_interrupted_switch(self):
         path = package_store.LIBRARY + '/' + keep.BUILDS[0] + '/manifest.json'

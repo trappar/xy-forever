@@ -479,7 +479,7 @@ class DevTest(Synthetic, unittest.TestCase):
         self.assertEqual(lines[0], 'xyf dev: ' + midi_menu.SENT)
         self.assertEqual(dev_persist.default(dev), dev_persist.BUILDS[0])
         self.assertEqual(dev.data['/yaffs2/content/display/mine.svg'], b'<svg/>')
-        self.assertEqual(dev.calls[-1], P.CONTINUE)
+        self.assertEqual(dev.calls[-2:], [P.CONTINUE, P.ids.MENU_CONVERGE])  # #471: then it follows the saved plan
         dev.t.close.assert_called_once_with()
         remembered.assert_called_once_with(build, [])
 
