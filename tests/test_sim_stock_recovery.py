@@ -58,6 +58,17 @@ class StockRecovery(packs.PackSetup):
         self.assertEqual(self.check(), (1, 0))
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
+    def test_never_replace_a_file_through_a_linked_parent(self):
+        live = self.root / 'content/display'
+        moved = self.root / 'content/user/display'
+        live.rename(moved)
+        live.symlink_to(moved)
+        original = (moved / 'synth.svg').stat().st_ino
+        self.assertEqual(self.check(), (1, 0))
+        self.assertEqual((moved / 'synth.svg').stat().st_ino, original)
+        self.assertTrue(live.is_symlink())
+
+    @pytest.mark.gate
     def test_verified_backup_and_content_are_independent(self):
         self.assertEqual(self.check(), (1, 1))
         original = self.os.read_bytes()

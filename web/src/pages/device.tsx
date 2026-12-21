@@ -4,7 +4,7 @@
 // copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing
 // else is read from it). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
@@ -324,6 +324,8 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
 }
 
 function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
+  // Both commands use the device's one job slot. Wait for stock verification to finish.
+  const checking = useIsFetching({ queryKey: ['recovery'] }) > 0;
   const uninstall = useAction(async () => {
     if (
       !(await confirmAction(
@@ -363,7 +365,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
     <Button
       variant="ghost"
       aria-label="Uninstall XY Forever"
-      disabled={uninstall.isPending}
+      disabled={uninstall.isPending || checking}
       onClick={() => uninstall.mutate()}
     >
       Uninstall

@@ -9,6 +9,7 @@
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_pack_list.hpp"
+#include "menu/usb_menu_pack_import.hpp"
 namespace usb_service {
 // ---- The content switch (content_job.hpp) as the job slot's second kind (job_kind 1) ----------
 // config.startup with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same

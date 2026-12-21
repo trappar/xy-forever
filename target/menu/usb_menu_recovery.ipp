@@ -50,7 +50,29 @@ static U32 recovery_hash(xc::Job& j, ContentIo& io) {
     j.fd = -1;
     return !n && !closed && j.sha.finish(j.digest) ? xc::x_done : xc::x_failed;
 }
-static void recovery_tick(xc::Job& j, ContentIo& io) {
+// Never replace a live name through a linked parent. The manifest is sorted by path,
+// so the last checked parent is useful for successive files in the same directory.
+static bool recovery_live_path(xc::Job& j, ContentIo& io) {
+    U32 last = xc::root_bytes - 1;
+    for (U32 i = xc::root_bytes; j.path[i]; ++i)
+        if (j.path[i] == '/') last = i;
+    if (!xc::join(j.key, "", xc::bytes(j.path), last)) return false;
+    if (!xt::same(j.folder, j.key)) {
+        U32 start = sizeof("/yaffs2/") - 1;
+        for (U32 i = start; i <= last; ++i) {
+            if (j.path[i] != '/') continue;
+            j.path[start - 1] = j.path[i] = 0;
+            const int kind = pack_kind(io, j.path, j.path + start);
+            j.path[start - 1] = j.path[i] = '/';
+            if (kind != 1) return false;
+            start = i + 1;
+        }
+        if (!xc::join(j.folder, j.key)) return false;
+    }
+    return pack_kind(io, j.folder, j.path + last + 1) == 0;
+}
+
+static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_save, pin_check, pin_save, list_save };
     if (j.leg == os_scan) {
         const char* const paths[] = {sr::os,     sr::backup,       "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
@@ -157,9 +179,9 @@ static void recovery_tick(xc::Job& j, ContentIo& io) {
             else if (j.source == 1) xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
             else xc::join(j.path, xc::saved_catalog);
         }
-        const U32 r = recovery_hash(j, io);
+        const U32 r = !j.sub && j.source == 1 && !recovery_live_path(j, io) ? U32(xc::x_missing) : recovery_hash(j, io);
         if (r == xc::x_more) return;
-        if (r == xc::x_failed) return xc::fail(j, xc::e_read, 0, j.path);
+        if (r == xc::x_failed || io.lost()) return xc::fail(j, xc::e_read, 0, j.path);
         if (r == xc::x_missing || !xc::hash_equal(hex, j.digest.bytes)) {
             if (++j.source > (f.hash == j.official_catalog ? 2u : 1u)) j.stage = xc::st_done;
             return;
