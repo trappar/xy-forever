@@ -15,7 +15,7 @@ Packages use `manifest.json` with schema `xy-forever.package` and an independent
 | `type` | `firmware`, `mod-base`, `mod`; `companion` is read only to be refused; any other value is refused (stage 2 and vendor content packs have separate formats) |
 | `name` | display name, at most 47 bytes, such as `OP-XY 1.2.5` |
 | `version` | version text (display and equality only), at most 31 bytes |
-| `kind` | `official` for stock releases and imported firmware archives, `open-xy` for managed Open-XY builds, `unverified` for an adopted OS without a verified identity, `custom` for a standalone image. A standalone image boots with content as found. Content packs are global across all bases |
+| `kind` | `official` for stock releases and imported firmware archives, `open-xy` for managed Open-XY builds, `unverified` for an adopted OS without a verified identity, `custom` for a standalone image. Standalone and unverified images without a content set boot with the active files. The previous OS keeps the set saved during setup. Content packs are global across all bases |
 | `bytes` | size of `os.ldr`: unsigned integer below 2^32 |
 | `machines` | optional integer count, 0..65535: selected machines for firmware, catalog machines for a mod-base; absent means unknown |
 | `crc32` | CRC-32 of `os.ldr`, 8 lowercase hex digits (checked before boot) |

@@ -475,15 +475,16 @@ class FirstStart(A.AdoptBase):
         self.assertEqual(self.boot_once(PREVIOUS, again=False)[mine], b'mine')
 
     @pytest.mark.gate
-    def test_a_0_4_0_upgrade_entry_still_boots_on_official_content(self):
-        """The upgrade entry 0.4.0 added (kind "custom") reads as unverified: named with its version, and it boots on
-        the official content, not on the previous OS's."""
+    def test_a_0_4_0_upgrade_entry_without_a_content_set_keeps_the_live_files(self):
+        """0.4.0 stored upgrade as custom. An unverified loader without its own list leaves all files in place."""
         mine = 'presets/mine.json'
         self.first_start(self.seed('unknown', upgrade='1.2.5', version=b'1.2.5+0@0123abcd\n', extras={mine: b'mine'}))
         self.assertEqual(self.library(), [PREVIOUS, UPGRADE])
         self.as_0_4_0(UPGRADE)
         self.assertEqual(self.listed(UPGRADE)['kind'], 'unverified')
-        self.assertNotIn(mine, self.boot_once(UPGRADE, again=False))
+        before = self.content()
+        self.assertEqual(before[mine], b'mine')
+        self.assertEqual(self.boot_once(UPGRADE, again=False), before)
 
     @pytest.mark.gate
     def test_uninstall_restores_the_upgrade_entry_last(self):
