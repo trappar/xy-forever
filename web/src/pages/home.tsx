@@ -11,8 +11,7 @@ import { cn } from '@/lib/utils.ts';
 import { PlayKey } from '@/components/play-key.tsx';
 import type { MotifName } from '@/lib/dot-motif.ts';
 import { useConnection } from '../connection.ts';
-import { useDeviceDiscovery } from '../detect.ts';
-import { navigatePath } from '../routing.ts';
+import { enterManage, useDeviceDiscovery } from '../detect.ts';
 // Rendered from the device code (mise run web-menu); tests/test_ui_pages.py fails while one is stale.
 import menuOfficial from '@/assets/menu-official.png';
 import menuOpenXy from '@/assets/menu-open-xy.png';
@@ -266,13 +265,13 @@ function Developers() {
   );
 }
 
-/** A connection made while Home shows (found by itself, or the header's button): on to Manage. Home shows while
- * connected too (the logo), and then stays. */
+/** A connection made while Home shows (found by itself, or the header's button): on to Manage, or the Manage page
+ * that sent the visitor here. Home shows while connected too (the logo), and then stays. */
 function useOnToManage(): void {
   useEffect(
     () =>
       useConnection.subscribe((now, before) => {
-        if (now.client && !before.client) navigatePath('/manage');
+        if (now.client && !before.client) enterManage();
       }),
     [],
   );

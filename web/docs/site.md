@@ -11,12 +11,14 @@ pictures move only in view; reduced motion stills them.
 
 ## Between the pages
 
-The site opens on Home, or on Manage in a browser that connected before (the site's first load only: the logo and
-Disconnect still show Home). When a granted port (or the simulator) answers as XY Forever, on load, after the install's
-copy or when a port appears, the app takes the connection and switches to Manage (`src/detect.ts`). Without a
-connection, Manage shows **Connect** (waiting for the OP-XY, in a browser that connected before) and looks the same
-way. **Disconnect** leads Home; nothing reconnects without a click until a reload.
+The site opens on Home. When a granted port (or the simulator) answers as XY Forever, on load, after the install's
+copy or when a port appears, the app takes the connection and switches to Manage (`src/detect.ts`). A Manage address
+without a connection leads Home, and connecting there returns to it (a bookmark, a reload). An update's or an
+uninstall's restart keeps its page: they wait for the OP-XY in place. **Disconnect** leads Home; nothing reconnects
+without a click until a reload.
 
-Home, Install and Connect share one header (`src/components/site-header.tsx`): the logo to Home, and one button to
-Manage ("Connect device", or "Open my OP-XY" once this browser has connected). The sidebar shows only while connected;
+Home and Install share one header (`src/components/site-header.tsx`): the logo to Home, the link's state, and one
+button ("Connect device", or "Open my OP-XY" once this browser has connected). Connected, it leads to Manage; else it
+connects in place: an OP-XY this browser was given that answers, otherwise a dialog with what to do at the device and
+**Find my OP-XY** (the browser's chooser; `src/components/connect-dialog.tsx`). The sidebar shows only while connected;
 the Device page links to Firmware and Content.

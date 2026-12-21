@@ -39,8 +39,8 @@ The site opens on Home, or on Manage in a browser that connected before; a grant
 as XY Forever switches it to Manage by itself (`src/detect.ts`). Home, the flow between the pages and the shared
 header: [Home and the site's flow](docs/site.md).
 
-- **Connect**: Find my OP-XY over Web Serial, or the simulator with `?sim=PORT`; in browsers without Web Serial, the
-  one thing to do.
+- **Connect** (the header's button): an OP-XY this browser was given, else a dialog with Find my OP-XY over Web
+  Serial (or the simulator with `?sim=PORT`); in browsers without Web Serial, the one thing to do.
 - **Install** (#178, #283): installs XY Forever on a stock OP-XY as one live checklist that ticks itself (the dev
   menu's MTP over WebUSB, or a drag into Explorer on Windows; te-boot over Web MIDI only behind "I don't see 3. dev
   menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (**Mods** with mods on, else Device). It installs Stable, or the site's Canary (opt-in) or Preview (default on PR previews) build. The whole flow: [the Install page](docs/install.md).

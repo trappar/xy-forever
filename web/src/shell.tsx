@@ -1,7 +1,7 @@
 // The app's frame (#457). Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
 // Firmware, Content with its packs on, Files; Mods while mods are on; Settings, #516) and the OP-XY's status (free
-// space, the link and Disconnect, which leads Home). Install and Manage without a connection: Home's header over one centred column.
-// Home has its own page. Every page has the dialog after an install, the notices and questions.
+// space, the link and Disconnect, which leads Home). Install: Home's header over one centred column. Manage without a
+// connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
@@ -42,12 +42,16 @@ export function AppShell() {
   useDeviceCheck(connected);
   const page = home ? (
     <Outlet />
-  ) : connected && manage ? (
-    <Sidebar>
-      <Outlet />
-    </Sidebar>
+  ) : manage ? (
+    connected ? (
+      <Sidebar>
+        <Outlet />
+      </Sidebar>
+    ) : (
+      <Outlet /> // on its way Home, or an uninstall's end (pages/manage.tsx)
+    )
   ) : (
-    <Column manage={!!manage}>
+    <Column>
       <Outlet />
     </Column>
   );
@@ -61,12 +65,11 @@ export function AppShell() {
   );
 }
 
-/** Install, and Manage before it connects: Home's header (with the link's state; Manage leaves out the button that
- * leads to it) over one centred column. */
-function Column({ manage, children }: { manage: boolean; children: ReactNode }) {
+/** Install (and the pages the site does not have): Home's header over one centred column. */
+function Column({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <SiteHeader status action={!manage} />
+      <SiteHeader />
       <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(32px,6vw,72px)] pb-20 md:px-0">
         {children}
       </main>

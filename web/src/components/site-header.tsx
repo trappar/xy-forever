@@ -1,14 +1,18 @@
-// The header of the pages without the sidebar (Home, Install, Manage before it connects): the logo, which leads Home,
-// the user guide and the source (as icons on phones), and one button to the OP-XY: "Open my OP-XY" once this
-// browser has connected to it (or is now), else "Connect device". With status, the link's state beside it.
+// The header of the pages without the sidebar (Home, Install): the logo, which leads Home, the user guide and the
+// source (as icons on phones), the link's state, and one button to the OP-XY: "Open my OP-XY" once this browser has
+// connected to it (or is now), else "Connect device". Connected, it leads to Manage; else it connects in place: an
+// OP-XY this browser was given that answers, otherwise the connect dialog (Find my OP-XY: the browser's chooser).
+import { useCallback, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
+import { ConnectDialog } from '@/components/connect-dialog.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
 import { BookOpen, GitHubMark } from '@/components/icons.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { cn } from '@/lib/utils.ts';
 import { remembered, useConnection } from '../connection.ts';
-import { CONNECTING } from '../device.ts';
+import { enterManage, findDevice } from '../detect.ts';
+import { CONNECTING, adopt } from '../device.ts';
 
 export const SOURCE = 'https://github.com/trappar/xy-forever';
 export const doc = (path: string) => `${SOURCE}/blob/main/${path}`;
@@ -19,9 +23,7 @@ export const SITE_GUTTER = 'px-[max(6vw,calc((100vw-1280px)/2))]';
 const ICON_LINK =
   'max-md:-mx-1.5 max-md:grid max-md:size-10 max-md:shrink-0 max-md:place-items-center max-md:text-muted-foreground max-md:hover:text-foreground max-md:focus-visible:text-foreground';
 
-export function SiteHeader({ action = true, status = false }: { action?: boolean; status?: boolean }) {
-  const connected = useConnection((s) => s.client !== null);
-  const known = connected || remembered();
+export function SiteHeader() {
   return (
     <header className={cn('flex h-[74px] shrink-0 items-center justify-between gap-3', SITE_GUTTER)}>
       <Link to="/" className="w-fit">
@@ -42,28 +44,55 @@ export function SiteHeader({ action = true, status = false }: { action?: boolean
           <GitHubMark size={18} className="md:hidden" />
         </ExternalLink>
         {/* on phones the button alone, beside the icons */}
-        {status && <LinkStatus className={cn(action && 'max-sm:hidden')} />}
-        {action && (
-          <Link
-            to="/manage/"
-            // a click: after Disconnect, Manage may look for the OP-XY again (detect.ts)
-            onClick={() => useConnection.setState({ held: false })}
-            className="border border-input px-4 py-2.5 whitespace-nowrap text-foreground hover:border-primary max-sm:px-3"
-          >
-            {known ? (
-              <>
-                <span className="max-sm:hidden">Open my</span>
-                <span className="sm:hidden">My</span> OP-XY
-              </>
-            ) : (
-              <>
-                Connect<span className="max-sm:hidden"> device</span>
-              </>
-            )}
-          </Link>
-        )}
+        <LinkStatus className="max-sm:hidden" />
+        <OpenButton />
       </nav>
     </header>
+  );
+}
+
+const BUTTON =
+  'border border-input px-4 py-2.5 whitespace-nowrap text-foreground hover:border-primary disabled:opacity-60 max-sm:px-3';
+
+/** Manage while connected; else a look for the OP-XY this browser was given, then the connect dialog. */
+function OpenButton() {
+  const connected = useConnection((s) => s.client !== null);
+  const known = connected || remembered();
+  const [looking, setLooking] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const close = useCallback(() => setAsking(false), []);
+  const label = known ? (
+    <>
+      <span className="max-sm:hidden">Open my</span>
+      <span className="sm:hidden">My</span> OP-XY
+    </>
+  ) : (
+    <>
+      Connect<span className="max-sm:hidden"> device</span>
+    </>
+  );
+  if (connected)
+    return (
+      <Link to="/manage/" className={BUTTON}>
+        {label}
+      </Link>
+    );
+  const open = async () => {
+    useConnection.setState({ held: false }); // a click: after Disconnect, looks are allowed again (detect.ts)
+    setLooking(true);
+    const found = await findDevice();
+    setLooking(false);
+    if (!found) return setAsking(true);
+    adopt(found);
+    enterManage();
+  };
+  return (
+    <>
+      <button type="button" className={BUTTON} disabled={looking} onClick={() => void open()}>
+        {label}
+      </button>
+      <ConnectDialog open={asking} onClose={close} />
+    </>
   );
 }
 
@@ -89,6 +118,6 @@ function LinkStatus({ className }: { className?: string }) {
   );
 }
 
-/** The title of a page under this header (Install, Connect), in Home's type. */
+/** The title of a page under this header (Install), in Home's type. */
 export const COLUMN_TITLE =
   'm-0 text-[clamp(38px,4.4vw,64px)] leading-[1.02] font-medium tracking-[-0.05em] text-balance';

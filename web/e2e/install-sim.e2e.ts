@@ -141,8 +141,9 @@ async function open(
         : route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { attached: false } }),
     );
   await prepare?.(page);
-  await page.goto(`${base}/manage/`); // no install checklist yet: it starts with the fakes in place (the Install click)
-  await page.getByRole('link', { name: 'Install XY Forever' }).waitFor(); // its look done before the fakes
+  await page.goto(`${base}/`); // Home: no install checklist yet: it starts with the fakes in place (the Install click)
+  const install = page.getByRole('link', { name: 'Install XY Forever' }).first();
+  await install.waitFor(); // its look done before the fakes
   await page.addScriptTag({
     type: 'module',
     content: `
@@ -160,7 +161,7 @@ async function open(
     document.body.dataset.fakes = 'ready';`,
   });
   await page.waitForSelector('body[data-fakes=ready]');
-  await page.getByRole('link', { name: 'Install XY Forever' }).click(); // (an installed XY Forever found on load: Manage at once)
+  await install.click(); // (an installed XY Forever found on load: Manage at once)
   return page;
 }
 
