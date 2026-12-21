@@ -20,15 +20,16 @@ template<class Io> static void factory_adopt_step(Job& j, Io& io) {
         if (!index_official(j)) return fail(j, e_list, 0, "factory list");
         if (j.official_catalog == ~0u) return fail(j, e_content, r_no_catalog, catalog);
         j.total = j.official_count;
+        j.leg = 8;
+        return;
+    }
+    if (j.leg == 8) {
+        if (io.mkdir(saved_folder) < 0) return fail(j, e_write, 0, saved_folder);
         j.leg = 3;
         return;
     }
     if (j.index == j.official_count) {
-        if (j.leg == 3) {
-            if (io.mkdir(saved_folder) < 0) return fail(j, e_write, 0, saved_folder);
-            j.leg = j.original ? 4 : 5;
-            return;
-        }
+        if (j.leg == 3) j.leg = j.original ? 4 : 5;
         const char* path = j.leg == 4 ? original_list : j.leg == 5 ? saved_list : managed_list;
         if (store(j, io, path, j.list.data, j.list.length, true) == x_done && ++j.leg == 7) j.stage = st_done;
         return;

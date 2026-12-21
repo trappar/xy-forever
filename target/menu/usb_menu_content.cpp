@@ -533,10 +533,12 @@ static void intent_pump(ContentSlot& c) {
             previous = cat->items[cat->default_index].id; // actual previous default, even when catalogs are shared
         if (!xyf::store::valid_id(previous) && cat && cat->default_index < cat->count)
             previous = cat->items[cat->default_index].id;
-        if (!xyf::store::valid_id(previous)) {
-            intent_failure(c, "no previous entry");
-            return;
-        }
+        // Deleting the active firmware is legal. With no surviving previous package
+        // there is no undo source. Both journal directions can finish the new target.
+        bool retained = false;
+        for (U32 i = 0; cat && i < cat->count; ++i)
+            if (xt::same(cat->items[i].id, previous)) retained = true;
+        if (!retained) previous = c.job.target;
         xj::copy(c.intent.previous, previous);
         // Save also commits this default after its configuration record; a boot once never does
         c.intent.write_default = c.once ? 0u : 1u;

@@ -39,7 +39,7 @@ struct ContentIo {
 };
 bool journal_kept();
 struct GarbageIo : ContentIo {
-    int unlink(const char* p) {
+    int prepare_write() {
         if (link || journal_kept()) return -1;
         const U32 code = enter_writes();
         if (code != P::s_ok) {
@@ -49,8 +49,10 @@ struct GarbageIo : ContentIo {
         storage_used = 1;
         writes_due = 1;
         writes_ms = now();
-        return ContentIo::unlink(p);
+        return 0;
     }
+    int open(const char* p, bool write) { return write && prepare_write() ? -1 : ContentIo::open(p, write); }
+    int unlink(const char* p) { return prepare_write() ? -1 : ContentIo::unlink(p); }
 };
 
 // ---- B's job slot: the state every job shares (the region, the busy gate, tmp/'s sweep, the idle collector) -----

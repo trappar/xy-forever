@@ -2,6 +2,7 @@
 // file system with a fault, a power cut or A going silent at every request.
 #include "doctest.h"
 #include "content/content_job.hpp"
+#include "content/prune.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -933,4 +934,41 @@ TEST_CASE("factory content: one changed asset, one addition and one removal surv
         CHECK(resumed.t.files.at(C + "dlc/pack.bin") == "dlc");
         CHECK(resumed.t.files.at(C + "stray.txt") == "unknown");
     }
+}
+
+TEST_CASE("factory content: deleting the active package keeps edited files, then the same id can be applied again") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    add_factory(io.t, "opxy-126", official_files);
+    REQUIRE(run(io, "opxy-126") == st_done);
+    io.t.files.erase(F + "opxy-126/manifest.json");
+    io.t.files[C + "display/a.svg"] = "owner edit";
+    io.t.objects.erase(C + "display/a.svg");
+    xyf::blob::Collect g = {};
+    prune_begin(job, work.data());
+    int result = 0;
+    for (unsigned i = 0; i < 1000 && !result; ++i) result = prune_step(job, g, io);
+    REQUIRE(result == 1);
+    CHECK(io.t.files.at(C + "display/a.svg") == "owner edit");
+    CHECK(io.t.files.at(C + "stray.txt") == "unknown");
+    CHECK_FALSE(io.t.files.count(C + "samples/s.wav"));
+    CHECK_FALSE(io.t.files.count(C + catalog));
+    CHECK(state_of(io).kind == xyf::content::removed);
+    add_factory(io.t, "opxy-126", official_files);
+    REQUIRE(run(io, "opxy-126") == st_done);
+    CHECK(io.t.files.at(C + "samples/s.wav") == official_files.at("samples/s.wav"));
+}
+
+TEST_CASE("factory content: a removed path replaced by its owner stays untouched") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    Files older = official_files;
+    older.erase("samples/s.wav");
+    add_factory(io.t, "older", older);
+    io.t.files[C + "samples/s.wav"] = "user";
+    io.t.objects.erase(C + "samples/s.wav");
+    REQUIRE(run(io, "older") == st_done);
+    CHECK(io.t.files.at(C + "samples/s.wav") == "user");
 }

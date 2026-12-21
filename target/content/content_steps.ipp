@@ -356,7 +356,39 @@ template<class Io> static void remove_step(Job& j, Io& io) {
     }
     const Ref& f = j.record_refs[j.index];
     const uint8_t* rel = j.record.data + f.path;
-    if (j.leg < 2) remove_file(j, io, f, rel);
+    if (j.managed && j.leg != 2) {
+        // A replacement made by the owner is no longer our alias. Keep it, including on
+        // replay. Older packagers' independent .part files are not ours either.
+        if (j.leg == 0 && f.hash) {
+            managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(j.record.data + f.hash));
+            const int r = io.stat_asset(j.path, j.asset.kept);
+            if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+            if (!r) {
+                j.leg = 1;
+                return;
+            }
+        } else if (j.leg == 1) {
+            join(j.path, root, rel, f.bytes);
+            managed_asset::File live;
+            const int r = io.stat_asset(j.path, live);
+            if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+            if (!r && managed_asset::same_file(live, j.asset.kept)) {
+                j.leg = 3;
+                return;
+            }
+        } else if (j.leg == 3) {
+            if (io.unlink(j.path) < 0) return fail(j, io.lost() ? e_link : e_write, 0, j.path);
+            ++j.removed;
+            j.leg = 2;
+            j.cursor = f.bytes;
+            while (j.cursor && rel[j.cursor - 1] != '/') --j.cursor;
+            if (j.cursor) --j.cursor;
+            return;
+        }
+        j.leg = 0;
+        ++j.index;
+        ++j.done;
+    } else if (j.leg < 2) remove_file(j, io, f, rel);
     else remove_folders(j, io, rel);
 }
 

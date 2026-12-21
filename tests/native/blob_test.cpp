@@ -224,3 +224,19 @@ TEST_CASE("the blob folder is read once, in order; a full workspace frees in rou
     CHECK(run(full, 0) == -1); // the references fill it: nothing deleted
     CHECK(full.files.size() == io.files.size());
 }
+
+TEST_CASE("an Open-XY overlay retains the migrated factory set until the last overlay is gone") {
+    Io io;
+    const std::string entry = "/yaffs2/xy-forever/firmware/overlay/files.sha256";
+    io.files[entry] = digest("overlay") + "  content/display/a.svg\n";
+    io.files[xyf::content::managed_list] = digest("base") + "  samples/s.wav\n";
+    for (const char* data : {"base", "gone", "overlay"}) io.files[blob(data)] = data;
+    REQUIRE(collect(io) >= 0);
+    CHECK(io.files.count(blob("base")));
+    CHECK(io.files.count(blob("overlay")));
+    CHECK_FALSE(io.files.count(blob("gone")));
+    io.files.erase(entry);
+    REQUIRE(collect(io) >= 0);
+    CHECK_FALSE(io.files.count(blob("base")));
+    CHECK_FALSE(io.files.count(blob("overlay")));
+}

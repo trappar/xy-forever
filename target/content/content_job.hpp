@@ -332,9 +332,11 @@ static inline bool plan(Job& j, bool switching_) {
         const Ref& f = j.list_refs[i];
         ok = put_file(t, j.list.data + f.path, f.bytes, switching_ ? 0 : j.list.data + f.hash, !lines);
     }
+    if (ok && j.managed && !switching_) ok = put_file(t, bytes(catalog), length(catalog), j.target_catalog, !lines++);
     for (uint32_t i = 0; ok && switching_ && i != j.record_count; ++i)
         if (removable(j, i))
-            ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes, 0, !lines++);
+            ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes,
+                          j.managed && j.record_refs[i].hash ? j.record.data + j.record_refs[i].hash : 0, !lines++);
     ok = ok && put(t, lines ? "\n]}\n" : "]}\n");
     if (!ok) fail(j, e_size, 0, "record");
     return ok;

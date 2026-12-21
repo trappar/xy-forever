@@ -43,7 +43,7 @@ static const uint32_t max_path = 240;                   // bytes with the NUL (f
 static const uint32_t max_rel = 160;                    // a listed path (docs/storage/packages.md files.sha256)
 static const uint32_t head_bytes = 128;                 // A reads only this much of the record (the head)
 
-enum Kind : uint32_t { official = 0, installed = 1, switching = 2 };
+enum Kind : uint32_t { official = 0, installed = 1, switching = 2, removed = 3 };
 struct State {
     uint32_t kind;
     char entry[32];
@@ -67,6 +67,10 @@ static inline void parse(const uint8_t* t, uint32_t n, State& s) {
     n -= at;
     if (starts(t, n, "official", at) && starts(t + at, n - at, files_text, more)) {
         s.kind = official;
+        return;
+    }
+    if (starts(t, n, "removed", at) && starts(t + at, n - at, files_text, more)) {
+        s.kind = removed;
         return;
     }
     if (!starts(t, n, "installed\",\"entry\":\"", at)) return;

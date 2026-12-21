@@ -1,6 +1,7 @@
 #ifndef XYF_BLOB_GC_HPP
 #define XYF_BLOB_GC_HPP
 #include "content/blob.hpp"
+#include "content/content.hpp"
 #include "records/manifest.hpp"
 namespace xyf { namespace blob {
 // One complete reachability snapshot, using 4 MiB of the completed job's reusable
@@ -19,11 +20,13 @@ struct Collect {
     uint8_t expected[32], buffer[1024];
     uint32_t stage, entry_skip, which, removed, cursor, sorting;
     uint32_t area, dir, found, more; // dir: the blob folder while it is read (0: none); found: hashes kept after refs
+    bool overlay, pruned; // any entry retains the 1.2.1 layer; foreground live alias check done
     int fd;
 };
 static inline void collect_begin(Collect& g, uint8_t* workspace, uint32_t bytes) {
     g.stage = g.entry_skip = g.which = g.removed = g.cursor = g.sorting = 0;
     g.area = g.dir = g.found = g.more = 0;
+    g.overlay = g.pruned = false;
     g.fd = -1;
     g.refs.data = workspace;
     g.refs.count = 0;
@@ -81,7 +84,7 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         if (!n) {
             g.area = 1;
             g.entry_skip = 0;
-            g.stage = 9;
+            g.stage = g.overlay ? 12u : 9u;
             return 0;
         }
         ++g.entry_skip;
@@ -90,6 +93,10 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         g.which = 0;
         g.stage = 1;
         return 0;
+    case 12: // the migrated base remains reachable for Open-XY even after OP-XY 1.2.1 is deleted
+        if (!path(g.path, content::managed_list, "")) return -1;
+        g.stage = 13;
+        return 0;
     case 1:
         if (!path(g.path, g.entry,
                   g.area  ? "/" :
@@ -97,6 +104,9 @@ template<class Io> int collect_step(Collect& g, Io& io) {
                             "/content.sha256") ||
             (g.area && !path(g.path, g.path, pack_refs)))
             return -1;
+        g.stage = 13;
+        return 0;
+    case 13:
         g.fd = io.open(g.path, false);
         if (g.fd == -2) {
             g.stage = 4;
@@ -109,11 +119,15 @@ template<class Io> int collect_step(Collect& g, Io& io) {
     case 2:
         n = io.read(g.fd, g.buffer, sizeof(g.buffer));
         if (n < 0 || n > int(sizeof(g.buffer))) return -1;
-        if (n)
-            return manifest::list_index_feed(g.reader, reinterpret_cast<const char*>(g.buffer), uint32_t(n), g.refs,
-                                             !g.area && g.which != 0) == manifest::list_ok ?
-                       0 :
-                       -1;
+        if (n) {
+            const bool assets = !g.area && g.which != 0;
+            const uint32_t before = g.refs.count;
+            if (manifest::list_index_feed(g.reader, reinterpret_cast<const char*>(g.buffer), uint32_t(n), g.refs,
+                                          assets) != manifest::list_ok)
+                return -1;
+            if (assets && g.refs.count != before) g.overlay = true;
+            return 0;
+        }
         if (manifest::list_end(g.reader) != manifest::list_ok) return -1;
         g.stage = 3;
         return 0;

@@ -189,6 +189,14 @@ static void uninstall_restore(UninstallJob& u) {
         return;
     }
     if (official && !journal_present) {
+        // A retained upgrade/os.ldr alone cannot restore a deleted factory set.
+        if (u.from < uninstall_previous) {
+            xyf::managed_asset::File file;
+            const int migrated = u.io.stat_asset(xc::managed_list, file);
+            if (migrated < 0) return uninstall_fail(P::s_storage, "Can't check the factory set");
+            if (!migrated && u.io.stat_asset(xc::original_list, file) != 0)
+                return uninstall_fail(P::s_not_found, "Restore OP-XY 1.2.1 first");
+        }
         u.step = un_tidy;
         return;
     }

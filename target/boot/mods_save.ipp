@@ -268,8 +268,8 @@ uint32_t check() {
     }
     if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
         return fail("Complete setup before saving startup firmware.");
-    if (c && xyf::catalog::inbox_firmware(*c) && !sv.migrated && sv.why != why_tidy && sv.why != why_persist &&
-        sv.why != why_adopt && !present(xyf::content::managed_list)) {
+    if (c && (xyf::catalog::inbox_firmware(*c) || pack_marked(adopt_id)) && !sv.migrated && sv.why != why_tidy &&
+        sv.why != why_persist && sv.why != why_adopt && !present(xyf::content::managed_list)) {
         if (cset_due(adopt_id)) {
             copy(sv.base, adopt_id, sizeof(sv.base));
             sv.cset = 1;

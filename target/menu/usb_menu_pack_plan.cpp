@@ -1,5 +1,7 @@
 // XY Forever USB service (usb_menu.hpp): the boot plan's pack steps.
 #include "menu/usb_menu_pack_plan.hpp"
+#include "menu/usb_menu_content.hpp"
+#include "content/prune.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -25,6 +27,8 @@ namespace usb_service {
 // - take: a pack in content/dlc without our records made ours in place (usb_menu_pack_take.cpp), before its
 //   unlink. A delete of such a pack deletes it as it is (its folder from content/dlc, no records).
 
+// Above the previous job's status (still read by the menu log), below the 4 MiB hash index.
+static inline xc::Job& prune_job() { return *XYF_PTR(xc::Job*, pack_import_work); }
 PackJob pack_job XYF_DATA = {};
 const U32 pack_retry_ms = 30000;
 bool pack_job_running() { return pack_job.stage != pj_idle && pack_job.stage != pj_ended; }
@@ -237,6 +241,9 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         stop_idle_gc();
         xyf::blob::collect_begin(slot().garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
                                  xyf::blob::index_bytes);
+        const U32 work = pack_import_work + sizeof(xc::Job);
+        static_assert(work + xc::prune_bytes <= job_work_end - xyf::blob::index_bytes, "disjoint collector slots");
+        xc::prune_begin(prune_job(), XYF_PTR(uint8_t*, work));
         pack_holding = 1; // not blob_collecting: the idle collector's own turn and USB's stop leave it alone
         j.stage = pj_collect;
     } else return P::s_bad_request;
@@ -356,8 +363,13 @@ void pack_job_pump() {
         xyf::blob::Collect& g = slot().garbage;
         const U32 start = now();
         int done = 0;
-        do done = xyf::blob::collect_step(g, io);
-        while (!done && now() - start < job_slice_ms);
+        do {
+            if (g.stage == 7 && !g.pruned) {
+                const int r = xc::prune_step(prune_job(), g, io);
+                if (r < 0) done = -1;
+                else if (r > 0) g.pruned = true;
+            } else done = xyf::blob::collect_step(g, io);
+        } while (!done && now() - start < job_slice_ms);
         if (!done) return;
         xyf::blob::collect_close(g, io);
         settle_begin();
