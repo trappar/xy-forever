@@ -69,9 +69,8 @@ template<class Io> static bool factory_target(Job& j, Io& io) {
 // Unlike an overlay file, a factory asset has no other kept name. Compare its sealed blob
 // directly to the live inode. Equal files require no scratch link, rename, unlink or data IO.
 // If they differ, validate the staged link before replacing any live name.
-template<class Io> static void factory_asset(Job& j, Io& io, const Ref& f, const uint8_t* rel) {
+template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex, const uint8_t* rel, uint32_t size) {
     auto& a = j.asset;
-    const uint8_t* hex = j.list.data + f.hash;
     if (!j.leg) {
         ++j.compared;
         managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
@@ -80,7 +79,7 @@ template<class Io> static void factory_asset(Job& j, Io& io, const Ref& f, const
         return;
     }
     if (j.leg == 8) {
-        join(j.path, root, rel, f.bytes);
+        join(j.path, root, rel, size);
         note(j, j.path);
         managed_asset::File live;
         const int r = io.stat_asset(j.path, live);

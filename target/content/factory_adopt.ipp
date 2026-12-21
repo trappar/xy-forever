@@ -86,10 +86,20 @@ template<class Io> static void factory_adopt_step(Job& j, Io& io) {
         j.leg = 7;
         return;
     }
-    // Stock tools edit the live catalog. Its immutable alias goes in the saved folder.
-    const char* dest = cat ? saved_catalog : path;
+    // The factory catalog has two names when stock is active. Keep the saved name
+    // while an overlay is active, and leave the overlay's live catalog alone.
+    if (j.leg == 9) {
+        if (io.stage_blob_link(a.alias, a.hex)) return fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        j.leg = 10;
+        return;
+    }
+    const char* dest = cat && j.leg != 10 ? saved_catalog : path;
     if ((a.bound && same(path, dest) ? io.unlink(a.alias) : io.publish_blob_link(a.alias, dest)) < 0)
         return fail(j, io.lost() ? e_link : e_rename, 0, dest);
+    if (j.leg == 7 && cat && !a.bound && j.state.kind == official) {
+        j.leg = 9;
+        return;
+    }
     j.done = ++j.index;
     j.leg = 3;
 }

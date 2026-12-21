@@ -66,7 +66,9 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue(self.file.exists())
         self.boot()
         for name, data in FACTORY.items():
-            self.assertEqual((self.root / 'content' / name).read_bytes(), data)
+            live = self.root / 'content' / name
+            self.assertEqual(live.read_bytes(), data)
+            self.assertTrue(live.samefile(self.root / 'xy-forever/blobs' / hashlib.sha256(data).hexdigest()))
 
     def test_separate_pack_and_multiple_firmware_steps(self):
         (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1)))

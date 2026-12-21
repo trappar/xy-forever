@@ -894,6 +894,9 @@ TEST_CASE("factory content: no live changes between identical sets, even the cat
     io.t = migrate_seed();
     migrate(io);
     add_factory(io.t, "opxy-126", official_files);
+    auto blob = std::string(xyf::blob::root) + "/" + hex(official_files.at(catalog));
+    CHECK(io.t.object(C + catalog) == io.t.object(blob));
+    CHECK(io.t.object(saved_catalog) == io.t.object(blob));
     io.written.clear();
     for (const char* id : {"opxy-126", "opxy-121"}) {
         REQUIRE(run(io, id) == st_done);
@@ -911,12 +914,14 @@ TEST_CASE("factory content: one changed asset, one addition and one removal surv
     changed.erase("samples/s.wav");
     changed["display/a.svg"] = "new icon";
     changed["display/b.svg"] = "extra";
+    changed[catalog] = "updated catalog";
     add_factory(io.t, "older", changed);
     const Tree before = io.t;
     io.requests = 0;
     REQUIRE(run(io, "older") == st_done);
     CHECK(job.removed == 1);
-    CHECK(job.written == 2);
+    CHECK(job.written == 3);
+    CHECK(io.t.object(C + catalog) == io.t.object(std::string(xyf::blob::root) + "/" + hex(changed.at(catalog))));
     for (long n = 1; n <= io.requests; ++n) {
         FakeIo interrupted;
         interrupted.t = before;

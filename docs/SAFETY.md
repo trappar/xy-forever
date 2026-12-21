@@ -62,8 +62,8 @@ What XY Forever's code guarantees; changing one is a design change.
   ProtectionStatus 1, refusals) and early in the clients (`xyf_host.in_write_area`, `clients/ts inWriteArea`).
   Own jobs are narrower (content: `storage_server::own_area`, never `user/`). Content jobs write only
   listed paths, never `dlc/` or `user/`. A factory switch removes a previous asset only when its live
-  name still aliases the recorded blob. Collection removes unreferenced aliases under the same check
-  and compares the writable catalog by SHA-256. See [content state](storage/content-state.md).
+  name still aliases the recorded blob. Collection applies the same check to unreferenced aliases, including
+  the factory catalog. See [content state](storage/content-state.md).
 - **Depth**: no file over 6 folders below `/yaffs2`; deeper hangs Track 5 after dev MTP.
   Deletes work at any depth ([details](storage/layout.md)).
 

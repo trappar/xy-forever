@@ -397,6 +397,22 @@ template<class Io> static void remove_step(Job& j, Io& io) {
 // st_catalog: the catalog last (a stock target: the saved official one).
 template<class Io> static void catalog_step(Job& j, Io& io) {
     char* const p = j.path;
+    // Factory catalogs are sealed assets too. The catalog must be published last.
+    if (j.managed && j.factory) {
+        if (j.leg != 4) {
+            factory_asset(j, io, j.target_catalog, bytes(catalog), length(catalog));
+            if (!j.leg && j.stage == st_catalog) j.stage = st_final;
+            return;
+        }
+        join(p, root, bytes(catalog), length(catalog));
+        if (!allowed(Use::catalog, p, false)) return fail(j, e_path, 0, p);
+        if (io.publish_blob_link(j.asset.alias, p) < 0) return fail(j, io.lost() ? e_link : e_rename, 0, p);
+        ++j.done;
+        ++j.written;
+        j.leg = 0;
+        j.stage = st_final;
+        return;
+    }
     if (j.managed && j.leg == 0) {
         join(p, root, bytes(catalog), length(catalog));
         const uint32_t r = load(j, io, p, j.file, j.file.capacity);

@@ -91,25 +91,10 @@ template<class Io> static int prune_step(Job& j, blob::Collect& g, Io& io) {
         j.leg = 3;
         return 0;
     }
-    if (j.leg == 7) {
-        const uint32_t r = load(j, io, j.path, j.file, j.file.capacity);
-        if (r == x_more) return 0;
-        if (r == x_failed) return -1;
-        if (r == x_done && hash_equal(hex, j.digest.bytes)) j.leg = 4;
-        else {
-            ++j.index;
-            j.leg = 2;
-        }
-        return 0;
-    }
-    if (j.leg == 3) {
-        if (cat && baseline) join(j.path, saved_catalog);
+    if (j.leg == 3 || j.leg == 7) {
+        if (cat && baseline && j.leg != 7) join(j.path, saved_catalog);
         else if (!join(j.path, root, rel, f.bytes) || !allowed(cat ? Use::catalog : Use::remove_file, j.path, false))
             return -1;
-        if (cat && !baseline) {
-            j.leg = 7;
-            return 0;
-        }
         managed_asset::File live;
         const int r = io.stat_asset(j.path, live);
         if (r < 0) return -1;

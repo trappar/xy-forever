@@ -44,7 +44,7 @@ the record `switching` (the target's files and the previous ones still to remove
 remove the files the target lacks (and the empty directories they leave); link changed assets from sealed
 blobs through `tmp/`; write the catalog; publish the target record. A prepared kept file and the blob alias
 have the same filesystem identity. A replaced blob or older independent kept file needs a SHA-256 check
-before first adoption. The live catalog remains writable for stock tools and is checked on restore. A failure or cut leaves `switching` (or the old or new record).
+before first adoption. Managed factory catalogs use the same sealed aliases. A failure or cut leaves `switching` (or the old or new record).
 The menu/service replays its [durable intent](jobs.md), or offers the previous entry when its source is missing. Running the switch again also repairs it.
 Writes cover the record, the saved copies, the blob store, the kept files and the catalog and listed paths under `/yaffs2/content/`,
 never `dlc/`, `user/` or a name holding `bootloader` (`xyf::content::allowed`, one function).
@@ -68,12 +68,13 @@ record. The switching record preserves hashes for removals, so replay can still 
 A newly added or changed path gets a verified link. A removed path is unlinked only if it still
 names the recorded blob. Empty parent directories are removed. Equal aliases stay untouched.
 
-Each distinct `op1_factory.json` has one immutable blob. The saved catalog aliases it. The live
-catalog is an independent writable file for stock tools, checked by SHA-256 before any replacement.
+Each distinct factory `op1_factory.json` has one immutable blob. The saved baseline and live
+factory catalog alias their corresponding blobs. The catalog switches last, after its assets.
+Reinstalling 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
 Switching between entries with equal intact content makes zero changes under `/yaffs2/content/`.
 
 When deleting a firmware, the foreground collector sorts all remaining references before removing
 unreferenced live aliases and their blobs. It matches device, inode and size, so an independent user
-replacement stays in place. The writable catalog must still hash to the recorded bytes. An absent
+replacement stays in place. An absent
 startup leaves the menu open until a new selection. A verified OS and restorable content are still
 required for uninstall.
