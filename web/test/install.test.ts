@@ -240,7 +240,7 @@ describe('the Mac copy over WebUSB MTP', () => {
     const steps: string[] = [];
     await copyOverMtp(usb, IMAGE, (text) => steps.push(text));
     expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
-    expect(usb.find(STOCK_PATH)!.data).toEqual(STOCK);
+    expect(usb.find(STOCK_PATH)!.data).toBe(STOCK); // untouched (toEqual walks its 2.3 MB byte by byte)
     expect(usb.find(PREVIOUS_PATH)).toBeUndefined(); // an older XY Forever is not kept
     expect(usb.reads).toEqual(['os.ldr', 'os.ldr']); // the one there, then our copy read back; the stock os.ldr never
     expect(steps).toContain('Checking the copy...');
