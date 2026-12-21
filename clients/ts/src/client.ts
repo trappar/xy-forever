@@ -747,11 +747,6 @@ export class Client {
     return this.call('boot.install', { sha256: sha }, options);
   }
 
-  /** Destructive: puts the staged stock 1.2.1 os.ldr back into the boot partition. */
-  bootUninstall(sha: Uint8Array, options: CallOptions = {}): Promise<ReplyOf<'boot.uninstall'>> {
-    return this.call('boot.uninstall', { sha256: sha }, options);
-  }
-
   /** Restarts the device (to the menu, or the default firmware) and waits up to goneMs for the link to drop. */
   async reboot(to: 'menu' | 'os' = 'menu', options: CallOptions & { goneMs?: number } = {}): Promise<void> {
     await this.call('device.reboot', { target: to === 'os' ? 1 : 2 }, options);
