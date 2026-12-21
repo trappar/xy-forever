@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Canary and preview XY Forever builds for the web app (#301, #477).
 
-    uv run scripts/web_canary.py stage ARTIFACT --commit SHA --channel {canary,preview} [--date ISO]
+    uv run scripts/web/web_canary.py stage ARTIFACT --commit SHA --channel {canary,preview} [--date ISO]
         The Pages deploy (pages.yml: canary) and PR preview (ci.yml: preview): validates ARTIFACT/os.ldr
         against ARTIFACT/manifest.json and the stable pin, copies the stable pin to web/public/release/release.json,
         and stages web/public/canary/{os.ldr,release.json}. For canary, skips staging (emptying web/public/canary/)
         when the built image matches the pinned stable image; for preview, always stages.
-    uv run scripts/web_canary.py dev
+    uv run scripts/web/web_canary.py dev
         The dev server (mise run web): downloads the pinned release's os.ldr once if missing, then fetches the live
         site's canary from https://xy-forever.trappar.com/canary/ so Update and Canary builds work locally. What it
         cannot get (no gh, offline, 404) it logs in one line, and the dev server starts anyway.
@@ -30,7 +30,7 @@ import web_release
 
 from xyf_dev.build import release
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CANARY = ROOT / 'web/public/canary'
 STABLE_PIN = ROOT / 'web/public/release/release.json'
 PIN = 'release.json'

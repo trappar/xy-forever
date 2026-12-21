@@ -1,9 +1,9 @@
 """The conformance suite of the serial protocol: protocol/v1.conformance.json.
 
 The cases are data (their keywords: the file's `syntax`). This module loads and validates them
-against protocol/v1.json (scripts/protogen.py calls validate()), interprets every case without a
+against protocol/v1.json (scripts/gen/protogen.py calls validate()), interprets every case without a
 device (check()), and runs them through a Link: one open port, xyf_host's transports and
-usb_proto's codec. scripts/conformance.py is the command; clients/ts/test/conformance.ts is the
+usb_proto's codec. scripts/device/conformance.py is the command; clients/ts/test/conformance.ts is the
 TypeScript runner of the same file. On a real device only cases marked real_device run, and
 device_guard() refuses every frame that could change more than the test area: the same function
 checks the data (validate) and every frame the runner sends. Stdlib only.
@@ -467,7 +467,7 @@ def decode_fields(command, payload):
         raise Fail('reply fields do not decode: %s' % error)
 
 
-# ---- validation (scripts/protogen.py) ---------------------------------------------------------
+# ---- validation (scripts/gen/protogen.py) ---------------------------------------------------------
 
 
 def walk_frames(spec, case, ctx):

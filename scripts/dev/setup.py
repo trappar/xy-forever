@@ -7,16 +7,16 @@
                                                    status notes (private xy-forever/status/), the firmware build
                                                    image (Docker: xyf_dev/build/container.py) and the fixtures; safe
                                                    to rerun
-    uv run scripts/setup.py init [--private DIR]   create the private layout; --private records a folder outside
+    uv run scripts/dev/setup.py init [--private DIR]   create the private layout; --private records a folder outside
                                                    the standard layout in xyf.local.json (gitignored;
                                                    XYF_PRIVATE wins)
-    uv run scripts/setup.py import-stock DIR       copy the stock 1.2.1 os.ldr + bootloader.ldr from DIR
+    uv run scripts/dev/setup.py import-stock DIR       copy the stock 1.2.1 os.ldr + bootloader.ldr from DIR
                                                    (the two files, or a copied /upgrade/ tree), and the
                                                    stock catalog op1_factory.json if beside them or in DIR/content/
-    uv run scripts/setup.py import-stock --from-device
+    uv run scripts/dev/setup.py import-stock --from-device
                                                    the same, read off the OP-XY in the dev menu's MTP mode
                                                    into private/incoming/ (read only: clients/python/src/xy_forever/mtp_read.py)
-    uv run scripts/setup.py fixtures               what tests need from the stock pair + public open-xy
+    uv run scripts/dev/setup.py fixtures               what tests need from the stock pair + public open-xy
     mise run doctor                                what is set up, what is missing, what will skip
 
 Bootstrap starts on mise's Python, before the project environment exists: it installs the tools and `uv sync`s
@@ -39,7 +39,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 # bootstrap starts on mise's Python, before uv sync installs the packages
 sys.path[:0] = [str(REPO), str(REPO / 'clients/python/src')]
 from xy_forever import mtp_read  # noqa: E402
@@ -175,7 +175,9 @@ def cmd_init(args):
             '(case-sensitive; "(?i)" first matches any case)' % paths.LOCAL_CONFIG.name
         )
     if not all((paths.STOCK_121 / name).is_file() for name in PAIR):
-        print('next: uv run scripts/setup.py import-stock DIR   (DIR: os.ldr + bootloader.ldr, or a copied /upgrade/)')
+        print(
+            'next: uv run scripts/dev/setup.py import-stock DIR   (DIR: os.ldr + bootloader.ldr, or a copied /upgrade/)'
+        )
 
 
 def private_source():
@@ -298,7 +300,7 @@ def cmd_import_stock(args):
         raise SetupError('import-stock takes DIR or --from-device (one of them)')
     dest = import_from_device() if args.from_device else import_stock(args.dir)
     print('stock 1.2.1 os.ldr + bootloader.ldr: %s' % dest)
-    print('next: uv run scripts/setup.py fixtures')
+    print('next: uv run scripts/dev/setup.py fixtures')
 
 
 # fixtures
@@ -387,7 +389,7 @@ def cmd_fixtures(args):
     require_python()
     if not project_env():
         raise SetupError(
-            'fixtures needs the Python dependencies: `mise run setup`, or `uv run scripts/setup.py fixtures`'
+            'fixtures needs the Python dependencies: `mise run setup`, or `uv run scripts/dev/setup.py fixtures`'
         )
     if not stock_present():
         raise SetupError('the stock 1.2.1 pair is missing from %s: run import-stock first' % paths.STOCK_121)
@@ -616,7 +618,7 @@ class Bootstrap:
         argv = ['bootstrap', '--workspace', str(self.workspace)]
         argv += ['--dry-run'] if self.dry_run else []
         argv += ['--private', str(self.chosen_private)] if self.chosen_private else []
-        cmd = dev_tools.tool('uv') + ['run', '--no-sync', 'python', str(self.repo / 'scripts/setup.py')] + argv
+        cmd = dev_tools.tool('uv') + ['run', '--no-sync', 'python', str(self.repo / 'scripts/dev/setup.py')] + argv
         return subprocess.run(cmd, cwd=self.repo, env=dev_tools.env(self.environ)).returncode
 
     def private(self):
@@ -723,10 +725,10 @@ class Bootstrap:
             steps += [
                 'Put your OP-XY (stock 1.2.1) in MTP mode: hold COM while switching it on, Track 3 (dev menu), '
                 'Track 2 (MTP) (docs/operating/first-install.md).',
-                'uv run scripts/setup.py import-stock --from-device   (reads them into %s; if that fails, '
+                'uv run scripts/dev/setup.py import-stock --from-device   (reads them into %s; if that fails, '
                 'copy /upgrade/firmware/blackfin/bin/os.ldr, bootloader.ldr and /content/op1_factory.json there '
                 'and run import-stock %s)' % (incoming, incoming),
-                'uv run scripts/setup.py fixtures',
+                'uv run scripts/dev/setup.py fixtures',
             ]
         where = (
             '%s (or %s)' % (self.workspace, self.main)

@@ -351,7 +351,7 @@ def main(argv=None, device=None, keepalive=None, sessions=None, sleep=time.sleep
     if passed and not opts.after:
         print(
             'NEED: read the OP-XY screen (kind %s): expect %s. Then %s '
-            '(release at the logo), and run: uv run scripts/crash_trigger.py --after --screen "WHAT IT SHOWED"%s'
+            '(release at the logo), and run: uv run scripts/device/crash_trigger.py --after --screen "WHAT IT SHOWED"%s'
             % (opts.kind, ' | '.join(lines), POWER_ON_WITH_PLAY, ' --sim ' + opts.sim if opts.sim else '')
         )
     return code

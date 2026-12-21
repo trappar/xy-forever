@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one place that prunes the private folder's sessions and builds: a dry run unless --yes.
 
-    uv run scripts/clean.py [--keep N] [--builds-only] [--yes]      (mise run clean [--keep N] [--yes])
+    uv run scripts/dev/clean.py [--keep N] [--builds-only] [--yes]      (mise run clean [--keep N] [--yes])
 
 In <private>/xy-forever/sessions/ and builds/ it keeps the newest N entries of each (default 10; newest by
 the latest mtime of the entry or its direct children) and lists the rest with their sizes; --yes deletes them.
@@ -12,7 +12,7 @@ the last RECENT seconds (a running session or check; it counts among the newest)
 looked at: recovery/, checks/, fixtures and every other private folder stay as they are. Symbolic links are
 removed as links, never followed.
 
-prune_builds() (--builds-only --yes) is the automatic run, after scripts/check.py records a receipt: builds/
+prune_builds() (--builds-only --yes) is the automatic run, after scripts/dev/check.py records a receipt: builds/
 only, with the same rules; sessions/ are pruned only on request.
 """
 
@@ -29,7 +29,7 @@ from xyf_dev import paths
 from xyf_dev.build import xyf_build
 from xyf_dev.build.build_modules import own_sources
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 KEEP = 10
 PROTECTED = {'2a96c724'}  # builds/: the known-good image installed on the device (never deleted)
@@ -151,7 +151,7 @@ def prune(folders, xyf, keep, delete, protected, listing=True):
 
 
 def prune_builds(xyf=None, status=None, keep=KEEP, trees=None):
-    """The automatic run (scripts/check.py, after its receipt): builds/ only, deleting, one line printed. The bytes
+    """The automatic run (scripts/dev/check.py, after its receipt): builds/ only, deleting, one line printed. The bytes
     freed."""
     xyf = Path(xyf or paths.XYF)
     return prune(['builds'], xyf, keep, True, protected_names(xyf, status or paths.STATUS, trees), listing=False)

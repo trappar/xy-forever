@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Seeds a fresh worktree's testmon data from the newest .testmondata of a sibling worktree (mise run test-changed).
 
-    uv run scripts/seed_testmon.py
+    uv run scripts/dev/seed_testmon.py
 
 Without data, the first `pytest --testmon` runs every test (about 30 s). testmon decides what to rerun from content
 fingerprints of the files each test used (never paths or timestamps), so data made at another commit is sound: a file
@@ -13,7 +13,7 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DATA = '.testmondata'
 
 

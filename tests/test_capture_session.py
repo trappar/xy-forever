@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('capture_session', ROOT / 'scripts/capture_session.py')
+spec = importlib.util.spec_from_file_location('capture_session', ROOT / 'scripts/device/capture_session.py')
 capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 

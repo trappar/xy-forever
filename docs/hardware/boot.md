@@ -34,7 +34,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - **Data CPLBs:** the stock table at L2 `0x0803c0b4` (`{address, data}`, -1 ends; page 1 KiB * 4^PSIZE, data
   bits 16-19, start `11a008e6`): L2 `0x08000000..0x08040000`, boot ROM `0x04000000..0x04080000`, SDRAM
   `0x80000000..0x90000000`, `0x40000000..0x48000000`, 4 KiB at `0x70000000` and `0x38000000`. Nothing else is
-  mapped for data (`0x90000000`: the crash trigger test build's unmapped read, `scripts/crash_trigger.py`).
+  mapped for data (`0x90000000`: the crash trigger test build's unmapped read, `scripts/device/crash_trigger.py`).
   Instruction CPLBs (table at L2 `0x0803c12c`): the same L2 and boot ROM ranges, 256 MiB at `0x80000000`, and
   `0x40000000..0x48000000`.
 - **SPI2 window (#378):** `0x40000000..0x48000000` is the SPI2 memory-mapped window. The stock tables describe it

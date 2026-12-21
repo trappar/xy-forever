@@ -1,5 +1,5 @@
 """turbo.json: the firmware build's cache inputs are exactly the sources xyf_build.py hashes (own_sources), and the
-cache stays local (scripts/firmware_cache.py)."""
+cache stays local (scripts/dev/firmware_cache.py)."""
 
 import json
 import re
@@ -19,7 +19,7 @@ from xyf_dev.build.build_modules import BUILD_PYTHON
 ROOT = Path(__file__).resolve().parents[1]
 TURBO = json.loads((ROOT / 'turbo.json').read_text())
 BUILD, VERIFY = '//#firmware-build', '//#firmware-verify'
-WRAPPER = 'scripts/firmware_cache.py'  # the task commands: an input too
+WRAPPER = 'scripts/dev/firmware_cache.py'  # the task commands: an input too
 
 
 class FirmwareCache(unittest.TestCase):

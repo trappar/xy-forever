@@ -10,9 +10,9 @@ Every pack and base change it makes it undoes; the pack's .tfw goes through the 
 failed (the table still lists the others).
 
   uv run -m xyf_dev.device_session --name 415-paces --wait 1800 --timeout 1800 -- \\
-      uv run scripts/paces.py --pack opxy_content_snaps_1_0_0.tfw --json build/paces.json
+      uv run scripts/device/paces.py --pack opxy_content_snaps_1_0_0.tfw --json build/paces.json
   uv run -m xyf_dev.sim --fresh stock --state build/sim-fresh &   # then, once it listens:
-  uv run scripts/paces.py --sim 127.0.0.1:7341,7342 --ops first-start
+  uv run scripts/device/paces.py --sim 127.0.0.1:7341,7342 --ops first-start
 
 first-start waits for this boot's own first start (a fresh install: the simulator's --fresh, or a device just
 installed); first-start-resume, opt-in, sets the setup's record "running" and restarts into the menu, which runs

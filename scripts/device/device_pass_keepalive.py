@@ -1,4 +1,4 @@
-"""The device pass's scripts/keepalive.sh handling (split out of device_pass.py, which re-exports it)."""
+"""The device pass's scripts/device/keepalive.sh handling (split out of device_pass.py, which re-exports it)."""
 
 import contextlib
 import os
@@ -10,14 +10,14 @@ from pathlib import Path
 
 from xy_forever import device_lock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 EXIT_NEED = 3  # device_pass.EXIT_NEED
 KEEPALIVE_NEED = 'NEED: keepalive.sh pid %d still runs: kill it (its folder %s), then rerun'
 SHELLS = ('sh', 'bash', 'zsh', 'dash', 'ksh')
 
 
 class Keepalive:
-    """Handoff to and from scripts/keepalive.sh after a device pass."""
+    """Handoff to and from scripts/device/keepalive.sh after a device pass."""
 
     def running(self):
         try:
@@ -74,7 +74,7 @@ class Keepalive:
         device_lock.release()
         with open(folder / 'keepalive.log', 'ab') as log:
             proc = subprocess.Popen(
-                ['/bin/sh', str(ROOT / 'scripts/keepalive.sh'), str(folder)],
+                ['/bin/sh', str(ROOT / 'scripts/device/keepalive.sh'), str(folder)],
                 cwd=ROOT,
                 stdin=subprocess.DEVNULL,
                 stdout=log,

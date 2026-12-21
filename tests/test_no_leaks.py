@@ -12,7 +12,7 @@ Scans every file `git ls-files` lists (binaries skipped) and fails, naming file:
   in protocol/v1.json's "golden" and "streams" vectors), the line labels it (DIGEST_LABEL: SHA-256, CRC, digest, hash,
   vector, ...; a run labelled on one line is known on every line), or the line carries the marker `leak-ok`;
 - the private regexes in the gitignored xyf.local.json, key "leak_patterns" (a list of regexes: your name,
-  emails, hostnames), so they never have to be written into the repository (see `scripts/setup.py doctor`).
+  emails, hostnames), so they never have to be written into the repository (see `scripts/dev/setup.py doctor`).
 
 A line ending in a `leak-ok` comment is exempt from every rule; use it only with a reason on the same line.
 """
@@ -44,7 +44,7 @@ HOME = re.compile(r'(?:/Users|/home)/(?!<|Shared\b)[A-Za-z0-9._-]+|[A-Za-z]:\\+U
 EVIDENCE = re.compile(r'xy-forever/(sessions|analysis|reports)/([^\s/`\'"<>)]+)')
 TOOL_FOLDERS = {
     'simulator',  # xyf_dev/sim.py's state and stock image
-    'neutral',  # scripts/neutral.py's worktrees
+    'neutral',  # scripts/dev/neutral.py's worktrees
     'bootloader-121-listing',
 }  # paths.LISTING_121, the re/ tools' input
 KEY_FILE = re.compile(r'\bkeys/([A-Za-z0-9._-]+\.[A-Za-z0-9]+)')

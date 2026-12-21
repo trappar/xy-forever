@@ -32,7 +32,7 @@ dev = [
 native = ["xyf-hosttest", "scikit-build-core>=1.0", "nanobind>=3.0", "cmake>=3.20", "ninja>=1.11"]
 
 [project.scripts]
-# `uv run xyf-host status`. scripts/ stays scripts: `uv run scripts/NAME.py`, which import the installed packages.
+# `uv run xyf-host status`. scripts/ stays scripts: `uv run scripts/AREA/NAME.py`, which import the installed packages.
 # `uv run xyf menu` is the published package's command (clients/python/pyproject.toml), from this checkout.
 xyf-host = "xyf_dev.host.xyf_host:main"
 xyf-build = "xyf_dev.build.xyf_build:main"
@@ -79,7 +79,8 @@ min_confidence = 60
 # bounds (#230), the budgets and the C++ and script selection for --testmon. `mise tasks` lists the commands.
 minversion = "9.0"
 testpaths = ["tests"]
-pythonpath = ["scripts"]              # tests import scripts/ modules (check, setup, protogen, ...); the package is installed
+# tests import scripts/ modules (check, setup, protogen, ...); the package is installed
+pythonpath = ["scripts/dev", "scripts/device", "scripts/gen", "scripts/web"]
 python_files = ["test_*.py"]
 python_classes = ["Test"]             # unittest.TestCase subclasses only: a helper named Test* is no test
 python_functions = []
@@ -94,7 +95,7 @@ target-version = "py314"
 src = [".", "clients/python/src"]   # first-party: xyf_dev and the published xy_forever
 extend-exclude = [
   "third_party",
-  # generated (scripts/protogen.py; `mise run protogen` compares it byte for byte)
+  # generated (scripts/gen/protogen.py; `mise run protogen` compares it byte for byte)
   "clients/python/src/xy_forever/usb_proto_ids.py",
 ]
 

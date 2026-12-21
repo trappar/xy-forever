@@ -312,7 +312,7 @@ class UninstallRehearsal(UninstallBase):
 
     @pytest.mark.gate
     def test_host_loop_rehearses_checks_and_puts_settings_back(self):
-        """scripts/uninstall_rehearsal.py over USB: the uninstall, the first start, its checks; settings.json back."""
+        """scripts/device/uninstall_rehearsal.py over USB: the uninstall, the first start, its checks; settings.json back."""
         import uninstall_rehearsal
 
         settings = self.root / 'xy-forever/settings.json'

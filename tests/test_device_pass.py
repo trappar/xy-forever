@@ -1,4 +1,4 @@
-"""scripts/device_pass.py driven by a fake device (no serial port, no device)."""
+"""scripts/device/device_pass.py driven by a fake device (no serial port, no device)."""
 
 import contextlib
 import importlib.util
@@ -15,12 +15,12 @@ from unittest.mock import patch
 import pytest
 from PIL import Image
 
-from scripts import device_pass_keepalive
-from scripts.device_pass_keepalive import keepalive_dir
+from scripts.device import device_pass_keepalive
+from scripts.device.device_pass_keepalive import keepalive_dir
 from xy_forever import device_lock, native_json, package_records, xyf_entry
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('device_pass', ROOT / 'scripts/device_pass.py')
+spec = importlib.util.spec_from_file_location('device_pass', ROOT / 'scripts/device/device_pass.py')
 dp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dp)
 
@@ -1020,16 +1020,16 @@ class SilentExitTest(unittest.TestCase):
     def test_only_keepalive_loops_are_stopped(self):
         with tempfile.TemporaryDirectory() as tmp:
             for args in (
-                ['/bin/sh', '/repo/scripts/keepalive.sh', tmp],
-                ['sh', 'scripts/keepalive.sh', tmp],
-                ['bash', '-c', 'scripts/keepalive.sh', tmp, '>/dev/null'],
+                ['/bin/sh', '/repo/scripts/device/keepalive.sh', tmp],
+                ['sh', 'scripts/device/keepalive.sh', tmp],
+                ['bash', '-c', 'scripts/device/keepalive.sh', tmp, '>/dev/null'],
             ):
                 self.assertEqual(keepalive_dir(args), tmp, args)
             for args in (
                 ['grep', '-v', '-e', 'keepalive.sh', '-e', tmp],  # a filter on the script's output
                 ['/bin/zsh', '-c', 'pgrep', '-fl', 'keepalive.sh', '&&', 'python3'],  # the shell that ran it
-                ['sh', 'scripts/keepalive.sh', tmp + '/missing'],
-                ['sh', 'scripts/keepalive.sh'],
+                ['sh', 'scripts/device/keepalive.sh', tmp + '/missing'],
+                ['sh', 'scripts/device/keepalive.sh'],
                 [],
             ):
                 self.assertIsNone(keepalive_dir(args), args)

@@ -20,7 +20,7 @@ namespace xyf { namespace saver {
 static const uint32_t frame_ms = 33, none = 0xffffffffu;
 static const int step = 1;
 #include "mark_large.ipp"
-static const int mark_w = 96, mark_h = 53;   // the logo's mark, 1.5x (scripts/mark_mask.py large)
+static const int mark_w = 96, mark_h = 53;   // the logo's mark, 1.5x (scripts/gen/mark_mask.py large)
 static_assert(sizeof(mark_large_alpha) == mark_w * mark_h, "saver mask size");
 static const gfx::Mask mark = {mark_w, mark_h, mark_large_alpha};
 static const int max_x = gfx::width - mark_w, max_y = gfx::height - mark_h;

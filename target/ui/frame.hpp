@@ -6,7 +6,7 @@
 // The redesigned menu's frame (#187): the OP-XY's own look. A header (home: the logo; a page: its title), a divider,
 // a right-aligned detail (a budget, or why the menu cannot boot), the page as columns of rows (each as wide as its
 // longest entry, a list with room for its dots; knob n moves column n and its selection takes that knob's shade), one
-// line at the bottom, and the m1-m4 labels under it. Text is Inter (third_party/inter), rasterised at three sizes by scripts/font_tables.py.
+// line at the bottom, and the m1-m4 labels under it. Text is Inter (third_party/inter), rasterised at three sizes by scripts/gen/font_tables.py.
 // Same rules as gfx: full repaint, integers only, no stock calls, no divide or memset.
 namespace xyf { namespace ui {
 namespace font {
@@ -27,7 +27,7 @@ static const gfx::Color fg = 0xf79e, dim = 0x8c51, label = 0x7bef, ro = 0xad55, 
                         band = 0x2104, band_fill = 0x4a49,
                         dim_accent = 0x7a61; // #418: the blinking dot's other phase (accent at half)
 }
-// The check mark (✓) in a text: a byte UTF-8 never has, drawn as the font's check mark (scripts/font_tables.py).
+// The check mark (✓) in a text: a byte UTF-8 never has, drawn as the font's check mark (scripts/gen/font_tables.py).
 static const char check_mark[] = "\xff";
 // A cell: a row's name in a list column, or its value in a value column.
 enum CellFlag : uint32_t {

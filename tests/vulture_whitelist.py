@@ -14,7 +14,7 @@ _.primary_state, _.released, _.driver_phase, _.rx_pending
 # Read by pyusb: a device's timeout for control transfers that pass none (usb.util.get_string; usb_alive.py).
 _.default_timeout
 
-# Private-folder paths scripts/setup.py makes by name (LAYOUT: getattr(paths, name)).
+# Private-folder paths scripts/dev/setup.py makes by name (LAYOUT: getattr(paths, name)).
 RECOVERY
 
 # Positions in enumerations that mirror a C++ enum through range(): the unused ones keep the numbering.

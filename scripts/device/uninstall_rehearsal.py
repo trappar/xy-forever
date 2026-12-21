@@ -17,9 +17,9 @@ keeps the screen at each new stage line (screen.read, PNG), for work on the unin
 failed.
 
   uv run -m xyf_dev.device_session --name 417-rehearsal --wait 1800 --timeout 1800 -- \\
-      uv run scripts/uninstall_rehearsal.py --loops 2 --json build/rehearsal.json
+      uv run scripts/device/uninstall_rehearsal.py --loops 2 --json build/rehearsal.json
   uv run -m xyf_dev.sim --uninstall-rehearsal --fresh stock --state build/sim-rehearsal &   # once it listens:
-  uv run scripts/uninstall_rehearsal.py --sim 127.0.0.1:7341,7342
+  uv run scripts/device/uninstall_rehearsal.py --sim 127.0.0.1:7341,7342
 """
 
 import argparse

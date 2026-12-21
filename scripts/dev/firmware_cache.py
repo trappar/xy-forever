@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The product build and its --verify through Turborepo's local cache (mise run build, verify; check.py).
 
-    uv run scripts/firmware_cache.py build [--force]     the product build into build/product (gitignored)
-    uv run scripts/firmware_cache.py verify [--force]    the build, then xyf-build --verify of it
-    uv run scripts/firmware_cache.py key                 the outside-the-checkout part of the cache key
+    uv run scripts/dev/firmware_cache.py build [--force]     the product build into build/product (gitignored)
+    uv run scripts/dev/firmware_cache.py verify [--force]    the build, then xyf-build --verify of it
+    uv run scripts/dev/firmware_cache.py key                 the outside-the-checkout part of the cache key
 
 Turborepo (turbo.json: //#firmware-build, //#firmware-verify: the build's inputs) hashes the files the build reads in the checkout
 (its inputs: xyf_build.py own_sources(), which tests/test_firmware_cache.py holds turbo.json to) and, through
@@ -31,7 +31,7 @@ from pathlib import Path
 from xyf_dev import dev_tools, paths
 from xyf_dev.build import container, toolchain
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 OUT = paths.PRODUCT  # the task's output (turbo.json outputs), gitignored
 TASKS = {'build': 'firmware-build', 'verify': 'firmware-verify'}

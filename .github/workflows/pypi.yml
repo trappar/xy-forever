@@ -6,7 +6,7 @@ name: Publish to PyPI
 on:
   push:
     branches: [main]
-    paths: ['clients/python/**', 'LICENSE', 'scripts/xyf_dist.py', '.github/workflows/pypi.yml']
+    paths: ['clients/python/**', 'LICENSE', 'scripts/dev/xyf_dist.py', '.github/workflows/pypi.yml']
   release:
     types: [published]
 
@@ -38,15 +38,15 @@ jobs:
         name: The version, and whether the package changed since the last one published
         env:
           EVENT: ${{ github.event_name }}
-        run: uv run scripts/xyf_dist.py plan --event "$EVENT" | tee -a "$GITHUB_OUTPUT"
+        run: uv run scripts/dev/xyf_dist.py plan --event "$EVENT" | tee -a "$GITHUB_OUTPUT"
       - name: Build
         env:
           VERSION: ${{ steps.plan.outputs.version }}
-        run: uv run scripts/xyf_dist.py build --version "$VERSION" --out dist
+        run: uv run scripts/dev/xyf_dist.py build --version "$VERSION" --out dist
       - name: Check (installed on Python 3.11, the oldest supported)
         env:
           UV_PYTHON_DOWNLOADS: automatic # mise.toml says never; this one environment needs 3.11
-        run: uv run scripts/xyf_dist.py check dist --python 3.11
+        run: uv run scripts/dev/xyf_dist.py check dist --python 3.11
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xyf-dist

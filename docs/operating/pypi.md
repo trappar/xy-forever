@@ -6,7 +6,7 @@ Part of [Operating the device](../OPERATING.md). The package: `xy-forever` on Py
 ## What goes in
 
 `clients/python/` is the package's project, a uv workspace member of the repository's: its inputs are that folder
-alone, and the package is `src/xy_forever/`, whatever it holds. `scripts/xyf_dist.py build` runs `uv build` there
+alone, and the package is `src/xy_forever/`, whatever it holds. `scripts/dev/xyf_dist.py build` runs `uv build` there
 (the version in `XYF_VERSION`, read by `version.py`): a pure Python wheel and an sdist, source only, no Teenage
 Engineering bytes. Its `LICENSE` is a copy of the repository's (the check compares them). The package runs on Python
 3.11, Open-XY's minimum: the root `pyproject.toml` lints `clients/python/` as 3.11 (`per-file-target-version`).

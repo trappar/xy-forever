@@ -1,4 +1,4 @@
-"""The menu's font tables (#187, scripts/font_tables.py -> target/ui/font_data.ipp): every byte 0x40 | six bits (no
+"""The menu's font tables (#187, scripts/gen/font_tables.py -> target/ui/font_data.ipp): every byte 0x40 | six bits (no
 32-bit word of them looks like an address to the build's data audits), and each glyph's pixels inside its face's."""
 
 import re

@@ -2,7 +2,7 @@
 
 pytest (tests/xyf_bounds.py): a test that sleeps past its bound is reported as HUNG: <test id> with every
 thread's traceback, its xdist worker's whole process group ends (the child the test started with it), and
-the run fails naming the test. scripts/check.py: a step past its bound fails, named. The simulator (sim.py): a
+the run fails naming the test. scripts/dev/check.py: a step past its bound fails, named. The simulator (sim.py): a
 control line to a stalled board times out without putting later replies out of step, and the board's own
 deadline exit is named (DeadlinePassed).
 """
@@ -94,7 +94,7 @@ class RunnerBoundsTest(unittest.TestCase):
 @pytest.mark.gate
 class CheckStepBoundTest(unittest.TestCase):
     def test_a_step_past_its_bound_fails_named(self):
-        spec = importlib.util.spec_from_file_location('check_script', ROOT / 'scripts/check.py')
+        spec = importlib.util.spec_from_file_location('check_script', ROOT / 'scripts/dev/check.py')
         check = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(check)
         with tempfile.TemporaryDirectory(prefix='xyf-hang-') as tmp:

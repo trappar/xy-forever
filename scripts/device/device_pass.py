@@ -56,7 +56,7 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            the default, the library and home's rows (m1, knob 1 to the first row, screenshot: no
            orange mark of a pending change) must be as found.
   end      always once the device answered: status (a crash count left by a
-           restart is cleared by a clean REBOOT), hold off, then scripts/keepalive.sh
+           restart is cleared by a clean REBOOT), hold off, then scripts/device/keepalive.sh
            started on the session folder. No step anywhere turns a watchdog on: there is none.
 
 Simulator (--sim HOST:PORT, docs/architecture/simulator.md "Simulator"): the same steps through
@@ -94,7 +94,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from scripts.device_pass_keepalive import Keepalive
+from scripts.device.device_pass_keepalive import Keepalive
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever.common import POWER_ON_WITH_PLAY
@@ -103,7 +103,7 @@ from xyf_dev.build import xyf_build
 from xyf_dev.host import census, config_records
 from xyf_dev.host import xyf_host as host
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE, EXIT_NEED = 0, 1, 2, 3
 NEED = 'NEED: %s; release it at the logo' % POWER_ON_WITH_PLAY
@@ -290,7 +290,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         (
             ('end-status', T_BACK + T_GONE + T_BACK, 'STATUS; a clean REBOOT if crash restarts > 0'),
             ('hold-off', T_ANSWER, 'hold off'),
-            ('keepalive', T_KEEPALIVE, 'start scripts/keepalive.sh FOLDER; its first STATUS'),
+            ('keepalive', T_KEEPALIVE, 'start scripts/device/keepalive.sh FOLDER; its first STATUS'),
         ),
     ),
 )
@@ -358,7 +358,7 @@ class NoAnswer(Exception):
 
 
 def refuse_os(argv, allow_boot=False):
-    """No step may leave the device in the OS or remove XY Forever (allow_boot: scripts/test_entry.py's
+    """No step may leave the device in the OS or remove XY Forever (allow_boot: scripts/device/test_entry.py's
     --boot, library.boot of its test entry)."""
     if argv[0] == 'continue' and '--dry-run' not in argv:
         raise ValueError('device_pass never boots the OS: continue needs --dry-run')
@@ -753,7 +753,7 @@ class Pass:
         return 'default %s (%s seq %d)' % (fields['default'], Path(path).name, seq)
 
     def read_metadata(self, folder, artifact, *extra, names=None):
-        from scripts.device_pass_library import read_metadata
+        from scripts.device.device_pass_library import read_metadata
 
         return read_metadata(self, folder, artifact, extra, names, parse_info, StepFail)
 
@@ -1255,7 +1255,7 @@ class Pass:
         return found
 
     def step_library_change(self):
-        from scripts.device_pass_library import change
+        from scripts.device.device_pass_library import change
 
         return change(self, SCRATCH_INFO, SCRATCH_ID, StepFail)
 

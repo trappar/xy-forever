@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The PR gate: the checks a pull request passes on this machine, before CI (mise.toml: how long it takes).
 
-    uv run scripts/check.py [--js] [--force]     (mise run check)
-    uv run scripts/check.py --confirm [REF]      (what the receipt for REF's tree records)
+    uv run scripts/dev/check.py [--js] [--force]     (mise run check)
+    uv run scripts/dev/check.py --confirm [REF]      (what the receipt for REF's tree records)
 
 The steps, in order, stopping at the first failure:
   - the product build into the checkout's gitignored build/product, then xyf_build.py --verify of it, both through
-    Turborepo's local cache (scripts/firmware_cache.py: an unchanged build and its verify are restored);
+    Turborepo's local cache (scripts/dev/firmware_cache.py: an unchanged build and its verify are restored);
     a verified build is copied to <private>/xy-forever/builds/<image> (its name: the first 8 hex digits of the
     candidate's SHA-256, hello image=; installs take it from there), with check.json naming the tree and commit;
   - lint and type checks: the generated protocol files match protocol/ (protogen --check), `mise run lint`;
@@ -48,7 +48,7 @@ import firmware_cache
 from xy_forever import no_device
 from xyf_dev import dev_tools, paths, procgroup
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 VERSION = 1  # receipt format; a reader refuses a newer one
 CHECKS = paths.XYF / 'checks'  # receipts: <tree>.json (passed), <tree>.failed.json
@@ -168,7 +168,7 @@ def standard_steps(args, root, tree):
     js = js_steps(args, root)
     # verify has just made this checkout's build in the container: a test that cannot use either fails
     env = {paths.REQUIRE_BUILD: '1', paths.REQUIRE_CONTAINER: '1'}
-    cached = root / 'scripts/firmware_cache.py'
+    cached = root / 'scripts/dev/firmware_cache.py'
     install = dev_tools.js_install(root)
     return [
         *([step('pnpm install', install, root)] if install else []),
@@ -179,7 +179,7 @@ def standard_steps(args, root, tree):
             root,
             parse=verify_parser(firmware_cache.OUT, tree, git(root, 'rev-parse', 'HEAD')),
         ),
-        step('protocol files', [py, root / 'scripts/protogen.py', '--check'], root),
+        step('protocol files', [py, root / 'scripts/gen/protogen.py', '--check'], root),
         step('lint', [shutil.which('mise') or 'mise', 'run', '--quiet', 'lint'], root),
         *js,
         step('tests', [py, *PYTEST, '-m', 'not sweep'], root, env, tests_parser('every tier but the sweeps')),
@@ -440,7 +440,7 @@ def main(argv=None, root=ROOT, checks=CHECKS):
                 return 0
         record = check(root, lambda tree: standard_steps(args, root, tree), checks)
         if record['passed']:
-            clean.prune_builds()  # the one pruning of builds/ (scripts/clean.py), after the receipt
+            clean.prune_builds()  # the one pruning of builds/ (scripts/dev/clean.py), after the receipt
     except CheckError as e:
         print('check: %s' % e, file=sys.stderr)
         return 1

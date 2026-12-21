@@ -1,4 +1,4 @@
-"""The spec's `settings` section (#516; split out of scripts/protogen.py, which imports it): every setting
+"""The spec's `settings` section (#516; split out of scripts/gen/protogen.py, which imports it): every setting
 `settings.get` reports and `settings.set` changes, with the device's own names, one plain sentence on what each setting
 is for and a few words on what each value does, checked against those two commands and generated into the host
 module, the TypeScript module and the settings commands' docs leaf, so the web app, the client and xyf show the same

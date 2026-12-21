@@ -1,9 +1,9 @@
 """The developer package `xy-forever` (#284; clients/python/): build, check, and what to publish.
 
-    uv run scripts/xyf_dist.py build [--version V] [--out DIR]       `uv build` of clients/python at version V
-    uv run scripts/xyf_dist.py check DIR [--python PY]               the built wheel, installed and run (below)
-    uv run scripts/xyf_dist.py plan --event EVENT                    version= and publish= lines (GITHUB_OUTPUT)
-    uv run scripts/xyf_dist.py version [--dev]                       the next normal version (or this commit's dev one)
+    uv run scripts/dev/xyf_dist.py build [--version V] [--out DIR]       `uv build` of clients/python at version V
+    uv run scripts/dev/xyf_dist.py check DIR [--python PY]               the built wheel, installed and run (below)
+    uv run scripts/dev/xyf_dist.py plan --event EVENT                    version= and publish= lines (GITHUB_OUTPUT)
+    uv run scripts/dev/xyf_dist.py version [--dev]                       the next normal version (or this commit's dev one)
 
 The package's inputs: clients/python/ (its pyproject.toml, README.md, LICENSE, version.py and src/xy_forever/, the
 package). build runs `uv build` there with XYF_VERSION set (version.py): an sdist, then the wheel built from that sdist,
@@ -34,7 +34,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / 'clients' / 'python'
 PACKAGE = PROJECT / 'src' / 'xy_forever'
 TAG = 'xyf-v'

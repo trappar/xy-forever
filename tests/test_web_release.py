@@ -1,4 +1,4 @@
-"""scripts/web_release.py: the release pin and the staged image for the web app (#178)."""
+"""scripts/web/web_release.py: the release pin and the staged image for the web app (#178)."""
 
 import json
 import tempfile

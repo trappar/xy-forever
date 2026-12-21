@@ -31,7 +31,7 @@ commands with `mise exec --`. `mise run setup` (`--dry-run`: print, change nothi
 acts only on what is missing and never deletes:
 
 - **Private folder:** `../private/` (layout: `xyf_dev/paths.py`): builds, sessions and your status notes
-  (`xy-forever/status/README.md`, from `docs/maintain/status-template.md`). Elsewhere: `uv run scripts/setup.py init
+  (`xy-forever/status/README.md`, from `docs/maintain/status-template.md`). Elsewhere: `uv run scripts/dev/setup.py init
   --private DIR` first (recorded in `xyf.local.json`), or `XYF_PRIVATE`.
 - **Workspace guide** (`AGENTS.md`, `CLAUDE.md` beside the clone; never overwritten). The workspace is the
   clone's parent folder; another: `mise run setup --workspace DIR`.

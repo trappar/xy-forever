@@ -86,7 +86,7 @@ try {
   if (existsSync(new URL('../dist/release/release.json', import.meta.url)))
     assert.deepEqual(await (await page.request.get(site + 'release/release.json')).json(), pin);
 
-  // The canary or preview build (scripts/web_canary.py stage): when this deploy has one, the site serves it and
+  // The canary or preview build (scripts/web/web_canary.py stage): when this deploy has one, the site serves it and
   // Install offers it (Preview selected by default, Canary opt-in).
   let said = 'no canary';
   if (canary) {

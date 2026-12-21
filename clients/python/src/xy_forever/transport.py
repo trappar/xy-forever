@@ -105,7 +105,7 @@ class SerialPort:
     """Raw termios transport on a CDC tty, opened for this process only. Not pyserial's Serial: its exclusive
     open is flock (other programs still open the port), and the detached open below would need its private fields.
 
-    macOS does not lock a /dev/cu.* port: a second process (scripts/keepalive.sh's status call every
+    macOS does not lock a /dev/cu.* port: a second process (scripts/device/keepalive.sh's status call every
     2 s) could open it during a transfer, flush its input on open, send its own HELLO and take replies.
     Both processes then wake on the same input and one finds nothing to read (EAGAIN). TIOCEXCL makes
     any other open fail with EBUSY until this one closes (connect() in xyf-host retries an open).
@@ -170,7 +170,7 @@ class SerialPort:
 
     def close(self):
         """Never waits for the device: a detached process makes the last close (the kernel may hold it)."""
-        fd, self.fd = self.fd, None  # idempotent (scripts/device_pass.py closes every port)
+        fd, self.fd = self.fd, None  # idempotent (scripts/device/device_pass.py closes every port)
         if fd is None:
             return
         done, hold = os.pipe()

@@ -252,7 +252,7 @@ class TestEntry(dp.Pass):
         self.say(
             'library.boot ok; USB gone: %s is booting. It stays picked, so a plain power-on boots it again. Back: '
             'hold PLAY at power-on, then `uv run xyf-host startup %s --prepare`; then '
-            '`scripts/test_entry.py --id %s --cleanup`' % (o.id, default, o.id)
+            '`scripts/device/test_entry.py --id %s --cleanup`' % (o.id, default, o.id)
         )
 
     # -- cleanup -------------------------------------------------------------------------------

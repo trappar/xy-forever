@@ -35,7 +35,7 @@ class UiFlowTest(unittest.TestCase):
         return self.lib.flow_key(KNOB1)
 
     def test_device_pass_reads_home(self):
-        """scripts/device_pass.py's home geometry is the one drawn: each row it reads selected alone, and a change the
+        """scripts/device/device_pass.py's home geometry is the one drawn: each row it reads selected alone, and a change the
         next boot makes (the content dot, the changes row's count) adds its orange mark to the rows' band."""
         import test_device_pass
 

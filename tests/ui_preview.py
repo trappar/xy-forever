@@ -34,7 +34,7 @@ def pixels(fb):
 
 
 def shot(dp, fb):
-    """fb as scripts/device_pass.py (dp) reads a screenshot: RGB rows in xyf_host's colours (host_screen screen_png,
+    """fb as scripts/device/device_pass.py (dp) reads a screenshot: RGB rows in xyf_host's colours (host_screen screen_png,
     without its PNG round trip)."""
     del dp  # (its reader takes these rows)
     halves = fb[: WIDTH * STRIDE]

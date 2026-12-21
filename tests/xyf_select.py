@@ -4,7 +4,7 @@ testmon selects a test when Python it executed changed. A test also depends on:
   - the C++ of the hosttest modules, doctest files and programs it used (xyf_hosttest.observer: a bind/NAME.cpp,
     a *_test.cpp, a program's sources), with what they include and, for each header, the .cpp beside it
     (includes());
-  - the files named by its `uses` marker: @pytest.mark.uses('scripts/x.py', 'host/sim/') (a folder: every
+  - the files named by its `uses` marker: @pytest.mark.uses('scripts/device/x.py', 'host/sim/') (a folder: every
     file in it). Tests of the simulator tier use host/sim/.
 Each run records, per test that ran, those files' hashes (pytest's cache, key xyf/deps). With --testmon,
 a test whose recorded files changed is taken out of testmon's deselection, so it runs, with the rest of its

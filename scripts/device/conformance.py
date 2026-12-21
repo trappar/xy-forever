@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Conformance suite: run protocol/v1.conformance.json against the simulator or the OP-XY.
 
-    uv run scripts/conformance.py --sim 127.0.0.1:7341,7342   every case, against a running simulator
-    uv run scripts/conformance.py                          the OP-XY over USB: cases marked real_device
-    uv run scripts/conformance.py --check                  interpret every case; no device, no session
-    uv run scripts/conformance.py --plan                   list the cases and what each does
+    uv run scripts/device/conformance.py --sim 127.0.0.1:7341,7342   every case, against a running simulator
+    uv run scripts/device/conformance.py                          the OP-XY over USB: cases marked real_device
+    uv run scripts/device/conformance.py --check                  interpret every case; no device, no session
+    uv run scripts/device/conformance.py --plan                   list the cases and what each does
 
 The cases are data (xyf_dev/conformance.py loads, validates and runs them; the TypeScript runner
 clients/ts/test/conformance.ts runs the same file). One way to run the suite: this script. It is
-not a stage of scripts/device_pass.py, but follows its conventions: no interactive input; the
+not a stage of scripts/device/device_pass.py, but follows its conventions: no interactive input; the
 device must answer HELLO within --wait s, else one `NEED:` line and exit 3 with no session folder;
 evidence in ../private/xy-forever/sessions/<date>-conformance-<n>/ (sim-conformance-<n> with
 --sim, removed when nothing failed unless --keep): one file per case (every frame), summary.json;

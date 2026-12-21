@@ -1,7 +1,7 @@
 #pragma once
 // #418: how long each kind of step takes on the device (ms), so the progress screen gives each step of a plan its
 // share of the dots by its expected time (plan_bar). Rough by design: it only divides the dots; every count shown is
-// the step's own. From device runs on 2026-12-14/15 (scripts/paces.py, the menu log's step lines):
+// the step's own. From device runs on 2026-12-14/15 (scripts/device/paces.py, the menu log's step lines):
 // - a .tfw imported and turned on: snaps (28.4 MB) in 40.4 s, about 704 bytes a ms, plus the step's start;
 // - a pack deleted, by its files (its record's "files"): snaps (25) 0.63 s, Douglas Carr (1733) 41.2 s: 24 ms each;
 //   freeing space after, snaps 0.41-0.53 s, Douglas Carr 12 s: 300 ms and 7 ms each; files not known (a pack with no

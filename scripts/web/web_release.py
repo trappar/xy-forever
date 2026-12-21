@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Pin and stage XY Forever's os.ldr for the web app's install page (#178).
 
-    uv run scripts/web_release.py [BUILD] --notes "What changed in this release"
-    uv run scripts/web_release.py --check   (the staged image matches the pin; exit 1 when not)
+    uv run scripts/web/web_release.py [BUILD] --notes "What changed in this release"
+    uv run scripts/web/web_release.py --check   (the staged image matches the pin; exit 1 when not)
 
 The page installs only the image whose SHA-256 web/src/install/release.json pins, fetched from its own origin at
 release/os.ldr. This script takes a verified product build (builds/<image>/, `uv run xyf-build --verify` passed),
@@ -21,7 +21,7 @@ from pathlib import Path
 from xyf_dev import paths
 from xyf_dev.build import release
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 PIN = ROOT / 'web/src/install/release.json'
 STAGED = ROOT / 'web/public/release/os.ldr'
@@ -39,7 +39,7 @@ def check(pin_path=PIN, staged=STAGED):
     if not pin.get('sha256'):
         return 'no release pinned in %s' % pin_path
     if not staged.is_file():
-        return 'nothing staged at %s: run uv run scripts/web_release.py BUILD' % staged
+        return 'nothing staged at %s: run uv run scripts/web/web_release.py BUILD' % staged
     actual = pin_of(staged.read_bytes())
     if pin['sha256'] != actual['sha256']:
         return 'the staged image is not the pinned %s' % pin.get('image', 'release')

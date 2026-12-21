@@ -1,4 +1,4 @@
-"""scripts/check.py: the receipt key, the clean-tree and failed-step refusals, the version refusal and
+"""scripts/dev/check.py: the receipt key, the clean-tree and failed-step refusals, the version refusal and
 --confirm, in a temporary git repository with stubbed steps (nothing is built)."""
 
 import contextlib
@@ -17,7 +17,9 @@ import pytest
 
 from xyf_dev import dev_tools
 
-SPEC = importlib.util.spec_from_file_location('check_script', Path(__file__).resolve().parents[1] / 'scripts/check.py')
+SPEC = importlib.util.spec_from_file_location(
+    'check_script', Path(__file__).resolve().parents[1] / 'scripts/dev/check.py'
+)
 C = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(C)
 
@@ -222,7 +224,7 @@ class CheckReceiptTests(unittest.TestCase):
         ):
             self.assertEqual(C.main(['--force'], self.root, self.checks), 0)
         self.assertEqual(out.getvalue().count('only-step'), 1)
-        prune.assert_called_once_with()  # after the receipt: scripts/clean.py is the one pruning
+        prune.assert_called_once_with()  # after the receipt: scripts/dev/clean.py is the one pruning
         self.assertIn('receipt: ', out.getvalue())
 
     def test_wall_time_lines_name_the_step_and_the_total(self):

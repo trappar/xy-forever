@@ -44,7 +44,7 @@ framing of its own). Code reaches the device only after it passes here.
   stage 2; yaffs is a (case-insensitive) host folder.
 - **Run:** `mise run sim` (`uv run -m xyf_dev.sim`; `SESSIONS/simulator/` in the private folder: seeded `yaffs2/`, `bootpart.bin`,
   the stock image; `uv sync` builds it; `--port`, `--control`, `--plain`, `--version V`, `--pre-v1`, `--ask`), then `uv run xyf-host --sim 127.0.0.1:7341,7342` (endpoint, control port; or `XYF_SIM`),
-  `scripts/device_pass.py` / `scripts/conformance.py --sim …` (evidence removed when nothing failed, unless `--keep`).
+  `scripts/device/device_pass.py` / `scripts/device/conformance.py --sim …` (evidence removed when nothing failed, unless `--keep`).
 - **Ports:** never a picked number in tests (`--port 0`): the launcher binds the control port to port 0 and hands
   it over; B binds its endpoint to port 0 when USB first comes on and keeps that port (status `port`; its "USB on:
   listening on" line). B listens only while USB is on.

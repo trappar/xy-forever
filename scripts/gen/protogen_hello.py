@@ -1,4 +1,4 @@
-"""The `hello` text's generated parts (split out of scripts/protogen.py, which imports them): its key sources,
+"""The `hello` text's generated parts (split out of scripts/gen/protogen.py, which imports them): its key sources,
 the cmds bitmap and the C++ macros."""
 
 import itertools

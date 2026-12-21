@@ -20,13 +20,13 @@ your own device, read only.
 
 1. Ask: switch the OP-XY off; hold **COM** while switching it on; press **Track 3** ("3. dev menu"), then
    **Track 2** ("2. mtp file transfer (mac)"; Track 3 is the Windows and Linux mode).
-2. Run `uv run scripts/setup.py import-stock --from-device`. It reads the pair from
+2. Run `uv run scripts/dev/setup.py import-stock --from-device`. It reads the pair from
    `/upgrade/firmware/blackfin/bin/` and `/content/op1_factory.json` (teenage engineering's catalog) into
    `private/incoming/`, then checks the pins (`stock.json`).
 3. Ask: press **Track 2** ("2. exit"), then switch the OP-XY off.
 
 If step 2 fails, its one line says why. Fallback: copy those files with the MTP client into
-`private/incoming/`; then run `uv run scripts/setup.py import-stock ../private/incoming`.
+`private/incoming/`; then run `uv run scripts/dev/setup.py import-stock ../private/incoming`.
 
 - **1.2.5 files: stop.** This device is on 1.2.5 and cannot run XY Forever: the 1.2.5 bootloader has no dev
   menu, and the built-in updater cannot downgrade it (SAFETY.md, "Never").
@@ -60,6 +60,6 @@ holding PLAY, released at the logo. First-start errors: [troubleshooting](../gui
 
 ## 3. Device pass and known-good kit
 
-Run `uv run scripts/device_pass.py --wait 120` (`--plan` first shows every step); a `NEED:` line it prints
+Run `uv run scripts/device/device_pass.py --wait 120` (`--plan` first shows every step); a `NEED:` line it prints
 says what the device needs ([device pass](device-pass.md)). When it passes, copy the build's `candidate.ldr` to
 `../private/xy-forever/recovery/known-good-<image>/os.ldr`. End in keepalive, never in the OS.

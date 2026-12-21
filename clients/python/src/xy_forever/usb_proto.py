@@ -10,7 +10,7 @@ import zlib
 
 from xy_forever import usb_proto_ids as ids
 
-# Numbers: generated from protocol/v1.json (scripts/protogen.py; docs/PROTOCOL.md).
+# Numbers: generated from protocol/v1.json (scripts/gen/protogen.py; docs/PROTOCOL.md).
 from xy_forever.usb_proto_ids import (  # noqa: F401  (re-exported for the host tools)
     CONTINUE,
     COPY_FILE,

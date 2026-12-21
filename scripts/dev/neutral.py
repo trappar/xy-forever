@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the working tree builds the same firmware as a git ref.
 
-    uv run scripts/neutral.py [REF]        (mise run neutral [REF]; default REF: HEAD)
+    uv run scripts/dev/neutral.py [REF]        (mise run neutral [REF]; default REF: HEAD)
 
 Builds every mode from REF (a clean export, cached per commit) and from the
 working tree, then compares the SHA-256 of each candidate. Exit status: 0
@@ -13,7 +13,7 @@ but still compared. A mode that REF cannot build (a mode added since) is shown a
 can be traced by comparing the two module.asm files. No device is involved.
 
 A clean working tree compared with HEAD is HEAD: "same" at once, nothing built. The working tree's product
-build goes through Turborepo's firmware cache (scripts/firmware_cache.py: unchanged, restored in about 0.2 s,
+build goes through Turborepo's firmware cache (scripts/dev/firmware_cache.py: unchanged, restored in about 0.2 s,
 the same build `mise run check` verified); on a clean tree its other modes are cached per tree, as REF's are
 per commit.
 """
@@ -34,7 +34,7 @@ from xyf_dev.build import container
 from xyf_dev.build.xyf_build import MODES
 from xyf_dev.paths import SESSIONS
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def git(*args):
@@ -74,7 +74,7 @@ def result_of(out):
 def cached_product():
     """(candidate sha or '-', status) of the working tree's product build, through the firmware cache."""
     run = subprocess.run(
-        [sys.executable, str(ROOT / 'scripts/firmware_cache.py'), 'build'], cwd=ROOT, capture_output=True, text=True
+        [sys.executable, str(ROOT / 'scripts/dev/firmware_cache.py'), 'build'], cwd=ROOT, capture_output=True, text=True
     )
     digest = output_digest(firmware_cache.OUT)
     if run.returncode or not digest:

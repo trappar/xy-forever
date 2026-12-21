@@ -12,7 +12,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 2. The PLAY boot opens the boot menu (home) with USB; it answers the tool's HELLO and,
    once a host said HELLO, never times out. `hold on` keeps home across restarts
    (every non-OS restart from home comes back home anyway).
-3. Keep it held: `scripts/keepalive.sh STATEDIR` (a status call every ~2 s; stop
+3. Keep it held: `scripts/device/keepalive.sh STATEDIR` (a status call every ~2 s; stop
    with `touch STATEDIR/stop-keepalive`). Use a folder under
    `../private/xy-forever/sessions/` as STATEDIR.
 4. Test boot paths with `continue --dry-run`. When a check needs the stock OS, boot OP-XY 1.2.1
@@ -31,7 +31,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
   `status` shows that boot's phases in `dry_run_file_boot.timing` (`boot_timing` is
   the current boot). `null` means not measured; A and B have different time origins,
   and `end_ms` includes time spent in the menu.
-- `scripts/usb_timeline.py` logs when OP-XY USB devices appear and disappear
+- `scripts/device/usb_timeline.py` logs when OP-XY USB devices appear and disappear
   (read-only), e.g. to confirm a real boot reached the OS.
 
 ## Reports
@@ -42,7 +42,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
   (as HELLO `version=` and `image=`) that wrote them; builds before #107 wrote `prod-NNN-{a,b}.bin`.
 - **Fetch:** `uv run xyf-host read PATH --all --out FILE`, or dev MTP (below).
 - **Decode:** `uv run -m xyf_dev.host.census FILE.bin`.
-- **Evidence capture:** `scripts/capture_session.py --out DIR --state --report prod`
+- **Evidence capture:** `scripts/device/capture_session.py --out DIR --state --report prod`
   prints a plan; add `--capture` to run it (HELLO, STATUS and the chosen reads only;
   HELLO marks a host as present, so not for host-free menu tests).
 - **Storage:** keep fetched reports in `../private/xy-forever/reports/<test>/`.
@@ -81,7 +81,7 @@ an OS reinstall, so crash logs can be fetched from it.
 - **Uninstall runs on the OP-XY.** Settings → about → uninstall, held m4, or start the same job
   from the web app (`boot.uninstall_start`, progress in `job.status`). To iterate on it with no hands, install the
   rehearsal build (`mise run build-rehearsal`): its uninstall skips only the stock boot write, then the first start
-  runs; `scripts/uninstall_rehearsal.py` loops uninstall → first start → checks and refuses any other build. The real
+  runs; `scripts/device/uninstall_rehearsal.py` loops uninstall → first start → checks and refuses any other build. The real
   write is covered by the simulator (`tests/test_sim_device_uninstall.py`) and one hands-on uninstall per
   release.
 - **The person at the device boots test firmware.** When a test needs a library entry booted (the device
