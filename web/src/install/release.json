@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "version": "0.4.0",
-  "image": "5dc88972",
-  "sha256": "5dc88972710f64911881961adeebdc13de1d5e6fa9dd92376224beedc77e76e3",
-  "bytes": 470336,
-  "protocol": "1.42",
-  "notes": "A redesigned site: Device, Firmware, Content and Files pages, drag and drop, changes that save instantly, faster uploads over MTP on a Mac, and quick changes before a boot that all apply. Update from this site: your firmware library, sound packs and settings are kept."
+  "version": "0.5.0",
+  "image": "4c654de4",
+  "sha256": "4c654de4ac5ad9ca151f689d247b87af9c857dc7377f6bc52551555e167a1d06",
+  "bytes": 460392,
+  "protocol": "1.48",
+  "notes": "Reach your projects and samples over USB, keep a separate workspace for each firmware, change settings from the site, and many fixes. Update from this site: your firmware library, sound packs and settings are kept."
 }
