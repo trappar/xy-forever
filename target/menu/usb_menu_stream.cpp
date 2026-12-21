@@ -1,40 +1,40 @@
-// XY Forever USB service (usb_menu.hpp): FILE_WRITE_BEGIN/DATA/END (#4), FILE_HASH.
+// XY Forever USB service (usb_menu.hpp): FILE_WRITE_BEGIN/DATA/END, FILE_HASH.
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_mtp_session.hpp"
 namespace usb_service {
-// #4: streamed, replace-safe file writes (file.write_begin / write_data / write_end, protocol 1.18). The bytes go
+// streamed, replace-safe file writes (file.write_begin / write_data / write_end, protocol 1.18). The bytes go
 // straight into A's storage, a piece at a time, as /yaffs2/xy-forever/tmp/put-<size>-<crc> (file_engine::upload_name):
 // no staging, so any size fits. At the end B checks the received bytes' CRC-32, reads the file back over the read path
-// and compares its CRC-32 and SHA-256 (#419: one read-back giving both, the SHA-256 in the reply, so a host needs no
+// and compares its CRC-32 and SHA-256 (one read-back giving both, the SHA-256 in the reply, so a host needs no
 // file.hash after it; A gets no new stock call), then asks A to rename it onto the target with
 // rename_over: A checks the upload's size against its name and replaces the target in one yaffs rename
 // (storage_server_marker.ipp rename_now). A cut cable or a power cut leaves the target old or new; only the tmp file
 // can be left, and it is removed when the abandoned write is noticed (stream_turn, the next write_begin) or at the
-// next USB start (boot_sweep_turn). #513: on /fat32 (another volume: no rename from tmp/) the bytes go into the
+// next USB start (boot_sweep_turn). On /fat32 (another volume: no rename from tmp/) the bytes go into the
 // target itself, as MTP's uploads (stream_tmp empty); a failed or abandoned write removes it (and a file it replaced).
 static volatile U32 stream_open XYF_DATA = 0;       // a streamed write is in progress
 static volatile U32 stream_done XYF_DATA = 0;       // the last write_end succeeded (its retry: ok)
 static volatile U32 stream_ms XYF_DATA = 0;         // now() at the last piece
-volatile U32 stream_ending XYF_DATA = 0; // #416: write_end's checks run (the screen moves)
+volatile U32 stream_ending XYF_DATA = 0; // write_end's checks run (the screen moves)
 static int stream_fd XYF_DATA = -1;
 static uint32_t stream_size XYF_DATA = 0, stream_crc XYF_DATA = 0;
 static uint32_t stream_received XYF_DATA = 0, stream_running XYF_DATA = 0;
 static uint32_t stream_back XYF_DATA = 0, stream_error XYF_DATA = 0;
 static uint8_t stream_sha[32] XYF_DATA = {0};
-static uint8_t stream_back_sha[32] XYF_DATA = {0}; // #419: the read-back's (zero: not read)
+static uint8_t stream_back_sha[32] XYF_DATA = {0}; // the read-back's (zero: not read)
 static char stream_tmp[file_engine::upload_bytes] XYF_DATA = {0};
 static char stream_target[file_engine::max_path] XYF_DATA = {0};
 static U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 static xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
 static const char* stream_file() {
     return stream_tmp[0] ? stream_tmp : stream_target;
-} // the file written: tmp/'s, or #513's
+} // the file written: tmp/'s, or the target itself (/fat32, written in place)
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
-// #327: the last piece's write left out on A (file_client::write_start: its bytes), so B takes the next piece from
-// USB while A writes, as MTP's writes (#144). Collected (stream_collect) at the next piece, at write_end, before any
+// the last piece's write left out on A (file_client::write_start: its bytes), so B takes the next piece from
+// USB while A writes, as MTP's writes. Collected (stream_collect) at the next piece, at write_end, before any
 // other request (home_receive_chunk) and at the end of home_receive: never left out past the serial requests.
 // stream_failed: a left write's failure found after its piece was answered, reported by the next write_data or
 // write_end instead of s_state.
@@ -114,7 +114,7 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
     status_only(P::t_write_begin, seq, code);
 }
 
-// FILE_WRITE_DATA: u32 offset + bytes, written to the tmp file: left out on A (#327; its answer collected at the next
+// FILE_WRITE_DATA: u32 offset + bytes, written to the tmp file: left out on A (its answer collected at the next
 // piece or before any other request, a failure reported there), else awaited before the reply. Reply: u32 status,
 // u32 received.
 void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -159,7 +159,7 @@ void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_write_data, seq, p, 8);
 }
 
-// FILE_WRITE_END: close, the received bytes' CRC-32, the read-back's CRC-32 and (#419) SHA-256, then A's rename_over
+// FILE_WRITE_END: close, the received bytes' CRC-32, the read-back's CRC-32 and SHA-256, then A's rename_over
 // onto the target. Any failure removes the tmp file. Reply: u32 status, u32 written, u32 read-back CRC, u32 A's error,
 // the read-back's SHA-256 (1.40).
 void write_end(uint8_t seq) {
@@ -183,7 +183,7 @@ void write_end(uint8_t seq) {
         if (code == P::s_ok && stream_running != stream_crc) code = P::s_crc;
         uint32_t total = 0;
         stream_hash().reset();
-        // #327: A reads the next 8 KiB while B hashes these (read_crc_ahead), when the read-ahead buffer is free (no
+        // A reads the next 8 KiB while B hashes these (read_crc_ahead), when the read-ahead buffer is free (no
         // MTP operation in flight: a package session's write may run beside one); else 4 KiB reads into the reply
         // buffer (free until the reply), one after another.
         if (code == P::s_ok && !mtp_busy() && !file_client::left_out())
@@ -192,7 +192,7 @@ void write_end(uint8_t seq) {
             code = file_client::read_crc(stream_file(), stream_size, total, stream_back, mounted, files + 64,
                                          &stream_hash());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_crc)) code = P::s_crc;
-        if (code == P::s_ok) { // #419: the stored bytes against write_begin's SHA-256
+        if (code == P::s_ok) { // the stored bytes against write_begin's SHA-256
             if (!stream_hash().finish(digest)) code = P::s_sha;
             else {
                 for (U32 i = 0; i != 32; ++i) stream_back_sha[i] = digest.bytes[i];
@@ -220,10 +220,10 @@ void write_end(uint8_t seq) {
     send(P::t_write_end, seq, p, 48);
 }
 
-// FILE_HASH (#327): path NUL. The file read to its end and hashed on B, so a host checks a stored file (a package's
+// FILE_HASH: path NUL. The file read to its end and hashed on B, so a host checks a stored file (a package's
 // staged files before publishing) without reading it back over USB. The requests are file.read's (file_client: the
 // same path policy, mount, open, read and close; no new stock call). A read ends at EOF, or with finish_read's 1-byte
-// probe before the close (Test 041), as file.read's. Reply: u32 status, u32 size, 32-byte SHA-256.
+// probe before the close, as file.read's. Reply: u32 status, u32 size, 32-byte SHA-256.
 // A job of the menu loop's, so a file of any size is hashed with the menu running: the request opens the file, and
 // each pass (hash_turn) reads and hashes for hash_slice_ms, then the loop goes on (frames, keys, MTP, the serial
 // requests: those that read RAM only answer, every other one busy, home_receive). The reply goes out at the end.
@@ -257,7 +257,7 @@ static file_client::Reply hash_take() {
     if (r.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
     return r;
 }
-// #327: an MTP operation is about to run (mtp_pump): the job lets go of its file, so the operation has A, the file
+// an MTP operation is about to run (mtp_pump): the job lets go of its file, so the operation has A, the file
 // client and the read-ahead buffer to itself (A opens its read-write window only with nothing of B's open). The read
 // left out is taken and hashed, then the file closed (finish_read's probe: not at EOF); hash_turn opens it again at
 // hash_size once no MTP operation is in flight.

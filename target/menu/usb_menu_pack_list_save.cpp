@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #292: the Content page: its save, drops and steps; the inbox.
+// XY Forever USB service (usb_menu.hpp): the Content page: its save, drops and steps; the inbox.
 #include "menu/usb_menu_pack_list_save.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -49,14 +49,14 @@ static bool content_save(xmenu::State& s) {
     if (code == P::s_busy && ++c.busy_passes < 400) return false; // the record not read yet: the next passes
     c.busy_passes = 0;
     s.pack_op = xmenu::pack_op_none;
-    s.pack_result = code == P::s_ok ? nullptr : // #413: the rows and the header show what changed
+    s.pack_result = code == P::s_ok ? nullptr : // the rows and the header show what changed
                         code == P::s_busy  ? "Busy: try again." :
                     code == P::s_state     ? "No firmware to save it for." :
                     code == P::s_too_large ? "Too many packs to save." :
                                              "Can't save the pack change.";
     return true;
 }
-// #425: a .tfw whose pack is on the device already (xpk::duplicate) removed, one per call, as the reading's requests
+// a .tfw whose pack is on the device already (xpk::duplicate) removed, one per call, as the reading's requests
 // (the page or the background list, never while a plan, a job, USB traffic or a transfer runs): no step, no message,
 // only the menu log's line. True when one was. A removal that fails is tried again at most drop_tries times a boot.
 static const U32 drop_tries = 4;
@@ -86,13 +86,13 @@ static void content_dropped(const file_client::Reply& r) {
     const xpk::Actual& a = shown_packs();
     const U32 same = failed ? a.count : xpk::duplicate_of(a, c.dropping, c.folders, c.gone);
     if (same != a.count)
-        xy_forever::mods_io::pack_found_as(a.packs[c.dropping].id, a.packs[same].id); // #470: the upload asked it on
+        xy_forever::mods_io::pack_found_as(a.packs[c.dropping].id, a.packs[same].id); // the upload asked it on
     menu_log_event("content: removed", shown_packs().packs[c.dropping].id, failed ? "failed" : "");
     settle_quiet = 1;
     settle_begin();
     c.stale = true;
 }
-// #425: the unlink left out (A frees a large file's chunks, 148 ms for 226 MB, and its first change opens its write
+// the unlink left out (A frees a large file's chunks, 148 ms for 226 MB, and its first change opens its write
 // window, 160 ms), so the menu loop goes on meanwhile; content_window collects A's answer.
 static void content_drop(U32 i) {
     ContentPage& c = content;
@@ -106,8 +106,8 @@ static void content_drop(U32 i) {
     if (r.outcome) content_dropped(r);
     else c.waiting = 2;
 }
-// #425: the facts' write starts with A's write window opened without waiting in it (A's first change opens it, 160 ms
-// in one menu loop pass; the content switch's way, 193), then the config job writes once A answered.
+// the facts' write starts with A's write window opened without waiting in it (A's first change opens it, 160 ms
+// in one menu loop pass; the content switch's way), then the config job writes once A answered.
 static void content_open() {
     ContentPage& c = content;
     if (!content_writes()) {
@@ -152,14 +152,14 @@ bool content_step(xmenu::State& s) {
         c.peek_ms = now();
         return changed || (c.scanned && content_rows(s));
     }
-    // #293: off the page too, the packs are read once (and again after a boot plan ran) for the changes list and the
+    // off the page too, the packs are read once (and again after a boot plan ran) for the changes list and the
     // disk refusal: at home and on Changes, a request at most every 500 ms, never while a plan runs.
     const bool page = s.screen == xmenu::Screen::content || s.screen == xmenu::Screen::pack;
     if (xy_forever::mods_io::converging()) {
         c.stale = true;
         return changed;
     }
-    const bool running = pack_scanning.into == &c.lists[c.front ^ 1u]; // #416: a scan's next step
+    const bool running = pack_scanning.into == &c.lists[c.front ^ 1u]; // a scan's next step
     if (!page && ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
                   (s.storage != xmenu::storage_ready && s.storage != xmenu::storage_unknown) ||
                   (now() - c.peek_ms < 500u && !running)))
@@ -190,7 +190,7 @@ bool content_step(xmenu::State& s) {
     } else {
         // One pack's facts per pass. a_serving() asks A back with a command item: only when a row is left to read,
         // no peek runs or waits and no job owns A (a write entry's command, sent just before, would be undone by it).
-        // #425: inbox-packs.json read first (once a boot); once every row is read, a new fact written, then a
+        // inbox-packs.json read first (once a boot); once every row is read, a new fact written, then a
         // duplicate .tfw removed.
         U32 i = 0;
         while (i != shown_packs().count && c.rows[i].read) ++i;

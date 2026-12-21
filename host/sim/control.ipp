@@ -72,14 +72,14 @@ std::string command(const std::string& line, bool& quit, int client) {
         resetting(k);
         return "{\"ok\": true}";
     }
-    if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "reboot")) { // #345: the OS's own restart (its reboot SysEx)
+    if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "reboot")) { // the OS's own restart (its reboot SysEx)
         if (procs[0].state != "os" || procs[1].state != "os") return "{\"ok\": false, \"error\": \"not in the OS\"}";
         log("control: the OS restarts both processors (SDRAM kept)");
         resetting(0);
         resetting(1);
         return "{\"ok\": true}";
     }
-    if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "greet")) { // #349: a host's greet (TE SysEx command 1)
+    if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "greet")) { // a host's greet (TE SysEx command 1)
         if (procs[1].state != "os") return "{\"ok\": false, \"error\": \"not in the OS\"}";
         sdram_view[1][greet_flag_address() - 0x80000000u] = 1;
         log("control: a host greets the OS (its greet flag set)");
@@ -94,7 +94,7 @@ std::string command(const std::string& line, bool& quit, int client) {
         snprintf(text, sizeof(text), "{\"ok\": true, \"words\": [%u, %u, %u, %u]}", w[0], w[1], w[2], w[3]);
         return text;
     }
-    if (n == 1 && !strcmp(verb, "unplug")) { // #65: the cable out and in: a bus reset (host/sim/stock.cpp)
+    if (n == 1 && !strcmp(verb, "unplug")) { // the cable out and in: a bus reset (host/sim/stock.cpp)
         shared->usb_bus_resets.fetch_add(1);
         return "{\"ok\": true}";
     }

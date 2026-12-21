@@ -1,4 +1,4 @@
-// target/boot/changes.hpp (#293): the changes list's rows, their values and the pack rows of a boot plan.
+// target/boot/changes.hpp: the changes list's rows, their values and the pack rows of a boot plan.
 #include "doctest.h"
 #include "boot/changes.hpp"
 #include <stdio.h>
@@ -30,7 +30,7 @@ TEST_CASE("changes: every kind's row and value, in the list's order") {
     xch::add(l, xch::k_pack, true, 2, "DC");
     xch::add(l, xch::k_setup, true, 0, "");
     CHECK(text(l) == "firmware=OP-XY 1.2.5; Snaps=delete; DC=on; other changes=apply");
-    // #187: what stays when a row is undone (#413: m4's press on Changes; the firmware goes back too); the other
+    // what stays when a row is undone (m4's press on Changes; the firmware goes back too); the other
     // changes: not on the device
     static const char* const keeps[] = {" goes back.", " is kept.", " stays off.", 0};
     for (uint32_t i = 0; i != l.count; ++i) {

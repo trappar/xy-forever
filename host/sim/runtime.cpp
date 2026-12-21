@@ -227,10 +227,10 @@ struct Injected {
 std::map<uint32_t, Injected> injected;
 uint32_t inject_count = 0;
 // Class requests B sent that A took and has not answered (by tag). After a reset of A
-// they reach A's bootloader once it is on the link (a_redeliver; Test 108: "the request still in
+// they reach A's bootloader once it is on the link (a_redeliver; "the request still in
 // flight" was answered by A's bootloader [F]; how the stock link carries it over is not known [U]).
-// A request sent while a processor is resetting is lost (forward(): nobody on the link) [I: 154's
-// USB loss 25 s + B's 1 s patience after A's alone reset needs B's keepalive to go unanswered].
+// A request sent while a processor is resetting is lost (forward(): nobody on the link) [I: a
+// USB loss of 25 s + B's 1 s patience after A's alone reset needs B's keepalive to go unanswered].
 struct Held {
     Message m;
     std::vector<uint8_t> body;
@@ -349,7 +349,7 @@ void power_cycle(bool play, const char* why, bool keep_sdram = false) {
     to_a.clear();
     outstanding.clear();
     for (int k = 0; k != 2; ++k) {
-        if (!keep_sdram) clear_sdram(k); // a fast power cycle (#349): SDRAM may hold its data through it
+        if (!keep_sdram) clear_sdram(k); // a fast power cycle: SDRAM may hold its data through it
         procs[k].state = "off";
         shared->in_bootloader[k] = 0;
         reset_ms[k] = -1;
@@ -544,7 +544,7 @@ int usage() {
 }
 }
 
-// --deadline-s (#230): the board stops on its own S seconds of host time after it started (tests: SIM_DEADLINE_S in
+// --deadline-s: the board stops on its own S seconds of host time after it started (tests: SIM_DEADLINE_S in
 // clients/python/src/xy_forever/bounds.py), and exits 124; past S + 2 s, in case the board itself is stuck, SIGALRM ends both processors
 // and the board.
 const int exit_deadline = 124;
@@ -562,7 +562,7 @@ int main(int argc, char** argv) {
     shared->capacity = 0x400000u;
     shared->port = 7341;
     // [U] bootloader start times: A's comes first after a REBOOT's 100 ms stagger (REBOOTs
-    // work on the device) and outlasts B's 250 ms keepalive interval (154: B lost the link).
+    // work on the device) and outlasts B's 250 ms keepalive interval (else B loses the link).
     shared->a_boot_ms = 300;
     shared->b_boot_ms = 400;
     shared->a_redeliver = 1;
@@ -597,7 +597,7 @@ int main(int argc, char** argv) {
         if (a == "--ask") {
             shared->ask = 1;
             continue;
-        } // #65 (else the setting reads Off)
+        } // (else the setting reads Off)
         if (a == "--idle-wall") {
             board_idle_wall();
             continue;

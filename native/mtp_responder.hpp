@@ -8,7 +8,7 @@
 // device status (device_status). All storage work happens in step(), at most one file call per step,
 // so B's main loop can run it between USB services (docs/hardware/usb.md).
 //
-// Two storages (#513): "system" (system_storage) rooted at /yaffs2, "user" (user_storage) rooted at /fat32, the
+// Two storages: "system" (system_storage) rooted at /yaffs2, "user" (user_storage) rooted at /fat32, the
 // stock OS's own files (projects, samples, presets), which A serves with its own FAT layer. A storage id of
 // 0xffffffff (all) names system. Changes (SendObjectInfo, SendObject, DeleteObject, renames) anywhere below
 // /yaffs2/ (the write rule, since 1.13) except /yaffs2/bootloader.dev (the dev-menu marker) and /yaffs2/upgrade
@@ -29,7 +29,7 @@
 // file call per step, the first failure answers Partial_Deletion. The client waits for the response (go-mtpx: 15 s).
 // Limits: GetObjectHandles with parent 0 lists the root only (no recursive "all objects"); file sizes are 32-bit.
 //
-// T2c: MTP object properties (go-mtpfs / go-mtpx read ObjectSize through GetObjectPropValue; renames are
+// MTP object properties (go-mtpfs / go-mtpx read ObjectSize through GetObjectPropValue; renames are
 // SetObjectPropValue ObjectFileName): GetObjectPropsSupported, GetObjectPropDesc, GetObjectPropValue (from
 // the handle table, no file call), SetObjectPropValue (ObjectFileName only: a rename where writable() allows
 // both names; A refuses an existing new name: Invalid_ObjectProp_Value; any other property Access_Denied), GetObjectPropList for one object at depth
@@ -54,7 +54,7 @@ struct Entry {
 };   // kind 0 file, 1 folder, 2 other
 // The storage calls, shaped like processor B's file client (target/link/file_client.hpp): one page of a
 // folder (entries after skip, each with its stat; more = 1 when the folder goes on), stat, statfs,
-// open/read/write/seek/close (read, write <= chunk bytes), mkdir, unlink, rmdir, rename. #144: a write may return
+// open/read/write/seek/close (read, write <= chunk bytes), mkdir, unlink, rmdir, rename. A write may return
 // before the bytes are stored (B's adapter leaves the request out); its failure then comes from the next write or
 // the close, and SendObject fails (the upload removed) when the close fails.
 struct FileOps {
@@ -76,20 +76,20 @@ struct FileOps {
     // waits, unanswered and taking no more bytes, and prepare runs again at the next step). log sees every operation:
     // code, first parameter, response code, data: 1 a data phase came in, 2 one went out, 3 an unasked data
     // phase was dropped (code = its container code).
-    // T2c: log gets the operation's parameters (params[0..2]; nparams of them came with the command).
+    // log gets the operation's parameters (params[0..2]; nparams of them came with the command).
     U32 (*prepare)(void* context);
     void (*log)(void* context, U32 code, const U32* params, U32 nparams, U32 response, U32 data);
-    // #4 SendObject: upload opens a temporary file for path (size: the announced bytes; tag: the handle) and
+    // SendObject: upload opens a temporary file for path (size: the announced bytes; tag: the handle) and
     // returns its handle for write/close, the name untouched; commit (after close) renames it onto path in one
     // step, replacing a file there (keep), or removes it (!keep). 0 done, else a FileError.
     int (*upload)(void* context, const char* path, U32 size, U32 tag);
     int (*commit)(void* context, const char* path, bool keep);
-    // #144 (optional, null: none): GetObject and GetPartialObject will read count more bytes from fd, in order, until
+    // (optional, null: none): GetObject and GetPartialObject will read count more bytes from fd, in order, until
     // its close; the adapter may start reading them now (read-ahead) and answer the reads from what came.
     void (*ahead)(void* context, int fd, U32 count);
 };
 static const U32 chunk = 1024;                           // bytes per read or write call (file_client::chunk)
-// #144: the piece a transfer's read or write call moves, chunk up to buffer_bytes (set_piece; default_piece, the
+// the piece a transfer's read or write call moves, chunk up to buffer_bytes (set_piece; default_piece, the
 // stock client's own 4 KiB, measured on the device: +16% write, +26% read over chunk). A read then fills what the
 // IN staging has room for, at least chunk at a time.
 static const U32 buffer_bytes = 4096;                    // largest OUT transfer; IN staging
@@ -121,7 +121,7 @@ enum : U16 {
     op_set_object_prop_value = 0x9804,
     op_get_object_prop_list = 0x9805
 };
-// T2c: object property codes and data types.
+// object property codes and data types.
 enum : U16 {
     p_storage_id = 0xdc01,
     p_object_format = 0xdc02,
@@ -168,7 +168,7 @@ bool writable(const char* path);
 // Left out of every listing (pure): /yaffs2/xy-forever/blobs, the imported packs' files by hash (thousands of them:
 // nothing to browse, and a client that walks the whole tree would list every one).
 bool hidden(const char* folder, const char* name, U32 kind);
-// The depth rule (#124, target/link/file_engine.hpp; /yaffs2 only): a new folder at most 6 names below /yaffs2, a new
+// The depth rule (target/link/file_engine.hpp; /yaffs2 only): a new folder at most 6 names below /yaffs2, a new
 // file at most 7 (deeper hangs the stock dev-menu MTP, then Track 5). SendObjectInfo answers Access_Denied
 // past it; B's policy refuses the same when the folder is made or the file opened.
 inline bool within_depth(const char* path, bool folder) {
@@ -206,12 +206,12 @@ public:
     // MTP (serial file commands, jobs). A listing marks its folder's children stale first, then fresh as listed.
     void invalidate();
     U32 cache_hits() const { return hits; }
-    void set_piece(U32 bytes) { piece = bytes < chunk ? chunk : bytes > buffer_bytes ? buffer_bytes : bytes; } // #144
-    // #191 (USB mode Serial): nonzero, every operation but GetDeviceInfo answers this response as it starts and an
+    void set_piece(U32 bytes) { piece = bytes < chunk ? chunk : bytes > buffer_bytes ? buffer_bytes : bytes; }
+    // (USB mode Serial): nonzero, every operation but GetDeviceInfo answers this response as it starts and an
     // open session ends; 0 (init): answered as usual.
     void refuse(U16 response) { refusal = response; }
     U32 piece_bytes() const { return piece; }
-    // #288: DeviceInfo's SerialNumber (0 or empty: "0"), as the stock dev-menu MTP's: the unit's own serial, which
+    // DeviceInfo's SerialNumber (0 or empty: "0"), as the stock dev-menu MTP's: the unit's own serial, which
     // the stock 88a0fd5e copies from its iSerialNumber. Kept by pointer: the text must outlive the session.
     void set_serial(const char* text) { serial = text; }
 
@@ -278,7 +278,7 @@ private:
     bool stream(); // GetObject / GetPartialObject reads
     bool send_object(); // SendObject (mtp_responder_send.ipp)
     bool delete_object(); // DeleteObject: a file, or a folder and everything inside it
-    U32 prop_value(Byte* p, U32 handle, U32 prop); // T2c: one property's value at p: bytes (0: unknown)
+    U32 prop_value(Byte* p, U32 handle, U32 prop); // one property's value at p: bytes (0: unknown)
     bool rename_object(U32 handle, const char* name); // the table after a rename (false: forgotten)
     U32 error_code(int error) const;
 };

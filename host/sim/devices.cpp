@@ -56,7 +56,7 @@ void load_stock(bool fresh, bool fresh_sdram) {
     }
 }
 // The retained state at cold entry that the hosted code checks (cold_storage capture_state,
-// peer_services capture_state, cold_heap inspect, retained_lookup), as Tests 008-024 saw it.
+// peer_services capture_state, cold_heap inspect, retained_lookup), as the device's cold-entry reports showed it.
 void cold_state(int which, bool power_on, bool play) {
     otp_start();                                      // stock may have initialized B's OTP before XY Forever
     w8(0x8807cac4u, uint8_t(which));                    // role
@@ -75,7 +75,7 @@ void cold_state(int which, bool power_on, bool play) {
     w32(0x20004800u + rsi * 8, 5);
     for (uint32_t i = 0; i != 4; ++i) w32(0x8803d06cu + 4 * i, 0);   // stock log sinks (muted)
     for (uint32_t i = 0; i != 4; ++i) w32(0x8803f6b8u + 4 * i, 0);   // posix provider registry: empty
-    for (uint32_t i = 0; i != 9; ++i) w8(0x8803d880u + i, uint8_t("SIM00001"[i]));   // the metadata's serial (#288)
+    for (uint32_t i = 0; i != 9; ++i) w8(0x8803d880u + i, uint8_t("SIM00001"[i]));   // the metadata's serial
     // Stock allocator: one heap, break above the SPI driver records placed below.
     w32(0x889ebaa0u, 0x88a65bf8u);
     w32(0x889ebaa4u, 1);
@@ -128,7 +128,7 @@ void cold_state(int which, bool power_on, bool play) {
         w32(primary + 4, 0);
     }
     if (which == 1) {
-        w32(0x880734c0u, 0x11a03e04u);                   // stock CDC receive callback (Test 032)
+        w32(0x880734c0u, 0x11a03e04u);                   // stock CDC receive callback
         w8(0x88a35934u, 0);                              // stock USB not started
         // Boot-time key snapshot (PSoC reply type 0x42, 10-byte bitmap; KPlay = bit 51).
         const uint32_t frame = 0x8807ce7eu;

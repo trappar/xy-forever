@@ -2,13 +2,13 @@
 #define XYF_CHANGES_HPP
 #include <stdint.h>
 #include "content/pack_plan.hpp"
-// The changes list (#293, B6): what the next boot changes, one row per input that differs from what is applied, each
-// with its new value. Every input counts, the base included (#188: a base change and the add-ons it turns off fit the
+// The changes list: what the next boot changes, one row per input that differs from what is applied, each
+// with its new value. Every input counts, the base included (a base change and the add-ons it turns off fit the
 // same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, in that order. The saved
 // inputs are config.json (config.hpp) and the pack inputs (pack_plan.hpp); what is applied is the firmware the
 // default boots and, for packs, the packs on the device (the boot plan's own steps: a step done is no longer a change,
-// so a plan stopped part-way (#291) lists only what is left). setup: the saved setup differs from what boots in a way
-// the rows cannot say: one row, "other changes" "apply"; a firmware change is its own row then too (#413). Home's
+// so a plan stopped part-way lists only what is left). setup: the saved setup differs from what boots in a way
+// the rows cannot say: one row, "other changes" "apply"; a firmware change is its own row then too. Home's
 // count, the marks on the Firmware and Content rows and the undo of one row all read this list (mods_io
 // changes()). Pure and header-only: static functions (an inline, weak function is a
 // register call on Blackfin).
@@ -49,7 +49,7 @@ static inline const Row* find(const List& l, uint8_t kind, uint32_t ref) {
 static inline const char* title(const Row& r) {
     switch (r.kind) {
     case k_startup: return "firmware";
-    case k_setup: return "other changes"; // #413: what the rows cannot name ("saved setup" named a mechanism)
+    case k_setup: return "other changes"; // what the rows cannot name ("saved setup" named a mechanism)
     default: return r.name;
     }
 }
@@ -80,7 +80,7 @@ static inline void add_packs(List& l, const packs::Plan& p, const packs::Actual&
                              uint32_t deleted_n, const char* const* names, bool deletes) {
     for (uint32_t s = 0; s != p.count; ++s) {
         const packs::Step& step = p.steps[s];
-        if (step.op == packs::op_collect || step.op == packs::op_take) continue; // #424: its unlink is the row
+        if (step.op == packs::op_collect || step.op == packs::op_take) continue; // its unlink is the row
         const packs::Pack& k = a.packs[step.pack];
         const char* name = names && names[step.pack] && names[step.pack][0] ? names[step.pack] : k.id;
         if (step.op == packs::op_delete) {

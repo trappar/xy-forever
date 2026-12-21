@@ -165,8 +165,7 @@ struct FakeIo {
         return 0;
     }
     bool lost() const { return silent; }
-    std::map<std::string, std::string>
-        put_backs; // #331: a catalog another tool added to, and the bytes it puts back to
+    std::map<std::string, std::string> put_backs; // a catalog another tool added to, and the bytes it puts back to
     uint32_t put_back(uint8_t* data, uint32_t n) {
         const auto f = put_backs.find(std::string(reinterpret_cast<const char*>(data), n));
         if (f == put_backs.end()) return 0;
@@ -642,7 +641,7 @@ static void native_records() {
     }
 }
 
-// #407: the previous OS's entry keeps its files in content/ only (the first start copies none: no room needed). Its
+// the previous OS's entry keeps its files in content/ only (the first start copies none: no room needed). Its
 // record is installed; a switch away moves each file into firmware/previous/content/ before any change, and a switch
 // back links it from the blob store. A fault, a cut or silence at any request loses none of them; a file that cannot be
 // moved refuses the switch with content/ as it was.
@@ -719,7 +718,7 @@ static void previous_kept() {
         }
 }
 
-// #507: the catalog's line in a list, fed in pieces as A reads it (every split of the text), and what is no match.
+// the catalog's line in a list, fed in pieces as A reads it (every split of the text), and what is no match.
 static std::string line_of(const std::string& text, const char* path, size_t piece) {
     LineFinder f;
     find_begin(f, path);
@@ -743,8 +742,8 @@ static void list_lines() {
     REQUIRE(line_of(h + "  content/op1_factory.jso\n", list_catalog, 2).empty());    // a shorter path
     REQUIRE(line_of("G" + h.substr(1) + "  op1_factory.json\n", catalog, 9).empty()); // not hex
 }
-// #507: in the official state, a catalog another tool wrote is never saved as official. Without XY Forever's saved
-// copy it is put back (#331) or the switch is refused before any change; with it, the saved copy is the official one:
+// in the official state, a catalog another tool wrote is never saved as official. Without XY Forever's saved
+// copy it is put back or the switch is refused before any change; with it, the saved copy is the official one:
 // a switch to the stock entry (the power-on repair) puts it back, and a switch away saves nothing new.
 static void outside_catalog() {
     const std::string foreign = "{\"official\": 1, \"opxy\": 2}", official = official_files.at("op1_factory.json");
@@ -783,8 +782,8 @@ static void outside_catalog() {
 
 } // namespace
 
-TEST_CASE("content: the catalog's line in a list, in pieces (#507)") { list_lines(); }
-TEST_CASE("content: another tool's catalog is never saved as official (#507)") { outside_catalog(); }
+TEST_CASE("content: the catalog's line in a list, in pieces") { list_lines(); }
+TEST_CASE("content: another tool's catalog is never saved as official") { outside_catalog(); }
 TEST_CASE("content: the path rule") { path_rule(); }
 TEST_CASE("content: the record's head") { head(); }
 TEST_CASE("content: official -> mods-a -> mods-b -> official") { round_trip(); }
@@ -825,4 +824,4 @@ TEST_CASE("content: a standalone development base survives a trial and rolls bac
         REQUIRE(only_allowed_writes(io));
     }
 }
-TEST_CASE("content: the previous entry's files, kept in content/ only (#407)") { previous_kept(); }
+TEST_CASE("content: the previous entry's files, kept in content/ only") { previous_kept(); }

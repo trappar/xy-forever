@@ -16,7 +16,7 @@
 //  - a path that does not parse (fail closed): none, no NUL within max_path bytes (239 + NUL:
 //    the stock path buffer), a "." or ".." name, a control byte (below 0x20, or 0x7f);
 //  - anything outside the two volumes: the path must start with "/yaffs2" (the system volume) or "/fat32"
-//    (the stock OS's user volume, #513: A serves it with its own FAT layer, storage_server_fat.ipp), followed
+//    (the stock OS's user volume, A serves it with its own FAT layer, storage_server_fat.ipp), followed
 //    by '/' or its end (relative paths, "/yaffs20", "/fat320", "/YAFFS2" are outside); a rename never crosses
 //    from one volume to the other (refuse_outside);
 //  - the write rule (since 1.13): everything on /yaffs2 may be changed
@@ -32,8 +32,8 @@
 //    removed): harmless, keep it. The real marker is the lowercase name (88a202b0), which is
 //    what a re-creates (storage_server.cpp marker_path); do not "fix" one to match the other;
 //  - every raw boot-partition operation (the boot partition is written by INSTALL only);
-//  - a streamed write open (op_stream, #4) outside /yaffs2/xy-forever/tmp/;
-//  - the depth rule (#124, docs/SAFETY.md; /yaffs2 only): no folder made more than max_folders below /yaffs2 and no
+//  - a streamed write open (op_stream) outside /yaffs2/xy-forever/tmp/;
+//  - the depth rule (docs/SAFETY.md; /yaffs2 only): no folder made more than max_folders below /yaffs2 and no
 //    file written, created or renamed into one (refuse_depth): after the stock dev-menu MTP (10-entry
 //    stacks, 889f1ff6) has walked a file 7 folders deep, Track 5 in that boot hangs and the next boot
 //    needs a storage repair; 8 cannot be read or deleted, 9 crashes it. Reads, listing and removals stay allowed
@@ -47,7 +47,7 @@
 // compares bytes and does not check UTF-8).
 namespace xy_forever { namespace file_engine {
 static const uint32_t max_path = 240;                  // bytes with the NUL (stock path buffer)
-static const uint32_t max_folders = 6;                 // folders below /yaffs2 a file may sit in (#124)
+static const uint32_t max_folders = 6;                 // folders below /yaffs2 a file may sit in
 // Stock slave request classes (the factory 889f8f38) and the stock slave path body (889f8d94).
 static const uint32_t partition_class = 0x11907694u, path_class = 0x119076b4u, read_class = 0x11907368u,
                       sector_class = 0x11907348u, write_class = 0x11907710u, query_class = 0x11907388u;
@@ -56,11 +56,11 @@ static const uint32_t path_buffer = 0x8803f6e0u;
 // builder 889f8d22 on B), told apart from an access by their argument word: rename_from carries the
 // source (A keeps it), rename_to the destination (A renames). A pairs a rename_to only with a
 // rename_from that was the request just before it (source below; 0: none).
-// rename_over (#4) is rename_to that may replace an existing file: its source must be an upload
+// rename_over is rename_to that may replace an existing file: its source must be an upload
 // (upload_size below), A checks the source's size against its name and the target is a file or absent.
 static const uint32_t rename_from = 0x52464e52u, rename_to = 0x4f544e52u;   // "RNFR", "RNTO" (LE)
 static const uint32_t rename_over = 0x4f545052u;                          // "RPTO" (LE)
-// #144 rename_upload: rename_over in one request, its source in its path: the target, upload_mark (a byte no path may
+// rename_upload: rename_over in one request, its source in its path: the target, upload_mark (a byte no path may
 // hold) and the upload's last 17 characters (SSSSSSSS-TTTTTTTT, upload_name below). A runs it as rename_over with
 // the source split_upload rebuilds. A target longer than max_path - 1 - upload_tail bytes goes as the pair.
 static const uint32_t rename_upload = 0x54555052u;                        // "RPUT" (LE)
@@ -71,7 +71,7 @@ enum Operation : uint32_t {
     op_list,            // open a folder
     op_stat,            // stat, file-system space, access
     op_write,           // open with any write, create or truncate flag
-    op_stream,          // open a streamed write (#4: only under /yaffs2/xy-forever/tmp/)
+    op_stream,          // open a streamed write (only under /yaffs2/xy-forever/tmp/)
     op_mkdir,
     op_unlink,
     op_rmdir,
@@ -90,13 +90,13 @@ enum Verdict : uint32_t {
 };
 // The path policy. second: op_rename's target, else 0.
 Verdict decide_engine(Operation op, const char* path, const char* second = 0);
-// An upload's temporary file (#4): exactly /yaffs2/xy-forever/tmp/put-SSSSSSSS-TTTTTTTT (8 lowercase hex
+// An upload's temporary file: exactly /yaffs2/xy-forever/tmp/put-SSSSSSSS-TTTTTTTT (8 lowercase hex
 // digits each: S the file's size, T a tag: the CRC-32 for file.write_*, the object handle for MTP). size: S.
 bool upload_size(const char* path, uint32_t& size);
 // Writes the name for size and tag into out (upload_bytes with the NUL).
 static const uint32_t upload_bytes = 45;
 void upload_name(char* out, uint32_t size, uint32_t tag);
-// #144 rename_upload's path for an upload's source and a target into out (max_path bytes); false when source is not an
+// rename_upload's path for an upload's source and a target into out (max_path bytes); false when source is not an
 // upload or the target is too long for it. split_upload: that path back: cut at the mark (path is then the target) and
 // the source into source (max_path bytes); false when path is not of that form.
 bool join_upload(const char* source, const char* target, char* out);
@@ -143,7 +143,7 @@ enum Action : uint32_t {
                         // partition register, so nothing may reach storage until it is 0 again
     run_rename_from,    // path 0x21 rename_from (A keeps the source; nothing runs)
     run_rename_to,      // path 0x21 rename_to (A renames source -> this path: a change)
-    run_rename_over     // path 0x21 rename_over (#4: an upload replaces this path, or takes it: a change)
+    run_rename_over     // path 0x21 rename_over (an upload replaces this path, or takes it: a change)
 };
 // What a knows when it decides (each nonzero = true). session: a's storage session for this
 // entry is mounted; window: the read-write window is open; partition: install mode has a boot

@@ -20,12 +20,12 @@
 #include "menu/usb_menu.hpp"
 #include "boot/boot.hpp"
 #include "boot/mods_io.hpp"
-#include "boot/converge.hpp" // #507: doubt_catalog, named in the power-on line
+#include "boot/converge.hpp" // doubt_catalog, named in the power-on line
 #include "platform/clock.hpp"
 
 namespace xy_forever { namespace key_ui {
 Result result = {magic};
-Frames frames = {frames_magic, frames_version}; // #288: no display here: no frame is measured
+Frames frames = {frames_magic, frames_version}; // no display here: no frame is measured
 }}
 
 namespace {
@@ -93,7 +93,7 @@ void poll_keys() {
 
 // ---- the screen: what each frame shows, logged as it changes ---------------------------------------------------------
 
-// #315: the saver's start and end ("saver: on at T ms", "saver: off at T ms: woken by ... after N frames"): saver_on,
+// the saver's start and end ("saver: on at T ms", "saver: off at T ms: woken by ... after N frames"): saver_on,
 // whether the log last saw it on; saver_frames, the frames it drew since.
 bool saver_on = false;
 uint32_t saver_frames = 0;
@@ -113,7 +113,7 @@ void saver_pass() { // the pass's saver step (key_ui_menu.ipp saver_step)
         xyf_sim::log("saver: off at %u ms: busy after %u frames", device_ms(), saver_frames);
     saver_on = saver.on != 0;
 }
-// The progress screen (#197, #418): a full redraw ("progress: ..."), or the bar and its numbers ("mods bar: ...").
+// The progress screen: a full redraw ("progress: ..."), or the bar and its numbers ("mods bar: ...").
 uint32_t plan_dots(const xyf::mods::Progress& r) {
     return xyf::ui::scale(400, xyf::mods::plan_bar(r), xyf::mods::bar_full); // the dots it lights (400: the whole bar)
 }
@@ -130,8 +130,8 @@ void log_bar() {
     xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u ms=%u plan_now=%u plan_steps=%u dots=%u", r.job,
                  r.bar, r.job_phase, r.job_done, r.job_total, device_ms(), r.plan_now, r.plan_steps, plan_dots(r));
 }
-// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting (#187:
-// settings.hpp Row, or a fact), or 193: the line saying why a row is refused (while storage starts).
+// A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting
+// (settings.hpp Row, or a fact), or the line saying why a row is refused (while storage starts).
 void log_key(xyf::menu::Action action) {
     if (action != xyf::menu::Action::redraw) return;
     if (app.note) xyf_sim::log("menu: line: %s", app.note);
@@ -169,7 +169,7 @@ Shown status_line;
 void present() {
     xyf::screen::Facts f = screen_facts();
     f.starting = ui_screen == 2;
-    const xyf::screen::Kind kind = xyf::screen::kind(f); // #455: held: no frame, the screen stays as it is
+    const xyf::screen::Kind kind = xyf::screen::kind(f); // held: no frame, the screen stays as it is
     if (kind == xyf::screen::held) return;
     presenting = 1;
     if (kind != drawn) xyf_sim::log("frame: %s at %u ms", xyf::screen::names[kind], device_ms());
@@ -201,7 +201,7 @@ void present() {
     presented_at = cycles_div1024();
     presenting = 0;
 }
-// #413: home's status line ("menu: line: ...") as the menu sets it: logged where a frame takes it.
+// home's status line ("menu: line: ...") as the menu sets it: logged where a frame takes it.
 void show(uint32_t screen, const char* status) {
     char line[512];
     snprintf(line, sizeof(line), "menu: line: %s", status ? status : "");
@@ -220,14 +220,14 @@ void log_menu() {
     snprintf(now, sizeof(now), "menu: home row: %s pending=%u; note=%s;", xyf::menu::boot_label(app),
              app.pending ? 1u : 0u, app.continue_note ? app.continue_note : "");
     home_row.log(now);
-    // #293: home's row and the list ("menu: changes Changes: 2: Content=on; Screen saver=off")
+    // home's row and the list ("menu: changes Changes: 2: Content=on; Screen saver=off")
     int at = app.changes_count ? snprintf(now, sizeof(now), "menu: changes Changes: %u:", app.changes_count) :
                                  snprintf(now, sizeof(now), "menu: changes No changes:");
     for (uint32_t i = 0; i != app.changes_shown && at > 0 && at < int(sizeof(now)); ++i)
         at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "", app.change_titles[i],
                        app.change_values[i]);
     changes.log(now);
-    { // #393: home's rows and Settings' sections ("menu: rows firmware content settings | ...")
+    { // home's rows and Settings' sections ("menu: rows firmware content settings | ...")
         uint32_t shown[xyf::menu::main_items];
         const uint32_t n = xyf::menu::home_rows(app, shown);
         at = snprintf(now, sizeof(now), "menu: rows");
@@ -238,7 +238,7 @@ void log_menu() {
                 snprintf(now + at, sizeof(now) - size_t(at), "%s%s", i ? " " : " | ", xyf::settings::section_names[i]);
         rows.log(now);
     }
-    if (app.screen == Screen::main) { // #187: home's content value ("-": the packs not read)
+    if (app.screen == Screen::main) { // home's content value ("-": the packs not read)
         uint32_t on = 0;
         for (uint32_t i = 0; app.pack_ready && app.pack_flags && i != app.pack_count; ++i)
             on += app.pack_flags[i] & xyf::menu::pf_on ? 1u : 0u;
@@ -260,7 +260,7 @@ void log_menu() {
                  k.pass_read, k.frames, k.dropped, k.resyncs, k.skipped, k.idle, k.moves, k.max_read, k.max_moves);
         knob_stats.log(now);
     }
-    // #292: the Content page (the list or a pack's page): reading (no rows yet), then its rows, the line, the budget
+    // the Content page (the list or a pack's page): reading (no rows yet), then its rows, the line, the budget
     const bool on_packs = app.screen == Screen::content || app.screen == Screen::pack;
     if (!on_packs) {
         pack_page.text[0] = 0;

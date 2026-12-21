@@ -7,7 +7,7 @@
 // activity line and the build (pages.hpp); may be null.
 namespace xyf { namespace menu {
 void draw(uint16_t* fb, const State& state, const char* status, const ui::Chrome* chrome);
-// #417: the OS the Uninstall page says the uninstall restores (out: room for a library entry's name and version).
+// the OS the Uninstall page says the uninstall restores (out: room for a library entry's name and version).
 const char* uninstall_restores(char* out, uint32_t bytes, const State& state);
 }}
 #endif

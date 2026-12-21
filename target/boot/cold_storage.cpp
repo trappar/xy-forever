@@ -57,7 +57,7 @@ namespace {
 template<class F> xyf::hw::Fn<F> call(U32 address) { return XYF_FN(F, address); }
 volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
 volatile services::Byte& byte(U32 address) { return *XYF_PTR(volatile services::Byte*, address); }
-// A system MMR read (SEC, RSI): with the anomaly 19000058 workaround (smmr.hpp, #314). One copy, out of line.
+// A system MMR read (SEC, RSI): with the anomaly 19000058 workaround (smmr.hpp). One copy, out of line.
 __attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(address); }
 // Initialized data, deliberately outside BSS. The experimental cold link has no
 // runtime zero-initialization. A single owning session may guard the old device.
@@ -87,7 +87,7 @@ bool identity() {
                                    {0x889f44f4u, 0x90u, 0xeb71de59u},
                                    // Stock logger body 0x11a01d96 (0x19c, CRC 0xaf007159) lives in L1
                                    // instruction SRAM. It is not CRC-checked with core data loads; every
-                                   // stalled test (002/005/006) did so. Verify it another way before any
+                                   // build that stalled the boot did so. Verify it another way before any
                                    // storage activation relies on the retained logger.
                                    {0x889f9974u, 0x4u, 0x3b9f9ad2u},
                                    {0x889f9524u, 0x11au, 0xefff9ec0u},
@@ -163,7 +163,7 @@ namespace {
 // yaffs_register_device and its list insert. All data-readable (L2/DDR).
 // The heap block is split around 0x88a2ef28: a clock-frequency global written
 // by clock setup (88a30fbc) and read by timing code (88a34280), never by the
-// allocator. Test011 showed it as the only difference (-1 -> 400000000).
+// allocator. The cold-entry reports showed it as the only difference (-1 -> 400000000).
 bool construct_identity() {
     static const U32 spans[][3] = {{0x889f963eu, 0xc2u, 0x4b24e1b6u},  {0x0803e06cu, 0x18u, 0xf1da0affu},
                                    {0x88a2ec6cu, 0x2bcu, 0x49120387u}, {0x88a2ef2cu, 0x33cu, 0x1f3931ddu},
@@ -299,7 +299,7 @@ Result Stock121ReadOnlySession::begin_fresh(services::Phase phase) {
     built_ = true;
     return mount_guarded();
 }
-// 191: a read-only mount that failed (its cleanup ok: unmounted, the stock callbacks back) is tried
+// a read-only mount that failed (its cleanup ok: unmounted, the stock callbacks back) is tried
 // again on the device begin_fresh constructed (it stays registered), with the same checks and gates.
 Result Stock121ReadOnlySession::retry_fresh() {
     if (!fresh_ || !built_ || diagnostic_.stage != Stage::failed || guarded_ || activated_ || mounted_ ||
@@ -344,7 +344,7 @@ Result Stock121ReadOnlySession::mount_guarded() {
     diagnostic_.denied_writes = denied;
     result = check_fresh_active(diagnostic_.before, diagnostic_.after);
     if (mount_status_ || result != Result::ok || denied || !media_guarded(device_)) {
-        const Result failure = denied ? Result::write_attempt :      // 191: the mount's own failure first
+        const Result failure = denied ? Result::write_attempt :      // the mount's own failure first
                                         (mount_status_ || result == Result::ok ? Result::mount : result);
         const Result cleanup = end();
         return fail(cleanup == Result::ok ? failure : cleanup);
@@ -506,7 +506,7 @@ Result Stock121ReadOnlySession::reopen_read_only() {
     }
     return Result::ok;
 }
-// 192 (incident 2026-11-16). After an unclean shutdown yaffs has no checkpoint and its mount repairs
+// After an unclean shutdown yaffs has no checkpoint and its mount repairs
 // (erases blocks, removes deleted objects); our read-only mount denies that and fails with
 // write_attempt on every power cycle until TE's dev menu mounts read-write. So XY Forever does that
 // same repair itself when, and only when, the read-only open fails for that reason: it uses functions

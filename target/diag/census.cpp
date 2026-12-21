@@ -55,7 +55,7 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, fixed[i].address, fixed[i].bytes);
         ++n;
     }
-    {   // Test018: the key UI result block (module data), as its own region.
+    {   // the key UI result block (module data), as its own region.
         const uint32_t address = reinterpret_cast<uint32_t>(&key_ui::result);
         const uint32_t bytes = sizeof(key_ui::Result);
         if (bytes > capacity - at) return 0;
@@ -65,7 +65,7 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-    {   // Test024: the held processor link result block (module data).
+    {   // the held processor link result block (module data).
         const uint32_t address = reinterpret_cast<uint32_t>(&menu_link::result);
         const uint32_t bytes = sizeof(menu_link::Result);
         if (bytes > capacity - at) return 0;
@@ -75,7 +75,7 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-    {   // Test027: the remote read result block (module data).
+    {   // the remote read result block (module data).
         const uint32_t address = reinterpret_cast<uint32_t>(&storage_server::result);
         const uint32_t bytes = sizeof(storage_server::Result);
         if (bytes > capacity - at) return 0;
@@ -95,7 +95,7 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-    {   // Test025: the file boot result block (module data).
+    {   // the file boot result block (module data).
         const uint32_t address = reinterpret_cast<uint32_t>(&file_boot::result);
         const uint32_t bytes = sizeof(file_boot::Result);
         if (bytes > capacity - at) return 0;

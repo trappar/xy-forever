@@ -12,7 +12,7 @@ struct ContentRow {
     uint8_t keyed; // a .tfw's identity: 0 not read yet, 1 read (key), 2 none (no content pack header)
     uint8_t key[8]; // the first 8 bytes of the ciphertext SHA-256 its header declares (xpk::tfw_identity)
 };
-// #425: a .tfw's facts as its peek read them (bytes 0: it cannot be read), by its identity and size. inbox-packs.json
+// a .tfw's facts as its peek read them (bytes 0: it cannot be read), by its identity and size. inbox-packs.json
 // (docs/storage/native-json/device-records.md) keeps them for the .tfw files in the inbox.
 struct InboxFact {
     uint8_t key[8];
@@ -21,21 +21,21 @@ struct InboxFact {
 };
 static const U32 inbox_slots = 8, inbox_text_bytes = 2304, inbox_pool = 6 + 9 * inbox_slots;
 struct ContentPage {
-    xpk::Actual lists[2]; // pack_scan's: the one shown (front) and, #416: the next one while it is read in steps
+    xpk::Actual lists[2]; // pack_scan's: the one shown (front) and, the next one while it is read in steps
     U32 front;
     ContentRow rows[xpk::max_packs];
-    const char* folders[xpk::max_packs]; // #425: rows[i].folder by the scan's index (xpk::duplicate)
+    const char* folders[xpk::max_packs]; // rows[i].folder by the scan's index (xpk::duplicate)
     bool gone[xpk::max_packs];           // marked for deletion, by the scan's index (content_rows)
     U32 shown[xmenu::max_packs]; // the menu's row i: actual.packs[shown[i]] (no duplicate)
     const char* names[xmenu::max_packs];
     uint8_t flags[xmenu::max_packs];
     const char* facts[xmenu::pack_facts_count];
     char size[16], disk[40], refusal[56];
-    const char* by_pack[xpk::max_packs]; // #293: rows[i].name by the scan's index (the changes list's names)
+    const char* by_pack[xpk::max_packs]; // rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;
     uint8_t inbox;      // inbox-packs.json: 0 not read yet, 1 read (kept), 2 a fact to write, 3 its write runs
-    uint8_t waiting;    // #425: A's answer awaited (content_window): 1 its write window opened, 2 a removal
+    uint8_t waiting;    // A's answer awaited (content_window): 1 its write window opened, 2 a removal
     U32 dropping;       // the removal's row
     uint8_t peek_key[8], peek_keyed;
     U32 inbox_job;

@@ -1,5 +1,5 @@
 // native/mtp_responder.hpp over a host folder that stands for /yaffs2 and its sibling <folder>.fat32 for /fat32
-// (#513: the user storage) (tests/test_mtp_responder.py).
+// (the user storage) (tests/test_mtp_responder.py).
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -28,11 +28,11 @@ namespace {
 struct Bridge {
     std::string root;
     unsigned calls = 0, open_files = 0, total_calls = 0, most = 0;
-    U32 piece_limit = m::default_piece;           // #144: the largest read or write call (set_piece)
-    std::string upload_path;                      // #4: SendObject's temporary file, as B's mtp_session
+    U32 piece_limit = m::default_piece;           // the largest read or write call (set_piece)
+    std::string upload_path;                      // SendObject's temporary file, as B's mtp_session
     U32 upload_bytes = 0;
     U32 left = 0;                                 // take_packets: of the container at the head
-    std::string serial;                           // #288: set_serial's text
+    std::string serial;                           // set_serial's text
     unsigned holds = 0;                           // prepare answers r_hold this many times (hold())
     std::unique_ptr<m::Responder> responder{new m::Responder};
 
@@ -144,11 +144,11 @@ int rename_call(void* c, const char* a, const char* b) {             // as A's r
     if (!::lstat(of(c).host(b).c_str(), &st)) return m::f_exists;
     return ::rename(of(c).host(a).c_str(), of(c).host(b).c_str()) ? fail() : 0;
 }
-// #4: SendObject's upload, as B's mtp_session: tmp/put-<size>-<tag>, then a rename that replaces (A checks the size).
+// SendObject's upload, as B's mtp_session: tmp/put-<size>-<tag>, then a rename that replaces (A checks the size).
 int upload_call(void* c, const char* path, U32 size, U32 tag) {     // one call: open_call counts it
     Bridge& b = of(c);
     b.upload_bytes = size;
-    if (std::strncmp(path, "/fat32/", 7) == 0) {                     // #513: /fat32 written in place
+    if (std::strncmp(path, "/fat32/", 7) == 0) {                     // /fat32 written in place
         b.upload_path.clear();
         return open_call(c, path, true);
     }
@@ -163,7 +163,7 @@ int commit_call(void* c, const char* path, bool keep) {
     Bridge& b = of(c);
     ++b.calls;
     struct stat st;
-    if (b.upload_path.empty()) return keep ? 0 : ::unlink(b.host(path).c_str()) ? fail() : 0;   // #513: in place
+    if (b.upload_path.empty()) return keep ? 0 : ::unlink(b.host(path).c_str()) ? fail() : 0;   // in place
     if (!keep) return ::unlink(b.host(b.upload_path.c_str()).c_str()) ? fail() : 0;
     if (::stat(b.host(b.upload_path.c_str()).c_str(), &st) || U32(st.st_size) != b.upload_bytes) return m::f_storage;
     if (!::stat(b.host(path).c_str(), &st) && S_ISDIR(st.st_mode)) return m::f_storage;
@@ -215,7 +215,7 @@ void bind_mtp_responder(nb::module_ mod) {
                  }
                  return nb::bytes(got.data(), got.size());
              })
-        // take_packets(most): as take, but taken as the USB driver takes them (#144): whole 512-byte packets, or the
+        // take_packets(most): as take, but taken as the USB driver takes them: whole 512-byte packets, or the
         // rest of the container at the head; stops when nothing can be taken and nothing is left to do.
         .def("take_packets",
              [](Bridge& b, U32 most) {
@@ -237,13 +237,13 @@ void bind_mtp_responder(nb::module_ mod) {
                  }
                  return nb::bytes(got.data(), got.size());
              })
-        // set_piece(bytes) -> the piece the responder took (#144).
+        // set_piece(bytes) -> the piece the responder took.
         .def("set_piece",
              [](Bridge& b, U32 bytes) {
                  b.responder->set_piece(bytes);
                  return b.piece_limit = b.responder->piece_bytes();
              })
-        .def("set_serial",                                                     // #288: DeviceInfo's
+        .def("set_serial",                                                     // DeviceInfo's
              [](Bridge& b, const std::string& text) {
                  b.serial = text;
                  b.responder->set_serial(b.serial.c_str());

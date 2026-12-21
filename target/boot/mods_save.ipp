@@ -1,4 +1,4 @@
-// Part of mods_io.cpp: the saved configuration (config.hpp) and the converge sequence (#197, converge.hpp),
+// Part of mods_io.cpp: the saved configuration (config.hpp) and the converge sequence (converge.hpp),
 // included in place (in its anonymous namespace).
 namespace xg = xyf::config;
 namespace xc = xyf::converge;
@@ -15,46 +15,46 @@ enum SaveStage : uint32_t {
     sv_failed,
     sv_adopting,
     sv_content_set,
-    sv_previous, // #407: the previous OS added (adopt_previous)
-    sv_finding, // #407: what the first start found (adopt_found)
-    sv_pack_scan, // #290: the packs on the device read, the pack steps planned
+    sv_previous, // the previous OS added (adopt_previous)
+    sv_finding, // what the first start found (adopt_found)
+    sv_pack_scan, // the packs on the device read, the pack steps planned
     sv_pack_step, // the next pack step started
     sv_pack_running, // it runs
-    sv_setup_marking, // #289: the setup's record ("running") is written
-    sv_plan_mark, // #291: the plan's record (converge.hpp plan_running_text) in the fingerprint's place
+    sv_setup_marking, // the setup's record ("running") is written
+    sv_plan_mark, // the plan's record (converge.hpp plan_running_text) in the fingerprint's place
     sv_plan_marking,
-    sv_unmark, // #291: a failed plan ends it (plan_failed_text), then sv_failed
+    sv_unmark, // a failed plan ends it (plan_failed_text), then sv_failed
     sv_unmarking,
-    sv_upgrade, // #417: upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
-    sv_once_mark, // #455: a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
-    sv_workspace // #508: per-firmware workspace swap for sv.target
+    sv_upgrade, // upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
+    sv_once_mark, // a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
+    sv_workspace // per-firmware workspace swap for sv.target
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
 // record step (length bytes in io.buffer).
 struct Save {
     uint32_t stage, job, serial, why, ops, length, adopted, looked, failed;
-    // #407: the first start's previous OS (0 not looked at, 1 its job runs, 2 added, 3 none) and what it found (0 not
+    // the first start's previous OS (0 not looked at, 1 its job runs, 2 added, 3 none) and what it found (0 not
     // read, 1 its job runs, 2 read); no_stock: why no OS 1.2.1 entry was added (the adoption's error: 4 no file, 10
-    // another os.ldr); #417: upgrade/'s OS when it is not OS 1.2.1 (as previous)
+    // another os.ldr); upgrade/'s OS when it is not OS 1.2.1 (as previous)
     uint32_t previous, found, no_stock, upgrade;
-    // #290: the boot plan: the stage check() chose (after the pack steps), the next pack step, the plan's steps (the
+    // the boot plan: the stage check() chose (after the pack steps), the next pack step, the plan's steps (the
     // pack steps, then switch, record) and the one running (job.status, the progress screen)
     uint32_t next, pack_at, plan_steps, step_now;
-    // #289: cset: the base's content set from check() (0 not looked at, 1 its job runs, 2 written, 3 skipped); setup:
+    // cset: the base's content set from check() (0 not looked at, 1 its job runs, 2 written, 3 skipped); setup:
     // the setup's record written this sequence; setup_at: the setup's step shown (job.status); ask: it ended (its
     // record "done" due)
     uint32_t cset, setup, setup_at, ask;
-    // #291: marked: the plan's record says it is unfinished (written or found this sequence); stay: STOP came in a
+    // marked: the plan's record says it is unfinished (written or found this sequence); stay: STOP came in a
     // step that goes on to the end (the switch, the record): no boot after it, the menu; stopping:
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
-    uint32_t doubt; // #507: A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
-    uint32_t ws_done; // #508: workspace swap completed (or skipped) for this converge sequence
+    uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
+    uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
     uint32_t late, held;
     char late_id[32];
-    // #455: the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
+    // the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
     char target[32], base[32], reason[80];
@@ -63,16 +63,17 @@ xg::Record rec XYF_DATA = {};
 Save sv XYF_DATA = {};
 m::Progress run XYF_DATA = {}; // the progress screen
 char label[48] XYF_DATA = {};
-#include "mods_packs.ipp" // #290: the saved pack inputs
+#include "mods_packs.ipp" // the saved pack inputs
 xpk::Actual pk_actual XYF_DATA = {}; // the packs on the device (the plan's scan)
 xpk::Plan pk_plan XYF_DATA = {};
-uint32_t pk_ms[xpk::max_steps] XYF_DATA = {}; // #418: each pack step's expected time (step_times.hpp)
+uint32_t pk_ms[xpk::max_steps] XYF_DATA = {}; // each pack step's expected time (step_times.hpp)
 uint32_t plan_ms XYF_DATA = 0; // and the whole plan's
 char pk_label[xpk::label_bytes] XYF_DATA = {};
 const char* pk_title XYF_DATA = 0; // the sequence's own title, back after the pack steps
 static const char firmware[] = "/yaffs2/xy-forever/firmware/";
-static const char adopt_id[] = "opxy-121", previous_id[] = "previous"; // #178; #407: the previous OS
-static const char upgrade_id[] = "upgrade"; // #417: upgrade/'s OS, not OS 1.2.1
+static const char adopt_id[] = "opxy-121",
+                  previous_id[] = "previous"; // the OS 1.2.1 entry the first start adopts; the previous OS
+static const char upgrade_id[] = "upgrade"; // upgrade/'s OS, not OS 1.2.1
 uint32_t index_of(const char* id) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     for (uint32_t i = 0; c && id[0] && i != c->count; ++i)
@@ -85,7 +86,7 @@ bool installed(uint32_t i) {
     return c && i < c->count && (c->items[i].flags & xyf::catalog::flag_usable) &&
            !(c->items[i].flags & xyf::catalog::flag_content_missing);
 }
-// #407: library entry i boots (an image with a valid record): a base.
+// library entry i boots (an image with a valid record): a base.
 bool is_base(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && i < c->count &&
@@ -99,9 +100,9 @@ bool is_user(const char* id) {
     const uint32_t i = id ? index_of(id) : ~0u;
     return i != ~0u && c->items[i].kind == xyf::store::kind_custom;
 }
-// The base of the configuration: the record's when it is a base of the library, else the default when it is one (#407:
-// the previous OS the first start made the default), else base_entry().
-const char* config_startup() { // #407: a base picked (startup_next) and not read back yet, else the record's
+// The base of the configuration: the record's when it is a base of the library, else the default when it is one
+// (the previous OS the first start made the default), else base_entry().
+const char* config_startup() { // a base picked (startup_next) and not read back yet, else the record's
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = startup_next[0] ? index_of(startup_next) : rec.state == xg::present ? index_of(rec.base) : ~0u;
     if (is_base(i)) return c->items[i].id;
@@ -109,7 +110,7 @@ const char* config_startup() { // #407: a base picked (startup_next) and not rea
     return base_entry();
 }
 #include "mods_config.ipp"
-#include "mods_changes.ipp" // #293: the changes list, the applied record
+#include "mods_changes.ipp" // the changes list, the applied record
 
 // The sequence ends without booting: the reason for the home menu's status line (converge_reason).
 uint32_t fail(const char* a, const char* b = "", const char* c = "") {
@@ -118,8 +119,8 @@ uint32_t fail(const char* a, const char* b = "", const char* c = "") {
     xg::put(o, b);
     xg::put(o, c);
     *o.at = 0;
-    sv.stage = sv.marked && !sv.stopping ? sv_unmark : sv_failed; // #291: a failure ends the plan
-    sv.failed = 1; // menu.converge reports it until the next sequence (#204)
+    sv.stage = sv.marked && !sv.stopping ? sv_unmark : sv_failed; // a failure ends the plan
+    sv.failed = 1; // menu.converge reports it until the next sequence
     usb_menu::menu_log_event("plan: ended", sv.reason);
     usb_menu::plan_progress(0, 0, "");
     sv.plan_steps = sv.step_now = 0;
@@ -128,26 +129,26 @@ uint32_t fail(const char* a, const char* b = "", const char* c = "") {
     return 1;
 }
 const char* prefix() { return "Failed: "; }
-// #291: STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
+// STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
 // the next start goes on from there (PLAY on the first row does it now). Before the plan began: nothing changed.
 uint32_t stopped() {
     if (!sv.marked) return fail("Stopped: nothing changed.");
     sv.stopping = 1;
     return fail("Stopped: the next start goes on from here.");
 }
-// #290: the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
-// screen's title (titled: the other steps keep their screens' own titles); #375: and the step has the screen, drawn
+// the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
+// screen's title (titled: the other steps keep their screens' own titles); and the step has the screen, drawn
 // whole, its own bar from the start (pack_steps_end gives it back).
 void plan_step(const char* label, uint32_t ms, bool titled = false) {
     if (!sv.plan_steps || sv.why == why_adopt) return; // a sequence without a plan (a boot once), or the setup's own
     ++sv.step_now;
-    run.plan_before += run.plan_weight; // #418: the steps done, by their expected time
+    run.plan_before += run.plan_weight; // the steps done, by their expected time
     run.plan_weight = ms;
     run.plan_total = plan_ms;
     usb_menu::plan_progress(sv.step_now, sv.plan_steps, label);
-    run.title = label; // #187: the screen's heading, the step of the plan beside it
+    run.title = label; // the screen's heading, the step of the plan beside it
     run.mb = run.passes = 0;
-    run.counted = 1; // #418: every plan step counts
+    run.counted = 1; // every plan step counts
     run.plan_now = sv.step_now;
     run.plan_steps = sv.plan_steps;
     if (titled) {
@@ -164,7 +165,7 @@ void plan_step(const char* label, uint32_t ms, bool titled = false) {
     *o.at = 0;
     usb_menu::menu_log_event("plan: step", n, label);
 }
-// #289: the setup's step i of setup_steps begins (once each; a resumed setup passes the done ones at once): job.status,
+// the setup's step i of setup_steps begins (once each; a resumed setup passes the done ones at once): job.status,
 // the menu log and the progress screen's title say which.
 static const uint32_t setup_steps = 5;
 void setup_step(uint32_t i, const char* label) {
@@ -174,7 +175,7 @@ void setup_step(uint32_t i, const char* label) {
     run.title = label; // (an adoption's job keeps its MiB count and passes: check() ends them)
     run.plan_now = i;
     run.plan_steps = setup_steps;
-    run.plan_before = xyf::step_times::before(xyf::step_times::setup_ms, i - 1, setup_steps); // #418: by time
+    run.plan_before = xyf::step_times::before(xyf::step_times::setup_ms, i - 1, setup_steps); // by time
     run.plan_weight = xyf::step_times::setup_ms[i - 1];
     run.plan_total = xyf::step_times::before(xyf::step_times::setup_ms, setup_steps, setup_steps);
     char n[24];
@@ -185,9 +186,9 @@ void setup_step(uint32_t i, const char* label) {
     *o.at = 0;
     usb_menu::menu_log_event("setup: step", n, label);
 }
-const char* again() { return "Boot"; } // #187: m4's label
-// The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: the dots' moves between
-// changes are key_ui's frame every frame_ms, #418: the blink's too).
+const char* again() { return "Boot"; } // m4's label
+// The progress screen's bar as of now, and a redraw (1) on a stage or phase change (the dots' moves between
+// changes are key_ui's frame every frame_ms, the blink's too).
 uint32_t moved(bool phase) {
     m::progress(run, xyf::clock::ms_from_units(cycles_div1024() - io.job_units));
     return phase ? 1u : 0u;
@@ -197,7 +198,7 @@ uint32_t adopt_previous();
 uint32_t adopt_upgrade();
 uint32_t found();
 uint32_t content_set();
-// #289: the setup's record, "state=running", its first write (a cut after it resumes the setup at the next start).
+// the setup's record, "state=running", its first write (a cut after it resumes the setup at the next start).
 uint32_t setup_mark() {
     const uint32_t code = usb_menu::setup_store(false);
     if (code == xyf::usbp::s_busy) return moved(false);
@@ -208,9 +209,9 @@ uint32_t setup_mark() {
     sv.stage = sv_setup_marking;
     return 1;
 }
-// #289: base (an official OS 1.2.1 entry whose content is installed, the content state official) has no content.sha256,
+// base (an official OS 1.2.1 entry whose content is installed, the content state official) has no content.sha256,
 // and the live content looks official (usb_menu content_set_check: its catalog, without reading the rest): the
-// content set's job (adopt_content) writes it and firmware.version from the live content. #507: or it has one, and
+// content set's job (adopt_content) writes it and firmware.version from the live content. Or it has one, and
 // XY Forever saved no official copy yet (an older install): the same job saves it. Once per sequence.
 bool cset_due(const char* base) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -226,7 +227,7 @@ bool cset_due(const char* base) {
     if (present(io.path)) return usb_menu::official_copy_due();
     return io.why == s_ok && usb_menu::content_set_check(base, why) == s_ok && !why;
 }
-// #289, #407: the first start's setup is due: its record (setup_path, else its .old: a cut mid-replace) says it is
+// the first start's setup is due: its record (setup_path, else its .old: a cut mid-replace) says it is
 // running, or there is no record and no base.
 bool setup_due() {
     uint32_t bytes = 0;
@@ -248,9 +249,9 @@ uint32_t check() {
         return fail("Failed: the settings could not be read (", d, ").");
     }
     const bool have = rec.state == xg::present;
-    if (sv.why == why_adopt && !sv.setup) return setup_mark(); // #289: the setup's first write
+    if (sv.why == why_adopt && !sv.setup) return setup_mark(); // the setup's first write
     setup_step(1, "Checking the OS");
-    if (sv.why == why_adopt) { // #407: OS 1.2.1 from upgrade/, the OS the device ran before, then what it found
+    if (sv.why == why_adopt) { // OS 1.2.1 from upgrade/, the OS the device ran before, then what it found
         if (!sv.adopted && index_of(adopt_id) == ~0u) return adopt(0);
         if (!sv.previous && index_of(previous_id) == ~0u) return adopt_previous();
         if (!sv.upgrade && index_of(upgrade_id) == ~0u) return adopt_upgrade();
@@ -258,13 +259,13 @@ uint32_t check() {
     }
     const char* base = config_startup();
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (!base && sv.why == why_adopt) { // #407: nothing to boot: the setup ends, the menu says so
+    if (!base && sv.why == why_adopt) { // nothing to boot: the setup ends, the menu says so
         sv.stage = sv_boot;
         return 1;
     }
     if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
         return fail("Complete setup before saving startup firmware.");
-    if (!base || (!have && !(c && c->default_index < c->count))) return adopt(base); // #178: nothing to boot yet
+    if (!base || (!have && !(c && c->default_index < c->count))) return adopt(base); // nothing to boot yet
     // Keep the requested base in RAM until the switch succeeds. Do not use startup_pick:
     // its quiet write would change the saved setup before checking the new content.
     if (sv.why == why_persist) {
@@ -281,13 +282,13 @@ uint32_t check() {
         sv.ops = xc::op_switch | xc::op_record | xc::op_default;
         sv.step_now = 0;
         sv.plan_steps = 2;
-        plan_ms = xyf::step_times::content_ms + xyf::step_times::record_ms; // #418: the two steps' shares
+        plan_ms = xyf::step_times::content_ms + xyf::step_times::record_ms; // the two steps' shares
         sv.next = sv_switch;
         sv.stage = sv_pack_scan;
         return 1;
     }
     setup_step(2, "Adding firmware to the library");
-    if (cset_due(base)) { // #289: the base's content set, before anything reads it
+    if (cset_due(base)) { // the base's content set, before anything reads it
         copy(sv.base, base, sizeof(sv.base));
         sv.cset = 1;
         return content_set();
@@ -296,31 +297,31 @@ uint32_t check() {
         usb_menu::save_log_drop();
         sv.stage = sv_boot;
         return 1;
-    } // (made the default: the record and the fingerprint follow, as #178's first start wrote them)
+    } // (made the default: the record and the fingerprint follow, as the first start wrote them)
     copy(sv.base, base, sizeof(sv.base));
     // The actual state: the default, the installed content.
     const xc::Inputs in = {sv.base};
     const xc::Actual a = {&rec, c && c->default_index < c->count ? c->items[c->default_index].id : "",
                           installed(index_of(sv.base)), installed(c ? c->default_index : ~0u),
-                          sv.doubt & xc::doubt_catalog}; // #507: the switch runs again
+                          sv.doubt & xc::doubt_catalog}; // the switch runs again
     const xc::Plan plan = xc::plan(in, a);
     sv.ops = plan.ops;
-    if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // #289: the setup saves its base as the plan's input
+    if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // the setup saves its base as the plan's input
     if (sv.ops & xc::op_default) sv.ops |= xc::op_record; // the config job writes the default with the record
     copy(sv.target, plan.target ? plan.target : "", sizeof(sv.target));
-    // nothing differs: it boots (the fingerprint written if it differs). #290: the pack steps first, in every case.
+    // nothing differs: it boots (the fingerprint written if it differs). The pack steps first, in every case.
     sv.next = !sv.ops ? sv_mark : sv_switch;
     sv.stage = sv_pack_scan;
     setup_step(4, "Reading content packs");
     return 1;
 }
-// #290: the packs on the device and the pack steps the saved inputs need (pack_plan.hpp); then the plan's size.
+// the packs on the device and the pack steps the saved inputs need (pack_plan.hpp); then the plan's size.
 // Imports and deletes change the saved lists (an import's .tfw name becomes its folder, the marks are cleared): the
 // record is written then, as is a pack change not written yet.
-// #455: a plan worth its progress screen: a step that does work (a pack or firmware step, installing content).
+// a plan worth its progress screen: a step that does work (a pack or firmware step, installing content).
 // One that only saves settings (the record, the fingerprint) boots without it.
 bool worth(uint32_t pack_steps, uint32_t ops) { return pack_steps || (ops & xc::op_switch); }
-// The pack a plan step is for. A firmware's (#535: a library row) is built in own from the catalog.
+// The pack a plan step is for. A firmware's (a library row) is built in own from the catalog.
 const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
     if (!xpk::is_firmware(s)) return pk_actual.packs[s.pack];
     own.kind = xpk::k_library;
@@ -332,8 +333,8 @@ const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
 uint32_t pack_scan_step() {
     if (run.cancel) return stopped();
     if (usb_menu::page_claim()) return moved(false);
-    // #293 (B7): refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
-    // sizes). Nothing has started: the menu says why. A resumed plan (#291) is not refused: its partial import already
+    // refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
+    // sizes). Nothing has started: the menu says why. A resumed plan is not refused: its partial import already
     // holds some of the space it needs.
     if (sv.why != why_resume)
         if (const char* why = usb_menu::disk_refusal()) return fail(why);
@@ -353,7 +354,7 @@ uint32_t pack_scan_step() {
         return 1;
     }
     uint32_t on_n = 0, marks_n = 0;
-    // #291: a name saved by its .tfw that is imported already (a plan stopped or cut after its import, before the
+    // a name saved by its .tfw that is imported already (a plan stopped or cut after its import, before the
     // record): its folder from now on, as the import's own step does (pack_running: one identity). Not for a pack
     // marked for deletion by its folder: its .tfw's name is then a new copy's (put in the inbox again), imported anew.
     for (uint32_t k = 0; k != pk_actual.count; ++k) {
@@ -365,7 +366,7 @@ uint32_t pack_scan_step() {
         if (xpk::listed(listed, listed ? on_n : 0, p.source) || xpk::listed(marks, marks_n, p.source))
             pack_edit(pe_rename, p.id, p.source);
     }
-    // #470: a name turned on or off that names no pack on the device (a .tfw removed as a duplicate before its name
+    // a name turned on or off that names no pack on the device (a .tfw removed as a duplicate before its name
     // became its pack's, a folder deleted by hand) is forgotten: the record then names only packs.
     const char* const keys[2] = {"packs", "off"};
     for (uint32_t k = 0; k != 2; ++k) {
@@ -397,7 +398,7 @@ uint32_t pack_scan_step() {
     const char* marks = pack_value("deleted", marks_n);
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     static_assert(xyf::catalog::max_entries <= xpk::max_firmware, "a delete mark for every firmware fits");
-    uint32_t firmware = 0; // #535: the firmwares marked for deletion (library rows): steps of the same plan, no packs
+    uint32_t firmware = 0; // the firmwares marked for deletion (library rows): steps of the same plan, no packs
     const bool moving = (sv.ops & xc::op_default) != 0; // the record makes sv.target the default
     uint32_t late = ~0u; // the default's row: its delete runs after the switch
     for (uint32_t i = 0; c && i != c->count; ++i)
@@ -435,17 +436,17 @@ uint32_t pack_scan_step() {
         copy(sv.late_id, c->items[late].id, sizeof(sv.late_id)); // its row then (the library is read again between)
         sv.late = 2;
     }
-    bool record = pack_dirty || marks_n != 0 || off_n != 0; // (#424: off= goes at the end)
+    bool record = pack_dirty || marks_n != 0 || off_n != 0; // (off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;
-    if (record && sv.why == why_once) ++ppick.flips; // #455: a boot once leaves the default: saved as a pack change
+    if (record && sv.why == why_once) ++ppick.flips; // a boot once leaves the default: saved as a pack change
     else if (record) {
         sv.ops |= xc::op_record;
         if (sv.next == sv_mark) sv.next = sv_switch; // the switch stage composes the record (no switch op: none)
     }
     sv.plan_steps =
         pk_plan.count + sv.late + ((sv.ops & xc::op_switch) ? 1u : 0u) + ((sv.ops & xc::op_record) ? 1u : 0u);
-    { // #418: each step's expected time (step_times.hpp): its share of the dots
+    { // each step's expected time (step_times.hpp): its share of the dots
         namespace st = xyf::step_times;
         plan_ms = ((sv.ops & xc::op_switch) ? st::content_ms : 0u) + ((sv.ops & xc::op_record) ? st::record_ms : 0u);
         uint32_t freed = 0; // the deleted packs' files: freeing space after them
@@ -470,10 +471,10 @@ uint32_t pack_scan_step() {
             plan_ms += ms;
         }
     }
-    if (worth(pk_plan.count, sv.ops)) sv.shown = 1; // #455: the plan known: shown only with work worth showing
+    if (worth(pk_plan.count, sv.ops)) sv.shown = 1; // the plan known: shown only with work worth showing
     sv.step_now = 0;
     sv.pack_at = 0;
-    // #291: a step STOP can stop at once (a pack step) makes the plan resumable: its record first
+    // a step STOP can stop at once (a pack step) makes the plan resumable: its record first
     sv.stage = pk_plan.count ? sv_plan_mark : sv_pack_step;
     pk_title = run.title;
     char d[12];
@@ -481,7 +482,7 @@ uint32_t pack_scan_step() {
     usb_menu::menu_log_event("plan: steps", d, sv.base);
     return 1;
 }
-// #418: the step's label (pk_label, the screen's heading): the pack's name as the Content page shows it (usb_menu
+// the step's label (pk_label, the screen's heading): the pack's name as the Content page shows it (usb_menu
 // pack_title: a .tfw's once the page has read it), else "a content pack" (xpk::label: also where it would be cut).
 void pack_heading(const xpk::Step& step) {
     char known[32];
@@ -493,15 +494,15 @@ void pack_heading(const xpk::Step& step) {
 }
 uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
-        // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim, #281)
+        // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim)
         if (pk_plan.count && usb_menu::page_claim()) return moved(false);
         if (pk_plan.count && usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
         uint32_t marks = 0;
         pack_value("deleted", marks);
         if (marks) pack_clear_marks(); // every marked pack (and firmware) is gone now
         if (const char* kept = sv.held ? last_startup() : 0) pack_edit(pe_mark, kept); // but the default (no switch)
-        pack_clear_off(); // #424: every pack turned off is ours and off now
-        if (pk_plan.count) { // the sequence's screen again (#418: the plan's dots as they are: never back)
+        pack_clear_off(); // every pack turned off is ours and off now
+        if (pk_plan.count) { // the sequence's screen again (the plan's dots as they are: never back)
             run.title = pk_title;
             run.steps = run.step_now = run.counted = 0;
             run.job = 0x10000u + sv.serial;
@@ -523,14 +524,14 @@ uint32_t pack_step() {
     }
     plan_step(pk_label, pk_ms[sv.pack_at], true);
     run.job_phase = run.job_done = run.job_total = 0;
-    run.counted = 1; // #413, #418: its files (an import's: "0 of ..." until it knows them)
+    run.counted = 1; // its files (an import's: "0 of ..." until it knows them)
     sv.stage = sv_pack_running;
     return 1;
 }
 uint32_t pack_running() {
     usb_menu::PackJobView v;
     usb_menu::pack_job_view(v);
-    if (v.state == 1 && run.cancel == 1 && usb_menu::pack_job_stop() != xyf::usbp::s_state) run.cancel = 2; // #291
+    if (v.state == 1 && run.cancel == 1 && usb_menu::pack_job_stop() != xyf::usbp::s_state) run.cancel = 2;
     if (v.state == 1) {
         const bool phase = v.total != run.job_total;
         run.job_done = v.done;
@@ -552,7 +553,7 @@ uint32_t pack_running() {
         copy(why, sv.reason, sizeof(why));
         return fail(why);
     }
-    run.job_total = v.total ? v.total : 1u; // #418: done, if quicker than any poll of it: its dots lit whole
+    run.job_total = v.total ? v.total : 1u; // done, if quicker than any poll of it: its dots lit whole
     run.job_done = run.job_total;
     moved(false);
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
@@ -561,19 +562,19 @@ uint32_t pack_running() {
     if (step.op == xpk::op_import && v.folder[0]) pack_edit(pe_rename, v.folder, pack.id); // one identity
     char removed[12] = "";
     if (step.op == xpk::op_collect) m::decimal(removed, v.status); // the blobs it removed
-    if (step.op == xpk::op_import) m::decimal(removed, v.members); // #413: the members it extracted this run
+    if (step.op == xpk::op_import) m::decimal(removed, v.members); // the members it extracted this run
     if (pack.kind == xpk::k_library) m::decimal(removed, v.total); // a firmware: its files, counted and deleted
     usb_menu::menu_log_event("plan: done", pk_label, removed);
     ++sv.pack_at;
     sv.stage = sv_pack_step;
     return 1;
 }
-// #178: no stock entry, or no record and no default (the first start after Track 5): the stock entry adopted from the
+// no stock entry, or no record and no default (the first start after Track 5): the stock entry adopted from the
 // stock updater's own os.ldr (usb_menu adopt_start: hashed, copied, read back, renamed in), or only the stock
 // entry there made the default; then the check again. Once per sequence (sv.adopted: 2 copied, 1 only the default).
 // No catalog (A's library unread): nothing adopted; the adoption itself refuses a library A could not list (e_list).
 static const char unread_library[] = "Failed: the library could not be read.";
-// #418: an OS file's passes: hashed, copied, read back (in the setup: checked in step 1, copied and read back in 2)
+// an OS file's passes: hashed, copied, read back (in the setup: checked in step 1, copied and read back in 2)
 static const uint32_t os_check = 1u << 1, os_copy = 1u << 5 | 1u << 6, os_passes = os_check | os_copy;
 uint32_t adopt(const char* base) {
     if (sv.adopted) return fail(prefix(), "no OS in the library.");
@@ -585,10 +586,10 @@ uint32_t adopt(const char* base) {
     sv.job = v.id;
     sv.adopted = base ? 1 : 2;
     sv.stage = sv_adopting;
-    sv.shown = 1; // #455: a long job before the plan
+    sv.shown = 1; // a long job before the plan
     if (sv.why != why_adopt) run.title = "Adding OP-XY 1.2.1";
     run.job_done = run.job_total = 0;
-    run.mb = 1; // #412: its bytes, in MiB
+    run.mb = 1; // its bytes, in MiB
     run.passes = sv.why == why_adopt ? os_check : os_passes;
     return 1;
 }
@@ -611,7 +612,7 @@ uint32_t adopting() {
         sv.stage = sv_check;
         return 1;
     }
-    if (sv.why == why_adopt && (v.error == 4 || v.error == 10)) { // #407: no OS 1.2.1 in upgrade/: no entry, go on
+    if (sv.why == why_adopt && (v.error == 4 || v.error == 10)) { // no OS 1.2.1 in upgrade/: no entry, go on
         sv.adopted = 3;
         sv.no_stock = v.error;
         sv.stage = sv_check;
@@ -626,7 +627,7 @@ uint32_t adopting() {
     m::decimal(d, v.error);
     return fail("Failed: OP-XY 1.2.1 could not be added to the library (", d, ").");
 }
-// #407: the OS the device ran before XY Forever (/yaffs2/previous-os.ldr, which the install page moved there) added as
+// the OS the device ran before XY Forever (/yaffs2/previous-os.ldr, which the install page moved there) added as
 // library entry "previous" with the content as found, and made the default (usb_menu adopt_previous). None there,
 // or it is OS 1.2.1 or an XY Forever image: no entry, the setup goes on.
 uint32_t adopt_previous() {
@@ -642,7 +643,7 @@ uint32_t adopt_previous() {
     run.passes = sv.why == why_adopt ? os_check : os_passes;
     return 1;
 }
-// #417: upgrade/'s os.ldr, when it is not OS 1.2.1, added as library entry "upgrade" (usb_menu adopt_upgrade): the
+// upgrade/'s os.ldr, when it is not OS 1.2.1, added as library entry "upgrade" (usb_menu adopt_upgrade): the
 // developer's rule takes every OS file there is. After the previous OS: with no OS 1.2.1 entry and no other OS, that
 // adoption took upgrade/'s os.ldr as the previous entry (its content as found, the default), and this one finds it held.
 // Never the default. None there, OS 1.2.1, or held: no entry, the setup goes on.
@@ -694,7 +695,7 @@ uint32_t previous_adding() {
     return fail(upgrade ? "Failed: upgrade/'s OS could not be added (" : "Failed: the previous OS could not be added (",
                 d, ").");
 }
-// #407: what the first start found (usb_menu adopt_found): OS 1.2.1's content set (its files as they are), the
+// what the first start found (usb_menu adopt_found): OS 1.2.1's content set (its files as they are), the
 // previous entry's saved official copies, xy-forever/found.json.
 uint32_t found() {
     if (usb_menu::adopt_start(adopt_id, usb_menu::adopt_found) != s_ok)
@@ -721,7 +722,7 @@ uint32_t finding() {
         run.job_phase = v.phase;
         run.job_done = v.done;
         run.job_total = v.total;
-        if (phase) { // #418: its own step (its MiB count, its own bar); a resumed setup passes the copy's at once
+        if (phase) { // its own step (its MiB count, its own bar); a resumed setup passes the copy's at once
             setup_step(2, "Adding firmware to the library");
             setup_step(3, "Reading content");
         }
@@ -738,7 +739,7 @@ uint32_t finding() {
     m::decimal(d, v.error);
     return fail("Failed: the content could not be read (", d, ").");
 }
-// #183: a switch from the official content needs the stock base's content set (firmware/<base>/content.sha256,
+// a switch from the official content needs the stock base's content set (firmware/<base>/content.sha256,
 // firmware.version): an OS 1.2.1 entry the web install adopted has none, so the adoption job's content mode makes it
 // from the live official content first (a no-op when it is there); once it reads content, the screen is its own
 // (title, the bytes read as the whole bar).
@@ -750,7 +751,7 @@ uint32_t content_set() {
     usb_menu::job_view(v);
     sv.job = v.id;
     sv.stage = sv_content_set;
-    sv.shown = 1; // #455: a long job before the plan
+    sv.shown = 1; // a long job before the plan
     build_title = run.title;
     run.job_phase = run.job_done = run.job_total = 0;
     return 1;
@@ -766,7 +767,7 @@ uint32_t content_setting() {
     usb_menu::JobView v;
     usb_menu::job_view(v);
     if (run.cancel == 1 && v.state == 1 && v.id == sv.job && usb_menu::adopt_stop() != xyf::usbp::s_state) {
-        run.cancel = 2; // #291: its reading ends now (it starts again at the resume: one pass hashes it all)
+        run.cancel = 2; // its reading ends now (it starts again at the resume: one pass hashes it all)
         usb_menu::job_view(v);
     }
     if (v.state == 1 && v.id == sv.job) {
@@ -781,18 +782,18 @@ uint32_t content_setting() {
         v.phase == 8) { // the window closed: the check again (a boot once: the switch)
         if (usb_menu::page_claim()) return moved(false);
         reading_screen(false);
-        if (sv.cset == 1) { // #289: check()'s: back to the check
+        if (sv.cset == 1) { // check()'s: back to the check
             sv.cset = 2;
             usb_menu::menu_log_event("content set: written for", sv.base);
             sv.stage = sv_check;
             return 1;
         }
-        sv.stage = sv_pack_scan; // a boot once (#455): the content packs, then the switch (sv.next)
+        sv.stage = sv_pack_scan; // a boot once: the content packs, then the switch (sv.next)
         return 1;
     }
     reading_screen(false);
     if (run.cancel && v.error == 19) return stopped(); // (the check's own: before the plan, nothing changed)
-    if (sv.cset == 1) { // #289: check()'s: skipped, whatever stopped it
+    if (sv.cset == 1) { // check()'s: skipped, whatever stopped it
         sv.cset = 3;
         char d[12];
         m::decimal(d, v.error);
@@ -801,7 +802,7 @@ uint32_t content_setting() {
         return 1;
     }
     if (v.error == 15) { // another firmware's content installed: the switch uses the saved official list
-        sv.stage = sv_pack_scan; // #455: the content packs first
+        sv.stage = sv_pack_scan; // the content packs first
         return 1;
     }
     if (v.error == 9) return fail(prefix(), "the base is not OP-XY 1.2.1.");
@@ -821,7 +822,7 @@ uint32_t compose() {
     if (!(sv.length = encode_config(r))) return fail(prefix(), "the settings do not fit.");
     return 1;
 }
-// #290: a pack_save's (or a base pick's) write at a quiet moment: the record as saved with pack_view, by the config job
+// a pack_save's (or a base pick's) write at a quiet moment: the record as saved with pack_view, by the config job
 // (the default unchanged). 0: nothing to write; 1: waiting or writing; 2: it failed (pack_dirty stays:
 // the next pack_save, or a converge's record, writes it).
 uint32_t packs_pick(bool now) {
@@ -879,7 +880,7 @@ uint32_t mark() {
     uint8_t stored[xc::mark_max + 1];
     if (code == s_ok && h.update(work.raw, bytes) && h.finish(d))
         n = xc::mark_text(want, sizeof(want), d.bytes, sv.target);
-    m::plan_complete(run); // #418: nothing left before the boot: every dot lit
+    m::plan_complete(run); // nothing left before the boot: every dot lit
     sv.stage = sv_boot;
     if (!n) return 1;
     code = fc::read_file(xc::mark_path, 0, false, stored, sizeof(stored), got, usb_menu::page_mount());
@@ -900,7 +901,7 @@ uint32_t converge_follow() {
         if (run.cancel) return stopped();
         if (usb_menu::page_claim()) return moved(false);
         if (usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
-        const uint32_t packs = packs_pick(true); // #290: a change not written yet first: the plan is of what is saved
+        const uint32_t packs = packs_pick(true); // a change not written yet first: the plan is of what is saved
         if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
         return packs ? moved(false) : check();
     }
@@ -909,7 +910,7 @@ uint32_t converge_follow() {
     case sv_previous:
     case sv_upgrade: return previous_adding();
     case sv_finding: return finding();
-    case sv_setup_marking: { // #289
+    case sv_setup_marking: {
         usb_menu::JobView v;
         usb_menu::job_view(v);
         if (v.state == 1 && v.id == sv.job) return moved(false);
@@ -919,8 +920,8 @@ uint32_t converge_follow() {
         return 1;
     }
     case sv_pack_scan: return pack_scan_step();
-    case sv_plan_mark: // #291: the plan unfinished from here (a resumed one says so already)
-    case sv_unmark: { // #291: a failed plan ended (then sv_failed)
+    case sv_plan_mark: // the plan unfinished from here (a resumed one says so already)
+    case sv_unmark: { // a failed plan ended (then sv_failed)
         if (usb_menu::page_claim()) return moved(false);
         const bool mark = sv.stage == sv_plan_mark;
         if (mark && usb_menu::plan_running()) {
@@ -933,7 +934,8 @@ uint32_t converge_follow() {
         while (text[n]) ++n;
         const uint32_t code = usb_menu::mark_store(text, n);
         if (code == xyf::usbp::s_busy) return moved(false);
-        if (code != s_ok) { // unrecorded: the plan runs as before #291 (a failure keeps the record: it is resumed)
+        if (code !=
+            s_ok) { // unrecorded: the plan runs as before plans were resumable (a failure keeps the record: it is resumed)
             sv.stage = mark ? sv_pack_step : sv_failed;
             return 1;
         }
@@ -962,7 +964,7 @@ uint32_t converge_follow() {
     case sv_pack_running: return pack_running();
     case sv_switch: { // the record made first: the switch's write window serves no reads
         if (usb_menu::page_claim()) return moved(false);
-        if (sv.why == why_once) { // #455: the pack lists its pack steps changed, saved with the default unchanged
+        if (sv.why == why_once) { // the pack lists its pack steps changed, saved with the default unchanged
             const uint32_t packs = packs_pick(true);
             if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
             if (packs) return moved(false);
@@ -977,7 +979,7 @@ uint32_t converge_follow() {
         }
         const uint32_t i = index_of(sv.target);
         if (i == ~0u) return fail(prefix(), "the firmware is not in the library.");
-        // #204: no record follows (a boot once, or no setup saved): the switch ends its own journal.
+        // no record follows (a boot once, or no setup saved): the switch ends its own journal.
         const uint32_t started =
             sv.ops & xc::op_record ? usb_menu::content_switch(sv.target) : usb_menu::content_switch_once(sv.target);
         if (started != s_ok) return fail(prefix(), "installing content could not start.");
@@ -989,7 +991,7 @@ uint32_t converge_follow() {
         run.save_stage = 1;
         run.job_done = run.job_total = 0;
         run.counted = 1; // its files
-        if (run.cancel && !sv.stay) { // #291: STOP since the pack steps: the switch and the record go on, then the menu
+        if (run.cancel && !sv.stay) { // STOP since the pack steps: the switch and the record go on, then the menu
             m::stop_later(run);
             sv.stay = 1;
         }
@@ -1005,19 +1007,19 @@ uint32_t converge_follow() {
             return moved(phase);
         }
         if (v.id == sv.job && v.state == 2 && v.phase == 8) {
-            if (!run.job_total) run.job_total = 1; // #418: its files all done
+            if (!run.job_total) run.job_total = 1; // its files all done
             run.job_done = run.job_total;
             moved(false);
             sv.stage = sv_record;
             return 1;
         }
-        if (v.id == sv.job && v.error == 15 && v.status == 5) // #507: content_job.hpp r_catalog: again cannot
+        if (v.id == sv.job && v.error == 15 && v.status == 5) // content_job.hpp r_catalog: again cannot
             return fail("Installing content failed: another tool changed op1_factory.json.");
         return fail("Installing content failed: ", again(), " again repairs it.");
     }
     case sv_record: // the record, then the default (the config job)
         if (usb_menu::page_claim()) return moved(false);
-        if (!(sv.ops & xc::op_record)) { // #204: no record: a boot once boots (no fingerprint), else the fingerprint
+        if (!(sv.ops & xc::op_record)) { // no record: a boot once boots (no fingerprint), else the fingerprint
             if (sv.why == why_once && !sv.ws_done && sv.target[0]) {
                 if (!usb_menu::settings_load()) return moved(false);
                 if (usb_menu::settings().workspaces) {
@@ -1032,8 +1034,8 @@ uint32_t converge_follow() {
                 }
                 sv.ws_done = 1;
             }
-            m::plan_complete(run); // #418: the plan done: every dot lit before the boot
-            // #455: a boot once's plan with a record ("running") ends it first, else the next start resumes it
+            m::plan_complete(run); // the plan done: every dot lit before the boot
+            // a boot once's plan with a record ("running") ends it first, else the next start resumes it
             sv.stage = sv.why != why_once ? sv_mark : sv.marked ? sv_once_mark : sv_boot;
             return 1;
         }
@@ -1047,7 +1049,7 @@ uint32_t converge_follow() {
         sv.stage = sv_recording;
         plan_step("Saving settings", xyf::step_times::record_ms);
         run.save_stage = 2;
-        run.job_done = 0; // #418: the record, one write
+        run.job_done = 0; // the record, one write
         run.job_total = run.counted = 1;
         return 1;
     case sv_recording: {
@@ -1056,15 +1058,15 @@ uint32_t converge_follow() {
         if (v.state == 1 && v.id == sv.job) return moved(false);
         if (v.id == sv.job && v.state == 2 && v.phase == 8) {
             run.job_done = 1;
-            if (!sv.late) m::plan_complete(run); // #418: the plan done: every dot lit before the boot
+            if (!sv.late) m::plan_complete(run); // the plan done: every dot lit before the boot
             sv.stage = sv_mark;
             rec.state = xg::unread; // as written: read again
-            pack_dirty = 0; // #290: the record carried pack_view
+            pack_dirty = 0; // the record carried pack_view
             return 1;
         }
         return fail("Saving the settings failed: the previous setup is kept.");
     }
-    case sv_once_mark: { // #455: no fingerprint (the default is not converged): a plain power-on converges again
+    case sv_once_mark: { // no fingerprint (the default is not converged): a plain power-on converges again
         if (usb_menu::page_claim()) return moved(false);
         const uint32_t code = usb_menu::mark_store(xc::plan_once_text, sizeof(xc::plan_once_text) - 1);
         if (code == xyf::usbp::s_busy) return moved(false);
@@ -1077,7 +1079,7 @@ uint32_t converge_follow() {
         sv.stage = sv_marking; // written or not, it boots
         return 1;
     }
-    case sv_workspace: { // #508: per-firmware workspace swap for sv.target
+    case sv_workspace: { // per-firmware workspace swap for sv.target
         usb_menu::JobView v;
         usb_menu::job_view(v);
         if (v.state == 1 && v.id == sv.job) return moved(false);
@@ -1114,13 +1116,13 @@ uint32_t converge_follow() {
             sv.stage = sv_pack_step;
             return 1;
         }
-        if (run.cancel) sv.stay = 1; // #291: STOP in a step that went on: the menu, no boot
+        if (run.cancel) sv.stay = 1; // STOP in a step that went on: the menu, no boot
         return mark();
     case sv_marking: { // written or not, it boots: a fingerprint not stored converges again
         usb_menu::JobView v;
         usb_menu::job_view(v);
         if (v.state == 1 && v.id == sv.job) return moved(false);
-        m::plan_complete(run); // #418: nothing left before the boot: every dot lit
+        m::plan_complete(run); // nothing left before the boot: every dot lit
         sv.stage = sv_boot;
         return 1;
     }

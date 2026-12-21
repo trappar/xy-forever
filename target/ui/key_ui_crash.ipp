@@ -1,4 +1,4 @@
-// Part of key_ui.cpp: B's crash screen (#102), included in place (in key_ui's anonymous namespace).
+// Part of key_ui.cpp: B's crash screen, included in place (in key_ui's anonymous namespace).
 // While B's menu has the screen (crash_on after its first frame; crash_off before the menu ends, so
 // before the boot hand-off, and before B resets itself, usb_menu::reset_self), the exception vector
 // EVT3 points at xyf_crash_vector instead of the vector the stock code left there (saved, put back).
@@ -95,7 +95,7 @@ void crash_off() {
     crash_armed = 0;
 }
 #if defined(XYF_CRASH_TRIGGER)
-// Test build xyf-crash-trigger only (#102; xyf_build.py refuses it in any other mode): one chosen fault from
+// Test build xyf-crash-trigger only (xyf_build.py refuses it in any other mode): one chosen fault from
 // the menu loop (home_pump, diag.crash) while the vector above is armed. R0 = kind: 1 EXCPT 1 (EXCAUSE 0x01,
 // RETX the next instruction); 3 the undefined opcode 0x0001 (0x21); 4 a read of 0x90000000 (0x26: just above
 // the 256 MiB of SDRAM, in no stock data CPLB: table 0x0803c0b4, docs/hardware/boot.md). No kind 2: misaligned

@@ -257,7 +257,7 @@ bool mod_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') 
 uint32_t mod_name_bytes(const char* name) {
     return name[0] == 'e' && name[1] == 'x' && name[2] == 't' && name[3] == '-' ? 36 : 31;
 }
-// #290: a pack's name (its folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
+// a pack's name (its folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
 // ending in . or a space.
 bool pack_char(char c) { return c >= 0x20 && c <= 0x7e && c != '/' && c != '\\' && c != ':' && c != ',' && c != '"'; }
 bool pack_name(const char* s, uint32_t n) {
@@ -356,7 +356,7 @@ uint32_t length(const char* s) {
     while (s[n]) ++n;
     return n;
 }
-// #290: a list of pack names (no duplicates); bytes: theirs and their commas'.
+// a list of pack names (no duplicates); bytes: theirs and their commas'.
 Status pack_list(const json_t* list, uint32_t& bytes) {
     bytes = 0;
     if (list->type != JSON_ARRAY) return type;
@@ -372,7 +372,7 @@ Status pack_list(const json_t* list, uint32_t& bytes) {
     return ok;
 }
 }
-// #290: "a,b" as a JSON array of pack names ("": []).
+// "a,b" as a JSON array of pack names ("": []).
 Status pack_array(Out& o, const char* p, uint32_t n) {
     o.byte('[');
     for (uint32_t at = 0, count = 0; at < n;) {
@@ -432,8 +432,8 @@ Status config_read(const Document& doc, ConfigRecord& out) {
         bytes += 6 + length(get(built, "base")->u.value) + 1 + length(get(built, "generation")->u.value) + 10 +
                  (count > 9 ? 2 : 1) + (same(get(built, "memory")->u.value, "expanded") ? 9 : 0) + 6 + 6 + 7 + 64 + 1;
     }
-    // #290: desired.packs (the packs turned on; #413: the same for every base), desired.deleted (delete marks) and
-    // (#424) desired.off (the packs without our records turned off), each optional; deleted and off count when not
+    // desired.packs (the packs turned on; the same for every base), desired.deleted (delete marks) and
+    // desired.off (the packs without our records turned off), each optional; deleted and off count when not
     // empty.
     const char* const lists[] = {"packs", "deleted", "off"};
     const json_t* found[3] = {0, 0, 0};
@@ -502,7 +502,7 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
         }
     }
     o.text("]");
-    // #290: the pack line of a text view (#413: packs=a,b), then the delete marks
+    // the pack line of a text view (packs=a,b), then the delete marks
     for (const char* line = c.packs; line && *line;) {
         const char* end = line;
         while (*end && *end != '\n') ++end;

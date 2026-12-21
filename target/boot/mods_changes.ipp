@@ -1,4 +1,4 @@
-// Part of mods_save.ipp (in mods_io.cpp's anonymous namespace): #293's changes list (changes.hpp).
+// Part of mods_save.ipp (in mods_io.cpp's anonymous namespace): the changes list (changes.hpp).
 namespace xch = xyf::changes;
 xch::List changes_list XYF_DATA = {};
 xpk::Plan ch_plan XYF_DATA = {};
@@ -30,7 +30,7 @@ void saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan) {
     const char* off = pack_value("off", off_n);
     xpk::plan(on, on_n, marks, marks_n, a, plan, off, off_n);
 }
-// The base the last boot started (#407: the Firmware page's "running"; the Changes row's undo picks it again): the
+// The base the last boot started (the Firmware page's "running"; the Changes row's undo picks it again): the
 // library default when it is a base. 0: not known.
 const char* last_startup() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -81,7 +81,7 @@ void changes_compute(const char* base, uint32_t ops) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t b = base ? index_of(base) : ~0u;
     const char* was = last_startup();
-    const bool switched = was && base && !xg::same(was, base); // #413: the firmware row, whether or not known
+    const bool switched = was && base && !xg::same(was, base); // the firmware row, whether or not known
     if (!switched && ops) xch::add(l, xch::k_setup, true, 0, "");
     if (switched) {
         char name[xch::name_bytes]; // as home's firmware row ("Open-XY 0.0.8")

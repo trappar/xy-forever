@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #178: the adoption's step. Its entry's steps (ad_*, pv_*: the image hashed,
+// XY Forever USB service (usb_menu.hpp): the adoption's step. Its entry's steps (ad_*, pv_*: the image hashed,
 // copied and read back, the previous OS's kept files, the entry renamed in) are here, in AdoptStep's order, then their
 // dispatch; the content set's steps are usb_menu_adopt_set_step.cpp's.
 #include "menu/usb_menu_adopt_step.hpp"
@@ -21,14 +21,14 @@ static void find_entry(AdoptSlot& a) {
                                                 adopt_fail(a, xc::e_list, P::s_storage);
     a.step = ad_open;
 }
-// ad_open: the copy's source opened, its marks cleared (#417: a check's, or the previous OS's, next copy).
+// ad_open: the copy's source opened, its marks cleared (a check's, or the previous OS's, next copy).
 static void open_source(AdoptSlot& a) {
     const AdoptKind k = adopt_kind(a);
     if (k.other && (catalog_index(xa::check_ids[a.from - xa::check_previous]) == ~0u ||
                     !record_sha(xa::check_manifests[a.from - xa::check_previous], a.got)))
-        return adopt_next(a, false); // #417: no such entry (or no record of its image)
+        return adopt_next(a, false); // no such entry (or no record of its image)
     if (k.from_upgrade && catalog_index(xa::stock_id) != ~0u) return adopt_next(a, false); // OS 1.2.1 boots
-    if (k.upgrade && upgrade_stock) return adopt_next(a, true); // #419: hashed already: stock 1.2.1, no entry
+    if (k.upgrade && upgrade_stock) return adopt_next(a, true); // hashed already: stock 1.2.1, no entry
     a.in = a.io.open(k.check    ? xa::check_sources[a.from] :
                      k.previous ? xa::previous_sources[a.from] :
                                   xa::stock_sources[a.from],
@@ -38,11 +38,11 @@ static void open_source(AdoptSlot& a) {
     if (a.in == -2) return adopt_next(a, false);
     if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
     a.sha.reset();
-    a.bytes = a.crc = a.mark_xyf = a.mark_open = a.label_n = a.label_on = 0; // #417: each copy's own marks
+    a.bytes = a.crc = a.mark_xyf = a.mark_open = a.label_n = a.label_on = 0; // each copy's own marks
     a.version[0] = 0;
     a.step = ad_hash;
 }
-// #417: another OS than stock 1.2.1 (its name from os.version), copied as the stock entry is.
+// another OS than stock 1.2.1 (its name from os.version), copied as the stock entry is.
 static void upgrade_hashed(AdoptSlot& a, const xyf_core::hash::Digest& d, bool stock, bool xyf) {
     uint8_t kept[32]; // the previous entry holds this image already (taken from upgrade/): no second copy
     const bool held =
@@ -53,9 +53,9 @@ static void upgrade_hashed(AdoptSlot& a, const xyf_core::hash::Digest& d, bool s
 }
 // The previous OS hashed.
 static void previous_hashed(AdoptSlot& a, const AdoptKind& k, bool stock, bool xyf) {
-    bool found = false; // #417: a stock previous-os.ldr the OS 1.2.1 entry holds is removed: we made it
+    bool found = false; // a stock previous-os.ldr the OS 1.2.1 entry holds is removed: we made it
     if (stock && a.from == 0 && official_121(xa::stock_id, found)) return void(a.step = pv_drop);
-    // #407: the stock image or an XY Forever one is no previous OS (no entry); else its content listed
+    // the stock image or an XY Forever one is no previous OS (no entry); else its content listed
     if (stock || xyf) return adopt_next(a, true);
     if (k.from_upgrade && !upgrade_name(a)) return;
     cs_begin(a);
@@ -64,10 +64,10 @@ static void previous_hashed(AdoptSlot& a, const AdoptKind& k, bool stock, bool x
 static void image_hashed(AdoptSlot& a, const AdoptKind& k, const xyf_core::hash::Digest& d) {
     const bool stock = a.bytes == stock_bytes() && sha_equal(d.bytes, stock_sha());
     for (U32 i = 0; i != 32; ++i) a.image[i] = d.bytes[i];
-    if (stock && !k.previous && a.from == 0) upgrade_stock = 1; // #419: xa::source (stock, check, upgrade jobs)
+    if (stock && !k.previous && a.from == 0) upgrade_stock = 1; // xa::source (stock, check, upgrade jobs)
     a.image_bytes = a.bytes;
     const bool xyf = a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1;
-    if (k.check) { // #417: the first that checks is the one the uninstall restores (a.from); nothing written
+    if (k.check) { // the first that checks is the one the uninstall restores (a.from); nothing written
         if (!(k.other ? sha_equal(d.bytes, a.got) : stock)) return adopt_next(a, true);
         a.step = ad_closing;
         return;
@@ -80,7 +80,7 @@ static void image_hashed(AdoptSlot& a, const AdoptKind& k, const xyf_core::hash:
     }
     previous_hashed(a, k, stock, xyf);
 }
-// ad_hash: one piece hashed (#407: the previous os.ldr's marks found).
+// ad_hash: one piece hashed (the previous os.ldr's marks found).
 static void hash_piece(AdoptSlot& a) {
     const AdoptKind k = adopt_kind(a);
     const U32 n = adopt_read(a, xc::e_read);
@@ -96,7 +96,7 @@ static void hash_piece(AdoptSlot& a) {
     if (close_in(a) < 0 || !a.sha.finish(d)) return adopt_fail(a, xc::e_read, P::s_storage);
     image_hashed(a, k, d);
 }
-// pv_drop (#417): in A's write window (a cut leaves it for the next start's adoption).
+// pv_drop: in A's write window (a cut leaves it for the next start's adoption).
 static void drop_previous(AdoptSlot& a) {
     if (!adopt_window(a)) return;
     const file_client::Reply r = file_client::unlink(xa::previous_source);
@@ -104,7 +104,7 @@ static void drop_previous(AdoptSlot& a) {
     if (r.value < 0 && r.error != file_client::enoent) return adopt_fail(a, xc::e_write, P::s_storage);
     adopt_next(a, true);
 }
-// ad_copy: one piece copied (#419: a kept file's hashed too: its line).
+// ad_copy: one piece copied (a kept file's hashed too: its line).
 static void copy_piece(AdoptSlot& a) {
     const U32 n = adopt_read(a, xc::e_read);
     if (n == ~0u) return;
@@ -119,11 +119,11 @@ static void copy_piece(AdoptSlot& a) {
     }
     xyf_core::hash::Digest d;
     if (close_in(a) < 0 || (a.leg && !a.sha.finish(d))) return adopt_fail(a, xc::e_read, P::s_storage);
-    // #419: os.ldr is not hashed again here: its read-back (ad_back) must give the image hashed before, which
+    // os.ldr is not hashed again here: its read-back (ad_back) must give the image hashed before, which
     // covers a source changed since as well as a write that landed wrong
     for (U32 i = 0; i != 32; ++i) a.got[i] = a.leg ? d.bytes[i] : a.image[i];
     if (!a.leg && a.bytes != a.image_bytes) return adopt_fail(a, xc::e_verify, P::s_sha);
-    a.step = a.out < 0 ? ad_kept : ad_copy_close; // #407: a kept file only hashed: its lines
+    a.step = a.out < 0 ? ad_kept : ad_copy_close; // a kept file only hashed: its lines
 }
 // ad_back: read back: the bytes copied.
 static void read_back(AdoptSlot& a) {
@@ -144,7 +144,7 @@ static void read_back(AdoptSlot& a) {
     }
     adopt_image_in(a, adopt_kind(a).previous);
 }
-// ad_kept (#407): the kept file's line in files.sha256 and, but for the catalog, in the record.
+// ad_kept: the kept file's line in files.sha256 and, but for the catalog, in the record.
 static void kept_line(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     const char* rel = w.pool + w.extra_ref[a.kept_at];
@@ -162,7 +162,7 @@ static void kept_line(AdoptSlot& a) {
 static void image_window(AdoptSlot& a) {
     if (!adopt_window(a)) return;
     a.debris = 1;
-    a.step = adopt_kind(a).previous ? ad_mkdir : ad_sweep; // #407: a cut previous entry's files are written over
+    a.step = adopt_kind(a).previous ? ad_mkdir : ad_sweep; // a cut previous entry's files are written over
     a.sub = 0;
 }
 // ad_sweep: a cut adoption's leftovers.
@@ -177,7 +177,7 @@ static void remove_cut_folder(AdoptSlot& a) {
     a.step = ad_mkdir;
     a.sub = 0;
 }
-// ad_mkdir: xy-forever/, tmp/, firmware/, tmp/adopt-ID/ (#407: and its content/).
+// ad_mkdir: xy-forever/, tmp/, firmware/, tmp/adopt-ID/ (and its content/).
 static void make_folder(AdoptSlot& a) {
     join(a.path, a.folder, "/content");
     const char* folders[5] = {xa::root, xa::tmp, xa::firmware, a.folder, a.path};
@@ -187,19 +187,19 @@ static void make_folder(AdoptSlot& a) {
         return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
     if (++a.sub == (adopt_kind(a).previous ? 5u : 4u)) a.step = ad_copy_open;
 }
-// ad_copy_open: os.ldr's copy opened (#407: the previous OS's moved in instead).
+// ad_copy_open: os.ldr's copy opened (the previous OS's moved in instead).
 static void open_copy(AdoptSlot& a) {
     const AdoptKind k = adopt_kind(a);
     join(a.path, a.folder, "/os.ldr");
     if (!a.moved && a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-    if (k.previous && !k.from_upgrade) { // #407: moved in, not copied (no second copy, no room for one)
+    if (k.previous && !k.from_upgrade) { // moved in, not copied (no second copy, no room for one)
         if (!a.moved && a.io.rename(xa::previous_sources[a.from], a.path) < 0)
             return adopt_fail(a, a.io.lost() ? xc::e_link : xc::e_rename, P::s_storage);
-        // #419: not read back: a rename moves no bytes, and these were hashed (ad_hash) where they are
+        // not read back: a rename moves no bytes, and these were hashed (ad_hash) where they are
         a.leg = 0;
         return adopt_image_in(a, true);
     }
-    a.in = a.io.open(k.from_upgrade ? xa::source : xa::stock_sources[a.from], false); // #417: the copy found
+    a.in = a.io.open(k.from_upgrade ? xa::source : xa::stock_sources[a.from], false); // the copy found
     a.out = a.in >= 0 ? a.io.open(a.path, true) : -1;
     if (a.in < 0 || a.out < 0) return adopt_fail(a, a.in < 0 ? xc::e_read : xc::e_write, P::s_storage);
     a.sha.reset();
@@ -217,14 +217,14 @@ static void close_copy(AdoptSlot& a) {
     a.at = 0;
     a.step = ad_back;
 }
-// #407: the kept files copied: manifest.json, files.sha256, the folder renamed in.
+// the kept files copied: manifest.json, files.sha256, the folder renamed in.
 static void kept_files_copied(AdoptSlot& a, ContentSetWork& w) {
     if (!adopt_list_tail(a, w)) return adopt_fail(a, xc::e_size, P::s_refused);
     a.plan_n = a.plan_at = 0;
     a.plan[a.plan_n++] = out_manifest;
     a.plan[a.plan_n++] = out_files;
     a.plan[a.plan_n++] = do_rename;
-    if (adopt_kind(a).previous && a.record) { // #407: the content as found is the previous entry's, installed
+    if (adopt_kind(a).previous && a.record) { // the content as found is the previous entry's, installed
         if (!record_put(w, w.record_n == w.extra_at ? "]}\n" : "\n]}\n"))
             return adopt_fail(a, xc::e_size, P::s_refused);
         a.plan[a.plan_n++] = out_record;
@@ -243,7 +243,7 @@ static bool make_kept_folders(AdoptSlot& a) {
     }
     return true;
 }
-// pv_file (#407): the next kept file: its folders made, opened (one gone since the listing is left out).
+// pv_file: the next kept file: its folders made, opened (one gone since the listing is left out).
 static void next_kept_file(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     if (a.kept_at == w.extras) return kept_files_copied(a, w);

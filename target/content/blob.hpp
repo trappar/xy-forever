@@ -8,7 +8,7 @@
 namespace xyf { namespace blob {
 XYF_SHARED_CONST char root[] = "/yaffs2/xy-forever/blobs";
 XYF_SHARED_CONST char pack_refs[] = "xyf-pack-v1.sha256";
-// #195: an imported pack's records (pack_refs and its identity record) live in pack_records/<pack id>/, outside the pack
+// an imported pack's records (pack_refs and its identity record) live in pack_records/<pack id>/, outside the pack
 // folder the OS reads, and stay there whether the pack is retained or active.
 XYF_SHARED_CONST char pack_records[] = "/yaffs2/xy-forever/pack-records";
 struct Copy {

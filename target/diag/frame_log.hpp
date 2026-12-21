@@ -1,13 +1,13 @@
 #ifndef XYF_FRAME_LOG_HPP
 #define XYF_FRAME_LOG_HPP
 #include <stdint.h>
-// #415: the menu loop's timing for the host, in milliseconds on the menu log's clock (key_ui.hpp Frames, diag.status
+// the menu loop's timing for the host, in milliseconds on the menu log's clock (key_ui.hpp Frames, diag.status
 // block FRM1 version 3; `xyf-host frames`, scripts/device/paces.py). Measuring builds only (XYF_FRAME_LOG: xyf-build
 // --xyf-frames; the product leaves it out and its verifier refuses it). Pure: times in, counters out
 // (tests/native/frame_log_test.cpp). Two series: frame, from one frame sent to the next (a still screen sends none,
 // so an idle wait is one long interval); input, from one key poll to the next (the menu loop's pass: the longest a
 // key waits to be read). A hitch is an input gap over hitch_ms. Every interval over hitch_ms, either series, goes into
-// a ring of the recent ones with the time it ended, so a host lines it up with the menu log. #416: an input gap's entry
+// a ring of the recent ones with the time it ended, so a host lines it up with the menu log. An input gap's entry
 // also names the part of that pass that took longest (its lap tag, key_ui.hpp Lap), in the kind's upper 12 bits.
 namespace xyf { namespace frame_log {
 static const uint32_t buckets = 8, ring = 32, hitch_ms = 50;
@@ -61,7 +61,7 @@ inline void frame(Log& l, uint32_t now) {
     if (l.key_latency_last > l.key_latency_max) l.key_latency_max = l.key_latency_last;
     l.key_ms = 0;
 }
-// A key poll at now (once per menu loop pass); tag: the pass's longest part (#416).
+// A key poll at now (once per menu loop pass); tag: the pass's longest part.
 inline void input(Log& l, uint32_t now, uint32_t tag = 0) { note(l, l.input, kind_input, now, tag); }
 // A press (or a knob turn) that changed what the menu shows, read at now; the first one before the next frame counts.
 inline void key(Log& l, uint32_t now) {

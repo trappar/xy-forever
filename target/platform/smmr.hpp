@@ -3,7 +3,7 @@
 #include "platform/hw.hpp"
 #include <stdint.h>
 // System MMR reads (0x2000_0000 up: SEC, ports, SPI, DMA, RSI, USB) with the workaround for the ADSP-BF70x silicon
-// anomaly 19000058, "System MMR Reads Can Cause Core Hang" (#314): under rare timing around a change in program
+// anomaly 19000058, "System MMR Reads Can Cause Core Hang": under rare timing around a change in program
 // flow (an interrupt, a branch), depending on where the load sits and on the instruction prefetch, such a read
 // pends forever and no maskable interrupt gets in. The anomaly list's workaround is the read buffered on both sides
 // by NOPs and aligned to an 8-byte boundary. Analog Devices' toolchain applies it to every system MMR read (the

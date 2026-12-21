@@ -3,14 +3,14 @@
 #include <stdint.h>
 #include "../../native/shared_const.hpp"
 #include "../../native/text.hpp"
-// The saved configuration (#197: configured like a BIOS; a pick on the menu is saved at once, the next boot converges
+// The saved configuration (configured like a BIOS; a pick on the menu is saved at once, the next boot converges
 // to it). Freestanding, header only, pure (host-tested through the simulator; processor B's mods_io reads and
 // applies it, usb_menu's config job writes it).
 // Functions are static: an inline (weak) function is a register call on Blackfin (the builder's call audit).
 //
 // The JSON record (json::config_read reads it): its base, the library entry the next boot starts, and the content
 // packs (mods_packs.ipp keeps them as packs=, deleted= and off= lines). The record's other fields (its mod selection,
-// from before #402) are written empty and not read.
+// from when mods were built) are written empty and not read.
 // Save replaces config.json with config.json.part and config.json.old.
 namespace xyf { namespace config {
 XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/config.json";

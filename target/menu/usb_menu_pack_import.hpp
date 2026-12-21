@@ -23,7 +23,7 @@ enum ImportStep {
     ps_publish,
     ps_cleanup,
     ps_close,
-    ps_list // #425: a peek's directory, in slices
+    ps_list // a peek's directory, in slices
 };
 enum PackBlobStep { pb_try, pb_stage, pb_clear, pb_replace, pb_publish, pb_open, pb_read, pb_link };
 extern volatile U32 pack_import_phase;
@@ -32,7 +32,7 @@ extern U32 pack_import_total;
 extern U32 pack_import_error;
 extern U32 pack_import_members;
 // the members this run extracted (job.status steps)
-// #195: where a failed import stopped, for the menu log's line. site: the step << 8 | the call (pack_site),
+// where a failed import stopped, for the menu log's line. site: the step << 8 | the call (pack_site),
 // plus pack_source_close / pack_link_lost / pack_cleanup; detail: the member << 16 | A's errno or 0x8000 | an outcome.
 enum PackSite : U32 {
     site_open = 1,
@@ -71,16 +71,16 @@ struct PackImportJob {
     uint16_t ref_members[4096], ref_order[4096];
     uint8_t ref_text[4096 * (xyf::manifest::list_line + 1)];
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
-    bool peek;                           // #292: the admission only (pack_peek_start): its facts, nothing written
-    bool installed; // the admission found the pack's folder (content/dlc, #425 or packs/: s_state)
-    // #291: pause: a cancel keeps what is done (the boot plan's STOP); resumed: the staging folder was there (members
+    bool peek;                           // the admission only (pack_peek_start): its facts, nothing written
+    bool installed; // the admission found the pack's folder (content/dlc, or packs/: s_state)
+    // pause: a cancel keeps what is done (the boot plan's STOP); resumed: the staging folder was there (members
     // may be on disk past the progress record; the blob phase checks members until the first one not linked yet)
     bool pause, resumed;
     U32 batch_from, batch_bytes, seq; // the progress record: the members since the last one, its next number
     int fd;
     char staging[file_engine::max_path], target[file_engine::max_path], records[file_engine::max_path];
     char progress[2][file_engine::max_path];
-    char source_name[file_client::max_name + 1]; // #290: the .tfw's name in the inbox (the record's source=)
+    char source_name[file_client::max_name + 1]; // the .tfw's name in the inbox (the record's source=)
     uint8_t pending[file_client::piece_max];
     PackImportJob()
         : work(this, pack_import_checkpoint), io{0}, step(ps_admit), member(0), last_usb(0), pending_bytes(0),
@@ -93,9 +93,9 @@ static inline PackImportJob& import_job() { return *XYF_PTR(PackImportJob*, pack
 bool pack_import_checkpoint(void* context);
 bool pack_import_name(const char* name);
 int pack_kind(ContentIo& io, const char* parent, const char* wanted);
-// #292: a .tfw's facts for the Content page, read by the import's admission alone (pack_peek_start: the header, the
+// a .tfw's facts for the Content page, read by the import's admission alone (pack_peek_start: the header, the
 // encrypted name, the ZIP directory at the tail, which CBC lets decrypt on its own, and the manifest member): its
-// pack's name, version and author (its manifest.json), #425 its folder (the pack's identity), its unpacked size (the
+// pack's name, version and author (its manifest.json), its folder (the pack's identity), its unpacked size (the
 // members'), the status it ended with. A peek is the Content page's own reading: never shown as an import.
 struct PackPeek {
     char tfw[file_client::max_name + 1];

@@ -3,33 +3,33 @@
 #include <stdint.h>
 #include "../../native/shared_const.hpp"
 #include "../../native/json.hpp"
-// Device settings (the Settings page) and the "Ask before USB control" question (#65: usb_menu_entry.cpp asks it).
+// Device settings (the Settings page) and the "Ask before USB control" question (usb_menu_entry.cpp asks it).
 // Freestanding, header only, pure.
 // A sibling of config.json (config.hpp), not part of it: config.json is the pending/saved mod selection
 // written only by Save, while a setting changes on its own page.
 //
 // The record, /yaffs2/xy-forever/settings.json (schema xy-forever.settings, version 1; unknown fields ignored, a missing
 // or invalid field its default):
-//   "confirm": true|false  Ask before USB control (#65): the first serial command of a connection makes the device ask
+//   "confirm": true|false  Ask before USB control: the first serial command of a connection makes the device ask
 //                          whether to trust the computer (usb_menu_entry.cpp)
-//   "power_on": "play"|"always"   Menu at power-on (#21): with PLAY held (default) or always
-//   "usb": "mtp_serial"|"mtp_only"|"serial"   USB mode in the menu (#21, #191): the menu always starts MTP + serial as
+//   "power_on": "play"|"always"   Menu at power-on: with PLAY held (default) or always
+//   "usb": "mtp_serial"|"mtp_only"|"serial"   USB mode in the menu: the menu always starts MTP + serial as
 //                          one composite device and never changes it within a boot; the mode turns each on or off in our
 //                          own code, live: both (default), MTP (every serial request but hello answers serial_off: no
 //                          host tool, no web app) or Serial (MTP operations answer Access_Denied):
 // usb_menu_settings.cpp.
-//   "saver": "1"|"2"|"5"|"10"|"off"   Screen saver (#315): minutes without a key, knob or USB activity before the menu
+//   "saver": "1"|"2"|"5"|"10"|"off"   Screen saver: minutes without a key, knob or USB activity before the menu
 //                          gives way to the bouncing mark (saver.hpp), or off; default 1.
-//   "workspaces": true|false   Per-firmware workspace swapping (#508): keep workspace.{xy,oxy} per library entry;
+//   "workspaces": true|false   Per-firmware workspace swapping: keep workspace.{xy,oxy} per library entry;
 //                          default true.
 // A higher schema_version is a newer XY Forever's record: it reads as the defaults with newer set (the page says so and
 // changes nothing); anything else unreadable: the defaults.
 // Replaced as config.json is: settings.json.part, settings.json -> settings.json.old, .part -> settings.json, old removed.
-// No record (absent or unreadable): the defaults, confirm on (#56); the simulator and tests seed confirm off.
+// No record (absent or unreadable): the defaults, confirm on; the simulator and tests seed confirm off.
 // Readers: B's menu (usb_menu settings_load, through A) and A at each check of the default (file_boot a_power_on:
 // settings.json, else settings.json.old; bounded, read-only), whose answer tells B to open the menu without PLAY.
-// #516: settings.set changes any of them over USB (usb_menu_settings.cpp) as a value's knob does, confirm
-// included (it lifts #65's rule that only the OP-XY's own keys change it: while confirm is on, the computer must be
+// settings.set changes any of them over USB (usb_menu_settings.cpp) as a value's knob does, confirm
+// included (it lifts the old rule that only the OP-XY's own keys change it: while confirm is on, the computer must be
 // allowed first). Only the question itself never takes a host's answer (gate_key). File transfers (MTP, the serial
 // file commands) stay open too, but a file written over settings.json is never read back this boot and the next save
 // replaces it: settings.set is the way.
@@ -40,7 +40,7 @@ XYF_SHARED_CONST char part_path[] = "/yaffs2/xy-forever/settings.json.part";
 static const uint32_t max_text = 256;
 enum PowerOn : uint32_t { power_play = 0, power_always = 1 };
 enum Usb : uint32_t { usb_mtp_serial = 0, usb_mtp_only = 1, usb_serial = 2, usb_modes };
-// #315: the screen saver's start, an option index (saver_options; saver_values the record's words, saver_ms the time).
+// the screen saver's start, an option index (saver_options; saver_values the record's words, saver_ms the time).
 enum Saver : uint32_t { saver_1 = 0, saver_2, saver_5, saver_10, saver_off, saver_modes };
 struct Record {
     uint32_t confirm, power_on, usb, newer, saver, workspaces;
@@ -97,14 +97,14 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
     return w.end();
 }
 
-// The Settings pages (#187): section . setting . value (menu Screen::settings; knob n turns column n), a
+// The Settings pages: section . setting . value (menu Screen::settings; knob n turns column n), a
 // section's own page (setting . value) and a setting's own page (every value, and one line on what the selected one
-// does). A value's knob sets it at once: #191, B's copy, saved on its own at a quiet moment, quiet_ms after the last
+// does). A value's knob sets it at once: B's copy, saved on its own at a quiet moment, quiet_ms after the last
 // change (quick changes: one write), or at once when the pages are left (usb_menu settings_view: the config job, so
 // settings.json or its .old always holds a whole record). A power cut before that loses only that change.
-// #516: settings.set (usb_menu_settings.cpp) takes the same path as a knob (usb_menu settings_set).
+// settings.set (usb_menu_settings.cpp) takes the same path as a knob (usb_menu settings_set).
 // A setting (its value: setting_value in menu State), then About's facts (read-only), then About's last row,
-// Uninstall (#318): no value; its own page (menu Screen::uninstall) confirms with a held m4.
+// Uninstall: no value; its own page (menu Screen::uninstall) confirms with a held m4.
 enum Row : uint32_t {
     row_power_on = 0,
     row_usb,
@@ -146,7 +146,7 @@ static const char* const effects[rows][saver_modes] = {
      "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
      "no screen saver: the screen stays on."},
     {"all firmwares share one workspace.", "each firmware keeps its own workspace."}};
-// #516: settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its
+// settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its
 // Row, or rows when there is none or value is not one of its values.
 static const uint32_t usb_settings = rows - row_power_on;
 static inline uint32_t usb_row(uint32_t setting, uint32_t value) {
@@ -163,19 +163,19 @@ static inline const char* effect(uint32_t row, uint32_t value) {
     return row < rows && value < option_counts[row] ? effects[row][value] : "";
 }
 static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
-// The pages' notes, and the lines about a save (#191: quiet_ms after the last change, as mods_io.hpp quiet_ms).
+// The pages' notes, and the lines about a save (quiet_ms after the last change, as mods_io.hpp quiet_ms).
 static const uint32_t quiet_ms = 1000;
 XYF_SHARED_CONST char note_newer[] = "settings.json is from a newer XY Forever: kept unchanged.";
 XYF_SHARED_CONST char note_loading[] = "Settings are still being read.";
-XYF_SHARED_CONST char note_saved[] = "Settings saved."; // #413: the save's end, never shown (the menu log's line)
+XYF_SHARED_CONST char note_saved[] = "Settings saved."; // the save's end, never shown (the menu log's line)
 XYF_SHARED_CONST char note_failed[] = "Settings not saved: change the value again, or leave Settings, to try again.";
 XYF_SHARED_CONST char note_link[] = "Settings not saved: storage link lost.";
 
-// The question (#65, usb_menu_entry.cpp): "Allow this computer to control your OP-XY?"; #187: its band, m4 = yes,
+// The question (usb_menu_entry.cpp): "Allow this computer to control your OP-XY?"; its band, m4 = yes,
 // m1 = no, with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
 // host can never answer for the user.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // menu.hpp Key (key_track1, key_track1 + 3)
-// #418: the question band's texts: only what the answer needs (Settings > USB turns the question off)
+// the question band's texts: only what the answer needs (Settings > USB turns the question off)
 XYF_SHARED_CONST char ask_title[] = "allow this computer?",
                       ask_line[] = "it can control your OP-XY until you unplug it", ask_no[] = "don't allow",
                       ask_yes[] = "allow";

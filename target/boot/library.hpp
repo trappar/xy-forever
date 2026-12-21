@@ -26,7 +26,7 @@
 namespace xyf { namespace library {
 using xy_forever::services::Error;
 static const uint32_t max_entries = 16;
-// Dirent layout as decoded by Test 013: type byte at +10 (8 = regular file),
+// Dirent layout as decoded from the stock bootloader: type byte at +10 (8 = regular file),
 // NUL-terminated name at +11.
 static const uint32_t dirent_type = 10, dirent_name = 11, dirent_regular = 8;
 struct Entry {
@@ -59,7 +59,7 @@ int32_t find(const Library& library, const char* id);
 // content is not installed is listed, "content not installed", but never booted or made the default as it
 // is: a mod firmware halts at boot without its content files, and a catalog naming mods the firmware lacks
 // breaks the OS's menus). The content state record says what content/ matches: an assembled
-// mod set (manifest.json with `generation`) or an entry with its own content (`content`, #407) when the record is
+// mod set (manifest.json with `generation`) or an entry with its own content (`content`) when the record is
 // installed for it, every other entry when it is
 // official (no record), nothing while a switch is unfinished (content.hpp). A firmware the user added (kind custom)
 // runs on whatever content/ holds: XY Forever boots it as it is and never switches content for it.

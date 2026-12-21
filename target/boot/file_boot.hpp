@@ -4,7 +4,7 @@
 #include "boot/cold_storage.hpp"
 #include "link/peer_services.hpp"
 #include "boot/boot.hpp"
-// File boot (Test025; the menu boot built on it is described in boot.hpp):
+// File boot (the menu boot built on it is described in boot.hpp):
 // boot one firmware FILE on BOTH processors, every boot.
 //  - a (role 0, storage): read-only fresh mount, read the chosen image into the
 //    staging buffer, admit it (cold LDR policy, entry, report slot, census

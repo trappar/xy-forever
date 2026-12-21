@@ -5,7 +5,7 @@
 namespace xy_forever { namespace peer_services {
 class Stock121PeerSession;
 }}
-// XY Forever menu boot (Test030, on top of library boot):
+// XY Forever menu boot (on top of library boot):
 // one staged link session per boot (Stock121PeerSession::stage).
 //  - a (role 0): opens the session, then mounts read-only, scans the library
 //    and encodes the catalog. Commands from b (tagged op-10 arguments):
@@ -28,19 +28,19 @@ class Stock121PeerSession;
 // key_ui hooks below run on b inside the menu loop.
 namespace xy_forever { namespace xyf_boot {
 static const uint32_t item_catalog = 0x10, item_boot_default = 0x11, item_boot_entry = 0x20;   // + index
-// Test 059: CHECK the default / entry + index before BOOT.
+// CHECK the default / entry + index before BOOT.
 // a reads, matches and admits the image with storage still mounted and answers
 // a CheckStatus blob; a following BOOT of the same index serves it. A failed
 // check keeps the session (and the mount) for the menu.
 static const uint32_t item_check_default = 0x13, item_check_entry = 0x30;   // + index (0x30..0x3f)
 static const uint32_t status_buffer = 0x8b814000u;   // a: in scan scratch (free after the scan); b: below
 static const uint32_t b_status_buffer = 0x8b81f000u; // b: received CheckStatus
-// Test 063: the peer client needs whole 512-byte sectors (stock padding): a 52-byte
+// the peer client needs whole 512-byte sectors (stock padding): a 52-byte
 // blob into 0x100 bytes failed client_init (capacity) -> "Storage link lost" (062).
 static const uint32_t b_status_capacity = 0x400u;    // to 0x8b81f400, below b's staging 0x8b820000
 static const uint32_t check_magic = 0x4b484358u;     // "XCHK"
 static const uint32_t check_ms = 20000;              // b: bound for one CHECK (a reads the whole image)
-static const uint32_t boot_transfer_ms = 30000;      // b: bound for the image transfer after BOOT (Test 061)
+static const uint32_t boot_transfer_ms = 30000;      // b: bound for the image transfer after BOOT
 // Offline timing probe: phase durations, not wall-clock estimates. A's CHECK reply carries
 // its mount/scan/read/check timings to B; the remaining A phases are available
 // only in A's own report. A zero duration is meaningful only when its bit is set.
@@ -80,15 +80,15 @@ struct CheckStatus {
     uint32_t magic, reason, index, load_reason, admit_reason;   // reason: file_boot Reason (0 = bootable)
     char id[32];
     TimingInfo timing;
-    uint32_t power_on;      // #21: a check of the default: Menu at power-on (settings.hpp PowerOn; A's read)
-    uint32_t converge;      // #197: a check of the default: why B converges before it boots (converge.hpp Doubt)
+    uint32_t power_on;      // a check of the default: Menu at power-on (settings.hpp PowerOn; A's read)
+    uint32_t converge;      // a check of the default: why B converges before it boots (converge.hpp Doubt)
 };
 static_assert(sizeof(CheckStatus) == 124, "CheckStatus layout");
 // b: bound for a's answer to one command. a answers from its own loop, so this covers
 // whatever a is busy with: the mount and scan (5.1 s seen once, normally 0.1 s), an
 // image read, a hash.
 static const uint32_t command_ms = 15000;
-// 191 (incident 2026-11-16): A's storage start. A's read-only mount (a full yaffs scan after an
+// A's storage start. A's read-only mount (a full yaffs scan after an
 // unclean shutdown: 4.5-17 s seen) may outlast every other bound, and may fail. B asks for the catalog
 // without blocking its menu ("Storage: starting..."), waits up to start_ms per attempt (A answers
 // after its mount), and while A's mount has failed asks again every retry_ms (A mounts again first).
@@ -97,10 +97,10 @@ static const uint32_t start_ms = 300000, retry_ms = 5000;
 static const uint32_t fetch_wait_ms = 1000;
 // A's word in the catalog's reserved header field (+12): result (cold_storage::Result; 0xff: mounted
 // but the direct reads are gated off) | attempts << 8 | denied media changes << 16 | the last attempt's
-// time in 1.024 s units << 24 (each <= 255). 0: an A before 191. Mounted and readable: attempts != 0, result 0.
+// time in 1.024 s units << 24 (each <= 255). 0: an A too old to write it. Mounted and readable: attempts != 0, result 0.
 static const uint32_t storage_unreadable = 0xffu;
 inline bool storage_failed(uint32_t word) { return (word >> 8 & 0xffu) && (word & 0xffu); }
-// 192 (StorageStart version 2): denied media changes take bits 16-21 (<= 63); bits 22-23 are A's
+// StorageStart version 2: denied media changes take bits 16-21 (<= 63); bits 22-23 are A's
 // storage repair this boot: none, pending (the read-only mount failed with write_attempt; A repairs
 // at B's next ask, which B sends at once), done, failed (final: A mounts no more, B stops asking).
 // After done or failed the result and time bytes are the repair's (with its read-only mount).
@@ -143,24 +143,24 @@ const char* command(uint32_t item);
 const xyf::catalog::Catalog* catalog();
 void choose_default();
 void choose(uint32_t entry);
-// #345: a one-time boot asked over USB (library.boot, menu.converge mode 2: `xyf dev`): as choose, and the OS's own
+// a one-time boot asked over USB (library.boot, menu.converge mode 2: `xyf dev`): as choose, and the OS's own
 // restart then opens the menu again (usb_menu::home_os_start).
 void choose_dev(uint32_t entry);
-// Test 059: a check failed, so the menu opens without PLAY and never times out
-// into the broken default (it waits for a choice). #21: also when Menu at power-on is always (the default
+// a check failed, so the menu opens without PLAY and never times out
+// into the broken default (it waits for a choice). Also when Menu at power-on is always (the default
 // checked good).
 bool menu_forced();
-// #197: A's doubt at the power-on check of the default (converge.hpp Doubt; 0: none). The menu then converges first
+// A's doubt at the power-on check of the default (converge.hpp Doubt; 0: none). The menu then converges first
 // (key_ui: the progress screen, then the default boots) and never times out. take_converge: the doubt, once per boot.
 uint32_t take_converge();
-// Test 065 (b): the USB command plumbing on the file boot's session (menu_link delegates).
+// b: the USB command plumbing on the file boot's session (menu_link delegates).
 bool link_value(uint32_t value);          // one tagged command (raw value), answered by a's loop
 bool link_up();
 void link_patience(uint32_t ms);          // a write in progress: allow a long echo (0 = normal)
 bool link_idle();
 uint32_t link_keepalives();
 bool refresh_catalog();                 // invalidate B's cache, then fetch A's current catalog
-uint32_t storage_view();                // 193: xyf::menu::StorageView of A's storage (the menu's first row)
+uint32_t storage_view();                // xyf::menu::StorageView of A's storage (the menu's first row)
 uint32_t clock_ms();                    // this boot's session clock (both roles)
 // On b: B's file client (file_client.cpp) on this session. link_claim(): the session with
 // its request slot free (an outstanding keepalive echo waited for, bounded), else 0: link lost, or
@@ -173,7 +173,7 @@ peer_services::Stock121PeerSession* link_claim();
 bool link_step();
 void link_sent();
 // The last file request's answer (result, errno), copied when B's poll (link_step, link_close's wait) saw it
-// complete: the request slot itself is reused by keepalives and menu commands (#144).
+// complete: the request slot itself is reused by keepalives and menu commands.
 void link_answer(uint32_t& value, uint32_t& error);
 // On b: close the link before b's stock reset (file_boot.cpp); true when its hardware is
 // off. close_ms bounds the wait for a request still open (wait: false: not waited for).

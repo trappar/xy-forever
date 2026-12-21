@@ -4,7 +4,7 @@
 #include "../../native/shared_const.hpp"
 
 namespace xy_forever { namespace managed_blob_link {
-// create, put (#195): B writes a sealed file itself. create opens a new file (mode 0444) in XY Forever's scratch on A;
+// create, put: B writes a sealed file itself. create opens a new file (mode 0444) in XY Forever's scratch on A;
 // each put (a write-class request whose descriptor is put_handle) writes B's piece to it; copy then closes it. B
 // hashes what it sends: no copy and no read-back.
 enum Operation : uint32_t { stage = 0, seal = 1, copy = 2, create = 3, put = 4 };

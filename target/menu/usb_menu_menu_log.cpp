@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #356: the menu's log (its RAM and lines, its file, diag.menu_log, its job lines).
+// XY Forever USB service (usb_menu.hpp): the menu's log (its RAM and lines, its file, diag.menu_log, its job lines).
 #include "menu/usb_menu_menu_log.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -31,15 +31,15 @@ void menu_log_add(bool once, const char* a, const char* b, const char* c, const 
 }
 }
 namespace xy_forever { namespace usb_menu {
-// ---- #356: the menu log's file, diag.menu_log and the jobs' lines -----------------------------------------------
+// ---- the menu log's file, diag.menu_log and the jobs' lines -----------------------------------------------
 // The file (menu_log.hpp) is read once A serves and written whole only at safe points, each request bounded
 // (file_client, as FILE_WRITE): once read, at once (the boot's decision kept early; storage.space's startup readiness
 // waits for it, so a host's first storage steps never meet it); then with the menu quiet (storage ready, no job, transfer, write window or close, no line for
 // quiet_ms and no command for 300 ms; gap_ms since the last write, retry_ms after a failure), in a window of its own
 // closed at once; and before a boot into a firmware (menu_log_leave), before that path's own close. A restart into
 // the menu writes nothing: the next boot carries the RAM log on (menu_log.hpp carry).
-// During a job only while a boot plan runs (#376: its lines are the ones a cut must keep): at each step's first pass
-// with a window open, then every plan_ms (#416: in steps over passes, see menu_log_steps), riding the
+// During a job only while a boot plan runs (its lines are the ones a cut must keep): at each step's first pass
+// with a window open, then every plan_ms (in steps over passes, see menu_log_steps), riding the
 // write window the plan's job already holds (writes_due; nothing left out between its passes): no window of its own,
 // no close, no command item but the write entry (a_serving's would end the job's window). Never during a pack import:
 // A keeps its managed-blob state between the import's requests, and the import answers every other request busy;
@@ -51,7 +51,7 @@ const U32 menu_log_quiet_ms = 2000, menu_log_command_ms = 300, menu_log_gap_ms =
 U32 menu_log_flush_ms XYF_DATA = 0;
 U32 menu_log_failed XYF_DATA = 0;
 U32 menu_log_try_ms XYF_DATA = 0;
-U32 menu_log_plan_step XYF_DATA = 0; // #376: the plan step the file last had
+U32 menu_log_plan_step XYF_DATA = 0; // the plan step the file last had
 U32 menu_log_job_id XYF_DATA = 0, menu_log_job_state XYF_DATA = 0, menu_log_job_phase XYF_DATA = 0;
 
 void menu_log_number(const char* a, U32 v, const char* b = "") {
@@ -84,7 +84,7 @@ void menu_log_load() {
 }
 // The write's steps (file_client::write_file's, a request or so each): its folder, the .part opened "wb" and written a
 // piece at a time, closed, read back whole against its CRC-32; the old file removed, the .part renamed onto it.
-// #416: a plan's write takes them in steps (menu_log_steps, at most menu_log_step_ms a pass), so the menu loop runs and
+// a plan's write takes them in steps (menu_log_steps, at most menu_log_step_ms a pass), so the menu loop runs and
 // the progress screen draws meanwhile; it rides the plan job's window, whose holder keeps every other a_serving away.
 // A write whose handles went (an op 8 or 9 since its last step: file_client::mount_epoch; the plan's job ended, which
 // closes its window) is dropped: the next write starts again. The menu's own writes (quiet, before a boot) run whole:
@@ -270,7 +270,7 @@ void menu_log_turn() {
     const U32 t = now();
     if (!plan_steps_now) menu_log_plan_step = 0;
     MenuLogWrite& w = menu_log_writing;
-    if (w.step != mw_idle) { // #416: a plan's write, its next steps
+    if (w.step != mw_idle) { // a plan's write, its next steps
         if (!writes_due || !job_running()) return menu_log_drop(); // the plan's job ended: its window
         if (closing || pack_import_active || file_client::left_out() || !menu_link::usb_idle() ||
             uploading() XYF_OR_MTP_BUSY)
@@ -278,7 +278,7 @@ void menu_log_turn() {
         if (menu_log_steps() == P::s_ok) menu_log_plan_step = plan_step_now;
         return;
     }
-    if (plan_steps_now && writes_due && job_running()) { // #376: a plan's job holds its window (see above)
+    if (plan_steps_now && writes_due && job_running()) { // a plan's job holds its window (see above)
         if (!pack_import_active && mlog().loaded && mlog().durable != mlg::end(mlog()) && !closing &&
             mounted != file_client::mounted_stale && menu_link::usb_idle() && !uploading() XYF_AND_NOT_MTP_BUSY &&
             !file_client::left_out() &&

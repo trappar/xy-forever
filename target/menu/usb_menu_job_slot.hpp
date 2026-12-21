@@ -25,11 +25,11 @@ struct ContentIo {
     int stage_blob_link(const char* temporary, const uint8_t* hash, bool seal = false);
     int copy_blob_piece();
     int publish_blob_link(const char* from, const char* to);
-    // #331, #507: op1_factory.json with another tool's additions dropped, in place (the content switch checks the
+    // op1_factory.json with another tool's additions dropped, in place (the content switch checks the
     // SHA-256): its new length, 0 when it cannot be put back.
     U32 put_back(uint8_t* t, U32 n) { return restore_catalog(t, n); }
     int list_one(const char* folder, U32 skip, char* name, uint32_t& kind);
-    // #375: one folder read in order through one open folder, a readdir per entry (list_one reads past skip entries
+    // one folder read in order through one open folder, a readdir per entry (list_one reads past skip entries
     // every call). open_dir: 1 open (dir), 0 absent, -1 failed; read_dir: 1 an entry (kind as list_one's, by the
     // entry's type: 0 file, 1 folder, 2 other), 0 the end, -1 failed.
     int open_dir(const char* folder, uint32_t& dir);
@@ -60,7 +60,7 @@ struct GarbageIo : ContentIo {
 // Every file call is one bounded file-client request. The boot sweep removes tmp/'s leftovers (sweep_step) and then
 // collects unreferenced blobs (the idle collector, boot_sweep_turn).
 const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
-// #356: the menu log's slot (usb_menu_menu_log.cpp) above the work, then the MTP session's slot at the top.
+// the menu log's slot (usb_menu_menu_log.cpp) above the work, then the MTP session's slot at the top.
 const U32 job_work_end = menu_log_area;
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
 extern const char job_tmp[];
@@ -75,7 +75,7 @@ struct Tree {
 struct Sweep {
     Tree tree;
     U32 removing, skip, calls;
-    U32 resumable; // #291: the boot plan's resumable work (sweep_step): 1 keep it; 2 it kept some; 3 ask when met
+    U32 resumable; // the boot plan's resumable work (sweep_step): 1 keep it; 2 it kept some; 3 ask when met
     char keep[file_engine::max_path];
 };
 struct JobSlot {
@@ -126,7 +126,7 @@ enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
 bool tree_begin(Tree& t, const char* folder);
 U32 tree_change(U32 op, const char* path);
 U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0);
-// #418: a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
+// a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
 // page of entries per call, into a folder as it is met; skip[d]: the entries of depth d's folder seen. tree_more,
 // tree_done, or tree_failed (deeper than walk_depth, a path too long, a list refused).
 const U32 walk_depth = 16;

@@ -8,7 +8,7 @@ extern volatile U32 usb_off;
 #if defined(XYF_MTP_USB)
 extern volatile U32 usb_deferred;
 extern volatile U32 usb_deferred_ms;
-// #21: since when (USB mode read first)
+// since when (USB mode read first)
 const U32 usb_settings_ms = 3000;
 #endif
 extern volatile U32 host_framed;
@@ -35,7 +35,7 @@ U32 change_line(U32 type);
 bool starts_change(U32 type);
 #if defined(XYF_CRASH_TRIGGER)
 // diag.crash (0x63; dev, test build xyf-crash-trigger only, never the product; not in the published spec, so in
-// no build's cmds) (#102): one chosen fault on B while the menu has the screen, to see the crash screen
+// no build's cmds): one chosen fault on B while the menu has the screen, to see the crash screen
 // (key_ui_crash.ipp) on real faults. Request: u8 kind: 1 EXCPT, 3 undefined instruction, 4 read of unmapped
 // memory (scripts/device/crash_trigger.py). Any other payload, none and 2 included: unsupported (2 was a misaligned
 // read, dropped: misaligned reads do not fault on B, docs/hardware/boot.md).
@@ -49,10 +49,10 @@ void crash_command(uint8_t seq, const uint8_t* payload, U32 length);
 // what settings.json holds, never B's unsaved pick on the page), the first serial request of a connection but hello
 // opens the question "Allow this computer to control your OP-XY?" (key_ui draws it; trust_prompt) and is refused with
 // waiting, as is every request while it asks: nothing is held, the host retries. A real m4 trusts the computer, a
-// real m1 refuses every request (declined; #187: the question band's keys); injected keys (diag.key) never answer (confirm_key). There is no time
+// real m1 refuses every request (declined; the question band's keys); injected keys (diag.key) never answer (confirm_key). There is no time
 // limit. The answer lasts until the cable is unplugged or the device restarts: closing and reopening the port keeps
-// it. Unplugging is seen as a USB bus reset, which every new connection starts with (usb_connection). MTP stays open
-// (#182), so the MTP tunnel (diag.mtp, the same session over serial) is never refused. #407: in a boot that runs the
+// it. Unplugging is seen as a USB bus reset, which every new connection starts with (usb_connection). MTP stays open,
+// so the MTP tunnel (diag.mtp, the same session over serial) is never refused. In a boot that runs the
 // first start's setup (trust_first) the connection is allowed without asking (the computer that just installed XY
 // Forever finishes it), a question already open closing; once that connection ends the next one is asked as before.
 enum Trust : U32 { trust_none = 0, trust_asking, trust_allowed, trust_refused };

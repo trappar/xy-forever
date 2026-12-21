@@ -7,7 +7,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     Result& r = result;
     const bool writable = engine == entry_write;
     const bool window = writable && mounted && window_open && window_result == U32(cold_storage::Result::ok);
-    protect_reset();                                                  // #144: the marker and the inbox: asked anew
+    protect_reset();                                                  // the marker and the inbox: asked anew
     const U32 path_pointer = vtable == path_class || vtable == file_engine::query_class ? word(request + 0x18) : 0;
     if (path_pointer == path_buffer) {
         for (U32 i = 0; i != max_path; ++i)
@@ -17,7 +17,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     const U32 handle = word(request + 8);
     const char* source = rename_armed ? rename_source : 0;           // the request just before only
     rename_armed = 0;
-    // #144: rename_upload carries its source in its path (file_engine::split_upload: path_copy keeps the target).
+    // rename_upload carries its source in its path (file_engine::split_upload: path_copy keeps the target).
     if (vtable == path_class && op == 0x21u && handle == file_engine::rename_upload)
         source = word(request + 0x18) == XYF_ADDR(U32, path_copy) && // A's copy of the stock buffer's path
                          file_engine::split_upload(path_copy, rename_source) ?
@@ -85,10 +85,10 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     case file_engine::run_unmount: {
         const bool had = window_open != 0;
         close_engine(storage);
-        // As build 154: failure while the window is still open, and when this close's
+        // Failure while the window is still open, and when this close's
         // read-only reopen failed (a's storage is then unmounted).
         const bool ok = !window_open && (!had || window_result == U32(cold_storage::Result::ok));
-        if (!window_open && engine == entry_write) engine = entry_read; // Test 066: one write per item
+        if (!window_open && engine == entry_write) engine = entry_read; // one write per item
         // Stock success is 1 (889f7710); 3 when this op 9 closed a window.
         session.reply(request, ok ? (had ? 3 : 1) : 0, ok ? 0 : error_access);
         ++r.executed;
@@ -157,7 +157,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
                           action == file_engine::refuse_read_only                                     ? error_rofs :
                                                                                                         error_access;
         if (vtable == file_engine::query_class) {
-            // 131: the query class always answers with a body too (stock 889f72e4: 0x22 stat
+            // The query class always answers with a body too (stock 889f72e4: 0x22 stat
             // 0x34 bytes, 0x23 statfs 0x0c, 0x31 a 64-bit value 8). Refuse with a zeroed one
             // of that size (stat/statfs -1 with the errno; 0x31 value 0).
             const U32 bytes = op == 0x23u ? 0x0cu : op == 0x31u ? 8u : 0x34u;
@@ -171,9 +171,9 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             return;
         }
         if (vtable == sector_class && op == 0x2fu) {
-            // 128: b's readdir always waits for a 0x10c-byte entry (stock 889f6b7c sends one
+            // b's readdir always waits for a 0x10c-byte entry (stock 889f6b7c sends one
             // even at the end of a folder). A refusal without it froze b inside its USB
-            // interrupt (126/127). Refuse with a zeroed entry, the errno and result -1 (not
+            // interrupt. Refuse with a zeroed entry, the errno and result -1 (not
             // the stock end of folder, 0, so B's file.list reports it; the stock result is A's
             // dirent address, any nonzero word, so the body travels the same way).
             for (U32 i = 0; i != dirent_bytes / 4; ++i) dirent_zero[i] = 0;

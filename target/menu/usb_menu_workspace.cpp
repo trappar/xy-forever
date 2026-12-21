@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #508: per-firmware workspace swapping.
+// XY Forever USB service (usb_menu.hpp): per-firmware workspace swapping.
 #include "menu/usb_menu_workspace.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"

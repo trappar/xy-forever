@@ -28,7 +28,7 @@ bool mtp_hollow() {
 }
 // The MTP mark: a transfer runs or a command came within mtp_seen_ms (an open session alone does not light it).
 bool mtp_seen() { return composite_on && (mtp_busy() || (last_commands && now() - mtp_ms < mtp_seen_ms)); }
-// #144: the menu loop around MTP traffic (mtp_traffic): its pause after a pass is mtp_pause_us, not 5 ms (a host's
+// the menu loop around MTP traffic (mtp_traffic): its pause after a pass is mtp_pause_us, not 5 ms (a host's
 // next command waited for it: about 4 ms of each small file's 15). loop_from: nonzero when home_pump's pass ended
 // while MTP traffic was active.
 const U32 mtp_pause_us = 500;
@@ -53,10 +53,10 @@ uint32_t menu_pause_us() {
     if (loop_from) return mtp_pause_us;
 #endif
     if (serial_traffic()) return serial_pause_us;
-    // #416: while a job works (an import, a build, a content switch, a record, a plan's pack step), no pause: its slices
+    // while a job works (an import, a build, a content switch, a record, a plan's pack step), no pause: its slices
     // and the frames are the pass (the pause was a fifth of a 20 ms slice's time).
     if (job_running_not_gc()) return 0u;
-    if (hash_active) return 0u; // #327: a file.hash's slices too
+    if (hash_active) return 0u; // a file.hash's slices too
     if (pack_job_running() || pack_import_active) return 0u; // (the Content page's peek too)
     return 5000u;
 }
@@ -87,7 +87,7 @@ bool boot_running() {
     if (xy_forever::mods_io::booting()) return true;
     return boot_claimed != 0;
 }
-// #456 (usb_menu.hpp boot_claim): a serial request refused while a boot runs (#470: answered booting).
+// (usb_menu.hpp boot_claim): a serial request refused while a boot runs (answered booting).
 bool boot_refuses(U32 type) {
     if (!boot_running()) return false;
     if (type == t_mtp_tunnel) return false; // MTP, as on its own interface: the responder answers Device_Busy
@@ -105,7 +105,7 @@ uint32_t host_marks() {
 }
 const char* host_activity() {
     if (const char* message = uninstall_message()) return message;
-    if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // #314: never silent
+    if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // never silent
     if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
     if (install_line) return host_line(line_install);
     if (job_state == job_busy && job_usb)
@@ -121,7 +121,7 @@ const char* image_label() {
     return result.image_state == image_known || result.image_state == image_unknown ? image_text : "image ...";
 }
 
-// #349: the flag the "OS started" marker names: only a known site's address is ever read (B's SDRAM, a plain load).
+// the flag the "OS started" marker names: only a known site's address is ever read (B's SDRAM, a plain load).
 static U32 greet_state(U32 flag) {
     for (const GreetSite& site : greet_sites)
         if (site.flag == flag) return byte(flag) == 1u ? greet_set : greet_unset;
@@ -177,7 +177,7 @@ bool home_begin() {
     r.crash_restarts = (reason & 0xffu) == marker_active ? word(reboot_marker + 12) + 1 : 0;
     if (reason == marker_os) r.greet = greet_state(word(reboot_marker + 12));
     marker_clear();
-    // #349: the OS started and restarted; a host's greet before its reboot asks for the menu, anything else boots as
+    // the OS started and restarted; a host's greet before its reboot asks for the menu, anything else boots as
     // after a power-on.
     if (reason == marker_os && r.greet != greet_set) {
         r.present = 0;
@@ -235,7 +235,7 @@ void home_reboot(U32 target) {
 }
 
 #if defined(XYF_MTP_USB)
-// #144: one home_pump pass: its end marked while MTP traffic is active (menu_pause_us).
+// one home_pump pass: its end marked while MTP traffic is active (menu_pause_us).
 struct LoopMark {
     LoopMark() { loop_from = 0; }
     ~LoopMark() { loop_from = mtp_traffic() ? xyf::clock::cycles() | 1u : 0u; }
@@ -246,14 +246,14 @@ struct LoopMark {
 static U32 home_receive();
 uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
-    const LoopMark loop; // #144: the pause after this pass
+    const LoopMark loop; // the pause after this pass
 #endif
     XYF_LAP(lap_keys);
     image_step(); // the image's hash, a slice per pass
     XYF_LAP(lap_image);
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
-    // #21: the settings first (USB mode, #65's question: settings.json through A, which serves within a pass or two); a
+    // the settings first (USB mode, the trust question: settings.json through A, which serves within a pass or two); a
     // slow storage start (a full scan) or no answer: the defaults after usb_settings_ms. USB starts the same either way.
     if (usb_deferred && !settings_load() && now() - usb_deferred_ms < usb_settings_ms) return 0;
     if (usb_deferred) {
@@ -269,7 +269,7 @@ uint32_t home_pump() {
     if (!rehearsal_active()) {
         pack_import_pump();
         XYF_LAP(lap_pack_import);
-        pack_job_pump(); // #290: a boot plan's pack step
+        pack_job_pump(); // a boot plan's pack step
         XYF_LAP(lap_pack_job);
         recovery_turn();
         report_turn();
@@ -279,16 +279,16 @@ uint32_t home_pump() {
         XYF_LAP(lap_job);
         if (uninstall_turn()) home_reboot(uninstall_restart);
         XYF_LAP(lap_uninstall);
-        boot_sweep_turn(); // #3: leftover tmp/job-* folders, a step per pass
+        boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
         XYF_LAP(lap_sweep);
-        stream_turn(); // #4: a streamed write left without data
+        stream_turn(); // a streamed write left without data
         read_stream_turn(); // a read stream left without requests
-        hash_turn(); // #327: a file.hash's reads, a slice per pass
+        hash_turn(); // a file.hash's reads, a slice per pass
         list_turn(); // a listing left without its next page
         XYF_LAP(lap_streams);
         settle_turn(); // a window close still out
         XYF_LAP(lap_settle);
-        menu_log_turn(); // #356: jobs' lines; the log's file read or written once quiet
+        menu_log_turn(); // jobs' lines; the log's file read or written once quiet
         XYF_LAP(lap_menu_log);
         if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
             settle_writes();
@@ -302,14 +302,14 @@ uint32_t home_pump() {
     mtp_burst(); // speed: more passes of both while MTP traffic is active
 #endif
     XYF_LAP(lap_mtp);
-    trust_turn(); // #65: the question's answer (the keys came this pass)
+    trust_turn(); // the question's answer (the keys came this pass)
     XYF_LAP(lap_trust);
     return home_receive();
 }
 // A pass takes up to rx_chunks_per_pass reads of what the receive ring already holds (it never waits for more): a 4 KiB
 // request (pipe=) whole, and the requests a tool sent ahead of their replies, each answered in this pass.
 const U32 rx_chunks_per_pass = 4;
-// #327: a serial burst. While transfer requests come (serial_traffic) the pass goes on taking them past
+// a serial burst. While transfer requests come (serial_traffic) the pass goes on taking them past
 // rx_chunks_per_pass, as mtp_burst around MTP traffic: on our composite the driver's pass between reads (mu::pump),
 // since the serial OUT urbs held while the 8 KiB receive ring was full go back to the host only there, so a pass took
 // at most two 4 KiB write pieces and four read requests, and waited a whole pass for the next. The burst ends after
@@ -372,7 +372,7 @@ static void menu_continue(uint8_t seq, const uint8_t* payload,
     if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
     if (ok) settle_writes(false); // A's window closed before the boot
     U32 code = ok ? P::s_ok : P::s_link;
-    if (ok && mode == 0) // #471: the saved plan first, as m4 (menu.converge mode 1); key_ui boots
+    if (ok && mode == 0) // the saved plan first, as m4 (menu.converge mode 1); key_ui boots
         code = xy_forever::mods_io::converge_request(1, 0, false);
     else if (ok) {
         menu_log_restart("restart: dry run (menu.continue)");
@@ -429,9 +429,9 @@ static void make_dir(uint8_t seq, const uint8_t* payload, U32 length) {
 }
 // The gate a request runs after; the gates themselves are home_receive_chunk's, in this order.
 enum After : uint8_t {
-    after_trust,     // the trust question (#65): test builds' probe and fault only
+    after_trust,     // the trust question: test builds' probe and fault only
     after_serial,    // the hash, the uninstall, and a change the serial service blocks
-    after_packs,     // a pack import or take-over (#291)
+    after_packs,     // a pack import or take-over
     after_rehearsal, // the A-stage rehearsal
     after_jobs,      // the one request slot (job_blocks): every other request
 };
@@ -486,7 +486,7 @@ static const Command commands[] = {
     {P::t_hash_file, after_jobs, hash_file},
     {P::t_read_stream, after_jobs, read_stream},
     {P::t_tfw_check, after_jobs, tfw_check},
-    {P::t_menu_log, after_jobs, menu_log_read}, // #356
+    {P::t_menu_log, after_jobs, menu_log_read},
     {P::t_key, after_jobs, key},
     {P::t_library_boot, after_jobs, boot_once},
     {P::t_continue, after_jobs, menu_continue},
@@ -533,7 +533,7 @@ static U32 home_receive_chunk() {
         host_framed = 1;
         host_frame_ms = now(); // the USB mark
         if (transfer_type(type) || type == P::t_screen) serial_ms = host_frame_ms | 1u; // the short pause
-        bool off = false; // #191: USB mode MTP refuses it
+        bool off = false; // USB mode MTP refuses it
         off = type != P::t_hello && serial_refuses(type);
         if (starts_change(gate)) install_line = 0; // the host goes on to something else
         if (const U32 line = off ? 0u : change_line(gate)) {
@@ -558,18 +558,18 @@ static U32 home_receive_chunk() {
             composite_hello(); // the composite stays this boot; mark 11, marks end
 #endif
         } else if (!home_greeted) status_only(type, seq, P::s_state);
-        else if (off) status_only(type, seq, P::s_serial_off); // #191: answered at once, nothing done
-        else if (boot_refuses(type)) status_only(type, seq, P::s_booting); // #456, #470: a boot runs
-        else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // #65: asks, or not allowed
+        else if (off) status_only(type, seq, P::s_serial_off); // answered at once, nothing done
+        else if (boot_refuses(type)) status_only(type, seq, P::s_booting); // a boot runs
+        else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // asks, or not allowed
         else if (after == after_trust) c->run(seq, payload, length); // test builds' probe and fault
         else if (hash_active && !P::answers_while_busy(type) &&
                  type != t_mtp_tunnel // the MTP test transport goes on, as MTP over USB does
         )
-            status_only(type, seq, P::s_busy); // #327: a file.hash runs (hash_turn); what reads RAM only answers
+            status_only(type, seq, P::s_busy); // a file.hash runs (hash_turn); what reads RAM only answers
         else if (uninstall_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
         else if (serial_change_blocked(gate)) status_only(type, seq, P::s_busy);
         else if (after == after_serial) c->run(seq, payload, length);
-        else if ((pack_import_active || pack_taking) && !P::answers_while_busy(type)) // #291: STOP is a key
+        else if ((pack_import_active || pack_taking) && !P::answers_while_busy(type)) // STOP is a key
             status_only(type, seq, P::s_busy);
         else if (after == after_packs) c->run(seq, payload, length);
 #if defined(XYF_A_STAGE)

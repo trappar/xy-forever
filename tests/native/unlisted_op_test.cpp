@@ -1,6 +1,6 @@
 // target/usb/unlisted_op.hpp: what diag.mtp (0x61) and diag.mtp_usb (0x62) answer to a request none of their ops
 // takes:
-// no op is an unlisted type, unsupported; an op the handler takes but malformed, bad_request (issue 113).
+// no op is an unlisted type, unsupported; an op the handler takes but malformed, bad_request.
 #include "doctest.h"
 #include "usb/unlisted_op.hpp"
 namespace P = xyf::usbp;

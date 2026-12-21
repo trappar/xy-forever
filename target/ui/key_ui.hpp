@@ -5,7 +5,7 @@
 #if defined(XYF_FRAME_LOG)
 #include "diag/frame_log.hpp"
 #endif
-// Hold-key UI (processor b only; Test018 onwards). Reads the stock bootloader's
+// Hold-key UI (processor b only; onwards). Reads the stock bootloader's
 // boot-time key snapshot (PSoC request 0x41 reply, frame type 0x42, 10-byte key
 // bitmap; bit i = key enum i, KPlay = 51). When the menu opens (PLAY held, or
 // asked for by the host or a failed check): draws the XY Forever screens,
@@ -53,9 +53,9 @@ struct Result {
 };
 static_assert(sizeof(Result) == 0xc0, "Result layout");
 extern Result result;
-// #288: how long the menu's frames take, for the host (diag.status block FRM1). Times are in units of 1024 CPU
+// how long the menu's frames take, for the host (diag.status block FRM1). Times are in units of 1024 CPU
 // cycles (2.56 us at 400 MHz); a min is 0 until its first sample. present() waits for the last frame's DMA if it still
-// runs, repaints all 480x216 RGB565 pixels, then the stock transfer (889efa6a with 0, #416) starts the frame's display
+// runs, repaints all 480x216 RGB565 pixels, then the stock transfer (889efa6a with 0) starts the frame's display
 // DMA and returns; the DMA runs on (about 15 ms) while B goes on.
 struct Frames {
     uint32_t magic, version, presents;                     // presents: frames measured (skipped ones are not)
@@ -64,18 +64,18 @@ struct Frames {
     uint32_t present_last, present_min, present_max;      // the whole present(): wait + draw + transfer
     uint32_t wait_last, wait_max;                          // of that: the wait for the last frame's DMA
 #if defined(XYF_FRAME_LOG)
-    xyf::frame_log::Log log;                               // version 3 (#415): frame and input intervals, hitches
+    xyf::frame_log::Log log;                               // version 3: frame and input intervals, hitches
 #endif
 };
 static const uint32_t frames_magic = 0x314d5246u;          // "FRM1"
 #if defined(XYF_FRAME_LOG)
 static_assert(sizeof(Frames) == 14 * 4 + sizeof(xyf::frame_log::Log), "Frames layout");
 static const uint32_t frames_version = 3;
-// #415: a frame sent, a key poll, a press that changed something (key_ui.cpp): measuring builds only (xyf-build
+// a frame sent, a key poll, a press that changed something (key_ui.cpp): measuring builds only (xyf-build
 // --xyf-frames); the product has no frame log, and its verifier refuses this symbol.
 enum FrameMark { mark_frame, mark_input, mark_key };
 void frame_log_mark(FrameMark mark);
-// #416: where a long pass went. XYF_LAP(tag) ends a part of the menu loop's pass (the time since the last lap is that
+// where a long pass went. XYF_LAP(tag) ends a part of the menu loop's pass (the time since the last lap is that
 // tag's); the next key poll's input gap, when a hitch, keeps the tag of its longest part (the ring entry's kind). A
 // host request's handling: lap_command + its type. Names: census.py FRAME_LAPS.
 enum Lap : uint32_t {
@@ -126,14 +126,14 @@ extern Frames frames;
 // The exception vector the stock code left, back in place if the menu had put the crash screen's there
 // (key_ui_crash.ipp); a no-op otherwise (and on A). usb_menu::reset_self calls it before B resets.
 void crash_disarm();
-// #114: B's where codes (where.hpp). A blocking wait on B holds a Where for its whole length (any return
+// B's where codes (where.hpp). A blocking wait on B holds a Where for its whole length (any return
 // clears it) and calls wait() in its loop: past where::paint_ms while the menu has the screen, that paints the
 // code in the top-right corner once (the menu's present, never from an interrupt); the end of a painted wait
 // redraws without it. A nested wait puts the outer code back; the outer one counts again from there.
 // Built with the USB service (the product builds); the narrow offline modes have no room (a Where does nothing).
 uint32_t where_enter(uint32_t code);     // returns the word before (for where_leave)
 void where_wait();
-// #416: a menu pass's keys and frame from inside a wait (where_wait) or a job's own long work (the pack import's
+// a menu pass's keys and frame from inside a wait (where_wait) or a job's own long work (the pack import's
 // checkpoint): the keys read and shown (their actions run in the menu loop), the moving screen's next frame when due.
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
 void job_frame();
@@ -151,16 +151,16 @@ private:
     uint32_t before_;
 };
 #if defined(XYF_CRASH_TRIGGER)
-// Test build xyf-crash-trigger only (#102): whether the crash vector is armed (the menu has the screen), and
+// Test build xyf-crash-trigger only: whether the crash vector is armed (the menu has the screen), and
 // one chosen fault (1..4, key_ui_crash.ipp) when it is; returns otherwise. The simulator halts B instead.
 bool crash_armed_now();
 void crash_fault(uint32_t kind);
 #endif
-// Test 054: draw the USB service screen (b); false when the display code check failed.
+// draw the USB service screen (b); false when the display code check failed.
 bool service_screen(const char* a, const char* b, const char* c, const char* d);
-// #187: a fault no menu follows ("Internal link lost.", "Firmware copy failed."): the same screen, titled "can't start".
+// a fault no menu follows ("Internal link lost.", "Firmware copy failed."): the same screen, titled "can't start".
 bool fault_screen(const char* a, const char* b);
-void inject_key(uint32_t key, uint32_t pressed);   // Test 058
+void inject_key(uint32_t key, uint32_t pressed);
 void refresh_catalog();                 // return to the main menu and redraw the current default
 // A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when
 // the USB mark or the activity line changed (before a long request such as INSTALL runs).

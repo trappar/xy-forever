@@ -1,4 +1,4 @@
-// One quarantine seam, before engine entry, mounts or FD dispatch: the busy reply (product) and #8's staging (lab).
+// One quarantine seam, before engine entry, mounts or FD dispatch: the busy reply (product) and the admission rehearsal's staging (lab).
 U32 zero_body[128] XYF_DATA __attribute__((aligned(32))) = {};
 void storage_busy_reply(U32 request, Stock121PeerSession& session) {
     const U32 cls = word(request), op = byte(request + 5);

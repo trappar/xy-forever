@@ -65,7 +65,7 @@ bool child_path(const char* folder, const char* name, char* out) {
 #include "boot/boot.hpp"
 #include "platform/crc32.hpp"
 #include "spans/span_check.hpp"
-#include "ui/key_ui.hpp"             // where B waits (#114)
+#include "ui/key_ui.hpp"             // where B waits
 namespace xy_forever { namespace file_client {
 namespace {
 using peer_services::Stock121PeerSession;
@@ -86,7 +86,7 @@ Reply outcome(uint32_t o) {
     const Reply r = {o, -1, 0};
     return r;
 }
-// #144: the one request the client leaves out for its owner to collect (unmount_start, mkdir_start, write_start):
+// the one request the client leaves out for its owner to collect (unmount_start, mkdir_start, write_start):
 // its session, when it left and its bound (left_session 0: none). Any other request's claim collects it first
 // (link_claim waits, bounded, for the slot) and keeps its answer here (left_kept) until the owner asks: the slot
 // and B's copy of the last answer (xyf_boot::link_answer) are reused by the next request.
@@ -96,7 +96,7 @@ volatile U32 left_bound XYF_DATA = 0;
 volatile U32 left_kept XYF_DATA = 0;
 volatile uint32_t left_value XYF_DATA = 0;
 volatile uint32_t left_error XYF_DATA = 0;
-// #195 diagnostic: B's log (log_add), the entries of the request in the slot (sent: no answer seen yet) and of the
+// diagnostic: B's log (log_add), the entries of the request in the slot (sent: no answer seen yet) and of the
 // left one.
 struct RequestLog {
     U32 count;
@@ -107,11 +107,11 @@ RequestLog request_log XYF_DATA = {};
 const U32 no_entry = 0xffffffffu;
 volatile U32 log_sent XYF_DATA = no_entry;
 volatile U32 log_left_out XYF_DATA = no_entry;
-volatile U32 a_rpc XYF_DATA = 0;  // #281: A takes B's file requests (rpc_entered)
+volatile U32 a_rpc XYF_DATA = 0;  // A takes B's file requests (rpc_entered)
 const U32 op_command = 0x18;                                  // the partition select that carries a command item
 // The session with its slot free and a zeroed request object, or why not (logged: op, never sent).
 U32* claim(Stock121PeerSession*& session, Reply& why, U32 op) {
-    if (op != op_command && !a_rpc && serving() != xyf::usbp::s_ok) { // #281: A back in its file requests first
+    if (op != op_command && !a_rpc && serving() != xyf::usbp::s_ok) { // A back in its file requests first
         why = outcome(xyf_boot::link_lost() ? lost : link);
         log_end(log_add(op, 0), why.outcome, -1, 0, log_unsent);
         session = 0;
@@ -151,7 +151,7 @@ Reply submit(Stock121PeerSession& session, U32 op, U32 argument) {   // argument
 // A's answer once it came; else one poll: lost, link past bound ms since start
 // (the request stays out), or busy (still waiting).
 Reply answer(Stock121PeerSession& session, U32 start, U32 bound) {
-    if (!session.filing()) {                                            // B's poll kept its answer (#144)
+    if (!session.filing()) {                                            // B's poll kept its answer
         uint32_t value, error;
         xyf_boot::link_answer(value, error);
         const Reply r = {done, int32_t(value), error};
@@ -544,7 +544,7 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
     for (U32 guard = 0; guard != 4096 + (capacity >> 10) && code == xyf::usbp::s_ok; ++guard) {   // 7 MiB copies
         const U32 room = capacity - bytes;
         uint8_t probe[4];
-        // Range full: the 1-byte probe still runs (Test 041: ranged reads that closed right after
+        // Range full: the 1-byte probe still runs (ranged reads that closed right after
         // a full read hung a after four; reads ending with a probe or EOF never did). A ranged
         // read's probe decides nothing: with left, it runs in finish_read, before the close.
         if (!room && ranged && left) {

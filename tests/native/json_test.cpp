@@ -82,7 +82,7 @@ TEST_CASE("json: truncated and mutated fixtures stay in bounds and leave the sou
     }
 }
 
-TEST_CASE("json: config_document writes the packs and the delete marks; config_read reads them back (#290, #413)") {
+TEST_CASE("json: config_document writes the packs and the delete marks; config_read reads them back") {
     static char out[1024];
     static j::Workspace workspace;
     const char lines[] = "format=1\nbase=opxy-121\npacks:opxy-125=old\npacks=snaps,opxy_content_dc_1_0_0.tfw\n"

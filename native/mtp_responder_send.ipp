@@ -1,5 +1,5 @@
 // Part of mtp_responder.cpp, included there at this point: not compiled alone.
-// SendObject (#4): the data goes into an upload's temporary file (FileOps::upload; the target's name is untouched),
+// SendObject: the data goes into an upload's temporary file (FileOps::upload; the target's name is untouched),
 // closed, then committed: renamed onto its name in one step when every announced byte arrived, else removed. A cut
 // cable or a power cut mid-upload leaves the old file (or none) under the name, never a truncated one; the
 // temporary file is removed later (processor B's sweep at the next USB start). One file call per step.
@@ -36,7 +36,7 @@ bool Responder::send_object() {
     }
     if (stage == 2) {
         stage = 3;
-        if (fd >= 0) {                                            // #144: the last piece's answer comes with it
+        if (fd >= 0) {                                            // the last piece's answer comes with it
             const int r = ops.close(ops.context, fd);
             if (r < 0 && !failed) failed = r == f_refused ? r_access_denied : r_store_full;
             fd = -1;

@@ -118,7 +118,7 @@ int32_t pass(uint32_t now_ms, bool selection, int32_t* moves) {
     }
     int32_t total = 0;
     uint32_t rows = 0;
-    for (uint32_t k = 0; k != 4; ++k) {      // #187: each knob on its own (knob n turns column n)
+    for (uint32_t k = 0; k != 4; ++k) {      // each knob on its own (knob n turns column n)
         int32_t& p = pending[k];
         if (add[k]) {
             p += add[k];

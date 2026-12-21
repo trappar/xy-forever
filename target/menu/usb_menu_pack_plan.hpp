@@ -21,7 +21,7 @@ enum PackJobStage : U32 {
 };
 struct PackJob {
     U32 id, op, link, stage, enable, error, code, started_ms, ended_ms, moved;
-    U32 files, removed; // #418: the step's count: the pack's files (its record's; 1: unknown), the ones deleted
+    U32 files, removed; // the step's count: the pack's files (its record's; 1: unknown), the ones deleted
     char name[xpk::name_bytes], folder[xpk::name_bytes];
     char from[2][file_engine::max_path], to[2][file_engine::max_path];
     union {
@@ -38,7 +38,7 @@ void pack_job_end(U32 error, U32 code);
 bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 0, U32* files = 0);
 // What is on the device: the inbox's .tfw files (an official firmware's by its header), the retained and the enabled
 // packs that have our records, the enabled ones without (k_foreign: installed some other way). s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
-// again (the next pass) with the same a. #410, #416: each folder is read once, in order, through one open folder (a
+// again (the next pass) with the same a. Each folder is read once, in order, through one open folder (a
 // request an entry), for at most pack_scan_ms per call, so the menu loop runs meanwhile (the Content page shows itself
 // at once, reading). A scan left between calls keeps its open folder while A's handles last (file_client::mount_epoch:
 // an op 8 or 9 ends them; it starts again then); a call for another a starts again too, the open folder closed.

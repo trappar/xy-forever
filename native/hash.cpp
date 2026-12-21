@@ -10,7 +10,7 @@ const U32 constants[64] = {
     0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
     0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
     0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u};
-// #327: the transform below is written for Blackfin, which has eight data registers. Eight working words held in
+// the transform below is written for Blackfin, which has eight data registers. Eight working words held in
 // variables spill to its pointer and index registers, and a pointer register written from a data register stalls
 // the next sum made in it by several cycles: the working words stay in memory (read beside the arithmetic), and add
 // keeps every sum in data registers.
@@ -80,7 +80,7 @@ bool Sha256::update(const Byte* data, U32 count) {
     return true;
 }
 void Sha256::transform(const Byte* block) {
-    U32 w[64];                                     // #279: the whole message schedule first, then the rounds
+    U32 w[64];                                     // the whole message schedule first, then the rounds
     if ((reinterpret_cast<unsigned long>(block) & 3u) == 0) {
         const AliasU32* in = reinterpret_cast<const AliasU32*>(block);
         for (U32 i = 0; i < 16; ++i) w[i] = swap32(in[i]);

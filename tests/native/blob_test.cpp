@@ -74,7 +74,7 @@ struct Io {
         kind = it->second;
         return 1;
     }
-    // A folder read in order (#375): its children when it opened; readdirs counted.
+    // A folder read in order: its children when it opened; readdirs counted.
     std::map<uint32_t, std::vector<std::pair<std::string, uint32_t>>> folders;
     uint32_t next_dir = 0x80000000u, readdirs = 0;
     int open_dir(const char* folder, uint32_t& dir) {
@@ -193,7 +193,7 @@ TEST_CASE("copy, gc, shared references and every cut") {
     }
 }
 
-TEST_CASE("the blob folder is read once, in order; a full workspace frees in rounds (#375)") {
+TEST_CASE("the blob folder is read once, in order; a full workspace frees in rounds") {
     Io io;
     std::vector<std::pair<std::string, std::string>> lines; // (path, hash)
     for (int i = 0; i != 2000; ++i) {

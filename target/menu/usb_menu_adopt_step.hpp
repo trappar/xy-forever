@@ -5,7 +5,7 @@
 #include "menu/usb_menu_internal.hpp"
 #include "menu/usb_menu_adopt.hpp"
 namespace usb_service {
-// One step of the adoption (#178): a.step's, at most one file request.
+// One step of the adoption: a.step's, at most one file request.
 void adopt_step(AdoptSlot& a);
 // What the job adopts (a.copy, a.from), as its steps test it.
 struct AdoptKind {
@@ -17,7 +17,7 @@ static inline AdoptKind adopt_kind(const AdoptSlot& a) {
     k.upgrade = a.copy == usb_menu::adopt_upgrade;
     k.check = a.copy == usb_menu::adopt_check;
     k.other = k.check && a.from >= xa::check_previous;
-    k.from_upgrade = k.previous && a.from == xa::previous_upgrade; // #417: upgrade/'s, as the previous OS
+    k.from_upgrade = k.previous && a.from == xa::previous_upgrade; // upgrade/'s, as the previous OS
     return k;
 }
 // A file request's reply: true when the link was lost (the request's failure kept, the job failed).

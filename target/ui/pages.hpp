@@ -1,11 +1,11 @@
 #ifndef XYF_PAGES_HPP
 #define XYF_PAGES_HPP
 #include <stdint.h>
-// What every page shares (the pages themselves are frame's, #187): the Chrome and the USB and MTP marks every page
+// What every page shares (the pages themselves are frame's): the Chrome and the USB and MTP marks every page
 // draws, and scale(). No stock calls, no division helpers.
 namespace xyf { namespace ui {
 // What every page shows besides its own content. usb: a host is talking serial frames (the USB mark,
-// top right); mtp (188): an MTP command within 5 s or a transfer running (the MTP mark, left of the USB
+// top right); mtp: an MTP command within 5 s or a transfer running (the MTP mark, left of the USB
 // mark's place); activity: what a host command, a job started over USB or MTP is doing ("USB: installing
 // XY Forever", "USB: saving changes"; null: nothing), on the home page right-aligned under the marks, on the other pages
 // in place of the hint line; version: the release version ("v0.1.0"), on the home page only; image: the
@@ -19,7 +19,7 @@ struct Chrome {
     bool hollow; // the USB mark hollow (usb_pulse.hpp)
     bool mtp_hollow; // the MTP mark hollow: a transfer runs (the same pulse)
 };
-// The marks (188): "MTP" and "USB" in black on accent boxes, mark_w x mark_h each, mark_gap apart, the USB
+// The marks: "MTP" and "USB" in black on accent boxes, mark_w x mark_h each, mark_gap apart, the USB
 // box's right edge at right, each at a fixed place; a mark that is off is not drawn (both are always
 // available; lit only while active). marks_w: the width both take.
 static const int mark_w = 23, mark_h = 11, mark_gap = 3, marks_w = 2 * mark_w + mark_gap;

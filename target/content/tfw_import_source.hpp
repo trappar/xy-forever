@@ -16,7 +16,7 @@ public:
     Source();
     uint32_t begin(const char* inbox_path);
     // Opens the file read-only, checks its length, and opens the archive with the device's key
-    // (tfw_device_check::open: no signature, #279). Work must outlive all member reads.
+    // (tfw_device_check::open: no signature). Work must outlive all member reads.
     uint32_t open(xyf_core::Work* work = nullptr);
     uint32_t close(bool reopen = false);
     // The header's ciphertext SHA-256, as declared (unchecked): the pack's record names it.
@@ -24,17 +24,17 @@ public:
     // The decrypted reader is borrowed and is valid only until close().
     xyf_core::input::Reader reader();
     const char* path() const { return path_; }
-    // #279: the owner's request that was left out (file_client::write_start's kind), collected here so the source
+    // the owner's request that was left out (file_client::write_start's kind), collected here so the source
     // could leave its own read out; the owner takes its answer here instead of from left_poll.
     bool owner_kept() const { return owner_kept_; }
     file_client::Reply take_owner() {
         owner_kept_ = false;
         return owner_;
     }
-    // #279: the source's read-ahead collected, so the owner can leave its own request out; false: it failed (the
+    // the source's read-ahead collected, so the owner can leave its own request out; false: it failed (the
     // next read of the source fails).
     bool settle() { return finish_ahead(); }
-    // #279: B's cycles spent waiting for A's reads (seek, read, the read-ahead's answer), and the reads asked.
+    // B's cycles spent waiting for A's reads (seek, read, the read-ahead's answer), and the reads asked.
     uint64_t waited() const { return waited_; }
     uint32_t reads() const { return reads_; }
     uint32_t size() const { return size_; }
@@ -52,7 +52,7 @@ private:
     static bool read_at(void* context, xyf_core::U32 offset, xyf_core::Byte* out, xyf_core::U32 count);
     char path_[file_engine::max_path];
     uint32_t size_, error_, position_, cached_at_, cached_bytes_;
-    // #279 read-ahead: file_client's stream buffer in two halves. cached_ is the half being read (half_); while it
+    // read-ahead: file_client's stream buffer in two halves. cached_ is the half being read (half_); while it
     // is, the next bytes (ahead_at_, ahead_bytes_) are asked into the other one (read_start, left out: ahead_).
     // tail_: the 16 bytes before cached_at_ (the half before), which the AES chaining reads again.
     uint32_t half_, ahead_at_, ahead_bytes_, tail_at_, reads_;

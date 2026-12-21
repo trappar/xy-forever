@@ -6,7 +6,7 @@
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
-// The progress screen (#418, the "E · Dots" design: one layout for every plan, the uninstall's too): the frame's
+// The progress screen (the "E · Dots" design: one layout for every plan, the uninstall's too): the frame's
 // header (what runs; "step n of N" right when the plan has more than one step), a grid of dots for the whole plan
 // (plan_bar: the dots before its position lit, the one at it orange and blinking, so a frozen screen shows), under it
 // at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." until its total is known), at the left
@@ -31,7 +31,7 @@ void put_grouped(char*& at, const char* end, uint32_t v) {
         *at++ = d[i];
     }
 }
-// #418: bytes in MiB, tenths when the total is under 10 MiB (up: the total, else down).
+// bytes in MiB, tenths when the total is under 10 MiB (up: the total, else down).
 void put_mib(char*& at, const char* end, uint32_t bytes, bool tenths, bool up) {
     const uint32_t mib = 1u << 20;
     if (!tenths) return put_grouped(at, end, (bytes >> 20) + (up && (bytes & (mib - 1u)) ? 1u : 0u));
@@ -69,7 +69,7 @@ void texts(const Progress& p, Texts& x) {
     ui::lower_first(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
     step_text(x.step, sizeof(x.step), p.plan_now, p.plan_steps);
     count_text(p, x.count, sizeof(x.count));
-    // #291: STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the
+    // STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the
     // end, the plan finishes first (stop_later's note)
     x.line = p.note[0] ? p.note : p.cancel ? "stopping" : 0;
     x.stop = !p.cancel && !p.fixed;
@@ -88,8 +88,7 @@ void progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, 
     Texts x;
     texts(p, x);
     const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u) |
-                         (chrome && chrome->hollow ? 4u : 0u) |
-                         (chrome && chrome->mtp_hollow ? 8u : 0u); // 188: both marks
+                         (chrome && chrome->hollow ? 4u : 0u) | (chrome && chrome->mtp_hollow ? 8u : 0u); // both marks
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
     const uint32_t head = sum(sum(sum(sum(usb, x.title), x.step), x.line), activity) ^ (x.stop ? 1u : 0u);
     const uint32_t detail = sum(0, x.count);
@@ -109,7 +108,7 @@ void progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, 
         frame.labels[0] = x.stop ? "stop" : "";
         frame.labels[1] = frame.labels[2] = frame.labels[3] = "";
         frame.lit = 1;
-        // #418: the marks and the activity in this screen's own places (the heading's right is the step's): the
+        // the marks and the activity in this screen's own places (the heading's right is the step's): the
         // marks bottom right, in the keys' row (no m4 here), the activity as the bottom line when there is no note
         ui::Chrome bare = {0, false, 0, false, 0, false, false};
         if (chrome) bare.version = chrome->version, bare.image = chrome->image;
@@ -192,7 +191,7 @@ void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t s
     p.title = line;
     p.plan_now = step;
     p.plan_steps = steps;
-    if (steps == 5) { // #418: each step's share its expected time's
+    if (steps == 5) { // each step's share its expected time's
         p.plan_before = step_times::before(step_times::uninstall_ms, step - 1, 5);
         p.plan_weight = step_times::uninstall_ms[step - 1 < 5 ? step - 1 : 4];
         p.plan_total = step_times::before(step_times::uninstall_ms, 5, 5);

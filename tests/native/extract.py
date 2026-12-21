@@ -8,8 +8,8 @@ usage: extract.py ROOT OUT. Writes into OUT:
   A/B cache updates it drives (v3_default_refresh_test.cpp);
 - install_verify.inc: B's INSTALL read-back of the boot partition, verify and header_matches
   (sim_stock_writer_test.cpp);
-- content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan (#416,
-  content_carry_test.cpp).
+- content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan
+  (content_carry_test.cpp).
 - persist.inc: the session-bound save request and fingerprint, and the package session (persist_usb_test.cpp).
 """
 

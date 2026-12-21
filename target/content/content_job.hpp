@@ -19,11 +19,11 @@
 //   int mkdir(const char* path)                   0 made or already a folder, < 0 failed
 //   int rename(const char* from, const char* to)  0 ok, < 0 failed (A's engine never replaces a file at `to`)
 //   bool lost()                                   processor A stopped answering: nothing more is sent
-//   uint32_t put_back(uint8_t* t, uint32_t n)     #331: op1_factory.json with another tool's additions dropped, in
+//   uint32_t put_back(uint8_t* t, uint32_t n)     op1_factory.json with another tool's additions dropped, in
 //                                                 place: its new length, 0 when it cannot be (any SHA-256 then checked)
 // Steps: the target (manifest.json: an assembled mod set has `generation`; else the official content), the record;
 // from the official state: the stock entry's content.sha256 whose op1_factory.json line is the live catalog's SHA-256
-// (candidates; #507: else the one whose line is XY Forever's saved copy's, content-official/, else the live catalog's
+// (candidates; else the one whose line is XY Forever's saved copy's, content-official/, else the live catalog's
 // put back: never another tool's catalog saved as official; none: refused); else the saved official list is loaded.
 // The target's content/ lines of files.sha256 (each path through `allowed`; one the official list names is
 // refused). Every refusal comes before the first write. Then: from the official state, that list and the catalog
@@ -49,16 +49,16 @@ enum Error : uint32_t {                                  // job.status `error` v
     e_write = 16,
     e_rename = 17,
     e_verify = 18,
-    e_cancelled = 19,   // #291: STOP (adopt_stop)
+    e_cancelled = 19,   // STOP (adopt_stop)
     e_link = 21,
-    e_catalog = 22   // #331, a base's content set: op1_factory.json changed past putting back the official one
+    e_catalog = 22   // a base's content set: op1_factory.json changed past putting back the official one
 };
 enum Refusal : uint32_t {                                // job.status `code` with e_content
     r_not_official = 1,   // no stock entry has a content set (content.sha256) to save
     r_official_file = 2,  // the target would replace an official file
     r_no_saved = 3,       // not the official state, and no saved official list
     r_no_catalog = 4,     // the target lists no content/op1_factory.json
-    r_catalog = 5         // #507: official state, a catalog another tool changed and no official one to put back
+    r_catalog = 5         // official state, a catalog another tool changed and no official one to put back
 };
 enum Stage : uint32_t {
     st_info = 0,
@@ -92,7 +92,7 @@ struct Job {
     char target[32];
     char candidates[max_candidates][32];
     uint32_t candidate_count, candidate;
-    uint32_t source; // #507: the catalog matched: 0 the live one, 1 the saved copy, 2 the live one put back
+    uint32_t source; // the catalog matched: 0 the live one, 1 the saved copy, 2 the live one put back
     uint32_t lined;  // a stock list with a catalog line was seen (none: no stock content set)
     bool mods;                                           // the target is an assembled mod set
     bool record_on_disk;                                 // the record file exists (store renames it to .old)

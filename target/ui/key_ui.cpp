@@ -7,20 +7,20 @@
 #include "platform/cold_heap.hpp"
 // The menu runs inside file boot's link session (every build mode has file boot).
 #include "ui/menu_view.hpp"   // XY Forever menu state machine + pages
-#include "boot/boot.hpp"        // Test030: link hooks, library catalog and boot choice
+#include "boot/boot.hpp"        // link hooks, library catalog and boot choice
 #include "ui/pages.hpp"  // XY Forever screens (own font/logo; no stock console)
-#include "ui/frame.hpp"    // #187: the redesigned frame (the starting, question, message screens)
+#include "ui/frame.hpp"    // the redesigned frame (the starting, question, message screens)
 #include "boot/mods_io.hpp"     // the saved inputs and the boot plan
 #include "ui/mods_view.hpp"   // the progress screen
 #include "ui/key_repeat.hpp"        // - / + repeat while held
 #include "ui/knob_input.hpp"        // knob turns move the selection
 #include "menu/usb_menu.hpp"
 #include "ui/crash_screen.hpp"      // the crash screen's lines (key_ui_crash.ipp)
-#include "ui/saver.hpp"         // #315: the screen saver
-#include "ui/screen.hpp"        // #455: which screen a frame shows
+#include "ui/saver.hpp"         // the screen saver
+#include "ui/screen.hpp"        // which screen a frame shows
 // B's exception vector while the menu has the screen (key_ui_crash.ipp, asm).
 extern "C" void xyf_crash_vector() __asm__("xyf_crash_vector");
-// Test018 (see key_ui.hpp). Addresses are the authenticated 1.2.1 bootloader,
+// Hold-key UI (see key_ui.hpp). Addresses are the authenticated 1.2.1 bootloader,
 // mapped offline in private/xy-forever/analysis/bootloader-121-listing/FINDINGS.md.
 namespace xy_forever { namespace key_ui {
 // Initialized data, not BSS: the cold link has no zero-initialization.
@@ -37,7 +37,7 @@ const uint32_t psoc_open = psoc + 0x7f61u;   // comm open flag (cleared by boot 
 const uint32_t psoc_greeted = psoc + 0x80f4u;
 const uint32_t framebuffer = 0x8803dc58u;    // current display framebuffer pointer
 const uint32_t frame_pending = 0x11905f30u;  // display mailbox flag (vsync ISR clears)
-// Test018/019: the vsync (PINT) callback never runs at cold time and the
+// the vsync (PINT) callback never runs at cold time and the
 // display DMA busy flag is already stale (1) at entry, so frames were drawn
 // but never sent. Present synchronously like the stock 88a1de7c instead.
 const uint32_t smc_dma_active = 0x11905cc0u; // display DMA busy (DMA ISR or 889eed4c clears)
@@ -71,10 +71,10 @@ using xyf::spans::crc_at;
 uint8_t byte(uint32_t address) { return *reinterpret_cast<const volatile uint8_t*>(address); }
 uint32_t word(uint32_t address) { return *reinterpret_cast<const volatile uint32_t*>(address); }
 using xyf::clock::cycles_div1024;
-// 400 MHz core clock (stock timer rate word 0x88a2ef28 = 400000000, Test017):
+// 400 MHz core clock (stock timer rate word 0x88a2ef28 = 400000000):
 // 390625 units of 1024 cycles per second, so ms = units / 390.625 = units *
 // 0.00256 ~= units * 21 / 8192 (+0.14%; no division; clock: no overflow for ~3 h).
-// Test018 used *41/16, which is microseconds: its "20 s" timeout was 20 ms.
+// Not *41/16, which gives microseconds: a "20 s" timeout would be 20 ms.
 uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }
 
 const uint32_t paint = 0x5ca1ab1eu, stack_top = XYF_STACK_END;
@@ -119,11 +119,11 @@ bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }
 xyf::mods::Frame mods_frame XYF_DATA = {}; // what the framebuffer holds of the progress screen
 
 #include "key_ui_keys.ipp" // the keys, the screen's facts, whether the menu is wanted (shared with the simulator)
-#include "key_ui_where.ipp" // where B waits (#114): the corner code (shared with the simulator)
+#include "key_ui_where.ipp" // where B waits: the corner code (shared with the simulator)
 #include "key_ui_crash.ipp" // the crash screen: its record and text, before the draw
 #include "key_ui_display.ipp" // the screen model, the draw, the present
 
-// Test 054: 0 unchecked, 1 display code matches its CRC, 2 refused (never draws).
+// 0 unchecked, 1 display code matches its CRC, 2 refused (never draws).
 volatile uint32_t service_checked XYF_DATA = 0;
 
 // ---- B's menu (xy_forever_key_ui, below): the checks before it, the heap around it; its loop: key_ui_menu.ipp
@@ -151,7 +151,7 @@ uint32_t heap_check(uint32_t& brk) {
     return uint32_t(ok) | uint32_t(result_code) << 8;
 }
 
-// The end of a menu pass (key_ui_menu.ipp): #144: shorter while MTP traffic runs; #416: none while a job works.
+// The end of a menu pass (key_ui_menu.ipp): shorter while MTP traffic runs; none while a job works.
 void pass_pause(bool plan) {
     if (const uint32_t pause = plan ? 0u : xy_forever::usb_menu::menu_pause_us()) delay_us(pause);
 }
@@ -162,7 +162,7 @@ void pass_pause(bool plan) {
 // B's menu: the checks, the first frame, the key link, the menu, then the stock teardown before the boot goes on.
 extern "C" void xy_forever_key_ui() {
     Result& r = result;
-    r.version = 4; // 4: Test021+ menu (layout as 3)
+    r.version = 4; // 4: menu (layout as 3)
     r.start_cycles = cycles_div1024();
     r.role = byte(role_byte);
     read_snapshot(r);
@@ -206,9 +206,9 @@ extern "C" void xy_forever_key_ui() {
 
 #if defined(XYF_FRAME_LOG)
 namespace xy_forever { namespace key_ui {
-// #415: the frame log (key_ui.hpp), on the menu log's clock (usb_menu clock_ms) where there is one. Not inlined: the
+// the frame log (key_ui.hpp), on the menu log's clock (usb_menu clock_ms) where there is one. Not inlined: the
 // verifier finds the frame log by this symbol.
-// #416: the pass's longest part so far (key_ui.hpp Lap): its tag and length, and when the last part ended.
+// the pass's longest part so far (key_ui.hpp Lap): its tag and length, and when the last part ended.
 uint32_t lap_worst_tag XYF_DATA = 0, lap_worst_ms XYF_DATA = 0;
 uint32_t lap_at XYF_DATA = 0;
 void frame_lap(uint32_t tag) {
@@ -232,7 +232,7 @@ __attribute__((noinline)) void frame_log_mark(FrameMark mark) {
 #endif
 
 namespace xy_forever { namespace key_ui {
-// #416: before B resets, the last frame's display DMA done (present returns while it runs; on A none ever started) and
+// before B resets, the last frame's display DMA done (present returns while it runs; on A none ever started) and
 // the stock vector back.
 void crash_disarm() {
     if (frame_sending && dma_idle(50)) wait_dma();
@@ -247,7 +247,7 @@ void crash_fault(uint32_t kind) {
 }}
 
 namespace xy_forever { namespace key_ui {
-// Test 054 (b, USB service): XY Forever header + "USB service" + four lines.
+// b, USB service: XY Forever header + "USB service" + four lines.
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
 // the display span; never touches the PSoC link. Returns false if not drawn.
 bool service_screen(const char* a, const char* b, const char* c, const char* d) {

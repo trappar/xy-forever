@@ -23,7 +23,7 @@
 //  - --idle-wall (interactive runs: python -m xyf_dev.sim passes it unless --idle-still): where the clock
 //    would stand still, it follows the host's clock instead, in steps of up to max_rest_step, so an idle
 //    device's own timers (a deferred save, a keepalive) fire at a person's pace. Never in tests: their device
-//    time moves only by advance, until and settle, so a loaded host never changes an outcome (#240).
+//    time moves only by advance, until and settle, so a loaded host never changes an outcome.
 //  - A step goes no further than the next known event (a processor's bounded wait's end too); it is 1 ms after
 //    any activity and doubles while nothing happens, up to max_step (max_rest_step with B at rest; the device's
 //    own timers are not known events, but for a held key's next repeat: they fire within that).

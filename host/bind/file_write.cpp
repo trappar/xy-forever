@@ -1,4 +1,4 @@
-// The XY Forever USB file write (Test 049; target/link/storage_server.cpp's non-device part): B's FILE_WRITE path
+// The XY Forever USB file write (target/link/storage_server.cpp's non-device part): B's FILE_WRITE path
 // scope
 // and its constants.
 #include <nanobind/nanobind.h>

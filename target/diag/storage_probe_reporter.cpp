@@ -20,7 +20,7 @@ extern "C" void xy_forever_storage_report() {
     // The operator supplies this directory. No mkdir, user-file scan or cleanup
     // occurs here. File creation is deferred until the normal OS has mounted FS.
 #if defined(XYF_CENSUS_BYTES)
-    // Test017: one file per processor, named by the cold role byte; report
+    // one file per processor, named by the cold role byte; report
     // followed by the census written below the reporter (excluded from heap).
     char path[] = XYF_REPORT_PATH;
     for (U32 i = 0; path[i]; ++i)

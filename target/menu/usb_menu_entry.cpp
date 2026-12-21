@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): The public entry points; #65: Ask before USB control; diag.crash (test build only, #102).
+// XY Forever USB service (usb_menu.hpp): The public entry points; Ask before USB control; diag.crash (test build only).
 #include "menu/usb_menu_entry.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -18,7 +18,7 @@ const char* menu_uninstall() {
            code == P::s_busy ? "Busy: try again." :
                                "Uninstall can't start: check storage.";
 }
-// #417: the page's check: 0 not started this visit, else what the page says (1 while its job, id, runs)
+// the page's check: 0 not started this visit, else what the page says (1 while its job, id, runs)
 U32 check_state XYF_DATA = 0, check_id XYF_DATA = 0;
 uint32_t uninstall_check(bool shown) {
     U32 &state = check_state, &id = check_id;
@@ -43,7 +43,7 @@ bool uninstall_key(uint32_t key, bool pressed) {
     if (uninstall_active()) return true;
     if (!uninstall_owned() || uninstall_job.dismissed) return false;
     if (pressed && (key == xyf::menu::key_track1 || key == xyf::menu::key_stop ||
-                    xyf::menu::as_play(key) == xyf::menu::key_play)) // #187: m1 back, as PLAY and STOP did
+                    xyf::menu::as_play(key) == xyf::menu::key_play)) // m1 back, as PLAY and STOP did
         uninstall_job.dismissed = true;
     return true;
 }
@@ -56,7 +56,7 @@ uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uin
     const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
                        u.step == un_hash_stage || u.step == un_flash;
     done = bytes && u.step != un_flash ? u.at : 0; // (the boot partition's write: one call, its bytes known after it)
-    total = bytes && (u.stock || u.step != un_read) ? u.bytes : 0; // #417: a previous image's size: known once read
+    total = bytes && (u.stock || u.step != un_read) ? u.bytes : 0; // a previous image's size: known once read
     unit = bytes ? 2u : 0u;
     if (u.step == un_switching) { // the content restored: its files
         const ContentSlot& c = cslot();
@@ -106,10 +106,10 @@ bool workspace_needs_swap(const char* id) { return ws_needs_swap(id); }
 uint32_t presence() {
     // 1: the stock bootloader started USB (MSC). It does so only on its "wait
     // for battery" path (88a1dbae: 88a1c8fc -> 88a35044(0x40)), i.e. powered on
-    // from the USB-powered off state (Tests 017 run 2 / 021 vs 017 run 1 / 023).
+    // from the USB-powered off state.
     // 2: not started, but the PSoC power status says USB power (stock 88a1c8fc:
-    // [0x88a1cdb4] == 0x16): fast power cycle or software reset (Test 038:
-    // REBOOT and a quick off/on both skipped the service).
+    // [0x88a1cdb4] == 0x16): fast power cycle or software reset
+    // (REBOOT and a quick off/on both skipped the service).
     if (byte(0x88a35934u) == 1 && (word(0x88a3593cu) & 0x40u)) return 1;
     // 3: our own REBOOT left the marker (usb_menu.hpp). The PSoC power status
     // is not used: it read 0x10 with and without USB.
@@ -183,9 +183,9 @@ void dry_run_finish(const void* block, uint32_t bytes) {
     reset_self();
 }
 
-// Test 058: the XY Forever menu keeps USB (key_ui opens the menu without PLAY).
+// the XY Forever menu keeps USB (key_ui opens the menu without PLAY).
 bool menu_requested() { return menu_usb == 1u || menu_usb == 2u; } // 3: USB kept, no menu asked
-// Test 060: PLAY at power-on: the menu starts USB itself so the host can attach.
+// PLAY at power-on: the menu starts USB itself so the host can attach.
 volatile U32 usb_off XYF_DATA = 0; // 097: why the menu has no USB (0 = none)
 #if defined(XYF_MTP_USB)
 volatile U32 usb_deferred XYF_DATA = 0; // menu_usb 2, USB not started yet
@@ -195,7 +195,7 @@ void menu_start_usb() {
     if (menu_usb == 3u) {
         menu_usb = 1;
         return;
-    } // Test 062: USB kept from the service
+    } // USB kept from the service
     if (menu_usb) return;
     usb_off = identity() ? 1u : file_client::identity() ? 2u : 0u;
     if (usb_off) return;
@@ -215,13 +215,13 @@ const char* usb_notice() {
            usb_off == 2u ? "USB off: stock storage code changed (2)." :
                            0;
 }
-// Test 062: file-boot progress on the service screen (only after a HELLO this boot).
+// file-boot progress on the service screen (only after a HELLO this boot).
 void progress(const char* a, const char* b) { say(a, b); }
-// ---- Test 065: one link session; the menu is home and answers every USB command ----
+// ---- one link session; the menu is home and answers every USB command ----
 void rpc_reset(uint32_t item) { // a left RPC mode (a transfer item was sent)
     read_enabled = 0;
-    file_client::rpc_left(); // #281: the next file request asks A back first
-    file_client::log_note(file_client::log_transfer, item); // #195 diagnostic: B's log
+    file_client::rpc_left(); // the next file request asks A back first
+    file_client::log_note(file_client::log_transfer, item); // diagnostic: B's log
 }
 void stack_watch(uint32_t painted_begin) { stack_paint_begin = painted_begin; }
 bool home_active() { return home != 0; }
@@ -247,7 +247,7 @@ const char* host_line(U32 line) {
            line == line_files     ? "USB: checking files" :
                                     nullptr;
 }
-// The requests that change something, and their line. #413: a file the host stages or writes has none (the USB mark
+// The requests that change something, and their line. A file the host stages or writes has none (the USB mark
 // says a host works; its line and bar cost the transfer's pace, and say nothing the mark does not).
 // What the request gates (busy, the USB line) see: a prepared pick as the storage change it is (t_prepare).
 U32 request_gate(uint8_t type, const uint8_t* payload, U32 length) {
@@ -290,7 +290,7 @@ void crash_command(uint8_t seq, const uint8_t* payload, U32 length) {
 
 U32 trust_state XYF_DATA = trust_none;
 U32 trust_bus XYF_DATA = 0; // usb_connection() when trust_state was set
-// The USB bus resets so far: on the composite (every USB mode, #191), our driver's count (mtp_usb.cpp on_event 4);
+// The USB bus resets so far: on the composite (every USB mode), our driver's count (mtp_usb.cpp on_event 4);
 // the simulator models it (control "unplug"). The stock serial service (the composite's fallback) tells us none:
 // there an answer lasts until the device restarts.
 U32 usb_connection() {
@@ -311,7 +311,7 @@ uint32_t confirm_on() {
 #endif
     return stored_confirm;
 }
-// #474: whether the setting is known: settings.json read (in the simulator without --ask: Off, known at once).
+// whether the setting is known: settings.json read (in the simulator without --ask: Off, known at once).
 bool confirm_known() {
 #if defined(XYF_SIM)
     if (!::xyf_sim::ask()) return true;
@@ -337,14 +337,14 @@ void trust_check() {
     trust_first = 0;
     xs::gate_clear(confirm_gate);
 }
-// A request but hello: the status that refuses it (not_ready, waiting, declined), or 0 to answer it. #474: until
+// A request but hello: the status that refuses it (not_ready, waiting, declined), or 0 to answer it. Until
 // settings.json is read (a slow storage start or a repair; on the device USB starts after usb_settings_ms without it)
 // every request is not_ready: the rule is unknown, so neither asked nor answered.
 U32 trust_refuses(U32 type) {
     if (type == t_mtp_tunnel) return 0; // MTP, as on its own interface
     if (!confirm_known()) return P::s_not_ready;
     trust_check();
-    if (trust_first && trust_state != trust_allowed && trust_state != trust_refused) { // #407: the first start
+    if (trust_first && trust_state != trust_allowed && trust_state != trust_refused) { // the first start
         const bool asking = trust_state == trust_asking;
         trust_state = trust_allowed;
         xs::gate_clear(confirm_gate);
@@ -376,7 +376,7 @@ void trust_turn() {
 #endif
     key_ui::host_view(); // the page again
 }
-// #191 USB mode MTP (serial_off): every request but hello is refused (serial_off), the MTP tunnel aside (diag.mtp: MTP,
+// USB mode MTP (serial_off): every request but hello is refused (serial_off), the MTP tunnel aside (diag.mtp: MTP,
 // as on its own interface). Checked per request, so a pick applies to the next one.
 bool serial_refuses(U32 type) {
     if (type == t_mtp_tunnel) return false;

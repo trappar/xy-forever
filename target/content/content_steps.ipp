@@ -26,7 +26,7 @@ template<class Io> static void info_step(Job& j, Io& io) {
         return;
     }
     manifest::legacy_info(work.manifest, info);
-    j.mods = info.has_generation || info.has_content; // its own content (#407: what a first start found)
+    j.mods = info.has_generation || info.has_content; // its own content (what a first start found)
     j.stage = st_record;
     note(j, "record");
 }
@@ -81,7 +81,7 @@ template<class Io> static void candidate_step(Job& j, Io& io) {
             fail(j, e_content, r_not_official, "no stock content set");
             return;
         }
-        j.stage = st_source; // #507: no list names this catalog: the next source
+        j.stage = st_source; // no list names this catalog: the next source
         return;
     }
     if (!join(p, firmware, bytes(j.candidates[j.candidate]), length(j.candidates[j.candidate]), "/content.sha256")) {
@@ -101,7 +101,7 @@ template<class Io> static void candidate_step(Job& j, Io& io) {
     ++j.candidate;
 }
 
-// st_source (#507): the saved official copy, else the live catalog put back (#331): its bytes and SHA-256.
+// st_source: the saved official copy, else the live catalog put back: its bytes and SHA-256.
 template<class Io> static void source_step(Job& j, Io& io) {
     char* const p = j.path;
     if (j.source == 2) {
@@ -241,7 +241,7 @@ template<class Io> static void target_step(Job& j, Io& io) {
     note(j, "switching");
 }
 
-// st_keep (#407): the previous entry's files, in content/ only, moved into its folder before any change.
+// st_keep: the previous entry's files, in content/ only, moved into its folder before any change.
 template<class Io> static void keep_step(Job& j, Io& io) {
     char* const p = j.path;
     if (j.index == j.record_count) {

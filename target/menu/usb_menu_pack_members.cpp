@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #279: a sound pack's import: its members, blobs, records and publish; the toggle.
+// XY Forever USB service (usb_menu.hpp): a sound pack's import: its members, blobs, records and publish; the toggle.
 #include "menu/usb_menu_pack_members.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -30,7 +30,7 @@ static U32 pack_import_member(PackImportJob& j) {
     auto opened = file_client::create_blob(path);
     if (!opened.outcome && opened.value == P::s_storage && file_client::make_folders(path, mounted) == P::s_ok)
         opened = file_client::create_blob(path); // its folders first (mkdir -p), as open_write
-    // #291: resumed, a member past the progress record may be there (a new sealed file is never an existing one)
+    // resumed, a member past the progress record may be there (a new sealed file is never an existing one)
     if (j.resumed && !opened.outcome && opened.value == P::s_storage && j.io.unlink(path) == 0)
         opened = file_client::create_blob(path);
     if (opened.outcome || opened.value) {
@@ -73,7 +73,7 @@ static U32 pack_import_member(PackImportJob& j) {
 }
 // Publish and link the verified members only after closing the TFW reader. Each member is already a sealed file
 // (mode 0444, written by B and hashed as it went): it becomes its blob by one rename, unless the blob is there.
-// #279: a new blob takes three requests: the rename, the link, its rename over the member's name. The link's scratch
+// a new blob takes three requests: the rename, the link, its rename over the member's name. The link's scratch
 // name is removed first only when A refuses the link (one left by an import cut short).
 static U32 pack_import_begin_blobs(PackImportJob& j) {
     if (const U32 closed = j.source.close()) return closed;
@@ -97,7 +97,7 @@ static U32 pack_import_blob(PackImportJob& j) {
     switch (j.blob_step) {
     case pb_try: { // the member's file becomes the blob, unless one is there (A refuses: the target exists)
         ml::blob_path(path, reinterpret_cast<const char*>(expected));
-        if (j.resumed) { // #291: members a pause or a cut left linked to their blobs (one inode) are done
+        if (j.resumed) { // members a pause or a cut left linked to their blobs (one inode) are done
             xyf::managed_asset::File own = {}, blob = {};
             const int mine = j.io.stat_asset(file, own), there = j.io.stat_asset(path, blob);
             if (mine < 0 || there < 0) break;
@@ -256,8 +256,8 @@ static U32 pack_import_record(PackImportJob& j) {
     w.text("sha256", hex);
     w.text("source", j.source_name);
     w.text("runs_on", "official");
-    w.number("bytes", j.layout.bytes); // #292: its unpacked size, for the Content page's disk figure
-    w.number("files", j.layout.files); // #418: its files, the count turning it on, off or deleting it shows
+    w.number("bytes", j.layout.bytes); // its unpacked size, for the Content page's disk figure
+    w.number("files", j.layout.files); // its files, the count turning it on, off or deleting it shows
     const U32 size = w.end();
     if (!size) return P::s_refused;
     const auto bytes = reinterpret_cast<const uint8_t*>(record);
@@ -284,7 +284,7 @@ static U32 pack_import_publish(PackImportJob& j) {
 }
 
 static U32 pack_import_member_index(const PackImportJob& j) { return j.member << 16 | U32(j.blob_step); }
-// #413: the import's count, as the progress screen (its bar, percent and "X of Y") and job.status show it: its files,
+// the import's count, as the progress screen (its bar, percent and "X of Y") and job.status show it: its files,
 // each seven eighths done when extracted (its reference: a resumed import's too) and whole when linked (dc, 1 816
 // files: extracting took 345 s, linking 63 s; eighths: no division on B), so it rises from the first member to the
 // end with no pause at the total while linking runs. Before, it read 0 until linking began while the bar moved by time.
@@ -305,7 +305,7 @@ void pack_import_pump() {
     XYF_LAP(lap_pack_import);
     const U32 was = U32(j.step);
     pack_import_step(j);
-    XYF_LAP_AT(lap_pack_step, was); // #416: the import's step
+    XYF_LAP_AT(lap_pack_step, was); // the import's step
 }
 static void pack_import_step(PackImportJob& j) {
     if (j.step == ps_close) {
@@ -334,7 +334,7 @@ static void pack_import_step(PackImportJob& j) {
         }
         return;
     }
-    // #291: a pause takes effect between two members (a member being extracted stops at its next checkpoint and is
+    // a pause takes effect between two members (a member being extracted stops at its next checkpoint and is
     // extracted again at the resume), never inside one member's blob steps; the members done so far are recorded.
     if (j.cancelled && (!j.pause || j.step != ps_blobs || j.blob_step == pb_try)) {
         if (j.pause && j.step == ps_extract && j.member != j.batch_from && !j.io.lost()) pack_progress_write(j);
@@ -364,12 +364,12 @@ static void pack_import_step(PackImportJob& j) {
         j.step = ps_extract;
         break;
     case ps_extract: {
-        // #279: members for a slice per pass, as the blobs below (a large one takes its time: its checkpoints turn
+        // members for a slice per pass, as the blobs below (a large one takes its time: its checkpoints turn
         // USB); the source's read-ahead is collected before the menu loop runs.
         const U32 start = now();
         do {
             if (j.member == j.archive.count) j.step = ps_blob_begin;
-            else if (!(code = pack_import_member(j))) { // #291: the progress record at its points
+            else if (!(code = pack_import_member(j))) { // the progress record at its points
                 j.batch_bytes += j.entries[j.member - 1].size;
                 if (j.batch_bytes >= progress_bytes || j.member - j.batch_from >= progress_members)
                     code = pack_progress_write(j);
@@ -457,7 +457,7 @@ U32 pack_import_toggle(const char* name, bool enable) {
         if (n != 64 || sha[n]) return P::s_unsupported;
     }
 
-    // #195: an imported pack is enabled on any official base (untested there: the menu and packs list say so);
+    // an imported pack is enabled on any official base (untested there: the menu and packs list say so);
     // disabling it from the menu recovers.
     if (to_kind != -2 && (to_kind != 1 || pack_kind(io, to_root, name) != -2)) return P::s_state;
     const U32 window = enter_writes();

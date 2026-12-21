@@ -56,8 +56,8 @@ struct {
 struct {
     U32 a_state_write, last_status;
 } result;
-U32 b_catalog_ok = 0, b_lost = 0, b_fetching = 0; // 191: no catalog request in flight here
-#define XYF_A_STORAGE_WORD 0u // 191: A's storage word (file_boot.cpp)
+U32 b_catalog_ok = 0, b_lost = 0, b_fetching = 0; // no catalog request in flight here
+#define XYF_A_STORAGE_WORD 0u // A's storage word (file_boot.cpp)
 catalog::Catalog cached;
 struct Stock121PeerSession {
 } session;
@@ -165,7 +165,7 @@ TEST_CASE("same-session default and failure paths") {
     REQUIRE(reply == P::s_ok);
     expect_default("stock");
 
-    // #470: a pack change saved starts the menu's pack scan, its folder open between passes; A writes nothing while
+    // a pack change saved starts the menu's pack scan, its folder open between passes; A writes nothing while
     // B holds one (the reply was storage): the scan is ended first
     initialize();
     storage_server::scan_folder = 1;

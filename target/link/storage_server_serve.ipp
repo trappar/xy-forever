@@ -6,7 +6,7 @@ namespace {
 void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
     if (stage_query(request, session)) return;
     if (managed_link_query(context, request, session)) return;
-    // While B writes create's file (#195) it still reads its source: reads and seeks pass, as anything else waits.
+    // While B writes create's file it still reads its source: reads and seeks pass, as anything else waits.
     const bool source =
         managed_writing() && ((word(request) == file_engine::read_class && byte(request + 5) == 0x2au) ||
                               (word(request) == partition_class && byte(request + 5) == 0x2cu));

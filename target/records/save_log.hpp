@@ -13,11 +13,11 @@ static const char folder[] = "/yaffs2/xy-forever/log";
 static const char path[] = "/yaffs2/xy-forever/log/save-times.txt";
 static const char part_path[] = "/yaffs2/xy-forever/log/save-times.txt.part";
 static const uint32_t max_records = 20, max_line = 1024, max_text = max_records * max_line;
-// The parts, in the order of a Save (job_*: the parts of the mod build until #402; kept as the log's format).
+// The parts, in the order of a Save (job_*: the parts of the former mod build; kept as the log's format).
 enum Part : uint32_t {
     p_list = 0,       // the page's package list and saved toggles (before the build is asked for)
     p_check,          // the save's checks: base, the slot's stamp, the request
-    p_cset_list,      // #183 the base's content set: the state and the listing
+    p_cset_list,      // the base's content set: the state and the listing
     p_cset_open,      // its files opened and closed
     p_cset_read,      // waiting for A's reads (each half read while the one before is hashed)
     p_cset_sha,       // hashing (and the list's lines)

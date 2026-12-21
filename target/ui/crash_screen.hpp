@@ -13,7 +13,7 @@ struct Record {
     uint32_t taken, seqstat, retx, rets;
 };
 static const uint32_t line_bytes = 64;      // 63 characters at most: the 1x font fits 74 across
-// cause and at are the screen's two big lines (#387: "Cause 0x26", "At 0x8ab03d14").
+// cause and at are the screen's two big lines ("Cause 0x26", "At 0x8ab03d14").
 struct Text {
     char cause[line_bytes], name[line_bytes], at[line_bytes], from[line_bytes], seqstat[line_bytes], where[line_bytes];
 };
@@ -58,7 +58,7 @@ inline __attribute__((always_inline)) uint32_t put_hex(char* line, uint32_t at, 
     line[at] = 0;
     return at;
 }
-// where: B's where word at the fault (where.hpp): the wait it was in, else the last one it left (#114).
+// where: B's where word at the fault (where.hpp): the wait it was in, else the last one it left.
 inline void describe(const Record& r, uint32_t where, Text& t) {
     const uint32_t cause = r.seqstat & 0x3fu;
     put_hex(t.cause, put(t.cause, 0, "Cause "), cause, 2);
@@ -70,7 +70,7 @@ inline void describe(const Record& r, uint32_t where, Text& t) {
     const uint32_t n = put(t.where, 0, in ? "Waiting in " : code ? "Not waiting; last wait " : "No wait yet");
     if (code) xyf::where::label(t.where, n, line_bytes - n, code);
 }
-// The product's screen (#387): the cause and the fault address in the largest type, the rest below.
+// The product's screen: the cause and the fault address in the largest type, the rest below.
 inline void draw(uint16_t* fb, const Text& t, const ui::Chrome* chrome) {
     char image[line_bytes];
     const uint32_t n = put(image, 0, chrome && chrome->image ? chrome->image : "");   // "image <id>"

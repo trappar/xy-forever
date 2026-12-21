@@ -1,4 +1,4 @@
-# The native code built for the host, for the tests (#233): one nanobind extension (xyf_hosttest._native, a
+# The native code built for the host, for the tests: one nanobind extension (xyf_hosttest._native, a
 # submodule per bind/NAME.cpp) and one doctest binary (xyf_hosttest/doctest: the C++ unit tests). `uv sync` builds
 # both once; a C++ edit rebuilds only what it touched (pyproject.toml: cache-keys, build-dir; the build runs in
 # the project environment, not an isolated one, so the build folder survives between builds).
@@ -140,7 +140,7 @@ add_custom_command(OUTPUT ${EXTRACT_OUT}
 target_sources(doctest PRIVATE ${EXTRACT_OUT})
 target_include_directories(doctest PRIVATE ${EXTRACTED})
 
-# Programs and loadable libraries the tests and the host tools run (#229), each its own build with its own defines and
+# Programs and loadable libraries the tests and the host tools run, each its own build with its own defines and
 # flags where the extension's one build cannot serve: fresh static state per test (a library copied and loaded
 # again), a define's variants, the sanitizers, a host tool, the simulator. xyf_hosttest.program(NAME) finds one
 # (programs.json: its file and the repository sources it compiles, for --testmon).

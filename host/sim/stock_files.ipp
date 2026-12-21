@@ -3,7 +3,7 @@
 struct Handle {
     bool used = false, directory = false, written = false, library = false, tmp = false; // tmp: read_fault's
     int fd = -1;
-    int watch = -1; // #419: its index in XYF_SIM_WATCH_READS (-1: not watched)
+    int watch = -1; // its index in XYF_SIM_WATCH_READS (-1: not watched)
     DIR* dir = 0;
 };
 const unsigned max_handles = 64;
@@ -84,7 +84,7 @@ bool write_fault(uint32_t bytes, int& error, bool data = true) {
 }
 bool provider();
 int handle_of(int fd) { return fd >= 0 && unsigned(fd) < max_handles && handles[fd].used ? fd : -1; }
-// #419: path's index in XYF_SIM_WATCH_READS, else -1.
+// path's index in XYF_SIM_WATCH_READS, else -1.
 int watched(const char* path) {
     const char* list = getenv("XYF_SIM_WATCH_READS");
     const size_t n = path ? strlen(path) : 0;
@@ -127,7 +127,7 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
 }
 int read_file(int h, uint8_t* out, uint32_t count) {
     if (handle_of(h) < 0 || handles[h].directory) return fail(9);
-    const int32_t k = shared->read_fault, kind = shared->read_fault_kind;   // fault hook (#327)
+    const int32_t k = shared->read_fault, kind = shared->read_fault_kind;   // fault hook
     const bool hit = handles[h].tmp && k > 0 && (shared->read_fault = k - 1) == 0;
     if (hit && kind == 1) {
         log("fault: read failed");
@@ -208,7 +208,7 @@ int rename_object(const char* from, const char* to) {
     int error = 0;
     if (!media(error) || write_fault(0, error, false)) return failed(error);
     const int32_t n = shared->rename_fault, kind = shared->rename_fault_kind;   // fault hook
-    const bool menu_log = strstr(to, "/xy-forever/log/menu.txt") != nullptr;  // #356: aimed past the menu log's own
+    const bool menu_log = strstr(to, "/xy-forever/log/menu.txt") != nullptr;  // aimed past the menu log's own
     const bool hit = n > 0 && !menu_log && (shared->rename_fault = n - 1) == 0;
     if (hit && kind == 1) {
         log("fault: rename failed");

@@ -16,7 +16,7 @@ struct State;
 // host tool (xyf_host.py) read status/files, stage a build, install it into
 // the NAND boot partition and reboot, without the dev menu or key presses.
 //
-// Entry (boot model v3, Test 065): the menu is home. b's file boot opens the menu
+// Entry (boot model v3): the menu is home. b's file boot opens the menu
 // with USB after our own REBOOT (marker), with PLAY at power-on, or when the default
 // can't boot; menu_start_usb restarts the stock smxUSBD with the CDC "Serial"
 // function only (88a35044 mask 0x400) and the menu loop answers every command
@@ -40,19 +40,19 @@ static const uint32_t magic = 0x31425355u;          // "USB1"
 // b SDRAM (hold-mode b never uses its session scratch 0x8b800000..0x8b810000
 // except the remote-read tail): frame buffers, file buffer, read-back buffer.
 static const uint32_t rx_frame = 0x8b800000u, tx_frame = 0x8b802000u, file_buffer = 0x8b804000u;
-static const uint32_t rx_chunk = 0x8b80c000u, rx_chunk_bytes = 0x800u; // CDC reads (Test 038: was 256 B on the stack)
-// Test 038: a 4 KiB READ_FILE reply hung b (the 1.6 KB STATUS reply never
+static const uint32_t rx_chunk = 0x8b80c000u, rx_chunk_bytes = 0x800u; // CDC reads (was 256 B on the stack)
+// a 4 KiB READ_FILE reply hung b (the 1.6 KB STATUS reply never
 // has); ranged reads return at most 1 KiB until that is understood.
 static const uint32_t read_range_max = 1024;
-// SCREEN (Test 053): read-only view of b's display framebuffer (pointer at the
+// SCREEN: read-only view of b's display framebuffer (pointer at the
 // stock word 0x8803dc58, as key_ui; layout in gfx.hpp: 480 columns stored
 // right-to-left, 256 RGB565 pixels each). Only inside [fb, fb + screen_bytes).
 static const uint32_t screen_pointer = 0x8803dc58u, screen_bytes = 0x3c000u;
 // PSoC power status (stock 88a1c8fc reads it; 88a1cc38 stores it): 0x16 = USB power.
-// Recorded only: it read 0x10 on charging-path boots and fast power cycles alike
-// (Test 039 reports 031-033 / 038), so it cannot detect USB.
+// Recorded only: it read 0x10 on charging-path boots and fast power cycles alike,
+// so it cannot detect USB.
 static const uint32_t power_status_address = 0x88a1cdb4u, power_status_usb = 0x16;
-// Reboot marker (Test 040): REBOOT writes {magic, ~magic, count} here and flushes
+// Reboot marker: REBOOT writes {magic, ~magic, count} here and flushes
 // it before the processor reset; SDRAM survives the reset (not a power-off). The
 // next cold entry sees it, clears it and runs the service even though the stock
 // bootloader did not start USB. Above the staging/read-back buffers; no LDR
@@ -63,24 +63,24 @@ static const uint32_t reboot_marker = 0x8bfff000u, reboot_magic = 0x52465859u; /
 // therefore comes back into the service, at most max_crash_restarts times
 // in a row, then the boot is normal.
 static const uint32_t marker_reboot = 1, marker_active = 2, max_crash_restarts = 3;
-// Test 057's USB probe (b started USB itself and waited probe_ms for the stock
-// host bus-reset flag at host_flag/host_stamp) was removed after Test 060; its
+// An earlier USB probe (b started USB itself and waited probe_ms for the stock
+// host bus-reset flag at host_flag/host_stamp) was removed; its
 // constants stay for report decoding. present = 4 meant "probe found a host".
 static const uint32_t probe_ms = 1500, probe_present = 4;
-static const uint32_t play_present = 5; // Test 063: service entered with PLAY at power-on
+static const uint32_t play_present = 5; // service entered with PLAY at power-on
 static const uint32_t host_flag = 0x88a35929u, host_stamp = 0x88a3592cu;
-// HOLD (Test 041; v3: home_pump): payload u32 1 keeps home (the menu), 0 leaves it
+// HOLD (v3: home_pump): payload u32 1 keeps home (the menu), 0 leaves it
 // to the menu's own rules; the marker reason flag carries it across REBOOT.
 static const uint32_t marker_held = 0x100u;
 // Reason bit 0x200 (the removed watchdog guard) is retired: never set, ignored.
-// Test 064 (project rule): REBOOT payload u32 target: 0 (or none) = back into the
+// REBOOT payload u32 target: 0 (or none) = back into the
 // USB service (as before), 1 = straight to the OS (no marker), 2 = the boot menu
 // with USB (marker_menu; like PLAY at power-on). Also from the menu over USB.
 static const uint32_t marker_menu = 0x400u;
 // A good INSTALL came before this REBOOT: the menu it opens says so once (start_note). Older builds ignore it.
 static const uint32_t marker_installed = 0x1000u;
 static const uint32_t reboot_service = 0, reboot_os = 1, reboot_menu = 2;
-// #349: the marker "OS started" (reason marker_os alone; word 12: the address of the OS's greet flag, below). As B
+// the marker "OS started" (reason marker_os alone; word 12: the address of the OS's greet flag, below). As B
 // starts a stock OS it knows, it leaves this marker. The next start opens the menu only if the flag is 1 (a host sent
 // TE's greet before the OS's reboot, `xyf menu`); otherwise it clears the marker and boots as after a power-on.
 static const uint32_t marker_os = 0x800u;
@@ -98,14 +98,14 @@ XYF_SHARED_CONST GreetSite greet_sites[] = {
     {0x8d57abc4u, {0x06, 0x30, 0x00, 0xd8, 0x00, 0x84, 0xac, 0x68, 0x07, 0x0a}, 0x840068acu}};
 // Result.greet: the "OS started" marker's flag as this start found it (none: no such marker).
 enum Greet : uint32_t { greet_none = 0, greet_unset, greet_set, greet_refused };
-// config.startup with prepare (Test 048): b waits up to this long for a's state write of the default to finish.
+// config.startup with prepare: b waits up to this long for a's state write of the default to finish.
 static const uint32_t write_patience_ms = 60000;
 // config.startup with prepare, for the request gates (busy, the USB line): a storage change, where the pick alone
 // is none. Not a protocol type (above 0xff).
 static const uint32_t t_prepare = 0x100u | xyf::usbp::t_startup;
 static const uint32_t image = 0x8b820000u, image_capacity = 0x700000u; // staging (b)
 static const uint32_t readback_buffer = 0x8bf20000u, readback_sectors = 128; // 64 KiB, end of staging
-// Install log (Test 035, version 3): while the stock writer runs, b's stock log
+// Install log (version 3): while the stock writer runs, b's stock log
 // level [0x11b00074] is raised to 3 and the four stock log sinks (0x8803d06c,
 // muted by the peer session) hold only log_sink; each line goes to the host as
 // an unsolicited t_log frame (seq 0) built in log_frame. Restored before any
@@ -141,26 +141,26 @@ struct Result {
     uint32_t a_identity, a_install_enabled, a_selects, a_trims;
     uint32_t a_reads, a_writes, a_refused, a_selected;
     uint32_t a_last_refused, a_reboot, stack_used, a_state_write; // status | result << 8 | step << 16 | seq << 24
-    // CDC receive counters (Test 031 found 0 bytes received after the host opened the port).
+    // CDC receive counters (whether bytes arrive after the host opens the port).
     uint32_t rx_events, rx_bytes,
         stock_callback; // CDC receive callback found at start (cleared while serving)
     uint32_t stage2[8]; // stage-2 load record (s2w_* words below)
-    // #107: the build identity (usb_menu_transport.cpp). release: XYF_VERSION_CODE; image: the first 4 bytes of the
+    // the build identity (usb_menu_transport.cpp). release: XYF_VERSION_CODE; image: the first 4 bytes of the
     // running image's SHA-256 (hello image=); image_state: ImageState (0 not started: no menu this boot); image_ms:
     // menu start to known (ms); image_kcycles: the hashing's own time, CYCLES / 1024.
     uint32_t release, image, image_state, image_ms, image_kcycles;
-    // #314: replies that could not be written into the CDC (send's bound passed; each one also counts in
+    // replies that could not be written into the CDC (send's bound passed; each one also counts in
     // write_errors). reply_outages: outages this boot (a failed reply after one that got out); reply_out_ms: now() | 1
     // when the current one began (0: replies get out; the reply that ends an outage was composed while it ran, so it
     // still shows it); reply_outage_max_ms: the longest that ended.
     uint32_t reply_outages, reply_out_ms, reply_outage_max_ms;
-    // #349: boot_marker: the marker's reason word this start found (0: none; marker_os, marker_reboot | marker_menu,
+    // boot_marker: the marker's reason word this start found (0: none; marker_os, marker_reboot | marker_menu,
     // marker_active | ...); greet: Greet, what the "OS started" marker's flag said.
     uint32_t boot_marker, greet;
-    // Test 034 (INSTALL gave no reply): install log forwarding.
+    // Install log forwarding.
     uint32_t log_lines, log_sent, log_skipped, log_level_before;
     uint32_t log_sink_before, install_step, install_step_ms, session_cap;
-    // Test 038 (REBOOT / fast power cycle skipped the service): present = 1 stock USB running, 2 USB power only
+    // Why the service started (REBOOT and a fast power cycle skip it otherwise): present = 1 stock USB running, 2 USB power only
     // (service started anyway).
     uint32_t power_status, boot_reason, crash_restarts; // present: presence() | held << 4
 };
@@ -224,7 +224,7 @@ static const uint32_t stock_os_bytes = 2373336u;
 XYF_SHARED_CONST uint8_t stock_os_sha256[32] = {0x60, 0x35, 0x8a, 0xfd, 0xaa, 0x9b, 0x58, 0xed, 0x40, 0x41, 0x16,
                                                 0x02, 0xf6, 0xd5, 0xd4, 0xe1, 0xe3, 0xe0, 0x25, 0x53, 0xff, 0x2d,
                                                 0xa7, 0xe2, 0x50, 0x38, 0xe7, 0x1d, 0xd0, 0x02, 0xb5, 0x2f};
-// The official 1.2.1 content set (#183): the SHA-256 of its content.sha256 (the list form of docs/storage/packages.md:
+// The official 1.2.1 content set: the SHA-256 of its content.sha256 (the list form of docs/storage/packages.md:
 // the 839 files of /yaffs2/content/, dlc/ and user/ aside) and of its op1_factory.json, and its firmware.version
 // bytes. Facts about teenage engineering's files, never the files: a library entry's content set is written on the
 // device only when its live content hashes to exactly this list (usb_menu_adopt.cpp, the content set's mode).
@@ -248,7 +248,7 @@ bool accept_image(bool uninstall, bool descriptor, uint32_t size, const uint8_t*
 // is ciphertext afterwards (read-back compares ciphertext; no second INSTALL
 // of the same staging).
 bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc);
-// boot.install's progress (1.37, #283): 88a06a7e is one blocking call with no progress of its own, but it logs each
+// boot.install's progress (1.37): 88a06a7e is one blocking call with no progress of its own, but it logs each
 // 128-sector write as "write sectors: FIRST-LAST" (mmc_tools[117]). The LAST sector of such a line, else 0.
 uint32_t writer_sectors(const char* line);
 }}

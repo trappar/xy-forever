@@ -1,4 +1,4 @@
-// target/content/official_content.hpp: the official paths and op1_factory.json put back (#331).
+// target/content/official_content.hpp: the official paths and op1_factory.json put back.
 #include <string>
 #include <tuple>
 #include <vector>

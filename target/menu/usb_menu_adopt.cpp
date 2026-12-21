@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #178: the stock entry's adoption (the job, its checks and the entry's files).
+// XY Forever USB service (usb_menu.hpp): the stock entry's adoption (the job, its checks and the entry's files).
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
@@ -10,7 +10,7 @@ namespace usb_service {
 
 static_assert(sizeof(AdoptSlot) < 0x10000u, "below the save log's text");
 static_assert(content_set_work + sizeof(ContentSetWork) <= job_work_end - mods_metadata_bytes, "below the page's work");
-// 64 lowercase hex digits as 32 bytes (#417: the uninstall's previous entry; the simulator's digests below).
+// 64 lowercase hex digits as 32 bytes (the uninstall's previous entry; the simulator's digests below).
 bool hex_digest(const char* t, uint8_t* out) {
     for (U32 i = 0; i != 64; ++i) {
         const char c = t[i];
@@ -20,7 +20,7 @@ bool hex_digest(const char* t, uint8_t* out) {
     }
     return true;
 }
-// #331: is rel (relative to content/) an official path? In the simulator, XYF_SIM_OFFICIAL_CONTENT's further fields
+// is rel (relative to content/) an official path? In the simulator, XYF_SIM_OFFICIAL_CONTENT's further fields
 // " <list>=<count>,... <path hash>..." (the catalog's lists with their official counts, at most 8; then the first four
 // bytes of each path's SHA-256, sorted) replace the lists and the table.
 
@@ -56,8 +56,8 @@ static const xo::List* official_lists(U32& n) {
     n = xo::list_count;
     return xo::lists;
 }
-// #331: op1_factory.json (n bytes) with another tool's additions dropped, in place: its new length, 0 when it cannot be.
-// xo::restore's one call site (#507: the content switch's ContentIo::put_back too): an inline function is a register
+// op1_factory.json (n bytes) with another tool's additions dropped, in place: its new length, 0 when it cannot be.
+// xo::restore's one call site (the content switch's ContentIo::put_back too): an inline function is a register
 // call on Blackfin.
 __attribute__((noinline)) U32 restore_catalog(uint8_t* t, U32 n) {
     if (n > xo::catalog_max) return 0;
@@ -65,12 +65,12 @@ __attribute__((noinline)) U32 restore_catalog(uint8_t* t, U32 n) {
     const xo::List* lists = official_lists(count);
     return xo::restore(t, n, lists, count);
 }
-// #331: w.catalog (catalog_n bytes, not the official file) put back in place: true when that is the official file
+// w.catalog (catalog_n bytes, not the official file) put back in place: true when that is the official file
 // (restored_n its length).
 bool catalog_put_back(ContentSetWork& w) {
     w.restored_n = 0;
     if (w.catalog_n > xo::catalog_max) return false;
-    for (U32 i = 0; i != w.catalog_n; ++i) w.restored[i] = w.catalog[i]; // #407: the bytes as found stay
+    for (U32 i = 0; i != w.catalog_n; ++i) w.restored[i] = w.catalog[i]; // the bytes as found stay
     const U32 n = restore_catalog(w.restored, w.catalog_n);
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
@@ -176,7 +176,7 @@ void hex_text(char* out, const uint8_t* d) { // 64 lowercase hex digits and a NU
     }
     out[64] = 0;
 }
-// #417: an entry's image SHA-256 from its manifest (path)'s "sha256":"<64 hex>" (a native record: the key once, its
+// an entry's image SHA-256 from its manifest (path)'s "sha256":"<64 hex>" (a native record: the key once, its
 // value 64 hex); false when it cannot be read.
 bool record_sha(const char* path, uint8_t* out) {
     uint32_t got = 0;
@@ -193,7 +193,7 @@ bool record_sha(const char* path, uint8_t* out) {
     }
     return false;
 }
-// #417: the uninstall check (adopt_check) ended at once (the uninstall starts, or the page closed): nothing was written.
+// the uninstall check (adopt_check) ended at once (the uninstall starts, or the page closed): nothing was written.
 void check_stop() {
     AdoptSlot& a = aslot();
     if (job_state != job_busy || job_kind != 3 || a.copy != usb_menu::adopt_check) return;
@@ -205,7 +205,7 @@ void check_stop() {
     a.ended_ms = now();
     job_state = job_ended;
 }
-// #417: the upgrade entry's version from upgrade/'s os.version ("1.2.5+0@<commit>": "1.2.5"), none when it is missing or
+// the upgrade entry's version from upgrade/'s os.version ("1.2.5+0@<commit>": "1.2.5"), none when it is missing or
 // not a dotted version; false after a failure (the job ended).
 bool upgrade_name(AdoptSlot& a) {
     uint32_t got = 0;
@@ -223,7 +223,7 @@ bool upgrade_name(AdoptSlot& a) {
     a.version[end && n && a.version[0] != '.' ? n : 0] = 0;
     return true;
 }
-// The entry's manifest.json (xyf_entry package metadata) into a.text: bytes. #407: the previous entry's carries
+// The entry's manifest.json (xyf_entry package metadata) into a.text: bytes. The previous entry's carries
 // "content":"found" (its own content), its name "Open-XY" with the label's version, else "Previous OS".
 static U32 adopt_manifest(AdoptSlot& a) {
     static const char hex[] = "0123456789abcdef";
@@ -233,7 +233,7 @@ static U32 adopt_manifest(AdoptSlot& a) {
     for (U32 i = 0; i != 8; ++i) c[i] = hex[(a.crc >> (28 - 4 * i)) & 15u];
     c[8] = 0;
     decimal_text(b, a.image_bytes);
-    // #417: upgrade/'s os.ldr (the upgrade entry, or the previous one taken from upgrade/) is named from os.version
+    // upgrade/'s os.ldr (the upgrade entry, or the previous one taken from upgrade/) is named from os.version
     const bool previous = a.copy == usb_menu::adopt_previous;
     const bool upgrade = a.copy == usb_menu::adopt_upgrade || (previous && a.from == xa::previous_upgrade);
     const bool open_xy = previous && !upgrade && a.version[0], named = upgrade && a.version[0];
@@ -246,7 +246,7 @@ static U32 adopt_manifest(AdoptSlot& a) {
         xg::put(o, "\",\"version\":\"");
         xg::put(o, previous || upgrade ? a.version : "1.2.1");
     }
-    // #417: upgrade/'s is custom: its bytes are not checked against an official release
+    // upgrade/'s is custom: its bytes are not checked against an official release
     xg::put(o, upgrade   ? "\",\"kind\":\"unverified" :
                !previous ? "\",\"kind\":\"official" :
                open_xy   ? "\",\"kind\":\"open-xy" :

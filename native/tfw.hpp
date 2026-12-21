@@ -61,7 +61,7 @@ public:
     Status open_digested(const input::Reader& source, const KeyProvider& keys, const hash::Digest& ciphertext_sha256,
                          const HeaderCheck& signature, Byte* header, U32 expected_sku = op_xy_sku,
                          Work* work = nullptr);
-    // As open_digested, without the signature and the ciphertext hash: the sound pack import's (#279), whose
+    // As open_digested, without the signature and the ciphertext hash: the sound pack import's, whose
     // caller checks every member's CRC-32 and SHA-256 instead.
     Status open_unsigned(const input::Reader& source, const KeyProvider& keys, Byte* header,
                          U32 expected_sku = op_xy_sku, Work* work = nullptr);

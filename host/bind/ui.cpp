@@ -68,7 +68,7 @@ void bind_screens(nb::module_ m) {
             bridge_activity[i] = 0;
             bridge_chrome.version = bridge_version;
             bridge_chrome.usb = (usb & 1u) != 0;
-            bridge_chrome.mtp = (usb & 2u) != 0;   // 188: bit 1 MTP
+            bridge_chrome.mtp = (usb & 2u) != 0;   // bit 1 MTP
             bridge_chrome.hollow = (usb & 4u) != 0;
             bridge_chrome.mtp_hollow = (usb & 8u) != 0;
             bridge_chrome.activity = bridge_activity[0] ? bridge_activity : nullptr;
@@ -80,19 +80,18 @@ void bind_screens(nb::module_ m) {
         gfx::logo(f, x, y, gfx::accent, gfx::white);
     });
     m.def("ui_framebuffer_halfwords", [] { return unsigned(gfx::framebuffer_halfwords); });
-    m.def("ui_plain", [](CStr s) { // #418: a line as the screen shows it
+    m.def("ui_plain", [](CStr s) { // a line as the screen shows it
         char out[128];
         return nb::bytes(ui::plain(out, sizeof(out), s));
     });
-    // #418: the texts the frame cut to fit since the last call (the previews' fit check)
+    // the texts the frame cut to fit since the last call (the previews' fit check)
     m.def("ui_cuts", [] {
         const unsigned n = ui::font::cuts;
         ui::font::cuts = 0;
         return n;
     });
-    // B's crash screen (target/ui/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word
-    // (#114), in
-    // the frame (#187).
+    // B's crash screen (target/ui/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word,
+    // in the frame.
     m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where) {
         static crash::Text text;
         const crash::Record record = {1, seqstat, retx, rets};
@@ -100,7 +99,7 @@ void bind_screens(nb::module_ m) {
         const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false};
         crash::draw(Frame(fb), text, &still);
     });
-    // #187: the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
+    // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
     m.def("ui_render_starting",
           [](nb::handle fb, CStr what, CStr why) { ui::draw_starting(Frame(fb), what, why.p && *why.p ? why.p : 0); });
     m.def("ui_render_ask", [](nb::handle fb) {
@@ -111,7 +110,7 @@ void bind_screens(nb::module_ m) {
         const char* const lines[3] = {a, b, c};
         ui::draw_lines(Frame(fb), title, lines, 3, foot.p && *foot.p ? foot.p : nullptr, &bridge_chrome);
     });
-    m.def("ui_render_lines_back", [](nb::handle fb, CStr title, CStr line, CStr back) { // #418: m1's label
+    m.def("ui_render_lines_back", [](nb::handle fb, CStr title, CStr line, CStr back) { // m1's label
         const char* const lines[1] = {line};
         ui::draw_lines(Frame(fb), title, lines, 1, nullptr, &bridge_chrome, back);
     });
@@ -126,7 +125,7 @@ void bind_screens(nb::module_ m) {
         gfx::clear(f, gfx::black);
         gfx::text(f, x, y, s, gfx::white, scale);
     });
-    // #315: the screen saver's frame after `frames` frames from its start (key_ui draw_screen); its mark's box.
+    // the screen saver's frame after `frames` frames from its start (key_ui draw_screen); its mark's box.
     // then: more frames after that one, each drawn as key_ui does (only the mark's old and new boxes), the last
     // frame's touched columns returned too.
     m.def("ui_render_saver", [](nb::handle fb, unsigned frames, unsigned then) {
@@ -156,7 +155,7 @@ void bind_flow(nb::module_ m) {
         cat.default_index = 1;
         const char* ids[] = {"granular", "opxy-121", "opxy-125", "noimage"};
         const char* names[] = {"open-xy: granular", "OP-XY 1.2.1", "OP-XY 1.2.5", "My test build"};
-        const uint8_t kinds[] = {2, 1, 1, 3}, flags[] = {7 | 32, 1, 1, 0}; // granular: a mod set (#407: not a base)
+        const uint8_t kinds[] = {2, 1, 1, 3}, flags[] = {7 | 32, 1, 1, 0}; // granular: a mod set (not a base)
         for (unsigned i = 0; i != 4; ++i) {
             std::strcpy(cat.items[i].id, ids[i]);
             std::strcpy(cat.items[i].name, names[i]);
@@ -174,25 +173,25 @@ void bind_flow(nb::module_ m) {
     m.def("flow_hold", [](unsigned key, unsigned pressed) { menu::key(flow_state, key, pressed != 0); });
     // the Settings page's line, as key_ui sets it.
     m.def("flow_settings", [](CStr note) { flow_state.settings_note = kept(flow_note, note, false); });
-    // #21: the settings.txt settings' values (usb_menu settings_view): Menu at power-on, USB mode, a newer record;
+    // the settings.txt settings' values (usb_menu settings_view): Menu at power-on, USB mode, a newer record;
     // Ask before USB control and Screen saver follow from them (each of their values drawn across the calls).
     m.def("flow_settings_rows", [](unsigned power_on, unsigned usb, unsigned newer) {
         flow_state.setting_value[settings::row_power_on] = uint8_t(power_on);
         flow_state.setting_value[settings::row_usb] = uint8_t(usb);
-        flow_state.setting_value[settings::row_confirm] = uint8_t(usb & 1);           // #65: on / off
+        flow_state.setting_value[settings::row_confirm] = uint8_t(usb & 1);           // on / off
         flow_state.setting_value[settings::row_saver] = uint8_t((power_on * 2 + usb) % settings::saver_modes);
         if (newer) flow_state.settings_note = settings::note_newer;
     });
-    // #187: where the Settings pages are (the section, the selected setting or fact: settings::Row) and the last
+    // where the Settings pages are (the section, the selected setting or fact: settings::Row) and the last
     // set_setting (entry, value).
     m.def("flow_setting", [] {
         return nb::make_tuple(unsigned(flow_state.settings_section), unsigned(menu::settings_row(flow_state)),
                               unsigned(flow_state.entry), unsigned(flow_state.setting_pick));
     });
-    m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // 193: xyf::menu::StorageView
-    m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // #418: the wait's blink
+    m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // xyf::menu::StorageView
+    m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // the wait's blink
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
-    // #187: home's values and dots as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
+    // home's values and dots as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
     // changes, and the changes count.
     m.def("flow_home", [](CStr firmware, unsigned marks, unsigned changes) {
         static xyf::catalog::Item item; // the name, then the version after its last space ("" : the default's)
@@ -208,7 +207,7 @@ void bind_flow(nb::module_ m) {
         flow_state.home_marks = marks;
         flow_state.changes_count = changes;
     });
-    // #187: knob `knob` turned `rows` rows (< 0: back), as key_ui sends it; the last answer.
+    // knob `knob` turned `rows` rows (< 0: back), as key_ui sends it; the last answer.
     m.def("flow_turn", [](unsigned knob, int rows) {
         unsigned a = 0;
         for (int i = rows < 0 ? -rows : rows; i; --i)
@@ -217,7 +216,7 @@ void bind_flow(nb::module_ m) {
     });
     m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
-    // #292: the Content page as usb_menu_pack_list.cpp leaves it: rows (name, flags: menu::PackFlag), the selected
+    // the Content page as usb_menu_pack_list.cpp leaves it: rows (name, flags: menu::PackFlag), the selected
     // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and
     // the selection.
     m.def("flow_packs", [](nb::list rows, nb::list facts, CStr disk, CStr note) {
@@ -252,12 +251,12 @@ void bind_flow(nb::module_ m) {
         return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op), bool(flow_state.hold),
                               text_or_empty(flow_state.pack_result));
     });
-    // #187: a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill and the pack's page's row.
+    // a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill and the pack's page's row.
     m.def("flow_hold_step", [](unsigned ms) { return unsigned(menu::hold_step(flow_state, ms)); });
     m.def("flow_hold_fill",
           [] { return nb::make_tuple(unsigned(flow_state.hold_fill), unsigned(flow_state.pack_fact)); });
     m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
-    // #187: the Changes page as mods_io menu_state leaves it: rows (title, new value, what stays when undone: b''
+    // the Changes page as mods_io menu_state leaves it: rows (title, new value, what stays when undone: b''
     // none), the count home shows; then the selection, the last undo_change's entry and the hold.
     m.def("flow_changes", [](nb::list rows) {
         static std::string texts[3][40];
@@ -278,11 +277,11 @@ void bind_flow(nb::module_ m) {
     m.def("flow_change_state", [] {
         return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
     });
-    // #187: the Firmware page: the startup base (a flow_start catalog index).
+    // the Firmware page: the startup base (a flow_start catalog index).
     m.def("flow_startup", [](unsigned next) { flow_state.firmware = &cat.items[next]; });
-    // #417: what the Uninstall page says it restores, for flow_start(1)'s library with its OS 1.2.1 entry named version
+    // what the Uninstall page says it restores, for flow_start(1)'s library with its OS 1.2.1 entry named version
     // 1.2.1 (official 1), or replaced by a previous entry "Open-XY 0.0.8" (0)
-    // #417: and as the uninstall's check found it (State::uninstall_os: 0 not known, 1 checking, 2 OS 1.2.1, 3 previous,
+    // and as the uninstall's check found it (State::uninstall_os: 0 not known, 1 checking, 2 OS 1.2.1, 3 previous,
     // 4 none)
     m.def("flow_uninstall_restores", [](unsigned official, unsigned check) {
         flow_state.uninstall_os = check;
@@ -342,16 +341,16 @@ void bind_mods(nb::module_ m) {
     m.def("mods_key",
           [](unsigned key, unsigned pressed) { return unsigned(mods::progress_key(run, key, pressed != 0)); });
     m.def("mods_progress_title", [](CStr title) { run.title = kept(progress_title, title); });
-    // #375: a boot plan's pack step (mods_save plan_step): step of steps, its done of total, its bar from now
+    // a boot plan's pack step (mods_save plan_step): step of steps, its done of total, its bar from now
     m.def("mods_plan_step", [](unsigned step, unsigned steps, unsigned done, unsigned total) {
         if (run.step_now != step) run.bar = 0;
         run.step_now = run.plan_now = step;
         run.steps = run.plan_steps = steps;
         run.job_done = done;
         run.job_total = total;
-        run.counted = 1; // #418: every plan step counts
+        run.counted = 1; // every plan step counts
     });
-    // #418: the plan's steps by expected time (mods_save plan_step): before this one, this one's, the plan's
+    // the plan's steps by expected time (mods_save plan_step): before this one, this one's, the plan's
     m.def("mods_plan_weights", [](unsigned before, unsigned weight, unsigned total) {
         run.plan_before = before;
         run.plan_weight = weight;
@@ -382,7 +381,7 @@ void bind_mods(nb::module_ m) {
         run.plan_weight = st::setup_ms[i - 1];
         run.plan_total = st::before(st::setup_ms, 5, 5);
     });
-    // #418: a plan's step now of steps (mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
+    // a plan's step now of steps (mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
     // the running job's done of total (mb: bytes, as an adoption's; phase: its pass)
     m.def("mods_plan", [](unsigned now, unsigned steps) {
         run.plan_now = now;
@@ -395,13 +394,13 @@ void bind_mods(nb::module_ m) {
         run.job_phase = phase;
     });
     m.def("mods_passes", [](unsigned passes) { run.passes = passes; });
-    m.def("mods_counted", [](unsigned counted) { run.counted = counted; }); // #418: 0 a moment between counts
+    m.def("mods_counted", [](unsigned counted) { run.counted = counted; }); // 0 a moment between counts
     m.def("mods_plan_bar", [] { return unsigned(mods::plan_bar(run)); });
     m.def("mods_count_text", [] {
         char out[32];
         return nb::bytes(mods::count_text(run, out, sizeof(out)));
     });
-    // #418: the uninstall's progress screen (key_ui draw_uninstall): its step of 5, part of parts, its count done of
+    // the uninstall's progress screen (key_ui draw_uninstall): its step of 5, part of parts, its count done of
     // total in unit (2 bytes, 1 files, 0 none), the frame's ms
     m.def("mods_uninstall", [](CStr line, unsigned step, unsigned part, unsigned parts, unsigned done, unsigned total,
                                unsigned unit, unsigned ms) {
@@ -422,7 +421,7 @@ void bind_mods(nb::module_ m) {
         if (stage) {
             run.job_done = done;
             run.job_total = total;
-            run.counted = 1; // #418: installing content its files, saving its record
+            run.counted = 1; // installing content its files, saving its record
         }
     });
     // A full repaint (as after any other screen), or an incremental update of what the framebuffer holds.

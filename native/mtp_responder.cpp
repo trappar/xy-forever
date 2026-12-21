@@ -136,7 +136,7 @@ const U16 operations[] = {op_get_device_info,
                           op_get_object_prop_desc,
                           op_get_object_prop_value,
                           op_set_object_prop_value};
-// T2c: the object properties (code, data type), the same for every format.
+// the object properties (code, data type), the same for every format.
 const U16 object_props[][2] = {{p_storage_id, d_u32},
                                {p_object_format, d_u16},
                                {p_protection_status, d_u16},
@@ -533,7 +533,7 @@ void Responder::start() {
         respond(r_not_supported);
         return;
     }
-    if (refusal && code != op_get_device_info) {                 // #191: refuse()
+    if (refusal && code != op_get_device_info) {                 // refuse()
         if (session) {
             session = 0;
             clear_objects();
@@ -836,7 +836,7 @@ bool Responder::rename_object(U32 handle, const char* name) {
 
 bool Responder::step() {
     if (cancelling) {
-        // One file call per step: close the open file, then remove the upload (#4: never the name); then idle.
+        // One file call per step: close the open file, then remove the upload (never the name); then idle.
         if (fd >= 0) {
             ops.close(ops.context, fd);
             fd = -1;
@@ -880,7 +880,7 @@ bool Responder::stream() {
     const U32 room = buffer_bytes - out_len;
     if (room < want) {                                           // wait for the host to take bytes
         if (room < (want < chunk ? want : chunk)) return false;
-        want = room;                                             // #144: a larger piece fills the room
+        want = room;                                             // a larger piece fills the room
     }
     if (!failed) {
         const int r = ops.read(ops.context, fd, out + out_len, want);
@@ -1012,7 +1012,7 @@ bool Responder::work() {
             stage = 3;
             return true;
         case 3:
-            if (left && ops.ahead) ops.ahead(ops.context, fd, left);   // #144: A reads while USB sends
+            if (left && ops.ahead) ops.ahead(ops.context, fd, left);   // A reads while USB sends
             begin_data(left);
             stage = 4;
             return true;
@@ -1083,7 +1083,7 @@ bool Responder::work() {
             stage = 1;
             return true;
         }
-        pending_new = !find(target, name);                       // #4: a failed upload keeps an old file
+        pending_new = !find(target, name);                       // a failed upload keeps an old file
         const U32 h = add(target, name, 0, size);
         if (!h) {
             respond(r_store_full);
@@ -1095,7 +1095,7 @@ bool Responder::work() {
         respond(r_ok, 3, storage_ids[store], outside(target), outside(h));
         return true;
     }
-    case op_set_object_prop_value: {                             // T2c: ObjectFileName, a rename
+    case op_set_object_prop_value: {                             // ObjectFileName, a rename
         char* to = entries[1].name;                               // the new path (max_path <= max_name + 2)
         if (stage == 1) {
             const int r = ops.rename(ops.context, path, to);

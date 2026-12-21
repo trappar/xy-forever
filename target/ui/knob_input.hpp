@@ -21,7 +21,7 @@ static const int32_t max_change = 32;                    // a record's change, e
 static const uint32_t max_frames = 32;                   // slots read per pass (the rest next pass)
 static const uint32_t window = slots - max_frames - 8;   // further behind the writer: resynchronise
 static const uint32_t wrap_window = 16;                  // a step from 127 to 0..: the indexes wrap
-static const int32_t counts_per_row = 2;                 // N: counts per list row: one click (2 counts; build 178)
+static const int32_t counts_per_row = 2;                 // N: counts per list row: one click (2 counts)
 static const int32_t max_moves = 4;                      // rows per pass; a spin's excess is dropped
 static const uint32_t leftover_ms = 600;                 // counts below N are dropped after this long (a slow click)
 enum State : uint32_t { state_off = 0, state_on = 1, state_identity = 2 };
@@ -41,7 +41,7 @@ struct Result {
 };
 static_assert(sizeof(Result) == 0x50, "knob_input Result layout");
 extern Result result;
-// #288: the menu's raw input, newest last, for the host (diag.status block INP1): every key event as on_key
+// the menu's raw input, newest last, for the host (diag.status block INP1): every key event as on_key
 // gets it (key id, press or release; knob clicks are keys 10..13, KEncClick1..4) and every record of an accepted
 // knob frame (its id, any of 1..13, and its signed count). Nothing on the device reads it. Event i of `count`
 // ever logged is in slot i % log_events; the oldest are overwritten.
@@ -65,7 +65,7 @@ void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms);
 // The menu opened. identity_ok: the stock identity the key path checked (key_ui's CRC spans) matched.
 void start(bool identity_ok);
 // One menu-loop pass, after the stock poll. selection: the page on screen moves a selection with - / +
-// (not a job's screen); otherwise the counts are dropped. moves[k]: the rows knob k + 1 moves (#187: each knob counts
+// (not a job's screen); otherwise the counts are dropped. moves[k]: the rows knob k + 1 moves (each knob counts
 // on its own), -max_moves..max_moves (positive: down, as +). Returns their sum.
 int32_t pass(uint32_t now_ms, bool selection, int32_t* moves);
 }}

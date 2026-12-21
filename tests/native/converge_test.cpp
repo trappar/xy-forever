@@ -1,4 +1,4 @@
-// target/boot/converge.hpp (#197): the plan table, then every combination of inputs and actual state run through a
+// target/boot/converge.hpp: the plan table, then every combination of inputs and actual state run through a
 // model of the operations and planned again (nothing left).
 #include "doctest.h"
 #include "boot/converge.hpp"
@@ -45,7 +45,7 @@ uint32_t ops(const World& w, const xc::Inputs& in) { return xc::plan(in, actual_
 const uint32_t S = xc::op_switch, R = xc::op_record, D = xc::op_default;
 void table() {
     const xc::Inputs in = {base}, other = {other_base};
-    // No setup saved: the default boots as it is (whatever it is), once its own content is back (#204: another entry
+    // No setup saved: the default boots as it is (whatever it is), once its own content is back (another entry
     // was booted once with its content): the switch alone, to the default.
     CHECK(ops(world(false, "", open_xy, open_xy), in) == 0);
     CHECK(ops(world(false, "", open_xy, base), in) == S);
@@ -61,7 +61,7 @@ void table() {
     // Only the default differs (set over USB): the default; the record's base differs alone: the record.
     CHECK(ops(world(true, base, "", base), in) == D);
     CHECK(ops(world(true, other_base, base, base), in) == R);
-    // #507: another tool changed the catalog (A's doubt_catalog): the switch to the same target again, then nothing.
+    // another tool changed the catalog (A's doubt_catalog): the switch to the same target again, then nothing.
     const World nothing_saved = world(false, "", base, base);
     const std::pair<World, xc::Inputs> drifted[] = {{applied, in}, {nothing_saved, in}};
     for (const auto& c : drifted) {
@@ -91,7 +91,7 @@ void every() {
                             World w = world(saved != 0, entries[rb], entries[d], entries[i]);
                             const xc::Inputs in = {entries[ib]};
                             xc::Actual now = actual_for(w, in);
-                            now.catalog_changed = changed; // #507: both ways
+                            now.catalog_changed = changed; // both ways
                             const xc::Plan p = xc::plan(in, now);
                             CHECK((!changed || (p.ops & S) || (!saved && !w.def[0])));
                             // a switch: the record and default after it, or (no setup saved) the default's own

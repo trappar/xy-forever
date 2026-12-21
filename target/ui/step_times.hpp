@@ -1,5 +1,5 @@
 #pragma once
-// #418: how long each kind of step takes on the device (ms), so the progress screen gives each step of a plan its
+// how long each kind of step takes on the device (ms), so the progress screen gives each step of a plan its
 // share of the dots by its expected time (plan_bar). Rough by design: it only divides the dots; every count shown is
 // the step's own. From device runs on 2026-12-14/15 (scripts/device/paces.py, the menu log's step lines):
 // - a .tfw imported and turned on: snaps (28.4 MB) in 40.4 s, about 704 bytes a ms, plus the step's start;
@@ -31,7 +31,7 @@ inline uint32_t import_time(uint32_t bytes) {
 }
 // A pack step's expected time by the work it does, not the pack's size: an import by the .tfw's bytes (0: not known);
 // a delete by the files it removes (a .tfw: one); freeing space by the files the plan's deletes left (freed); turning a
-// pack on or off a fixed cost; (#424) a take-over as an import of a size not known (its files are not read before).
+// pack on or off a fixed cost; a take-over as an import of a size not known (its files are not read before).
 enum Work : uint8_t { w_import, w_delete, w_collect, w_toggle, w_take };
 inline uint32_t pack_step_time(Work w, bool tfw, uint32_t bytes, uint32_t files, uint32_t freed) {
     if (w == w_import || w == w_take) return import_time(w == w_take ? 0 : bytes);

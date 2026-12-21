@@ -11,12 +11,12 @@ namespace xy_forever { namespace mods_io {
 static const uint32_t redraw_ms = 150, quiet_ms = 1000;
 #if defined(__bfin__) || defined(XYF_SIM)
 // One slice of the work, every menu-loop pass: the converge sequence's step, the record's read, a pack change's write.
-// Nonzero: draw again (the progress screen changed; #416: the progress screen's motion is key_ui's, every frame_ms).
+// Nonzero: draw again (the progress screen changed; the progress screen's motion is key_ui's, every frame_ms).
 uint32_t pump();
 // The longest pump pass this boot (ms).
 uint32_t longest_ms();
-// The saved configuration (config.hpp; read once the menu runs) and the converge sequence (#197,
-// converge.hpp). menu_state: the menu's view of it (pending: the plan of the saved inputs is not empty, or a change
+// The saved configuration (config.hpp; read once the menu runs) and the converge sequence
+// (converge.hpp). menu_state: the menu's view of it (pending: the plan of the saved inputs is not empty, or a change
 // is not written yet; continue_note: why the saved configuration cannot be used; continue_label, the base the next boot
 // starts; the changes list's rows; home's values); true when any of them changed.
 // converge_begin(why) converges to the saved inputs and boots (a change not written yet is written first): why_apply,
@@ -25,7 +25,7 @@ uint32_t longest_ms();
 // by storing the fingerprint (converge.hpp mark_path) when the stored one differs.
 // progress_key: a key there (STOP stops the running step). converge_state: converge_running, then converge_boot (boot the
 // default: the desired state) or converge_failed (converge_reason; the default unchanged); converge_done: taken.
-// why_adopt (#178, #289): the first start's setup (onboarding), from the menu once its record is read: no official
+// why_adopt: the first start's setup (onboarding), from the menu once its record is read: no official
 // entry in the library (a fresh install, PLAY held or not: A's doubt_onboard opens the menu), or the setup's record
 // (converge.hpp setup_path) says it is running (a power cut stopped it). Its steps (job.status' plan, the menu
 // log): the setup's record "running", the stock OS checked and copied in (mods_save.ipp adopt), its content set
@@ -33,15 +33,15 @@ uint32_t longest_ms();
 // fingerprint); it ends in converge_note (no boot: the menu stays) and setup_ended: true once, then key_ui ends it
 // (usb_menu setup_end: its record "done").
 // Each step skips what is done, so a cut setup resumes. Every other why adopts too when the check finds nothing to
-// boot. why_tidy (#334, #289): from the menu at an older install's start: the content cleanup, the base's content set
+// boot. why_tidy: from the menu at an older install's start: the content cleanup, the base's content set
 // (an entry the earlier web install left without one), or an entry with no record and no default made the default;
 // then converge_note, nothing else applied, no boot. Every why but a boot once writes the base's missing content set
 // first (check(): a refusal skips it).
-// why_once (#204, converge_once): library entry id booted once with its own content, the saved inputs, the default and
+// why_once (converge_once): library entry id booted once with its own content, the saved inputs, the default and
 // the fingerprint unchanged: its content switch (a job; its journal ends when it succeeds), then converge_boot with
 // converge_entry() its catalog index (~0u for every other why: the default). The next plain power-on finds the default's
 // content missing and converges back (converge.hpp doubt_content). s_not_found: no such entry; s_state: no os.ldr.
-// why_resume (#291): from the menu once the library is served, when the plan's record (converge.hpp
+// why_resume: from the menu once the library is served, when the plan's record (converge.hpp
 // plan_running_text) says a plan did not finish (STOP, or a cut): the menu opened first (PLAY held, Menu at power-on
 // Always); a plain power-on resumes it as why_power_on (the record is not the fingerprint: A doubts). Each step skips
 // what is done; a pack import goes on from its recorded progress. It ends in converge_note: the menu stays. STOP in any
@@ -51,32 +51,32 @@ uint32_t longest_ms();
 enum Why : uint32_t { why_apply = 0, why_power_on, why_adopt, why_once, why_tidy, why_resume, why_persist };
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
-void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits, #507)
+void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits)
 bool converging();
-// #455: the progress screen shows (converging() is true): the plan is known and has work worth showing (a pack or
+// the progress screen shows (converging() is true): the plan is known and has work worth showing (a pack or
 // firmware step, installing content), or the sequence is a long one before its plan (the setup, a resume, a
 // content set). Converging without it, key_ui draws nothing (screen.hpp held): the screen stays as it was.
 bool progress_shown();
-// #456: a sequence runs that ends in a boot (not the setup, the start's checks, a resume, a save, a STOP's end): no
+// a sequence runs that ends in a boot (not the setup, the start's checks, a resume, a save, a STOP's end): no
 // new USB activity meanwhile (usb_menu boot_running).
 bool booting();
 bool saving_startup();
-// #470: a change taken and not written yet (a pack change, a base pick, a USB config.set's): a boot
+// a change taken and not written yet (a pack change, a base pick, a USB config.set's): a boot
 // converges to write it first (key_ui: PLAY's continue_boot taken after a key becomes apply).
 bool unsaved();
-// #508: workspaces enabled and workspace-state.json does not match the default entry: continue_boot converges.
+// workspaces enabled and workspace-state.json does not match the default entry: continue_boot converges.
 bool workspace_mismatch();
 const xyf::mods::Progress& progress();
-// #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
+// the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
 const xyf::mods::Progress& progress_now();
 xyf::mods::Effect progress_key(uint32_t key, bool pressed);
 uint32_t converge_state();
-const char* converge_reason(bool* passes = 0); // #413: passes: a note only for information
+const char* converge_reason(bool* passes = 0); // passes: a note only for information
 void converge_done();
 bool setup_ended();
 uint32_t converge_once(const char* id, bool content);
 uint32_t converge_entry();
-// #204, usb_menu's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
+// usb_menu's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
 // mode 2: converge_once(id, content: false for library.boot, whose entry has its content), mode 3: save the base and
 // stay for USB readback): s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
 // serving; converge_once's statuses. converge_report: state (0 idle, 1 running, 2 it ended without booting: reason,
@@ -87,11 +87,11 @@ struct ConvergeView {
 };
 uint32_t converge_request(uint32_t mode, const char* id, bool content);
 void converge_report(ConvergeView& v);
-// #26, usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
+// usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
 // s_busy while the sequence runs or a job holds the storage; else the read's status): record (1: saved), base, and
-// (#290) packs, the saved pack inputs as the record's text view has them (packs=, then deleted=, off=;
+// packs, the saved pack inputs as the record's text view has them (packs=, then deleted=, off=;
 // pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written). Since
-// #402 count, flags, saving and mods_bytes are 0, generation "" and mods 0 (no mods). config_set: s_ok for an empty
+// count, flags, saving and mods_bytes are 0, generation "" and mods 0 (no mods). config_set: s_ok for an empty
 // selection with neither Mod memory nor safe mode (flags bits 0 and 1), else s_refused with the reason; it changes
 // nothing. config_set_packs: config_set, then (s_ok only) packs replace the choice and the delete marks, written at a
 // quiet moment as pack_save's; base must be config_view's (s_refused: another base is saved now), packs inputs_ok
@@ -106,23 +106,23 @@ struct ConfigView {
 uint32_t config_view(ConfigView& v);
 uint32_t config_set(uint32_t flags, const char* mods, const char*& reason);
 uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, const char*& reason);
-// #290: content packs as saved inputs (pack_plan.hpp). pack_save: a pack turned on or off for the saved base, or
-// marked for deletion (the boot plan deletes it; #413: its on or off stays saved, so taking the mark away, keep, puts
+// content packs as saved inputs (pack_plan.hpp). pack_save: a pack turned on or off for the saved base, or
+// marked for deletion (the boot plan deletes it; its on or off stays saved, so taking the mark away, keep, puts
 // it back as it was), by its name (its folder, or its .tfw in the inbox).
 // Saved to config.json at a quiet moment, quiet_ms after the last change; the boot plan does
 // the work (converge_begin, a power-on that doubts). s_ok; s_busy: the record is not read yet or a sequence runs (ask
 // again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
-// #424: found, a pack without our records (in content/dlc, put there some other way): off saves it in the off list
+// found, a pack without our records (in content/dlc, put there some other way): off saves it in the off list
 // (the plan takes it over, then turns it off), on takes it out again.
-enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away (#293)
+enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away
 uint32_t pack_save(uint32_t what, const char* name, bool found = false);
-// #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
+// catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void startup_pick(uint32_t index);
-// #457: a prepared pick (config.startup) of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
+// a prepared pick (config.startup) of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
 // the default: without the pick it would still boot the old one). An unknown id picks nothing.
 void startup_pick_id(const char* id);
-// #457: config.startup, the Firmware page's knob 2 over USB: library entry id picked as startup_pick does (it changes
+// config.startup, the Firmware page's knob 2 over USB: library entry id picked as startup_pick does (it changes
 // nothing else now). s_ok; s_not_found: no entry has the id; s_state: not a base, or marked for deletion (knob 2
 // refuses it too); s_busy: a sequence runs (startup_pick would drop the pick). startup_check: those refusals alone
 // (the pick with prepare makes them first: usb_menu_files.cpp prepare_now).
@@ -139,22 +139,22 @@ bool pack_marked(const char* name);
 // a PLAY boot skips the plan, so a mark stays while its file goes). Nothing while a sequence runs or the record is
 // unread (the next reading tries again).
 void pack_unmark(const char* name);
-// #470: a .tfw put in the inbox (tfw, its file name) that is a pack on the device already (id), removed as a duplicate
-// (#425): its name among the packs turned on becomes that pack's id (the upload asked for it on; it turns on), so a
+// a .tfw put in the inbox (tfw, its file name) that is a pack on the device already (id), removed as a duplicate
+// Its name among the packs turned on becomes that pack's id (the upload asked for it on; it turns on), so a
 // file name that names nothing never stays in the list. Nothing while a sequence runs or the record is unread (the
 // boot plan forgets the name then: pack_scan_step).
 void pack_found_as(const char* tfw, const char* id);
 void pack_marks_tidy(const xyf::packs::Actual& a);
-// #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
+// whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
 // base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now.
 bool pack_wanted(const char* id, const char* source, bool enabled);
-// #424: whether a pack without our records (id: its folder) is turned off (the next boot takes it over, then turns it
+// whether a pack without our records (id: its folder) is turned off (the next boot takes it over, then turns it
 // off); else it is on.
 bool pack_found_off(const char* id);
-// #293: the changes list (changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
+// the changes list (changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
 // back as applied and saved (the firmware the last boot started, a pack on or off again, a delete mark taken away):
 // done, and what stays ("Acid Rain stays off.", for the menu log: the row going is what
-// the user sees, #413); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_menu
+// the user sees); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_menu
 // content_packs) has a row (its mark).
 const char* undo_change(uint32_t row, bool& done);
 bool pack_changing(uint32_t index);

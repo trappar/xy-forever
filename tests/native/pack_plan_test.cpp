@@ -1,4 +1,4 @@
-// target/content/pack_plan.hpp (#290): the pack steps a boot plans, then every input over a small device run through a
+// target/content/pack_plan.hpp: the pack steps a boot plans, then every input over a small device run through a
 // model of the steps and planned again (nothing left).
 #include "doctest.h"
 #include "content/pack_plan.hpp"
@@ -38,7 +38,7 @@ void run(const xp::Plan& p, xp::Actual& a) {
         if (s.op == xp::op_delete) gone[s.pack] = true;
         if (s.op == xp::op_link) k.kind = xp::k_enabled;
         if (s.op == xp::op_unlink) k.kind = xp::k_retained;
-        if (s.op == xp::op_take) k.kind = xp::k_enabled; // #424: our records now
+        if (s.op == xp::op_take) k.kind = xp::k_enabled; // our records now
         if (s.op == xp::op_import) { // the archive becomes its folder, its .tfw deleted
             gone[s.pack] = true;
             put(next, s.link ? xp::k_enabled : xp::k_retained, "imported", k.id);
@@ -65,7 +65,7 @@ TEST_CASE("pack plan: each input's steps, in order") {
     CHECK(planned("opxy_firmware_1_2_5.tfw", "opxy_firmware_1_2_5.tfw", a) == "Turning off kick"); // never a pack
 }
 
-TEST_CASE("pack plan: teenage engineering's packs in content/dlc: on until turned off, then taken over (#424)") {
+TEST_CASE("pack plan: teenage engineering's packs in content/dlc: on until turned off, then taken over") {
     xp::Actual a = {};
     put(a, xp::k_foreign, "dc");
     put(a, xp::k_enabled, "kick", "kick.tfw");
@@ -137,7 +137,7 @@ TEST_CASE("pack plan: a .tfw's identity is the ciphertext SHA-256 its header dec
 }
 
 TEST_CASE("pack plan: a label fits the progress screen") {
-    // #418: a .tfw's file name is never its label; a pack's name is, when it fits beside "step n of N" whole
+    // a .tfw's file name is never its label; a pack's name is, when it fits beside "step n of N" whole
     xp::Actual a = {};
     put(a, xp::k_archive, "opxy_content_snaps_1_0_0_with_a_long_name.tfw");
     xp::Plan p;
@@ -201,14 +201,14 @@ TEST_CASE("pack plan: official firmware .tfw by its header") {
     CHECK(xp::tfw_kind(head, 0x44) == xp::k_archive);   // too short to tell: the import decides
 }
 
-TEST_CASE("the saved pack inputs config.set version 2 takes (#290)") {
+TEST_CASE("the saved pack inputs config.set version 2 takes") {
     auto ok = [](const char* t) { return xp::inputs_ok(t, uint32_t(strlen(t))); };
     CHECK(ok(""));
     CHECK(ok("packs=snaps,opxy_content_dc_1_0_0.tfw\n"));
     CHECK(ok("packs=\ndeleted=old,older.tfw\n"));
     CHECK(ok("deleted=\n"));
     CHECK(!ok("packs=snaps"));                      // no LF
-    CHECK(ok("packs=a\noff=b,c\n"));                // #424: the packs without our records turned off
+    CHECK(ok("packs=a\noff=b,c\n"));                // the packs without our records turned off
     CHECK(ok("packs=a\noff=b\ndeleted=c\n"));        // after packs=, in either order
     CHECK(ok("deleted=c\noff=b\n"));
     CHECK(!ok("off=a\noff=b\n"));
@@ -216,7 +216,7 @@ TEST_CASE("the saved pack inputs config.set version 2 takes (#290)") {
     CHECK(!ok("deleted=a\npacks=b\n"));
     CHECK(!ok("packs=a\npacks=b\n"));               // twice
     CHECK(!ok("deleted=a\ndeleted=b\n"));
-    CHECK(!ok("packs:opxy-121=a\n"));               // #413: one list for every base, no base's own
+    CHECK(!ok("packs:opxy-121=a\n"));               // one list for every base, no base's own
     CHECK(!ok("packs=a,a\n"));                      // a name twice
     CHECK(!ok("packs=a,\n"));
     CHECK(!ok("packs=a/b\n"));
@@ -224,7 +224,7 @@ TEST_CASE("the saved pack inputs config.set version 2 takes (#290)") {
     CHECK(!ok("mods=a\n"));
 }
 
-TEST_CASE("the Content page's figures: a manifest's text, the disk after the next boot, a size (#292)") {
+TEST_CASE("the Content page's figures: a manifest's text, the disk after the next boot, a size") {
     const char json[] = "{\"folder\":\"dc\", \"name\" : \"Douglas \\\"DC\\\" Carr\",\"version\":\"1.0.0\",\"n\":1}";
     const uint32_t n = sizeof(json) - 1;
     char out[12];
@@ -250,7 +250,7 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     CHECK(xp::disk_after(1000000, costs, 6) == 1000000 - xp::kib(35814138) + xp::kib(28424544) + 3072 + 512);
     CHECK(xp::disk_after(10, costs, 1) == 0);                 // never below nothing
     CHECK(xp::disk_after(0xfffffff0u, costs + 4, 1) == 0xffffffffu);
-    // #293 (B7): what the imports do not fit by: Snaps unpacks next to its .tfw, after the deletes freed theirs
+    // what the imports do not fit by: Snaps unpacks next to its .tfw, after the deletes freed theirs
     const uint32_t need = xp::kib(35814138), freed = 3072 + 512;
     CHECK(xp::disk_short(need - freed, costs, 6) == 0);
     CHECK(xp::disk_short(need - freed - 1, costs, 6) == 1);

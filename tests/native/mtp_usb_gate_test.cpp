@@ -1,4 +1,4 @@
-// target/usb/mtp_usb_gate.hpp: which check refuses an MTP USB probe start. 186-003: the start uses the boot-time
+// target/usb/mtp_usb_gate.hpp: which check refuses an MTP USB probe start. The start uses the boot-time
 // identity() result and still scans engine_identity()'s and probe_spans()'s spans: census words changed -> start;
 // an MTP or the probe span changed -> refused, naming the check and span; boot-time check failed -> refused.
 // Model memory: one byte per device address, derived from the address; the stock image is that memory
@@ -66,7 +66,7 @@ TEST_CASE("the start gate against the span model") {
     REQUIRE_MESSAGE(g::refusal<crc_now>(true, engine.spans, probe.spans, record) == g::check_none, "clean: start");
     for (uint32_t i = 0; i != g::record_words; ++i) REQUIRE_MESSAGE(record[i] == 0, "clean: record zero");
 
-    // (a) The live serial service changed the census words: identity() would refuse (#65 first, 2 spans),
+    // (a) The live serial service changed the census words: identity() would refuse (first, 2 spans),
     // the MTP checks still pass, and the boot-time check passed: start.
     set_changes(census, 5);
     REQUIRE_MESSAGE(g::first_bad<crc_now>(g::check_usb, usb.spans, scratch), "census: usb spans differ");

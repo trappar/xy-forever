@@ -1,5 +1,5 @@
 #include "ui/frame.hpp"
-// The redesigned menu's frame (frame.hpp): the font and the page layout of the #187 prototype, in device pixels.
+// The redesigned menu's frame (frame.hpp): the font and the page layout of redesign prototype, in device pixels.
 namespace xyf { namespace ui {
 namespace {
 using namespace gfx;

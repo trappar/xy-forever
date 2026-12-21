@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #183: the adoption's content set steps (cs_*), in AdoptStep's order.
+// XY Forever USB service (usb_menu.hpp): the adoption's content set steps (cs_*), in AdoptStep's order.
 #include "menu/usb_menu_adopt_set_step.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_adopt_step.hpp"
@@ -8,7 +8,7 @@
 #include "menu/usb_menu_adopt_content.hpp"
 namespace usb_service {
 namespace us = usb_menu;
-// cs_entry: an OS 1.2.1 entry without its content set (#407, adopt_found: or none, and the previous entry).
+// cs_entry: an OS 1.2.1 entry without its content set (adopt_found: or none, and the previous entry).
 static void content_entry(AdoptSlot& a) {
     bool found = false;
     if (!xyf_boot::catalog()) return adopt_fail(a, xc::e_list, P::s_storage);
@@ -24,7 +24,7 @@ static void content_entry(AdoptSlot& a) {
     if (a.copy == us::adopt_found && catalog_index(xa::previous_id) != ~0u &&
         !stat_there(a, xyf::content::saved_list, a.record))
         return;
-    // #507: a set made before XY Forever saved the official copies
+    // a set made before XY Forever saved the official copies
     if (stock && !a.stock && !a.record && !stat_there(a, xyf::content::saved_catalog, a.keep)) return;
     if (!a.stock && !a.record && !a.keep) {
         a.step = ad_closing;
@@ -47,12 +47,12 @@ static void state_read(AdoptSlot& a, bool tidy) {
     else if (code != P::s_not_found) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_read, code);
     a.live = st.kind == xyf::content::official;
     const bool own = st.kind == xyf::content::installed && xt::same(st.entry, xa::previous_id);
-    if (a.keep) { // #507: only in the official state
+    if (a.keep) { // only in the official state
         a.leg = 0;
         a.step = a.live ? cs_keep : ad_closing;
         return;
     }
-    if (a.copy == us::adopt_found) { // #407: the previous entry's content installed, or the official state
+    if (a.copy == us::adopt_found) { // the previous entry's content installed, or the official state
         if (!own) a.record = 0;
         if (!own && !a.live) a.stock = 0;
         if (!a.stock && !a.record) return void(a.step = ad_closing);
@@ -66,10 +66,9 @@ static void content_state(AdoptSlot& a) {
     const file_client::Reply r = file_client::stat(xa::state_old, record);
     if (link_lost(a, r)) return;
     const bool tidy =
-        a.copy == us::adopt_uninstall_tidy; // #334: another firmware's content (or none known): nothing to clean
+        a.copy == us::adopt_uninstall_tidy; // another firmware's content (or none known): nothing to clean
     const bool quiet = tidy || a.copy == us::adopt_found || a.keep;
-    if (r.value == 0 &&
-        adopt_kind(a).previous) { // #407: a switch cut: the previous entry is made, its content not installed
+    if (r.value == 0 && adopt_kind(a).previous) { // a switch cut: the previous entry is made, its content not installed
         a.record = 0;
         a.step = cs_root;
         return;
@@ -86,7 +85,7 @@ static void content_root(AdoptSlot& a) {
     if (found < 0) return adopt_fail(a, xc::e_list, P::s_storage);
     if (found && !xt::same(name, "content")) return;
     cwork().skip = 0;
-    if (!found || kind != 1) { // #407: no content folder: nothing found (an uninstall's check refuses)
+    if (!found || kind != 1) { // no content folder: nothing found (an uninstall's check refuses)
         if (a.copy == us::adopt_uninstall_tidy || a.copy == us::adopt_content)
             return adopt_fail(a, xc::e_list, P::s_refused);
         cwork().folder_at = cwork().folders;
@@ -97,12 +96,12 @@ static void content_root(AdoptSlot& a) {
 static void content_list(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     if (w.folder_at != w.folders) return content_list_page(a, w);
-    if (adopt_kind(a).previous) { // #407: and op1_factory.json, as found (room for it is kept)
+    if (adopt_kind(a).previous) { // and op1_factory.json, as found (room for it is kept)
         if (w.catalog_ref != ~0u) sorted_insert(w, w.extra_ref, w.extras, kept_max() + 1, w.catalog_ref);
         a.step = ad_window;
         return;
     }
-    if (a.copy == us::adopt_uninstall_tidy) { // #334: every official path there, or nothing is cleaned
+    if (a.copy == us::adopt_uninstall_tidy) { // every official path there, or nothing is cleaned
         U32 n = 0;
         official_paths(n);
         if (w.files != n) return adopt_fail(a, xc::e_content, P::s_refused);
@@ -124,7 +123,7 @@ static void content_open(AdoptSlot& a) {
     }
     join(a.path, xa::content, "/", w.pool + w.file_ref[w.file_at]);
     a.in = a.io.open(a.path, false);
-    if (a.in == -2) { // #407: gone since the listing: missing from the set
+    if (a.in == -2) { // gone since the listing: missing from the set
         ++w.file_at;
         return;
     }
@@ -142,13 +141,13 @@ static void content_read_whole(AdoptSlot& a, ContentSetWork& w, const char* rel,
     xyf_core::hash::Digest d;
     save_lap(xl::p_cset_sha);
     if (!a.sha.finish(d)) return adopt_fail(a, xc::e_size, P::s_refused);
-    if (catalog && !sha_equal(d.bytes, official_digest(true)) && catalog_put_back(w)) // #331: put back
+    if (catalog && !sha_equal(d.bytes, official_digest(true)) && catalog_put_back(w)) // put back
         for (U32 i = 0; i != 32; ++i) d.bytes[i] = official_digest(true)[i];
     if (!content_line(w.text, w.text_n, "", rel, d.bytes)) return adopt_fail(a, xc::e_size, P::s_refused);
     ++w.file_at;
     a.step = cs_open;
 }
-// cs_read (#183): one half read (A read it while B hashed the one before); the next asked, this one hashed.
+// cs_read: one half read (A read it while B hashed the one before); the next asked, this one hashed.
 static void content_read(AdoptSlot& a) {
     save_lap(xl::p_cset_read);
     a.ahead = 0;
@@ -166,13 +165,13 @@ static void content_read(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     const char* rel = w.pool + w.file_ref[w.file_at];
     const bool catalog = xt::same(rel, xyf::content::catalog);
-    if (catalog && w.catalog_n + n <= xo::catalog_max) // #331: kept, to put back when it is not official
+    if (catalog && w.catalog_n + n <= xo::catalog_max) // kept, to put back when it is not official
         for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = data[i];
     else if (catalog) w.catalog_n = xo::catalog_max + 1;
     if (n == xa::half_bytes) return;
     content_read_whole(a, w, rel, catalog);
 }
-// cs_catalog (#334): op1_factory.json, one piece: the official one, or put back, or nothing is written.
+// cs_catalog: op1_factory.json, one piece: the official one, or put back, or nothing is written.
 static void catalog_piece(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     const U32 n = adopt_read(a, xc::e_read);
@@ -216,7 +215,7 @@ static void keep_compare(AdoptSlot& a, ContentSetWork& w) {
     a.plan[a.plan_n++] = out_saved_catalog;
     a.step = cs_window;
 }
-// cs_keep (#507): the set's list (leg 0), then the live catalog: copied when it hashes to the list's line.
+// cs_keep: the set's list (leg 0), then the live catalog: copied when it hashes to the list's line.
 static void keep_piece(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     if (a.in < 0) return keep_open(a);
@@ -235,7 +234,7 @@ static void keep_piece(AdoptSlot& a) {
     if (!a.leg++) return;
     keep_compare(a, w);
 }
-// cs_compare (#407): whether it differs from official (a file changed or missing), then the plan of writes.
+// cs_compare: whether it differs from official (a file changed or missing), then the plan of writes.
 static void content_compare(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     xyf_core::hash::Sha256 h; // exact: the list made is the official one, or something differs
@@ -246,7 +245,7 @@ static void content_compare(AdoptSlot& a) {
     const bool lines = w.text_n != 0;
     if (a.stock && lines) a.plan[a.plan_n++] = out_version;
     if (a.stock && lines && a.live && w.restored_n) a.plan[a.plan_n++] = out_catalog;
-    // the saved official copies (#507: a stock set's too, in the official state: its catalog line is the one kept)
+    // the saved official copies (a stock set's too, in the official state: its catalog line is the one kept)
     a.keep = (a.record || (a.stock && a.live)) && lines && w.catalog_ref != ~0u && w.catalog_n <= xo::catalog_max;
     if (a.keep) {
         a.plan[a.plan_n++] = out_saved_list;
@@ -262,7 +261,7 @@ static void content_compare(AdoptSlot& a) {
     if (a.stock && lines) a.plan[a.plan_n++] = out_list;
     a.step = cs_window;
 }
-// cs_window: A's write window, tmp/ made (#407: and content-official/ when the saved copies are due).
+// cs_window: A's write window, tmp/ made (and content-official/ when the saved copies are due).
 static void content_window(AdoptSlot& a) {
     save_lap(xl::p_cset_write);
     if (!adopt_window(a)) return;
@@ -314,7 +313,7 @@ static void read_back_output(AdoptSlot& a) {
         return adopt_fail(a, xc::e_verify, P::s_storage);
     a.step = cs_rename;
 }
-// cs_rename: over its place (#331: the catalog; the list last).
+// cs_rename: over its place (the catalog; the list last).
 static void place_output(AdoptSlot& a) {
     xyf::content::Use use;
     cs_place(a, use);
@@ -329,7 +328,7 @@ static void place_output(AdoptSlot& a) {
     }
     cs_next(a);
 }
-// cs_extras (#334): one file that is not official content removed (another tool's: Open-XY's).
+// cs_extras: one file that is not official content removed (another tool's: Open-XY's).
 static void remove_extra(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     if (a.at == w.extras) {
@@ -345,7 +344,7 @@ static void remove_extra(AdoptSlot& a) {
     ++a.removed;
     ++a.at;
 }
-// cs_folders (#334): a folder all of whose entries went, deepest first (never the root, nor one found empty).
+// cs_folders: a folder all of whose entries went, deepest first (never the root, nor one found empty).
 static void remove_emptied_folder(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     if (a.at > 1) {

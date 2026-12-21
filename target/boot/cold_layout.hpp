@@ -18,7 +18,7 @@
 #elif XYF_STACK_END == 0x8ab84000u
 // The stack watermark (file_boot, key_ui) paints from the module end, but in the
 // wide layout no lower than 32 KiB below the stack top (the stack and 16 KiB
-// under it, about what build 170 painted), so a large code window costs no time.
+// under it, about what earlier builds painted), so a large code window costs no time.
 #define XYF_STACK_PAINT_FLOOR (XYF_STACK_END - 0x8000u)
 #endif
 #endif

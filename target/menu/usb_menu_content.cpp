@@ -17,7 +17,7 @@ namespace usb_service {
 xj::Record recovery_record XYF_DATA = {};
 volatile U32 recovery_offer XYF_DATA = 0; // 1 missing source, 2 invalid, 3 newer
 
-// 193: the switch opens A's write window first without waiting in it (B keeps answering USB: job.status
+// the switch opens A's write window first without waiting in it (B keeps answering USB: job.status
 // says "opening storage for writing"); the first read-write mount after an unclean shutdown is slow.
 extern const char window_folder[] = "/yaffs2/xy-forever/tmp";
 const char opening_text[] = "opening storage for writing";
@@ -87,7 +87,7 @@ static void content_say(ContentSlot& c, bool force) {
         if (c.job.stage == xc::st_done) {
             // The log keeps the id; the screen's line goes blank: the menu shows the new startup firmware
             // itself, so a line saying so (by the entry's id) only stayed in the way.
-            if (c.write_default) // #406: not a boot once's switch, nor Save's (its config job sets the default)
+            if (c.write_default) // not a boot once's switch, nor Save's (its config job sets the default)
                 say("Startup firmware set.", c.job.target, "Its content is installed.");
             else say("Content installed.", c.job.target);
             content_text(c, " ");
@@ -100,7 +100,7 @@ static void content_say(ContentSlot& c, bool force) {
     if (!force && ph == c.said_phase && t - c.said_ms < job_say_ms) return;
     c.said_phase = ph;
     c.said_ms = t;
-    if (c.stage == cs_opening) { // 193
+    if (c.stage == cs_opening) {
         say("Opening storage for writing...", c.job.target, "", "Do not unplug or power off.");
         content_text(c, "Opening storage for writing...");
         return;
@@ -135,8 +135,8 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     c.id = ++job_counter;
     c.started_ms = c.ended_ms = now();
     c.longest_ms = 0;
-    c.stage = file_client::mkdir_start(window_folder).outcome ? cs_switch :
-                                                                cs_opening; // 193: not sent: the first change opens it
+    c.stage =
+        file_client::mkdir_start(window_folder).outcome ? cs_switch : cs_opening; // not sent: the first change opens it
     xj::begin(c.intent_file);
     c.source.fd = -1;
     c.prepared = 0;
@@ -152,7 +152,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     c.said_ms = 0;
     c.said_phase = ~0u;
     c.write_default = write_default ? 1u : 0u;
-    c.once = replay && !recovery_record.write_default ? 1u : 0u; // #406: a boot once's journal ends at its replay
+    c.once = replay && !recovery_record.write_default ? 1u : 0u; // a boot once's journal ends at its replay
     if (save_active) save_lap(xl::p_switch);
     else xl::begin(save_times, xl::k_switch, now(), xl::p_switch);
     job_kind = 1;
@@ -169,7 +169,7 @@ void content_pump() {
         intent_pump(c);
         return;
     }
-    if (c.stage == cs_opening) { // 193: A opens its write window
+    if (c.stage == cs_opening) { // A opens its write window
         const file_client::Reply r = file_client::unmount_poll();
         if (r.outcome == file_client::busy) {
             content_say(c, false);
@@ -292,7 +292,7 @@ void content_status(uint8_t seq, U32 want) {
                             0};
     for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
     for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
-    const char* detail = c.stage == cs_opening ? opening_text : c.job.detail; // 193
+    const char* detail = c.stage == cs_opening ? opening_text : c.job.detail;
     for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
     result.last_status = code;
     job_status_send(seq, p);
@@ -389,7 +389,7 @@ static void config_step(ConfigSlot& g) {
     }
     if (g.step == cg_closing) { // op 9: A rescans, B fetches the catalog (config.json)
         if (save_active && xt::same(g.path, xg::path)) save_log_write(!g.error && !g.io.link); // the Save's line
-        if (writes_due && !xt::same(g.path, xg::path)) settle_quiet = 1; // #21: settings.json: no catalog fetch
+        if (writes_due && !xt::same(g.path, xg::path)) settle_quiet = 1; // settings.json: no catalog fetch
         settle_begin();
     }
 }
@@ -535,7 +535,7 @@ static void intent_pump(ContentSlot& c) {
             return;
         }
         xj::copy(c.intent.previous, previous);
-        // Save also commits this default after its configuration record; a boot once never does (#406)
+        // Save also commits this default after its configuration record; a boot once never does
         c.intent.write_default = c.once ? 0u : 1u;
         c.intent.undo = 0;
         xj::source_begin(c.source, c.intent.target);
@@ -582,7 +582,7 @@ U32 content_begin(const char* id, bool menu, bool write_default) {
     if (!xj::same(id, recovery_record.previous) && !xj::same(id, recovery_record.target)) return P::s_state;
     // Persist the undo direction before its first live change. Interrupted undo replays undo.
     const bool undo = xj::same(id, recovery_record.previous);
-    // A Save's journal commits the default either way; a boot once's (#406) only when the caller sets one.
+    // A Save's journal commits the default either way; a boot once's only when the caller sets one.
     const U32 code = content_start(id, menu, recovery_record.write_default || write_default, true);
     if (code != P::s_ok) return code;
     ContentSlot& c = cslot();
@@ -632,7 +632,7 @@ void recovery_turn() {
             parsed == -2 ? "Newer journal version" : "Invalid journal; kept unchanged");
         return;
     }
-    // #406: a boot once's journal (no default) that outlived its switch goes back to the previous entry, never to a
+    // a boot once's journal (no default) that outlived its switch goes back to the previous entry, never to a
     // new default; its replay ends the journal (content_start).
     const bool once = !recovery_record.write_default;
     const char* id = recovery_record.undo || once ? recovery_record.previous : recovery_record.target;

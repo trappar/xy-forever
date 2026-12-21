@@ -1,4 +1,4 @@
-// #416: the Content page's rows across a rescan (target/menu/usb_menu_pack_list.cpp content_carry, cut from the
+// the Content page's rows across a rescan (target/menu/usb_menu_pack_list.cpp content_carry, cut from the
 // source
 // at build time): a pack still listed keeps the name and facts it showed, at its new place, while they are read again;
 // a new one shows its file's name until read.
@@ -31,7 +31,7 @@ void named(U32 i, const char* name, U32 bytes) {
 }
 } // namespace
 
-TEST_CASE("A rescan keeps each listed pack's name at its new place (#416)") {
+TEST_CASE("A rescan keeps each listed pack's name at its new place") {
     memset(&content, 0, sizeof(content));
     xpk::Actual was = {}, now = {};
     put(was, xpk::k_retained, "dc");
@@ -58,7 +58,7 @@ TEST_CASE("A rescan keeps each listed pack's name at its new place (#416)") {
     for (U32 i = 0; i != now.count; ++i) CHECK((r[i].read == 0 && r[i].keyed == 0)); // every one read again
 }
 
-TEST_CASE("A pack turned on keeps its name; a .tfw never takes a folder's (#416)") {
+TEST_CASE("A pack turned on keeps its name; a .tfw never takes a folder's") {
     memset(&content, 0, sizeof(content));
     xpk::Actual was = {}, now = {};
     put(was, xpk::k_retained, "snaps");

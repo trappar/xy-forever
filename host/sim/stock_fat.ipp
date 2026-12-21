@@ -1,5 +1,5 @@
 // Part of host/sim/stock.cpp, included there at this point (its helpers in scope): not compiled alone.
-// ---- #513: /fat32 on A ----------------------------------------------------------------------------------------
+// ---- /fat32 on A ----------------------------------------------------------------------------------------
 // A registers its own provider for "/fat32" (target/link/storage_server_fat.ipp); the stock posix layer then calls its
 // methods for every /fat32 path and handle. Here the same: the executors' posix steps call the registered
 // provider's vtable. Its eMMC sector calls reach a sparse image of the /fat32 region (<bootpart>.fat32), made at

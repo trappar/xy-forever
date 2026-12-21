@@ -90,7 +90,7 @@ U32 stock_otp_read(void*, U32 selector, Byte* scratch, U32 capacity) {
     return function<U32(U32, void*)>(0x04000048u)(selector, scratch);
 }
 // Not linked by any build yet. Before it is: both CRC checks below read L1 instruction
-// SRAM (0x11a05a1e) with data loads, which stalled the boot in Tests 002/005/006
+// SRAM (0x11a05a1e) with data loads, which stalled the boot
 // (docs/SAFETY.md). Check that wrapper another way first.
 bool stock_key_provider(void*, xyf_core::U32 index, xyf_core::Byte key[32]) {
     if (crc32(0x11a05a1eu, 0x42) != 0x113c6900u) {

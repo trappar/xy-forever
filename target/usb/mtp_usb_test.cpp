@@ -2,7 +2,7 @@
 //: one driver slot, start/stop, descriptors built from the driver tables, the stack's
 // OUT urb queue (completion when full or on a short packet, a packet parks while no urb is active,
 // recycle only appends, kick / kick_rx resume), IN urbs completing later through urb_sent, and the
-// stop/deconfigure teardown that frees queued OUT urbs without a callback. 186-005: the
+// stop/deconfigure teardown that frees queued OUT urbs without a callback. Also the
 // serial service (CDC) in the slot before and after, stop(arg) closing GP timer 7 only for arg != 0 and a
 // start with the timer closed never returning (candidate 1), progress marks, and freezes injected at
 // every stock step (each in a forked child) leaving the marks file naming that step.
@@ -107,7 +107,7 @@ void drop_out(OutEp& o) {              // 88a095a8: queued and active OUT urbs f
     o.has_parked = false;
 }
 uint32_t stack_urbs; // the stack's own one-packet OUT urb per OUT endpoint, armed at every configure
-// #348: the stack's endpoints exist from a configuration (6 / 7: 88a08b16) until a deconfigure, suspend,
+// the stack's endpoints exist from a configuration (6 / 7: 88a08b16) until a deconfigure, suspend,
 // disconnect or stop (88a08ab4 clears each endpoint's address word); without them 88a092ee allocates nothing.
 bool endpoints;
 // keep_past_reset: the stock stack as the device showed it (2026-12-14): the OUT urbs queued before a bus reset stay
@@ -471,7 +471,7 @@ static void cdc_requests(Urb& ep0, uint8_t* buf) {
     memcpy(ep0.setup, set, 8);
     memcpy(buf, coding, 7);
     const uint32_t codings = stats().line_codings;
-    ep0.done = 7; // #314: the stack counted the data stage's bytes
+    ep0.done = 7; // the stack counted the data stage's bytes
     ep0.zlp = 0;
     REQUIRE(stack::slot->ops->recv_setup(&ep0) == 0 && ep0.wanted == 0 && stats().line_codings == codings + 1);
     REQUIRE(ep0.done == 0 && ep0.zlp == 1); // ended as the stock class ends it: nothing left to send
@@ -755,7 +755,7 @@ static void session() {
     stack::isr_event(7);
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == all_out() && stack::own.empty());
-    // #348: suspend (0xa flushes and takes the stack's endpoints away), then resume (0xc, no SET_CONFIGURATION): the
+    // suspend (0xa flushes and takes the stack's endpoints away), then resume (0xc, no SET_CONFIGURATION): the
     // driver has the stack set the configuration up again, and the serial and bulk OUT answer as before.
     stack::isr_event(6);
     pass();
@@ -1020,7 +1020,7 @@ int upload(void*, const char* path, U32, U32) {
 int commit(void*, const char*, bool keep) {
     if (keep) up_exists = true;
     return 0;
-} // #4: the name only now
+} // the name only now
 U32 prepare(void*) {
     ++prepared;
     return 0;

@@ -1,8 +1,8 @@
 // Part of file_boot.cpp: B's xyf_boot functions (boot.hpp: the link hooks for key_ui, the file client and
 // the USB service; the menu's status and choices), included in place.
 namespace xy_forever { namespace xyf_boot {
-StorageStart storage_start XYF_DATA = {start_magic, 2, 0, 0, 0, 0, 0, 0};   // 192: version 2 (repair)
-// 191: a link user (a USB file command, a menu command) while the catalog request is out: its end
+StorageStart storage_start XYF_DATA = {start_magic, 2, 0, 0, 0, 0, 0, 0};   // version 2 (repair)
+// a link user (a USB file command, a menu command) while the catalog request is out: its end
 // first (A's answer is normally milliseconds away), at most fetch_wait_ms. True when none is out.
 bool fetch_wait() {
     Stock121PeerSession* session = b_session;
@@ -17,7 +17,7 @@ bool fetch_wait() {
 bool tick() {
     Stock121PeerSession* session = b_session;
     if (!session || b_lost) return false;
-    // 191: A's first answer (its mount) or a retry after a failed mount, without blocking the menu.
+    // A's first answer (its mount) or a retry after a failed mount, without blocking the menu.
     if (b_fetching) {
         const U32 phase = storage_start.phase;
         if (!b_fetch_step(*session)) return false;
@@ -54,7 +54,7 @@ bool link_value(uint32_t value) {
 bool link_up() { return b_session && !b_lost; }
 Stock121PeerSession* link_claim() {
     Stock121PeerSession* session = b_session;
-    return session && !b_lost && fetch_wait() && b_settle(*session) ? session : 0;   // 191: after a catalog
+    return session && !b_lost && fetch_wait() && b_settle(*session) ? session : 0;   // after a catalog
 }
 bool link_step() {
     Stock121PeerSession* session = b_session;
@@ -77,7 +77,7 @@ bool link_close(bool wait) {
         const key_ui::Where where(xyf::where::link_close);
         const U32 start = now();
         while (wait && session->busy() && now() - start < close_ms) {
-            b_poll(*session);                           // a file request's answer kept (#144)
+            b_poll(*session);                           // a file request's answer kept
             where.wait();
         }
         b_lost = 1;
@@ -90,11 +90,11 @@ void link_patience(uint32_t ms) { b_patience_ms = ms; }
 bool link_idle() { return b_session && !b_lost && !b_fetching && !b_session->busy(); }
 uint32_t link_keepalives() { return b_keepalives; }
 bool refresh_catalog() {
-    if (b_fetching) return false;                       // 191: one is on its way (tick)
+    if (b_fetching) return false;                       // one is on its way (tick)
     b_catalog_ok = 0;
     return b_session && !b_lost && b_fetch_catalog(*b_session);
 }
-// 193: the menu's view of A's storage (menu StorageView). A rescan after a write (answered before)
+// the menu's view of A's storage (menu StorageView). A rescan after a write (answered before)
 // keeps the library the menu shows; the first mount's first 400 ms stay blank (a normal mount answers in
 // about 250 ms); past 2 s it is yaffs's full scan, which runs whenever the mount finds no checkpoint: after an unclean
 // shutdown, and also after another tool's writes, as the OS's own MTP (normal: 0.25 s, scan 4.5-17 s, tens of s).
@@ -114,17 +114,17 @@ uint32_t storage_view() {
 }
 const char* status() {
     if (const char* off = usb_menu::usb_notice()) return off;    // 097: the menu came up without USB
-    if (!b_lost && b_notice[0]) { // Test 059: why the menu opened (the firmware by name once the catalog is read)
+    if (!b_lost && b_notice[0]) { // why the menu opened (the firmware by name once the catalog is read)
         b_note_write();
         return b_notice;
     }
     if (b_lost) return "Internal link lost: turn the OP-XY off and on.";   // the menu (USB) stays
-    // 193: the header says what storage is doing (menu_view storage_detail); this line only why, when it adds that.
+    // the header says what storage is doing (menu_view storage_detail); this line only why, when it adds that.
     switch (storage_view()) {
-    case xyf::menu::storage_checking: return ""; // 191: a full scan (#425: whatever its cause)
-    case xyf::menu::storage_repairing: return "After an unclean shutdown"; // 192
+    case xyf::menu::storage_checking: return ""; // a full scan (whatever its cause)
+    case xyf::menu::storage_repairing: return "After an unclean shutdown";
     case xyf::menu::storage_starting: return storage_start.phase == 3 ? "Storage did not mount: trying again" : "";
-    case xyf::menu::storage_unavailable: return ""; // #418: the header says it, the foot what to do
+    case xyf::menu::storage_unavailable: return ""; // the header says it, the foot what to do
     default: return "";
     }
     return b_lost ? "Storage link lost: starting the built-in OP-XY." : // nothing when storage is OK

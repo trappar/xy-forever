@@ -12,7 +12,7 @@ const char marker_path[] = "/yaffs2/bootloader.dev";
 static const U32 record_words = 0x80 / 4;                             // >= the stock stat record (0x34)
 // [0] the marker, [1] a path, [2] the inbox, [3] a physical ancestor, [4] the mount root.
 U32 marker_record[5][record_words] XYF_DATA = {};
-// #144: whether the marker and the inbox exist, each stat'ed at most once per request (protect_reset at its start:
+// whether the marker and the inbox exist, each stat'ed at most once per request (protect_reset at its start:
 // nothing changes storage between a request's checks and its operation): bit 0/2 asked, bit 1/3 found.
 U32 protect_known XYF_DATA = 0;
 void protect_reset() { protect_known = 0; }
@@ -84,7 +84,7 @@ bool directory_reaches_inbox(const char* path) {
     }
     return true;
 }
-// #6: a writable open follows a final link (stock open 889fbbe4: find 889fa2be, then FollowLink 889fa134), and stat
+// a writable open follows a final link (stock open 889fbbe4: find 889fa2be, then FollowLink 889fa134), and stat
 // identifies its target but no parent. Only writable opens need this: unlink, rmdir and rename act on the link entry.
 // This adapter is the one caller of the admitted stock lookup (xyf_build.py A_FIND_CALLS): find(relative, path,
 // depth, equivalent, &parent, &notdir, &loop) returns the object a path names, its final link not followed, and the
@@ -98,7 +98,7 @@ char link_text[max_path] XYF_DATA = {0};
 // noinline: the builder's scope (A_FIND_CALLERS). no-move-loop-invariants: the wrapper's address is loaded beside its
 // call inside the loop, where the builder's straight-line call audit resolves it (hoisted, it was "unresolved").
 __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_reaches_inbox(const char* path) {
-    if (file_engine::volume(path) == file_engine::volume_fat) return false; // #513: /fat32 has no links
+    if (file_engine::volume(path) == file_engine::volume_fat) return false; // /fat32 has no links
     if (!spans_match()) return true;                                   // the lookup only while its spans match
     const char* const names[3] = {"/yaffs2", inbox_path, path};
     U32 found[3] = {0, 0, 0};                                          // the root, the inbox, the target
@@ -136,7 +136,7 @@ __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_r
 // within this request; no storage operation can run between its ancestry checks and its mutation.
 // A link directly to an inbox FILE: final_link_reaches_inbox (writable opens) resolves its target's parents.
 __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marker_record[1], bool* found = 0) {
-    // #513: no /fat32 object is the marker or the inbox (yaffs objects). rename_now sends /fat32 pairs to fat_rename.
+    // no /fat32 object is the marker or the inbox (yaffs objects). rename_now sends /fat32 pairs to fat_rename.
     if (file_engine::volume(path) == file_engine::volume_fat) return false;
     const bool marker = marker_exists(), inbox = inbox_exists();
     const bool got = (marker || inbox || found) && stat_into(path, record);
@@ -149,7 +149,7 @@ __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marke
 // open): both paths in the write area again, the source must exist (ENOENT) and the target must not
 // (EEXIST: the stock rename would replace it), the marker by another name is refused and a marker that
 // vanishes is re-created (as for unlink and rmdir), then the yaffs rename. 0, or the error number.
-// over (rename_over, #4): the source is an upload whose stat size must equal its name's (EINVAL), the
+// over (rename_over): the source is an upload whose stat size must equal its name's (EINVAL), the
 // target a file or absent (EISDIR). yaffs_rename_obj 88a01afa replaces it in one header write: the
 // source's new header names the old object as shadowed (88a018a6 with its id, gc off), so a scan after a
 // power cut deletes the old one; then the old one is unlinked (88a01696). Old or new, never neither.
@@ -159,8 +159,8 @@ U32 rename_now(char* to, bool over) {
     const char* from = rename_source;
     uint32_t size = 0;
     if (!valid_rename(from, to)) return error_access;
-    if (file_engine::volume(to) == file_engine::volume_fat) return fat_rename(from, to); // #513 (never over: tmp/)
-    // #144: each path stat'ed once (its record's mode and size kept), the marker and the inbox once (reaches_protected).
+    if (file_engine::volume(to) == file_engine::volume_fat) return fat_rename(from, to); // (never over: tmp/)
+    // each path stat'ed once (its record's mode and size kept), the marker and the inbox once (reaches_protected).
     bool source = false, target = false;
     if (reaches_protected(rename_source, marker_record[1], &source)) return error_access;
     const U32 source_mode = marker_record[1][2] & 0xf000u, source_size = marker_record[1][7];

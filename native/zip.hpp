@@ -28,7 +28,7 @@ struct Archive {
 // Pass the source's Work, if any, to propagate cancellation from a reader.
 Status open(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive,
             Work* work = nullptr);
-// #425: open in steps, one directory entry per list_next (a caller's loop can stop between them): list, then
+// open in steps, one directory entry per list_next (a caller's loop can stop between them): list, then
 // list_next until index == count, then list_end. whole: as open; else the directory alone (each entry's checks, none
 // between entries, no local headers): what an archive holds (the Content page's peek), never an archive to unpack
 // whole: an entry's data is found by locate() (its local header) before extract.

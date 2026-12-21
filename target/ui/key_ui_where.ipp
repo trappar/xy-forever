@@ -1,4 +1,4 @@
-// Part of key_ui.cpp and of the simulator's B menu (host/sim/key_ui.cpp): B's where codes (#114, where.hpp, key_ui.hpp
+// Part of key_ui.cpp and of the simulator's B menu (host/sim/key_ui.cpp): B's where codes (where.hpp, key_ui.hpp
 // Where), included in place (in the anonymous namespace; the public functions at the end leave it and come back).
 // One word (where.hpp), when the wait began (cycles_div1024) and the code in the corner now (0: none). The
 // corner paints only while where_screen is set: from crash_on to crash_off (key_ui_crash.ipp), the span in which
@@ -18,7 +18,7 @@ uint32_t where_enter(uint32_t code) {
     return before;
 }
 void where_wait() {
-    job_frame(); // #416: the progress screen keeps moving
+    job_frame(); // the progress screen keeps moving
     if (!where_screen || where_shown) return;
     const uint32_t code = xyf::where::current(where_word_now);
     if (!code || ms_since(where_since) < xyf::where::paint_ms || in_interrupt()) return;

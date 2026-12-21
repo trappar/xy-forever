@@ -34,7 +34,7 @@ void bind_file_engine(nb::module_ m) {
         return unsigned(
             decide_request(path_class, 0x21, rename_over, path_buffer, target, open_window(window), source));
     });
-    // path 0x21 rename_upload (#144), as A splits it
+    // path 0x21 rename_upload, as A splits it
     m.def("rename_upload", [](xyf_glue::CStr path, unsigned window) {
         char target[max_path], source[max_path];
         const char* p = path;

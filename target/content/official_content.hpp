@@ -2,8 +2,8 @@
 #define XYF_OFFICIAL_CONTENT_HPP
 #include <stdint.h>
 #include "../../native/hash.hpp"
-// The official 1.2.1 content beyond its digests (usb_menu.hpp), for a base's content set (#183) on an OP-XY
-// another tool changed (#331). Facts about teenage engineering's files, never the files. Pure: host-tested
+// The official 1.2.1 content beyond its digests (usb_menu.hpp), for a base's content set on an OP-XY
+// another tool changed. Facts about teenage engineering's files, never the files. Pure: host-tested
 // (tests/test_official_content.py).
 namespace xyf { namespace official {
 // The content set's paths (content.sha256's, relative to /yaffs2/content/), each as the first four bytes of its

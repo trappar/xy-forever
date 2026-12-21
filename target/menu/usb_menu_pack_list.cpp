@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #292: the Content page: its rows and scan.
+// XY Forever USB service (usb_menu.hpp): the Content page: its rows and scan.
 #include "menu/usb_menu_pack_list.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
@@ -9,16 +9,16 @@
 namespace xy_forever { namespace usb_menu {
 // Every pack on the device as one list, each toggled on or off: a .tfw in the inbox and an imported pack
 // look the same (a .tfw shows its pack's real name once read). Opening the page reads what is on the device
-// (pack_scan, the boot plan's own reading: bounded requests, #416 a step a pass, the page drawn first) and the free
+// (pack_scan, the boot plan's own reading: bounded requests, a step a pass, the page drawn first) and the free
 // disk (statfs); then, one pack per pass, its facts: an imported pack's manifest.json (name, version, author) and
 // record (bytes=, runs_on=); a .tfw's from the import's admission alone (pack_import_start's peek: the ZIP directory
 // at its tail and the manifest member), in the background. A key's change is a save (mods_io pack_save: on, off or
-// the delete mark), applied by the next boot's plan; the row's on/off and the disk figure follow at once. #413: a pack
+// the delete mark), applied by the next boot's plan; the row's on/off and the disk figure follow at once. A pack
 // marked for deletion stays listed, marked, until the next boot deletes it; m4 again (or its Changes row) undoes it.
-// #425: one pack is one row, by its folder (the manifest's). A .tfw whose pack is on the device already (imported,
+// one pack is one row, by its folder (the manifest's). A .tfw whose pack is on the device already (imported,
 // unrecorded in content/dlc, or another .tfw's: xpk::duplicate) has no row: the menu removes it quietly when idle.
 // What a .tfw holds is read once: its peek's facts are kept on the device (inbox-packs.json, by the identity its
-// header declares and its size), so no boot reads the inbox's archives again. #424: a pack in content/dlc without our
+// header declares and its size), so no boot reads the inbox's archives again. A pack in content/dlc without our
 // records is on until turned off (saved in the off list: the next boot takes it over, then turns it off) and can be
 // deleted as any pack.
 
@@ -37,7 +37,7 @@ static bool key_same(const uint8_t* a, const uint8_t* b) {
         if (a[i] != b[i]) return false;
     return true;
 }
-// #416: a rescan (after any write on the device) keeps what each row showed of a pack still listed, its name rather
+// a rescan (after any write on the device) keeps what each row showed of a pack still listed, its name rather
 // than its file's, while its facts are read again (one row each 500 ms): the rows of the last reading moved to where
 // their packs are now. The last reading's rows on the stack (as inbox_load's text): not inlined, so the frame is gone
 // before the scan's next request. Byte by byte: no memcpy in the module.
@@ -69,7 +69,7 @@ __attribute__((noinline)) static void content_carry(const xpk::Actual& was, cons
             r.bytes = r.file = 0;
         }
         r.keyed = 0;
-        // never listed: a firmware; #425 a .tfw imported already (a duplicate: nothing to read)
+        // never listed: a firmware; a .tfw imported already (a duplicate: nothing to read)
         r.read = p.kind == xpk::k_firmware || (p.kind == xpk::k_archive && xpk::imported(now, p.id)) ? 1 : 0;
     }
 }
@@ -122,7 +122,7 @@ void content_read_pack(U32 i) {
     uint8_t runs = 0;
     pack_record_read(p.id, source, runs, &r.bytes);
 }
-// #425: inbox-packs.json read into kept_facts (absent or unreadable: none kept). s_ok, else s_link or s_busy: again.
+// inbox-packs.json read into kept_facts (absent or unreadable: none kept). s_ok, else s_link or s_busy: again.
 U32 inbox_load() {
     namespace json = xyf_core::json;
     ContentPage& c = content;
@@ -175,7 +175,7 @@ static InboxFact* inbox_find(const uint8_t* key, U32 file) {
         if (c.kept_facts[k].file == file && key_same(c.kept_facts[k].key, key)) return &c.kept_facts[k];
     return 0;
 }
-// #418: a .tfw's pack name from its kept facts (inbox-packs.json, read first if the page has not), for the boot plan's
+// a .tfw's pack name from its kept facts (inbox-packs.json, read first if the page has not), for the boot plan's
 // step label (usb_menu.hpp pack_title): its size and identity read as content_read_tfw reads them. False: no kept
 // name (not peeked yet, or unreadable), out "".
 bool inbox_name(const char* tfw, char* out, U32 room) {
@@ -196,7 +196,7 @@ bool inbox_name(const char* tfw, char* out, U32 room) {
     content_copy(out, f->name, room);
     return true;
 }
-// #425: the kept facts written (the config job: inbox-packs.json whole, .part and .old as every record), only those of
+// the kept facts written (the config job: inbox-packs.json whole, .part and .old as every record), only those of
 // the .tfw files the page lists now (the others are gone). s_busy: a job runs, again later.
 U32 inbox_store() {
     ContentPage& c = content;
@@ -342,9 +342,9 @@ bool content_rows(xmenu::State& s) {
     for (U32 i = 0; i != shown_packs().count; ++i) {
         const xpk::Pack& p = shown_packs().packs[i];
         if (p.kind == xpk::k_firmware) continue;
-        // #425: a .tfw whose pack is here already: no row, and its file goes (content_drop: the disk figure frees it)
+        // a .tfw whose pack is here already: no row, and its file goes (content_drop: the disk figure frees it)
         const bool duplicate = xpk::duplicate(shown_packs(), i, c.folders, c.gone);
-        const bool on = p.kind == xpk::k_foreign ? !mi::pack_found_off(p.id) : // #424: on until turned off
+        const bool on = p.kind == xpk::k_foreign ? !mi::pack_found_off(p.id) : // on until turned off
                                                    mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
         costs[n].kind = p.kind;
         costs[n].on = on;
@@ -357,7 +357,7 @@ bool content_rows(xmenu::State& s) {
                                    on        ? xmenu::pf_on :
                                                0) |
                                   (xpk::runs(p) ? 0 : xmenu::pf_unavailable) |
-                                  (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
+                                  (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // the changes list's row
         if (c.shown[count] != i || c.flags[count] != f) changed = true;
         c.shown[count] = i;
         c.flags[count] = f;
@@ -388,7 +388,7 @@ bool content_rows(xmenu::State& s) {
     if (c.free_known) {
         const uint32_t short_kib = xpk::disk_short(c.free_kib, costs, n);
         xpk::size_text(disk, xpk::disk_after(c.free_kib, costs, n));
-        if (short_kib) { // #293 (B7): "Too little space for the packs: 120.0 MiB short."
+        if (short_kib) { // "Too little space for the packs: 120.0 MiB short."
             char size[16];
             xpk::size_text(size, short_kib);
             const char* const parts[3] = {"Too little space for the packs: ", size, " short."};

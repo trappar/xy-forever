@@ -316,7 +316,7 @@ void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
     if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
         code = P::s_busy;
     if (!code && !a_serving()) code = P::s_link;
-    if (!code && menu_log_starting()) code = P::s_busy; // #356: its startup write first
+    if (!code && menu_log_starting()) code = P::s_busy; // its startup write first
     if (!code) code = file_client::mount_ready(mounted);
     if (!code) {
         uint8_t record[file_client::space_bytes];
@@ -343,7 +343,7 @@ void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
 // No new storage operation or on-disk journal. A lost host releases after 10 s; the
 // next idle sweep removes pkg-* scratch folders, never anything published.
 void package_turn() {
-    if (package_active && hash_active) package_ms = now(); // #327: a file.hash runs (a staged file's): in use
+    if (package_active && hash_active) package_ms = now(); // a file.hash runs (a staged file's): in use
     if (package_active && now() - package_ms > 10000u && !uploading()) {
         package_active = 0;
         boot_sweep = 0;
@@ -392,7 +392,7 @@ void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
     const U32 want = length == 4 ? P::get32(payload) : 0;
-    if (length == 4 && pack_job_latest()) return pack_job_status(seq, want); // #290: a boot plan's pack step
+    if (length == 4 && pack_job_latest()) return pack_job_status(seq, want); // a boot plan's pack step
     if (length == 4 && uninstall_owned()) return uninstall_status(seq, want);
     if (length == 4 && job_kind == 2) return config_status(seq, want);
     if (length == 4 && job_kind == 3) return adopt_status(seq, want);

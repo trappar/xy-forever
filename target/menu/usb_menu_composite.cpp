@@ -12,7 +12,7 @@ namespace xy_forever { namespace usb_menu {
 #if defined(XYF_MTP_USB)
 // ---- Serial + MTP as one composite device ------------------------------------------
 // USB is started once per boot and never stopped or restarted inside it (serial and MTP both always on).
-// 188: the product (no flag, no trial, no fallback restart: a device used without a computer never sees a
+// the product (no flag, no trial, no fallback restart: a device used without a computer never sees a
 // HELLO): every boot whose boot-time USB check passed (menu_start_usb) starts the composite in the menu loop's
 // first pass when the MTP span gate passes, else the stock serial service (no switch inside a boot). The
 // trial below (the flag, the marks, the result file, the 20 s fallback, diag op 0) is the test mode's only
@@ -74,7 +74,7 @@ void probe_sink(const uint8_t* data, uint32_t n, bool first) {          // main 
 // Why the last check answered s_identity (mtp_usb_gate.hpp; op 1 reports it after the digest).
 uint32_t probe_refusal[gate::record_words] XYF_DATA = {0};
 using xyf::spans::crc_at; // stock code on B
-// Not identity() again (the live serial service changes five words of usb_spans.hpp, #65, #86).
+// Not identity() again (the live serial service changes five words of usb_spans.hpp).
 // Rule: the MTP start skips the second identity() (mtp_usb_gate.hpp). The boot-time identity() must have
 // passed (menu_start_usb: usb_off 0, menu_usb 2). Then engine_identity()'s spans (mtp_spans.hpp), then the
 // driver's own (mtp_usb_spans.hpp, TX start), all on B. In usb_begin: before USB starts.
@@ -258,7 +258,7 @@ void usb_begin() {
         }
     }
 #else
-    // 188: the product: every boot, whatever USB mode says (#191: the mode turns serial or MTP off in our own code,
+    // the product: every boot, whatever USB mode says (the mode turns serial or MTP off in our own code,
     // live: usb_menu_settings.cpp serial_off, mtp_off; a driver change within a boot froze B twice).
     const bool trial = true;
 #endif
@@ -306,7 +306,7 @@ void fallback_restart() {
     menu_usb = 0;                                    // then: no USB this boot (our driver left; no stock CDC to call)
 }
 #endif
-// The MTP mark's clock (mtp_ms): a new command, or (#413) an operation still in flight. A long one (a 226 MB
+// The MTP mark's clock (mtp_ms): a new command, or an operation still in flight. A long one (a 226 MB
 // SendObject: 55 s) counts from its end, not from its command: else, once it answered, the mark
 // were off (mtp_seen: no command for 5 s) until the host's next command, a frame or two later.
 void mtp_clock() {
@@ -376,7 +376,7 @@ void composite_hello() {                                                 // afte
 // close), the reply, A's window closed, the full restart.
 U32 trial_start() {
 #if !defined(XYF_MTP_USB_TRIAL)
-    if (true) return P::s_unsupported;                                   // 188: the product has no trial
+    if (true) return P::s_unsupported;                                   // the product has no trial
 #endif
     stop_idle_gc();
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
