@@ -89,11 +89,9 @@ the pinned parser would replace them with `?`. A literal backslash followed by
 text are refused. Shared fixtures live in `tests/native-json.json`.
 
 On the Blackfin, the caller-owned workspace is 11,012 bytes: 8,452 bytes for the
-input/NUL/alignment and 2,560 bytes for 128 properties. This does not include the
-surrounding job workspace. Stack and linked
-firmware growth must also be measured when the adapters enter live readers.
+input/NUL/alignment and 2,560 bytes for 128 properties (`static_assert` in `native/json.hpp`).
 
-Live caller ownership and integrated resource measurements: [native readers](readers.md).
+Live caller ownership: [native readers](readers.md).
 
 ## Host package record selection
 
