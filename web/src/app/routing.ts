@@ -1,5 +1,5 @@
-// The app's routes (TanStack Router), Home (/), Install (/install/: #283) and Manage (/manage/ the OP-XY itself,
-// /manage/firmware/, /manage/content/, /manage/files/: #457; /manage/settings/: #516), always with a
+// The app's routes (TanStack Router), Home (/), Install (/install/) and Manage (/manage/ the OP-XY itself,
+// /manage/firmware/, /manage/content/, /manage/files/, /manage/settings/), always with a
 // trailing slash so that each is a directory index on static hosting. ?sim=PORT is kept across navigation; Files has
 // its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never ?sim=%227391%22). Components load
 // lazily: vite.config.ts reads the paths it emits from this router in Node (staticPaths).

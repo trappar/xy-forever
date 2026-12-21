@@ -12,9 +12,9 @@ started; nothing was done. `unsupported`, to any command but `hello`: this build
 waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered). `waiting`, to any command but `hello`:
 1.23: the device asks (`trust`); send it again. `declined`, to any command but `hello`: 1.23: not allowed until unplugged or restarted. `serial_off`, to any
 command but `hello`: 1.25: USB mode is MTP (`serial`); answered at once. `booting`, to any command but `hello`, `diag.status`, `job.status`, `menu.converge`,
-`diag.menu_log`, `screen.read`: 1.42: from a boot's start on the device to the OS (#456; `busy` before 1.42), from a trusted computer, which may also send a key
-(for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`. `not_ready`, to any command but `hello`: 1.47: the settings are not
-read yet (#474), before any other check but `state`, `serial_off` and `booting`; answered at once, nothing asked: send it again.
+`diag.menu_log`, `screen.read`: 1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, which may also send a key (for
+STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`. `not_ready`, to any command but `hello`: 1.47: the settings are not read
+yet, before any other check but `state`, `serial_off` and `booting`; answered at once, nothing asked: send it again.
 
 | Code | Name | Since | Meaning |
 |---|---|---|---|
@@ -40,5 +40,5 @@ read yet (#474), before any other check but `state`, `serial_off` and `booting`;
 | 19 | `declined` | 1.11 | not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23) |
 | 20 | `waiting` | 1.23 | the device asks the user to allow this computer (no time limit); nothing done: show "Allow on your OP-XY", retry |
 | 21 | `serial_off` | 1.25 | serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show "Serial is off on your OP-XY" and where to turn it on: Settings > USB > USB mode, MTP + serial |
-| 22 | `booting` | 1.42 | the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken (#456, #470); nothing was done, and it will not be: answered at once. Show that the change was not made |
-| 23 | `not_ready` | 1.47 | the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control (#474); nothing was done: send it again |
+| 22 | `booting` | 1.42 | the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken; nothing was done, and it will not be: answered at once. Show that the change was not made |
+| 23 | `not_ready` | 1.47 | the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control; nothing was done: send it again |

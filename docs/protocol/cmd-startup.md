@@ -5,9 +5,9 @@ Part of the [XY Forever serial protocol 1.47](../PROTOCOL.md).
 
 ### 0x38 `config.startup`
 
-Pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now. As if the firmware were picked on the menu's Firmware page (#407):
-it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a
-quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the startup firmware, it boots. Not
+Pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now. As if the firmware were picked on the menu's Firmware page: it is
+saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet
+moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the startup firmware, it boots. Not
 destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (a broken entry) or it is marked for
 deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu,
 and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the

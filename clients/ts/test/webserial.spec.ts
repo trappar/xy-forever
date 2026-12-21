@@ -93,7 +93,7 @@ describe.skipIf(!sim)(`Web Serial against the simulator${sim ? '' : ` (skipped: 
     expect(simRead(sim!.root, path)).toEqual(data);
   });
 
-  test('#540: a pipelined Web Serial write whose outbound frame loses bytes recovers and verifies', async () => {
+  test('a pipelined Web Serial write whose outbound frame loses bytes recovers and verifies', async () => {
     const path = '/yaffs2/xy-forever/log/web/recovered.bin';
     const data = randomBytes(40_000);
     const transport = client.link.transport;

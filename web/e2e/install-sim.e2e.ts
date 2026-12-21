@@ -1,6 +1,6 @@
-// The Install page's live checklist (#178, #283) in the system Chrome (headless) against the device simulator, which
+// The Install page's live checklist in the system Chrome (headless) against the device simulator, which
 // runs XY Forever's own code and command rules: after the write, XY Forever's first start opens its menu and sets
-// itself up there (#289: it adopts the stock os.ldr as library entry opxy-121 and makes it the default; #407: it asks
+// itself up there (it adopts the stock os.ldr as library entry opxy-121 and makes it the default, asking
 // nothing); the page follows each step over job.status and hands over to Manage's Device page once it ends, the
 // OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
 // test/fake-devices.ts; Web Serial is the fake navigator.serial of the client's Web Serial tests
@@ -97,7 +97,7 @@ const untilPage = (page: Page, what: string, cond: () => boolean | Promise<boole
     return cond();
   });
 const listening = async (sim: SimInfo): Promise<boolean> => (await status(sim))['listening'] === 1;
-/** The first start's setup ended on its own (#407: no question): its record "done". */
+/** The first start's setup ended on its own (no question): its record "done". */
 async function setupDone(sim: SimInfo): Promise<void> {
   const record = join(sim.root, 'xy-forever/onboarding.json');
   const done = '{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n';

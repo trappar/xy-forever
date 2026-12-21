@@ -23,7 +23,7 @@ declare module '@tanstack/react-query' {
 export function errorText(error: unknown): string {
   if (error instanceof JobError) return `The content switch stopped: ${error.message}`;
   if (isXyfError(error, 'busy')) return 'The OP-XY is busy. Wait for it to finish, then try again.';
-  if (isXyfError(error, 'booting')) return 'Not saved: your OP-XY was already starting up.'; // #470
+  if (isXyfError(error, 'booting')) return 'Not saved: your OP-XY was already starting up.';
   if (isXyfError(error)) return error.fields && 'error' in error.fields ? fileReason(error) : error.message;
   return error instanceof Error ? error.message : String(error);
 }
@@ -88,16 +88,16 @@ export async function openDevice(
   return connectWebSerial({ timeoutMs: 10_000, ...options });
 }
 
-/** #65: the OP-XY asks to allow this computer (asking), or no longer: the notice says so. */
+/** The OP-XY asks to allow this computer (asking), or no longer: the notice says so. */
 export const askNotice = (asking: boolean): void =>
   notice(asking ? `${ASK_TEXT}: it asks to allow this computer (m4 allows).` : '', 'busy');
 
 /** Makes found this app's connection; this browser now has the grant (remembered). */
 export function adopt(found: Client): void {
-  found.onAsk(askNotice); // #65
+  found.onAsk(askNotice);
   remember();
   useConnection.setState({ client: found, outdated: found.info.outdated, restoredOs: null, held: false });
-  if (!found.info.serial) notice(SERIAL_OFF_TEXT, 'error'); // #191: hello serial=off
+  if (!found.info.serial) notice(SERIAL_OFF_TEXT, 'error'); // hello serial=off
 }
 
 /** Closes this app's connection: the owner's choice, so nothing reconnects without a click (detect.ts). */

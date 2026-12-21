@@ -1,4 +1,4 @@
-# The firmware build environment (#321): Open-XY's Blackfin toolchain built from its pinned source by its own
+# The firmware build environment: Open-XY's Blackfin toolchain built from its pinned source by its own
 # tools/gcc/build-linux.sh, plus the Python that runs xyf-build. Published for linux/amd64 and linux/arm64 by
 # .github/workflows/toolchain-image.yml; pins/toolchains.json pins the image's digest and each platform's tool hashes, and
 # xyf_dev/build/container.py runs every firmware build in it. A local build, to try a change:

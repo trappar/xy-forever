@@ -34,13 +34,13 @@ export function updateOffer(
 export const upToDateNote = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): string | null =>
   updateOffer(info, target, stable) !== null ? null : info.outdated ? 'No update available yet' : 'Up to date';
 
-/** An update or channel switch the page may start (switches qualified on an OP-XY, #301). */
+/** An update or channel switch the page may start. */
 const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
   updateOffer(info, target, stable) !== null;
 
 type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | 'reconnect' | 'onLog' | 'onProgress'>;
 
-/** The update's five steps (#283), in order. */
+/** The update's five steps, in order. */
 export const UPDATE_STEPS = [
   'Downloading and checking',
   'Sending to your OP-XY',

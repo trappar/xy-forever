@@ -1,4 +1,4 @@
-// #306: thousands of file.read requests over the client's Web Serial transport in Chrome, against the simulator through
+// Thousands of file.read requests over the client's Web Serial transport in Chrome, against the simulator through
 // the client's fake navigator.serial and the relay (as install-sim.e2e.ts): every reply whole, none resent. The fake
 // port delivers what the simulator sends; a device run alone shows whether Chrome's own serial path loses bytes.
 import { rmSync } from 'node:fs';

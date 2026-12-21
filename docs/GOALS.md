@@ -4,7 +4,7 @@ XY Forever is a firmware manager, with sound packs, that runs before the OP-XY
 software. Once it is installed, the user never needs the stock bootloader or
 the dev menu again. Trying out firmware and mods should be easy.
 
-XY Forever is a manager for Open-XY: it installs and boots Open-XY like any firmware, and (planned, #428) turns
+XY Forever is a manager for Open-XY: it installs and boots Open-XY like any firmware, and (planned) turns
 loadable mods on or off for the next boot and takes `.xymod` files a user uploads on the website. It never builds
 mods and never reads Open-XY's catalog; the Open-XY website hosts that (decisions below).
 

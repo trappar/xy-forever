@@ -1,5 +1,5 @@
-// The web app driven in the system Chrome by Playwright, with no human step: the site finds the OP-XY by itself (#316:
-// Install switches to Manage when a granted port or the simulator answers), the Device page, list /yaffs2/xy-forever, upload a scratch file, download and compare it, delete it,
+// The web app driven in the system Chrome by Playwright, with no human step: the site finds the OP-XY by itself
+// (Install switches to Manage when a granted port or the simulator answers), the Device page, list /yaffs2/xy-forever, upload a scratch file, download and compare it, delete it,
 // disconnect. PASS/FAIL per step, result.json and a screenshot per step in --out; exit status 1 on any
 // failure. The scratch file is deleted even after a failure (a second connection if the first is gone).
 //
@@ -11,7 +11,7 @@
 //   options: --headed (show the window), --fail-after-upload (a failing step after the upload: shows the cleanup), --profile DIR (serial: the Chrome profile; default
 //            <private>/xy-forever/chrome-device-test; <private> is XYF_PRIVATE, else ../private next to the repository), --vite-port N (default: 5173 with --serial, a grant being per origin; else a free one)
 //
-// No restart check (the --reboot of #207 went with the demo page in #242): the app has no restart action of its own, only
+// No restart check: the app has no restart action of its own, only
 // an update restarts the OP-XY. Against the simulator, reconnection after a restart is covered already, so a check
 // here would repeat it: clients/ts/test/webserial.spec.ts and chooser.spec.ts (the port lost, then found again without the
 // chooser) and web/e2e/app.e2e.ts (an update restarts into the menu and reconnects). On the OP-XY, an update through

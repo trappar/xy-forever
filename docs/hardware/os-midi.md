@@ -1,7 +1,7 @@
 # The stock OS over USB MIDI
 
 Part of [Hardware and stock-code facts](../HARDWARE.md). Addresses are in the stock 1.2.1 OS image. The host
-commands live in Open-XY's tooling (`sdk.py device synth`, `sdk.py device note`), not in `xyf` (#346).
+commands live in Open-XY's tooling (`sdk.py device synth`, `sdk.py device note`), not in `xyf`.
 
 ## Two SysEx framings
 

@@ -38,20 +38,20 @@ integrity checks.
 Identity: `"schema":"xy-forever.config","schema_version":1`.
 
 `desired` is an object with `base`, the library entry the next boot starts. A record written before
-on-device mod building was removed (#402) may also hold `profile`, `generation`, `memory`, `unverified`,
+on-device mod building was removed may also hold `profile`, `generation`, `memory`, `unverified`,
 `safe` and `mods` there, and a top-level `built`: they are ignored, and the next write drops them.
 
-Content packs (#290), both optional: `desired.packs` is an array of the pack
-names turned on, one choice for every base (#413; a pack folder, or an inbox
+Content packs, both optional: `desired.packs` is an array of the pack
+names turned on, one choice for every base (a pack folder, or an inbox
 `.tfw` not imported yet: its import replaces the name by the folder), and
 `desired.deleted` an array of names marked for deletion (hidden; the next boot
 deletes them and clears the marks): packs, and library entry ids marked on the Firmware page (a firmware
 XY Forever added; never OP-XY 1.2.1 or the startup firmware: the one that ran is deleted after the switch). Names are package folder names without `/`;
-no duplicates. `desired.off` (#424, optional) names the packs in `content/dlc` without our records (put there
+no duplicates. `desired.off` (optional) names the packs in `content/dlc` without our records (put there
 some other way) that were turned off: the next boot takes each over before turning it off, then drops the list.
 The menu keeps them as `packs=a,b`, `deleted=a,b` and `off=a,b` lines, the form config.get and
 config.set version 2 carry. An object
-of base id to names (before #413) is ignored: nothing saved, the packs stay as they are.
+of base id to names (an older form) is ignored: nothing saved, the packs stay as they are.
 The next boot from the menu plans the pack steps from them (`target/content/pack_plan.hpp`).
 
 ## Bounds and parser

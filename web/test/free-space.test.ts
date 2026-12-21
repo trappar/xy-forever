@@ -1,4 +1,4 @@
-// readSpace (src/manage/data.ts, the sidebar's free space, #524): both storages. While a job holds the storage (busy), the last
+// readSpace (src/manage/data.ts, the sidebar's free space): both storages. While a job holds the storage (busy), the last
 // figures read stay.
 import { afterEach, expect, it, vi } from 'vitest';
 import { XyfError, protocol as v1 } from 'xy-forever';

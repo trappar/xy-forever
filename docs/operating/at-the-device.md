@@ -39,7 +39,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 - **Report files:** each processor writes one report after the OS mounts storage.
   Files are `/yaffs2/xy-forever/log/prod-{a,b}.bin` (`pfile-` from a library image); the
   next boot overwrites them. Inside, B's USB service block names the release version and image
-  (as HELLO `version=` and `image=`) that wrote them; builds before #107 wrote `prod-NNN-{a,b}.bin`.
+  (as HELLO `version=` and `image=`) that wrote them; older builds wrote `prod-NNN-{a,b}.bin`.
 - **Fetch:** `uv run xyf-host read PATH --all --out FILE`, or dev MTP (below).
 - **Decode:** `uv run -m xyf_dev.host.census FILE.bin`.
 - **Evidence capture:** `scripts/device/capture_session.py --out DIR --state --report prod`
@@ -59,9 +59,9 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
    written ok!", then power-cycle.
 
 Copying `/os.ldr` alone installs nothing; the Track 5 step does. For a stock OP-XY the web app's Install page
-(#178, #283, `web/README.md`) leads an owner through these steps as one checklist (the dev menu assumed on; Web MIDI
+(`web/README.md`) leads an owner through these steps as one checklist (the dev menu assumed on; Web MIDI
 switches it on only when asked); the first power-on after Track 5 then opens the XY Forever menu and sets up there,
-adopting the stock 1.2.1 entry (#289, `docs/storage/jobs.md`). Reports can be
+adopting the stock 1.2.1 entry (`docs/storage/jobs.md`). Reports can be
 fetched through dev MTP without the USB service. To do that, create the destination
 folder on the Mac first and copy the report folder (see Reports). `/logs` survives
 an OS reinstall, so crash logs can be fetched from it.

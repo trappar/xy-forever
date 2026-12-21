@@ -1,4 +1,4 @@
-// The Install page's live checklist (#283; ../pages/install.tsx shows it): one page with every step, in three groups,
+// The Install page's live checklist (../pages/install.tsx shows it): one page with every step, in three groups,
 // each ticked off when the page sees it happen, and help that opens when a step stalls. The owner's presses are those
 // of Open-XY's builder flow (builder/wizard.mjs, https://github.com/etcetc000/open-xy, MIT, see ../vendor/open-xy/LICENSE),
 // with the dev menu assumed on: 3 (dev menu), then 2 (Mac) or 3 (Windows) for file transfer, taken from the browser's
@@ -9,15 +9,15 @@
 //      copies our os.ldr and reads it back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
 //   2. Write, then restart: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
 //      cycle starts XY Forever. XY Forever answering ticks "written and started".
-//   3. XY Forever sets itself up: its first start runs the setup in its menu (#289, finish.ts), followed over
+//   3. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
 //      job.status; once it ends the page hands the connection to the app (Manage's Device page) while the OP-XY stays in
 //      its menu.
 // The page looks for XY Forever (a port this browser was given before, never the chooser unasked) on load, when a port
 // appears and every few seconds once the copy is done; never while a te-boot check or the MTP copy runs (it looks once
-// that ends). Found before anything was copied, XY Forever was already there: Manage's Device page (#316). "Connect to
+// that ends). Found before anything was copied, XY Forever was already there: Manage's Device page. "Connect to
 // your OP-XY" (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
 // after STALL_MS on the same step. What the page knows is kept in sessionStorage for a reload; the release chosen
-// (Stable or Canary, #301) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
+// (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
 import type { Client } from 'xy-forever';
 import { create } from 'zustand';
 import { STOCK_WRONG } from '@/install/checks.ts';
@@ -53,7 +53,7 @@ export interface InstallDeps {
   readonly connect: () => Promise<Lease>;
   /** XY Forever is installed: the app takes the connection (kept open) and switches to Manage. installed: the owner
    * was installing (false: XY Forever was already there). firstStart: what its first start kept and found, in
-   * words (#407), or null. */
+   * words, or null. */
   readonly handoff: (lease: Lease, installed: boolean, firstStart: string | null) => void;
   /** XY Forever on a port already granted (never the chooser), or null when none answers. */
   readonly find?: () => Promise<Lease | null>;
@@ -525,7 +525,7 @@ export function installFlow(deps: InstallDeps) {
     setShown: (on: boolean): void => {
       shown = on;
       if (on) {
-        handed = false; // shown again: XY Forever found sends the owner to Manage again (#316)
+        handed = false; // shown again: XY Forever found sends the owner to Manage again
         checkGrant();
         void detect();
       }

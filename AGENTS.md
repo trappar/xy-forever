@@ -4,7 +4,7 @@ XY Forever is a firmware manager for the OP-XY, with sound packs; never a bootlo
 second-stage `os.ldr`: the real 1.2.1 bootloader (never modified) loads it from the
 NAND boot partition, and it boots firmware files from `/yaffs2/xy-forever/`.
 
-## Start here
+## Before you start
 
 - **Setup:** if `mise run doctor` exits non-zero, setup is unfinished: follow [ONBOARDING.md](ONBOARDING.md) first.
 - **Safety:** read [docs/SAFETY.md](docs/SAFETY.md) (**binding**: never brick an OP-XY) before anything that

@@ -1,4 +1,4 @@
-// The Install page's live checklist (#178, #283) in the system Chrome (headless): its ticks, the stall help, every
+// The Install page's live checklist in the system Chrome (headless): its ticks, the stall help, every
 // refusal and guidance branch and the copy, against fake te-boot MIDI and a fake dev-menu MTP device
 // (test/fake-devices.ts, installed over navigator.requestMIDIAccess and navigator.usb before the page uses them), with
 // the browser's platform set to the computer under test. No simulator and no real device: Web Serial and WebUSB are

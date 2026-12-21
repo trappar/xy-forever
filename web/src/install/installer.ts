@@ -1,6 +1,6 @@
-// Install from the web app (#178), the device steps before XY Forever runs: te-boot over Web MIDI (identity, then
+// Install from the web app, the device steps before XY Forever runs: te-boot over Web MIDI (identity, then
 // switching the dev menu on) and the dev menu's Mac MTP over WebUSB (checks, then keeping the OS at the top level
-// (#407) and copying our os.ldr; the stock os.ldr is never read here: XY Forever checks and adopts it on the device). Both through
+// and copying our os.ldr; the stock os.ldr is never read here: XY Forever checks and adopts it on the device). Both through
 // Open-XY's modules (vendor/open-xy, MIT). The dev menu is only ever switched on, never off: nothing here can remove
 // /yaffs2/bootloader.dev (the vendored Ferret copy has no disable command).
 import { Session } from '@/vendor/open-xy/ferret.mjs';
@@ -89,8 +89,8 @@ export interface CopyProgress {
 }
 
 /**
- * The Mac path, in the dev menu's "mtp file transfer (mac)" mode. #407: reads the top-level os.ldr; another OS (not
- * stock 1.2.1, not an XY Forever; #417: stock 1.2.1 too when upgrade/ has no stock-size os.ldr) is kept: written to
+ * The Mac path, in the dev menu's "mtp file transfer (mac)" mode. Reads the top-level os.ldr; another OS (not
+ * stock 1.2.1, not an XY Forever; stock 1.2.1 too when upgrade/ has no stock-size os.ldr) is kept: written to
  * previous-os.ldr and read back before ours replaces it. Without an
  * OS kept (now or by an earlier install), checks that the device's own stock os.ldr is there with the stock 1.2.1 size
  * (its size only: XY Forever reads and checks it on the device at its first start). Then the free storage; then writes

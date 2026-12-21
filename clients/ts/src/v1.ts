@@ -45,7 +45,7 @@ export const REPLY = 0x80;
 export const TRANSPORT = {
   usbVendorId: { value: 9063, verified: true, doc: "teenage engineering: the stock serial identity (`scripts/device/usb_timeline.py`), used as fallback when a boot-time check fails" },
   usbProductId: { value: 33, verified: true, doc: "the stock OS uses the same id with no serial interface (MTP, vendor class 0xFF; another mode is 0x8021, class 0x01), so a filter on both ids finds only XY Forever's service on the stock identity; a tool must accept this pair and `product_usb_ids`" },
-  productUsbIds: { value: [9063, 33], verified: true, doc: "the composite (this CDC serial interface, MTP on interface 2) uses 2367:0021 (xyf_build.py MTP_USB_IDS); its device class 0xEF (IAD) distinguishes it from stock OS MTP and the stock serial fallback. XY Forever keeps this pair for good (#58)" },
+  productUsbIds: { value: [9063, 33], verified: true, doc: "the composite (this CDC serial interface, MTP on interface 2) uses 2367:0021 (xyf_build.py MTP_USB_IDS); its device class 0xEF (IAD) distinguishes it from stock OS MTP and the stock serial fallback. XY Forever keeps this pair for good" },
   usbProduct: { value: "OP-XY (XY Forever)", verified: true, doc: "the composite's product string (2026-11-23; macOS ioreg shows `OP_XY _XY Forever_`); the stock serial fallback and the stock recovery menu say `OP-XY Boot`; informational: filter on the ids" },
   interfaceClasses: { value: [2, 10], verified: true, doc: "USB CDC: communications (0x02) and data (0x0A); on macOS the port is `/dev/cu.usbmodem*`" },
   stream: { value: "frames", verified: true, doc: "the CDC data interface carries exactly the frame stream described here, in both directions, with no other framing; the simulator's TCP port carries the same bytes" },
@@ -116,8 +116,8 @@ export const STATUSES: readonly StatusInfo[] = [
   { code: 19, name: "declined", class: "policy", since: "1.11", doc: "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)" },
   { code: 20, name: "waiting", class: "policy", since: "1.23", doc: "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry" },
   { code: 21, name: "serial_off", class: "policy", since: "1.25", doc: "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial" },
-  { code: 22, name: "booting", class: "policy", since: "1.42", doc: "the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken (#456, #470); nothing was done, and it will not be: answered at once. Show that the change was not made" },
-  { code: 23, name: "not_ready", class: "policy", since: "1.47", doc: "the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control (#474); nothing was done: send it again" },
+  { code: 22, name: "booting", class: "policy", since: "1.42", doc: "the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken; nothing was done, and it will not be: answered at once. Show that the change was not made" },
+  { code: 23, name: "not_ready", class: "policy", since: "1.47", doc: "the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control; nothing was done: send it again" },
 ];
 /** A status code's name; an unknown code (a newer device) is shown by number and is a failure. */
 export function statusName(code: number): string {
@@ -131,8 +131,8 @@ export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly exc
   { status: "waiting", except: ["hello"], doc: "1.23: the device asks (`trust`); send it again" },
   { status: "declined", except: ["hello"], doc: "1.23: not allowed until unplugged or restarted" },
   { status: "serial_off", except: ["hello"], doc: "1.25: USB mode is MTP (`serial`); answered at once" },
-  { status: "booting", except: ["hello", "diag.status", "job.status", "menu.converge", "diag.menu_log", "screen.read"], doc: "1.42: from a boot's start on the device to the OS (#456; `busy` before 1.42), from a trusted computer, which may also send a key (for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`" },
-  { status: "not_ready", except: ["hello"], doc: "1.47: the settings are not read yet (#474), before any other check but `state`, `serial_off` and `booting`; answered at once, nothing asked: send it again" },
+  { status: "booting", except: ["hello", "diag.status", "job.status", "menu.converge", "diag.menu_log", "screen.read"], doc: "1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, which may also send a key (for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`" },
+  { status: "not_ready", except: ["hello"], doc: "1.47: the settings are not read yet, before any other check but `state`, `serial_off` and `booting`; answered at once, nothing asked: send it again" },
 ];
 /** What a field's values mean: `command.request.field` or `command.reply.field` -> value -> meaning. */
 export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> = {

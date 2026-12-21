@@ -36,12 +36,12 @@ export async function readModsConfig(client: Client, options: CallOptions = {}):
   }
 }
 
-/** #290: the content packs saved as inputs: the names turned on (#413: the same for every base; null: none saved, the
+/** The content packs saved as inputs: the names turned on (the same for every base; null: none saved, the
  * enabled packs stay on), and those marked for deletion. */
 export interface PackInputs {
   readonly on: readonly string[] | null;
   readonly deleted: readonly string[];
-  readonly off?: readonly string[]; // #424: the packs without our records turned off (kept as read)
+  readonly off?: readonly string[]; // the packs without our records turned off (kept as read)
 }
 
 /** The saved pack inputs in a text view (config.get version 2's `packs`, or readModsConfig's lines). */

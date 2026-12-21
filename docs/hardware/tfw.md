@@ -8,7 +8,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   - Offsets: header 0x80, key index 0x84, IV 0xf0, ZIP length 0x100, encrypted
     name at 0x380 (256 B, `firmware_secure.zip`), encrypted ZIP at 0x480.
   - Kind byte 0x44 (after the second magic at 0x40): 1 in OS firmware, 6 in
-    content packs (1.1.33/1.2.1/1.2.5, Snaps, DC). The boot plan (#290) never
+    content packs (1.1.33/1.2.1/1.2.5, Snaps, DC). The boot plan never
     treats a kind-1 `.tfw` in the inbox as a pack.
   - CBC continues across the name and the ZIP; padding is PKCS#7.
 - **Key indexes:**
@@ -22,7 +22,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   `fe` is no bypass. The vendor public key (signature key index 0) was recovered
   from the three official signatures (one common key, verified by our
   verifier and OpenSSL): `keys/opxy-tfw-public-key.json` in the private folder. Not yet read from
-  a device (OTP selector 9; `tfw.check`, #15).
+  a device (OTP selector 9; `tfw.check`).
 - **OTP and the on-device check:** the boot-ROM table, XY Forever's reader, `tfw.check` and A's ciphertext
   hash: [OTP and the package check](otp.md).
 - **Companion images:** CYACD has 367 data rows. BLE updates go through a TE
@@ -30,7 +30,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - **SPI metadata** (record at SPI `0xc000`, member +0xc at `0x8803d890`): `factory:%u`
   is a 16-bit field. The dev-menu gate is software state, not OTP: the file `/yaffs2/bootloader.dev`
   ([storage-server.md](storage-server.md)). On the 1.2.1 bootloader te-boot creates it over Web MIDI (command
-  `0xac` after a 16-byte challenge, Ferret's enabler; the web app's Install page, #178): the retail-to-dev
+  `0xac` after a 16-byte challenge, Ferret's enabler; the web app's Install page): the retail-to-dev
   method. The 1.2.5 bootloader dropped `0xac`.
 - **Stock signature check** (`0x88a17f2a`, read from the listing; confirmed on the
   three packages): signature key index `+0x89` = 0 selects the vendor key, 56 B

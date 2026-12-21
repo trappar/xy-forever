@@ -19,9 +19,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The `.tfw` format and i
   sel 9 never has. XY Forever's reader: `target/platform/otp_keys.cpp` (A or B, solely owned by shared `tfw_check_run`).
 - **Reader audit and probe:** `xyf_dev/build/otp_audit.py` confines the provider to `tfw_check_run`,
   rejects the old update-key reader, and rejects ROM-table or provider pointers in aligned words of
-  `.data` and `.rodata`. #15 read the keys on both processors once (A through a probe since removed); `tfw.check`
+  `.data` and `.rodata`. The keys were read on both processors once (A through a probe since removed); `tfw.check`
   runs the complete native signature/AES/directory check on B with its own OTP. The simulator models the
   keys, a ROM hang/fault (`otp_fail` = 5/6) and init state (`otp_initialized`).
-- **The sound pack import's reader (#279)** holds an inbox path under exclusive storage ownership. It
+- **The sound pack import's reader** holds an inbox path under exclusive storage ownership. It
   checks size and EOF when opening and decrypts with B's AES key (index 0); it checks neither the
   signature nor the ciphertext hash, since every member's CRC-32 and SHA-256 are checked.

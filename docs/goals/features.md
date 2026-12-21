@@ -24,7 +24,7 @@ Part of [XY Forever goals](../GOALS.md).
    content. XY Forever and the dev menu stay available.
 6. **Everything the stock bootloader does,** including installing content
    packs (new in 1.2.5; a later goal).
-7. **Mods (planned, #428).** XY Forever is a manager for Open-XY: it installs and boots Open-XY
+7. **Mods (planned).** XY Forever is a manager for Open-XY: it installs and boots Open-XY
    like any firmware, turns loadable mods on or off for the next boot, and takes `.xymod` files a
    user uploads on the website. It never builds mods and never reads Open-XY's catalog (the Open-XY
    website hosts that). Today the menu and the web app show no mods.

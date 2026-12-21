@@ -1,5 +1,5 @@
 // The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Home and
-// switches to Manage by itself (#316); Disconnect leads Home; Manage without a connection leads Home, and connecting
+// switches to Manage by itself; Disconnect leads Home; Manage without a connection leads Home, and connecting
 // there returns to it; the header's button connects in place; shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xyf_dev.sim` from this repository's venv
 // through the client's simulator helpers, with its state under <private sessions>/web-e2e (the
 // private folder of xyf_dev/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
@@ -171,14 +171,14 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/manage/');
   expect(new URL(page.url()).search).toBe(`?sim=${simPort}`); // kept as typed, never JSON-quoted
-  // #524: both storages, named as the Files page names them
+  // both storages, named as the Files page names them
   await expect(page.getByTestId('free-space-system')).toHaveText(/^system[\d,.]+ MiB$/);
   await expect(page.getByTestId('free-space-user')).toHaveText(/^user[\d,.]+ MiB$/);
   await nav(page, 'Content').click();
   await expect(page.getByTestId('drop-zone')).toContainText('No sound packs yet.');
   await nav(page, 'Files').click();
   const crumbs = page.getByRole('navigation', { name: 'Folder' });
-  await expect(crumbs).toHaveText('OP-XY', { timeout: 10_000 }); // the two storages, named as MTP names them (#513)
+  await expect(crumbs).toHaveText('OP-XY', { timeout: 10_000 }); // the two storages, named as MTP names them
   await expect(page.getByText('Upload', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Unfold user' }).click(); // /fat32: the user files
   await expect(page.locator('[data-path="/fat32/projects"]')).toBeVisible();
@@ -427,7 +427,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await expect(row.locator('td[data-state]')).toHaveText('delete', { timeout: 10_000 });
   writeFileSync(config, JSON.stringify(kept));
   await expect(row.locator('td[data-state]')).toHaveText('', { timeout: 10_000 });
-  // Startup: the pick shows at once and is saved as the record's base once quiet, as the menu's own pick (#457)
+  // Startup: the pick shows at once and is saved as the record's base once quiet, as the menu's own pick
   const before = fw.getByRole('radio', { checked: true });
   const was = (await before.getAttribute('aria-label'))!.replace(/^Start up with /, '');
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
@@ -606,7 +606,7 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   const status = fw.getByTestId('firmware-status');
   await expect(status).toHaveText('Open-XY 0.0.8 is on your OP-XY.', { timeout: 20_000 });
 
-  // Picking the startup firmware only saves the pick, as the OP-XY's menu does (#457): no progress, no job, the content as it was; the
+  // Picking the startup firmware only saves the pick, as the OP-XY's menu does: no progress, no job, the content as it was; the
   // next start switches it
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {

@@ -1,4 +1,4 @@
-// Settings (#516): every setting of the OP-XY's own Settings pages, by its sections, with the device's names and a few
+// Settings: every setting of the OP-XY's own Settings pages, by its sections, with the device's names and a few
 // words on what each value does (the spec's: xy-forever SETTINGS); none where the name says it all (the screen saver's
 // minutes, in one row), and a line under a name only where it needs one (the spec's note: Workspaces). On comes before
 // Off here (the device lists Off first: a display choice). A pick applies at once and the OP-XY saves it a moment

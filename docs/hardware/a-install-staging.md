@@ -2,7 +2,7 @@
 
 Part of [stock storage server requests](storage-server.md).
 
-## RAM-only transport (#8, phase 1)
+## RAM-only transport
 
 Lab build only (`XYF_A_STAGE`: `xyf-build --xyf-frames` and the simulator; the product's verifier refuses it).
 `storage_server_a_stage.ipp` intercepts reserved handle `0x41535447` before

@@ -1,4 +1,4 @@
-// #470: which uploads go over MTP (WebUSB) and when the browser's USB permission is asked for.
+// Which uploads go over MTP (WebUSB) and when the browser's USB permission is asked for.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FakeUsb } from './fake-devices.ts';
 

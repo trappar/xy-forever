@@ -20,7 +20,7 @@
 // - The relay closing the WebSocket is the device going away: both streams error with
 //   NetworkError, then become null, and 'disconnect' fires at the port and at navigator.serial;
 //   the port stays open until close(). close() refuses while a stream is locked (TypeError).
-// - A stale entry (options.stale, #178: an install's chooser showed two): a port with XY Forever's USB ids that
+// - A stale entry (options.stale: an install's chooser showed two): a port with XY Forever's USB ids that
 //   opens but never answers (bytes written to it are dropped), granted or only attached; listed before the live one.
 //   The chooser takes options.pick ('stale': as if the owner clicked that entry), and records each call's filters.
 // Not modelled: setSignals/getSignals (DTR), the 'connect' event's timing, read errors that leave

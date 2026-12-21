@@ -174,7 +174,7 @@ export function nativePackageDocument(fields: ObjectValue): Uint8Array {
   nativePackageText(data);
   return data;
 }
-/** #290: pack names (a pack folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
+/** Pack names (a pack folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
  * ending in . or a space; no duplicates. */
 function packNames(names: unknown): string[] {
   need(Array.isArray(names) && names.length <= LIST_COUNT, 'JSON pack list');
@@ -191,14 +191,14 @@ function packNames(names: unknown): string[] {
   need(new Set(names as string[]).size === (names as string[]).length, 'duplicate JSON pack');
   return names as string[];
 }
-/** #290: desired.packs (the packs turned on; #413: one list for every base) and desired.deleted (delete marks) as the
+/** desired.packs (the packs turned on; one list for every base) and desired.deleted (delete marks) as the
  * text view's packs= and deleted= lines; none when absent or empty. */
 function packLines(desired: ObjectValue): string[] {
   const lines: string[] = [];
   const packs = desired['packs'];
   if (packs !== undefined) lines.push(`packs=${packNames(packs).join(',')}\n`);
   for (const key of ['deleted', 'off']) {
-    // #424: off, the packs without our records turned off
+    // off: the packs without our records turned off
     const names = packNames(desired[key] ?? []);
     if (names.length) lines.push(`${key}=${names.join(',')}\n`);
   }

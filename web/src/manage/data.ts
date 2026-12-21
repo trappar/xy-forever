@@ -1,4 +1,4 @@
-// What several pages and the sidebar read from the OP-XY (#457): the free space, the sound packs with their saved
+// What several pages and the sidebar read from the OP-XY: the free space, the sound packs with their saved
 // inputs, and the firmware library with the startup firmware. Each is one TanStack Query, read again after a change. A
 // change saved from here shows at once (showChange, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
@@ -146,7 +146,7 @@ async function sendUnsent(): Promise<void> {
   } catch (error) {
     unsent = [];
     unsentBefore = null;
-    if (before) showInputs(before); // at once: a booting OP-XY (#470) reads nothing more
+    if (before) showInputs(before); // at once: a booting OP-XY reads nothing more
     if (!isXyfError(error, 'booting')) await reread('packs', 'firmware');
     throw error;
   }
@@ -158,7 +158,7 @@ async function sendUnsent(): Promise<void> {
  * pages save it: the OP-XY takes it at once and writes it at its next quiet moment, which nothing here waits for.
  * Changes made while a save runs go together in the next one, in order. A save that fails puts the rows back as they
  * were before its changes (and drops the changes not sent yet), reads them again (not from an OP-XY that refused it
- * because it started booting, #470: the change never reaches that boot) and says why in the notice.
+ * because it started booting: the change never reaches that boot) and says why in the notice.
  */
 export function savePack(pack: PackRef, change: PackChange): void {
   showChange(
@@ -197,7 +197,7 @@ const checking = new WeakSet<Client>();
 /**
  * Whether the OP-XY's saved inputs (config.get: one small request) still match what the pages show; a change made on
  * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again; then its settings, once
- * the Settings page has read them (settings.get, #516). Skipped while this app
+ * the Settings page has read them (settings.get). Skipped while this app
  * works with the OP-XY: its own changes show already.
  */
 export async function checkDevice(): Promise<void> {

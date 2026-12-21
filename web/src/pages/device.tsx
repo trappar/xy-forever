@@ -1,4 +1,4 @@
-// Device (#457): the startup firmware and the XY Forever build at a glance, with the Update offer (#301: the
+// Device: the startup firmware and the XY Forever build at a glance, with the Update offer (the
 // pinned release, or the site's canary while its switch is on, kept in this browser) and its progress; the content
 // state only when it needs repair; Uninstall (restores stock OS 1.2.1, or the previous OS without a verified stock
 // copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing

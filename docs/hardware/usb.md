@@ -39,8 +39,8 @@ USB timing and host enumeration still require device qualification.
 - One writable driver slot `[0x11803af0]`: register `88a09d5c`, unregister `88a09d44`.
   Register before start `88a35044(0x200)`: bit 9 builds CDC functional descriptors without
   registering a stock class. One composite exposes CDC interfaces 0..1 and MTP interface 2;
-  the stock CDC/MTP combination collides on endpoint numbers. Every USB mode starts this composite (#191:
-  a driver change within a boot froze B twice); the mode turns serial or MTP off in the USB service. See the
+  the stock CDC/MTP combination collides on endpoint numbers. Every USB mode starts this composite (a
+  driver change within a boot froze B twice); the mode turns serial or MTP off in the USB service. See the
   [transport identities](../protocol/transport.md) for current VID:PID and fallback, and
   [USB identity](usb-identity.md) for the names and serial the stack sends.
 - `ConfigDesc` is **0x18 bytes**, including `n_iads` at +0x10 (at most 4) and the IAD array at +0x14.
@@ -50,9 +50,9 @@ USB timing and host enumeration still require device qualification.
   waits five timer ticks with no bound, so closing/reopening that timer inside a boot can hang B.
 - `recv_setup` gets the static EP0 urb (`880732d0`, 640-byte buffer) after any data stage, whose bytes the stack
   has counted in `done`; it then sends `wanted - done`. End a request without a reply as the stock CDC class does
-  (`88a1313a`): `done` 0, `wanted` 0, `zlp` 1; a reply is `wanted` bytes from `done` 0, at most `wLength` (#314).
+  (`88a1313a`): `done` 0, `wanted` 0, `zlp` 1; a reply is `wanted` bytes from `done` 0, at most `wLength`.
   A data stage's count left in `done` (`SET_LINE_CODING`, at every port open) makes the stack send buffer bytes in
-  place of the status stage; under load that ended in a bad EP0 buffer pointer and a crash screen (#338).
+  place of the status stage; under load that ended in a bad EP0 buffer pointer and a crash screen.
 - Most callbacks run in the USB ISR; stop can also complete IN callbacks in the main loop.
   `recv_urb` returning 0 retains an OUT urb; nonzero requeues it. `urb_sent` returning nonzero frees
   the IN urb. Callbacks queue work; filesystem and MTP execution stay in the main loop.
@@ -63,11 +63,11 @@ USB timing and host enumeration still require device qualification.
 - Suspend and disconnect both raise event `0xa`, whose flush (`88a08ab4`) also takes the endpoints away (each
   endpoint's address word and controller slot cleared). Resume (`0xc`) restores nothing, the host sends no
   SET_CONFIGURATION after it, and the stack ignores one for the configuration it holds (`88a09c30`); only a bus
-  reset clears that. Until then `88a092ee` allocates nothing: USB stays enumerated and nothing answers (#348).
+  reset clears that. Until then `88a092ee` allocates nothing: USB stays enumerated and nothing answers.
   After a resume the driver therefore raises the configuration event itself (`88a094fa(dev, 6)`, masked, from
   the main loop): the stack sets the endpoints up again (`88a08b16`; data toggles untouched) and calls event 6.
 - A host resets the bus (event 4, `Stats::resets_bus`) before it addresses a newly attached device, and never
-  for opening or closing the serial port: #65's trust ends on it (`usb_menu_entry.cpp`). The stock serial
+  for opening or closing the serial port: a connection's `trust` ends on it (`usb_menu_entry.cpp`). The stock serial
   service (the composite's fallback) reports no such event to us. Not yet seen on the device.
 - Stock heap allocation/free is not reentrant with the USB ISR: mask interrupts around every main-loop
   heap call and ring ownership change. Submit IN `88a08f24`, recycle OUT `88a08f08`, allocate `88a092ee`,

@@ -2,7 +2,7 @@
 
 /**
  * Where the device allows changes (file.write_staged, file.delete, file.rmdir, file.mkdir, file.rename, file.copy's
- * target): since 1.13 all of /yaffs2, except the names in PROTECTED_NAMES; #513: all of /fat32 (the user files).
+ * target): since 1.13 all of /yaffs2, except the names in PROTECTED_NAMES; all of /fat32 (the user files).
  */
 export const WRITE_ROOTS = ['/yaffs2/', '/fat32/'] as const;
 /** Never changed by hand (any ASCII case): the dev-menu marker, and the stock updater's inbox and all below it. */

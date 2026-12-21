@@ -352,7 +352,7 @@ async function activeSwitchPlan(
     if (!official) throw new Error('Switch to another firmware before replacing this one.');
     restoreBefore = official.id;
   }
-  // Only then: a firmware that is not in place gets its content when it next starts, as a pick saves it (#457)
+  // Only then: a firmware that is not in place gets its content when it next starts, as a pick saves it
   return { restoreBefore, activateAfter: installedHere };
 }
 

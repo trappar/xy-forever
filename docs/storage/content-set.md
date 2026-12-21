@@ -2,30 +2,30 @@
 
 Part of [content jobs](jobs.md). The adoption's job (`usb_menu_adopt.cpp`, job kind 3) in its two other modes.
 
-## The base's content set (#183)
+## The base's content set
 
 The adoption writes no content set, and the content switch back to a stock base needs its `content.sha256`. So the first start's setup,
-and every converge sequence but a boot once (its check: `mods_save.ipp` `cset_due`, #289), run the same job in its
+and every converge sequence but a boot once (its check: `mods_save.ipp` `cset_due`), run the same job in its
 content mode when the base is an OS 1.2.1 entry without `content.sha256` (`content_set_check`). A refusal there is
 skipped and logged (`content set: skipped, error | <n> | <id>`). At a plain
 power-on A's `doubt_content_set` (that entry the default, the official state, no `content.sha256`) makes B converge
 first, so an entry the earlier web install left without a set gets it at the next start, with no upload.
 
 It lists `/yaffs2/content/` (`dlc/` and `user/` aside), sorts the official paths (`official_content.hpp`) bytewise
-and hashes those files (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 content" on the menu): #407, the set is
-the content as found, a changed file at its own hash, a missing one left out. A catalog Open-XY added to (#331) is put
+and hashes those files (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 content" on the menu): the set is
+the content as found, a changed file at its own hash, a missing one left out. A catalog Open-XY added to is put
 back by keeping each official list's official entries and dropping every other member, only at the official SHA-256;
 anything else stays as found. Then, in A's write window, it writes `firmware.version`, the list (`content.sha256`) and
 the put-back catalog, each to an upload name, read back and renamed in, the list last (phase 7). In the official
-state it also saves the list and that catalog to `content-official/` (#507). An older install's set without that
+state it also saves the list and that catalog to `content-official/`. An older install's set without that
 copy (`official_copy_due`: none saved, the official state) gets it from the same job at the menu's start: the list
 read, and the live catalog copied only when it hashes to the list's line (another tool's: nothing). Errors (status
 `refused`): 9 not an OS 1.2.1 entry, 7 more than the list holds. `detail` is `content <id>`.
 
-A boot once (`menu.converge` mode 2, `xyf dev`, #284) runs the job first too, on the saved base, since its content
+A boot once (`menu.converge` mode 2, `xyf dev`) runs the job first too, on the saved base, since its content
 switch needs a stock entry's set.
 
-## What the first start keeps (#407)
+## What the first start keeps
 
 Nothing in `/yaffs2/content/` is removed or refused for not being official. The install page moves the root
 `os.ldr` to `/yaffs2/previous-os.ldr` before writing ours, unless it is missing, stock 1.2.1 or an XY Forever
@@ -54,7 +54,7 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
 An entry with `"content"` in its manifest is a base whose content is its own: usable when `content-state.json` is
 installed for it, and the content switch installs its `files.sha256`. The first start's set
 records the catalog as found, so stock boots with it. A catalog changed later, by another tool, is not kept: the switch
-takes the saved official copy or puts it back (#507, [content state](content-state.md)).
+takes the saved official copy or puts it back ([content state](content-state.md)).
 On the device's Firmware page knob 1's push or knob 2 picks the selected base as the startup firmware (on home, knob 2
 turned on the firmware row steps through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
 boots it with its content.

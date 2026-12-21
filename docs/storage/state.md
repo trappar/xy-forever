@@ -49,27 +49,27 @@ the part. A cut between renames leaves the backup authoritative.
 
 Continue converges to the saved inputs (`target/boot/converge.hpp`, run by `mods_save.ipp`). The device
 switches content if it differs. After the switch it publishes the record and commits the default via
-`config_store`. First (#290) it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
-(`target/content/pack_plan.hpp`, run by `usb_menu_pack_plan.cpp`): delete, free space, take over (#424, a pack in
+`config_store`. First it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
+(`target/content/pack_plan.hpp`, run by `usb_menu_pack_plan.cpp`): delete, free space, take over (a pack in
 `desired.off`), unlink, link, import.
 `job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
 has a `plan:` line per step.
 
-The menu's changes list (`target/boot/changes.hpp`, #293) compares the saved base with the library's default (a
+The menu's changes list (`target/boot/changes.hpp`) compares the saved base with the library's default (a
 firmware change is its own row), and the saved pack inputs with the packs on the device (the boot plan's own pack
 steps). Anything else the plan of the saved inputs would do (a content switch, say) is one "other changes: apply"
-row. Until #402 convergence also wrote `applied.json` (the record as the last plan applied it, for the mods rows); an
-older install's file is left as it is.
+row. Older builds also wrote `applied.json` (the record as the last plan applied it, for the mods rows); that
+file is left as it is.
 
 Convergence writes `converged.json` when its fingerprint differs. A plain power-on that finds the same
 configuration bytes and default can boot immediately ([boot convergence](../architecture/boot/convergence.md)).
 
-`log/save-times.txt` (#27, `target/records/save_log.hpp`; read with `uv run xyf-host save-times`): one line per
+`log/save-times.txt` (`target/records/save_log.hpp`; read with `uv run xyf-host save-times`): one line per
 menu converge or content switch, the last 20; `kind result mods memory added removed total` then each
 part's milliseconds and the switch's counts. Written by B in the last write window of the sequence (`.part`,
 the old file removed, renamed); a failed write is ignored, a failed converge writes none.
 
-`log/menu.txt` (#356, `target/records/menu_log.hpp`; `uv run xyf-host menu-log [--follow | --file]`, `xyf logs`): what the
+`log/menu.txt` (`target/records/menu_log.hpp`; `uv run xyf-host menu-log [--follow | --file]`, `xyf logs`): what the
 menu showed and did, `b<boot> <seconds>.<ms> <text>`, the last 16 KiB of whole lines. B keeps the running boot's lines
 in RAM (diag.menu_log reads them live) and writes the whole file (`.part`, the old file removed, renamed; a missing
 file is read from its `.part`) once at the start, then only when the menu is quiet (no job, transfer or open write

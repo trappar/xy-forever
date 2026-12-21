@@ -1,4 +1,4 @@
-// Install from the web app (#178): every refusal and guidance branch, the release pin, te-boot over a fake Web MIDI,
+// Install from the web app: every refusal and guidance branch, the release pin, te-boot over a fake Web MIDI,
 // the Mac copy over a fake WebUSB MTP device, and reading XY Forever's own setup over a fake client. The page never
 // reads the stock os.ldr: XY Forever adopts it on the device (e2e/install-sim.e2e.ts runs that against the simulator).
 import { readFileSync } from 'node:fs';
@@ -188,7 +188,7 @@ describe('te-boot over Web MIDI', () => {
     expect([...command.slice(-2)]).toEqual([0xba, 0xa7]); // the enable selector; 0x00 would switch it off
     te.close();
   });
-  it("accepts exactly what a stock 1.2.1 OP-XY's te-boot reported (#178 device finding)", async () => {
+  it("accepts exactly what a stock 1.2.1 OP-XY's te-boot reported", async () => {
     const reported = { mode: 'bootloader', os_version: '1.2.1', sw_version: '1.2.1', bl_version: '1000.0.20' };
     expect(bootVerdict(reported).kind).toBe('ok');
     const midi = new FakeMidi({ product: 'OP-XY', serial: 'X1', ...reported }); // Open-XY's ferret also checks these two
@@ -237,7 +237,7 @@ describe('the Mac copy over WebUSB MTP', () => {
     expect(usb.reads).toEqual(['os.ldr', 'os.ldr']); // the one there, then our copy read back; the stock os.ldr never
     expect(steps).toContain('Checking the copy...');
   });
-  it('#407: keeps another OS as previous-os.ldr (read back) before copying, even with no stock file', async () => {
+  it('keeps another OS as previous-os.ldr (read back) before copying, even with no stock file', async () => {
     const usb = new FakeUsb({ 'os.ldr': OTHER_OS }, ROOMY);
     const steps: string[] = [];
     await copyOverMtp(usb, OLDER_XYF, (text) => steps.push(text)); // an XY Forever image (it holds the mark)
@@ -249,13 +249,13 @@ describe('the Mac copy over WebUSB MTP', () => {
     await copyOverMtp(usb, OLDER_XYF);
     expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
   });
-  it('#407: keeps neither stock 1.2.1 nor an XY Forever', async () => {
+  it('keeps neither stock 1.2.1 nor an XY Forever', async () => {
     expect(await keepsPrevious(OTHER_OS)).toBe(true);
     expect(await keepsPrevious(OLDER_XYF)).toBe(false);
     expect(await keepsPrevious(new Uint8Array())).toBe(false);
     expect(needBytes(100, 10)).toBe(100 + STOCK_121.bytes + 10 + HEADROOM); // previous-os.ldr, moved into its entry
   });
-  it('#417: keeps a stock 1.2.1 top-level OS when upgrade/ has none; never an XY Forever', () => {
+  it('keeps a stock 1.2.1 top-level OS when upgrade/ has none; never an XY Forever', () => {
     expect(keepsTop('stock', null)).toBe(true);
     expect(keepsTop('stock', STOCK_121.bytes - 1)).toBe(true);
     expect(keepsTop('stock', STOCK_121.bytes)).toBe(false); // upgrade/'s copy becomes OS 1.2.1: no second copy
@@ -304,7 +304,7 @@ class FakeClient {
   /** Other library entries (id -> manifest fields), as mods-a after a build. */
   others: Record<string, string> = {};
   defaultEntry: string | null = null;
-  /** xy-forever/found.json (#407), or null: none. */
+  /** xy-forever/found.json, or null: none. */
   found: Uint8Array | null = null;
   info = { image: 'abcd1234' };
   connected = true;
@@ -398,7 +398,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.job = { phase: 1, error: 0, done: 0, total: 0, detail: 'something else' }; // another job holds the storage
     expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
   });
-  it('#289: follows the setup in the menu step by step; installed only once its last step is answered', async () => {
+  it('follows the setup in the menu step by step; installed only once its last step is answered', async () => {
     const c = new FakeClient();
     c.job = {
       phase: 5,
@@ -431,7 +431,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
       plan: [2, 4, 'Adding firmware to the library'],
     };
     expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'refuse' } }); // a refusal first
-    c.job = { ...c.job, error: 4 }; // #407: no stock os.ldr: no OS 1.2.1 entry, and the setup goes on
+    c.job = { ...c.job, error: 4 }; // no stock os.ldr: no OS 1.2.1 entry, and the setup goes on
     expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 2 });
     c.job = { ...c.job, error: 9, detail: PREVIOUS_DETAIL }; // stock 1.2.1 or an XY Forever kept: no previous entry
     c.info_txt = INFO; // ... beside OS 1.2.1: the setup goes on
@@ -439,7 +439,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.info_txt = null; // ... and no OS 1.2.1 either: the setup stopped, nothing boots
     expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'reinstall', title: 'No OS found' } });
   });
-  it('#407: what the first start kept and found, in words, once installed', async () => {
+  it('what the first start kept and found, in words, once installed', async () => {
     const c = new FakeClient();
     c.info_txt = INFO;
     c.others = { [PREVIOUS]: 'type=firmware\nname=Open-XY 0.0.6\n' };
@@ -460,7 +460,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(foundWords(found(false))).toBeNull();
     expect(foundWords(new TextEncoder().encode('differs=true\n'))).toBeNull(); // not a record
   });
-  it("refused with the device's own words: an incomplete entry, any other failure (#407: never a missing stock file)", async () => {
+  it("refused with the device's own words: an incomplete entry, any other failure (never a missing stock file)", async () => {
     const refused = async (error: number, code = 0, detail = ADOPT_DETAIL): Promise<Verdict> => {
       const c = new FakeClient();
       c.job = { phase: 9, error, code, done: 0, total: 0, detail };

@@ -1,4 +1,4 @@
-// A file command answered `busy` (#178): what the OP-XY is busy with, and a bounded wait while that is only its
+// A file command answered `busy`: what the OP-XY is busy with, and a bounded wait while that is only its
 // write window closing. `busy` is decided before a command runs (the device's job_blocks), so sending it again is safe.
 // job.status is answered while busy: `busy` itself while a package session holds the storage; a job that has not
 // ended (phase below 8) is a content job; else (no job, or one that ended) B

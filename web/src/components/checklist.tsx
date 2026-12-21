@@ -1,4 +1,4 @@
-// The live checklist's pieces (#283): a step with its state, ticks the page sets when it sees something happen, a key
+// The live checklist's pieces: a step with its state, ticks the page sets when it sees something happen, a key
 // cap, the help that opens by itself when a step stalls, and a progress bar. The Install page and the update use them.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';

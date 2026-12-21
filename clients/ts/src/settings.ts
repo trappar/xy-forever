@@ -1,4 +1,4 @@
-// The device settings over USB (#516): settings.get reads them, settings.set changes one as picking a
+// The device settings over USB: settings.get reads them, settings.set changes one as picking a
 // value on the OP-XY's own Settings pages does: in effect at once, shown on those pages, and saved by the device a
 // moment later. The settings, their values and a few words on what each does are the spec's (`SETTINGS`, generated
 // from protocol/v1.json): the device's own names, the same words xyf shows. USB mode MTP only turns serial off: the

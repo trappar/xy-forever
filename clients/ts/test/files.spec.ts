@@ -144,7 +144,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await client.deleteFile(`${DIR}/huge.bin`);
   }, 120_000);
 
-  test('#513: the user files (/fat32): list, write in place, read, rename (never over a file), copy, delete', async () => {
+  test('the user files (/fat32): list, write in place, read, rename (never over a file), copy, delete', async () => {
     const dir = '/fat32/files-spec',
       deep = `${dir}/a/b/c/d/e/f/g`; // deeper than /yaffs2 allows: /fat32 has no depth rule
     expect((await client.listDir('/fat32')).map((e) => e.name)).toContain('projects');
@@ -320,7 +320,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(existsSync(host(`${dir}/none-copy.bin`))).toBe(false);
   });
 
-  test('#178: busy while the write window closes is sent again; busy for a job waits for its end; a stalled job is busy', async () => {
+  test('busy while the write window closes is sent again; busy for a job waits for its end; a stalled job is busy', async () => {
     const busy = (): XyfError =>
       new XyfError('busy', 'file.list: the device answered busy', { command: 'file.list', status: 15 });
     const original = client.call.bind(client);
@@ -385,7 +385,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     });
   });
 
-  test('the depth rule (#124): at most 6 folders below /yaffs2; refused here at 7, a folder moved deeper by the device', async () => {
+  test('the depth rule: at most 6 folders below /yaffs2; refused here at 7, a folder moved deeper by the device', async () => {
     const W = '/yaffs2/xy-forever/dt',
       six = `${W}/a/b/c/d`; // 2 + 4 = 6 folders
     seed(`${six}/f/old.txt`, 'old'); // 7: made before the rule
@@ -475,7 +475,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await renameFirmware(client, added.id, 'My Firmware'); // back, for the tests after
   });
 
-  test('#457: a prepared pick of a base also picks it to boot next, past a saved record, as the menu does', async () => {
+  test('a prepared pick of a base also picks it to boot next, past a saved record, as the menu does', async () => {
     const id = 'user-my-firmware'; // added by the test before
     const saved = (): string =>
       (JSON.parse(readFileSync(host('/yaffs2/xy-forever/config.json'), 'utf8')) as { desired: { base: string } })
@@ -493,7 +493,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await pick(before); // back, for the tests after
   });
 
-  test('#457: the startup pick (config.startup) only saves the pick, as the menu does: the state and content stay', async () => {
+  test('the startup pick (config.startup) only saves the pick, as the menu does: the state and content stay', async () => {
     const id = 'user-my-firmware'; // added by the test before
     const saved = (): string =>
       (JSON.parse(readFileSync(host('/yaffs2/xy-forever/config.json'), 'utf8')) as { desired: { base: string } })
@@ -512,7 +512,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect((await configGet(client)).base).toBe(before);
   });
 
-  test('#457: a change while the OP-XY writes the one before waits it out: pack switches, a delete mark, a startup pick, a rename', async () => {
+  test('a change while the OP-XY writes the one before waits it out: pack switches, a delete mark, a startup pick, a rename', async () => {
     const id = 'user-my-firmware'; // added by the test before
     const firmware = { id, source: '', where: 'retained' } as const;
     seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
@@ -586,7 +586,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
-  test('#470: a startup pick at once after two quick pack switches: the menu reading the packs again gives way to it', async () => {
+  test('a startup pick at once after two quick pack switches: the menu reading the packs again gives way to it', async () => {
     const id = 'user-my-firmware'; // added by the test before
     // each pack change saved has the menu read the packs again, through one open folder kept between its passes (at
     // most 8 ms of each); A writes the default only with none of B's open (it answered storage). The OP-XY's NAND
@@ -711,7 +711,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
-  test('#470: a file sent beside serial (MTP) is checked by hash and moved in; serial when the sender fails or its bytes differ', async () => {
+  test('a file sent beside serial (MTP) is checked by hash and moved in; serial when the sender fails or its bytes differ', async () => {
     const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
     const pack = new Uint8Array(2000);
     pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
@@ -781,7 +781,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
-  test('#470: after a .tfw is sent, the packs, the firmware list and a file delete wait out the job the OP-XY starts', async () => {
+  test('after a .tfw is sent, the packs, the firmware list and a file delete wait out the job the OP-XY starts', async () => {
     const data = new Uint8Array(2000);
     data.set([0xba, 0xbe, 0xca, 0xfe], 0);
     data.set([0xbe, 0xef, 0xca, 0xfe], 0x40);

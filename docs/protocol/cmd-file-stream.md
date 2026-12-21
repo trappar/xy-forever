@@ -26,8 +26,8 @@ Errors: `bad_request`, `refused`, `busy`, `link`, `storage`. Tool timeout: 60 s.
 Send the next piece of a streamed write. As `stage.data`, but each piece goes to the temporary file at once: `range` when `offset` is not the bytes received so
 far or the data would pass the announced size; a resend inside what was received is ok and `received` stays (its bytes are not compared: `file.write_end` checks
 the file). `state` without a streamed write in progress. A failed storage write (`storage`, `link`; a full storage is `storage`) abandons the write and removes
-the temporary file when it can. Processor A may still be writing a piece when B answers it (#327): its failure is then the answer to the next `file.write_data`
-or to `file.write_end`.
+the temporary file when it can. Processor A may still be writing a piece when B answers it: its failure is then the answer to the next `file.write_data` or to
+`file.write_end`.
 
 | Request field (5 to 4160 bytes) | Type | Meaning |
 |---|---|---|
@@ -64,11 +64,11 @@ user first. Since 1.18.
 ### 0x1d `file.hash`
 
 Hash a stored file on the device: its size and SHA-256. Reads the file to its end on the device, over the same storage requests `file.read` uses (8 KiB pieces,
-A reading the next while B hashes these), and hashes it, so a tool can check a stored file without reading it back over USB (#327: a package's staged files
-before it is published). Paths and refusals as `file.read`'s. The menu runs on while it hashes (frames, keys), an MTP operation that comes meanwhile runs first
-(the hash waits for it), and the reply comes at the end; requests that come meanwhile are answered first: `hello`, `diag.status`, `screen.read`, `diag.menu_log`
-and `job.status` as always, every other one `busy`. Any size; older builds answer `too_large` past 64 MiB (read the file back instead) and hold the other
-requests until the reply. Changes nothing. The host waits 60 s plus 1 s per 20000 bytes it expects.
+A reading the next while B hashes these), and hashes it, so a tool can check a stored file without reading it back over USB (a package's staged files before it
+is published). Paths and refusals as `file.read`'s. The menu runs on while it hashes (frames, keys), an MTP operation that comes meanwhile runs first (the hash
+waits for it), and the reply comes at the end; requests that come meanwhile are answered first: `hello`, `diag.status`, `screen.read`, `diag.menu_log` and
+`job.status` as always, every other one `busy`. Any size; older builds answer `too_large` past 64 MiB (read the file back instead) and hold the other requests
+until the reply. Changes nothing. The host waits 60 s plus 1 s per 20000 bytes it expects.
 
 | Request field (10 to 240 bytes) | Type | Meaning |
 |---|---|---|

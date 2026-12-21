@@ -1,6 +1,6 @@
 # The stock OS's log (OS 1.2.1)
 
-Addresses are in the stock OS 1.2.1 image (`os.ldr`), not the bootloader. Evidence: #350.
+Addresses are in the stock OS 1.2.1 image (`os.ldr`), not the bootloader.
 
 - **Logger:** `8c042efc(level, source file, line, format, ...)` formats `module[line]: text` (the file's base
   name, at most 249 bytes) and hands it to up to 4 sinks (table at L2 `0x080024e8`; `8c042c54` adds one,
@@ -22,4 +22,4 @@ Addresses are in the stock OS 1.2.1 image (`os.ldr`), not the bootloader. Eviden
   (21 seen on one device).
 - **Other sinks** (message type `0xb0` turns them on or off, sets the threshold): queues over the internal link and
   a 24 KiB text ring at `0x84efc530`. Off by default.
-- **From the host:** `xyf logs` copies the files and prints the newest one's tail (`clients/python/src/xy_forever/xyf.py`), then the XY Forever menu's own log (#356, [state.md](../storage/state.md)).
+- **From the host:** `xyf logs` copies the files and prints the newest one's tail (`clients/python/src/xy_forever/xyf.py`), then the XY Forever menu's own log ([state.md](../storage/state.md)).

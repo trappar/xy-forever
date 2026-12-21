@@ -62,7 +62,7 @@ What XY Forever's code guarantees; changing one is a design change.
   ProtectionStatus 1, refusals) and early in the clients (`xyf_host.in_write_area`, `clients/ts inWriteArea`).
   Own jobs are narrower (content: `storage_server::own_area`, never `user/`). Content jobs put back
   only the official `op1_factory.json`, cut-safe, and delete only non-official files.
-- **Depth** (#124): no file over 6 folders below `/yaffs2`; deeper hangs Track 5 after dev MTP.
+- **Depth**: no file over 6 folders below `/yaffs2`; deeper hangs Track 5 after dev MTP.
   Deletes work at any depth ([details](storage/layout.md)).
 
 ## What MTP mode may do
@@ -107,7 +107,7 @@ Keep a known-good build and its dev-menu kit ready at all times.
   alone freezes the device; never send REBOOT after a suspected lone A restart. Builds before 1.14
   still answer `diag.guard`: never send it to them either.
 - **A fault on B while its menu has the screen** shows the crash screen (cause, addresses) and B halts until a
-  power cycle; no reset, no storage write (#102, `key_ui_crash.ipp`). Outside the menu the stock vector runs.
+  power cycle; no reset, no storage write (`key_ui_crash.ipp`). Outside the menu the stock vector runs.
 - **Never leave hold on with no host attached.** Hold and the old guard together caused a
   repeated self-reboot. A held restart with no HELLO boots normally; held restarts wait 30 s
   for the host.
@@ -118,8 +118,8 @@ Keep a known-good build and its dev-menu kit ready at all times.
   experiments for lone-restart recovery; prefer removing such machinery.
 - **The stock Track-5 writer** erases the old partition's block 0 even when its own verify fails.
   It retries forever if A leaves mid-install. Check stock return conventions before any boot write.
-- **USB:** replies up to 4 KiB on our composite (#327), 1 KiB on stock fallback (4 KiB hung B,
-  Test 038). `begin()` refuses session caps over 600 s. Detach the stale stock CDC callback
+- **USB:** replies up to 4 KiB on our composite, 1 KiB on stock fallback (4 KiB hung B).
+  `begin()` refuses session caps over 600 s. Detach the stale stock CDC callback
   `11a03e04`, which drains the host's HELLOs.
   Start USB once per boot as one composite device; stopping and restarting functions inside a boot
   froze B. Compare descriptor layouts against stock, including the full 0x18-byte config record.

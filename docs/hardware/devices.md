@@ -15,7 +15,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - Names from the table: 6..9 `KTrack1..4`, 10..13 `KEncClick1..4`, 51 `KPlay`, 52 `KStop`,
   53 `KLeft`, 54 `KRight`, 55 `KShift`.
 
-### What the menu sees (#288)
+### What the menu sees
 
 The menu logs its last 32 raw input events: `uv run xyf-host inputs` (`--watch`: each new one as
 it comes). Each key event as the stock callback gives it (id, press or release; the host's `key`
@@ -40,16 +40,16 @@ stock queue slots after polling; it sends no PSoC commands. Queue `0x88a522fc`: 
 reset the cursor on invalid indices/restart. Unknown ids do not control the menu.
 
 One detent is two counts: a slow turn of knob 4 logged ±1 records in pairs 30–75 ms apart, pairs
-0.4–0.6 s apart (#288). The stock bootloader has no knob consumer (its poll drops type 0x45 frames), so
+0.4–0.6 s apart. The stock bootloader has no knob consumer (its poll drops type 0x45 frames), so
 this is the only count. The menu moves one row per 2 counts of all knobs together
-(`knob_input.hpp` `counts_per_row`, 2 since build 178), so a detent is one row.
+(`knob_input.hpp` `counts_per_row`), so a detent is one row.
 
 ## Display (B)
 
 - Frames go to `0x8c000000` and are posted to the mailbox at `0x11905f30`.
 - The vsync PINT callback `889efc3a` never runs at cold time, and `smc_dma_active`
   (`0x11905cc0`) is stale (= 1).
-- **Present like stock `88a1de7c`,** without waiting for the frame's DMA (#416):
+- **Present like stock `88a1de7c`,** without waiting for the frame's DMA:
   1. bounded DMA-idle check (`0x200a3030 & 0x700`): the last frame's DMA done
   2. `889eed4c`
   3. clear the stale busy flag
@@ -58,13 +58,13 @@ this is the only count. The menu moves one row per 2 counts of all knobs togethe
      set it sends nothing. The next present, the menu's end and B's reset wait for the DMA.
 - Zero the `0x3c000`-byte framebuffer before the first frame, or text appears over
   the logo. The stock text console is `889eeab2`.
-- **Frame time (#288):** `uv run xyf-host frames` (`key_ui.hpp` `Frames`, diag.status block FRM1):
+- **Frame time:** `uv run xyf-host frames` (`key_ui.hpp` `Frames`, diag.status block FRM1):
   the repaint (one full 480x216 RGB565 frame and its cache flush), the stock transfer, and the whole
   present. Measured on build `efb07ddc`, waiting for the DMA: repaint 2.2–2.5 ms, transfer 15.1 ms, whole present
-  17.3–17.6 ms, with the menu loop blocked throughout. Without the wait (#416) the DMA's 15 ms run beside B's loop:
+  17.3–17.6 ms, with the menu loop blocked throughout. Without the wait the DMA's 15 ms run beside B's loop:
   a frame costs B the repaint and the transfer's start. Intervals and hitches: [paces.md](../operating/paces.md).
 
-### Where codes (#114)
+### Where codes
 
 Each blocking wait on B sets a where code (`target/diag/where.hpp`; product builds only). A wait still running after
 500 ms while the menu has the screen paints `W<code>` in the top-right corner once, from its own loop through the
@@ -86,13 +86,13 @@ nothing. The crash screen names the wait B was in, else the last one it left.
 | W11 | a USB reply into the CDC |
 | W12 | an install log line over USB (never paints: 200 ms bound) |
 
-When USB stops answering (#314), the screen tells what stopped. Replies that cannot be written into the CDC put
+When USB stops answering, the screen tells what stopped. Replies that cannot be written into the CDC put
 "USB: replies are not getting out. Reconnect the cable." on the activity line until one gets out (STATUS: USB1
 `replies_lost`). A screen that does not change and shows no `W<code>` means B's menu loop itself has stopped, not
-only USB: when B froze (#314) it stayed enumerated on USB, so a device still on the bus does not show B is running.
+only USB: when B froze it stayed enumerated on USB, so a device still on the bus does not show B is running.
 Those freezes were the SPI2 window hazard ([boot](boot.md)); the crash screens of that time (`0x26`, `0x2e`: a
 bad EP0 buffer pointer) were the class-request ending ([usb](usb.md)). B runs the stock `SYSCFG` (`0x306`), as A
-does (#338).
+does.
 
 ## Storage (A, yaffs)
 

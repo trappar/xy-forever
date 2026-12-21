@@ -93,7 +93,7 @@ export class FakeUsb extends EventTarget {
   free: number;
   total = 512 * 1024 * 1024;
   requested = 0;
-  /** The MTP interface's class: 0xff the dev menu's, 6 XY Forever's own (#470). */
+  /** The MTP interface's class: 0xff the dev menu's, 6 XY Forever's own. */
   interfaceClass = 0xff;
   /** The browser's permission for this OP-XY (getDevices lists it): given by the chooser, unless closed. */
   granted = false;

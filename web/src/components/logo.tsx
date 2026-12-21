@@ -1,4 +1,4 @@
-// XY Forever's wordmark (#457): an orange infinity, XY in white and FOREVER in orange, drawn here so it needs no file.
+// XY Forever's wordmark: an orange infinity, XY in white and FOREVER in orange, drawn here so it needs no file.
 import { cn } from '@/lib/utils.ts';
 
 export const Logo = ({ className }: { className?: string }) => (

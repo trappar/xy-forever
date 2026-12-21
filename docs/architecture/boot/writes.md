@@ -8,7 +8,7 @@ read-write unmount → gates back → read-only remount. Writes are exact-path c
 explicit user/host action or a power-on convergence; a power-on whose fingerprint matches writes nothing. The boot partition is written only by the stock
 writer `88a06a7e` (commit-last A/B, power-loss safe).
 
-### A admission rehearsal (#8, phase 1)
+### A admission rehearsal
 
 The lab build's test command `dev.a_rehearsal` (`XYF_A_STAGE`: `--xyf-frames` and the simulator, never the
 product) transfers the current verified USB staging input from

@@ -126,7 +126,7 @@ export interface JobStatus {
   readonly final: boolean;
   /** Its work folder in tmp/ (where a failed or cancelled job's debris stays). */
   readonly folder: string;
-  /** 1.35 (#290): the boot plan's step (1-based) of steps and its label; 0 of 0 and '' when no plan runs (or an older device). */
+  /** 1.35: the boot plan's step (1-based) of steps and its label; 0 of 0 and '' when no plan runs (or an older device). */
   readonly planStep: number;
   readonly planSteps: number;
   readonly planLabel: string;

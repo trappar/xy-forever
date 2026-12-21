@@ -15,7 +15,7 @@ root `os.ldr`. The shipping B writer commits and reads back the boot partition. 
 the manager directory, close storage and restart. A cut before boot commit leaves XY Forever bootable.
 A cut during final cleanup can leave manager files alongside the bootable stock OS.
 The stock writer’s independent media verification failure is described in [device safety](../SAFETY.md).
-The low-level `boot.uninstall` remains available to host tools. The rehearsal build (#417) skips only the boot write,
+The low-level `boot.uninstall` remains available to host tools. The rehearsal build skips only the boot write,
 then removes the tree and restarts into the menu's first start ([at the device](../operating/at-the-device.md)).
 
 Stock MTP runs storage requests inside B's USB ISR with no bounded wait on A. It is
@@ -26,7 +26,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | Flag | What | Use |
 |---|---|---|
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
-| `--xyf-crash-trigger` | device test (#102): the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/device/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
+| `--xyf-crash-trigger` | device test: the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/device/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
@@ -54,9 +54,9 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | Switch | Builds | What it adds |
 |---|---|---|
 | `XYF_MTP_USB` | every device build, not the simulator | the composite MTP USB driver on the stock USB stack (`mtp_usb*.cpp`); the simulator has its own USB |
-| `XYF_FRAME_LOG`, `XYF_A_STAGE` | `--xyf-frames` (the simulator's `frames` variant has `XYF_A_STAGE`) | lab diagnostics, never the product (its verifier refuses them): the frame log (#415), and #8's RAM-only A staging rehearsal (`dev.a_rehearsal`) |
-| `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write (#417) |
-| `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose (#102) |
+| `XYF_FRAME_LOG`, `XYF_A_STAGE` | `--xyf-frames` (the simulator's `frames` variant has `XYF_A_STAGE`) | lab diagnostics, never the product (its verifier refuses them): the frame log, and the RAM-only A staging rehearsal (`dev.a_rehearsal`) |
+| `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
+| `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
 | `XYF_MTP_USB_TRIAL` | `--xyf-mtp-usb` | the old MTP USB trial's flag file, marks and fallback |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |
 

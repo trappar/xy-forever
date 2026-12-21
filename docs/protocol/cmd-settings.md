@@ -20,7 +20,7 @@ effect now, maybe not saved yet (`saving`). `busy` until the device has read `se
 | `usb` | u32 | USB mode (`settings` usb: 0 MTP + serial, 1 MTP only: every request but `hello` then answers `serial_off`, 2 serial only: MTP refused) (0..2) |
 | `confirm` | u32 | Ask before control (`settings` confirm: 0 off, 1 on); `hello` `confirm` says what is saved (0..1) |
 | `saver` | u32 | Screen saver (`settings` saver: 0 1 min, 1 2 min, 2 5 min, 3 10 min, 4 off) (0..4) |
-| `workspaces` | u32 | Workspaces, per-firmware workspace swapping (#508; `settings` workspaces: 0 off, 1 on) (0..1) |
+| `workspaces` | u32 | Workspaces, per-firmware workspace swapping (`settings` workspaces: 0 off, 1 on) (0..1) |
 | `newer` | u32 | 1: `settings.json` is from a newer XY Forever: the fields are the defaults and `settings.set` is `refused` (0..1) |
 | `saving` | u32 | 0 = saved: the fields are what `settings.json` holds; 1 = a change waits for its quiet moment (1 s after the last) or is being written; 2 = the last write failed: the next change, or leaving the Settings pages, writes it again. The write of the latest change |
 
@@ -28,13 +28,13 @@ On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`. Tool
 
 ### 0x37 `settings.set`
 
-Change one device setting, applied at once and saved at a quiet moment. As if the value were picked on the device's Settings pages (#516): in effect at once
-(USB mode switches serial and MTP in place, the screen saver's time counts from the next idle moment), shown on those pages, and saved to `settings.json` 1 s
-after the last change (`settings.get` `saving`; a power cut before that loses only that change). Ask before control is changed too, as on the device (since
-1.43; before, only the OP-XY's own keys changed it): while it is on, a computer must be allowed first. Picking USB mode 1 (MTP only) answers `ok`, then every
-request but `hello` answers `serial_off` until USB mode is changed back on the device: tools warn first. Not destructive: any value can be picked back. `busy`
-until the device has read `settings.json`; `refused` (with the reason) when that file is from a newer XY Forever, which is kept unchanged. Mod memory is changed
-with `config.set`.
+Change one device setting, applied at once and saved at a quiet moment. As if the value were picked on the device's Settings pages: in effect at once (USB mode
+switches serial and MTP in place, the screen saver's time counts from the next idle moment), shown on those pages, and saved to `settings.json` 1 s after the
+last change (`settings.get` `saving`; a power cut before that loses only that change). Ask before control is changed too, as on the device (since 1.43; before,
+only the OP-XY's own keys changed it): while it is on, a computer must be allowed first. Picking USB mode 1 (MTP only) answers `ok`, then every request but
+`hello` answers `serial_off` until USB mode is changed back on the device: tools warn first. Not destructive: any value can be picked back. `busy` until the
+device has read `settings.json`; `refused` (with the reason) when that file is from a newer XY Forever, which is kept unchanged. Mod memory is changed with
+`config.set`.
 
 | Request field (12 bytes) | Type | Meaning |
 |---|---|---|

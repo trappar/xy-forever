@@ -37,18 +37,17 @@ hiding deeper ancestry, a failed parent stat or a missing mount root refuses the
 the six-folder creation cap: existing deep files remain deletable when ancestry fits that bound.
 The extra stats have not been timed on hardware.
 
-**Final links (#6):** stat follows a final link but exposes no parent, and a writable open follows it (stock open
+**Final links:** stat follows a final link but exposes no parent, and a writable open follows it (stock open
 `889fbbe4`: lookup `889fa2be`, then FollowLink `889fa134`). For writable opens only, A's
 `final_link_reaches_inbox` (the one caller of the admitted lookup `find(relative, path, depth, equivalent, &parent,
 &notdir, &loop)`) repeats that resolution: each link text copied first, relative ones from the link's own parent, at
 most 6 links as stock, then the target's parents by object (`yaffs_obj` parent `+0x1c`, type `+0x64`: 2 link,
 3 folder; link text `+0x68`). A missing target is judged by the folder that would hold it. A loop, a bound reached
 or a span mismatch refuses. Unlink, rmdir and rename act on the link entry, so a link into the inbox can be deleted.
-Hardlinks resolve through `equivalent`. The content switch's managed links (#202,
-[package transactions](../storage/package-transactions.md#content-retention-and-collection)) check six more stock
-dispatch tables on A (`managed_blob_link::creator_spans`) before calling the creator; the simulator models those links.
+Hardlinks resolve through `equivalent`. The content switch's managed links
+([package transactions](../storage/package-transactions.md#content-retention-and-collection)) check six more stock dispatch tables on A (`managed_blob_link::creator_spans`) before calling the creator; the simulator models those links.
 
-## A install staging (#8)
+## A install staging
 
-The [RAM-only A staging transport](a-install-staging.md) specifies #8 phase 1: existing owned
+The [RAM-only A staging transport](a-install-staging.md) uses existing owned
 request framing, exclusive RAM ownership and no storage writes.

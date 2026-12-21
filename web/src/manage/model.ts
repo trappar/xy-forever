@@ -3,7 +3,7 @@ import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, contentStateHead, foldersOf,
 
 export { CONTENT_STATE, CONTENT_STATE_OLD } from 'xy-forever';
 
-/** The write rule in plain words (since protocol 1.13): all of /yaffs2 except the protected names; #513: and /fat32. */
+/** The write rule in plain words (since protocol 1.13): all of /yaffs2 except the protected names, and /fat32. */
 export const WRITE_RULE = `under ${WRITE_ROOTS.join(' and ')}, never ${PROTECTED_NAMES.join(' or ')} (or inside it)`;
 
 const head = (text: string): Record<string, string> | null => contentStateHead(new TextEncoder().encode(text));
@@ -22,7 +22,7 @@ export function contentText(text: string | null, oldExists: boolean): string {
 
 // ---- Paths ------------------------------------------------------------------------------------------
 
-/** The top of the Files page: the two storages, named as MTP names them (#513). */
+/** The top of the Files page: the two storages, named as MTP names them. */
 export const TOP = '/';
 export const STORAGES = [
   { name: 'system', path: '/yaffs2' },
@@ -52,7 +52,7 @@ export function folderWritable(dir: string): boolean {
 
 /**
  * Why the device would refuse a change at path, in plain words; null: allowed. Uses the
- * client's inWriteArea and the depth rule (#124: folder: path is a new folder, else a file); the
+ * client's inWriteArea and the depth rule (folder: path is a new folder, else a file); the
  * device checks again and stays the authority.
  */
 export function changeRefusal(path: string, folder = false): string | null {

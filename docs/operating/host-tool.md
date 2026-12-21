@@ -25,11 +25,11 @@ Creating the report folder is a storage write, so it takes `--yes-write`:
 ### Sound packs
 
 Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on on the menu's Content page, or run
-`uv run xyf-host packs enable NAME.tfw --yes`: that only saves the choice (#290). The next boot from the menu
+`uv run xyf-host packs enable NAME.tfw --yes`: that only saves the choice. The next boot from the menu
 imports it as a step of its plan (decrypts the archive, checks every file's CRC-32 and SHA-256, not the `.tfw`
 signature), turns it on and deletes the `.tfw`; from then on its folder is its name. `packs disable ID --yes` and
 `packs delete ID --yes` save too: the next boot unlinks it (its files stay), or deletes its folder and records and
-frees the blobs no other pack or firmware uses. Packs are one choice for every base (#413): a base switch never turns
+frees the blobs no other pack or firmware uses. Packs are one choice for every base: a base switch never turns
 one on or off. A pack marked for deletion keeps its on or off (taking the mark away puts it back as it was); on the
 device, m4 on the Content page marks one the same way, or takes the mark away. `packs keep ID --yes` takes it away
 here. `packs saved` shows the packs turned on and the delete marks (`config.get` version 2); each change above is a
@@ -50,8 +50,8 @@ An occupied ID stops the install. Use `uv run xyf-host packs remove ID --yes` to
 Omit `--yes` to see the planned action.
 The menu's Content page lists every pack once, by its folder: the packs XY Forever imported, `.tfw` files in the
 inbox and plain ones in `content/dlc/` (put there some other way: on until turned off). A `.tfw` whose pack is on the
-device already gets no row of its own: the menu removes it from the inbox when idle (#425). Such a plain pack turned off
-(on the page, or `packs disable`) is saved in the `off` list; the next boot takes it over first (#424, [pack
+device already gets no row of its own: the menu removes it from the inbox when idle. Such a plain pack turned off
+(on the page, or `packs disable`) is saved in the `off` list; the next boot takes it over first ([pack
 take-over](../storage/pack-take-over.md)), then turns it off as any imported pack. Deleted, it goes as it is.
 
 ### Factory content inventory

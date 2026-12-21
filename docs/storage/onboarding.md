@@ -1,4 +1,4 @@
-# The first start's setup (#289)
+# The first start's setup
 
 Part of [content jobs](jobs.md). The adoption it runs is described there; the content set in
 [content-set.md](content-set.md).
@@ -15,15 +15,15 @@ log names (`setup: step | i/5 | label`):
    adoption. No stock `os.ldr`, or not OP-XY 1.2.1: no OP-XY 1.2.1 entry, and the setup goes on. The previous OS,
    when there is one, is the default and the base; else OP-XY 1.2.1. Neither: the menu says "No OS found: put OP-XY
    1.2.1 in upgrade/, then start again." and stops.
-3. "Reading content": the content found ([content-set.md](content-set.md#what-the-first-start-keeps-407)), its own
-   step so its MiB count has its own bar (#418).
-4. "Reading content packs": the content packs on the device (the boot plan's pack scan, #290).
-5. "Saving settings": `config.json` with the default as its base (read back from the record, never a constant:
-   #188), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
+3. "Reading content": the content found ([content-set.md](content-set.md#what-the-first-start-keeps)), its own
+   step so its MiB count has its own bar.
+4. "Reading content packs": the content packs on the device (the boot plan's pack scan).
+5. "Saving settings": `config.json` with the default as its base (read back from the record, never a
+   constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
    stays.
 
-It asks nothing (#407): no `settings.json` is written, so Menu at power-on stays PLAY held (its default). The
-computer connected during this boot is not asked "Allow this computer?" (#65): its first connection is allowed at
+It asks nothing: no `settings.json` is written, so Menu at power-on stays PLAY held (its default). The
+computer connected during this boot is not asked "Allow this computer?": its first connection is allowed at
 once, and once that cable is out the next one is asked as before (`usb_menu_entry.cpp`).
 
 While `onboarding.json` says `running`, A reports `doubt_onboard` again and the menu runs the setup again: each

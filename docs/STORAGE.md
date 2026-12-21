@@ -14,4 +14,4 @@ reports and the saved configuration. These pages give each file's format and the
 - [Package transactions](storage/package-transactions.md): atomic publication/removal, verified content blobs and collection
 - [Pack take-over](storage/pack-take-over.md): a pack put in content/dlc some other way, made ours in place when turned off
 - [Package files](storage/packages.md): `manifest.json` keys, `files.sha256`, recognising a dropped file or folder, stage 2 (`stage2/main.xys2`)
-- [Native JSON schemas](storage/native-json.md): independently versioned package/configuration records and bounded adapters (storage integration in #95)
+- [Native JSON schemas](storage/native-json.md): independently versioned package/configuration records and bounded adapters

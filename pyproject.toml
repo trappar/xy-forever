@@ -76,7 +76,7 @@ min_confidence = 60
 
 [tool.pytest]
 # The suite: tests/ (unittest.TestCase classes, run by pytest). tests/conftest.py holds the tiers, the hard
-# bounds (#230), the budgets and the C++ and script selection for --testmon. `mise tasks` lists the commands.
+# bounds, the budgets and the C++ and script selection for --testmon. `mise tasks` lists the commands.
 minversion = "9.0"
 testpaths = ["tests"]
 # tests import scripts/ modules (check, setup, protogen, ...); the package is installed

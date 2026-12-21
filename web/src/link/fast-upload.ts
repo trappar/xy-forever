@@ -1,4 +1,4 @@
-// Faster uploads (#470): on a Mac, firmware and sound packs go over the OP-XY's own MTP (WebUSB) beside the serial
+// Faster uploads: on a Mac, firmware and sound packs go over the OP-XY's own MTP (WebUSB) beside the serial
 // link, about four times as fast; the client checks each by hash and sends it over serial when MTP fails. The browser's
 // one-time USB permission needs a click: Firmware asks within its Add/Replace click, Content offers one small link.
 import { useEffect, useState } from 'react';

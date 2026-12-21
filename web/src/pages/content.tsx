@@ -1,4 +1,4 @@
-// Content (#457): the OP-XY's sound packs, whatever firmware boots (content is global): the ones in content/dlc, the
+// Content: the OP-XY's sound packs, whatever firmware boots (content is global): the ones in content/dlc, the
 // ones kept off in xy-forever/packs and .tfw packs waiting in the inbox. Each change (on, off, delete, keep) is saved
 // at once as the OP-XY's own Content page saves it, and the next start carries it out; a pack sent here goes into the
 // inbox, on, and is imported at the next start.

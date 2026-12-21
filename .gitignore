@@ -3,7 +3,7 @@ __pycache__/
 .DS_Store
 node_modules/
 xyf.local.json
-# local status notes from before #237 (now <private>/xy-forever/status/; bootstrap moves them there)
+# local status notes of older setups (now <private>/xy-forever/status/; bootstrap moves them there)
 docs/status/
 docs/STATUS.md
 # the web app's staged release and canary images (scripts/web/web_release.py, web_canary.py): build outputs

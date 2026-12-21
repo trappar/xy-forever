@@ -10,7 +10,7 @@ Licence: public domain, as its header comment says.
 
 `native/aes.cpp` includes `rijndael-alg-fst.c` for its AES-256 decryption key schedule and block decryption
 (`rijndaelKeySetupDec`, `rijndaelDecrypt`) on `crypto::Aes256`'s own key schedule, which it erases. It replaced
-tiny-AES-c (#195): tiny-AES-c's byte-wise decryption took about 1,400 B cycles per byte, the T-table rounds a
+tiny-AES-c: tiny-AES-c's byte-wise decryption took about 1,400 B cycles per byte, the T-table rounds a
 small fraction of that.
 
 ## Local changes

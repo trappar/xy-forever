@@ -1,4 +1,4 @@
-// Content packs (#290, #457): the sound packs on the OP-XY as its Content page lists them, and the changes to them. A
+// Content packs: the sound packs on the OP-XY as its Content page lists them, and the changes to them. A
 // pack is one of (target/content/pack_plan.hpp): a .tfw in xy-forever/inbox/ not imported yet (its file name is its name
 // until then), retained (xy-forever/packs/<folder>/, off) or enabled (content/dlc/<folder>/, on), each with our records
 // in xy-forever/pack-records/<folder>/; or found: in content/dlc/ without our records (put there by teenage

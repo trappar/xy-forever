@@ -30,14 +30,14 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   start (14 data, 9 instruction), so an exception at cold time is a fault. Its exception dispatch
   tables are L1 data (`0x11b005d0` handlers, `0x11b00b30` EXCAUSE to slot). While B's menu has the
   screen, the product build's crash vector is in EVT3 (`target/ui/key_ui_crash.ipp`). Misaligned 32-bit and 16-bit
-  data reads (SDRAM and L1 data, P- and I-register addressing) complete without an exception on B (#102).
+  data reads (SDRAM and L1 data, P- and I-register addressing) complete without an exception on B.
 - **Data CPLBs:** the stock table at L2 `0x0803c0b4` (`{address, data}`, -1 ends; page 1 KiB * 4^PSIZE, data
   bits 16-19, start `11a008e6`): L2 `0x08000000..0x08040000`, boot ROM `0x04000000..0x04080000`, SDRAM
   `0x80000000..0x90000000`, `0x40000000..0x48000000`, 4 KiB at `0x70000000` and `0x38000000`. Nothing else is
   mapped for data (`0x90000000`: the crash trigger test build's unmapped read, `scripts/device/crash_trigger.py`).
   Instruction CPLBs (table at L2 `0x0803c12c`): the same L2 and boot ROM ranges, 256 MiB at `0x80000000`, and
   `0x40000000..0x48000000`.
-- **SPI2 window (#378):** `0x40000000..0x48000000` is the SPI2 memory-mapped window. The stock tables describe it
+- **SPI2 window:** `0x40000000..0x48000000` is the SPI2 memory-mapped window. The stock tables describe it
   as ordinary memory (data `0x0008109d`, instruction `0x00081005`), and nothing answers an access there while
   XY Forever runs. The core starts the accesses of a mispredicted path too: a load through a value that lies
   in the window (our link's command items are `0x434dxxxx`), or a return or jump to one, is never executed,

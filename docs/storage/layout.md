@@ -4,7 +4,7 @@ Part of the [XY Forever storage layout](../STORAGE.md).
 
 Everything XY Forever owns lives under `/yaffs2/xy-forever/` (processor A's yaffs volume). Nothing outside
 it is changed, except the boot partition (`os.ldr`) and the components an official update names. The install page
-leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first start moves into entry `previous`.
+leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start moves into entry `previous`.
 
 ```
 /yaffs2/xy-forever/
@@ -12,28 +12,28 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
   firmware/<id>/os.ldr      one library entry's firmware image
   firmware/<id>/manifest.json   its description
   firmware/<id>/files.sha256, content.sha256 + firmware.version   optional lists
-  firmware/<id>/content/<path>   an entry's own content (#407: the previous OS's, moved here by its first switch away)
+  firmware/<id>/content/<path>   an entry's own content (the previous OS's, moved here by its first switch away)
   log/                      device reports, prod-a.bin / prod-b.bin, pfile-a.bin / pfile-b.bin
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
   inbox/                    MTP drop folder for sound packs
-  inbox-packs.json          what each .tfw in inbox/ holds, as the Content page read it: kept, so each is read once (#425)
+  inbox-packs.json          what each .tfw in inbox/ holds, as the Content page read it: kept, so each is read once
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
   pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes, files), xyf-pack-v1.sha256
   tmp/pkg-v1-<token>/       host package transaction; -old: detached old package, both swept
-  tmp/pkg-r-<hex>/, .p0 .p1 the boot plan's pack import staging and progress records (#291: kept for the resume while converged.json says plan running)
-  tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (#178; jobs.md); swept by the next one
-  tmp/cset-<id>             a base's content.sha256 until its rename into firmware/<id>/ (#183; content-set.md); replaced by the next
+  tmp/pkg-r-<hex>/, .p0 .p1 the boot plan's pack import staging and progress records (kept for the resume while converged.json says plan running)
+  tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (jobs.md); swept by the next one
+  tmp/cset-<id>             a base's content.sha256 until its rename into firmware/<id>/ (content-set.md); replaced by the next
   blobs/<sha256>            verified content referenced by firmware and imported sound packs (package-transactions.md)
   tmp/put-<size>-<tag>      an upload (file.write_*, MTP SendObject) until A renames it onto its name (/yaffs2 targets only: /fat32 uploads are written in place); swept (below)
   job.json, job.json.old     content intent; menu/service replay or previous-entry undo (jobs.md)
   content-state.json        what /yaffs2/content/ matches, and what XY Forever installed there (below)
   content-official/         the official op1_factory.json and content.sha256, saved before the first content change
   config.json               the saved configuration: the base, the content packs (state.md)
-  converged.json            the last convergence's fingerprint: inputs (SHA-256 of the saved configuration), default (#197; state.md); plan running|failed: a plan not finished (#291); plan once: a boot once's plan finished (#455)
-  found.json                differs: whether OS 1.2.1's content differs from official, at the first start (#407; content-set.md)
-  onboarding.json           state running|done: the first start's setup (#289; onboarding.md); absent: never ran (an update)
-  settings.json             device settings (#21, the Settings page; target/records/settings.hpp): power_on, usb (#191), confirm (Ask before USB control, #65), saver (#315), workspaces (#508: per-firmware workspace swapping, default true); written by the device only: the menu's Settings pages, or `settings.set` over USB (#516: the website, `xyf settings`), each saved a moment after the last change; a file written over it is never read back; absent, unreadable or a missing field: the defaults; a newer schema version: the defaults, never rewritten
-  workspace-state.json      per-firmware workspace state (#508; target/content/workspace.hpp): active|parking|restoring; atomic .part/.old replacement
+  converged.json            the last convergence's fingerprint: inputs (SHA-256 of the saved configuration), default (state.md); plan running|failed: a plan not finished; plan once: a boot once's plan finished
+  found.json                differs: whether OS 1.2.1's content differs from official, at the first start (content-set.md)
+  onboarding.json           state running|done: the first start's setup (onboarding.md); absent: never ran (an update)
+  settings.json             device settings (the Settings page; target/records/settings.hpp): power_on, usb, confirm (Ask before USB control), saver, workspaces (per-firmware workspace swapping, default true); written by the device only: the menu's Settings pages, or `settings.set` over USB (the website, `xyf settings`), each saved a moment after the last change; a file written over it is never read back; absent, unreadable or a missing field: the defaults; a newer schema version: the defaults, never rewritten
+  workspace-state.json      per-firmware workspace state (target/content/workspace.hpp): active|parking|restoring; atomic .part/.old replacement
 /fat32/xy-forever/
   workspaces/<id>/          parked workspace.xy and workspace.oxy for library entry <id> (same /fat32 volume as /fat32/projects/ for instant rename)
 ```
@@ -49,11 +49,11 @@ deleted, nothing written into or renamed onto either. Details and XY Forever's o
 The reporter never creates `log/` (create it over USB first). Report names carry no build: the next
 boot of any build overwrites them. B's USB service block inside says which release version and image
 wrote it (`uv run -m xyf_dev.host.census`: `usb_service.build`; the image only when the menu ran that boot).
-Builds before #107 wrote `prod-NNN-{a,b}.bin`.
+Older builds wrote `prod-NNN-{a,b}.bin`.
 
 `<id>`: 1–31 characters, lowercase letters, digits, `-` and `_`; also the folder name.
 
-**Depth** (#124; protocol 1.16): no file more than 6 folders below `/yaffs2` (`xy-forever/wt/a/b/c/d/x.txt`
+**Depth** (protocol 1.16): no file more than 6 folders below `/yaffs2` (`xy-forever/wt/a/b/c/d/x.txt`
 is the deepest). The stock dev-menu MTP walks `/yaffs2` with 10-entry stacks (`889f1ff6`/`889f2200`/`889f22d8`).
 On the device, after dev MTP has walked a file 7 folders deep (it lists, copies and deletes it), Track 5 in
 that boot hangs at "looking for /os.ldr" and the next boot needs a storage repair; 8 cannot be read or
