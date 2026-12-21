@@ -492,7 +492,7 @@ WRITE_ENTRIES = (0x889FBB0C, 0x889FB940, 0x889FAF26, 0x889F9700, 0x889F75DC)
 # XY Forever "set default": the only state write. yaffs_write may be referenced
 # there, and only inside Stock121ReadOnlySession::write_state_slot.
 STATE_WRITE_ENTRY = 0x889FBB0C
-# Test 048: the product's USB SET_DEFAULT is that write (no menu SHIFT+PLAY write).
+# Test 048: the product's USB prepared pick (config.boots_next) is that write (no menu SHIFT+PLAY write).
 USB_SET_DEFAULT_MODES = PRODUCT_MODES
 WRITE_AUDIT_MODES = USB_SET_DEFAULT_MODES
 # Earlier cold_storage entry points that no build may link (directory listing, non-fresh sessions).

@@ -66,6 +66,11 @@ Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpac
 `await freeSpace(client, 'user')` for user (`/fat32`) when `userSpaceAnswered(client)` (protocol 1.44+; an older
 OP-XY answers for system only).
 
+What boots next: `await setBootsNext(client, id)` picks a library entry as the OP-XY's knob 2 does (protocol 1.45+):
+saved, reported by `configGet` at once; the next start switches to it, its content included. With `{ prepare: true }`
+it picks it and gets it ready now: its content is installed at once, still at the menu, so the next start boots
+straight in (a content switch answers `started`; follow it with `job.status`).
+
 A call's `timeoutMs` and `signal` bound it. Read-only commands such as `file.read` and `file.list` retry once after
 `RESEND_MS` (3 s). A streamed download can resume at the missing byte after a shorter wait (100 ms), up to four
 times without progress. The final attempt gets the full request timeout. Writes, deletes and
@@ -79,7 +84,7 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 
 | Package | Protocol spec | Devices it connects to |
 |---|---|---|
-| 0.1.x | 1.44 (XY Forever's next release; 1.42: 0.4.0) | every XY Forever release (0.1.0 and later) |
+| 0.1.x | 1.45 (XY Forever's next release; 1.42: 0.4.0) | every XY Forever release (0.1.0 and later) |
 
 A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device older than
 protocol 1.1 (a development build from before the first release) and `protocol` for another major version. A command the device's `hello` does

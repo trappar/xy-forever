@@ -117,7 +117,7 @@ bool external_change_blocked() {
 bool serial_change_blocked(U32 type) {
     if (type == P::t_file_write || type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir ||
         type == P::t_rename_file || type == P::t_copy_file || type == P::t_write_begin || type == P::t_write_data ||
-        type == P::t_write_end || type == P::t_set_default || type == P::t_config_set || type == P::t_mods_apply ||
+        type == P::t_write_end || type == t_prepare || type == P::t_config_set || type == P::t_mods_apply ||
         type == P::t_install || type == P::t_uninstall || type == P::t_uninstall_start)
         return external_change_blocked();
     return false;
@@ -193,7 +193,7 @@ bool job_blocks(U32 type) { // also while settle_begin's op 9 is out
            type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir || type == P::t_rename_file ||
            type == P::t_copy_file || type == P::t_install || type == P::t_write_begin || type == P::t_write_data ||
            type == P::t_write_end || type == P::t_uninstall || type == P::t_reboot || type == P::t_continue ||
-           type == P::t_library_boot || type == P::t_mods_apply || type == P::t_mtp_test || type == P::t_set_default ||
+           type == P::t_library_boot || type == P::t_mods_apply || type == P::t_mtp_test || type == t_prepare ||
            type == P::t_tfw_check;
 }
 // String helpers (no library calls).

@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.44",
+    "version": "1.45",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -64,7 +64,7 @@
     {"name": "text", "text": "Each `cstr` and `text` field states its encoding. `ascii`: bytes 0x01 to 0x7F. `utf-8`: file and folder names, which MTP clients and computers make with any characters. Limits: `max_bytes` counts bytes, not characters; a name never holds NUL, and `/` separates its parts; the device compares names as bytes, without Unicode normalisation (macOS may send decomposed accents, Windows composed ones, so one visible name can be two files). The device checks the `/yaffs2/` start, the parts (no empty, `.` or `..`), the NUL and control bytes (below 0x20, and 0x7F: `refused`), and passes every other byte to the stock file system unchanged: invalid UTF-8 is not refused."},
     {"name": "lengths", "text": "The device checks request lengths exactly (except where a command says the payload is ignored); a request with the wrong length is refused with the status the command lists."},
     {"name": "versions", "text": "Version 1 never renumbers a type or status, changes a meaning or changes a request layout. A later 1.x may add commands, status codes, events, `hello` keys and fields at the end of a reply: tools ignore reply bytes after the fields they know and `hello` keys they do not know, and show an unknown status by number as a failure. A tool stops when the major version in `proto` is not the one it speaks. Developer commands are outside this promise."},
-    {"name": "destructive", "text": "Commands marked destructive change what the OP-XY stores. Each binds its request to what it changes: the data it writes (a SHA-256 the tool sends again as confirmation; `library.set_default`: the id), or, for `file.delete`, `file.rmdir` and `file.mkdir`, the SHA-256 of the path bytes (without the NUL; `file.rename` and `file.copy`: both paths and the NUL between them). Tools must show the user what will be written or removed and ask before sending one."}
+    {"name": "destructive", "text": "Commands marked destructive change what the OP-XY stores. Each binds its request to what it changes: the data it writes (a SHA-256 the tool sends again as confirmation), or, for `file.delete`, `file.rmdir` and `file.mkdir`, the SHA-256 of the path bytes (without the NUL; `file.rename` and `file.copy`: both paths and the NUL between them). Tools must show the user what will be written or removed and ask before sending one."}
   ],
   "statuses": [
     {"code": 0, "name": "ok", "class": "ok", "since": "1.0", "doc": "done"},
@@ -85,7 +85,7 @@
     {"code": 15, "name": "busy", "class": "job", "since": "1.10", "doc": "a job (`mods.apply`) is running, or B is still closing A's write window after it ended (seconds); retry later, or `job.cancel` a running job"},
     {"code": 16, "name": "cancelled", "class": "job", "since": "1.1", "doc": "the job was cancelled (not sent by any command yet)"},
     {"code": 17, "name": "no_content", "class": "order", "since": "1.10", "doc": "the library entry's content is not installed in `/yaffs2/content/` (a mod set built on the device, or any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one"},
-    {"code": 18, "name": "started", "class": "job", "since": "1.10", "doc": "the request started a job (`library.set_default`: the content switch); follow it with `job.status`, whose end is the request's result"},
+    {"code": 18, "name": "started", "class": "job", "since": "1.10", "doc": "the request started a job (`config.boots_next` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result"},
     {"code": 19, "name": "declined", "class": "policy", "since": "1.11", "doc": "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)"},
     {"code": 20, "name": "waiting", "class": "policy", "since": "1.23", "doc": "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry"},
     {"code": 21, "name": "serial_off", "class": "policy", "since": "1.25", "doc": "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial"},
@@ -514,19 +514,6 @@
       "doc": "As if the key changed on the OP-XY. A press can close the menu and end USB. Never answers the device's question \"Allow this computer to control your OP-XY?\" (1.23). It picks any setting on the Settings pages, Ask before USB control too since 1.43 (as `settings.set` does; before, injected keys could not change that one)."
     },
     {
-      "type": "0x40", "name": "library.set_default", "symbol": "set_default", "class": "product", "since": "1.0", "switch": "XYF_USB_SET_DEFAULT", "switch_optional": false,
-      "summary": "make a library entry the default firmware",
-      "timeout_ms": 75000, "destructive": true,
-      "request": {"size": [2, 32], "fields": [
-        {"name": "id", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "library entry id: 1-31 of `a-z 0-9 _ -`, NUL-terminated (the folder name under `/yaffs2/xy-forever/firmware/`)"}
-      ]},
-      "reply": {"size": [4, 4], "extensible": true, "on_error": "full", "fields": [
-        {"name": "id_hash", "type": "u32", "doc": "CRC-32 of the id bytes, as sent to processor A (0 for `bad_request`)"}
-      ]},
-      "errors": ["bad_request", "link", "storage", "no_content", "started"],
-      "doc": "An entry whose content is not installed (listed as content not installed) first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until this request runs again). A build without the switch answers `no_content` (nothing sent to A). Processor A finds the one entry whose id has this hash and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`). ok means A finished and the menu shows the new default; `storage` means the menu's default did not change. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With the Mods page's sequence (the product), a base entry (an image, not a mod set) is also picked as the base that boots next, as the menu's Firmware page picks it: `config.get` reports it at once, and it is saved to `config.json` at a quiet moment (#457; a saved record's base outranks the default)."
-    },
-    {
       "type": "0x43", "name": "library.boot", "symbol": "library_boot", "class": "product", "since": "1.7", "switch": null,
       "summary": "boot a library entry once; the firmware that boots next stays",
       "timeout_ms": 30000, "destructive": false,
@@ -733,7 +720,7 @@
         {"name": "debris", "type": "u32", "range": [0, 1], "values": {"0": "nothing left behind", "1": "files or folders may remain in its output folder"}, "doc": "after the clean-up"}
       ]},
       "errors": ["bad_request", "not_found", "state"],
-      "doc": "Removes what the job wrote and answers once that is done; a job that already ended, or is in its library commit (phase `finish`, detail `commit`), or a content switch (`library.set_default`), is `state`."
+      "doc": "Removes what the job wrote and answers once that is done; a job that already ended, or is in its library commit (phase `finish`, detail `commit`), or a content switch (`config.boots_next` with `prepare`), is `state`."
     },
     {
       "type": "0x47",
@@ -976,7 +963,7 @@
         "not_found",
         "range"
       ],
-      "doc": "Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to job.json.old when job.json is absent; content falls back to content-state.json.old. A missing part is not_found. The valid highest-sequence boot slot wins. Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through library.set_default; no separate repair command."
+      "doc": "Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to job.json.old when job.json is absent; content falls back to content-state.json.old. A missing part is not_found. The valid highest-sequence boot slot wins. Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through config.boots_next with prepare; no separate repair command."
     },
     {
       "type": "0x4b",
@@ -1260,6 +1247,22 @@
       "doc": "As if the Mods page's toggles were flipped on the device. The first request reads the package list fresh and answers `busy` until that is done: send the same request again. It then checks that the selection can be built (every name a package of the set, within Mod memory, a stock base in the library, which has its content set or can get it at the build: an official OS 1.2.1 entry, the content official, or an op1_factory.json the build can put back, #331) and answers `refused` with the reason, changing nothing; or `ok`, and the record is written at the next quiet moment as a flip on the page is (`config.get` `saving`). It never builds and never changes the default: the next boot converges to it (docs/storage/state.md). `busy` also while the device converges, a job runs, or a flip on the page is not written yet."
     },
     {
+      "type": "0x38", "name": "config.boots_next", "symbol": "boots_next", "class": "product",
+      "since": "1.45", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "summary": "pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now",
+      "timeout_ms": 75000, "destructive": false,
+      "request": {"size": [10, 40], "fields": [
+        {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
+        {"name": "prepare", "type": "u32", "range": [0, 1], "values": {"0": "save the pick only: the next start does the rest", "1": "pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in"}, "doc": "1 for device tests and for replacing the firmware whose content is in place"},
+        {"name": "id", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "library entry id: 1-31 of `a-z 0-9 _ -`, NUL-terminated (the folder name under `/yaffs2/xy-forever/firmware/`)"}
+      ]},
+      "reply": {"size": [4, 4], "on_error": "status", "extensible": false, "fields": [
+        {"name": "version", "type": "u32", "doc": "reply format: 1"}
+      ]},
+      "errors": ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "no_content", "started"],
+      "doc": "As if knob 2 picked the firmware on the menu's Firmware page (#407): it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the default, it boots. Not destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (an assembled mod set, a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu, and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is prepared again). A build without the switch answers `no_content`. Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the default did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the base checks above are not made (an assembled mod set is prepared too)"
+    },
+    {
       "type": "0x36", "name": "settings.get", "symbol": "settings_get", "class": "product",
       "since": "1.43", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
       "summary": "read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver",
@@ -1376,7 +1379,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.44;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffb00f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34343b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666662303066373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3039a602d6"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffa01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666661303166373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d305d7904e9"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,

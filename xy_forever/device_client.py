@@ -248,16 +248,18 @@ class Device:
     def stage(self, data, progress=None):
         return host_write.Upload(data).stage(self, progress)
 
-    def set_default(self, entry_id):
-        # b waits for a's write. Busy is answered before anything is done: right after a pack change its write window
-        # is still settling (#288), so it is asked again for a while.
+    def boots_next(self, entry_id, prepare=False):
+        """config.boots_next (protocol 1.45): entry_id picked as the firmware that boots next, as the menu's knob 2 picks
+        it (saved at a quiet moment; the next start switches to it). prepare: pick it and get it ready now, its content
+        installed at once, still at the menu, so the next start boots straight in (device tests, and replacing the
+        firmware whose content is in place); `started` then means the content switch runs as a job (modsend.wait).
+        Its status, asked again while busy: right after a pack change the write window is still settling (#288)."""
         from xy_forever import package_store
 
-        code, body = package_store.unless_busy(
-            self, lambda: self.call(P.SET_DEFAULT, entry_id.encode('ascii') + b'\0', timeout=75.0), every=0.25
-        )
-        sent_hash = struct.unpack_from('<I', body)[0] if len(body) >= 4 else 0
-        return code, sent_hash
+        body = struct.pack('<II', 1, 1 if prepare else 0) + entry_id.encode('ascii') + b'\0'
+        return package_store.unless_busy(
+            self, lambda: self.call(P.ids.BOOTS_NEXT, body, timeout=75.0 if prepare else 5.0), every=0.25
+        )[0]
 
     def library_boot(self, entry_id):
         """library.boot (1.7): boot entry_id once; ok means the device leaves the menu and USB goes away."""

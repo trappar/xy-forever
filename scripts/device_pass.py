@@ -41,7 +41,7 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            may open and close more) and fetched the
            catalog; put-file firmware/xyf-pass-scratch/manifest.json (a scratch entry with
            no os.ldr, its name new each pass) and, once the window closed, the menu's
-           catalog (PEEK of B's copy) shows that name, no restart; set-default to another
+           catalog (PEEK of B's copy) shows that name, no restart; boots-next --prepare to another
            entry and back to the starting default; rm the scratch entry (manifest.json, then its
            folder: also the one build 163's pass left); file commands in a scratch
            folder /yaffs2/xy-forever/xyf-pass-files it creates and removes (a leftover's
@@ -64,15 +64,15 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
   content  default: only when the device holds the package set, its default is a stock entry with
            content.sha256 and content/ is official (no record or "state": "official", op1_factory.json's SHA-256 its
            content.sha256 line; else SKIP with the reason): mods apply fm2op --wait (entry mods-a or -b),
-           set-default to it (B's content switch runs first), the record says installed for it,
+           boots-next --prepare to it (B's content switch runs first), the record says installed for it,
            content/op1_factory.json equals the entry's catalog and its content/ files are there (hashed);
-           set-default back to the previous default (the switch restores the official catalog), the record
+           boots-next --prepare back to the previous default (the switch restores the official catalog), the record
            says official, every file of content-official/content.sha256 matches (each file hashed when that
            read is estimated <= 60 s at the step's measured speed, else sizes against the listing taken before
            plus the catalog's hash: the row says which), the entry's files and folders are gone, content/ is
            listed exactly as before; the entry removed. A failure after the first switch still sets the
            previous default back (the row says the device's state). The OS is never booted.
-           writes (set-default), mods and content: before and after, all saved configuration records,
+           writes (boots-next --prepare), mods and content: before and after, all saved configuration records,
            the default, the library and home's rows (m1, knob 1 to the first row, screenshot: no
            orange mark of a pending change) must be as found.
   config   default (keys): only when the device holds the package set (alone), the saved configuration has
@@ -175,7 +175,7 @@ MODS_PACKAGES = Path(os.environ.get('XYF_MOD_PACKAGES', paths.PUBLISHED_MODS))
 MODS_CATALOG = paths.CATALOG_121
 T_MODS = 180.0
 # The content/switch step. A switch is one file request per step (fm2op: a few dozen files); its own
-# bound per set-default leaves room for yaffs write pauses. The content check hashes every official file only
+# bound per boots-next --prepare leaves room for yaffs write pauses. The content check hashes every official file only
 # when that read is estimated at most FULL_READ seconds (the speed of the step's own gets), else sizes.
 T_SWITCH = 300.0
 FULL_READ = 60.0
@@ -283,7 +283,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         'writes',
         (
             ('put-file', 2 * T_ANSWER, 'put-file %s (2,500 B) and %s (1,000 B) back to back' % (PASS_FILE, PASS_FILE2)),
-            ('read-back', T_ANSWER, 'ranged read-back of both, identical'),  # set-default: xyf_host waits 75 s
+            ('read-back', T_ANSWER, 'ranged read-back of both, identical'),  # boots-next --prepare: xyf_host waits 75 s
             (
                 'window-closed',
                 T_WINDOW,
@@ -296,11 +296,11 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
                 'put-file %s (new name), window closed: the menu catalog (PEEK) shows it, no restart' % SCRATCH_INFO,
             ),
             (
-                'set-default-alt',
+                'prepare-alt',
                 75.0,
-                'set-default to another usable entry, content installed (xyf_host reads the slots back)',
+                'boots-next --prepare to another usable entry, content installed (xyf_host reads the slots back)',
             ),
-            ('set-default-back', 75.0, 'set-default back to the starting default'),
+            ('prepare-back', 75.0, 'boots-next --prepare back to the starting default'),
             ('scratch-cleanup', 2 * T_ANSWER, 'rm %s and rm --dir its folder; ls firmware/: gone' % SCRATCH_INFO),
             (
                 'file-commands',
@@ -353,8 +353,8 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'switch',
                 T_MODS + 2 * T_SWITCH + T_FILES,
-                'mods apply %s --wait (entry mods-a/-b), set-default to it: the content switch runs; record '
-                'installed for it, content/op1_factory.json = its catalog, its files there; set-default back: '
+                'mods apply %s --wait (entry mods-a/-b), boots-next --prepare to it: the content switch runs; record '
+                'installed for it, content/op1_factory.json = its catalog, its files there; boots-next --prepare back: '
                 'record official, every content.sha256 file matches (hashes, or sizes + the catalog hash when a '
                 'full read is over %g s), its files and folders gone, content/ listed as before; entry removed '
                 '(SKIP without a package set, a stock default with content.sha256 and official content)'
@@ -557,7 +557,7 @@ CONTINUE_LINK = struct.pack('<I', 2)  # CONTINUE mode 2: not part of v1, answere
 
 class Wire:
     """Every protocol-stage request goes through call(), which refuses anything that could change
-    the device: no install, uninstall, set-default or dev command; FILE_WRITE only to a path
+    the device: no install, uninstall, boots-next --prepare or dev command; FILE_WRITE only to a path
     outside the write area; CONTINUE only with mode 2; staging only as announced and never
     complete (stage.data stops one byte short, so stage.end can only discard it)."""
 
@@ -1447,9 +1447,9 @@ class Pass:
 
         return change(self, SCRATCH_INFO, SCRATCH_ID, StepFail)
 
-    def step_set_default_alt(self):
+    def step_prepare_alt(self):
         default = self.state['default0'] = self.slots('before')[2]['default']  # after-restart checks it
-        # A listed entry with its content installed: without, set-default starts a content switch; unlisted: fails.
+        # A listed entry with its content installed: without, boots-next --prepare starts a content switch; unlisted: fails.
         items = self.menu_catalog('alt-catalog.bin')['items']
         ready = [i['id'] for i in items if i['usable'] and not i['content_missing'] and i['id'] != default]
         alt = sorted(
@@ -1469,20 +1469,20 @@ class Pass:
                     ),
                 )
             )
-        self.state['saved0'] = self.saved_state('alt-before')  # as found again after set-default-back
-        self.ok(['set-default', alt[0], '--yes-write'])
+        self.state['saved0'] = self.saved_state('alt-before')  # as found again after prepare-back
+        self.ok(['boots-next', alt[0], '--prepare'])
         self.state['alt'] = alt[0]
         return '%s -> %s (slots read back)' % (default, alt[0])
 
-    def step_set_default_back(self):
+    def step_prepare_back(self):
         if 'alt' not in self.state:
-            raise StepSkip('set-default-alt changed nothing')
+            raise StepSkip('prepare-alt changed nothing')
         default, alt = self.state['default0'], self.state['alt']
         try:
-            self.ok(['set-default', default, '--yes-write'])
+            self.ok(['boots-next', default, '--prepare'])
         except StepFail as error:
             raise StepFail(
-                '%s; default may still be %s: uv run xyf-host set-default %s --yes-write' % (error, alt, default)
+                '%s; default may still be %s: uv run xyf-host boots-next %s --prepare' % (error, alt, default)
             )
         return '%s -> %s (slots read back); %s' % (alt, default, self.same_state(self.state['saved0'], 'alt-after'))
 
@@ -1879,11 +1879,11 @@ class Pass:
             # Switch to the mod set.
             stage = 'switching'
             start = time.monotonic()
-            self.ok(['set-default', expect, '--yes-write'], T_SWITCH)
+            self.ok(['boots-next', expect, '--prepare'], T_SWITCH)
             there = time.monotonic() - start
             stage = 'installed'
             if self.slots('switch-mods')[2]['default'] != expect:
-                raise StepFail('the default is not %s after set-default' % expect)
+                raise StepFail('the default is not %s after boots-next --prepare' % expect)
             record = record_head(self.record_text('record1.json') or '')
             if record != {'state': 'installed', 'entry': expect}:
                 raise StepFail('the record says %r, expected installed for %s' % (record, expect))
@@ -1897,11 +1897,11 @@ class Pass:
             # Switch back.
             stage = 'restoring'
             start = time.monotonic()
-            self.ok(['set-default', previous, '--yes-write'], T_SWITCH)
+            self.ok(['boots-next', previous, '--prepare'], T_SWITCH)
             back = time.monotonic() - start
             stage = 'restored'
             if self.slots('switch-back')[2]['default'] != previous:
-                raise StepFail('the default is not %s after set-default back' % previous)
+                raise StepFail('the default is not %s after boots-next --prepare back' % previous)
             record = record_head(self.record_text('record2.json') or '')
             if record.get('state') != 'official':
                 raise StepFail('the record says %r, expected official' % record)
@@ -1970,11 +1970,11 @@ class Pass:
         if stage == 'removed':
             return 'state: default %s, content official, %s removed' % (previous, entry)
         if stage in ('switching', 'installed', 'restoring'):
-            code, out, err = self.host(['set-default', previous, '--yes-write'], T_SWITCH)
+            code, out, err = self.host(['boots-next', previous, '--prepare'], T_SWITCH)
             if code:
                 return (
-                    "state: set-default %s FAILED again (%s): the content may be %s's or mid-switch (the menu "
-                    'says "content needs repair"); %s kept; repair: uv run xyf-host set-default %s --yes-write'
+                    "state: boots-next --prepare %s FAILED again (%s): the content may be %s's or mid-switch (the menu "
+                    'says "content needs repair"); %s kept; repair: uv run xyf-host boots-next %s --prepare'
                     % (previous, why(code, out, err), entry, entry, previous)
                 )
         try:
@@ -2416,7 +2416,7 @@ def parse_args(argv):
     parser.add_argument(
         '--alt-default',
         metavar='ID',
-        help='entry for the set-default round trip '
+        help='entry for the boots-next --prepare round trip '
         '(default: another usable entry with its content installed, %s first)' % ' or '.join(ALT_DEFAULTS),
     )
     parser.add_argument(

@@ -1534,11 +1534,16 @@ export interface Frame {
 }
 
 const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
+  const table = new Uint32Array(4 * 256);
   for (let n = 0; n < 256; n++) {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     table[n] = c >>> 0;
+  }
+  // Each successive slice includes one more trailing zero byte.
+  for (let i = 256; i < table.length; i++) {
+    const c = table[i - 256]!;
+    table[i] = table[c & 255]! ^ (c >>> 8);
   }
   return table;
 })();
@@ -1546,7 +1551,13 @@ const CRC_TABLE = (() => {
 /** zlib CRC-32 (as Python's zlib.crc32); pass the previous value to continue over more bytes. */
 export function crc32(data: Uint8Array, crc = 0): number {
   let c = ~crc >>> 0;
-  for (const b of data) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
+  let i = 0;
+  for (; i + 4 <= data.length; i += 4) {
+    c ^= u32(data, i);
+    c = CRC_TABLE[768 + (c & 255)]! ^ CRC_TABLE[512 + ((c >>> 8) & 255)]! ^
+        CRC_TABLE[256 + ((c >>> 16) & 255)]! ^ CRC_TABLE[c >>> 24]!;
+  }
+  for (; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]!) & 255]! ^ (c >>> 8);
   return ~c >>> 0;
 }
 
@@ -1563,7 +1574,7 @@ export function encodeFrame(type: number, seq: number, payload: Uint8Array = new
 
 /**
  * Incremental decoder with resynchronisation, the algorithm of the device and of
- * xy_forever/usb_proto.py: bytes are taken one at a time, and a wrong magic, a length above
+ * xy_forever/usb_proto.py: a wrong magic, a length above
  * max_payload or a CRC mismatch drops one byte and rescans. Feed it whatever a read returns;
  * call reset() after a reply timeout so a late reply is not mistaken for the next one.
  */
@@ -1578,8 +1589,14 @@ export class FrameParser {
   /** Every complete, CRC-valid frame the data finishes, in order. */
   feed(data: Uint8Array): Frame[] {
     const frames: Frame[] = [];
-    for (const byte of data) {
-      this.buffer[this.have++] = byte;
+    for (let at = 0; at < data.length;) {
+      // settle leaves either a partial header or a validated length. Copy up to
+      // that boundary so the common case never shifts the next frame.
+      const end = this.have < HEADER_BYTES ? HEADER_BYTES : HEADER_BYTES + u32(this.buffer, 4) + TRAILER_BYTES;
+      const take = Math.min(data.length - at, end - this.have);
+      this.buffer.set(data.subarray(at, at + take), this.have);
+      this.have += take;
+      at += take;
       for (let frame = this.settle(); frame; frame = this.settle()) frames.push(frame);
     }
     return frames;
@@ -1684,7 +1701,7 @@ export function toHex(bytes: Uint8Array): string {
 
 
 def ts_name(name):
-    """'library.set_default' -> 'LibrarySetDefault'."""
+    """'config.boots_next' -> 'ConfigBootsNext'."""
     return ''.join(part[:1].upper() + part[1:] for part in re.split(r'[._]', name))
 
 

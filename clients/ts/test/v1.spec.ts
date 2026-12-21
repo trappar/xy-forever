@@ -2,6 +2,7 @@
 // frame through the typed codecs, the frame encoder and the parser, and every stream vector through
 // the parser. No device, no I/O.
 import assert from 'node:assert/strict';
+import { crc32 } from 'node:zlib';
 import { test } from 'vitest';
 import * as v1 from '../src/v1.ts';
 
@@ -31,6 +32,32 @@ function valuesOf(g: v1.GoldenFrame): Record<string, v1.Value> {
 }
 
 test('crc32', () => assert.equal(v1.crc32(new TextEncoder().encode('123456789')), 0xcbf43926));
+test('CRC of unaligned slices, continued with every possible tail', () => {
+  const bytes = Uint8Array.from({ length: v1.MAX_FRAME }, (_, i) => i * 37);
+  for (let start = 0; start < 4; start++) {
+    for (let end = 0; end <= 8; end++) {
+      const data = bytes.subarray(start, bytes.length - end);
+      assert.equal(v1.crc32(data.subarray(end), v1.crc32(data.subarray(0, end))), crc32(data));
+    }
+  }
+});
+
+test('a split maximum frame, a corrupt one and another valid frame in the same read', () => {
+  const parser = new v1.FrameParser();
+  const payload = new Uint8Array(v1.MAX_PAYLOAD).fill(7);
+  const frame = v1.encodeFrame(42, 1, payload);
+  const bad = frame.slice();
+  bad[10] = 0;
+  assert.deepEqual(parser.feed(frame.subarray(0, 5)), []);
+  const burst = Uint8Array.of(...frame.subarray(5), ...bad, ...v1.encodeFrame(42, 2));
+  assert.deepEqual(parser.feed(burst), [
+    { type: 42, seq: 1, payload },
+    { type: 42, seq: 2, payload: new Uint8Array() },
+  ]);
+  assert.equal(parser.badCrc, 1);
+  assert.equal(parser.dropped, bad.length - 1); // the failed CRC already consumed the first byte
+});
+
 test('USB ids: the product composite (temporary pair) first, then the stock serial identity', () =>
   assert.deepEqual(v1.USB_FILTERS, [
     { usbVendorId: 0x1209, usbProductId: 0x0001 },
@@ -132,7 +159,7 @@ test('text encodings', () => {
   const payload = v1.encodeFileReadRequest({ path, offset: 0, length: 16 });
   assert.equal(v1.toHex(payload.subarray(19, 24)), '636166c3a9');
   assert.deepEqual(v1.decodeFileReadRequest(payload), { path, offset: 0, length: 16 });
-  assert.throws(() => v1.encodeLibrarySetDefaultRequest({ id: 'café' }), RangeError);
+  assert.throws(() => v1.encodeConfigBootsNextRequest({ version: 1, prepare: 0, id: 'café' }), RangeError);
 });
 
 test('common statuses come alone', () => {

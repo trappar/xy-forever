@@ -12,6 +12,7 @@ import {
   decodeScreen,
   freeSpace,
   isXyfError,
+  setBootsNext,
   settingsAnswered,
   settingsGet,
   settingsSet,
@@ -122,16 +123,16 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     expect(pixel(40, 40)).toEqual([33, 32, 33, 255]);
   });
 
-  test('library and state queries, set the default', async () => {
+  test('library and state queries, a prepared pick makes the default', async () => {
     expect(await client.readState()).toMatchObject({ default: 'opxy-121' });
     expect(await client.libraryEntry('opxy-121')).toMatchObject({
       name: 'OP-XY 1.2.1',
       version: '1.2.1',
       kind: 'official',
     });
-    await client.setDefault('opxy-121-stock');
+    await setBootsNext(client, 'opxy-121-stock', { prepare: true });
     expect(await client.readState()).toMatchObject({ default: 'opxy-121-stock' });
-    await client.setDefault('opxy-121');
+    await setBootsNext(client, 'opxy-121', { prepare: true });
     expect(await client.readState()).toMatchObject({ default: 'opxy-121' });
     expect(await client.tfwCheck('/yaffs2/firmware.version')).toMatchObject({ pass: false, reason: 2 });
     await client.hold(true);

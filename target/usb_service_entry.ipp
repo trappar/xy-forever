@@ -255,15 +255,19 @@ const char* host_line(U32 line) {
 }
 // The requests that change something, and their line. #413: a file the host stages or writes has none (the USB mark
 // says a host works; its line and bar cost the transfer's pace, and say nothing the mark does not).
-U32 change_line(uint8_t type) {
+// What the request gates (busy, the USB line) see: a prepared pick as the storage change it is (t_prepare).
+U32 request_gate(uint8_t type, const uint8_t* payload, U32 length) {
+    return type == P::t_boots_next && length >= 8 && P::get32(payload + 4) ? t_prepare : type;
+}
+U32 change_line(U32 type) {
     if (type == P::t_install) return line_install;
     if (type == P::t_uninstall) return line_uninstall;
-    if (type == P::t_set_default) return line_default;
+    if (type == t_prepare) return line_default;
     if (type == P::t_mods_apply) return line_build;
     if (type == P::t_config_set) return line_save;
     return line_none;
 }
-bool starts_change(uint8_t type) {
+bool starts_change(U32 type) {
     return change_line(type) || type == P::t_put_begin || type == P::t_write_begin || type == P::t_package_session;
 }
 

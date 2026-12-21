@@ -1,4 +1,4 @@
-// target/usb_service.cpp, file_boot.cpp, key_ui.cpp: the real USB set-default command and the A/B cache updates
+// target/usb_service.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.boots_next) and the A/B cache updates
 // (cut at build time: tests/native/extract.py) with fake I/O: same-session default and the failure paths.
 #include "doctest.h"
 #include "xyf_library.hpp"
@@ -54,8 +54,8 @@ struct {
 struct {
     U32 a_state_write, last_status;
 } result;
-U32 b_catalog_ok = 0, b_lost = 0, b_fetching = 0;   // 191: no catalog request in flight here
-#define XYF_A_STORAGE_WORD 0u                          // 191: A's storage word (file_boot.cpp)
+U32 b_catalog_ok = 0, b_lost = 0, b_fetching = 0; // 191: no catalog request in flight here
+#define XYF_A_STORAGE_WORD 0u // 191: A's storage word (file_boot.cpp)
 catalog::Catalog cached;
 struct Stock121PeerSession {
 } session;
@@ -108,7 +108,6 @@ void usb_patience(U32) {}
 const U32 write_patience_ms = 60000;
 U32 reply = 99, dirty = 0, app_action = 123;
 menu::State app;
-void send(uint8_t, uint8_t, const uint8_t* bytes, U32) { reply = P::get32(bytes); }
 #include "default.inc"
 void initialize() {
     storage = TestFs{};
@@ -136,14 +135,14 @@ void initialize() {
     REQUIRE(xyf_boot::refresh_catalog());
     menu::start(app, xyf_boot::catalog(), true);
 }
-void change(const char* id) { set_default(1, reinterpret_cast<const Byte*>(id), U32(strlen(id) + 1)); }
+void change(const char* id) { reply = prepare_now(id, U32(strlen(id))); }
 void expect_default(const char* id) {
     const U32 index = a_default_index(lib);
     REQUIRE((index < lib.count && !strcmp(lib.entries[index].id, id)));
     REQUIRE((cached.default_index < cached.count && !strcmp(cached.items[cached.default_index].id, id)));
     REQUIRE(!strcmp(menu::boot_label(app), id));
 }
-}  // namespace
+} // namespace
 
 TEST_CASE("same-session default and failure paths") {
     initialize();

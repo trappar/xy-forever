@@ -334,13 +334,16 @@ const char* content_line(uint32_t& kind) {
         const char* message = recovery_offer == 3 ? "Content journal: newer version; kept unchanged." :
                               recovery_offer == 2 ? "Content journal invalid; kept unchanged." :
                                                     "Source missing: m4 undoes ";
-        content_text(c, message, recovery_offer == 1 ? recovery_record.previous : "");
+        char name[64];
+        content_text(c, message,
+                     recovery_offer == 1 ? entry_label(name, sizeof(name), recovery_record.previous, "the change") :
+                                           "");
         offer_shown = recovery_offer;
         return c.line;
     }
     if (job_kind != 1 || c.line_seq == content_line_shown) return 0;
     content_line_shown = c.line_seq;
-    kind = c.stage != cs_ended ? line_progress : c.job.stage == xc::st_done ? line_passes : line_stays;
+    kind = c.stage != cs_ended ? line_progress : line_stays; // a success's blank line, or a failure's
     return c.line;
 }
 #endif

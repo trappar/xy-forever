@@ -8,8 +8,10 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host install BUILD_DIR            DRY RUN: checks and prints the plan
   uv run xyf-host install BUILD_DIR --yes-install
   uv run xyf-host reboot --yes-reboot [--to service|os|menu]
-  uv run xyf-host set-default ID               DRY RUN: prints the plan
-  uv run xyf-host set-default ID --yes-write   processor a writes the next state slot
+  uv run xyf-host boots-next ID                pick the firmware that boots next, as the menu's knob 2 does:
+                                               saved; the next start switches to it (its content too)
+  uv run xyf-host boots-next ID --prepare      pick it and get it ready now: its content is installed at once,
+                                               still at the menu, so the next start boots straight in
   uv run xyf-host put-file LOCAL /yaffs2/xy-forever/PATH   DRY RUN: prints the plan
   uv run xyf-host put-file LOCAL /yaffs2/xy-forever/PATH --yes-write   processor a writes it
   uv run xyf-host ls /yaffs2/xy-forever [--json]   list a folder: type, size, name
@@ -286,9 +288,18 @@ def _run(argv, ports):
     )
     bootp.add_argument('id')
     bootp.add_argument('--yes-boot', action='store_true')
-    setd = sub.add_parser('set-default')
-    setd.add_argument('id')
-    setd.add_argument('--yes-write', action='store_true')
+    nextp = sub.add_parser(
+        'boots-next',
+        help="pick library entry ID as the firmware that boots next, as the menu's knob 2 does: saved; the next "
+        'start switches to it, its content included',
+    )
+    nextp.add_argument('id')
+    nextp.add_argument(
+        '--prepare',
+        action='store_true',
+        help='pick it and get it ready now: its content is installed at once, still at the menu, so the next start '
+        'boots straight in (mainly for device tests and replacing the firmware whose content is in place)',
+    )
     putf = sub.add_parser(
         'put-file', help='write a file under /yaffs2/xy-forever/ (fresh boot; creates missing folders)'
     )
@@ -448,6 +459,9 @@ def _run(argv, ports):
         code, files = library_add.plan(args, IMAGE_CAPACITY)
         if files is None:
             return code
+    if args.command == 'boots-next' and not ID_RE.match(args.id):
+        print('refused: id must be 1-31 of [a-z0-9_-]')
+        return 2
     if args.command == 'boot':
         if not ID_RE.match(args.id):
             print('refused: id must be 1-31 of [a-z0-9_-]')
@@ -459,20 +473,6 @@ def _run(argv, ports):
         print('      holding PLAY, release it at the logo.')
         if not args.yes_boot:
             print('DRY RUN: nothing sent. Re-run with --yes-boot to boot.')
-            return 0
-    if args.command == 'set-default':
-        if not ID_RE.match(args.id):
-            print('refused: id must be 1-31 of [a-z0-9_-]')
-            return 2
-        print('Plan: processor a writes the next A/B state slot (/yaffs2/xy-forever/state-a.json or -b.json)')
-        print('      with default=%s, reads it back, then remounts read-only. Nothing else is written;' % args.id)
-        print('      the entry must exist and have an os.ldr. Verified here by reading both slots back.')
-        print('      An entry whose content is not installed gets it first: B rewrites /yaffs2/content/')
-        print(
-            "      (the catalog, the mods' files; official files, dlc/ and user/ are never touched), then the default."
-        )
-        if not args.yes_write:
-            print('DRY RUN: nothing sent. Re-run with --yes-write to write.')
             return 0
     if args.command == 'uninstall':
         try:
@@ -613,9 +613,15 @@ def _run(argv, ports):
         return 0
     if args.command.startswith('library-'):
         return library_add.write(dev, args, files, lambda d: fresh(d, args.timeout, ports), put)
-    if args.command == 'set-default':
-        code, sent_hash = dev.set_default(args.id)
-        print('set-default sent: %s (id hash %08x)' % (P.status_name(code), sent_hash))
+    if args.command == 'boots-next':
+        code = dev.boots_next(args.id, prepare=args.prepare)
+        if not args.prepare:
+            print(
+                'boots next: %s%s'
+                % (P.status_name(code), ' (%s starts the next time the OP-XY starts)' % args.id if code == 0 else '')
+            )
+            return code
+        print('boots next, prepared: %s' % P.status_name(code))
         if code == P.ids.S_STARTED:  # the content switch runs first, then the default
             from xy_forever import modsend
 
@@ -626,7 +632,7 @@ def _run(argv, ports):
             code = 0
         if code:
             return code
-        # Test 048: ok means a answered again after its write (remounted read-only).
+        # Test 048: ok means a answered again after its write of the default (remounted read-only).
         slots = {}
         for path in SLOTS:
             rc, body = dev.read_file(path)

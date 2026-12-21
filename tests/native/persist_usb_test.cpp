@@ -13,6 +13,7 @@
 namespace {
 using U32 = uint32_t;
 namespace P = xyf::usbp;
+const U32 t_prepare = 0x100u | P::t_boots_next; // usb_service.hpp
 namespace xg = xyf::config;
 namespace xc = xyf::converge;
 constexpr U32 s_ok = P::s_ok;
@@ -198,7 +199,7 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     REQUIRE(std::string(m::sv.target) == "xyf-keep-a");
     REQUIRE(session(0, 4) == P::s_busy);
     REQUIRE(serial_change_blocked(P::t_write_begin));
-    REQUIRE(serial_change_blocked(P::t_set_default));
+    REQUIRE(serial_change_blocked(t_prepare));
     REQUIRE(mtp_window() == P::s_busy);
     REQUIRE(request(3) == P::s_state);
 

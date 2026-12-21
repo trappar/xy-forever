@@ -1,7 +1,7 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 #if defined(XYF_CONTENT_SWITCH)
 // ---- The content switch (xyf_content_job.hpp) as the job slot's second kind (job_kind 1) ----------
-// library.set_default or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
+// config.boots_next with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
 // single-job rule (job_state; job_blocks answers busy), job.status reports it, job.cancel answers state (a
 // switch is repaired by running it again, not undone). Its state follows the mod job's slot, its work region
 // after that. One file request per step, steps in slices of job_slice_ms. At the end B closes A's write window
@@ -85,17 +85,33 @@ void content_text(ContentSlot& c, const char* a, const char* b = "", const char*
     c.line[n] = 0;
     ++c.line_seq;
 }
+// Library entry id as the menu names a firmware (xyf_menu_view firmware_text: its name, then its version; one added
+// from a host by its name alone), never by its id; fallback when the library does not list it.
+const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    const xyf::catalog::Item* item = 0;
+    for (U32 i = 0; c && i != c->count && !item; ++i)
+        if (same_text(c->items[i].id, id)) item = &c->items[i];
+    if (!item || !item->name[0]) return fallback;
+    U32 at = 0;
+    for (U32 i = 0; i != sizeof(item->name) && item->name[i] && at + 1 < bytes; ++i) out[at++] = item->name[i];
+    if (item->kind != xyf::store::kind_user && item->version[0] && at + 1 < bytes) out[at++] = ' ';
+    for (U32 i = 0;
+         item->kind != xyf::store::kind_user && i != sizeof(item->version) && item->version[i] && at + 1 < bytes; ++i)
+        out[at++] = item->version[i];
+    out[at] = 0;
+    return out;
+}
 void content_say(ContentSlot& c, bool force) {
     const U32 t = now(), ph = content_phase(c);
     if (c.stage == cs_ended) {
         if (c.job.stage == xc::st_done) {
-            if (c.write_default) { // #406: not a boot once's switch, nor Save's (its config job sets the default)
+            // The log keeps the id; the screen's line goes blank: the menu shows the new default and what boots next
+            // itself, so a line saying so (by the entry's id) only stayed in the way.
+            if (c.write_default) // #406: not a boot once's switch, nor Save's (its config job sets the default)
                 say("Default firmware set.", c.job.target, "Its content is installed.");
-                content_text(c, "Default: ", c.job.target, " (content installed)");
-            } else {
-                say("Content installed.", c.job.target);
-                content_text(c, "Content installed: ", c.job.target);
-            }
+            else say("Content installed.", c.job.target);
+            content_text(c, " ");
         } else {
             say("Content switch FAILED.", c.job.detail, "Set the default again to repair.");
             content_text(c, "Content switch failed: ", c.job.detail);
@@ -107,7 +123,7 @@ void content_say(ContentSlot& c, bool force) {
     c.said_ms = t;
     if (c.stage == cs_opening) { // 193
         say("Opening storage for writing...", c.job.target, "", "Do not unplug or power off.");
-        content_text(c, "Opening storage for writing: ", c.job.target);
+        content_text(c, "Opening storage for writing...");
         return;
     }
     U32 n = decimal_text(c.progress, c.job.done);

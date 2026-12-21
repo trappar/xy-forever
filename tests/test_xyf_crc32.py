@@ -74,6 +74,6 @@ class WordCrcAlignmentTest(unittest.TestCase):
         rng = random.Random(77)
         data = bytes(rng.getrandbits(8) for _ in range(5000))
         for offset in range(4):
-            for length in (0, 1, 2, 3, 4, 5, 7, 8, 9, 63, 64, 65, 4999, 5000):
+            for length in (*range(36), 63, 64, 65, 4999, 5000):
                 for f in functions:
                     self.assertEqual(f(data[:length], offset), zlib.crc32(data[:length]), (offset, length))

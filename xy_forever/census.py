@@ -642,7 +642,7 @@ STATE_WRITE_STATUS = ('none ok bad_entry unusable plan not_mounted storage hash'
 
 
 def state_write_summary(word):
-    """XY Forever set-default record: status | storage result << 8 | step << 16 | seq << 24."""
+    """XY Forever default write record (a prepared pick): status | storage result << 8 | step << 16 | seq << 24."""
     if not word:
         return None
     status, storage, step, seq = word & 0xFF, word >> 8 & 0xFF, word >> 16 & 0xFF, word >> 24 & 0xFF

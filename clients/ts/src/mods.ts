@@ -10,9 +10,10 @@
 // Building (applyMods, as `xyf-host mods apply --wait | cancel`): the host asks the device to assemble
 // mod firmware from the packages it holds (mods.apply), watches the job (job.status) and can stop it
 // (job.cancel); the device does all the work in TMP_ROOT/job-<id>/ and commits the result as library entry
-// mods-a or mods-b, listed with its content not installed. makeDefault (library.set_default) installs an
+// mods-a or mods-b, listed with its content not installed. makeDefault (setBootsNext with prepare) installs an
 // entry's content first when it is not installed (the content switch, a job followed through job.status).
 import { afterJob, retryBusy } from './busy.ts';
+import { setBootsNext } from './config.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
 import { depthRefusal, readsFlatMods } from './depth.ts';
@@ -738,11 +739,13 @@ export interface DefaultResult {
 }
 
 /**
- * Destructive: makes library entry id the default firmware (library.set_default). An entry whose content is not
+ * Destructive: picks library entry id and gets it ready now (setBootsNext with prepare): its content in place, it made
+ * the default firmware. An entry whose content is not
  * installed (a build's mods-a or mods-b, or any entry while another one's content is installed) gets its content
  * first: the device answers `started` and runs the content switch as a job, followed here through job.status
  * until it writes the default (done) or fails (JobError, what 'content switch'; the default is unchanged). It
- * cannot be cancelled. Ask the user first: it rewrites files in /yaffs2/content/.
+ * cannot be cancelled. Ask the user first: it rewrites files in /yaffs2/content/. Not exported from the package root:
+ * the website's replace of a firmware whose content is installed, and device tests.
  */
 export async function makeDefault(
   client: Client,
@@ -752,7 +755,9 @@ export async function makeDefault(
   try {
     // a change just saved (a pack switch, a delete mark): the OP-XY writes it in a short job of its own, which this
     // waits out (busy until it ends)
-    await afterJob(client, () => retryBusy(client, () => client.setDefault(id, { timeoutMs: 75_000 })));
+    await afterJob(client, () =>
+      retryBusy(client, () => setBootsNext(client, id, { prepare: true, timeoutMs: 75_000 })),
+    );
     return { id, switched: false, status: null };
   } catch (error) {
     if (!isXyfError(error, 'started')) throw error;

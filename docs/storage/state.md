@@ -30,8 +30,8 @@ If `default` is missing or its entry is unusable, XY Forever opens its menu.
 An entry is unusable without `os.ldr`, or when its content is not installed in `/yaffs2/content/`
 (the one rule `xyf::library::content_installed`: the [content state](content-state.md) matches it). Such an entry is
 listed ("content not installed", catalog flag 8); `library.boot` refuses it
-(`no_content`: make it the default to install its content); `library.set_default` runs the
-content switch first and write the default only when it succeeded (`started`, then `job.status`).
+(`no_content`: prepare it to install its content); `config.boots_next` with `prepare` runs the
+content switch first and writes the default only when it succeeded (`started`, then `job.status`).
 
 ### Content state
 

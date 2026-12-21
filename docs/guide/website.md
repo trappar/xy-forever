@@ -25,7 +25,8 @@ Shows the firmware that boots next and the version of XY Forever.
 
 ## Firmware
 
-Your firmware library, one row each. Pick **Boots next** to choose the one that starts.
+Your firmware library, one row each. Pick **Boots next** to choose the one that starts: your OP-XY switches to it
+the next time it starts.
 
 - **Add a firmware:** drop or choose a file.
   - An **Open-XY `.zip`** from the open-xy.com builder is added with its content and named from the build

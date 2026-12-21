@@ -15,7 +15,6 @@ from pathlib import Path
 
 from . import depth, dev_entry, moddev, modsend, native_json, package_records, package_store
 from . import usb_proto as P
-from .device_client import SLOTS, current_state
 from .xyf_entry import read_files_sha256
 
 BUILD_FORMAT = 'opxy-kit-build/1'
@@ -32,7 +31,6 @@ PRINTABLE = re.compile(r'[\x20-\x7e]+\Z')
 RESERVED_NAMES = ('development a', 'development b', 'development c')
 STOCK_ID = 'opxy-121'
 CATALOG = 'content/op1_factory.json'
-CONFIG = package_store.ROOT + '/config.json'
 
 
 @dataclass(frozen=True)
@@ -363,32 +361,15 @@ def _active_switch_plan(dev, entry_id, entries):
             raise dev_entry.Refused('switch to another firmware before replacing this one')
         restore_before = official
 
+    # Only then: a firmware not in place gets its content when it next starts, as a pick saves it (#457; the web app's
+    # rule, clients/ts/src/firmware.ts activeSwitchPlan)
     activate_after = installed_here
-    if not activate_after:
-        slots = {}
-        for path in SLOTS:
-            c, body = dev.read_file(path)
-            slots[path] = body if c == 0 else None
-        state = current_state(slots)
-        running = state[2].get('default') if state else None
-        saved_base = ''
-        for cfg_path in (CONFIG, CONFIG + '.old'):
-            cfg_code, cfg_data = dev.read_all(cfg_path, limit=4096)
-            if cfg_code == 0:
-                try:
-                    saved_base = (
-                        native_json.parse(cfg_data, native_json.CONFIG_SCHEMA).get('desired', {}).get('base', '')
-                    )
-                except ValueError:
-                    saved_base = ''
-                break
-        activate_after = running == entry_id or saved_base == entry_id
     return restore_before, activate_after
 
 
-def _set_default(dev, entry_id, detail=lambda line: None):
-    """library.set_default of entry_id, following its content switch job when started."""
-    code, _ = moddev.patient(dev, lambda: dev.set_default(entry_id))
+def _prepare(dev, entry_id, detail=lambda line: None):
+    """entry_id picked and prepared (config.boots_next with prepare), following its content switch job when started."""
+    code = moddev.patient(dev, lambda: (dev.boots_next(entry_id, prepare=True),))[0]
     if code == P.ids.S_STARTED:
         final = modsend.wait(dev, 0, out=detail)
         if final is None or final['phase'] != modsend.DONE:
@@ -439,7 +420,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
     ok = True
     try:
         if restore_before:
-            ok = phases.run('restore', lambda: _set_default(dev, restore_before, detail))
+            ok = phases.run('restore', lambda: _prepare(dev, restore_before, detail))
         if ok:
 
             def pushed():
@@ -464,7 +445,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
 
             ok = phases.run('push', pushed)
         if ok and activate_after:
-            ok = phases.run('content', lambda: _set_default(dev, entry_id, detail))
+            ok = phases.run('content', lambda: _prepare(dev, entry_id, detail))
     finally:
         phases.total()
     return 0 if ok else 1

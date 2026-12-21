@@ -182,6 +182,17 @@ export function savePack(pack: PackRef, change: PackChange): void {
 const sorted = (list: readonly string[] | null | undefined) => (list ? [...list].sort() : null);
 const packsPrint = (p: PackInputs | null) => JSON.stringify(p && [sorted(p.on), sorted(p.deleted), sorted(p.off)]);
 
+// A switch or delete mark only changes the saved inputs until the next start. A name we haven't seen
+// may instead be a new pack or firmware, so keep the full refresh for that case.
+function knownInputs(inputs: PackInputs, packs: Packs, lib: Library | undefined): boolean {
+  const names = new Set(packs.packs.flatMap((p) => [p.id, p.source]));
+  return (
+    (inputs.on ?? []).every((id) => names.has(id)) &&
+    (inputs.off ?? []).every((id) => names.has(id)) &&
+    inputs.deleted.every((id) => names.has(id) || lib?.entries.some((e) => e.id === id))
+  );
+}
+
 // Focus, visibility and the timer can fire together. A new connection can poll while an old one settles.
 const checking = new WeakSet<Client>();
 
@@ -205,11 +216,26 @@ export async function checkDevice(): Promise<void> {
     checking.delete(client);
   }
   if (deviceBusy() || useConnection.getState().client !== client) return; // a change of ours started meanwhile
-  const packs = queryClient.getQueryData<Packs>(['packs']);
-  if (packs && packsPrint(packs.saved.packs) !== packsPrint(now.packs)) void reread('packs');
-  const lib = queryClient.getQueryData<Library>(['firmware']);
-  if (lib && (lib.saved.base !== now.base || packsPrint(lib.saved.packs) !== packsPrint(now.packs)))
-    void reread('firmware');
+  const packs = queryClient.getQueryState<Packs>(['packs']);
+  const lib = queryClient.getQueryState<Library>(['firmware']);
+  const print = packsPrint(now.packs);
+  const packsChanged = packs?.data && packsPrint(packs.data.saved.packs) !== print;
+  const marksChanged = lib?.data && packsPrint(lib.data.saved.packs) !== print;
+  const baseChanged = lib?.data && lib.data.saved.base !== now.base;
+  if (
+    (packsChanged || marksChanged) &&
+    !baseChanged &&
+    now.packs &&
+    packs?.data &&
+    !packs.isInvalidated &&
+    !lib?.isInvalidated &&
+    knownInputs(now.packs, packs.data, lib?.data)
+  ) {
+    showInputs(now.packs);
+  } else {
+    if (packsChanged) void reread('packs');
+    if (baseChanged || marksChanged) void reread('firmware');
+  }
   if (deviceBusy()) return;
   checking.add(client);
   await checkSettings(client)
