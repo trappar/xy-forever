@@ -13,7 +13,7 @@ import pytest
 import test_sim_pack_import as I
 from test_sim_device_uninstall import UninstallBase
 
-from xy_forever import bounds, device_jobs
+from xy_forever import bounds, device_jobs, menu_log
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
@@ -126,3 +126,43 @@ class Uninstalling(UninstallBase):
         statuses = B.probe(self.sim, self.dev)
         dump('uninstall', statuses)
         self.assertEqual(B.refused(statuses), B.expected(self.dev))
+
+
+@pytest.mark.sim
+@unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
+class ContentPageStates(I.PackSetup):
+    """The menu reads the packs on its own (home's background reading): the inbox's test.tfw is a copy of the pack
+    already in content/dlc, so after its peek the menu writes its facts (inbox-packs.json: A's write window opened,
+    left out) and removes it as a duplicate (the unlink, left out). A's first change in each waits in A's read-write
+    mount (rw_mount_ms, held), as a large file's removal does on the device: a host's file request meanwhile answers
+    busy, never link (it would wait for A's answer past the claim's bound)."""
+
+    def seeded(self):
+        live = self.root / 'content/dlc/fixture'
+        (live / 'samples').mkdir(parents=True)
+        (live / 'manifest.json').write_bytes(b'{"folder":"fixture"}')
+        (live / 'samples/hand.wav').write_bytes(I.SAMPLE)
+
+    def until(self, done, step=50):
+        deadline = time.monotonic() + bounds.WAIT_S
+        while not done():
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(step)
+
+    def mounts(self):
+        return self.sim.log.read_text(errors='replace').count('the read-write mount takes')
+
+    def test_the_content_pages_change_on_a(self):
+        tfw = self.inbox / 'test.tfw'
+        read = b'/yaffs2/xy-forever/inbox/test.tfw\0' + struct.pack('<II', 0, 16)
+        self.sim.set('hold_clock', 1)
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        self.until(lambda: any('content: read' in x for x in menu_log.live(self.dev)[3]))
+        for left in ('its facts written', 'the duplicate removed'):
+            seen = self.mounts()
+            self.sim.set('rw_mount_ms', 600000)
+            self.until(lambda: self.mounts() > seen)
+            self.assertTrue(tfw.exists(), left)
+            self.assertEqual(B.answer(self.sim, self.dev, ids.READ_FILE, read), ids.S_BUSY, left)
+            self.sim.set('rw_mount_ms', 0)
+        self.until(lambda: not tfw.exists())

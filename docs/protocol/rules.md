@@ -55,6 +55,7 @@ Part of the [XY Forever serial protocol 1.48](../PROTOCOL.md).
   import or take-over and the A-stage rehearsal (`booting` during a boot). `answers_if` and `saved_later_if` name the request field values that are so
   (`menu.converge` mode 0, its report; `config.startup` without prepare); other values answer `busy`. Busy means: a job runs (a content switch, a record write,
   a boot plan's step, an uninstall, a pack import or take-over), a `file.hash` runs, a startup firmware is being saved, the write window is closing after a
-  write, an MTP transfer is in flight, or the start-up check for an interrupted job has not run yet. Two kinds of work let their own requests through: a package
-  session (`package.session`) the commands marked `in_package`, and the start-up check `file.read`, `file.list`, `file.hash`, `file.read_stream` and, while
-  nothing is written, the boot commands.
+  write, the menu's own change to the storage waits for processor A (the Content page saving what it read of an inbox `.tfw`, or removing a `.tfw` whose pack is
+  installed already), an MTP transfer is in flight, or the start-up check for an interrupted job has not run yet. Two kinds of work let their own requests
+  through: a package session (`package.session`) the commands marked `in_package`, and the start-up check `file.read`, `file.list`, `file.hash`,
+  `file.read_stream` and, while nothing is written, the boot commands.

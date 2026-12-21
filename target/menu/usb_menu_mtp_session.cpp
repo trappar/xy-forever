@@ -6,16 +6,17 @@
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_install.hpp"
+#include "menu/usb_menu_pack_list.hpp"
 namespace usb_service {
 // ---- The MTP session (mtp_session.hpp). Not a job: enabled when the composite starts (the test build)
 // or from the menu's MTP mode row / diag.mtp op 0 (the simulator), it stays until STOP / op 1 (session_leave:
 // cancel, the open files closed one per pass, A's window closed) or the boot's end. Each pass runs responder
 // steps for at most mtp_slice_ms (one file request each). Only an operation in flight holds the file client
 // (mtp_busy): serial file commands, jobs and the menu's writes answer busy meanwhile, never wait; the reverse,
-// an MTP operation that needs the files while a job, a window close or a serial upload runs, waits for them up to
-// mtp_hold_ms (a pack's peek, A's window settling: a client's copy never fails on them), then answers Device_Busy
-// (mtp_prepare). An operation without USB progress for mtp_stall_ms is cancelled (the responder closes its file
-// and removes a partial upload). A's write window: opened by the first change, kept while operations run, closed
+// an MTP operation that needs the files while a job, a window close, a serial upload or the Content page's change on
+// A (content_holds) runs, waits for them up to mtp_hold_ms (a pack's peek, A's window settling: a client's copy never
+// fails on them), then answers Device_Busy (mtp_prepare). An operation without USB progress for mtp_stall_ms is
+// cancelled (the responder closes its file and removes a partial upload). A's write window: opened by the first change, kept while operations run, closed
 // by the menu loop's settle window_settle_ms after the last one (as after serial writes).
 
 namespace mr = xyf_core::mtp;
@@ -56,7 +57,8 @@ static xyf_core::U32 mtp_wait(ms::Session& m) {
 static xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the files
     ms::Session& m = mslot();
     stop_idle_gc();
-    if (rehearsal_active() || recovery_pending || job_running() || closing || put_running() || startup_busy())
+    if (rehearsal_active() || recovery_pending || job_running() || closing || put_running() || startup_busy() ||
+        xy_forever::usb_menu::content_holds())
         return mtp_wait(m);
     // A settle closed A's window, or a new confirmation must see the next change even
     // when a previous MTP operation already opened it. Reads leave the confirmation intact.

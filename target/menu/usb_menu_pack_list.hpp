@@ -43,6 +43,9 @@ struct ContentPage {
 };
 extern ContentPage content;
 __attribute__((always_inline)) inline xpk::Actual& shown_packs() { return content.lists[content.front]; }
+// the page's own change left out on A (waiting): serial file requests answer busy (storage_held), MTP's wait
+// (mtp_prepare), as for a job: A may answer it later than another request's claim waits for the slot.
+__attribute__((always_inline)) inline bool content_holds() { return content.waiting != 0; }
 bool content_scan(xmenu::State& s);
 void content_read_pack(U32 i);
 U32 inbox_load();
