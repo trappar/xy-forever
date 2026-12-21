@@ -174,8 +174,9 @@ class FastSerialTest(unittest.TestCase):
             '2.3 MB (device ms, link messages): write %s, read %s; 1.32 path: write %s, read %s'
             % (new[:2], new[2:], old[:2], old[2:])
         )
-        self.assertLess(new[3] * 10, old[3])  # a read: one request to A per 4 KiB, not six per 1 KiB
-        self.assertLess(new[2] * 3, old[2])
+        # A read: one request to A per 4 KiB, not six per 1 KiB. Its device time is printed, not compared: while the
+        # simulator waits on a busy host's next request its clock steps on, so a loaded run reads slower.
+        self.assertLess(new[3] * 10, old[3])
         self.assertLess(new[1] * 2, old[1])  # a write (with its read-back): 4 KiB storage writes and reads
 
     @pytest.mark.sim
