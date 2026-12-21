@@ -19,7 +19,7 @@ function device(packs: string, base = 'opxy-121') {
   });
   const client = { call, connected: true };
   useConnection.setState({ client: client as unknown as Client });
-  queryClient.setQueryData<Packs>(['packs'], { packs: [snaps, tes], saved: saved(['snaps', 'tes']) });
+  queryClient.setQueryData<Packs>(['packs'], { packs: [snaps, tes], held: 2, saved: saved(['snaps', 'tes']) });
   queryClient.setQueryData<Library>(['firmware'], { entries: [], saved: saved(['snaps', 'tes']) });
   return client;
 }

@@ -59,6 +59,7 @@ boot, in orange when the packs to unpack won't fit.
   boot deletes it.
 
 To add a pack, use the [website](website.md#content), or copy its `.tfw` file into `xy-forever/inbox/` on the OP-XY.
+The OP-XY holds up to 24 packs, those in the inbox included.
 Turning a pack off never deletes it.
 
 ## Changes

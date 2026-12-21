@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
 import {
   Client,
+  MAX_PACKS,
   STOCK_SHA256,
   XyfError,
   addFirmware,
@@ -19,7 +20,9 @@ import {
   listPacks,
   packMarked,
   packOn,
+  packsFullText,
   parseOpenXyZip,
+  readPacks,
   renameFirmware,
   savePackChange,
   sendPack,
@@ -725,6 +728,55 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(await configGet(client)).toMatchObject({ write: 'writing' });
       const inputs = (await configGet(client)).packs;
       expect([packMarked(snaps, inputs), packOn(snaps, inputs)]).toEqual([false, true]);
+    } finally {
+      for (const path of ['content/dlc', 'xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])
+        rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
+    }
+  });
+
+  test('the pack limit: on, off and the inbox count as the OP-XY counts them; a pack past it refused, nothing sent', async () => {
+    const tfw = (kind: number, n: number, size = 400) => {
+      const data = new Uint8Array(size);
+      data.set([0xba, 0xbe, 0xca, 0xfe], 0);
+      data.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+      data[0x44] = kind;
+      data[0x80 + 0x9c] = kind;
+      data[0x80 + 0x9c + 1] = n; // its own identity: no copy of another
+      return data;
+    };
+    const record = (source: string) =>
+      JSON.stringify({ schema: 'xy-forever.pack', schema_version: 1, source, runs_on: 'official', bytes: 1 });
+    seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
+    seed('/yaffs2/xy-forever/pack-records/snaps/xyf-pack.json', record('snaps.tfw'));
+    seed('/yaffs2/content/dlc/tes/a.wav', 'x'); // found: no records
+    seed('/yaffs2/xy-forever/packs/dc/manifest.json', JSON.stringify({ name: 'Douglas Carr' }));
+    seed('/yaffs2/xy-forever/pack-records/dc/xyf-pack.json', record('dc.tfw'));
+    seed('/yaffs2/xy-forever/packs/bare/manifest.json', '{}'); // retained without records: not a pack
+    seed('/yaffs2/xy-forever/inbox/os.tfw', tfw(1, 0)); // an OS update: no row, but the OP-XY counts it
+    seed('/yaffs2/xy-forever/inbox/notes.txt', 'x'); // not a .tfw: not counted
+    for (let i = 1; i <= MAX_PACKS - 5; i++) seed(`/yaffs2/xy-forever/inbox/p${i}.tfw`, tfw(6, i));
+    try {
+      let list = await readPacks(client);
+      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 2, MAX_PACKS - 1]);
+      await sendPack(client, tfw(6, 100), 'last.tfw', list.packs, { untilWritten: false });
+      list = await readPacks(client);
+      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 1, MAX_PACKS]);
+      const saved = await configGet(client);
+      const error = await failure(sendPack(client, tfw(6, 101), 'more.tfw', list.packs));
+      expect(error.message).toBe(packsFullText);
+      expect(packsFullText).toMatch(/^24 sound packs are on your OP-XY: the most it holds\./);
+      expect(existsSync(host('/yaffs2/xy-forever/inbox/more.tfw'))).toBe(false);
+      expect((await configGet(client)).packs).toEqual(saved.packs); // nothing saved
+      // more copied in by hand: held tells, past the limit
+      seed('/yaffs2/xy-forever/inbox/hand.tfw', tfw(6, 102));
+      expect((await readPacks(client)).held).toBe(MAX_PACKS + 1);
+      // one removed: room for one again
+      rmSync(host('/yaffs2/xy-forever/inbox/hand.tfw'));
+      rmSync(host('/yaffs2/xy-forever/inbox/os.tfw'));
+      list = await readPacks(client);
+      expect(list.held).toBe(MAX_PACKS - 1);
+      await sendPack(client, tfw(6, 101), 'more.tfw', list.packs, { untilWritten: false });
+      expect(existsSync(host('/yaffs2/xy-forever/inbox/more.tfw'))).toBe(true);
     } finally {
       for (const path of ['content/dlc', 'xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])
         rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });

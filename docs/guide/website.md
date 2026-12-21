@@ -53,7 +53,8 @@ Your sound packs, on or off, with their sizes. Packs are shared by every firmwar
 - **On / off:** turning a pack off keeps it on the OP-XY, ready to turn back on.
 - **Delete** removes a pack at the next start; **Keep** undoes that.
 
-What will change at the next start shows in orange. Up to 24 packs can be on at once.
+What will change at the next start shows in orange. The OP-XY holds up to 24 packs, on, off or waiting to be
+imported; the page says when it is full.
 
 ## Settings
 
