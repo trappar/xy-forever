@@ -132,7 +132,7 @@ class FileBootTest(unittest.TestCase):
             self.assertIn(check, admit)
         # a (role 0): an image is admitted before it is hashed and frozen for b (in a_prepare: CHECK before BOOT).
         self.assertIn('r.admit_reason = admit(', body(SOURCE, 'U32 a_prepare('))
-        owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
+        owner = (ROOT / 'target/boot/file_boot_a_menu.ipp').read_text()  # role0_menu_boot and its steps
         self.assertLess(
             owner.index('a_prepare(storage, mounted, lib, index, bytes, crc)'), owner.index('session.freeze_image(')
         )

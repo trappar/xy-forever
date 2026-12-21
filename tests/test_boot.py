@@ -35,6 +35,7 @@ SOURCE = unit_text(ROOT / 'target/boot/file_boot.cpp')
 SESSION = (ROOT / 'target/link/peer_services.cpp').read_text()
 SESSION_H = (ROOT / 'target/link/peer_services.hpp').read_text()
 KEY_UI = unit_text(ROOT / 'target/ui/key_ui.cpp')
+A_MENU = (ROOT / 'target/boot/file_boot_a_menu.ipp').read_text()
 FILE_BOOT_H = (ROOT / 'target/boot/file_boot.hpp').read_text()
 
 
@@ -216,7 +217,7 @@ class XyfBootTest(unittest.TestCase):
         self.assertIn('Result freeze_blob(const Byte* data, U32 size);', SESSION_H)
 
     def test_owner_flow_unmounts_before_freezing_and_refuses_on_any_failure(self):
-        owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
+        owner = A_MENU  # role0_menu_boot and its steps
         self.assertLess(owner.index('session.begin('), owner.index('storage.begin_fresh('))
         # Test 059: the check (a_prepare) reads, matches and admits while mounted; the boot then unmounts and freezes.
         prepare = body(SOURCE, 'U32 a_prepare(')
@@ -226,9 +227,9 @@ class XyfBootTest(unittest.TestCase):
         )
         boot = owner[owner.index('U32 reason = a_prepared == index ?') :]
         self.assertLess(boot.index('storage.end()'), boot.index('session.freeze_image('))
-        self.assertIn('if (!serve) {\n            session.refuse();', boot)
-        loop = owner[owner.index('while (running(status)) {') :]
-        self.assertLess(loop.index('r.storage_end = U32(storage.end())'), loop.index('session.allow_close();'))
+        self.assertIn('if (!serve) {\n        session.refuse();', boot)
+        agreed = owner[owner.index('if (session.agreed()) {') :]
+        self.assertLess(agreed.index('r.storage_end = U32(storage.end())'), agreed.index('session.allow_close();'))
         self.assertIn('lib.state.once[0] = 0;', body(SOURCE, 'U32 a_default_index('))  # no 'once' while read-only
 
     def test_client_flow(self):
@@ -314,7 +315,7 @@ class XyfBootTest(unittest.TestCase):
     def test_storage_processor_lets_its_answer_leave_before_it_resets(self):
         # poll() only queues the answer and the stock reset disables interrupts at once. Without
         # this wait b never gets the answer to a reboot command and waits command_ms.
-        owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
+        owner = A_MENU  # role0_menu_boot and its steps
         resets = [m.start() for m in re.finditer(r'usb_menu::reset_self\(\);', owner)]
         # a follows b (nothing to answer: not a command handler) through a_follow, which closes
         # storage first, only when b's bootloader asks (F1): a b silent past the idle window ends the

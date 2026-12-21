@@ -63,7 +63,7 @@ def default_refresh():
     for name, area in [('a_scan', 'scan_data'), ('a_plan', 'test_plan'), ('a_readback', 'readback')]:
         owner = owner.replace('state_write::' + name, 'reinterpret_cast<uintptr_t>(&' + area + ')')
     start = boot.index('if (xyf::state_write::collect(a_collector, command)) {')
-    update = boot[boot.index('\n', start) : boot.index('            session.touch(now());', start)]
+    update = boot[boot.index('\n', start) : boot.index('        session.touch(now());', start)]
     bodies = 'namespace usb_menu {\n' + owner + '\n}\n'
     bodies += 'void a_commit() {\n' + update + '\n}\n'
     bodies += function(boot, 'U32 a_default_index(')
