@@ -151,7 +151,7 @@ async function open(
     import { FakeSerial } from '/@fs${FAKE_SERIAL}';
     const fields = Object.fromEntries(${JSON.stringify(OK_121)}.split(';').map((kv) => kv.split(':')));
     const midi = new FakeMidi(fields), usb = new FakeUsb({ 'upgrade/firmware/blackfin/bin/os.ldr': new Uint8Array(2373336) }, 64 * 1024 * 1024);   // the stock size
-    const serial = new FakeSerial(${JSON.stringify(relay)}, { identity: { usbVendorId: 0x2367, usbProductId: 0x0021 }, granted: ${granted} });
+    const serial = new FakeSerial(${JSON.stringify(relay)}, { identity: { usbVendorId: ${wire.TRANSPORT.usbVendorId.value}, usbProductId: 0x0021 }, granted: ${granted} });
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: midi.requestMIDIAccess, configurable: true });
     Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
     Object.defineProperty(navigator, 'userAgentData', {

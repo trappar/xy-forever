@@ -1,8 +1,9 @@
 import type { CallOptions, Client } from './client.ts';
 import { isXyfError } from './errors.ts';
+import { XYF_ROOT } from './paths.ts';
 import { DOCUMENT_BYTES, nativeConfigText } from './native-json.ts';
 
-const root = '/yaffs2/xy-forever';
+const root = XYF_ROOT;
 const names = ['config.json', 'config.json.old'] as const;
 
 /** The selected saved record as a bounded key/value view. A missing record returns null. */

@@ -6,6 +6,7 @@ import { setBootsNext } from './config.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
 import { parseFileList } from './package-manifest.ts';
+import { LIBRARY_ROOT, TMP_ROOT } from './paths.ts';
 import { NATIVE_MANIFEST, packageValues, recordName } from './package-records.ts';
 
 /** A package record the device or a file holds is not usable. */
@@ -34,8 +35,7 @@ export function listPaths(data: Uint8Array): [string, string][] {
 
 // ---- The device's jobs (job.status; protocol 1.10) ------------------
 
-export const TMP_ROOT = '/yaffs2/xy-forever/tmp';
-export const LIBRARY_ROOT = '/yaffs2/xy-forever/firmware';
+export { LIBRARY_ROOT, TMP_ROOT };
 /** A job's work folder (where a failed one's debris stays). */
 export const jobFolder = (job: number): string => `${TMP_ROOT}/job-${job}`;
 

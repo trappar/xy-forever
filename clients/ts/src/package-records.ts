@@ -1,6 +1,7 @@
 // A package's manifest.json and its bounded in-memory text view. Hash the original bytes before semantic admission.
 import { nativePackageText } from './native-json.ts';
 import type { CallOptions, Client } from './client.ts';
+import { LIBRARY_ROOT } from './paths.ts';
 
 export const NATIVE_MANIFEST = 'manifest.json';
 export function recordName(names: Iterable<string>): string | undefined {
@@ -34,6 +35,6 @@ export async function readLibraryEntry(
   id: string,
   options: CallOptions,
 ): Promise<Record<string, string>> {
-  const data = await client.readFile(`/yaffs2/xy-forever/firmware/${id}/${NATIVE_MANIFEST}`, options);
+  const data = await client.readFile(`${LIBRARY_ROOT}/${id}/${NATIVE_MANIFEST}`, options);
   return keyValues(new TextDecoder().decode(packageText(data, NATIVE_MANIFEST)));
 }

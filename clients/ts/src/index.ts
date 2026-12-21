@@ -2,7 +2,7 @@
 // settings, free space, the device's jobs, and the generated protocol module. Node's TCP transport: the `./node` entry.
 // Developer commands and the raw link: the `./dev` entry (unstable). Test-only commands exist in none (src/v1.ts leaves them out). Only what another
 // app needs is here; strings and values only XY Forever's own web app uses: `./app` (workspace only, unpublished).
-export { Client, OLDEST_PROTOCOL, RESEND_MS, UPDATE_COMMANDS, sha256 } from './client.ts';
+export { Client, OLDEST_PROTOCOL, RESEND_MS, UPDATE_COMMANDS, hex, sha256 } from './client.ts';
 export { fileReason } from './file-reason.ts';
 export { PROTECTED_NAMES, WRITE_ROOTS, inWriteArea } from './write-area.ts';
 export { SCREEN, decodeScreen } from './screen.ts';
@@ -38,9 +38,8 @@ export { contentStateHead, nativeRecord, parseRecord } from './native-json.ts';
 export { packInputs, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';
 export type { FileSender } from './aside.ts';
+export { CONTENT_STATE, CONTENT_STATE_OLD, XYF_ROOT } from './paths.ts';
 export {
-  CONTENT_STATE,
-  CONTENT_STATE_OLD,
   STOCK_ID,
   addFirmware,
   addOpenXyFirmware,

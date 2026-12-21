@@ -2,9 +2,10 @@
 import { sha256 } from './client.ts';
 import type { Client, CallOptions, TransferOptions } from './client.ts';
 import { isXyfError } from './errors.ts';
+import { TMP_ROOT, XYF_ROOT } from './paths.ts';
 import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
-const ROOT = '/yaffs2/xy-forever',
-  TMP = `${ROOT}/tmp`;
+const ROOT = XYF_ROOT,
+  TMP = TMP_ROOT;
 
 interface RemoteTree {
   files: Map<string, number>;

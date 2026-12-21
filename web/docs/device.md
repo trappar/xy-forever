@@ -37,11 +37,11 @@ firmware added here or by `xyf dev --persist` can be replaced (chosen, or a file
 and renamed (`renameFirmware`: its manifest and `files.sha256` rewritten in one package transaction). The OP-XY starts
 it exactly as it is ([package files](../../docs/storage/packages.md)).
 
-Remove marks a firmware for deletion, saved at once in the selection's `deleted` list as the OP-XY's own Firmware page
+Delete marks a firmware for deletion, saved at once in the selection's `deleted` list as the OP-XY's own Firmware page
 does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1, the default and the one that boots next
 can't be marked.
 
-Boots next, a rename and Remove or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
+Boots next, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
 writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change
 right after waits that out (`config.get` asked again; every file command follows `job.status` until the job ends), never
 fails on it.

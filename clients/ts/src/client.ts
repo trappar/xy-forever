@@ -7,6 +7,7 @@ import { XyfError, isXyfError, statusError } from './errors.ts';
 import { Link } from './link.ts';
 import type { Trace } from './link.ts';
 import type { Opener, Transport } from './transport.ts';
+import { XYF_ROOT } from './paths.ts';
 import { readLibraryEntry } from './package-records.ts';
 import { STATE_SCHEMA, parseRecord } from './native-json.ts';
 import { SCREEN } from './screen.ts';
@@ -107,7 +108,7 @@ export interface Staged {
   readonly sha256: Uint8Array;
 }
 
-const STATE_FILES = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'] as const;
+const STATE_FILES = [`${XYF_ROOT}/state-a.json`, `${XYF_ROOT}/state-b.json`] as const;
 
 const EMPTY = new Uint8Array(0);
 
@@ -137,6 +138,11 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
 
 export async function sha256(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', data.slice()));
+}
+
+/** Lowercase hex of bytes. */
+export function hex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function number(text: string | undefined, fallback: number): number {
