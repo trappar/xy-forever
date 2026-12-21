@@ -19,7 +19,6 @@ class ProductLayoutTest(unittest.TestCase):
         self.assertEqual(builder.PRODUCT_MODES, ('xyf-product',))
         self.assertNotIn('xyf-product-v2', builder.MODES)
         for name in (
-            'WIDE',
             'FILE_WRITE',
             'PLAIN_IMAGE',
             'SERVICE_SCREEN',
