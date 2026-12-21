@@ -53,4 +53,5 @@ Part of [XY Forever goals](../GOALS.md).
       reinstalling official 1.2.1, or using the dev menu if it was left
       enabled.
     - Images are checked before they boot.
-    - Destructive actions ask for confirmation.
+    - Nothing is lost to one press: a delete in the menu is a mark, undone until the next boot; uninstall
+      needs m4 held, and the website asks before it deletes a file or uninstalls.

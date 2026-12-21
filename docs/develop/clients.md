@@ -45,8 +45,9 @@ Its README covers the entries, files, firmware, packs, settings and which protoc
 
 ## Releases and protocol versions
 
-Each XY Forever release speaks one version of the protocol, which `hello` reports; a newer 1.x answers everything an
-older one did.
+Each XY Forever release speaks one version of the protocol, which `hello` reports. A newer 1.x adds commands and may
+retire one (`mods.apply` at 1.45, `packs.manage` at 1.38): a retired command leaves `hello`'s `cmds`, answers
+`unsupported`, and its number is never reused.
 
 | XY Forever | Protocol |
 |---|---|
@@ -54,6 +55,7 @@ older one did.
 | 0.2.0 | 1.38 |
 | 0.3.0 | 1.41 |
 | 0.4.0 | 1.42 |
+| 0.5.0 | 1.48 |
 
 ## The protocol
 

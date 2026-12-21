@@ -42,8 +42,9 @@ Part of the [XY Forever serial protocol 1.48](../PROTOCOL.md).
 - The device checks request lengths exactly (except where a command says the payload is ignored); a request with the wrong length is refused with the status the
   command lists.
 - Version 1 never renumbers a type or status, changes a meaning or changes a request layout. A later 1.x may add commands, status codes, events, `hello` keys
-  and fields at the end of a reply: tools ignore reply bytes after the fields they know and `hello` keys they do not know, and show an unknown status by number
-  as a failure. A tool stops when the major version in `proto` is not the one it speaks. Developer commands are outside this promise.
+  and fields at the end of a reply, and may retire a command: it leaves `hello`'s `cmds` and answers `unsupported`, and its type is never reused. Tools ignore
+  reply bytes after the fields they know and `hello` keys they do not know, and show an unknown status by number as a failure. A tool stops when the major
+  version in `proto` is not the one it speaks. Developer commands are outside this promise.
 - Commands marked destructive change what the OP-XY stores. Each binds its request to what it changes: the data it writes (a SHA-256 the tool sends again as
   confirmation), or, for `file.delete`, `file.rmdir` and `file.mkdir`, the SHA-256 of the path bytes (without the NUL; `file.rename` and `file.copy`: both paths
   and the NUL between them). Tools must show the user what will be written or removed and ask before sending one.

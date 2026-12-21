@@ -9,7 +9,7 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
   `mise activate`, prefix commands with `mise exec --`.
 - **Python** runs via `uv run` (`uv.lock`; a uv workspace: the repository's `xyf_dev` and the published `xy_forever`,
   `clients/python/`, are installed in `.venv`, no `sys.path` edits): the tools as `uv run xyf-host`,
-  `uv run xyf-build`, `uv run xyf-package`, `uv run xyf` (each with `--help`), scripts as `uv run scripts/NAME.py`,
+  `uv run xyf-build`, `uv run xyf-package`, `uv run xyf` (each with `--help`), scripts as `uv run scripts/AREA/NAME.py`,
   modules as `uv run -m xyf_dev.NAME` (`xyf_dev.build.NAME`, `xyf_dev.host.NAME` for those folders).
 - **JS:** pnpm, one workspace (`web/`, `clients/ts`; `pnpm-lock.yaml`). The packages use TypeScript 7; lint is
   oxlint and format oxfmt (`.oxlintrc.json`, `.oxfmtrc.json`; Prettier-compatible output).

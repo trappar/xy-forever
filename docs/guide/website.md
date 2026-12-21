@@ -12,8 +12,10 @@ time a computer sends a command, the OP-XY asks whether to allow it: press m4 (a
 before connects by itself when the menu opens.
 
 While connected, the sidebar shows the pages, the free space on each of the OP-XY's storages, **system** and
-**user** (named as on [Files](#files)), and **Disconnect**. An OP-XY on an XY Forever before the user figure shows
-the system one only.
+**user** (named as on [Files](#files)), and **Disconnect**.
+
+An OP-XY on XY Forever 0.4.0 or older shows only the Device page, with **Update**: update it first. Its menu's
+[uninstall](troubleshooting.md#uninstall) still works.
 
 ## Device
 
@@ -45,6 +47,8 @@ The library holds up to 16 firmware.
 Your sound packs, on or off, with their sizes. Packs are shared by every firmware.
 
 - **Add a pack:** drop or choose its `.tfw` file. It is sent to the OP-XY and unpacked at its next start.
+- **Faster uploads:** on a Mac, choose **Allow faster uploads** once and files go over the OP-XY's file transfer
+  connection, about four times faster. Adding or replacing a firmware asks for the same permission.
 - **On / off:** turning a pack off keeps it on the OP-XY, ready to turn back on.
 - **Delete** removes a pack at the next start; **Keep** undoes that.
 
@@ -59,8 +63,6 @@ pick applies at once and the OP-XY saves it by itself, as its knob does; a chang
   you pick **MTP + serial** (or serial) on the OP-XY itself.
 - With **serial**, files still upload, over the slower serial way.
 
-**Faster uploads:** on a Mac, choose **Allow faster uploads** once and files go over the OP-XY's file transfer
-connection, about four times faster.
 
 ## Files
 
