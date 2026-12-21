@@ -249,7 +249,7 @@ class HostWriteTests(unittest.TestCase):
             args = argparse.Namespace(command='put', local=local, remote='/yaffs2/xy-forever/x', no_verify=False)
             out = io.StringIO()
             with mock.patch.object(xyf_host, 'put_checked', return_value=(0, hashed)), contextlib.redirect_stdout(out):
-                code = xyf_host.files_command(dev, None, args)
+                code = xyf_host.files_command(dev, args)
         return code, out.getvalue()
 
     def test_put_hashed_by_its_read_back_is_not_hashed_again(self):

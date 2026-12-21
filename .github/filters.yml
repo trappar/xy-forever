@@ -43,6 +43,7 @@ site: # the firmware build's inputs and the site's (pages.yml deploys on the sam
   - 'xyf_dev/build/build_formats.py'
   - 'xyf_dev/build/build_modules.py'
   - 'xyf_dev/build/compile.py'
+  - 'xyf_dev/build/inner_image.py'
   - 'xyf_dev/build/managed_link_audit.py'
   - 'xyf_dev/build/otp_audit.py'
   - 'xyf_dev/build/outer.py'

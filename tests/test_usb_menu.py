@@ -600,6 +600,35 @@ class HostToolTest(unittest.TestCase):
             self.host.connect = original
         self.assertEqual(called, [])  # never touched the device
 
+    def test_bad_arguments_are_refused_before_connecting(self):
+        with mock.patch.object(self.host.Session, 'connect', side_effect=AssertionError('connected')):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(self.host.main(['key', 'nope']), 2)
+                self.assertEqual(self.host.main(['dev-a-rehearsal', 'unread', '--deadline-ms', '0']), 2)
+        self.assertIn('refused: unknown key', out.getvalue())
+        self.assertIn('refused: --deadline-ms', out.getvalue())
+
+    def test_put_file_sends_the_bytes_it_planned(self):
+        sent = []
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / 'f'
+            local.write_bytes(b'x')
+            with (
+                mock.patch.object(Path, 'read_bytes', side_effect=[b'planned', b'changed']),
+                mock.patch.object(self.host.Session, 'connect', return_value=(None, None)),
+                mock.patch.object(self.host, 'put', side_effect=lambda dev, data, remote: sent.append(data) or 0),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                argv = ['put-file', str(local), '/yaffs2/xy-forever/f', '--yes-write']
+                self.assertEqual(self.host.main(argv), 0)
+        self.assertEqual(sent, [b'planned'])
+
+    def test_every_subcommand_has_a_handler(self):
+        import argparse
+
+        sub = next(a for a in self.host.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+        self.assertEqual(set(sub.choices), set(self.host.COMMANDS))
+
 
 class PutChunkTest(unittest.TestCase):
     """Test 034: a PUT_DATA frame must fit the device's 0x800-byte CDC receive ring."""
