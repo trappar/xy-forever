@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 import xyf_hosttest
+from source_text import unit_text
 
 from xy_forever.census import ENGINE_ACTIONS
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 

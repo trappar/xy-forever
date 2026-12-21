@@ -674,7 +674,7 @@ class Simulator:
     def __enter__(self):
         return self.start()
 
-    def __exit__(self, *exc):
+    def __exit__(self, *_):
         self.stop()
 
 

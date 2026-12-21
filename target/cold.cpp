@@ -6,11 +6,10 @@
 #include "warm_snapshot.hpp"
 #if defined(XYF_FILE_BOOT)
 #include "file_boot.hpp"
-// Set by file boot: 1 when an admitted storage image (bytes/CRC below) sits
+// Set by file boot: 1 when an admitted, CRC-checked storage image (bytes below) sits
 // in the boot buffer. cold.cpp re-admits it before use.
 extern "C" volatile uint32_t xy_forever_storage_image_loaded;
 extern "C" volatile uint32_t xy_forever_storage_image_bytes;
-extern "C" volatile uint32_t xy_forever_storage_image_crc;
 #if defined(XYF_PLAIN_IMAGES)
 extern "C" volatile uint32_t xy_forever_storage_image_plain;   // file_boot admit (Test 051)
 #endif
@@ -156,18 +155,16 @@ void xy_forever_cold_run() {
     xy_forever_guard_spi2_window();   // #378, before any link traffic
 #if defined(XYF_FILE_BOOT)
     // Test025 (XY Forever): both processors, every boot; a reads the firmware
-    // file and serves it to b; each boots it only after a commit, else both
-    // boot the embedded payload. Before the payload copy; always returns.
+    // file and serves it to b; each boots it only after a commit. Always
+    // returns.
     xy_forever_file_boot();
 #endif
 
     // The outer stream initially occupied 0x8a000000. It is now fully consumed.
-    // Keep the embedded source at 0x8b000000 until this nonoverlapping copy.
     U32 boot_bytes = descriptor.payload_bytes;
 #if defined(XYF_FILE_BOOT)
     // Test016: re-admit file boot's storage image by structure (same policy
-    // and entry as the embedded payload) and its recorded CRC. Otherwise the
-    // embedded copy below overwrites the buffer. Never stops on refusal.
+    // and entry; hand_off has CRC-checked this exact copy).
     bool from_storage = false;
     if (xy_forever_storage_image_loaded == 1u) {
         const U32 n = xy_forever_storage_image_bytes;
@@ -186,8 +183,8 @@ void xy_forever_cold_run() {
 #endif
     bool patch = true;
 #if defined(XYF_PLAIN_IMAGES)
-    // Test 051: a plain official image (re-admitted above by the same policy,
-    // entry and CRC) has no reporter: boot it unpatched.
+    // Test 051: a plain official image (re-admitted above by the same policy
+    // and entry) has no reporter: boot it unpatched.
     if (from_storage && xy_forever_storage_image_plain == 1u) patch = false;
 #endif
     if (patch && !xy_forever_patch_warm_snapshot(reinterpret_cast<Byte*>(0x8a000000u), boot_bytes, policy)) {

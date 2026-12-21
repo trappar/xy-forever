@@ -31,25 +31,18 @@ endfunction()
 xyf_module(aes native/aes.cpp)
 xyf_module(hash native/hash.cpp)
 xyf_module(official_content native/hash.cpp)
-xyf_module(content native/content.cpp native/package_policy.cpp native/hash.cpp)
 xyf_module(ldr native/ldr.cpp)
 xyf_module(policy native/package_policy.cpp)
 xyf_module(p224 native/p224.cpp native/tfw_signature.cpp native/hash.cpp)
 xyf_module(json native/json.cpp)
 xyf_module(peer_boot native/peer_boot.cpp native/hash.cpp native/inflate.cpp)
-xyf_module(companions native/companions.cpp)
-xyf_module(ble_session native/companions.cpp native/ble_session.cpp native/hash.cpp)
 xyf_module(zip native/zip.cpp native/inflate.cpp)
 xyf_module(mtp_responder native/mtp_responder.cpp)
-xyf_module(package native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp native/hash.cpp
-           native/package_policy.cpp native/companions.cpp native/ldr.cpp)
 xyf_module(package_record native/json.cpp target/xyf_manifest.cpp target/xyf_package_record.cpp)
 xyf_module(tfw_work native/tfw_os.cpp native/tfw.cpp native/tfw_signature.cpp native/p224.cpp native/aes.cpp
            native/hash.cpp native/inflate.cpp native/ldr.cpp native/zip.cpp native/package_policy.cpp)
 xyf_module(manifest target/xyf_manifest.cpp target/xyf_filelist.cpp target/xyf_recognise.cpp target/xyf_store.cpp)
 xyf_module(tfw native/tfw.cpp native/aes.cpp native/hash.cpp)
-xyf_module(tfw_package native/tfw.cpp native/aes.cpp native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp
-           native/hash.cpp native/package_policy.cpp native/companions.cpp native/ldr.cpp)
 xyf_module(crc32 target/xyf_crc32.cpp native/inflate.cpp)
 xyf_module(sound_pack_archive target/file_engine.cpp target/xyf_manifest.cpp native/zip.cpp native/inflate.cpp
            native/mod_content.cpp native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp)
@@ -144,7 +137,7 @@ set(EXTRACT_OUT ${EXTRACTED}/role_a_dispatch.inc ${EXTRACTED}/lifecycle.inc ${EX
 file(GLOB EXTRACT_PARTS CONFIGURE_DEPENDS ${ROOT}/target/usb_service*.ipp ${ROOT}/target/file_boot*.ipp)
 add_custom_command(OUTPUT ${EXTRACT_OUT}
   COMMAND ${Python_EXECUTABLE} ${ROOT}/tests/native/extract.py ${ROOT} ${EXTRACTED}
-  DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/xy_forever/source_text.py ${ROOT}/target/peer_services.cpp
+  DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/tests/source_text.py ${ROOT}/target/peer_services.cpp
           ${ROOT}/target/cold_storage.cpp ${ROOT}/target/storage_server.cpp ${ROOT}/target/storage_server_engine.ipp
           ${ROOT}/target/usb_service.cpp ${ROOT}/target/file_boot.cpp ${ROOT}/target/key_ui.cpp
           ${ROOT}/target/xyf_mods_io.cpp ${ROOT}/target/xyf_mods_save.ipp ${ROOT}/target/xyf_mods_config.ipp
@@ -233,10 +226,6 @@ xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES
   SOURCES tests/crash_screen_main.cpp)
 # The device's memcpy family (native/memory.cpp) against libc, symbols renamed in the program.
 xyf_program(memory_check OPTIONS ${STRICT} INCLUDES ${ROOT}/native SOURCES tests/memory_main.cpp USES native/memory.cpp)
-xyf_program(package_bridge_sanitized OPTIONS -O1 ${STRICT} ${ASAN}
-  SOURCES tests/package_bridge.cpp native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp native/hash.cpp
-          target/xyf_crc32.cpp
-          native/package_policy.cpp native/companions.cpp native/ldr.cpp)
 xyf_program(zip_bridge_sanitized FORK_EACH OPTIONS -O1 ${STRICT} ${ASAN}
   SOURCES tests/zip_bridge.cpp native/zip.cpp native/inflate.cpp target/xyf_crc32.cpp)
 # zip and inflate as the freestanding firmware builds them: their objects call no runtime (test_native_zip.py).

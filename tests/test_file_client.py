@@ -8,11 +8,11 @@ import zlib
 from pathlib import Path
 
 import xyf_hosttest
+from source_text import unit_text
 
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_build as B
 from xy_forever.paths import STOCK_121
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 

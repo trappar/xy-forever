@@ -4,21 +4,15 @@
 A name goes here only with its reason; dead code is deleted instead.
 """
 
-# Set for code that reads them by name: pytest-xdist (conftest.py), zipfile (an entry's host OS: Unix),
+# Set for code that reads them by name: pytest-xdist (conftest.py), zipfile (an entry's host OS and mode),
 # the peer-services snapshot packed by getattr over its field-name tuples (test_peer_services.py).
 _.ensure_show_status
-_.create_system
+_.create_system, _.external_attr
 _.spi_control, _.spi, _.gpio_role, _.gpio_slots, _.gpio_table, _.interrupt_mask, _.vtable, _.rx_dma
 _.primary_state, _.released, _.driver_phase, _.rx_pending
 
-# Called from C++ through the nanobind binding (hosttest/bind/content.cpp).
-_.read_target, _.read_staged
-
 # Read by pyusb: a device's timeout for control transfers that pass none (usb.util.get_string; usb_alive.py).
 _.default_timeout
-
-# Fields of parsed records (companions.py): the whole format, read or not.
-_.file_checksum, _.checksum_type
 
 # Positions in enumerations that mirror a C++ enum through range(): the unused ones keep the numbering.
 VIEW_READING  # sim_mods_page.py

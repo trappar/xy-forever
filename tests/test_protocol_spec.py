@@ -19,12 +19,12 @@ import protogen
 import protogen_hello
 import pytest
 import xyf_hosttest
+from source_text import unit_text
 
 from xy_forever import release, xyf_host
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_build as builder
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -9,16 +9,11 @@ from xy_forever.build_formats import Firmware
 from xy_forever.ldr import inspect_ldr, parse_ldr, replay
 from xy_forever.outer import ALLOWED, PROTECTED
 from xy_forever.paths import DECRYPTED, STOCK_121
-from xy_forever.validation import validate_package
 
-# The official OS images (private): the stock 1.2.1 pair's os.ldr and, when decrypted, 1.2.5's; each with its package.
+# The official OS images (private): the stock 1.2.1 pair's os.ldr and, when decrypted, 1.2.5's.
 OFFICIAL = (
-    ('1.2.1', STOCK_121 / 'os.ldr', DECRYPTED / 'opxy_firmware_1_2_1/firmware_secure.zip'),
-    (
-        '1.2.5',
-        DECRYPTED / 'opxy_firmware_1_2_5/firmware/blackfin/bin/os.ldr',
-        DECRYPTED / 'opxy_firmware_1_2_5/opxy_firmware_1_2_5.zip',
-    ),
+    ('1.2.1', STOCK_121 / 'os.ldr'),
+    ('1.2.5', DECRYPTED / 'opxy_firmware_1_2_5/firmware/blackfin/bin/os.ldr'),
 )
 
 
@@ -149,11 +144,11 @@ class LdrTests(unittest.TestCase):
 @pytest.mark.gate  # two whole official images expanded natively and their packages read: about 1 s of CPU
 class OfficialImages(unittest.TestCase):
     """The native LDR parser against the independent mapper (build_formats.Firmware) on the official OS images: the
-    same records, expanded bytes and entry, and the same final memory; the image matches its package's OS."""
+    same records, expanded bytes and entry, and the same final memory."""
 
     def test_native_expansion_matches_the_independent_mapper(self):
         native = Native()
-        for version, path, package in OFFICIAL:
+        for version, path in OFFICIAL:
             with self.subTest(version):
                 if not path.is_file():
                     self.skipTest('%s absent (setup.py import-stock; decrypted packages)' % path)
@@ -176,8 +171,6 @@ class OfficialImages(unittest.TestCase):
                 self.assertEqual(len(memory), len(golden))
                 for (lo, hi, destination), row in zip(memory, golden):
                     self.assertEqual(hashlib.sha256(destination).hexdigest(), row['sha256'], '%#x..%#x' % (lo, hi))
-                if package.is_file():
-                    self.assertEqual(validate_package(package)[1]['os']['sha256'], report['sha256'])
 
 
 if __name__ == '__main__':

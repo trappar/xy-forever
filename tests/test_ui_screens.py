@@ -5,8 +5,7 @@ import unittest
 from pathlib import Path
 
 import ui_preview as P
-
-from xy_forever.source_text import unit_text
+from source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 

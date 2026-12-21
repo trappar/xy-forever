@@ -6,6 +6,8 @@ import struct
 import unittest
 from pathlib import Path
 
+from source_text import unit_text
+
 from xy_forever.census import (
     MENU_LINK_BYTES,
     MENU_LINK_FIELDS,
@@ -14,7 +16,6 @@ from xy_forever.census import (
     PEER_SNAPSHOT_WORDS,
     menu_link,
 )
-from xy_forever.source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -9,8 +9,7 @@ from pathlib import Path
 import pytest
 import ui_preview as P
 import xyf_hosttest
-
-from xy_forever.source_text import unit_text
+from source_text import unit_text
 
 ROOT = Path(__file__).resolve().parents[1]
 

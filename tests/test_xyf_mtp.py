@@ -9,10 +9,10 @@ import zlib
 from pathlib import Path
 
 import pytest
+from source_text import unit_text
 
 from xy_forever import xyf_build as builder
 from xy_forever.paths import STOCK_121
-from xy_forever.source_text import unit_text
 from xy_forever.xyf_build import (
     A_MARKER_CALLS,
     FORBIDDEN_TARGETS,

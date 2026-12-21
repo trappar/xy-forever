@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Offline official-package tools on the host; never opens a device.
 
-    uv run xyf-package ZIP [--baseline ZIP] [--stage DIR]   review / stage a decrypted vendor ZIP
     uv run xyf-package extract-os PACKAGE.tfw --out DIR     OS-only library entry from an official .tfw
     uv run xyf-package content-manifest CONTENT --out DIR   content.sha256 of an extracted content set
     uv run xyf-package content-compare A B [--paths]        two lists or folders; exit 0 when identical
@@ -25,7 +24,6 @@ import time
 from pathlib import Path
 
 from xy_forever.paths import private_output
-from xy_forever.update_plan import prepare_update, review_update
 
 
 def extract_os(argv):
@@ -116,23 +114,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         prog='uv run xyf-package', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument('archive', type=Path, help='decrypted official firmware ZIP (not the encrypted .tfw)')
-    parser.add_argument('--baseline', type=Path, help='previous vendor ZIP; does not establish installed device state')
-    parser.add_argument(
-        '--stage', type=Path, help='new host staging directory under private/; never mirror to device root'
-    )
-    args = parser.parse_args(argv)
-    try:
-        if args.stage:
-            output = private_output(args.stage)
-            report = prepare_update(args.archive, output, args.baseline)
-            (output / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
-        else:
-            report = review_update(args.archive, args.baseline)
-    except (OSError, ValueError) as error:
-        parser.exit(1, 'Package review failed: ' + str(error) + '\n')
-    print(json.dumps(report, indent=2))
-    return 0
+    parser.add_argument('command', choices=('extract-os', 'content-manifest', 'content-compare', 'index'))
+    parser.parse_args(argv)
+    return 2
 
 
 if __name__ == '__main__':

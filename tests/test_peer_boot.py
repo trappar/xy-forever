@@ -8,8 +8,7 @@ from pathlib import Path
 
 import pytest
 import xyf_hosttest
-
-from xy_forever.source_text import unit_text
+from source_text import unit_text
 
 OK, WAITING, ARGUMENT, CAPACITY, PROTOCOL, IDENTITY, STOPPED = range(7)
 STOPPED_PHASE, WAITING_PHASE, SELECT, METADATA, DATA, ADMIT, RESTORE, RELEASE, READY = range(9)

@@ -37,7 +37,6 @@ Result result __attribute__((section(".data"))) = {magic};
 extern "C" {
 volatile uint32_t xy_forever_storage_image_loaded = 0xffffffffu;
 volatile uint32_t xy_forever_storage_image_bytes __attribute__((section(".data"))) = 0;
-volatile uint32_t xy_forever_storage_image_crc __attribute__((section(".data"))) = 0;
 extern const xyf_core::Policy* volatile xy_forever_cold_policy;
 }
 extern "C" char xy_forever_module_end[] __asm__("__end");
@@ -143,7 +142,6 @@ bool hand_off(U32 bytes, U32 crc) {
 #endif
     if (r.copy_crc != crc) return false;
     xy_forever_storage_image_bytes = bytes;
-    xy_forever_storage_image_crc = crc;
     return true;
 }
 
