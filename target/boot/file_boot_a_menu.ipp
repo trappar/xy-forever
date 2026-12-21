@@ -146,7 +146,7 @@ void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySessi
             r.storage_end = U32(storage.end());
             mounted = false;
         }
-        usb_menu::reset_self();
+        usb_menu::reset_self(); // never returns (the stock reset)
     }
     if (item == storage_server::dry_run_item) {
         usb_menu::a_dry_run();

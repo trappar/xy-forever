@@ -61,7 +61,7 @@ void held_step(Result& r) {
 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default. True: it left.
 bool home_step(Result& r) {
     if (const uint32_t leave = xy_forever::usb_menu::home_pump()) {
-        // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
+        // 1: CONTINUE (the startup firmware); 2 + i: library.boot of catalog entry i.
         set_leaving(true); // #455, #456: nothing drawn but the starting screen
         if (leave == 1) xy_forever::xyf_boot::choose_default();
         else xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);
