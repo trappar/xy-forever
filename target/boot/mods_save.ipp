@@ -440,7 +440,10 @@ uint32_t pack_scan_step() {
     const bool moving = (sv.ops & xc::op_default) != 0; // the record makes sv.target the default
     uint32_t late = ~0u; // the default's row: its delete runs after the switch
     for (uint32_t i = 0; c && i != c->count; ++i)
-        if (base_doomed(i) && !(c->items[i].flags & xyf::catalog::flag_pending)) {
+        if (base_doomed(i)) {
+            // Config has one delete list. A name shared by a pack and firmware is ambiguous.
+            if (xpk::names_one(pk_actual, c->items[i].id)) return fail("Pack and firmware share a name. Undo delete.");
+            if (c->items[i].flags & xyf::catalog::flag_pending) continue;
             if (i == c->default_index && !moving && sv.target[0]) { // boot once keeps the default
                 sv.held = 1;
                 continue;

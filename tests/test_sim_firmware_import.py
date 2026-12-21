@@ -137,6 +137,16 @@ class FirmwareInbox(packs.PackSetup):
         self.dev = self.connect(startup_ready=True)
         self.sim.settle()
 
+    def test_same_name_delete_does_not_remove_both_a_pack_and_firmware(self):
+        pack = self.root / 'content/dlc/opxy-126'
+        pack.mkdir(parents=True)
+        (pack / 'manifest.json').write_text('{"folder":"opxy-126","name":"Unrelated"}')
+        self.restart_menu()
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
+        self.assertIn('Pack and firmware share a name', self.stopped())
+        self.assertTrue((pack / 'manifest.json').exists())
+        self.assertTrue(self.file.exists())
+
     def test_delete_pending_without_import(self):
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
         self.boot()
