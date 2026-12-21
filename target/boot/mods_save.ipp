@@ -106,6 +106,7 @@ const char* config_startup() { // a base picked (startup_next) and not read back
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = startup_next[0] ? index_of(startup_next) : rec.state == xg::present ? index_of(rec.base) : ~0u;
     if (is_base(i)) return c->items[i].id;
+    if (rec.state == xg::present && (!rec.base[0] || pack_marked(rec.base))) return 0;
     if (c && is_base(c->default_index)) return c->items[c->default_index].id;
     return base_entry();
 }
@@ -233,7 +234,7 @@ bool setup_due() {
     uint32_t bytes = 0;
     if (read_text(xc::setup_path, bytes) || (io.why == xyf::usbp::s_not_found && read_text(xc::setup_old, bytes)))
         return xc::setup_running(io.buffer, bytes);
-    return io.why == xyf::usbp::s_not_found && !config_startup();
+    return io.why == xyf::usbp::s_not_found && rec.state != xg::present && !config_startup();
 }
 // The input (the saved base), the actual state, the plan.
 uint32_t check() {
@@ -265,6 +266,16 @@ uint32_t check() {
     }
     if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
         return fail("Complete setup before saving startup firmware.");
+    if (have && (!base || pack_marked(base))) {
+        // Do not select another entry implicitly. Empty desired.base survives cuts,
+        // library rescans and a later import with the same id as the deleted image.
+        sv.stay = 1;
+        sv.base[0] = sv.target[0] = 0;
+        sv.ops = rec.base[0] ? uint32_t(xc::op_record) : 0u;
+        sv.next = sv.ops ? sv_switch : sv_mark;
+        sv.stage = sv_pack_scan;
+        return 1;
+    }
     if (!base || (!have && !(c && c->default_index < c->count))) return adopt(base); // nothing to boot yet
     // Keep the requested base in RAM until the switch succeeds. Do not use startup_pick:
     // its quiet write would change the saved setup before checking the new content.
@@ -404,11 +415,11 @@ uint32_t pack_scan_step() {
     uint32_t late = ~0u; // the default's row: its delete runs after the switch
     for (uint32_t i = 0; c && i != c->count; ++i)
         if (base_doomed(i) && !(c->items[i].flags & xyf::catalog::flag_pending)) {
-            if (i == c->default_index && !moving) { // the delete step refuses the default: kept for a later plan
+            if (i == c->default_index && !moving && sv.target[0]) { // boot once keeps the default
                 sv.held = 1;
                 continue;
             }
-            if (i == c->default_index) late = i;
+            if (i == c->default_index && moving) late = i;
             firmware |= 1u << i;
         }
     uint32_t off_n = 0;
@@ -865,7 +876,7 @@ uint32_t packs_pick(bool now) {
     if (code == xyf::usbp::s_busy) return 1;
     if (code != s_ok) return pack_write_failed();
     const char* base = config_startup();
-    if (!base) return pack_write_failed();
+    if (!base && rec.state != xg::present) return pack_write_failed();
     const bool have = rec.state == xg::present;
     xg::Record r;
     xg::clear(r, xg::present);

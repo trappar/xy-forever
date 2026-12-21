@@ -281,6 +281,7 @@ bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::libr
     const char* file = a_present(storage, xc::setup_path) ? xc::setup_path : xc::setup_old;
     uint32_t length = 0;
     if (a_read(storage, file, text, xc::setup_max, length)) return xc::setup_running(text, length);
+    if (a_present(storage, xyf::config::path) || a_present(storage, xyf::config::old_path)) return false;
     for (U32 i = 0; i != lib.count; ++i)
         if (lib.entries[i].has_info && lib.entries[i].image_present && !lib.entries[i].info.has_generation)
             return false;

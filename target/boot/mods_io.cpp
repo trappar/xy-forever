@@ -168,7 +168,7 @@ bool menu_state(xyf::menu::State& a) {
     const xc::Actual act = {&rec, c && def < c->count ? c->items[def].id : "", installed(index_of(in.startup)),
                             installed(def), 0};
     const bool read = have || rec.state == xg::none;
-    const uint32_t ops = read ? xc::plan(in, act).ops : 0u;
+    const uint32_t ops = read && base ? xc::plan(in, act).ops : 0u;
     const bool waiting = unsaved(); // a change not written yet: PLAY writes it, then converges
     if (ch_due || cycles_div1024() - ch_units >= redraw_units) { // at most every redraw_ms, and at once after a change
         ch_due = 0;
@@ -199,6 +199,7 @@ bool menu_state(xyf::menu::State& a) {
     char next[sizeof(label)];
     next[0] = 0;
     if (io.config_error) copy(next, "Saved configuration unavailable", sizeof(next));
+    else if (!base && have) copy(next, "Choose a firmware", sizeof(next));
     else if (have || waiting) {
         const uint32_t b = index_of(in.startup);
         xg::Out o = {next, next + sizeof(next) - 1, true};

@@ -192,10 +192,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         j.stage = pj_tfw;
         pack_holding = 1;
     } else if (op == xpk::op_delete && p.kind == xpk::k_library) {
-        const xyf::catalog::Catalog* c = xyf_boot::catalog();
-        if (xpk::same(p.id, "opxy-121") || !c ||
-            (c->default_index < c->count && xpk::same(c->items[c->default_index].id, p.id)))
-            return P::s_state; // never OP-XY 1.2.1 or the default (the menu refuses them first)
+        if (!xyf::store::valid_id(p.id)) return P::s_bad_request;
         const U32 ready = file_client::mount_ready(mounted);
         if (ready) return ready;
         j.files = 0; // counted first (pj_count): "0 of ..." until then
