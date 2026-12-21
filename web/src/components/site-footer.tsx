@@ -1,4 +1,4 @@
-// One quiet line under every page: whose project this is, its licence and its source.
+// One quiet line under every page: whose project this is, its licence, its source and the donation page.
 import { ExternalLink } from '@/components/external-link.tsx';
 import { SITE_GUTTER, SOURCE } from '@/components/site-header.tsx';
 import { cn } from '@/lib/utils.ts';
@@ -12,12 +12,15 @@ export const SiteFooter = ({ className = SITE_GUTTER }: { className?: string }) 
     )}
   >
     <p className="m-0">XY Forever is an independent project, not made or endorsed by teenage engineering.</p>
-    <p className="m-0 flex gap-x-6">
+    <p className="m-0 flex flex-wrap gap-x-6 gap-y-1">
       <ExternalLink href={`${SOURCE}/blob/main/LICENSE`} className="hover:text-foreground">
         MIT licence
       </ExternalLink>
       <ExternalLink href={SOURCE} className="hover:text-foreground">
         GitHub
+      </ExternalLink>
+      <ExternalLink href="https://buymeacoffee.com/trappar" className="hover:text-foreground">
+        Buy me a coffee
       </ExternalLink>
     </p>
   </footer>

@@ -55,7 +55,9 @@ export default function ConnectPage() {
         </p>
         <div className="flex flex-col gap-4 border-t border-line pt-6 text-muted-foreground">
           <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-2">
-            A different <OpXy />, or it isn't found?
+            <span>
+              A different <OpXy />, or it isn't found?
+            </span>
             {find}
           </p>
           <InstallLink sim={sim} />
