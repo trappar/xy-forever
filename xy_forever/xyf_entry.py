@@ -3,14 +3,15 @@ on the host: firmware/<id>/{os.ldr, manifest.json}. Offline only."""
 
 import hashlib
 import re
-import zlib
 from pathlib import Path
 
 from . import package_records
+from .common import crc32_hex, sha256_hex
 from .ldr import inspect_ldr
 from .usb_proto_ids import MAX_FIRMWARE
 
 ID = re.compile(r'^[a-z0-9_-]{1,31}$')
+ID_RULE = 'id must be 1-31 of [a-z0-9_-]'  # the text every refusal of a bad id uses
 KINDS = ('official', 'open-xy', 'custom', 'user')
 
 
@@ -26,8 +27,8 @@ def firmware_fields(name, version, kind, data):
         version=version or None,
         kind=kind,
         bytes=len(data),
-        crc32='%08x' % (zlib.crc32(data) & 0xFFFFFFFF),
-        sha256=hashlib.sha256(data).hexdigest(),
+        crc32=crc32_hex(data),
+        sha256=sha256_hex(data),
     )
 
 
@@ -37,7 +38,7 @@ def firmware_document(name, version, kind, data):
 
 def make_entry(ldr, out_root, entry_id, name, version='', kind='custom'):
     if not ID.fullmatch(entry_id):
-        raise ValueError('id must be 1-31 of [a-z0-9_-]')
+        raise ValueError(ID_RULE)
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
     data = Path(ldr).read_bytes()
@@ -47,14 +48,15 @@ def make_entry(ldr, out_root, entry_id, name, version='', kind='custom'):
     folder = Path(out_root) / 'xy-forever' / 'firmware' / entry_id
     if folder.exists():
         raise ValueError('entry folder already exists: ' + str(folder))
-    metadata = firmware_document(name, version, kind, data)
+    fields = firmware_fields(name, version, kind, data)
+    metadata = package_records.document(fields)
     folder.mkdir(parents=True)
     (folder / 'os.ldr').write_bytes(data)
     (folder / package_records.NATIVE).write_bytes(metadata)
     return dict(
         folder=str(folder),
-        bytes=len(data),
-        crc32=f'{zlib.crc32(data) & 0xFFFFFFFF:08x}',
+        bytes=fields['bytes'],
+        crc32=fields['crc32'],
         sha256=structure['sha256'],
         entry=structure['entry'],
         device_installation=False,
@@ -331,7 +333,6 @@ def read_files_sha256(data):
 
 def files_sha256_text(folder, exclude=('files.sha256',)):
     """files.sha256 for every file under folder (sorted by path, bytewise), checked by read_files_sha256."""
-    import hashlib
 
     folder = Path(folder)
     paths = sorted(

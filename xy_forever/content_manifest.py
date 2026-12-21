@@ -14,6 +14,7 @@ import stat
 import sys
 from pathlib import Path
 
+from .common import sha256_hex
 from .xyf_entry import LIST_LIMITS, ListError, _list_path_ok, read_files_sha256
 
 LIST = 'content.sha256'
@@ -120,7 +121,7 @@ def summary_line(version, entries, data):
         version,
         len(entries),
         sum(n for _, n, _ in entries),
-        hashlib.sha256(data).hexdigest(),
+        sha256_hex(data),
     )
 
 

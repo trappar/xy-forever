@@ -8,6 +8,7 @@ import time
 
 from . import transport
 from . import usb_proto as P
+from .common import Refused
 
 SETTINGS = P.ids.SETTINGS
 NAMES = tuple(s['name'] for s in SETTINGS)
@@ -18,10 +19,6 @@ SERIAL_OFF_WARNING = (
     'USB mode MTP turns serial off: xyf and the web app cannot reach your OP-XY until you pick MTP + serial (or '
     'serial) in Settings > USB > USB mode on the OP-XY itself.'
 )
-
-
-class Refused(Exception):
-    """A change the device (or this module) does not take: the message says why."""
 
 
 def setting(name):

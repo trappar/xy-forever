@@ -30,6 +30,7 @@ from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
+from xy_forever.common import sha256_hex
 
 RECORD = 'xy-forever/content-state.json'
 SAVED = 'xy-forever/content-official'
@@ -93,9 +94,9 @@ class Switch(Base):
         stock_bytes = (self.root / LIB / self.base / 'os.ldr').read_bytes()
         image = assemble(stock_bytes, profile_for(stock_bytes), module=name.encode() * 16)
         own = BUILDS[name]
-        files = dev_entry.entry_files(image, own, dev_entry.KIND_OPEN_XY, needs_os=dev_entry.sha256(stock_bytes))
+        files = dev_entry.entry_files(image, own, dev_entry.KIND_OPEN_XY, needs_os=sha256_hex(stock_bytes))
         with package_store.Session(self.dev) as session:
-            session.retain([(dev_entry.sha256(data), rel) for rel, data in own.items()], own)
+            session.retain([(sha256_hex(data), rel) for rel, data in own.items()], own)
             session.publish('%s/%s' % (package_store.LIBRARY, name), files)
         self.assertIn(MS.served(self.dev, out=lambda line: None), (0, ids.S_NOT_FOUND))
         return name

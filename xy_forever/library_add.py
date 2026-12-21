@@ -17,9 +17,8 @@ from pathlib import Path
 from . import package_records, package_store
 from .content_manifest import LIST, VERSION, ContentError, list_text, read_version, scan
 from .ldr import parse_ldr
-from .xyf_entry import ListError, firmware_document, read_files_sha256
+from .xyf_entry import ID, ID_RULE, ListError, firmware_document, read_files_sha256
 
-ID_RE = re.compile(r'^[a-z0-9_-]{1,31}$')
 INFO_TEXT_RE = re.compile(r'^[ -<>-~]{1,47}$')  # printable ASCII except '='
 LIBRARY = package_store.LIBRARY + '/'
 WORKSPACES = '/fat32/xy-forever/workspaces/'
@@ -87,8 +86,8 @@ def missing_note(entry_id):
 def plan(args, capacity, out=print):
     """Checks and prints the plan -> (exit code, [(remote path, bytes)] to write, or None: stop here)."""
     if getattr(args, 'command', 'library-add') != 'library-add':
-        if args.command == 'library-remove' and not ID_RE.fullmatch(args.id):
-            out('refused: id must be 1-31 of [a-z0-9_-]')
+        if args.command == 'library-remove' and not ID.fullmatch(args.id):
+            out('refused: ' + ID_RULE)
             return 2, None
         out(
             'Plan: %s; unused content blobs are collected after the package commit.'
@@ -98,8 +97,8 @@ def plan(args, capacity, out=print):
             out('DRY RUN: nothing sent. Re-run with --yes-write to write.')
             return 0, None
         return 0, []
-    if not ID_RE.match(args.id) or not package_store.package_name(args.id):
-        out('refused: id must be 1-31 of [a-z0-9_-]')
+    if not ID.match(args.id) or not package_store.package_name(args.id):
+        out('refused: ' + ID_RULE)
         return 2, None
     if not INFO_TEXT_RE.match(args.name) or not INFO_TEXT_RE.match(args.version) or len(args.version) > 31:
         out('refused: name (<= 47) and version (<= 31) must be printable ASCII without = or newlines')

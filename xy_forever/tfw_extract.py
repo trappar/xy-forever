@@ -14,10 +14,10 @@ signature as not checked and labels the entry kind=custom, not official.
 import json
 import struct
 import subprocess
-import zlib
 from pathlib import Path
 
 from . import package_records, paths
+from .common import crc32_hex
 from .xyf_entry import firmware_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,7 +132,7 @@ def extract_os(package, out, *, keys=None, public_key_file=None, require_signatu
         if (report.get('signature') == VERIFIED) != bool(vendor):
             raise ExtractError('signature state differs from the request: %s' % report.get('signature'))
         data = partial.read_bytes()
-        if (len(data), '%08x' % (zlib.crc32(data) & 0xFFFFFFFF)) != (report['bytes'], report['crc32']):
+        if (len(data), crc32_hex(data)) != (report['bytes'], report['crc32']):
             raise ExtractError('written os.ldr differs from what the extractor checked')
         partial.rename(out / 'os.ldr')
         (out / package_records.NATIVE).write_bytes(

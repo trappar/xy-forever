@@ -26,7 +26,7 @@ from pathlib import Path
 
 from xy_forever import paths, xyf_build
 from xy_forever.build_modules import own_sources
-from xy_forever.compile import sha
+from xy_forever.common import sha256_hex
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,7 +79,7 @@ def checkouts(root=ROOT):
 
 def source_hashes(tree):
     """{source: SHA-256} of a checkout, as xyf_build.py source_hashes() computes it for its own."""
-    return {name: sha((tree / name).read_bytes()) for name in own_sources(tree, xyf_build.SOURCE_SUFFIXES)}
+    return {name: sha256_hex((tree / name).read_bytes()) for name in own_sources(tree, xyf_build.SOURCE_SUFFIXES)}
 
 
 def newest_per_checkout(builds, trees):

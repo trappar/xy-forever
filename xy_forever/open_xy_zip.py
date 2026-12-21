@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import depth, dev_entry, device_jobs, native_json, package_records, package_store
 from . import usb_proto as P
+from .common import Refused, sha256_hex
 from .xyf_entry import firmware_fields, read_files_sha256
 
 BUILD_FORMAT = 'opxy-kit-build/1'
@@ -65,29 +66,29 @@ def is_zip_path(path):
 
 def _read_zip_members(data):
     if len(data) < 22:
-        raise dev_entry.Refused('it is not a ZIP file.')
+        raise Refused('it is not a ZIP file.')
     try:
         zf = zipfile.ZipFile(io.BytesIO(data), 'r')
     except zipfile.BadZipFile as error:
-        raise dev_entry.Refused('it is not a usable ZIP file (%s).' % error) from None
+        raise Refused('it is not a usable ZIP file (%s).' % error) from None
     with zf:
         infos = zf.infolist()
         if len(infos) > MAX_MEMBERS:
-            raise dev_entry.Refused('the ZIP file has more than %d entries.' % MAX_MEMBERS)
+            raise Refused('the ZIP file has more than %d entries.' % MAX_MEMBERS)
         out = {}
         total_unpacked = 0
         for info in infos:
             name = info.filename
             if name.endswith('/'):
                 if info.file_size != 0 or info.compress_size != 0:
-                    raise dev_entry.Refused('the ZIP file is damaged (%s is a non-empty folder entry).' % name)
+                    raise Refused('the ZIP file is damaged (%s is a non-empty folder entry).' % name)
                 continue
             if name in out:
-                raise dev_entry.Refused('the ZIP file lists %s more than once.' % name)
+                raise Refused('the ZIP file lists %s more than once.' % name)
             if info.flag_bits & 1:
-                raise dev_entry.Refused('the ZIP file is encrypted (%s).' % name)
+                raise Refused('the ZIP file is encrypted (%s).' % name)
             if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-                raise dev_entry.Refused('the ZIP file uses an unsupported compression method for %s.' % name)
+                raise Refused('the ZIP file uses an unsupported compression method for %s.' % name)
             max_for_member = (
                 dev_entry.MAX_IMAGE
                 if name == 'os.ldr'
@@ -96,19 +97,19 @@ def _read_zip_members(data):
                 else MAX_CONTENT_FILE
             )
             if info.file_size > max_for_member:
-                raise dev_entry.Refused('%s is too large (%s bytes).' % (name, f'{info.file_size:,}'))
+                raise Refused('%s is too large (%s bytes).' % (name, f'{info.file_size:,}'))
             total_unpacked += info.file_size
             if total_unpacked > MAX_TOTAL_BYTES:
-                raise dev_entry.Refused('the ZIP file is larger than an Open-XY build can be.')
+                raise Refused('the ZIP file is larger than an Open-XY build can be.')
             try:
                 with zf.open(info, 'r') as member:
                     body = member.read(max_for_member + 1)
             except (zipfile.BadZipFile, RuntimeError, zlib.error, EOFError) as error:
-                raise dev_entry.Refused('the ZIP file is damaged (%s: %s).' % (name, error)) from None
+                raise Refused('the ZIP file is damaged (%s: %s).' % (name, error)) from None
             if len(body) != info.file_size:
-                raise dev_entry.Refused('the ZIP file is damaged (unpacked size mismatch for %s).' % name)
+                raise Refused('the ZIP file is damaged (unpacked size mismatch for %s).' % name)
             if (zlib.crc32(body) & 0xFFFFFFFF) != info.CRC:
-                raise dev_entry.Refused('the ZIP file is damaged (CRC mismatch for %s).' % name)
+                raise Refused('the ZIP file is damaged (CRC mismatch for %s).' % name)
             out[name] = body
     return out
 
@@ -117,51 +118,49 @@ def _parse_json_object(raw, label):
     try:
         value = json.loads(raw.decode('utf-8'))
     except (UnicodeDecodeError, ValueError) as error:
-        raise dev_entry.Refused('%s is not valid JSON (%s).' % (label, error)) from None
+        raise Refused('%s is not valid JSON (%s).' % (label, error)) from None
     if not isinstance(value, dict):
-        raise dev_entry.Refused('%s must be a JSON object.' % label)
+        raise Refused('%s must be a JSON object.' % label)
     return value
 
 
 def _check_content_path(rel):
     listed = 'content/' + rel
     if not rel or len(listed) > MAX_LIST_PATH:
-        raise dev_entry.Refused('content path is empty or too long: %s.' % listed)
+        raise Refused('content path is empty or too long: %s.' % listed)
     if not PRINTABLE.fullmatch(rel) or any(ch in rel for ch in '\\:"'):
-        raise dev_entry.Refused('content path has unsupported characters: %s.' % listed)
+        raise Refused('content path has unsupported characters: %s.' % listed)
     if 'bootloader' in rel.lower():
-        raise dev_entry.Refused('content path is not allowed: %s.' % listed)
+        raise Refused('content path is not allowed: %s.' % listed)
     parts = rel.split('/')
     if any(not part or part in ('.', '..') or part[-1] in '. ' for part in parts):
-        raise dev_entry.Refused('content path is not usable: %s.' % listed)
+        raise Refused('content path is not usable: %s.' % listed)
     first = parts[0].lower()
     if first in ('dlc', 'user'):
-        raise dev_entry.Refused('content path may not touch %s/: %s.' % (first, listed))
+        raise Refused('content path may not touch %s/: %s.' % (first, listed))
     if depth.refusal('/yaffs2/xy-forever/firmware/x/' + listed):
-        raise dev_entry.Refused(
-            'content path is too deep for the OP-XY (%s: at most 2 subfolders inside content/).' % listed
-        )
+        raise Refused('content path is too deep for the OP-XY (%s: at most 2 subfolders inside content/).' % listed)
 
 
 def _string_list(value, label):
     if value is None:
         return ()
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise dev_entry.Refused('%s must be a list of names.' % label)
+        raise Refused('%s must be a list of names.' % label)
     return tuple(value)
 
 
 def parse_zip_bytes(data):
-    """Parse and check an Open-XY builder ZIP from raw bytes, or raise dev_entry.Refused."""
+    """Parse and check an Open-XY builder ZIP from raw bytes, or raise Refused."""
     members = _read_zip_members(data)
     build_raw = members.get('build.json')
     if build_raw is None:
-        raise dev_entry.Refused('it is not an Open-XY build ZIP (missing build.json).')
+        raise Refused('it is not an Open-XY build ZIP (missing build.json).')
     build = _parse_json_object(build_raw, 'build.json')
     if build.get('format') != BUILD_FORMAT:
-        raise dev_entry.Refused('unsupported Open-XY build format (%s).' % build.get('format', 'missing'))
+        raise Refused('unsupported Open-XY build format (%s).' % build.get('format', 'missing'))
     if build.get('source_sha256') != dev_entry.STOCK_SHA256:
-        raise dev_entry.Refused('this Open-XY build was not built from stock OP-XY OS 1.2.1.')
+        raise Refused('this Open-XY build was not built from stock OP-XY OS 1.2.1.')
 
     version = ''
     if 'version' in build and build['version'] is not None:
@@ -173,35 +172,35 @@ def parse_zip_bytes(data):
             or not PRINTABLE.fullmatch(raw_version)
             or '=' in raw_version
         ):
-            raise dev_entry.Refused('build.json has an invalid version.')
+            raise Refused('build.json has an invalid version.')
         version = raw_version.strip()
 
     files_obj = build.get('files')
     if not isinstance(files_obj, dict):
-        raise dev_entry.Refused('build.json files must be a JSON object.')
+        raise Refused('build.json files must be a JSON object.')
     expected = {}
     for path, digest in files_obj.items():
         if not isinstance(digest, str) or not HEX64.fullmatch(digest):
-            raise dev_entry.Refused('build.json has an invalid hash for %s.' % path)
+            raise Refused('build.json has an invalid hash for %s.' % path)
         if path != 'os.ldr' and not path.startswith('content/'):
-            raise dev_entry.Refused('build.json lists an unsupported file: %s.' % path)
+            raise Refused('build.json lists an unsupported file: %s.' % path)
         expected[path] = digest
     if 'os.ldr' not in expected:
-        raise dev_entry.Refused('the Open-XY build ZIP is missing os.ldr.')
+        raise Refused('the Open-XY build ZIP is missing os.ldr.')
     if CATALOG not in expected:
-        raise dev_entry.Refused('the Open-XY build ZIP is missing content/op1_factory.json.')
+        raise Refused('the Open-XY build ZIP is missing content/op1_factory.json.')
 
     allowed = set(expected) | {'build.json', 'layout.json'}
     extras = sorted(name for name in members if name not in allowed)
     if extras:
-        raise dev_entry.Refused('the ZIP contains unexpected files: %s.' % ', '.join(extras[:5]))
+        raise Refused('the ZIP contains unexpected files: %s.' % ', '.join(extras[:5]))
     missing = sorted(name for name in expected if name not in members)
     if missing:
-        raise dev_entry.Refused('the Open-XY build ZIP is missing %s.' % ', '.join(missing[:5]))
+        raise Refused('the Open-XY build ZIP is missing %s.' % ', '.join(missing[:5]))
 
     for path, want in expected.items():
-        if dev_entry.sha256(members[path]) != want:
-            raise dev_entry.Refused('%s does not match its SHA-256 in build.json.' % path)
+        if sha256_hex(members[path]) != want:
+            raise Refused('%s does not match its SHA-256 in build.json.' % path)
 
     os_ldr = members['os.ldr']
     dev_entry.check_image(os_ldr)
@@ -211,15 +210,15 @@ def parse_zip_bytes(data):
     if layout_raw is not None:
         layout = _parse_json_object(layout_raw, 'layout.json')
         if layout.get('format') != LAYOUT_FORMAT:
-            raise dev_entry.Refused('unsupported Open-XY layout format (%s).' % layout.get('format', 'missing'))
+            raise Refused('unsupported Open-XY layout format (%s).' % layout.get('format', 'missing'))
         if 'profile' in layout and layout['profile'] is not None and layout['profile'] != PROFILE:
-            raise dev_entry.Refused('this Open-XY build targets %s, not %s.' % (layout['profile'], PROFILE))
+            raise Refused('this Open-XY build targets %s, not %s.' % (layout['profile'], PROFILE))
         machines = _string_list(layout.get('selected'), 'layout.json selected')
         extensions = _string_list(layout.get('extensions'), 'layout.json extensions')
 
     content_paths = sorted(p[len('content/') :] for p in expected if p.startswith('content/'))
     if len(content_paths) + 2 > MAX_MEMBERS:
-        raise dev_entry.Refused('the Open-XY build has too many content files.')
+        raise Refused('the Open-XY build has too many content files.')
     content = {}
     for rel in content_paths:
         _check_content_path(rel)
@@ -233,7 +232,7 @@ def parse_zip(path):
     try:
         data = Path(path).read_bytes()
     except OSError as error:
-        raise dev_entry.Refused('cannot read %s (%s)' % (path, error)) from None
+        raise Refused('cannot read %s (%s)' % (path, error)) from None
     return parse_zip_bytes(data)
 
 
@@ -287,7 +286,7 @@ def entry_files(bundle, name, source=''):
         files['files.sha256'] = package_store.list_text(files)
         package_store.validate(files)
     except ValueError as error:
-        raise dev_entry.Refused('the build cannot be a library entry: %s' % error) from None
+        raise Refused('the build cannot be a library entry: %s' % error) from None
     return files
 
 
@@ -301,7 +300,7 @@ def _library_entries(dev):
     if code == P.ids.S_NOT_FOUND:
         return []
     if code:
-        raise dev_entry.Refused('the library could not be read (%s)' % device_jobs.plain(code))
+        raise Refused('the library could not be read (%s)' % device_jobs.plain(code))
     found = []
     for kind, _, raw in sorted(entries, key=lambda item: item[2]):
         if kind != 1:
@@ -323,11 +322,11 @@ def _check_official_content(dev, content):
     if code == P.ids.S_NOT_FOUND:
         return
     if code:
-        raise dev_entry.Refused('could not read official content list (%s)' % device_jobs.plain(code))
+        raise Refused('could not read official content list (%s)' % device_jobs.plain(code))
     official = {path for _, path in read_files_sha256(data)}
     for rel in content:
         if rel != 'op1_factory.json' and rel in official:
-            raise dev_entry.Refused('content/%s would replace an official OS file' % rel)
+            raise Refused('content/%s would replace an official OS file' % rel)
 
 
 def _active_switch_plan(dev, entry_id, entries):
@@ -337,13 +336,13 @@ def _active_switch_plan(dev, entry_id, entries):
     if code == 0:
         head = native_json.content_state_head(record)
         if not head or head.get('state') == 'switching':
-            raise dev_entry.Refused('content needs repair on your OP-XY: repair it before replacing a firmware')
+            raise Refused('content needs repair on your OP-XY: repair it before replacing a firmware')
     elif code == P.ids.S_NOT_FOUND:
         old_code, _ = dev.read_file(dev_entry.CONTENT_STATE + '.old', 0, 16)
         if old_code == 0:
-            raise dev_entry.Refused('content needs repair on your OP-XY: repair it before replacing a firmware')
+            raise Refused('content needs repair on your OP-XY: repair it before replacing a firmware')
     else:
-        raise dev_entry.Refused('could not read content state (%s)' % device_jobs.plain(code))
+        raise Refused('could not read content state (%s)' % device_jobs.plain(code))
 
     installed_here = bool(head and head.get('state') == 'installed' and head.get('entry') == entry_id)
     restore_before = None
@@ -352,7 +351,7 @@ def _active_switch_plan(dev, entry_id, entries):
             (eid for eid, f in entries if f.get('kind') == 'official'), None
         )
         if official is None:
-            raise dev_entry.Refused('switch to another firmware before replacing this one')
+            raise Refused('switch to another firmware before replacing this one')
         restore_before = official
 
     # Only then: a firmware not in place gets its content when it next starts, as a pick saves it (#457; the web app's
@@ -386,7 +385,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
     if replace:
         found = next(((eid, f) for eid, f in entries if eid == replace), None)
         if found is None or not _replaceable(found[0], found[1].get('kind', '')):
-            raise dev_entry.Refused('only a firmware added before can be replaced (%s)' % replace)
+            raise Refused('only a firmware added before can be replaced (%s)' % replace)
         entry_id = found[0]
         target_name = found[1].get('name') or entry_id
         source = found[1].get('source', '')
@@ -395,15 +394,13 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         target_name = default_name(bundle) if name is None else name
         why = name_refusal(target_name)
         if why:
-            raise dev_entry.Refused(why)
+            raise Refused(why)
         for _, fields in entries:
             taken = fields.get('name', '')
             if taken and taken.lower() == target_name.lower():
-                raise dev_entry.Refused(
-                    'your OP-XY has a firmware named %s already: use --replace or another --name' % taken
-                )
+                raise Refused('your OP-XY has a firmware named %s already: use --replace or another --name' % taken)
         if len(entries) >= dev_entry.LIBRARY_MAX:
-            raise dev_entry.Refused(
+            raise Refused(
                 'your OP-XY has %d firmwares, as many as it holds: delete one on its Firmware page, or use --replace'
                 % dev_entry.LIBRARY_MAX
             )
@@ -419,7 +416,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
 
             def pushed():
                 target = '%s/%s' % (package_store.LIBRARY, entry_id)
-                refs = [(dev_entry.sha256(data), rel) for rel, data in bundle.content.items()]
+                refs = [(sha256_hex(data), rel) for rel, data in bundle.content.items()]
                 try:
                     with package_store.Session(dev) as session:
                         old = session.read(target + '/files.sha256', optional=True)

@@ -1,8 +1,9 @@
 """Strict BF70x OS stream parsing; no input code or device operations run."""
 
-import hashlib
 import struct
 from dataclasses import dataclass
+
+from .common import sha256_hex
 
 MAX_IMAGE = 16 * 1024 * 1024
 MAX_RECORDS = 10000
@@ -76,7 +77,7 @@ def parse_ldr(data):
 def inspect_ldr(data):
     records = parse_ldr(data)
     return dict(
-        sha256=hashlib.sha256(data).hexdigest(),
+        sha256=sha256_hex(data),
         bytes=len(data),
         records=len(records),
         entry=hex(records[-1].target),

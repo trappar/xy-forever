@@ -28,12 +28,12 @@ files), or any other image. Here:
 
 Every entry goes through the device's own checks too (the content switch's rules, the boot's admission)."""
 
-import hashlib
 import json
 import stat
 from pathlib import Path
 
 from . import device_jobs, native_json, package_records, package_store
+from .common import Refused, sha256_hex
 from .device_client import SLOTS, current_state
 from .ldr import parse_ldr, validate_memory
 from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY
@@ -63,14 +63,6 @@ OPEN_XY, OTHER, UNKNOWN = 'Open-XY build on 1.2.1', 'not Open-XY', "can't tell" 
 KIND_OPEN_XY, KIND_USER = 'open-xy', 'user'  # manifest.json kind of an added firmware: entry_kind()
 AS_GIVEN = 'boots as given: no content, packs or mods'
 CONTENT_STATE = package_store.ROOT + '/content-state.json'
-
-
-class Refused(Exception):
-    """What is given (or the OP-XY's state) is not what xyf dev boots: the message says why, in plain words."""
-
-
-def sha256(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 # -- on the computer --------------------------------------------------------------------------------------
@@ -109,7 +101,7 @@ def check_sdk_build(folder, image, content):
             raise Refused('incomplete Open-XY build: cannot read %s (%s)' % (name, error)) from None
 
     manifest, verified = record('manifest.json'), record('verification.json')
-    image_sha = sha256(image)
+    image_sha = sha256_hex(image)
     files = manifest.get('files')
     target = manifest.get('target')
     if (
@@ -125,7 +117,7 @@ def check_sdk_build(folder, image, content):
     ):
         raise Refused('Open-XY verification does not match this build')
     expected = {'candidate/os.ldr': image_sha}
-    expected.update(('candidate/content/' + name, sha256(data)) for name, data in content.items())
+    expected.update(('candidate/content/' + name, sha256_hex(data)) for name, data in content.items())
     if {key: digest for key, digest in files.items() if key.startswith('candidate/')} != expected:
         raise Refused('Open-XY manifest does not match the candidate image and content')
 
@@ -199,7 +191,7 @@ def read_stock(path):
         stock = Path(path).read_bytes()
     except OSError:
         raise Refused('no stock OS 1.2.1 at %s: run `xyf stock-os` (it copies it from your OP-XY)' % path) from None
-    if len(stock) != STOCK_BYTES or sha256(stock) != STOCK_SHA256:
+    if len(stock) != STOCK_BYTES or sha256_hex(stock) != STOCK_SHA256:
         raise Refused('%s is not the stock OS 1.2.1 os.ldr (size or SHA-256 differs)' % path)
     return stock
 
@@ -282,7 +274,7 @@ def entry_files(image, content, kind, needs_os=None, *, slot=None):
         raise ValueError('kind must be open-xy or user')
     if content and kind != KIND_OPEN_XY:
         raise Refused('only an Open-XY build ships content/: this one boots as given')
-    digest = sha256(image)
+    digest = sha256_hex(image)
     files = {'os.ldr': image, **{'content/' + rel: data for rel, data in content.items()}}
     fields = firmware_fields(NAME, digest[:12], kind, image)
     if slot:
@@ -370,7 +362,7 @@ def push(dev, files, detail=lambda line: None):
         keep = [  # moved over on the device: top-level files only (publish's scratch has no subfolders to move into)
             rel
             for rel, data in files.items()
-            if '/' not in rel and rel != 'files.sha256' and before.get(rel) == sha256(data)
+            if '/' not in rel and rel != 'files.sha256' and before.get(rel) == sha256_hex(data)
         ]
         session.retain(content, {rel: files['content/' + rel] for _, rel in content})
         session.publish(target, files, keep=keep)

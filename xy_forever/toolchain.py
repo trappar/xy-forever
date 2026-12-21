@@ -7,6 +7,8 @@ import os
 import platform
 from pathlib import Path
 
+from .common import sha256_hex
+
 ROOT = Path(__file__).resolve().parents[1]
 IN_IMAGE = '/opt/opxy-toolchain/out/blackfin'  # docker/toolchain.Dockerfile (open-xy's build path)
 PIN_SHA256 = '9a564de180954921cb2eccbe8fd9b2964072ccd4ca550eacb40c7f42394f0881'
@@ -47,7 +49,7 @@ def location(environ=os.environ):
 
 def authenticate(directory=None):
     raw = (ROOT / 'toolchains.json').read_bytes()
-    if hashlib.sha256(raw).hexdigest() != PIN_SHA256:
+    if sha256_hex(raw) != PIN_SHA256:
         raise ValueError('Reviewed toolchain pins changed')
     records = json.loads(raw)
     system = platform.system().lower()
