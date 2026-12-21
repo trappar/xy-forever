@@ -890,3 +890,34 @@ test('a link cut while a pack is sent: the notice says so, not "Not connected"',
   await expect(page.getByTestId('link')).toHaveText('Not connected');
   await page.close();
 });
+
+test('Files: an upload says Checking while the OP-XY reads the file back, as Content does', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  let release: (() => void) | undefined;
+  await page.routeWebSocket('**/xyf-relay?*', (socket) => {
+    const server = socket.connectToServer();
+    const replies = new v1.FrameParser();
+    socket.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      for (const frame of replies.feed(Buffer.from(message))) {
+        const bytes = Buffer.from(v1.encodeFrame(frame.type, frame.seq, frame.payload));
+        if (frame.type === (v1.TYPE['file.write_end'] | v1.REPLY)) release = () => socket.send(bytes); // held
+        else socket.send(bytes);
+      }
+    });
+  });
+  await page.goto(appUrl(`manage/files/?sim=${simPort}&dir=system`));
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('OP-XY/system', { timeout: 20_000 });
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({ name: 'check.txt', mimeType: 'text/plain', buffer: Buffer.from('checked') });
+  await expect(page.getByRole('region', { name: 'Checking check.txt' })).toBeVisible();
+  await expect.poll(() => release !== undefined).toBe(true);
+  release!();
+  await expect(page.getByRole('region', { name: 'Checking check.txt' })).toHaveCount(0);
+  await expect(page.locator('[data-path="/yaffs2/check.txt"]')).toBeVisible();
+  rmSync(join(simRoot, 'check.txt'));
+  await page.close();
+});
