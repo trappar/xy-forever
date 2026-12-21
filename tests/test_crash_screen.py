@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class CrashScreenTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        binary = xyf_hosttest.program('crash_screen')  # tests/crash_screen_main.cpp, sanitized
+        binary = xyf_hosttest.program('crash_screen')  # host/test/crash_screen_main.cpp, sanitized
         out = subprocess.run([str(binary)], check=True, capture_output=True, text=True).stdout
         cls.screens = [s.strip('\n').split('\n') for s in out.split('--\n') if s.strip()]
         cls.lib = P.build()

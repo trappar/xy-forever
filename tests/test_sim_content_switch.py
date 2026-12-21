@@ -355,12 +355,12 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             self.sim.advance(50)
 
     @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('sim/')
+    @pytest.mark.uses('host/sim/')
     def test_a_failed_rename_at_each_step(self):
         self.faults(1)
 
     @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('sim/')
+    @pytest.mark.uses('host/sim/')
     def test_a_power_cut_at_each_step(self):
         self.faults(2)
 

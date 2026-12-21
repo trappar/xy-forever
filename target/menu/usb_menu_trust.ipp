@@ -18,7 +18,7 @@ U32 usb_connection() {
 #if defined(XYF_MTP_USB)
     if (composite_on) return xyf::mtp_usb::stats().resets_bus;
 #endif
-#if defined(XYF_SIM) // the simulator (sim/stock.cpp, log)
+#if defined(XYF_SIM) // the simulator (host/sim/stock.cpp, log)
     return ::xyf_sim::usb_bus_resets();
 #else
     return 0;

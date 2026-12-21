@@ -4,8 +4,8 @@ testmon selects a test when Python it executed changed. A test also depends on:
   - the C++ of the hosttest modules, doctest files and programs it used (xyf_hosttest.observer: a bind/NAME.cpp,
     a *_test.cpp, a program's sources), with what they include and, for each header, the .cpp beside it
     (includes());
-  - the files named by its `uses` marker: @pytest.mark.uses('scripts/x.py', 'sim/') (a folder: every
-    file in it). Tests of the simulator tier use sim/.
+  - the files named by its `uses` marker: @pytest.mark.uses('scripts/x.py', 'host/sim/') (a folder: every
+    file in it). Tests of the simulator tier use host/sim/.
 Each run records, per test that ran, those files' hashes (pytest's cache, key xyf/deps). With --testmon,
 a test whose recorded files changed is taken out of testmon's deselection, so it runs, with the rest of its
 class (a setUpClass compile is recorded by the class's first test).
@@ -24,7 +24,7 @@ KEY = 'xyf/deps'
 _hashes = {}
 _includes = {}
 INCLUDE = re.compile(rb'^\s*#\s*include\s*"([^"]+)"', re.M)
-SEARCH = ('', 'native', 'target', 'third_party/doctest')  # hosttest/CMakeLists.txt's include folders
+SEARCH = ('', 'native', 'target', 'third_party/doctest')  # host/CMakeLists.txt's include folders
 
 
 def includes(rel):

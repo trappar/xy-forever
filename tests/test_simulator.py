@@ -1,4 +1,4 @@
-"""The device simulator (xyf_dev/sim.py, sim/): the real B service, A storage server, file
+"""The device simulator (xyf_dev/sim.py, host/sim/): the real B service, A storage server, file
 boot and peer session, built for the Mac, driven over TCP by xyf_host.py's own client.
 Covers every command the product build answers, the HELLO, a device pass and each fault hook.
 Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""

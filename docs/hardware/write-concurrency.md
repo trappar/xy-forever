@@ -17,7 +17,7 @@ not establish backpressure that prevents a second write body reaching the shared
 while the first is in use. Simply adding another pending write on B can therefore overwrite
 data still in use on A. Keep one write request outstanding until independent body ownership
 or the complete serialization contract is established. The simulator serializes A's body
-placement until its current request answers (`sim/link.cpp: a_service`); it cannot prove
+placement until its current request answers (`host/sim/link.cpp: a_service`); it cannot prove
 the stock interrupt's backpressure.
 
 The stock OS's two 16 KiB MTP upload buffers overlap USB receive with one writer task;

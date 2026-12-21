@@ -8,7 +8,7 @@
 // goes away and comes back), reaching the simulator through the relay. Each test starts a fresh simulator: a stock
 // OP-XY just after the write (`--fresh`); its port is hidden (the relay's status says not attached) while the page is
 // before the power cycle, as te-boot and file transfer have none. Skipped with the reason when Chrome or the simulator
-// cannot run here. No real-time waits: the device's clock moves by `until` (sim/clock.cpp), the page's own timers (its
+// cannot run here. No real-time waits: the device's clock moves by `until` (host/sim/clock.cpp), the page's own timers (its
 // looks, its polls) by Playwright's clock, and the checks wait for the page's events.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -78,7 +78,7 @@ async function powerOn(stock: 'stock' | 'missing'): Promise<SimInfo> {
 }
 
 const status = async (sim: SimInfo): Promise<Record<string, unknown>> => control(sim.control, 'status');
-/** Until cond, the device's clock moved on between looks (it moves only when told: sim/clock.cpp); no host time waited. */
+/** Until cond, the device's clock moved on between looks (it moves only when told: host/sim/clock.cpp); no host time waited. */
 const until = (what: string, cond: () => boolean | Promise<boolean>): Promise<boolean> =>
   simUntil(running!.sim.control, what, cond);
 /** Once the page has the reply to every request it sent (the device answers on its own time, however slowly the

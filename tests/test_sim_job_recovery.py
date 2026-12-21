@@ -120,7 +120,7 @@ class Recovery(Switch, unittest.TestCase):
         self.cut_at_sampled_io_boundaries(undo=True)
 
     @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('sim/')
+    @pytest.mark.uses('host/sim/')
     def test_repeated_interrupted_replay_and_undo(self):
         previous = self.default()
         target = self.build('alpha')

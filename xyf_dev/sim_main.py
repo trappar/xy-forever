@@ -72,7 +72,7 @@ def main(argv=None):
         action='store_true',
         help='tests only (clients/ts/test/simulators.ts): idle device time stands still until the control port moves '
         "it. Without it, idle device time follows the clock on the wall, so the device's own timers (a deferred save, "
-        "a keepalive) fire at a person's pace, as a web page or a script on the endpoint needs (sim/clock.cpp)",
+        "a keepalive) fire at a person's pace, as a web page or a script on the endpoint needs (host/sim/clock.cpp)",
     )
     parser.add_argument('--idle-wall', action='store_true', help=argparse.SUPPRESS)  # the default now (#457)
     args = parser.parse_args(argv)

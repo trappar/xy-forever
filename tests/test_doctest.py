@@ -1,4 +1,4 @@
-"""The C++ unit tests (tests/native/*_test.cpp, doctest), in the doctest binary `uv sync` built (hosttest/): one
+"""The C++ unit tests (tests/native/*_test.cpp, doctest), in the doctest binary `uv sync` built (host/): one
 run of every case, in the gate tier (one sanitized process start per file cost too much CPU on CI). A failure
 names its file and case."""
 

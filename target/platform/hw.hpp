@@ -11,13 +11,13 @@
 //  - XYF_PTR(T*, address), XYF_ADDR(U32, pointer): a device address as a pointer and back. In the simulator an
 //    address maps to emulated device memory, and a host pointer device code keeps as a 32-bit word gets a stable
 //    32-bit stand-in. Any other cast (pointer to pointer, uintptr_t arithmetic) stays a reinterpret_cast;
-//  - XYF_FN(F, address): the stock function of type F at a fixed address (the simulator: sim/stock.cpp's shims);
+//  - XYF_FN(F, address): the stock function of type F at a fixed address (the simulator: host/sim/stock.cpp's shims);
 //  - XYF_CYCLES(low, high), XYF_STACK_POINTER(sp): read the cycle counter, the stack pointer; XYF_FLUSH(a),
 //    XYF_FLUSHINV(a), XYF_IFLUSH(a): a cache line; XYF_SSYNC(), XYF_CSYNC(); XYF_MODULE_END: the linked module's end.
 #include <stdint.h>
 
 #if defined(XYF_SIM)
-#include "../../sim/sim.hpp"
+#include "../../host/sim/sim.hpp"
 namespace xyf { namespace hw {
 template<class P, class I> inline P ptr(I address) { return reinterpret_cast<P>(::xyf_sim::host(uint32_t(address))); }
 template<class I, class P> inline I addr(P pointer) {

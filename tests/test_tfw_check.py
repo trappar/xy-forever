@@ -39,7 +39,7 @@ REASONS = ('pass', 'read', 'not_package', 'key_index', 'no_otp', 'public_key', '
 
 @pytest.mark.gate
 class NativeCheck(Extractor):
-    """The host build of the device's check (host/tfw_extract.cpp check)."""
+    """The host build of the device's check (host/tools/tfw_extract.cpp check)."""
 
     def check(self, data, *args, keys=KEYS, public_key=PUBLIC_KEY, name='check'):
         path = self.root / (name + '.bin')

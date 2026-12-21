@@ -1,5 +1,5 @@
 """native/memory.cpp, the device's memcpy, memset, memmove and memcmp: the same results as the host libc's on random
-buffers (tests/memory_main.cpp, the file compiled alone with its symbols renamed). The simulator links libc's."""
+buffers (host/test/memory_main.cpp, the file compiled alone with its symbols renamed). The simulator links libc's."""
 
 import subprocess
 import unittest

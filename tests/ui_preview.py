@@ -13,7 +13,7 @@ WIDTH, HEIGHT, STRIDE = 480, 216, 256
 
 
 def build():
-    """The screens' C++ (the extension's ui module: hosttest/bind/ui.cpp)."""
+    """The screens' C++ (the extension's ui module: host/bind/ui.cpp)."""
     return xyf_hosttest.module('ui')
 
 

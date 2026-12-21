@@ -1,5 +1,5 @@
 #include "doctest.h"
-#include "../../sim/placement.hpp"
+#include "../../host/sim/placement.hpp"
 
 #if defined(__linux__)
 TEST_CASE("simulator: CPU placement never widens the caller's allowed set") {

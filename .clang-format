@@ -1,5 +1,5 @@
-# clang-format (`mise run format`; the pre-commit hook): first-party C++ only (native/, target/, sim/, host/,
-# hosttest/, tests/). third_party/ and the generated .inc tables keep their own layout (mise.toml's format task).
+# clang-format (`mise run format`; the pre-commit hook): first-party C++ only (native/, target/, host/, tests/).
+# third_party/ and the generated .inc tables keep their own layout (mise.toml's format task).
 # Close to the existing style: 4 spaces, 120 columns, attached braces, short bodies kept on one line.
 BasedOnStyle: LLVM
 Standard: Latest

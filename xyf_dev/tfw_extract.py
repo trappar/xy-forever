@@ -1,7 +1,7 @@
 """OS-only extraction from an official .tfw on the host (docs/hardware/tfw.md).
 
 Runs the device's own freestanding extractor (native/tfw_os.cpp) and signature check
-(native/tfw_signature.cpp, native/p224.cpp), compiled for the Mac with host/tfw_extract.cpp as
+(native/tfw_signature.cpp, native/p224.cpp), compiled for the Mac with host/tools/tfw_extract.cpp as
 its adapter: no Python decoder. The .tfw key and the vendor public key come from the private area
 (keys/opxy-update-keys.json by key index, keys/opxy-tfw-public-key.json) and reach the extractor
 on a pipe; they are never printed, logged or written.
@@ -32,8 +32,8 @@ class ExtractError(ValueError):
 
 
 def build(sanitize=False):
-    """The host extractor, host/tfw_extract.cpp (hosttest/CMakeLists.txt; `uv sync` builds it); sanitized: the
-    ASan/UBSan one, its main run by tests/fork_each.cpp."""
+    """The host extractor, host/tools/tfw_extract.cpp (host/CMakeLists.txt; `uv sync` builds it); sanitized: the
+    ASan/UBSan one, its main run by host/test/fork_each.cpp."""
     import xyf_hosttest
 
     return xyf_hosttest.program('tfw_extract' + ('_sanitized' if sanitize else ''))

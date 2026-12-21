@@ -1,0 +1,27 @@
+[project]
+name = "xyf-hosttest"
+version = "0.1.0"
+description = "XY Forever's native code built for the host: the tests' nanobind extension, doctest binary and programs, the host tools, the simulator"
+license = "MIT"
+requires-python = ">=3.14"
+
+[build-system]
+requires = ["scikit-build-core>=1.0", "nanobind>=3.0"]
+build-backend = "scikit_build_core.build"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build-dir = "../build/hosttest/{wheel_tag}"   # kept between builds: a C++ edit recompiles only what it touched
+cmake.build-type = "Release"
+wheel.packages = ["src/xyf_hosttest"]
+
+[tool.uv]
+# `uv sync` (and so `uv run`) rebuilds the package when any of these change: the C++ it compiles.
+cache-keys = [
+  { file = "pyproject.toml" }, { file = "CMakeLists.txt" }, { file = "bind/*" },
+  { file = "../native/**/*" }, { file = "../target/**/*" }, { file = "../tests/native/**/*" },
+  { file = "sim/*" }, { file = "test/*" }, { file = "tools/*" }, { file = "../third_party/**/*" },
+  # The simulator's source lists, defines and trace fixture (sim/generate.py).
+  { file = "../xyf_dev/sim.py" }, { file = "../xyf_dev/sim_sources.py" }, { file = "../xyf_dev/build/release.py" },
+  { file = "../xyf_dev/build/xyf_build.py" }, { file = "../xyf_dev/build/probe_report.py" },
+]

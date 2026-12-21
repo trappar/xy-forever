@@ -27,7 +27,7 @@ dev = [
   "ruff==0.17.6",
   "clang-format==23.1.5",
 ]
-# The C++ built for the host for the tests (hosttest/: a nanobind extension and the doctest binary). Synced by
+# The C++ built for the host for the tests (host/: a nanobind extension and the doctest binary). Synced by
 # default; a machine that runs no Python suite (CI's Linux job) can skip it: uv sync --no-group native.
 native = ["xyf-hosttest", "scikit-build-core>=1.0", "nanobind>=3.0", "cmake>=3.20", "ninja>=1.11"]
 
@@ -54,7 +54,7 @@ packages = ["xyf_dev"]   # the repository's tooling, never published; the publis
 [tool.uv]
 package = true
 default-groups = ["dev", "native"]
-# hosttest builds in the project environment (its build requirements are in the native group): an isolated build
+# host/ builds in the project environment (its build requirements are in the native group): an isolated build
 # would start each time in a new environment, and scikit-build-core then recompiles everything.
 no-build-isolation-package = ["xyf-hosttest"]    # `uv sync` installs xyf_dev and xy_forever (editable) into .venv: no sys.path edits anywhere
 
@@ -63,13 +63,13 @@ members = ["clients/python"]
 
 [tool.uv.sources]
 xy-forever = { workspace = true }
-xyf-hosttest = { path = "hosttest" }
+xyf-hosttest = { path = "host" }
 
 [tool.vulture]
 # `uv run vulture`: dead code. Its false positives: tests/vulture_whitelist.py. The names below are found by pytest
 # and the device pass, not by calls; "[A-Z][a-z]*" is a test class (pytest finds unittest classes by type, not by name).
 # usb_proto_ids.py is generated from protocol/v1.json: it lists the whole protocol, used or not.
-paths = ["clients/python/src", "xyf_dev", "scripts", "tests", "re", "hosttest"]
+paths = ["clients/python/src", "xyf_dev", "scripts", "tests", "re", "host"]
 exclude = ["clients/python/src/xy_forever/usb_proto_ids.py"]
 ignore_names = ["step_*", "test_*", "setUp*", "tearDown*", "pytest_*", "Test*", "[A-Z][a-z]*", "log_message"]
 min_confidence = 60

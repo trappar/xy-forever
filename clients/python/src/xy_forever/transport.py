@@ -249,7 +249,7 @@ def close_sim_control(address):
 def sim_pause(address, seconds):
     """A host's pause against the simulator: its device clock moves on that long (control "advance MS" on the control
     port address names, answered once it is there), in no host time. The device sees the pause as on the OP-XY
-    (sim/clock.cpp: device time stands still while nothing is due). A simulator that cannot be reached is an error,
+    (host/sim/clock.cpp: device time stands still while nothing is due). A simulator that cannot be reached is an error,
     never a wall-clock wait. One kept control connection per simulator: a pause each few milliseconds of host time
     would otherwise use up the local ports."""
     host, _, control = sim_address(address)

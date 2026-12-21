@@ -64,7 +64,7 @@ class FatHelpers:
 
 
 @pytest.mark.gate
-@pytest.mark.uses('sim/')
+@pytest.mark.uses('host/sim/')
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class WorkspacesSim(FatHelpers, unittest.TestCase):
     connect = S.SimulatorTest.connect
@@ -316,7 +316,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
 
 
 @pytest.mark.gate
-@pytest.mark.uses('sim/')
+@pytest.mark.uses('host/sim/')
 @unittest.skipIf(U.UNAVAILABLE, U.UNAVAILABLE)
 class WorkspacesUninstall(FatHelpers, U.UninstallBase):
     def test_uninstall_restores_stock_workspace_even_when_disabled(self):

@@ -170,7 +170,7 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
       let status = await control(sim!.control, 'status');
       while (status['a_silenced'] === silenced) status = await control(sim!.control, 'status');
       // B gives up on A after 5 s of its own clock. B waiting on A runs that clock on, in no host time
-      // (sim/clock.cpp): device time, never the host's, measures it.
+      // (host/sim/clock.cpp): device time, never the host's, measures it.
       const before = status['clock_ms'] as number;
       await control(sim!.control, 'set hold_clock 0');
       expect(isXyfError(await link, 'link')).toBe(true);

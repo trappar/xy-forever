@@ -555,7 +555,7 @@ class ExtractorTests(Extractor):
 class SanitizedDamageTests(Extractor):
     """Random damage to the clear ZIP (re-encrypted, so it gets past the container checks)."""
 
-    sanitize = True  # ASan/UBSan, with tests/fork_each.cpp: one sanitizer start for the 120 runs
+    sanitize = True  # ASan/UBSan, with host/test/fork_each.cpp: one sanitizer start for the 120 runs
 
     def test_random_damage_fails_cleanly_or_changes_nothing(self):
         payload, spans, directory = build_zip(standard())

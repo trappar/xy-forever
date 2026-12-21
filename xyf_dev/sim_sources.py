@@ -1,5 +1,5 @@
 """Source groups built by the device simulator: target/ (TARGET_SOURCES, the hosted ones, by path under target/),
-native/, sim/."""
+native/, host/sim/."""
 
 TARGET_SOURCES = (
     'menu/usb_menu',

@@ -143,7 +143,7 @@ class GoldenFramesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # The device encoder (target/usb/usb_proto.cpp with the generated header), built for the host.
-        lib = xyf_hosttest.program('proto')  # tests/proto_bridge.cpp
+        lib = xyf_hosttest.program('proto')  # host/test/proto_bridge.cpp
         cls.lib = C.CDLL(str(lib))
         cls.lib.proto_encode.restype = C.c_uint
 

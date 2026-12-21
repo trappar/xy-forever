@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CC: clang # the host C++ build (hosttest/) with clang, as on a Mac, through ccache
+      CC: clang # the host C++ build (host/) with clang, as on a Mac, through ccache
       CXX: clang++
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache

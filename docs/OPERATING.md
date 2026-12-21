@@ -16,7 +16,7 @@ at the device. The rules in [SAFETY.md](SAFETY.md) are binding for everything he
 - [Frame log and paces](operating/paces.md): the menu loop's timing (`xyf-host frames`), `scripts/paces.py` timing every operation
 - [At the device](operating/at-the-device.md): taking control of the device, timing, reports, the dev menu, working with the person at the device
 - [Device lease](operating/device-lease.md): holding the OP-XY for a whole session (`xyf_dev.device_session`), the device lock
-- [Host C++](operating/host-build.md): the one CMake build of the tests', host tools' and simulator's C++ (`hosttest/`)
+- [Host C++](operating/host-build.md): the one CMake build of the tests', host tools' and simulator's C++ (`host/`)
 - [Development tools](operating/dev-tools.md): mise, uv, pnpm, the private folder (`xyf.local.json`), Docker and the build image, Open-XY upstream
 - [xyf logs and xyf settings](operating/xyf-commands.md): what each prints and means
 - [The developer package](operating/pypi.md): `xy-forever` on PyPI (`xyf`): what goes in, its check, versions and publishing

@@ -2,13 +2,13 @@
 
 The simulator runs the device's own C++ on the Mac: B's USB service and menu link, A's storage
 server, both sides of the file boot and the peer session, cold_storage's yaffs session. Each
-processor is a process; they talk through the board (sim/runtime.cpp), which relays the link,
+processor is a process; they talk through the board (host/sim/runtime.cpp), which relays the link,
 injects faults and power-cycles. B's USB CDC endpoint is a TCP port on 127.0.0.1 that carries
 the device's raw byte stream; it exists only while the service has USB on, so a restart drops
 the connection and the port comes back as the device re-enumerates.
 
 The simulator compiles target/ as the product does, with XYF_SIM: target/platform/hw.hpp holds the few hardware
-primitives twice (device addresses through emulated memory, stock calls to the host shims in sim/stock.cpp, the
+primitives twice (device addresses through emulated memory, stock calls to the host shims in host/sim/stock.cpp, the
 cycle counter, cache and stack pointer from the board), and a hosted source's device part is guarded
 `defined(__bfin__) || defined(XYF_SIM)`. The stock 1.2.1 bootloader image (private) is loaded into each processor's
 memory, so every CRC identity check runs against the real bytes.
@@ -56,7 +56,7 @@ def product_defines(version=None, mode='xyf-product', switches=None, hello=None)
         '-DXYF_BUILD_MODE="%s"' % mode[len('xyf-') :],
     ]
     flags += ['-D%s=1' % s for s in sorted(switches)]
-    if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; sim/devices.cpp halts B in place of the fault
+    if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; host/sim/devices.cpp halts B in place of the fault
         flags += xyf_build.CRASH_TRIGGER_DEFINES
     if mode == xyf_build.REHEARSAL_MODE:  # #417: the uninstall rehearsal
         flags += xyf_build.REHEARSAL_DEFINES
@@ -109,7 +109,7 @@ def available():
 
 
 PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'  # builds 153 and earlier (--pre-v1)
-# The variants `uv sync` builds (hosttest/CMakeLists.txt): name -> product_defines() options. Another one (--version,
+# The variants `uv sync` builds (host/CMakeLists.txt): name -> product_defines() options. Another one (--version,
 # --crash-trigger) is built on first use (build()).
 VARIANTS = {
     'default': {},
@@ -121,7 +121,7 @@ VARIANTS = {
 
 def build(**options):
     """The simulator binary for product_defines(**options): a variant `uv sync` built (VARIANTS), else one CMake
-    builds into the repository's build/sim/ (hosttest/sim/CMakeLists.txt; incremental, one folder per variant)."""
+    builds into the repository's build/sim/ (host/sim/CMakeLists.txt; incremental, one folder per variant)."""
     import xyf_hosttest
 
     defines = product_defines(**options)
@@ -131,7 +131,7 @@ def build(**options):
     key = json.dumps(options, sort_keys=True)
     folder = ROOT / 'build' / 'sim' / sha256_hex(key.encode())[:12]
     venv = Path(sys.executable).parent  # cmake and ninja: the native dependency group
-    configure = [str(venv / 'cmake'), '-S', str(ROOT / 'hosttest/sim'), '-B', str(folder), '-G', 'Ninja']
+    configure = [str(venv / 'cmake'), '-S', str(ROOT / 'host/sim'), '-B', str(folder), '-G', 'Ninja']
     configure += ['-DCMAKE_MAKE_PROGRAM=%s' % (venv / 'ninja'), '-DPython_EXECUTABLE=%s' % sys.executable]
     for argv in (configure + ['-DXYF_SIM_OPTIONS=' + key], [str(venv / 'cmake'), '--build', str(folder)]):
         result = procgroup.run(argv, capture_output=True, text=True, timeout=bounds.COMPILE_S)
@@ -153,7 +153,7 @@ def stock_mem():
 
 
 def write_generated(out, write):
-    """The simulator's generated include (hosttest/generate.py, at build time): gen/trace_expected.inc, the trace
+    """The simulator's generated include (host/sim/generate.py, at build time): gen/trace_expected.inc, the trace
     fixture. write(path, bytes) writes one file."""
     from xyf_dev.build.probe_report import report_only_fixture
 
@@ -245,7 +245,7 @@ def otp_fields(keys=None, public_key_file=None):
     return bytes(out)
 
 
-DEADLINE_EXIT = 124  # xyf_sim's exit status at its deadline (sim/runtime.cpp exit_deadline)
+DEADLINE_EXIT = 124  # xyf_sim's exit status at its deadline (host/sim/runtime.cpp exit_deadline)
 
 
 class DeadlinePassed(TimeoutError):
@@ -278,7 +278,7 @@ class Simulator:
         control_port=0,
     ):
         """otp: B's OTP fields for the ROM stand-in (otp_fields()); None: an OTP that answers nothing.
-        Device time moves only under the simulator's control (sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
+        Device time moves only under the simulator's control (host/sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
         guard already set, as after the stock bootloader's encrypted-image read. ask: #65's question as on the device
         (Ask before USB control as settings.json says); False (tests that are not about it): the setting reads Off,
         so no serial request waits for an answer nobody gives. deadline_s: the board stops on its own that
@@ -451,7 +451,7 @@ class Simulator:
     def settle(self, limit_ms=2000):
         """Returns once the device is at rest, as a host that comes a moment later finds it: device time moves on
         until 10 ms pass with nothing done (at most limit_ms: a device that polls on its own never comes to rest),
-        then until its clock stands still, nothing due (sim/clock.cpp)."""
+        then until its clock stands still, nothing due (host/sim/clock.cpp)."""
         work = self.status()['work']
         for _ in range(limit_ms // 10):
             self.advance(10)

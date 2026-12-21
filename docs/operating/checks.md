@@ -43,7 +43,7 @@ machine; `--testmon` by its tracing. Wall time is only reported. The TS suites' 
 simulator and Chrome processes it drives (`clients/ts/test/cpu.ts`). Every test is also bounded, to end a hang,
 never a slow run (`clients/python/src/xy_forever/bounds.py`): past it the run prints HUNG with every thread's traceback and its
 worker's process group ends. `test-changed` adds to testmon's Python tracking the C++ each test used (a
-`hosttest/` module, doctest file or program and its includes) and files it runs as a subprocess
+`host/` module, doctest file or program and its includes) and files it runs as a subprocess
 (`@pytest.mark.uses('scripts/x.py')`).
 
 All host C++ (the tests', the host tools', the simulator's) is one CMake build: [host C++](host-build.md).

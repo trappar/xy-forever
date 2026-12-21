@@ -157,11 +157,11 @@ class KeyUiTest(unittest.TestCase):
             self.assertAlmostEqual(ms / (seconds * 1000), 1, delta=0.005)
 
     def test_menu_busy_guard_matches_the_simulator(self):
-        """key_ui and the simulator's mirror (sim/devices.cpp) hold the same menu actions
+        """key_ui and the simulator's mirror (host/sim/devices.cpp) hold the same menu actions
         while a job owns the write window: Continue and the first row's apply (#197), the actions that boot
         (`boots`)."""
         expected = {'continue_boot', 'apply'}
-        for path in ('target/ui/key_ui.cpp', 'sim/menu_keys.ipp'):
+        for path in ('target/ui/key_ui.cpp', 'host/sim/menu_keys.ipp'):
             text = unit_text(ROOT / path)
             at = text.index('menu_busy()')
             head = text[text.rindex('const bool boots =', 0, at) : at]
@@ -177,22 +177,22 @@ class KeyUiTest(unittest.TestCase):
         self.assertNotIn('page_claim', unit_text(ROOT / 'target/ui/key_ui.cpp'))
 
     def test_simulator_mirrors_every_menu_action(self):
-        """The simulator does not compile key_ui.cpp: sim/devices.cpp handles each menu action key_ui does (but
+        """The simulator does not compile key_ui.cpp: host/sim/devices.cpp handles each menu action key_ui does (but
         MTP mode, which the simulator now runs as the MTP session, while key_ui has no session yet). Both set every
         setting through usb_menu::settings_set and no longer turn knob rows by a stored direction (the demo setting
         left)."""
         actions = {}
-        for path in ('target/ui/key_ui.cpp', 'sim/devices.cpp'):
+        for path in ('target/ui/key_ui.cpp', 'host/sim/devices.cpp'):
             text = unit_text(ROOT / path)
-            if path == 'sim/devices.cpp':  # its part: the keys (dispatch)
-                text += (ROOT / 'sim/menu_keys.ipp').read_text()
+            if path == 'host/sim/devices.cpp':  # its part: the keys (dispatch)
+                text += (ROOT / 'host/sim/menu_keys.ipp').read_text()
             actions[path] = set(re.findall(r'Action::(\w+)', text))
             self.assertIn('set_setting', actions[path], path)
             self.assertIn('usb_menu::settings_set(', text, path)
             self.assertNotIn('memory_flip', text, path)
             self.assertNotIn('settings::direct(', text, path)
             self.assertNotIn('knob_reversed', text, path)
-        self.assertEqual(actions['target/ui/key_ui.cpp'] - actions['sim/devices.cpp'], set())
+        self.assertEqual(actions['target/ui/key_ui.cpp'] - actions['host/sim/devices.cpp'], set())
 
     def test_call_audit_is_straight_line_only(self):
         listing = '\n'.join(
