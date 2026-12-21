@@ -65,6 +65,8 @@ def default_refresh():
     start = boot.index('if (xyf::state_write::collect(a_collector, command)) {')
     update = boot[boot.index('\n', start) : boot.index('        session.touch(now());', start)]
     bodies = 'namespace usb_menu {\n' + owner + '\n}\n'
+    rescan = function(boot, 'U32 a_rescan(').replace('cold_storage::Stock121ReadOnlySession&', 'TestFs&')
+    bodies += rescan.replace('    Result& r = result;\n', '').replace('a_storage_word', 'XYF_A_STORAGE_WORD')
     bodies += 'void a_commit() {\n' + update + '\n}\n'
     bodies += function(boot, 'U32 a_default_index(')
     bodies += 'namespace xyf_boot {\n' + function(boot, 'bool refresh_catalog()') + '\n}\n'

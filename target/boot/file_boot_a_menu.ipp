@@ -157,19 +157,7 @@ void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySessi
         usb_menu::a_set_default(storage, lib, a_collector.hash);
         // Refresh even after a failed write: the newer slot may have reached
         // storage before a later verification/remount failure was reported.
-        xyf::library::detail::reset(lib);
-        r.menu.scan_error = 0xffu;
-        if (mounted && storage.direct_ready()) {
-            const xyf::library::Error error =
-                xyf::library::scan_direct(storage, lib, XYF_PTR(Byte*, xyf_boot::scan_buffer), xyf_boot::scan_capacity);
-            r.menu.scan_error = U32(error);
-            if (error != xyf::library::Error::ok) xyf::library::detail::reset(lib);
-        }
-        r.library.count = lib.count;
-        r.library.skipped = lib.skipped;
-        catalog_bytes = xyf::catalog::encode(lib, XYF_PTR(Byte*, xyf_boot::catalog_buffer), xyf_boot::catalog_capacity,
-                                             XYF_A_STORAGE_WORD);
-        r.menu.catalog_bytes = catalog_bytes;
+        catalog_bytes = a_rescan(storage, mounted, lib);
         session.touch(now());
         return;
     }
