@@ -445,7 +445,7 @@
         {"name": "serial", "type": "bytes[16]", "doc": "unit USB serial, zero padded when unavailable; match it to the stock USB device after restart"}
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
-      "doc": "Starts the same uninstall as Settings. The device restores official 1.2.1 content and firmware, removes XY Forever's files, verifies the stock boot write and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
+      "doc": "Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, that check ends and the uninstall starts (it checks again); any other work answers `busy`. The device restores official 1.2.1 content and firmware, removes XY Forever's files, verifies the stock boot write and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
     },
     {
       "type": "0x30", "name": "device.reboot", "symbol": "reboot", "class": "product", "since": "1.0", "switch": null,

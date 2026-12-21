@@ -46,9 +46,10 @@ the user first. Since 1.0.
 
 ### 0x22 `boot.uninstall_start`
 
-Start the device's stock restoration and restart. Starts the same uninstall as Settings. The device restores official 1.2.1 content and firmware, removes XY
-Forever's files, verifies the stock boot write and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job.
-Confirm the return of the stock OS before reporting success.
+Start the device's stock restoration and restart. Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, that check ends
+and the uninstall starts (it checks again); any other work answers `busy`. The device restores official 1.2.1 content and firmware, removes XY Forever's files,
+verifies the stock boot write and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return
+of the stock OS before reporting success.
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|

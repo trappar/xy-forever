@@ -133,6 +133,18 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual(self.job()[1]['phase'], 9)
         self.assertEqual(self.snapshot(), before)
 
+    @pytest.mark.gate
+    def test_web_start_ends_the_uninstall_pages_check(self):
+        """The web's start while the device's Uninstall page runs its own check: the check ends and the uninstall
+        starts (it checks again). (Since the busy rule, the start answered busy and the web's Uninstall failed.)"""
+        self.sim.set('a_slow_ms', 300)  # the page's check long enough to send the start in it
+        self.uninstall_page()
+        code, payload = self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))
+        self.sim.set('a_slow_ms', 0)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.job()[1]['job'], struct.unpack_from('<I', payload)[0])
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+
     def boot_in_a_save(self):
         """Settings' first page: its value changed (knob 3's push), m1 home, m4 while the change is written."""
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))

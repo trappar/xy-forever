@@ -66,6 +66,9 @@ extern UninstallJob uninstall_job;
 bool uninstall_active();
 bool uninstall_owned();
 U32 uninstall_begin();
+// boot.uninstall_start (confirmed) before the busy rule: the Uninstall page's own check ends (check_stop), so it never
+// makes the start answer busy; the uninstall checks again.
+void uninstall_check_yield(const uint8_t* payload, U32 length);
 void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length);
 void uninstall_view(JobView& v);
 void uninstall_status(uint8_t seq, U32 want);

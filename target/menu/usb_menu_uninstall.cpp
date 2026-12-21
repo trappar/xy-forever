@@ -75,6 +75,9 @@ U32 uninstall_begin() {
     uninstall_stage(un_root, "Checking device files");
     return P::s_ok;
 }
+void uninstall_check_yield(const uint8_t* payload, U32 length) {
+    if (length == 4 && P::get32(payload) == 1) check_stop();
+}
 void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 code = length == 4 && P::get32(payload) == 1 ? uninstall_begin() : U32(P::s_bad_request);
     if (code) {
