@@ -95,6 +95,79 @@ class UploadTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, 'file.write_data'):
             host_write.write_stream(dev, '/yaffs2/x', data)
 
+    def test_pipeline_range_recovers_in_1_kib_pieces_and_jumps_past_acknowledged_bytes(self):
+        data = bytes(i & 0xFF for i in range(2 * P.ids.MAX_DATA + 500))
+        crc, sha = zlib.crc32(data), hashlib.sha256(data).digest()
+        dev = xyf_host.Device(None)
+        dev.hello_info = mock.Mock(pipe=4)
+        calls, pipelines, progress = [], [], []
+
+        def call(kind, payload=b'', timeout=None):
+            calls.append((kind, payload, timeout))
+            if kind == P.ids.WRITE_BEGIN:
+                return 0, b''
+            if kind == P.ids.WRITE_DATA:
+                offset = struct.unpack_from('<I', payload)[0]
+                self.assertEqual((offset, len(payload) - 4), (0, P.ids.PUT_CHUNK))
+                # First 4 KiB chunk had actually landed on the device before its ok reply was lost.
+                return 0, struct.pack('<I', P.ids.MAX_DATA)
+            self.assertEqual(kind, P.ids.WRITE_END)
+            return 0, struct.pack('<III', len(data), crc, 0) + sha
+
+        def pipeline(kind, payloads, depth, timeout):
+            sent = [struct.unpack_from('<I', p)[0] for p in payloads]
+            pipelines.append((depth, timeout, sent))
+            if len(pipelines) == 1:
+                yield P.ids.S_RANGE, b''
+                return
+            done = P.ids.MAX_DATA
+            for offset in sent:
+                self.assertEqual(offset, done)
+                done = min(done + P.ids.PUT_CHUNK, len(data))
+                yield 0, struct.pack('<I', done)
+
+        dev.call = call
+        dev.pipeline = pipeline
+        code, written, back, _, back_sha = host_write.write_stream(
+            dev, '/yaffs2/x', data, lambda d, t: progress.append(d)
+        )
+        self.assertEqual((code, written, back, back_sha), (0, len(data), crc, sha))
+        self.assertEqual(pipelines[0][:2], (4, 0.35))
+        self.assertEqual(pipelines[1][:2], (4, 0.35))
+        self.assertEqual(pipelines[1][2][0], P.ids.MAX_DATA)
+        self.assertEqual(progress[0], P.ids.MAX_DATA)
+        self.assertEqual(progress[-1], len(data))
+        self.assertEqual(progress, sorted(set(progress)))
+
+    def test_unrecoverable_range_or_silent_write_stops_without_write_end(self):
+        data = bytes(2 * P.ids.MAX_DATA)
+        # Persistent range on the single recovery probe fails at once without write_end.
+        dev = xyf_host.Device(None)
+        dev.hello_info = mock.Mock(pipe=4)
+        dev.call = mock.Mock(side_effect=[(0, b''), (P.ids.S_RANGE, b'')])
+        dev.pipeline = mock.Mock(return_value=(r for r in [(P.ids.S_RANGE, b'')]))
+        self.assertEqual(host_write.write_stream(dev, '/yaffs2/x', data)[:2], (P.ids.S_RANGE, 0))
+        self.assertEqual(len(dev.call.call_args_list), 2)
+
+        # Silent port: bounded retries without progress, final probe gets the full command timeout, no write_end.
+        silent = xyf_host.Device(None)
+        silent.t = mock.Mock()
+        silent.hello_info = mock.Mock(pipe=4)
+        timeouts = []
+
+        def silent_call(kind, payload=b'', timeout=None):
+            if kind == P.ids.WRITE_BEGIN:
+                return 0, b''
+            timeouts.append(timeout)
+            raise TimeoutError('silent')
+
+        silent.call = silent_call
+        silent.pipeline = mock.Mock(side_effect=TimeoutError('silent'))
+        with self.assertRaises(TimeoutError):
+            host_write.write_stream(silent, '/yaffs2/x', data)
+        self.assertEqual(timeouts, [0.35, 0.35, 0.35, host_write.timeout_of(P.ids.WRITE_DATA)])
+        self.assertEqual(silent.t.pause.call_count, 4)
+
 
 class HostWriteTests(unittest.TestCase):
     def test_package_file_over_the_hash_limit_reads_through_the_last_empty_range(self):

@@ -26,37 +26,85 @@ def in_write_area(path):
     return root == '/fat32/' or (first != 'upgrade' and not (len(rest) == 1 and first == 'bootloader.dev'))
 
 
+# #540: a piece cut short on the way is dropped by the device (bad CRC), and the pieces after it in flight answer range.
+# Resume at the first unconfirmed byte in smaller pieces, after a wait past the device's partial-frame reset (as
+# clients/ts sendPieces).
+WRITE_RETRY_S = (P.ids.IDLE_RESET_MS + 100) / 1000.0
+WRITE_RESUMES = 4
+
+
 def timeout_of(kind):
     return P.ids.COMMANDS[kind]['timeout_ms'] / 1000.0
 
 
 def send_chunks(dev, kind, data, progress):
-    """Send stage.data or file.write_data. Return the status and bytes acknowledged before any failure."""
+    """Send stage.data or file.write_data. Return the status and bytes acknowledged before any failure.
+
+    Pipelined (hello pipe above 1), a lost piece (range) or a stall resumes at the first unconfirmed byte: one PUT_CHUNK
+    piece alone, whose reply says what the device has, then PUT_CHUNK pieces in flight. At most WRITE_RESUMES tries
+    without progress, the last with the full timeout. A resend inside what the device has is ok and leaves it
+    unchanged; the end request checks the file."""
     info = getattr(dev, 'hello_info', None)
     depth = info.pipe if info is not None and hasattr(dev, 'pipeline') else 1
-    step = P.ids.MAX_DATA if depth > 1 else P.ids.PUT_CHUNK
+    name = P.ids.COMMANDS[kind]['name']
     timeout = timeout_of(kind)
-    offsets = range(0, len(data), step)
-    payloads = (struct.pack('<I', at) + data[at : at + step] for at in offsets)
-    replies = (
-        dev.pipeline(kind, payloads, depth, timeout)
-        if depth > 1
-        else (dev.call(kind, payload, timeout=timeout) for payload in payloads)
-    )
-    with closing(replies):
-        for at, (code, body) in zip(offsets, replies, strict=True):
+    done = 0
+
+    def check(body, end, ahead):
+        """The device's received count after the piece ending at end; pipelined, it can be ahead (a resend's)."""
+        nonlocal done
+        if len(body) != 4:
+            raise OSError('%s: invalid received count' % name)
+        received = struct.unpack('<I', body)[0]
+        if not end <= received <= (len(data) if depth > 1 else end):
+            raise OSError('%s: device has %d bytes, expected %d' % (name, received, end))
+        done = received if ahead else end
+        if progress:
+            progress(done, len(data))
+
+    if depth <= 1:
+        for at in range(0, len(data), P.ids.PUT_CHUNK):
+            piece = data[at : at + P.ids.PUT_CHUNK]
+            code, body = dev.call(kind, struct.pack('<I', at) + piece, timeout=timeout)
             if code:
                 return code, at
-            end = min(at + step, len(data))
-            # A pipelined retry can report later chunks the device has already received (clients/ts sendPieces).
-            if len(body) != 4:
-                raise OSError('%s: invalid received count' % P.ids.COMMANDS[kind]['name'])
-            received = struct.unpack('<I', body)[0]
-            maximum = len(data) if depth > 1 else end
-            if not end <= received <= maximum:
-                raise OSError('%s: device has %d bytes, expected %d' % (P.ids.COMMANDS[kind]['name'], received, end))
-            if progress:
-                progress(end, len(data))
+            check(body, at + len(piece), False)
+        return 0, len(data)
+
+    wait = min(WRITE_RETRY_S, timeout)
+    resumes = WRITE_RESUMES if timeout > wait else 0
+    step, stalled = P.ids.MAX_DATA, 0
+    while done < len(data):
+        try:
+            if stalled:
+                piece = data[done : done + step]
+                code, body = dev.call(
+                    kind, struct.pack('<I', done) + piece, timeout=timeout if stalled == resumes else wait
+                )
+                if code:
+                    return code, done
+                check(body, done + len(piece), True)
+                stalled = 0
+                continue
+            offsets = range(done, len(data), step)
+            payloads = (struct.pack('<I', at) + data[at : at + step] for at in offsets)
+            with closing(dev.pipeline(kind, payloads, depth, wait)) as replies:
+                for at, (code, body) in zip(offsets, replies, strict=True):
+                    if code:
+                        break
+                    check(body, min(at + step, len(data)), False)
+            if not code:
+                return 0, len(data)
+            if code != P.ids.S_RANGE or stalled == resumes:
+                return code, done
+        except TimeoutError:
+            if stalled == resumes:
+                raise
+            getattr(getattr(dev, 't', None), 'pause', lambda _: None)(
+                WRITE_RETRY_S
+            )  # the simulator's clock; real time has passed
+        stalled += 1
+        step = P.ids.PUT_CHUNK
     return 0, len(data)
 
 

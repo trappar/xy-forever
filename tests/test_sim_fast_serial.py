@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -50,6 +51,35 @@ class CutReplies:
                 frame = frame[: len(frame) - self.cuts.get(self.seen, 0)]
             out += frame
         return out
+
+    def close(self):
+        self.port.close()
+
+
+class CutRequests:
+    """The transport with the last `cut` bytes of chosen requests lost (#540): requests by number of the given type,
+    from 1."""
+
+    def __init__(self, port, kind, cuts):
+        self.port, self.kind, self.cuts = port, kind, dict(cuts)
+        self.parser, self.seen = P.Parser(), 0
+
+    def write(self, data):
+        out = b''
+        for kind, seq, body in self.parser.feed(data):
+            frame = P.encode(kind, seq, body)
+            if kind == self.kind:
+                self.seen += 1
+                cut = self.cuts.get(self.seen, 0)
+                frame = frame[: max(0, len(frame) - cut)]
+            out += frame
+        self.port.write(out)
+
+    def read(self, timeout):
+        return self.port.read(timeout)
+
+    def pause(self, seconds):
+        self.port.pause(seconds)
 
     def close(self):
         self.port.close()
@@ -212,4 +242,51 @@ class FastSerialTest(unittest.TestCase):
         replies.close()  # the replies to the requests still out come later, stale: dropped
         self.sim.advance(6000)  # past the read stream's idle close (1 s) and the cut-short upload's (5 s)
         self.assertEqual(dev.read_all(TARGET), (0, other))
+        self.assertEqual(self.uploads(), [])
+
+    @pytest.mark.sim
+    def test_cut_outbound_write_requests_recover_and_unrecoverable_loss_keeps_old_file(self):
+        """#540: a pipelined file.write_data request that loses bytes on the way counts bad_crc on the device while the
+        later requests in flight answer range; the host resumes at the missing offset in 1 KiB pieces, and
+        file.write_end still verifies the read-back. Persistent loss fails clearly without replacing the existing file."""
+        self.start()
+        dev = self.connect()
+        old = b'kept when upload fails\n' * 100
+        self.assertEqual(host_write.put(dev, old, TARGET, say=lambda _: None), 0)
+
+        data = os.urandom(16 * ids.MAX_DATA + 321)
+        progress = []
+        # Piece 2 (4 KiB at 4096) loses 12 bytes: bad_crc, and range on the pieces after it in flight; then two
+        # 1 KiB pieces lose bytes too. hold_clock: device time moves by the client's pause after a stall, as wall time
+        # does on an OP-XY.
+        self.sim.set('hold_clock', 1)
+        try:
+            dev.t = CutRequests(dev.t, ids.WRITE_DATA, {2: 12, 15: 20, 65: 8})
+            code, hashed = host_write.put_checked(
+                dev, data, TARGET, progress=lambda d, _: progress.append(d), say=lambda _: None
+            )
+        finally:
+            dev.t = dev.t.port
+            self.sim.set('hold_clock', 0)
+        self.assertEqual((code, hashed), (0, True))
+        self.assertEqual(self.local(TARGET).read_bytes(), data)
+        self.assertEqual(self.uploads(), [])
+        self.assertEqual(progress[-1], len(data))
+        self.assertEqual(progress, sorted(set(progress)))
+        usb = host.decode_status(dev.call(P.STATUS)[1])['usb_service']
+        self.assertGreaterEqual(usb['bad_crc'], 2)
+        self.assertGreaterEqual(usb['dropped'], 4099)
+
+        # Persistent outbound loss: fails without publishing partial data, and tmp/ cleans up after 5 s.
+        replacement = os.urandom(4 * ids.MAX_DATA)
+        self.sim.set('hold_clock', 1)
+        try:
+            dev.t = CutRequests(dev.t, ids.WRITE_DATA, dict.fromkeys(range(1, 40), 32))
+            with mock.patch.object(host_write, 'timeout_of', return_value=0.5), self.assertRaises(TimeoutError):
+                host_write.put_checked(dev, replacement, TARGET, say=lambda _: None)
+        finally:
+            dev.t = dev.t.port
+            self.sim.set('hold_clock', 0)
+        self.assertEqual(self.local(TARGET).read_bytes(), data)
+        self.sim.advance(6000)
         self.assertEqual(self.uploads(), [])

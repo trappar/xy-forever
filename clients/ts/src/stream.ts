@@ -1,8 +1,8 @@
 // Streamed, replace-safe file writes (file.write_begin, file.write_data, file.write_end; #4). The bytes
 // go straight into a temporary file on the OP-XY; the device checks them, reads the file back and renames it onto the
 // target in one step, so a cut cable or a power cut leaves the old file or the new one. No staging-size limit.
-import { XyfError, statusError } from './errors.ts';
-import { RESEND_MS, sha256 } from './client.ts';
+import { XyfError, isXyfError, statusError } from './errors.ts';
+import { sha256 } from './client.ts';
 import type { Client, TransferOptions } from './client.ts';
 import * as v1 from './v1.ts';
 
@@ -40,9 +40,18 @@ export async function writeStream(
   return { written: reply.written, readbackCrc: reply.readback_crc, hashed: back !== undefined };
 }
 
+// A piece cut short on the way is dropped by the device (bad CRC), and the pieces after it in flight answer `range`
+// (#540). Resume at the first unconfirmed byte in smaller pieces, as reads do (#539). The wait is past the device's
+// partial-frame reset (IDLE_RESET_MS), so a resend is not swallowed by a cut frame, and far below its 5 s write limit.
+const WRITE_RETRY_MS = v1.IDLE_RESET_MS + 100;
+const WRITE_RESUMES = 4;
+
 /**
  * data in order through stage.data or file.write_data ({offset, data} -> {received}): from 1.33 (hello pipe) MAX_DATA
- * pieces with pipe of them in flight, else PUT_CHUNK pieces one at a time; onProgress after each.
+ * pieces with pipe of them in flight, else PUT_CHUNK pieces one at a time; onProgress after each. A pipelined write
+ * that loses a piece (`range`) or stalls resumes at the first unconfirmed byte: one PUT_CHUNK piece alone, whose reply
+ * says what the device has, then PUT_CHUNK pieces in flight. At most WRITE_RESUMES tries without progress, the last with
+ * the full timeout. A resend inside what the device has is ok and leaves it unchanged; file.write_end checks the file.
  */
 export async function sendPieces(
   client: Client,
@@ -51,44 +60,69 @@ export async function sendPieces(
   options: TransferOptions,
 ): Promise<void> {
   const depth = client.info.hello.pipe;
-  const step = Math.min(depth > 1 ? v1.MAX_DATA : v1.PUT_CHUNK, client.info.limits.payload - 4);
-  // A resend's reply (a lost one's, pipelined) says what the device has by then: at least this piece's end.
-  const check = (received: number, at: number, resend: boolean): void => {
-    const end = Math.min(at + step, data.length);
-    if (resend ? received < end || received > data.length : received !== end) {
+  let step = Math.min(depth > 1 ? v1.MAX_DATA : v1.PUT_CHUNK, client.info.limits.payload - 4);
+  let done = 0;
+  // received: the device's count after the piece ending at end. A pipelined reply can be ahead of it (a resend's, or
+  // a lost reply's): the next piece starts at end, or (ahead) at received.
+  const check = (received: number, end: number, ahead: boolean): void => {
+    if (received < end || received > (depth > 1 ? data.length : end)) {
       throw new XyfError('protocol', `${name}: the device has ${received} bytes, expected ${end}`, { command: name });
     }
-    options.onProgress?.(end, data.length);
+    done = ahead ? received : end;
+    options.onProgress?.(done, data.length);
   };
   if (depth <= 1 || data.length === 0) {
     for (let at = 0; at < data.length; at += step) {
       const call = { signal: options.signal, timeoutMs: options.timeoutMs };
-      const { received } = await client.call(name, { offset: at, data: data.subarray(at, at + step) }, call);
-      check(received, at, false);
+      const piece = data.subarray(at, at + step);
+      check((await client.call(name, { offset: at, data: piece }, call)).received, at + piece.length, false);
     }
     return;
   }
   const command = v1.COMMANDS[name];
   const codec = v1.codecs[name];
-  let sent = 0,
-    answered = 0;
-  await client.link.pipeline(command.type, {
-    depth,
-    timeoutMs: options.timeoutMs ?? command.timeoutMs,
-    resendMs: RESEND_MS,
-    signal: options.signal,
-    next: () => {
-      if (sent >= data.length) return null;
-      const payload = codec.encodeRequest({ offset: sent, data: data.subarray(sent, sent + step) });
-      sent += step;
-      return payload;
-    },
-    reply: (payload) => {
-      const decoded = codec.decodeReply(payload);
-      if (!decoded.ok) throw statusError(command.name, decoded.status, decoded.fields);
-      check(decoded.fields.received, answered, true);
-      answered += step;
-      return true;
-    },
-  });
+  const timeout = options.timeoutMs ?? command.timeoutMs;
+  const wait = Math.min(WRITE_RETRY_MS, timeout);
+  const maxResumes = timeout > wait ? WRITE_RESUMES : 0;
+  let stalled = 0;
+  while (done < data.length) {
+    let pipelined = false;
+    try {
+      if (stalled > 0) {
+        const piece = data.subarray(done, done + step);
+        const call = { signal: options.signal, timeoutMs: stalled === maxResumes ? timeout : wait };
+        check((await client.call(name, { offset: done, data: piece }, call)).received, done + piece.length, true);
+        stalled = 0;
+        continue;
+      }
+      pipelined = true;
+      let sent = done,
+        answered = done;
+      await client.link.pipeline(command.type, {
+        depth,
+        timeoutMs: wait,
+        resendMs: wait,
+        signal: options.signal,
+        next: () => {
+          if (sent >= data.length) return null;
+          const payload = codec.encodeRequest({ offset: sent, data: data.subarray(sent, sent + step) });
+          sent = Math.min(sent + step, data.length);
+          return payload;
+        },
+        reply: (payload) => {
+          const decoded = codec.decodeReply(payload);
+          if (!decoded.ok) throw statusError(command.name, decoded.status, decoded.fields);
+          answered = Math.min(answered + step, data.length);
+          check(decoded.fields.received, answered, false);
+          return true;
+        },
+      });
+    } catch (error) {
+      const timedOut = isXyfError(error, 'timeout');
+      if (!(timedOut || (pipelined && isXyfError(error, 'range'))) || stalled === maxResumes) throw error;
+      if (timedOut) await client.link.transport.pause?.(WRITE_RETRY_MS); // the simulator's clock; real time has passed
+      stalled++;
+      step = Math.min(step, v1.PUT_CHUNK);
+    }
+  }
 }

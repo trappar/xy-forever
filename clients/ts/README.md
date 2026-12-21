@@ -71,8 +71,8 @@ it picks it and gets it ready now: its content is installed at once, still at th
 straight in (a content switch answers `started`; follow it with `job.status`).
 
 A call's `timeoutMs` and `signal` bound it. Read-only commands such as `file.read` and `file.list` retry once after
-`RESEND_MS` (3 s). A streamed download can resume at the missing byte after a shorter wait (100 ms), up to four
-times without progress. The final attempt gets the full request timeout. Writes, deletes and
+`RESEND_MS` (3 s). Streamed downloads and pipelined uploads can resume at the missing byte in smaller pieces, up to
+four times without progress. The final attempt gets the full request timeout. Writes, deletes and
 firmware, pack and mod changes change the owner's OP-XY: ask them first. Guide: [files](docs/files.md) (the file
 methods and their errors). The experimental entry: [mod packages and builds](docs/mods.md) (in the repository only).
 

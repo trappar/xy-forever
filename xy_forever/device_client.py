@@ -121,6 +121,7 @@ class Device:
                     if len(body) < 4:
                         raise OSError('short reply')
                     return struct.unpack_from('<I', body)[0], body[4:]
+        self.parser.reset()  # a late reply then cannot complete a frame
         raise TimeoutError('no reply to 0x%02x within %.1f s' % (kind, timeout))
 
     def pipeline(self, kind, payloads, depth, timeout):
@@ -157,6 +158,7 @@ class Device:
                 continue
             waited = time.monotonic() - head[2]
             if waited > (timeout if head[3] else min(timeout, RESEND_S)):
+                self.parser.reset()  # a cut frame then cannot swallow the next reply
                 if head[3]:
                     raise TimeoutError('no reply to 0x%02x within %.1f s' % (kind, timeout))
                 head[3] = True

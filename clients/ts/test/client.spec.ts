@@ -35,8 +35,8 @@ class FakeDevice implements Transport {
   outstanding = 0;
   mostOutstanding = 0;
   ended = false;
+  readonly parser = new v1.FrameParser();
   private sink: TransportSink | null = null;
-  private readonly parser = new v1.FrameParser();
   private readonly handler: Handler;
   private readonly hello: string | null;
 
@@ -387,9 +387,19 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     written = new Uint8Array(0);
     received = 0;
     cuts = new Map<number, number>(); // reply number (hello is 1) -> bytes lost at its end
+    requestCuts = new Map<number, number>(); // request write number (hello is 1) -> bytes lost at its end
     private n = 0;
+    private outN = 0;
+    private lastWriteMs = 0;
     constructor(hello: string = PRODUCT_HELLO) {
       super((f, d) => (d as FileDevice).answer(f), hello);
+    }
+    override async write(data: Uint8Array): Promise<void> {
+      // As the device: a frame cut short is dropped once no byte came for IDLE_RESET_MS.
+      if (Date.now() - this.lastWriteMs > v1.IDLE_RESET_MS) this.parser.reset();
+      this.lastWriteMs = Date.now();
+      const cut = this.requestCuts.get(++this.outN) ?? 0;
+      await super.write(data.subarray(0, Math.max(0, data.length - cut)));
     }
     answer(f: v1.Frame): void {
       const p = f.payload;
@@ -402,7 +412,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
         this.received = 0;
         this.reply(f, 0);
       } else if (f.type === v1.TYPE['stage.end']) {
-        this.reply(f, 0);
+        this.reply(f, this.received === this.written.length ? 0 : v1.STATUS.state);
       } else if (f.type === v1.TYPE['file.write_data'] || f.type === v1.TYPE['stage.data']) {
         const offset = le(p, 0),
           piece = p.subarray(4);
@@ -412,7 +422,8 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
         } else if (offset + piece.length > this.received) return this.reply(f, v1.STATUS.range);
         this.reply(f, 0, le32(this.received));
       } else if (f.type === v1.TYPE['file.write_end'])
-        this.reply(f, 0, cat(le32(this.received), le32(v1.crc32(this.written)), le32(0)));
+        if (this.received !== this.written.length) this.reply(f, v1.STATUS.state, new Uint8Array(12));
+        else this.reply(f, 0, cat(le32(this.received), le32(v1.crc32(this.written)), le32(0)));
       else this.reply(f, v1.STATUS.unsupported);
     }
     override push(bytes: Uint8Array): void {
@@ -561,6 +572,127 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
       f.type === v1.TYPE['file.write_data'] && le(f.payload, 0) === 8192 ? dev.reply(f, v1.STATUS.storage) : answer(f);
     await expect(client.writeFile('/yaffs2/b', FILE)).rejects.toMatchObject({ code: 'storage' });
     expect(dev.count(v1.TYPE['file.write_end'])).toBe(0);
+  });
+
+  const WRITE_DATA = v1.TYPE['file.write_data'];
+  const offsets = (dev: FileDevice): [number, number][] =>
+    dev.sent.filter((f) => f.type === WRITE_DATA).map((f) => [le(f.payload, 0), f.payload.length - 4]);
+  /** Until the write's first request is out: its SHA-256 (WebCrypto) runs outside the fake clock. */
+  const begun = async (dev: FileDevice, type: number): Promise<void> => {
+    while (!dev.count(type)) await new Promise((r) => setImmediate(r));
+  };
+
+  test('#540: a piece cut on the way: the later ones answer range; resumes at the gap in 1 KiB pieces', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    dev.requestCuts.set(4, 12); // after hello and write_begin: the second piece loses its last 12 bytes
+    const progress: number[] = [];
+    expect(await client.writeFile('/yaffs2/b', FILE, { onProgress: (done) => progress.push(done) })).toMatchObject({
+      written: FILE.length,
+      readbackCrc: v1.crc32(FILE),
+    });
+    expect(dev.parser.badCrc).toBe(1);
+    expect(dev.written).toEqual(FILE);
+    // the lost piece sent once more as the later replies came, then one 1 KiB piece alone where range stopped it
+    const sent = offsets(dev);
+    const alone = sent.findIndex(([, n]) => n === v1.PUT_CHUNK);
+    expect(sent[alone]).toEqual([8192, v1.PUT_CHUNK]);
+    expect(sent.slice(alone).every(([, n]) => n <= v1.PUT_CHUNK)).toBe(true);
+    expect(progress.slice(0, 3)).toEqual([4096, 8192, 9216]);
+    expect(progress.at(-1)).toBe(FILE.length);
+    expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
+  });
+
+  test('#540: losses in 1 KiB pieces and a lost lone piece: each resumes, staging too', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    dev.requestCuts.set(4, 12); // a 4 KiB piece: range on the later ones
+    dev.requestCuts.set(13, 12); // a 1 KiB piece in flight: range again
+    dev.requestCuts.set(20, 20); // the 1 KiB piece sent alone after it: no reply, resent after the wait
+    const progress: number[] = [];
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const work = client.stage(FILE, { onProgress: (done) => progress.push(done) });
+    await begun(dev, v1.TYPE['stage.begin']);
+    const run = await within(2000, work);
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toMatchObject({ size: FILE.length, crc32: v1.crc32(FILE) });
+    expect(dev.parser.badCrc).toBeGreaterThanOrEqual(2);
+    expect(dev.written).toEqual(FILE);
+    expect(progress.at(-1)).toBe(FILE.length);
+    expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
+  });
+
+  test('#540: a stalled write resumes at what the device has: no byte sent past it twice', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    dev.cuts.set(8, 6); // the last piece's reply (hello, write_begin, then six pieces), and its resend's
+    dev.cuts.set(9, 6);
+    const progress: number[] = [];
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const work = client.writeFile('/yaffs2/b', FILE, { onProgress: (done) => progress.push(done) });
+    await begun(dev, v1.TYPE['file.write_begin']);
+    const run = await within(2000, work);
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toMatchObject({ written: FILE.length });
+    expect(dev.written).toEqual(FILE);
+    // the 1 KiB piece alone at the gap is a resend inside what the device has: its count ends the write
+    expect(offsets(dev).at(-1)).toEqual([5 * v1.MAX_DATA, v1.PUT_CHUNK]);
+    expect(progress).toEqual([4096, 8192, 12288, 16384, 20480, FILE.length]);
+  });
+
+  test('#540: a silent write stops after bounded tries, the last with the requested timeout; no write_end', async () => {
+    const dev = new FileDevice();
+    const answer = dev.answer.bind(dev);
+    dev.answer = (f) => (f.type === WRITE_DATA ? undefined : answer(f));
+    const client = await connected(dev);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const work = client.writeFile('/yaffs2/b', FILE, { timeoutMs: 900 });
+    await begun(dev, v1.TYPE['file.write_begin']);
+    const run = await within(1800, work);
+    expect(run.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await run.outcome).toMatchObject({ code: 'timeout' });
+    expect(offsets(dev).slice(4)).toEqual([[0, 4096], ...Array(4).fill([0, v1.PUT_CHUNK])]); // the resend, 4 alone
+    expect(dev.count(v1.TYPE['file.write_end'])).toBe(0);
+  });
+
+  test('#540: cancelling a resumed write stops further tries', async () => {
+    const dev = new FileDevice();
+    const answer = dev.answer.bind(dev);
+    dev.answer = (f) => (f.type === WRITE_DATA ? undefined : answer(f));
+    const client = await connected(dev);
+    const controller = new AbortController();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const work = client.writeFile('/yaffs2/b', FILE, { signal: controller.signal });
+    await begun(dev, v1.TYPE['file.write_begin']);
+    const run = await within(800, work);
+    const tries = dev.count(WRITE_DATA);
+    controller.abort();
+    expect(await run.outcome).toMatchObject({ code: 'aborted' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(dev.count(WRITE_DATA)).toBe(tries);
+    expect(dev.count(v1.TYPE['file.write_end'])).toBe(0);
+  });
+
+  test('#540: other refusals while resuming, and range on the lone piece, stop the write: no write_end', async () => {
+    // a piece lost on the way, then storage for a later one: storage, never retried as range
+    const full = new FileDevice();
+    const fullClient = await connected(full);
+    full.requestCuts.set(3, 12);
+    const fullAnswer = full.answer.bind(full);
+    full.answer = (f) =>
+      f.type === WRITE_DATA && le(f.payload, 0) === 4096 ? full.reply(f, v1.STATUS.storage) : fullAnswer(f);
+    await expect(fullClient.writeFile('/yaffs2/b', FILE)).rejects.toMatchObject({ code: 'storage' });
+    expect(full.count(v1.TYPE['file.write_end'])).toBe(0);
+
+    // range for every piece: the pipeline's, then the lone piece's, which is final
+    const broken = new FileDevice();
+    const brokenClient = await connected(broken);
+    broken.answer = (f) =>
+      f.type === WRITE_DATA ? broken.reply(f, v1.STATUS.range) : FileDevice.prototype.answer.call(broken, f);
+    await expect(brokenClient.writeFile('/yaffs2/b', FILE)).rejects.toMatchObject({ code: 'range' });
+    expect(offsets(broken).at(-1)).toEqual([0, v1.PUT_CHUNK]);
+    expect(broken.count(v1.TYPE['file.write_end'])).toBe(0);
   });
 });
 
