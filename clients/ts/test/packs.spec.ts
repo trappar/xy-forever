@@ -1,9 +1,10 @@
-// Content packs without a device (src/packs.ts): what a .tfw is, which packs are on as saved, and the saved inputs
-// after one change. Listing, saving and sending against the simulator: files.spec.ts.
+// Content packs without a device (src/packs.ts): what a .tfw is, which packs are on as saved, the saved inputs
+// after one change, and what the OP-XY's own check made of a pack sent. Listing, saving and sending against the
+// simulator: files.spec.ts.
 import { expect, test } from 'vitest';
 import type { Client } from '../src/client.ts';
 import { configSend } from '../src/config.ts';
-import { TFW_HEAD, changedInputs, packOn, packRefusal, tfwIdentity } from '../src/packs.ts';
+import { TFW_HEAD, changedInputs, packOn, packRefusal, sentPack, tfwIdentity } from '../src/packs.ts';
 import type { ContentPack } from '../src/packs.ts';
 
 /** A .tfw's start: babecafe, beefcafe at 0x40, the kind byte at 0x44, the declared SHA-256 at 0x80 + 0x9c. */
@@ -91,4 +92,57 @@ test('a pack change on 0.4.0 (protocol 1.42) keeps its mod selection, Mod memory
   } as unknown as Client;
   await configSend(client, { packs: { on: ['x.tfw'], deleted: [] }, unverified: true });
   expect(sent).toMatchObject([{ name: 'config.set_v2', version: 2, flags: 7, base: 'opxy-121', mods: 'a,b' }]);
+});
+
+test("a pack sent: the OP-XY's check read in turn, a copy of a pack it has (gone, or its folder known) told from a new one", async () => {
+  const data = head(6); // identity 0102030405060708, TFW_HEAD bytes
+  const fact = (folder: string, name = folder) => ({
+    id: '0102030405060708',
+    size: data.length,
+    folder,
+    name,
+    bytes: 9,
+  });
+  /** Each read: the inbox's files and inbox-packs.json's facts, as the OP-XY's check goes on. */
+  const device = (reads: { files: string[]; facts: object[] }[]) => {
+    let at = -1;
+    const client = {
+      listDir: async () => (
+        ++at,
+        reads[Math.min(at, reads.length - 1)]!.files.map((name) => ({ name, kind: 'file', size: data.length }))
+      ),
+      readFile: async () =>
+        new TextEncoder().encode(JSON.stringify({ packs: reads[Math.min(at, reads.length - 1)]!.facts })),
+      pause: async () => {},
+    } as unknown as Client;
+    return { client, reads: () => at + 1 };
+  };
+  const sent = async (reads: { files: string[]; facts: object[] }[]) => {
+    const { client, reads: made } = device(reads);
+    return [await sentPack(client, data, 'copy.tfw', packs), made()];
+  };
+  const unread = { files: ['copy.tfw'], facts: [] };
+  // read, then removed: a copy of snaps (its name from the pack on the OP-XY)
+  expect(await sent([unread, { files: ['copy.tfw'], facts: [fact('snaps', 'x')] }])).toEqual([
+    { outcome: 'already', name: 'snaps' },
+    2,
+  ]);
+  expect(await sent([unread, unread, { files: [], facts: [fact('snaps')] }])).toEqual([
+    { outcome: 'already', name: 'snaps' },
+    3,
+  ]);
+  expect(await sent([{ files: [], facts: [] }])).toEqual([{ outcome: 'already', name: '' }, 1]); // gone unread
+  // a new pack; one the OP-XY can't read (the next start's import says why)
+  expect(await sent([unread, { files: ['copy.tfw'], facts: [fact('miike')] }])).toEqual([{ outcome: 'new' }, 2]);
+  expect(await sent([{ files: ['copy.tfw'], facts: [fact('')] }])).toEqual([{ outcome: 'new' }, 1]);
+  // another .tfw of the same pack in the inbox: one of the two goes, read until it shows which
+  const other = { id: 'ffffffffffffffff', size: data.length, folder: 'miike', name: 'miike', bytes: 9 };
+  const both = { files: ['copy.tfw', 'first.tfw'], facts: [fact('miike'), other] };
+  expect(await sent([both, both, { files: ['first.tfw'], facts: [fact('miike'), other] }])).toEqual([
+    { outcome: 'already', name: 'miike' },
+    3,
+  ]);
+  expect(await sent([both, { files: ['copy.tfw'], facts: [fact('miike'), other] }])).toEqual([{ outcome: 'new' }, 2]);
+  // never read: unknown, after a bounded number of reads
+  expect(await sent([unread])).toEqual([{ outcome: 'unknown' }, 40]);
 });

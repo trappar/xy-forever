@@ -12,6 +12,7 @@ import type { Browser, Locator, Page, Route } from '@playwright/test';
 import { advance, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
 import { STOCK_SHA256, crc32, protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
+import * as files from '../scripts/files-steps.ts';
 
 /** A page's link; Content's name goes on with its packs on ("Content 0 of 0 packs on"). */
 const nav = (page: Page, name: string): Locator =>
@@ -1011,7 +1012,16 @@ test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no 
       .locator('input[type=file]')
       .first()
       .setInputFiles({ name: 'last.tfw', mimeType: '', buffer: tfw(99) });
-    await expect(page.getByTestId('content-status')).toContainText('last.tfw is on your OP-XY');
+    // the OP-XY's own check of what was sent (each .tfw in the inbox read in turn, about 10 s), on its clock
+    await expect
+      .poll(
+        async () => {
+          await advance(simControl, 1000);
+          return page.getByTestId('content-status').textContent();
+        },
+        { intervals: [50] },
+      )
+      .toContain('last.tfw is on your OP-XY: it is imported');
     // full: no drop zone, why instead
     await expect(page.getByTestId('content-full')).toHaveText(
       '24 sound packs are on your OP-XY: the most it holds. To add another, delete one: it goes the next time your OP-XY starts.',
@@ -1031,6 +1041,53 @@ test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no 
     expect(new URL(page.url()).searchParams.get('sim')).toBe(String(simPort));
   } finally {
     rmSync(inbox, { recursive: true, force: true });
+    await page.close();
+  }
+});
+
+test('Content: a .tfw a pack on the OP-XY came from is refused before it is sent, the pack named', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'dup.tfw', runs_on: 'official', bytes: 1 };
+  mkdirSync(join(simRoot, 'content/dlc/dup'), { recursive: true });
+  writeFileSync(join(simRoot, 'content/dlc/dup/manifest.json'), JSON.stringify({ name: 'Dup Pack' }));
+  mkdirSync(join(simRoot, 'xy-forever/pack-records/dup'), { recursive: true });
+  writeFileSync(join(simRoot, 'xy-forever/pack-records/dup/xyf-pack.json'), JSON.stringify(record));
+  const page = await newPage();
+  try {
+    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    await expect(page.locator('[data-pack=dup]')).toBeVisible({ timeout: 20_000 });
+    const tfw = Buffer.alloc(400);
+    tfw.set([0xba, 0xbe, 0xca, 0xfe], 0);
+    tfw.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+    tfw[0x44] = 6; // a sound pack, not an OS update
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'dup.tfw', mimeType: '', buffer: tfw });
+    await expect(page.getByRole('alert', { name: "dup.tfw can't be added" })).toContainText(
+      'dup.tfw is on your OP-XY already, as Dup Pack.',
+    );
+    expect(existsSync(join(simRoot, 'xy-forever/inbox/dup.tfw'))).toBe(false);
+  } finally {
+    for (const path of ['content/dlc/dup', 'xy-forever/pack-records/dup'])
+      rmSync(join(simRoot, path), { recursive: true, force: true });
+    await page.close();
+  }
+});
+
+test("device-browser-test.ts's steps: the Files page to system/xy-forever, a file up, down and deleted, then Disconnect", async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  const name = 'device-script.txt';
+  const data = Buffer.from("the device script's file");
+  try {
+    await page.goto(appUrl(`manage/?sim=${simPort}`));
+    expect(await files.connect(page)).toContain('XY Forever');
+    expect(await files.openDir(page)).toContain('firmware/');
+    expect(await files.upload(page, name, data)).toBe(data.length);
+    expect(readFileSync((await (await files.download(page, name)).path())!)).toEqual(data);
+    await files.remove(page, name);
+    expect(existsSync(join(simRoot, 'xy-forever', name))).toBe(false);
+    expect(await files.disconnect(page)).toContain('Not connected');
+  } finally {
+    rmSync(join(simRoot, 'xy-forever', name), { force: true });
     await page.close();
   }
 });

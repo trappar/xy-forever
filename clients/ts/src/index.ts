@@ -72,8 +72,9 @@ export {
   savePackChange,
   savePackChanges,
   sendPack,
+  sentPack,
 } from './packs.ts';
-export type { ContentPack, PackChange, PackList, PackWhere } from './packs.ts';
+export type { ContentPack, PackChange, PackList, PackWhere, SentPack } from './packs.ts';
 export { CONFIG_FLAGS, configGet, configSend, configSet, setStartup, startupAnswered } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { SERIAL_OFF_VALUE, SETTINGS, settingsAnswered, settingsGet, settingsSet } from './settings.ts';

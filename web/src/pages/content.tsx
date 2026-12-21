@@ -1,10 +1,10 @@
 // Content: the OP-XY's sound packs, whatever firmware boots (content is global): the ones in content/dlc, the
 // ones kept off in xy-forever/packs and .tfw packs waiting in the inbox. Each change (on, off, delete, keep) is saved
 // at once as the OP-XY's own Content page saves it, and the next start carries it out; a pack sent here goes into the
-// inbox, on, and is imported at the next start.
+// inbox, on, and is imported at the next start; one the OP-XY has already, its own check removes (sentPack says so).
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { MAX_PACKS, packMarked, packOn, packRefusal, packsFullText, sendPack } from 'xy-forever';
+import { MAX_PACKS, packMarked, packOn, packRefusal, packsFullText, sendPack, sentPack } from 'xy-forever';
 import type { ContentPack, PackChange } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import {
@@ -60,7 +60,16 @@ export default function ContentPage() {
         onProgress: (n) => sent(n / bytes.length),
         onCheck: () => sent(null),
       });
-      setDone(`${file.name} is on your OP-XY: it is imported the next time your OP-XY starts.`);
+      // its own check (still Checking): sent already, so a failure here leaves the usual line
+      const made = await sentPack(client, bytes, file.name, data?.packs ?? []).catch((error: unknown) => {
+        if (linkLost(client, error, '')) throw error;
+        return { outcome: 'unknown' } as const;
+      });
+      setDone(
+        made.outcome === 'already'
+          ? `${file.name} is ${made.name ? `${made.name}, ` : 'a sound pack '}on your OP-XY already.`
+          : `${file.name} is on your OP-XY: it is imported the next time your OP-XY starts.`,
+      );
     } catch (error) {
       const lost = linkLost(client, error, `sending ${file.name}`);
       if (lost) throw lost; // the notice: Manage leads Home without a connection
