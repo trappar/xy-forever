@@ -403,7 +403,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       timeout: 20_000,
     })
     .toBe(LONG);
-  await expect(fw.getByRole('button', { name: 'Remove OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept: always
+  await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept: always
   // a mark shows at once (the OP-XY's clock stands still: nothing waits for its write), is saved at once and written
   // once the OP-XY is quiet: its clock moved on, as idle time passes on a device
   const config = join(simRoot, 'xy-forever/config.json');
@@ -415,7 +415,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
         return record()?.desired.deleted?.includes('user-stand-in') ?? false;
       })
       .toBe(marked);
-  await fw.getByRole('button', { name: `Remove ${LONG}` }).click();
+  await fw.getByRole('button', { name: `Delete ${LONG}` }).click();
   await expect(row.locator('td[data-state]')).toHaveText('delete', { timeout: 1000 });
   await written(true);
   await fw.getByRole('button', { name: `Keep ${LONG}` }).click();

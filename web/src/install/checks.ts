@@ -1,13 +1,14 @@
 // Install from the web app (#178): the pure checks, in plain words. No DOM, no device: unit tested in
 // test/install.test.ts. The stock pins equal stock.json (tests/test_web.py checks that).
 
+import { STOCK_SHA256, XYF_ROOT, hex, sha256 } from 'xy-forever';
 import { bytesText, explorerSize } from '../lib/size.ts';
 
 /** The official stock os.ldr every OP-XY keeps, relative to the dev menu's MTP top level (/yaffs2). */
 export const STOCK_PATH = 'upgrade/firmware/blackfin/bin/os.ldr';
 /** The stock 1.2.1 os.ldr: the only firmware XY Forever installs over, and the library entry it becomes. */
 export const STOCK_121 = {
-  sha256: '60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f',
+  sha256: STOCK_SHA256,
   bytes: 2373336,
   crc32: '89d08ddd',
 } as const;
@@ -24,7 +25,7 @@ export const PREVIOUS_PATH = 'previous-os.ldr';
 /** The largest os.ldr the page reads to keep it (the device's own bound). */
 export const OS_MAX_BYTES = 16 * 1024 * 1024;
 /** A text every XY Forever image holds (its library's path): such an image is not kept. */
-const XYF_MARK = new TextEncoder().encode('/yaffs2/xy-forever/');
+const XYF_MARK = new TextEncoder().encode(`${XYF_ROOT}/`);
 
 /** The top-level os.ldr found (its bytes): none, stock 1.2.1, an XY Forever, or another OS. */
 export type TopOs = 'none' | 'stock' | 'xyf' | 'other';
@@ -172,12 +173,8 @@ export function spaceVerdict(free: number, need: number): Verdict {
   };
 }
 
-function hex(bytes: Uint8Array): string {
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 export async function sha256Hex(data: Uint8Array): Promise<string> {
-  return hex(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', data.slice())));
+  return hex(await sha256(data));
 }
 
 /** Which computer: decides how our os.ldr reaches the OP-XY (WebUSB on a Mac; Explorer by hand on Windows). */

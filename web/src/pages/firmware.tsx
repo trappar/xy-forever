@@ -367,7 +367,7 @@ export default function FirmwarePage() {
                               <IconButton
                                 icon="remove"
                                 tone="del"
-                                label={`Remove ${firmwareName(row)}`}
+                                label={`Delete ${firmwareName(row)}`}
                                 onClick={() => mark(row, false)}
                               />
                             )}

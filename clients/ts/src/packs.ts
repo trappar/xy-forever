@@ -7,6 +7,7 @@
 // A change is saved at once as the device's Content page saves one (config.set version 2: the names turned on, the
 // delete marks, the found packs turned off) and the next start applies it. A .tfw sent here lands in the inbox and is
 // imported at the next start.
+import { hex } from './client.ts';
 import type { CallOptions, Client, DirEntry, TransferOptions } from './client.ts';
 import { sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
@@ -14,12 +15,13 @@ import { configGet, configSend, configSet } from './config.ts';
 import type { SavedInputs } from './config.ts';
 import { isXyfError } from './errors.ts';
 import type { PackInputs } from './mods-config.ts';
+import { XYF_ROOT } from './paths.ts';
 
 const CONTENT_DLC = '/yaffs2/content/dlc';
-const PACKS_ROOT = '/yaffs2/xy-forever/packs';
-const PACK_RECORDS = '/yaffs2/xy-forever/pack-records';
-const INBOX = '/yaffs2/xy-forever/inbox';
-const INBOX_FACTS = '/yaffs2/xy-forever/inbox-packs.json';
+const PACKS_ROOT = `${XYF_ROOT}/packs`;
+const PACK_RECORDS = `${XYF_ROOT}/pack-records`;
+const INBOX = `${XYF_ROOT}/inbox`;
+const INBOX_FACTS = `${XYF_ROOT}/inbox-packs.json`;
 /** The most packs the device plans for (protocol constant `max_packs`). */
 export { MAX_PACKS } from './v1.ts';
 
@@ -70,7 +72,7 @@ export function tfwIdentity(head: Uint8Array): string | null {
   const base =
     magic(head, 0, 0xba, 0xbe) && magic(head, 0x40, 0xbe, 0xef) ? 0x80 : magic(head, 0, 0xbe, 0xef) ? 0x40 : 0;
   if (!base || head.length < base + 0x9c + 32) return null;
-  return [...head.subarray(base + 0x9c, base + 0x9c + 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return hex(head.subarray(base + 0x9c, base + 0x9c + 8));
 }
 
 async function list(client: Client, path: string, options: CallOptions): Promise<DirEntry[]> {

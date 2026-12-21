@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { XyfError } from 'xy-forever';
+import { XyfError, protocol } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { stockVisible, uninstallXyf } from '../src/uninstall.ts';
 
@@ -112,7 +112,7 @@ it('does not treat losing USB while the job runs as a successful uninstall', asy
 });
 
 it('matches the stock OS USB identity and serial of the unit that accepted the uninstall', async () => {
-  const seen = { vendorId: 0x2367, productId: 0x8021, serialNumber: 'unit-one' };
+  const seen = { vendorId: protocol.TRANSPORT.usbVendorId.value, productId: 0x8021, serialNumber: 'unit-one' };
   const usb = { getDevices: vi.fn().mockResolvedValue([seen]) };
   expect(await stockVisible('unit-one', usb)).toBe(true);
   expect(await stockVisible('unit-two', usb)).toBe(false);

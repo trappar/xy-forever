@@ -8,11 +8,12 @@
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
-import { sha256 } from './client.ts';
+import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
-import { LIBRARY_ROOT, TMP_ROOT, infoValues, libraryBases, listPaths, makeDefault } from './library.ts';
+import { CONTENT_STATE, CONTENT_STATE_OLD, LIBRARY_ROOT, TMP_ROOT } from './paths.ts';
+import { infoValues, libraryBases, listPaths, makeDefault } from './library.ts';
 import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
@@ -27,8 +28,7 @@ const USER_KIND = 'user';
 const OPEN_XY_KIND = 'open-xy';
 const OPEN_XY_CONTENT = 'open-xy';
 /** The installed content's record, and its previous copy while a switch runs. */
-export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
-export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';
+export { CONTENT_STATE, CONTENT_STATE_OLD };
 /** The library entry of the stock OS 1.2.1, which the OP-XY always keeps. */
 export const STOCK_ID = 'opxy-121';
 /** The largest os.ldr a tool adds to the OP-XY's library (protocol constant `max_firmware`). */
@@ -116,7 +116,6 @@ export function userId(name: string, taken: Iterable<string>): string {
   }
 }
 
-const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** files.sha256 listing every file in files in strict bytewise path order, checked against the device's list rules. */

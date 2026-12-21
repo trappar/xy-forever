@@ -9,7 +9,7 @@
 // OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json says whether OS 1.2.1's
 // content as found differs from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
 // Serial, then hands the owner to the app.
-import { JOB_ERRORS, LIBRARY_ROOT, STATUS, STOCK_ID, isXyfError, jobStatus, parseRecord } from 'xy-forever';
+import { JOB_ERRORS, LIBRARY_ROOT, STATUS, STOCK_ID, XYF_ROOT, isXyfError, jobStatus, parseRecord } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { FOUND_SCHEMA } from 'xy-forever/app';
 import { STOCK_121 } from './checks.ts';
@@ -24,7 +24,7 @@ export const ADOPT_DETAIL = `adopt ${ENTRY}`;
 export const PREVIOUS = 'previous';
 export const PREVIOUS_DETAIL = `adopt ${PREVIOUS}`;
 /** What the first start found ("differs": whether OS 1.2.1's content differs from official). */
-export const FOUND_FILE = '/yaffs2/xy-forever/found.json';
+export const FOUND_FILE = `${XYF_ROOT}/found.json`;
 
 /** Where XY Forever's own setup stands. firstStart: what the first start kept and found, in words. */
 export type Setup =

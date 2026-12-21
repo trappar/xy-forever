@@ -1,9 +1,10 @@
 // Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json;
 // open-xy-upstream builder/app.mjs). Parsed and checked on the host before anything goes to the OP-XY; the same rules
 // as xy_forever/open_xy_zip.py (firmware-parity.spec.ts).
-import { sha256 } from './client.ts';
+import { hex, sha256 } from './client.ts';
 import { depthRefusal } from './depth.ts';
 import { MAX_IMAGE, firmwareRefusal } from './firmware.ts';
+import { LIBRARY_ROOT } from './paths.ts';
 import { crc32 } from './v1.ts';
 
 /** Stock OS 1.2.1 os.ldr SHA-256 (stock_facts.json; dev_entry.STOCK_SHA256). */
@@ -44,7 +45,6 @@ export interface OpenXyBundle {
   readonly totalBytes: number;
 }
 
-const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function fail(reason: string): never {
@@ -188,7 +188,7 @@ function checkContentPath(rel: string): void {
     fail(`content path is not usable: ${listed}.`);
   const first = parts[0]!.toLowerCase();
   if (first === 'dlc' || first === 'user') fail(`content path may not touch ${first}/: ${listed}.`);
-  const deep = depthRefusal(`/yaffs2/xy-forever/firmware/x/${listed}`);
+  const deep = depthRefusal(`${LIBRARY_ROOT}/x/${listed}`);
   if (deep) fail(`content path is too deep for the OP-XY (${listed}: at most 2 subfolders inside content/).`);
 }
 
