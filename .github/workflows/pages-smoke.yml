@@ -36,7 +36,6 @@ on:
 
 permissions:
   contents: read
-  packages: read   # the build image (GHCR)
   pull-requests: write
 
 concurrency:
@@ -61,8 +60,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - id: firmware
         uses: ./.github/actions/build-firmware
-        with:
-          token: ${{ github.token }}
       - uses: ./.github/actions/pages-check
         with:
           token: ${{ github.token }}

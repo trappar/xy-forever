@@ -41,7 +41,6 @@ concurrency:
 
 permissions:
   contents: read
-  packages: read   # the build image (GHCR)
 
 jobs:
   deploy:
@@ -61,8 +60,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - id: firmware
         uses: ./.github/actions/build-firmware
-        with:
-          token: ${{ github.token }}
       - name: Build and check the site with Cloudflare Pages
         uses: ./.github/actions/pages-check
         with:

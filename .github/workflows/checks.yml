@@ -37,7 +37,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read   # the paths-filter step lists the pull request's files
-      packages: read   # the build image (GHCR)
     env:
       CC: clang   # the host C++ build (hosttest/) with clang, as on a Mac, through ccache
       CXX: clang++
@@ -100,11 +99,7 @@ jobs:
         run: pnpm --filter xy-forever-web run build
       - name: The build image (GHCR), for the tests that run the Blackfin toolchain
         if: env.CODE == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          uv run -m xy_forever.container run true   # pulls it and syncs its venv once
+        run: uv run -m xy_forever.container run true   # pulls it and syncs its venv once
       - name: The suite, every tier but the sweeps (mise run test-all; CPU budgets enforced, wall time reported)
         if: env.CODE == 'true'
         env:

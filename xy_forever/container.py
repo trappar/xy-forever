@@ -10,8 +10,7 @@ Inside, the checkout is /src (the working directory: give paths relative to it),
 (build/container-venv/, synced from uv.lock on each run, so a run starts in about 0.3 s) and uv's download cache
 (the named volume xyf-uv-cache). The private folder is /tmp/private: its firmware/ (the stock pair) mounted read
 only when present, and `out`, a host folder, at /tmp/private/out when given. On Linux the container runs as the
-host's user, so everything it writes is the user's. Docker pulls the image on first use: the package is private
-until launch, so a pull logs in to ghcr.io with gh's token (docs/operating/dev-tools.md).
+host's user, so everything it writes is the user's. Docker pulls the image (public, no login) on first use.
 """
 
 import json
@@ -27,14 +26,9 @@ SRC = '/src'
 PRIVATE = '/tmp/private'
 OUT = PRIVATE + '/out'
 CACHE = 'xyf-uv-cache'
-REGISTRY = 'ghcr.io'
 PASSED = ('XYF_NO_DEVICE',)  # the environment a run inside keeps from the host (the rest is the image's)
 SYNC = 'uv sync --locked --no-group native --quiet && exec uv run --no-sync "$@"'
-LOGIN = (
-    'Docker could not pull the build image %s. It is private until launch: give gh the read:packages scope '
-    '(`gh auth refresh -h github.com -s read:packages`), then run the command again (it logs Docker in with '
-    "gh's token), or `docker login ghcr.io` yourself."
-)
+PULL = 'Docker could not pull the build image %s: check your network, then run the command again.'
 
 
 class ContainerError(Exception):
@@ -89,30 +83,15 @@ def problem():
 
 
 def ensure_image():
-    """Pull the pinned image unless Docker has it; a refused pull logs in to ghcr.io with gh's token, once."""
+    """Pull the pinned image unless Docker has it."""
     name = image()
     have = docker('image', 'inspect', name, capture_output=True, text=True)
     if have.returncode == 0:
         return
     if 'no such image' not in have.stderr.lower():
         raise ContainerError('Docker is not running (%s): start it' % (have.stderr.strip() or 'no answer'))
-    if docker('pull', '--quiet', name, capture_output=True).returncode == 0:
-        return
-    if not gh_login() or docker('pull', '--quiet', name, capture_output=True).returncode:
-        raise ContainerError(LOGIN % name)
-
-
-def gh_login():
-    """docker login ghcr.io with gh's token; False when gh has none."""
-    try:
-        token = subprocess.run(['gh', 'auth', 'token'], capture_output=True, text=True).stdout.strip()
-        user = subprocess.run(['gh', 'api', 'user', '--jq', '.login'], capture_output=True, text=True).stdout.strip()
-    except FileNotFoundError:
-        return False
-    if not (token and user):
-        return False
-    login = docker('login', REGISTRY, '-u', user, '--password-stdin', input=token, capture_output=True, text=True)
-    return login.returncode == 0
+    if docker('pull', '--quiet', name, capture_output=True).returncode:
+        raise ContainerError(PULL % name)
 
 
 def run(argv, root=ROOT, out=None, **kw):
