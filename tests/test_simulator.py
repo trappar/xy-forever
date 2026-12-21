@@ -1220,6 +1220,32 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(code, ids.S_STATE, out)
         self.assertIn('state (error 17)', out)
 
+    def test_xyf_host_library_commands(self):
+        """xyf-host library-add, library-gc and library-remove --yes-write run end to end: an entry is published,
+        blobs collected, the entry removed."""
+        from test_ldr import image
+
+        ldr = self.dir / 'cli-os.ldr'
+        ldr.write_bytes(image([(4, 0x11A00000, 8, 0, bytes(range(8)))], entry=0x11A00000))
+        entry = self.dir / 'yaffs2/xy-forever/firmware/cli-entry'
+        self.connect(startup_ready=True).t.close()
+
+        def run(*argv):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = host.main(['--sim', self.sim.address, *argv, '--yes-write'])
+            return code, out.getvalue()
+
+        code, out = run('library-add', 'cli-entry', str(ldr), '--name', 'CLI', '--version', '1.2.1')
+        self.assertEqual(code, 0, out)
+        self.assertEqual((entry / 'os.ldr').read_bytes(), ldr.read_bytes())
+        code, out = run('library-gc')
+        self.assertEqual(code, 0, out)
+        self.assertIn('library-gc: ok', out)
+        code, out = run('library-remove', 'cli-entry')
+        self.assertEqual(code, 0, out)
+        self.assertFalse(entry.exists())
+
     def test_xyf_host_rmdir(self):
         """xyf-host rmdir removes an empty folder (file.rmdir, as rm --dir) on /yaffs2 and /fat32; a folder with
         something in it is state, and it stays."""

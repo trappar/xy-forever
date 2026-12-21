@@ -599,7 +599,7 @@ def cmd_library(args, session):
     if files is None:
         return code
     dev, _ = session.connect()
-    return library_add.write(dev, args, files, session.fresh, put)
+    return library_add.write(dev, args, files)
 
 
 def cmd_peek(args, session):
