@@ -234,7 +234,7 @@ function adopted(sim: SimInfo): void {
 // The longest test first: the others run beside it.
 const UPGRADE = 'upgrade/firmware/blackfin/bin/os.ldr';
 const CATALOG = 'content/op1_factory.json';
-const MOD_FILE = 'content/uninstall-probe.txt';
+const OWN_FILE = 'content/uninstall-probe.txt';
 const SAVED = 'xy-forever/content-official';
 const digestOf = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
@@ -297,10 +297,10 @@ async function simulatedTrack5(sim: SimInfo, bytes: Uint8Array): Promise<void> {
   expectActive(sim, bytes);
 }
 
-/** A device with modded content and an owner's files. Inspect the web app's requests and the resulting media.
+/** A device with another firmware's content installed and an owner's files. Inspect the web app's requests and the resulting media.
  * previous: instead of OS 1.2.1 (no upgrade/ copy, no library entry), only the OS it ran before XY Forever, as library
  * entry previous under that name, version 0.0.8 (its bytes: stock's, any image the writer takes). */
-async function installedWithMods(build: string, interrupted: boolean, previous: string | null = null) {
+async function installedWithOtherContent(build: string, interrupted: boolean, previous: string | null = null) {
   test.setTimeout(60_000);
   const candidate = readFileSync(build);
   const stock = readFileSync(found.fixtures['stock_os_ldr']!);
@@ -323,25 +323,23 @@ async function installedWithMods(build: string, interrupted: boolean, previous: 
   await simulatedTrack5(sim, candidate);
   const file = (rel: string): string => join(sim.root, rel);
   const catalog = readFileSync(file(CATALOG));
-  const mod = Buffer.from('only this recorded mod file should go away');
-  const modEntry = file('xy-forever/firmware/mods-a');
-  mkdirSync(modEntry, { recursive: true });
+  const own = Buffer.from("only this recorded firmware's content file should go away");
+  const otherEntry = file('xy-forever/firmware/other');
+  mkdirSync(otherEntry, { recursive: true });
   const manifest = {
     type: 'firmware',
-    name: 'Uninstall test mod',
+    name: 'Uninstall test firmware',
     version: '1.2.1',
     bytes: candidate.length,
     crc32: wire.crc32(candidate).toString(16).padStart(8, '0'),
     sha256: digestOf(candidate),
-    generation: 'test',
-    needs_os: digestOf(stock),
   };
   writeFileSync(
-    join(modEntry, 'manifest.json'),
+    join(otherEntry, 'manifest.json'),
     `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...manifest })}\n`,
   );
-  writeFileSync(join(modEntry, 'files.sha256'), `${digestOf(mod)}  ${MOD_FILE}\n`);
-  writeFileSync(join(modEntry, 'os.ldr'), candidate);
+  writeFileSync(join(otherEntry, 'files.sha256'), `${digestOf(own)}  ${OWN_FILE}\n`);
+  writeFileSync(join(otherEntry, 'os.ldr'), candidate);
   writeFileSync(file('os.ldr'), candidate);
   mkdirSync(file('user'), { recursive: true });
   writeFileSync(file('user/project.xy'), 'owner project');
@@ -350,12 +348,12 @@ async function installedWithMods(build: string, interrupted: boolean, previous: 
   mkdirSync(file(SAVED), { recursive: true });
   writeFileSync(file(`${SAVED}/op1_factory.json`), catalog);
   writeFileSync(file(`${SAVED}/content.sha256`), `${digestOf(catalog)}  op1_factory.json\n`);
-  writeFileSync(file(CATALOG), '{"modded":true}');
-  writeFileSync(file(MOD_FILE), mod);
+  writeFileSync(file(CATALOG), '{"other":true}');
+  writeFileSync(file(OWN_FILE), own);
   writeFileSync(
     file('xy-forever/content-state.json'),
-    '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"mods-a","files":[\n' +
-      `["uninstall-probe.txt","${digestOf(mod)}"]\n]}\n`,
+    '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"other","files":[\n' +
+      `["uninstall-probe.txt","${digestOf(own)}"]\n]}\n`,
   );
   if (previous) {
     rmSync(file(UPGRADE));
@@ -414,7 +412,7 @@ async function installedWithMods(build: string, interrupted: boolean, previous: 
             expect(existsSync(file('xy-forever'))).toBe(false);
             expect(readFileSync(file('os.ldr')).equals(stock)).toBe(true);
             expect(readFileSync(file(CATALOG)).equals(catalog)).toBe(true);
-            expect(existsSync(file(MOD_FILE))).toBe(false);
+            expect(existsSync(file(OWN_FILE))).toBe(false);
             // A real stock reboot removes the XY Forever serial port. The simulator always runs the
             // compiled candidate, so hide the granted port until the simulated reinstall.
             serialVisible = false;
@@ -442,7 +440,7 @@ async function installedWithMods(build: string, interrupted: boolean, previous: 
 }
 
 test('uninstalls to a verified stock partition, then installs again from the same browser', async () => {
-  const { sim, page, relay, file, candidate, stock, starts, showSerial } = await installedWithMods(
+  const { sim, page, relay, file, candidate, stock, starts, showSerial } = await installedWithOtherContent(
     verifiedBuild(found),
     false,
   );
@@ -497,14 +495,14 @@ test('uninstalls to a verified stock partition, then installs again from the sam
   }
 });
 
-test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, its mods and the owner's files", async () => {
-  const { sim, page, file, candidate, starts } = await installedWithMods(verifiedBuild(found), true);
+test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, another firmware's content and the owner's files", async () => {
+  const { sim, page, file, candidate, starts } = await installedWithOtherContent(verifiedBuild(found), true);
   try {
     await nav(page, 'Device').click();
     await press(page, 'Uninstall XY Forever');
     await press(page, 'Cancel');
     expect(starts()).toBe(0);
-    expect(existsSync(file(MOD_FILE))).toBe(true);
+    expect(existsSync(file(OWN_FILE))).toBe(true);
 
     await press(page, 'Uninstall XY Forever');
     await press(page, 'Uninstall');
@@ -523,7 +521,7 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
 
 test('an uninstall that would restore a custom firmware with a long name names it in full when it stops', async () => {
   const name = 'My long custom firmware build for the XY'; // the device's line over USB: 31 characters at most
-  const { page, file } = await installedWithMods(verifiedBuild(found), true, name);
+  const { page, file } = await installedWithOtherContent(verifiedBuild(found), true, name);
   try {
     await nav(page, 'Device').click();
     await press(page, 'Uninstall XY Forever');
