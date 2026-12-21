@@ -87,6 +87,7 @@ const catalog::Catalog* catalog() { return ::xyf_boot::catalog(); }
 namespace mods_io {
 U32 startup_check(const char*) { return P::s_ok; }
 void startup_pick_id(const char*) {}
+bool menu_state(menu::State&) { return false; } // home's values, after the rescan
 }
 }
 U32 content_begin(const char*, bool) { return P::s_ok; }

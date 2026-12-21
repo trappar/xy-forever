@@ -24,6 +24,7 @@ from xyf_dev.host import xyf_host
 
 KNOB1_BACK = xyf_host.KEYS['knob1-']
 MINE, BASE, OLD = 'mine', 'opxy-121', 'a-old'  # sorted: a-old, mine, opxy-121
+HASH = '60358afdaa9b'  # a firmware added from a host: its version field holds the image hash's first digits
 ONLY_MINE = b'only in content/: never removed for a user firmware'
 PLAN_ONCE = native_json.record(native_json.CONVERGED_SCHEMA, {'plan': 'once'}).decode()
 
@@ -36,11 +37,11 @@ class UserFirmware(I.PackSetup):
         entry.mkdir(parents=True)
         image = sim.STOCK_OS.read_bytes()  # a stand-in: any image the simulator boots
         (entry / 'os.ldr').write_bytes(image)
-        (entry / 'manifest.json').write_bytes(firmware_document('Mine', '', 'custom', image))
+        (entry / 'manifest.json').write_bytes(firmware_document('Mine', HASH, 'custom', image))
         old = self.root / 'xy-forever/firmware' / OLD  # one to delete
         old.mkdir()
         (old / 'os.ldr').write_bytes(image)
-        (old / 'manifest.json').write_bytes(firmware_document('Old', '', 'custom', image))
+        (old / 'manifest.json').write_bytes(firmware_document('Old', HASH, 'custom', image))
         self.extra = self.root / 'content/mine.txt'  # a file content/ holds that no list names
         self.extra.write_bytes(ONLY_MINE)
 
@@ -69,6 +70,20 @@ class UserFirmware(I.PackSetup):
         # GetObjectHandles, then OpenSession: held too (an answer can need device time, and the clock is held)
         self.assertEqual(self.held(lambda: mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT))[0], R.BUSY)
         self.assertEqual(self.held(lambda: mtp.transaction(0x1002, 2))[0], R.BUSY)
+
+    def test_its_changes_rows_name_it_alone(self):
+        """The Changes rows name a firmware the user added as the Firmware page does: its name, never the hash its
+        version field holds."""
+        self.pick(MINE, 'knob2-')
+        self.save('delete', OLD, (None, OLD))
+        rows = 'menu: changes Changes: 2: firmware=Mine; Old=delete'
+        deadline = time.monotonic() + bounds.WAIT_S
+        while not (
+            lines := [x for x in self.sim.log.read_text(errors='replace').splitlines() if 'menu: changes ' in x]
+        )[-1].endswith(rows):
+            self.assertLess(time.monotonic(), deadline, lines[-1])
+            self.sim.advance(100)
+        self.assertNotIn(HASH, '\n'.join(lines))
 
     def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))  # a pack turned on, not imported yet
