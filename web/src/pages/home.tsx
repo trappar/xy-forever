@@ -220,8 +220,8 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   },
   {
     motif: 'workspace',
-    title: 'A workspace for every firmware',
-    line: 'Your saved projects are shared. Each firmware remembers which project you left open.',
+    title: 'Pick up where you left off',
+    line: 'Each firmware keeps its own work in progress. Your saved projects are shared by all of them.',
   },
   {
     motif: 'storages',

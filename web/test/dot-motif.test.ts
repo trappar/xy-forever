@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Motif, motifs, type MotifName } from '@/lib/dot-motif.ts';
+import { Motif, motifs, stillAt, type MotifName } from '@/lib/dot-motif.ts';
 
 it('lights part of each picture orange and draws every dot in a real colour', () => {
   for (const name of Object.keys(motifs) as MotifName[]) {
@@ -21,7 +21,7 @@ it('lights part of each picture orange and draws every dot in a real colour', ()
     };
     const picture = new Motif(ctx as unknown as CanvasRenderingContext2D, motifs[name]);
     expect(picture.resize(2)).toBe(true);
-    picture.draw(4800, false);
+    picture.draw(stillAt[name], false);
     expect(columns, name).toEqual(Array.from({ length: 30 }, (_, i) => 6 + 12 * i));
     for (const T of [0, 1300, 5000]) picture.draw(T, true);
     expect(
@@ -36,51 +36,53 @@ it('lights part of each picture orange and draws every dot in a real colour', ()
   }
 });
 
-/** Sample the same dot centres as the cards, independent of background shimmer. */
+/** The orange and white of every dot, at the cards' own dot centres. */
 function frame(name: MotifName, cols: number, rows: number) {
   const shade = motifs[name](cols * 12, rows * 12, 12);
   return (t: number) =>
-    Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => shade(6 + c * 12, 6 + r * 12, t)[0]));
+    Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => shade(6 + c * 12, 6 + r * 12, t)));
 }
+const sizes = [
+  [33, 24],
+  [28, 19],
+  [19, 14],
+  [17, 13],
+] as const;
 
-it('keeps the first workspace edits intact while the second project changes, including on compact layouts', () => {
-  for (const [cols, rows] of [
-    [33, 25],
-    [28, 19],
-    [19, 14],
-  ] as const) {
+it('brings the first work in progress back exactly as it was left, then adds to it', () => {
+  for (const [cols, rows] of sizes) {
     const draw = frame('workspace', cols, rows);
+    const orange = (t: number) => draw(t).map((row) => row.map(([o]) => o));
     const lit = (t: number) =>
-      draw(t)
+      orange(t)
         .flat()
-        .filter((x) => x > 0.9).length;
-    expect(lit(2800)).toBeGreaterThan(lit(0));
-    expect(lit(6200)).toBeGreaterThan(lit(3600));
-    expect(draw(7600)).toEqual(draw(2800));
-    expect(draw(9600)).toEqual(draw(0));
+        .filter((o) => o > 0.9).length;
+    expect(orange(4000), `${cols}x${rows}`).not.toEqual(orange(2400));
+    expect(orange(7600), `${cols}x${rows}`).toEqual(orange(2400));
+    expect(lit(8000)).toBeGreaterThan(lit(7600));
   }
 });
 
-it('changes the controls individually and clears both together as the undo arrow lights', () => {
-  const draw = frame('undo', 33, 25);
-  const sliders = (t: number) => {
-    const dots = draw(t);
-    return [6, 12].map((r) => Math.max(...dots[r]!.slice(0, 18)));
-  };
-  expect(sliders(1800)).toEqual([1, 0]);
-  expect(sliders(4800)).toEqual([1, 1]);
-  expect(sliders(5600)).toEqual([0.5, 0.5]);
-  expect(sliders(6000)).toEqual([0, 0]);
+it('undoes the changes one at a time and ends exactly as it began', () => {
+  for (const [cols, rows] of sizes) {
+    const draw = frame('undo', cols, rows);
+    const pending = (t: number) =>
+      draw(t)
+        .flat()
+        .filter(([o]) => o > 0.85).length;
+    const counts = [3500, 4700, 5900, 7000].map(pending);
+    expect(counts, `${cols}x${rows}`).toEqual([...counts].sort((a, b) => b - a));
+    expect(new Set(counts).size).toBe(4);
+    expect(draw(7000)).toEqual(draw(0));
+  }
 });
 
-it('draws the infinity sign before the keyboard lights up and returns to the start', () => {
-  const draw = frame('stock', 33, 25);
-  const lit = (t: number) =>
-    draw(t)
-      .flat()
-      .filter((x) => x > 0.8).length;
-  expect(lit(2300)).toBeGreaterThan(lit(900));
-  expect(lit(2300)).toBeGreaterThan(lit(4800));
-  expect(draw(4800)).not.toEqual(draw(6200));
-  expect(draw(9600)).toEqual(draw(0));
+it('leaves no orange on the OP-XY once the original system is up', () => {
+  for (const [cols, rows] of sizes) {
+    const draw = frame('stock', cols, rows);
+    const orange = (t: number) => draw(t).some((row) => row.some(([o]) => o > 0));
+    expect(orange(3400), `${cols}x${rows}`).toBe(true);
+    expect(orange(9000), `${cols}x${rows}`).toBe(false);
+    expect(draw(9000)).not.toEqual(draw(7000));
+  }
 });

@@ -1,8 +1,9 @@
-// A Home section's dot picture (src/lib/dot-motif.ts): it moves only while in view; with reduced motion, one still frame.
+// A Home section's dot picture (src/lib/dot-motif.ts): it moves only while in view, from its beginning once enough of it
+// shows; with reduced motion, one still frame.
 import { useEffect, useRef } from 'react';
-import { Motif, motifs, type MotifName } from '@/lib/dot-motif.ts';
+import { Motif, motifs, stillAt, type MotifName } from '@/lib/dot-motif.ts';
 
-const STILL_AT = 4800; // Both edits, the undo arrow and the keyboard are visible.
+const ENOUGH = 0.4; // of the picture in view, for its story to start
 
 export function DotMotif({ motif }: { motif: MotifName }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -14,21 +15,33 @@ export function DotMotif({ motif }: { motif: MotifName }) {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let visible = false;
     let raf = 0;
+    let begun = false;
+    let start: number | null = null;
     const frame = (T: number) => {
-      picture.draw(T, true);
+      if (begun) start ??= T;
+      picture.draw(start === null ? 0 : T - start, true);
       raf = requestAnimationFrame(frame);
     };
     const run = () => {
       cancelAnimationFrame(raf);
       if (!picture.resize(window.devicePixelRatio || 1)) return;
-      if (still.matches || !visible) picture.draw(STILL_AT, false);
+      if (still.matches || !visible) picture.draw(stillAt[motif], false);
       else raf = requestAnimationFrame(frame);
     };
-    const visibility = new IntersectionObserver(([entry]) => {
-      if (!entry || visible === entry.isIntersecting) return;
-      visible = entry.isIntersecting;
-      run();
-    });
+    const visibility = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (!entry) return;
+        if (!entry.isIntersecting) {
+          begun = false;
+          start = null;
+        } else if (entry.intersectionRatio >= ENOUGH) begun = true;
+        if (visible === entry.isIntersecting) return;
+        visible = entry.isIntersecting;
+        run();
+      },
+      { threshold: [0, ENOUGH] },
+    );
     visibility.observe(canvas);
     const observer = new ResizeObserver(run);
     observer.observe(canvas);

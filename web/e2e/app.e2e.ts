@@ -109,7 +109,7 @@ test('Home links official updates to the boot sequence and explains when to use 
   await expect(cards.locator('h3')).toHaveText([
     'Choose what boots',
     'Manage sound packs',
-    'A workspace for every firmware',
+    'Pick up where you left off',
     'Access all your files',
     'Change your mind',
     'Go back to stock',
