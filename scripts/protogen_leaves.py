@@ -17,7 +17,8 @@ CMD_LEAVES = (  # (first type, last type, file, title)
     (0x44, 0x44, 'cmd-mods.md', 'mod building'),
     (0x45, 0x48, 'cmd-jobs.md', 'job commands'),
     (0x49, 0x4C, 'cmd-storage.md', 'package and storage reports'),
-    (0x4D, 0x7F, 'cmd-config.md', 'saved inputs'),
+    (0x4D, 0x5F, 'cmd-config.md', 'saved inputs'),
+    (0x60, 0x7F, 'cmd-diag.md', 'diagnostics'),
 )
 DOC_LEAVES = tuple(
     '%s/%s' % (DOC_DIR, f)

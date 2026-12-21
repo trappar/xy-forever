@@ -99,23 +99,3 @@ pack change.
 | `reason` | text ASCII, 0..80 B | with `refused`: why the change cannot be saved; else empty |
 
 On an error: every field (zero where not reached). The reply never gains fields (it ends in `text`). Since 1.36.
-
-### 0x65 `diag.menu_log`
-
-Read the XY Forever menu's log of this boot, live. Development aid (#356): what the menu showed and did this boot (its boot decision, notices and errors, jobs,
-restarts), from RAM, so it answers while storage does not. `state`: no menu log this boot. Changes nothing. `uv run xyf-host menu-log --follow` follows it.
-
-| Request field (4 bytes) | Type | Meaning |
-|---|---|---|
-| `from` | u32 | offset into this boot's lines (0: from the oldest line kept) |
-
-| Reply field, after the status (16 to 1024 bytes) | Type | Meaning |
-|---|---|---|
-| `boot` | u32 | this boot's number in the log file (0: the file is not read yet) |
-| `at` | u32 | offset of the first byte sent: past `from` when older lines were dropped (16 KiB kept) |
-| `end` | u32 | offset after this boot's last line |
-| `durable` | u32 | this boot's bytes already in `/yaffs2/xy-forever/log/menu.txt` |
-| `text` | rest, 0..1008 B | this boot's lines from `at`, ASCII, each `<seconds>.<ms> <text>` (the file's add `b<boot> ` before) |
-
-On an error: the status only. Errors: `bad_request`, `state`. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Answered while a job holds
-the device (others answer `busy` then). Build switch `XYF_USB_FILE_WRITE` (on in product builds; without it: `unsupported`). Since 1.34.
