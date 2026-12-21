@@ -1,11 +1,11 @@
-// readSpace (src/data.ts, the sidebar's free space, #524): both storages. While a job holds the storage (busy), the last
+// readSpace (src/manage/data.ts, the sidebar's free space, #524): both storages. While a job holds the storage (busy), the last
 // figures read stay.
 import { afterEach, expect, it, vi } from 'vitest';
 import { XyfError, protocol as v1 } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import { useConnection } from '../src/connection.ts';
-import { readSpace } from '../src/data.ts';
-import { queryClient } from '../src/device.ts';
+import { useConnection } from '@/link/connection.ts';
+import { readSpace } from '@/manage/data.ts';
+import { queryClient } from '@/link/device.ts';
 
 function connect(busy = false) {
   const cmds = (1n << BigInt(v1.TYPE['storage.space'])).toString(16).padStart(32, '0');

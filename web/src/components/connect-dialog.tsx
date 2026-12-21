@@ -1,15 +1,15 @@
 // The header's way to an OP-XY that did not answer by itself (site-header.tsx): what to do at the device, and Find my
 // OP-XY, which opens the browser's chooser (only from that click). While it shows it looks for the OP-XY too
-// (detect.ts), so switching it on into the menu is enough. A browser without Web Serial gets the one thing to do.
+// (link/detect.ts), so switching it on into the menu is enough. A browser without Web Serial gets the one thing to do.
 import { useEffect } from 'react';
 import { Link } from '@tanstack/react-router';
 import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
 import { PlayKey } from '@/components/play-key.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog.tsx';
-import { useConnection } from '../connection.ts';
-import { enterManage, useDeviceDiscovery } from '../detect.ts';
-import { CONNECTING, adopt, canConnect, openDevice, useAction } from '../device.ts';
+import { useConnection } from '@/link/connection.ts';
+import { enterManage, useDeviceDiscovery } from '@/link/detect.ts';
+import { CONNECTING, adopt, canConnect, openDevice, useAction } from '@/link/device.ts';
 
 export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (

@@ -21,8 +21,8 @@ import {
   needBytes,
   sha256Hex,
   spaceVerdict,
-} from '../src/install/checks.ts';
-import type { Verdict } from '../src/install/checks.ts';
+} from '@/install/checks.ts';
+import type { Verdict } from '@/install/checks.ts';
 import {
   ADOPT_DETAIL,
   ENTRY,
@@ -32,19 +32,11 @@ import {
   foundWords,
   installState,
   otherImage,
-} from '../src/install/finish.ts';
-import { InstallStop, TeBoot, copyOverMtp } from '../src/install/installer.ts';
-import {
-  channelOf,
-  fetchCanary,
-  fetchRelease,
-  pinned,
-  releaseName,
-  releaseUrl,
-  validPin,
-} from '../src/install/release.ts';
-import type { ReleasePin } from '../src/install/release.ts';
-import { staticPaths } from '../src/routing.ts';
+} from '@/install/finish.ts';
+import { InstallStop, TeBoot, copyOverMtp } from '@/install/installer.ts';
+import { channelOf, fetchCanary, fetchRelease, pinned, releaseName, releaseUrl, validPin } from '@/install/release.ts';
+import type { ReleasePin } from '@/install/release.ts';
+import { staticPaths } from '@/app/routing.ts';
 
 const PAGES = staticPaths().filter((path) => !path.includes('/'));
 import { FakeMidi, FakeUsb } from './fake-devices.ts';

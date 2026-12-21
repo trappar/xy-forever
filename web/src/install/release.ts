@@ -4,8 +4,8 @@
 // Canary and preview (#301, #477): the Pages deploy bakes the commit's built os.ldr (scripts/web_canary.py) as
 // canary/os.ldr with its pin, canary/release.json (channel 'canary' on main, 'preview' on PR previews), read at run
 // time; without one the app offers Stable only.
-import pin from './release.json';
-import { sha256Hex } from './checks.ts';
+import pin from '@/install/release.json';
+import { sha256Hex } from '@/install/checks.ts';
 
 export interface ReleasePin {
   readonly schema: number;

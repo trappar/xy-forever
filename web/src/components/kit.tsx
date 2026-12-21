@@ -7,7 +7,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
-import { errorText } from '../device.ts';
+import { errorText } from '@/link/device.ts';
 
 const ICONS = {
   replace: ArrowRightLeft,

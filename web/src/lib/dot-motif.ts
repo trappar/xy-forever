@@ -1,6 +1,6 @@
 // Home's section pictures in the dot field's language (#457): a grid of grey dots that a motif lights orange (or lifts
 // toward white for its still parts). Each motif is a function of a dot's place and the time, laid out once per size.
-import { trail } from './dot-field.ts';
+import { trail } from '@/lib/dot-field.ts';
 
 const TAU = Math.PI * 2;
 

@@ -3,9 +3,9 @@
 // (#407) and copying our os.ldr; the stock os.ldr is never read here: XY Forever checks and adopts it on the device). Both through
 // Open-XY's modules (vendor/open-xy, MIT). The dev menu is only ever switched on, never off: nothing here can remove
 // /yaffs2/bootloader.dev (the vendored Ferret copy has no disable command).
-import { Session } from '../vendor/open-xy/ferret.mjs';
-import type { Identity } from '../vendor/open-xy/ferret.mjs';
-import { BUSY, Device } from '../vendor/open-xy/mtp.mjs';
+import { Session } from '@/vendor/open-xy/ferret.mjs';
+import type { Identity } from '@/vendor/open-xy/ferret.mjs';
+import { BUSY, Device } from '@/vendor/open-xy/mtp.mjs';
 export { BUSY };
 import {
   OS_MAX_BYTES,
@@ -20,8 +20,8 @@ import {
   sha256Hex,
   spaceVerdict,
   topOs,
-} from './checks.ts';
-import type { Verdict } from './checks.ts';
+} from '@/install/checks.ts';
+import type { Verdict } from '@/install/checks.ts';
 
 export type MidiAccess = (options: { sysex: boolean }) => Promise<unknown>;
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Motif, motifs, type MotifName } from '../src/lib/dot-motif.ts';
+import { Motif, motifs, type MotifName } from '@/lib/dot-motif.ts';
 
 it('lights part of each picture orange and draws every dot in a real colour', () => {
   for (const name of Object.keys(motifs) as MotifName[]) {

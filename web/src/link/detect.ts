@@ -6,9 +6,9 @@
 // none while a device call runs, or after the owner disconnected (until the next connection or a reload).
 import { useEffect } from 'react';
 import type { Client, SerialConnectOptions } from 'xy-forever';
-import { useConnection } from './connection.ts';
-import { adopt, canConnect, deviceBusy, openDevice } from './device.ts';
-import { navigatePath, router } from './routing.ts';
+import { useConnection } from '@/link/connection.ts';
+import { adopt, canConnect, deviceBusy, openDevice } from '@/link/device.ts';
+import { navigatePath, router } from '@/app/routing.ts';
 
 /** After a port appears, the looks: it may answer only after a moment. */
 const AFTER_PORT_MS = [500, 2000, 5000];

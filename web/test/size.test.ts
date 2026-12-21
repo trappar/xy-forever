@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { bytesText, explorerSize } from '../src/lib/size.ts';
+import { bytesText, explorerSize } from '@/lib/size.ts';
 
 it.each([
   [0, '0 B'],

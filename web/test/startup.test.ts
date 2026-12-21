@@ -1,7 +1,7 @@
 // The Device page's "Startup" heading and the names the site shows for firmware: by name and version, never an id.
 import { describe, expect, it } from 'vitest';
 import type { BaseEntry } from 'xy-forever';
-import { startupName, shownEntry, UNNAMED } from '../src/startup.ts';
+import { startupName, shownEntry, UNNAMED } from '@/manage/startup.ts';
 
 const entry = (over: Partial<BaseEntry>): BaseEntry => ({
   id: 'opxy-121',

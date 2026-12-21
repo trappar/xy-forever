@@ -10,7 +10,7 @@ type checks (`pnpm run typecheck`: tsc once each; the build does not run it). `m
 tests of both packages that your uncommitted changes affect (Vitest `--changed`), or that import the files given
 (`vitest related`). One file or test: `pnpm exec vitest run test/install.test.ts -t 'Mac'`. Budgets: as the client's
 ([its README](../../clients/ts/README.md)). `test/sections.test.ts` covers the switch from Install to Manage (found
-and not found, on load and when a port appears) and Manage's own look, with the install checklist and `src/detect.ts`
+and not found, on load and when a port appears) and Manage's own look, with the install checklist and `src/link/detect.ts`
 as the page runs them; `test/checklist.test.ts` the checklist's ticks, stall clock and failure paths;
 `test/update.test.ts` the update's steps and progress.
 

@@ -4,8 +4,8 @@
 import { useEffect, useState } from 'react';
 import { protocol } from 'xy-forever';
 import type { FileSender } from 'xy-forever';
-import { simPort } from './routing.ts';
-import { Device, XY_FOREVER, supported } from './vendor/open-xy/mtp.mjs';
+import { simPort } from '@/app/routing.ts';
+import { Device, XY_FOREVER, supported } from '@/vendor/open-xy/mtp.mjs';
 
 const VENDOR = protocol.TRANSPORT.usbVendorId.value;
 

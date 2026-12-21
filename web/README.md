@@ -25,17 +25,25 @@ For development without a device, start the simulator from the repository root
 ## Pages
 
 React 19, Tailwind 4 and shadcn/ui (`src/components/ui`), one component per page in `src/pages`. The connection lives
-in a Zustand store outside React (`src/connection.ts`); device data comes through TanStack Query, and every device
-action is a mutation in one shared scope, so the OP-XY gets one at a time (`src/device.ts`). The port chooser opens only
+in a Zustand store outside React (`src/link/connection.ts`); device data comes through TanStack Query, and every device
+action is a mutation in one shared scope, so the OP-XY gets one at a time (`src/link/device.ts`). The port chooser opens only
 from a click.
 
-Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) introduces XY Forever and links to
+`src/` holds the entry (`main.tsx`) and these folders, imported as `@/…` (but by `app/routing.ts`, which Node reads):
+
+- `app/`: the routes, the shell, the notices and the questions.
+- `link/`: the connection, the device calls, finding the OP-XY, the MTP uploads.
+- `manage/`: what the Manage pages read and change: device data, settings, update, uninstall, the pure rules.
+- `install/`: the Install checklist and its steps.
+- `pages/`: one component per page; `components/`: the shared pieces (`components/ui`: shadcn/ui); `lib/`: helpers.
+
+Each page has its own path (TanStack Router, `src/app/routing.ts`). **Home** (`/`) introduces XY Forever and links to
 **Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/firmware/`, `/manage/content/`, `/manage/files/`,
 `/manage/settings/`). An OP-XY whose XY Forever is older than the site has only the Device page, with its update.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
 The site opens on Home, or on Manage in a browser that connected before; a granted port (or the simulator) answering
-as XY Forever switches it to Manage by itself (`src/detect.ts`). Home, the flow between the pages and the shared
+as XY Forever switches it to Manage by itself (`src/link/detect.ts`). Home, the flow between the pages and the shared
 header: [Home and the site's flow](docs/site.md).
 
 - **Connect** (the header's button): an OP-XY this browser was given, else a dialog with Find my OP-XY over Web

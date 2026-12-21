@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { Bar } from '../src/components/checklist.tsx';
-import { ProgressPanel } from '../src/components/kit.tsx';
+import { Bar } from '@/components/checklist.tsx';
+import { ProgressPanel } from '@/components/kit.tsx';
 
 const panels = (fraction: number | null) => [
   renderToStaticMarkup(createElement(Bar, { label: 'Copying', fraction })),

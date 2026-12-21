@@ -2,7 +2,7 @@
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils.ts';
-import { buttonVariants } from './button.tsx';
+import { buttonVariants } from '@/components/ui/button.tsx';
 
 export const AlertDialog = AlertDialogPrimitive.Root;
 

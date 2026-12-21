@@ -7,10 +7,10 @@ import { MutationObserver, useQuery } from '@tanstack/react-query';
 import { SERIAL_OFF_VALUE, settingsGet, settingsSet } from 'xy-forever';
 import type { Client, DeviceSettings, SettingName } from 'xy-forever';
 import { SERIAL_OFF_TEXT } from 'xy-forever/app';
-import { confirmAction } from './ask.tsx';
-import { useConnection } from './connection.ts';
-import { device, disconnect, queryClient } from './device.ts';
-import { notice } from './notice.ts';
+import { confirmAction } from '@/app/ask.tsx';
+import { useConnection } from '@/link/connection.ts';
+import { device, disconnect, queryClient } from '@/link/device.ts';
+import { notice } from '@/app/notice.ts';
 
 export interface Settings {
   readonly device: DeviceSettings;
@@ -32,7 +32,7 @@ const show = (change: (s: Settings) => Settings): void => {
 /** Sends work in the device scope, after any earlier action; a failure puts before back and says why. */
 function send(before: Settings | undefined, work: () => Promise<void>): Promise<void> {
   return new MutationObserver(queryClient, { mutationFn: work }).mutate().catch(() => {
-    if (before) queryClient.setQueryData(['settings'], before); // (the notice: device.ts's mutation cache)
+    if (before) queryClient.setQueryData(['settings'], before); // (the notice: link/device.ts's mutation cache)
   });
 }
 

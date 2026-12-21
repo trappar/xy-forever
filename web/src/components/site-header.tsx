@@ -10,9 +10,9 @@ import { ExternalLink } from '@/components/external-link.tsx';
 import { BookOpen, GitHubMark } from '@/components/icons.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { cn } from '@/lib/utils.ts';
-import { remembered, useConnection } from '../connection.ts';
-import { enterManage, findDevice } from '../detect.ts';
-import { CONNECTING, adopt } from '../device.ts';
+import { remembered, useConnection } from '@/link/connection.ts';
+import { enterManage, findDevice } from '@/link/detect.ts';
+import { CONNECTING, adopt } from '@/link/device.ts';
 
 export const SOURCE = 'https://github.com/trappar/xy-forever';
 export const doc = (path: string) => `${SOURCE}/blob/main/${path}`;
@@ -78,7 +78,7 @@ function OpenButton() {
       </Link>
     );
   const open = async () => {
-    useConnection.setState({ held: false }); // a click: after Disconnect, looks are allowed again (detect.ts)
+    useConnection.setState({ held: false }); // a click: after Disconnect, looks are allowed again (link/detect.ts)
     setLooking(true);
     const found = await findDevice();
     setLooking(false);

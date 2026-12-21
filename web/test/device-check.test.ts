@@ -1,11 +1,11 @@
-// checkDevice (src/data.ts): a change made on the OP-XY itself (its Content or Firmware page, an undo in its changes
+// checkDevice (src/manage/data.ts): a change made on the OP-XY itself (its Content or Firmware page, an undo in its changes
 // list) shows on the site; a fake connection whose config.get answers the OP-XY's saved inputs.
 import { expect, it, vi } from 'vitest';
 import type { Client, ContentPack, SavedInputs } from 'xy-forever';
-import { useConnection } from '../src/connection.ts';
-import { checkDevice } from '../src/data.ts';
-import type { Library, Packs } from '../src/data.ts';
-import { queryClient } from '../src/device.ts';
+import { useConnection } from '@/link/connection.ts';
+import { checkDevice } from '@/manage/data.ts';
+import type { Library, Packs } from '@/manage/data.ts';
+import { queryClient } from '@/link/device.ts';
 
 const saved = (on: string[], base = 'opxy-121') => ({ base, packs: { on, deleted: [] } }) as unknown as SavedInputs;
 const snaps: ContentPack = { id: 'snaps', name: 'Snaps', where: 'enabled', source: 'snaps.tfw', bytes: 1 };

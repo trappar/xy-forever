@@ -12,10 +12,10 @@
 import { JOB_ERRORS, LIBRARY_ROOT, STATUS, STOCK_ID, XYF_ROOT, isXyfError, jobStatus, parseRecord } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { FOUND_SCHEMA } from 'xy-forever/app';
-import { STOCK_121 } from './checks.ts';
-import type { Verdict } from './checks.ts';
-import { InstallStop } from './installer.ts';
-import type { ReleasePin } from './release.ts';
+import { STOCK_121 } from '@/install/checks.ts';
+import type { Verdict } from '@/install/checks.ts';
+import { InstallStop } from '@/install/installer.ts';
+import type { ReleasePin } from '@/install/release.ts';
 
 export const ENTRY = STOCK_ID;
 /** job.status detail of the adoption while it runs or after it failed ('opxy-121' once done). */

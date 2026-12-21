@@ -12,7 +12,7 @@ pictures move only in view; reduced motion stills them.
 ## Between the pages
 
 The site opens on Home. When a granted port (or the simulator) answers as XY Forever, on load, after the install's
-copy or when a port appears, the app takes the connection and switches to Manage (`src/detect.ts`). A Manage address
+copy or when a port appears, the app takes the connection and switches to Manage (`src/link/detect.ts`). A Manage address
 without a connection leads Home, and connecting there returns to it (a bookmark, a reload). An update's or an
 uninstall's restart keeps its page: they wait for the OP-XY in place. **Disconnect** leads Home; nothing reconnects
 without a click until a reload.

@@ -1,17 +1,17 @@
-// savePack (src/data.ts): pack switches shown at once and saved in the order made; the ones made while a save runs go
+// savePack (src/manage/data.ts): pack switches shown at once and saved in the order made; the ones made while a save runs go
 // together in the next one; a read under way when one is made never puts the row back; one the OP-XY refuses because
 // it started booting is put back at once with one line. A fake connection whose config.get answers what config.set
 // saved, its first config.set held until the test lets it go.
 import { afterEach, expect, it, vi } from 'vitest';
 import { XyfError, packInputs } from 'xy-forever';
 import type { Client, ContentPack, SavedInputs } from 'xy-forever';
-import { useConnection } from '../src/connection.ts';
-import { savePack } from '../src/data.ts';
-import type { Packs } from '../src/data.ts';
-import { queryClient } from '../src/device.ts';
-import { notice } from '../src/notice.ts';
+import { useConnection } from '@/link/connection.ts';
+import { savePack } from '@/manage/data.ts';
+import type { Packs } from '@/manage/data.ts';
+import { queryClient } from '@/link/device.ts';
+import { notice } from '@/app/notice.ts';
 
-vi.mock('../src/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
+vi.mock('@/app/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
 const failures = () => vi.mocked(notice).mock.calls.filter(([, kind]) => kind === 'error');
 
 const pack = (id: string): ContentPack => ({ id, name: id, where: 'retained', source: `${id}.tfw`, bytes: 1 });

@@ -1,6 +1,6 @@
 // Files: browse the OP-XY's two storages, system (/yaffs2) and user (/fat32, #513), named as MTP names them; download,
 // upload, new folder, rename/move, copy, delete. A folder opens by its name (its path in the address: ?dir=) or unfolds
-// in place by its chevron. Changes are allowed only in the write area (model.ts: the device refuses the rest too);
+// in place by its chevron. Changes are allowed only in the write area (manage/model.ts: the device refuses the rest too);
 // removals ask first.
 import { Fragment, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
@@ -14,8 +14,8 @@ import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
-import { confirmAction, promptText } from '../ask.tsx';
-import { device, queryClient, useAction } from '../device.ts';
+import { confirmAction, promptText } from '@/app/ask.tsx';
+import { device, queryClient, useAction } from '@/link/device.ts';
 import {
   STORAGES,
   TOP,
@@ -26,7 +26,7 @@ import {
   nameProblem,
   parentOf,
   storageOf,
-} from '../model.ts';
+} from '@/manage/model.ts';
 
 async function list(path: string): Promise<DirEntry[]> {
   if (path === TOP)

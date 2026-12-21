@@ -20,9 +20,9 @@ import {
 import { OpXy } from '@/components/op-xy.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
-import { reread, savePack, usePacks } from '../data.ts';
-import { device, useAction } from '../device.ts';
-import { uploadSender, useUsbGrant } from '../fast-upload.ts';
+import { reread, savePack, usePacks } from '@/manage/data.ts';
+import { device, useAction } from '@/link/device.ts';
+import { uploadSender, useUsbGrant } from '@/link/fast-upload.ts';
 
 /** What runs now: a pack in content/dlc is on now; the rest are off until the next start imports or moves them. */
 const onNow = (pack: ContentPack): boolean => pack.where === 'enabled' || pack.where === 'found';
