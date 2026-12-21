@@ -12,6 +12,7 @@
 #include "menu/usb_menu_mtp_session.hpp"
 #include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_uninstall.hpp"
+#include "menu/usb_menu_pack_list.hpp"
 namespace usb_service {
 // ContentIo (usb_menu_job_slot.hpp): the storage reads and writes every job uses.
 int ContentIo::fail(const file_client::Reply& r) {
@@ -232,11 +233,14 @@ bool job_running() { return job_running_not_gc() || blob_collecting; }
 #define XYF_AND_NOT_MTP_ONLY &&!mtp_busy()
 #define XYF_OR_MTP_ONLY || mtp_busy()
 
+using xy_forever::usb_menu::content_holds;
 // Whether the storage is held for a request the busy rule refuses (busy_refuses): a job, the write window closing
 // after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight, the A-stage
-// rehearsal. The idle collection gives way instead. Two holders let their own requests through: a package session,
-// those marked in_package (protocol/v1.json), and the start-up check, before anything runs, the reads and (nothing
-// written, the link idle) the boots.
+// rehearsal, the Content page's own change left out on A (content_holds: its write window opened, a duplicate .tfw
+// removed; A may answer it later than another request's claim waits, which would answer link). The idle collection
+// gives way instead. Two holders let their own requests through: a package session, those marked in_package
+// (protocol/v1.json), and the start-up check, before anything runs, the reads and (nothing written, the link idle) the
+// boots.
 bool storage_held(U32 type) {
     stop_idle_gc();
     if (package_active && P::in_package(type)) {
@@ -251,7 +255,7 @@ bool storage_held(U32 type) {
             (type == P::t_reboot || type == P::t_continue || type == P::t_library_boot))
             return false;
     }
-    return rehearsal_active() || job_running() || recovery_pending || closing XYF_OR_MTP_ONLY;
+    return rehearsal_active() || job_running() || recovery_pending || closing || content_holds() XYF_OR_MTP_ONLY;
 }
 // The busy rule (protocol/v1.json, rule busy): a request whose while_busy does not answer answers busy while any work
 // holds the device: a file.hash, an uninstall, a pack import or take-over (their file work serves USB from inside), a

@@ -12,7 +12,7 @@ using U32 = uint32_t;
 namespace P = xyf::usbp;
 U32 ticks, package_active, package_ms, package_file, recovery_pending, closing, writes_due, mounted, collecting;
 U32 hash_active, pack_import_active, pack_taking;
-bool rehearsing, job, uninstalling, saving_startup, mtp, kept_out, link_busy;
+bool rehearsing, job, uninstalling, saving_startup, mtp, kept_out, link_busy, content_left;
 U32 now() { return ticks; }
 void stop_idle_gc() { collecting = 0; }
 bool rehearsal_active() { return rehearsing; }
@@ -20,6 +20,7 @@ bool job_running() { return job || collecting; }
 bool uninstall_active() { return uninstalling; }
 bool startup_busy() { return saving_startup; }
 bool mtp_busy() { return mtp; }
+bool content_holds() { return content_left; }
 namespace file_client {
 const U32 mounted_stale = 2;
 bool left_out() { return kept_out; }
@@ -36,7 +37,7 @@ bool usb_idle() { return !link_busy; }
 void idle() {
     package_active = recovery_pending = closing = writes_due = mounted = collecting = 0;
     hash_active = pack_import_active = pack_taking = 0;
-    rehearsing = job = uninstalling = saving_startup = mtp = kept_out = link_busy = false;
+    rehearsing = job = uninstalling = saving_startup = mtp = kept_out = link_busy = content_left = false;
 }
 // The request types the busy rule is asked about: every one but those answered whatever the OP-XY is busy with.
 std::vector<U32> refused_types() {
@@ -73,6 +74,7 @@ TEST_CASE("busy rule: every busy state refuses every request the rule asks about
         {"the write window closing", [] { closing = 1; }, true},
         {"an MTP operation", [] { mtp = true; }, true},
         {"the A-stage rehearsal", [] { rehearsing = true; }, false},
+        {"the Content page's change left out on A", [] { content_left = true; }, true},
     };
     for (const State& s : states) {
         idle();
