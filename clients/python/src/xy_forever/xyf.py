@@ -690,7 +690,7 @@ def settings(args, out=print, connect=None):
     def work(dev, detail):
         if change:
             try:
-                ds.change(dev, s['name'], str(index))
+                ds.change(dev, s['name'], s['values'][index]['word'])
             except ds.Refused as error:
                 out('%s: refused: %s' % (name, error))
                 return 2

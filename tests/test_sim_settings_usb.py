@@ -100,6 +100,23 @@ class SettingsOverUsb(unittest.TestCase):
         )
 
     @pytest.mark.sim
+    def test_numeric_words_set_the_value_they_name(self):
+        """The screen saver's words are numbers (1, 2, 5, 10): xyf settings set saver 2 sets 2 min, not 1 min (the value
+        number was sent as text and read as the word "1"); every value reads back as set, by the command and by ds.change."""
+        saver = ds.setting('saver')
+        for i, v in enumerate(saver['values']):
+            code, said = self.xyf('set', 'saver', v['word'])
+            self.assertEqual(code, 0, said)
+            self.assertTrue(said[0].startswith('xyf settings: screen saver is now %s' % v['label']), said)
+            dev = self.connect()
+            self.assertEqual(ds.read(dev)[1]['saver'], i, v)
+            self.assertEqual(ds.change(dev, 'saver', v['word']), i)
+            self.assertEqual(ds.read(dev)[1]['saver'], i, v)
+        self.assertEqual(
+            (ds.value_index(saver, '1'), ds.value_index(saver, '3')), (0, 3)
+        )  # a word first, then a number
+
+    @pytest.mark.sim
     def test_a_newer_record_is_refused_and_kept(self):
         """Kept: a newer XY Forever's settings.json reads as the defaults with newer set; a change is refused with the
         pages' reason and the file stays as it was."""
