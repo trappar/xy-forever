@@ -14,7 +14,6 @@ cycle counter, cache and stack pointer from the board), and a hosted source's de
 memory, so every CRC identity check runs against the real bytes.
 """
 
-import hashlib
 import json
 import os
 import shutil
@@ -28,6 +27,8 @@ from pathlib import Path
 
 from xy_forever import bounds, paths, procgroup, usb_proto_ids
 from xy_forever.startup_ready import wait_startup_ready
+
+from .common import sha256_hex
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / 'sim'
@@ -128,7 +129,7 @@ def build(**options):
         if product_defines(**known) == defines:
             return xyf_hosttest.program('sim-' + name)
     key = json.dumps(options, sort_keys=True)
-    folder = ROOT / 'build' / 'sim' / hashlib.sha256(key.encode()).hexdigest()[:12]
+    folder = ROOT / 'build' / 'sim' / sha256_hex(key.encode())[:12]
     venv = Path(sys.executable).parent  # cmake and ninja: the native dependency group
     configure = [str(venv / 'cmake'), '-S', str(ROOT / 'hosttest/sim'), '-B', str(folder), '-G', 'Ninja']
     configure += ['-DCMAKE_MAKE_PROGRAM=%s' % (venv / 'ninja'), '-DPython_EXECUTABLE=%s' % sys.executable]
@@ -141,7 +142,7 @@ def build(**options):
 
 def stock_mem():
     """The stock image file (stock_image()) the simulator loads, rewritten when the private bootloader changes."""
-    out = STATE / ('stock-zero-runs-%s.mem' % hashlib.sha256(STOCK_BOOTLOADER.read_bytes()).hexdigest()[:16])
+    out = STATE / ('stock-zero-runs-%s.mem' % sha256_hex(STOCK_BOOTLOADER.read_bytes())[:16])
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
         fd, partial = tempfile.mkstemp(prefix='.stock-', dir=out.parent)

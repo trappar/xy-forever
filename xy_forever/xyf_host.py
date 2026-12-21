@@ -112,8 +112,8 @@ from xy_forever.host_install import (  # noqa: F401 (re-exported: scripts and te
 from xy_forever.host_screen import SCREEN_BYTES, SCREEN_H, SCREEN_STRIDE, SCREEN_W, screen_png  # noqa: F401
 from xy_forever.host_write import AREA_TEXT, in_write_area
 from xy_forever.ldr import MAX_IMAGE, inspect_ldr  # noqa: F401
-from xy_forever.library_add import ID_RE
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address  # noqa: F401
+from xy_forever.xyf_entry import ID, ID_RULE
 
 # Test 049 put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
 WRITE_PATH_RE = re.compile(r'^/yaffs2/xy-forever(/[A-Za-z0-9._-]{1,64}){1,4}$')
@@ -434,12 +434,12 @@ def _run(argv, ports):
         code, files = library_add.plan(args, P.ids.MAX_FIRMWARE)
         if files is None:
             return code
-    if args.command == 'boots-next' and not ID_RE.match(args.id):
-        print('refused: id must be 1-31 of [a-z0-9_-]')
+    if args.command == 'boots-next' and not ID.match(args.id):
+        print('refused: ' + ID_RULE)
         return 2
     if args.command == 'boot':
-        if not ID_RE.match(args.id):
-            print('refused: id must be 1-31 of [a-z0-9_-]')
+        if not ID.match(args.id):
+            print('refused: ' + ID_RULE)
             return 2
         print('Plan: the device boots firmware/%s once: the saved pack' % args.id)
         print('      changes first, then the menu closes, USB goes away and the OS does not answer this tool (this')

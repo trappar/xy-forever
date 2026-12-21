@@ -99,11 +99,12 @@ from xy_forever import census, config_records, paths, xyf_build
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
+from xy_forever.common import POWER_ON_WITH_PLAY
 
 ROOT = Path(__file__).resolve().parents[1]
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE, EXIT_NEED = 0, 1, 2, 3
-NEED = 'NEED: power off, then power on holding PLAY; release it at the logo'
+NEED = 'NEED: %s; release it at the logo' % POWER_ON_WITH_PLAY
 NO_ANSWER, ERROR, PORT_BUSY = 100, 101, 102  # command results: connect failed (no HELLO), exception, port held
 NOT_FOUND = P.STATUS_NAMES.index('not_found')
 SESSIONS = paths.SESSIONS
@@ -1777,7 +1778,7 @@ def main(argv=None, device=None, keepalive=None, sessions=None, sleep=None):
         rows.append(row)
         if name == 'end-status' and row['result'] == 'FAIL':
             lost = run.port_busy or (
-                'device not answering: if it stays so, power off, then power on holding PLAY'
+                'device not answering: if it stays so, ' + POWER_ON_WITH_PLAY
                 if run.no_answer
                 else 'after FAIL of end/end-status'
             )

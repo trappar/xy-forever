@@ -91,6 +91,7 @@ extend-exclude = [
 # equal): they run on Python 3.11, Open-XY's minimum, so they are linted and formatted as 3.11.
 "xy_forever/__init__.py" = "py311"
 "xy_forever/bounds.py" = "py311"
+"xy_forever/common.py" = "py311"
 "xy_forever/depth.py" = "py311"
 "xy_forever/dev_entry.py" = "py311"
 "xy_forever/dev_persist.py" = "py311"

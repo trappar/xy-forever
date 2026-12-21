@@ -51,6 +51,7 @@ packages = ["xy_forever"]
 modules = [
     "__init__",
     "bounds",
+    "common",
     "depth",
     "dev_entry",
     "dev_persist",

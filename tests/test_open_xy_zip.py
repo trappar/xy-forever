@@ -17,6 +17,7 @@ from test_ldr import image
 
 from xy_forever import dev_entry, open_xy_zip, package_records, sim, xyf
 from xy_forever import xyf_host as host
+from xy_forever.common import sha256_hex
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 
@@ -50,10 +51,10 @@ def open_xy_bundle_bytes(
         if content is None
         else content
     )
-    files = {'os.ldr': dev_entry.sha256(os_ldr)}
+    files = {'os.ldr': sha256_hex(os_ldr)}
     members = [('os.ldr', os_ldr)]
     for rel, data in content.items():
-        files['content/' + rel] = dev_entry.sha256(data)
+        files['content/' + rel] = sha256_hex(data)
         members.append(('content/' + rel, data))
     build = {
         'format': build_format,

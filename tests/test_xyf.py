@@ -22,6 +22,7 @@ from test_ldr import header, image
 
 from xy_forever import dev_entry, device_client, device_jobs, menu_log, midi_menu, package_records, sim, transport, xyf
 from xy_forever import usb_proto as P
+from xy_forever.common import sha256_hex
 from xy_forever.ldr import parse_ldr
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
@@ -73,11 +74,11 @@ class Synthetic:
             path.write_bytes(data)
         if done:
             files = {
-                path.relative_to(folder).as_posix(): dev_entry.sha256(path.read_bytes())
+                path.relative_to(folder).as_posix(): sha256_hex(path.read_bytes())
                 for path in (folder / 'candidate').rglob('*')
                 if path.is_file()
             }
-            files['analysis/module.bin'] = dev_entry.sha256(b'not uploaded')
+            files['analysis/module.bin'] = sha256_hex(b'not uploaded')
             manifest = dict(schema=1, target=dev_entry.PROFILE, files=files)
             verified = dict(
                 target=dev_entry.PROFILE,
@@ -179,7 +180,7 @@ class CheckTest(Synthetic, unittest.TestCase):
             ['content/display/mine.svg', 'content/op1_factory.json', 'files.sha256', 'manifest.json', 'os.ldr'],
         )
         fields = package_records.parse(files['manifest.json'], 'manifest.json')
-        digest = dev_entry.sha256(self.image)
+        digest = sha256_hex(self.image)
         self.assertEqual(
             {k: fields[k] for k in ('type', 'kind', 'needs_os', 'generation', 'profile', 'sha256', 'version')},
             dict(

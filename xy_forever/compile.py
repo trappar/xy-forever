@@ -1,16 +1,16 @@
 """Run the authenticated Blackfin toolchain (xy_forever/toolchain.py)."""
 
-import hashlib
 import subprocess
 from pathlib import Path
 
+from .common import sha256_hex
 from .toolchain import CXX_FLAGS, authenticate
 
 SOURCE = Path(__file__).resolve().parents[1]
 
 
 def sha(data):
-    return hashlib.sha256(data).hexdigest()
+    return sha256_hex(data)
 
 
 def toolchain():

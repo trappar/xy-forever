@@ -1,12 +1,13 @@
 """Read and validate install/rehearsal input on the host (no device access)."""
 
-import hashlib
 import json
 import struct
 from pathlib import Path
 
 from xy_forever import usb_proto as P
 from xy_forever.ldr import inspect_ldr
+
+from .common import sha256_hex
 
 DESCRIPTOR = struct.pack('<II', 0x584C4348, 1)
 MIN_IMAGE, IMAGE_CAPACITY = 0x10000, P.ids.MAX_STAGE  # an install is staged whole
@@ -24,7 +25,7 @@ def load_build(target):
         if not verification.get('passed'):
             raise ValueError('build verification did not pass')
         data = (path / 'candidate.ldr').read_bytes()
-        if hashlib.sha256(data).hexdigest() != manifest['candidate_sha256']:
+        if sha256_hex(data) != manifest['candidate_sha256']:
             raise ValueError('candidate.ldr does not match its manifest SHA-256')
         if manifest.get('mode') not in USB_MODES:
             # Installing a build without this USB service would end host access
@@ -40,7 +41,7 @@ def load_build(target):
         raise ValueError('not an XY Forever build: cold descriptor missing')
     summary = inspect_ldr(data)
     notes.append('LDR ok: %d records, entry %s' % (summary['records'], summary['entry']))
-    notes.append('size %d, sha256 %s' % (len(data), hashlib.sha256(data).hexdigest()))
+    notes.append('size %d, sha256 %s' % (len(data), sha256_hex(data)))
     return data, notes
 
 
@@ -51,7 +52,7 @@ def load_stock(target):
     if not path.is_file():
         raise ValueError('uninstall needs the stock os.ldr file: %s' % path)
     data = path.read_bytes()
-    sha = hashlib.sha256(data).hexdigest()
+    sha = sha256_hex(data)
     if len(data) != P.STOCK_OS_LDR_BYTES or sha != P.STOCK_OS_LDR_SHA256:
         raise ValueError('not the stock 1.2.1 os.ldr (size %d, sha256 %s); refusing' % (len(data), sha))
     summary = inspect_ldr(data)

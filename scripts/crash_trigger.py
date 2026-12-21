@@ -57,6 +57,7 @@ from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_build
 from xy_forever import xyf_host as host
+from xy_forever.common import POWER_ON_WITH_PLAY
 
 T_CRASH = 0x63  # diag.crash (dev, test build only; usb_service_crash_trigger.ipp)
 KINDS = {
@@ -349,9 +350,9 @@ def main(argv=None, device=None, keepalive=None, sessions=None, sleep=time.sleep
     print(dp.table(run.rows, dp.settle_folder(run.folder, opts.sim, passed and opts.after, opts.keep)))
     if passed and not opts.after:
         print(
-            'NEED: read the OP-XY screen (kind %s): expect %s. Then power off, then power on holding PLAY '
+            'NEED: read the OP-XY screen (kind %s): expect %s. Then %s '
             '(release at the logo), and run: uv run scripts/crash_trigger.py --after --screen "WHAT IT SHOWED"%s'
-            % (opts.kind, ' | '.join(lines), ' --sim ' + opts.sim if opts.sim else '')
+            % (opts.kind, ' | '.join(lines), POWER_ON_WITH_PLAY, ' --sim ' + opts.sim if opts.sim else '')
         )
     return code
 

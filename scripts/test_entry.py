@@ -286,7 +286,7 @@ def parse_args(argv):
     p.add_argument('--keep', action='store_true', help='with --sim: keep the evidence folder when it passed')
     o = p.parse_args(argv)
     if not xyf_entry.ID.fullmatch(o.id) or len(o.name.encode()) > 47:
-        p.error('id must be 1-31 of [a-z0-9_-], name at most 47 bytes')
+        p.error(xyf_entry.ID_RULE + ', name at most 47 bytes')
     if not (o.boot or o.cleanup) and not o.candidate:
         p.error('an upload needs --candidate')
     return o

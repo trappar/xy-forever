@@ -14,6 +14,7 @@ import struct
 
 from . import depth, host_write, package_records
 from . import usb_proto as P
+from .common import crc32_hex, sha256_hex
 from .transport import pause
 from .xyf_entry import read_files_sha256
 
@@ -40,9 +41,7 @@ def check(code, operation):
 
 
 def list_text(files):
-    text = ''.join(
-        '%s  %s\n' % (hashlib.sha256(data).hexdigest(), path) for path, data in sorted(files.items())
-    ).encode('ascii')
+    text = ''.join('%s  %s\n' % (sha256_hex(data), path) for path, data in sorted(files.items())).encode('ascii')
     read_files_sha256(text)
     return text
 
@@ -62,21 +61,19 @@ def validate(files):
     if set(files) != set(listed) | {'files.sha256'}:
         raise StoreError('files.sha256 does not own exactly the staged package')
     for path, sha in listed.items():
-        if hashlib.sha256(files[path]).hexdigest() != sha:
+        if sha256_hex(files[path]) != sha:
             raise StoreError('%s: SHA-256 differs' % path)
     name = package_records.record_name(files)
     if name is None:
         raise StoreError('no manifest.json')
     fields = package_records.parse(files[name], name)
     if fields.get('type') in (None, 'firmware'):
-        import zlib
-
         image = files.get('os.ldr')
         if (
             image is None
             or fields.get('bytes') != len(image)
-            or fields.get('sha256') != hashlib.sha256(image).hexdigest()
-            or fields.get('crc32') != '%08x' % (zlib.crc32(image) & 0xFFFFFFFF)
+            or fields.get('sha256') != sha256_hex(image)
+            or fields.get('crc32') != crc32_hex(image)
         ):
             raise StoreError('firmware integrity fields differ from os.ldr')
     if ('content.sha256' in files) != ('firmware.version' in files):
@@ -238,7 +235,7 @@ class Session:
             data = sources.get(rel)
             if data is None and not factory:
                 data = self.read(live_path, optional=True)
-            if data is None or hashlib.sha256(data).hexdigest() != sha:
+            if data is None or sha256_hex(data) != sha:
                 raise StoreError('content unavailable or differs: %s (%s)' % (rel, sha))
             self.write(BLOBS + '/' + sha, data)
             existing.add(sha)

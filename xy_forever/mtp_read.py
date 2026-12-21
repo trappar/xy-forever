@@ -12,7 +12,7 @@ import struct
 import subprocess
 from pathlib import Path
 
-from xy_forever import device_lock, no_device
+from xy_forever import common, device_lock, no_device
 from xy_forever.usb_proto_ids import TRANSPORT
 
 OP_XY_VID = TRANSPORT['usb_vendor_id'][0]  # teenage engineering (the serial port too: transport.device_ports)
@@ -38,7 +38,7 @@ class MtpError(Exception):
     """One line for the user; never a traceback."""
 
 
-class Refused(MtpError):
+class Refused(MtpError, common.Refused):
     pass
 
 

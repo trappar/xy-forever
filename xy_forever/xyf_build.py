@@ -31,7 +31,7 @@ from xy_forever.build_modules import (
     compile_tfw,
 )
 from xy_forever.build_modules import own_sources as build_sources
-from xy_forever.compile import SOURCE, compile_core, invoke, sha, toolchain
+from xy_forever.compile import SOURCE, compile_core, invoke, toolchain
 from xy_forever.ldr import parse_ldr, validate_memory
 from xy_forever.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
 from xy_forever.otp_audit import (
@@ -46,6 +46,8 @@ from xy_forever.paths import STOCK_121, private_output
 from xy_forever.probe_report import report_only_fixture
 from xy_forever.smmr_audit import check_smmr_reads
 from xy_forever.stage2_audit import STAGE2_ENTER, STAGE2_WINDOW, check_stage2_image, stage2_enter_sites
+
+from .common import sha256_hex
 
 # Layout names (historical): "reporter" is the small program added to the stock OS
 # image that writes the cold report to storage, "carry" the report slot it reads,
@@ -895,7 +897,7 @@ def verify_inner(stock, inner, reporter, initial_report=None, dump_bytes=0):
 
 
 def source_hashes():
-    return {name: sha((SOURCE / name).read_bytes()) for name in own_sources()}
+    return {name: sha256_hex((SOURCE / name).read_bytes()) for name in own_sources()}
 
 
 def descriptor_words(inner):
@@ -962,7 +964,7 @@ def verify(out, stock, boot):
     compiler, _ = toolchain()
     require(manifest['tool_sha256'] == compiler['checked'], 'Tool identities changed')
     for name, digest in manifest['artifact_sha256'].items():
-        require(sha((out / name).read_bytes()) == digest, 'Artifact changed: ' + name)
+        require(sha256_hex((out / name).read_bytes()) == digest, 'Artifact changed: ' + name)
     module, symbols = verify_elf(out, 'module', MODULE, stack)
 
     def has(text):
@@ -1277,7 +1279,7 @@ def verify(out, stock, boot):
     offset = symbols['xy_forever_cold_descriptor']['value'] - MODULE
     require(module[offset : offset + len(descriptor)] == descriptor, 'Cold descriptor differs')
     candidate = (out / 'candidate.ldr').read_bytes()
-    require(sha(candidate) == manifest['candidate_sha256'], 'Candidate hash differs')
+    require(sha256_hex(candidate) == manifest['candidate_sha256'], 'Candidate hash differs')
     outer_checks = verify_outer(candidate, module, embedded or None, MODULE)
     return dict(
         passed=True,
@@ -1644,16 +1646,16 @@ def build(out, stock, boot, mode):
     pool.shutdown()
     require(source_hashes() == hashes, 'Sources changed during build')
     (out / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
-    artifacts = {p.name: sha(p.read_bytes()) for p in out.iterdir() if p.is_file()}
+    artifacts = {p.name: sha256_hex(p.read_bytes()) for p in out.iterdir() if p.is_file()}
     manifest = dict(
         schema=MANIFEST_SCHEMA,
         version=release.VERSION,
-        image=image_name(sha(candidate)),
+        image=image_name(sha256_hex(candidate)),
         installable=False,
         mode=mode_name,
         report_origin='cold snapshot patched into loader stream',
         hardware_tested=False,
-        candidate_sha256=sha(candidate),
+        candidate_sha256=sha256_hex(candidate),
         candidate_bytes=len(candidate),
         module_bytes=len(module),
         reporter_bytes=len(reporter),

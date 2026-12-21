@@ -14,7 +14,7 @@ import json
 import zlib
 
 from .build_formats import Firmware, require
-from .compile import sha
+from .common import sha256_hex
 from .outer import HELPERS
 from .paths import REPO
 
@@ -40,7 +40,7 @@ def recompute(facts, stock, boot, version=BASE):
     """Every fact of a base from the stock pair's bytes; a difference fails."""
     os_facts, boot_facts = facts['os'][version], facts['bootloader'][version]
     require(
-        sha(stock) == os_facts['sha256'] and sha(boot) == boot_facts['sha256'],
+        sha256_hex(stock) == os_facts['sha256'] and sha256_hex(boot) == boot_facts['sha256'],
         'Exact stock %s inputs required' % version,
     )
     require(len(stock) == os_facts['bytes'] and len(boot) == boot_facts['bytes'], 'stock_facts.json sizes differ')

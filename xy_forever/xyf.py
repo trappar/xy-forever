@@ -22,7 +22,6 @@ update. Exit codes: 0 done (dev: the build booted), 1 failed, 2 refused, 130 sto
 """
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -32,6 +31,9 @@ from pathlib import Path
 
 from xy_forever import menu_log
 from xy_forever import usb_proto as P
+from xy_forever.common import Refused
+
+from .common import sha256_hex
 
 MAJOR = 1  # every later 1.x answers what an earlier one did
 # The oldest protocol xyf works with, for every command: the first public release's. Raised only together with a
@@ -56,10 +58,6 @@ LOG_LIMIT = 1 << 20  # bytes read of one log file
 SHOWN = 4096  # bytes of a text log printed inline
 SEEN = 'seen.json'  # in the --out folder: {device path: SHA-256} of what was copied before
 STOPPED = 130
-
-
-class Refused(Exception):
-    """A command that cannot start: the message says why, in plain words."""
 
 
 class Incompatible(Exception):
@@ -129,7 +127,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     else the power line, once), waits for the menu's storage (the wait's time in the details), then work(dev, detail) -> the
     exit code. os_port() (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back,
     or no restart, gives up with the power line. Every way out ends in one line."""
-    from xy_forever import dev_entry, dev_persist, device_client, device_jobs, midi_menu
+    from xy_forever import dev_persist, device_client, device_jobs, midi_menu
     from xy_forever.startup_ready import StartupNotReady
 
     waited, told = [], []
@@ -232,7 +230,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
         if waited:
             detail('[wait] %.2f s' % (time.monotonic() - start))
         return work(dev, detail)
-    except (Refused, dev_entry.Refused) as error:
+    except Refused as error:
         out('%s: refused: %s' % (name, error))
         return 2
     except StartupNotReady as error:
@@ -285,7 +283,7 @@ def stock_os(args, out=print, connect=None):
         dev_entry.read_stock(target)
         out('%s: %s is stock OS 1.2.1 already' % (name, target))
         return 0
-    except dev_entry.Refused:
+    except Refused:
         pass
 
     def work(dev, detail):
@@ -294,7 +292,7 @@ def stock_os(args, out=print, connect=None):
         code, data = dev.read_all(
             '%s/%s/os.ldr' % (dev_entry.package_store.LIBRARY, entry), limit=dev_entry.STOCK_BYTES
         )
-        if code or len(data) != dev_entry.STOCK_BYTES or hashlib.sha256(data).hexdigest() != dev_entry.STOCK_SHA256:
+        if code or len(data) != dev_entry.STOCK_BYTES or sha256_hex(data) != dev_entry.STOCK_SHA256:
             out('%s: failed: %s/os.ldr did not read back as stock OS 1.2.1; run it again' % (name, entry))
             return 1
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -313,7 +311,7 @@ def stock_os(args, out=print, connect=None):
 # -- xyf add --------------------------------------------------------------------------------------------
 def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
     """Import an Open-XY builder .zip into the OP-XY's firmware library (add or --replace)."""
-    from xy_forever import dev_entry, open_xy_zip
+    from xy_forever import open_xy_zip
 
     if args.replace and args.name is not None:
         out('xyf add: refused: give --name or --replace, not both')
@@ -325,7 +323,7 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
             return 2
     try:
         bundle = open_xy_zip.parse_zip(args.archive)
-    except (dev_entry.Refused, OSError) as error:
+    except (Refused, OSError) as error:
         out('xyf add: refused: %s' % error)
         return 2
 
@@ -352,9 +350,9 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
             dev_entry.check_image(image)
             kind = dev_entry.entry_kind(image, content, args.stock_os or default_stock(), args.sdk or Path.cwd())
         if persist and content and 'op1_factory.json' not in content:
-            raise dev_entry.Refused('a persistent build with content requires content/op1_factory.json')
+            raise Refused('a persistent build with content requires content/op1_factory.json')
         files = dev_entry.entry_files(image, content, kind)
-    except (dev_entry.Refused, OSError) as error:
+    except (Refused, OSError) as error:
         out('xyf dev: refused: %s' % error)
         return 2
     if kind == dev_entry.KIND_USER:
@@ -541,7 +539,7 @@ def copy_new(dev, folder, out=print):
             continue
         local = folder / path[len('/yaffs2/') :]
         read[path] = (local, data)
-        digest = hashlib.sha256(data).hexdigest()
+        digest = sha256_hex(data)
         if seen.get(path) == digest:
             continue
         local.parent.mkdir(parents=True, exist_ok=True)

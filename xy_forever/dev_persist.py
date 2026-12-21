@@ -16,6 +16,7 @@ from xml.parsers.expat import ExpatError
 
 from . import dev_entry, device_client, device_jobs, native_json, no_device, package_records, package_store
 from . import usb_proto as P
+from .common import sha256_hex
 from .device_client import SLOTS, current_state
 from .xyf_entry import read_files_sha256
 
@@ -104,7 +105,7 @@ def spare(session):
     mark_data = session.read(MARK, optional=True)
     if config is not None or mark_data is not None:
         mark = native_json.parse(mark_data, native_json.CONVERGED_SCHEMA) if mark_data is not None else {}
-        if mark.get('inputs') != dev_entry.sha256(config or b'') or mark.get('default') != active:
+        if mark.get('inputs') != sha256_hex(config or b'') or mark.get('default') != active:
             raise dev_entry.Refused('boot the saved setup to apply pending changes before --persist')
     for path in (ROOT + '/job.json', ROOT + '/job.json.old', dev_entry.CONTENT_STATE + '.old'):
         if session.read(path, optional=True) is not None:
@@ -148,7 +149,7 @@ def stage(dev, image, content, kind):
     with package_store.Session(dev) as session:
         active, slot, state = spare(session)
         files = dev_entry.entry_files(image, content, kind, slot=slot)
-        refs = [(dev_entry.sha256(data), path) for path, data in content.items()]
+        refs = [(sha256_hex(data), path) for path, data in content.items()]
         session.retain(refs, content)
         session.publish(package_store.LIBRARY + '/' + slot, files)
         session.collect()
@@ -209,11 +210,11 @@ def verify(dev, slot, image, content, kind, state):
             base != slot
             or default(session) != slot
             or mark.get('default') != slot
-            or mark.get('inputs') != dev_entry.sha256(config)
+            or mark.get('inputs') != sha256_hex(config)
         ):
             return False, 'the saved setup and default do not match the uploaded build'
         # The catalog is hashed live below. The installed record lists every other asset, in order.
-        assets = [(name, dev_entry.sha256(content[name])) for name in sorted(content) if name != 'op1_factory.json']
+        assets = [(name, sha256_hex(content[name])) for name in sorted(content) if name != 'op1_factory.json']
         if kind == dev_entry.KIND_USER:
             expected = state
         elif content:
@@ -230,12 +231,12 @@ def verify(dev, slot, image, content, kind, state):
         fields = package_records.parse(manifest)
         if (
             fields.get('source') != 'xyf-persist'
-            or fields.get('sha256') != dev_entry.sha256(image)
+            or fields.get('sha256') != sha256_hex(image)
             or fields.get('kind') != kind
         ):
             return False, 'the saved firmware manifest changed'
         listed = {path: sha for sha, path in read_files_sha256(session.read(folder + 'files.sha256'))}
-        if listed.get(package_records.NATIVE) != dev_entry.sha256(manifest):
+        if listed.get(package_records.NATIVE) != sha256_hex(manifest):
             return False, 'the saved manifest failed readback'
         want = {'os.ldr': image, **{'content/' + name: data for name, data in content.items()}}
         if set(listed) != set(want) | {package_records.NATIVE}:

@@ -12,6 +12,7 @@ from xy_forever import dev_entry, package_records, package_store, xyf, xyf_entry
 from xy_forever import dev_persist as keep
 from xy_forever import native_json as records
 from xy_forever import usb_proto as P
+from xy_forever.common import sha256_hex
 
 
 class Memory:
@@ -65,12 +66,12 @@ class Memory:
         for name, data in assets.items():
             self.data['/yaffs2/' + name] = data
         record = [
-            (name.removeprefix('content/'), dev_entry.sha256(data))
+            (name.removeprefix('content/'), sha256_hex(data))
             for name, data in sorted(assets.items())
             if name != 'content/op1_factory.json'
         ]
         if self.error == 'extra':
-            record.append(('display/stale.svg', dev_entry.sha256(b'stale')))
+            record.append(('display/stale.svg', sha256_hex(b'stale')))
         if self.error == 'old':
             self.data[dev_entry.CONTENT_STATE + '.old'] = records.content_state('switching', slot)
         user = package_records.parse(self.data[folder + 'manifest.json'])['kind'] == dev_entry.KIND_USER
@@ -80,9 +81,7 @@ class Memory:
             )
         config = records.config_document({'base': slot})
         self.data[keep.CONFIG] = config
-        self.data[keep.MARK] = records.record(
-            records.CONVERGED_SCHEMA, {'inputs': dev_entry.sha256(config), 'default': slot}
-        )
+        self.data[keep.MARK] = records.record(records.CONVERGED_SCHEMA, {'inputs': sha256_hex(config), 'default': slot})
         self.data[keep.SLOTS[1]] = records.state_slot({'default': slot}, len(self.calls) + 2)
         if self.error == 'content':
             self.data['/yaffs2/content/op1_factory.json'] = b'damaged'
@@ -163,7 +162,7 @@ class Persist(unittest.TestCase):
 
     def test_a_user_image_boots_as_given(self):
         """Not an Open-XY build: kind user, os.ldr and the manifest alone, and the content state as it was."""
-        before = records.content_state('installed', 'opxy-121', [('display/mine.svg', dev_entry.sha256(b'mine'))])
+        before = records.content_state('installed', 'opxy-121', [('display/mine.svg', sha256_hex(b'mine'))])
         self.device.data[dev_entry.CONTENT_STATE] = before
         self.assertEqual(self.install(assets=False, kind=dev_entry.KIND_USER), 0, self.lines)
         self.assertIn('xyf-keep-a selected for startup: it boots as given', self.lines[-2])

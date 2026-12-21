@@ -26,6 +26,7 @@ from test_xyf import assemble
 
 from xy_forever import dev_entry, dev_persist, device_jobs, native_json, package_records, package_store, sim
 from xy_forever import xyf_host as host
+from xy_forever.common import sha256_hex
 
 BUILD = {'op1_factory.json': b'{"catalog": "with mine"}\n', 'display/mine.svg': b'<svg id="mine"/>'}
 ENV = 'XYF_SIM_OFFICIAL_CONTENT'
@@ -67,7 +68,7 @@ class DevEntry(Switch, unittest.TestCase):
         cls.listed = listed
         cls.runs = 0
         cls.image = assemble(cls.stock, profile_for(cls.stock))
-        cls.files = dev_entry.entry_files(cls.image, BUILD, OPEN_XY, needs_os=dev_entry.sha256(cls.stock))
+        cls.files = dev_entry.entry_files(cls.image, BUILD, OPEN_XY, needs_os=sha256_hex(cls.stock))
         cls.bare = dev_entry.entry_files(cls.image, {}, OPEN_XY)  # an Open-XY build without content
         cls.user = dev_entry.entry_files(cls.stock, {}, USER)  # any other image: it boots as given
 
@@ -75,7 +76,7 @@ class DevEntry(Switch, unittest.TestCase):
         """preflight, then [push], [content] when it says so, [boot], total: (exit code, lines, details)."""
         lines, details = [], []
         kind = package_records.parse(files[package_records.NATIVE])['kind']
-        first = dev_entry.preflight(self.dev, needs_os=dev_entry.sha256(self.stock), kind=kind)
+        first = dev_entry.preflight(self.dev, needs_os=sha256_hex(self.stock), kind=kind)
         code = dev_entry.run(self.dev, files, lines.append, details.append, content_first=first)
         return code, lines, details
 

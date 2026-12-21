@@ -18,6 +18,7 @@ from contextlib import closing
 
 from xy_forever import bounds, device_lock, host_trust, host_write, transport
 from xy_forever import usb_proto as P
+from xy_forever.common import POWER_ON_WITH_PLAY
 from xy_forever.native_json import parse_state_slot
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
 
@@ -501,8 +502,8 @@ def connect(timeout, hello_every=0.1, hello_window=8.0, log=log, waiting=None):
         wait_once()  # closed first: waiting may end the wait (xyf's GaveUp)
         pause(0.3)
     raise SystemExit(
-        'XY Forever USB service not found within %g s (USB attached; to reach the menu, power on holding PLAY)'
-        % timeout
+        'XY Forever USB service not found within %g s (USB attached; to reach the menu, %s)'
+        % (timeout, POWER_ON_WITH_PLAY)
     )
 
 
