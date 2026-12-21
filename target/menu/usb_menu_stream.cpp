@@ -232,7 +232,7 @@ void write_end(uint8_t seq) {
 // it is left out, nothing else can take the buffer (read_start and write_start answer busy) and every other request
 // collects it first and keeps its answer for this job. Before an MTP operation runs, mtp_pump has the job take that
 // answer and close its file (hash_suspend), and while one is in flight the job waits, as serial file requests do then
-// (job_blocks); then it opens the file again where it stopped. With another owner's request left out
+// (storage_held); then it opens the file again where it stopped. With another owner's request left out
 // and no MTP operation, 4 KiB reads, one by one. The open handle is used only while no op 8 or op 9 went out since the open
 // (file_client::mount_epoch, as file.read_stream's); the menu loop's own file work waits meanwhile (transfer_held).
 // Its size counts in 32 bits: too_large past hash_max.

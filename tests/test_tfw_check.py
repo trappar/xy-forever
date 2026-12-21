@@ -409,4 +409,4 @@ class BuilderRules(unittest.TestCase):
                 self.assertNotIn('0x04000048', path.read_text(), path.name)
                 self.assertNotIn('0x04000054', path.read_text(), path.name)
         service = usb_menu_text()
-        self.assertIn('\n    {P::t_tfw_check, after_jobs, tfw_check},', service)
+        self.assertIn('\n    {P::t_tfw_check, tfw_check},', service)

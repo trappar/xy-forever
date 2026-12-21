@@ -288,7 +288,7 @@ describe('the Mac copy over WebUSB MTP', () => {
 
 /**
  * A fake XY Forever over Web Serial, as its setup leaves it: job.status (the adoption job: target/menu/usb_menu_adopt.cpp),
- * library entry opxy-121's manifest fields, the default; while the job runs, file reads answer busy (the device's job_blocks).
+ * library entry opxy-121's manifest fields, the default; while the job runs, file reads answer busy (the device's busy rule).
  */
 class FakeClient {
   job: {

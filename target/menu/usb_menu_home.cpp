@@ -87,14 +87,14 @@ bool boot_running() {
     if (xy_forever::mods_io::booting()) return true;
     return boot_claimed != 0;
 }
-// (usb_menu.hpp boot_claim): a serial request refused while a boot runs (answered booting).
-bool boot_refuses(U32 type) {
+// (usb_menu.hpp boot_claim): a serial request refused while a boot runs (answered booting); the busy rule's
+// (protocol/v1.json while_busy: answers, the request answered whatever the OP-XY is busy with).
+bool boot_refuses(U32 type, bool answers) {
     if (!boot_running()) return false;
     if (type == t_mtp_tunnel) return false; // MTP, as on its own interface: the responder answers Device_Busy
     trust_check();
     if (confirm_on() && trust_state != trust_allowed) return true; // no question over the progress screen
-    return type != P::t_status && type != P::t_job_status && type != P::t_menu_converge && type != P::t_menu_log &&
-           type != P::t_screen && type != P::t_key;
+    return !answers;
 }
 uint32_t host_marks() {
     uint32_t marks = host_seen() ? 1u : 0u;
@@ -427,72 +427,74 @@ static void remove_dir(uint8_t seq, const uint8_t* payload, U32 length) {
 static void make_dir(uint8_t seq, const uint8_t* payload, U32 length) {
     file_change(P::t_make_dir, seq, payload, length);
 }
-// The gate a request runs after; the gates themselves are home_receive_chunk's, in this order.
-enum After : uint8_t {
-    after_trust,     // the trust question: test builds' probe and fault only
-    after_serial,    // the hash, the uninstall, and a change the serial service blocks
-    after_packs,     // a pack import or take-over
-    after_rehearsal, // the A-stage rehearsal
-    after_jobs,      // the one request slot (job_blocks): every other request
-};
 struct Command {
     uint8_t type;
-    uint8_t after;
     void (*run)(uint8_t seq, const uint8_t* payload, U32 length);
 };
 static const Command commands[] = {
 #if defined(XYF_MTP_USB)
-    {t_mtp_usb, after_trust, mtp_usb_command}, // the probe (test build only)
+    {t_mtp_usb, mtp_usb_command}, // the probe (test build only)
 #endif
 #if defined(XYF_CRASH_TRIGGER)
-    {t_crash, after_trust, crash_command}, // a fault on purpose (test build only)
+    {t_crash, crash_command}, // a fault on purpose (test build only)
 #endif
-    {P::t_uninstall_start, after_serial, uninstall_command},
+    {P::t_uninstall_start, uninstall_command},
 #if defined(XYF_A_STAGE)
-    {P::t_a_rehearsal, after_packs, rehearsal_command},
+    {P::t_a_rehearsal, rehearsal_command},
 #endif
-    {t_mtp_tunnel, after_rehearsal, mtp_tunnel}, // the test transport
-    {P::t_package_session, after_rehearsal, package_session},
-    {P::t_package_list, after_jobs, package_list},
-    {P::t_state_get, after_jobs, state_get},
-    {P::t_storage_space, after_jobs, storage_space},
-    {P::t_job_status, after_jobs, job_status},
-    {P::t_job_cancel, after_jobs, job_cancel},
-    {P::t_config_get, after_jobs, config_get},
-    {P::t_config_set, after_jobs, config_set},
-    {P::t_startup, after_jobs, startup},
-    {P::t_settings_get, after_jobs, settings_get},
-    {P::t_settings_set, after_jobs, settings_put},
-    {P::t_menu_converge, after_jobs, menu_converge},
-    {P::t_status, after_jobs, status_request},
-    {P::t_read_file, after_jobs, read_file},
-    {P::t_screen, after_jobs, screen},
-    {P::t_peek, after_jobs, peek},
-    {P::t_put_begin, after_jobs, put_begin},
-    {P::t_put_data, after_jobs, put_data},
-    {P::t_put_end, after_jobs, put_end_request},
-    {P::t_install, after_jobs, install_request},
-    {P::t_uninstall, after_jobs, uninstall_request},
-    {P::t_file_write, after_jobs, file_write},
-    {P::t_list_dir, after_jobs, list_dir},
-    {P::t_delete_file, after_jobs, delete_file},
-    {P::t_remove_dir, after_jobs, remove_dir},
-    {P::t_make_dir, after_jobs, make_dir},
-    {P::t_rename_file, after_jobs, file_rename},
-    {P::t_copy_file, after_jobs, file_copy},
-    {P::t_write_begin, after_jobs, write_begin},
-    {P::t_write_data, after_jobs, write_data},
-    {P::t_write_end, after_jobs, write_end_request},
-    {P::t_hash_file, after_jobs, hash_file},
-    {P::t_read_stream, after_jobs, read_stream},
-    {P::t_tfw_check, after_jobs, tfw_check},
-    {P::t_menu_log, after_jobs, menu_log_read},
-    {P::t_key, after_jobs, key},
-    {P::t_library_boot, after_jobs, boot_once},
-    {P::t_continue, after_jobs, menu_continue},
-    {P::t_hold, after_jobs, hold},
-    {P::t_reboot, after_jobs, reboot},
+    {t_mtp_tunnel, mtp_tunnel}, // the test transport
+    {P::t_package_session, package_session},
+    {P::t_package_list, package_list},
+    {P::t_state_get, state_get},
+    {P::t_storage_space, storage_space},
+    {P::t_job_status, job_status},
+    {P::t_job_cancel, job_cancel},
+    {P::t_config_get, config_get},
+    {P::t_config_set, config_set},
+    {P::t_startup, startup},
+    {P::t_settings_get, settings_get},
+    {P::t_settings_set, settings_put},
+    {P::t_menu_converge, menu_converge},
+    {P::t_status, status_request},
+    {P::t_read_file, read_file},
+    {P::t_screen, screen},
+    {P::t_peek, peek},
+    {P::t_put_begin, put_begin},
+    {P::t_put_data, put_data},
+    {P::t_put_end, put_end_request},
+    {P::t_install, install_request},
+    {P::t_uninstall, uninstall_request},
+    {P::t_file_write, file_write},
+    {P::t_list_dir, list_dir},
+    {P::t_delete_file, delete_file},
+    {P::t_remove_dir, remove_dir},
+    {P::t_make_dir, make_dir},
+    {P::t_rename_file, file_rename},
+    {P::t_copy_file, file_copy},
+    {P::t_write_begin, write_begin},
+    {P::t_write_data, write_data},
+    {P::t_write_end, write_end_request},
+    {P::t_hash_file, hash_file},
+    {P::t_read_stream, read_stream},
+    {P::t_tfw_check, tfw_check},
+    {P::t_menu_log, menu_log_read},
+    {P::t_key, key},
+    {P::t_library_boot, boot_once},
+    {P::t_continue, menu_continue},
+    {P::t_hold, hold},
+    {P::t_reboot, reboot},
 };
+// A test build's own types, outside the busy rule: each checks for itself (MTP's responder answers Device_Busy, as on
+// its own interface).
+static bool test_type(U32 type) {
+#if defined(XYF_MTP_USB)
+    if (type == t_mtp_usb) return true;
+#endif
+#if defined(XYF_CRASH_TRIGGER)
+    if (type == t_crash) return true;
+#endif
+    return type == t_mtp_tunnel;
+}
 static const Command* command(uint8_t type) {
     for (const Command& c : commands)
         if (c.type == type) return &c;
@@ -542,10 +544,10 @@ static U32 home_receive_chunk() {
             if (mtp_on) mslot().responder.invalidate(); // speed: MTP's cached object facts (mtp_responder.hpp)
         }
         key_ui::host_view(); // drawn before a long request runs
-        // The gates in order; a command runs at its own gate (Command::after), past the ones before it. A type
-        // without a row (stage 2's, or none) passes them all.
+        // The busy rule (protocol/v1.json, rule busy): whatever the OP-XY is busy with (busy_refuses), a request is
+        // answered, taken (saved later) or answers busy (booting during a boot) by its while_busy.
         const Command* const c = command(type);
-        const U32 after = c ? c->after : after_jobs;
+        const bool answers = P::answers_while_busy(type, payload, length) || test_type(type);
         if (type == P::t_hello) {
             if (!home_greeted) {
                 home_greeted = 1;
@@ -559,26 +561,15 @@ static U32 home_receive_chunk() {
 #endif
         } else if (!home_greeted) status_only(type, seq, P::s_state);
         else if (off) status_only(type, seq, P::s_serial_off); // answered at once, nothing done
-        else if (boot_refuses(type)) status_only(type, seq, P::s_booting); // a boot runs
+        else if (!c && !stage2_loaded()) status_only(type, seq, P::s_unsupported); // busy or not
+        else if (boot_refuses(type, answers)) status_only(type, seq, P::s_booting); // a boot runs
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // asks, or not allowed
-        else if (after == after_trust) c->run(seq, payload, length); // test builds' probe and fault
-        else if (hash_active && !P::answers_while_busy(type) &&
-                 type != t_mtp_tunnel // the MTP test transport goes on, as MTP over USB does
-        )
-            status_only(type, seq, P::s_busy); // a file.hash runs (hash_turn); what reads RAM only answers
-        else if (uninstall_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
-        else if (serial_change_blocked(gate)) status_only(type, seq, P::s_busy);
-        else if (after == after_serial) c->run(seq, payload, length);
-        else if ((pack_import_active || pack_taking) && !P::answers_while_busy(type)) // STOP is a key
+        else if (!answers && busy_refuses(gate, P::saved_later(type, payload, length)))
             status_only(type, seq, P::s_busy);
-        else if (after == after_packs) c->run(seq, payload, length);
-#if defined(XYF_A_STAGE)
-        else if (rehearsal_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
-#endif
-        else if (after == after_rehearsal) c->run(seq, payload, length);
-        else if (job_blocks(gate)) status_only(type, seq, P::s_busy); // one request slot
-        else if (c) c->run(seq, payload, length);
-        else if (stage2_command(type, seq, payload, length)) {
+        else if (c) {
+            if (serial_change(gate)) package_closed = 0; // a change after the window takes its save back
+            c->run(seq, payload, length);
+        } else if (stage2_command(type, seq, payload, length)) {
         } // stage 2's types (stage2.info)
         else
             status_only(type, seq, P::s_unsupported);

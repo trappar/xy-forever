@@ -195,13 +195,13 @@ bool external_change_blocked() {
     package_closed = 0;
     return false;
 }
-bool serial_change_blocked(U32 type) {
-    if (type == P::t_file_write || type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir ||
-        type == P::t_rename_file || type == P::t_copy_file || type == P::t_write_begin || type == P::t_write_data ||
-        type == P::t_write_end || type == t_prepare || type == P::t_config_set || type == P::t_install ||
-        type == P::t_uninstall || type == P::t_uninstall_start)
-        return external_change_blocked();
-    return false;
+// A change a host makes over serial: it takes back a closed package window's confirmation (package_closed), so
+// only a save right after the window may name its upload (menu.converge mode 3).
+bool serial_change(U32 type) {
+    return type == P::t_file_write || type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir ||
+           type == P::t_rename_file || type == P::t_copy_file || type == P::t_write_begin || type == P::t_write_data ||
+           type == P::t_write_end || type == t_prepare || type == P::t_config_set || type == P::t_install ||
+           type == P::t_uninstall || type == P::t_uninstall_start;
 }
 volatile U32 recovery_pending XYF_DATA = 1;
 volatile U32 journal_present XYF_DATA = 0;
@@ -226,20 +226,20 @@ bool job_running_not_gc() {
 }
 bool job_running() { return job_running_not_gc() || blob_collecting; }
 // The file client held by a transfer: an MTP operation in flight, or a serial read stream's open file or
-// listing's open folder (usb_menu_file_write.cpp, usb_menu_file_write.cpp). job_blocks takes only MTP's: a request
-// continues its own stream or listing, and every other request ends it before it runs (home_receive).
+// listing's open folder (usb_menu_file_write.cpp). storage_held takes only MTP's: a request continues its own stream
+// or listing, and every other request ends it before it runs (home_receive).
 
 #define XYF_AND_NOT_MTP_ONLY &&!mtp_busy()
+#define XYF_OR_MTP_ONLY || mtp_busy()
 
-bool job_blocks(U32 type) { // also while settle_begin's op 9 is out
-    if (blob_collecting && type != P::t_status && type != P::t_screen && type != P::t_peek && type != P::t_job_status &&
-        type != P::t_job_cancel)
-        stop_idle_gc();
-    if (package_active &&
-        (type == P::t_package_list || type == P::t_state_get || type == P::t_storage_space || type == P::t_read_file ||
-         type == P::t_hash_file || type == P::t_read_stream || type == P::t_list_dir || type == P::t_delete_file ||
-         type == P::t_remove_dir || type == P::t_make_dir || type == P::t_rename_file || type == P::t_write_begin ||
-         type == P::t_write_data || type == P::t_write_end)) {
+// Whether the storage is held for a request the busy rule refuses (busy_refuses): a job, the write window closing
+// after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight, the A-stage
+// rehearsal. The idle collection gives way instead. Two holders let their own requests through: a package session,
+// those marked in_package (protocol/v1.json), and the start-up check, before anything runs, the reads and (nothing
+// written, the link idle) the boots.
+bool storage_held(U32 type) {
+    stop_idle_gc();
+    if (package_active && P::in_package(type)) {
         package_ms = now();
         package_file = 1;
         return false;
@@ -247,19 +247,21 @@ bool job_blocks(U32 type) { // also while settle_begin's op 9 is out
     if (recovery_pending && !rehearsal_active() && !job_running() && !closing XYF_AND_NOT_MTP_ONLY) {
         if (type == P::t_read_file || type == P::t_hash_file || type == P::t_read_stream || type == P::t_list_dir)
             return false;
-        // Only the readonly scan: preserve every write-window, held-request and original boot-path check.
         if (!writes_due && mounted != file_client::mounted_stale && !file_client::left_out() && menu_link::usb_idle() &&
             (type == P::t_reboot || type == P::t_continue || type == P::t_library_boot))
             return false;
     }
-    if (!rehearsal_active() && !job_running() && !recovery_pending && !closing XYF_AND_NOT_MTP_ONLY) return false;
-    return type == P::t_package_list || type == P::t_state_get || type == P::t_storage_space ||
-           type == P::t_read_file || type == P::t_hash_file || type == P::t_read_stream || type == P::t_put_begin ||
-           type == P::t_put_data || type == P::t_put_end || type == P::t_file_write || type == P::t_list_dir ||
-           type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir || type == P::t_rename_file ||
-           type == P::t_copy_file || type == P::t_install || type == P::t_write_begin || type == P::t_write_data ||
-           type == P::t_write_end || type == P::t_uninstall || type == P::t_reboot || type == P::t_continue ||
-           type == P::t_library_boot || type == t_prepare || type == P::t_tfw_check;
+    return rehearsal_active() || job_running() || recovery_pending || closing XYF_OR_MTP_ONLY;
+}
+// The busy rule (protocol/v1.json, rule busy): a request whose while_busy does not answer answers busy while any work
+// holds the device: a file.hash, an uninstall, a pack import or take-over (their file work serves USB from inside), a
+// startup firmware being saved, or the storage held (storage_held). One saved later (later: it changes only what is
+// saved at the next quiet moment, a setting or a pick) waits only for the first three and the A-stage rehearsal.
+bool busy_refuses(U32 type, bool later) {
+    if (hash_active || uninstall_active() || pack_import_active || pack_taking) return true;
+    if (!later) return startup_busy() || storage_held(type);
+    stop_idle_gc(); // the idle collection gives way, as to any change
+    return rehearsal_active();
 }
 // String helpers (no library calls).
 bool join(char* out, const char* a, const char* b, const char* c) {

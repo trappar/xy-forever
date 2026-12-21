@@ -257,12 +257,12 @@ void menu_log_jobs() {
     }
 }
 // Every home_pump pass (outside a boot probe and a rehearsal): the jobs' lines, then a load or write once quiet.
-// Whether the menu is quiet for its own write (as a host's file.write_staged would be accepted: job_blocks: no job,
+// Whether the menu is quiet for its own write (as a host's file.write_staged would be accepted: storage_held: no job,
 // recovery scan, probe or window close), with nothing held across passes.
 bool menu_log_quiet() {
     return xyf_boot::storage_view() == xyf::menu::storage_ready && menu_link::usb_idle() && !closing &&
            !job_running() XYF_AND_NOT_MTP_BUSY && !uploading() && !file_client::left_out() &&
-           !job_blocks(P::t_file_write);
+           !storage_held(P::t_file_write);
 }
 void menu_log_turn() {
     if (!menu_log_on) return;
@@ -292,7 +292,7 @@ void menu_log_turn() {
         }
         return;
     }
-    // As a host's file.write_staged would be accepted (job_blocks: no job, recovery scan, probe or window close), with
+    // As a host's file.write_staged would be accepted (storage_held: no job, recovery scan, probe or window close), with
     // no write window open (its own settle first) and nothing held across passes.
     if (writes_due || !menu_log_quiet()) return;
     mlg::Log& l = mlog();
@@ -325,7 +325,7 @@ void menu_log_restart(const char* a, const char* b) {
 void menu_log_leave(const char* a, const char* b) {
     if (!menu_log_on) return;
     menu_log_add(false, a, b, "", "");
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || job_blocks(P::t_file_write)) return; // best effort
+    if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || storage_held(P::t_file_write)) return; // best effort
     bool opened = false;
     menu_log_flush(opened);
     if (opened) settle_writes(false); // closed before the boot or restart, as REBOOT's own close

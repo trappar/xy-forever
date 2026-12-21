@@ -144,12 +144,13 @@ KEYS = {
             'summary',
             'timeout_ms',
             'destructive',
+            'while_busy',
             'request',
             'reply',
             'errors',
             'doc',
         },
-        {'test_only', 'switch_optional', 'versions', 'answers_while_busy'},
+        {'test_only', 'switch_optional', 'versions', 'in_package'},
     ),
     # A later API version of a command: the request's `version` field selects its own layouts.
     'version': ({'version', 'since', 'doc', 'request', 'reply'}, set()),
@@ -484,8 +485,7 @@ def validate(spec):
             c.fail(where, 'class must be one of %s' % ', '.join(CLASSES))
         if 'test_only' in cmd and (cmd['test_only'] is not True or cmd['class'] != 'dev'):
             c.fail(where, 'test_only must be true and only on dev commands')
-        if 'answers_while_busy' in cmd and (cmd['answers_while_busy'] is not True or cmd['destructive']):
-            c.fail(where, 'answers_while_busy must be true and only on commands that change nothing')
+        check_while_busy(c, cmd, where)
         if not isinstance(cmd['since'], str) or not VERSION.match(cmd['since']):
             c.fail(where, 'since must be MAJOR.MINOR')
         if cmd['switch'] is not None and (not isinstance(cmd['switch'], str) or not SWITCH.match(cmd['switch'])):
@@ -552,6 +552,14 @@ def validate(spec):
             c.fail(where, 'except must list commands')
         c.text(e['doc'], where + '.doc')
     c.unique([e.get('status') for e in spec['common_errors'] if isinstance(e, dict)], 'common_errors', 'status')
+    booting = [e for e in spec['common_errors'] if isinstance(e, dict) and e.get('status') == 'booting']
+    answered = [
+        cmd['name']
+        for cmd in spec['commands']
+        if isinstance(cmd, dict) and cmd.get('while_busy') == 'answers' and not cmd.get('test_only')
+    ]
+    if booting and booting[0]['except'] != answered:
+        c.fail('common_errors booting', 'except must list the commands (not test only) whose while_busy is answers')
     check_hello(c, spec, constants, messages)
     check_streams(c, spec['streams'], max_payload)
 
@@ -778,13 +786,107 @@ def plain(text):
 # ---- C++ ----------------------------------------------------------------------------------
 
 
+IF_KEYS = {'answers_if': 'answers', 'saved_later_if': 'saved_later'}  # while_busy's conditional forms
+
+
+def busy_kind(cmd):
+    """What while_busy makes of a command with its condition met: answers, saved_later or busy."""
+    rule = cmd['while_busy']
+    return IF_KEYS[next(iter(rule))] if isinstance(rule, dict) else rule
+
+
+def busy_fields(cmd):
+    """The request fields while_busy's answers_if (or saved_later_if) names: [(name, byte offset, values)]; each a u32
+    after fixed-size fields only (the device reads it at that offset)."""
+    out = []
+    at, offsets = 0, {}
+    for f in cmd['request']['fields']:
+        if at is not None:
+            offsets[f['name']] = (at, f['type'])
+        size = INT_BYTES.get(f['type'])
+        at = at + size if at is not None and size and not f.get('optional') else None
+    for name, values in next(iter(cmd['while_busy'].values())).items():
+        out.append((name,) + offsets.get(name, (None, None)) + (values,))
+    return out
+
+
+def check_while_busy(c, cmd, where):
+    """while_busy: "answers" (never refused while busy: a command that changes nothing), "saved_later" (it changes
+    only what is saved at the next quiet moment), "busy", or {"answers_if" or "saved_later_if": {field: [values]}}
+    (so when a u32 request field holds one of them, else busy); in_package: true, on a "busy" one."""
+    rule = cmd.get('while_busy')
+    if rule == 'answers':
+        if cmd['destructive']:
+            c.fail(where, 'while_busy answers only on commands that change nothing')
+    elif rule == 'saved_later':
+        pass  # (destructive or not: what it changes waits for the quiet moment)
+    elif isinstance(rule, dict) and len(rule) == 1 and set(rule) <= set(IF_KEYS) and isinstance(*rule.values(), dict):
+        for name, at, kind, values in busy_fields(cmd):
+            if at is None or kind != 'u32':
+                c.fail(where, '%s names %r: not a u32 request field at a fixed offset' % (next(iter(rule)), name))
+            if not isinstance(values, list) or not values or not all(isinstance(v, int) for v in values):
+                c.fail(where, '%s values must be a list of numbers' % next(iter(rule)))
+    elif rule != 'busy':
+        c.fail(
+            where,
+            'while_busy must be "answers", "saved_later", "busy" or {"answers_if" or "saved_later_if": {field: [values]}}',
+        )
+    if 'in_package' in cmd and (cmd['in_package'] is not True or rule != 'busy'):
+        c.fail(where, 'in_package must be true and only on a command whose while_busy is busy')
+
+
+def render_cpp_busy_test(spec, kind, name):
+    """inline bool name(type, payload, length): the commands whose while_busy is kind, or kind's condition met."""
+    lines = [
+        'inline bool %s(uint32_t type, const uint8_t* payload, uint32_t length) {' % name,
+        '    (void)payload;',
+        '    (void)length;',
+        '    switch (type) {',
+    ]
+    whole = ['    case t_%s:' % c['symbol'] for c in spec['commands'] if c['while_busy'] == kind]
+    lines += whole + (['        return true;'] if whole else [])
+    for cmd in spec['commands']:
+        if not isinstance(cmd['while_busy'], dict) or busy_kind(cmd) != kind:
+            continue
+        tests = []
+        for _name, at, _, values in busy_fields(cmd):
+            value = 'while_busy_u32(payload, %d)' % at
+            tests.append('length >= %d && (%s)' % (at + 4, ' || '.join('%s == %du' % (value, v) for v in values)))
+        named = ', '.join('%s %s' % (n, ' or '.join(map(str, v))) for n, _, _, v in busy_fields(cmd))
+        lines += ['    case t_%s: // %s' % (cmd['symbol'], named)]
+        lines.append('        return %s;' % ' && '.join(tests))
+    return lines + ['    default:', '        return false;', '    }', '}']
+
+
+def render_cpp_busy(spec):
+    """answers_while_busy, saved_later and in_package (the rule busy): the commands' while_busy and in_package facts."""
+    lines = [
+        'inline uint32_t while_busy_u32(const uint8_t* p, uint32_t at) {',
+        '    return uint32_t(p[at]) | uint32_t(p[at + 1]) << 8 | uint32_t(p[at + 2]) << 16 | uint32_t(p[at + 3]) << 24;',
+        '}',
+        '// while_busy (the rule busy): answered whatever the OP-XY is busy with; every other request answers busy then',
+        '// (booting during a boot).',
+    ]
+    lines += render_cpp_busy_test(spec, 'answers', 'answers_while_busy')
+    lines += [
+        '// saved_later: it changes only what is saved at the next quiet moment: answered during a job, the write',
+        '// window and the like; busy during a file.hash, an uninstall, a pack import or take-over.',
+    ]
+    lines += render_cpp_busy_test(spec, 'saved_later', 'saved_later')
+    lines.append("// in_package: a package session's own requests, answered while it holds the storage.")
+    lines += ['inline bool in_package(uint32_t type) {', '    switch (type) {']
+    lines += ['    case t_%s:' % c['symbol'] for c in spec['commands'] if c.get('in_package')]
+    lines += ['        return true;', '    default:', '        return false;', '    }', '}']
+    return lines
+
+
 def render_cpp(spec):
     k = spec['constants']
     lines = [
         '// ' + NOTICE,
         '// %s %s (docs/PROTOCOL.md): constants, message types, status codes and the hello'
         % (spec['protocol']['name'], spec['protocol']['version']),
-        '// text macros. Freestanding: integers, enums, one inline test and string-literal macros; no tables, no storage.',
+        '// text macros. Freestanding: integers, enums, inline tests and string-literal macros; no tables, no storage.',
         '#ifndef XYF_USB_PROTO_IDS_HPP',
         '#define XYF_USB_PROTO_IDS_HPP',
         '#include <stdint.h>',
@@ -808,13 +910,7 @@ def render_cpp(spec):
     for t, symbol, note in sorted(entries):
         lines.append(('    t_%s = 0x%02x,' % (symbol, t)).ljust(48) + '// ' + note)
     lines.append('};')
-    quick = ['t_' + c['symbol'] for c in spec['commands'] if c.get('answers_while_busy')]
-    lines.append(
-        '// answers_while_busy: answered while a job, a file hash, an uninstall or a pack import holds the device.'
-    )
-    lines.append('inline bool answers_while_busy(uint32_t type) {')
-    lines.append('    return ' + ' || '.join('type == ' + q for q in quick) + ';')
-    lines.append('}')
+    lines += render_cpp_busy(spec)
     lines.append('enum Status : uint32_t {')
     for s in spec['statuses']:
         lines.append(('    s_%s = %d,' % (s['name'], s['code'])).ljust(48) + '// ' + plain(s['doc']))
@@ -1021,8 +1117,22 @@ def render_command(cmd, md):
     facts.append('Tool timeout: %s.' % seconds(cmd['timeout_ms']))
     if cmd['destructive']:
         facts.append('**Destructive**: ask the user first.')
-    if cmd.get('answers_while_busy'):
-        facts.append('Answered while a job holds the device (others answer `busy` then).')
+    if cmd['while_busy'] == 'answers' and cmd['name'] != 'hello':  # (hello: in every state)
+        facts.append('Answered while busy (rule `busy`).')
+    elif cmd['while_busy'] == 'saved_later':
+        facts.append('Taken during a job, saved when quiet (rule `busy`).')
+    elif isinstance(cmd['while_busy'], dict):
+        facts.append(
+            'While busy, only %s is %s (rule `busy`).'
+            % (
+                ' or '.join(
+                    '`%s` %s' % (n, ' or '.join(map(str, v))) for n, v in next(iter(cmd['while_busy'].values())).items()
+                ),
+                'answered' if busy_kind(cmd) == 'answers' else 'taken during a job, saved when quiet',
+            )
+        )
+    if cmd.get('in_package'):
+        facts.append('Answered in a package session.')
     if cmd['switch'] in RUNTIME_SWITCHES:
         facts.append('Answered only while stage 2 is loaded (`hello` key `stage2` not 0; otherwise `unsupported`).')
     elif cmd['switch'] and cmd['switch_optional']:

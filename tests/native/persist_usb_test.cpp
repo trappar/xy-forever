@@ -170,7 +170,8 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     REQUIRE(request(2) == P::s_sha);
     for (U32 type : {P::t_file_write, P::t_delete_file, P::t_remove_dir, P::t_make_dir, P::t_rename_file,
                      P::t_copy_file, P::t_write_begin, P::t_write_data, P::t_write_end}) {
-        REQUIRE_FALSE(serial_change_blocked(type));
+        REQUIRE(serial_change(type)); // the dispatcher takes the confirmation back, as MTP's first change does:
+        REQUIRE_FALSE(external_change_blocked());
         REQUIRE(request(3) == P::s_state);
         REQUIRE(session(0, 3) == s_ok);
         REQUIRE(session(2, 3) == s_ok);
@@ -179,8 +180,8 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     REQUIRE(request(3) == P::s_state);
     REQUIRE(session(0, 3) == s_ok);
     REQUIRE(session(2, 3) == s_ok);
-    REQUIRE_FALSE(serial_change_blocked(P::t_list_dir));
-    REQUIRE_FALSE(serial_change_blocked(P::t_hash_file));
+    REQUIRE_FALSE(serial_change(P::t_list_dir));
+    REQUIRE_FALSE(serial_change(P::t_hash_file));
     REQUIRE(request(3, "missing") == P::s_not_found);
     m::ppick.flips = 1;
     REQUIRE(request(3) == P::s_busy);
@@ -194,8 +195,8 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     REQUIRE(m::sv.why == m::why_persist);
     REQUIRE(std::string(m::sv.target) == "xyf-keep-a");
     REQUIRE(session(0, 4) == P::s_busy);
-    REQUIRE(serial_change_blocked(P::t_write_begin));
-    REQUIRE(serial_change_blocked(t_prepare));
+    REQUIRE(startup_busy()); // the busy rule refuses every change (busy_refuses; busy_rule_test.cpp)
+    REQUIRE(external_change_blocked());
     REQUIRE(mtp_window() == P::s_busy);
     REQUIRE(request(3) == P::s_state);
 

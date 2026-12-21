@@ -103,6 +103,7 @@ void stage2_turn() {
     const U32 answer = s2_call(c);
     if (answer != S2::turn_ok) s2_stop(s2_hook, answer);
 }
+bool stage2_loaded() { return s2_entry != 0; }
 // A request type stage 1 does not answer: true when stage 2 replied.
 bool stage2_command(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length) {
     if (!s2_entry) return false;
