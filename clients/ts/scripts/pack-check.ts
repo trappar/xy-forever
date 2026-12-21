@@ -63,8 +63,9 @@ export async function connect(): Promise<DeviceInfo> {
   check(
     'node',
     { module: 'nodenext', moduleResolution: 'nodenext', lib: ['es2022'], types: ['node'], typeRoots: [TYPES] },
-    `import { Client, folderSource, pushPackages, tcpOpener } from 'xy-forever/node';
+    `import { Client, folderSource, tcpOpener } from 'xy-forever/node';
 import { diagStatus } from 'xy-forever/dev';
+import { pushPackages } from 'xy-forever/experimental';
 export async function push(dir: string): Promise<number> {
   const client = await Client.connect(tcpOpener('127.0.0.1:7341'));
   await pushPackages(client, folderSource(dir));
@@ -75,12 +76,12 @@ export async function push(dir: string): Promise<number> {
 
   writeFileSync(
     join(app, 'load.mjs'),
-    `const entries = await Promise.all(['xy-forever', 'xy-forever/node', 'xy-forever/dev'].map((e) => import(e)));
+    `const entries = await Promise.all(['xy-forever', 'xy-forever/node', 'xy-forever/dev', 'xy-forever/experimental'].map((e) => import(e)));
 for (const hidden of ['xy-forever/app', 'xy-forever/test/relay.ts']) {
   const error = await import(hidden).then(() => null, (e) => e);
   if (error?.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw new Error(hidden + ' resolves');
 }
-console.log(entries.map((e) => Object.keys(e).length).join(' / ') + ' exports (. / ./node / ./dev)');
+console.log(entries.map((e) => Object.keys(e).length).join(' / ') + ' exports (. / ./node / ./dev / ./experimental)');
 `,
   );
   const loaded = run(process.execPath, ['load.mjs'], app).trim();

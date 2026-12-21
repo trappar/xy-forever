@@ -1,8 +1,8 @@
 # xy-forever
 
 The TypeScript client for [XY Forever](https://xy-forever.trappar.com) on the OP-XY: talk to an OP-XY running XY
-Forever from a web app (Web Serial) or from Node (the device simulator's TCP port). Files, firmware, content packs,
-settings and mod packages, with typed errors. ES modules, `.d.ts` included, no runtime dependencies. XY Forever's own web app uses
+Forever from a web app (Web Serial) or from Node (the device simulator's TCP port). Files, firmware, content packs
+and settings, with typed errors. ES modules, `.d.ts` included, no runtime dependencies. XY Forever's own web app uses
 it for every device call.
 
 ```sh
@@ -13,9 +13,10 @@ npm install xy-forever
 
 | Import | Holds |
 |---|---|
-| `xy-forever` | Browser and Node: `connectWebSerial`, `Client` (the call layer), `XyfError`/`isXyfError`, files, firmware, packs, settings, mods, `protocol` (the generated module) |
-| `xy-forever/node` | Everything above, plus `tcpOpener` (TCP: the simulator) and `folderSource` (a package set on disk). Node 20.12 or later; its types need `@types/node` |
+| `xy-forever` | Browser and Node: `connectWebSerial`, `Client` (the call layer), `XyfError`/`isXyfError`, files, firmware, packs, settings, the device's jobs, `protocol` (the generated module) |
+| `xy-forever/node` | Everything above, plus `tcpOpener` (TCP: the simulator) and `folderSource` (a mod package set on disk). Node 20.12 or later; its types need `@types/node` |
 | `xy-forever/dev` | **Unstable**, outside the version rules below: the raw link, developer commands, the WebSocket transport (the simulator through the development relay; in Node, 22.4 or later) |
+| `xy-forever/experimental` | **Experimental**, outside the version rules below: mod packages on the device, mod builds and the mod index. Mods are not a released XY Forever feature yet |
 
 Web Serial needs a desktop Chromium browser (Chrome, Edge, Opera). TypeScript: `moduleResolution` `bundler`,
 `node16` or `nodenext`.
@@ -63,8 +64,8 @@ await settingsSet(client, 'saver', 4); // in effect at once, saved by the OP-XY;
 
 A call's `timeoutMs` and `signal` bound it. A read-only command (`file.read`, `file.list`, ...) whose reply does not
 come within `RESEND_MS` (3 s) is sent once more; nothing that changes the device is resent. Writes, deletes and
-firmware, pack and mod changes change the owner's OP-XY: ask them first. Guides: [files](docs/files.md) (the file
-methods and their errors), [mod packages and builds](docs/mods.md).
+firmware, pack and mod changes change the owner's OP-XY: ask them first. Guide: [files](docs/files.md) (the file
+methods and their errors). The experimental entry: [mod packages and builds](docs/mods.md) (in the repository only).
 
 ## Versions and protocol
 

@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
-import { PackageError, fetchPackages, loadIndex, localSet } from '../src/index.ts';
+import { PackageError, fetchPackages, loadIndex, localSet } from '../src/experimental.ts';
 import { PYTHON, REPO } from './simulators.ts';
 
 const MAKE = `

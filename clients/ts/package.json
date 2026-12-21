@@ -22,6 +22,7 @@
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
     "./dev": "./src/dev.ts",
+    "./experimental": "./src/experimental.ts",
     "./app": "./src/app.ts",
     "./test/*": "./test/*"
   },
@@ -40,12 +41,16 @@
         "types": "./dist/dev.d.ts",
         "default": "./dist/dev.js"
       },
+      "./experimental": {
+        "types": "./dist/experimental.d.ts",
+        "default": "./dist/experimental.js"
+      },
       "./package.json": "./package.json"
     }
   },
   "files": [
     "dist",
-    "docs"
+    "docs/files.md"
   ],
   "engines": {
     "node": ">=20.12"
