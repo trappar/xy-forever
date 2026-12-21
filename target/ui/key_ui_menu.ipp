@@ -135,6 +135,10 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
     if (saved == xy_forever::mods_io::converge_boot) {
         // A finished converge can still have its boot deferred when a USB rehearsal starts.
         if (lost || !xy_forever::xyf_boot::link_idle() || xy_forever::usb_menu::page_busy()) return pass_next;
+        if (xy_forever::usb_menu::settings_waiting()) { // a setting changed over USB: saved first, as PLAY's boot
+            xy_forever::usb_menu::settings_now();
+            return pass_next;
+        }
         present(); // the progress screen's last frame (the plan done: every dot lit) first
         set_leaving(true); // then nothing more (the menu log's write waits draw no frame)
         const uint32_t once = xy_forever::mods_io::converge_entry(); // a boot once

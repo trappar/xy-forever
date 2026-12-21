@@ -501,6 +501,10 @@ uint32_t pack_step() {
         pack_value("deleted", marks);
         if (marks) pack_clear_marks(); // every marked pack (and firmware) is gone now
         if (const char* kept = sv.held ? last_startup() : 0) pack_edit(pe_mark, kept); // but the default (no switch)
+        // and the firmware that ran: marked in the record until its late delete is done (a STOP, a cut or a failure
+        // before it leaves the mark: a later plan deletes it); once done, its mark's clearing is written (sv_mark)
+        if (sv.late == 2) pack_edit(pe_mark, sv.late_id);
+        else if (sv.late == 1 && marks) ++ppick.flips;
         pack_clear_off(); // every pack turned off is ours and off now
         if (pk_plan.count) { // the sequence's screen again (the plan's dots as they are: never back)
             run.title = pk_title;
@@ -1108,13 +1112,18 @@ uint32_t converge_follow() {
             }
             sv.ws_done = 1;
         }
-        if (sv.late && !run.cancel && index_of(sv.late_id) != ~0u) { // the firmware that ran, deleted now that another
-            pk_plan.steps[pk_plan.count].pack = uint8_t(xpk::max_packs + index_of(sv.late_id)); // is the default
+        if (sv.late == 2 && !run.cancel && index_of(sv.late_id) != ~0u) { // the firmware that ran, deleted now that
+            pk_plan.steps[pk_plan.count].pack =
+                uint8_t(xpk::max_packs + index_of(sv.late_id)); // another is the default
             pk_plan.count += sv.late;
-            sv.late = 0;
+            sv.late = 1; // its steps run
             sv.next = sv_mark;
             sv.stage = sv_pack_step;
             return 1;
+        }
+        if (sv.late == 1) { // done: its mark's clearing written (failed: the next plan clears it)
+            if (packs_pick(true) == 1) return moved(false);
+            sv.late = 0;
         }
         if (run.cancel) sv.stay = 1; // STOP in a step that went on: the menu, no boot
         return mark();

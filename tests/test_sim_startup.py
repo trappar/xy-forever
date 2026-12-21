@@ -14,13 +14,14 @@ import pytest
 import test_sim_firmware_delete as F
 import test_sim_pack_import as I
 
-from xy_forever import bounds, menu_log, native_json
+from xy_forever import bounds, device_jobs, menu_log, native_json
 from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import pack_change as packs
 from xyf_dev.host import xyf_host
 
 SLOT = F.SLOT
+STOP = xyf_host.KEYS['stop']
 STOCK = 'opxy-121'
 
 
@@ -72,6 +73,16 @@ class Startup(I.PackSetup):
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
         self.assertEqual(self.untouched(), marked)
 
+    def test_a_marked_firmware_is_not_booted_once(self):
+        """A firmware marked for deletion is refused for a boot once too (menu.converge mode 2; library.boot's
+        sequence is the same), as for the startup: the plan would delete it before its boot. Nothing starts; it stays,
+        marked."""
+        self.save('delete', SLOT, (self.saved()[0], SLOT))
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.ONCE, SLOT)[0], ids.S_STATE)
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.REPORT)[1]['state'], 0)  # no sequence
+        self.assertTrue((self.root / 'xy-forever/firmware' / SLOT / 'os.ldr').exists())
+        self.assertEqual(self.saved()[1], SLOT)
+
     def test_a_startup_firmware_that_cannot_boot_is_named(self):
         """A plain power-on whose startup firmware fails its check opens the menu, and its line names the firmware as
         the menu does (its name and version), never by its library id."""
@@ -119,3 +130,61 @@ class RanDeleted(I.PackSetup):
         self.assertFalse(self.blob.exists())
         self.assertEqual(self.saved()[1], None)
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
+
+    def ran_marked(self):
+        """1.2.1 picked, A marked; then menu.converge mode 1 with the clock held, until the plan saves the settings
+        (the record, before A's delete)."""
+        self.assertEqual(self.pick(STOCK), ids.S_OK)
+        self.written(STOCK)
+        self.save('delete', SLOT, (self.saved()[0], SLOT))
+        self.sim.set('hold_clock', 1)
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        while (f := device_jobs.job_status(self.dev)[1]) is None or f['plan_label'] != 'Saving settings':
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(1)
+
+    def deleted_next(self, plan):
+        """The next boot's plan deletes A as any marked firmware (no longer the default), then saves its mark cleared."""
+        self.assertEqual(plan, [(1, 3, 'Deleting Development A'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
+        self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
+        self.assertEqual(self.saved()[1], None)
+        self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
+
+    def test_a_stop_before_its_delete_keeps_its_mark(self):
+        """STOP while the plan saves the settings: the switch is saved, A stays in the library still marked (the
+        record kept its mark), and the next boot deletes it."""
+        self.ran_marked()
+        for pressed in (1, 0):
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed))[0], ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (f := device_jobs.converge(self.dev, 0)[1]) is None or f['state'] == 1:
+            self.assertLess(time.monotonic(), deadline, f)
+            self.sim.advance(20)
+        self.assertNotEqual(f['state'], 3, f)  # the menu stays
+        self.assertTrue((self.root / 'xy-forever/firmware' / SLOT).exists())
+        self.assertEqual(self.saved()[1], SLOT)
+        self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
+        self.sim.set('hold_clock', 0)
+        self.deleted_next(self.boot())
+
+    def test_a_cut_before_its_delete_keeps_its_mark(self):
+        """The power cut once the settings are saved, as A's delete starts: the record kept A's mark, so the
+        power-on's plan deletes it."""
+        self.ran_marked()
+        deadline = time.monotonic() + bounds.WAIT_S
+        while device_jobs.job_status(self.dev)[1]['plan_label'] != 'Deleting Development A':
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(1)
+        self.assertEqual(self.saved()[1], SLOT)  # the record, written with the mark
+        self.dev.t.close()
+        self.sim.set('hold_clock', 0)
+        self.sim.control('power play')  # cut, then the menu
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.assertEqual(self.saved()[1], SLOT)
+        self.deleted_next(self.boot())

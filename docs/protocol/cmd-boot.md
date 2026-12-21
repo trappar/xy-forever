@@ -55,7 +55,7 @@ makes it), and changes nothing saved: the next plain power-on finds the startup 
 Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB open. It
 never changes settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is inconclusive.
 `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`,
-no image or an invalid base; `link`, processor A does not serve.
+no image or an invalid base, or (mode 2) an entry marked for deletion; `link`, processor A does not serve.
 
 | Request field (41 to 72 bytes) | Type | Meaning |
 |---|---|---|

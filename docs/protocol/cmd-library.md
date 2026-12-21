@@ -28,8 +28,8 @@ On an error: the status only. Errors: `bad_request`, `refused`, `link`, `storage
 Boot a library entry once; the startup firmware stays. After the ok reply the saved content pack changes are applied first, as on every boot (the menu's
 progress screen when there are any; `menu.converge` mode 0 reports it), then the menu closes, USB goes away and the entry boots once; the startup firmware and
 the state files do not change. `busy` while a change is still being saved. Errors boot nothing: an entry the menu does not list is `not_found`, one it lists
-without an `os.ldr` (not selectable there) `state`, one whose content is not installed `no_content` (pick it as startup to install its content), a lost link
-`link`.
+without an `os.ldr` (not selectable there) or marked for deletion `state`, one whose content is not installed `no_content` (pick it as startup to install its
+content), a lost link `link`.
 
 | Request field (34 to 64 bytes) | Type | Meaning |
 |---|---|---|

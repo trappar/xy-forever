@@ -142,7 +142,7 @@ PLAIN = {  # the device's refusals, in plain words
     ' try again when its menu is idle',
     'link': 'XY Forever has lost its storage link: turn the OP-XY off and on again',
     'not_found': 'the entry is not in the library',
-    'state': 'the entry is incomplete (no os.ldr)',
+    'state': 'the entry is incomplete (no os.ldr) or marked for deletion',
     'unsupported': 'this XY Forever is too old for this: update it',
     'declined': 'the OP-XY did not allow this computer (Ask before USB control)',
 }
