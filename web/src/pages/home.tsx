@@ -207,8 +207,8 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   },
   {
     motif: 'packs',
-    title: 'Swap packs freely',
-    line: 'Turn a pack off to free space, then back on whenever you like. Every firmware shares them.',
+    title: 'Install content packs',
+    line: 'Add packs and turn them on or off whenever you like. Every firmware shares them.',
   },
   {
     motif: 'safe',
