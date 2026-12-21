@@ -10,7 +10,6 @@ import { sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
-import { configGet } from './config.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
 import { LIBRARY_ROOT, TMP_ROOT, infoValues, libraryBases, listPaths, makeDefault } from './mods.ts';
@@ -328,7 +327,6 @@ async function activeSwitchPlan(
   client: Client,
   id: string,
   bases: readonly BaseEntry[],
-  hasOwnContent: boolean,
   options: CallOptions,
 ): Promise<SwitchPlan> {
   const record = await client.readFile(CONTENT_STATE, options).catch((error: unknown) => {
@@ -354,16 +352,8 @@ async function activeSwitchPlan(
     if (!official) throw new Error('Switch to another firmware before replacing this one.');
     restoreBefore = official.id;
   }
-  let activateAfter = installedHere;
-  if (!activateAfter && hasOwnContent) {
-    const running = (await client.readState(options))?.default ?? null;
-    const savedBase = await configGet(client, options).then(
-      (c) => c.base,
-      () => '',
-    );
-    activateAfter = running === id || savedBase === id;
-  }
-  return { restoreBefore, activateAfter };
+  // Only then: a firmware that is not in place gets its content when it next starts, as a pick saves it (#457)
+  return { restoreBefore, activateAfter: installedHere };
 }
 
 /** Uploads and atomically publishes a firmware entry's files (os.ldr via sender when available, else serial). */
@@ -433,7 +423,7 @@ export async function addFirmware(
     const entry = bases.find((e) => e.id === target.replace);
     if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
     ({ id, name, source } = entry);
-    plan = await activeSwitchPlan(client, id, bases, false, call);
+    plan = await activeSwitchPlan(client, id, bases, call);
   } else {
     name = target.name;
     const folders = await freeName(client, name, '', call);
@@ -466,8 +456,8 @@ export async function addFirmware(
 /**
  * Adds a checked Open-XY builder ZIP (parseOpenXyZip) to the library with its own content/: under a new name, or
  * replacing an entry added before (`replace`: its id; its name and source kept). When replacing an entry whose content
- * is currently installed (or that is the active default), automatically restores official content first (if needed),
- * publishes the new package, and switches back to it so its new content is immediately in place.
+ * is currently installed, restores official content first, publishes the new package, and switches back to it so its
+ * new content is immediately in place; any other entry gets its content when it next starts.
  */
 export async function addOpenXyFirmware(
   client: Client,
@@ -488,7 +478,7 @@ export async function addOpenXyFirmware(
     if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
     ({ id, name, source } = entry);
     await checkOfficialContent(client, bundle.content, call);
-    plan = await activeSwitchPlan(client, id, bases, true, call);
+    plan = await activeSwitchPlan(client, id, bases, call);
   } else {
     name = target.name;
     const folders = await freeName(client, name, '', call);
