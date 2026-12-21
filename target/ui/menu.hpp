@@ -183,8 +183,8 @@ static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, ve
 // holding m4 uninstalls (the guide's hold band; Changes' undo is a press): hold_ms in all, its fill in
 // hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;
-// the most bases listed (a page of rows).
-static const uint32_t max_bases = 8;
+// the most bases listed: the whole library (the page scrolls).
+static const uint32_t max_bases = catalog::max_entries;
 inline bool pack_deletable(const State& s) { return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags; }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
 // (the band gone) the uninstall (uninstall). redraw when the fill changed. A rescan keeps the hold.
