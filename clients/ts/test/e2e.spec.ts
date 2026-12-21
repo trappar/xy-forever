@@ -5,7 +5,16 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
-import { Client, VERSION, decodeScreen, isXyfError } from '../src/node.ts';
+import {
+  Client,
+  SETTINGS,
+  VERSION,
+  decodeScreen,
+  isXyfError,
+  settingsAnswered,
+  settingsGet,
+  settingsSet,
+} from '../src/node.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -38,6 +47,26 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     expect(client.info.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(client.info.image).toMatch(/^([0-9a-f]{8}|unknown)$/);
     expect((await client.status()).proto).toBe(VERSION);
+  });
+
+  test('settings: read, one changed as its knob would (in effect at once, then saved), put back', async () => {
+    expect(settingsAnswered(client)).toBe(true);
+    const before = await settingsGet(client);
+    expect(before).toMatchObject({ newer: false, values: { power_on: 0, usb: 0, confirm: 0 } }); // the seed: confirm off
+    await settingsSet(client, 'saver', 4);
+    expect((await settingsGet(client)).values.saver).toBe(4);
+    let now = await settingsGet(client);
+    while (now.write === 'writing') {
+      await client.pause(100);
+      now = await settingsGet(client);
+    }
+    expect(now.write).toBe('saved');
+    expect(JSON.parse(new TextDecoder().decode(onMac('/yaffs2/xy-forever/settings.json')))).toMatchObject({
+      saver: 'off',
+    });
+    await settingsSet(client, 'saver', before.values.saver);
+    await expect(settingsSet(client, 'saver', 5)).rejects.toThrow(TypeError); // no such value: nothing sent
+    expect(SETTINGS.map((s) => s.name)).toEqual(['power_on', 'usb', 'confirm', 'saver']);
   });
 
   test('read files and compare with what was written', async () => {

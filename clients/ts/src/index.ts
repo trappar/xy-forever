@@ -101,6 +101,8 @@ export {
 export type { ContentPack, PackChange, PackWhere } from './packs.ts';
 export { CONFIG_FLAGS, configGet, configSend, configSet } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
+export { SERIAL_OFF_VALUE, SETTINGS, settingsAnswered, settingsGet, settingsSet } from './settings.ts';
+export type { DeviceSettings, SettingName, SettingSpec, SettingValue } from './settings.ts';
 export { INDEX_FORMAT, checkIndex, fetchPackages, loadIndex } from './modindex.ts';
 export type { FetchOptions, IndexFile, IndexGeneration, IndexPackage, ModIndex } from './modindex.ts';
 export type { ErrorCode } from './errors.ts';
