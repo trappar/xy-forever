@@ -7,7 +7,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 ## Taking control of the device (no dev menu needed)
 
 1. Start a listener first: `uv run xyf-host --timeout 3600 status` (or a session
-   script). Only then ask the developer to **power on holding PLAY and let go when the
+   script). Only then ask the person at the device to **power on holding PLAY and let go when the
    logo appears** (holding it longer is fine).
 2. The PLAY boot opens the boot menu (home) with USB; it answers the tool's HELLO and,
    once a host said HELLO, never times out. `hold on` keeps home across restarts
@@ -49,8 +49,8 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 
 ## Dev menu
 
-1. Stop every host tool, including keepalive, before the developer enters the stock dev menu.
-   The developer holds **COM** at power-on.
+1. Stop every host tool, including keepalive, before the person at the device enters the stock dev menu.
+   They hold **COM** at power-on.
 2. **MTP:** Track 3 opens the dev menu, then Track 2 starts Mac MTP. Use OpenMTP on
    the Mac.
 3. **Copy:** copy `os.ldr` to `/os.ldr`. Check the copied file is not 0 bytes, then
@@ -66,10 +66,10 @@ fetched through dev MTP without the USB service. To do that, create the destinat
 folder on the Mac first and copy the report folder (see Reports). `/logs` survives
 an OS reinstall, so crash logs can be fetched from it.
 
-## Working with the developer at the device
+## Working with the person at the device
 
-- Give brief, simple hardware instructions: at most three simple steps per request, and ask first
-  whether they have time. Ask only whether it booted or what the screen shows, and read the reports
+- Give brief, simple hardware instructions, one short request at a time, and ask first whether they
+  have time. Ask only whether it booted or what the screen shows, and read the reports
   yourself. Don't ask them to read files back by hand, and never ask them to repeat a crash.
 - After stopping keepalive, wait 2 s before the next host operation.
 - **Power cycles:** start the listener first, then just say "power cycle it" (no pause needed). To
@@ -82,11 +82,11 @@ an OS reinstall, so crash logs can be fetched from it.
   from the web app (`boot.uninstall_start`, progress in `job.status`). To iterate on it with no hands, install the
   rehearsal build (`mise run build-rehearsal`): its uninstall skips only the stock boot write, then the first start
   runs; `scripts/uninstall_rehearsal.py` loops uninstall → first start → checks and refuses any other build. The real
-  write is covered by the simulator (`tests/test_sim_device_uninstall.py`) and one hands-on uninstall with the
-  developer per release.
-- **The developer boots test firmware.** When a test needs a library entry booted (the device
+  write is covered by the simulator (`tests/test_sim_device_uninstall.py`) and one hands-on uninstall per
+  release.
+- **The person at the device boots test firmware.** When a test needs a library entry booted (the device
   leaves XY Forever), prepare everything over USB, then name the entry exactly as the menu shows
-  it and what to look for; the developer boots it, checks it and power cycles back, and reports in
+  it and what to look for; they boot it, check it, power cycle back and report in
   their own words. Uploads, checks and cleanup stay automated.
 - **Commands, not key presses.** Anything a script needs the device to do goes through a protocol
   command; injected keys (`key K`) are only for tests of the user interface itself. If a command
@@ -94,12 +94,12 @@ an OS reinstall, so crash logs can be fetched from it.
 - **Waits sized to the outcome.** Every wait in a device script is the time the result is known
   plus a few seconds (a probe answers within 3 s; a freeze shows within seconds), polled rather
   than one long wait. Report the moment the result is clear ("frozen: power cycle it"); never
-  leave the developer waiting out a long timeout.
+  leave them waiting out a long timeout.
 - **Browser tests run by automation.** On the OP-XY: `node scripts/device-browser-test.ts --out DIR
   --serial` in `web` drives the web app in the system Chrome (Playwright), no human step;
   `mise run web-e2e` covers the simulator. Chrome's serial port chooser
   cannot be clicked by automation: a Chrome profile holding a grant gets past it, made once by hand with
-  `--grant` (`web/docs/testing.md`). Never ask the developer to click through a page; they are needed
+  `--grant` (`web/docs/testing.md`). Never ask them to click through a page; they are needed
   only for physical actions (power, keys, the OP-XY's own screen).
 - **Keys** are read from `../private/keys/opxy-update-keys.json`. Never print or
   commit them.

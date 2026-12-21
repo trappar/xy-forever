@@ -127,10 +127,6 @@ rm -rf build/rehearsal
 uv run -m xy_forever.container run xyf-build --xyf-uninstall-rehearsal --out build/rehearsal
 uv run -m xy_forever.container run xyf-build --verify --out build/rehearsal
 """
-[tasks.firmware-cache-proof]
-description = "Prove the firmware cache's hit and miss cases on a scratch worktree (under 2 min); after changing turbo.json or firmware_cache.py"
-run = 'uv run scripts/firmware_cache_proof.py'
-
 [tasks.sim]
 description = "Device simulator: USB endpoint 127.0.0.1:7341, control port 7342"
 run = "uv run -m xy_forever.sim"   # idle device time at the wall's pace (tests pass --idle-still)

@@ -5,7 +5,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 ## Simulator (offline)
 
 The device's own C++ on the Mac, speaking the protocol on 127.0.0.1 (raw byte stream, no
-framing of its own). Code reaches the device only after it passes here (ORCHESTRATION.md).
+framing of its own). Code reaches the device only after it passes here.
 
 - **Hosted** (compiled from `target/`, rewritten mechanically by `xy_forever/sim.py`: casts through emulated
   memory, `stock<>` calls to `sim/stock.cpp`, asm to host calls; a rewrite that stops matching fails the build):

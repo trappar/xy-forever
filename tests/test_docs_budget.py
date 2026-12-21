@@ -1,7 +1,9 @@
-"""Doc budgets and links (docs/ORCHESTRATION.md, "Where things go").
+"""Agent-doc budgets, and links in every doc (AGENTS.md, "Context is the cost").
 
-Budgets are bytes, not lines: a line budget is met by writing longer lines.
-Over budget: split into a tree (an index plus leaves), do not squeeze.
+The budgets cover the reference written for agents (AGENTS.md, ONBOARDING.md and docs/, outside the human docs
+below), so an agent reads only what a task needs. Human docs and the package READMEs have none. Budgets are
+bytes, not lines: a line budget is met by writing longer lines. Over budget: split into a tree (an index plus
+leaves), do not squeeze.
 """
 
 import os
@@ -16,13 +18,14 @@ DOCS = ROOT / 'docs'
 LEAF = 8000  # a current-reference leaf, and any other doc without a budget below (bytes)
 INDEX = 4000  # the index of a tree (bytes)
 
-# Read by every agent, or by the orchestrator every sitting (bytes).
+# Read by every agent (bytes).
 FIRST_READS = {
     'AGENTS.md': 5000,
     'ONBOARDING.md': 5000,
-    'docs/ORCHESTRATION.md': 5000,
-    'docs/STATUS.template.md': 1800,
 }
+
+# Human docs under docs/ (for OP-XY owners and firmware developers): links checked, no budget.
+HUMAN = ['docs/README.md', 'docs/persistent-boot.md', 'docs/guide', 'docs/develop']
 
 # A big doc keeps its path as the index of a tree (INDEX); its leaves sit in the folder (LEAF each).
 TREES = {
@@ -39,7 +42,7 @@ TREES = {
 # Read on demand (bytes). SAFETY is over LEAF and stays whole on purpose: it is binding and must be read in full
 # before device work.
 CAPS = {
-    'docs/SAFETY.md': 10200,  # holds host access too (first-install links to it)
+    'docs/SAFETY.md': 10200,
 }
 
 # Files outside docs/ whose relative links must resolve.
@@ -52,9 +55,6 @@ LINKED = [
     'clients/ts/README.md',
     'pypi/README.md',
 ]
-
-# The packages' READMEs and CONTRIBUTING.md: the leaf budget, as any other doc.
-LEAVES_OUTSIDE_DOCS = ['web/README.md', 'clients/ts/README.md', 'pypi/README.md', 'CONTRIBUTING.md']
 
 LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
 HEADING = re.compile(r'^#{1,6}\s+(.*?)\s*#*\s*$')
@@ -149,13 +149,10 @@ class DocsBudget(unittest.TestCase):
             with self.subTest(doc=rel(path)):
                 self.assertEqual(broken, [], f'{rel(path)} has broken links')
 
-    def test_leaves_outside_docs(self):
-        for name in LEAVES_OUTSIDE_DOCS:
-            self.check(ROOT / name, LEAF)
-
     def test_every_other_doc_is_a_leaf(self):
-        """A doc that is neither budgeted above nor in a tree gets the leaf budget: a new doc needs no list entry."""
-        listed = {ROOT / n for n in [*FIRST_READS, *CAPS, *TREES]} | {ROOT / f for f in TREES.values()}
+        """A doc that is neither budgeted above, in a tree nor a human doc gets the leaf budget: a new doc needs no
+        list entry."""
+        listed = {ROOT / n for n in [*FIRST_READS, *CAPS, *TREES, *HUMAN]} | {ROOT / f for f in TREES.values()}
         for path in docs():
             if path not in listed and path.parent not in listed:
                 self.check(path, LEAF)

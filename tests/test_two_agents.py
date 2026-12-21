@@ -1,4 +1,4 @@
-"""Two agents on one machine (docs/operating/two-agents.md): paths from the main checkout in a worktree and a plain
+"""Two agents on one machine (docs/operating/dev-tools.md, docs/operating/device-lease.md): paths from the main checkout in a worktree and a plain
 clone, the device lock. Every case also runs with nothing set up: no xyf.local.json, no XYF_*
 variables."""
 
@@ -106,8 +106,8 @@ class Workspace(unittest.TestCase):
         self.assertEqual(got['private'], self.ws / 'env')
 
     def test_bootstrap_in_a_worktree_writes_the_main_checkouts_files(self):
-        (self.wt / 'docs').mkdir()
-        (self.wt / 'docs/STATUS.template.md').write_text('# status\n')
+        (self.wt / 'docs/maintain').mkdir(parents=True)
+        (self.wt / 'docs/maintain/status-template.md').write_text('# status\n')
         b = SETUP.Bootstrap(repo=self.wt, dry_run=True, environ={})
         self.assertEqual((b.main, b.workspace, b.config), (self.repo, self.ws, self.repo / 'xyf.local.json'))
         with contextlib.redirect_stdout(io.StringIO()):

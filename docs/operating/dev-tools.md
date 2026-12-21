@@ -25,9 +25,16 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
   build outputs, device reports, sessions, your status notes. Firmware may also go to the checkout's
   gitignored `build/`. Elsewhere: `uv run scripts/setup.py init --private DIR` (recorded in `xyf.local.json`),
   or `XYF_PRIVATE` for one shell.
-- A worktree finds it, and `xyf.local.json`, through the main checkout ([two agents](two-agents.md)).
+- A worktree finds it, and `xyf.local.json`, through the main checkout (`main_checkout` in `xy_forever/paths.py`).
 
 ## A fresh worktree
+
+Put extra worktrees outside the workspace folder (the one holding this checkout and `private/`), for example in
+`../<workspace>-worktrees/`: an editor opened on the workspace watches every checkout inside it (VS Code's Vitest
+extension starts a watcher for each). A worktree's `.venv` and `node_modules` are its own: `mise run setup` there
+before checks. `mise run check` runs in several worktrees side by side: pruning (`scripts/clean.py`) skips build
+folders touched in the last hour and keeps each worktree's newest verified build, and receipts are keyed by tree
+(`--confirm` works from any worktree).
 
 Shared across the worktrees of one clone, keyed on content (hashes, never paths or timestamps), so a new worktree
 starts from what the others hold:
@@ -55,16 +62,15 @@ cache: a cached `mise run build` never starts the container.
   `:buildcache-amd64`/`-arm64`, keeps a small Dockerfile change quick); `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
   xy_forever.container pull`, or any command in it: `uv run -m xy_forever.container run xyf-build --xyf-mtp-usb
   --out build/mtp-usb`.
-- **A toolchain change** is on purpose and proved: publish the new image (a pull request that changes the
-  Dockerfile publishes it, named after its head commit), pin its digest and tool hashes, and show in the pull request
-  each build mode's `os.ldr` SHA-256 from the old image and the new one, on both platforms.
+- **A toolchain change:** publish the new image (a pull request that changes the Dockerfile publishes it, named
+  after its head commit), then pin its digest and tool hashes. The usual checks and device tests verify it.
 
 ## Open-XY upstream
 
 Open-XY facts come from upstream: `../private/xy-forever/open-xy-upstream/`, made by `setup.py fixtures`
 (fetch it first when a question needs current upstream), naming the commit used. A workspace `../open-xy` is a
-fork (the developer's, for work on it): it shows what that fork does, never what upstream does. If the
-developer cites an open-xy fact upstream does not show, ask where they saw it (a branch, a pull request, the
+fork: it shows what that fork does, never what upstream does. If someone cites an open-xy fact upstream does
+not show, ask where they saw it (a branch, a pull request, the
 website).
 
 ## Commands that are not mise tasks

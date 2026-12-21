@@ -37,7 +37,7 @@ OUT = paths.PRODUCT  # the task's output (turbo.json outputs), gitignored
 MODS_OUT = paths.BUILD / 'mods-check'  # #414: the mods check's (mods-check.json; never packaged)
 TASKS = {'build': 'firmware-build', 'verify': 'firmware-verify', 'mods': 'firmware-mods'}
 KEY = 'XYF_BUILD_KEY'
-LOG = 'XYF_TURBO_LOG'  # set: Turborepo's whole output, as on a failure (scripts/firmware_cache_proof.py reads it)
+LOG = 'XYF_TURBO_LOG'  # set: Turborepo's whole output, as on a failure
 TURBO = ROOT / 'node_modules' / '.bin' / ('turbo.cmd' if os.name == 'nt' else 'turbo')
 ENV = {'TURBO_TELEMETRY_DISABLED': '1', 'TURBO_NO_UPDATE_NOTIFIER': '1'}
 # One cache for every worktree of the clone: the main checkout's. Entries are keyed by content hashes (never paths),

@@ -91,7 +91,7 @@ uploaded.
 (`scripts/firmware_cache.py`, `turbo.json`), on the host; only a miss starts the build container. The build's key
 is every file `xyf-build` hashes as its sources (`toolchains.json` among them: the image and its pins), plus the
 SHA-256 of the stock pair and of `uv.lock`, computed on every run; verify's key is the build's. With all of them unchanged, `build/product` and the `--verify` log are restored; anything else
-rebuilds. A failed build or verify is never cached. The cache is the main checkout's `.turbo/cache`, shared by its worktrees ([dev tools](dev-tools.md#a-fresh-worktree); gitignored, 1 GB, never uploaded). `--force` builds past it; deleting `.turbo/` clears it. `scripts/firmware_cache_proof.py` re-proves the hit and miss cases.
+rebuilds. A failed build or verify is never cached. The cache is the main checkout's `.turbo/cache`, shared by its worktrees ([dev tools](dev-tools.md#a-fresh-worktree); gitignored, 1 GB, never uploaded). `--force` builds past it; deleting `.turbo/` clears it.
 
 ## No real device
 

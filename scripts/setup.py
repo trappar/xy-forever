@@ -552,6 +552,7 @@ def cmd_doctor(args):
 
 # bootstrap
 
+STATUS_TEMPLATE = 'docs/maintain/status-template.md'  # the status notes' first index
 OLD_STATUS = 'docs/status'  # where the status notes lived in the main checkout before #237 (moved once)
 
 
@@ -581,9 +582,9 @@ This folder is an XY Forever development workspace, set up by `mise run setup` i
 | `%(private)s/` | stock firmware, keys, builds, device reports: local only, never committed |
 
 "Continue development" works from here: treat `%(repo)s/` as the repository for every command (run
-them there, as its docs show), and keep everything else in this folder out of git. Extra git worktrees (a
-second agent: `%(repo)s/docs/operating/two-agents.md`) go outside this folder, in `../%(workspace)s-worktrees/`:
-an editor opened on this folder watches every checkout inside it.
+them there, as its docs show), and keep everything else in this folder out of git. Extra git worktrees go
+outside this folder, in `../%(workspace)s-worktrees/`: an editor opened on this folder watches every checkout
+inside it. How the maintainer runs development with agents: `%(repo)s/docs/maintain/workflow.md`.
 """
 
 
@@ -737,9 +738,7 @@ class Bootstrap:
         elif old.is_dir():
             print('  note: %s is still there beside %s: merge it by hand, then delete it' % (old, status))
         elif not index.exists():
-            self.do(
-                'copy docs/STATUS.template.md to %s' % index, copy_into, self.repo / 'docs/STATUS.template.md', index
-            )
+            self.do('copy %s to %s' % (STATUS_TEMPLATE, index), copy_into, self.repo / STATUS_TEMPLATE, index)
         leaks = self.settings().get('leak_patterns')
         print(
             '%s: %s'

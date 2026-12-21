@@ -1,6 +1,6 @@
 # Device safety (binding)
 
-**Never brick the developer's OP-XY.** Any action that can change what the device boots
+**Never brick an OP-XY.** Any action that can change what the device boots
 needs the highest bar of confidence. These rules are binding and override convenience.
 
 ## Never
@@ -22,9 +22,9 @@ needs the highest bar of confidence. These rules are binding and override conven
   flash.
   - Only the 1.2.5 `os.ldr` goes into the library.
   - Do not install a full 1.2.5 OS without first proving that the OS can't trigger
-    an upgrade, and then only with the developer's explicit yes.
+    an upgrade, and then only with the maintainer's explicit yes.
 - **Never write SPI metadata** (the record at SPI `0xc000`: upgrade marker, `factory`
-  field). This one gives way only to the developer's explicit, separate yes for that exact operation.
+  field). This one gives way only to the maintainer's explicit, separate yes for that exact operation.
 
 ## Enforced by the firmware
 
@@ -82,15 +82,12 @@ the raw partition layer (boot partition; MTP never sends it), the real bootloade
 
 Host tools reach the device via XY Forever's USB service (`uv run xyf-host`), standard MTP (stock OS,
 stock dev menu, XY Forever's MTP mode), and the dev menu by hand (recovery). Over MTP they may
-write under the rules above (protected names, depth). An agent operates a developer's OP-XY only after that
-developer has granted it for their device ([first install](operating/first-install.md) step 2, recorded in
-their status notes, never in git); before the grant, only dev-menu MTP reads (step 1 there). The grant covers
-these routes and rules, installs through the USB service included.
+write under the rules above (protected names, depth).
 
 ## Recovery ladder
 
 1. **XY Forever's USB service:** reinstall a build, or `uninstall` (verified: stock 1.2.1, else previous OS).
-2. **Dev menu.** The developer holds COM at power-on, then Track 5 installs `/os.ldr`.
+2. **Dev menu.** Hold COM at power-on, then Track 5 installs `/os.ldr`.
    Kits (`RECOVERY` in `xy_forever/paths.py`):
    - `known-good-<image>/os.ldr` (your known-good build; keep older kits)
    - `stock-1.2.1/os.ldr` (stock)
