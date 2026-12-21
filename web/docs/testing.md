@@ -54,7 +54,9 @@ drives the app in the system Chrome, headless, never a downloaded browser:
 
 `web/scripts/device-browser-test.ts` drives the app in Chrome with no human step: Connect, the Device page, list
 `/yaffs2/xy-forever`, upload a scratch file, download and compare it, delete it, disconnect.
-PASS or FAIL per step, `result.json` and a screenshot per step in `--out`.
+PASS or FAIL per step, `result.json` and a screenshot per step in `--out`. Its steps on the pages
+(`web/scripts/files-steps.ts`) run in `e2e/app.e2e.ts` against the simulator too, so a page change that breaks them
+fails there.
 
 ```sh
 node scripts/device-browser-test.ts --out DIR --sim PORT   # the simulator through the dev server's relay

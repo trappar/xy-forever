@@ -314,8 +314,9 @@ export const packsFullText = `${MAX_PACKS} sound packs are on your OP-XY: the mo
 
 /**
  * Sends a .tfw sound pack to the inbox (its file name, as given: a pack name), refused before anything is sent when
- * data is not one, the name is taken there or the OP-XY holds MAX_PACKS already (packs: listPacks's, counted with
- * the inbox as it is now); then saves it turned on, so the next start imports it and turns it on.
+ * data is not one, the name is taken there, a pack on the OP-XY was imported from a file of that name or the OP-XY
+ * holds MAX_PACKS already (packs: listPacks's, counted with the inbox as it is now); then saves it turned on, so the
+ * next start imports it and turns it on.
  * sender: the file goes that way (MTP), checked by hash; serial when it fails. untilWritten false: resolved once the
  * device took the saved inputs, not once it wrote them (its quiet moment, about 2 s later), as savePackChange.
  */
@@ -333,9 +334,12 @@ export async function sendPack(
   const inbox = await list(client, INBOX, transfer);
   if (inbox.some((e) => e.name.toLowerCase() === fileName.toLowerCase()))
     throw new Error(`${fileName} is on your OP-XY already: it is imported at the next start.`);
-  if (heldPacks(packs, inbox) >= MAX_PACKS) throw new Error(packsFullText);
   const { onProgress: _progress, onCheck: _check, ...call } = transfer;
   const saved = await configGet(client, call);
+  // a pack imported from a file of this name: the OP-XY would remove the copy unread (pack_plan.hpp duplicate_of)
+  const imported = packs.find((p) => p.where !== 'inbox' && p.source === fileName && !packMarked(p, saved.packs));
+  if (imported) throw new Error(`${fileName} is on your OP-XY already, as ${imported.name}.`);
+  if (heldPacks(packs, inbox) >= MAX_PACKS) throw new Error(packsFullText);
   const path = `${INBOX}/${fileName}`;
   if (!sender || !(await sendAside(client, sender, path, data, transfer))) await client.writeFile(path, data, transfer);
   const added: ContentPack = { id: fileName, name: fileName, where: 'inbox', source: fileName, bytes: data.length };
@@ -345,4 +349,50 @@ export async function sendPack(
   for (const pack of packs)
     if (pack.source === fileName && packMarked(pack, inputs)) inputs = changedInputs(inputs, packs, pack, 'keep');
   await savePackInputs(client, saved, changedInputs(inputs, [...packs, added], added, 'on'), { ...call, untilWritten });
+}
+
+/** What the OP-XY made of a .tfw sendPack just sent: a new pack, imported at the next start; one on the OP-XY already
+ * (name: that pack's, '' when not known), whose copy it removes; or unknown: its check did not end in time. */
+export type SentPack = { readonly outcome: 'new' | 'unknown' } | { readonly outcome: 'already'; readonly name: string };
+
+/** The pause between sentPack's reads, and how many it makes (about 20 s). */
+const SENT_PAUSE_MS = 500;
+const SENT_READS = 40;
+
+/**
+ * What the OP-XY's own check made of a .tfw sendPack just sent (data, fileName; packs: listPacks's from before). The
+ * menu reads the pack's folder from it (each unread .tfw in the inbox in turn, a second or so each) and keeps it in
+ * inbox-packs.json (usb_menu_pack_list.cpp content_peeked); a copy of a pack on the OP-XY already (the same folder) it
+ * then removes from the inbox (usb_menu_pack_list_save.cpp content_drop). Read until either shows: the copy gone, or
+ * its folder known.
+ */
+export async function sentPack(
+  client: Client,
+  data: Uint8Array,
+  fileName: string,
+  packs: readonly ContentPack[],
+  options: CallOptions = {},
+): Promise<SentPack> {
+  const identity = tfwIdentity(data.subarray(0, TFW_HEAD));
+  const installed = (folder: string) => packs.find((p) => p.where !== 'inbox' && p.id === folder);
+  for (let read = 0; read < SENT_READS; read++) {
+    if (read) await client.pause(SENT_PAUSE_MS, options.signal);
+    const inbox = await list(client, INBOX, options);
+    const facts = await inboxFacts(client, options);
+    const fact = facts.find((f) => f.id === identity && f.size === data.length);
+    if (!inbox.some((e) => e.name === fileName)) {
+      const folder = fact?.folder ?? '';
+      return { outcome: 'already', name: installed(folder)?.name ?? (fact?.name || folder) };
+    }
+    if (!fact) continue; // not read yet
+    if (!fact.folder) return { outcome: 'new' }; // it can't read it: the next start's import says why
+    const pack = installed(fact.folder);
+    if (pack) return { outcome: 'already', name: pack.name };
+    // another .tfw in the inbox holds the same pack: one of the two goes, wait for which
+    const other = inbox.some(
+      (e) => e.name !== fileName && facts.some((f) => f !== fact && f.folder === fact.folder && f.size === e.size),
+    );
+    if (!other) return { outcome: 'new' };
+  }
+  return { outcome: 'unknown' };
 }

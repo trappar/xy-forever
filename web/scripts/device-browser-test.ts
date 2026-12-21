@@ -1,6 +1,6 @@
 // The web app driven in the system Chrome by Playwright, with no human step: the site finds the OP-XY by itself
 // (Install switches to Manage when a granted port or the simulator answers), the Device page, list /yaffs2/xy-forever, upload a scratch file, download and compare it, delete it,
-// disconnect. PASS/FAIL per step, result.json and a screenshot per step in --out; exit status 1 on any
+// disconnect (the steps: scripts/files-steps.ts, which e2e/app.e2e.ts runs against the simulator too). PASS/FAIL per step, result.json and a screenshot per step in --out; exit status 1 on any
 // failure. The scratch file is deleted even after a failure (a second connection if the first is gone).
 //
 //   node scripts/device-browser-test.ts --out DIR --sim PORT     the simulator through the web dev server's relay
@@ -36,6 +36,19 @@ import { chromium } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { createServer as createViteServer } from 'vite';
 import type { ViteDevServer } from 'vite';
+import {
+  DIR,
+  STEP_MS,
+  connect,
+  connected,
+  disconnect,
+  download,
+  inDir,
+  openDir,
+  remove,
+  rows,
+  upload,
+} from './files-steps.ts';
 
 const web = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -56,10 +69,8 @@ if ((!out && !grant) || (!sim && !serial) || (sim && serial) || (grant && args.i
 if (out) mkdirSync(out, { recursive: true });
 const privateRoot = resolve(process.env['XYF_PRIVATE'] ?? join(web, '../../private')); // as xyf_dev/paths.py
 const profile = resolve(opt('--profile') ?? join(privateRoot, 'xy-forever/chrome-device-test'));
-const DIR = '/yaffs2/xy-forever';
 const scratchName = `xyf-browser-test-${Date.now()}.txt`;
 const scratchData = `XY Forever browser test scratch file, ${new Date().toISOString()}\n`;
-const STEP_MS = 30_000;
 
 interface Step {
   name: string;
@@ -112,81 +123,15 @@ async function startVite(port: number): Promise<[ViteDevServer, string]> {
   return [server, `http://127.0.0.1:${typeof address === 'object' && address ? address.port : port}/`];
 }
 
-const nav = (name: string): Promise<void> =>
-  page!.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true }).click();
-
-/** Waits until done() holds; throws with the app's error notice when one shows first. */
-async function settled(done: () => Promise<boolean>): Promise<void> {
-  for (const until = Date.now() + STEP_MS; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) {
-    const error = await page!
-      .locator('[data-testid=notice][data-type=error]')
-      .textContent({ timeout: 100 })
-      .catch(() => null);
-    if (error) throw new Error(error);
-    if (await done()) return;
-  }
-  throw new Error(`no result in ${STEP_MS / 1000} s`);
-}
-
-/** The Files page's rows: name, kind, size. */
-const rows = (): Promise<{ name: string; kind: string; size: number }[]> =>
-  page!.$$eval('#files-body tr[data-name]', (trs) =>
-    trs.map((tr) => ({
-      name: (tr as HTMLElement).dataset['name'] ?? '',
-      kind: (tr as HTMLElement).dataset['kind'] ?? '',
-      size: Number((tr as HTMLElement).dataset['size']),
-    })),
-  );
-const connected = async (): Promise<boolean> =>
-  ((await page!.getByTestId('link').textContent()) ?? '').startsWith('Connected');
-/** The Files page's folder, or '' on another page. */
-async function folder(): Promise<string> {
-  const crumbs = page!.getByRole('navigation', { name: 'Folder' });
-  return (await crumbs.count()) ? ((await crumbs.textContent()) ?? '').replace(/\s/g, '') : '';
-}
-
-/** The Device page, once the site found the OP-XY by itself (a granted port or the simulator answers). */
-async function connect(): Promise<string> {
-  await settled(async () => (await page!.locator('[data-fact=version]').count()) > 0);
-  return (await page!.locator('#device-facts').innerText()).replace(/\s*\n\s*/g, '; ');
-}
-
-async function openDir(): Promise<string> {
-  await nav('Files');
-  await settled(async () => (await rows()).some((r) => r.name === 'xy-forever'));
-  await page!.locator('#files-body tr[data-name="xy-forever"]').getByRole('button', { name: 'xy-forever/' }).click();
-  await settled(async () => (await folder()) === 'yaffs2/xy-forever');
-  return (await rows()).map((r) => (r.kind === 'folder' ? `${r.name}/` : r.name)).join(' ') || '(empty)';
-}
-
-async function disconnect(): Promise<string> {
-  await page!.getByRole('button', { name: 'Disconnect', exact: true }).click();
-  await settled(async () => !(await connected()));
-  return (await page!.getByTestId('link').textContent()) ?? '';
-}
-
-async function rowButton(name: string, label: string): Promise<void> {
-  await page!
-    .locator(`#files-body tr[data-name="${name}"]`)
-    .getByRole('button', { name: `${label} ${name}`, exact: true })
-    .click();
-}
-
-async function deleteScratch(): Promise<void> {
-  await rowButton(scratchName, 'Delete');
-  await page!.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
-  await settled(async () => !(await rows()).some((r) => r.name === scratchName));
-}
-
 /** Deletes the scratch file through the Files page (connecting again when needed); true when it is gone. */
 async function cleanup(): Promise<string> {
-  if (!(await connected())) {
+  if (!(await connected(page!))) {
     await page!.reload(); // Manage looks again: a granted port answers
-    await connect();
+    await connect(page!);
   }
-  if ((await folder()) !== 'yaffs2/xy-forever') await openDir();
-  if (!(await rows()).some((r) => r.name === scratchName)) return 'nothing left';
-  await deleteScratch();
+  if (!(await inDir(page!))) await openDir(page!);
+  if (!(await rows(page!)).some((r) => r.name === scratchName)) return 'nothing left';
+  await remove(page!, scratchName);
   return `deleted ${DIR}/${scratchName}`;
 }
 
@@ -275,8 +220,8 @@ async function grantMode(): Promise<number> {
     page = p = ctx.pages()[0] ?? (await ctx.newPage());
     await p.goto(origin);
     if ((await grantedHere(p)).mine === 0) throw new Error('the grant did not persist in the profile');
-    const hello = await connect(); // no chooser: a granted port answers
-    await disconnect();
+    const hello = await connect(p); // no chooser: a granted port answers
+    await disconnect(p);
     console.log(`PASS grant persists: connected without a chooser (${hello})`);
     return 0;
   } catch (error) {
@@ -339,18 +284,11 @@ try {
         return `${mine} granted port(s), ${all} in all`;
       });
     }
-    if (ready && (await step('connect and HELLO', connect))) {
-      if (await step(`list ${DIR}`, openDir)) {
+    if (ready && (await step('connect and HELLO', () => connect(page!)))) {
+      if (await step(`list ${DIR}`, () => openDir(page!))) {
         const ok = await step('upload scratch file', async () => {
-          await page!
-            .locator('input[type=file]')
-            .setInputFiles({ name: scratchName, mimeType: 'text/plain', buffer: Buffer.from(scratchData) });
           uploaded = true;
-          await settled(async () => (await rows()).some((r) => r.name === scratchName));
-          const row = (await rows()).find((r) => r.name === scratchName)!;
-          if (row.size !== Buffer.byteLength(scratchData))
-            throw new Error(`listed with ${row.size} bytes, sent ${Buffer.byteLength(scratchData)}`);
-          return `${DIR}/${scratchName}, ${row.size} bytes`;
+          return `${DIR}/${scratchName}, ${await upload(page!, scratchName, Buffer.from(scratchData))} bytes`;
         });
         if (ok && args.includes('--fail-after-upload'))
           await step('forced failure (--fail-after-upload)', async () => {
@@ -358,19 +296,15 @@ try {
           });
         else if (ok) {
           await step('download and compare', async () => {
-            const [download] = await Promise.all([
-              page!.waitForEvent('download', { timeout: STEP_MS }),
-              rowButton(scratchName, 'Download'),
-            ]);
             const file = join(out!, 'downloaded-scratch.txt');
-            await download.saveAs(file);
+            await (await download(page!, scratchName)).saveAs(file);
             const got = readFileSync(file, 'utf8');
             if (got !== scratchData)
               throw new Error(`downloaded ${got.length} bytes that differ from the ${scratchData.length} sent`);
             return `${got.length} bytes, identical`;
           });
           await step('delete scratch file', async () => {
-            await deleteScratch();
+            await remove(page!, scratchName);
             deleted = true;
             return `${DIR}/${scratchName} gone`;
           });
@@ -380,7 +314,7 @@ try {
   }
 } finally {
   if (uploaded && !deleted && page) await step('cleanup: delete scratch file', cleanup);
-  if (page && (await connected().catch(() => false))) await step('disconnect', disconnect);
+  if (page && (await connected(page).catch(() => false))) await step('disconnect', () => disconnect(page!));
   await context?.close().catch(() => undefined);
   await (browser as Browser | null)?.close().catch(() => undefined);
   await (vite as ViteDevServer | null)?.close();
