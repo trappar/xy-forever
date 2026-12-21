@@ -20,7 +20,7 @@ DATA = ROOT / 'tests/manifests'
 KEYS = E.MANIFEST_KEYS
 STATUS = E.MANIFEST_STATUS
 TYPES = (None, 'firmware', 'mod-base', 'mod', 'companion')
-KINDS = (None, 'official', 'open-xy', 'custom', 'user')
+KINDS = (None, 'official', 'open-xy', 'unverified', 'custom')
 MACHINES = (None,) + E.MACHINES
 FILE_KINDS = (
     'unknown',
@@ -170,6 +170,10 @@ class ManifestTest(unittest.TestCase):
             (STATUS[m.status], TYPES[m.type], m.line, KEYS[m.key]), ('refused_type', 'companion', 1, 'type')
         )
         self.outcome((DATA / 'companion.txt').read_bytes())
+
+    def test_a_record_from_before_the_rename_reads_as_custom(self):
+        status, _, _, got = self.outcome(b'name=x\nkind=user\n')
+        self.assertEqual((status, got['kind']), ('ok', 'custom'))
 
     def test_malformed(self):
         good = b'name=x\n'

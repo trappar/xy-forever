@@ -1,4 +1,4 @@
-// Custom firmware and Open-XY builder ZIPs: a bare os.ldr added to the firmware library as kind `user` (booted as it
+// Custom firmware and Open-XY builder ZIPs: a bare os.ldr added to the firmware library as kind `custom` (booted as it
 // is: no content switch or mod build while it is the selected firmware), or an Open-XY `.zip` added as kind `open-xy`
 // with its own content/ (manifest.json `content: "open-xy"`, switched automatically by the OP-XY whenever you switch
 // to or from it: docs/storage/packages.md). Added under a new name, or replacing an entry added before (here or by
@@ -23,7 +23,7 @@ import { MAX_FIRMWARE, MAX_LIBRARY, crc32 } from './v1.ts';
 import { isXyfError } from './errors.ts';
 
 /** The kind of a bare custom firmware entry added here. */
-const USER_KIND = 'user';
+const CUSTOM_KIND = 'custom';
 /** The kind and content marker of an Open-XY builder ZIP added here. */
 const OPEN_XY_KIND = 'open-xy';
 const OPEN_XY_CONTENT = 'open-xy';
@@ -94,10 +94,10 @@ export function nameRefusal(name: string): string | null {
   return null;
 }
 
-/** An entry added here or by `xyf dev --persist` (kind user or open-xy, never the one-shot xyf-dev): one the website
+/** An entry added here or by `xyf dev --persist` (kind custom or open-xy, never the one-shot xyf-dev): one the website
  * can replace. */
 export const replaceable = (entry: BaseEntry): boolean =>
-  (entry.kind === USER_KIND || entry.kind === 'open-xy') && entry.id !== DEV_ENTRY;
+  (entry.kind === CUSTOM_KIND || entry.kind === 'open-xy') && entry.id !== DEV_ENTRY;
 
 /** A new entry's id from its name: `user-` and the name's letters and digits, made unique among taken. */
 export function userId(name: string, taken: Iterable<string>): string {
@@ -126,7 +126,7 @@ async function fileList(files: ReadonlyMap<string, Uint8Array>): Promise<Uint8Ar
   return bytes;
 }
 
-/** The entry's files: os.ldr, its manifest.json (kind user; source kept on a replace) and files.sha256 listing both:
+/** The entry's files: os.ldr, its manifest.json (kind custom; source kept on a replace) and files.sha256 listing both:
  * what dev_entry.entry_files writes for the same image and name. */
 export async function firmwareFiles(data: Uint8Array, name: string, source = ''): Promise<Map<string, Uint8Array>> {
   const digest = hex(await sha256(data));
@@ -134,7 +134,7 @@ export async function firmwareFiles(data: Uint8Array, name: string, source = '')
     type: 'firmware',
     name,
     version: digest.slice(0, 12),
-    kind: USER_KIND,
+    kind: CUSTOM_KIND,
     bytes: String(data.length),
     crc32: (crc32(data) >>> 0).toString(16).padStart(8, '0'),
     sha256: digest,

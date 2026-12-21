@@ -53,7 +53,7 @@ class BootScreens(I.PackSetup):
         entry.mkdir(parents=True)
         image = sim.STOCK_OS.read_bytes()
         (entry / 'os.ldr').write_bytes(image)
-        (entry / 'manifest.json').write_bytes(firmware_document('Mine', '', 'user', image))
+        (entry / 'manifest.json').write_bytes(firmware_document('Mine', '', 'custom', image))
 
     def saver(self):
         """Settings (home's last row), the screen saver (section screen) turned once, then back home: settings.json

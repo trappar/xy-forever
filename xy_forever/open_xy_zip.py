@@ -291,7 +291,7 @@ def entry_files(bundle, name, source=''):
 
 
 def _replaceable(entry_id, kind):
-    return kind in (dev_entry.KIND_USER, dev_entry.KIND_OPEN_XY) and entry_id != dev_entry.ENTRY
+    return kind in (dev_entry.KIND_CUSTOM, dev_entry.KIND_OPEN_XY) and entry_id != dev_entry.ENTRY
 
 
 def _library_entries(dev):

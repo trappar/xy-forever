@@ -13,8 +13,8 @@ files), or any other image. Here:
          base, every byte outside the profile's edit intervals the stock image's), "not Open-XY" when it is not, and
          "can't tell" without the stock os.ldr (`xyf stock-os`) or Open-XY's profile (--sdk) to compare with
   kind   one rule for every firmware added to the library, here and on the website (clients/ts/src/firmware.ts): an
-         Open-XY build is kind open-xy and may ship content/; any other image is kind user and boots as given (no
-         content, packs or mods; target/xyf_store.hpp kind_user). An image that is not Open-XY, or that xyf can't
+         Open-XY build is kind open-xy and may ship content/; any other image is kind custom and boots as given (no
+         content, packs or mods; target/xyf_store.hpp kind_custom). An image that is not Open-XY, or that xyf can't
          tell, is refused with content/
   push   one package transaction (package_store: staged, read back, published by one rename) of library entry
          xyf-dev. With content: os.ldr, content/... and a manifest marking it an assembled set (generation,
@@ -60,7 +60,7 @@ PROTECTED = (
     (0x8B000000, 0x8B800000),
 )
 OPEN_XY, OTHER, UNKNOWN = 'Open-XY build on 1.2.1', 'not Open-XY', "can't tell"  # which()
-KIND_OPEN_XY, KIND_USER = 'open-xy', 'user'  # manifest.json kind of an added firmware: entry_kind()
+KIND_OPEN_XY, KIND_CUSTOM = 'open-xy', 'custom'  # manifest.json kind of an added firmware: entry_kind()
 AS_GIVEN = 'boots as given: no content, packs or mods'
 CONTENT_STATE = package_store.ROOT + '/content-state.json'
 
@@ -248,7 +248,7 @@ def which(image, stock_path, sdk):
 
 
 def entry_kind(image, content, stock_path, sdk):
-    """The manifest kind of an added firmware: KIND_OPEN_XY for an Open-XY build, else KIND_USER (it boots as given),
+    """The manifest kind of an added firmware: KIND_OPEN_XY for an Open-XY build, else KIND_CUSTOM (it boots as given),
     or Refused for content/ shipped with an image that is not Open-XY or that can't be told."""
     found = which(image, stock_path, sdk)
     if found == OPEN_XY:
@@ -262,7 +262,7 @@ def entry_kind(image, content, stock_path, sdk):
             "xyf can't tell whether the os.ldr is an Open-XY build, and only one may ship content/: run `xyf stock-os` "
             'and give --sdk DIR (your Open-XY checkout), or remove content/'
         )
-    return KIND_USER
+    return KIND_CUSTOM
 
 
 def entry_files(image, content, kind, needs_os=None, *, slot=None):
@@ -270,8 +270,8 @@ def entry_files(image, content, kind, needs_os=None, *, slot=None):
     only an Open-XY build carries content. With content, an assembled set (its content/ files go over the official
     set), or with slot the content the save installs (#407); without, a plain firmware entry. Its manifest is the one
     the website writes for the same image and name (clients/ts/src/firmware.ts firmwareFiles)."""
-    if kind not in (KIND_OPEN_XY, KIND_USER):
-        raise ValueError('kind must be open-xy or user')
+    if kind not in (KIND_OPEN_XY, KIND_CUSTOM):
+        raise ValueError('kind must be open-xy or custom')
     if content and kind != KIND_OPEN_XY:
         raise Refused('only an Open-XY build ships content/: this one boots as given')
     digest = sha256_hex(image)

@@ -215,7 +215,7 @@ def verify(dev, slot, image, content, kind, state):
             return False, 'the saved setup and default do not match the uploaded build'
         # The catalog is hashed live below. The installed record lists every other asset, in order.
         assets = [(name, sha256_hex(content[name])) for name in sorted(content) if name != 'op1_factory.json']
-        if kind == dev_entry.KIND_USER:
+        if kind == dev_entry.KIND_CUSTOM:
             expected = state
         elif content:
             expected = native_json.content_state('installed', slot, assets)
@@ -246,7 +246,7 @@ def verify(dev, slot, image, content, kind, state):
             digest = hashlib.sha256(data).digest()
             if listed[path] != digest.hex() or session.sha256(location + path, len(data)) != digest:
                 return False, 'readback differs: ' + path
-    if kind == dev_entry.KIND_USER:
+    if kind == dev_entry.KIND_CUSTOM:
         return True, '%s selected for startup: it %s' % (slot, dev_entry.AS_GIVEN)
     return True, '%s selected for startup with verified content' % slot
 

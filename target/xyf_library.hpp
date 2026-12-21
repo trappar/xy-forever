@@ -61,10 +61,10 @@ int32_t find(const Library& library, const char* id);
 // breaks the OS's menus). The content state record says what content/ matches: an assembled
 // mod set (manifest.json with `generation`) or an entry with its own content (`content`, #407) when the record is
 // installed for it, every other entry when it is
-// official (no record), nothing while a switch is unfinished (xyf_content.hpp). A firmware the user added (kind user)
+// official (no record), nothing while a switch is unfinished (xyf_content.hpp). A firmware the user added (kind custom)
 // runs on whatever content/ holds: XY Forever boots it as it is and never switches content for it.
 inline bool content_installed(const content::State& state, const Entry& e) {
-    if (e.has_info && e.info.kind == store::kind_user) return true;
+    if (e.has_info && e.info.kind == store::kind_custom) return true;
     return content::matches(state, e.id, e.has_info && (e.info.has_generation || e.info.has_content));
 }
 

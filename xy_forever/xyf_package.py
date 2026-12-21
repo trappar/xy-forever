@@ -12,7 +12,7 @@ or --keys FILE); without one it stops with "no .tfw key". The vendor public key 
 keys/opxy-tfw-public-key.json (or --public-key FILE): the header's ECDSA P-224 signature must
 verify, and without the key it stops with "no .tfw public key". --allow-unverified extracts
 without the key: the output then says the signature was not checked and the entry is
-kind=custom. Requiring the signature is the default because this output goes onto a device.
+kind=unverified. Requiring the signature is the default because this output goes onto a device.
 """
 
 import argparse
@@ -39,7 +39,7 @@ def extract_os(argv):
     parser.add_argument(
         '--allow-unverified',
         action='store_true',
-        help='extract even when no public key is available (signature NOT checked; kind=custom)',
+        help='extract even when no public key is available (signature NOT checked; kind=unverified)',
     )
     parser.add_argument('--name', help='display name (default: "OP-XY <version>")')
     args = parser.parse_args(argv)
@@ -60,7 +60,7 @@ def extract_os(argv):
         for k in ('folder', 'version', 'package_version', 'bytes', 'crc32', 'sha256', 'records', 'signature')
     }
     if summary['signature'] != 'verified':
-        summary['signature'] = 'NOT CHECKED: no public key (--allow-unverified); entry kind=custom'
+        summary['signature'] = 'NOT CHECKED: no public key (--allow-unverified); entry kind=unverified'
     summary['seconds'] = round(time.monotonic() - started, 2)
     print(json.dumps(summary, indent=2))
     return 0

@@ -35,6 +35,10 @@ test('strict browser admission agrees with the Python/native manifest fixtures',
   });
 });
 
+test('a record from before the rename (kind user) reads as custom', () => {
+  expect(parseManifest(new TextEncoder().encode('name=x\nkind=user\n'))['kind']).toBe('custom');
+});
+
 test('browser file lists preserve sorting, 160-byte paths and strict termination', () => {
   const sha = 'a'.repeat(64),
     encode = (text: string): Uint8Array => new TextEncoder().encode(text);

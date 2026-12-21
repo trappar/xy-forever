@@ -19,7 +19,7 @@ describe('bootsNext', () => {
     expect(bootsNext(lib)).toBe('OP-XY 1.2.1');
   });
   it('shows a custom name as given', () => {
-    const mine = entry({ id: 'my-build', name: 'My build', kind: 'user', version: 'ab12cd34' });
+    const mine = entry({ id: 'my-build', name: 'My build', kind: 'custom', version: 'ab12cd34' });
     expect(bootsNext({ entries: [entry({}), mine], saved: { base: 'my-build' } })).toBe('My build');
   });
   it('says the menu opens when no default is set', () => {

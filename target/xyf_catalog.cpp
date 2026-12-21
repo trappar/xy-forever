@@ -70,7 +70,7 @@ bool decode(const uint8_t* data, uint32_t length, Catalog& out) {
         item.flags = r[113];
         item.machines = uint16_t(r[114] | r[115] << 8);
         if (!terminated(item.id, 32) || !terminated(item.name, 48) || !terminated(item.version, 32) ||
-            !store::valid_id(item.id) || item.kind > store::kind_user || (item.flags & ~63u))
+            !store::valid_id(item.id) || item.kind > store::kind_custom || (item.flags & ~63u))
             return false;
     }
     out.count = count;
@@ -80,11 +80,11 @@ bool decode(const uint8_t* data, uint32_t length, Catalog& out) {
 
 void describe(const Item& item, char* out, uint32_t capacity) {
     if (!capacity) return;
-    const char* kind = item.kind == store::kind_official ? "official" :
-                       item.kind == store::kind_open_xy  ? "open-xy" :
-                       item.kind == store::kind_custom   ? "custom" :
-                       item.kind == store::kind_user     ? "user" :
-                                                           "";
+    const char* kind = item.kind == store::kind_official   ? "official" :
+                       item.kind == store::kind_open_xy    ? "open-xy" :
+                       item.kind == store::kind_unverified ? "unverified" :
+                       item.kind == store::kind_custom     ? "custom" :
+                                                             "";
     uint32_t at = 0;
     auto put = [&](const char* s) {
         for (; *s && at + 1 < capacity; ++s) out[at++] = *s;

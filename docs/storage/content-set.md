@@ -34,7 +34,7 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
 - **Previous OS** (`adopt_previous`, detail `adopt previous`): hashes `previous-os.ldr` (at most 16 MiB; error 4
   missing, 9 stock or XY Forever: no entry), then makes entry `previous`: `os.ldr` (moved in, not copied: nothing
   left at the root; a cut first start's is found in `tmp/adopt-previous/`), a `manifest.json` named "Open-XY
-  <version>" (kind `open-xy`, from its `OPEN <version>-` boot label) or "Previous OS" (kind `custom`), with
+  <version>" (kind `open-xy`, from its `OPEN <version>-` boot label) or "Previous OS" (kind `unverified`), with
   `"content":"found"`, and its own content: every regular non-official file in `content/` (`dlc/`, `user/` aside), at
   most two folders deep with a path a list holds, the first 4093 bytewise, hashed where it is and listed in
   `files.sha256`, plus `op1_factory.json` as found (copied: every switch writes over it). Kept once: the files stay

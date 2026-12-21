@@ -12,7 +12,7 @@ from .usb_proto_ids import MAX_FIRMWARE
 
 ID = re.compile(r'^[a-z0-9_-]{1,31}$')
 ID_RULE = 'id must be 1-31 of [a-z0-9_-]'  # the text every refusal of a bad id uses
-KINDS = ('official', 'open-xy', 'custom', 'user')
+KINDS = ('official', 'open-xy', 'unverified', 'custom')
 
 
 def info_text(name, version, kind, data):
@@ -36,7 +36,7 @@ def firmware_document(name, version, kind, data):
     return package_records.document(firmware_fields(name, version, kind, data))
 
 
-def make_entry(ldr, out_root, entry_id, name, version='', kind='custom'):
+def make_entry(ldr, out_root, entry_id, name, version='', kind='unverified'):
     if not ID.fullmatch(entry_id):
         raise ValueError(ID_RULE)
     if kind not in KINDS:
@@ -150,7 +150,9 @@ def _value(key, v):
     if key == 'type':
         return (v.decode(), None) if v.decode() in TYPES else (None, 'unknown_type')
     if key == 'kind':
-        return (v.decode(), None) if v.decode() in KINDS else (None, 'bad_value')
+        # 'user' is a record written before the rename; it can go after the next release.
+        kind = 'custom' if v.decode() == 'user' else v.decode()
+        return (kind, None) if kind in KINDS else (None, 'bad_value')
     if key == 'machine':
         return (v.decode(), None) if v.decode() in MACHINES else (None, 'bad_value')
     if key in ('bytes', 'machines'):

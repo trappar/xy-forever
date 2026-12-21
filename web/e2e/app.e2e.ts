@@ -380,7 +380,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   const folder = join(simRoot, 'xy-forever/firmware/user-stand-in');
   expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({
     name: 'Stand-in',
-    kind: 'user',
+    kind: 'custom',
   });
   const newer = otherBuild(image);
   await fw

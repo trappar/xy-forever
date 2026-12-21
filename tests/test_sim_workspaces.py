@@ -80,7 +80,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
             entry = self.root / 'xy-forever/firmware' / entry_id
             entry.mkdir(parents=True)
             (entry / 'os.ldr').write_bytes(image)
-            (entry / 'manifest.json').write_bytes(firmware_document(name, '', 'user', image))
+            (entry / 'manifest.json').write_bytes(firmware_document(name, '', 'custom', image))
         self.sim = sim.Simulator(self.root, self.bootpart, log=path / 'sim.log').start()
         self.addCleanup(self.sim.stop)
         self.links = []

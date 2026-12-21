@@ -253,7 +253,7 @@ export interface BaseEntry {
   readonly id: string;
   readonly name: string;
   readonly contentList: boolean;
-  /** manifest.json's kind: official, open-xy, custom, user (a firmware added from the web app); '' without one */
+  /** manifest.json's kind: official, open-xy, unverified, custom (a firmware added from the web app); '' without one */
   readonly kind: string;
   /** manifest.json's source (xyf-persist: an `xyf dev --persist` slot); '' without one */
   readonly source: string;
@@ -263,11 +263,11 @@ export interface BaseEntry {
 }
 
 /** A firmware as the OP-XY's menu names it: its name, then its version (xyf_menu_view.cpp firmware_text); a firmware
- * added from the website (kind user) by its name alone (its version is its image's hash), nor twice when the name has
+ * added from the website (kind custom) by its name alone (its version is its image's hash), nor twice when the name has
  * it already. */
 export function firmwareName(entry: Pick<BaseEntry, 'name' | 'kind' | 'version'>): string {
   const version = entry.version ?? '';
-  return version && entry.kind !== 'user' && !entry.name.includes(version) ? `${entry.name} ${version}` : entry.name;
+  return version && entry.kind !== 'custom' && !entry.name.includes(version) ? `${entry.name} ${version}` : entry.name;
 }
 
 /**
@@ -297,7 +297,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       id: e.name,
       name: info['name'] || e.name,
       contentList,
-      kind: info['kind'] ?? '',
+      kind: info['kind'] === 'user' ? 'custom' : (info['kind'] ?? ''), // 'user': before the rename; can go after the next release
       source: info['source'] ?? '',
       version: info['version'] ?? '',
     });

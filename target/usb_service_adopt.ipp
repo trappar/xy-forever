@@ -497,10 +497,10 @@ U32 adopt_manifest(AdoptSlot& a) {
         xg::put(o, previous || upgrade ? a.version : "1.2.1");
     }
     // #417: upgrade/'s is custom: its bytes are not checked against an official release
-    xg::put(o, upgrade   ? "\",\"kind\":\"custom" :
+    xg::put(o, upgrade   ? "\",\"kind\":\"unverified" :
                !previous ? "\",\"kind\":\"official" :
                open_xy   ? "\",\"kind\":\"open-xy" :
-                           "\",\"kind\":\"custom");
+                           "\",\"kind\":\"unverified");
     xg::put(o, "\",\"bytes\":");
     xg::put(o, b);
     xg::put(o, ",\"crc32\":\"");

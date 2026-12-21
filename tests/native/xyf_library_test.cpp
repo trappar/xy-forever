@@ -132,7 +132,7 @@ TEST_CASE("scan and boot choice") {
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/granular/os.ldr", 0};
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/granular/layout.json", "invalid external leftovers"};
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/broken/manifest.json",
-                     manifest_text(broken_manifest, "Broken", "custom", 10, "00000000")};
+                     manifest_text(broken_manifest, "Broken", "unverified", 10, "00000000")};
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/broken/os.ldr", 0};
     fs.file_count = n;
     fs.dirs[0] = {"/yaffs2/xy-forever/firmware",
@@ -233,24 +233,24 @@ TEST_CASE("scan and boot choice") {
     fs.files[native_at] = {
         "/yaffs2/xy-forever/firmware/granular/manifest.json",
         "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\","
-        "\"name\":\"Native granular\",\"kind\":\"custom\",\"bytes\":10,\"crc32\":\"00000000\","
+        "\"name\":\"Native granular\",\"kind\":\"unverified\",\"bytes\":10,\"crc32\":\"00000000\","
         "\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"machines\":3}"};
     REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
     REQUIRE((lib.entries[1].usable && lib.entries[1].has_info && lib.entries[1].machines == 3 &&
              !strcmp(lib.entries[1].info.name, "Native granular") && !lib.entries[1].invalid_record));
-    // A firmware the user added (kind user) boots on whatever content/ holds: another entry's content, or a switch
-    // left unfinished. A custom one (the previous OS, upgrade/'s) still needs the official content.
-    const char* const custom_native = fs.files[native_at].text;
+    // A firmware the user added (kind custom) boots on whatever content/ holds: another entry's content, or a switch
+    // left unfinished. An unverified one (the previous OS, upgrade/'s) still needs the official content.
+    const char* const unverified_native = fs.files[native_at].text;
     const char* const user_native = "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\","
-                                    "\"name\":\"Mine\",\"kind\":\"user\",\"bytes\":10,\"crc32\":\"00000000\","
+                                    "\"name\":\"Mine\",\"kind\":\"custom\",\"bytes\":10,\"crc32\":\"00000000\","
                                     "\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}";
     for (const std::string* text : {&installed, &switching}) {
         fs.files[fs.file_count++] = {"/yaffs2/xy-forever/content-state.json", text->c_str()};
         fs.files[native_at].text = user_native;
         REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
         REQUIRE((lib.entries[1].usable && !lib.entries[1].content_missing &&
-                 lib.entries[1].info.kind == store::kind_user && !lib.entries[stock].usable));
-        fs.files[native_at].text = custom_native;
+                 lib.entries[1].info.kind == store::kind_custom && !lib.entries[stock].usable));
+        fs.files[native_at].text = unverified_native;
         REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
         REQUIRE((!lib.entries[1].usable && lib.entries[1].content_missing));
         --fs.file_count;

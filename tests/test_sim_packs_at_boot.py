@@ -52,7 +52,7 @@ class PacksAtBoot(I.PackSetup):
 
             entry = self.root / 'xy-forever/firmware' / BASE
             image = (entry / 'os.ldr').read_bytes()
-            (entry / 'manifest.json').write_bytes(firmware_document('Previous OS', '', 'custom', image))
+            (entry / 'manifest.json').write_bytes(firmware_document('Previous OS', '', 'unverified', image))
 
     @pytest.mark.gate  # a simulator sweep: four boots in a chain
     def test_turn_on_import_at_boot_turn_off_then_delete(self):

@@ -279,7 +279,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'official firmware')
 
     def test_a_firmware_from_the_host_shows_its_name_only(self):
-        """A firmware added from the host (kind user) carries the image's hash as its version: its name alone shows. An
+        """A firmware added from the host (kind custom) carries the image's hash as its version: its name alone shows. An
         official or Open-XY entry keeps its version."""
         self.lib.flow_start(1)
         self.assertEqual(self.lib.flow_previous_text('Memory layout', '9374afeec8d8', 4), b'Memory layout')

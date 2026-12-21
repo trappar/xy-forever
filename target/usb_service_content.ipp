@@ -93,9 +93,9 @@ const char* entry_label(char* out, U32 bytes, const char* id, const char* fallba
     if (!item || !item->name[0]) return fallback;
     U32 at = 0;
     for (U32 i = 0; i != sizeof(item->name) && item->name[i] && at + 1 < bytes; ++i) out[at++] = item->name[i];
-    if (item->kind != xyf::store::kind_user && item->version[0] && at + 1 < bytes) out[at++] = ' ';
+    if (item->kind != xyf::store::kind_custom && item->version[0] && at + 1 < bytes) out[at++] = ' ';
     for (U32 i = 0;
-         item->kind != xyf::store::kind_user && i != sizeof(item->version) && item->version[i] && at + 1 < bytes; ++i)
+         item->kind != xyf::store::kind_custom && i != sizeof(item->version) && item->version[i] && at + 1 < bytes; ++i)
         out[at++] = item->version[i];
     out[at] = 0;
     return out;
