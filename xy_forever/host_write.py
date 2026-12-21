@@ -80,14 +80,6 @@ class Upload:
         code, _ = dev.call(P.PUT_END, timeout=timeout_of(P.PUT_END))
         return code
 
-    def write_staged(self, dev, path, progress):
-        """Before 1.18, stage the file and write it in place."""
-        code = self.stage(dev, progress)
-        if code:
-            return code, 0, 0, 0, None
-        code, written, back = dev.file_write(path, self.sha, timeout=self.write_timeout)
-        return code, written, back, 0, None
-
     def write_stream(self, dev, path, progress):
         code, _ = dev.call(
             P.ids.WRITE_BEGIN, path.encode('utf-8') + b'\0' + self.header, timeout=timeout_of(P.ids.WRITE_BEGIN)
@@ -109,49 +101,28 @@ def write_stream(dev, path, data, progress=None):
     return Upload(data).write_stream(dev, path, progress)
 
 
-def streams(dev):
-    """The device answers file.write_begin (1.18; a device without a hello list is taken to)."""
-    info = getattr(dev, 'hello_info', None)
-    return info is None or info.answers(P.ids.WRITE_BEGIN)
-
-
-def hashes(dev):
-    """The device hashes a stored file itself (file.hash, 1.32): a check needs no read-back over USB."""
-    info = getattr(dev, 'hello_info', None)
-    return info is not None and not info.pre_v1 and info.answers(P.ids.HASH_FILE)
-
-
-def stored_sha256(dev, path, size=0, *, legacy_limit=1 << 40):
-    """Return (status, SHA-256). Hash on the device from 1.32, otherwise hash the read-back one piece at a time.
-    A device with a 64 MiB hash limit (#371) can still read back files of any size."""
-    if hashes(dev):
-        code, body = dev.call(P.ids.HASH_FILE, path.encode('utf-8') + b'\0', timeout=60.0 + size / 20000.0)
-        if code != P.ids.S_TOO_LARGE:
-            return code, body[4:36]
-        legacy_limit = 1 << 40
+def stored_sha256(dev, path, size=0):
+    """Return (status, SHA-256), hashed on the device (file.hash). A file over its limit (too_large, #371) is read back
+    one piece at a time and hashed here."""
+    code, body = dev.call(P.ids.HASH_FILE, path.encode('utf-8') + b'\0', timeout=60.0 + size / 20000.0)
+    if code != P.ids.S_TOO_LARGE:
+        return code, body[4:36]
     digest = hashlib.sha256()
-    code = dev.read_into(path, digest.update, limit=legacy_limit)
+    code = dev.read_into(path, digest.update, limit=1 << 40)
     return code, digest.digest() if not code else b''
 
 
 def holds(dev, path, data):
     """Return the status and whether the stored file has the same SHA-256 as data."""
-    code, sha = stored_sha256(dev, path, len(data), legacy_limit=len(data) + P.ids.MAX_READ)
+    code, sha = stored_sha256(dev, path, len(data))
     return code, not code and sha == hashlib.sha256(data).digest()
 
 
-def write_staged(dev, path, data, progress=None):
-    """The staged equivalent of write_stream for devices before 1.18."""
-    return Upload(data).write_staged(dev, path, progress)
-
-
 def put_checked(dev, data, remote, progress=None, say=print):
-    """(status, hashed): write data to remote (streamed, then renamed onto it; staged on a device before 1.18), status 0
-    only when written and read back exactly; hashed: that read-back gave the data's SHA-256 too (1.40, #419), so the
-    stored file needs no file.hash."""
+    """(status, hashed): write data to remote (streamed, then renamed onto it), status 0 only when written and read
+    back exactly; hashed: that read-back gave the data's SHA-256 too (#419), so the stored file needs no file.hash."""
     upload = Upload(data)
-    write = upload.write_stream if streams(dev) else upload.write_staged
-    code, written, back, error, sha = write(dev, remote, progress)
+    code, written, back, error, sha = upload.write_stream(dev, remote, progress)
     say(
         'put-file %s: %s, written %d/%d, read-back CRC %08x (expected %08x)%s'
         % (remote, P.status_name(code), written, len(data), back, upload.crc, ', error %d' % error if error else '')

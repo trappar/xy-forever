@@ -164,7 +164,7 @@ const char* start_note() {
 }
 bool home_begin() {
     Result& r = result;
-    r.version = 7;
+    r.version = 8;
     r.role = 1;
     r.start_cycles = cycles_div1024();
     start_ms = xyf::clock::ms();
@@ -607,6 +607,3 @@ void reset_self() {
     stock<0x11a03518u, void>(U32(*reinterpret_cast<volatile uint16_t*>(0x88a35938u)), 0u); // stock "6. reset"
     for (;;) {}
 }
-
-// USB snapshots (diag, Tests 031-033) were removed in Test 041 for module space:
-// the CDC receive cause is known; diag_count stays 0 (layout unchanged).

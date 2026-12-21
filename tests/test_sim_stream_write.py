@@ -106,9 +106,8 @@ class StreamWriteTest(unittest.TestCase):
     def test_user_files_on_fat32(self):
         """#513: /fat32 (another volume: no rename from /yaffs2's tmp/) takes the streamed write in place, read back and
         checked as any other; then renamed (never over a file) and deleted over serial, with nothing staged on /yaffs2.
-        #524: storage.space's user storage (1.44) is /fat32's free count, which the file takes and gives back."""
+        #524: storage.space's user storage is /fat32's free count, which the file takes and gives back."""
         dev = self.connect(startup_ready=True)
-        self.assertTrue(dev.hello_info.user_space)
         free = lambda: host_inventory.free_bytes(dev, host_inventory.USER)
         before = free()
         self.assertGreater(before, 0)

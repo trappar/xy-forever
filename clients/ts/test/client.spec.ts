@@ -2,7 +2,7 @@
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Client, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
+import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
 import { parseSlot } from '../src/client.ts';
 import type { Transport, TransportSink } from '../src/index.ts';
 import * as v1 from '../src/v1.ts';
@@ -119,7 +119,7 @@ describe('connect', () => {
   });
 
   test('an earlier protocol: outdated, only its update is sent (update_required for the rest, nothing sent)', async () => {
-    const minor = Number(v1.VERSION.split('.')[1]);
+    const minor = Number(OLDEST_PROTOCOL.split('.')[1]);
     const dev = new FakeDevice(() => undefined, PRODUCT_HELLO.replace(/proto=1\.[0-9]+/, `proto=1.${minor - 1}`));
     const client = await connected(dev);
     expect(client.info.outdated).toBe(true);

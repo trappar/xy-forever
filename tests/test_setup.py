@@ -360,31 +360,6 @@ class Bootstrap(unittest.TestCase):
             again.run()
         self.assertEqual(again.actions, [])
 
-    def test_status_notes_in_the_checkout_move_to_the_private_folder_once(self):
-        (self.repo / 'docs/status/approvals').mkdir(parents=True)
-        (self.repo / 'docs/status/README.md').write_text('# mine\n')
-        (self.repo / 'docs/status/approvals/a.md').write_text('yes\n')
-        b, out = self.bootstrap()
-        status = self.ws / 'private/xy-forever/status'
-        self.assertEqual(
-            ((status / 'README.md').read_text(), (status / 'approvals/a.md').read_text()), ('# mine\n', 'yes\n')
-        )
-        self.assertFalse((self.repo / 'docs/status').exists())
-        self.assertIn('move %s to %s' % (self.repo / 'docs/status', status), out)
-        b, out = self.bootstrap()
-        self.assertNotIn('move', ' '.join(b.actions))
-        self.assertEqual((status / 'README.md').read_text(), '# mine\n')
-
-    def test_status_notes_already_moved_leave_a_second_copy_alone(self):
-        (self.ws / 'private/xy-forever/status').mkdir(parents=True)
-        (self.ws / 'private/xy-forever/status/README.md').write_text('# moved\n')
-        (self.repo / 'docs/status').mkdir()
-        (self.repo / 'docs/status/README.md').write_text('# old\n')
-        b, out = self.bootstrap()
-        self.assertEqual((self.ws / 'private/xy-forever/status/README.md').read_text(), '# moved\n')
-        self.assertEqual((self.repo / 'docs/status/README.md').read_text(), '# old\n')
-        self.assertIn('merge it by hand', out)
-
     def test_dry_run_prints_every_action_and_changes_nothing(self):
         before = self.tree()
         b, out = self.bootstrap(dry_run=True)

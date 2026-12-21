@@ -170,9 +170,9 @@ def stage_progress(done, total):
 
 
 def progress_summary(events):
-    """boot.install's progress events (1.37) in one line: how many of each phase and the last of each."""
+    """boot.install's progress events in one line: how many of each phase and the last of each."""
     if not events:
-        return 'progress: no events (protocol before 1.37)'
+        return 'progress: no events'
     parts = []
     for phase, name in ((1, 'written'), (2, 'read back')):
         seen = [(done, total) for p, done, total in events if p == phase]

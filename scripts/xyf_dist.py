@@ -231,7 +231,7 @@ def check(folder, python='3.11'):
         stand_in = StandIn()
         env['XYF_SIM'] = stand_in.address
         code, out = run([xyf, 'logs', '--wait', '5', '--out', str(Path(tmp) / 'logs')], env)
-        want = 'xyf logs: the OP-XY speaks XY Forever protocol 1.4; xyf needs 1.5 or a later 1.x. Update XY Forever'
+        want = 'xyf logs: the OP-XY speaks XY Forever protocol 1.4; xyf needs 1.45 or a later 1.x. Update XY Forever'
         if code != 2 or want not in out:
             failures.append('the protocol mismatch: exit %d (want 2)\n%s' % (code, out))
     return failures

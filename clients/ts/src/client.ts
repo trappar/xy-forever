@@ -1,5 +1,5 @@
-// The call layer for apps: connect (hello), the protocol check (an OP-XY on an earlier protocol than this client's is
-// `outdated`: only its update is sent), the cmds check before every command, typed commands with per-command timeouts, status codes as XyfError, cancellation by
+// The call layer for apps: connect (hello), the protocol check (an OP-XY before OLDEST_PROTOCOL is `outdated`: only its
+// update is sent), the cmds check before every command, typed commands with per-command timeouts, status codes as XyfError, cancellation by
 // AbortSignal, chunked transfers with progress, reconnect after a restart. Behaviour follows the
 // Python host tool (xyf-host) and docs/PROTOCOL.md.
 import { depthRefusal, foldersBelow } from './depth.ts';
@@ -62,10 +62,17 @@ export interface DeviceInfo {
   readonly trust: Trust | null;
   /** False when USB mode on the OP-XY is MTP (hello serial=off): every command but hello is refused. */
   readonly serial: boolean;
-  /** The OP-XY's XY Forever speaks an earlier protocol than this client (v1.VERSION): only the commands of its update
-   * (UPDATE_COMMANDS) are sent; any other throws XyfError `update_required`. */
+  /** The OP-XY's XY Forever speaks a protocol before OLDEST_PROTOCOL: only the commands of its update (UPDATE_COMMANDS)
+   * are sent; any other throws XyfError `update_required`. */
   readonly outdated: boolean;
 }
+
+/**
+ * The oldest protocol this client manages a device on: the first public release's. Raise it only together
+ * with a pinned release that speaks the new floor (the website installs and updates to that release): a device below
+ * it gets its update alone. A command added later is found through hello's `cmds`, never by a version.
+ */
+export const OLDEST_PROTOCOL = '1.45';
 
 /** What an outdated OP-XY is still sent: hello and the update (stage the new build, install it, restart). Every one is
  * in protocol 1.0. */
@@ -162,7 +169,7 @@ function deviceInfo(hello: v1.Hello): DeviceInfo {
     ask: k['confirm'] === '1',
     trust: (k['trust'] as Trust | undefined) ?? null,
     serial: k['serial'] !== 'off',
-    outdated: number(hello.proto.split('.')[1], 0) < number(v1.VERSION.split('.')[1], 0),
+    outdated: number(hello.proto.split('.')[1], 0) < number(OLDEST_PROTOCOL.split('.')[1], 0),
     limits: {
       payload: number(k['payload'], v1.MAX_PAYLOAD),
       read: number(k['read'], v1.MAX_READ),
@@ -267,8 +274,8 @@ export async function invoke(
   if (client.info.outdated && !UPDATE_COMMANDS.has(command.name)) {
     throw new XyfError(
       'update_required',
-      `this OP-XY's XY Forever (${client.info.version ?? 'old'}, protocol ${client.info.proto}) is older than this ` +
-        `app (protocol ${v1.VERSION}): update XY Forever`,
+      `this OP-XY's XY Forever (${client.info.version ?? 'old'}, protocol ${client.info.proto}) is older than ` +
+        `this app manages (protocol ${OLDEST_PROTOCOL}): update XY Forever`,
       { command: command.name },
     );
   }
@@ -808,7 +815,7 @@ export class Client {
     return best;
   }
 
-  /** A library entry's metadata, with native JSON taking precedence over legacy text. */
+  /** A library entry's metadata (its manifest.json). */
   async libraryEntry(id: string, options: CallOptions = {}): Promise<Record<string, string>> {
     return readLibraryEntry(this, id, options);
   }

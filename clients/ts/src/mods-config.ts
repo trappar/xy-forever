@@ -43,8 +43,7 @@ export interface PackInputs {
   readonly off?: readonly string[]; // #424: the packs without our records turned off (kept as read)
 }
 
-/** The saved pack inputs in a text view (config.get version 2's `packs`, or readModsConfig's lines). A `packs:<base>=`
- * line (a list per base, before #413) is ignored. */
+/** The saved pack inputs in a text view (config.get version 2's `packs`, or readModsConfig's lines). */
 export function packInputs(text: string): PackInputs {
   let on: string[] | null = null;
   let deleted: string[] = [],

@@ -164,7 +164,7 @@ class SimulatorTest(unittest.TestCase):
         dev = self.connect()
         code, body = dev.call(P.STATUS)
         decoded = host.decode_status(body)
-        self.assertEqual((code, decoded['usb_service']['version'], decoded['usb_service']['identity']), (0, 7, '0x0'))
+        self.assertEqual((code, decoded['usb_service']['version'], decoded['usb_service']['identity']), (0, 8, '0x0'))
         self.assertEqual(dev.read_file(BASE + 'state-a.json'), (0, self.file(BASE + 'state-a.json')))
         os_ldr = BASE + 'firmware/opxy-121/os.ldr'
         data = b''.join(dev.read_file(os_ldr, offset)[1] for offset in range(0, 8192, 1024))

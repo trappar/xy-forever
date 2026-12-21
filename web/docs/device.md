@@ -17,7 +17,8 @@ read back), restarts straight into the XY Forever menu and checks the running im
 for 2 s the line under the bar says so; when it does not come back after the restart, the page asks for a power-on
 holding PLAY and reconnects by itself. USB control uses the usual device trust prompt.
 
-An OP-XY whose XY Forever speaks an earlier protocol than the site (`DeviceInfo.outdated`) gets this update alone:
+An OP-XY whose XY Forever speaks a protocol before the client's `OLDEST_PROTOCOL` (`DeviceInfo.outdated`) gets this
+update alone:
 Manage shows only the Device page, with one line asking to update and the Update row, and reads nothing else from it
 (no free space, packs, library or checks). Once the update's restart reports the current protocol, the pages come
 back.

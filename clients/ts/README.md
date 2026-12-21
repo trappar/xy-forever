@@ -87,7 +87,8 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 
 A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device without a
 command list (a development build from before the first release) and `protocol` for another major version. A device on
-an earlier 1.x protocol than this package's is `info.outdated`: only its update is sent to it (`UPDATE_COMMANDS`:
+a 1.x protocol before `OLDEST_PROTOCOL` (1.45, the first public release's) is `info.outdated`: only its update is sent
+to it (`UPDATE_COMMANDS`:
 `hello`, `stage.*`, `boot.install`, `device.reboot`), and any other command throws `update_required` before anything is
 sent. A command the device's `hello` does not list (`cmds`: a build without it) throws `update_required` naming it,
 before anything is sent. A newer 1.x device answers every command this release knows.

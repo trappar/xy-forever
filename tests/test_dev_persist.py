@@ -134,8 +134,8 @@ class Persist(unittest.TestCase):
         hello = 'XYF1;service=usb;role=b;proto=1.40;version=0.2.0;image=00000000;mode=product'
         dev = mock.Mock()
         with mock.patch('xy_forever.device_client.connect', return_value=(dev, 'mock', hello)):
-            with self.assertRaisesRegex(xyf.Incompatible, 'needs 1.41'):
-                xyf.connector('persist')(1)
+            with self.assertRaisesRegex(xyf.Incompatible, 'needs 1.45'):
+                xyf.checked_connect(1)
         dev.t.close.assert_called_once()
         dev.call.assert_not_called()
 

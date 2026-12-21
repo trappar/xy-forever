@@ -145,9 +145,9 @@ class Session:
         return entries
 
     def sha256(self, path, size=0, optional=False):
-        """Digest of a stored file, or None if optional and missing. Use the same legacy read limit as read()."""
+        """Digest of a stored file, or None if optional and missing."""
         self.command(1)
-        code, sha = host_write.stored_sha256(self.dev, path, size, legacy_limit=READ_LIMIT)
+        code, sha = host_write.stored_sha256(self.dev, path, size)
         if optional and code == MISSING:
             return None
         check(code, 'hash %s' % path)

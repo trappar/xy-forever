@@ -3,7 +3,7 @@
 // packages, builds and the mod index: the `./experimental` entry. Developer commands and the raw link: the `./dev`
 // entry (unstable). Test-only commands exist in none (src/v1.ts leaves them out). Only what another
 // app needs is here; strings and values only XY Forever's own web app uses: `./app` (workspace only, unpublished).
-export { Client, RESEND_MS, UPDATE_COMMANDS, sha256 } from './client.ts';
+export { Client, OLDEST_PROTOCOL, RESEND_MS, UPDATE_COMMANDS, sha256 } from './client.ts';
 export { fileReason } from './file-reason.ts';
 export { PROTECTED_NAMES, WRITE_ROOTS, inWriteArea } from './write-area.ts';
 export { SCREEN, decodeScreen } from './screen.ts';

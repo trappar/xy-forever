@@ -106,16 +106,6 @@ class Hello:
     def answers(self, kind):
         return self.pre_v1 or bool(self.cmds >> kind & 1)
 
-    def since(self, version):
-        """True when the device speaks protocol version ('1.44') or later."""
-        have = tuple(int(p) if p.isdigit() else 0 for p in self.proto.split('.'))
-        return have >= tuple(int(p) for p in version.split('.'))
-
-    @property
-    def user_space(self):
-        """storage.space answers for the user storage (/fat32) too (1.44)."""
-        return self.answers(ids.STORAGE_SPACE) and self.since('1.44')
-
     @property
     def pipe(self):
         """Requests a tool may keep in flight for file.read_stream and file.write_data (1.33 `pipe`; 1 before), and
@@ -126,11 +116,9 @@ class Hello:
     def describe(self):
         if self.pre_v1:
             return 'protocol %s: pre-v1 device (XY Forever build 153 or earlier; no command list)' % self.proto
-        if 'version' not in self.keys:  # 1.1..1.14: a build number
-            return 'protocol %s, build %s (%s)' % (self.proto, self.keys.get('build', '?'), self.keys.get('mode', '?'))
         return 'protocol %s, version %s, image %s (%s)' % (
             self.proto,
-            self.keys['version'],
+            self.keys.get('version', '?'),
             self.keys.get('image', '?'),
             self.keys.get('mode', '?'),
         )
