@@ -168,8 +168,8 @@ bool content_unfinished();
 // mode adopt_found: the first start's content: adopt_content's set for the OS 1.2.1 entry (when there is one), and
 // when the previous entry is there, its content as installed: content-official/ (the set, the official op1_factory.json
 // put back or as found), content-state.json installed for it; xy-forever/found.json (whether the set differs from official).
-// adopt_uninstall_tidy: Open-XY's leftovers removed before an uninstall: always recheck, refuse incomplete or
-// managed content; writes no note.
+// adopt_uninstall_tidy: check the original or restored 1.2.1 set and remove Open-XY's leftovers before uninstall.
+// Refuse missing official paths or a catalog that cannot be put back. Writes no note.
 // mode adopt_upgrade: library entry id ("upgrade") from upgrade/'s os.ldr when it is not stock 1.2.1 (copied, upgrade/
 // left as it is): "OP-XY <version>" from upgrade/'s os.version, else "Official firmware"; no content set (as any base but
 // OS 1.2.1); never the default. error 4: no such file, 9: stock 1.2.1 or an XY Forever image (no entry), else as the

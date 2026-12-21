@@ -123,7 +123,7 @@ class AdoptBase(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     # -- helpers ---------------------------------------------------------------------------------
-    def start(self, stock='stock', play=True, slow_ms=0, seed=None, faults=None, ask=False):
+    def start(self, stock='stock', play=True, slow_ms=0, seed=None, faults=None, ask=False, otp=None):
         """slow_ms: A slowed from the first step on (the start's own job left to run while the test watches). seed:
         called with the fresh root before the start (more content). faults: more armed before the power-on. ask: the Ask before USB control
         question as on the device (Ask before USB control on: no settings.json)."""
@@ -134,6 +134,7 @@ class AdoptBase(unittest.TestCase):
             self.root,
             self.dir / 'bootpart.bin',
             binary=self.binary,
+            otp=otp,
             play=play,
             log=self.dir / 'log.txt',
             faults={**({'a_slow_ms': slow_ms} if slow_ms else {}), **(faults or {})},

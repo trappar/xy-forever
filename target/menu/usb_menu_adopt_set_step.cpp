@@ -45,7 +45,9 @@ static void state_read(AdoptSlot& a, bool tidy) {
     st.kind = xyf::content::official;
     if (code == P::s_ok) xyf::content::parse(a.piece, got, st);
     else if (code != P::s_not_found) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_read, code);
-    a.live = st.kind == xyf::content::official;
+    // Switching back to a managed 1.2.1 set records the selected entry, even for stock.
+    // Only uninstall can treat that exact target as the official content to check.
+    a.live = st.kind == xc::official || (tidy && st.kind == xc::installed && xt::same(st.entry, a.target));
     const bool own = st.kind == xyf::content::installed && xt::same(st.entry, xa::previous_id);
     if (a.keep) { // only in the official state
         a.leg = 0;

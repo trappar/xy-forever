@@ -9,14 +9,17 @@ import zlib
 from unittest.mock import patch
 
 import pytest
+import test_sim_startup as startup
 from conftest import verified_build
 from sim_base import UNAVAILABLE
 from test_sim_adopt import KEPT, OFFICIAL, AdoptBase, seeder
 from test_sim_content_set import ENV, official_env
+from test_sim_firmware_import import FACTORY, firmware
+from test_sim_pack_import import OTP
 from test_sim_stock_writer import represented
 from test_xyf_stage2_service import stage2_file
 
-from xy_forever import native_json
+from xy_forever import device_jobs, native_json
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
 from xyf_dev.build import xyf_build
@@ -57,11 +60,13 @@ SOURCE_EXTRAS = {  # its seven files: an aux preset and its machines' screens
 class UninstallBase(AdoptBase):
     """A simulator after the first start (official content, OS 1.2.1 in the library), the uninstall's helpers."""
 
+    otp = None
+
     def setUp(self):
         super().setUp()
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
         self.enterContext(patch.dict(os.environ, {ENV: official}))
-        self.start(seed=seeder({}, STOCK))
+        self.start(seed=seeder({}, STOCK), otp=self.otp)
         self.wait(lambda: self.lines('setup: ended'), 'first start')
         record = self.root / 'xy-forever/onboarding.json'
         self.wait(
@@ -111,6 +116,56 @@ class UninstallBase(AdoptBase):
             return
         self.wait(lambda: self.lines('menu: hold 1 of '), 'the band started')
         self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.sim.control(f'realkey {M4} 0'))
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class ManagedUninstall(UninstallBase):
+    otp = OTP
+
+    def switch_away(self, catalog):
+        # Changes since setup become part of the migrated 1.2.1 set.
+        live = self.root / 'content'
+        (live / 'op1_factory.json').write_bytes(catalog)
+        (live / 'display/synth.svg').write_bytes(b'owner edit')
+        inbox = self.root / 'xy-forever/inbox'
+        inbox.mkdir(exist_ok=True)
+        (inbox / 'new.tfw').write_bytes(firmware())
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.assertEqual(startup.Startup.pick(self, 'opxy-126'), ids.S_OK)
+        startup.Startup.written(self, 'opxy-126')
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.SAVED)[0], ids.S_OK)
+        self.wait(self.in_os, 'booted managed firmware')
+        self.assertTrue((self.root / 'xy-forever/content-official/managed.sha256').is_file())
+        self.assertEqual((live / 'op1_factory.json').read_bytes(), FACTORY['op1_factory.json'])
+        (live / 'stray.svg').write_bytes(b'unlisted')
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.quiet()
+
+    @pytest.mark.gate
+    def test_uninstall_checks_the_migrated_set_after_switching_back(self):
+        self.switch_away(SOURCE_BUILT)
+        self.start_job()
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'managed stock restore')
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.assertFalse((self.root / 'content/stray.svg').exists())
+        expected = {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK, 'display/synth.svg': b'owner edit'}
+        for path, data in expected.items():
+            self.assertEqual((self.root / 'content' / path).read_bytes(), data, path)
+
+    @pytest.mark.gate
+    def test_unrecognized_migrated_catalog_stops_before_boot_write(self):
+        self.switch_away(b'{"unrecognized":true}')
+        self.start_job()
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'catalog refused')
+        self.assertIn('content: check fail', self.job()[1]['detail'])
+        self.assertTrue((self.root / 'content/stray.svg').exists())
+        self.assertTrue((self.root / 'xy-forever/firmware/opxy-121/os.ldr').exists())
+        raw = self.dir / 'bootpart.bin'
+        self.assertFalse(raw.exists() and any(raw.read_bytes()[:512]))
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)

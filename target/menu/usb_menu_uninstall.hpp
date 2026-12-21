@@ -57,6 +57,7 @@ struct UninstallJob {
     int fd;
     bool manager, root_image, content, dismissed;
     const char* detail;
+    const char* stock_id; // the exact 1.2.1 entry chosen for the content check
     char upload[file_engine::upload_bytes];
     Tree tree;
     Walk walk;

@@ -61,7 +61,8 @@ boots it with its content.
 
 ## Uninstall
 
-After the switch back to official content, `adopt_uninstall_tidy` removes non-official regular files and puts back
+After the switch back to 1.2.1, `adopt_uninstall_tidy` accepts the legacy official state or the installed
+record for the exact stock entry just restored. It removes non-official regular files and puts back
 a changed catalog (each official list's official entries, the official SHA-256, else error 22). It refuses an
-unfinished switch, another entry's content installed, or a missing official path. Links stay; a folder goes only when every entry
+unfinished switch or a missing official path. Edits at other official paths survive. Links stay; a folder goes only when every entry
 it had was removed, deepest first. Its detail is `tidy <id>`.
