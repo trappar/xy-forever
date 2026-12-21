@@ -563,6 +563,19 @@ class FirstStart(A.AdoptBase):
         self.assertIn('Restoring Open-XY 0.0.6', lines())
 
     @pytest.mark.gate
+    def test_uninstall_offers_the_previous_os_when_the_factory_entry_is_gone(self):
+        found = self.first_start(
+            self.seed('open-xy-large', extras=OPEN_XY, catalog=open_xy(), removed=['display/synth.svg'])
+        )
+        (self.root / 'xy-forever/firmware' / STOCK).rename(self.dir / 'removed-entry')
+        os, content, target, token, name = U.UninstallBase.preview(self)
+        self.assertEqual((os, content, target, name), (1, 0, 2, 'Open-XY 0.0.6'))
+        U.UninstallBase.start_job(self, token)
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the previous OS restored')
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.images['open-xy-large'])
+        self.assertEqual(self.content(), found)
+
+    @pytest.mark.gate
     def test_uninstall_does_not_substitute_an_upgrade_for_the_confirmed_previous_os(self):
         self.first_start(self.seed('open-xy-large', upgrade='1.2.5-large', version=b'1.2.5+0@0123abcd\n'))
         os, _, target, token, name = U.UninstallBase.preview(self)

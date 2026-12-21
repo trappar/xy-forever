@@ -196,6 +196,17 @@ class ManagedUninstall(UninstallBase):
                 self.assertTrue(live.stat().st_mode & 0o200)
 
     @pytest.mark.gate
+    def test_stock_os_without_a_managed_factory_source_is_unavailable(self):
+        self.switch_away(SOURCE_BUILT)
+        shutil.rmtree(self.root / 'xy-forever/firmware/opxy-121')
+        self.assertEqual(self.preview(), [1, 0, 0, 0, ''])
+        self.start_job()
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'missing managed source')
+        self.assertIn('Add 1.2.1 .tfw', self.job()[1]['detail'])
+        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), FACTORY['op1_factory.json'])
+        self.assertTrue((self.root / 'xy-forever/recovery/os.ldr').exists())
+
+    @pytest.mark.gate
     def test_uninstall_checks_the_migrated_set_after_switching_back(self):
         self.switch_away(SOURCE_BUILT)
         self.start_job()

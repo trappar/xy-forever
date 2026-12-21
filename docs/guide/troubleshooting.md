@@ -45,8 +45,12 @@ hold **m4** until the band fills to confirm.
 - **Stock incomplete** means the device can’t promise a full stock restore.
   With OS 1.2.1 alone it checks the existing factory set. Edits may survive.
   A missing file or a catalog it can’t repair can stop uninstall.
-  Without the stock OS it tries the previous OS kept at installation, then
-  the OS kept from the upgrade folder. Check the name shown.
+  If the device lacks the stock OS or the factory set needed to switch back,
+  it tries the previous OS kept at installation, then the OS kept from the
+  upgrade folder. Check the name shown.
+- **Missing factory files** means the original OS is present but the files
+  needed to switch back are gone. Add the original 1.2.1 `.tfw` under
+  [stock recovery](website.md#stock-recovery) and restart.
 - **No OS found** means uninstall can’t proceed. You can keep using XY Forever
   and [add missing recovery files](website.md#stock-recovery) later.
 

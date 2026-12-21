@@ -27,6 +27,7 @@ U32 uninstall_choice(U32 id) {
     if (id != choice.job) return 0;
     if (uninstall_active()) return 1;
     if (!choice.checked) return 7;
+    if (!choice.target && choice.os) return 8;
     if (choice.target == 1) return choice.content ? 2u : 6u;
     return choice.target == 2 ? 3u : choice.target == 3 ? 5u : 4u;
 }
@@ -213,68 +214,63 @@ static void uninstall_list(UninstallJob& u) {
     u.skip = 0;
     u.step = root && u.manager ? un_tmp : un_check;
 }
-// The content switch restores the originally saved official files and journal. A clean install,
-// or a retry after removing the library, may already have official content.
-static void uninstall_restore(UninstallJob& u) {
-    if (u.stock && u.complete) {
-        job_state = job_ended;
-        const U32 code = restore_begin();
-        if (code) return uninstall_fail(code, "Can't restore stock files");
-        u.step = un_switching;
-        return;
-    }
+// Use the same content eligibility checks for the preview and the confirmed job.
+// A verified OS by itself cannot switch back to a deleted managed factory set.
+// A legacy device already in the official state can still use its live files.
+static U32 uninstall_plan(UninstallJob& u) {
+    u.live_stock = u.live_previous = false;
+    u.from = recovery_os ? uninstall_stock : uninstall_previous;
+    if (recovery_os && u.complete) return P::s_ok;
     uint32_t got = 0;
-    U32 code = file_client::read_file(xc::record_path, 0, true, files, xc::head_bytes, got, mounted);
-    xc::State state;
-    bool official = false;
+    const U32 code = file_client::read_file(xc::record_path, 0, true, files, xc::head_bytes, got, mounted);
     if (code == P::s_ok) {
+        xc::State state;
         xc::parse(files, got, state);
-        official = state.kind == xc::official;
+        u.live_stock = state.kind == xc::official;
+        u.live_previous = state.kind == xc::installed && xt::same(state.entry, xa::previous_id);
     } else if (code == P::s_not_found) {
-        code = file_client::read_file(xc::record_old, 0, true, files, xc::head_bytes, got, mounted);
-        official = code == P::s_not_found;
-    }
-    if (code != P::s_ok && code != P::s_not_found) return uninstall_fail(code, "Can't read content state");
-    if (u.from == uninstall_upgrade) { // the upgrade entry has no content of its own: the content stays as it is
-        uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
-        return;
-    }
-    if (!u.stock) { // the previous entry's content, as a switch to it puts it back
-        if (code == P::s_ok && state.kind == xc::installed && xt::same(state.entry, xa::previous_id) &&
-            !journal_present) {
-            uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
-            return;
+        xyf::managed_asset::File old;
+        if (u.io.stat_asset(xc::record_old, old) != 1) return P::s_storage;
+        u.live_stock = true;
+    } else return code;
+    if (!recovery_os) return P::s_ok;
+    xyf::managed_asset::File file;
+    if (u.live_stock) {
+        const int migrated = u.io.stat_asset(xc::managed_list, file);
+        if (migrated < 0) return P::s_storage;
+        if (migrated) return P::s_ok;
+        const int original = u.io.stat_asset(xc::original_list, file);
+        if (original < 0) return P::s_storage;
+        if (!original) return P::s_ok;
+    } else {
+        const char* ids[] = {"opxy-121", "opxy-121-stock"};
+        for (const char* id : ids) {
+            bool found = false;
+            if (!official_121(id, found)) continue;
+            char path[file_engine::max_path];
+            if (!join(path, xc::firmware, id, "/content.sha256")) return P::s_storage;
+            const int listed = u.io.stat_asset(path, file);
+            if (listed < 0) return P::s_storage;
+            if (listed) continue;
+            u.stock_id = id;
+            return P::s_ok;
         }
-        job_state = job_ended;
-        code = content_begin(xa::previous_id, true, true);
-        if (code) return uninstall_fail(code, named(u, "Can't restore ", " content"));
-        u.step = un_switching;
-        return;
     }
-    if (official && !journal_present) {
-        // A retained upgrade/os.ldr alone cannot restore a deleted factory set.
-        if (u.from < uninstall_previous) {
-            xyf::managed_asset::File file;
-            const int migrated = u.io.stat_asset(xc::managed_list, file);
-            if (migrated < 0) return uninstall_fail(P::s_storage, "Can't check the factory set");
-            if (!migrated && u.io.stat_asset(xc::original_list, file) != 0)
-                return uninstall_fail(P::s_not_found, "Restore OP-XY 1.2.1 first");
-        }
+    u.from = uninstall_previous;
+    return P::s_ok;
+}
+static void uninstall_restore(UninstallJob& u) {
+    if (u.from == uninstall_upgrade || (!u.stock && u.live_previous))
+        return uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
+    if (u.stock && !u.complete && u.live_stock) {
         u.step = un_tidy;
         return;
     }
-    const char* ids[] = {"opxy-121", "opxy-121-stock"};
-    for (const char* id : ids) {
-        bool found = false;
-        if (!official_121(id, found)) continue;
-        u.stock_id = id;
-        job_state = job_ended; // only in this call, to hand the slot to the content job
-        code = content_begin(id, true, true);
-        if (code) return uninstall_fail(code, named(u, "Can't restore ", " content"));
-        u.step = un_switching;
-        return;
-    }
-    uninstall_fail(P::s_not_found, named(u, "No library entry for "));
+    job_state = job_ended; // hand the slot to the content job
+    const U32 code =
+        u.stock && u.complete ? restore_begin() : content_begin(u.stock ? u.stock_id : xa::previous_id, true, true);
+    if (code) return uninstall_fail(code, named(u, "Can't restore ", " content"));
+    u.step = un_switching;
 }
 #if defined(XYF_UNINSTALL_REHEARSAL)
 // the uninstall rehearsal (xyf-build --xyf-uninstall-rehearsal; the product's verifier refuses it): un_flash
@@ -296,6 +292,7 @@ static void uninstall_next_source(UninstallJob& u, bool differs) {
     if (u.stock) return uninstall_fail(P::s_sha, "Stock OS changed; check again");
     if (++u.from == uninstall_source_count) {
         if (u.preview) choice.checked = 1;
+        if (recovery_os) return uninstall_fail(P::s_not_found, "Add 1.2.1 .tfw for factory files");
         return uninstall_fail(u.differs ? P::s_sha : P::s_not_found,
                               u.differs ? "No verified OS to restore" : "No OS to restore");
     }
@@ -347,7 +344,7 @@ static void uninstall_step(UninstallJob& u) {
         uninstall_stage(un_checking, "Checking stock recovery");
         return;
     }
-    case un_checking:
+    case un_checking: {
         if (job_state == job_busy) return;
         if (uninstall_close_failed || !recovery_checked || cslot().job.stage != xc::st_done)
             return uninstall_fail(P::s_storage, "Stock recovery check failed");
@@ -360,9 +357,11 @@ static void uninstall_step(UninstallJob& u) {
             choice.content = recovery_content;
             choice.os = recovery_os;
         }
-        u.from = recovery_os ? uninstall_stock : uninstall_previous;
+        const U32 code = uninstall_plan(u);
+        if (code) return uninstall_fail(code, "Can't check content state");
         u.step = un_source;
         return;
+    }
     case un_source:
         u.stock = u.from < uninstall_previous;
         if (u.stock) uninstall_name(u, "", "OP-XY 1.2.1");

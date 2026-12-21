@@ -48,7 +48,7 @@ struct UninstallJob {
     U32 id, started, ended, at, crc, code, skip;
     U32 from, differs; // the copy read (uninstall_sources); a stock copy was there and not stock 1.2.1
     U32 bytes;         // the image restored: its bytes and SHA-256, stock (OS 1.2.1) or the previous entry
-    bool stock, preview, complete;
+    bool stock, preview, complete, live_stock, live_previous;
     U32 token;
     uint8_t sha[32];
     // the OS it restores as the Firmware page names it ("OP-XY 1.2.1", "Open-XY 0.0.8"), and the line on

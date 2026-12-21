@@ -84,6 +84,9 @@ commit a cut can leave manager files behind even though the stock OS is bootable
 With only the stock OS, the page warns that the factory set is incomplete. The original
 library switch and its safeguards still apply. Edits at official paths other than the catalog
 can survive. A missing official path or a catalog that cannot be put back stops the operation.
+If the entry needed to switch back is gone, the preview checks the previous and upgrade
+images instead. With neither, the result has a verified OS but no target. Supply the original
+1.2.1 firmware archive to restore the missing factory files.
 
 For both 1.2.1 paths, `adopt_uninstall_tidy` accepts the official state or the installed record
 for the exact stock entry just restored. It checks the official paths and catalog and removes

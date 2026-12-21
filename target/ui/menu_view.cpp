@@ -300,6 +300,7 @@ static bool same_id(const char* a, const char* b) {
 const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 1) return "...";
     if (s.uninstall_os == 7) return "check failed";
+    if (s.uninstall_os == 8) return "missing factory files";
     if (s.uninstall_os == 2 || s.uninstall_os == 6) return "OP-XY 1.2.1";
     if (s.uninstall_os == 4) return "no OS found";
     const catalog::Item *previous = 0, *upgrade = 0;
@@ -345,10 +346,10 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
              s.uninstall_os == 2 ? "hold m4 to discard factory edits" :
              s.uninstall_os == 6 ? "hold m4 without a full factory set" :
                                    nullptr;
-    f.foot = s.uninstall_os == 4 ? "add OP-XY 1.2.1 .tfw" :
-             s.uninstall_os == 7 ? "check storage and retry" :
-             s.can_uninstall()   ? "hold m4 to uninstall" :
-                                   "checking files...";
+    f.foot = s.uninstall_os == 4 || s.uninstall_os == 8 ? "add OP-XY 1.2.1 .tfw" :
+             s.uninstall_os == 7                        ? "check storage and retry" :
+             s.can_uninstall()                          ? "hold m4 to uninstall" :
+                                                          "checking files...";
     if (s.can_uninstall()) {
         f.labels[3] = "uninstall";
         f.lit = 8;
