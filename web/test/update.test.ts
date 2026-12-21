@@ -33,6 +33,7 @@ function device(version: string | null, imageId = 'abcde123'): DeviceInfo {
     ask: false,
     trust: null,
     serial: true,
+    outdated: false,
   };
 }
 
@@ -75,9 +76,9 @@ function fixture() {
 }
 
 describe('web update', () => {
-  it('offers a newer numeric release and supports older build numbers', () => {
+  it('offers a newer release', () => {
     expect(updateOffer(device('0.1.12'), release, release)).toBe('update');
-    expect(updateOffer(device('191'), release, release)).toBe('update');
+    expect(updateOffer(device('191'), release, release)).toBe(null); // not a release version
     expect(updateOffer(device('0.10.0'), release, release)).toBe(null);
     expect(updateOffer(device(release.version, release.image), release, release)).toBe(null);
     // nothing offered: plain "Up to date", for the same image, an equal version or a newer candidate
@@ -86,6 +87,8 @@ describe('web update', () => {
     expect(upToDateNote(device('0.1.12'), release, release)).toBe(null);
     expect(updateOffer(device(null), release, release)).toBe(null);
     expect(updateOffer({ ...device('0.1.12'), serial: false }, release, release)).toBe(null);
+    // an OP-XY older than the site with nothing newer to offer: no "Up to date"
+    expect(upToDateNote({ ...device('0.4.0'), outdated: true }, release, release)).toBe('No update available yet');
   });
 
   it('tells canaries and previews of one version apart by image, and names channel switches', () => {

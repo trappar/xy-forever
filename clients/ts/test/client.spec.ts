@@ -1,4 +1,4 @@
-// The call layer against a scripted device in memory: hello and the 1.1 requirement, the cmds
+// The call layer against a scripted device in memory: hello and the protocol check (outdated), the cmds
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -118,7 +118,23 @@ describe('connect', () => {
     expect(client.info.dev).toBe(true);
   });
 
-  test('a pre-1.1 device: update XY Forever', async () => {
+  test('an earlier protocol: outdated, only its update is sent (update_required for the rest, nothing sent)', async () => {
+    const minor = Number(v1.VERSION.split('.')[1]);
+    const dev = new FakeDevice(() => undefined, PRODUCT_HELLO.replace(/proto=1\.[0-9]+/, `proto=1.${minor - 1}`));
+    const client = await connected(dev);
+    expect(client.info.outdated).toBe(true);
+    await expect(client.listDir('/yaffs2')).rejects.toMatchObject({
+      code: 'update_required',
+      command: 'file.list',
+      message: expect.stringMatching(/update XY Forever$/),
+    });
+    expect(dev.types()).toEqual([v1.TYPE.hello]);
+    expect((await connected(new FakeDevice())).info.outdated).toBe(false);
+    const newer = PRODUCT_HELLO.replace(/proto=1\.[0-9]+/, `proto=1.${minor + 1}`);
+    expect((await connected(new FakeDevice(() => undefined, newer))).info.outdated).toBe(false);
+  });
+
+  test('a device without a command list (pre-v1): update XY Forever', async () => {
     const dev = new FakeDevice(() => undefined, PRE_V1_HELLO);
     const error = await connected(dev).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(XyfError);
@@ -421,7 +437,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.count(v1.TYPE['file.read'])).toBe(0);
   });
 
-  test('older devices: file.read in max_read ranges; pipe=1: read_stream pieces of max_read, one at a time', async () => {
+  test('a build without file.read_stream: file.read in max_read ranges; pipe=1: read_stream pieces of max_read, one at a time', async () => {
     const old = new FileDevice(withoutCommand(PRODUCT_HELLO.replace(';pipe=4', ''), STREAM));
     expect(await (await connected(old)).readFile('/yaffs2/a')).toEqual(FILE);
     expect([old.count(STREAM), old.count(v1.TYPE['file.read']), old.mostOutstanding]).toEqual([0, 22, 1]);

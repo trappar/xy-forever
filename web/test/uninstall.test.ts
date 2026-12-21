@@ -1,14 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { TYPE, XyfError } from 'xy-forever';
-import type { Client, DeviceInfo } from 'xy-forever';
-import { stockVisible, uninstallAvailable, uninstallXyf } from '../src/uninstall.ts';
+import { XyfError } from 'xy-forever';
+import type { Client } from 'xy-forever';
+import { stockVisible, uninstallXyf } from '../src/uninstall.ts';
 
-const info = (commands: number[]): DeviceInfo =>
-  ({
-    serial: true,
-    hello: { answers: (type: number) => commands.includes(type) },
-  }) as DeviceInfo;
-const required = [TYPE['boot.uninstall_start'], TYPE['job.status']];
 const status = (phase: number, detail: string, code = 0) => ({
   phase,
   job: 15,
@@ -35,16 +29,9 @@ function fixture(folders: string[] = [], manifests: Record<string, Record<string
     if (!manifest) throw notFound();
     return manifest;
   });
-  const client = { info: info(required), call, pause: vi.fn(), listDir, libraryEntry };
+  const client = { call, pause: vi.fn(), listDir, libraryEntry };
   return { call, step, run: () => uninstallXyf(client as unknown as Client, step) };
 }
-
-it('offers uninstall only when the device advertises the local job and its progress', () => {
-  expect(uninstallAvailable(info(required))).toBe(true);
-  expect(uninstallAvailable(info([TYPE['boot.uninstall'], TYPE['job.status']]))).toBe(false);
-  expect(uninstallAvailable(info([TYPE['boot.uninstall_start']]))).toBe(false);
-  expect(uninstallAvailable({ ...info(required), serial: false })).toBe(false);
-});
 
 it('starts one device job, displays its progress and waits for stock boot confirmation', async () => {
   const { call, step, run } = fixture();

@@ -37,16 +37,10 @@ try {
     looked();
   });
 
-  // Home stays at / without a device, and so does every Manage page (each sends a visitor without a connection Home);
-  // the earlier pages' links lead to their Manage pages, so Home too; the earlier install stages' to the one Install
-  // page (#283).
-  const MOVED: Record<string, string> = {
-    '': '',
-    install: 'install/',
-  };
+  // Home stays at / without a device, and so does every Manage page (each sends a visitor without a connection Home).
   for (const path of ['', ...staticPaths()]) {
     assert((await page.goto(site + path))?.ok(), `Direct navigation must serve ${path || 'the home page'}`);
-    const at = MOVED[path] ?? (path.startsWith('install/') ? 'install/' : ''); // earlier stage links: the one page
+    const at = path === 'install' ? 'install/' : '';
     await page.waitForURL(site + at);
     const shown = at === '' ? 'main h1:visible' : '#page-install h1:text-is("Install XY Forever"):visible';
     await page.locator(shown).waitFor();
@@ -59,8 +53,8 @@ try {
   }
   assert((await page.request.get(site + 'LICENSES.txt')).ok(), 'Serve the notices with the web assets');
 
-  await page.goto(site + 'files/?sim=smoke');
-  await page.waitForURL(site + '?sim=smoke'); // an earlier link keeps ?sim=, the one query the app retains (routing.ts)
+  await page.goto(site + 'manage/files/?sim=smoke');
+  await page.waitForURL(site + '?sim=smoke'); // Home keeps ?sim=, the one query the app retains (routing.ts)
   const install = page.getByRole('link', { name: 'Install XY Forever', exact: true }).first();
   assert.equal(await install.getAttribute('href'), '/install/?sim=smoke'); // ?sim= is kept
   await install.click();
@@ -77,8 +71,7 @@ try {
   const staged = new URL('../dist/canary/release.json', import.meta.url);
   const canary = existsSync(staged) ? JSON.parse(await readFile(staged, 'utf8')) : null;
   const releaseUrl = site + 'release/os.ldr';
-  await page.goto(site + 'install/transfer/'); // an earlier per-stage link: the one page
-  await page.waitForURL(site + 'install/');
+  await page.goto(site + 'install/');
   // On a preview deployment, Preview is selected by default; switch to Stable before checking the release download.
   if (canary?.channel === 'preview') {
     const previewButton = page.getByRole('button', { name: 'Preview', exact: true });

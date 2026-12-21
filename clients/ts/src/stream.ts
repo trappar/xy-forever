@@ -1,4 +1,4 @@
-// Streamed, replace-safe file writes (protocol 1.18: file.write_begin, file.write_data, file.write_end; #4). The bytes
+// Streamed, replace-safe file writes (file.write_begin, file.write_data, file.write_end; #4). The bytes
 // go straight into a temporary file on the OP-XY; the device checks them, reads the file back and renames it onto the
 // target in one step, so a cut cable or a power cut leaves the old file or the new one. No staging-size limit.
 import { XyfError, statusError } from './errors.ts';
@@ -6,7 +6,7 @@ import { RESEND_MS, sha256 } from './client.ts';
 import type { Client, TransferOptions } from './client.ts';
 import * as v1 from './v1.ts';
 
-/** Client.writeFile on a 1.18 device: the caller checked the path (checkChange) first. */
+/** Client.writeFile: the caller checked the path (checkChange) first. */
 export async function writeStream(
   client: Client,
   path: string,

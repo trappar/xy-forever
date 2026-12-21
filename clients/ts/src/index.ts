@@ -3,7 +3,7 @@
 // packages, builds and the mod index: the `./experimental` entry. Developer commands and the raw link: the `./dev`
 // entry (unstable). Test-only commands exist in none (src/v1.ts leaves them out). Only what another
 // app needs is here; strings and values only XY Forever's own web app uses: `./app` (workspace only, unpublished).
-export { Client, RESEND_MS, sha256 } from './client.ts';
+export { Client, RESEND_MS, UPDATE_COMMANDS, sha256 } from './client.ts';
 export { fileReason } from './file-reason.ts';
 export { PROTECTED_NAMES, WRITE_ROOTS, inWriteArea } from './write-area.ts';
 export { SCREEN, decodeScreen } from './screen.ts';
@@ -77,8 +77,8 @@ export {
 export type { ContentPack, PackChange, PackWhere } from './packs.ts';
 export { CONFIG_FLAGS, configGet, configSend, configSet, setBootsNext } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
-export { SERIAL_OFF_VALUE, SETTINGS, settingsAnswered, settingsGet, settingsSet } from './settings.ts';
-export { freeSpace, userSpaceAnswered } from './space.ts';
+export { SERIAL_OFF_VALUE, SETTINGS, settingsGet, settingsSet } from './settings.ts';
+export { freeSpace } from './space.ts';
 export type { StorageName } from './space.ts';
 export type { DeviceSettings, SettingName, SettingSpec, SettingValue } from './settings.ts';
 export type { ErrorCode } from './errors.ts';

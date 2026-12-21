@@ -30,9 +30,8 @@ action is a mutation in one shared scope, so the OP-XY gets one at a time (`src/
 from a click.
 
 Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) introduces XY Forever and links to
-**Install** (`/install/`, also reached by earlier links such as `/install/transfer`) and
-**Manage** (`/manage` for the Device page, `/manage/mods/`,
-`/manage/files/`, `/manage/settings/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
+**Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/mods/`, `/manage/files/`,
+`/manage/settings/`). An OP-XY whose XY Forever is older than the site has only the Device page, with its update.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
 The site opens on Home, or on Manage in a browser that connected before; a granted port (or the simulator) answering

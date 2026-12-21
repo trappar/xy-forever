@@ -1,17 +1,18 @@
-// The app's routes (TanStack Router), Home (/), Install (/install/, one page: #283; the
-// earlier per-stage links /install/<stage>/ lead to it) and Manage (/manage/ the OP-XY itself, /manage/firmware/,
-// /manage/content/, /manage/files/, /manage/mods/: #457; /manage/settings/: #516), always with a trailing slash so that each is a directory index on
-// static hosting. The links of the earlier pages (/connect/, /device/, /mods/, /files/) lead to their Manage pages.
-// ?sim=PORT is kept across navigation; Files has its folder in ?dir=. Components load lazily: vite.config.ts reads the paths it
-// emits from this router in Node (staticPaths).
+// The app's routes (TanStack Router), Home (/), Install (/install/: #283) and Manage (/manage/ the OP-XY itself,
+// /manage/firmware/, /manage/content/, /manage/files/, /manage/mods/: #457; /manage/settings/: #516), always with a
+// trailing slash so that each is a directory index on static hosting. ?sim=PORT is kept across navigation; Files has
+// its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never ?sim=%227391%22). Components load
+// lazily: vite.config.ts reads the paths it emits from this router in Node (staticPaths).
 import {
   createRootRoute,
   createRoute,
   createRouter,
   lazyRouteComponent,
+  parseSearchWith,
   redirect,
   retainSearchParams,
   rootRouteId,
+  stringifySearchWith,
 } from '@tanstack/react-router';
 import { useConnection } from './connection.ts';
 import { modsOn } from './flags.ts';
@@ -25,7 +26,7 @@ export interface AppSearch {
 const root = createRootRoute({
   validateSearch: (search: Record<string, unknown>): AppSearch => {
     const { sim, ...rest } = search;
-    return sim === undefined || sim === null || sim === '' ? rest : { ...rest, sim: String(sim) };
+    return typeof sim === 'string' && sim !== '' ? { ...rest, sim } : rest;
   },
   search: { middlewares: [retainSearchParams(['sim'])] },
   beforeLoad: ({ location }) => {
@@ -97,15 +98,6 @@ const settings = createRoute({
   staticData: { title: 'Settings' },
   component: lazyRouteComponent(() => import('./pages/settings.tsx')),
 });
-/** The earlier pages' links (bookmarks, the README of a release) lead to their Manage pages. */
-const moved = (path: string, to: '/manage/' | '/manage/mods/' | '/manage/files/') =>
-  createRoute({
-    getParentRoute: () => root,
-    path,
-    beforeLoad: () => {
-      throw redirect({ to, replace: true });
-    },
-  });
 const install = createRoute({ getParentRoute: () => root, path: 'install' });
 const installIndex = createRoute({
   getParentRoute: () => install,
@@ -113,28 +105,10 @@ const installIndex = createRoute({
   staticData: { title: 'Install' },
   component: lazyRouteComponent(() => import('./pages/install.tsx')),
 });
-/** The earlier install flow had a path per stage (#178): each leads to the one Install page, and the static build
- * still emits them so that old links work on static hosting. */
-const EARLIER_STAGES =
-  'boot menu enable refresh-open refresh-return confirm menu-help computer open-dev-menu start-transfer check-stock close-field-kit transfer exit-transfer write-os write-result write-help start mtp-help format-drive format-upload stop'.split(
-    ' ',
-  );
-const installStage = createRoute({
-  getParentRoute: () => install,
-  path: '$stage',
-  beforeLoad: () => {
-    throw redirect({ to: '/install/', replace: true });
-  },
-});
-
 const routeTree = root.addChildren([
   home,
-  install.addChildren([installIndex, installStage]),
+  install.addChildren([installIndex]),
   manage.addChildren([device, firmware, content, files, mods, settings]),
-  moved('connect', '/manage/'),
-  moved('device', '/manage/'),
-  moved('mods', '/manage/mods/'),
-  moved('files', '/manage/files/'),
 ]);
 
 export const router = createRouter({
@@ -142,6 +116,8 @@ export const router = createRouter({
   basepath: import.meta.env?.BASE_URL ?? '/', // no import.meta.env when Node reads staticPaths
   trailingSlash: 'always',
   defaultPreload: false,
+  parseSearch: parseSearchWith((value) => value),
+  stringifySearch: stringifySearchWith(String),
 });
 
 router.subscribe('onResolved', () => {
@@ -164,12 +140,9 @@ declare module '@tanstack/react-router' {
   }
 }
 
-/** The paths the static build emits an index.html for: every route, each earlier install stage. */
+/** The paths the static build emits an index.html for: every route. */
 export function staticPaths(): string[] {
-  const paths = Object.keys(router.routesByPath).flatMap((full) => {
-    const path = full.replace(/^\/|\/$/g, '');
-    return path.includes('$stage') ? EARLIER_STAGES.map((stage) => path.replace('$stage', stage)) : [path];
-  });
+  const paths = Object.keys(router.routesByPath).map((full) => full.replace(/^\/|\/$/g, ''));
   return [...new Set(paths)].filter((path) => path !== '');
 }
 

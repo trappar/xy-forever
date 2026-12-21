@@ -32,29 +32,27 @@ export default function SettingsPage() {
   return (
     <div className="flex max-w-[880px] flex-col gap-10" data-testid="settings">
       <PageTitle>Settings</PageTitle>
-      {!device && <p className="m-0 text-muted-foreground">Update XY Forever to change its settings from here.</p>}
-      {device?.newer && (
+      {device.newer && (
         <p role="status" className="m-0 text-primary">
           settings.json is from a newer XY Forever: kept unchanged.
         </p>
       )}
-      {device &&
-        SECTIONS.map(({ section, settings }) => (
-          <Section key={section} name={section}>
-            {settings.map((s) => (
-              <Setting
-                key={s.name}
-                name={s.name}
-                label={s.label}
-                note={s.note}
-                values={s.values}
-                value={device.values[s.name]}
-                disabled={device.newer}
-                onPick={(v) => void pickSetting(s.name, v)}
-              />
-            ))}
-          </Section>
-        ))}
+      {SECTIONS.map(({ section, settings }) => (
+        <Section key={section} name={section}>
+          {settings.map((s) => (
+            <Setting
+              key={s.name}
+              name={s.name}
+              label={s.label}
+              note={s.note}
+              values={s.values}
+              value={device.values[s.name]}
+              disabled={device.newer}
+              onPick={(v) => void pickSetting(s.name, v)}
+            />
+          ))}
+        </Section>
+      ))}
       {saved && (
         <Section name="mods">
           <Setting

@@ -41,8 +41,7 @@ The page never reads or moves the stock OS, and never touches the content itself
 Chrome already granted (on load, when a port appears, and every few seconds after the copy), never opening the
 chooser unasked, and never while a te-boot check or the MTP copy runs; found before any copy, it switches to Manage's
 Device page (no notice). What the page knows (the copy done, the download, the chosen release) is kept in
-`sessionStorage` for a reload. The pure checks: `src/install/checks.ts`. The earlier per-stage links
-(`/install/<stage>/`) lead to the one page.
+`sessionStorage` for a reload. The pure checks: `src/install/checks.ts`.
 
 When the site offers a canary or preview build ([release](release.md#canary-and-preview-builds)), the page shows a
 build selector before the copy: Stable (the default) or Canary on the live site, and Stable or Preview (selected by

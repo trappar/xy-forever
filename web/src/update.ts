@@ -1,13 +1,10 @@
-import { TYPE } from 'xy-forever';
 import type { Client, DeviceInfo } from 'xy-forever';
 import { channelOf, fetchRelease, releaseName } from './install/release.ts';
 import type { ReleasePin } from './install/release.ts';
 
-// Three byte-sized components match xy_forever/release.py. Older devices
-// reported a single build number, below the first 0.1.0 release.
+// Three byte-sized components match xy_forever/release.py.
 function releaseCode(version: string | null): number | null {
   if (!version) return null;
-  if (/^\d{1,3}$/.test(version) && Number(version) < 256) return Number(version);
   if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version)) return null;
   const parts = version.split('.').map(Number);
   if (parts.some((part) => part > 255)) return null;
@@ -26,23 +23,16 @@ export function updateOffer(
 ): 'update' | 'switch' | null {
   const installed = releaseCode(info.version);
   const available = releaseCode(target.version);
-  if (
-    installed === null ||
-    available === null ||
-    available < installed ||
-    info.image === target.image ||
-    !info.serial ||
-    !info.hello.answers(TYPE['boot.install']) ||
-    !info.hello.answers(TYPE['device.reboot'])
-  )
+  if (installed === null || available === null || available < installed || info.image === target.image || !info.serial)
     return null;
   if (channelOf(target) !== 'stable') return stable && info.image === stable.image ? 'switch' : 'update';
   return available > installed ? 'update' : 'switch';
 }
 
-/** The row's words when nothing is offered (the OP-XY has what the site offers, or something newer), else null. */
+/** The row's words when nothing is offered (the OP-XY has what the site offers, or something newer; outdated: the site
+ * has no release for it yet), else null. */
 export const upToDateNote = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): string | null =>
-  updateOffer(info, target, stable) === null ? 'Up to date' : null;
+  updateOffer(info, target, stable) !== null ? null : info.outdated ? 'No update available yet' : 'Up to date';
 
 /** An update or channel switch the page may start (switches qualified on an OP-XY, #301). */
 const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
@@ -105,7 +95,7 @@ export async function updateXyf(
   const stopLog = client.onLog(alive);
   const stopProgress = client.onProgress(({ phase, done, total }) => {
     alive();
-    // the bar: written in its first half, read back in its second (1.37; an older OP-XY sends no progress)
+    // the bar: written in its first half, read back in its second
     const part = total > 0 ? Math.min(1, done / total) : 0;
     report({
       step: 2,
