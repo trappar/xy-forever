@@ -169,7 +169,7 @@ describe('the live checklist', () => {
     usb.held = true;
     flow.send();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
-    expect(v().problem).toMatchObject({ group: 1, title: 'Another app is using your OP–XY' });
+    expect(v().problem).toMatchObject({ group: 1, title: 'Another app is using your OP-XY' });
     expect(v().problem!.detail).toMatch(/Quit Field Kit.*Nothing was copied/);
     expect(usb.find('os.ldr')).toBeUndefined();
     expect(v().current).toBe(1);
@@ -179,7 +179,7 @@ describe('the live checklist', () => {
     const { flow, v } = setup({ granted: async () => false });
     flow.send();
     await vi.waitFor(() => expect(v().copied).toBe(true));
-    expect(v().granted).toBe(false); // so Connect to your OP–XY shows
+    expect(v().granted).toBe(false); // so Connect to your OP-XY shows
     flow.connect();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
     expect(v().problem).toMatchObject({ group: 2, title: 'No XY Forever answered' });

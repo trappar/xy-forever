@@ -11,6 +11,7 @@ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,7 +30,14 @@ from xy_forever import xyf_host as host
 
 BUILD = {'op1_factory.json': b'{"catalog": "with mine"}\n', 'display/mine.svg': b'<svg id="mine"/>'}
 ENV = 'XYF_SIM_OFFICIAL_CONTENT'
-PUSH = r'^\[push\] \d+\.\d\d s: xyf-dev: '
+PUSH = r'^xyf dev: pushed xyf-dev: '
+
+
+def steps(details):
+    """The steps a run timed, in order, from its details (--verbose): [push], [content], [boot], total."""
+    return [line.split(' ', 1)[0] for line in details if re.match(r'(\[\w+\]|total) \d+\.\d\d s$', line)]
+
+
 SET = 'xy-forever/firmware/modbase/'
 OPEN_XY, USER = dev_entry.KIND_OPEN_XY, dev_entry.KIND_USER
 
@@ -177,7 +185,7 @@ class DevEntry(Switch, unittest.TestCase):
         found, state = content(self.root), record.exists() and record.read_bytes()  # none: official
         lines = []
         self.assertEqual(dev_persist.run(self.dev, self.stock, {}, USER, lines.append), 0, lines)
-        self.assertRegex(lines[2], r'^\[verify\] .*xyf-keep-a selected for startup: it boots as given')
+        self.assertRegex(lines[2], r'^xyf dev: xyf-keep-a selected for startup: it boots as given')
         self.wait_os()
         self.assertEqual(content(self.root), found)
         previous = self.sim.status()['power_ons']
@@ -271,8 +279,8 @@ class DevEntry(Switch, unittest.TestCase):
         code, lines, details = self.xyf_dev(self.files)
         self.assertEqual(code, 0, lines + details)
         self.assertRegex(lines[0], PUSH + r'open-xy, os\.ldr \d+ KB, 2 of 2 content files sent$')
-        self.assertRegex(lines[1], r'^\[boot\] \d+\.\d\d s: xyf-dev started once; the next plain start goes back')
-        self.assertRegex(lines[2], r'^total \d+\.\d\d s$')
+        self.assertRegex(lines[1], r'^xyf dev: xyf-dev started once; the next plain start goes back')
+        self.assertEqual(steps(details), ['[push]', '[boot]', 'total'])
         self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
         self.assertIn('"entry":"xyf-dev"', self.record())
         self.assertEqual((self.root / LIB / 'xyf-dev' / 'os.ldr').read_bytes(), self.image)
@@ -318,10 +326,10 @@ class DevEntry(Switch, unittest.TestCase):
         self.no_content_set()
         found = content(self.root)
         self.assertEqual(found[0], {**self.official[0], **BUILD})
-        code, lines, _ = self.xyf_dev(self.user)
+        code, lines, details = self.xyf_dev(self.user)
         self.assertEqual(code, 0, lines)
         self.assertRegex(lines[0], PUSH + r'user, os\.ldr \d+ KB, boots as given: no content, packs or mods$')
-        self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[boot]', 'total'])
+        self.assertEqual(steps(details), ['[push]', '[boot]', 'total'])
         self.assertEqual(content(self.root), found)
         self.assertFalse((self.root / SET / 'content.sha256').exists())
 
@@ -331,16 +339,16 @@ class DevEntry(Switch, unittest.TestCase):
         self.no_content_set()
         code, lines, details = self.xyf_dev(self.files)
         self.assertEqual(code, 0, lines + details)
-        self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[content]', '[boot]', 'total'])
-        self.assertRegex(lines[1], r'^\[content\] \d+\.\d\d s: recorded the 1\.2\.1 content \(once\)$')
+        self.assertEqual(steps(details), ['[push]', '[content]', '[boot]', 'total'])
+        self.assertRegex(lines[1], r'^xyf dev: recorded the 1\.2\.1 content \(once\)$')
         self.assertEqual((self.root / SET / 'content.sha256').read_bytes(), self.listed)
         self.assertEqual((self.root / SET / 'firmware.version').read_bytes(), b'1.2.1+0\n')
         self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
 
         self.menu_again()  # later runs skip it
-        code, lines, _ = self.xyf_dev(self.bare)
+        code, lines, details = self.xyf_dev(self.bare)
         self.assertEqual(code, 0, lines)
-        self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[boot]', 'total'])
+        self.assertEqual(steps(details), ['[push]', '[boot]', 'total'])
         self.assertEqual(content(self.root), self.official)
 
     @pytest.mark.gate  # a simulator chain: a boot once with content, then one without the content set
@@ -351,7 +359,7 @@ class DevEntry(Switch, unittest.TestCase):
         self.no_content_set()  # the job refuses (15: not the official state); the switch uses the saved official list
         code, lines, details = self.xyf_dev(self.bare)
         self.assertEqual(code, 0, lines + details)
-        self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[boot]', 'total'])
+        self.assertEqual(steps(details), ['[push]', '[boot]', 'total'])
         self.assertEqual(content(self.root), self.official)
         self.assertFalse((self.root / SET / 'content.sha256').exists())
 
@@ -365,7 +373,7 @@ class DevEntry(Switch, unittest.TestCase):
         sample.write_bytes(changed)
         code, lines, details = self.xyf_dev(self.files)
         self.assertEqual(code, 0, lines + details)
-        self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[content]', '[boot]', 'total'])
+        self.assertEqual(steps(details), ['[push]', '[content]', '[boot]', 'total'])
         self.assertEqual(content(self.root)[0], {**self.official[0], 'samples/kick/one.wav': changed, **BUILD})
 
 

@@ -783,7 +783,7 @@ test('a browser that connected before opens on Manage, waiting for its OP-XY, wi
     });
   });
   await page.goto(appUrl());
-  await expect(page.getByRole('heading', { level: 1, name: 'Waiting for your OP‑XY' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Waiting for your OP-XY' })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/manage/');
   await expect(page.getByRole('button', { name: 'Find my OP-XY' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Install XY Forever' })).toBeVisible();

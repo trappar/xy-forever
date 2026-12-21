@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { bootsNext } from '@/boots-next.ts';
 import { DotField } from '@/components/dot-field.tsx';
+import { ArrowRight } from '@/components/icons.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
 import { cn } from '@/lib/utils.ts';
@@ -65,13 +66,7 @@ export default function DevicePage() {
               className="group flex flex-col gap-1 text-foreground no-underline hover:text-foreground"
             >
               <span className="text-muted-foreground">
-                Boots next{' '}
-                <span
-                  aria-hidden
-                  className="inline-block transition-transform group-hover:translate-x-1 group-hover:text-primary"
-                >
-                  →
-                </span>
+                Boots next <MoreArrow />
               </span>
               <OneLine
                 data-fact="boots"
@@ -98,6 +93,15 @@ export default function DevicePage() {
   );
 }
 
+/** A fact's way to its page: the arrow nudges on hover. */
+const MoreArrow = () => (
+  <ArrowRight
+    aria-hidden
+    size={16}
+    className="inline-block align-[-2px] transition-transform group-hover:translate-x-1 group-hover:text-primary"
+  />
+);
+
 /** The packs on, a way to Content. */
 function PacksLine() {
   const packs = usePacksOn();
@@ -108,13 +112,7 @@ function PacksLine() {
       data-testid="to-content"
       className="group w-fit text-muted-foreground no-underline hover:text-foreground"
     >
-      {packs.on} content {packs.on === 1 ? 'pack' : 'packs'} on{' '}
-      <span
-        aria-hidden
-        className="inline-block transition-transform group-hover:translate-x-1 group-hover:text-primary"
-      >
-        →
-      </span>
+      {packs.on} content {packs.on === 1 ? 'pack' : 'packs'} on <MoreArrow />
     </Link>
   );
 }
@@ -192,11 +190,11 @@ function pendingUpdate(): ReleasePin | null {
   }
 }
 
-/** The step's words under the bar: what to do while the OP–XY does not come back, its silence, or the step. */
+/** The step's words under the bar: what to do while the OP-XY does not come back, its silence, or the step. */
 const stepLine = (step: UpdateStep, silentMs: number): string =>
   step.waiting ??
   (silentMs > 2000
-    ? `Your OP–XY stopped answering ${Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.`
+    ? `Your OP-XY stopped answering ${Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.`
     : `${UPDATE_STEPS[Math.min(step.step, UPDATE_STEPS.length - 1)]}${step.detail ? `: ${step.detail}` : ''}`);
 
 const workOf = (release: ReleasePin, step: UpdateStep, silentMs: number): Work => ({
@@ -226,7 +224,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
   const update = useAction(async (release: ReleasePin) => {
     stored(() => sessionStorage, PENDING, JSON.stringify(release)); // kept fixed through a reload
     setResult('');
-    // silence counts while the OP–XY itself works: sending and writing (the restart has its own words)
+    // silence counts while the OP-XY itself works: sending and writing (the restart has its own words)
     const timer = setInterval(() => {
       const cur = currentStep.current;
       if (!cur || (cur.step.step !== 1 && cur.step.step !== 2)) return;

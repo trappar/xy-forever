@@ -9,12 +9,13 @@ import { grantedPorts, webSerial } from 'xy-forever';
 import { CHOOSE_TEXT, RELEASE_FILTERS } from 'xy-forever/app';
 import type { Client } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
+import { ExternalLink } from '@/components/external-link.tsx';
+import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
 import { channelOf } from '../install/release.ts';
 import type { Channel } from '../install/release.ts';
 import { Bar, Disclosure, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
-import { cn } from '@/lib/utils.ts';
 import { remembered, useConnection } from '../connection.ts';
 import { findDevice, toManage } from '../detect.ts';
 import { askNotice, canConnect, openDevice } from '../device.ts';
@@ -93,16 +94,15 @@ export default function InstallPage() {
   return <InstallView flow={f} />;
 }
 
-const link = (href: string, text: string): ReactNode => (
-  <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline">
-    {text}
-  </a>
-);
+/** The Install page's button once the OP-XY restarts into XY Forever. */
+const CONNECT_TO_OP_XY = 'Connect to your OP-XY';
 
 /** teenage engineering's own OS 1.2.1, named exactly (1.2.5 cannot be undone). */
 const Official = () => (
   <p data-official="1.2.1" className="m-0 text-sm">
-    {link(OFFICIAL_121_TFW, 'Download official OS 1.2.1 (.tfw)')}.{' '}
+    <ExternalLink href={OFFICIAL_121_TFW} newTab className="text-primary underline">
+      Download official OS 1.2.1 (.tfw)
+    </ExternalLink>{' '}
     <span className="text-primary">Never install 1.2.5: it can’t be undone, and XY Forever can’t run on it.</span>
   </p>
 );
@@ -194,7 +194,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
       <header className="flex flex-col gap-4">
         <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
         <p className="m-0 max-w-[640px] text-lg text-pretty text-soft">
-          For an OP–XY with teenage engineering’s OS 1.2.1. You need this page in Chrome or Edge on a Mac or Windows
+          For an <OpXy /> with teenage engineering’s OS 1.2.1. You need this page in Chrome or Edge on a Mac or Windows
           computer, and a USB-C data cable: no other apps.
         </p>
       </header>
@@ -216,12 +216,12 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border border-line px-6 py-5"
         >
           <p className="m-0 flex-[1_1_420px]">
-            Already have XY Forever? Switch your OP–XY on while holding <PlayKey /> and connect it by USB
-            {v.granted || !deps.serial ? ': this page finds it.' : ', then select Find my OP–XY.'}
+            Already have XY Forever? Switch your <OpXy /> on while holding <PlayKey /> and connect it by USB
+            {v.granted || !deps.serial ? ': this page finds it.' : `, then select ${FIND_MY_OP_XY}.`}
           </p>
           {deps.serial && !v.granted && v.release && (
             <Button id="serial-find" disabled={v.busy} onClick={f.connect}>
-              Find my OP–XY
+              {FIND_MY_OP_XY}
             </Button>
           )}
           <ProblemBox v={v} group={0} f={f} />
@@ -235,8 +235,12 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           title={v.sendsDirectly ? 'Open file transfer, then send' : 'Open file transfer, then copy'}
         >
           <Dos>
-            <Do>Connect your OP–XY to this computer via USB.</Do>
-            <Do k="COM">Hold it while switching your OP–XY on.</Do>
+            <Do>
+              Connect your <OpXy /> to this computer via USB.
+            </Do>
+            <Do k="COM">
+              Hold it while switching your <OpXy /> on.
+            </Do>
             <Do k="3">Open the dev menu.</Do>
             <Do k={mac ? '2' : '3'}>Open file transfer ({mac ? 'Mac' : 'Windows'}).</Do>
             {!v.sendsDirectly && (
@@ -258,7 +262,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           </Dos>
           {v.current === 1 && v.sendsDirectly && (
             <p className="m-0 text-sm text-muted-foreground">
-              When your OP–XY shows “mtp mode active”, send XY Forever. Your files and current OS stay.
+              When your <OpXy /> shows “mtp mode active”, send XY Forever. Your files and current OS stay.
             </p>
           )}
           {v.current === 1 && <DevMenu v={v} f={f} />}
@@ -305,7 +309,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               <p className="m-0">
                 {mac
                   ? 'No “mtp mode active”? Use a data cable, not a charge-only one, and hold COM until te-boot shows. Field Kit, OpenMTP or Android File Transfer open? Quit them.'
-                  : 'No OP–XY in File Explorer? Use a data cable, and press 3 in the dev menu, not 2.'}
+                  : 'No OP-XY in File Explorer? Use a data cable, and press 3 in the dev menu, not 2.'}
               </p>
               {!mac && (
                 <p className="m-0">
@@ -324,7 +328,9 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           <Dos>
             <Do k="2">Leave file transfer.</Do>
             <Do k="5">Write, and wait for “firmware written ok!”.</Do>
-            <Do>Switch your OP–XY off and on. Its first start opens the XY Forever menu.</Do>
+            <Do>
+              Switch your <OpXy /> off and on. Its first start opens the XY Forever menu.
+            </Do>
           </Dos>
           {v.current === 2 && (
             <p className="m-0 text-sm text-muted-foreground">This ticks itself when XY Forever answers.</p>
@@ -338,10 +344,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {v.current === 2 && deps.serial && !v.granted && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <p className="m-0 flex-[1_1_360px] text-sm text-soft">
-                After the restart, your browser asks once: choose your OP–XY. {CHOOSE_TEXT}
+                After the restart, your browser asks once: choose your <OpXy />. {CHOOSE_TEXT}
               </p>
               <Button id="serial-connect" variant="default" disabled={v.busy} onClick={f.connect}>
-                Connect to your OP–XY
+                {CONNECT_TO_OP_XY}
               </Button>
             </div>
           )}
@@ -351,11 +357,17 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {v.current === 2 && (
             <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
               <Dos>
-                <Do>Switch your OP–XY off.</Do>
-                <Do k="COM">Hold it while switching your OP–XY on.</Do>
+                <Do>
+                  Switch your <OpXy /> off.
+                </Do>
+                <Do k="COM">
+                  Hold it while switching your <OpXy /> on.
+                </Do>
                 <Do k="3">Open the dev menu.</Do>
                 <Do k="5">Write. Don’t open file transfer this time: os.ldr is already there.</Do>
-                <Do>Wait for “firmware written ok!”, then switch your OP–XY off and on.</Do>
+                <Do>
+                  Wait for “firmware written ok!”, then switch your <OpXy /> off and on.
+                </Do>
               </Dos>
             </Disclosure>
           )}
@@ -371,7 +383,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               {deps.serial && v.granted && (
                 <div>
                   <Button id="serial-connect" size="sm" disabled={v.busy} onClick={f.connect}>
-                    Connect to your OP–XY
+                    {CONNECT_TO_OP_XY}
                   </Button>
                 </div>
               )}
@@ -385,7 +397,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </>,
           )}
         </Step>
-        <Step n={3} state={stateOf(v, 3)} title="XY Forever sets itself up" tag="On your OP–XY">
+        <Step n={3} state={stateOf(v, 3)} title="XY Forever sets itself up" tag="On your OP-XY">
           {v.setup && (
             <>
               <Bar
@@ -405,8 +417,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {help(
             3,
             <p className="m-0">
-              The setup copies OS 1.2.1 inside your OP–XY, which may take a while. If it stopped, switch your OP–XY off
-              and on: it goes on where it stopped.
+              The setup copies OS 1.2.1 inside your <OpXy />, which may take a while. If it stopped, switch your{' '}
+              <OpXy /> off and on: it goes on where it stopped.
             </p>,
           )}
         </Step>
@@ -415,31 +427,25 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
   );
 }
 
-/** "I don't see 3. dev menu": switches the dev menu on over Web MIDI. */
+/** "I don't see 3. dev menu", as the page's other help: opening it switches the dev menu on over Web MIDI (once). */
 function DevMenu({ v, f }: { v: View; f: InstallFlow }) {
-  if (v.devMenu === null)
-    return (
-      <button
-        type="button"
-        id="dev-menu-help"
-        className={cn('self-start text-[15px] text-primary underline', v.busy && 'opacity-45')}
-        disabled={v.busy}
-        onClick={f.devMenuHelp}
-      >
-        I don’t see “3. dev menu”
-      </button>
-    );
   return (
-    <div data-testid="dev-menu" className="flex flex-col gap-1.5 text-sm">
+    <Disclosure
+      summary="I don’t see “3. dev menu”"
+      testId="dev-menu-help"
+      onToggle={(open) => open && v.devMenu === null && !v.busy && f.devMenuHelp()}
+    >
       {v.devMenu === 'checking' ? (
-        <Bar label={v.work?.label ?? 'Checking your OP–XY in te-boot'} fraction={null} />
+        <Bar label={v.work?.label ?? 'Checking your OP-XY in te-boot'} fraction={null} />
       ) : (
-        <p className="m-0">
-          Dev menu switched on. Press <Key>8</Key>, then <Key>8</Key> again, then <Key>3</Key>.
-        </p>
+        v.devMenu !== null && (
+          <p data-testid="dev-menu" className="m-0">
+            Dev menu switched on. Press <Key>8</Key>, then <Key>8</Key> again, then <Key>3</Key>.
+          </p>
+        )
       )}
       <p className="m-0 text-muted-foreground">No MIDI permission? Allow MIDI for this site, reload, and try again.</p>
-    </div>
+    </Disclosure>
   );
 }
 
@@ -449,7 +455,7 @@ function StockRestoredNotice() {
   if (restored === null) return null;
   return (
     <p data-testid="stock-restored" role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
-      Your OP-XY is running {restored}.
+      Your <OpXy /> is running {restored}.
     </p>
   );
 }

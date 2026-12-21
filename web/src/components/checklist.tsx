@@ -2,6 +2,8 @@
 // cap, the help that opens by itself when a step stalls, and a progress bar. The Install page and the update use them.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { ChevronRight } from '@/components/icons.tsx';
+import { OpXy } from '@/components/op-xy.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
 
@@ -54,7 +56,8 @@ export function Step({
       <span
         aria-hidden
         className={cn(
-          'grid size-7 place-items-center border border-line text-sm text-[#6e6e6e]',
+          // round, unlike the square key caps the steps show
+          'grid size-7 place-items-center rounded-full border border-line text-sm text-[#6e6e6e]',
           state === 'done' && 'border-foreground bg-foreground text-background',
           current && 'border-primary text-primary',
           state === 'bad' && 'border-destructive text-destructive',
@@ -108,7 +111,7 @@ export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode;
   </li>
 );
 
-/** Work with its bar: fraction null shows no measure; silentMs past 2 s says the OP–XY stopped answering. */
+/** Work with its bar: fraction null shows no measure; silentMs past 2 s says the OP-XY stopped answering. */
 export function Bar({
   label,
   fraction,
@@ -130,7 +133,7 @@ export function Bar({
       <Progress label={label} value={pct} />
       {silentMs > 2000 && (
         <p data-testid="silent" className="m-0 text-sm text-primary">
-          Your OP–XY stopped answering {Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.
+          Your <OpXy /> stopped answering {Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.
         </p>
       )}
     </div>
@@ -174,15 +177,7 @@ export function Disclosure({
       className="group text-sm text-soft"
     >
       <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-[15px] text-muted-foreground [&::-webkit-details-marker]:hidden">
-        <svg
-          aria-hidden
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          className="transition-transform group-open:rotate-90"
-        >
-          <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
+        <ChevronRight aria-hidden size={14} className="transition-transform group-open:rotate-90" />
         {summary}
       </summary>
       <div className="flex flex-col gap-2 text-pretty">{children}</div>

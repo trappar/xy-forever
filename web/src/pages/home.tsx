@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
+import { ExternalLink } from '@/components/external-link.tsx';
+import { ArrowRight, RotateCcw } from '@/components/icons.tsx';
+import { NoBreak, OpXy } from '@/components/op-xy.tsx';
 import { Link } from '@tanstack/react-router';
+import { SiteFooter } from '@/components/site-footer.tsx';
 import { doc, SiteHeader, SOURCE } from '@/components/site-header.tsx';
 import { cn } from '@/lib/utils.ts';
 import { PlayKey } from '@/components/play-key.tsx';
@@ -15,39 +19,22 @@ import menuOpenXy from '@/assets/menu-open-xy.png';
 import menuCustom from '@/assets/menu-custom.png';
 import './home.css';
 
-function Arrow({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      className={className}
-    >
-      <path d="M2 10h15M11 3.5l6.5 6.5-6.5 6.5" />
-    </svg>
-  );
-}
-
 function InstallLink() {
   return (
     <Link
       to="/install/"
       className="inline-flex items-center justify-center gap-6 bg-primary px-5 py-3.5 max-sm:px-4 max-sm:gap-3 font-medium text-black transition-colors hover:bg-[#ffba3c] hover:text-black"
     >
-      Install XY Forever <Arrow />
+      Install XY Forever <ArrowRight aria-hidden size={20} />
     </Link>
   );
 }
 
 function Reference({ href, children }: { href: string; children: string }) {
   return (
-    <a className="reference" href={href}>
-      {children} <Arrow />
-    </a>
+    <ExternalLink className="reference" href={href}>
+      {children}
+    </ExternalLink>
   );
 }
 
@@ -173,21 +160,7 @@ function BootSequence() {
       </div>
       {phase === 'menu' && (
         <button type="button" className="replay" aria-label="Replay" title="Replay" onClick={() => replay.current()}>
-          <svg
-            aria-hidden
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {/* Lucide rotate-ccw (ISC) */}
-            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5" />
-          </svg>
+          <RotateCcw aria-hidden size={16} />
         </button>
       )}
     </figure>
@@ -216,16 +189,24 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   },
 ];
 
-// One session of the CLI's four uses. Outputs are excerpts from dev_entry, xyf.watch, dev_persist and xyf.logs.
+// One session of the CLI's four uses, each with a line it prints (dev_entry, xyf.watch, dev_persist, xyf.logs).
 const session = [
   [
     'boot a build once',
     'xyf dev ./build/os.ldr',
-    'xyf-dev started once; the next plain start goes back to the saved setup',
+    'xyf dev: xyf-dev started once; the next plain start goes back to the saved setup',
   ],
-  ['boot each new build', 'xyf dev --watch ./builds', 'xyf dev: watching builds for new builds (Ctrl-C stops)'],
-  ['make it the default', 'xyf dev --persist ./build/os.ldr', 'boot requested. Hold PLAY at power-on for Firmware'],
-  ['copy the logs', 'xyf logs', 'xyf logs: 4 new of 4 on the OP-XY'],
+  [
+    'boot each new build',
+    'xyf dev --watch ./builds',
+    'xyf dev: watching builds; each new build boots once (Ctrl-C stops)',
+  ],
+  [
+    'make it the default',
+    'xyf dev --persist ./build/os.ldr',
+    'xyf dev: boot requested; hold PLAY at power-on to switch firmware',
+  ],
+  ['copy the logs', 'xyf logs', 'xyf logs: copied 4 new of 4 files on the OP-XY'],
 ] as const;
 
 const PIP = 'pip install xy-forever';
@@ -313,11 +294,11 @@ export default function HomePage() {
           </div>
           <div className="hero-copy relative z-10">
             <h1>
-              Keep your OP&#8209;XY open. <em>Forever.</em>
+              Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              XY Forever keeps the official OS, Open&#8209;XY and your own builds on your OP&#8209;XY. The bootloader
-              stays untouched.
+              XY Forever keeps the official OS, <NoBreak>Open-XY</NoBreak> and your own builds on your <OpXy />. The
+              bootloader stays untouched.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
@@ -330,7 +311,7 @@ export default function HomePage() {
           <div>
             <h2>Choose what boots.</h2>
             <p>
-              Your OP&#8209;XY starts as usual. Hold <PlayKey /> while you turn it on to pick something else.
+              Your <OpXy /> starts as usual. Hold <PlayKey /> while you turn it on to pick something else.
             </p>
           </div>
           <BootSequence />
@@ -355,7 +336,9 @@ export default function HomePage() {
             <DotField hero={closing} />
           </div>
           <div className="relative z-10">
-            <h2>Install on OP&#8209;XY 1.2.1</h2>
+            <h2>
+              Install on <OpXy /> 1.2.1
+            </h2>
             <p>Back up your projects first. You’ll need a USB data cable and desktop Chrome or Edge.</p>
             <div className="mt-7">
               <InstallLink />
@@ -363,6 +346,7 @@ export default function HomePage() {
           </div>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }

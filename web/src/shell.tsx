@@ -9,6 +9,8 @@ import { useIsMutating } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
+import { Usb } from '@/components/icons.tsx';
+import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
@@ -19,6 +21,7 @@ import { modsOn } from './flags.ts';
 import { disconnect, useAction } from './device.ts';
 import { openManage } from './detect.ts';
 import { navigatePath } from './routing.ts';
+import { SiteFooter } from '@/components/site-footer.tsx';
 import { SiteHeader } from '@/components/site-header.tsx';
 
 const PAGES = [
@@ -67,6 +70,7 @@ function Column({ manage, children }: { manage: boolean; children: ReactNode }) 
       <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(32px,6vw,72px)] pb-20 md:px-0">
         {children}
       </main>
+      <SiteFooter />
     </div>
   );
 }
@@ -82,7 +86,13 @@ function Sidebar({ children }: { children: ReactNode }) {
         <div className="grow" />
         <Status />
       </aside>
-      <main className="relative flex min-w-0 flex-1 flex-col px-[clamp(20px,5vw,64px)] pt-14 pb-16">{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* tall enough for the Device page, which fills it (a phone scrolls to the footer) */}
+        <main className="relative flex min-h-[440px] flex-1 flex-col px-[clamp(20px,5vw,64px)] pt-14 pb-16">
+          {children}
+        </main>
+        <SiteFooter className="px-[clamp(20px,5vw,64px)]" />
+      </div>
     </div>
   );
 }
@@ -156,27 +166,6 @@ function DisconnectButton() {
   );
 }
 
-const UsbMark = () => (
-  <svg
-    role="img"
-    aria-label="USB"
-    width="32"
-    height="32"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.5"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M12 5v12M12 14.5L7 11.5V9M12 12.5l5-3V7.5" />
-    <path d="M12 2l-2.2 3.5h4.4z" fill="currentColor" />
-    <circle cx="12" cy="19" r="2.2" fill="currentColor" />
-    <circle cx="7" cy="7.6" r="1.5" fill="currentColor" />
-    <rect x="15.6" y="4.6" width="2.8" height="2.8" fill="currentColor" />
-  </svg>
-);
-
 /** Once, after the Install page hands over: how to open the menu later, and how to manage it from here. */
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
@@ -192,15 +181,19 @@ function InstalledDialog() {
           <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
             <PlayKey large />
             <span>
-              <span className="block">Hold PLAY while switching your OP–XY on to open the XY Forever menu.</span>
-              <span className="block text-muted-foreground">Without it, your OP-XY starts as usual.</span>
+              <span className="block">
+                Hold PLAY while switching your <OpXy /> on to open the XY Forever menu.
+              </span>
+              <span className="block text-muted-foreground">
+                Without it, your <OpXy /> starts as usual.
+              </span>
             </span>
           </li>
           <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
-            <UsbMark />
+            <Usb role="img" aria-label="USB" size={32} />
             <span>
               <span className="block">
-                To manage it from this site, open the menu, connect USB and select Find my OP-XY.
+                To manage it from this site, open the menu, connect USB and select {FIND_MY_OP_XY}.
               </span>
               <span className="block text-muted-foreground">It's connected now, so you can start right away.</span>
             </span>

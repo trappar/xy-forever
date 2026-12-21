@@ -12,10 +12,12 @@ import {
   IconButton,
   PageTitle,
   ProgressPanel,
+  Reading,
   Refused,
   Switch,
   useFileDrop,
 } from '@/components/kit.tsx';
+import { OpXy } from '@/components/op-xy.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { reread, savePack, usePacks } from '../data.ts';
@@ -26,7 +28,8 @@ import { uploadSender, useUsbGrant } from '../fast-upload.ts';
 const onNow = (pack: ContentPack): boolean => pack.where === 'enabled' || pack.where === 'found';
 
 export default function ContentPage() {
-  const { data } = usePacks();
+  const packsQuery = usePacks();
+  const { data } = packsQuery;
   const [sending, setSending] = useState<{ name: string; fraction: number } | null>(null);
   const [refused, setRefused] = useState<{ file: string; why: string } | null>(null);
   const [done, setDone] = useState('');
@@ -62,7 +65,13 @@ export default function ContentPage() {
   const usb = useUsbGrant();
   const working = send.isPending;
   const drop = useFileDrop((file) => send.mutate(file), !working);
-  if (!data) return <PageTitle>Content</PageTitle>;
+  if (!data)
+    return (
+      <>
+        <PageTitle>Content</PageTitle>
+        <Reading query={packsQuery} what="the content packs" />
+      </>
+    );
   const { packs, saved } = data;
   const inputs = saved.packs;
   const on = packs.filter((p) => packOn(p, inputs)).length;
@@ -156,13 +165,13 @@ export default function ContentPage() {
         )}
         {pending && (
           <p className="-mt-4 m-0 text-muted-foreground">
-            Changes in <span className="text-primary">orange</span> are saved and happen the next time your OP-XY
+            Changes in <span className="text-primary">orange</span> are saved and happen the next time your <OpXy />
             starts.
           </p>
         )}
         {full && (
           <p className="-mt-4 m-0 text-muted-foreground">
-            {MAX_PACKS} packs are on: the most your OP-XY runs. Turn one off to turn another on.
+            {MAX_PACKS} packs are on: the most your <OpXy /> runs. Turn one off to turn another on.
           </p>
         )}
 

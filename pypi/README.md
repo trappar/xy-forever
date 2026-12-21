@@ -69,16 +69,13 @@ What each line means:
 | Line | Meaning |
 |---|---|
 | `xyf menu: looking for the OP-XY's OS on USB MIDI` | The OS is still starting, or the OP-XY is off: the power line after 15 s. |
-| `Power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
-| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If the OS starts again (not 1.2.1 or Open-XY), or nothing answers, it ends with the power line. |
-| `[wait] 12.30 s` | The OP-XY's XY Forever menu answered after that wait. |
-| `[push] 41.20 s: xyf-dev: open-xy, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (`the official content` when it has none; `user, ... boots as given` for another image). |
-| `[content] 43.10 s: recorded the 1.2.1 content (once)` | Only once on an OP-XY: it read its content, as found (the OP-XY shows "Reading OS 1.2.1 content"). |
-| `[boot] 3.00 s: xyf-dev started once; ...` | Its content is installed and it is starting: try it now. |
-| `total 44.20 s` | The run ended. Exit code 0 only when the build booted. |
+| `xyf dev: power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
+| `xyf dev: restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If the OS starts again (not 1.2.1 or Open-XY), or nothing answers, it ends with the power line. |
+| `xyf dev: pushed xyf-dev: open-xy, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (`the official content` when it has none; `user, ... boots as given` for another image). |
+| `xyf dev: recorded the 1.2.1 content (once)` | Only once on an OP-XY: it read its content, as found (the OP-XY shows "Reading OS 1.2.1 content"). |
+| `xyf dev: xyf-dev started once; ...` | Its content is installed and it is starting: try it now. Exit code 0 only when the build booted. |
 
-What to do on each failure (the line starts with `xyf dev:`, `xyf stock-os:` or `xyf logs:`, or a step line says
-`refused` or `failed`):
+What to do on each failure (`--verbose` adds each step's time):
 
 | Output | Do |
 |---|---|
@@ -87,8 +84,8 @@ What to do on each failure (the line starts with `xyf dev:`, `xyf stock-os:` or 
 | `user` (or a refusal of `content/`) where you expected `open-xy` | Run `xyf stock-os` and run from the Open-XY checkout (or add `--sdk DIR`) so it can be compared. |
 | `the OP-XY speaks XY Forever protocol X; xyf needs Y ... Update XY Forever at ...` | Ask the person to update XY Forever as the line says (or, when it says so, update xyf). |
 | `the XY Forever menu did not answer within N s (--wait)` (or `XY Forever USB service not found ...`) | The menu never answered in time: check the USB cable, ask for the power cycle holding PLAY again and run it again. |
-| `[push] ...: failed: ...` | The OP-XY refused a step of the copy (the reason follows). Run it again; if it repeats, report it. |
-| `[boot] ...: refused: ...` or `the OP-XY stayed in its menu: ...` | The build did not start; the reason follows (a content file that would replace an official one, say). Run `xyf logs`. |
+| `failed: ...` | The OP-XY refused a step of the copy (the reason follows). Run it again; if it repeats, report it. |
+| `refused: ...` when booting, or `the OP-XY stayed in its menu: ...` | The build did not start; the reason follows (a content file that would replace an official one, say). Run `xyf logs`. |
 | `No OS log since the xyf dev boot of ...` | That build never got as far as the OS's log (it opens once storage mounts): it crashed or hung early. |
 | `..., the OS's newest log (a later start than the xyf dev boot ...)` | The OP-XY started again after your dev boot (a plain power-on, say); the dev boot's own log is named and copied. |
 | `connection lost (...)` | Run the same command again. |

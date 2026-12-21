@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import { SETTINGS } from 'xy-forever';
 import type { SettingName } from 'xy-forever';
-import { PageTitle } from '@/components/kit.tsx';
+import { PageTitle, Reading } from '@/components/kit.tsx';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group.tsx';
 import { MEMORY, pickMemory, pickSetting, useSettings } from '../settings.ts';
 
@@ -19,8 +19,15 @@ const SECTIONS = [...new Set(SETTINGS.map((s) => s.section))].map((section) => (
 }));
 
 export default function SettingsPage() {
-  const { data } = useSettings();
-  if (!data) return <PageTitle>Settings</PageTitle>;
+  const settingsQuery = useSettings();
+  const { data } = settingsQuery;
+  if (!data)
+    return (
+      <>
+        <PageTitle>Settings</PageTitle>
+        <Reading query={settingsQuery} what="the settings" />
+      </>
+    );
   const { device, saved } = data;
   return (
     <div className="flex max-w-[880px] flex-col gap-10" data-testid="settings">

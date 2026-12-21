@@ -76,3 +76,5 @@ install it.
 ## Licence
 
 MIT ([LICENSE](LICENSE)).
+
+If XY Forever is useful to you, you can [buy me a coffee](https://buymeacoffee.com/trappar).

@@ -92,6 +92,8 @@ const stepIs = (page: Page, n: number, state: string): Promise<void> =>
   expect(step(page, n)).toHaveAttribute('data-state', state);
 const press = (page: Page, name: string | RegExp): Promise<void> =>
   page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+/** Opens "I don't see 3. dev menu", which switches the dev menu on. */
+const devMenuHelp = (page: Page): Promise<void> => page.getByTestId('dev-menu-help').locator('summary').click();
 type Fakes = {
   midi: { sent: { type: number; payload: Uint8Array }[] };
   usb: {
@@ -156,7 +158,7 @@ test('Mac: Field Kit holding USB is an error on Send; a missing stock file and l
   await press(page, 'Send XY Forever');
   await stepIs(page, 1, 'bad');
   expect(await step(page, 1).getByRole('alert').textContent()).toMatch(
-    /Another app is using your OP–XY.*Quit Field Kit, OpenMTP or Android File Transfer.*Nothing was copied/,
+    /Another app is using your OP-XY.*Quit Field Kit, OpenMTP or Android File Transfer.*Nothing was copied/,
   );
   await press(page, 'OK');
   await fakes(page, (f) => (f.usb.held = false));
@@ -184,7 +186,7 @@ test('Mac: Field Kit holding USB is an error on Send; a missing stock file and l
 test('"I don\'t see 3. dev menu" is the only way to MIDI: switches it on (never off), refuses 1.2.5, guides an older OS', async () => {
   let page = await open('Mac');
   expect(await sent(page)).toEqual([]);
-  await press(page, 'I don’t see “3. dev menu”');
+  await devMenuHelp(page);
   await expect(page.getByTestId('dev-menu')).toContainText('Press 8, then 8 again');
   const types = await sent(page);
   expect([types[0], types.at(-1)]).toEqual([0x09, 0xac]);
@@ -193,13 +195,13 @@ test('"I don\'t see 3. dev menu" is the only way to MIDI: switches it on (never 
   await page.close();
 
   page = await open('Mac', 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.23+0;os_version:1.2.5+0');
-  await press(page, 'I don’t see “3. dev menu”');
+  await devMenuHelp(page);
   await expect(page.locator('[data-problem=refuse]')).toContainText('1.2.5 bootloader');
   expect(await sent(page)).toEqual([0x09]); // nothing but the identity request
   await page.close();
 
   page = await open('Windows', 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.1.33+0');
-  await press(page, 'I don’t see “3. dev menu”');
+  await devMenuHelp(page);
   await expect(page.locator('[data-problem=update]')).toContainText('older than 1.2.1');
   expect(await page.locator('[data-problem=update] [data-official]').textContent()).toContain('Never install 1.2.5');
   await page.close();

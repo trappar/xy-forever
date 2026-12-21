@@ -166,7 +166,7 @@ class Persist(unittest.TestCase):
         before = records.content_state('installed', 'opxy-121', [('display/mine.svg', dev_entry.sha256(b'mine'))])
         self.device.data[dev_entry.CONTENT_STATE] = before
         self.assertEqual(self.install(assets=False, kind=dev_entry.KIND_USER), 0, self.lines)
-        self.assertIn('xyf-keep-a selected for startup: it boots as given', self.lines[-3])
+        self.assertIn('xyf-keep-a selected for startup: it boots as given', self.lines[-2])
         folder = package_store.LIBRARY + '/xyf-keep-a/'
         self.assertEqual(
             sorted(k[len(folder) :] for k in self.device.data if k.startswith(folder)),
@@ -178,7 +178,7 @@ class Persist(unittest.TestCase):
         self.device.calls.clear()
         self.device.error = 'touched'  # a save that changed the content state is not confirmed
         self.assertEqual(self.install(b'other', assets=False, kind=dev_entry.KIND_USER), 1, self.lines)
-        self.assertIn('installed content does not match', self.lines[-2])
+        self.assertIn('installed content does not match', self.lines[-1])
         self.assertNotIn(P.CONTINUE, self.device.calls)
 
     def test_a_user_image_never_ships_content(self):
@@ -261,8 +261,8 @@ class Persist(unittest.TestCase):
         self.device.data[keep.SETTINGS] = always
         self.assertEqual(self.install(), 0, self.lines)
         self.assertEqual(self.device.data[keep.SETTINGS], always)
-        self.assertEqual(self.lines[-2], keep.ALWAYS)
-        self.assertEqual(self.lines[-3][: len('[boot]')], '[boot]')
+        self.assertEqual(self.lines[-1], keep.ALWAYS)
+        self.assertEqual(self.lines[-2], 'xyf dev: boot requested')
 
     def test_menu_at_power_on_play_held_or_unreadable_says_nothing_more(self):
         self.assertFalse(keep.menu_always(self.device))  # no settings.json: the default, Play held

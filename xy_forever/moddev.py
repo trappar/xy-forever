@@ -39,7 +39,7 @@ REPORT, SAVED, ONCE = 0, 1, 2  # menu.converge modes
 ENDED, BOOTING = 2, 3  # its states (0 idle, 1 running)
 NAME = '%s (development)'  # the build's library name (mods.apply's name: 47 bytes at most)
 WAIT_S = 600.0  # how long it waits for the OP-XY's menu (--wait)
-POWER = 'Power the OP-XY off, then on holding PLAY (let go at the logo)'  # said once when it is not at the menu
+POWER = 'power the OP-XY off, then on holding PLAY (let go at the logo)'  # said once when it is not at the menu
 READY_S = 120.0  # then for its storage (the start's recovery scan; a full yaffs scan can take tens of seconds)
 BUSY_S = 60.0  # a request answered busy is sent again this long (A's write window closing after a push or a build)
 PLAIN = {  # the device's refusals, in plain words
@@ -184,20 +184,23 @@ def follow(dev, detail=print, poll=0.25, sleep=None):
 
 # -- one run --------------------------------------------------------------------------------------------
 class Phases:
-    """One line per phase, in order: [name] seconds: what came of it; then the total."""
+    """A command's steps: each step's outcome as one line under the command's name (name: what came of it); its
+    timing, and the total, in the details (--verbose)."""
 
-    def __init__(self, out):
-        self.out, self.start = out, time.monotonic()
+    def __init__(self, out, name, detail=lambda line: None):
+        self.out, self.name, self.detail, self.start = out, name, detail, time.monotonic()
 
-    def run(self, name, fn):
-        """fn() -> (value, note): prints the phase's line, returns the value."""
+    def run(self, step, fn):
+        """fn() -> (value, note): prints the note (if any) and the step's time, returns the value."""
         t = time.monotonic()
         value, note = fn()
-        self.out('[%s] %.2f s%s' % (name, time.monotonic() - t, ': ' + note if note else ''))
+        self.detail('[%s] %.2f s' % (step, time.monotonic() - t))
+        if note:
+            self.out('%s: %s' % (self.name, note))
         return value
 
     def total(self):
-        self.out('total %.2f s' % (time.monotonic() - self.start))
+        self.detail('total %.2f s' % (time.monotonic() - self.start))
 
 
 def build(dev, args, gen, package, folder, detail=print):
@@ -237,7 +240,7 @@ def build(dev, args, gen, package, folder, detail=print):
 
 def dev_once(dev, args, gen, package, out=print, detail=print):
     """Push, build, boot once. The exit code."""
-    ph = Phases(out)
+    ph = Phases(out, 'mods dev', detail)
     folder = modstore.DEVELOPMENT_PREFIX + MS.local_set(gen, [package])[1]
 
     def push():
@@ -307,7 +310,7 @@ def run(args, connect, out=print, menu=None):
 
     def waiting():  # the OP-XY is off or in its OS: its restart over USB MIDI (#345), else the one step at the device
         waited.append(time.monotonic())
-        out(midi_menu.SENT if (menu or midi_menu.request)(detail) else POWER)
+        out('mods dev: %s' % (midi_menu.SENT if (menu or midi_menu.request)(detail) else POWER))
 
     t = time.monotonic()
     dev, port, text = connect(args.wait, log=detail, waiting=waiting)
@@ -320,7 +323,7 @@ def run(args, connect, out=print, menu=None):
     try:
         ready(dev, text)
         if waited:
-            out('[wait] %.2f s' % (time.monotonic() - t))
+            detail('[wait] %.2f s' % (time.monotonic() - t))
         return dev_once(dev, args, gen, package, out, detail)
     except StartupNotReady as error:
         out('mods dev: %s' % error)

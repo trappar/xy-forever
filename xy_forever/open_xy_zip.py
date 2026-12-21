@@ -435,7 +435,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         entry_id = user_id(target_name, [eid for eid, _ in entries])
 
     files = entry_files(bundle, target_name, source)
-    phases = moddev.Phases(out)
+    phases = moddev.Phases(out, 'xyf add', detail)
     ok = True
     try:
         if restore_before:

@@ -21,10 +21,6 @@
   padding-block: var(--section-pad);
   border-top: 1px solid var(--rule);
 }
-/* No footer: room below the closing band, so its Install button is not pinned to the window's edge. */
-.home main {
-  padding-bottom: var(--section-pad);
-}
 .home h2 {
   font-size: clamp(30px, 3.25vw, 46px);
   letter-spacing: -0.05em;
@@ -54,10 +50,6 @@
   align-items: center;
   gap: 6px;
   font-size: 15px;
-}
-.home .reference svg {
-  width: 16px;
-  rotate: -45deg;
 }
 
 /* The hero and the closing band: copy on the left, the dot field's figure-eight on the right. */
@@ -501,10 +493,16 @@
   margin-top: 8px;
 }
 .home .dev .links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 22px;
+  /* two even rows of three (three of two on the narrowest phones): no link left alone on a row */
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 10px 28px;
   margin-top: 24px;
+}
+@media (width < 360px) {
+  .home .dev .links {
+    grid-template-columns: repeat(2, max-content);
+  }
 }
 .home .terminal {
   margin: 0;

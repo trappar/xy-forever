@@ -156,8 +156,8 @@ def stage(dev, image, content, kind):
 
 
 ALWAYS = (
-    'Menu at power-on is Always: the menu opens at power-on, and boot (m4) starts the saved build. '
-    'Set "Play held" in Settings to start it without the menu.'
+    'xyf dev: menu at power-on is "always", so the menu opens at power-on and m4 boots the saved build; '
+    'set it to "play held" (Settings, start-up) to start the build without the menu'
 )
 
 
@@ -254,11 +254,11 @@ def boot(dev, always):
     code, _ = dev.call(P.CONTINUE)
     if code:
         return False, moddev.plain(code)
-    return True, 'boot requested' if always else 'boot requested. Hold PLAY at power-on for Firmware'
+    return True, 'boot requested' if always else 'boot requested; hold PLAY at power-on to switch firmware'
 
 
 def run(dev, image, content, kind, out=print, detail=lambda line: None):
-    phases = moddev.Phases(out)
+    phases = moddev.Phases(out, 'xyf dev', detail)
     try:
         slot, token, state = phases.run('push', lambda: stage(dev, image, content, kind))
         saved = phases.run('save', lambda: save(dev, slot, token, detail))
@@ -271,7 +271,7 @@ def run(dev, image, content, kind, out=print, detail=lambda line: None):
             out(ALWAYS)
         return 0
     except (OSError, ValueError) as error:
-        out('xyf dev --persist: startup not confirmed (%s). Check Firmware before retrying' % error)
+        out('xyf dev: startup not confirmed (%s); check Firmware before trying again' % error)
         return 1
     finally:
         phases.total()
