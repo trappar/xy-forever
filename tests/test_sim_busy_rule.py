@@ -159,7 +159,8 @@ class ContentPageStates(I.PackSetup):
         read = b'/yaffs2/xy-forever/inbox/test.tfw\0' + struct.pack('<II', 0, 16)
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        self.until(lambda: any('content: read' in x for x in menu_log.live(self.dev)[3]))
+        # Held, each request goes through self.held: the menu may be in a wait on device time when it comes.
+        self.until(lambda: any('content: read' in x for x in self.held(lambda: menu_log.live(self.dev))[3]))
         code, fields = self.held(lambda: packs.saved(self.dev))
         self.assertEqual(code, ids.S_OK)
         kept = packs.save_request(fields, fields['on'] or [], fields['deleted'])  # the inputs as they are
