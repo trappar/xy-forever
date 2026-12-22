@@ -46,7 +46,9 @@ def product_defines(version=None, mode='xyf-product', switches=None):
     and mode, and optionally other usb build switches."""
     from xyf_dev.build import release, xyf_build
 
-    switches = set(xyf_build.usb_switches(mode) if switches is None else switches)
+    if switches is None:
+        switches = xyf_build.usb_switches(mode) | ({'XYF_A_STAGE'} if mode == xyf_build.FRAMES_MODE else set())
+    switches = set(switches)
     flags = [
         '-DXYF_SIM=1',
         '-DXYF_STACK_END=%#xu' % xyf_build.WIDE_STACK_END,

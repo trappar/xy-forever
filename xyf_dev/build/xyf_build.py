@@ -302,10 +302,10 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE,)
 # #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/menu/usb_menu_install.cpp and A's
-# storage_server_a_stage.ipp) is a lab diagnostic, never the product: XYF_A_STAGE, in the measuring build beside the frame
-# log and in the simulator. The verifier refuses it in every other mode.
+# storage_server_a_stage.ipp) is a lab diagnostic: XYF_A_STAGE, in the simulator's frames variant. No device build has
+# it: it doesn't fit beside the frame log. A lab build with it names its mode here; the verifier refuses it in every other.
 A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
-A_STAGE_IN = FRAMES_IN
+A_STAGE_IN = ()
 # The uninstall rehearsal (target/menu/usb_menu_uninstall.cpp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
@@ -921,7 +921,7 @@ def verify(out, stock, boot):
     require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
     require(
         has('rehearsal_command') == (mode_name in A_STAGE_IN),
-        'A staging rehearsal linked outside ' + ', '.join(A_STAGE_IN),
+        'A staging rehearsal linked outside ' + (', '.join(A_STAGE_IN) or 'the simulator'),
     )
     require(
         has('uninstall_rehearsal') == (mode_name in REHEARSAL_IN),
