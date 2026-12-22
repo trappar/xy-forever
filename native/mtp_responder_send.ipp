@@ -19,22 +19,15 @@ bool Responder::send_object() {
         }
     }
     if (stage == 1) {
-        // Whole pieces: file offsets stay multiples of the piece, whatever the transfers' sizes (the container's
-        // header shifts them by 12 bytes; a write that starts inside a sector costs /fat32 another one).
-        if (phase == p_data && !in_full && in_len < piece) return false;
-        if (in_pos != in_len) {
-            U32 n = in_len - in_pos;
-            if (n > piece) n = piece;
+        if (phase == p_data && in_len < piece) return false;     // wait for the next OUT transfer
+        if (in_len) {
             if (!failed) {
-                const int r = ops.write(ops.context, fd, in + in_pos, n);
-                if (r != int(n)) failed = r == f_refused ? r_access_denied : r_store_full;
-                in_pos += n;
-                return true;
+                const int r = ops.write(ops.context, fd, in, in_len);
+                if (r != int(in_len)) failed = r == f_refused ? r_access_denied : r_store_full;
             }
-            in_pos = in_len;
+            in_len = 0;
             return true;
         }
-        if (phase == p_data) return false;                       // wait for the next OUT transfer
         stage = 2;
     }
     if (stage == 2) {

@@ -194,7 +194,7 @@ void Responder::init(const FileOps& file_ops) {
     phase = p_idle;
     stage = session = tid = nparams = 0;
     code = 0;
-    data_total = data_got = data_seen = in_len = in_pos = out_len = out_pos = 0;
+    data_total = data_got = data_seen = in_len = out_len = out_pos = 0;
     fd = -1;
     left = failed = result = target = skip = more = count = offset = opened = 0;
     pending_handle = pending_size = 0;
@@ -281,10 +281,10 @@ U32 Responder::take(Byte* destination, U32 room) {
     return n;
 }
 
-bool Responder::receive(const Byte* data, U32 count_in) {
+U32 Responder::receive(const Byte* data, U32 count_in) {
     if (cancelling || out_pos != out_len || phase == p_work || phase == p_close || phase == p_held ||
         count_in > buffer_bytes)
-        return false;
+        return 0;
     if (phase == p_idle) {
         if (count_in >= 12 && get16(data + 4) == t_data) {        // a data phase nobody asked for: drop all of it
             const U32 total = get32(data);
@@ -296,37 +296,32 @@ bool Responder::receive(const Byte* data, U32 count_in) {
                 code = 0;
                 data_seen = 1;
             }
-            return true;
+            return count_in;
         }
         command(data, count_in);
-        return true;
+        return count_in;
     }
     // p_data
-    if (code == op_send_object && in_len) {                      // join a piece that is not whole yet
-        if (in_pos == in_len) in_len = in_pos = 0;
-        else if (in_pos || in_len + count_in > piece) {
-            in_full = 1;                                         // no room: written as it is
-            return false;
-        }
-    }
+    if (code == op_send_object && in_len >= piece) return 0;     // a whole piece: written first
+    U32 head = 0;
     if (!data_seen) {
         if (count_in < 12 || get16(data + 4) != t_data || get16(data + 6) != code || get32(data) < 12) {
             respond(r_general_error);                            // not the data phase: end the transaction
-            return true;
+            return count_in;
         }
         data_total = get32(data) - 12;
         data_seen = 1;
         data_flag |= 1;
-        data += 12;
-        count_in -= 12;
+        head = 12;
     }
+    data += head;
     U32 n = data_total - data_got;
-    if (n > count_in) n = count_in;
+    if (n > count_in - head) n = count_in - head;
+    if (code == op_send_object && n > piece - in_len) n = piece - in_len;
     data_got += n;
     if (code == op_send_object) {
         copy(in + in_len, data, n);
         in_len += n;
-        in_full = in_len >= piece;
     } else if (code == op_send_object_info || code == op_set_object_prop_value) {
         U32 room = buffer_bytes - in_len, k = n < room ? n : room;
         copy(in + in_len, data, k);
@@ -336,8 +331,9 @@ bool Responder::receive(const Byte* data, U32 count_in) {
     if (data_got == data_total) {
         phase = code ? p_work : p_idle;
         stage = code == op_send_object ? stage : 0;
+        return count_in;                                         // what follows the last byte: dropped
     }
-    return true;
+    return head + n;
 }
 
 void Responder::command(const Byte* data, U32 count_in) {
@@ -531,7 +527,7 @@ void Responder::start() {
     const bool data_phase = code == op_send_object_info || code == op_send_object || code == op_set_object_prop_value;
     if (data_phase) {
         phase = p_data;
-        data_total = data_got = data_seen = in_len = in_pos = 0;
+        data_total = data_got = data_seen = in_len = 0;
     }
     bool known = code == op_get_object_prop_list;                // answered, not listed (mtp_responder.hpp)
     for (U32 i = 0; i != sizeof(operations) / sizeof(operations[0]); ++i) known |= operations[i] == code;
@@ -859,7 +855,7 @@ bool Responder::step() {
         stage = 0;
         opened = 0;
         code = 0;
-        in_len = in_pos = out_len = out_pos = 0;
+        in_len = out_len = out_pos = 0;
         if (resetting) {
             session = 0;
             clear_objects();

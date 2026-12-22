@@ -133,8 +133,7 @@ uint32_t resp_code = 0, resp_param[2] = {}, resp_nparam = 0;
 // The handler (usb_menu's responder). rx_off: bytes of the ring's head urb already delivered; h_left:
 // bytes left of the IN container being sent (0: the next one starts).
 const Handler* g_handler = 0;
-// rx_at, rx_total: the OUT container's bytes delivered, and its length (0: the next bytes start one).
-uint32_t rx_off = 0, h_left = 0, rx_at = 0, rx_total = 0;
+uint32_t rx_off = 0, h_left = 0;
 
 void put16(uint8_t* p, uint32_t v) {
     p[0] = uint8_t(v);
@@ -296,7 +295,7 @@ void free_ours() {                       // urbs pump() still holds (taken from 
     in_inflight = false;
     src = Src::none;
     phase = Phase::command;
-    rx_off = h_left = rx_at = rx_total = 0;
+    rx_off = h_left = 0;
     if (g_handler) g_handler->cancel(true);            // the transfer is gone with the configuration
 }
 void requeue(Urb* urb) {                 // recycle (append to the stack's queue)
@@ -498,16 +497,6 @@ bool test_command(const uint8_t* c, uint32_t len) {
     const uint32_t op = get16(c + 6);
     return op == op_test_sink || op == op_test_source || op == op_test_loopback;
 }
-// How much of the next n OUT bytes the handler gets at once: of a data container its header by itself, then pieces
-// that end at multiples of kHandlerPiece in the data.
-__attribute__((noinline)) uint32_t next_piece(const uint8_t* at, uint32_t n) {
-    if (!rx_total && n >= 12 && get16(at + 4) == 2) {
-        rx_total = get32(at);
-        rx_at = 0;
-    }
-    const uint32_t piece = !rx_total ? kHandlerPiece : !rx_at ? 12 : kHandlerPiece - (rx_at - 12) % kHandlerPiece;
-    return n < piece ? n : piece;
-}
 // true: the urb is done (requeue it); false: the handler said not now (rx_off keeps the progress).
 bool received(Urb* u) {
     const uint32_t len = u->done;
@@ -532,15 +521,15 @@ bool received(Urb* u) {
         }
     }
     while (rx_off != len) {
-        const uint32_t n = next_piece(u->buf + rx_off, len - rx_off);
-        if (!g_handler->deliver(u->buf + rx_off, n)) {
+        uint32_t n = len - rx_off;
+        if (n > kHandlerPiece) n = kHandlerPiece;
+        n = g_handler->deliver(u->buf + rx_off, n);
+        if (!n) {
             ++g_stats.handler_held;
             return false;
         }
         rx_off += n;
         g_stats.handler_in += n;
-        if (rx_total) rx_at += n;
-        if (rx_at >= rx_total) rx_total = 0;
     }
     rx_off = 0;
     return true;
@@ -756,7 +745,7 @@ uint32_t pump() {
                     ring_tail = ring_tail + 1;
                     requeue(u);
                 }
-            rx_off = h_left = rx_at = rx_total = 0;
+            rx_off = h_left = 0;
         }
     }
     if (setup_seen && !marked_setup) {
@@ -818,7 +807,7 @@ uint32_t pump() {
 void set_sink_hook(SinkHook hook) { g_sink_hook = hook; }
 void set_handler(const Handler* handler) {
     g_handler = handler;
-    rx_off = h_left = rx_at = rx_total = 0;
+    rx_off = h_left = 0;
 }
 void set_mark_hook(MarkHook hook) {
     g_mark_hook = hook;
