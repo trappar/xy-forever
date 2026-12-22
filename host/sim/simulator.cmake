@@ -3,20 +3,11 @@
 # host/CMakeLists.txt (the variants `uv sync` builds) and host/sim/CMakeLists.txt (another variant, on demand).
 # Needs ROOT and Python_EXECUTABLE.
 set(GENERATE ${CMAKE_CURRENT_LIST_DIR}/generate.py)
-set(SIMGEN ${CMAKE_BINARY_DIR}/sim-gen)
 execute_process(COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-lists ${ROOT} ${CMAKE_BINARY_DIR}/sim-lists.cmake
                 COMMAND_ERROR_IS_FATAL ANY)
 include(${CMAKE_BINARY_DIR}/sim-lists.cmake)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim_sources.py
              ${ROOT}/xyf_dev/sim.py ${ROOT}/xyf_dev/build/release.py ${ROOT}/xyf_dev/build/xyf_build.py)
-
-# The trace fixture host/sim/devices.cpp includes (gen/trace_expected.inc).
-set(SIM_GENERATED ${SIMGEN}/gen/trace_expected.inc)
-add_custom_command(OUTPUT ${SIM_GENERATED}
-  COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-generated ${ROOT} ${SIMGEN}
-  DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim.py ${ROOT}/xyf_dev/build/probe_report.py
-  COMMENT "Generating the simulator's trace fixture" VERBATIM)
-add_custom_target(sim_generated DEPENDS ${SIM_GENERATED})
 
 set(SIM_FLAGS -w -O2 -UNDEBUG -fno-strict-aliasing -pthread)
 list(TRANSFORM XYF_SIM_NATIVE REPLACE "(.+)" "${ROOT}/native/\\1.cpp" OUTPUT_VARIABLE SIM_NATIVE_CPP)
@@ -40,10 +31,9 @@ function(xyf_simulator target variant)
                   COMMAND_ERROR_IS_FATAL ANY)
   include(${defines})
   add_executable(${target} ${SIM_TARGET_CPP} ${SIM_HOST_CPP} $<TARGET_OBJECTS:sim_native>)
-  add_dependencies(${target} sim_generated)
   set_target_properties(${target} PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF)
   target_compile_options(${target} PRIVATE ${SIM_FLAGS})
   target_compile_definitions(${target} PRIVATE ${XYF_SIM_DEFINES})
-  target_include_directories(${target} PRIVATE ${ROOT}/target ${SIMGEN}/gen)
+  target_include_directories(${target} PRIVATE ${ROOT}/target)
   target_link_options(${target} PRIVATE -pthread)
 endfunction()

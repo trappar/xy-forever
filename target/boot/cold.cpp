@@ -4,13 +4,11 @@
 #include "spans/span_check.hpp"
 #include "platform/smmr.hpp"
 #include "../../native/ldr.hpp"
-#include "diag/warm_snapshot.hpp"
 #include "boot/file_boot.hpp"
 // Set by file boot: 1 when an admitted, CRC-checked storage image (bytes below) sits
 // in the boot buffer. cold.cpp re-admits it before use.
 extern "C" volatile uint32_t xy_forever_storage_image_loaded;
 extern "C" volatile uint32_t xy_forever_storage_image_bytes;
-extern "C" volatile uint32_t xy_forever_storage_image_plain;   // file_boot admit
 // No library image to boot (file_boot.cpp): B shows why; both then halt.
 extern "C" void xy_forever_no_image();
 // The cold LDR policy, published for file boot's admission check.
@@ -142,31 +140,16 @@ void xy_forever_cold_run() {
     xy_forever_file_boot();
 
     // The outer stream initially occupied 0x8a000000. It is now fully consumed.
-    U32 boot_bytes = descriptor.payload_bytes;
     // re-admit file boot's storage image by structure (same policy
     // and entry; hand_off has CRC-checked this exact copy).
-    bool from_storage = false;
-    if (xy_forever_storage_image_loaded == 1u) {
-        const U32 n = xy_forever_storage_image_bytes;
-        xyf_core::Summary loaded;
-        from_storage =
-            n >= 32 && n <= source_capacity &&
-            xyf_core::inspect(reinterpret_cast<const Byte*>(0x8a000000u), n, policy, loaded) == xyf_core::Error::ok &&
-            loaded.entry == 0x11a00000u;
-        if (from_storage) boot_bytes = n;
-    }
+    const U32 n = xy_forever_storage_image_bytes;
+    xyf_core::Summary loaded;
     // Nothing to fall back to: B says so on screen; both wait for a power cycle.
-    if (!from_storage) {
+    if (xy_forever_storage_image_loaded != 1u || n < 32 || n > source_capacity ||
+        xyf_core::inspect(reinterpret_cast<const Byte*>(0x8a000000u), n, policy, loaded) != xyf_core::Error::ok ||
+        loaded.entry != 0x11a00000u) {
         xy_forever_no_image();
         stop();
-    }
-    bool patch = true;
-    // a plain official image (re-admitted above by the same policy
-    // and entry) has no reporter: boot it unpatched.
-    if (from_storage && xy_forever_storage_image_plain == 1u) patch = false;
-    if (patch && !xy_forever_patch_warm_snapshot(reinterpret_cast<Byte*>(0x8a000000u), boot_bytes, policy)) {
-        xy_forever_no_image();
-        stop();                 // admission checked the slot: not expected
     }
     // Reuse only the retained cold boot environment; this is never called from
     // a running stock OS. Its valid branch uses only ROM and protected routines.

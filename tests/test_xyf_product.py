@@ -9,25 +9,13 @@ from xyf_dev.paths import DECRYPTED
 
 
 class ProductLayoutTest(unittest.TestCase):
-    def test_every_mode_is_the_wide_product(self):
-        for mode in builder.MODES:
-            self.assertEqual(builder.product_kind(mode), 'xyf-product', mode)  # each test build is the product's
-            self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB88000, 0x8AB8C000), mode)
-
-    def test_one_product_mode(self):
-        # xyf-product-v2 (the earlier two-session flow) was removed.
-        self.assertEqual(builder.PRODUCT_MODES, ('xyf-product',))
-        self.assertNotIn('xyf-product-v2', builder.MODES)
-        for name in ('FILE_WRITE', 'USB_SET_DEFAULT'):
-            self.assertIs(getattr(builder, name + '_MODES'), builder.PRODUCT_MODES, name)
-
     def test_wide_layout_is_a_544k_window_then_the_stack_below_the_stage2_window(self):
-        base, stack, end = builder.layout('xyf-product')
+        base, stack, end = builder.MODULE, builder.WIDE_STACK, builder.WIDE_STACK_END
+        self.assertEqual(base, 0x8AB00000)
         self.assertEqual(stack - base, 544 * 1024)  # the code window
         self.assertEqual(end - stack, 0x4000)  # same 16 KiB stack, above the code
         self.assertEqual(builder.STAGE2_WINDOW, (0x8AB90000, 0x8AC00000))
         self.assertLessEqual(end, builder.STAGE2_WINDOW[0])  # below the (dormant) window, no overlap
-        self.assertIn((builder.MODULE, builder.WIDE_STACK_END), builder.PROBE_PROTECTED)
 
     def test_memory_map_audit(self):
         builder.check_memory_map()  # the real layout passes
@@ -53,27 +41,13 @@ class ProductLayoutTest(unittest.TestCase):
                     setattr(builder, k, v)
 
 
-class ProductFlowTest(unittest.TestCase):
-    def test_product_mode_flags(self):
-        self.assertEqual(builder.USB_SET_DEFAULT_MODES, builder.PRODUCT_MODES)  # USB set default only
-        self.assertIn('xyf-product', builder.WRITE_AUDIT_MODES)
-        self.assertIn('xyf-product', builder.GC_MODES)
-        f = builder.features('xyf-product')
-        self.assertTrue(all(f[k] for k in ('usb', 'menu_link', 'remote_read', 'file_boot')))
-        self.assertTrue(f['stage2_service'])
-        self.assertTrue(f['mtp'])  # MTP mode from the v3 menu
-
-
 class FrameLogSwitchTest(unittest.TestCase):
     """The frame log only in the measuring build (installable)."""
 
     def test_the_frame_log_is_never_in_the_product(self):
         self.assertEqual(builder.FRAMES_DEFINES, ('-DXYF_FRAME_LOG=1',))
         self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE,))
-        self.assertNotIn(builder.FRAMES_MODE, builder.PRODUCT_MODES)
-        self.assertEqual(builder.product_kind(builder.FRAMES_MODE), 'xyf-product')
         self.assertIn(builder.FRAMES_MODE, builder.MODES)
-        self.assertIn(builder.FRAMES_MODE, builder.FILE_VARIANT_REPORTS)
         for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_menu_home.cpp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
 
@@ -88,13 +62,7 @@ class HostInstallTest(unittest.TestCase):
 
         self.assertEqual(
             host.USB_MODES,
-            (
-                'xyf-usb',
-                *builder.PRODUCT_MODES,
-                builder.CRASH_TRIGGER_MODE,
-                builder.FRAMES_MODE,
-                builder.REHEARSAL_MODE,
-            ),
+            ('xyf-usb', *builder.MODES),
         )
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
@@ -109,7 +77,7 @@ class HostInstallTest(unittest.TestCase):
 
 
 class PlainImageTest(unittest.TestCase):
-    """Plain official os.ldr images (no report slot) boot from the library."""
+    """Official os.ldr images boot from the library."""
 
     def test_official_images_pass_the_product_policy(self):
         from xy_forever.ldr import parse_ldr, validate_memory
@@ -165,15 +133,15 @@ class NoEmbeddedOsTest(unittest.TestCase):
 
     def test_outer_stream_has_no_payload(self):
         from xyf_dev.build import outer
+        from xyf_dev.build.build_formats import header
 
         module = bytes(range(256)) * 4
-        candidate = outer.package(module, None, 0x8AB00000)
-        checks = outer.verify_outer(candidate, module, None, 0x8AB00000)
+        candidate = outer.package(module, 0x8AB00000)
+        checks = outer.verify_outer(candidate, module, 0x8AB00000)
         self.assertEqual(checks['records'], 4)
-        self.assertFalse(checks['embedded_os'])
         with self.assertRaises(ValueError):  # a payload-carrying stream is not this layout
-            outer.verify_outer(outer.package(module, b'x' * 64, 0x8AB00000), module, None, 0x8AB00000)
-        self.assertEqual(builder.NO_EMBEDDED_MODES, ('xyf-product',))
+            body = candidate[16:-16] + header(4, 0x8B000000, 64, 0) + b'x' * 64 + candidate[-16:]
+            outer.verify_outer(header(0x5004, 0x11A00000, 0, len(body)) + body, module, 0x8AB00000)
 
 
 if __name__ == '__main__':

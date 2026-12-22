@@ -14,7 +14,7 @@ class Stock121PeerSession;
 //    Each command is a request that a's loop answers (Stock121PeerSession::ask),
 //    so b may send its first one while a is still mounting.
 //    A loaded entry is checked (manifest.json size/CRC), the storage is unmounted,
-//    the image admitted (LDR policy/entry/slots), hashed, frozen and served;
+//    the image admitted (LDR policy/entry), hashed, frozen and served;
 //    any failure refuses (b then says why).
 //  - b (role 1): CHECK of the default, then BOOT_DEFAULT without a menu when nothing asks for one. Else
 //    CATALOG, decode, then the XY Forever menu (key_ui) with the library: BOOT_DEFAULT or BOOT(i).

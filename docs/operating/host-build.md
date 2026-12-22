@@ -13,8 +13,8 @@ only what no other build has.
   (`__bfin__`), sanitized programs (`FORK_EACH`: one sanitizer start for many
   runs, `tests/fork_each.py`), the host tools (tfw_extract; `XYF_SANITIZE=1` picks their
   sanitized builds) and the simulator's test variants (`xyf_dev/sim.py` `VARIANTS`).
-- **Generated sources** (`host/sim/generate.py`): the simulator's source lists, its defines per variant and its
-  trace fixture; each written only when its content changes. The device sources compile in place.
+- **Generated sources** (`host/sim/generate.py`): the simulator's source lists, and its defines per variant,
+  each written only when its content changes. The device sources compile in place.
 - **Another simulator variant** (`--version`, `--crash-trigger`) is built on first use by CMake into `build/sim/`
   (`host/sim/`), incrementally, one folder per variant.
 

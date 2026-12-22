@@ -7,8 +7,8 @@
 // File boot (the menu boot built on it is described in boot.hpp):
 // boot one firmware FILE on BOTH processors, every boot.
 //  - a (role 0, storage): read-only fresh mount, read the chosen image into the
-//    staging buffer, admit it (cold LDR policy, entry, report slot, census
-//    slot), unmount, then serve it to b over the stock SPI link (frozen
+//    staging buffer, admit it (cold LDR policy, entry), unmount, then serve
+//    it to b over the stock SPI link (frozen
 //    SHA-256, peer_boot Server). No file or refusal: decline b's select.
 //  - b (role 1, screen/keys): wait for a, receive the image into staging,
 //    verify CRC + SHA-256 + the same admission, then restore and release.
@@ -45,8 +45,7 @@ enum Reason : uint32_t {
     reason_read = 4,
     reason_policy = 5,
     reason_entry = 6,
-    reason_report_slot = 7,
-    reason_census_slot = 8,
+    // 7, 8: older builds' report slot checks
     reason_unmount = 10,
     reason_not_run = 11,
     reason_no_library = 12,

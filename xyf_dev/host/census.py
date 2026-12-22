@@ -1,5 +1,6 @@
-"""Decode a census file (a device report: `uv run -m xyf_dev.host.census REPORT.bin`): the 360-byte report, the
-cold memory census and the result blocks after it (key UI, link probe, file boot). Offline only."""
+"""Decode the device's result blocks (key UI, link probe, file boot, ...): in diag.status replies, and in the census
+files older builds wrote (a 360-byte report, then the cold memory: `uv run -m xyf_dev.host.census REPORT.bin`).
+Offline only."""
 
 import argparse
 import json
@@ -7,9 +8,8 @@ import struct
 import zlib
 from pathlib import Path
 
-from xyf_dev.build.probe_report import decode
-
 from .census_usb import usb_menu
+from .probe_report import decode
 
 MAGIC = 0x31534E43
 HEADER = 64
@@ -19,8 +19,6 @@ def parse(data):
     if len(data) < 360 + HEADER:
         raise ValueError('Census file too short')
     report = decode(data[:360])
-    if report['diagnostic']['version'] != 11:
-        raise ValueError('Not a census report')
     dump = data[360:]
     words = struct.unpack_from('<11I', dump)
     if words[0] != MAGIC or words[1] != 1 or words[2] != len(dump) or words[3] > 32:  # 16, product 24
@@ -587,7 +585,7 @@ FILE_BOOT_REASONS = (
     'read',
     'policy',
     'entry',
-    'report_slot',
+    'report_slot',  # this one and the next: older builds only
     'census_slot',
     'heap',
     'unmount',

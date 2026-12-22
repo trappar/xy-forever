@@ -9,7 +9,6 @@
 #include <vector>
 #include "../../native/ldr.hpp"
 #include "menu/usb_menu.hpp"
-#include "diag/warm_snapshot.hpp"
 #include "boot/cold_layout.hpp"
 #include "ui/knob_input.hpp"
 
@@ -161,7 +160,3 @@ const xyf_core::Policy sim_policy = {allowed, sizeof(allowed) / sizeof(allowed[0
 extern "C" {
 const xyf_core::Policy* volatile xy_forever_cold_policy = &sim_policy;
 }
-// The build's report fixture (xyf_dev.build.probe_report.report_only_fixture).
-extern "C" const xyf_core::Byte xy_forever_trace_expected[sizeof(xy_forever::storage_probe::Report)] = {
-#include "trace_expected.inc"
-};

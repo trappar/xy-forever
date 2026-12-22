@@ -61,12 +61,7 @@ def _function_faults(code):
     return faults
 
 
-def check_smmr_reads(out, names):
-    """Each named listing (out/NAME.asm, when built) passes smmr_read_faults."""
-    for name in names:
-        path = out / (name + '.asm')
-        if path.is_file():
-            faults = smmr_read_faults(path.read_text())
-            require(
-                not faults, '%s: %s (target/platform/smmr.hpp, anomaly 19000058)' % (path.name, '; '.join(faults[:8]))
-            )
+def check_smmr_reads(out):
+    """The module's listing (out/module.asm) passes smmr_read_faults."""
+    faults = smmr_read_faults((out / 'module.asm').read_text())
+    require(not faults, 'module.asm: %s (target/platform/smmr.hpp, anomaly 19000058)' % '; '.join(faults[:8]))

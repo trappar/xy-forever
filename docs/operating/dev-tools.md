@@ -78,6 +78,6 @@ website).
 
 ```sh
 uv run xyf-host status                      # the device over USB (--sim 127.0.0.1:7341,7342: the simulator)
-uv run -m xyf_dev.host.census REPORT.bin      # decode a device report
+uv run -m xyf_dev.host.census REPORT.bin      # decode a census file an older build wrote
 uv run scripts/dev/setup.py import-stock --from-device   # the stock pair off the OP-XY (first device install)
 ```

@@ -4,10 +4,7 @@
 #include "platform/clock.hpp"
 #include "boot/file_boot.hpp"
 #include "platform/cold_heap.hpp"
-#include "diag/storage_probe.hpp"
-#include "diag/warm_snapshot.hpp"
 #include "../../native/ldr.hpp"
-#include "../../native/trace_slot.hpp"
 #include "../../native/hash.hpp"
 #include "ui/menu.hpp"
 #include "menu/usb_menu.hpp"
@@ -62,37 +59,14 @@ U32 paint_stack() {
 }
 
 // Same admission on both processors, so the two boot decisions cannot differ
-// on content: cold LDR policy and entry (as cold.cpp re-checks), the exact
-// report slot (dry run: expected -> expected, no change) and, in census
-// builds, the zero census slot. Both later patches in cold.cpp therefore
-// succeed for an admitted image.
-// 1 when the last admitted image is plain (an official os.ldr: no
-// report slot, so no reporter); cold.cpp then boots it without the report patch.
-extern "C" {
-volatile uint32_t xy_forever_storage_image_plain XYF_DATA = 0;
-}
-
-U32 admit(Byte* image, U32 bytes) {
+// on content: cold LDR policy and entry (as cold.cpp re-checks).
+U32 admit(const Byte* image, U32 bytes) {
     const xyf_core::Policy* policy = xy_forever_cold_policy;
-    xy_forever_storage_image_plain = 0;
     if (!policy || bytes < 32 || bytes > staging_bytes - 512) return reason_size;
     xyf_core::Summary summary;
     if (xyf_core::inspect(image, bytes, *policy, summary) != xyf_core::Error::ok) return reason_policy;
     if (summary.entry != 0x11a00000u) return reason_entry;
-    const xyf_core::trace_slot::Result slot =
-        xyf_core::trace_slot::replace(image, bytes, *policy, storage_probe::carry_base, xy_forever_trace_expected,
-                                      xy_forever_trace_expected, sizeof(storage_probe::Report));
-    // no report slot at all = a plain official image. Same cold policy
-    // and entry as every image; no reporter, so no report or census slot needed.
-    if (slot.status == xyf_core::trace_slot::Status::missing_slot) {
-        xy_forever_storage_image_plain = 1;
-        result.library.flags |= 8u; // plain image admitted
-        return reason_ok;
-    }
-    if (slot.status != xyf_core::trace_slot::Status::ok) return reason_report_slot;
-    if (xyf_core::trace_slot::locate_zero(image, bytes, *policy, XYF_CENSUS_BASE, XYF_CENSUS_BYTES).status !=
-        xyf_core::trace_slot::Status::ok)
-        return reason_census_slot;
+    result.library.flags |= 8u; // admitted
     return reason_ok;
 }
 

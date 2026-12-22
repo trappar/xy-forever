@@ -61,19 +61,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.B = B
 
     def test_no_calls_no_gate(self):
-        self.assertEqual(self.B.check_mtp_usb(None, 'xyf-product', {'88a35044'}), set())
-
-    def test_refused_outside_the_mtp_usb_modes(self):  # 188: the product is one of them
-        for mode in ('xyf-mtp', None):
-            with self.assertRaises(SystemExit if self._exits() else Exception):
-                self.B.check_mtp_usb(None, mode, {'88a092ee'})
-
-    def test_kick_calls_refused_outside_the_mtp_usb_modes(self):
-        # The kicks: MTP only, in the device builds.
-        for mode in [m for m in self.B.MODES if m not in self.B.MTP_USB_MODES] + ['xyf-mtp']:
-            for call in sorted(self.B.MTP_USB_KICK_CALLS):
-                with self.assertRaises(SystemExit if self._exits() else Exception, msg=(mode, call)):
-                    self.B.check_mtp_usb(None, mode, {call})
+        self.assertEqual(self.B.check_mtp_usb(None, {'88a35044'}), set())
 
     def test_product_admits_kicks_with_its_spans(self):
         from xyf_dev.paths import STOCK_121
@@ -81,7 +69,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         boot = STOCK_121 / 'bootloader.ldr'
         if not boot.exists():
             self.skipTest('private bootloader absent')
-        allowed = self.B.check_mtp_usb(boot.read_bytes(), 'xyf-product', {'88a092ee', '88a0ba08', '88a094aa'})
+        allowed = self.B.check_mtp_usb(boot.read_bytes(), {'88a092ee', '88a0ba08', '88a094aa'})
         self.assertEqual(allowed, self.B.MTP_USB_CALLS | self.B.MTP_USB_KICK_CALLS)
         self.assertTrue(self.B.FORBIDDEN_TARGETS.isdisjoint(allowed))
 
@@ -162,15 +150,6 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         for path in (ROOT / 'target').glob('*/*.?pp'):  # host tests (*_test.cpp) are no build source
             if '#include "spans/mtp_usb_spans.hpp"' in path.read_text() and not path.name.endswith('_test.cpp'):
                 self.assertIn('defined(XYF_MTP_USB)', path.read_text(), path.name)
-
-    def _exits(self):
-        try:
-            self.B.require(False, 'probe')
-        except SystemExit:
-            return True
-        except Exception:
-            return False
-        return False
 
 
 if __name__ == '__main__':

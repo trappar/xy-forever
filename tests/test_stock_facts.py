@@ -28,7 +28,7 @@ class FactsTest(unittest.TestCase):
     def test_the_build_reads_the_facts_without_the_stock_files(self):
         B.check_boot_reservations(None)
         B.check_os_facts()
-        self.assertEqual(B.descriptor_words(b'')[4:], stock_facts.helper_crcs())
+        self.assertEqual(B.descriptor_words()[4:], stock_facts.helper_crcs())
         moved = copy.deepcopy(FACTS)
         moved['bootloader']['1.2.1']['helpers'][0]['address'] = '0x88a346a8'
         with self.assertRaisesRegex(ValueError, 'differ from outer.HELPERS'):

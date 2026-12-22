@@ -105,7 +105,6 @@ class StockOpenFlagsTest(unittest.TestCase):
 
 class FileWriteBuilderTest(unittest.TestCase):
     def test_wiring(self):
-        self.assertEqual(builder.FILE_WRITE_MODES, builder.PRODUCT_MODES)
         self.assertFalse(hasattr(builder, 'FILE_WRITE_CALLS'))  # b's write goes through the client
         self.assertTrue(builder.FORBIDDEN_TARGETS.isdisjoint(builder.FILE_CLIENT_CALLS | {'889f6dca'}))
         covered = [(a, n) for a, n, _ in builder.mtp_spans()]
