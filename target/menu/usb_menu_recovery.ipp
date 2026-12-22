@@ -23,7 +23,9 @@ void recovery_command(uint8_t seq, const uint8_t* payload, U32 length) {
     const bool start = P::get32(payload) != 0;
     if (start) {
         // The setup's own check goes through recovery_begin.
-        const U32 code = xy_forever::mods_io::setup_or_plan() ? U32(P::s_busy) : recovery_start(false);
+        // Its record "done" is a job of its own: a check begun before that is seen ended would hide how it ended.
+        const bool setup = xy_forever::mods_io::setup_or_plan() || setup_ending();
+        const U32 code = setup ? U32(P::s_busy) : recovery_start(false);
         if (code) return (void)status_only(P::t_recovery, seq, code);
     }
     uint8_t p[24];

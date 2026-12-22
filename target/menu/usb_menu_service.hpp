@@ -298,6 +298,7 @@ void settings_now();
 // opens at every start and the setup runs again. No question: power-on stays as settings.json says (absent:
 // PLAY held for the menu).
 void setup_end();
+bool setup_ending(); // that record is not seen written yet
 bool serial_off();
 bool mtp_off();
 // A key event (key_ui on_key; injected: the host's KEY command). While the trust question is open it takes every key

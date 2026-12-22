@@ -236,6 +236,7 @@ uint32_t setup_store(bool done) {
     return config_begin(text, n, "", cv::setup_path, cv::setup_old, cv::setup_part);
 }
 void setup_end() { setup_stage = 1; }
+bool setup_ending() { return setup_stage != 0; }
 // The setup's record "done"; then the menu log says so.
 void setup_finish() {
     if (setup_stage == 1) {
