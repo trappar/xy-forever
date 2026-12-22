@@ -59,8 +59,6 @@ void job_view(JobView& v) {                                             // as jo
         v.total = cg_ended;
         v.error = g.step == cg_ended ? g.error : 0u;
         v.status = g.code;
-        v.debris = 0;
-        v.commit = 0;
         return;
     }
     if (job_kind == 3) return adopt_view(v);                             // the stock entry's adoption
@@ -74,12 +72,10 @@ void job_view(JobView& v) {                                             // as jo
         v.total = c.job.total;
         v.error = c.stage == cs_ended ? c.job.error : 0u;
         v.status = c.job.code;
-        v.debris = 0;
-        v.commit = 0;
         return;
     }
     v.state = job_none;
-    v.id = v.phase = v.done = v.total = v.error = v.status = v.debris = v.commit = 0;
+    v.id = v.phase = v.done = v.total = v.error = v.status = 0;
 }
 bool content_offer() { return recovery_offer == 1; }
 const char* content_undo() {                                             // the menu's PLAY on the first row

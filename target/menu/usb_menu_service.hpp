@@ -92,13 +92,13 @@ const char* start_note();
 const char* version_label();
 const char* image_label();
 // b: the menu's state (mods_io.cpp). job_view: the running or last job as job.status sees it (state 0 none,
-// 1 running, 2 ended; a content switch, the config job, an adoption, a workspace swap; commit 0). page_serving: is A
+// 1 running, 2 ended; a content switch, the config job, an adoption, a workspace swap, the uninstall). page_serving: is A
 // XY Forever's file engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the menu's reads.
 // page_busy: a job owns the slot or its write window is closing: the menu sends no storage request then (no request;
 // A's handles are gone after the window). It only asks (the menu polls it every frame); page_claim asks as work
 // about to use storage does, and first stops the idle blob collector.
 struct JobView {
-    uint32_t state, id, phase, done, total, error, status, debris, commit;
+    uint32_t state, id, phase, done, total, error, status;
 };
 void job_view(JobView& view);
 // the boot plan is unfinished (converge.hpp plan_running_text in the fingerprint's place; one read).

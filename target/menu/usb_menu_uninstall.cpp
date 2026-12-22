@@ -230,7 +230,6 @@ void uninstall_view(JobView& v) {
     v.error = u.code ? (u.code == P::s_link ? xc::e_link : xc::e_verify) : 0u;
     v.status = u.code;
     v.state = u.step == un_done || u.step == un_failed ? job_ended : job_busy;
-    v.debris = v.commit = 0;
 }
 // It waits for a content job of its own, whose steps count as its (uninstall_turn adds them once that ends); or for any.
 static bool content_waited(const UninstallJob& u) { return u.step == un_checking || u.step == un_switching; }

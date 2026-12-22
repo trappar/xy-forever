@@ -342,12 +342,7 @@ void workspace_pump() {
     WorkspaceSlot& w = wslot();
     const U32 start = now();
     while (w.step < ws_closing && now() - start < job_slice_ms) workspace_step(w);
-    if (w.step == ws_closing && !closing) {
-        w.step = ws_ended;
-        w.ended_ms = now();
-        job_state = job_ended;
-        gc_defer_ms = now();
-    }
+    if (w.step == ws_closing && !closing) workspace_finish_now(w, w.error, w.code);
 }
 
 void workspace_view(JobView& v) {
@@ -359,8 +354,6 @@ void workspace_view(JobView& v) {
     v.total = ws_ended;
     v.error = w.step == ws_ended ? w.error : 0u;
     v.status = w.code;
-    v.debris = 0;
-    v.commit = 0;
 }
 
 void workspace_status(uint8_t seq, U32 want) {

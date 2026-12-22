@@ -356,8 +356,6 @@ void adopt_view(JobView& v) {
     v.total = content ? a.total : v.phase == 1 || v.phase == 5 || v.phase == 6 ? image : 0u;
     v.error = a.step == ad_ended ? a.error : 0u;
     v.status = a.code;
-    v.debris = a.step == ad_ended ? a.debris : 0u;
-    v.commit = 0;
 }
 // JOB_STATUS of the adoption: as the mod job's fields (see above).
 void adopt_status(uint8_t seq, U32 want) {
@@ -365,9 +363,17 @@ void adopt_status(uint8_t seq, U32 want) {
     JobView v;
     adopt_view(v);
     const bool ended = a.step == ad_ended;
-    const U32 values[11] = {
-        a.id, v.phase, v.done, v.total, v.error, ended ? a.code : 0u, (ended ? a.ended_ms : now()) - a.started_ms,
-        0,    0,       0,      v.debris};
+    const U32 values[11] = {a.id,
+                            v.phase,
+                            v.done,
+                            v.total,
+                            v.error,
+                            ended ? a.code : 0u,
+                            (ended ? a.ended_ms : now()) - a.started_ms,
+                            0,
+                            0,
+                            0,
+                            ended ? a.debris : 0u};
     job_status_reply(seq, want, values, ended && !a.error ? a.target : a.detail);
 }
 }
