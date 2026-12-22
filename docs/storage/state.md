@@ -60,8 +60,7 @@ has a `plan:` line per step.
 The menu's changes list (`target/boot/changes.hpp`) compares the saved base with the library's default (a
 firmware change is its own row), and the saved pack inputs with the packs on the device (the boot plan's own pack
 steps). Anything else the plan of the saved inputs would do (a content switch, say) is one "other changes: apply"
-row. Older builds also wrote `applied.json` (the record as the last plan applied it, for the mods rows); that
-file is left as it is.
+row.
 
 Convergence writes `converged.json` when its fingerprint differs. A plain power-on that finds the same
 configuration bytes and default can boot immediately ([boot convergence](../architecture/boot/convergence.md)).

@@ -7,8 +7,7 @@ compact, the identity first, one LF at the end. The host and browser helpers tha
 them are `clients/python/src/xy_forever/native_json.py` (`record`, `parse`, `state_slot`, `content_state`) and
 `clients/ts/src/native-json.ts` (`nativeRecord`, `parseRecord`, `contentStateHead`).
 
-There is no older format to read. A record that does not parse, names another schema or a
-newer `schema_version` is treated as the table says; nothing is migrated.
+A record that does not parse, names another schema or a newer `schema_version` is treated as the table says.
 
 | File (`/yaffs2/xy-forever/`) | Schema | Fields | Not readable |
 |---|---|---|---|

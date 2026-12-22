@@ -103,7 +103,7 @@ static bool raw_send(const uint8_t* frame, U32 n) {
     }
     return true;
 }
-// Install events (seq 0: log lines, 1.37 progress), built in log_frame: only while the install runs, the host keeps up,
+// Install events (seq 0: log lines, progress), built in log_frame: only while the install runs, the host keeps up,
 // and never from an interrupt (it may be in the middle of sending one: the frame stays untouched).
 static bool event_open() {
     ++result.log_lines;
@@ -130,7 +130,7 @@ static void log_line(const char* text) {
     for (; text && *text && n != 8 + log_text_max; ++text) payload[n++] = uint8_t(*text);
     event_send(P::t_log, n);
 }
-// boot.install's progress (1.37): phase 1 written, 2 read back; done of total sectors. Phase 1's total is set
+// boot.install's progress: phase 1 written, 2 read back; done of total sectors. Phase 1's total is set
 // before the writer runs: log_sink has no other way to know it.
 volatile U32 progress_total XYF_DATA = 0;
 // A host's INSTALL or UNINSTALL runs, and its progress so far: each report turns the USB mark (host_hollow).
@@ -388,7 +388,7 @@ void image_step() { image_hash_some(image_slice); }
 static void image_finish() { image_hash_some(boot_source_max); }
 
 // The hello text with this boot's image, Ask before USB control and its question's state, whether
-// USB mode leaves serial on and (1.33) the requests in flight: the compiled text says image=unknown, confirm=1,
+// USB mode leaves serial on and the requests in flight: the compiled text says image=unknown, confirm=1,
 // trust=none, serial=on and pipe=4 (usb_proto_ids.hpp).
 static constexpr bool starts(const char* t, const char* k) { return !*k || (*t == *k && starts(t + 1, k + 1)); }
 static constexpr U32 key_value(const char* t, const char* key,

@@ -64,13 +64,13 @@ Files, by their first 268 bytes and size, never by extension:
 | official `.tfw` | `babecafe` + `beefcafe` at 0x40 (or a bare `beefcafe`), `TESG` at +0x84 of the crypto header, format words 1, 1 |
 | LDR image | first block: XOR of its 16 bytes 0, byte 3 `0xad`, flags `0x5004`, count 0, length word = size - 16 (custom firmware or an XY Forever stage 1: not told apart) |
 | stage 2 | `XYS2`, at least 96 bytes (`xyf_stage2` checks the rest) |
+| ZIP | `PK\3\4` or `PK\5\6`: an open-xy builder ZIP, imported by the host only |
 
 Stage 2 (`target/boot/stage2.hpp` ABI 3): `stage2/main.xys2` is read by B's USB service at the first HELLO of a boot (never on a plain boot), checked (header,
-CRC, SHA-256, window `0x8ab90000..0x8ac00000`, `min_stage1` <= the stage-1 release, `MAJOR << 16 | MINOR << 8 | PATCH`: 0.1.0 is
-`0x100`, above every earlier build number) and copied to its load address; stage 2 makes no stock call and
+CRC, SHA-256, [window](../hardware/boot.md#memory-map-product), `min_stage1` <= the stage-1 release, `MAJOR << 16 | MINOR << 8 | PATCH`: 0.1.0 is
+`0x100`) and copied to its load address; stage 2 makes no stock call and
 reaches stage 1 only through the append-only services table. Any failure leaves stage 1 as before (STATUS `usb_service.stage2` says why). Built by `xyf_build.py
 --xyf-product` as `main.xys2` beside `candidate.ldr`.
-| ZIP | `PK\3\4` or `PK\5\6`: an open-xy builder ZIP, imported by the host only |
 
 Folder recognition uses the selected metadata and package files. Native package
 JSON must declare the XY Forever schema. Its `type` identifies firmware, a mod

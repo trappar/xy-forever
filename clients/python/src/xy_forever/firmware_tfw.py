@@ -1,4 +1,4 @@
-"""Queue firmware on the OP-XY for the next start. The client reads only the outer header for display
+"""Add firmware to the OP-XY: unpacked at once at the menu, else at the next start. The client reads only the outer header for display
 and duplicate detection. The device checks the package and imports the OS and factory content."""
 
 import re
@@ -174,7 +174,7 @@ def _unpack(dev, ident):
 
 
 def add_firmware(dev, data, *, startup=False, out=print, progress=None):
-    """Queue a complete .tfw and optionally save the startup pick. Return the firmware's library identity."""
+    """Send a complete .tfw, have it unpacked (now, else at the next start) and optionally save the startup pick. Return the firmware's library identity."""
     entry = firmware(data)
     info = dev.hello_info
     if not info or not info.proto.startswith('1.') or int(info.proto[2:]) < 49:

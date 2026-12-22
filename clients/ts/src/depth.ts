@@ -1,6 +1,6 @@
 // The depth rule (docs/SAFETY.md; clients/python/src/xy_forever/depth.py): no file more than MAX_FOLDERS folders below
 // /yaffs2. After the stock dev-menu MTP has walked a file 7 folders deep, the dev menu's Track 5 in that boot
-// hangs and the next boot needs a storage repair (8: unreadable; 9: it crashes). XY Forever (protocol 1.16)
+// hangs and the next boot needs a storage repair (8: unreadable; 9: it crashes). XY Forever
 // refuses deeper folders and files; these refuse first, with the reason. Reads, listing and deletes work at any depth.
 import type { DirEntry } from './client.ts';
 

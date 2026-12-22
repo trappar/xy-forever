@@ -28,7 +28,7 @@ Checked on the device (2026-11-23, build `242505c6`):
 |---|---|
 | H1: the four buttons under the screen (m1..m4) | keys 6, 7, 8, 9 |
 | H2: m4 sends a release; SHIFT (55) held with an m key | a 2.9 s hold of m4 arrived as press, then release; SHIFT + m1 arrived as both keys |
-| H3: knob clicks | their own keys, apart from turns and from each other: knob 1 = 10, knob 2 = 11, knob 3 = 12. Today's menu reads every click as PLAY |
+| H3: knob clicks | their own keys, apart from turns and from each other: knob 1 = 10, knob 2 = 11, knob 3 = 12. |
 | H4: the fourth knob's turns | records with id 4, one count each, two per detent (below) |
 
 ## Knobs (B, through the PSoC)

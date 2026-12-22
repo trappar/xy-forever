@@ -16,8 +16,7 @@ uv run -m xyf_dev.build.container run xyf-build --verify --out build/repeat     
 uv run scripts/device/device_pass.py --plan --install ../private/xy-forever/builds/IMAGE  # inspect the qualification plan
 ```
 
-`--xyf-product` is the product (boot model v3) and the only installable mode (the
-v2 two-session flow was removed); a device test build (`--xyf-crash-trigger`) installs only for its own test, the measuring build (`--xyf-frames`,
+`--xyf-product` is the product (boot model v3) and the only installable mode; a device test build (`--xyf-crash-trigger`) installs only for its own test, the measuring build (`--xyf-frames`,
 [paces.md](paces.md)) only to measure.
 Builds are deterministic, but `--verify` from a later checkout
 fails with "Source changed since build": re-verify an old build from its own commit.
@@ -37,8 +36,7 @@ A change that should not alter the firmware (refactor, comments, dead code): run
 (default `HEAD`) and from the working tree and compares the candidates. Its
 builds go to `../private/xy-forever/sessions/neutral/`.
 
-The device pass turns on no watchdog: there is none (protocol 1.14). `--plan` and simulator runs work
-offline.
+The device pass's `--plan` and simulator runs work offline.
 
 What protects an install: the build runs every CRC and call audit, `--verify` repeats the build and
 compares it; the USB install writes through the stock commit-last A/B writer (`mmc_tools` `88a06a7e`,

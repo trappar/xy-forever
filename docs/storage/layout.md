@@ -52,14 +52,14 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
 Every record is JSON, replaced through `.part` and `.old` as `config.json` is (state slots alternate instead):
 [device records](native-json/device-records.md) has each one's fields.
 
-Changes by hand (MTP, serial file commands; protocol 1.13; all of `/fat32` too: hardware/fat32.md) may touch all of `/yaffs2` except
+Changes by hand (MTP, serial file commands; all of `/fat32` too: hardware/fat32.md) may touch all of `/yaffs2` except
 `bootloader.dev` and `upgrade/` (the stock updater's inbox), both readable, never changed, renamed or
 deleted, nothing written into or renamed onto either. Details and XY Forever's own narrower rules:
 [SAFETY.md](../SAFETY.md).
 
 `<id>`: 1–31 characters, lowercase letters, digits, `-` and `_`; also the folder name.
 
-**Depth** (protocol 1.16): no file more than 6 folders below `/yaffs2` (`xy-forever/wt/a/b/c/d/x.txt`
+**Depth**: no file more than 6 folders below `/yaffs2` (`xy-forever/wt/a/b/c/d/x.txt`
 is the deepest). The stock dev-menu MTP walks `/yaffs2` with 10-entry stacks (`889f1ff6`/`889f2200`/`889f22d8`).
 On the device, after dev MTP has walked a file 7 folders deep (it lists, copies and deletes it), Track 5 in
 that boot hangs at "looking for /os.ldr" and the next boot needs a storage repair; 8 cannot be read or

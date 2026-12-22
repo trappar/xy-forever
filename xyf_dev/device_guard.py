@@ -17,7 +17,7 @@ def path_in(path, area):
 def device_guard(spec, kind, payload, test_area):
     """None when a real device may get this request, else why not. Allowed: reads (file.hash and file.read_stream among them), the screenshot,
     staging, storage.space version 1 (either storage), file.write_staged, file.delete, file.rmdir, file.mkdir, file.rename, file.copy (its target) and
-    file.write_begin (1.18; with file.write_data and file.write_end) in the test area (or with a token
+    file.write_begin (with file.write_data and file.write_end) in the test area (or with a token
     no staging or path matches), file.list, job.status, a job.cancel the device refuses, every
     restart into the menu, and the requests the device refuses without doing anything (unknown
     types, menu.continue modes it answers link, service.hold values it answers bad_request).
@@ -39,7 +39,7 @@ def device_guard(spec, kind, payload, test_area):
     if name in (
         'hello',
         'diag.status',
-        'diag.menu_log',  # 1.34: reads RAM only
+        'diag.menu_log',  # reads RAM only
         'file.read',
         'file.hash',
         'file.read_stream',
@@ -49,11 +49,11 @@ def device_guard(spec, kind, payload, test_area):
         'stage.data',
         'stage.end',
         'job.status',
-        'settings.get',  # 1.43: reads RAM only
+        'settings.get',  # reads RAM only
     ):
         return None
     if name == 'storage.space' and len(payload) in (4, 8) and payload[:4] == struct.pack('<I', 1):
-        return None  # read-only: version 1, with or without the storage (1.44)
+        return None  # read-only: version 1, with or without the storage
     if name == 'job.cancel':
         if value is None or value == 0xFFFFFFFF:
             return None  # bad_request, or a job id no job has
@@ -94,7 +94,7 @@ def device_guard(spec, kind, payload, test_area):
         if path_in(path, test_area) or payload[end + 1 :] == UNSAFE_TOKEN:
             return None
         return 'file.write_staged outside the test area %s needs a token no staging matches' % test_area
-    if name == 'file.write_begin':  # 1.18: data and end only reach what it names
+    if name == 'file.write_begin':  # data and end only reach what it names
         end = payload.find(b'\0')
         if end < 0 or len(payload) != end + 1 + 40:
             return None  # bad_request: the length does not match

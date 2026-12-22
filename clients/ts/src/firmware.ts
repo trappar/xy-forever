@@ -538,8 +538,8 @@ export async function importQueuedFirmware(
   }
 }
 
-/** Sends an OP-XY firmware .tfw for the next start, leaving the startup pick alone. An installed or queued
- * version is returned without writing, except that the original 1.2.1 .tfw is sent again when the OP-XY's 1.2.1 is
+/** Sends an OP-XY firmware .tfw, leaving the startup pick alone; importQueuedFirmware then unpacks it, or the next
+ * start does. An installed or queued version is returned without writing, except that the original 1.2.1 .tfw is sent again when the OP-XY's 1.2.1 is
  * damaged or changed: the next start replaces it. For an installed one with missing or damaged stored files, what brings
  * them back is sent (`repair`): the next start does it. Call setStartup with the returned id to pick it for that start. */
 export async function addFirmwareTfw(

@@ -166,7 +166,7 @@ def imported(session, pack_id):
 
 
 def saved(dev):
-    """(status, fields or None): config.get version 2 (protocol 1.36), with `on` ([names turned on], the same for every
+    """(status, fields or None): config.get version 2, with `on` ([names turned on], the same for every
     base; None: none saved, the enabled packs stay on) and `deleted` ([names marked]) from its `packs`, and `mods` as
     a list."""
     code, body = dev.call(

@@ -49,18 +49,18 @@ Errors: `bad_request`. Tool timeout: 5 s. Since 1.0.
 Boot the saved setup or a trial, save a new startup image, or report progress. Modes 1 to 4 answer at once with the state after the start (1); the menu then
 runs the sequence on its progress screen and USB stays up, so `job.status` follows each job (a content switch, the record, the fingerprint) and mode 0 says how
 it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that
-reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but
-installs its content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job
-makes it), and changes nothing saved: the next plain power-on finds the startup firmware's content missing and converges back to the saved inputs (xyf dev).
-Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB open. It
-never changes settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is inconclusive.
-`busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`,
-no image or an invalid base, or (mode 2) an entry marked for deletion; `link`, processor A does not serve.
+reason. Mode 1 is m4 in the menu: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but installs its
+content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job makes it), and
+changes nothing saved: the next plain power-on finds the startup firmware's content missing and converges back to the saved inputs (xyf dev). Mode 3 (since
+1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB open. It never changes
+settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is inconclusive. `busy` while a
+sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`, no image or an
+invalid base, or (mode 2) an entry marked for deletion; `link`, processor A does not serve.
 
 | Request field (41 to 72 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | API version: 1; newer is unsupported |
-| `mode` | u32 | 0 = report the sequence's state only; 1 = converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row); 2 = boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay; 3 = save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41); 4 = unpack the queued firmware `id` now, as the next start would, staying in the menu; `state` for OP-XY 1.2.1 and before the first import saved the factory files: the next start does those (since 1.54). What to do |
+| `mode` | u32 | 0 = report the sequence's state only; 1 = converge to the saved inputs, then boot the startup firmware (as m4 in the menu); 2 = boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay; 3 = save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41); 4 = unpack the queued firmware `id` now, as the next start would, staying in the menu; `state` for OP-XY 1.2.1 and before the first import saved the factory files: the next start does those (since 1.54). What to do |
 | `id` | cstr ASCII, 1..32 B | modes 2 to 4: the library entry id (1-31 of `a-z 0-9 _ -`); empty for modes 0 and 1 |
 | `sha256` | bytes[32] | confirmation: SHA-256 of all preceding request bytes. For mode 3 append the 32-byte token of the last successfully closed package.session to the hash input only. Another session or a successful request invalidates this confirmation |
 

@@ -18,13 +18,13 @@ is no doubt. The menu replays the journal, runs
 the operations returned by `plan()`, stores the
 fingerprint and boots. With no setup saved, that plan is the switch back
 to the default's own content alone (nothing saved is written; the switch ends its journal). Menu at power-on set to
-Always opens the menu instead when only the default's content is missing; its first row converges. No stock entry, or no record and no
+Always opens the menu instead when only the default's content is missing; m4 converges. No stock entry, or no record and no
 default: it adopts the stock entry first ([jobs.md](../../storage/jobs.md#the-stock-entrys-adoption)). PLAY at power-on only opens the menu,
 except to adopt, or to finish a plan
 that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). The menu stays open.
 
-Over USB, `menu.converge` (protocol 1.30) starts the same sequence: mode 1 as the first row's PLAY (`menu.continue` runs it too), mode 2 a library
-entry booted once with its own content (since 1.31 the stock base's content set first when it has none; the
+Over USB, `menu.converge` starts the same sequence: mode 1 as m4 on Home (`menu.continue` runs it too), mode 2 a library
+entry booted once with its own content (the stock base's content set first when it has none; the
 content pack steps, as every boot runs them (content is global; the pack lists saved with the default as it is); its
 content switch, then the boot: no record, default or fingerprint written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
 

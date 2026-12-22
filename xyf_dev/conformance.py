@@ -953,7 +953,7 @@ class Link:
             except OSError as error:
                 raise Fail('connection lost waiting for the reply to 0x%02x: %s' % (kind, error))
             for k, s, body in frames:
-                if (k & 0xF0) == EVENT_LOG and s == 0:  # log, progress (1.37)
+                if (k & 0xF0) == EVENT_LOG and s == 0:  # log, progress
                     events += 1
                 elif k == kind | REPLY_BIT and s == seq:
                     if len(body) < 4:

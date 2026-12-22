@@ -26,11 +26,8 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    has no serial port): the step's help says how to tell, and a Connect that finds no XY Forever after the copy says
    so. A write stuck on "looking for /os.ldr" after file transfer has its own help (closed until asked): off, then COM,
    3, 5 without file transfer; the looks then find XY Forever as usual.
-3. **XY Forever sets itself up.** Its first start opens its menu and runs the setup there: it adopts that
-   stock file (hashed, copied into library entry `opxy-121`; `docs/storage/jobs.md`) and the previous OS (entry
-   `previous` with the content as found, the default), reads the add-ons and saves the base, asking nothing
-   (power-on stays PLAY held; the step and the installed notice say to hold PLAY for the menu, and the
-   installing computer is not asked to be allowed). The page follows it over `job.status` (`plan_step` of
+3. **XY Forever sets itself up.** Its first start opens its menu and runs [the setup](../../docs/storage/onboarding.md)
+   there, asking nothing (the step and the installed notice say to hold PLAY for the menu). The page follows it over `job.status` (`plan_step` of
    `plan_steps`, its label, its job's `done` of `total`; one bar for all six steps, each its expected time's share, as on
    the OP-XY's screen: `src/lib/job-bar.ts`), shows the device's allow question if it asks, and once the setup ended and
    the default is a library entry, hands the connection to the app: the page shows every step done and an "XY Forever is installed" notice

@@ -20,7 +20,7 @@ The startup sweep takes at most 600 steps: a large interrupted cleanup can span 
 ([a deleted pack's](deleted-packs.md) doesn't).
 A serial change takes the package session; a menu change holds the storage job exclusion.
 
-Host transactions use `package.session` (protocol 1.19, session ABI 1): an owner token excludes the
+Host transactions use `package.session` (session ABI 1): an owner token excludes the
 startup sweep, MTP, other jobs and boots while the ordinary file RPCs stage/check/commit. It adds no
 storage operation. A contender cannot renew another owner's token; busy acquisition requests cannot
 keep an abandoned owner alive. Owner renewals and file activity renew the ten-second idle period;

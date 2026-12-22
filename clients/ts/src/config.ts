@@ -1,6 +1,6 @@
-// The saved inputs over USB (protocol 1.24): config.get reads them, config.set saves them. Nothing changes then:
-// the next boot of XY Forever converges to what is saved. Version 2 of both (protocol 1.36) carries the
-// content packs: the names turned on (one choice for every base since 1.39) and the delete marks (the next boot
+// The saved inputs over USB: config.get reads them, config.set saves them. Nothing changes then:
+// the next boot of XY Forever converges to what is saved. Version 2 of both carries the
+// content packs: the names turned on (one choice for every base) and the delete marks (the next boot
 // applies them). The mod fields stay in the wire format, always empty: XY Forever builds no mods.
 import { patient } from './busy.ts';
 import { sha256 } from './client.ts';
@@ -124,7 +124,7 @@ export async function configSet(
 }
 
 /**
- * Picks library entry id as the startup firmware (config.startup, protocol 1.45), as the OP-XY's Firmware page
+ * Picks library entry id as the startup firmware (config.startup), as the OP-XY's Firmware page
  * does: config.get reports it at once and the device saves it at a quiet moment. Nothing else changes now (the state
  * files, /yaffs2/content/): the next boot switches to it. Asked again while the device answers busy (it
  * converges) for up to readMs. Refused as an XyfError: not_found (no such entry), state (it does not boot alone, or it

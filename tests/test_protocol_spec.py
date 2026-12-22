@@ -99,7 +99,6 @@ class SpecTest(unittest.TestCase):
             'above max_payload',
         )
         broken(lambda s: command(s, 'file.read').update(errors=['nope']), 'not a failure status')
-        broken(lambda s: s['reserved']['statuses'].append(dict(code=16, name='later', item='x', doc='x')), 'collides')
         broken(lambda s: s['statuses'][14].update(since='1'), 'since must be')
         broken(lambda s: s['hello']['keys'][0].update(constant='max_read'), 'exactly one of')
         broken(lambda s: s['hello']['keys'][4].update(max_bytes=99), 'max_bytes must be')

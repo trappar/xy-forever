@@ -164,9 +164,7 @@ KEYS = {
     'golden': ({'name', 'message', 'direction', 'seq', 'fields', 'hex'}, {'status'}),
     'stream': ({'name', 'direction', 'chunks', 'frames', 'doc'}, set()),
     'stream_frame': ({'type', 'seq', 'payload'}, set()),
-    'reserved': ({'doc', 'statuses', 'renames', 'types'}, set()),
-    'reserved_status': ({'code', 'name', 'item', 'doc'}, set()),
-    'rename': ({'status', 'from', 'to', 'item'}, set()),
+    'reserved': ({'doc', 'types'}, set()),
     'reserved_types': ({'first', 'last', 'kind', 'item', 'doc'}, set()),
 }
 
@@ -591,20 +589,6 @@ def validate(spec):
     r = spec['reserved']
     if c.obj(r, 'reserved', 'reserved'):
         c.text(r['doc'], 'reserved.doc')
-        for i, s in enumerate(r['statuses']):
-            where = 'reserved.statuses[%d]' % i
-            if c.obj(s, 'reserved_status', where):
-                if s['code'] in statuses.values() or s['name'] in statuses:
-                    c.fail(where, 'reserved status %r collides with a defined one' % (s['name'],))
-                if not isinstance(s['code'], int) or s['code'] < len(statuses):
-                    c.fail(where, 'reserved codes follow the defined ones')
-        c.unique([s.get('code') for s in r['statuses']], 'reserved.statuses', 'code')
-        c.unique([s.get('name') for s in r['statuses']], 'reserved.statuses', 'name')
-        by_code = {v: k for k, v in statuses.items()}
-        for i, n in enumerate(r['renames']):
-            where = 'reserved.renames[%d]' % i
-            if c.obj(n, 'rename', where) and by_code.get(n['status']) != n['from']:
-                c.fail(where, 'status %r is not named %r' % (n['status'], n['from']))
         ranges = []
         for i, t in enumerate(r['types']):
             where = 'reserved.types[%d]' % i
@@ -1409,14 +1393,7 @@ def render_md(spec, cases=None):
         % ', '.join(c['type'] for c in hidden),
     ]
     r = spec['reserved']
-    items = (
-        ['Status %d `%s`: %s (item %s).' % (s['code'], s['name'], s['doc'], s['item']) for s in r['statuses']]
-        + [
-            'Status %d is to be renamed `%s` (now `%s`; item %s).' % (n['status'], n['to'], n['from'], n['item'])
-            for n in r['renames']
-        ]
-        + ['Types %s..%s: %s.' % (t['first'], t['last'], t['doc']) for t in r['types']]
-    )
+    items = ['Types %s..%s: %s.' % (t['first'], t['last'], t['doc']) for t in r['types']]
     md += ['', '## Reserved for later versions', '', ' '.join([r['doc']] + items)]
     pages['events-dev.md'] = (
         'events, developer commands, reserved',

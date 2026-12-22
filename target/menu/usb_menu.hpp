@@ -239,7 +239,7 @@ bool accept_image(bool uninstall, bool descriptor, uint32_t size, const uint8_t*
 // is ciphertext afterwards (read-back compares ciphertext; no second INSTALL
 // of the same staging).
 bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc);
-// boot.install's progress (1.37): 88a06a7e is one blocking call with no progress of its own, but it logs each
+// boot.install's progress: 88a06a7e is one blocking call with no progress of its own, but it logs each
 // 128-sector write as "write sectors: FIRST-LAST" (mmc_tools[117]). The LAST sector of such a line, else 0.
 uint32_t writer_sectors(const char* line);
 // The line it logs after its own read-back, before the header that makes the new image the active one.
