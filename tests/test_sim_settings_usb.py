@@ -27,16 +27,13 @@ class SettingsOverUsb(unittest.TestCase):
     tearDown, connect, wait = T.SimulatorTest.tearDown, T.SimulatorTest.connect, T.SimulatorTest.wait
 
     def setUp(self):
-        if 'newer' in self._testMethodName:  # a newer XY Forever's record, before the menu reads it
-            seeded = self.seeded / 'xy-forever/settings.json'
-            self.addCleanup(seeded.write_bytes, seeded.read_bytes())
-            seeded.write_bytes(NEWER)
         if (
             'repair' in self._testMethodName
         ):  # a start that repairs storage (a slow checkpoint), Ask before USB control as stored
             T.SimulatorTest.setUp(self, ask=True, faults={'needs_repair': 1, 'unmount_ms': 600000})
             return
-        T.SimulatorTest.setUp(self)
+        # a newer XY Forever's record, before the menu reads it
+        T.SimulatorTest.setUp(self, settings=NEWER if 'newer' in self._testMethodName else None)
 
     def stored(self):
         return json.loads((self.dir / 'yaffs2/xy-forever/settings.json').read_text())

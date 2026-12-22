@@ -2,6 +2,7 @@
 // ---- yaffs: the host folder standing in for /yaffs2 (A) ------------------------------------
 struct Handle {
     bool used = false, directory = false, written = false, library = false;
+    bool reads = false; // opened to read only: close_file() keeps its fd
     int place = 0; // read_fault's: 1 in tmp/, 3 in blobs/, 4 a stored file's copy (asset.part)
     int fd = -1;
     int watch = -1; // its index in XYF_SIM_WATCH_READS (-1: not watched)
@@ -102,6 +103,34 @@ int watched(const char* path) {
     }
     return -1;
 }
+// The fds of the last files closed after reading, for the next open of the same file: the menu reads a few small files again
+// and again, and a host open costs ten times a stat. Held open, a file keeps its inode, and an fd reads it as it is now.
+struct Kept {
+    int fd = -1;
+    dev_t device = 0;
+    ino_t file = 0;
+} kept[32];
+unsigned kept_next = 0;
+int take_kept(const struct stat& st) {
+    for (Kept& k : kept)
+        if (k.fd >= 0 && k.file == st.st_ino && k.device == st.st_dev) {
+            const int fd = k.fd;
+            k.fd = -1;
+            if (!lseek(fd, 0, SEEK_SET)) return fd;
+            close(fd);
+        }
+    return -1;
+}
+void keep(int fd) {
+    struct stat st;
+    if (fstat(fd, &st) || !st.st_nlink) { // deleted since
+        close(fd);
+        return;
+    }
+    Kept& k = kept[kept_next++ % 32];
+    if (k.fd >= 0) close(k.fd);
+    k = {fd, st.st_dev, st.st_ino};
+}
 int open_file(const char* path, bool write, bool create, bool truncate, bool exclusive, uint32_t mode = 0644) {
     std::string where;
     if (path && strstr(path, "/xy-forever/stage2/")) ++shared->stage2_opens;          // test count
@@ -111,14 +140,16 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
     if ((write || create || truncate) && !media(error)) return fail(error);
     if ((create || truncate) && write_fault(0, error, false)) return fail(error);
     struct stat st;
-    if (!stat(where.c_str(), &st)) {
+    const bool there = !stat(where.c_str(), &st), reads = !write && !create && !truncate;
+    if (there) {
         if (S_ISDIR(st.st_mode)) return fail(21);
         if (!(st.st_mode & 0777)) return fail(5); // a test's unreadable file (chmod 0), whoever runs the simulator
-    }
+    } else if (reads) return fail(errno);
     const int flags =
         (write ? O_RDWR : O_RDONLY) | (create ? O_CREAT : 0) | (truncate ? O_TRUNC : 0) | (exclusive ? O_EXCL : 0);
-    const bool made = create && access(where.c_str(), F_OK) != 0;
-    const int fd = open(where.c_str(), flags, mode);
+    const bool made = create && !there;
+    int fd = reads ? take_kept(st) : -1;
+    if (fd < 0) fd = open(where.c_str(), flags, mode);
     if (fd < 0) return fail(errno);
     if (made) blob_changed(where);
     for (unsigned i = 0; i != max_handles; ++i)
@@ -127,6 +158,7 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
             handles[i].used = true;
             handles[i].fd = fd;
             handles[i].written = create || truncate;
+            handles[i].reads = reads;
             handles[i].watch = watched(path);
             handles[i].place = !path                              ? 0 :
                                strstr(path, "/asset.part")        ? 4 :
@@ -177,7 +209,8 @@ int write_file(int h, const uint8_t* data, uint32_t count) {
 int close_file(int h) {
     if (handle_of(h) < 0) return fail(9);
     if (handles[h].dir) closedir(handles[h].dir);
-    if (handles[h].fd >= 0) close(handles[h].fd);
+    if (handles[h].fd >= 0 && handles[h].reads) keep(handles[h].fd);
+    else if (handles[h].fd >= 0) close(handles[h].fd);
     const bool written = handles[h].written;
     handles[h] = Handle();
     if (written) storage_op_done();
@@ -380,7 +413,9 @@ void look_ahead(int i) {
     if (lstat((handles[i].folder + "/" + e->d_name).c_str(), &st)) st.st_mode = e->d_type == DT_DIR ? S_IFDIR : S_IFREG;
     const uint32_t type = S_ISLNK(st.st_mode) ? 2 : S_ISDIR(st.st_mode) ? 3 : 1;
     const std::string where = handles[i].folder + "/" + e->d_name;
-    const bool hard = type == 1 && (file_names(where).empty() ? st.st_nlink > 1 : !hardlink_of(where).empty());
+    const std::vector<std::string> names =
+        type == 1 && st.st_nlink > 1 ? file_names(where) : std::vector<std::string>();
+    const bool hard = type == 1 && st.st_nlink > 1 && (names.empty() || names[0] != where);
     w32(file + 0x64, type);
     w32(file + 0x68, type == 1 ? uint32_t(st.st_size) : 0);
     w32(object + 0x64, hard ? 4 : type);
