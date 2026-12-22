@@ -106,6 +106,8 @@ class Held(OfficialSetup):
         names = [str(path.relative_to(self.root)) for path in (catalog, saved)]
         self.assertTrue(self.sim.control('hardlink ' + ' '.join(names))['ok'])
         wanted = {**self.files, 'presets/synth/init.json': b'{"synth": 2}', 'samples/new.wav': b'new'}
+        alike = {'samples/aed.wav': b'one', 'samples/gbh.wav': b'two'}  # the same firmware_name_key
+        wanted.update(alike)
         self.add(archive(wanted, damaged=[LARGE, 'op1_factory.json']))
         self.entry('opxy-126', wanted)
         self.assertTrue(saved.samefile(catalog))
@@ -119,7 +121,7 @@ class Held(OfficialSetup):
                 blob.chmod(0o644)
             blob.write_bytes(damage)
             blob.chmod(0o444)
-        self.add(archive(later, damaged=[LARGE, 'samples/new.wav'], version=(1, 2, 7, 0)))
+        self.add(archive(later, damaged=[LARGE, 'samples/new.wav', *alike], version=(1, 2, 7, 0)))
         self.entry('opxy-127', later)
 
     def test_an_unreadable_file_is_replaced_and_a_wrong_copy_is_not_stored(self):

@@ -208,11 +208,10 @@ Status list_next(Listing& listing, Work* work) {
         if ((previous & 31u) == 31u && !checkpoint(work)) return Status::cancelled;
         const Entry& other = entries[previous];
         U32 a = entry.name_size - (entry.directory ? 1 : 0), b = other.name_size - (other.directory ? 1 : 0);
-        U32 common = a < b ? a : b;
-        if (!same_prefix(entry.name, other.name, common)) continue;
-        if (a == b) return Status::duplicate;
-        if ((a < b && !entry.directory && other.name[a] == '/') || (b < a && !other.directory && entry.name[b] == '/'))
-            return Status::layout;
+        // Whether the shorter name could be the longer one's folder, before the names: most share a long folder path.
+        if (a < b && (entry.directory || other.name[a] != '/')) continue;
+        if (b < a && (other.directory || entry.name[b] != '/')) continue;
+        if (same_prefix(entry.name, other.name, a < b ? a : b)) return a == b ? Status::duplicate : Status::layout;
     }
     cursor += 46 + variable;
     listing.cursor = cursor;
