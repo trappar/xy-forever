@@ -113,6 +113,20 @@ class FirmwareInbox(packs.PackSetup):
         self.assertEqual(path.stat().st_mode & 0o777, 0o444)
         self.assertEqual(path.read_bytes(), packs.SAMPLE)
 
+    def test_importing_again_restores_a_missing_blob(self):
+        self.boot()
+        original = {p.name: (p.stat().st_ino, p.read_bytes()) for p in self.entry.iterdir()}
+        blob = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
+        blob.unlink()
+        self.file.write_bytes(firmware())
+        self.restart_menu()
+        self.boot()
+        self.assertEqual(blob.read_bytes(), packs.SAMPLE)
+        self.assertEqual(blob.stat().st_mode & 0o777, 0o444)
+        self.assertEqual({p.name: (p.stat().st_ino, p.read_bytes()) for p in self.entry.iterdir()}, original)
+        self.assertFalse(self.file.exists())
+        self.assertFalse(list((self.root / resume.TMP).glob('pkg-r-*')))
+
     def test_same_os_different_content_keeps_both_the_installed_entry_and_upload(self):
         self.boot()
         original = (self.entry / 'content.sha256').read_bytes()

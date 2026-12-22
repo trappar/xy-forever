@@ -349,12 +349,6 @@ static void pack_import_step(PackImportJob& j) {
     switch (j.step) {
     case ps_admit:
         code = pack_import_admit(j);
-        if (!code && j.firmware.id[0] && j.installed) {
-            pack_import_phase = pack_staging;
-            pack_import_total = j.layout.files;
-            j.step = ps_extract;
-            return;
-        }
         j.step = j.peek ? ps_list : ps_window;
         break;
     case ps_list: {
@@ -416,8 +410,12 @@ static void pack_import_step(PackImportJob& j) {
     }
     case ps_record:
         code = j.firmware.id[0] ? firmware_record(j) : pack_import_record(j);
-        if (j.installed) {
-            if (!code && j.firmware.id[0]) code = firmware_baseline(j);
+        if (j.installed) { // a firmware's duplicate: nothing to publish
+            if (!code) code = firmware_baseline(j);
+            if (!code && !(code = pack_progress_remove(j))) {
+                if (j.io.rmdir(j.staging)) code = P::s_storage;
+                else j.created = false;
+            }
             pack_import_end(j, code);
             return;
         }

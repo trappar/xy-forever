@@ -19,6 +19,7 @@ static U32 firmware_extract(PackImportJob& j, U32 index, uint8_t* hex) {
     const auto status = zip::extract(j.archive, index, j.inflate, {&j, pack_import_sink}, result, &j.work);
     if (!j.source.settle()) return P::s_storage;
     if (status == zip::Status::cancelled) return P::s_cancelled;
+    if (status == zip::Status::io) return P::s_storage;
     if (status != zip::Status::ok) return status == zip::Status::checksum ? P::s_crc : P::s_image;
     pack_hash::Digest d;
     if (!j.hash.finish(d)) return P::s_sha;
@@ -26,6 +27,7 @@ static U32 firmware_extract(PackImportJob& j, U32 index, uint8_t* hex) {
     return P::s_ok;
 }
 
+// s_ok, s_sha (another size or other bytes), or why the file could not be read.
 static U32 firmware_verify(PackImportJob& j, const char* path, U32 size, const uint8_t* expected) {
     const int fd = j.io.open(path, false);
     if (fd < 0) return P::s_storage;
@@ -41,10 +43,15 @@ static U32 firmware_verify(PackImportJob& j, const char* path, U32 size, const u
             j.io.fail(r);
             break;
         }
-        if (r.value < 0 || U32(r.value) > size - bytes) break;
+        if (r.value < 0) break;
+        if (U32(r.value) > size - bytes) {
+            code = P::s_sha;
+            break;
+        }
         if (!r.value) {
             uint8_t hex[64];
             pack_hash::Digest d;
+            code = P::s_sha;
             if (bytes != size || !j.hash.finish(d)) break;
             firmware_hex(hex, d);
             code = P::s_ok;
@@ -56,6 +63,12 @@ static U32 firmware_verify(PackImportJob& j, const char* path, U32 size, const u
         bytes += U32(r.value);
     }
     return j.io.close(fd) ? U32(P::s_storage) : code;
+}
+
+// A file this import just wrote: other bytes there are the storage's fault, not the archive's.
+static U32 firmware_written(PackImportJob& j, const char* path, U32 size, const uint8_t* expected) {
+    const U32 code = firmware_verify(j, path, size, expected);
+    return code == P::s_sha ? U32(P::s_storage) : code;
 }
 
 // Reserve two checkpoint lists, the asset list, the overlay lists for 1.2.1, and room
@@ -75,7 +88,7 @@ U32 firmware_admit(PackImportJob& j) {
     for (U32 i = 0; i != 4; ++i)
         if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
     const int folder = pack_kind(j.io, "/yaffs2/xy-forever", "firmware");
-    if (folder != 1 && folder != -2) return P::s_refused;
+    if (folder != 1 && folder != -2) return P::s_storage;
     if (!join(j.target, firmware_root, "/", j.firmware.id)) return P::s_refused;
     const int existing = folder == 1 ? pack_kind(j.io, firmware_root, j.firmware.id) : -2;
     if (existing != 1 && existing != -2) return P::s_storage;
@@ -109,7 +122,7 @@ U32 firmware_admit(PackImportJob& j) {
     U32 code = firmware_extract(j, version, j.os_hash);
     if (code) return code;
     const auto& os = j.entries[j.os_index];
-    if (os.size > firmware_buffer_bytes || os.size < 32) return P::s_too_large;
+    if (os.size > firmware_buffer_bytes || os.size < 32) return P::s_image;
     code = firmware_extract(j, j.os_index, j.os_hash);
     if (code) return code;
     xyf_core::Summary summary;
@@ -124,10 +137,9 @@ U32 firmware_admit(PackImportJob& j) {
         if (code) return code;
         j.installed = true;
     }
-    // Keep the archive open to compare the complete factory list for the same OS. Never
-    // overwrite an owner's modified set or mistake a new content version for a duplicate.
-    if (j.installed) return P::s_ok;
-    if ((code = firmware_space(j, os.size))) return code;
+    // A duplicate goes on too: its missing blobs are stored again, then its complete factory list is compared.
+    // Never overwrite an owner's modified set or mistake a new content version for a duplicate.
+    if (!j.installed && (code = firmware_space(j, os.size))) return code;
     return j.source.close(true);
 }
 
@@ -156,6 +168,7 @@ U32 firmware_window(PackImportJob& j) {
             if (i >= 8 || found < 0 || !join(path, j.staging, "/", name) || j.io.unlink(path)) return P::s_storage;
         }
     }
+    if (j.installed) return P::s_ok; // only missing blobs are written
     if (!join(path, j.staging, "/os.ldr")) return P::s_storage;
     int fd = -1;
     U32 code = file_client::open_write(path, fd, mounted);
@@ -170,7 +183,7 @@ U32 firmware_window(PackImportJob& j) {
     if (mounted == file_client::mounted_stale) return P::s_link;
     const U32 closed = file_client::close_write(fd, mounted);
     if (code || closed) return code ? code : closed;
-    return firmware_verify(j, path, os.size, j.os_hash);
+    return firmware_written(j, path, os.size, j.os_hash);
 }
 
 static U32 firmware_member(PackImportJob& j) {
@@ -182,10 +195,6 @@ static U32 firmware_member(PackImportJob& j) {
     if (code) return code;
     j.ref_members[j.refs] = uint16_t(index);
     j.ref_order[j.refs] = uint16_t(j.refs);
-    if (j.installed) {
-        pack_import_done = ++j.refs;
-        return P::s_ok;
-    }
     char path[file_engine::max_path];
     ml::blob_path(path, reinterpret_cast<const char*>(hash));
     // The source stays open, so A cannot stage links here. Check the same seal as the link
@@ -219,7 +228,7 @@ static U32 firmware_member(PackImportJob& j) {
         if (!code && !pack_import_flush(j)) code = P::s_storage;
         if (!pack_import_close(j)) code = P::s_storage;
         if (code) return code;
-        code = firmware_verify(j, j.partial, e.size, hash);
+        code = firmware_written(j, j.partial, e.size, hash);
         if (code) return code;
         if ((!r.value && j.io.unlink(path) < 0) || j.io.rename(j.partial, path)) return P::s_storage;
         j.partial[0] = 0;
@@ -307,12 +316,6 @@ static U32 firmware_baseline(PackImportJob& j) {
     firmware_hex(hash, digest);
     const U32 current = firmware_verify(j, xc::managed_list, n, hash);
     if (!current || current == P::s_cancelled || j.io.lost()) return current;
-    if (j.installed) {
-        const U32 code = enter_writes();
-        if (code) return code;
-        writes_due = storage_used = 1;
-        writes_ms = now();
-    }
     if (j.io.mkdir(job_tmp) || j.io.mkdir(xc::saved_folder)) return P::s_storage;
     for (U32 i = 0; i < j.refs; ++i) {
         if (!xt::same(pack_import_relative(j, i), xc::catalog)) continue;
