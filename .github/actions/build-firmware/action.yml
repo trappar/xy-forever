@@ -8,6 +8,9 @@ inputs:
   out:
     description: Directory for os.ldr, manifest.json and os.ldr.sha256
     default: build/artifact
+  chrome:
+    description: Warm Chrome for the site checks that follow (the mise action)
+    default: 'false'
 outputs:
   image:
     description: First 8 hex characters of os.ldr's SHA-256
@@ -21,6 +24,7 @@ runs:
     - uses: ./.github/actions/mise
       with:
         toolchain: 'true'
+        chrome: ${{ inputs.chrome }}
     - name: Build and verify the product while installing site dependencies
       shell: bash
       env:

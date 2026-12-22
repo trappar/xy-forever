@@ -142,6 +142,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/mise
+        with:
+          chrome: 'true'
       - run: uv sync --locked --no-group native
       - run: pnpm install --frozen-lockfile
       - name: Install page and app (mise run web-e2e)
@@ -170,6 +172,8 @@ jobs:
           persist-credentials: false
       - id: firmware
         uses: ./.github/actions/build-firmware
+        with:
+          chrome: 'true'
       - uses: ./.github/actions/pages-check
         with:
           token: ${{ github.token }}
