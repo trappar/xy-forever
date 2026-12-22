@@ -773,39 +773,12 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertIn('word(vtable + 0x14) != executor', engine)  # the CRC-checked class executor
 
     def test_a_decides_on_its_own_copy_of_the_path(self):
-        """The stock path buffer is the interrupt's (any later request's body lands there);
-        a copies it (<= max_path bytes), decides on the copy and points the request at the copy
-        before any executor runs, so the executor uses the path that was checked."""
+        """The stock path buffer is the interrupt's: a later request's body may land there between the copy and
+        the decision, which the simulator cannot reproduce (that the copy runs: test_simulator.py,
+        test_engine_refuses_brick_paths_on_a_with_b_bypassed)."""
         engine = self.body(self.server, 'void serve_engine(')
-        copy = engine.index('if (!(path_copy[i] = char(byte(path_buffer + i)))) break;')
-        point = engine.index('word(request + 0x18) = XYF_ADDR(U32, path_copy);')
-        decide = engine.index('file_engine::decide_request(')
-        self.assertLess(copy, point)
-        self.assertLess(point, decide)
-        loop = engine.rindex('\n', 0, engine.rindex('\n', 0, copy))  # the line before the copy
-        self.assertIn('for (U32 i = 0; i != max_path; ++i)\n', engine[loop:copy])
         self.assertIn('path_pointer == path_buffer ? path_copy : 0, state, source);', engine)
         self.assertEqual(engine.count('path_buffer'), 3)  # the pointer check, the copy, the decision
-        self.assertIn('char path_copy[max_path]', self.server)
-
-    def test_a_keeps_the_marker_around_every_removal(self):
-        """Unlink and rmdir run between a stat of the marker before (a path resolving to the
-        marker's object is refused) and after (a marker that was there and is gone is re-created,
-        lowercase, the name the 1.2.1 bootloader asks for)."""
-        self.assertIn('const char marker_path[] = "/yaffs2/bootloader.dev";', self.server)
-        engine = self.body(self.server, 'void serve_engine(')
-        case = engine[engine.index('case file_engine::run_path: {') :]
-        case = case[: case.index('case file_engine::run_rename_from:')]
-        before = case.index(
-            'const bool marker = (op == 0x25u || op == 0x27u) && marker_exists();'
-        )  # one stat a request
-        refuse = case.index('if (marker && stat_into(path_copy, marker_record[1]) && same_object()) {')
-        run = case.index('stock<0x889f6feau, void>(request);')
-        after = case.index('if (marker && !stat_into(marker_path, marker_record[1])) restore_marker(op);')
-        self.assertLess(before, refuse)
-        self.assertLess(refuse, run)
-        self.assertLess(run, after)
-        self.assertIn('session.reply(request, 0xffffffffu, error_access);', case[refuse:run])
 
     def test_no_other_storage_decision_remains(self):
         for name in (

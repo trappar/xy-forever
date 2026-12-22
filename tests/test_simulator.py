@@ -318,7 +318,7 @@ class SimulatorTest(unittest.TestCase):
         """Kept: Protected paths: A refuses brick paths itself, even with B bypassed."""
         root = self.dir / 'yaffs2'
         (root / 'bootloader.dev').write_bytes(b'dev menu\n')
-        for name in ('probe-1', 'probe-2', 'xy-forever/log/old.bin'):
+        for name in ('probe-1', 'probe-2', 'probe-3', 'probe-4', 'xy-forever/log/old.bin'):
             (root / name).write_bytes(b'x')
         (root / 'emptydir').mkdir()
         bootpart = self.dir / 'bootpart.bin'
@@ -369,9 +369,30 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.a_request(PATH_CLASS, 0x27, path='/yaffs2/emptydir'), (0, 0))
         self.assertFalse((root / 'xy-forever/log/old.bin').exists() or (root / 'emptydir').exists())
         self.assertTrue((root / 'newdir').is_dir())
+        # The marker by another name: yaffs follows a link inside the path.
+        (root / 'alias').symlink_to(root)
+        for op in (0x25, 0x27):
+            self.assertEqual(self.a_request(PATH_CLASS, op, path='/yaffs2/alias/bootloader.dev'), (-1, EACCES), hex(op))
+        self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
+        # A runs its own copy of the path, the one it checked, whatever reaches the stock buffer meanwhile.
+        self.assertTrue(self.sim.control('swap /yaffs2/bootloader.dev')['ok'])
+        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/probe-2'), (0, 0))
+        self.assertFalse((root / 'probe-2').exists())
+        self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
+        self.sim.set('full_path', 1)  # 240 bytes in the stock buffer, no NUL: no path A can check
+        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/' + 'a' * 232), (-1, EACCES))
+        # A marker that goes with an unlink or a rmdir is re-created (empty); one that was absent never is.
+        for op, name in ((0x25, 'probe-3'), (0x27, 'newdir')):
+            self.sim.set('vanish_marker', 1)
+            self.assertEqual(self.a_request(PATH_CLASS, op, path='/yaffs2/' + name), (0, 0))
+            self.assertFalse((root / name).exists())
+            self.assertEqual((root / 'bootloader.dev').read_bytes(), b'', hex(op))
+            (root / 'bootloader.dev').write_bytes(b'dev menu\n')
+        (root / 'bootloader.dev').unlink()
+        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/probe-4'), (0, 0))
+        self.assertFalse((root / 'bootloader.dev').exists())
         self.assertEqual(self.a_request(PARTITION_CLASS, 9), (3, 0))  # op 9: the window closed
         self.sim.set('hold_clock', 0)
-        self.assertTrue((root / 'bootloader.dev').exists())
         self.assertEqual(bootpart.read_bytes() if bootpart.exists() else None, before)
 
     @pytest.mark.sim
