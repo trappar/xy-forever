@@ -1,7 +1,9 @@
 """Stock OS and factory data are verified and retained independently."""
 
 import hashlib
+import json
 import os
+import shutil
 import struct
 import unittest
 from unittest.mock import patch
@@ -12,6 +14,7 @@ import test_sim_pack_import as packs
 from test_ldr import image
 from test_sim_firmware_import import FACTORY, GOOD_OS, firmware
 
+from xy_forever import device_jobs
 from xy_forever.usb_proto import ids
 
 
@@ -216,6 +219,61 @@ class RecoveryImport(ArchiveSetup):
         self.boot()
         self.assertFalse(self.archive.exists())
         self.assertEqual(self.check(), (1, 1))
+
+    @pytest.mark.gate  # a changed list, then a damaged record, then nothing left to repair
+    @pytest.mark.uses('host/sim/')
+    def test_adding_the_original_as_firmware_replaces_a_damaged_or_changed_entry(self):
+        added = self.inbox / 'opxy-121.tfw'
+        self.archive.rename(added)
+        archive = added.read_bytes()
+
+        def add():
+            if not added.exists():
+                added.write_bytes(archive)
+            self.restart()
+            self.boot()
+            self.assertFalse(added.exists())
+            self.assertEqual((self.stock / 'os.ldr').read_bytes(), GOOD_OS)
+            self.assertEqual((self.stock / 'content.sha256').read_bytes(), adopt.official_list(FACTORY))
+            return self.stock.stat().st_ino
+
+        self.assertNotEqual(self.os, GOOD_OS)
+        first = add()
+        self.assertEqual(self.edited.read_bytes(), packs.SAMPLE)  # its content came with it
+        listing = self.stock / 'content.sha256'
+        listing.write_bytes(listing.read_bytes().replace(b'hat.wav', b'hot.wav'))
+        second = add()
+        self.assertNotEqual(first, second)
+        self.assertEqual(add(), second)  # intact: left as it is
+
+    @pytest.mark.gate  # a start whose only 1.2.1 has an unreadable record
+    @pytest.mark.uses('host/sim/')
+    def test_adding_the_original_as_firmware_replaces_an_unreadable_record(self):
+        self.archive.rename(self.inbox / 'opxy-121.tfw')
+        shutil.rmtree(self.base / 'firmware/opxy-121-stock', ignore_errors=True)
+        (self.stock / 'os.ldr').write_bytes(GOOD_OS)
+        (self.stock / 'content.sha256').write_bytes(adopt.official_list(FACTORY))
+        record = self.stock / 'manifest.json'
+        record.write_bytes(b'{')
+        self.restart()
+        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        for _ in range(200):
+            if record.read_bytes() != b'{':
+                break
+            self.sim.advance(50)
+        self.assertEqual(json.loads(record.read_bytes())['kind'], 'official')
+
+    @pytest.mark.gate  # one import stopped between the two renames, one resumed
+    @pytest.mark.uses('host/sim/')
+    def test_a_replacement_cut_after_the_old_entry_left_ends_at_the_next_start(self):
+        self.archive.rename(self.inbox / 'opxy-121.tfw')
+        self.stock.rename(self.base / 'tmp/pkg-v1-delete-7')
+        self.restart()
+        self.boot()
+        self.assertEqual((self.stock / 'os.ldr').read_bytes(), GOOD_OS)
+        self.assertEqual(list((self.base / 'tmp').glob('pkg-v1-delete-*')), [])
 
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)

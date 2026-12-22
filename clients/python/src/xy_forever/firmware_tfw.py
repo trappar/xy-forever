@@ -5,9 +5,9 @@ import re
 import struct
 from dataclasses import dataclass
 
-from . import host_write, package_records, package_store
+from . import dev_entry, host_write, native_json, package_records, package_store, recovery
 from . import usb_proto as P
-from .common import Refused
+from .common import Refused, sha256_hex
 
 INBOX = package_store.ROOT + '/inbox'
 HEAD = 0x80 + 0x9C + 32
@@ -48,9 +48,30 @@ def firmware(data):
     return entry
 
 
+def _repairs(store, entry, data):
+    """OP-XY 1.2.1 can't be deleted where it is kept for recovery: its original .tfw replaces a damaged or changed
+    entry at the next start instead. The device decides the same way (firmware_stock_intact)."""
+    if entry.id != 'opxy-121' or not recovery.supported(store.dev) or sha256_hex(data) != recovery.ARCHIVE_SHA256:
+        return False
+    path = f'{package_store.LIBRARY}/{entry.id}'
+    try:
+        if package_records.values(store.read(path + '/manifest.json', optional=True) or b'').get('kind') != 'official':
+            return True
+    except native_json.RecordError:
+        return True
+    return any(
+        store.sha256(f'{path}/{name}', size, optional=True) != bytes.fromhex(expected)
+        for name, size, expected in (
+            ('os.ldr', dev_entry.STOCK_BYTES, dev_entry.STOCK_SHA256),
+            ('content.sha256', 0, recovery.LIST_SHA256),
+        )
+    )
+
+
 def _queue(store, entry, data, progress):
     folders = {name for kind, _, name in store.entries(package_store.LIBRARY) if kind == 1}
-    if entry.id.encode() in folders:
+    installed = entry.id.encode() in folders
+    if installed and not _repairs(store, entry, data):
         path = f'{package_store.LIBRARY}/{entry.id}'
         manifest = store.read(path + '/manifest.json', optional=True)
         if (
@@ -69,6 +90,8 @@ def _queue(store, entry, data, progress):
         ):
             continue
         path = INBOX + '/' + raw.decode()
+        if installed and path == recovery.ARCHIVE:
+            continue  # it leaves the library's entry as it is
         if size >= 0x45:
             code, head = store.dev.read_file(path, 0, HEAD)
             package_store.check(code, 'read ' + path)
@@ -86,7 +109,7 @@ def _queue(store, entry, data, progress):
                 folders.add(pending.id.encode())
         if path.lower() == entry.path:
             raise Refused(f'{path} is in use. Move it before adding {entry.name}.')
-    if len(folders) >= P.ids.MAX_LIBRARY:
+    if not installed and len(folders) >= P.ids.MAX_LIBRARY:
         raise Refused('The firmware library is full. Delete a firmware first.')
     code, _ = host_write.put_checked(store.dev, data, entry.path, progress, say=lambda _: None)
     package_store.check(code, 'upload ' + entry.path)

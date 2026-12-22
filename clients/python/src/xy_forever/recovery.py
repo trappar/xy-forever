@@ -8,6 +8,8 @@ from .common import Refused, sha256_hex
 
 # Exact bytes of the original opxy_firmware_1_2_1.tfw. The outer version is only a preview.
 ARCHIVE_SHA256 = '23ef2b1ddd4e6aa1d7926d79f4c0b6df2583575959109d6f1293b5f92f787fbb'
+# OS 1.2.1's content.sha256 with every factory file as shipped (target/menu/usb_menu.hpp official_list_sha256).
+LIST_SHA256 = '93cca07027e1f619fb00ed96475fd62b5ec0903663e4ae2c1b8c4a7e6cb548ff'
 ARCHIVE = package_store.ROOT + '/inbox/recovery-121.tfw'
 BACKUP = package_store.ROOT + '/recovery/backup.ldr'
 OS = package_store.ROOT + '/recovery/os.ldr'

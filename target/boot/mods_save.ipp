@@ -502,6 +502,10 @@ uint32_t pack_scan_step() {
         copy(sv.late_id, c->items[late].id, sizeof(sv.late_id)); // its row then (the library is read again between)
         sv.late = 2;
     }
+    // OP-XY 1.2.1 added again may take the place of a damaged or changed entry: its content follows when it starts.
+    for (uint32_t i = 0; sv.why != why_once && xg::same(sv.base, adopt_id) && i != pk_actual.firmware_count; ++i)
+        if (xg::same(pk_actual.firmware[i].source, adopt_id) && !xg::same(pk_actual.firmware[i].id, "recovery-121.tfw"))
+            sv.ops |= xc::op_switch;
     bool record = pack_dirty || marks_n != 0 || off_n != 0; // (off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || (pk_plan.steps[k].op == xpk::op_import && !xpk::is_inbox(pk_plan.steps[k])) ||

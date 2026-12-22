@@ -4,7 +4,7 @@ import { afterJob, retryBusy } from './busy.ts';
 import { hex, sha256 } from './client.ts';
 import type { Client, TransferOptions } from './client.ts';
 import type { FileSender } from './aside.ts';
-import { sendFirmwareFile } from './firmware.ts';
+import { STOCK_ARCHIVE_SHA256, sendFirmwareFile } from './firmware.ts';
 import { INBOX } from './firmware-tfw.ts';
 import { follow, JobError } from './library.ts';
 import type { FollowOptions } from './library.ts';
@@ -12,8 +12,6 @@ import { STOCK_SHA256 } from './open-xy-zip.ts';
 import { XYF_ROOT } from './paths.ts';
 import { TYPE } from './v1.ts';
 
-// SHA-256 of the entire original opxy_firmware_1_2_1.tfw, independent of its file name and outer header.
-const ARCHIVE = '23ef2b1ddd4e6aa1d7926d79f4c0b6df2583575959109d6f1293b5f92f787fbb';
 const RECOVERY = `${XYF_ROOT}/recovery`;
 
 export interface RecoveryStatus {
@@ -56,10 +54,10 @@ export async function supplyRecovery(
 ) {
   if (!recoverySupported(client)) throw new Error('Update XY Forever to add recovery files.');
   const hash = hex(await sha256(data));
-  if (hash !== ARCHIVE && hash !== STOCK_SHA256)
+  if (hash !== STOCK_ARCHIVE_SHA256 && hash !== STOCK_SHA256)
     throw new Error('Choose the original OP-XY 1.2.1 .tfw or a verified OS 1.2.1 .ldr backup. Nothing was sent.');
   const { sender, ...transfer } = options;
-  if (hash === ARCHIVE) {
+  if (hash === STOCK_ARCHIVE_SHA256) {
     await sendFirmwareFile(client, `${INBOX}/recovery-121.tfw`, data, transfer, sender);
     return { queued: true as const };
   }

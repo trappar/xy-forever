@@ -102,6 +102,35 @@ static U32 firmware_space(PackImportJob& j, U32 bytes) {
     return j.no_space ? P::s_too_large : P::s_ok;
 }
 
+// Whether the library's OP-XY 1.2.1 (its record, OS and content list) is the original. Read only when its .tfw is added.
+static U32 firmware_stock_intact(PackImportJob& j, U32 os_bytes, bool& intact) {
+    intact = false;
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (!c) return P::s_storage;
+    for (U32 i = 0; i < c->count; ++i)
+        if (xt::same(c->items[i].id, j.firmware.id) &&
+            (c->items[i].kind != xyf::store::kind_official ||
+             (c->items[i].flags & (xyf::catalog::flag_invalid_record | xyf::catalog::flag_content_missing))))
+            return P::s_ok;
+    char path[file_engine::max_path];
+    if (!join(path, j.target, "/os.ldr")) return P::s_refused;
+    U32 code = firmware_verify(j, path, os_bytes, j.os_hash);
+    if (!code) {
+        pack_hash::Digest official;
+        uint8_t hex[64];
+        for (U32 i = 0; i != 32; ++i) official.bytes[i] = official_digest(false)[i];
+        firmware_hex(hex, official);
+        xyf::managed_asset::File list;
+        if (!join(path, j.target, "/content.sha256")) return P::s_refused;
+        if (!j.io.stat_asset(path, list)) code = firmware_verify(j, path, list.size, hex);
+        else code = P::s_not_found;
+    }
+    if (code == P::s_cancelled) return code;
+    if (j.io.lost()) return P::s_link;
+    intact = !code;
+    return P::s_ok;
+}
+
 U32 firmware_admit(PackImportJob& j) {
     for (U32 i = 0; i != 4; ++i)
         if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
@@ -152,8 +181,14 @@ U32 firmware_admit(PackImportJob& j) {
     if (xt::same(j.source_name, "recovery-121.tfw") && !j.stock) return P::s_image;
     // An original archive may be the only copy of a missing stock file. Always verify its
     // members and save them separately, even if a modified 1.2.1 occupies the same slot.
-    j.repair = existing == 1 && j.stock;
-    if (existing == 1 && !j.repair) {
+    // Added as firmware (not as a recovery upload), it also replaces a damaged or modified entry.
+    if (existing == 1 && j.stock) {
+        bool intact = true;
+        if (!xt::same(j.source_name, "recovery-121.tfw") && (code = firmware_stock_intact(j, os.size, intact)))
+            return code;
+        j.repair = intact;
+        j.replace = !intact;
+    } else if (existing == 1) {
         char path[file_engine::max_path];
         if (!join(path, j.target, "/os.ldr")) return P::s_refused;
         code = firmware_verify(j, path, os.size, j.os_hash);
@@ -314,7 +349,7 @@ static U32 firmware_record(PackImportJob& j) {
         U32 code = firmware_retain(j, sr::pin, j.ref_text, refs_size, hex);
         if (!code) code = firmware_retain(j, sr::list, j.ref_text, refs_size, hex);
         if (code || j.repair) return code;
-    } else if (j.repair || xt::same(j.source_name, "recovery-121.tfw")) return P::s_sha;
+    } else if (j.repair || j.replace || xt::same(j.source_name, "recovery-121.tfw")) return P::s_sha;
     U32 code = firmware_write(j, "content.sha256", j.ref_text, refs_size);
     if (code) return code;
     char version[36];
@@ -361,6 +396,14 @@ static U32 firmware_record(PackImportJob& j) {
     for (uint8_t b : j.os_hash) j.ref_text[used++] = b;
     for (const char* s = "  os.ldr\n"; *s; ++s) j.ref_text[used++] = uint8_t(*s);
     return firmware_write(j, "files.sha256", j.ref_text, used);
+}
+
+// The replaced entry's folder leaves the library under a deleted entry's name: a later start removes it. After a cut
+// here, the archive still in the inbox imports as new.
+static int firmware_retire(PackImportJob& j) {
+    char stamp[12], old[file_engine::max_path];
+    stamp[decimal_text(stamp, now())] = 0;
+    return join(old, job_tmp, "/pkg-v1-delete-", stamp) ? j.io.rename(j.target, old) : -1;
 }
 
 // Open-XY uses the installed 1.2.1 factory set, including after its original entry was

@@ -429,7 +429,7 @@ static void pack_import_step(PackImportJob& j) {
             if (j.repair) {
                 if (j.io.rmdir(j.staging)) code = P::s_storage;
                 else j.created = false;
-            } else if (j.io.rename(j.staging, j.target)) code = P::s_storage;
+            } else if ((j.replace && firmware_retire(j)) || j.io.rename(j.staging, j.target)) code = P::s_storage;
             else {
                 j.created = false;
                 code = firmware_baseline(j);
