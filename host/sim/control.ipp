@@ -132,6 +132,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cable_pull", &shared->cable_pull},
                       {"stall_replies", &shared->stall_replies},
                       {"cut_after", &shared->cut_after},
+                      {"hold_after", &shared->hold_after},
                       {"fail_write", &shared->fail_write},
                       {"vanish_marker", &shared->vanish_marker},
                       {"a_otp_fail", &shared->a_otp_fail},
