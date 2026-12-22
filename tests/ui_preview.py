@@ -143,6 +143,9 @@ def product_previews(lib, fb, out=None):
     start(2)
     lib.flow_home(b'OP-XY 1.2.1', 1 << 1, 2)
     save('home-changes.png')
+    lib.flow_hold(SHIFT, 1)  # m4's label: apply
+    save('home-changes-shift.png')
+    lib.flow_hold(SHIFT, 0)
     start()
     lib.flow_storage(4)  # 193: checking (a full scan)
     save('home-storage-checking.png')

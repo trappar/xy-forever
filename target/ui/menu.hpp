@@ -8,8 +8,8 @@
 namespace xyf { namespace menu {
 // Key enum indices from the stock bootloader table (KLeft/KRight are the
 // physical "-" / "+" keys). Stop = back on every screen. A push of any of the four knobs
-// (KEncClick1..4 = key_knob1..+3) is PLAY on the pages not redesigned yet (SHIFT + push = SHIFT + PLAY); the redesigned home
-// takes knob 1's push as "go in". The turns come as turn_key().
+// (KEncClick1..4 = key_knob1..+3) is PLAY on the pages not redesigned yet; the redesigned home takes knob
+// 1's push as "go in". The turns come as turn_key().
 enum Key : uint32_t {
     key_minus = 53,
     key_plus = 54,
@@ -64,12 +64,13 @@ enum class Action : uint32_t {
                // settings_note)
     pick_startup, // knob 1's push or knob 2 on a Firmware row, or knob 2 on home's: the new startup base is in
                   // picked and firmware (the picks below)
-    mark_base // m4 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
+    mark_base, // m4 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
+    apply_stay // SHIFT + m4 on home while m4 would change something first (applies): apply's plan, then the menu
 };
 // Main menu rows, in order. No MTP mode row (MTP is always on with the composite USB device). No Info
 // row (Settings' About). No Uninstall row on home (it is About's last row, and the web app's).
 // (the redesign): home is firmware, content, changes (only while the next boot changes something) and settings,
-// each with its value; m4 boots.
+// each with its value; m4 boots, SHIFT + m4 applies the changes and stays.
 enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_changes = 2, item_settings = 3, main_items = 4 };
 // what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not reported (the offline modes, whose stock OS is embedded: "Continue (built-in OP-XY)");
@@ -108,6 +109,7 @@ struct State {
     // refusal_disk, why the packs to unpack do not fit (every boot that applies changes is refused): the
     // row's PLAY then says it (note) and nothing starts.
     bool pending;
+    bool workspace_due; // set by the caller while SHIFT is held on home: m4 would swap the workspace first
     const char* continue_label;
     const char* continue_note;
     const char* refusal_disk;
@@ -219,11 +221,14 @@ bool needs_storage(const State& state, uint32_t item);
 // entry is usable and there is nothing built in to continue to.
 void start(State& state, const catalog::Catalog* catalog, bool has_builtin);
 // A rescan (the library read again: a USB job's end, a pack save's own write): start() afresh (with the built-in copy),
-// keeping home's row, the storage view, the settings' rows and values and the packs as read (the next pass sets them
-// again: no frame in between shows them gone). The Settings pages and Content (or a pack's page) stay on screen with
+// keeping SHIFT as held, home's row, the storage view, the settings' rows and values and the packs as read (the next
+// pass sets them again: no frame in between shows them gone). The Settings pages and Content (or a pack's page) stay on screen with
 // their selection and line; Content is read again (pack_reload) while its rows stay, with a held m4 and a flip or
 // delete not saved yet (pack_op).
 void rescan(State& state, const catalog::Catalog* catalog);
+// SHIFT + m4 on home does something (its label "apply"): m4 would change something before the boot, and the status
+// line offers no undo. (picked: a firmware picked and not taken yet.)
+inline bool applies(const State& s) { return !s.undo_offer && (s.pending || s.workspace_due || s.picked[0]); }
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);
 // Label of a main-menu row ("content"; the offline modes' first row: boot_label).

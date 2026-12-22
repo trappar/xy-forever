@@ -42,6 +42,7 @@ Io io XYF_DATA = {};
 using xyf::clock::cycles_div1024;
 const uint32_t redraw_units = redraw_ms * 390u + redraw_ms * 5u / 8u;
 const uint32_t quiet_units = quiet_ms * 390u + quiet_ms * 5u / 8u;
+const uint32_t settle_units = 2 * quiet_units; // settle's bound
 // io.path = the parts joined; false when it does not fit (the path is then cut: never used).
 bool path_of(const char* const* parts, uint32_t count) {
     uint32_t n = 0;
@@ -118,6 +119,28 @@ bool workspace_mismatch() {
     return usb_menu::workspace_needs_swap(c->items[c->default_index].id);
 }
 
+// workspace_view: whether a.workspace_due is known (read once SHIFT is down on home)
+static uint32_t workspace_read XYF_DATA = 0;
+bool workspace_view(xyf::menu::State& a) {
+    const bool wanted = a.shift_held && a.screen == xyf::menu::Screen::main && !converging();
+    if (wanted && (workspace_read || usb_menu::page_claim() || usb_menu::page_serving() != s_ok))
+        return false; // known, or not yet (a job first)
+    const bool was = a.workspace_due;
+    a.workspace_due = wanted && workspace_mismatch();
+    workspace_read = wanted;
+    return a.workspace_due != was;
+}
+
+bool settling() { return sv.stage == sv_boot && sv.why == why_apply_stay && !sv.fresh; }
+// The record and the packs as the plan left them, before home shows again: else it lists changes just made. Bounded: A
+// may be gone, or a host's transfer may hold the storage.
+static void settle() {
+    if (!sv.settle_units) sv.settle_units = cycles_div1024() | 1u;
+    const bool unread = rec.state == xg::unread || usb_menu::content_unread();
+    if (unread && cycles_div1024() - sv.settle_units < settle_units) return;
+    sv.fresh = ch_due = 1;
+}
+
 uint32_t pump() {
     const uint32_t begin = cycles_div1024();
     XYF_LAP(lap_mods_entry);
@@ -153,11 +176,12 @@ uint32_t pump() {
     }
     // The saved configuration, once the menu runs and again after a failed sequence.
     uint32_t bytes = 0;
-    if (rec.state == xg::unread && sv.stage == sv_idle && !usb_menu::page_claim() && !usb_menu::page_held() &&
-        usb_menu::page_serving() == s_ok) {
+    if (rec.state == xg::unread && (sv.stage == sv_idle || settling()) && !usb_menu::page_claim() &&
+        !usb_menu::page_held() && usb_menu::page_serving() == s_ok) {
         const uint32_t code = read_record(bytes);
         if (code != s_ok && code != xyf::usbp::s_busy) rec.state = xg::failed;
     }
+    if (settling()) settle();
     XYF_LAP_AT(lap_mods_rest, 1);
     if (sv.stage == sv_idle) packs_pick(false); // a pack change, saved once quiet
     if (sv.looked && sv.stage == sv_idle && usb_menu::cleanup_asked(false) && !usb_menu::page_claim() &&
@@ -261,7 +285,8 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.verified = sv.migrated = sv.waiting = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
-    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = sv.freed = sv.followed = sv.unrepaired = 0;
+    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = sv.freed = sv.followed = sv.unrepaired =
+        sv.fresh = sv.settle_units = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
     sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;
@@ -298,11 +323,11 @@ bool setup_or_plan() { return converging() || (!sv.looked && xyf_boot::catalog()
 bool converging() { return sv.stage != sv_idle && sv.stage != sv_failed; }
 bool saving_startup() { return sv.why == why_persist && converging(); }
 
-// At sv_boot: the menu stays (converge_note), no boot: the setup, the start's checks, a resumed plan, a STOP
-// in a step that went on to the end.
+// At sv_boot: the menu stays (converge_note), no boot: the setup, the start's checks, a resumed plan, SHIFT + m4, a
+// STOP in a step that went on to the end.
 bool stays() {
     return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.why == why_persist ||
-           sv.why == why_import || sv.why == why_free || sv.stay;
+           sv.why == why_import || sv.why == why_free || sv.why == why_apply_stay || sv.stay;
 }
 
 // entry id booted once with its own content: the content packs' steps, the switch (always: a rebuilt entry
@@ -345,6 +370,7 @@ const m::Progress& progress_now() {
 m::Effect progress_key(uint32_t k, bool pressed) { return m::progress_key(run, k, pressed); }
 
 uint32_t converge_state() {
+    if (settling()) return converge_running;
     if (sv.stage == sv_boot && stays()) return converge_note; // added; the menu stays (a resume, a STOP)
     return sv.stage == sv_idle   ? uint32_t(converge_idle) :
            sv.stage == sv_boot   ? uint32_t(converge_boot) :
@@ -355,6 +381,7 @@ uint32_t converge_state() {
 const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line (converge_note): what it did
     if (passes) *passes = sv.stage == sv_boot; // a note (a failure stays)
     if (sv.stage != sv_boot) return sv.reason;
+    if (sv.why == why_apply_stay && !(sv.stay && run.cancel)) return ""; // the changes are gone from home
     if (sv.stay) return "Stopped after the changes.";
     if (sv.why == why_resume) return "Stopped changes applied.";
     if (sv.why == why_persist || sv.why == why_import || sv.why == why_free)

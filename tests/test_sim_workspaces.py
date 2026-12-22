@@ -83,7 +83,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
             entry.mkdir(parents=True)
             (entry / 'os.ldr').write_bytes(image)
             (entry / 'manifest.json').write_bytes(firmware_document(name, '', 'custom', image))
-        self.sim = sim.Simulator(self.root, self.bootpart, log=path / 'sim.log').start()
+        self.sim = sim.Simulator(self.root, self.bootpart, otp=I.OTP, log=path / 'sim.log').start()
         self.addCleanup(self.sim.stop)
         self.links = []
         self.addCleanup(lambda: [link.t.close() for link in self.links])
@@ -217,6 +217,91 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.power_menu()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
+
+    def test_shift_m4_applies_everything_and_stays_then_the_boot_does_nothing(self):
+        """SHIFT + m4 on Home: the workspace alone (after a boot once), then a firmware pick with a pack turned on, then
+        the firmware that was the startup deleted for another, all in one menu session. Each plan runs once and the menu
+        stays, Home clean, its label right with SHIFT held on or let go meanwhile; m4 and a plain power-on then start the
+        OS with nothing left to do."""
+
+        def key(name, *pressed):
+            for p in pressed:
+                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', xyf_host.KEYS[name], p))[0], ids.S_OK)
+
+        def until(cond, what):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while not cond():
+                self.assertLess(time.monotonic(), deadline, what)
+                self.sim.advance(20)
+
+        def label(want):
+            until(
+                lambda: self.lines('frame: home shift ')[-1:] == [want], (want, self.lines('frame: home shift ')[-3:])
+            )
+
+        def changes(want):
+            until(lambda: self.lines('menu: changes ')[-1][: len(want)] == want, self.lines('menu: changes ')[-2:])
+
+        def apply(let_go):
+            ended = len(self.lines('menu: plan ended, the menu stays'))
+            key('shift', 1)
+            label('held, m4 apply')
+            key('m4', 1, 0)
+            if let_go:
+                key('shift', 0)
+            until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'the plan')
+            label('up' if let_go else 'held')
+            changes('No changes:')
+            self.sim.settle()
+            self.assertEqual(device_jobs.converge(self.dev, 0)[1]['state'], 0)
+            label('up' if let_go else 'held')  # and still, once everything is read again
+            key('shift', 0)
+            mark = json.loads((self.root / 'xy-forever/converged.json').read_bytes())
+            return mark['default'], json.loads((self.root / WS_STATE).read_bytes())['entry']
+
+        (self.root / WS_STATE).write_bytes(ws_record(state='active', entry=BASE))
+        self.boot_once(MINE)
+        self.power_menu()
+        key('shift', 1)  # the workspace alone: no Changes row
+        label('held, m4 apply')
+        self.assertEqual(self.lines('menu: changes ')[-1][:11], 'No changes:')
+        key('shift', 0)
+        self.assertEqual(apply(let_go=False), (BASE, BASE))
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
+
+        inbox = self.root / 'xy-forever/inbox'
+        inbox.mkdir(exist_ok=True)
+        (inbox / 'test.tfw').write_bytes(I.fixture())
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.dev.set_startup(OLD), ids.S_OK)
+        changes('Changes: 2')
+        self.assertEqual(apply(let_go=True), (OLD, OLD))
+        self.assertTrue((self.root / 'content/dlc/fixture').exists())
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{BASE}/workspace.xy'), b'stock-xy-v1')
+        self.assertIsNone(self.fat_read(FAT_PROJECTS + '/workspace.xy'))
+        self.fat_write(FAT_PROJECTS + '/workspace.xy', b'old')
+
+        self.assertEqual(self.dev.set_startup(MINE), ids.S_OK)
+        self.save('delete', OLD, ('fixture', OLD))
+        changes('Changes: 2')
+        self.assertEqual(apply(let_go=False), (MINE, MINE))
+        self.assertFalse((self.root / 'xy-forever/firmware' / OLD).exists())
+
+        plans, doubts = len(self.lines('progress: job=')), len(self.lines('menu: power-on converge: doubt '))
+        self.fat_write(FAT_PROJECTS + '/workspace.xy', b'mine')
+        key('shift', 1)
+        label('held')
+        key('m4', 1, 0)  # nothing to apply: nothing
+        key('shift', 0)
+        self.sim.settle()
+        key('m4', 1)
+        self.wait_os()
+        self.power_plain()
+        self.assertEqual(self.lines('menu: boots the default ')[-1], MINE)
+        self.assertEqual(len(self.lines('progress: job=')), plans)
+        self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), doubts)
+        self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'mine')
 
     def test_power_cut_recovery_parking_restoring_and_newer_schema(self):
         # Adopt first so converged.json is valid for BASE.

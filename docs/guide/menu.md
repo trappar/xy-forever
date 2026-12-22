@@ -20,7 +20,7 @@ The menu works like the OP-XY's own screens. Each page labels what the four butt
 | Knob turn | Knob 1 moves through the rows. | Knob *n* turns column *n*: a list moves, a value changes. |
 | Knob push | Knob 1 opens the row. | On a list: goes in (Firmware: picks the startup firmware). On a value: the next value. |
 | m1 (first button under the screen) | | Back. |
-| m4 (last button) | Boots. | Firmware and Content: marks the selected item for deletion. Changes: undoes a change. |
+| m4 (last button) | Boots. With SHIFT: applies the changes without booting. | Firmware and Content: marks the selected item for deletion. Changes: undoes a change. |
 
 ## Home
 
@@ -29,7 +29,7 @@ One row per part of your setup, with its value: **firmware** (the startup firmwa
 something there.
 
 Nothing asks for confirmation: a change is saved at once, can be undone until the next boot and is carried out then.
-**m4** boots, applying any changes first. Only uninstall asks you to hold m4.
+**m4** boots, applying any changes first. **SHIFT + m4** only applies them. Only uninstall asks you to hold m4.
 
 ## Firmware
 
@@ -79,6 +79,9 @@ undoes that change. If a boot was stopped part way, only what's left is listed.
 
 When there are changes, m4 shows a progress screen naming each step before the firmware starts. **STOP** (or m1)
 stops and stays in the menu; what's done stays done, and the next start goes on from there. A power cut is handled the same way.
+
+Hold **SHIFT** and m4 reads **apply** when there is something to do: it makes the same changes, then returns to Home.
+The next boot starts straight away.
 
 If the packs to unpack won't fit, m4 refuses and says how much space is missing: turn a pack off or delete one first.
 

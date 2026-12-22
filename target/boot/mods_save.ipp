@@ -59,6 +59,7 @@ struct Save {
     // the deleted packs' cleanup in this sequence: 1 before the packs are read again (space for them), 2 done
     uint32_t freed;
     uint32_t followed; // the switch is in the plan only for the startup firmware's own upload
+    uint32_t fresh, settle_units; // why_apply_stay's end: home's state read again (settle), since when it waits
     uint32_t unrepaired; // the target's upload that stays queued: why its import failed (a status)
     char late_id[32];
     // the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),

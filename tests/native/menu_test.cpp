@@ -79,7 +79,8 @@ TEST_CASE("menu state machine") {
     REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 1 && rows[1] == menu::item_content));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // turns on from there
     s.main_selected = menu::item_firmware;
-    // SHIFT + m4 does nothing (no safe boot: mods load in Open-XY itself).
+    // SHIFT + m4 does nothing while the next boot changes nothing (the picks taken).
+    s.picked[0] = 0;
     REQUIRE(menu::key(s, menu::key_shift, true) == Action::redraw); // home's labels change with SHIFT
     REQUIRE(menu::key(s, menu::key_shift, true) == Action::none);
     REQUIRE((press(s, m4) == Action::none && s.screen == Screen::main && !menu::main_note(s)));
@@ -479,7 +480,7 @@ TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") 
     s.changes_count = 0;
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings));
-    REQUIRE((shift_m4(s) == Action::none && !s.note)); // SHIFT + m4: nothing (no label, no note)
+    REQUIRE((shift_m4(s) == Action::none && !s.note)); // SHIFT + m4, nothing to apply: nothing (no label, no note)
     REQUIRE(press(s, m4) == Action::continue_boot);
     // Settings: start-up, usb, screen, about
     REQUIRE((settings::sections == 4 && press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings));
@@ -518,4 +519,38 @@ TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; 
     REQUIRE((menu::key(s, menu::key_track1 + 1, true) == Action::none && !s.changes_note && s.pressed));
     s.pressed = false;
     REQUIRE((menu::key(s, menu::key_track1 + 1, false) == Action::none && !s.pressed)); // a release is no key press
+}
+
+TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and stays") {
+    cat.count = 1;
+    cat.default_index = 0;
+    strcpy(cat.items[0].id, "opxy-121");
+    strcpy(cat.items[0].name, "OP-XY 1.2.1");
+    cat.items[0].flags = 1;
+    menu::State s;
+    menu::start(s, &cat, false);
+    s.storage = menu::storage_ready;
+    REQUIRE((!menu::applies(s) && shift_m4(s) == Action::none));
+    s.workspace_due = true; // only the workspace: m4 would swap it
+    REQUIRE(shift_m4(s) == Action::apply_stay);
+    s.workspace_due = false;
+    s.pending = true;
+    REQUIRE((shift_m4(s) == Action::apply_stay && press(s, m4) == Action::apply));
+    // refused as a boot is: no room, storage not there, no firmware
+    s.refusal_disk = "Too little space for the packs: 2 KiB short.";
+    REQUIRE((shift_m4(s) == Action::redraw && s.note == s.refusal_disk));
+    s.refusal_disk = 0;
+    s.storage = menu::storage_starting;
+    s.note = 0;
+    REQUIRE((shift_m4(s) == Action::redraw && s.note));
+    s.storage = menu::storage_ready;
+    s.undo_offer = true; // an undo offered: m4's alone
+    s.note = 0;
+    REQUIRE((!menu::applies(s) && shift_m4(s) == Action::none && !s.note && press(s, m4) == Action::undo));
+    s.undo_offer = false;
+    // SHIFT still held when the library is read again (a plan's end)
+    menu::key(s, menu::key_shift, true);
+    menu::rescan(s, &cat);
+    REQUIRE((s.shift_held && press(s, m4) == Action::none)); // the caller's next pass says what is pending
+    REQUIRE((menu::key(s, menu::key_shift, false) == Action::redraw && !s.shift_held));
 }

@@ -166,7 +166,7 @@ const char* ui_status = " ";
 bool usb_seen = false, usb_hollow = false, mtp_hollow = false;
 const char* image_logged = 0;
 uint32_t where_logged = 0;
-Shown status_line, bar_shown, picks_shown;
+Shown status_line, bar_shown, picks_shown, shift_shown;
 // A progress screen's frame: the plan's step, the dots lit and the count, as draw_progress takes them.
 void log_bar_frame(const xyf::mods::Progress& r) {
     char line[160];
@@ -184,6 +184,12 @@ void log_picks_frame() {
                  xyf::menu::setting_value(app, xyf::menu::settings_row(app)));
     else return;
     picks_shown.log(line);
+    if (app.screen != xyf::menu::Screen::main) return;
+    snprintf(line, sizeof(line), "frame: home shift %s",
+             !app.shift_held         ? "up" :
+             xyf::menu::applies(app) ? "held, m4 apply" :
+                                       "held");
+    shift_shown.log(line);
 }
 void present() {
     xyf::screen::Facts f = screen_facts();

@@ -68,7 +68,7 @@ __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Ce
     f.list_keep = 0;
 }
 // home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
-// changes, the changes count; m4 boots.
+// changes, the changes count; m4 boots, SHIFT + m4 applies the changes.
 void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     char packs_text[16], firmware[64];
     ui::Cell names[main_items], values[main_items]; // (on the stack: assigned one by one, no memset)
@@ -119,7 +119,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     f.foot = s.no_firmware ? copy_tfw : s.storage == storage_unavailable ? hint_unavailable : 0;
     const bool can = !s.no_firmware && !down;
     f.labels[0] = "";
-    if (s.shift_held) f.labels[3] = "";
+    if (s.shift_held) f.labels[3] = can && applies(s) ? "apply" : "";
     else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);

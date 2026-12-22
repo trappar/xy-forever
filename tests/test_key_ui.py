@@ -137,11 +137,11 @@ class KeyUiTest(unittest.TestCase):
 
     def test_menu_busy_guard_holds_the_actions_that_boot(self):
         """key_ui holds the menu actions while a job owns the write window: Continue and the first row's apply,
-        the actions that boot (`boots`)."""
+        the actions that boot (`boots`), and SHIFT + m4's apply_stay, which runs the same plan."""
         text = unit_text(ROOT / 'target/ui/key_ui.cpp')
         at = text.index('menu_busy()')
         head = text[text.rindex('const bool boots =', 0, at) : at]
-        self.assertEqual(set(re.findall(r'Action::(\w+)', head)), {'continue_boot', 'apply'})
+        self.assertEqual(set(re.findall(r'Action::(\w+)', head)), {'continue_boot', 'apply', 'apply_stay'})
 
     def test_the_menu_loop_only_asks_page_busy_and_never_stops_the_idle_collector(self):
         """The loop polls page_busy every frame (the screen saver's check), so it must not stop the idle blob
