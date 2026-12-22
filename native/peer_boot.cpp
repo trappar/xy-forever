@@ -33,55 +33,6 @@ U32 batch(U32 next, U32 sectors) {
     U32 remaining = sectors + 1 - next;
     return remaining < maximum_sectors ? remaining : maximum_sectors;
 }
-bool operation(U32 value) { return value == 7 || value == 0x11 || value == 0x12 || value == 0x18; }
-bool command(const Request& request) {
-    if (request.operation == 7 || request.operation == 0x11) return !request.argument0 && !request.argument1;
-    if (request.operation == 0x18) return request.argument0 <= 1 && !request.argument1;
-    if (request.operation == 0x12)
-        return request.argument0 && request.argument0 <= (maximum_image >> 9) + 1 && request.argument1 &&
-               request.argument1 <= maximum_sectors &&
-               request.argument1 <= (maximum_image >> 9) + 2 - request.argument0;
-    return false;
-}
-}
-Status encode_command(const Request& request, U32 sequence, Byte* output, U32 capacity, U32& produced) {
-    produced = 0;
-    if (!command(request) || sequence > 255 || !output) return Status::argument;
-    if (capacity < 12) return Status::capacity;
-    put(output, request.operation | (sequence << 8));
-    put(output + 4, request.argument0);
-    put(output + 8, request.argument1);
-    produced = 12;
-    return Status::ok;
-}
-Status decode_command(const Byte* bytes, U32 size, Request& request, U32& sequence) {
-    request.operation = 0;
-    request.argument0 = 0;
-    request.argument1 = 0;
-    sequence = 0;
-    if (!bytes || size != 12) return Status::argument;
-    const U32 header = get(bytes);
-    Request decoded = {header & 255, get(bytes + 4), get(bytes + 8)};
-    if ((header >> 16) || !command(decoded)) return Status::protocol;
-    request = decoded;
-    sequence = (header >> 8) & 255;
-    return Status::ok;
-}
-Status encode_result(U32 op, U32 sequence, U32 result, Byte* output, U32 capacity, U32& produced) {
-    produced = 0;
-    if (!operation(op) || sequence > 255 || !output) return Status::argument;
-    if (capacity < 8) return Status::capacity;
-    put(output, op | (sequence << 8));
-    put(output + 4, result);
-    produced = 8;
-    return Status::ok;
-}
-Status decode_result(const Byte* bytes, U32 size, U32 op, U32 sequence, U32& result) {
-    result = 0;
-    if (!bytes || size != 8 || !operation(op) || sequence > 255) return Status::argument;
-    if (get(bytes) != (op | (sequence << 8))) return Status::protocol;
-    result = get(bytes + 4);
-    return Status::ok;
 }
 Server::Server()
     : image_(0), size_(0), crc_(0), sectors_(0), next_sector_(1), digest_(), phase_(Phase::stopped),
@@ -134,26 +85,6 @@ Status Server::freeze_unhashed(const Byte* image, U32 size, U32 crc) {
     digest_ = hash::Digest();
     crc_ = crc;
     recheck_ = false;
-    sectors_ = (size >> 9) + 1;
-    next_sector_ = 1;
-    phase_ = Phase::select;
-    return Status::ok;
-}
-Status Server::freeze_hashing(const Byte* image, U32 size, hash::Digest& digest) {
-    if (phase_ != Phase::waiting) return Status::stopped;
-    if (!image || !size || size > maximum_image) {
-        stop();
-        return Status::argument;
-    }
-    if (!hash_image(image, size, digest)) {
-        stop();
-        return Status::identity;
-    }
-    image_ = image;
-    size_ = size;
-    digest_ = digest;
-    crc_ = crc_image(image, size);
-    recheck_ = true;
     sectors_ = (size >> 9) + 1;
     next_sector_ = 1;
     phase_ = Phase::select;

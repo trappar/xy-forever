@@ -1,5 +1,5 @@
-// native/peer_boot.hpp: the stock storage request codecs and the owner (Server) and peer (Client) state machines
-// over bytearrays the test keeps and changes (tests/test_peer_boot.py).
+// native/peer_boot.hpp: the owner (Server) and peer (Client) state machines over bytearrays the test keeps and
+// changes (tests/test_peer_boot.py).
 #include <cstring>
 #include <tuple>
 #include <vector>
@@ -39,58 +39,15 @@ struct Client {
     nb::object destination;
 };
 
-// Runs encode into a copy of out (its first capacity bytes the output): (status, produced, out after).
-template<class Encode> std::tuple<int, U32, nb::bytes> into(nb::bytes out, unsigned capacity, Encode encode) {
-    if (capacity > out.size()) throw nb::value_error("capacity past the buffer");
-    std::vector<Byte> buffer(bytes_of(out), bytes_of(out) + out.size());
-    U32 produced = 0xffffffffu;
-    const int status = static_cast<int>(encode(buffer.data(), produced));
-    return std::make_tuple(status, produced, as_bytes(buffer.data(), buffer.size()));
-}
-
 }  // namespace
 
 void bind_peer_boot(nb::module_ m) {
-    // encode_command(operation, a, b, sequence, out, capacity) -> (status, produced, out after).
-    m.def("encode_command", [](U32 operation, U32 a, U32 b, U32 sequence, nb::bytes out, unsigned capacity) {
-        const peer::Request r = {operation, a, b};
-        return into(out, capacity, [&](Byte* o, U32& n) { return peer::encode_command(r, sequence, o, capacity, n); });
-    });
-    // decode_command(bytes) -> (status, operation, a, b, sequence).
-    m.def("decode_command", [](nb::bytes in) {
-        peer::Request r = {0, 0, 0};
-        U32 sequence = 0;
-        const int status =
-            static_cast<int>(peer::decode_command(bytes_of(in), static_cast<U32>(in.size()), r, sequence));
-        return std::make_tuple(status, r.operation, r.argument0, r.argument1, sequence);
-    });
-    // encode_result(operation, sequence, result, out, capacity) -> (status, produced, out after).
-    m.def("encode_result", [](U32 operation, U32 sequence, U32 result, nb::bytes out, unsigned capacity) {
-        return into(out, capacity,
-                    [&](Byte* o, U32& n) { return peer::encode_result(operation, sequence, result, o, capacity, n); });
-    });
-    // decode_result(bytes, operation, sequence) -> (status, result).
-    m.def("decode_result", [](nb::bytes in, U32 operation, U32 sequence) {
-        U32 result = 0;
-        const int status = static_cast<int>(
-            peer::decode_result(bytes_of(in), static_cast<U32>(in.size()), operation, sequence, result));
-        return std::make_tuple(status, result);
-    });
-
     nb::class_<Server>(m, "Server")
         .def(nb::init<>())
         .def("begin", [](Server& s) { s.server.begin(); })
         .def("freeze",
              [](Server& s, nb::bytearray image, unsigned size, nb::bytes digest) {
                  return static_cast<int>(s.server.freeze(s.hold(image, size), size, digest_of(digest)));
-             })
-        // freeze_hashing(image, size) -> (status, the digest it wrote).
-        .def("freeze_hashing",
-             [](Server& s, nb::bytearray image, unsigned size) {
-                 hash::Digest digest;
-                 std::memset(digest.bytes, 0, 32);
-                 const int status = static_cast<int>(s.server.freeze_hashing(s.hold(image, size), size, digest));
-                 return std::make_tuple(status, as_bytes(digest.bytes, 32));
              })
         .def("freeze_unhashed",
              [](Server& s, nb::bytearray image, unsigned size, U32 crc) {

@@ -2,8 +2,7 @@
 #define XYF_PEER_BOOT_HPP
 #include "hash.hpp"
 namespace xyf_core { namespace peer {
-// Storage RPCs observed in bootloader 1.2.1. The codecs below cover its staged
-// command/result headers, not SPI DMA transactions or the data-body handshake.
+// A storage RPC observed in bootloader 1.2.1.
 struct Request {
     U32 operation, argument0, argument1;
 };
@@ -12,10 +11,6 @@ enum class Phase { stopped, waiting, select, metadata, data, admit, restore, rel
 static const U32 sector_bytes = 512;
 static const U32 maximum_image = 8u * 1024u * 1024u;
 static const U32 maximum_sectors = 128;
-Status encode_command(const Request& request, U32 sequence, Byte* output, U32 capacity, U32& produced);
-Status decode_command(const Byte* bytes, U32 size, Request& request, U32& sequence);
-Status encode_result(U32 operation, U32 sequence, U32 result, Byte* output, U32 capacity, U32& produced);
-Status decode_result(const Byte* bytes, U32 size, U32 operation, U32 sequence, U32& result);
 // Selected images must already pass LDR admission. Borrowed source storage must
 // remain immutable and live through handoff; output buffers must not overlap it.
 // No NAND operations occur here.
@@ -27,8 +22,6 @@ public:
     Server();
     void begin();
     Status freeze(const Byte* image, U32 size, const hash::Digest& admitted);
-    // As freeze(), but computes the identity itself (one SHA-256 pass) and returns it.
-    Status freeze_hashing(const Byte* image, U32 size, hash::Digest& digest);
     // No SHA-256: the metadata carries a zero digest; the image is identified by size
     // and CRC-32 (the library's manifest.json check), which the caller already computed over
     // exactly these bytes. Each copy is CRC-checked once: no restore re-check (the

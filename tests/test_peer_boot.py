@@ -23,34 +23,6 @@ class PeerBootTests(unittest.TestCase):
     def new(self, kind):
         return getattr(self.lib, kind.capitalize())()
 
-    def test_stock_command_and_result_header_codecs(self):
-        for request in ((7, 0, 0), (0x18, 0, 0), (0x18, 1, 0), (0x11, 0, 0), (0x12, 1, 128), (0x12, 16385, 1)):
-            for sequence in (0, 1, 127, 255):
-                status, n, out = self.lib.encode_command(*request, sequence, b'\xa5' * 16, 12)
-                self.assertEqual(status, OK)
-                self.assertEqual(out[:12], struct.pack('<III', request[0] | sequence << 8, *request[1:]))
-                self.assertEqual(out[12:], b'\xa5' * 4)
-                status, *decoded = self.lib.decode_command(out[:12])
-                self.assertEqual(status, OK)
-                self.assertEqual(tuple(decoded), (*request, sequence))
-                status, n, out = self.lib.encode_result(request[0], sequence, 0xDEADBEEF, out, 8)
-                self.assertEqual(status, OK)
-                self.assertEqual(out[:8], struct.pack('<II', request[0] | sequence << 8, 0xDEADBEEF))
-                self.assertEqual(self.lib.decode_result(out[:8], request[0], sequence), (OK, 0xDEADBEEF))
-                self.assertEqual(self.lib.decode_result(out[:8], request[0], sequence ^ 1)[0], PROTOCOL)
-        for request, sequence, capacity in (
-            ((0x13, 1, 1), 0, 12),
-            ((7, 0, 0), 256, 12),
-            ((7, 0, 0), 0, 11),
-            ((0x12, 16385, 2), 0, 12),
-        ):
-            status, n, out = self.lib.encode_command(*request, sequence, b'\xa5' * 12, capacity)
-            self.assertNotEqual(status, OK)
-            self.assertEqual(n, 0)
-            self.assertEqual(out, b'\xa5' * 12)
-        bad = struct.pack('<III', 0x10007, 0, 0)
-        self.assertEqual(self.lib.decode_command(bad)[0], PROTOCOL)
-
     def setup_pair(self, image, capacity=None):
         self.source = bytearray(image)
         self.destination = bytearray(capacity if capacity is not None else ((len(image) >> 9) + 1) * 512)
@@ -169,34 +141,6 @@ class PeerBootTests(unittest.TestCase):
         self.source[0] = 1
         self.assertEqual(self.serve(server, (7, 0, 0))[0], OK)
         self.assertTrue(server.ready())
-
-    def test_hashing_freeze_returns_identity_and_keeps_both_vetoes(self):
-        image = bytes(range(256)) * 5
-        server = self.new('server')
-        server.begin()
-        status, digest = server.freeze_hashing(bytearray(image), len(image))
-        self.assertEqual(status, OK)
-        self.assertEqual(digest, hashlib.sha256(image).digest())
-        self.assertEqual(server.freeze_hashing(bytearray(image), len(image))[0], STOPPED)
-        # A hashing-frozen pair transfers and agrees like the checked freeze.
-        self.source = bytearray(image)
-        self.destination = bytearray(((len(image) >> 9) + 1) * 512)
-        server = self.new('server')
-        client = self.new('client')
-        server.begin()
-        self.assertEqual(server.freeze_hashing(self.source, len(image))[0], OK)
-        self.assertEqual(client.init(self.destination, len(self.destination)), OK)
-        self.advance(server, client, READY)
-        self.assertEqual(bytes(self.destination)[: len(image)], image)
-        # The re-checks are CRC-32: one changed byte still stops owner (restore) and client (admit).
-        server, client = self.setup_pair(image)
-        self.advance(server, client, RESTORE)
-        self.source[300] ^= 0x80
-        self.assertEqual(self.serve(server, (0x18, 0, 0))[0], IDENTITY)
-        server, client = self.setup_pair(image)
-        self.advance(server, client, ADMIT)
-        self.destination[300] ^= 0x80
-        self.assertEqual(client.admit(hashlib.sha256(image).digest()), IDENTITY)
 
     def unhashed_pair(self, image, hashed_owner=False):
         self.source = bytearray(image)
