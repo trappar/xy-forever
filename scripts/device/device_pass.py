@@ -1533,7 +1533,7 @@ WRITE_REQ = ids.COMMANDS[P.FILE_WRITE]['request']
 
 def filler(n):
     """Staged bytes without 0x58 ('X'), so no frame start can appear inside the data."""
-    return bytes(i & 0x3F for i in range(n))
+    return (bytes(range(64)) * ((n + 63) // 64))[:n]
 
 
 def build_identity(build_dir):

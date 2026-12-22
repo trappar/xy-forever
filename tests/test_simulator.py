@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import socket
 import struct
 import tempfile
@@ -318,7 +319,7 @@ class SimulatorTest(unittest.TestCase):
         """Kept: Protected paths: A refuses brick paths itself, even with B bypassed."""
         root = self.dir / 'yaffs2'
         (root / 'bootloader.dev').write_bytes(b'dev menu\n')
-        for name in ('probe-1', 'probe-2', 'xy-forever/log/old.bin'):
+        for name in ('probe-1', 'probe-2', 'probe-3', 'probe-4', 'xy-forever/log/old.bin'):
             (root / name).write_bytes(b'x')
         (root / 'emptydir').mkdir()
         bootpart = self.dir / 'bootpart.bin'
@@ -350,6 +351,18 @@ class SimulatorTest(unittest.TestCase):
             '/yaffs2/bootloader.dev\x01',
         ):  # (length: the stock body copy cuts)
             self.assertEqual(self.a_request(PATH_CLASS, 0x25, path=path), (-1, EACCES), path)
+        for path in (  # opens for writing: the marker is never written either
+            '/fat320/x',
+            '/yaffs2/../x',
+            '/yaffs2/./bootloader.dev',
+            '/YAFFS2/bootloader.dev',
+            '/yaffs2/bootloader.dev',
+            '/yaffs2//bootloader.dev',
+            '/yaffs2/a\x1b',
+        ):
+            self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0x8301, path=path), (-1, EACCES), path)
+        for cls, op, argument, body in REFUSED_RAW:
+            self.assertEqual(self.a_request(cls, op, argument, body=body), (-1, EACCES), (hex(cls), hex(op)))
         for cls, op, argument, path in (
             (PARTITION_CLASS, 0x36, 0, None),
             (PARTITION_CLASS, 0x34, 0, None),
@@ -360,18 +373,42 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.a_request(PARTITION_CLASS, 0x2D, 77), (-1, EBADF))  # a handle a never opened
         self.assertEqual(self.a_request(SECTOR_CLASS, 0x2F, 0x1234), (-1, EBADF))  # readdir: refused
         self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
-        # The write rule: the marker is never written either.
-        self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0x8301, path='/yaffs2//bootloader.dev'), (-1, EACCES))
-        self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
-        # ...and everything else allowed: delete XY Forever's own files, folders.
+        # ...and everything else allowed: a new file in content/, XY Forever's own files deleted, folders.
+        fd, error = self.a_request(PATH_CLASS, 0x29, 0x8301, path='/yaffs2/content/projects-new.bin')
+        self.assertGreaterEqual(fd, 0, error)
+        self.assertEqual(self.a_request(WRITE_CLASS, 0x2B, fd, body=b'outside xy-forever'), (18, 0))
+        self.assertEqual(self.a_request(PARTITION_CLASS, 0x2D, fd), (0, 0))
+        self.assertEqual((root / 'content/projects-new.bin').read_bytes(), b'outside xy-forever')
         self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/xy-forever/log/old.bin'), (0, 0))
         self.assertEqual(self.a_request(PATH_CLASS, 0x26, path='/yaffs2/newdir'), (0, 0))
         self.assertEqual(self.a_request(PATH_CLASS, 0x27, path='/yaffs2/emptydir'), (0, 0))
         self.assertFalse((root / 'xy-forever/log/old.bin').exists() or (root / 'emptydir').exists())
         self.assertTrue((root / 'newdir').is_dir())
+        # The marker by another name: yaffs follows a link inside the path.
+        (root / 'alias').symlink_to(root)
+        for op in (0x25, 0x27):
+            self.assertEqual(self.a_request(PATH_CLASS, op, path='/yaffs2/alias/bootloader.dev'), (-1, EACCES), hex(op))
+        self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
+        # A runs its own copy of the path, the one it checked, whatever reaches the stock buffer meanwhile.
+        self.assertTrue(self.sim.control('swap /yaffs2/bootloader.dev')['ok'])
+        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/probe-2'), (0, 0))
+        self.assertFalse((root / 'probe-2').exists())
+        self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
+        self.sim.set('full_path', 1)  # 240 bytes in the stock buffer, no NUL: no path A can check
+        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/' + 'a' * 232), (-1, EACCES))
+        # A marker that goes with an unlink or a rmdir is re-created (empty); one that was absent never is.
+        for op, name in ((0x25, 'probe-3'), (0x27, 'newdir')):
+            self.sim.set('vanish_marker', 1)
+            self.assertEqual(self.a_request(PATH_CLASS, op, path='/yaffs2/' + name), (0, 0))
+            self.assertFalse((root / name).exists())
+            self.assertEqual((root / 'bootloader.dev').read_bytes(), b'', hex(op))
+            (root / 'bootloader.dev').write_bytes(b'dev menu\n')
+        (root / 'bootloader.dev').unlink()
+        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/probe-4'), (0, 0))
+        self.assertFalse((root / 'bootloader.dev').exists())
         self.assertEqual(self.a_request(PARTITION_CLASS, 9), (3, 0))  # op 9: the window closed
+        self.assertEqual(self.sim.status()['rw_open'], 0)
         self.sim.set('hold_clock', 0)
-        self.assertTrue((root / 'bootloader.dev').exists())
         self.assertEqual(bootpart.read_bytes() if bootpart.exists() else None, before)
 
     @pytest.mark.sim
@@ -472,58 +509,6 @@ class SimulatorTest(unittest.TestCase):
         fd, error = self.a_request(PATH_CLASS, 0x29, 0, path=BASE + 'state-a.json')
         self.assertGreaterEqual(fd, 0, error)
         self.assertEqual(self.a_request(PARTITION_CLASS, 0x2D, fd), (0, 0))
-
-    @pytest.mark.sim
-    def test_write_entry_refuses_brick_paths_with_b_bypassed(self):
-        """Kept: Protected paths: A refuses library writes to brick paths with B bypassed. The file-write item's entry (one read-write window), B's checks bypassed: every
-        brick path refused, the rest of the write area allowed (A keeps to B's write area too:
-        test_write_area_on_a_with_b_bypassed)."""
-        root = self.dir / 'yaffs2'
-        (root / 'bootloader.dev').write_bytes(b'dev menu\n')
-        (root / 'xy-forever/probe').write_bytes(b'x')
-        (root / 'xy-forever/emptydir').mkdir()
-        bootpart = self.dir / 'bootpart.bin'
-        before = bootpart.read_bytes() if bootpart.exists() else None
-        self.connect(startup_ready=True)
-        self.write_entry()
-        for path in MARKER_SPELLINGS + ROOT_SPELLINGS:
-            for op in (0x25, 0x27):
-                self.assertEqual(self.a_request(PATH_CLASS, op, path=path), (-1, EACCES), (path, hex(op)))
-        for path in (
-            '/fat320/x',
-            '/yaffs2/../x',
-            '/yaffs2/./bootloader.dev',
-            '/YAFFS2/bootloader.dev',
-            '/yaffs2/a\x1b',
-        ):
-            self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0x8301, path=path), (-1, EACCES), path)
-        for cls, op, argument, body in REFUSED_RAW:  # refused (boot requests: b's restart, F1)
-            self.assertEqual(self.a_request(cls, op, argument, body=body), (-1, EACCES), (hex(cls), hex(op)))
-        for cls, op, path in (
-            (PARTITION_CLASS, 0x36, None),
-            (PARTITION_CLASS, 0x34, None),
-            (PATH_CLASS, 0x35, '/yaffs2/probe'),
-            (PATH_CLASS, 0x28, '/yaffs2'),
-        ):
-            self.assertEqual(self.a_request(cls, op, path=path), (-1, EACCES), hex(op))
-        self.assertEqual(self.sim.status()['a'], 'running')
-        # Allowed: a new file in content/, written and closed; a folder made and one removed; a file
-        # deleted. The marker is not overwritten (a name holding "bootloader").
-        fd, error = self.a_request(PATH_CLASS, 0x29, 0x8301, path='/yaffs2/content/projects-new.bin')
-        self.assertGreaterEqual(fd, 0, error)
-        self.assertEqual(self.a_request(WRITE_CLASS, 0x2B, fd, body=b'outside xy-forever'), (18, 0))
-        self.assertEqual(self.a_request(PARTITION_CLASS, 0x2D, fd), (0, 0))
-        self.assertEqual((root / 'content/projects-new.bin').read_bytes(), b'outside xy-forever')
-        self.assertEqual(self.a_request(PATH_CLASS, 0x26, path=BASE + 'newdir'), (0, 0))
-        self.assertEqual(self.a_request(PATH_CLASS, 0x27, path=BASE + 'emptydir'), (0, 0))
-        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path=BASE + 'probe'), (0, 0))
-        self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0x8301, path='/yaffs2/bootloader.dev'), (-1, EACCES))
-        self.assertEqual(self.a_request(PARTITION_CLASS, 9), (3, 0))  # 3 = closed the window
-        self.assertTrue((root / 'xy-forever/newdir').is_dir())
-        self.assertFalse((root / 'xy-forever/emptydir').exists() or (root / 'xy-forever/probe').exists())
-        self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
-        self.assertEqual(bootpart.read_bytes() if bootpart.exists() else None, before)
-        self.assertEqual(self.sim.status()['rw_open'], 0)
 
     # every way out of a boot closes the read-write window first (a reset or a boot with it
     # open is a power cut for yaffs: no checkpoint, a full scan at the next mount).
@@ -1039,47 +1024,27 @@ class SimulatorTest(unittest.TestCase):
 
     # -- file commands --------------------------------------------------------------
     @pytest.mark.sim
-    def test_usb_mark_holds_hollow_on_a_stuck_upload(self):
-        """Kept: the USB mark's turns are wired to the upload itself: an upload left without data leaves the mark hollow
-        (no turn by time alone), and solid once it ends."""
-        dev = self.connect(startup_ready=True)
-        data = bytes(3000)
-        marks = lambda: [
-            line.split('usb mark ')[1].split(' ')[0]
-            for line in (self.dir / 'log.txt').read_text(errors='replace').splitlines()
-            if 'usb mark hollow' in line or 'usb mark solid' in line
-        ]
-        self.assertEqual(marks(), [])  # hello and status: connected, solid
-        begin = raw_path(BASE + 'log/stuck.bin') + struct.pack('<II', len(data), zlib.crc32(data))
-        self.assertEqual(dev.call(P.ids.WRITE_BEGIN, begin + hashlib.sha256(data).digest())[0], 0)
-        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000])[0], 0)
-        self.sim.advance(1500)
-        self.assertEqual(marks()[-1], 'hollow')
-        stuck = len(marks())
-        self.sim.advance(2000)
-        self.assertEqual(len(marks()), stuck)
-        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 1000) + data[1000:])[0], 0)
-        self.assertEqual(dev.call(P.ids.WRITE_END)[0], 0)
-        self.sim.until(lambda: marks()[-1] == 'solid', 'the mark solid again', 1000)
-
-    @pytest.mark.sim
     def test_usb_mark_stays_hollow_while_the_device_scans_its_own_content(self):
-        """Only the host's own transfers turn the USB mark: an upload stuck after its first data stays hollow while the
-        home page's content scan (the device's own storage requests) runs, and turns again once the host goes on."""
+        """Only the host's own transfers turn the USB mark: an upload stuck after its first data stays hollow (no turn by
+        time alone, none while the home page's content scan, the device's own storage requests, runs), solid once it
+        ends."""
         dev = self.connect(startup_ready=True)
         data = bytes(3000)
         log = lambda: (self.dir / 'log.txt').read_text(errors='replace').splitlines()
-        marks = lambda lines: [line.split('usb mark ')[1].split(' ')[0] for line in lines if 'usb mark ' in line]
+        marks = lambda: [
+            line.split('usb mark ')[1].split(' ')[0] for line in log() if re.search('usb mark (hollow|solid)', line)
+        ]
+        self.assertEqual(marks(), [])  # hello and status: no turn
         begin = raw_path(BASE + 'log/stuck.bin') + struct.pack('<II', len(data), zlib.crc32(data))
         self.assertEqual(dev.call(P.ids.WRITE_BEGIN, begin + hashlib.sha256(data).digest())[0], 0)
         self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000])[0], 0)
         start = len(log())
         self.sim.until(lambda: any('menu: home content:' in line for line in log()[start:]), 'the content scan', 3000)
-        self.assertEqual(marks(log()[start:]), [])  # hollow since the data, no turn
-        self.assertEqual(marks(log())[-1], 'hollow')
+        self.sim.advance(2000)
+        self.assertEqual(marks(), ['hollow'])  # since the data, no turn
         self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 1000) + data[1000:])[0], 0)
         self.assertEqual(dev.call(P.ids.WRITE_END)[0], 0)
-        self.sim.until(lambda: marks(log())[-1] == 'solid', 'the mark solid again', 1000)
+        self.sim.until(lambda: marks()[-1] == 'solid', 'the mark solid again', 1000)
 
     @pytest.mark.sim
     def test_file_list_pages_a_large_folder(self):
@@ -1151,11 +1116,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(dev.call(P.DELETE_FILE, raw + bytes(32))[0], ids.S_SHA)  # the confirmation binds the path
         self.assertEqual(
             [c['name'] for c in SPEC['commands'] if 'rename' in c['name'] or 'move' in c['name']], ['file.rename']
-        )  # test_file_rename_refuses_... below
-
-    # -- file.rename ----------------------------------------------------------------------
-
-    # -- file.copy ------------------------------------------------------------------------
+        )
 
     @pytest.mark.sim
     @pytest.mark.gate  # a simulator UI flow (keys, three minutes of device time): the sim tier has no room

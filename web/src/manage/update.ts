@@ -35,10 +35,6 @@ export function updateOffer(
 export const upToDateNote = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): string | null =>
   updateOffer(info, target, stable) !== null ? null : info.outdated ? 'No update available yet' : 'Up to date';
 
-/** An update or channel switch the page may start. */
-const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
-  updateOffer(info, target, stable) !== null;
-
 type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | 'reconnect' | 'onLog' | 'onProgress'>;
 
 /** The update's five steps, in order. */
@@ -81,7 +77,7 @@ export async function updateXyf(
   get?: Parameters<typeof fetchRelease>[1],
   options: { alive?: () => void; signal?: AbortSignal } = {},
 ): Promise<DeviceInfo> {
-  if (!updateAvailable(client.info, release, stable))
+  if (updateOffer(client.info, release, stable) === null)
     throw new Error('This update is unavailable for the connected OP-XY.');
   const alive = options.alive ?? (() => {});
   report({ step: 0, fraction: null, detail: '' });

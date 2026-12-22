@@ -195,15 +195,19 @@ export default function FirmwarePage() {
   const show = (change: (lib: Library) => Library): void => {
     queryClient.setQueryData<Library>(['firmware'], (lib) => lib && change(lib));
   };
-  const pick = useAction(async (row: FirmwareRow) => {
-    setDone('');
+  /** The end of a change shown at once: what it stopped is read again, or, when it fails, the library. */
+  const saving = async (save: Promise<unknown>): Promise<void> => {
     try {
-      await setStartup(device(), row.id);
+      await save;
       rereadStopped();
     } catch (error) {
       await reread('firmware');
       throw error;
     }
+  };
+  const pick = useAction(async (row: FirmwareRow) => {
+    setDone('');
+    await saving(setStartup(device(), row.id));
   });
   const choose = (row: FirmwareRow): void =>
     showChange(
@@ -213,15 +217,9 @@ export default function FirmwarePage() {
     );
   const mark = (row: FirmwareRow, keep: boolean): void =>
     savePack({ id: row.id, source: '', where: 'retained' }, keep ? 'keep' : 'delete');
-  const rename = useAction(async ({ row, name }: { row: FirmwareRow; name: string }) => {
-    try {
-      await renameFirmware(device(), row.id, name);
-      rereadStopped();
-    } catch (error) {
-      await reread('firmware');
-      throw error;
-    }
-  });
+  const rename = useAction(({ row, name }: { row: FirmwareRow; name: string }) =>
+    saving(renameFirmware(device(), row.id, name)),
+  );
   const saveName = (row: FirmwareRow, name: string): void => {
     setRenaming(null);
     // shown at once; the OP-XY lists the new name once it reads its library again

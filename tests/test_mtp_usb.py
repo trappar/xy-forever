@@ -14,22 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.gate
 class MtpUsbTest(unittest.TestCase):
     def test_driver_against_stack_model(self):
-        # Composite: descriptors (EF/02/01, IAD, CDC extras, one FIFO per endpoint number), GetDeviceInfo,
-        # sessions, 1 MiB paced sink with bounded passes, source, loopback, EP0 class requests by interface (CDC
+        # Composite: descriptors (EF/02/01, IAD, CDC extras, one FIFO per endpoint number), 1 MiB to a
+        # handler with bounded passes, the responder over the driver, EP0 class requests by interface (CDC
         # line coding, control lines, break; MTP), the serial ring with held urbs (flow control), serial writes
         # (one in flight, ZLP), deconfigure / bus reset / suspend mid-transfer, opens on a stack that keeps urbs past
         # a reset (the strangers go), leave with a held urb; twice.
         binary = xyf_hosttest.program('mtp_usb')
         result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
         self.assertRegex(result.stdout, r'[1-9][0-9]* checks passed')
-        # 186-005: a freeze in each stock step leaves the marks naming it (forked children).
-        for line in (
-            'freeze in register: last mark 2 flag-deleted',
-            "freeze in start(0x200): the controller init's 5-tick wait: last mark 4 before-start-0x200",
-            'freeze in configure (the first alloc): last mark 8 first-setup',
-        ):
-            self.assertIn(line, result.stdout)
-        self.assertEqual(result.stdout.count('freeze in '), 5)
         # The model fires the USB interrupt (which mallocs) inside any unmasked heap call: it must fail.
         bad = subprocess.run([str(binary), 'unmasked-free'], capture_output=True, text=True)
         self.assertNotEqual(bad.returncode, 0)
@@ -77,22 +69,19 @@ class MtpUsbBuildGateTest(unittest.TestCase):
                 self.B.check_mtp_usb(None, mode, {'88a092ee'})
 
     def test_kick_calls_refused_outside_the_mtp_usb_modes(self):
-        # The kicks: MTP only, in the MTP USB modes (the test build, and since 188 the product).
+        # The kicks: MTP only, in the device builds.
         for mode in [m for m in self.B.MODES if m not in self.B.MTP_USB_MODES] + ['xyf-mtp']:
             for call in sorted(self.B.MTP_USB_KICK_CALLS):
                 with self.assertRaises(SystemExit if self._exits() else Exception, msg=(mode, call)):
                     self.B.check_mtp_usb(None, mode, {call})
-        self.assertIn(self.B.MTP_USB_MODE, self.B.MODES)
-        self.assertNotIn(self.B.MTP_USB_MODE, self.B.PRODUCT_MODES)
-        self.assertEqual(self.B.product_kind(self.B.MTP_USB_MODE), 'xyf-product')
 
-    def test_test_build_admits_kicks_with_its_spans(self):
+    def test_product_admits_kicks_with_its_spans(self):
         from xyf_dev.paths import STOCK_121
 
         boot = STOCK_121 / 'bootloader.ldr'
         if not boot.exists():
             self.skipTest('private bootloader absent')
-        allowed = self.B.check_mtp_usb(boot.read_bytes(), self.B.MTP_USB_MODE, {'88a092ee', '88a0ba08', '88a094aa'})
+        allowed = self.B.check_mtp_usb(boot.read_bytes(), 'xyf-product', {'88a092ee', '88a0ba08', '88a094aa'})
         self.assertEqual(allowed, self.B.MTP_USB_CALLS | self.B.MTP_USB_KICK_CALLS)
         self.assertTrue(self.B.FORBIDDEN_TARGETS.isdisjoint(allowed))
 
@@ -103,7 +92,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
 
     def test_composite_started_once(self):
         # Composite: register, start(0x200), never a stop or a start inside the boot but the leave
-        # (stop(0): GP timer 7 kept) before a restart or a boot; the flag deleted before anything starts.
+        # (stop(0): GP timer 7 kept) before a restart or a boot.
         import re
 
         stock = (ROOT / 'target/usb/mtp_usb_stock.cpp').read_text()
@@ -112,7 +101,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         header = (ROOT / 'target/usb/mtp_usb.hpp').read_text()
         self.assertIn('kCompositeFlags = 0x200,', header)
         driver = (ROOT / 'target/usb/mtp_usb.cpp').read_text()
-        begin = re.search(r'bool begin\(const Port& port\) \{(.*?)\n\}', driver, re.S).group(1)
+        begin = re.search(r'bool begin\(const Port& port, const Handler& handler\) \{(.*?)\n\}', driver, re.S).group(1)
         self.assertNotIn('stop(', begin)
         self.assertEqual(re.findall(r'port\.start\((\w+)\)', driver), ['kCompositeFlags'])
         self.assertEqual(len(re.findall(r'port\.stop\(kStopKeepTimer\)', driver)), 1)
@@ -121,39 +110,15 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertNotIn('start_serial', service)
         boot = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1)
         order = [
-            'C::stat(flag_path',
-            'C::unlink(flag_path)',
-            'mu::mark(mu::mark_flag_found)',
             'probe_spans()',
-            'mu::begin(mu::stock_port())',
+            'mu::begin(mu::stock_port(), mtp_handler)',
             'composite_on = 1',
             'usb_start()',
         ]
         self.assertEqual([boot.index(x) for x in order], sorted(boot.index(x) for x in order))
-        self.assertIn('const char flag_path[] = "/yaffs2/xy-forever/tmp/composite.flag";', service)
-        end = re.search(r'void fallback_restart\(\) \{(.*?)\n\}', service, re.S).group(1)
-        order = [
-            'mu::mark(mu::mark_fallback_restart)',
-            'mu::leave()',
-            'composite_on = 0',
-            'result_text(marks_text)',
-            'file_put(result_path',
-            'marks_end()',
-            'settle_writes(false)',
-            'home_reboot(reboot_menu)',
-            'menu_usb = 0',
-        ]
-        self.assertEqual([end.index(x) for x in order], sorted(end.index(x) for x in order))
-        self.assertNotIn('usb_start()', end)
-        self.assertIn('const U32 composite_hello_ms = 20000, mtp_seen_ms = 5000;', service)
-        turn = re.search(r'void composite_turn\(\) \{(.*?)\n\}', service, re.S).group(1)
-        self.assertIn(
-            'if (!probe[p_hello] && now() - probe[p_started] >= composite_hello_ms) fallback_restart();', turn
-        )
         # The product's serial path is the stock one: every composite branch sits under XYF_MTP_USB.
         start = service.index('void menu_start_usb() {')
         self.assertIn('#if defined(XYF_MTP_USB)\n    usb_deferred = 1;', service[start : start + 800])
-        self.assertIn('const U32 stack_attached = 0x88a137a0u;', service)
 
     def test_config_record_is_the_stock_size(self):
         # the stock config record is 0x18 (n_iads at +0x10, IAD array at +0x14); ours ends in two zeros.
@@ -173,18 +138,15 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         import re
 
         service = usb_menu_text()
-        start = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1) + re.search(
-            r'U32 trial_start\(\) \{(.*?)\n\}', service, re.S
-        ).group(1)
-        spans = re.search(r'gate::Check probe_spans\(\) \{(.*?)\n\}', service, re.S).group(1)
+        start = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1)
+        spans = re.search(r'bool probe_spans\(\) \{(.*?)\n\}', service, re.S).group(1)
         code = '\n'.join(line.split('//')[0] for line in (start + spans).splitlines())
         self.assertNotIn('identity(', code)  # no check is re-run by name: the gate scans
-        self.assertIn('gate::refusal<crc_at>(menu_usb == 2u && !usb_off, engine, spans, probe_refusal)', spans)
+        self.assertIn('gate::passes<crc_at>(menu_usb == 2u && !usb_off, engine, driver)', spans)
         self.assertIn('{xyf::mtp_spans::table, xyf::mtp_spans::count}', spans)
         self.assertIn('{xyf::mtp_usb_spans::table, xyf::mtp_usb_spans::count}', spans)
-        self.assertLess(start.index('probe[p_gate] = probe_spans();'), start.index('mu::begin(mu::stock_port())'))
-        self.assertIn('if (probe_spans()) return P::s_identity;', start)
-        # Only the test build compiles the gate; menu_start_usb (product) still runs identity() at menu start.
+        self.assertLess(start.index('if (probe_spans())'), start.index('mu::begin('))
+        # menu_start_usb still runs identity() at menu start.
         self.assertIn('usb_off = identity() ? 1u : file_client::identity() ? 2u : 0u;', service)
         include = service.index('#include "usb/mtp_usb_gate.hpp"')
         self.assertLess(service.rindex('#if defined(XYF_MTP_USB)', 0, include), include)
@@ -192,7 +154,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
 
     def test_tx_start_span_in_its_own_set(self):
         # The product's run-time engine check reads mtp_spans.hpp: the TX start span lives only in the
-        # MTP USB mode's set, and no product source includes that header.
+        # driver's set, which only the composite's sources include.
         self.assertIn(self.B.MTP_USB_TX_START_SPAN, [(a, n) for a, n, _ in self.B.mtp_usb_spans()])
         self.assertNotIn(self.B.MTP_USB_TX_START_SPAN, [(a, n) for a, n, _ in self.B.mtp_spans()])
         spans = self.B.mtp_spans() + self.B.mtp_usb_spans()
@@ -200,15 +162,6 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         for path in (ROOT / 'target').glob('*/*.?pp'):  # host tests (*_test.cpp) are no build source
             if '#include "spans/mtp_usb_spans.hpp"' in path.read_text() and not path.name.endswith('_test.cpp'):
                 self.assertIn('defined(XYF_MTP_USB)', path.read_text(), path.name)
-
-    def test_mtp_spans_match_bootloader(self):
-        from xyf_dev.paths import STOCK_121
-
-        boot = STOCK_121 / 'bootloader.ldr'
-        if not boot.exists():
-            self.skipTest('private bootloader absent')
-        spans = self.B.mtp_spans() + self.B.mtp_usb_spans()
-        self.B.check_spans(boot.read_bytes(), spans, 'MTP USB', self.B.MTP_USB_CALLS, spans)
 
     def _exits(self):
         try:

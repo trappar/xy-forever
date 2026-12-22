@@ -82,14 +82,17 @@ class NewestVerifiedBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             stack, builds, _ = isolated(tmp)
             with stack:
-                make(builds, b'a', when=1000)
+                older = make(builds, b'a', when=1000)
                 want = make(builds, b'b', when=2000)
                 make(builds, b'c', passed=False, when=3000)
                 make(builds, b'd', source=dict(SOURCE, **{'target/a.cpp': '33'}), when=4000)  # another branch's
-                make(builds, b'e', mode='xyf-mtp-usb', when=5000)
+                make(builds, b'e', mode='xyf-crash-trigger', when=5000)
                 make(builds, b'f', name='xy-forever-product-195-001', when=6000)  # the old numbered names
                 make(builds, b'g', name='0badc0de', when=7000)  # not its image
-                self.assertEqual(paths.newest_verified_build(), want)
+                (builds / 'deadbeef').mkdir()  # not verified yet
+                with mock.patch.object(paths, 'build_image', wraps=paths.build_image) as read:
+                    self.assertEqual(paths.newest_verified_build(), want)
+                self.assertNotIn(mock.call(older), read.call_args_list)
             stack, _, _ = isolated(tmp, dict(SOURCE, **{'xyf_build.py': '44'}))
             with stack:
                 self.assertIsNone(paths.newest_verified_build())  # this checkout's source changed: none counts

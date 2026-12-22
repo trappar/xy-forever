@@ -75,7 +75,6 @@ def main(argv=None):
         "it. Without it, idle device time follows the clock on the wall, so the device's own timers (a deferred save, "
         "a keepalive) fire at a person's pace, as a web page or a script on the endpoint needs (host/sim/clock.cpp)",
     )
-    parser.add_argument('--idle-wall', action='store_true', help=argparse.SUPPRESS)  # the default now
     args = parser.parse_args(argv)
     why = available()
     if why:

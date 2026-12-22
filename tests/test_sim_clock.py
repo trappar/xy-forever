@@ -1,6 +1,6 @@
 """The simulator's device clock (host/sim/clock.cpp). Device time moves only under the simulator's control: at
-rest it stands still (blocking, no CPU) until something is due; advance moves it on with the link kept alive; jump
-moves it at once. --idle-wall (interactive runs only) lets idle device time follow the host's clock. Needs clang++
+rest it stands still (blocking, no CPU) until something is due; advance moves it on with the link kept alive.
+--idle-wall (interactive runs only) lets idle device time follow the host's clock. Needs clang++
 and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import contextlib

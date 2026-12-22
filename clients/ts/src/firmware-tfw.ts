@@ -1,6 +1,6 @@
 // The outer header is a preview only. The device checks the package before publishing anything.
 import type { CallOptions, Client, DirEntry } from './client.ts';
-import { isXyfError } from './errors.ts';
+import { orMissing } from './errors.ts';
 import { XYF_ROOT } from './paths.ts';
 
 export const INBOX = `${XYF_ROOT}/inbox`;
@@ -40,10 +40,7 @@ export function firmwarePreview(head: Uint8Array) {
 }
 
 export async function inboxFiles(client: Client, options: CallOptions) {
-  return client.listDir(INBOX, options).catch((error: unknown) => {
-    if (isXyfError(error, 'not_found')) return [];
-    throw error;
-  });
+  return orMissing(client.listDir(INBOX, options), []);
 }
 
 export async function inboxHead(client: Client, file: DirEntry, options: CallOptions) {

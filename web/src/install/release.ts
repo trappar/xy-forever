@@ -61,6 +61,10 @@ export async function fetchCanary(get: (url: string) => Promise<Response> = noSt
   }
 }
 
+let canaryOnce: Promise<ReleasePin | null> | null = null;
+/** This site's canary or preview build (fetchCanary), read once per page load. */
+export const siteCanary = (): Promise<ReleasePin | null> => (canaryOnce ??= fetchCanary());
+
 /** How the page names a release: "XY Forever 0.1.0", "Canary 2026-11-23 (abc1234)" or "Preview 2026-11-23 (abc1234)". */
 export const releaseName = (release: ReleasePin): string => {
   const channel = channelOf(release);

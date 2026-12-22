@@ -19,8 +19,8 @@ import { explorerSize } from '@/lib/size.ts';
 import { remembered, useConnection } from '@/link/connection.ts';
 import { findDevice, toManage } from '@/link/detect.ts';
 import { askNotice, canConnect, openDevice } from '@/link/device.ts';
-import { OFFICIAL_121_TFW, STOCK_PATH } from '@/install/checks.ts';
-import { STALL_MS, computerOf, installFlow } from '@/install/checklist.ts';
+import { OFFICIAL_121_TFW, STOCK_PATH, computerOf } from '@/install/checks.ts';
+import { STALL_MS, installFlow } from '@/install/checklist.ts';
 import type { Group, InstallDeps, InstallFlow, Lease, View } from '@/install/checklist.ts';
 import { simPort } from '@/app/routing.ts';
 

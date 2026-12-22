@@ -215,7 +215,7 @@ export function savePack(pack: PackRef, change: PackChange): void {
 }
 
 const sorted = (list: readonly string[] | null | undefined) => (list ? [...list].sort() : null);
-const packsPrint = (p: PackInputs | null) => JSON.stringify(p && [sorted(p.on), sorted(p.deleted), sorted(p.off)]);
+const packsPrint = (p: PackInputs) => JSON.stringify([sorted(p.on), sorted(p.deleted), sorted(p.off)]);
 
 // A switch or delete mark only changes the saved inputs until the next start. A name we haven't seen
 // may instead be a new pack or firmware, so keep the full refresh for that case.
@@ -246,7 +246,7 @@ export async function checkDevice(): Promise<void> {
     now = await configGet(client, { readMs: 0 });
   } catch {
     if (!client.connected && useConnection.getState().client === client) useConnection.setState({ client: null });
-    return; // busy (a job of its own), or an OP-XY that saves no packs: the next check
+    return; // busy (a job of its own): the next check
   } finally {
     checking.delete(client);
   }
@@ -261,7 +261,6 @@ export async function checkDevice(): Promise<void> {
   if (
     (packsChanged || marksChanged) &&
     !baseChanged &&
-    now.packs &&
     packs?.data &&
     !packs.isInvalidated &&
     !lib?.isInvalidated &&

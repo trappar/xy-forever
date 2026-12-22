@@ -91,7 +91,6 @@ class HostInstallTest(unittest.TestCase):
             (
                 'xyf-usb',
                 *builder.PRODUCT_MODES,
-                builder.MTP_USB_MODE,
                 builder.CRASH_TRIGGER_MODE,
                 builder.FRAMES_MODE,
                 builder.REHEARSAL_MODE,

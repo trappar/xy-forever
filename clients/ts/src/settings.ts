@@ -3,6 +3,7 @@
 // moment later. The settings, their values and a few words on what each does are the spec's (`SETTINGS`, generated
 // from protocol/v1.json): the device's own names, the same words xyf shows. USB mode MTP only turns serial off: the
 // set answers ok, then every request but hello answers serial_off until it is changed back on the device.
+import { patient } from './busy.ts';
 import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
 import { SETTINGS } from './v1.ts';
@@ -26,22 +27,14 @@ export const SERIAL_OFF_VALUE: { readonly name: SettingName; readonly value: num
 type Wait = CallOptions & { readMs?: number; pollMs?: number };
 
 /** call, asked again while the device answers busy (before its one read of settings.json a boot) for up to readMs. */
-async function patient<T>(client: Client, options: Wait, call: (o: CallOptions) => Promise<T>): Promise<T> {
+function whenRead<T>(client: Client, options: Wait, call: (o: CallOptions) => Promise<T>): Promise<T> {
   const { readMs = 10000, pollMs = 100, ...rest } = options;
-  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
-  for (let waited = 0; ; waited += pollMs) {
-    try {
-      return await call(rest);
-    } catch (error) {
-      if (!isXyfError(error, 'busy') || waited >= readMs) throw error;
-      await client.pause(pollMs, rest.signal);
-    }
-  }
+  return patient(client, { readMs, pollMs, signal: rest.signal }, () => call(rest));
 }
 
 /** The settings as the OP-XY's Settings pages show them now (settings.get). */
 export async function settingsGet(client: Client, options: Wait = {}): Promise<DeviceSettings> {
-  const r = await patient(client, options, (o) => client.call('settings.get', { version: 1 }, o));
+  const r = await whenRead(client, options, (o) => client.call('settings.get', { version: 1 }, o));
   return {
     values: { power_on: r.power_on, usb: r.usb, confirm: r.confirm, saver: r.saver, workspaces: r.workspaces },
     newer: r.newer === 1,
@@ -60,7 +53,7 @@ export async function settingsSet(client: Client, name: SettingName, value: numb
   if (setting < 0 || !Number.isInteger(value) || value < 0 || value >= SETTINGS[setting]!.values.length)
     throw new TypeError(`settingsSet: ${name} has no value ${value}`);
   try {
-    await patient(client, options, (o) => client.call('settings.set', { version: 1, setting, value }, o));
+    await whenRead(client, options, (o) => client.call('settings.set', { version: 1, setting, value }, o));
   } catch (error) {
     if (!isXyfError(error, 'refused')) throw error;
     const reason = String(error.fields?.['reason'] ?? '') || 'the OP-XY did not change it';

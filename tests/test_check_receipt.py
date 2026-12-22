@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,15 +45,22 @@ def fails(name='bad'):
 
 @pytest.mark.gate
 class CheckReceiptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.seed = Path(tmp.name)
+        (cls.seed / '.gitignore').write_text('ignored.txt\n')
+        (cls.seed / 'a.txt').write_text('one')
+        for args in [('init', '-q', '-b', 'main', '--template='), ('add', '-A'), ('commit', '-q', '-m', 'a.txt')]:
+            subprocess.run(['git', *args], cwd=cls.seed, env=ENV, check=True)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root, self.checks = Path(tmp.name) / 'repo', Path(tmp.name) / 'checks'
         self.log = Path(tmp.name) / 'check.log'
-        self.root.mkdir()
-        self.git('init', '-q', '-b', 'main')
-        (self.root / '.gitignore').write_text('ignored.txt\n')
-        self.commit('a.txt', 'one')
+        shutil.copytree(self.seed, self.root)  # each test changes its own repository, index and all
 
     def git(self, *args):
         return subprocess.run(

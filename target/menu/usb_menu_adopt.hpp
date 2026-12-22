@@ -95,7 +95,6 @@ XYF_SHARED_CONST char live_catalog[] = "/yaffs2/content/op1_factory.json";
 // content: at most kept_max files beside op1_factory.json, manifest.json and os.ldr.
 const U32 max_files = 4096, max_folders = 1024, max_rel = 160, pool_bytes = 0x40000u, text_bytes = 0x100000u;
 const U32 kept_max = max_files - 3, max_image = 0x1000000u;
-const U32 line_bytes = 64 + 2 + max_rel + 1;
 // each file read in halves of file_client's read-ahead buffer (as the pack import): one left out while
 // B hashes the other.
 const U32 half_bytes = file_client::stream_max;
@@ -197,7 +196,6 @@ struct ContentSetWork {
     U32 folder_ref[xa::max_folders]; // the folders still to list, in the order found ("" the root)
     U32 extra_ref[xa::max_files], extra_in[xa::max_files];
     U32 folder_up[xa::max_folders], folder_n[xa::max_folders], folder_gone[xa::max_folders];
-    xyf_core::hash::Sha256 list; // over text, as it grows
     char pool[xa::pool_bytes];
     char text[xa::text_bytes]; // content.sha256 (or the previous entry's files.sha256)
     char record[xa::text_bytes]; // content-state.json, installed for the previous entry

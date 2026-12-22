@@ -223,11 +223,10 @@ install(TARGETS zip_freestanding ARCHIVE DESTINATION xyf_hosttest/bin)
 set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": {\"file\": \
 \"$<TARGET_FILE_NAME:zip_freestanding>\", \"sources\": [\"native/zip.cpp\", \"native/inflate.cpp\", \"target/platform/crc32.cpp\"]}")
 
-# The product's module + stack reservation (xyf-build --xyf-product), cold.cpp's ranges (target/boot/cold_policy.inc).
+# tfw_extract, with cold.cpp's ranges (target/boot/cold_policy.inc).
 set(EXTRACT_SOURCES host/tools/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
                     native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp target/platform/crc32.cpp native/ldr.cpp
                     native/package_policy.cpp)
-set(PRODUCT -DXYF_STACK_END=0x8ab8c000u)
 foreach(variant "" _sanitized)
   set(flags -O2)
   set(each)
@@ -235,7 +234,7 @@ foreach(variant "" _sanitized)
     set(flags ${ASAN_STRICT})
     set(each FORK_EACH)  # many runs for one sanitizer start (tests/fork_each.py)
   endif()
-  xyf_program(tfw_extract${variant} ${each} OPTIONS ${flags} ${STRICT} ${PRODUCT} INCLUDES ${ROOT}/target
+  xyf_program(tfw_extract${variant} ${each} OPTIONS ${flags} ${STRICT} INCLUDES ${ROOT}/target
     USES target/boot/cold_policy.inc SOURCES ${EXTRACT_SOURCES})
 endforeach()
 

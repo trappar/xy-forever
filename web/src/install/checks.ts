@@ -1,5 +1,5 @@
 // Install from the web app: the pure checks, in plain words. No DOM, no device: unit tested in
-// test/install.test.ts. The stock pins equal pins/stock.json (tests/test_web.py checks that).
+// test/install.test.ts, which also checks that the stock pins equal pins/stock.json.
 
 import { STOCK_SHA256, XYF_ROOT, hex, sha256 } from 'xy-forever';
 import { bytesText } from '@/lib/size.ts';
@@ -144,3 +144,9 @@ export async function sha256Hex(data: Uint8Array): Promise<string> {
 
 /** Which computer: decides how our os.ldr reaches the OP-XY (WebUSB on a Mac; Explorer by hand on Windows). */
 export type Computer = 'mac' | 'windows';
+
+/** The computer from the browser's platform: a Mac, else Windows (the page supports only these two). */
+export function computerOf(nav: { userAgentData?: { platform?: string }; platform?: string }): Computer {
+  const platform = (nav.userAgentData?.platform || nav.platform || '').toLowerCase();
+  return platform.includes('mac') ? 'mac' : 'windows';
+}

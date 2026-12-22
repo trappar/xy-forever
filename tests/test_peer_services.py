@@ -113,7 +113,7 @@ class PeerServicesTests(unittest.TestCase):
         return self.lib.check(which, s.pack())
 
     def test_dma_ranges_reject_live_heap_and_both_module_stacks(self):
-        valid = ((0x8AA65C00, 32), (0x8AB10000, 65536), (0x8FFFFFE0, 32))
+        valid = ((0x8AA65C00, 32), (0x8AB8C000, 65536), (0x8FFFFFE0, 32))
         for address, count in valid:
             self.assertTrue(self.lib.dma_range(address, count), (hex(address), count))
         invalid = (
@@ -125,8 +125,8 @@ class PeerServicesTests(unittest.TestCase):
             (0x8AA65BE0, 32),
             (0x8AAFFFE0, 64),
             (0x8AB00000, 32),
-            (0x8AB0C000, 32),
-            (0x8AB0FFE0, 64),
+            (0x8AB88000, 32),
+            (0x8AB8BFE0, 64),
         )
         for address, count in invalid:
             self.assertFalse(self.lib.dma_range(address, count), (hex(address), count))
@@ -139,17 +139,17 @@ class PeerServicesTests(unittest.TestCase):
         for address, count in (
             (0, 32),
             (0x89FFFFE0, 32),
-            (0x8AB10001, 32),
-            (0x8AB10000, 0),
+            (0x8AB8C001, 32),
+            (0x8AB8C000, 0),
             (0x8FFFFFE0, 33),
             (0x90000000, 1),
             (0xFFFFFFE0, 64),
-            (0x8AB10000, 0xFFFFFFFF),
+            (0x8AB8C000, 0xFFFFFFFF),
             (0xFFFFFFFF, 1),
         ):
             self.assertFalse(self.lib.dma_range(address, count), (hex(address), count))
         for misalignment in range(1, 32):
-            self.assertFalse(self.lib.dma_range(0x8AB10000 + misalignment, 1))
+            self.assertFalse(self.lib.dma_range(0x8AB8C000 + misalignment, 1))
 
     def test_request_pool_exact_slots_match_original_valid_driver_predicate(self):
         rng = random.Random(0x706)

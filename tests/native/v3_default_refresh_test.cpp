@@ -57,7 +57,7 @@ struct {
     U32 a_state_write, last_status;
 } result;
 U32 b_catalog_ok = 0, b_lost = 0, b_fetching = 0; // no catalog request in flight here
-#define XYF_A_STORAGE_WORD 0u // A's storage word (file_boot.cpp)
+const U32 a_storage_word = 0; // A's storage word (file_boot.cpp)
 catalog::Catalog cached;
 struct Stock121PeerSession {
 } session;

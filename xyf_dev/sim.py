@@ -48,7 +48,6 @@ def product_defines(version=None, mode='xyf-product'):
 
     flags = [
         '-DXYF_SIM=1',
-        '-DXYF_STACK_END=%#xu' % xyf_build.WIDE_STACK_END,
         '-DXYF_CENSUS_BASE=%#xu' % (xyf_build.REPORTER - xyf_build.CENSUS_BYTES),
         '-DXYF_CENSUS_BYTES=%#xu' % xyf_build.CENSUS_BYTES,
         '-DXYF_VERSION="%s"' % (version or release.VERSION),
@@ -295,31 +294,18 @@ class Simulator:
         log=None,
         capacity=0x400000,
         otp=None,
-        otp_initialized=False,
-        otp_a=None,
-        a_otp_initialized=False,
         ask=False,
         deadline_s=bounds.SIM_DEADLINE_S,
         faults=None,
         control_port=0,
     ):
         """otp: B's OTP fields for the ROM stand-in (otp_fields()); None: an OTP that answers nothing.
-        Device time moves only under the simulator's control (host/sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
-        guard already set, as after the stock bootloader's encrypted-image read. ask: the Ask before USB control question as on the device
+        Device time moves only under the simulator's control (host/sim/clock.cpp). ask: the Ask before USB control question as on the device
         (Ask before USB control as settings.json says); False (tests that are not about it): the setting reads Off,
         so no serial request waits for an answer nobody gives. deadline_s: the board stops on its own that
         long after it started (None: never, interactive runs); default bounds.SIM_DEADLINE_S. faults: {name: value} armed before the power-on (control set)."""
         self.root, self.bootpart = Path(root), Path(bootpart)
-        # B records retain their original framing; bit7 marks independent A selectors.
-        a_records = bytearray()
-        at = 0
-        while otp_a and at < len(otp_a):
-            selector, count = otp_a[at : at + 2]
-            a_records += bytes((selector | 0x80, count)) + otp_a[at + 2 : at + 2 + count]
-            at += 2 + count
-        self.otp = (otp or b'') + a_records
-        self.a_otp_initialized = a_otp_initialized
-        self.otp_initialized = otp_initialized
+        self.otp = otp or b''
         # port None: no port is picked here (parallel runs raced for picked ones). B's endpoint binds port 0 when USB
         # first comes on and keeps it (start() reads it from the board's status). control_port 0: the one
         # listen_control() gets. Two independent ports: a host names both (address).
@@ -354,8 +340,6 @@ class Simulator:
             + ['--capacity', str(self.capacity)]
             + ([] if self.play else ['--plain'])
             + (['--otp-stdin'] if self.otp else [])
-            + (['--otp-initialized'] if self.otp_initialized else [])
-            + (['--a-otp-initialized'] if self.a_otp_initialized else [])
             + (['--ask'] if self.ask else [])
             + (['--deadline-s', '%g' % self.deadline_s] if self.deadline_s else [])
             + [w for name, value in self.faults.items() for w in ('--set', '%s=%d' % (name, value))]
@@ -488,7 +472,7 @@ class Simulator:
 
     def reset(self, which):
         """Resets processor 'a' or 'b' alone (no handler runs, the other keeps running); after the
-        board's reset delay its stock bootloader stand-in runs (status a_bootloader/b_bootloader)."""
+        board's reset delay its stock bootloader stand-in runs (status a_bootloader)."""
         reply = self.control('reset %s' % which)
         if not reply.get('ok'):
             raise RuntimeError('simulator: %s' % reply.get('error'))

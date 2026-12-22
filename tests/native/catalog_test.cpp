@@ -1,4 +1,4 @@
-// target/boot/catalog.hpp: the catalog round trip, corruption rejection and menu row text.
+// target/boot/catalog.hpp: the catalog round trip and corruption rejection.
 #include "doctest.h"
 #include "boot/catalog.hpp"
 #include <string.h>
@@ -32,24 +32,10 @@ TEST_CASE("catalog round trip and corruption") {
     REQUIRE((catalog::decode(buffer, n, cat) && cat.count == 3 && cat.default_index == 2));
     REQUIRE((!strcmp(cat.items[0].name, "open-xy: granular") && cat.items[0].machines == 6 && cat.items[0].flags == 1));
     REQUIRE((!strcmp(cat.items[2].version, "1.2.1+0") && cat.items[2].kind == store::kind_official));
-    char text[24];
-    catalog::describe(cat.items[0], text, sizeof(text));
-    REQUIRE(!strcmp(text, "open-xy, 6 machines"));
-    catalog::describe(cat.items[1], text, sizeof(text));
-    REQUIRE(!strcmp(text, "missing os.ldr"));
-    catalog::describe(cat.items[2], text, sizeof(text));
-    REQUIRE(!strcmp(text, "official"));
-    cat.items[0].machines = 1;
-    catalog::describe(cat.items[0], text, sizeof(text));
-    REQUIRE(!strcmp(text, "open-xy, 1 machine"));
-    catalog::describe(cat.items[0], text, 5);
-    REQUIRE(!strcmp(text, "open"));
     // Native counts use the existing field; zero/unknown carries no invented selection.
     lib.entries[0].machines = 256;
     REQUIRE(
         (catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) && cat.items[0].machines == 256));
-    catalog::describe(cat.items[0], text, sizeof(text));
-    REQUIRE(!strcmp(text, "open-xy, 256 machines"));
     // An entry whose content is not installed (os.ldr there): flag 8, not usable, its own row text;
     // without an os.ldr it stays "missing os.ldr".
     lib.entries[0].usable = false;
@@ -58,10 +44,6 @@ TEST_CASE("catalog round trip and corruption") {
     const uint32_t m = catalog::encode(lib, buffer, sizeof(buffer));
     REQUIRE((catalog::decode(buffer, m, cat) && cat.items[0].flags == catalog::flag_content_missing &&
              cat.items[1].flags == 0));
-    catalog::describe(cat.items[0], text, sizeof(text));
-    REQUIRE(!strcmp(text, "content not installed"));
-    catalog::describe(cat.items[1], text, sizeof(text));
-    REQUIRE(!strcmp(text, "missing os.ldr"));
     lib.entries[0].usable = true;
     lib.entries[0].content_missing = false;
     lib.entries[1].content_missing = false;
@@ -70,8 +52,6 @@ TEST_CASE("catalog round trip and corruption") {
     lib.entries[0].usable = false;
     REQUIRE(catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat));
     REQUIRE(cat.items[0].flags == catalog::flag_invalid_record);
-    catalog::describe(cat.items[0], text, sizeof(text));
-    REQUIRE(!strcmp(text, "invalid manifest.json"));
     lib.entries[0].invalid_record = false;
     lib.entries[0].usable = true;
     REQUIRE(catalog::encode(lib, buffer, sizeof(buffer)) == n);

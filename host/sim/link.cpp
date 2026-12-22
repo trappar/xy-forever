@@ -121,13 +121,7 @@ void send_message(const Message& m, const void* body) {
     if (role == 0 && m.kind == k_response)
         for (auto& o : shared->outstanding)
             if (o.tag.load() == m.tag) o.tag = 0;
-    if (role == 1) {
-        shared->b_sent_ms = int64_t(shared->clock_ns.load() / 1000000u);
-        if (m.cls == cls_partition && m.op == 0x18 && (m.a0 >> 16) == 0x434du && (m.a0 & 7u)) {
-            ++shared->odd_selects;                            // never from XY Forever's B
-            log("B's tagged select %08x has low bits %u", m.a0, m.a0 & 7u);
-        }
-    }
+    if (role == 1) shared->b_sent_ms = int64_t(shared->clock_ns.load() / 1000000u);
     if (direct(m)) {
         deliver(1 - role, m, body);
         return;

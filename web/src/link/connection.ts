@@ -50,3 +50,7 @@ export function remember(): void {
     /* private mode: the live grant only */
   }
 }
+
+/** After a port appears, the looks: at once (a look says hello until XY Forever answers, about 0.2 s after its port),
+ * then again for one that takes longer. */
+export const AFTER_PORT_MS = [0, 500, 2000, 5000];

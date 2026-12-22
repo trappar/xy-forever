@@ -44,31 +44,30 @@ struct Ring {
 struct Shared {
     Ring ring[2]; // to A, to B
     // Class requests B sent that A has not answered: the tag (0: free) and where in A's ring it is, kept until then.
-    // After a reset of A they reach A's bootloader once it is on the link (a_redeliver; "the request still in
+    // After a reset of A they reach A's bootloader once it is on the link ("the request still in
     // flight" was answered by A's bootloader [F]; how the stock link carries it over is not known [U]).
     struct Outstanding {
         std::atomic<uint32_t> tag;
         std::atomic<uint64_t> at;
     } outstanding[64];
-    std::atomic<uint32_t> relayed[2]; // link messages delivered to A and to B (status: to_a, to_b)
+    std::atomic<uint32_t> relayed[2]; // link messages delivered to A and to B (status: to_a)
     std::atomic<int64_t> b_sent_ms; // device clock (ms) of B's last link message (-1: none)
     std::atomic<int32_t> a_delayed; // B's messages the board holds back (a_slow_ms)
     std::atomic<int32_t> b_cut; // a reply to B was cut mid-body (cut_body): B hears nothing more until it restarts
     std::atomic<int32_t> a_silent, a_slow_ms, drop_request, drop_body, cable_pull, cut_after, fail_write;
     std::atomic<int32_t> fail_mount; // the Nth yaffs mount from now fails (EIO)
     std::atomic<int32_t> stall_replies; // no reply leaves B while set (an IN urb never completes)
-    std::atomic<int32_t> hold_clock; // device time moves only by advance, jump and board events
+    std::atomic<int32_t> hold_clock; // device time moves only by advance and board events
     std::atomic<int32_t> a_silenced; // B's class requests a_silent kept from A, or A's answer to (tests: B waits)
     std::atomic<uint32_t> clock_reads[2]; // device clock reads by A and B (tests: B waits on a request)
     // Test hooks: the Nth stock select on A switches the partition and then answers failure;
-    // every yaffs unmount fails while fail_unmount is set; the Nth posix open on A (the marker's
-    // restore) fails; the next path body reaches the stock path buffer whole (240 bytes, no NUL
+    // every yaffs unmount fails while fail_unmount is set; the next path body reaches the stock path buffer whole (240 bytes, no NUL
     // added) instead of cut at 239 bytes; the next fail_write_open opens for writing that B sends to A answer EBADF.
-    std::atomic<int32_t> fail_select, fail_unmount, fail_open, full_path, fail_write_open;
+    std::atomic<int32_t> fail_select, fail_unmount, full_path, fail_write_open;
     std::atomic<int32_t> fail_boot_read, // B's next N reads of a boot partition's sector 0 fail
         wrong_boot_read; // or come back wrong without an error: not active, each with another wrong byte
     std::atomic<int64_t> space; // bytes yaffs may still write (< 0: unlimited)
-    std::atomic<int32_t> statfs_override, statfs_block_bytes, statfs_free_blocks, statfs_fail;
+    std::atomic<int32_t> statfs_override, statfs_block_bytes, statfs_free_blocks;
     std::atomic<int32_t> storage_ops, play, cuts;
     // Test hook (set hold_after N): A stands still right after its Nth storage operation from now, the disk as a power cut
     // there leaves it (status hold_after: -1), until hold_after is set again (to the next N, or 0).
@@ -130,20 +129,16 @@ struct Shared {
     // them from the private area), never from a file or the command line. Test hook (set otp_fail N):
     // 1 the ROM answers nothing, 2 the public key is off the curve, 3 it is another valid key (the
     // P-224 generator), 4 the AES key is wrong, 5 hangs until reset, 6 faults B. Both init/read
-    // entries honor 5/6. otp_preinit starts B with its ROM and stock guard byte already initialized.
-    std::atomic<int32_t> otp_fail, otp_inits, otp_reads, otp_preinit;
-    std::atomic<int32_t> a_otp_fail, a_otp_inits, a_otp_reads, a_otp_preinit;
+    // entries honor 5/6.
+    std::atomic<int32_t> otp_fail, otp_reads;
     // host/sim/boot.cpp: per processor, 1 while its stock bootloader
-    // stand-in runs (after a reset, until it boots XY Forever). The
-    // board's reset delays (ms from a reset until the processor's bootloader is on the link) and
-    // whether the requests A took and never answered reach A's bootloader (switchable).
+    // stand-in runs (after a reset, until it boots XY Forever).
     std::atomic<int32_t> in_bootloader[2];
-    std::atomic<int32_t> a_boot_ms, b_boot_ms, a_redeliver;
+    std::atomic<int32_t>
+        a_boot_ms; // A's reset delay: ms from a reset until its bootloader is on the link (B's: b_boot_ms)
     // set a_stall_now MS: A's main thread (its loop) stalls MS ms of device time at its next
-    // host call (a hung A; the link thread still echoes op-10). odd_selects: B's tagged selects
-    // (command_tag in the argument's high half) whose low three bits are not 0 (A's bootloader's
-    // select takes the argument & 7).
-    std::atomic<int32_t> a_stall_now, odd_selects;
+    // host call (a hung A; the link thread still echoes op-10).
+    std::atomic<int32_t> a_stall_now;
     // Test hook (set b_queue N): B's SPI driver is busy from B's Nth file request from now on (command
     // items and keepalives pass): that request and later ones wait in B and are serialized
     // when b_queue is set to 0 (the stock path serializer reads the path buffer, and takes its length,
@@ -155,12 +150,11 @@ struct Shared {
     // (one byte) before the display, USB or the link: a freshly reset A (boot ROM, 0xff) gets its
     // bootloader pushed and both go on; an A already running anything (its bootloader with the slave
     // open, XY Forever) makes B wait with no bound until A resets. The board decides at B's reset:
-    // b_gate opens if A reset at most boot_a_window_ms before (device: about 0.1 s worked; the boundary
+    // b_gate opens if A reset at most boot_a_window_ms (runtime.cpp) before (device: about 0.1 s worked; the boundary
     // lies between 0.15 s and 1.4 s [U]), or later at any reset of A. b_waits_a: 1 while B's
     // bootloader waits (off USB, the screen keeps its last frame). The reset call itself always
-    // completes. Test hook (set b_close_stuck 1): B's next master close leaves SPI and DMA enabled
-    // and the link interrupts registered (a close that did not take).
-    std::atomic<int32_t> boot_a_window_ms, b_gate, b_waits_a, b_close_stuck;
+    // completes.
+    std::atomic<int32_t> b_gate, b_waits_a;
     // Opens of anything under /yaffs2/xy-forever/stage2/ on A (a plain boot makes none), and
     // stage-2 calls through the trampoline stand-in (host/sim/stage2.cpp).
     std::atomic<int32_t> stage2_opens, stage2_calls;
@@ -171,9 +165,6 @@ struct Shared {
     // checkpoint after megabytes of writes took 0.3 s to about 17 s) takes MS ms more of device time (set 0:
     // a checkpoint in progress ends).
     std::atomic<int32_t> unmount_ms;
-    // set mount_ms MS: every read-only yaffs mount on A (a full scan after an unclean shutdown)
-    // takes MS ms more of device time; set 0: a mount in progress ends.
-    std::atomic<int32_t> mount_ms;
     // set rw_mount_ms MS: every read-write yaffs mount on A (the write window's open: the first after
     // an unclean shutdown is slow on the device) takes MS ms more of device time; set 0: a mount in progress ends.
     std::atomic<int32_t> rw_mount_ms;
@@ -208,8 +199,6 @@ struct Shared {
     std::atomic<int32_t> read_fault, read_fault_kind;
     // set write_flip N: the Nth data write on A from now stores its first byte flipped, and says it went well.
     std::atomic<int32_t> write_flip;
-    // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails
-    std::atomic<int32_t> fail_list;
     // set fail_dlc_list 1: A's opendir of content/dlc fails with EMFILE (B: storage) while set (a pack's admission)
     std::atomic<int32_t> fail_dlc_list;
     std::atomic<uint32_t> package_gc; // B: idle collector state, for deterministic foreground/preemption tests
@@ -234,7 +223,6 @@ struct Shared {
     std::atomic<uint32_t> real_head, real_tail;
     uint8_t otp_field[16][64];
     uint8_t otp_length[16];
-    uint8_t a_otp_field[16][64], a_otp_length[16];
     char swap_path[240];
     uint32_t capacity; // boot partition bytes (each of the two)
     int port; // the USB CDC endpoint's TCP port (127.0.0.1)
@@ -245,7 +233,7 @@ extern int role; // 0 = processor A, 1 = processor B
 extern int link_fd;
 extern const char*
     stock_path; // the stock memory image (xyf_dev/sim.py)                              // this processor's end of the link (to the board)
-void otp_start(); // B's retained ROM/init-flag state at cold entry
+void otp_start(); // the ROM's init flag at cold entry: not initialized
 void log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void crash(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void exit_processor(int code);
@@ -304,7 +292,6 @@ void board_advance(int client, int64_t ms); // control "advance MS": answered on
 void board_settle(int client); // control "settle": answered once the clock stands still
 void board_idle_wall(); // --idle-wall: idle device time follows the host's (interactive only)
 void board_forget(int client);
-void board_jump(int64_t ms); // control "jump MS": both clocks jump at once (a slow pass)
 std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob*, realkey
 void link_cost(uint32_t bytes); // a link message's transfer time
 void board_reset_flight(int which); // processor which stopped: its link messages are gone

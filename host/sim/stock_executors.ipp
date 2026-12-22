@@ -72,7 +72,7 @@ void executor(uint32_t address, uint32_t request) {
         int result = op == 0x31 ? 0 : found ? 0 : fail(2);
         if (op == 0x23 && found) {
             struct statvfs fs = {};
-            if (shared->statfs_fail || statvfs(where.c_str(), &fs)) result = fail(5);
+            if (statvfs(where.c_str(), &fs)) result = fail(5);
             else {
                 const uint32_t block =
                     shared->statfs_override ? uint32_t(shared->statfs_block_bytes.load()) : uint32_t(fs.f_frsize);

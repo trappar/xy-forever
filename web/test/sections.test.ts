@@ -46,7 +46,7 @@ function installed(): Client {
     },
     readState: async () => ({ default: ENTRY }),
     readFile: async () => {
-      throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 }); // no found.json
+      throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
     },
   };
   return fake as unknown as Client;

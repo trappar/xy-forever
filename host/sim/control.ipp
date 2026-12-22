@@ -14,13 +14,9 @@ std::string command(const std::string& line, bool& quit, int client) {
         power_cycle(n < 2 || (strcmp(name, "plain") && !fast), fast ? "fast, SDRAM kept" : "control", fast);
         return "{\"ok\": true}";
     }
-    if (n == 2 && (!strcmp(verb, "advance") || !strcmp(verb, "jump"))) {   // advance|jump MS: host/sim/clock.cpp
+    if (n == 2 && !strcmp(verb, "advance")) {             // advance MS: host/sim/clock.cpp
         const long long ms = strtoll(name, 0, 10);
         if (ms <= 0) return "{\"ok\": false, \"error\": \"advance: MS > 0\"}";
-        if (verb[0] == 'j') {
-            board_jump(ms);
-            return "{\"ok\": true}";
-        }
         board_advance(client, ms);
         return "";                                        // answered when the clock is there
     }
@@ -136,33 +132,23 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"hold_after", &shared->hold_after},
                       {"fail_write", &shared->fail_write},
                       {"vanish_marker", &shared->vanish_marker},
-                      {"a_otp_fail", &shared->a_otp_fail},
-                      {"a_otp_preinit", &shared->a_otp_preinit},
                       {"fail_mount", &shared->fail_mount},
                       {"otp_fail", &shared->otp_fail},
-                      {"otp_preinit", &shared->otp_preinit},
                       {"hold_clock", &shared->hold_clock},
                       {"fail_select", &shared->fail_select},
                       {"statfs_override", &shared->statfs_override},
                       {"statfs_block_bytes", &shared->statfs_block_bytes},
                       {"statfs_free_blocks", &shared->statfs_free_blocks},
-                      {"statfs_fail", &shared->statfs_fail},
                       {"fail_unmount", &shared->fail_unmount},
-                      {"fail_open", &shared->fail_open},
                       {"fail_write_open", &shared->fail_write_open},
                       {"fail_boot_read", &shared->fail_boot_read},
                       {"wrong_boot_read", &shared->wrong_boot_read},
                       {"full_path", &shared->full_path},
                       {"a_boot_ms", &shared->a_boot_ms},
-                      {"b_boot_ms", &shared->b_boot_ms},
-                      {"a_redeliver", &shared->a_redeliver},
                       {"a_stall_now", &shared->a_stall_now},
                       {"b_queue", &shared->b_queue},
                       {"cut_body", &shared->cut_body},
-                      {"boot_a_window_ms", &shared->boot_a_window_ms},
-                      {"b_close_stuck", &shared->b_close_stuck},
                       {"unmount_ms", &shared->unmount_ms},
-                      {"mount_ms", &shared->mount_ms},
                       {"rw_mount_ms", &shared->rw_mount_ms},
                       {"needs_repair", &shared->needs_repair},
                       {"no_checkpoint", &shared->no_checkpoint},
@@ -173,7 +159,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"read_fault", &shared->read_fault},
                       {"read_fault_kind", &shared->read_fault_kind},
                       {"write_flip", &shared->write_flip},
-                      {"fail_list", &shared->fail_list},
                       {"fail_dlc_list", &shared->fail_dlc_list},
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"knob_per_pass", &shared->knob_per_pass},

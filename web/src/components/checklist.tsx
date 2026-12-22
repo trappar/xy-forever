@@ -1,9 +1,8 @@
 // The live checklist's pieces: a step with its state, ticks the page sets when it sees something happen, a key
-// cap, the help that opens by itself when a step stalls, and a progress bar. The Install page and the update use them.
+// cap, the help that opens by itself when a step stalls, and a progress bar. The Install page uses them.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight } from '@/components/icons.tsx';
-import { OpXy } from '@/components/op-xy.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
 
@@ -111,17 +110,15 @@ export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode;
   </li>
 );
 
-/** Work with its bar: fraction null shows no measure, undefined no bar (the owner's turn); silentMs past 2 s says the OP-XY stopped answering. */
+/** Work with its bar: fraction null shows no measure, undefined no bar (the owner's turn). */
 export function Bar({
   label,
   fraction,
   detail,
-  silentMs = 0,
 }: {
   label: string;
   fraction: number | null | undefined;
   detail?: string | undefined;
-  silentMs?: number;
 }) {
   const pct = progressPercent(fraction ?? null);
   return (
@@ -131,11 +128,6 @@ export function Bar({
         <span className="text-primary tabular-nums">{detail ?? (pct !== null ? `${pct}%` : '')}</span>
       </div>
       {fraction !== undefined && <Progress label={label} value={pct} />}
-      {silentMs > 2000 && (
-        <p data-testid="silent" className="m-0 text-sm text-primary">
-          Your <OpXy /> stopped answering {Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.
-        </p>
-      )}
     </div>
   );
 }

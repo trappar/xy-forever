@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { protocol } from 'xy-forever';
 import type { FileSender } from 'xy-forever';
 import { simPort } from '@/app/routing.ts';
+import { computerOf } from '@/install/checks.ts';
 import { Device, XY_FOREVER, supported } from '@/vendor/open-xy/mtp.mjs';
 
 const VENDOR = protocol.TRANSPORT.usbVendorId.value;
@@ -21,10 +22,7 @@ interface Nav {
 /** MTP over WebUSB works where the computer leaves the interface free: a Mac (Windows binds its own MTP driver); not
  * with the simulator, which has no USB. */
 export const fastUploads = (nav: Nav = navigator): boolean =>
-  simPort() === null &&
-  supported() &&
-  !!nav.usb &&
-  (nav.userAgentData?.platform || nav.platform || '').toLowerCase().includes('mac');
+  simPort() === null && supported() && !!nav.usb && computerOf(nav) === 'mac';
 
 /** The OP-XY this browser may use over WebUSB (granted before: at install, or here), connected now; else undefined. */
 async function granted(nav: Nav): Promise<unknown> {

@@ -93,7 +93,7 @@ class FileBootTest(unittest.TestCase):
         self.assertEqual((staging + size, scratch + scratch_size <= staging), (0x8C000000, True))
         for lo, hi in (
             (0x88A65BF8, 0x8AA65BF4),
-            (0x8AB00000, 0x8AB10000),
+            (0x8AB00000, 0x8AB8C000),
             (0x8B000000, 0x8B800000),
             (0x8C000000, 0x8C03C000),
         ):
@@ -163,17 +163,11 @@ class FileBootTest(unittest.TestCase):
         )
         committed = body(SESSION, 'bool Stock121PeerSession::committed() const {')
         self.assertIn('server_.phase() == xyf_core::peer::Phase::release &&\n           byte(primary_) == 1', committed)
-        self.assertIn('else if (client_.ready()) committed_ = true;', poll)
 
     def test_timeouts_cover_owner_storage_work(self):
         self.assertLess(constant('role0_idle_ms'), constant('role0_cap_ms', BOOT_HEADER))
         # b enters ~0.53 s before a (measured on the device); a mounts (up to ~4.6 s seen), reads and hashes first.
-        self.assertGreaterEqual(constant('role1_boot_cap_ms', BOOT_HEADER), 20000)
-
-    def test_builder_mode_and_reports(self):
-        self.assertTrue(builder.features('xyf-product')['file_boot'])
-        self.assertEqual(builder.FILE_VARIANT_REPORTS['xyf-product'][:6], 'pfile-')
-        self.assertNotIn('11a00000', ''.join(sorted(builder.STORAGE_CALLS)))
+        self.assertGreaterEqual(constant('boot_transfer_ms', BOOT_HEADER), 20000)
 
 
 if __name__ == '__main__':

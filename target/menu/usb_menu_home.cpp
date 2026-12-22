@@ -296,7 +296,7 @@ uint32_t home_pump() {
         settle_writes();
     XYF_LAP(lap_close);
 #if defined(XYF_MTP_USB)
-    composite_turn(); // the driver's pass, the HELLO bound (fallback restart)
+    composite_turn(); // the driver's pass
 #endif
     mtp_pump(); // responder steps for a slice (one file request each)
 #if defined(XYF_MTP_USB)
@@ -443,9 +443,6 @@ struct Command {
     void (*run)(uint8_t seq, const uint8_t* payload, U32 length);
 };
 static const Command commands[] = {
-#if defined(XYF_MTP_USB)
-    {t_mtp_usb, mtp_usb_command}, // the probe (test build only)
-#endif
 #if defined(XYF_CRASH_TRIGGER)
     {t_crash, crash_command}, // a fault on purpose (test build only)
 #endif
@@ -498,9 +495,6 @@ static const Command commands[] = {
 // A test build's own types, outside the busy rule: each checks for itself (MTP's responder answers Device_Busy, as on
 // its own interface).
 static bool test_type(U32 type) {
-#if defined(XYF_MTP_USB)
-    if (type == t_mtp_usb) return true;
-#endif
 #if defined(XYF_CRASH_TRIGGER)
     if (type == t_crash) return true;
 #endif
@@ -525,9 +519,6 @@ static U32 home_receive_chunk() {
         return 0;
     }
     ++r.rx_events;
-#if defined(XYF_MTP_USB)
-    if (avail) composite_byte(); // mark 10 once
-#endif
     // Straight from the receive ring into the frame, as many bytes as it still lacks.
     for (U32 left = avail < rx_step_bytes ? avail : rx_step_bytes;;) {
         const U32 room = P::room(parser), most = room < left ? room : left;
@@ -572,9 +563,6 @@ static U32 home_receive_chunk() {
             if (!pack_import_active && !uninstall_active())
                 if (!s2_tried) stage2_load(); // once per boot, before the reply
             hello(seq);
-#if defined(XYF_MTP_USB)
-            composite_hello(); // the composite stays this boot; mark 11, marks end
-#endif
         } else if (!home_greeted) status_only(type, seq, P::s_state);
         else if (off) status_only(type, seq, P::s_serial_off); // answered at once, nothing done
         else if (!c && !stage2_loaded()) status_only(type, seq, P::s_unsupported); // busy or not
@@ -619,7 +607,6 @@ void menu_release() {
     if (composite_on) { // our driver leaves (stop(0), unregister, frees)
         composite_on = 0;
         mu::leave();
-        mu::set_mark_hook(0);
     } // then stop(1) as every boot (teardown skipped: flag 0)
 #endif
     usb_stop();

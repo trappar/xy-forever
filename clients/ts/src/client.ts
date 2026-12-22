@@ -16,7 +16,7 @@ import { sendPieces, writeStream } from './stream.ts';
 import { inWriteArea } from './write-area.ts';
 import { RETRY_MS, type Trust } from './trust.ts';
 import { fileReason } from './file-reason.ts';
-import { afterJob, retryBusy } from './busy.ts';
+import { whenFree } from './busy.ts';
 import * as v1 from './v1.ts';
 
 type Codecs = typeof v1.codecs;
@@ -484,31 +484,17 @@ export class Client {
     return unmask((await this.fileCall('file.read_stream', { path, offset, length, masked: 1 }, path, options)).data);
   }
 
-  /**
-   * A whole file of any size, until a short piece: a read stream (file.read_stream: the file kept open on the device, up
-   * to MAX_DATA bytes per piece with hello `pipe` of them in flight), or in ranges of info.limits.read bytes from a
-   * build without file writes.
-   */
-  async readFile(path: string, options: TransferOptions = {}): Promise<Uint8Array> {
-    if (this.infoNow.hello.answers(v1.COMMANDS['file.read_stream'].type)) return this.readStream(path, options);
-    const step = this.infoNow.limits.read;
-    const parts: Uint8Array[] = [];
-    for (let done = 0; ;) {
-      const data = await this.readRange(path, done, step, options);
-      parts.push(data);
-      done += data.length;
-      options.onProgress?.(done, null);
-      if (data.length < step) return concat(parts);
-    }
-  }
-
   /** Whether file bytes can come without a 0xFF (mask.ts); older devices send them as they are. */
   private get masked(): boolean {
     const { hello, proto } = this.infoNow;
     return hello.answers(v1.COMMANDS['file.read_stream'].type) && number(proto.split('.')[1], 0) >= MASKED_SINCE;
   }
 
-  private async readStream(path: string, options: TransferOptions): Promise<Uint8Array> {
+  /**
+   * A whole file of any size, until a short piece: a read stream (file.read_stream: the file kept open on the device, up
+   * to MAX_DATA bytes per piece with hello `pipe` of them in flight).
+   */
+  async readFile(path: string, options: TransferOptions = {}): Promise<Uint8Array> {
     const depth = this.infoNow.hello.pipe;
     const command = v1.COMMANDS['file.read_stream'];
     const codec = v1.codecs['file.read_stream'];
@@ -731,7 +717,7 @@ export class Client {
     request: RequestOf<N>,
     options: CallOptions,
   ): Promise<ReplyOf<N>> {
-    return await afterJob(this, () => retryBusy(this, () => this.call(name, request, options), options), options);
+    return await whenFree(this, () => this.call(name, request, options), options);
   }
 
   /**
