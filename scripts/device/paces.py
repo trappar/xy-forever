@@ -174,8 +174,8 @@ class Paces:
         if state['state'] == 1:
             raise Failed('a plan is running: not started')
         code, job = device_jobs.job_status(self.dev)
-        if not code and job and job.get('state') == 1:
-            raise Failed('a job is running (%s): not started' % job.get('detail'))
+        if not code and 0 < job['phase'] < device_jobs.DONE:
+            raise Failed('a job is running (%s): not started' % job['detail'])
         return f
 
     def home(self):
