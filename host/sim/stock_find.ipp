@@ -122,6 +122,20 @@ uint32_t find_object(uint32_t relative, const char* path, int depth, uint32_t* p
     return object_at(where);
 }
 
+// A rename keeps the file's object: its record names the new folder (a replaced target's record goes).
+int rename_found(const char* from, const char* to) {
+    std::string a, b;
+    const int result = rename_object(from, to);
+    if (result || !to_host(from, a) || !to_host(to, b) || a == b) return result;
+    for (std::string& path : object_paths)
+        if (path == b) path = "(replaced)";
+    for (std::string& path : object_paths)
+        if (path == a) path = b;
+    for (const std::string& path : std::vector<std::string>(object_paths))
+        if (path == b) object_at(b);
+    return result;
+}
+
 uint32_t create_managed_alias(uint32_t directory, const char* name, uint32_t source) {
     const auto directory_path = object_path(directory);
     const auto base = object_path(source);
@@ -133,6 +147,10 @@ uint32_t create_managed_alias(uint32_t directory, const char* name, uint32_t sou
     const bool managed =
         parent_of(base) == base_dir && base.size() == base_dir.size() + 65 && ml::temporary_path(scratch.c_str());
     if (managed) to_host(scratch.c_str(), alias);
+    std::string packs_dir; // an import's own staging folder (adopt): the member's name, free since its file moved
+    to_host("/yaffs2/xy-forever/tmp/pkg-", packs_dir);
+    if (!managed && parent_of(base) == base_dir && (directory_path + "/").compare(0, packs_dir.size(), packs_dir) == 0)
+        alias = directory_path + "/" + name;
     if (alias.empty() || directory_path != parent_of(alias)) crash("hardlink creator outside managed scratch");
     int error = 0;
     if (!media(error) || write_fault(0, error, false) || link(base.c_str(), alias.c_str())) return 0;

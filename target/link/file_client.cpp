@@ -435,6 +435,13 @@ Reply stage_blob_link(const char* temporary, const uint8_t* hash) {
     return path_request(temporary, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::stage, 0, frame,
                         change_ms);
 }
+Reply adopt_blob(const char* path, const uint8_t* hash) {
+    namespace ml = managed_blob_link;
+    char frame[file_engine::max_path];
+    if (!ml::encode_adopt(path, hash, frame)) return outcome(refused);
+    return path_request(path, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::adopt, 0, frame,
+                        change_ms);
+}
 Reply close_blob() {
     namespace ml = managed_blob_link;
     return path_request("/yaffs2", file_engine::op_stat, 0x21, ml::version << 24 | ml::tag | ml::close, 0, 0,

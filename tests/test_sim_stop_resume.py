@@ -27,7 +27,7 @@ MEMBERS = 300  # past one progress record (usb_menu_pack_import.cpp progress_mem
 RECORDED = 256
 ENTRIES = MEMBERS + 2  # the archive's members: the samples, the manifest and the marker (partial_upgrade)
 SMALL = 20  # a pack for the phases after the extraction (no progress record needed)
-BLOB_RENAMES = 2 * (SMALL + 1)  # its blob phase: each member's file into its blob, then its link over its name
+BLOB_RENAMES = SMALL + 1  # its blob phase: each member's file into its blob (its link is made in the same request)
 
 
 def rows(folder='fixture', count=MEMBERS):
