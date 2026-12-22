@@ -792,9 +792,9 @@ uint32_t pack_running() {
     }
     if (v.error && run.cancel && v.status == xyf::usbp::s_cancelled) return stopped();
     if (v.error && v.status == xyf::usbp::s_too_large && !sv.freed && pk_plan.steps[sv.pack_at].op == xpk::op_import &&
-        pk_plan.count != xpk::max_steps &&
+        pk_plan.count + sv.late < xpk::max_steps && // (sv.late: the steps kept past the plan's end move too)
         usb_menu::cleanup_pending()) { // deleted packs hold the space: their cleanup, then this import again
-        for (uint32_t k = pk_plan.count++; k != sv.pack_at; --k) {
+        for (uint32_t k = pk_plan.count++ + sv.late; k != sv.pack_at; --k) {
             pk_plan.steps[k] = pk_plan.steps[k - 1];
             pk_ms[k] = pk_ms[k - 1];
         }
