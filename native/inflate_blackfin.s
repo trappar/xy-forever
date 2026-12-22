@@ -43,7 +43,7 @@
     R7 >>= \n;
     R6 = R6 - \n;
 .endm
-// entry: a root entry that is a link (R0 or R1): its second table's entry, by the bits after the root's; jumps if none.
+// entry: a root entry that is a link: its second table's entry, by the bits after the root's; jumps if none.
 .macro SECOND entry, table, root, none
     R2 = 7 (X);
     R2 = \entry & R2;
