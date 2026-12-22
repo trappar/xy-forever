@@ -8,6 +8,8 @@ import unittest
 import pytest
 import xyf_hosttest
 
+from xy_forever import tfw_parts
+
 KEY = bytes(range(32))  # Public synthetic test vector, not a device key.
 IV = bytes(range(16))
 
@@ -71,6 +73,12 @@ class NativeTfwTests(unittest.TestCase):
     def test_index_one_uses_provider_without_embedded_keys(self):
         source = container(b'PK test', index=1)
         self.assertEqual(self.read(source, 0, 7), (0, b'PK test', 1, 1))
+
+    def test_a_package_in_parts_is_refused_by_its_size(self):
+        """As by a firmware that does not know them (tfw_parts.hpp)."""
+        source = container(random.Random(2).randbytes(4000))
+        parts = tfw_parts.join(source, [(0, 0x480), (len(source) - 512, 512)])
+        self.assertEqual(self.read(parts, 0, 2)[0], 4)
 
     def test_corruption_wrong_key_and_out_of_bounds_fail(self):
         source = container(b'PK' + bytes(range(200)))

@@ -5,7 +5,7 @@ import re
 import struct
 from dataclasses import dataclass
 
-from . import dev_entry, host_write, native_json, package_records, package_store, recovery
+from . import dev_entry, host_write, native_json, package_records, package_store, recovery, tfw_parts
 from . import usb_proto as P
 from .common import Refused, sha256_hex
 
@@ -68,7 +68,10 @@ def _repairs(store, entry, data):
     )
 
 
-def _queue(store, entry, data, progress):
+def _queue(store, entry, data, parts, progress):
+    """parts: data as a package in parts, or None to send all of it."""
+    sent = data if parts is None else parts
+    replace = False
     folders = {name for kind, _, name in store.entries(package_store.LIBRARY) if kind == 1}
     installed = entry.id.encode() in folders
     if installed and not _repairs(store, entry, data):
@@ -98,20 +101,23 @@ def _queue(store, entry, data, progress):
             pending = _preview(head)
             if pending:
                 if pending == entry:
-                    if size == len(data):
-                        code, same = host_write.holds(store.dev, path, data)
+                    waiting = data if size == len(data) else tfw_parts.stored(store.dev, path, size, data)
+                    if waiting is not None:
+                        code, same = host_write.holds(store.dev, path, waiting)
                         package_store.check(code, 'hash ' + path)
-                        if same:
+                        if same and (path != entry.path or waiting in (data, sent)):
                             return 'already queued'
-                    raise Refused(
-                        f'A different file is queued for {entry.name}. To replace it, remove {path} and add this file again.'
-                    )
+                        replace = same  # its parts are no longer the ones this OP-XY needs
+                    if not replace:
+                        raise Refused(
+                            f'A different file is queued for {entry.name}. To replace it, remove {path} and add this file again.'
+                        )
                 folders.add(pending.id.encode())
-        if path.lower() == entry.path:
+        if path.lower() == entry.path and not replace:
             raise Refused(f'{path} is in use. Move it before adding {entry.name}.')
     if not installed and len(folders) >= P.ids.MAX_LIBRARY:
         raise Refused('The firmware library is full. Delete a firmware first.')
-    code, _ = host_write.put_checked(store.dev, data, entry.path, progress, say=lambda _: None)
+    code, _ = host_write.put_checked(store.dev, sent, entry.path, progress, say=lambda _: None)
     package_store.check(code, 'upload ' + entry.path)
     return 'queued'
 
@@ -122,8 +128,9 @@ def add_firmware(dev, data, *, startup=False, out=print, progress=None):
     info = dev.hello_info
     if not info or not info.proto.startswith('1.') or int(info.proto[2:]) < 49:
         raise Refused('Update XY Forever to import firmware .tfw files (protocol 1.49 or later).')
+    parts = tfw_parts.reduced(dev, data)
     with package_store.Session(dev, sweep=False) as store:
-        outcome = _queue(store, entry, data, progress)
+        outcome = _queue(store, entry, data, parts, progress)
     out(
         f'{entry.name} ({entry.id}): {outcome}.'
         + (' The OP-XY unpacks it at the next start.' if 'queued' in outcome else '')

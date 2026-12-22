@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.51",
+    "version": "1.52",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -932,6 +932,21 @@
       "doc": "Uses the existing read-only statfs query (0x23) on /yaffs2, or on /fat32 for `storage` 1 (since 1.44; before, the request was `version` alone and a longer one is `bad_request`, so a tool sends `storage` only to 1.44 and later): unsigned block (or sector) size times free blocks, returned as a 64-bit byte count in two little-endian words. A successful statfs return accepts a stale YAFFS errno; a zero block size is storage failure, and zero free blocks is valid. Does not mount storage for writing."
     },
     {
+      "type": "0x39", "name": "tfw.plan", "symbol": "tfw_plan", "class": "product", "since": "1.52", "switch": null,
+      "summary": "which bytes of a firmware package the device needs, so only those are sent",
+      "timeout_ms": 5000, "destructive": false, "while_busy": "busy",
+      "request": {"size": [4, 4], "fields": [
+        {"name": "mode", "type": "u32", "range": [0, 1], "values": {"0": "read the plan", "1": "make it from the staged head and tail"}, "doc": "what to do"}
+      ]},
+      "reply": {"size": [8, 4008], "extensible": false, "on_error": "status", "fields": [
+        {"name": "package", "type": "u32", "doc": "mode 0: the whole package's bytes; mode 1: 0"},
+        {"name": "count", "type": "u32", "doc": "mode 0: the parts, at most 500; mode 1: 0"},
+        {"name": "parts", "type": "rest", "min_bytes": 0, "max_bytes": 4000, "doc": "mode 0: for each part, in order, u32 offset in the package and u32 bytes"}
+      ]},
+      "errors": ["bad_request", "busy", "state", "link", "storage", "image", "unsupported"],
+      "doc": "An official firmware `.tfw` is about 98 MB, nearly all of it factory files the device already holds. Stage the package's head (at least 1152 bytes) and its tail (at least the ZIP directory: 128 KiB is enough for the official ones) as a package in parts, send mode 1, then mode 0 until it no longer answers `busy`. The plan is read once; it leaves the staging unusable and writes nothing. Then write the parts it names, as a package in parts, to `/yaffs2/xy-forever/inbox/NAME.tfw`. A package in parts is the parts' bytes in order, the table (u32 offset, u32 bytes for each), and 16 bytes: u32 `0x54505958`, u32 parts, u32 whole package's bytes, u32 CRC-32 of the table and these first 12 bytes. The import checks every file it unpacks as from a whole package; one that needs a byte that was not sent is refused as `image`. On any error send the whole package. `unsupported`: OP-XY 1.2.1, whose import repairs from the whole package."
+    },
+    {
       "type": "0x4c",
       "name": "dev.a_rehearsal",
       "symbol": "a_rehearsal",
@@ -1273,7 +1288,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.51;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea01f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35313b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303166373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3061613259"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.52;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35323b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3069478b9a"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,

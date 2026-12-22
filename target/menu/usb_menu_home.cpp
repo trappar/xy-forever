@@ -485,6 +485,7 @@ static const Command commands[] = {
     {P::t_hash_file, hash_file},
     {P::t_read_stream, read_stream},
     {P::t_tfw_check, tfw_check},
+    {P::t_tfw_plan, tfw_plan},
     {P::t_menu_log, menu_log_read},
     {P::t_key, key},
     {P::t_library_boot, boot_once},

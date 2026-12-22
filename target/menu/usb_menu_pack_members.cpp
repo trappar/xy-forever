@@ -236,6 +236,7 @@ static U32 pack_import_refs(PackImportJob& j) {
 }
 
 #include "menu/usb_menu_firmware_import.ipp"
+#include "menu/usb_menu_tfw_plan.ipp"
 
 // The records go to their own scratch folder, published beside (never in) the pack folder: the OS reads that one.
 static U32 pack_import_record(PackImportJob& j) {
@@ -365,6 +366,10 @@ static void pack_import_step(PackImportJob& j) {
         j.source.settle(); // the read-ahead collected before the menu loop runs (as ps_extract)
         break;
     }
+    case ps_plan:
+        plan_code = code = firmware_plan(j);
+        pack_import_end(j, code);
+        return;
     case ps_window:
         code = pack_import_window(j);
         j.step = ps_extract;

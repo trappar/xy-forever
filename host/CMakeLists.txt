@@ -36,7 +36,7 @@ xyf_module(ldr native/ldr.cpp)
 xyf_module(policy native/package_policy.cpp)
 xyf_module(p224 native/p224.cpp native/tfw_signature.cpp native/hash.cpp)
 xyf_module(json native/json.cpp)
-xyf_module(peer_boot native/peer_boot.cpp native/hash.cpp native/inflate.cpp)
+xyf_module(peer_boot native/peer_boot.cpp native/hash.cpp target/platform/crc32.cpp)
 xyf_module(zip native/zip.cpp native/inflate.cpp)
 xyf_module(mtp_responder native/mtp_responder.cpp)
 xyf_module(package_record native/json.cpp target/records/manifest.cpp target/records/package_record.cpp)
@@ -201,7 +201,7 @@ xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__
   INCLUDES ${ROOT}/target
   SOURCES host/test/tfw_import_source_bridge.cpp target/content/tfw_device_check.cpp target/content/tfw_import_source.cpp
           target/link/file_engine.cpp target/platform/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/tfw_signature.cpp
-          native/p224.cpp native/aes.cpp native/hash.cpp)
+          native/p224.cpp native/aes.cpp native/hash.cpp target/platform/crc32.cpp)
 xyf_program(clock LIBRARY OPTIONS ${STRICT} INCLUDES ${ROOT}/target SOURCES host/test/clock_bridge.cpp)
 # The composite USB driver against the stack model.
 xyf_program(mtp_usb OPTIONS ${STRICT} ${ASAN} INCLUDES ${ROOT}/target SOURCES target/usb/mtp_usb.cpp target/usb/mtp_usb_test.cpp native/mtp_responder.cpp)

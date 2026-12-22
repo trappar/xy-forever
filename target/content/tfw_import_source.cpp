@@ -25,7 +25,9 @@ bool inbox_path(const char* path) {
 Source::Source()
     : path_{}, size_(0), error_(0), position_(0), cached_at_(0), cached_bytes_(0), half_(0), ahead_at_(0),
       ahead_bytes_(0), tail_at_(0), reads_(0), waited_(0), cached_(nullptr), phase_(SourcePhase::idle), ahead_(false),
-      ahead_ready_(false), owner_kept_(false), fd_(-1), owner_{}, digest_{}, tail_{} {}
+      ahead_ready_(false), owner_kept_(false), fd_(-1), owner_{}, digest_{}, tail_{}, staged_(nullptr), part_(0) {
+    parts_.count = 0;
+}
 
 uint32_t Source::file_size(uint32_t& bytes) const {
     uint8_t record[file_client::record_bytes];
@@ -49,7 +51,7 @@ uint32_t Source::begin(const char* path) {
     return error_;
 }
 
-uint32_t Source::open(xyf_core::Work* work) {
+uint32_t Source::open(xyf_core::Work* work, bool parts) {
     if (phase_ != SourcePhase::ready) return P::s_state;
     uint32_t observed = 0;
     uint32_t code = xyf_core::checkpoint(work) ? file_size(observed) : uint32_t(P::s_cancelled);
@@ -74,12 +76,7 @@ uint32_t Source::open(xyf_core::Work* work) {
         cached_at_ = position_ = tail_at_ = size_;
         cached_bytes_ = ahead_bytes_ = 0;
         ahead_ready_ = false;
-        const xyf_core::input::Reader source = {this, size_, read_at};
-        xyf_core::Byte header[xyf_core::tfw::header_bytes];
-        const auto status = tfw_device_check::open(path_, {source, archive_, header, work});
-        if (status != xyf_core::tfw::Status::ok) code = error_ ? error_ : uint32_t(P::s_image);
-        else
-            for (uint32_t i = 0; i != 32; ++i) digest_.bytes[i] = archive_.header().ciphertext_hash.bytes[i];
+        code = open_archive(work, parts);
     }
     if (xyf_core::cancelled(work)) code = P::s_cancelled;
     if (code) {
@@ -92,9 +89,31 @@ uint32_t Source::open(xyf_core::Work* work) {
     return P::s_ok;
 }
 
+uint32_t Source::open_archive(xyf_core::Work* work, bool parts) {
+    part_ = parts_.count = 0;
+    if (parts) xyf::tfw_parts::load({this, size_, file_at}, parts_);
+    const xyf_core::input::Reader source = {this, parts_.count ? parts_.package : size_, read_at};
+    xyf_core::Byte header[xyf_core::tfw::header_bytes];
+    const auto status = tfw_device_check::open(path_, {source, archive_, header, work});
+    if (status != xyf_core::tfw::Status::ok) return error_ ? error_ : uint32_t(P::s_image);
+    for (uint32_t i = 0; i != 32; ++i) digest_.bytes[i] = archive_.header().ciphertext_hash.bytes[i];
+    return P::s_ok;
+}
+
+uint32_t Source::open_staged(const xyf_core::Byte* data, uint32_t bytes, xyf_core::Work* work) {
+    if (phase_ != SourcePhase::idle || fd_ >= 0) return P::s_state;
+    staged_ = data;
+    size_ = bytes;
+    const uint32_t code = open_archive(work, true);
+    if (code) close();
+    else phase_ = SourcePhase::open;
+    return code;
+}
+
 uint32_t Source::close(bool reopen) {
     reopen = reopen && phase_ == SourcePhase::open;
     archive_.close();
+    staged_ = nullptr;
     finish_ahead();                                                     // the read-ahead's answer first, if out
     ahead_ready_ = false;
     if (fd_ >= 0) {
@@ -190,18 +209,39 @@ bool Source::load_from(uint32_t offset) {
 
 bool Source::read_at(void* context, xyf_core::U32 offset, xyf_core::Byte* out, xyf_core::U32 count) {
     auto& source = *static_cast<Source*>(context);
-    if (source.fd_ < 0 || source.error_ || offset > source.size_ || count > source.size_ - offset) return false;
-    if (offset >= source.tail_at_ && count <= 16 && offset - source.tail_at_ <= 16 - count) {
-        for (uint32_t i = 0; i != count; ++i) out[i] = source.tail_[offset - source.tail_at_ + i];
+    if (!source.parts_.count) return source.read_file(offset, out, count);
+    while (count) {
+        const xyf::tfw_parts::Part* const part = xyf::tfw_parts::find(source.parts_, offset, source.part_);
+        if (!part) return false; // not sent
+        const uint32_t skip = offset - part->at, left = part->bytes - skip, n = count < left ? count : left;
+        if (!source.read_file(part->from + skip, out, n)) return false;
+        offset += n;
+        out += n;
+        count -= n;
+    }
+    return true;
+}
+
+bool Source::file_at(void* context, xyf_core::U32 offset, xyf_core::Byte* out, xyf_core::U32 count) {
+    return static_cast<Source*>(context)->read_file(offset, out, count);
+}
+
+bool Source::read_file(uint32_t offset, xyf_core::Byte* out, uint32_t count) {
+    if (offset > size_ || count > size_ - offset) return false;
+    if (staged_) {
+        for (uint32_t i = 0; i != count; ++i) out[i] = staged_[offset + i];
+        return true;
+    }
+    if (fd_ < 0 || error_) return false;
+    if (offset >= tail_at_ && count <= 16 && offset - tail_at_ <= 16 - count) {
+        for (uint32_t i = 0; i != count; ++i) out[i] = tail_[offset - tail_at_ + i];
         return true;
     }
     while (count) {
-        if ((offset < source.cached_at_ || offset - source.cached_at_ >= source.cached_bytes_) && !source.load(offset))
-            return false;
-        const uint32_t skip = offset - source.cached_at_;
-        const uint32_t available = source.cached_bytes_ - skip;
+        if ((offset < cached_at_ || offset - cached_at_ >= cached_bytes_) && !load(offset)) return false;
+        const uint32_t skip = offset - cached_at_, available = cached_bytes_ - skip;
         const uint32_t n = count < available ? count : available;
-        for (uint32_t i = 0; i != n; ++i) *out++ = source.cached_[skip + i];
+        for (uint32_t i = 0; i != n; ++i) *out++ = cached_[skip + i];
         offset += n;
         count -= n;
     }

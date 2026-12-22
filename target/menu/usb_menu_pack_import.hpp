@@ -23,7 +23,8 @@ enum ImportStep {
     ps_publish,
     ps_cleanup,
     ps_close,
-    ps_list // a peek's directory, in slices
+    ps_list, // a peek's directory, in slices
+    ps_plan  // tfw.plan
 };
 enum PackBlobStep { pb_try, pb_stage, pb_clear, pb_replace, pb_publish, pb_open, pb_read, pb_link };
 extern volatile U32 pack_import_phase;
@@ -79,6 +80,7 @@ struct PackImportJob {
     uint8_t ref_text[4096 * (xyf::manifest::list_line + 1)];
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
     bool peek;                           // the admission only (pack_peek_start): its facts, nothing written
+    bool plan = false;                   // tfw.plan's: the ranges of a staged package this OP-XY needs; a peek too
     bool installed; // the admission found the pack's folder (content/dlc, or packs/: s_state)
     // pause: a cancel keeps what is done (the boot plan's STOP); resumed: the staging folder was there (members
     // may be on disk past the progress record; the blob phase checks members until the first one not linked yet)
@@ -104,6 +106,9 @@ static inline uint8_t* firmware_buffer() { return XYF_PTR(uint8_t*, firmware_buf
 U32 firmware_admit(PackImportJob& j);
 U32 firmware_window(PackImportJob& j);
 U32 firmware_held(PackImportJob& j);
+U32 pack_import_free();
+void pack_import_begun();
+U32 pack_import_status(zip::Status status);
 U32 firmware_set_aside(const char* name);
 bool pack_import_checkpoint(void* context);
 bool pack_import_name(const char* name);
