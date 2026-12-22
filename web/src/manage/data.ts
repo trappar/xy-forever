@@ -4,10 +4,12 @@
 // sees it.
 import { shownEntry } from '@/manage/startup.ts';
 import { useEffect } from 'react';
-import { MutationObserver, useQuery } from '@tanstack/react-query';
+import { MutationObserver, useQueries, useQuery } from '@tanstack/react-query';
 import {
+  CONTENT_DLC,
   changedInputs,
   configGet,
+  foundPackBytes,
   freeSpace,
   isXyfError,
   libraryBases,
@@ -55,10 +57,44 @@ export const packsRead = {
   queryKey: ['packs'],
   queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Packs> => {
     const client = device();
-    return { ...(await readPacks(client, { signal })), saved: await configGet(client, { signal }) };
+    // found packs' sizes apart (useFoundSizes): adding one up lists every folder in it, seconds for a large pack
+    return {
+      ...(await readPacks(client, { signal, foundBytes: false })),
+      saved: await configGet(client, { signal }),
+    };
   },
 };
 export const usePacks = (enabled = true) => useQuery({ ...packsRead, enabled });
+
+const FOUND_SIZE = 'found-size';
+/** The bytes of each found pack in packs, by its folder, as they are read: once per connection, then again only after a
+ * change to that pack on the Files page (foundPacksChanged) or an update's restart. reading false: none is started. */
+export function useFoundSizes(packs: readonly ContentPack[], reading: boolean): ReadonlyMap<string, number> {
+  const found = packs.filter((p) => p.where === 'found');
+  const sizes = useQueries({
+    queries: found.map((p) => ({
+      queryKey: [FOUND_SIZE, p.id],
+      queryFn: ({ signal }: { signal: AbortSignal }) => foundPackBytes(device(), p.id, { signal }),
+      enabled: reading,
+      gcTime: Infinity, // kept while other pages show, until the connection ends (link/device.ts)
+    })),
+  });
+  return new Map(found.flatMap((p, i) => (sizes[i]?.data === undefined ? [] : [[p.id, sizes[i].data] as const])));
+}
+/** Stops the sizes being read: an upload gets the link to itself (useFoundSizes reads on once reading is true again). */
+export const stopFoundSizes = (): Promise<void> => queryClient.cancelQueries({ queryKey: [FOUND_SIZE] });
+/** Something at path changed (none given: anything may have): the found packs it is in, or that are in it, have their
+ * sizes read again when next shown. */
+export function foundPacksChanged(path?: string): void {
+  const inside = (a: string, b: string): boolean => `${a}/`.startsWith(`${b}/`);
+  void queryClient.invalidateQueries({
+    queryKey: [FOUND_SIZE],
+    predicate: ({ queryKey }) => {
+      const folder = `${CONTENT_DLC}/${String(queryKey[1])}`;
+      return path === undefined || inside(path, folder) || inside(folder, path);
+    },
+  });
+}
 
 /** How many packs are on, of how many (the sidebar's Content count, the Device page's line); undefined until read. */
 export function usePacksOn(enabled = true): { on: number; total: number } | undefined {
