@@ -87,92 +87,92 @@ struct Bits {
     }
 };
 
-// A code's bits arrive first bit first: its table index is the code reversed.
-U32 reversed(U32 code, U32 length) {
-    U32 result = 0;
-    for (U32 bit = 0; bit != length; ++bit) result |= ((code >> bit) & 1u) << (length - 1 - bit);
-    return result;
-}
-
-// the look-up tables (Huffman::table). root: the root table's bits; codes up to that long take one look-up,
-// longer ones a second (a table per root entry they share, as large as the longest of them needs).
-void tables(Huffman& tree, U32 root) {
-    const U32 root_size = 1u << root, mark = 0x4000u;     // mark | bits: the second table's size, while counting
-    tree.root = root;
-    for (U32 i = 0; i != root_size; ++i) tree.table[i] = 0;
-    for (U32 length = 1; length != 16; ++length)
-        for (U32 k = 0; k != tree.count[length]; ++k) {
-            const U32 index = reversed(tree.first[length] + k, length);
-            const U32 symbol = tree.symbols[tree.offset[length] + k];
-            if (length <= root) {
-                for (U32 at = index; at < root_size; at += 1u << length)
-                    tree.table[at] = static_cast<unsigned short>(symbol << 4 | length);
-            } else {
-                unsigned short& entry = tree.table[index & (root_size - 1u)];
-                if (!entry || ((entry & mark) && (entry & 7u) < length - root))
-                    entry = static_cast<unsigned short>(mark | (length - root));
-            }
-        }
-    U32 next = root_size;
-    for (U32 i = 0; i != root_size; ++i) {
-        const U32 entry = tree.table[i];
-        if (!entry) tree.table[i] = table_none;
-        if (!(entry & mark)) continue;
-        const U32 size = 1u << (entry & 7u);
-        if (size > table_entries - next) {                 // no room: the careful decoder takes these codes
-            tree.table[i] = table_none;
-            continue;
-        }
-        tree.table[i] = static_cast<unsigned short>(table_link | next << 3 | (entry & 7u));
-        for (U32 at = 0; at != size; ++at) tree.table[next + at] = table_none;
-        next += size;
-    }
-    for (U32 length = root + 1; length < 16; ++length)
-        for (U32 k = 0; k != tree.count[length]; ++k) {
-            const U32 index = reversed(tree.first[length] + k, length);
-            const U32 entry = tree.table[index & (root_size - 1u)];
-            if (entry == table_none) continue;
-            const U32 symbol = tree.symbols[tree.offset[length] + k], second = entry >> 3 & 0xfffu;
-            for (U32 at = index >> root; at < (1u << (entry & 7u)); at += 1u << (length - root))
-                tree.table[second + at] = static_cast<unsigned short>(symbol << 4 | length);
-        }
-}
-
+typedef U32 __attribute__((may_alias)) Pair;               // two table entries
+// A tree's lengths checked, its symbols sorted by code, then its look-up tables (Huffman::table). root: the root
+// table's bits; codes up to that long take one look-up, longer ones a second (a table per root entry they share, as
+// large as the longest of them needs).
+// Codes in order: by length, then by symbol. A code's bits arrive first bit first, so its table index is the code
+// reversed, and the next code is one more, counted from the top bit down. One bit longer appends a zero to the code: a
+// zero on top of the index, which stays. The root table grows with the length the same way: a copy of it follows it,
+// so each code is stored once, not at every index that ends in it.
 bool build(Huffman& tree, const Byte* lengths, U32 symbols, bool allow_empty, bool require_complete, U32 root) {
-    for (U32 i = 0; i != 16; ++i) {
-        tree.count[i] = 0;
-        tree.first[i] = 0;
-        tree.offset[i] = 0;
-    }
-    U32 used = 0, maximum = 0;
+    for (U32 i = 0; i != 16; ++i) tree.count[i] = 0;
+    U32 seen = 0;
     for (U32 i = 0; i != symbols; ++i) {
-        if (lengths[i] > 15) return false;
-        if (lengths[i]) {
-            ++tree.count[lengths[i]];
-            ++used;
-            if (lengths[i] > maximum) maximum = lengths[i];
-        }
+        const U32 length = lengths[i];
+        seen |= length;
+        ++tree.count[length & 15u];
     }
+    if (seen > 15) return false;
+    const U32 used = symbols - tree.count[0], root_size = 1u << root;
+    tree.count[0] = 0;
+    tree.first[0] = tree.offset[0] = 0;
+    tree.root = root;
     if (!used) {
-        tree.root = root;
-        for (U32 i = 0; i != (1u << root); ++i) tree.table[i] = table_none;
+        for (U32 i = 0; i != root_size; ++i) tree.table[i] = table_none;
         return allow_empty;
     }
     int remaining = 1;
-    U32 offset = 0;
+    U32 next[16], offset = 0;
     for (U32 length = 1; length != 16; ++length) {
         remaining = remaining * 2 - static_cast<int>(tree.count[length]);
         if (remaining < 0) return false;
         tree.first[length] = (tree.first[length - 1] + tree.count[length - 1]) << 1;
-        tree.offset[length] = offset;
+        tree.offset[length] = next[length] = offset;
         offset += tree.count[length];
     }
-    if (remaining && (require_complete || used != 1 || maximum != 1)) return false;
-    U32 next[16];
-    for (U32 i = 0; i != 16; ++i) next[i] = tree.offset[i];
-    for (U32 i = 0; i != symbols; ++i)
-        if (lengths[i]) tree.symbols[next[lengths[i]]++] = static_cast<unsigned short>(i);
-    tables(tree, root);
+    // incomplete: one code of one bit alone
+    if (remaining && (require_complete || used != 1 || tree.count[1] != 1)) return false;
+    for (U32 i = 0; i != symbols; ++i) {
+        const U32 length = lengths[i];
+        if (length) tree.symbols[next[length]++] = static_cast<unsigned short>(i);
+    }
+
+    unsigned short* const table = tree.table;
+    const unsigned short* symbol = tree.symbols;
+    U32 index = 0, size = 1, free = root_size; // size: the root table's so far; free: the next second one's
+    U32 shared = root_size, start = 0, bits = 0; // the root entry of the last second table, and the table
+    table[0] = table_none;
+    for (U32 length = 1; length != 16; ++length) {
+        if (length <= root) { // two entries at a time once there are two
+            if (size == 1) table[1] = table[0];
+            else
+                for (U32 i = 0; i != size; i += 2)
+                    *reinterpret_cast<Pair*>(table + size + i) = *reinterpret_cast<const Pair*>(table + i);
+            size <<= 1;
+        }
+        const U32 top = 1u << (length - 1);
+        for (U32 left = tree.count[length]; left; --left) {
+            const unsigned short entry = static_cast<unsigned short>(*symbol++ << 4 | length);
+            if (length <= root) table[index] = entry;
+            else {
+                if ((index & (root_size - 1u)) != shared) { // the first and shortest of the codes that share it
+                    shared = index & (root_size - 1u);
+                    bits = length - root;
+                    // The codes from here on fill it, in order: longer until they do (the tree is complete).
+                    for (U32 codes = left; codes < 1u << bits && root + bits < 15;) {
+                        ++bits;
+                        codes = codes * 2 + tree.count[root + bits];
+                    }
+                    start = 0;
+                    if (1u << bits <= table_entries - free) { // else no room: the careful decoder takes these codes
+                        start = free;
+                        free += 1u << bits;
+                        table[shared] = static_cast<unsigned short>(table_link | start << 3 | bits);
+                    }
+                }
+                if (start)
+                    for (U32 at = index >> root; at < 1u << bits; at += 1u << (length - root))
+                        table[start + at] = entry;
+            }
+            U32 bit = top;
+            while (index & bit) {
+                index ^= bit;
+                bit >>= 1;
+            }
+            index |= bit;
+        }
+    }
     return true;
 }
 
@@ -191,7 +191,7 @@ U32 look_up(const Huffman& tree, U32 value, U32 count) {
 bool symbol(Bits& bits, const Huffman& tree, U32& result) {
     if (!bits.fill(15)) return false;
     const U32 entry = look_up(tree, bits.value, bits.count);
-    if (entry) {                                           // a code in one or two look-ups
+    if (entry) { // a code in one or two look-ups
         bits.value >>= entry & 15u;
         bits.count -= entry & 15u;
         result = entry >> 4;
@@ -352,9 +352,9 @@ bool match(Bits& bits, Output& output, const InflateWorkspace& workspace, U32 le
 // Whole symbols with no call per bit or per byte, while the input buffer holds fast_input bytes and the window has
 // room. Run's state, in and out of run() (inflate_blackfin.s knows its layout).
 struct Run {
-    U32 value, count, history;                             // history: the bytes produced before window[0]
-    const Byte *in, *in_last;                              // in: halfword aligned
-    Byte *out, *end;                                       // end: the window's last byte, or the member's end
+    U32 value, count, history; // history: the bytes produced before window[0]
+    const Byte *in, *in_last; // in: halfword aligned
+    Byte *out, *end; // end: the window's last byte, or the member's end
     Byte* window;
     const unsigned short *literals, *distances;
     // careful: nothing is taken of the next symbol: one the tables leave out, an error, or one that meets the end.
@@ -363,7 +363,7 @@ struct Run {
 };
 #if defined(__ADSPBLACKFIN__) // the Blackfin compiler (host builds may define __bfin__)
 }
-extern "C" void xyf_inflate_run(Run* r);                   // inflate_blackfin.s
+extern "C" void xyf_inflate_run(Run* r); // inflate_blackfin.s
 namespace {
 inline void run(Run& r) { xyf_inflate_run(&r); }
 #else
@@ -437,8 +437,8 @@ int fast(Bits& bits, Output& output, InflateWorkspace& workspace) {
     r.literals = workspace.literal.table;
     r.distances = workspace.distance.table;
     for (;;) {
-        if (bits.buffered - bits.cursor <= fast_input) {   // <=: one byte may go to the alignment
-            if (bits.consumed + (bits.buffered - bits.cursor) == bits.size) return 0;     // the input's end
+        if (bits.buffered - bits.cursor <= fast_input) { // <=: one byte may go to the alignment
+            if (bits.consumed + (bits.buffered - bits.cursor) == bits.size) return 0; // the input's end
             if (!bits.refill()) return -1;
             if (bits.buffered - bits.cursor <= fast_input) return 0;
         }
