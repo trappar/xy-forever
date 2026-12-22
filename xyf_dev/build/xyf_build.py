@@ -46,23 +46,13 @@ from xyf_dev.paths import STOCK_121, private_output
 # The whole reservation lies in FREE_GAP (check_memory_map).
 MODULE, WIDE_STACK, WIDE_STACK_END = 0x8AB00000, 0x8AB88000, 0x8AB8C000
 
-# The product build: boot model v3 (one link session per boot).
-PRODUCT_MODES = ('xyf-product',)
-
-
-def layout(mode):
-    """(module base, code limit = stack bottom, stack top) for a build mode: the wide product layout for each."""
-    require(product_kind(mode) in PRODUCT_MODES, 'Unknown build mode')
-    return (MODULE, WIDE_STACK, WIDE_STACK_END)
-
-
 # The build modes. A build is named by its image (the first 8 hex digits of its candidate's SHA-256) and carries the
 # release version (xyf_dev/build/release.py).
 MODES = (
     'xyf-product',
     # The MTP USB test build: 188: the product (which has the composite, XYF_MTP_USB) plus the old
     # trial (XYF_MTP_USB_TRIAL: the flag file, progress marks, the result file, the 20 s no-HELLO fallback
-    # restart, diag.mtp_usb op 0). Builds and verifies as the product (product_kind) apart from its name,
+    # restart, diag.mtp_usb op 0). Builds and verifies as the product apart from its name,
     # hello mode and the trial.
     'xyf-mtp-usb',
     # The crash trigger test build: the product plus diag.crash (XYF_CRASH_TRIGGER), a fault on purpose.
@@ -73,11 +63,6 @@ MODES = (
     'xyf-uninstall-rehearsal',
 )
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
-
-
-def product_kind(mode):
-    """The mode whose feature sets a build mode uses: each device test build is the product plus its test."""
-    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, FRAMES_MODE, REHEARSAL_MODE) else mode
 
 
 def hello_defines(mode):
@@ -93,20 +78,6 @@ def image_name(candidate_sha256):
 def usb_switches(mode):
     """Build switches the USB service of a mode is compiled with that the protocol spec names."""
     return {'XYF_A_STAGE'} if mode in A_STAGE_IN else set()
-
-
-def features(mode):
-    """Feature switches of a build mode."""
-    product = mode in PRODUCT_MODES
-    # stage2_service: the product's stage 2, loaded by B's USB service (ABI 3).
-    return dict(
-        mtp=product,
-        usb=product,
-        menu_link=product,
-        remote_read=product,
-        file_boot=product,
-        stage2_service=product,
-    )
 
 
 # File boot's stock storage entry points allowed through cold_storage's fresh
@@ -256,15 +227,7 @@ MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
 # only with the MTP spans verified plus the driver's own span set (target/spans/mtp_usb_spans.hpp: TX start
 # 88a0c0b0, reached via 88a08f24; endpoint setup 88a0c12e, reached via 88a094fa), both checked here against the stock image and on B at every boot before
 # the start (usb_menu probe_spans: a failed check starts the stock serial instead).
-# The MTP USB mode is in MODES as the device test build (product_kind: the product's feature sets).
 MTP_USB_MODE = 'xyf-mtp-usb'
-MTP_USB_MODES = (
-    'xyf-product',
-    MTP_USB_MODE,
-    'xyf-crash-trigger',
-    'xyf-frames',
-    'xyf-uninstall-rehearsal',
-)  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1',)
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
 # diag.crash (target/menu/usb_menu_entry.cpp, key_ui_crash.ipp) only in this test mode; never the product.
@@ -313,12 +276,11 @@ def mtp_usb_ids():
 MTP_USB_IDS = (0x2367, 0x0021)
 
 
-def check_mtp_usb(boot, mode, targets):
-    """Gate for the MTP USB driver's stock calls: the product and the test mode (kicks too), its ids, spans checked."""
+def check_mtp_usb(boot, targets):
+    """Gate for the MTP USB driver's stock calls (kicks too): its ids, spans checked."""
     used = targets & (MTP_USB_CALLS | MTP_USB_KICK_CALLS)
     if not used:
         return set()
-    require(mode in MTP_USB_MODES, 'MTP USB calls outside ' + ', '.join(MTP_USB_MODES) + ': ' + ', '.join(sorted(used)))
     require(mtp_usb_pid() != 0, 'MTP USB PID is still the 0x0000 placeholder')
     require(mtp_usb_ids() == MTP_USB_IDS, 'MTP USB build without the decided pair 2367:0021')
     own = mtp_usb_spans()
@@ -374,12 +336,9 @@ FORBIDDEN_TARGETS = {
 # OTP wrappers 11a05a1e / 11a05a32 (the two ROM memory-read functions; they read the device's key
 # from OTP). Changing this list needs the developer's explicit yes (docs/SAFETY.md).
 BOOT_ROM = (0x04000000, 0x04100000)
-ROM_TARGETS = {'040201c4', '04000048', '04000054'}
+ROM_TARGETS = {'040201c4', '04000048', '04000054'}  # the OTP pair: tfw.check only
 OTP_CALLS = {'04000048', '04000054'}
 OTP_READ, OTP_INIT, OTP_INIT_FLAG = 0x04000048, 0x04000054, 0x11B01650  # the flag: stock 11a05a32's guard byte
-# tfw.check: the only feature that reads OTP, and with it the native
-# .tfw check (native/tfw_check and the decoder parts it uses) and the key provider.
-TFW_CHECK_MODES = ('xyf-product',)
 
 # The menu's saved configuration and boot plan (target/ui/mods*: the progress screen; target/boot/mods_io*: B's reading), product only.
 # The file engine on a (storage_server.cpp; the historical MTP group): the executors
@@ -387,9 +346,6 @@ TFW_CHECK_MODES = ('xyf-product',)
 # write class (file_engine decide_request admits only ops 0x22/0x23/0x31, 0x2f and 0x2b there)
 # and posix closedir for leftover folder handles.
 MTP_CALLS = {'889f72e4', '889f6b7c', '889f6dca', '889f44f4'}
-# XY Forever USB file write (--xyf-product): b's file client, a's write
-# executor 889f6dca (a USB and MTP call).
-FILE_WRITE_MODES = PRODUCT_MODES
 # Stock constructor chain CRC-checked by cold_storage construct_identity().
 CONSTRUCT_SPANS = (
     (0x889F963E, 0xC2),
@@ -414,10 +370,8 @@ DIRECT_SPANS = (
 WRITE_ENTRIES = (0x889FBB0C, 0x889FB940, 0x889FAF26, 0x889F9700, 0x889F75DC)
 # XY Forever "set default": the only state write. yaffs_write may be referenced
 # there, and only inside Stock121ReadOnlySession::write_state_slot.
+# The USB prepared pick (config.startup) is that write (no menu SHIFT+PLAY write).
 STATE_WRITE_ENTRY = 0x889FBB0C
-# The product's USB prepared pick (config.startup) is that write (no menu SHIFT+PLAY write).
-USB_SET_DEFAULT_MODES = PRODUCT_MODES
-WRITE_AUDIT_MODES = USB_SET_DEFAULT_MODES
 # Earlier cold_storage entry points that no build may link (directory listing, non-fresh sessions).
 LEGACY_STORAGE_SYMBOLS = (
     'open_directory',
@@ -431,7 +385,6 @@ LEGACY_STORAGE_SYMBOLS = (
 # with the services it needs (min_stage1, a release.code; services only grow). 0x100 = 0.1.0 lies
 # above every old build number, which earlier stage 1s compared it with: they refuse it.
 STAGE2_SERVICE_VERSION, STAGE2_SERVICE_MIN_STAGE1 = 1, release.code('0.1.0')
-GC_MODES = PRODUCT_MODES
 
 
 L1_CODE = (0x11A00000, 0x11A0C000)  # L1 instruction SRAM: callable, never read (Tests 002/005/006)
@@ -647,28 +600,27 @@ FREE_GAP = (RETAINED_ARENA[1], JOB_REGION[0])
 
 
 def check_memory_map():
-    """Layout audit: both layouts' module + stack and the stage-2 window lie in FREE_GAP,
+    """Layout audit: the module + stack and the stage-2 window lie in FREE_GAP,
     clear of every buffer, and the hand-off copy cannot reach the module or its stack."""
 
     def apart(a, b):
         return a[1] <= b[0] or b[1] <= a[0]
 
     busy = (RETAINED_ARENA, BOOT_SOURCE, JOB_REGION, FILE_STAGING, FRAMEBUFFER)
-    for base, stack, stack_end in {layout(mode) for mode in MODES}:
-        reserved = (base, stack_end)
-        require(
-            base == MODULE and base < stack < stack_end and stack_end - stack == 0x4000 and not stack_end & 3,
-            'Cold layout is not code then a 16 KiB stack',
-        )
-        require(FREE_GAP[0] <= base and stack_end <= FREE_GAP[1], 'Cold module or stack leaves the free gap')
-        require(all(apart(reserved, r) for r in busy), 'Cold module or stack overlaps a buffer')
-        require(apart(reserved, STAGE2_WINDOW), 'Stage-2 window overlaps the cold module or stack')
-        # Hand-off: the image is copied to the boot source (at most the staging size), and every
-        # record it places is refused inside (MODULE, stack end) by cold.cpp's protected range.
-        require(
-            BOOT_SOURCE[0] + FILE_STAGING[1] - FILE_STAGING[0] <= BOOT_SOURCE[1] <= base,
-            'The boot copy can reach the cold module',
-        )
+    reserved = (MODULE, WIDE_STACK_END)
+    require(
+        MODULE < WIDE_STACK < WIDE_STACK_END and WIDE_STACK_END - WIDE_STACK == 0x4000 and not WIDE_STACK_END & 3,
+        'Cold layout is not code then a 16 KiB stack',
+    )
+    require(FREE_GAP[0] <= MODULE and WIDE_STACK_END <= FREE_GAP[1], 'Cold module or stack leaves the free gap')
+    require(all(apart(reserved, r) for r in busy), 'Cold module or stack overlaps a buffer')
+    require(apart(reserved, STAGE2_WINDOW), 'Stage-2 window overlaps the cold module or stack')
+    # Hand-off: the image is copied to the boot source (at most the staging size), and every
+    # record it places is refused inside (MODULE, stack end) by cold.cpp's protected range.
+    require(
+        BOOT_SOURCE[0] + FILE_STAGING[1] - FILE_STAGING[0] <= BOOT_SOURCE[1] <= MODULE,
+        'The boot copy can reach the cold module',
+    )
     require(
         FREE_GAP[0] <= STAGE2_WINDOW[0] < STAGE2_WINDOW[1] <= FREE_GAP[1]
         and all(apart(STAGE2_WINDOW, r) for r in busy),
@@ -751,7 +703,7 @@ def descriptor_words():
     return [0x584C4348, 1, 0, 0, *stock_facts.helper_crcs()]
 
 
-def verify_elf(out, base, limit):
+def verify_elf(out):
     sections, symbols = elf32((out / 'module.elf').read_bytes())
     module = (out / 'module.bin').read_bytes()
     require(not sections.get('.bss', {}).get('size', 0), 'Uninitialized target BSS')
@@ -763,15 +715,15 @@ def verify_elf(out, base, limit):
         ),
         'Unexpected allocated section',
     )
-    require(initialized and min(s['address'] for s in initialized) == base, 'ELF base differs')
-    require(base + len(module) <= limit, 'Module exceeds reservation')
+    require(initialized and min(s['address'] for s in initialized) == MODULE, 'ELF base differs')
+    require(MODULE + len(module) <= WIDE_STACK, 'Module exceeds reservation')
     expected = bytearray(len(module))
     for section in initialized:
-        at = section['address'] - base
+        at = section['address'] - MODULE
         require(0 <= at and at + section['size'] <= len(module), 'ELF section outside binary')
         expected[at : at + section['size']] = section['data']
     require(bytes(expected) == module, 'ELF reconstruction differs')
-    require(symbols['xy_forever_cold_entry']['value'] == base, 'ELF entry differs')
+    require(symbols['xy_forever_cold_entry']['value'] == MODULE, 'ELF entry differs')
     return module, symbols
 
 
@@ -782,16 +734,8 @@ def verify(out, boot):
     manifest = json.loads((out / 'manifest.json').read_text())
     mode = manifest.get('mode')
     require(mode in MODES, 'Unknown build mode')
-    mode_name, mode = mode, product_kind(mode)  # see build()
-    _, stack, stack_end = layout(mode)
-    require(
-        manifest.get('cold_stack', [hex(stack), hex(stack_end)]) == [hex(stack), hex(stack_end)],
-        'Manifest stack layout differs',
-    )
-    f = features(mode)
-    mtp, usb = f['mtp'], f['usb']
-    menu_link, remote_read, file_boot = f['menu_link'], f['remote_read'], f['file_boot']
-    stage2_service = f['stage2_service']
+    cold_stack = [hex(WIDE_STACK), hex(WIDE_STACK_END)]
+    require(manifest.get('cold_stack', cold_stack) == cold_stack, 'Manifest stack layout differs')
     schema = manifest.get('schema')
     require(
         schema == MANIFEST_SCHEMA,
@@ -809,7 +753,7 @@ def verify(out, boot):
     require(manifest['tool_sha256'] == compiler['checked'], 'Tool identities changed')
     for name, digest in manifest['artifact_sha256'].items():
         require(sha256_hex((out / name).read_bytes()) == digest, 'Artifact changed: ' + name)
-    module, symbols = verify_elf(out, MODULE, stack)
+    module, symbols = verify_elf(out)
 
     def has(text):
         """Whether any linked symbol's (mangled) name contains text."""
@@ -818,17 +762,10 @@ def verify(out, boot):
     raw = ModuleListing((out / 'module.asm').read_text())
     listing = raw.text.lower()
     check_smmr_reads(out)  # anomaly 19000058
-    state_write = mode in WRITE_AUDIT_MODES
-    managed_link = mode in FILE_WRITE_MODES and mode in USB_SET_DEFAULT_MODES  # the content switch's links
     for address in WRITE_ENTRIES:
-        if state_write and address == STATE_WRITE_ENTRY:
-            continue
-        require(address not in raw.loaders, 'Module references a write entry')
-    if state_write:
-        check_write_spans(boot)
-        check_state_write(raw, STATE_WRITE_ENTRY, managed_link)
-    else:
-        require(not has('write_state_slot') and not has('state_write'), 'State write linked outside the product builds')
+        require(address == STATE_WRITE_ENTRY or address not in raw.loaders, 'Module references a write entry')
+    check_write_spans(boot)
+    check_state_write(raw, STATE_WRITE_ENTRY)
     targets = call_targets(listing)
     remote_calls = SERVER_CALLS | A_MARKER_CALLS
     allowed_targets = (
@@ -836,20 +773,17 @@ def verify(out, boot):
         | KEY_UI_CALLS
         | PEER_CALLS
         | STORAGE_CALLS
-        | (remote_calls | A_RENAME_CALLS | A_FIND_CALLS if remote_read else set())
-        | (A_FAT_CALLS if mtp else set())
-        | (USB_CALLS if usb else set())
-        | (FILE_CLIENT_CALLS if usb else set())
-        | (MTP_CALLS if mtp else set())
-        | (OTP_CALLS if mode in TFW_CHECK_MODES else set())
-        | ({'%08x' % STATE_WRITE_ENTRY} if state_write else set())
-        | ({HARDLINK_CREATOR} if managed_link else set())
-        | ({'stage2-enter'} if stage2_service else set())
+        | remote_calls
+        | A_RENAME_CALLS
+        | A_FIND_CALLS
+        | A_FAT_CALLS
+        | USB_CALLS
+        | FILE_CLIENT_CALLS
+        | MTP_CALLS
+        | OTP_CALLS
+        | {'%08x' % STATE_WRITE_ENTRY, HARDLINK_CREATOR, 'stage2-enter'}
     )
-    require(
-        stage2_enter_sites(listing) == (1 if stage2_service else 0) and (STAGE2_ENTER in symbols) == stage2_service,
-        'Stage-2 trampoline must exist exactly once, and only in the product',
-    )
+    require(stage2_enter_sites(listing) == 1 and STAGE2_ENTER in symbols, 'Stage-2 trampoline must exist exactly once')
     require(
         not (targets & FORBIDDEN_TARGETS) and not any('=0x%s' % t in listing for t in FORBIDDEN_TARGETS),
         'Module reaches a forbidden SPI-flash/metadata/updater/companion/.tfw/OTP entry',
@@ -860,49 +794,45 @@ def verify(out, boot):
         rom <= ROM_TARGETS and not rom & FORBIDDEN_TARGETS,
         'Module uses a boot-ROM entry outside 040201c4/04000048/04000054: ' + ', '.join(sorted(rom - ROM_TARGETS)),
     )
-    tfw_check = mode in TFW_CHECK_MODES
-    check_otp_rules(raw, symbols, tfw_check)
+    check_otp_rules(raw, symbols)
     check_otp_data(elf32((out / 'module.elf').read_bytes())[0], symbols)
-    if tfw_check:
-        require(OTP_CALLS <= targets, 'tfw.check lacks its ROM OTP calls')
-        for needed in ('tfw_check5check', 'verify_header', 'otp_keys10public_key', 'otp_keys7aes_key'):
-            require(has(needed), 'tfw.check lacks ' + needed)
+    require(OTP_CALLS <= targets, 'tfw.check lacks its ROM OTP calls')
+    for needed in ('tfw_check5check', 'verify_header', 'otp_keys10public_key', 'otp_keys7aes_key'):
+        require(has(needed), 'tfw.check lacks ' + needed)
     # Direct calls between module functions (e.g. a stored callback) are internal.
-    targets = {t for t in targets if not (re.fullmatch(r'[0-9a-f]{8}', t) and MODULE <= int(t, 16) < stack)}
-    allowed_targets |= check_mtp_usb(boot, mode_name, targets)
-    # 188: the composite exactly in the product and the test mode, its kick calls present; the trial (the
-    # 20 s fallback restart) only in the test mode.
-    require(has('mtp_usb') == (mode_name in MTP_USB_MODES), 'MTP USB driver linked outside ' + ', '.join(MTP_USB_MODES))
-    require(has('fallback_restart') == (mode_name == MTP_USB_MODE), 'MTP USB trial linked outside ' + MTP_USB_MODE)
-    require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
+    targets = {t for t in targets if not (re.fullmatch(r'[0-9a-f]{8}', t) and MODULE <= int(t, 16) < WIDE_STACK)}
+    allowed_targets |= check_mtp_usb(boot, targets)
+    # 188: the composite, its kick calls present; the trial (the 20 s fallback restart) only in the test mode.
+    require(has('mtp_usb'), 'MTP USB driver missing')
+    require(has('fallback_restart') == (mode == MTP_USB_MODE), 'MTP USB trial linked outside ' + MTP_USB_MODE)
+    require(has('frame_log_mark') == (mode in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
     require(
-        has('rehearsal_command') == (mode_name in A_STAGE_IN),
+        has('rehearsal_command') == (mode in A_STAGE_IN),
         'A staging rehearsal linked outside ' + (', '.join(A_STAGE_IN) or 'the simulator'),
     )
     require(
-        has('uninstall_rehearsal') == (mode_name in REHEARSAL_IN),
+        has('uninstall_rehearsal') == (mode in REHEARSAL_IN),
         'Uninstall rehearsal linked outside ' + ', '.join(REHEARSAL_IN),
     )
-    trigger = mode_name == CRASH_TRIGGER_MODE
+    trigger = mode == CRASH_TRIGGER_MODE
     require(
         has('crash_command') == trigger and has('xyf_crash_fault') == trigger and has('crash_fault') == trigger,
         'Crash trigger linked outside ' + CRASH_TRIGGER_MODE,
     )
-    if mode_name in MTP_USB_MODES:
-        require(
-            MTP_USB_CALLS | MTP_USB_KICK_CALLS <= targets,
-            'MTP USB build lacks its stock calls: ' + ', '.join(sorted((MTP_USB_CALLS | MTP_USB_KICK_CALLS) - targets)),
-        )
-        for needed in (
-            'usb_begin',
-            'composite_turn',
-            'probe_spans',
-            'mtp_usb_command',
-            'mtp_usb5begin',
-            'mtp_usb5leave',
-            'serial_write',
-        ):
-            require(has(needed), 'MTP USB build lacks ' + needed)
+    require(
+        MTP_USB_CALLS | MTP_USB_KICK_CALLS <= targets,
+        'MTP USB build lacks its stock calls: ' + ', '.join(sorted((MTP_USB_CALLS | MTP_USB_KICK_CALLS) - targets)),
+    )
+    for needed in (
+        'usb_begin',
+        'composite_turn',
+        'probe_spans',
+        'mtp_usb_command',
+        'mtp_usb5begin',
+        'mtp_usb5leave',
+        'serial_write',
+    ):
+        require(has(needed), 'MTP USB build lacks ' + needed)
     require(
         targets <= allowed_targets, 'Module calls unexpected targets: ' + ', '.join(sorted(targets - allowed_targets))
     )
@@ -911,10 +841,7 @@ def verify(out, boot):
     require(KEY_UI_CALLS <= targets, 'Key UI lacks expected stock calls')
     # The stock text console (replaced by the XY Forever UI) is not an allowed target.
     require(not {'889eeab2', '889eea28'} & targets, 'XY Forever UI still calls the stock console')
-    if menu_link:
-        require(not has('peer_probe'), 'Menu link links the peer probe')
-    else:
-        require(not has('menu_link'), 'Module links the menu link')
+    require(not has('peer_probe'), 'Menu link links the peer probe')
     require(has('xyf3gfx') or has('xyf2ui'), 'XY Forever UI missing')
     require(has('xyf4menu3key'), 'XY Forever menu model missing')
     # No b call of the stock posix client (their RPC waits without a bound); a keeps three.
@@ -929,71 +856,48 @@ def verify(out, boot):
     check_scoped_calls(raw, A_OBJECT_CALLS, '14storage_server6a_side', A_OBJECT_CALLERS, 'Blob object')
     if A_OBJECT_CALLS & targets:
         check_spans(boot, mtp_spans(), 'Blob object', A_OBJECT_CALLS)
-    if mtp:
-        check_fat_spans(boot)
-        linked = A_FAT_CALLS & targets
-        require(
-            linked == A_FAT_CALLS,
-            'FAT sector calls differ from the build: ' + ', '.join(sorted(linked)),
-        )
-    else:
-        require(not A_FAT_CALLS & targets, 'FAT sector calls linked outside the product')
-    check_hardlink_scope(raw, has, managed_link)
-    if managed_link:
-        check_scoped_calls(
-            raw, A_FIND_CALLS, '14storage_server6a_side', (*A_FIND_CALLERS, 'hardlink_lookup'), 'Final-link lookup'
-        )
-        check_scoped_calls(
-            raw, {HARDLINK_CREATOR}, '14storage_server6a_side', ('hardlink_create_alias',), 'Hardlink creator'
-        )
-        creator_tables = parse_spans(target_source('managed_blob_link.hpp'), 6, 'Hardlink dispatch')
-        check_spans(boot, creator_tables, 'Hardlink dispatch', {HARDLINK_CREATOR}, mtp_spans())
-    else:
-        check_scoped_calls(raw, A_FIND_CALLS, '14storage_server6a_side', A_FIND_CALLERS, 'Final-link lookup')
+    check_fat_spans(boot)
+    linked = A_FAT_CALLS & targets
+    require(linked == A_FAT_CALLS, 'FAT sector calls differ from the build: ' + ', '.join(sorted(linked)))
+    check_hardlink_scope(raw, has)
+    check_scoped_calls(
+        raw, A_FIND_CALLS, '14storage_server6a_side', (*A_FIND_CALLERS, 'hardlink_lookup'), 'Final-link lookup'
+    )
+    check_scoped_calls(
+        raw, {HARDLINK_CREATOR}, '14storage_server6a_side', ('hardlink_create_alias',), 'Hardlink creator'
+    )
+    creator_tables = parse_spans(target_source('managed_blob_link.hpp'), 6, 'Hardlink dispatch')
+    check_spans(boot, creator_tables, 'Hardlink dispatch', {HARDLINK_CREATOR}, mtp_spans())
     check_scoped_calls(raw, FILE_CLIENT_CALLS, '11file_client', ('11file_client',), 'File client')
-    if usb:
-        check_client_spans(boot)
-        require(
-            FILE_CLIENT_CALLS <= targets,
-            'File client lacks its stock builders: ' + ', '.join(sorted(FILE_CLIENT_CALLS - targets)),
-        )
-        for needed in ('file_client9read_file', 'file_client7release', 'file_client8identity'):
-            require(has(needed), 'File client lacks ' + needed)
-    else:
-        require(not has('file_client'), 'File client linked without the USB service')
-    if remote_read:
-        check_construct_spans(boot)
-        check_server_spans(boot)
-        require(
-            remote_calls <= targets, 'Remote read lacks its stock calls: ' + ', '.join(sorted(remote_calls - targets))
-        )
-        require(A_FIND_CALLS <= targets, 'Final-link guard lacks its stock lookup')
-        for needed in (
-            'begin_fresh',
-            'construct_fresh',
-            'storage_server7install',
-            'Stock121PeerSession5serve',
-            'Stock121PeerSession5reply',
-        ):
-            require(has(needed), 'Remote read lacks ' + needed)
-        for banned in LEGACY_STORAGE_SYMBOLS:
-            require(not has(banned), 'Remote read links ' + banned)
-    else:
-        require(not has('storage_server'), 'Module links the storage server')
-    require(has('usb_menu') == usb, 'USB service linked only in the product builds')
-    if usb:
-        check_usb_spans(boot)
-        require(USB_CALLS <= targets, 'USB service lacks its stock calls: ' + ', '.join(sorted(USB_CALLS - targets)))
-        name = mode_name[len('xyf-') :]
-        hello = usb_proto.hello_text(release.VERSION, None, name, usb_switches(mode_name)).encode('ascii')
-        require(
-            len(hello) <= usb_proto.ids.MAX_HELLO and module.count(hello + b'\0') == 1,
-            'USB service hello text differs from the protocol spec',
-        )
-    file_write = mode in FILE_WRITE_MODES
+    check_client_spans(boot)
     require(
-        (has('engine_identity') or has('open_write_window')) == (mtp or file_write),
-        'Write window linked only in the MTP / file-write modes',
+        FILE_CLIENT_CALLS <= targets,
+        'File client lacks its stock builders: ' + ', '.join(sorted(FILE_CLIENT_CALLS - targets)),
+    )
+    for needed in ('file_client9read_file', 'file_client7release', 'file_client8identity'):
+        require(has(needed), 'File client lacks ' + needed)
+    check_construct_spans(boot)
+    check_server_spans(boot)
+    require(remote_calls <= targets, 'Remote read lacks its stock calls: ' + ', '.join(sorted(remote_calls - targets)))
+    require(A_FIND_CALLS <= targets, 'Final-link guard lacks its stock lookup')
+    for needed in (
+        'begin_fresh',
+        'construct_fresh',
+        'storage_server7install',
+        'Stock121PeerSession5serve',
+        'Stock121PeerSession5reply',
+    ):
+        require(has(needed), 'Remote read lacks ' + needed)
+    for banned in LEGACY_STORAGE_SYMBOLS:
+        require(not has(banned), 'Module links ' + banned)
+    require(has('usb_menu'), 'USB service missing')
+    check_usb_spans(boot)
+    require(USB_CALLS <= targets, 'USB service lacks its stock calls: ' + ', '.join(sorted(USB_CALLS - targets)))
+    name = mode[len('xyf-') :]
+    hello = usb_proto.hello_text(release.VERSION, None, name, usb_switches(mode)).encode('ascii')
+    require(
+        len(hello) <= usb_proto.ids.MAX_HELLO and module.count(hello + b'\0') == 1,
+        'USB service hello text differs from the protocol spec',
     )
     # One file engine replaced the read, file-write and MTP allowlists on a.
     for banned in (
@@ -1012,88 +916,70 @@ def verify(out, boot):
         'close_fw',
     ):
         require(not has(banned), 'Module links the replaced storage mode ' + banned)
-    require(
-        has('decide_engine') == remote_read and has('decide_request') == remote_read,
-        'File engine policy linked exactly where the storage server is',
-    )
     require(not has('serve_only'), 'MTP serve-only loop linked (removed with --xyf-mtp)')
-    require(has('file_client10write_file') == file_write, 'USB file write linked only in its modes')
-    if file_write:
-        check_mtp_spans(boot)
-        check_write_spans(boot)
-        require('889f6dca' in targets, "File write lacks a's write executor")
-        for needed in (
-            'engine_identity',
-            'decide_request',
-            'valid_write_path',
-            'file_client10write_file',
-            'close_write_window',
-            'write_identity',
-        ):
-            require(has(needed), 'File write lacks ' + needed)
-    if mtp:
-        check_mtp_spans(boot)
-        check_write_spans(boot)
-        require(MTP_CALLS <= targets, 'MTP mode lacks its stock calls: ' + ', '.join(sorted(MTP_CALLS - targets)))
-        for needed in ('decide_request', 'decide_engine', 'close_write_window', 'write_identity'):
-            require(has(needed), 'MTP mode lacks ' + needed)
+    check_mtp_spans(boot)
+    require('889f6dca' in targets, "File write lacks a's write executor")
+    for needed in (
+        'engine_identity',
+        'decide_request',
+        'valid_write_path',
+        'file_client10write_file',
+        'close_write_window',
+        'write_identity',
+    ):
+        require(has(needed), 'File write lacks ' + needed)
+    require(MTP_CALLS <= targets, 'MTP mode lacks its stock calls: ' + ', '.join(sorted(MTP_CALLS - targets)))
+    require(has('decide_engine'), 'MTP mode lacks decide_engine')
     check_peer_spans(boot)
     require(
         {'889f4e82', '11a0060c', '889f65a4', '889f562e', '889f5e38'} <= targets, 'Peer link lacks expected stock calls'
     )
-    if file_boot:
-        check_construct_spans(boot)
-        require(has('xy_forever_file_boot'), 'File boot hook missing')
-        require(not has('peer_probe') and (usb or not has('menu_link')), 'File boot links another link session')
-        for needed in (
-            'begin_fresh',
-            'construct_fresh',
-            'direct_open',
-            'direct_read',
-            'Stock121PeerSession12freeze_image',
-            'Stock121PeerSession5admit',
-            'Stock121PeerSession5stage',
-            'Stock121PeerSession11freeze_blob',
-            'Stock121PeerSession8transfer',
-            'Stock121PeerSession6refuse',
-            'xyf_boot4tick',
-            'xy_forever_key_ui',
-            'xyf7catalog6decode',
-            'xyf7catalog6encode',
-            'scan_direct',
-        ):
-            require(has(needed), 'File boot lacks ' + needed)
-        for banned in LEGACY_STORAGE_SYMBOLS:
-            require(not has(banned), 'File boot links ' + banned)
-        require({'889f963e', '889fb928', '889fbfe6'} <= targets, 'File boot lacks its stock storage calls')
-    stage2_info = None
-    if stage2_service:
-        # B's USB service loads stage 2 (ABI 3); no other loader is linked.
-        stage2_info = check_stage2_image(out)
-        for needed in ('stage2_load', 'prepare_code', 'stage26accept', 's2_now', 's2_trace', 's2_reply'):
-            require(has(needed), 'Stage 2 path lacks ' + needed)
-        for banned in ('a_serve_stage2', 'b_load_stage2', 'run_stage2', 'stage26decide', 'stage28classify'):
-            require(not has(banned), 'Product links a retired stage-2 path ' + banned)
-        require(
-            stage2_info['abi'] == S2.ABI_SERVICE
-            and stage2_info['version'] == STAGE2_SERVICE_VERSION
-            and stage2_info['min_stage1'] == STAGE2_SERVICE_MIN_STAGE1 <= release.code(),
-            'Stage-2 image ABI, version or min_stage1 differs from this stage 1',
-        )
-        require(
-            not any(
-                lo < STAGE2_WINDOW[1] and STAGE2_WINDOW[0] < hi
-                for lo, hi, _ in Firmware((out / 'candidate.ldr').read_bytes()).segments
-            ),
-            'Outer image loads into the stage-2 window',
-        )
-    else:
-        require(not has('stage2'), 'Stage-2 loader linked outside the product')
+    require(has('xy_forever_file_boot'), 'File boot hook missing')
+    for needed in (
+        'begin_fresh',
+        'construct_fresh',
+        'direct_open',
+        'direct_read',
+        'Stock121PeerSession12freeze_image',
+        'Stock121PeerSession5admit',
+        'Stock121PeerSession5stage',
+        'Stock121PeerSession11freeze_blob',
+        'Stock121PeerSession8transfer',
+        'Stock121PeerSession6refuse',
+        'xyf_boot4tick',
+        'xy_forever_key_ui',
+        'xyf7catalog6decode',
+        'xyf7catalog6encode',
+        'scan_direct',
+    ):
+        require(has(needed), 'File boot lacks ' + needed)
+    require({'889f963e', '889fb928', '889fbfe6'} <= targets, 'File boot lacks its stock storage calls')
+    # B's USB service loads stage 2 (ABI 3); no other loader is linked.
+    stage2_info = check_stage2_image(out)
+    for needed in ('stage2_load', 'prepare_code', 'stage26accept', 's2_now', 's2_trace', 's2_reply'):
+        require(has(needed), 'Stage 2 path lacks ' + needed)
+    for banned in ('a_serve_stage2', 'b_load_stage2', 'run_stage2', 'stage26decide', 'stage28classify'):
+        require(not has(banned), 'Product links a retired stage-2 path ' + banned)
+    require(
+        stage2_info['abi'] == S2.ABI_SERVICE
+        and stage2_info['version'] == STAGE2_SERVICE_VERSION
+        and stage2_info['min_stage1'] == STAGE2_SERVICE_MIN_STAGE1 <= release.code(),
+        'Stage-2 image ABI, version or min_stage1 differs from this stage 1',
+    )
+    require(
+        not any(
+            lo < STAGE2_WINDOW[1] and STAGE2_WINDOW[0] < hi
+            for lo, hi, _ in Firmware((out / 'candidate.ldr').read_bytes()).segments
+        ),
+        'Outer image loads into the stage-2 window',
+    )
     entry_asm = raw.text.partition('xy_forever_cold_run')[0]
     require(
-        re.search(r'\bP0\.H = 0x%x;.*\n[^\n]*\bP0\.L = 0x%x;' % (stack_end >> 16, stack_end & 0xFFFF), entry_asm)
+        re.search(
+            r'\bP0\.H = 0x%x;.*\n[^\n]*\bP0\.L = 0x%x;' % (WIDE_STACK_END >> 16, WIDE_STACK_END & 0xFFFF), entry_asm
+        )
         is not None,
-        'Cold entry stack top differs from the mode layout',
+        'Cold entry stack top differs from the layout',
     )
     descriptor = struct.pack('<7I', *descriptor_words())
     offset = symbols['xy_forever_cold_descriptor']['value'] - MODULE
@@ -1105,34 +991,15 @@ def verify(out, boot):
         passed=True,
         outer=outer_checks,
         hardware_tested=False,
-        **({'stage2': stage2_info} if stage2_info else {}),
+        stage2=stage2_info,
         cold_stack_bytes=0x4000,
-        mode=mode_name,
+        mode=mode,
     )
-
-
-class Plan:
-    """What a build mode builds: its layout, its features and the modules they add. mode is the build mode, kind the
-    mode whose feature sets it uses (product_kind: a device test build is the product plus its test)."""
-
-    def __init__(self, mode):
-        require(mode in MODES, 'Unknown build mode')
-        self.mode, self.kind = mode, product_kind(mode)
-        self.mtp_usb = mode in MTP_USB_MODES  # 188: the product has the composite
-        _, self.stack, self.stack_end = layout(self.kind)
-        f = features(self.kind)
-        self.mtp, self.usb = f['mtp'], f['usb']
-        self.menu_link, self.remote_read, self.file_boot = f['menu_link'], f['remote_read'], f['file_boot']
-        self.stage2_service = f['stage2_service']
-        self.links = (('file_boot',) if self.file_boot else ()) + (('menu_link',) if self.menu_link else ())
-        self.tfw_check = self.kind in TFW_CHECK_MODES
-        self.packs = PACK_MODULES if self.kind in FILE_WRITE_MODES else ()
-        self.menu_state = self.kind in FILE_WRITE_MODES  # the menu's saved state (target/boot/mods_io.hpp)
 
 
 def build(out, boot, mode):
     """Build a mode into out; boot: the stock bootloader's bytes, or None."""
-    plan = Plan(mode)
+    require(mode in MODES, 'Unknown build mode')
     check_boot_reservations(boot)
     check_os_facts()
     check_key_ui_spans(boot)
@@ -1141,114 +1008,111 @@ def build(out, boot, mode):
     compiler, tools = toolchain()
     hashes = source_hashes()
     out.mkdir(parents=True)
-    jobs = start_jobs(out, compiler, tools, plan)
-    compile_module(jobs, plan)
+    jobs = start_jobs(out, compiler, tools, mode)
+    compile_module(jobs, mode)
     compile_descriptor(jobs)
-    assemble_entry(jobs, plan)
-    module_objects = module_object_names(plan)
-    jobs.link('module', MODULE, plan.stack, 'xy_forever_cold_entry', module_objects)
-    module, _ = verify_elf(out, MODULE, plan.stack)
-    if plan.stage2_service:
-        build_stage2(jobs)
+    assemble_entry(jobs)
+    jobs.link('module', MODULE, WIDE_STACK, 'xy_forever_cold_entry', MODULE_OBJECTS)
+    module, _ = verify_elf(out)
+    build_stage2(jobs)
     candidate = package(module, MODULE)
     verify_outer(candidate, module, MODULE)
     (out / 'candidate.ldr').write_bytes(candidate)
     jobs.shutdown()
     require(source_hashes() == hashes, 'Sources changed during build')
     (out / 'commands.json').write_text(json.dumps(jobs.commands, indent=2) + '\n')
-    manifest = build_manifest(out, plan, jobs, hashes, candidate, module, module_objects)
+    manifest = build_manifest(out, mode, jobs, hashes, candidate, module)
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     result = verify(out, boot)
     (out / 'verification.json').write_text(json.dumps(result, indent=2) + '\n')
     return manifest
 
 
-def start_jobs(out, compiler, tools, plan):
+def start_jobs(out, compiler, tools, mode):
     """The core objects compiled, and the runner for the rest with the mode's compiler flags."""
     commands = []
     flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory'))
-    flags = [*flags, '-DXYF_STACK_END=%#xu' % plan.stack_end]
-    if plan.mode in FRAMES_IN:
+    flags = [*flags, '-DXYF_STACK_END=%#xu' % WIDE_STACK_END]
+    if mode in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
-    if plan.mode in A_STAGE_IN:
+    if mode in A_STAGE_IN:
         flags = [*flags, *A_STAGE_DEFINES]
-    if plan.mode in REHEARSAL_IN:
+    if mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
-    return Jobs(out, compiler, tools, commands, flags, GC_MODULES if plan.kind in GC_MODES else ())
+    return Jobs(out, compiler, tools, commands, flags, GC_MODULES)
 
 
-def core_names(plan):
-    names = ['cold_storage', 'cold_heap', 'retained_lookup', 'key_ui', 'knob_input']
-    names += ['boot_services']
-    if plan.remote_read:
-        names += ['storage_server', 'file_engine']
-    if plan.usb:
-        names += [*USB_MENU_MODULES, 'file_client']
-    return names + [*plan.links, 'peer_services']
+# The cold module's own modules (target/), compiled last with the USB service's hello and test defines (core_defines).
+CORE_MODULES = (
+    'cold_storage',
+    'cold_heap',
+    'retained_lookup',
+    'key_ui',
+    'knob_input',
+    'boot_services',
+    'storage_server',
+    'file_engine',
+    *USB_MENU_MODULES,
+    'file_client',
+    'file_boot',
+    'menu_link',
+    'peer_services',
+)
 
 
-def core_defines(name, plan):
+def core_defines(name, mode):
     return (
-        hello_defines(plan.mode)
-        + USB_MENU_FLAGS
-        + (MTP_USB_DEFINES if plan.mtp_usb else ())
-        + (MTP_USB_TRIAL_DEFINES if plan.mode == MTP_USB_MODE else ())
+        hello_defines(mode) + USB_MENU_FLAGS + MTP_USB_DEFINES + (MTP_USB_TRIAL_DEFINES if mode == MTP_USB_MODE else ())
         if name in USB_MENU_MODULES
         else ()
-    ) + (CRASH_TRIGGER_DEFINES if plan.mode == CRASH_TRIGGER_MODE and name in (*USB_MENU_MODULES, 'key_ui') else ())
+    ) + (CRASH_TRIGGER_DEFINES if mode == CRASH_TRIGGER_MODE and name in (*USB_MENU_MODULES, 'key_ui') else ())
 
 
-def compile_module(jobs, plan):
+def compile_module(jobs, mode):
     """Every source of the cold module but its descriptor and entry, in the order commands.json records."""
     cpp = jobs.cpp
     cpp('gfx', SOURCE / 'target/ui/gfx.cpp')
-    for name in ('pages', 'frame', 'menu', 'menu_view', 'catalog', 'store'):
+    for name in ('pages', 'frame', 'menu', 'menu_view', 'catalog'):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
     jobs.assembly('crc32_blackfin', SOURCE / 'target/platform/crc32_blackfin.s')
-    if plan.mtp:
-        # FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
-        # direct (the call audit resolves them)
-        cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
-    if plan.usb:
-        for name in USB_STORAGE_MODULES:
-            cpp(name, target_file(SOURCE, name + '.cpp'))
-    if plan.stage2_service:
-        cpp('stage2', SOURCE / 'target/boot/stage2.cpp')
-        jobs.assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
-    if plan.file_boot:
-        for name in ('library', 'state', 'cold_library', 'manifest', 'package_record'):
-            cpp(name, target_file(SOURCE, name + '.cpp'))
-        for name in JSON_MODULES:
-            cpp(name, SOURCE / ('native/' + name + '.cpp'))
+    # FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
+    # direct (the call audit resolves them)
+    cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
+    for name in USB_STORAGE_MODULES:
+        cpp(name, target_file(SOURCE, name + '.cpp'))
+    cpp('stage2', SOURCE / 'target/boot/stage2.cpp')
+    jobs.assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
+    for name in ('library', 'cold_library', 'package_record'):
+        cpp(name, target_file(SOURCE, name + '.cpp'))
+    for name in JSON_MODULES:
+        cpp(name, SOURCE / ('native/' + name + '.cpp'))
     cpp('peer_boot', SOURCE / 'native/peer_boot.cpp')
-    if plan.tfw_check:
-        compile_tfw(cpp, SOURCE)
-    for name in plan.packs:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
+    compile_tfw(cpp, SOURCE)
+    for name in PACK_MODULES:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
         cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
-    if plan.menu_state:
-        for name in MENU_STATE_MODULES:
-            cpp(name, target_file(SOURCE, name + '.cpp'))
+    for name in MENU_STATE_MODULES:
+        cpp(name, target_file(SOURCE, name + '.cpp'))
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('packet_engine', SOURCE / 'target/platform/packet_engine.cpp')  # hash's and aes's hardware
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
     jobs.assembly('inflate_blackfin', SOURCE / 'native/inflate_blackfin.s')
-    for name in core_names(plan):
-        cpp(name, target_file(SOURCE, name + '.cpp'), core_defines(name, plan))
-    if plan.mtp_usb:  # the driver, its stock binding (kicks on); 188: the product
-        for name in ('mtp_usb', 'mtp_usb_stock'):
-            cpp(name, target_file(SOURCE, name + '.cpp'), MTP_USB_DEFINES + ('-fno-zero-initialized-in-bss',))  # no BSS
-        # The MTP session (target/usb/mtp_session) over the responder (native/mtp_responder)
-        cpp(
-            'mtp_session',
-            SOURCE / 'target/usb/mtp_session.cpp',
-            ('-fno-zero-initialized-in-bss', '-fno-function-cse'),
-        )
-        cpp(
-            'mtp_responder',
-            SOURCE / 'native/mtp_responder.cpp',
-            ('-fno-optimize-sibling-calls', '-fno-zero-initialized-in-bss'),
-        )
+    for name in CORE_MODULES:
+        cpp(name, target_file(SOURCE, name + '.cpp'), core_defines(name, mode))
+    # the driver, its stock binding (kicks on)
+    for name in ('mtp_usb', 'mtp_usb_stock'):
+        cpp(name, target_file(SOURCE, name + '.cpp'), MTP_USB_DEFINES + ('-fno-zero-initialized-in-bss',))  # no BSS
+    # The MTP session (target/usb/mtp_session) over the responder (native/mtp_responder)
+    cpp(
+        'mtp_session',
+        SOURCE / 'target/usb/mtp_session.cpp',
+        ('-fno-zero-initialized-in-bss', '-fno-function-cse'),
+    )
+    cpp(
+        'mtp_responder',
+        SOURCE / 'native/mtp_responder.cpp',
+        ('-fno-optimize-sibling-calls', '-fno-zero-initialized-in-bss'),
+    )
     cpp('cold', SOURCE / 'target/boot/cold.cpp')
 
 
@@ -1263,57 +1127,71 @@ def compile_descriptor(jobs):
     jobs.cpp('descriptor', descriptor)
 
 
-def assemble_entry(jobs, plan):
-    """The cold entry, its stack top from the mode's layout."""
+def assemble_entry(jobs):
+    """The cold entry, its stack top from the layout."""
     entry_source = (SOURCE / 'target/boot/storage_probe_entry.s').read_text()
     require('    P0.H = 0x8ab1;\n    P0.L = 0;\n' in entry_source, 'Cold entry stack setup changed')
-    entry_path = jobs.out / 'storage_probe_entry.s'  # stack top from the mode's layout
+    entry_path = jobs.out / 'storage_probe_entry.s'  # stack top from the layout
     entry_path.write_text(
         entry_source.replace(
             '    P0.H = 0x8ab1;\n    P0.L = 0;\n',
-            '    P0.H = %#x;\n    P0.L = %d;\n' % (plan.stack_end >> 16, plan.stack_end & 0xFFFF),
+            '    P0.H = %#x;\n    P0.L = %d;\n' % (WIDE_STACK_END >> 16, WIDE_STACK_END & 0xFFFF),
         )
     )
     jobs.assembly('entry', entry_path)
 
 
-def module_object_names(plan):
-    """The objects linked into the cold module, each once (combined modes share objects)."""
-    names = (
-        (
-            'entry',
-            'cold',
-            'descriptor',
-            'ldr',
-            'memory',
-            'cold_storage',
-            'cold_heap',
-            'retained_lookup',
-            'key_ui',
-            'knob_input',
-            'gfx',
-            'pages',
-            'frame',
-            'menu',
-            'menu_view',
-            'catalog',
-            'store',
-            'boot_services',
-        )
-        + (('storage_server', 'file_engine') if plan.remote_read else ())
-        + (('fat_volume',) if plan.mtp else ())
-        + (USB_MENU_MODULES + ('file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
-        + (('stage2', 'stage2_enter') if plan.stage2_service else ())
-        + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
-        + ('crc32', 'crc32_blackfin')
-        + plan.links
-        + ('peer_services', 'peer_boot', 'hash', 'packet_engine', 'inflate', 'inflate_blackfin')
-        + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if plan.tfw_check else ())
-        + plan.packs
-        + (MENU_STATE_MODULES if plan.menu_state else ())
-        + (('mtp_usb', 'mtp_usb_stock', 'mtp_session', 'mtp_responder') if plan.mtp_usb else ())
-    )
-    return tuple(dict.fromkeys(names))
+# The objects linked into the cold module, in link order.
+MODULE_OBJECTS = (
+    'entry',
+    'cold',
+    'descriptor',
+    'ldr',
+    'memory',
+    'cold_storage',
+    'cold_heap',
+    'retained_lookup',
+    'key_ui',
+    'knob_input',
+    'gfx',
+    'pages',
+    'frame',
+    'menu',
+    'menu_view',
+    'catalog',
+    'store',
+    'boot_services',
+    'storage_server',
+    'file_engine',
+    'fat_volume',
+    *USB_MENU_MODULES,
+    'file_client',
+    'crc32',
+    *(name for name in USB_STORAGE_MODULES if name != 'store'),
+    'stage2',
+    'stage2_enter',
+    'library',
+    'cold_library',
+    'package_record',
+    *JSON_MODULES,
+    'crc32_blackfin',
+    'file_boot',
+    'menu_link',
+    'peer_services',
+    'peer_boot',
+    'hash',
+    'packet_engine',
+    'inflate',
+    'inflate_blackfin',
+    *TFW_TARGET_MODULES,
+    *TFW_CHECK_MODULES,
+    *PACK_MODULES,
+    *MENU_STATE_MODULES,
+    'mtp_usb',
+    'mtp_usb_stock',
+    'mtp_session',
+    'mtp_responder',
+)
 
 
 def build_stage2(jobs):
@@ -1341,14 +1219,14 @@ def build_stage2(jobs):
     check_stage2_image(out)
 
 
-def build_manifest(out, plan, jobs, hashes, candidate, module, module_objects):
+def build_manifest(out, mode, jobs, hashes, candidate, module):
     artifacts = {p.name: sha256_hex(p.read_bytes()) for p in out.iterdir() if p.is_file()}
     return dict(
         schema=MANIFEST_SCHEMA,
         version=release.VERSION,
         image=image_name(sha256_hex(candidate)),
         installable=False,
-        mode=plan.mode,
+        mode=mode,
         hardware_tested=False,
         candidate_sha256=sha256_hex(candidate),
         candidate_bytes=len(candidate),
@@ -1360,8 +1238,8 @@ def build_manifest(out, plan, jobs, hashes, candidate, module, module_objects):
         artifact_sha256=artifacts,
         toolchain_root=str(jobs.compiler['root']),
         compiler_flags=jobs.flags,
-        native_linked_objects=module_objects,
-        cold_stack=[hex(plan.stack), hex(plan.stack_end)],
+        native_linked_objects=MODULE_OBJECTS,
+        cold_stack=[hex(WIDE_STACK), hex(WIDE_STACK_END)],
         limits=[
             'Not hardware-qualified by building: install over USB only after --verify and the test suite',
             'No companion or SPI programming',

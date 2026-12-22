@@ -127,19 +127,12 @@ class ModuleListing:
         return {'%08x' % a for a in self.loaders if BOOT_ROM[0] <= a < BOOT_ROM[1]}
 
 
-def check_otp_rules(raw, symbols, enabled):
+def check_otp_rules(raw, symbols):
     """tfw.check's OTP provider: the ROM read and init are each loaded by one stock<> wrapper of
     target/platform/otp_keys.cpp, those wrappers and the init flag are used only inside otp_keys, and the
-    provider's functions are reached only from the tfw.check handler and the install's check. Without the feature, none of it."""
-    has = lambda text: any(text in name for name in symbols)
+    provider's functions are reached only from the tfw.check handler and the install's check."""
     old = [name for name in symbols if any(reader in name for reader in OLD_READERS)]
     require(not old, 'Old update-key reader linked: ' + ', '.join(sorted(old)))
-    if not enabled:
-        require(
-            not raw.rom_references() & OTP_CALLS and not has('otp_keys') and not has('tfw_check'),
-            'OTP provider or tfw.check linked in a mode without tfw.check',
-        )
-        return
     for address in (OTP_READ, OTP_INIT):
         users = raw.loaders.get(address, set())
         require(len(users) == 1, 'ROM OTP entry %08x loaded by %d functions' % (address, len(users)))

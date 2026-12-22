@@ -9,20 +9,9 @@ from xyf_dev.paths import DECRYPTED
 
 
 class ProductLayoutTest(unittest.TestCase):
-    def test_every_mode_is_the_wide_product(self):
-        for mode in builder.MODES:
-            self.assertEqual(builder.product_kind(mode), 'xyf-product', mode)  # each test build is the product's
-            self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB88000, 0x8AB8C000), mode)
-
-    def test_one_product_mode(self):
-        # xyf-product-v2 (the earlier two-session flow) was removed.
-        self.assertEqual(builder.PRODUCT_MODES, ('xyf-product',))
-        self.assertNotIn('xyf-product-v2', builder.MODES)
-        for name in ('FILE_WRITE', 'USB_SET_DEFAULT'):
-            self.assertIs(getattr(builder, name + '_MODES'), builder.PRODUCT_MODES, name)
-
     def test_wide_layout_is_a_544k_window_then_the_stack_below_the_stage2_window(self):
-        base, stack, end = builder.layout('xyf-product')
+        base, stack, end = builder.MODULE, builder.WIDE_STACK, builder.WIDE_STACK_END
+        self.assertEqual(base, 0x8AB00000)
         self.assertEqual(stack - base, 544 * 1024)  # the code window
         self.assertEqual(end - stack, 0x4000)  # same 16 KiB stack, above the code
         self.assertEqual(builder.STAGE2_WINDOW, (0x8AB90000, 0x8AC00000))
@@ -52,25 +41,12 @@ class ProductLayoutTest(unittest.TestCase):
                     setattr(builder, k, v)
 
 
-class ProductFlowTest(unittest.TestCase):
-    def test_product_mode_flags(self):
-        self.assertEqual(builder.USB_SET_DEFAULT_MODES, builder.PRODUCT_MODES)  # USB set default only
-        self.assertIn('xyf-product', builder.WRITE_AUDIT_MODES)
-        self.assertIn('xyf-product', builder.GC_MODES)
-        f = builder.features('xyf-product')
-        self.assertTrue(all(f[k] for k in ('usb', 'menu_link', 'remote_read', 'file_boot')))
-        self.assertTrue(f['stage2_service'])
-        self.assertTrue(f['mtp'])  # MTP mode from the v3 menu
-
-
 class FrameLogSwitchTest(unittest.TestCase):
     """The frame log only in the measuring build (installable)."""
 
     def test_the_frame_log_is_never_in_the_product(self):
         self.assertEqual(builder.FRAMES_DEFINES, ('-DXYF_FRAME_LOG=1',))
         self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE,))
-        self.assertNotIn(builder.FRAMES_MODE, builder.PRODUCT_MODES)
-        self.assertEqual(builder.product_kind(builder.FRAMES_MODE), 'xyf-product')
         self.assertIn(builder.FRAMES_MODE, builder.MODES)
         for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_menu_home.cpp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
@@ -86,14 +62,7 @@ class HostInstallTest(unittest.TestCase):
 
         self.assertEqual(
             host.USB_MODES,
-            (
-                'xyf-usb',
-                *builder.PRODUCT_MODES,
-                builder.MTP_USB_MODE,
-                builder.CRASH_TRIGGER_MODE,
-                builder.FRAMES_MODE,
-                builder.REHEARSAL_MODE,
-            ),
+            ('xyf-usb', *builder.MODES),
         )
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

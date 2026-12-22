@@ -392,7 +392,6 @@ class XyfBootTest(unittest.TestCase):
         self.assertEqual(constant(XYF, 'close_ms'), 500)
 
     def test_builder_mode(self):
-        self.assertTrue(builder.features('xyf-product')['file_boot'])  # the menu boot is part of file boot
         self.assertIn('target/boot/boot.hpp', builder.own_sources())
 
 

@@ -7,9 +7,9 @@ from .build_formats import require
 HARDLINK_CREATOR = '88a0199a'  # stock yaffs object creator (type 4: a hardlink)
 
 
-def check_state_write(raw, address, managed):
-    """yaffs_write is loaded only by the y_write wrapper, reached only from the state write and, with the content
-    switch, the sealed file B writes itself."""
+def check_state_write(raw, address):
+    """yaffs_write is loaded only by the y_write wrapper, reached only from the state write and the sealed file B writes
+    itself."""
     users = set()
     current = None
     for line in raw.text.splitlines():
@@ -26,15 +26,15 @@ def check_state_write(raw, address, managed):
         'yaffs_write loaded outside the y_write wrapper: ' + ', '.join(sorted(map(str, users))),
     )
     callers = raw.referencing_symbols(next(iter(users)))
-    expected = ('write_state_slot', 'managed_blob_write') if managed else ('write_state_slot',)
+    expected = ('write_state_slot', 'managed_blob_write')
     require(
         len(callers) == len(expected) and all(any(name in caller for caller in callers) for name in expected),
         'y_write reached outside its scope: ' + ', '.join(sorted(map(str, callers))),
     )
 
 
-def check_hardlink_scope(raw, has, managed):
-    """The lookup, the creator and the sealed file's writes are linked only into builds with the content switch."""
+def check_hardlink_scope(raw, has):
+    """The lookup, the creator and the sealed file's writes are linked."""
     for symbol in (
         'hardlink_lookup',
         'hardlink_create_alias',
@@ -42,8 +42,5 @@ def check_hardlink_scope(raw, has, managed):
         'managed_blob_create',
         'managed_blob_write',
     ):
-        require(has(symbol) == managed, 'Managed link symbol outside its build modes: ' + symbol)
-    require(
-        (int(HARDLINK_CREATOR, 16) in raw.loaders) == managed,
-        'Hardlink creator outside the content switch builds',
-    )
+        require(has(symbol), 'Managed link symbol missing: ' + symbol)
+    require(int(HARDLINK_CREATOR, 16) in raw.loaders, 'Hardlink creator missing')

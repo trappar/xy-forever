@@ -346,14 +346,14 @@ class BuilderRules(unittest.TestCase):
                     listing = otp_audit.ModuleListing(text)
                     self.assertIn(name, listing.referencing_symbols('8otp_keys'))
                     with self.assertRaisesRegex(ValueError, 'outside the tfw.check handler'):
-                        builder.check_otp_rules(listing, self.symbols(listing), True)
+                        builder.check_otp_rules(listing, self.symbols(listing))
             for address in otp_audit.OTP_READ, otp_audit.OTP_INIT, otp_audit.OTP_INIT_FLAG:
                 with self.subTest(reg=reg, address=hex(address)):
                     halves = [f'{reg}.L = {address & 0xFFFF:#x}', 'R0 = 0x0 (X)', f'{reg}.H = {address >> 16:#x}']
                     self.assertEqual(otp_audit.loaded_values([line(i, h) for i, h in enumerate(halves)]), {address})
                     stray = self.listing(extra=[line(0x8AB0F908 + 4 * i, half) for i, half in enumerate(halves)])
                     with self.assertRaisesRegex(ValueError, 'loaded by 2 functions|init flag used outside'):
-                        builder.check_otp_rules(stray, self.symbols(stray), True)
+                        builder.check_otp_rules(stray, self.symbols(stray))
 
     def test_the_rom_and_forbidden_lists(self):
         self.assertEqual(builder.ROM_TARGETS, {'040201c4', '04000048', '04000054'})
@@ -376,23 +376,20 @@ class BuilderRules(unittest.TestCase):
         ):
             self.assertIn(entry, builder.FORBIDDEN_TARGETS)
         self.assertFalse(builder.ROM_TARGETS & builder.FORBIDDEN_TARGETS)
-        self.assertEqual(builder.TFW_CHECK_MODES, ('xyf-product',))
 
     def test_otp_rules(self):
         good = self.listing()
-        builder.check_otp_rules(good, self.symbols(good), True)
-        with self.assertRaisesRegex(ValueError, 'in a mode without tfw.check'):
-            builder.check_otp_rules(good, self.symbols(good), False)
+        builder.check_otp_rules(good, self.symbols(good))
         stray = self.listing(read_owner='__ZN12_GLOBAL__N_15stockILj67108936EjJjPhEEET0_DpT1_')
         with self.assertRaisesRegex(ValueError, 'loaded outside otp_keys'):
-            builder.check_otp_rules(stray, self.symbols(stray), True)
+            builder.check_otp_rules(stray, self.symbols(stray))
         other = self.listing(caller='__ZN12_GLOBAL__N_19read_fileEhPKhj')
         with self.assertRaisesRegex(ValueError, 'outside the tfw.check handler'):
-            builder.check_otp_rules(other, self.symbols(other), True)
+            builder.check_otp_rules(other, self.symbols(other))
         for caller in ('__ZN12_GLOBAL__N_116tfw_check_escapeEPKcPh', '__ZN12_GLOBAL__N_113tfw_check_runEPKcPh_extra'):
             with self.subTest(caller=caller), self.assertRaisesRegex(ValueError, 'outside the tfw.check handler'):
                 listing = self.listing(caller=caller)
-                builder.check_otp_rules(listing, self.symbols(listing), True)
+                builder.check_otp_rules(listing, self.symbols(listing))
         third = '__ZN11usb_service6statusEh'  # beside the two that may
         listing = self.listing(
             extra=[
@@ -402,23 +399,18 @@ class BuilderRules(unittest.TestCase):
             ]
         )
         with self.assertRaisesRegex(ValueError, 'outside the tfw.check handler and the install: .*' + third):
-            builder.check_otp_rules(listing, self.symbols(listing), True)
+            builder.check_otp_rules(listing, self.symbols(listing))
         twice = self.listing(extra=[line(0x8AB0F908, 'P3.L = 0x48'), line(0x8AB0F90C, 'P3.H = 0x400')])
         with self.assertRaisesRegex(ValueError, 'loaded by 2 functions'):
-            builder.check_otp_rules(twice, self.symbols(twice), True)
-        plain = otp_audit.ModuleListing(
-            '8ab00000 <__ZN12_GLOBAL__N_19read_fileEhPKhj>:\n' + line(0x8AB00000, 'RTS') + '\n'
-        )
-        builder.check_otp_rules(plain, self.symbols(plain), False)
+            builder.check_otp_rules(twice, self.symbols(twice))
 
-    def test_old_reader_cannot_be_linked_in_any_mode(self):
+    def test_old_reader_cannot_be_linked(self):
         from xyf_dev.build.otp_audit import OLD_READERS
 
         good = self.listing()
         for name in OLD_READERS:
-            for enabled in (False, True):
-                with self.subTest(name=name, enabled=enabled), self.assertRaisesRegex(ValueError, 'Old update-key'):
-                    builder.check_otp_rules(good, {**self.symbols(good), name: {}}, enabled)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Old update-key'):
+                builder.check_otp_rules(good, {**self.symbols(good), name: {}})
 
     def test_data_pointers_cannot_bypass_the_instruction_audit(self):
         symbol = '__ZN10xy_forever8otp_keys10public_keyEPvPh'

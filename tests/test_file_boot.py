@@ -169,7 +169,6 @@ class FileBootTest(unittest.TestCase):
         self.assertGreaterEqual(constant('role1_boot_cap_ms', BOOT_HEADER), 20000)
 
     def test_builder_mode(self):
-        self.assertTrue(builder.features('xyf-product')['file_boot'])
         self.assertNotIn('11a00000', ''.join(sorted(builder.STORAGE_CALLS)))
 
 

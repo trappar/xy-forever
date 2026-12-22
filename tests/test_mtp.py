@@ -108,9 +108,8 @@ class MtpTest(unittest.TestCase):
         for address, length, crc in mtp_spans():
             self.assertEqual(zlib.crc32(firmware.read(address, length)), crc, hex(address))
 
-    def test_only_the_product_has_mtp(self):
+    def test_no_mtp_only_mode(self):
         self.assertNotIn('xyf-mtp', builder.MODES)  # removed
-        self.assertEqual([m for m in builder.MODES if builder.features(m)['mtp']], ['xyf-product'])
         src = (ROOT / 'xyf_dev/build/xyf_build.py').read_text()
         self.assertIn("require(not has('serve_only')", src)
 
