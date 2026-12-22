@@ -330,7 +330,6 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         return mark.exists() and mark.read_bytes() != self.mark_before and self.slot_default() == entry
 
     @pytest.mark.gate  # a boot plan with both a content switch and a default change
-    @pytest.mark.uses('host/sim/')
     def test_a_startup_change_opens_four_write_windows(self):
         """Kept: each window costs time (its open, its close, A's scan). The whole plan opens four: the content and
         config.json, A's own for the default, the journal's removal to the plan's fingerprint, the menu log's last
@@ -346,7 +345,6 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.assertFalse((self.root / 'xy-forever/job.json').exists())
 
     @pytest.mark.gate  # a boot plan with both a content switch and a default change
-    @pytest.mark.uses('host/sim/')
     def test_a_startup_change_stopped_or_failed_closes_its_window(self):
         """Kept: the plan's shared write window never outlives the plan. STOP (the change goes on to its end, the menu
         stays) and a failed write both leave it closed, and the next plan ends the change."""
@@ -554,12 +552,10 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             self.sim.set('rename_fault', 0)
 
     @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('host/sim/')
     def test_a_failed_rename_at_each_step(self):
         self.faults(1)
 
     @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('host/sim/')
     def test_a_power_cut_at_each_step(self):
         self.faults(2)
 

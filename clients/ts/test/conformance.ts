@@ -3,7 +3,6 @@
 // against the device simulator. Same data and meaning as the Python
 // runner (xyf_dev/conformance.py, scripts/device/conformance.py); validation and coverage live there.
 //
-//   node test/conformance.ts --check                  interpret every case (no simulator)
 //   node test/conformance.ts --sim 127.0.0.1:7341,7342   run every case against a running simulator
 //                                                      (its USB endpoint and control port, as it prints them)
 // Options: --only REGEX, --fixture NAME=PATH, --cases FILE. Exit: 0 nothing failed, 1 a case failed,
@@ -26,7 +25,7 @@ type Want = 'int' | 'str' | 'bytes' | 'any';
 export class CaseError extends Error {}
 class Fail extends Error {}
 class Skip extends Error {}
-const DRY = Symbol('dry'); // a value known only while running (check mode)
+const DRY = Symbol('dry'); // a value known only while running (loadCases)
 
 const HERE = new URL('.', import.meta.url);
 const SPEC = JSON.parse(readFileSync(new URL('../../../protocol/v1.json', HERE), 'utf-8')) as Obj;
@@ -958,7 +957,7 @@ export interface Row {
 }
 
 /** The cases of a conformance file, checked by interpret() first (throws CaseError on bad data). */
-function loadCases(
+export function loadCases(
   path: string | URL = new URL('../../../protocol/v1.conformance.json', HERE),
   fixtures: Record<string, string> = {},
 ): Obj {
@@ -1015,8 +1014,7 @@ async function main(argv: string[]): Promise<number> {
   const fixtures: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a === '--check') opts['check'] = '1';
-    else if (['--sim', '--only', '--cases', '--fixture'].includes(a) && i + 1 < argv.length) {
+    if (['--sim', '--only', '--cases', '--fixture'].includes(a) && i + 1 < argv.length) {
       const value = argv[++i]!;
       if (a === '--fixture') {
         const [name, path] = [value.slice(0, value.indexOf('=')), value.slice(value.indexOf('=') + 1)];
@@ -1037,10 +1035,6 @@ async function main(argv: string[]): Promise<number> {
   } catch (error) {
     console.error(`conformance: ${(error as Error).message}`);
     return 2;
-  }
-  if (opts['check']) {
-    console.log(`ok ${(data['cases'] as Json[]).length} cases interpreted`);
-    return 0;
   }
   const m = /^(127\.0\.0\.1|localhost|::1):([0-9]+),([0-9]+)$/.exec(opts['sim'] ?? '');
   if (!m) {

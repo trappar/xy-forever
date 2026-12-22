@@ -92,17 +92,14 @@ class Recovery(Switch, unittest.TestCase):
                 power_on_snapshot(at)
 
     @pytest.mark.gate  # sampled cuts on one board; the whole plan runs in the sweep tier
-    @pytest.mark.uses('host/sim/')
     def test_repair_cut_at_sampled_io_boundaries(self):
         self.cut_at_sampled_io_boundaries(undo=False)
 
     @pytest.mark.gate  # sampled cuts on one board; the whole plan runs in the sweep tier
-    @pytest.mark.uses('host/sim/')
     def test_undo_cut_at_sampled_io_boundaries(self):
         self.cut_at_sampled_io_boundaries(undo=True)
 
     @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('host/sim/')
     def test_repeated_interrupted_replay_and_undo(self):
         previous = self.default()
         target = self.build('alpha')

@@ -1150,7 +1150,6 @@ class LogsTest(unittest.TestCase):
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class InTheSimulatorTest(unittest.TestCase):
     @pytest.mark.sim
-    @pytest.mark.uses('host/sim/')
     def test_xyf_logs_on_the_current_device(self):
         """Kept: the one run of xyf's own connect against the device's code: today's HELLO passes the protocol check,
         and the logs are listed and read through file.list and ranged reads."""
@@ -1187,7 +1186,6 @@ class InTheSimulatorTest(unittest.TestCase):
             self.assertRegex(lines[6], r'^  b1 [0-9.]+ start: XY Forever \| v')
 
     @pytest.mark.sim
-    @pytest.mark.uses('host/sim/')
     def test_xyf_menu_started_during_a_boot(self):
         """Kept: xyf menu started right after m4 (the boot's plan running, the menu answering only what follows a
         boot) follows the boot until the OS runs, asks it to restart (the simulator's OS stands in for USB MIDI), and

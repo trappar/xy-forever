@@ -107,7 +107,6 @@ class CheckStepBoundTest(unittest.TestCase):
         self.assertGreaterEqual(len(waits), 2)  # the output, its end
         self.assertEqual(set(waits), {7})
 
-    @pytest.mark.uses('tests/xyf_bounds.py')
     def test_a_test_stuck_beside_others_that_end_is_ended_by_its_own_bound(self):
         """The stuck test ends at its own bound (its group killed: the child its worker started gone), timed from its
         start; the step fails, naming it, with its traceback, and the other worker's tests have passed."""

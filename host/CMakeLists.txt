@@ -145,24 +145,17 @@ target_include_directories(doctest PRIVATE ${EXTRACTED})
 # Programs and loadable libraries the tests and the host tools run, each its own build with its own defines and
 # flags where the extension's one build cannot serve: fresh static state per test (a library copied and loaded
 # again), a define's variants, the sanitizers, a host tool, the simulator. xyf_hosttest.program(NAME) finds one
-# (programs.json: its file and the repository sources it compiles, for --testmon).
-# xyf_program(NAME [LIBRARY] [FORK_EACH] SOURCES... [OPTIONS...] [INCLUDES...] [USES...]): SOURCES relative to the
+# (programs.json: its file).
+# xyf_program(NAME [LIBRARY] [FORK_EACH] SOURCES... [OPTIONS...] [INCLUDES...]): SOURCES relative to the
 # repository root, or absolute (generated); OPTIONS the compile flags (-O0 unless one is given; -fsanitize also
 # links); a LIBRARY is a loadable bundle for ctypes; FORK_EACH: host/test/fork_each.cpp runs main (tests/fork_each.py);
-# USES: more repository files the build reads, for --testmon (a generated source's original).
 function(xyf_program name)
-  cmake_parse_arguments(P "LIBRARY;FORK_EACH" "" "SOURCES;OPTIONS;INCLUDES;USES" ${ARGN})
+  cmake_parse_arguments(P "LIBRARY;FORK_EACH" "" "SOURCES;OPTIONS;INCLUDES" ${ARGN})
   if(P_FORK_EACH)
     list(APPEND P_SOURCES host/test/fork_each.cpp)
     list(APPEND P_OPTIONS -Dmain=fork_each_main)
   endif()
   set(sources)
-  set(listed)
-  foreach(source ${P_SOURCES} ${P_USES})
-    if(NOT IS_ABSOLUTE ${source})
-      list(APPEND listed "\"${source}\"")
-    endif()
-  endforeach()
   foreach(source ${P_SOURCES})
     if(IS_ABSOLUTE ${source})
       list(APPEND sources ${source})
@@ -182,9 +175,7 @@ function(xyf_program name)
   list(FILTER P_OPTIONS INCLUDE REGEX "^-f(no-)?sanitize")
   target_link_options(${name} PRIVATE ${P_OPTIONS})
   target_include_directories(${name} PRIVATE ${P_INCLUDES})
-  list(JOIN listed ", " listed)
-  set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS
-               "\"${name}\": {\"file\": \"$<TARGET_FILE_NAME:${name}>\", \"sources\": [${listed}]}")
+  set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"${name}\": \"$<TARGET_FILE_NAME:${name}>\"")
 endfunction()
 
 # The simulator: its source lists (sim_sources), its generated trace fixture, xyf_simulator().
@@ -209,7 +200,7 @@ xyf_program(proto LIBRARY OPTIONS -O1 ${STRICT} INCLUDES ${ROOT}/target
 xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES ${ROOT}/target
   SOURCES host/test/crash_screen_main.cpp)
 # The device's memcpy family (native/memory.cpp) against libc, symbols renamed in the program.
-xyf_program(memory_check OPTIONS ${STRICT} INCLUDES ${ROOT}/native SOURCES host/test/memory_main.cpp USES native/memory.cpp)
+xyf_program(memory_check OPTIONS ${STRICT} INCLUDES ${ROOT}/native SOURCES host/test/memory_main.cpp)
 xyf_program(zip_bridge_sanitized FORK_EACH OPTIONS -O1 ${STRICT} ${ASAN} INCLUDES ${ROOT}/target
   SOURCES host/test/zip_bridge.cpp native/zip.cpp native/inflate.cpp target/platform/crc32.cpp)
 # zip and inflate as the freestanding firmware builds them: their objects call no runtime (test_native_zip.py).
@@ -218,8 +209,7 @@ set_target_properties(zip_freestanding PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS
 target_include_directories(zip_freestanding PRIVATE ${ROOT}/target)
 target_compile_options(zip_freestanding PRIVATE -O2 ${FREESTANDING} -fno-exceptions -fno-rtti -fno-stack-protector)
 install(TARGETS zip_freestanding ARCHIVE DESTINATION xyf_hosttest/bin)
-set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": {\"file\": \
-\"$<TARGET_FILE_NAME:zip_freestanding>\", \"sources\": [\"native/zip.cpp\", \"native/inflate.cpp\", \"target/platform/crc32.cpp\"]}")
+set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": \"$<TARGET_FILE_NAME:zip_freestanding>\"")
 
 # tfw_extract, with cold.cpp's ranges (target/boot/cold_policy.inc).
 set(EXTRACT_SOURCES host/tools/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
@@ -233,14 +223,14 @@ foreach(variant "" _sanitized)
     set(each FORK_EACH)  # many runs for one sanitizer start (tests/fork_each.py)
   endif()
   xyf_program(tfw_extract${variant} ${each} OPTIONS ${flags} ${STRICT} INCLUDES ${ROOT}/target
-    USES target/boot/cold_policy.inc SOURCES ${EXTRACT_SOURCES})
+    SOURCES ${EXTRACT_SOURCES})
 endforeach()
 
 # The simulator variants the tests start (xyf_dev/sim.py VARIANTS); another one builds on demand (host/sim/).
 foreach(variant ${XYF_SIM_VARIANTS})
   xyf_simulator(sim-${variant} ${variant})
   install(TARGETS sim-${variant} RUNTIME DESTINATION xyf_hosttest/bin)
-  set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"sim-${variant}\": {\"file\": \"sim-${variant}\", \"sources\": []}")
+  set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"sim-${variant}\": \"sim-${variant}\"")
 endforeach()
 
 get_property(programs GLOBAL PROPERTY XYF_PROGRAMS)

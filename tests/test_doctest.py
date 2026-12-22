@@ -22,8 +22,6 @@ class TestDoctest(unittest.TestCase):
         self.cases('--first=%d' % (HALF + 1))
 
     def cases(self, which):
-        files = sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob('tests/native/*_test.cpp'))
-        xyf_hosttest.used(*files)
         run = subprocess.run(
             [str(xyf_hosttest.DOCTEST), '--no-intro', '--no-version', which],
             capture_output=True,

@@ -304,7 +304,6 @@ class Onboarding(AdoptBase):
             self.assertAlmostEqual(lit, start + 400 * 108_000 / 141_800 * done / total, delta=2)
 
     @pytest.mark.gate  # setup now runs a second, full stock verification job
-    @pytest.mark.uses('host/sim/')
     def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
         """Kept: every fresh install starts this way, PLAY held or not. With Ask before USB control on (the default),
         the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
@@ -329,7 +328,6 @@ class Onboarding(AdoptBase):
         self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_WAITING, ['']))
 
     @pytest.mark.gate  # the setup, then a start with the check
-    @pytest.mark.uses('host/sim/')
     def test_a_setup_that_cannot_save_the_recovery_files_says_so_when_it_ends(self):
         def seed(root):
             seeder({})(root)

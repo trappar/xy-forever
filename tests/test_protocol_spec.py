@@ -52,7 +52,6 @@ class SpecTest(unittest.TestCase):
     def test_spec_validates(self):
         protogen.validate(spec())
 
-    @pytest.mark.uses('scripts/gen/protogen.py')
     def test_generated_files_are_current(self):
         self.assertEqual(
             protogen.stale(protogen.generate(spec())),

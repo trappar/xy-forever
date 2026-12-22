@@ -111,7 +111,6 @@ class ImportNow(held.Held):
         return gone
 
     @pytest.mark.gate  # three starts
-    @pytest.mark.uses('host/sim/')
     def test_a_deleted_packs_space_is_freed_before_anything_is_too_large(self):
         """Its cleanup runs first, on the screen, for an upload, an import and a plan."""
         # The cleanup must span several turns so the host can report the freed space before the plan checks again.
@@ -174,7 +173,6 @@ class ImportNow(held.Held):
         self.assertTrue((self.root / 'content/dlc/fixture/samples/big.wav').exists())
 
     @pytest.mark.gate  # three starts and a boot
-    @pytest.mark.uses('host/sim/')
     def test_the_startup_firmwares_delete_survives_a_cleanup_in_the_middle_of_the_plan(self):
         """The import runs out of space, the deleted pack's cleanup goes before it, and the last steps stay the same."""
         old = self.library / 'opxy-121-stock'
@@ -219,7 +217,6 @@ class ImportNow(held.Held):
         self.power_play(startup_ready=True)
         return gone
 
-    @pytest.mark.uses('host/sim/')
     def test_the_cleanup_on_the_screen_waits_for_a_gap_in_a_copy(self):
         gone = self.start_low()
         for _ in range(5):
@@ -235,7 +232,6 @@ class ImportNow(held.Held):
         self.assertIn('xy-forever', computer.named())
         self.sim.until(lambda: not gone.exists(), 'the cleanup', 60000)
 
-    @pytest.mark.uses('host/sim/')
     def test_nothing_waits_for_a_cleanup_that_a_content_journal_holds_back(self):
         (self.root / 'xy-forever/job.json').write_bytes(b'{}')
         gone = self.start_low()
@@ -244,7 +240,6 @@ class ImportNow(held.Held):
         self.sim.advance(3000)
         self.assertEqual((self.freeing(), gone.exists()), (0, True))
 
-    @pytest.mark.uses('host/sim/')
     def test_a_failed_cleanup_is_tried_again_after_a_pause(self):
         """An upload does not wait for it meanwhile."""
         gone = self.start_low()
@@ -273,7 +268,6 @@ class ImportNow(held.Held):
         self.sim.until(lambda: not gone.exists(), 'the last try', 90000)
         self.assertTrue(kept.exists())
 
-    @pytest.mark.uses('host/sim/')
     def test_the_cleanup_frees_nothing_while_it_cannot_read_what_is_used(self):
         """Nor does the device tell a computer, which frees files too, that an unreadable folder or file is not there."""
         firmware, sound, unused = b'only this firmware', b'only this pack', b'unused'

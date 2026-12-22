@@ -22,5 +22,8 @@ EBUSY, EMFILE  # test_simulator.py
 BUILD_ID  # test_xyf_stage2.py
 CHECK_MAGIC, CHECK_SIZE, CHECK_STAGE1  # test_xyf_stage2_service.py
 
+# Read by pytest-testmon.
+_.environment_expression  # conftest.py
+
 # Read by the tempfile module.
 tempdir  # conftest.py

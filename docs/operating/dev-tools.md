@@ -44,7 +44,8 @@ starts from what the others hold:
   `scripts/dev/firmware_cache.py`): a worktree at the same build sources restores `build/product` instead of building it.
 - **Dependencies:** pnpm's content-addressed store and uv's cache are the machine's, shared by default.
 - **testmon:** `mise run test-changed` seeds a worktree's `.testmondata` from the newest sibling's
-  (`scripts/dev/seed_testmon.py`); testmon reruns a test whose files differ by content, so another commit's data is sound.
+  (`scripts/dev/seed_testmon.py`); what differs by content reruns, so another commit's data is sound.
+  C++ that the sibling never tested runs everything once.
 - **Host C++:** `uv sync` builds `build/hosttest` per tree (about 10 s).
 
 ## Docker

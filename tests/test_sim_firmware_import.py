@@ -148,7 +148,6 @@ class FirmwareInbox(packs.PackSetup):
         self.assertEqual(self.file.read_bytes(), firmware())
 
     @pytest.mark.gate  # two firmware imports and a switch
-    @pytest.mark.uses('host/sim/')
     def test_a_switch_links_every_factory_file_to_its_blob_again(self):
         """Kept: a factory file is left alone only while its live name and its blob are one file. From 1.2.6 to 1.1.33+1,
         which has the same samples: one renamed over another (still read-only), one damaged and one whose blob was lost,
@@ -276,7 +275,6 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse((self.root / 'content/op1_factory.json').exists())
 
     @pytest.mark.gate  # one more boot
-    @pytest.mark.uses('host/sim/')
     def test_the_first_import_makes_a_damaged_blob_again(self):
         """Saving the factory files before the first import: a blob with the wrong bytes or size under a live file's
         hash is made again from that file."""
@@ -331,7 +329,6 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(self.entry.exists())
 
     @pytest.mark.gate  # multiple boots and repeated import of the same release
-    @pytest.mark.uses('host/sim/')
     def test_delete_and_reimport_without_startup(self):
         self.assertEqual(self.change('delete', 'opxy-121'), ids.S_REFUSED)
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
@@ -350,7 +347,6 @@ class FirmwareInbox(packs.PackSetup):
         self.assertEqual((self.entry / 'os.ldr').read_bytes(), GOOD_OS)
 
     @pytest.mark.gate  # multiple boots and repeated import of the same release
-    @pytest.mark.uses('host/sim/')
     def test_reinstall_missing_stock_baseline(self):
         (self.library / 'opxy-121').rename(self.library.parent / 'outside-library')
         self.file.write_bytes(firmware((1, 2, 1, 0)))

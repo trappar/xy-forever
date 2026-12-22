@@ -41,7 +41,6 @@ class PackChanges(Base, unittest.TestCase):
         return code, out.getvalue()
 
     @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('host/sim/')
     def test_renamed_away_before_interrupted_cleanup(self):
         self.seed_pack()
         self.dev.t.close()  # Each CLI invocation opens and closes its own simulator connection.
