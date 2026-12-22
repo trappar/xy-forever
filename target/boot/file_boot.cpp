@@ -55,9 +55,7 @@ U32 stack_pointer() {
 }
 U32 paint_stack() {
     U32 begin = (XYF_ADDR(U32, XYF_MODULE_END) + 3u) & ~3u;
-#if defined(XYF_STACK_PAINT_FLOOR)
     if (begin < XYF_STACK_PAINT_FLOOR) begin = XYF_STACK_PAINT_FLOOR;
-#endif
     const U32 end = (stack_pointer() - 256u) & ~3u;
     for (U32 a = begin; a < end; a += 4) *XYF_PTR(volatile U32*, a) = stack_mark::paint;
     return begin;

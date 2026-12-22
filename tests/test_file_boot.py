@@ -93,7 +93,7 @@ class FileBootTest(unittest.TestCase):
         self.assertEqual((staging + size, scratch + scratch_size <= staging), (0x8C000000, True))
         for lo, hi in (
             (0x88A65BF8, 0x8AA65BF4),
-            (0x8AB00000, 0x8AB10000),
+            (0x8AB00000, 0x8AB8C000),
             (0x8B000000, 0x8B800000),
             (0x8C000000, 0x8C03C000),
         ):
