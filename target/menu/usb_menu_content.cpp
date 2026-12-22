@@ -16,9 +16,9 @@ namespace usb_service {
 // config.startup with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
 // single-job rule (job_state; busy_refuses answers busy), job.status reports it, job.cancel answers state (a
 // switch is repaired by running it again, not undone). Its state follows the mod job's slot, its work region
-// after that. One file request per step, steps in slices of job_slice_ms (a stock check: recovery_slice_ms). At the end
-// B closes A's write window (A rescans: the catalog shows the new state), then, after a success, writes the default
-// (default_commit).
+// after that. One file request per step, steps in slices of job_slice_ms (a stock check or restore: recovery_slice_ms).
+// At the end B closes A's write window (A rescans: the catalog shows the new state), then, after a success, writes the
+// default (default_commit).
 // Every write passed xyf::content::allowed (the job), the USB write area (ContentIo) and A's engine.
 
 xj::Record recovery_record XYF_DATA = {};
@@ -206,7 +206,7 @@ void content_pump() {
         if (c.stage == cs_validate) return; // consume the opening owner before source IO
     }
     if (c.stage == cs_switch) {
-        const U32 slice = c.verify_stock ? recovery_slice_ms : job_slice_ms;
+        const U32 slice = c.verify_stock || c.restore_stock ? recovery_slice_ms : job_slice_ms;
         U32 ph;
         do {
             if (!c.prepared &&

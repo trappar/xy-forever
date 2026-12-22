@@ -473,6 +473,9 @@ class DeviceUninstall(UninstallBase):
             self.sim.set('a_slow_ms', 300)
             enter()
             self.wait(lambda: self.job()[1]['detail'].startswith(detail), detail)
+            if detail == 'Checking stock':  # far into the OS: the next piece's read is out when the check stops
+                asked = self.sim.status()['to_a']
+                self.wait(lambda asked=asked: self.sim.status()['to_a'] > asked + 10, 'the OS read')
             job = self.job()[1]['job']
             self.until_more('menu: screen 3 ', lambda: self.press(M1))
             self.sim.set('a_slow_ms', 0)

@@ -36,8 +36,9 @@ void recovery_command(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_recovery, seq, p, sizeof(p));
 }
 
-// Every stock file is read and hashed, so the check gets longer slices than a switch: a pass still ends within
-// about 100 ms with the menu's own turns and frame.
+// Every stock file is read and hashed, so the check gets longer slices than a switch, as does the restore, which
+// copies them: a pass still ends within about 100 ms with the menu's own turns and frame. The step that passes the
+// slice ends it, so a slow write adds only its own time.
 const U32 recovery_slice_ms = 40;
 // One piece per step, including large samples. Never infer integrity from an inode or a name.
 static U32 recovery_hash(xc::Job& j, ContentIo& io) {
