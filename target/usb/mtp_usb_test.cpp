@@ -539,6 +539,25 @@ static void serial() {
     stack::service_in();
     REQUIRE(stack::host_serial.size() == 2024 && stack::serial_zlps == zlps + 1 && stats().in_sent == mtp_in);
     REQUIRE(serial_write(block.data(), kSerialInMax + 1) == -1);
+    // A frame built in place, of any size (a packet more, less or exactly), and a host that takes its time: nothing
+    // can be claimed while it waits, so its bytes stay, and all of them arrive.
+    for (const uint32_t n : {1u, 511u, 512u, 513u, 1024u, 4095u, 4096u, 4112u, uint32_t(kSerialInMax)}) {
+        stack::host_serial.clear();
+        const uint32_t before = stack::serial_zlps;
+        uint8_t* const to = serial_claim(n);
+        REQUIRE(to);
+        for (uint32_t i = 0; i != n; ++i) to[i] = uint8_t(i * 7 + n);
+        REQUIRE(serial_submit(n) == int(n));
+        for (uint32_t i = 0; i != 50; ++i) {
+            REQUIRE(!serial_claim(n));
+            REQUIRE(serial_submit(n) == -1); // (nothing claimed)
+            pass();
+        }
+        stack::service_in();
+        REQUIRE(stack::host_serial.size() == n && stack::serial_zlps - before == (n % kMaxPacket ? 0u : 1u));
+        for (uint32_t i = 0; i != n; ++i) REQUIRE(stack::host_serial[i] == uint8_t(i * 7 + n));
+    }
+    stack::host_serial.assign(2024, 0);
     // MTP and serial interleaved: a GetDeviceInfo while a serial reply is in flight.
     std::vector<uint8_t> mdata, resp;
     REQUIRE(serial_write(reply.data(), 1000) == 1000);
