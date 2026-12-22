@@ -81,9 +81,9 @@ class StockWriterIntegration(unittest.TestCase):
     @pytest.mark.sim
     def test_a_wrongly_encrypted_image_never_becomes_the_active_one(self):
         """Kept: the stock writer and the read-back both compare ciphertext with ciphertext, so only this check sees a
-        wrong key (1); nor does the writer count a wrong sector on the flash (4). Before sector 0: the version that ran
-        stays active and whole, the host gets its answer, the menu comes back and its log says why. A power cut there
-        leaves the same. Every other fault: the C++ test."""
+        wrong key (1); and the writer erases the old version even after a mismatch it saw (8). Before that: the version
+        that ran stays active and whole, the host gets its answer, the menu comes back and its log says why. A power cut
+        there leaves the same. Every other fault: the C++ test."""
         data = (verified_build(self) / 'candidate.ldr').read_bytes()
         old = plain_slot(b'the version before' * 1000)
         media = self.dir / 'bootpart.bin'
@@ -91,7 +91,7 @@ class StockWriterIntegration(unittest.TestCase):
             f.write(old)
         commit = (len(data) + 512 + 65535) // 65536 + (len(data) // 512 + 1 + 127) // 128 + 1
         refused = 0
-        for fault, cut in ((1, 0), (4, 0), (0, commit - 1), (0, 0)):
+        for fault, cut in ((1, 0), (8, 0), (0, commit - 1), (0, 0)):
             with self.subTest(fault=fault, cut=cut):
                 dev = self.connect(startup_ready=True)
                 boots = self.sim.status()['b_boots']

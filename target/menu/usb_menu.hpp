@@ -249,6 +249,8 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc);
 uint32_t writer_sectors(const char* line);
 // The line it logs after its own read-back, before the header that makes the new image the active one.
 bool writer_commits(const char* line);
+// A byte it read back differs. Always before the other partition is erased (88a0719e, 88a07178; 88a070fc).
+bool writer_mismatch(const char* line);
 }}
 #include "menu/usb_menu_service.hpp" // the service's calls (device and simulator)
 #endif

@@ -157,6 +157,7 @@ static void log_sink(int, const char* text) {
     const char* const line = text ? text + log_time_bytes : text;
     log_line(line);
     if (const U32 last = writer_sectors(line)) install_progress(1, last, progress_total);
+    if (writer_mismatch(line)) install_refuse();
     if (writer_commits(line)) install_commit();
 }
 void hook_logs() {

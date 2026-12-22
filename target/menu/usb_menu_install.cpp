@@ -260,7 +260,7 @@ __attribute__((noinline, noclone)) bool install_key(xyf_core::crypto::Aes256& ae
 // written: from the partition the writer has selected; else from the staging, which verify() has compared with it.
 bool image_opens(U32 size, U32 crc, bool written) {
     const uint8_t* const header = XYF_PTR(const uint8_t*, writer_header);
-    if (!header_matches(header, size, crc)) return false;
+    if (!header_matches(header, size, crc) || P::get32(header) != 3) return false; // the reader opens a 2 differently
     uint8_t* const plain = XYF_PTR(uint8_t*, readback_buffer);
     xyf_core::crypto::Aes256 aes;
     uint8_t key[otp_keys::aes_key_bytes];
@@ -285,11 +285,13 @@ bool image_opens(U32 size, U32 crc, bool written) {
     }
     return running == crc;
 }
-// From the writer's log hook. Returning would let it write sector 0, so a refusal restarts instead: the version that
-// ran before is still the active one.
+// Both from the writer's log hook. Returning would let it write sector 0 or, after a mismatch of its own, erase the other
+// partition all the same: a refusal restarts instead, with the version that ran before whole and active.
 void install_commit() {
     install_checked = 1;
-    if (image_opens(put_expected, result.put_crc, true)) return;
+    if (!image_opens(put_expected, result.put_crc, true)) install_refuse();
+}
+void install_refuse() {
     unhook_logs();
     for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
     result.install_status = P::s_install;
@@ -299,7 +301,7 @@ void install_commit() {
         P::put32(p, P::s_install);
         send(uint8_t(install_reply >> 8), uint8_t(install_reply), p, sizeof(p));
     }
-    menu_log_restart("restart: install refused, its encrypted image is wrong", "the version installed before stays");
+    menu_log_restart("restart: install refused, the image on the flash is wrong", "the version installed before stays");
     home_reboot(reboot_menu);
     say("Internal link lost.", "Turn the OP-XY off and on."); // home_reboot came back
     for (;;) {}

@@ -37,9 +37,11 @@ struct Cut {};
 struct Stuck {};
 void log(const char*, ...) {}
 int fault = 0;                                        // the writer's (host/sim/runtime.hpp boot_fault)
+void at_mismatch();
 void (*at_commit)() = nullptr;                        // as B's log hook: before the writer writes sector 0
 void stock_log(const char* line) {
     if (at_commit && !strcmp(line, "finally, write sector 0")) at_commit();
+    if (at_commit && strstr(line, "verify failed at ")) at_mismatch();
 }
 const uint8_t otp_key[32] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
 bool otp_written = true;
@@ -290,9 +292,16 @@ std::vector<uint8_t> spread(const std::vector<uint8_t>& stream) {
     return out;
 }
 const uint32_t long_size = 100001;                    // two batches
-bool opens = false, matches = false;
+bool opens = false, matches = false, looked = false;
+int mismatches = 0;
+void at_mismatch() {                                  // refused here: the other partition still whole and active
+    ++mismatches;
+    REQUIRE(media[0][12] == 1);
+}
 uint32_t long_crc = 0;
 void look() {
+    looked = true;
+    REQUIRE(media[0][12] == 1);
     matches = b_install::header_matches(writer_header_area, long_size, long_crc);
     opens = b_install::image_opens(long_size, long_crc, true);
 }
@@ -330,7 +339,7 @@ TEST_CASE("B's look at the new partition before the writer commits it") {
     for (uint8_t byte : key) REQUIRE(byte == 0);          // the key is gone once its schedule is made
     at_commit = look;
     for (bool encrypted : {true, false})
-        for (int kind : {0, 1, 2, 4, 5, 6, 7}) {          // boot_fault's: 1 needs the encryption
+        for (int kind : {0, 1, 2, 4, 5, 6, 7, 8, 9}) {          // boot_fault's: 1 needs the encryption
             CAPTURE(encrypted);
             CAPTURE(kind);
             reset(1);
@@ -342,11 +351,24 @@ TEST_CASE("B's look at the new partition before the writer commits it") {
             long_crc = xyf::crc::update(0, image.data(), long_size);
             otp_written = encrypted;
             fault = kind;
-            opens = false;
-            REQUIRE(stock_writer(image.data(), long_size) == long_size);   // the writer notices none of them
+            opens = looked = false;
+            mismatches = 0;
+            const uint32_t written = stock_writer(image.data(), long_size);
+            REQUIRE(mismatches == (kind == 4 || kind == 8));
+            REQUIRE(written == (kind == 8 ? 0 : long_size));                // it stops at the last sector's only
+            REQUIRE(looked == (kind != 8));
+            if (kind == 8) continue;
             REQUIRE(bool(writer_header_area[13]) == encrypted);
             REQUIRE(matches == (kind != 5 && kind != 7));
             REQUIRE(opens == (kind == 0 || (kind == 1 && !encrypted)));
+            if (kind) continue;
+            selected = 2;                             // as while the writer runs
+            fail_read = 2;                            // a failed read is asked again, three times in all
+            REQUIRE(b_install::image_opens(long_size, long_crc, true));
+            const int before = io_calls;
+            fail_read = 3;
+            REQUIRE(!b_install::image_opens(long_size, long_crc, true));
+            REQUIRE((io_calls == before + 3 && !fail_read));
         }
     otp_written = true;
     fault = 0;

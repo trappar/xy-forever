@@ -184,7 +184,8 @@ struct Shared {
     // set boot_fault N: what goes wrong in the stock boot partition writer. 1: it encrypts with another key than it was
     // given; 2, 6: a byte of an even or odd word of each piece flips in the staging after the encryption, before it is
     // written; 3: as 1, and the line before the commit is never logged; 4: the flash keeps a wrong byte in one sector in
-    // the middle, the staging not; 5, 7: the header has a wrong CRC or size.
+    // the middle, the staging not; 5, 7: the header has a wrong CRC or size; 8: as 4, in the
+    // last sector; 9: the header's version is 2.
     std::atomic<int32_t> boot_fault;
     // set read_fault N, read_fault_kind K: the Nth read of a file in xy-forever/tmp/ (an upload, a package's
     // staged file) on A from now fails with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's

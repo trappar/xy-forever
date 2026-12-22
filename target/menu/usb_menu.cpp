@@ -42,6 +42,7 @@ static const char* past(const char* line, const char* text) {
 }
 
 bool writer_commits(const char* line) { return past(line, "finally, write sector 0"); }
+bool writer_mismatch(const char* line) { return past(line, "verify failed at "); }
 
 uint32_t writer_sectors(const char* line) {
     const char* p = past(line, "write sectors: ");
