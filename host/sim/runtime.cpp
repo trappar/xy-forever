@@ -168,7 +168,9 @@ void read_stock(); // host/sim/devices.cpp
 void processor(int which, int fd, int sdram_fd, bool fresh_sdram, bool power_on) {
     role = which;
     link_fd = fd;
-    if (which == 0) shared->partition = 0; // A's stock entry runs from the user area again
+    if (which == 0) { // A's stock entry runs from the user area again
+        if (const int32_t left = shared->partition.exchange(0)) log("A resets with boot partition %d selected", left);
+    }
     signal(SIGPIPE, SIG_IGN);
     reset_private_memory();
     attach_sdram(sdram_fd);

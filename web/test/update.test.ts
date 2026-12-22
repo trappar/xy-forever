@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { protocol } from 'xy-forever';
+import { protocol, XyfError } from 'xy-forever';
 import type { DeviceInfo } from 'xy-forever';
 import { sha256Hex } from '@/install/checks.ts';
 import type { ReleasePin } from '@/install/release.ts';
-import { NOT_BACK, UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '@/manage/update.ts';
+import { NOT_BACK, NOT_CHECKED, UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '@/manage/update.ts';
 import type { UpdateStep } from '@/manage/update.ts';
 
 const image = new Uint8Array(1024).fill(17);
@@ -177,6 +177,23 @@ describe('web update', () => {
     client.bootInstall.mockResolvedValueOnce({ written: image.length, partition: 1, sectors: 0 });
     await expect(updateXyf(client, release, release, () => {}, get)).rejects.toThrow(/complete read-back/);
     expect(client.reboot).not.toHaveBeenCalled();
+  });
+
+  it('says to install again only when the whole image was written and its check failed', async () => {
+    for (const [code, written, late] of [
+      ['install', image.length, true],
+      ['install', 0, false], // refused before the old version was gone
+      ['install', 1, false], // an older menu's raw select error: nothing written
+      ['image', image.length, false],
+    ] as const) {
+      const { client, get } = fixture();
+      const error = new XyfError(code, 'the general text', { fields: { written, partition: 0, sectors: 0 } });
+      client.bootInstall.mockRejectedValueOnce(error);
+      await expect(updateXyf(client, release, release, () => {}, get)).rejects.toThrow(
+        late ? NOT_CHECKED : 'the general text',
+      );
+      expect(client.reboot).not.toHaveBeenCalled();
+    }
   });
 
   it('installs a canary of the running version and requires its image after reconnecting', async () => {

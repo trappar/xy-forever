@@ -128,7 +128,7 @@ class UsbMenuTest(unittest.TestCase):
         encrypted = struct.pack('<IIIBB', 3, 1000, 0xDEADBEEF, 1, 1) + bytes(498)  # OTP key: writer encrypts
         self.assertTrue(self.lib.header_matches(encrypted, 1000, 0xDEADBEEF))
         for bad in (
-            struct.pack('<IIIBB', 1, 1000, 0xDEADBEEF, 1, 0),
+            struct.pack('<IIIBB', 2, 1000, 0xDEADBEEF, 1, 0),  # the stock reader opens a 2 differently
             struct.pack('<IIIBB', 3, 1000, 0xDEADBEEF, 0, 0),
             struct.pack('<IIIBB', 3, 1000, 0xDEADBEEF, 1, 2),
         ):

@@ -223,6 +223,7 @@ void home_os_start(bool dev, const uint8_t* image, uint32_t bytes) {
 // REBOOT from home: a resets on the reboot item, b 100 ms later; target OS = no marker,
 // anything else = home again (held carried).
 void home_reboot(U32 target) {
+    if (must_repeat()) return say(again_text());
     say("Restarting...");
     menu_link::usb_command(storage_server::reboot_item);
     const U32 t = now();
@@ -375,6 +376,10 @@ static void boot_once(uint8_t seq, const uint8_t* payload, U32 length) { // boot
 }
 static void menu_continue(uint8_t seq, const uint8_t* payload,
                           U32 length) { // payload u32: 0 boot the default, 1 dry run
+    if (const U32 again = must_repeat()) {
+        status_only(P::t_continue, seq, again);
+        return;
+    }
     const U32 mode = length == 4 ? P::get32(payload) : 0;
     bool ok = length == 0 || (length == 4 && mode <= 1);
     if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
@@ -407,6 +412,7 @@ static void hold(uint8_t seq, const uint8_t* payload, U32 length) {
 static void reboot(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 target = length == 4 ? P::get32(payload) : reboot_menu;
     if (target > reboot_menu) status_only(P::t_reboot, seq, P::s_bad_request);
+    else if (const U32 again = must_repeat()) status_only(P::t_reboot, seq, again);
     else {
         status_only(P::t_reboot, seq, P::s_ok);
         if (target == reboot_os) menu_log_leave("restart: device.reboot", "to the startup firmware");

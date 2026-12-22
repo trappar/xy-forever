@@ -5,7 +5,7 @@
 import { MutationCache, QueryCache, QueryClient, useMutation } from '@tanstack/react-query';
 import { Client, JobError, connectWebSerial, fileReason, isXyfError, webSerial } from 'xy-forever';
 import type { SerialConnectOptions } from 'xy-forever';
-import { ASK_TEXT, SERIAL_OFF_TEXT } from 'xy-forever/app';
+import { ASK_TEXT, INSTALL_AGAIN_TEXT, SERIAL_OFF_TEXT, UNINSTALL_AGAIN_TEXT } from 'xy-forever/app';
 import { webSocketOpener } from 'xy-forever/dev';
 import { remember, useConnection } from '@/link/connection.ts';
 import { notice } from '@/app/notice.ts';
@@ -23,6 +23,8 @@ declare module '@tanstack/react-query' {
 export function errorText(error: unknown): string {
   if (error instanceof JobError) return `The content switch stopped: ${error.message}`;
   if (isXyfError(error, 'busy')) return 'The OP-XY is busy. Wait for it to finish, then try again.';
+  if (isXyfError(error, 'install_again')) return INSTALL_AGAIN_TEXT;
+  if (isXyfError(error, 'uninstall_again')) return UNINSTALL_AGAIN_TEXT;
   if (isXyfError(error, 'booting')) return 'Not saved: your OP-XY was already starting up.';
   if (isXyfError(error)) return error.fields && 'error' in error.fields ? fileReason(error) : error.message;
   return error instanceof Error ? error.message : String(error);

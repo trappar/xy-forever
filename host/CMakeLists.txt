@@ -96,7 +96,7 @@ function(xyf_doctest_sources)
   set(DOCTEST_FIRMWARE ${sources} PARENT_SCOPE)
 endfunction()
 
-xyf_doctest_sources(native/hash.cpp)
+xyf_doctest_sources(native/hash.cpp native/aes.cpp)
 xyf_doctest_sources(native/json.cpp)
 xyf_doctest_sources(native/trace_slot_zero.cpp native/trace_slot.cpp native/ldr.cpp)
 xyf_doctest_sources(target/records/store.cpp native/json.cpp target/records/manifest.cpp

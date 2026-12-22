@@ -1,3 +1,4 @@
+import { isXyfError } from 'xy-forever';
 import type { Client, DeviceInfo } from 'xy-forever';
 import { channelOf, fetchRelease, releaseImage, releaseName } from '@/install/release.ts';
 import type { ReleasePin } from '@/install/release.ts';
@@ -63,6 +64,9 @@ const RESTART_MS = 20_000;
 export const NOT_BACK =
   'Your OP-XY did not come back by itself. The update is written and checked. Switch your OP-XY off, then on while holding PLAY: this page reconnects by itself.';
 
+export const NOT_CHECKED =
+  "The update was written but did not check. Don't switch your OP-XY off or restart it. Install the update again.";
+
 /**
  * Installs the chosen release (Stable or Canary) and confirms its image from HELLO after a restart into the menu.
  * report: each step and its progress; alive: every sign of the OP-XY while it works (a staged piece, a log line, a
@@ -106,6 +110,10 @@ export async function updateXyf(
   let reply;
   try {
     reply = await client.bootInstall(staged.sha256);
+  } catch (error) {
+    // The whole image written, then its check failed: no other version is left on the OP-XY. An early refusal wrote 0.
+    const late = isXyfError(error, 'install') && error.fields?.['written'] === image.length;
+    throw late ? new Error(NOT_CHECKED, { cause: error }) : error;
   } finally {
     stopLog();
     stopProgress();

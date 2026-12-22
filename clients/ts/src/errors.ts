@@ -1,7 +1,7 @@
 // Typed errors of the call layer: one class, told apart by `code`. A device status keeps its spec
 // name (`refused`, `busy`, `link`, ...); the others come from the client side.
 import { STATUS, statusName } from './v1.ts';
-import { ASK_TEXT, NOT_ALLOWED_TEXT, SERIAL_OFF_TEXT } from './trust.ts';
+import { ASK_TEXT, INSTALL_AGAIN_TEXT, NOT_ALLOWED_TEXT, SERIAL_OFF_TEXT, UNINSTALL_AGAIN_TEXT } from './trust.ts';
 import type { CommandName, StatusName, Value } from './v1.ts';
 
 export type ErrorCode =
@@ -40,6 +40,14 @@ export class XyfError extends Error {
   }
 }
 
+const TEXTS: Partial<Record<ErrorCode, string>> = {
+  declined: NOT_ALLOWED_TEXT,
+  waiting: ASK_TEXT,
+  serial_off: SERIAL_OFF_TEXT,
+  install_again: INSTALL_AGAIN_TEXT,
+  uninstall_again: UNINSTALL_AGAIN_TEXT,
+};
+
 const KNOWN = new Set<number>(Object.values(STATUS));
 
 /** The error for a reply whose status is not ok. */
@@ -50,14 +58,7 @@ export function statusError(
 ): XyfError {
   const name = statusName(status);
   const code: ErrorCode = KNOWN.has(status) ? (name as Exclude<StatusName, 'ok'>) : 'unknown_status';
-  const text =
-    code === 'declined'
-      ? NOT_ALLOWED_TEXT
-      : code === 'waiting'
-        ? ASK_TEXT
-        : code === 'serial_off'
-          ? SERIAL_OFF_TEXT
-          : `the device answered ${name}`;
+  const text = TEXTS[code] ?? `the device answered ${name}`;
   return new XyfError(code, `${command ?? 'request'}: ${text}`, { command, status, fields });
 }
 

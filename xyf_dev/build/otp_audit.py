@@ -9,6 +9,7 @@ BOOT_ROM = (0x04000000, 0x04100000)
 OTP_CALLS = {'04000048', '04000054'}
 OTP_READ, OTP_INIT, OTP_INIT_FLAG = 0x04000048, 0x04000054, 0x11B01650
 TFW_CHECK_RUN = '__ZN12_GLOBAL__N_113tfw_check_runEPKcPh'
+INSTALL_KEY = '__ZN11usb_service11install_keyERN8xyf_core6crypto6Aes256EPh'  # usb_menu_install.cpp: the image's check
 OLD_READERS = ('read_update_key', 'stock121_otp_provider', 'stock_key_provider', 'stock_otp_prepare', 'stock_otp_read')
 
 
@@ -129,7 +130,7 @@ class ModuleListing:
 def check_otp_rules(raw, symbols, enabled):
     """tfw.check's OTP provider: the ROM read and init are each loaded by one stock<> wrapper of
     target/platform/otp_keys.cpp, those wrappers and the init flag are used only inside otp_keys, and the
-    provider's functions are reached only from the tfw.check handler. Without the feature, none of it."""
+    provider's functions are reached only from the tfw.check handler and the install's check. Without the feature, none of it."""
     has = lambda text: any(text in name for name in symbols)
     old = [name for name in symbols if any(reader in name for reader in OLD_READERS)]
     require(not old, 'Old update-key reader linked: ' + ', '.join(sorted(old)))
@@ -155,5 +156,6 @@ def check_otp_rules(raw, symbols, enabled):
     )
     callers = raw.referencing_symbols('8otp_keys')
     require(
-        callers == {TFW_CHECK_RUN}, 'OTP provider reached outside the tfw.check handler: ' + ', '.join(sorted(callers))
+        callers == {TFW_CHECK_RUN, INSTALL_KEY},
+        'OTP provider reached outside the tfw.check handler and the install: ' + ', '.join(sorted(callers)),
     )

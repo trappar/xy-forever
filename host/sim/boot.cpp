@@ -12,6 +12,13 @@
 
 namespace xyf_sim {
 namespace {
+void boot_open(uint32_t size) { // B's image at 0x8a000000, decrypted with the OTP's key as the stock reader does
+    if (shared->otp_length[3] != 16 || shared->otp_length[4] != 16) return;
+    uint8_t key[32];
+    memcpy(key, shared->otp_field[3], 16);
+    memcpy(key + 16, shared->otp_field[4], 16);
+    boot_decrypt(key, static_cast<uint8_t*>(host(0x8a000000u)), (size >> 9) * 512 + 512);
+}
 pthread_t main_thread;
 bool have_main = false;
 }
@@ -64,7 +71,6 @@ uint32_t fetch() {
         read_retried(0, 1, sector);
         found = sector[12] != 0;
     }
-    const bool model_crypto = boot_crypto_model(sector);
     uint32_t size = 0;
     memcpy(&size, sector + 4, 4);
     if (found && size <= 0x800000u)
@@ -74,7 +80,7 @@ uint32_t fetch() {
             at += n;
             left -= n;
         }
-    if (found && size <= 0x800000u && model_crypto) boot_crypt(static_cast<uint8_t*>(host(0x8a000000u)), size);
+    if (found && size <= 0x800000u && sector[13]) boot_open(size);
     while (select(0)) {}
     // The simulator's boot partition file is only the evidence of installs (it starts empty), and its
     // bytes are never run: an empty or invalid one counts as XY Forever read (the stock bootloader would
@@ -159,8 +165,8 @@ void power_on_image() {
         if (pread(fd, sector, 512, at) != 512 || !sector[12]) continue;
         memcpy(&size, sector + 4, 4);
         if (size && size <= 0x800000u && size + 512u <= shared->capacity)
-            if (pread(fd, host(0x8a000000u), size, at + 512) == ssize_t(size)) {
-                if (boot_crypto_model(sector)) boot_crypt(static_cast<uint8_t*>(host(0x8a000000u)), size);
+            if (pread(fd, host(0x8a000000u), (size >> 9) * 512 + 512, at + 512) >= ssize_t(size)) {
+                if (sector[13]) boot_open(size);
                 log("stock bootloader (B): image read at power-on (%u bytes)", size);
             }
         break;

@@ -279,6 +279,10 @@ class BuilderRules(unittest.TestCase):
             '8ab0f7ac <__ZN10xy_forever8otp_keys10public_keyEPvPh>:',
             line(0x8AB0F7AC, 'CALL 0x8ab0f778 <%s>' % read_owner),
             '',
+            '8ab0f8f0 <%s>:' % otp_audit.INSTALL_KEY,
+            line(0x8AB0F8F0, 'R1.H = 0x8ab0'),
+            '8ab0f8f4:\t00 00       \tR1.L = 0xf7ac;\t\t/* R1=0x8ab0f7ac <__ZN10xy_forever8otp_keys10public_keyEPvPh> */',
+            '',
             '8ab0f900 <%s>:' % caller,
             line(0x8AB0F900, 'R1.H = 0x8ab0'),
             '8ab0f904:\t00 00       \tR1.L = 0xf7ac;\t\t/* R1=0x8ab0f7ac <__ZN10xy_forever8otp_keys10public_keyEPvPh> */',
@@ -389,6 +393,16 @@ class BuilderRules(unittest.TestCase):
             with self.subTest(caller=caller), self.assertRaisesRegex(ValueError, 'outside the tfw.check handler'):
                 listing = self.listing(caller=caller)
                 builder.check_otp_rules(listing, self.symbols(listing), True)
+        third = '__ZN11usb_service6statusEh'  # beside the two that may
+        listing = self.listing(
+            extra=[
+                '',
+                '8ab0f908 <%s>:' % third,
+                line(0x8AB0F908, 'CALL 0x8ab0f7ac <%s>' % '__ZN10xy_forever8otp_keys10public_keyEPvPh'),
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, 'outside the tfw.check handler and the install: .*' + third):
+            builder.check_otp_rules(listing, self.symbols(listing), True)
         twice = self.listing(extra=[line(0x8AB0F908, 'P3.L = 0x48'), line(0x8AB0F90C, 'P3.H = 0x400')])
         with self.assertRaisesRegex(ValueError, 'loaded by 2 functions'):
             builder.check_otp_rules(twice, self.symbols(twice), True)

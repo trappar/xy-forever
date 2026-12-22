@@ -4,8 +4,9 @@
 // The device's own .tfw keys, read from the executing processor's one-time-programmable memory (OTP) through
 // the two boot-ROM entries the stock 1.2.1 bootloader uses (docs/hardware/tfw.md,
 // docs/hardware/tfw.md "OTP"). Read only: no OTP write or program entry is linked (the builder's ROM
-// rule admits only these two and the ROM memcpy). Owned only by `tfw_check_run` (tfw.check), which
-// passes the functions to native/tfw_check as its keys.
+// rule admits only these two and the ROM memcpy). Two callers (xyf_dev/build/otp_audit.py): `tfw_check_run`
+// (tfw.check), which passes the functions to native/tfw_check as its keys, and `install_key`, which opens the image
+// an install wrote before it counts.
 // Each function writes the key into `out`; the ROM's scratch is a stack buffer, cleared before
 // each read as stock clears its own. (Keys on the device need no protection; they never go into the repository.)
 namespace xy_forever { namespace otp_keys {
