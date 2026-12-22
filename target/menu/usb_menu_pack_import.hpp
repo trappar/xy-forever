@@ -72,6 +72,8 @@ struct PackImportJob {
     ImportStep step;
     U32 member, last_usb, put_bytes, refs, verified_bytes;   // put_bytes: the piece left out, 0 none
     // One more piece can wait in the ZIP window while A finishes the preceding write or read.
+    U32 listed = 0; // the archive's files a content list named so far (firmware_match)
+    U32 zip_at = 0; // the ZIP's first byte in the whole package, kept past the source's close (firmware_relink)
     const uint8_t* queued = nullptr;
     U32 queued_bytes = 0;
     bool write_failed = false;
@@ -85,6 +87,7 @@ struct PackImportJob {
     uint8_t ref_text[4096 * (xyf::manifest::list_line + 1)];
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
     bool peek;                           // the admission only (pack_peek_start): its facts, nothing written
+    bool hashed = false;                 // a plan for an installed firmware: its stored files are read and hashed
     bool plan = false;                   // tfw.plan's: the ranges of a staged package this OP-XY needs; a peek too
     bool installed; // the admission found the pack's folder (content/dlc, or packs/: s_state)
     // pause: a cancel keeps what is done (the boot plan's STOP); resumed: the staging folder was there (members

@@ -32,6 +32,11 @@ public:
     // The whole package's bytes, and where its (encrypted) ZIP begins: after the header and the name block.
     uint32_t package_bytes() const { return parts_.count ? parts_.package : size_; }
     uint32_t zip_offset() const { return archive_.header().ciphertext_offset + 256; }
+    // Whether the byte at offset of the whole package was sent.
+    bool sent(uint32_t offset) const {
+        xyf_core::U32 last = 0;
+        return !parts_.count || xyf::tfw_parts::find(parts_, offset, last);
+    }
     // the owner's request that was left out (file_client::write_start's kind), collected here so the source
     // could leave its own read out; the owner takes its answer here instead of from left_poll.
     bool owner_kept() const { return owner_kept_; }

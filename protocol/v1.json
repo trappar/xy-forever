@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.55",
+    "version": "1.56",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -939,15 +939,15 @@
       "summary": "which bytes of a firmware package the device needs, so only those are sent",
       "timeout_ms": 5000, "destructive": false, "while_busy": "busy",
       "request": {"size": [4, 4], "fields": [
-        {"name": "mode", "type": "u32", "range": [0, 1], "values": {"0": "read the plan", "1": "make it from the staged head and tail"}, "doc": "what to do"}
+        {"name": "mode", "type": "u32", "range": [0, 2], "values": {"0": "read the plan", "1": "make it from the staged head and tail", "2": "as 1, for the same firmware in the library: only the parts that bring back its missing or damaged stored files (since 1.56)"}, "doc": "what to do"}
       ]},
       "reply": {"size": [8, 4008], "extensible": false, "on_error": "status", "fields": [
-        {"name": "package", "type": "u32", "doc": "mode 0: the whole package's bytes; mode 1: 0"},
-        {"name": "count", "type": "u32", "doc": "mode 0: the parts, at most 500; mode 1: 0"},
+        {"name": "package", "type": "u32", "doc": "mode 0: the whole package's bytes; else 0"},
+        {"name": "count", "type": "u32", "doc": "mode 0: the parts, at most 500 (0 after mode 2: nothing is missing); else 0"},
         {"name": "parts", "type": "rest", "min_bytes": 0, "max_bytes": 4000, "doc": "mode 0: for each part, in order, u32 offset in the package and u32 bytes"}
       ]},
-      "errors": ["bad_request", "busy", "state", "link", "storage", "image", "unsupported"],
-      "doc": "An official firmware `.tfw` is about 98 MB, nearly all of it factory files the device already holds. Stage the package's head (at least 1152 bytes) and its tail (at least the ZIP directory: 128 KiB is enough for the official ones) as a package in parts, send mode 1, then mode 0 until it no longer answers `busy`. The plan is read once; it leaves the staging unusable and writes nothing. Then write the parts it names, as a package in parts, to `/yaffs2/xy-forever/inbox/NAME.tfw`. A package in parts is the parts' bytes in order, the table (u32 offset, u32 bytes for each), and 16 bytes: u32 `0x54505958`, u32 parts, u32 whole package's bytes, u32 CRC-32 of the table and these first 12 bytes. The import checks every file it unpacks as from a whole package; one that needs a byte that was not sent is refused as `image`. On any error send the whole package. `unsupported`: OP-XY 1.2.1, whose import repairs from the whole package."
+      "errors": ["bad_request", "busy", "state", "link", "storage", "image", "unsupported", "not_found", "sha"],
+      "doc": "An official firmware `.tfw` is about 98 MB, nearly all of it factory files the device already holds. Stage the package's head (at least 1152 bytes) and its tail (at least the ZIP directory: 128 KiB is enough for the official ones) as a package in parts, send mode 1, then mode 0 until it no longer answers `busy`. The plan is read once; it leaves the staging unusable and writes nothing. Then write the parts it names, as a package in parts, to `/yaffs2/xy-forever/inbox/NAME.tfw`. A package in parts is the parts' bytes in order, the table (u32 offset, u32 bytes for each), and 16 bytes: u32 `0x54505958`, u32 parts, u32 whole package's bytes, u32 CRC-32 of the table and these first 12 bytes. The import checks every file it unpacks as from a whole package; one that needs a byte that was not sent is refused as `image`. On any error send the whole package. `unsupported`: OP-XY 1.2.1 in mode 1, whose import repairs from the whole package. Mode 2 looks at the files the library entry's `content.sha256` names: there, sealed and of the package's size; after a content switch that did not finish each is also read and hashed (about 125 MB: allow a minute). `not_found`: no such official firmware in the library. `sha`: its list does not name the package's files, or something is missing but the import would refuse: the installed OS or files are not the package's."
     },
     {
       "type": "0x4c",
@@ -1291,7 +1291,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.55;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d300a649e38"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.56;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35363b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3046725c31"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,

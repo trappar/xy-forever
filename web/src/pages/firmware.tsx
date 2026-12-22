@@ -150,7 +150,7 @@ export default function FirmwarePage() {
             onCheck: () => sendingAt(`Checking ${label}`, null),
           });
           const left =
-            result.outcome === 'installed'
+            result.outcome === 'installed' || result.outcome === 'repair'
               ? null
               : await importQueuedFirmware(client, result.id, {
                   onProgress: (fraction) => sendingAt(`Unpacking ${label}`, fraction),
@@ -159,13 +159,15 @@ export default function FirmwarePage() {
           setDone(
             result.outcome === 'installed'
               ? `${result.name} is already installed.`
-              : left?.ready
-                ? `${result.name} is ready. Select it under Startup to boot it.`
-                : left?.reason
-                  ? `${result.name} was not ${left.queued ? 'unpacked' : 'added'}. ${left.reason}${left.remove ? ` To add it again, remove ${left.remove} from system/xy-forever/inbox in Files first.` : ''}`
-                  : result.outcome === 'pending'
-                    ? `${result.name} is already queued for the next start.`
-                    : `${result.name} will install at the next start. Select it under Startup to boot it then.`,
+              : result.outcome === 'repair'
+                ? `${result.name} has missing or damaged files. The next start repairs it.`
+                : left?.ready
+                  ? `${result.name} is ready. Select it under Startup to boot it.`
+                  : left?.reason
+                    ? `${result.name} was not ${left.queued ? 'unpacked' : 'added'}. ${left.reason}${left.remove ? ` To add it again, remove ${left.remove} from system/xy-forever/inbox in Files first.` : ''}`
+                    : result.outcome === 'pending'
+                      ? `${result.name} is already queued for the next start.`
+                      : `${result.name} will install at the next start. Select it under Startup to boot it then.`,
           );
           return;
         }

@@ -48,6 +48,7 @@ struct FakeIo {
     std::string blob; // the sealed file being written: A then takes only reads and that file's own requests
     long puts = 0, flip_put = -1, fail_put = -1; // this put stores its first byte changed; this one stores nothing
     bool fail_close = false;                     // the sealed file closes, with an error
+    std::string unreadable = "?";                // no file with this in its path opens for reading
     int stat_asset(const char* path, xyf::managed_asset::File& info) {
         if (!request()) return -1;
         if (!t.files.count(path)) return 1;
@@ -116,7 +117,7 @@ struct FakeIo {
             written.push_back(p);
             t.files[p] = "";
             t.objects.erase(p);
-        } else if (reads.push_back(p), !t.files.count(p)) return -2;
+        } else if (reads.push_back(p), !t.files.count(p) || p.find(unreadable) != p.npos) return -2;
         open_[next] = Handle{p, 0, write};
         return next++;
     }
@@ -968,6 +969,11 @@ TEST_CASE("factory content: one changed asset, one addition and one removal surv
     CHECK(job.removed == 1);
     CHECK(job.written == 3);
     CHECK(io.t.object(C + catalog) == io.t.object(std::string(xyf::blob::root) + "/" + hex(changed.at(catalog))));
+    FakeIo damaged;
+    damaged.t = before;
+    damaged.unreadable = "/xy-forever/tmp/"; // a stored file's link there
+    REQUIRE(run(damaged, "older") == st_failed);
+    CHECK((job.error == e_content && job.code == r_stored));
     for (long n = 1; n <= io.requests; ++n) {
         FakeIo interrupted;
         interrupted.t = before;

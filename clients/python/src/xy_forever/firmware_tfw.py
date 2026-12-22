@@ -78,13 +78,14 @@ def _repairs(store, entry, data):
     )
 
 
-def _queue(store, entry, data, parts, progress):
-    """parts: data as a package in parts, or None to send all of it."""
-    sent = data if parts is None else parts
+def _queue(store, entry, data, parts, progress, damaged=None):
+    """parts: data as a package in parts, or None to send all of it. damaged: the library's lacks stored files that data
+    brings back."""
+    sent = data if parts is None or (damaged and entry.id == 'opxy-121') else parts  # 1.2.1's import checks them all
     replace = False
     folders = {name for kind, _, name in store.entries(package_store.LIBRARY) if kind == 1}
     installed = entry.id.encode() in folders
-    if installed and not _repairs(store, entry, data):
+    if installed and not damaged and not _repairs(store, entry, data):
         path = f'{package_store.LIBRARY}/{entry.id}'
         manifest = store.read(path + '/manifest.json', optional=True)
         if (
@@ -129,7 +130,7 @@ def _queue(store, entry, data, parts, progress):
         raise Refused('The firmware library is full. Delete a firmware first.')
     code, _ = host_write.put_checked(store.dev, sent, entry.path, progress, say=lambda _: None)
     package_store.check(code, 'upload ' + entry.path)
-    return 'queued'
+    return 'missing or damaged files. The next start repairs it' if damaged else 'queued'
 
 
 # job.status's code of an import whose file is wrong (target/boot/mods_save.ipp unusable)
@@ -178,9 +179,9 @@ def add_firmware(dev, data, *, startup=False, out=print, progress=None):
     info = dev.hello_info
     if not info or not info.proto.startswith('1.') or int(info.proto[2:]) < 49:
         raise Refused('Update XY Forever to import firmware .tfw files (protocol 1.49 or later).')
-    parts = tfw_parts.reduced(dev, data)
+    damaged, parts = tfw_parts.planned(dev, data)
     with package_store.Session(dev, sweep=False) as store:
-        outcome = _queue(store, entry, data, parts, progress)
+        outcome = _queue(store, entry, data, parts, progress, damaged)
     queued = 'queued' in outcome
     if queued and int(info.proto[2:]) >= 54:
         out(f'{entry.name}: unpacking.')

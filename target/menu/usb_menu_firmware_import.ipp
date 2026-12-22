@@ -296,16 +296,26 @@ template<class C> static uint16_t firmware_name_key(const C* name, U32 size) {
     for (U32 i = 0; i != size; ++i) key = key * 31 + uint8_t(name[i]);
     return uint16_t(key ^ key >> 16);
 }
-// Whether e is the factory file of this name.
-static bool firmware_named(const PackImportJob& j, const zip::Entry& e, const uint8_t* name, U32 size) {
+// Whether e is the factory file of this name. noinline: as firmware_aside.
+__attribute__((noinline)) static bool firmware_named(const PackImportJob& j, const zip::Entry& e, const uint8_t* name,
+                                                     U32 size) {
     if (e.directory || e.name_size != j.layout.relative_at + size || !sp::starts_with(e.name, factory_prefix))
         return false;
     while (size && uint8_t(e.name[j.layout.relative_at + size - 1]) == name[size - 1]) --size;
     return !size;
 }
+// An installed firmware's own file, whole but of another size: this archive is another build.
+// noinline: as firmware_aside.
+__attribute__((noinline)) static bool firmware_other(PackImportJob& j, const char* path, U32 size,
+                                                     const uint8_t* hash) {
+    xyf::managed_asset::File file;
+    return !xt::same(j.firmware.id, "opxy-121") && !j.io.stat_asset(path, file) && file.size != size &&
+           !firmware_verify(j, path, file.size, hash);
+}
 // The files a content list (text: firmware_buffer, bytes long) and the archive both have and whose blobs are held.
 static U32 firmware_match(PackImportJob& j, U32 bytes) {
     const uint8_t* const text = firmware_buffer();
+    const U32 zip_at = j.zip_at;
     xc::Line l;
     bool bad;
     for (U32 at = 0; xc::line(text, bytes, at, l, bad); at = l.next) {
@@ -315,17 +325,25 @@ static U32 firmware_match(PackImportJob& j, U32 bytes) {
         while (member != j.archive.count &&
                (j.name_keys[member] != key || !firmware_named(j, j.entries[member], text + l.path, l.bytes)))
             ++member;
-        if (member == j.archive.count || j.held[member]) continue;
+        if (member == j.archive.count) continue;
+        ++j.listed;
+        if (j.held[member]) continue;
         const auto& e = j.entries[member];
         const uint8_t* const hash = text + l.hash;
         char path[file_engine::max_path];
         ml::blob_path(path, reinterpret_cast<const char*>(hash));
         const int held = xyf::managed_asset::held(j.io, path, e.size);
         if (held < 0) return j.io.lost() ? P::s_link : P::s_storage;
-        if (!held) continue;
+        if (!held) {
+            if (j.plan && j.installed && firmware_other(j, path, e.size, hash)) return P::s_sha;
+            continue;
+        }
         U32 code = P::s_ok, crc = e.crc32;
-        if (j.stock) code = firmware_verify(j, path, e.size, hash);
-        if (!code && !official_file(e.name + j.layout.relative_at, hash, crc)) code = firmware_blob_crc(j, path, crc);
+        // An installed firmware's file whose bytes were sent is suspected.
+        const bool installed = j.installed && !j.plan, suspected = installed && j.source.sent(zip_at + e.local_offset);
+        if (j.stock || j.hashed || suspected) code = firmware_verify(j, path, e.size, hash);
+        if (!code && !(j.installed && j.plan) && !official_file(e.name + j.layout.relative_at, hash, crc))
+            code = firmware_blob_crc(j, path, crc);
         if (code == P::s_cancelled || j.io.lost()) return code;
         if (code || crc != e.crc32) continue; // unpacked
         for (U32 i = 0; i != 64; ++i) j.references[j.refs][i] = hash[i];
@@ -337,14 +355,41 @@ static U32 firmware_match(PackImportJob& j, U32 bytes) {
     return P::s_ok;
 }
 
+// noinline: as firmware_aside.
+__attribute__((noinline)) static void firmware_blob_path(const PackImportJob& j, U32 ref, char* path) {
+    ml::blob_path(path, reinterpret_cast<const char*>(j.references[ref]));
+}
+
+// tfw.plan, something of an installed firmware missing: whether the import can bring it back. It refuses an archive
+// whose OS or files are not the installed ones, and a damaged OS. 1.2.1's own import replaces those.
+// noinline: as firmware_aside.
+__attribute__((noinline)) static U32 firmware_same(PackImportJob& j) {
+    if (xt::same(j.firmware.id, "opxy-121")) return P::s_ok;
+    char path[file_engine::max_path];
+    if (!join(path, firmware_root, "/", j.firmware.id) || !join(path, path, "/os.ldr")) return P::s_refused;
+    U32 crc = 0;
+    U32 code = firmware_blob_crc(j, path, crc);
+    if (code || crc != j.entries[j.os_index].crc32) return code ? code : U32(P::s_sha);
+    for (U32 i = 0; i != j.refs; ++i) {
+        const auto& e = j.entries[j.ref_members[i]];
+        if (official_file(e.name + j.layout.relative_at, j.references[i], e.crc32)) continue;
+        firmware_blob_path(j, i, path);
+        if ((code = firmware_blob_crc(j, path, crc))) return code;
+        if (crc != e.crc32) return P::s_sha;
+    }
+    return P::s_ok;
+}
+
 // The archive's files the OP-XY already holds, taken as references without unpacking them. The ZIP directory gives each
 // file's path, size and CRC-32; the OP-XY's content lists (the recovery copy's, the baseline's, each installed
 // firmware's) a file's path and SHA-256, whose blob must be held (managed_asset::held) with that size. That the two are
 // the same bytes: the file's official mark, else the blob's CRC-32, read back. The archive carries no stronger check of
 // a file than this CRC-32 (an unpacked one is checked by it too), and a file taken so is the blob hashed when it was
 // stored, never the archive's bytes. Importing 1.2.1 itself repairs: each blob is hashed too. No list, or a file in
-// none: unpacked.
+// none: unpacked. An installed firmware's files whose bytes were sent are hashed too (all of them, from a whole
+// package), so a damaged one is replaced.
 U32 firmware_held(PackImportJob& j) {
+    j.zip_at = j.source.zip_offset();
     for (U32 i = 0; i != j.archive.count; ++i) {
         const auto& e = j.entries[i];
         const U32 skip = e.name_size < j.layout.relative_at ? e.name_size : j.layout.relative_at;
@@ -353,6 +398,14 @@ U32 firmware_held(PackImportJob& j) {
     }
     const char* const lists[] = {sr::list, xc::managed_list, xc::saved_list};
     const U32 own = sizeof(lists) / sizeof(lists[0]);
+    if (j.plan && j.installed) { // by its own list, which must name every file the archive has
+        char path[file_engine::max_path];
+        uint32_t bytes = 0;
+        if (!join(path, firmware_root, "/", j.firmware.id) || !join(path, path, "/content.sha256")) return P::s_refused;
+        U32 code = file_client::read_file(path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+        if (!code) code = firmware_match(j, bytes);
+        return code ? code : j.listed == j.layout.files ? P::s_ok : P::s_sha;
+    }
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const U32 count = own + (c ? c->count : 0u);
     for (U32 i = 0; i != count && j.refs != j.layout.files; ++i) {
@@ -597,6 +650,77 @@ static U32 firmware_keep_edits(PackImportJob& j) {
 static int firmware_retire(PackImportJob& j) {
     char old[file_engine::max_path];
     return gone_path(old) ? -1 : j.io.rename(j.target, old);
+}
+
+static bool firmware_hash_is(const uint8_t* a, const uint8_t* b) { // both 64 hex
+    U32 i = 0;
+    while (i != 64 && a[i] == b[i]) ++i;
+    return i == 64;
+}
+// The files in content/ are their stored files again: one a repair wrote anew is another file than the live name's,
+// whichever firmware the live files are for (the content record's list, else the baseline's). Before the upload goes, so
+// a cut repeats it. An owner's file (writable) stays. An unfinished content switch does this itself.
+static U32 firmware_relink(PackImportJob& j) {
+    const uint8_t* const text = firmware_buffer();
+    uint32_t bytes = 0;
+    U32 code =
+        file_client::read_file(xc::record_path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+    const bool record = code != P::s_not_found;
+    if (!record) { // the baseline's are live for 1.2.1 alone (a record's .old: its unfinished switch starts over)
+        const xyf::catalog::Catalog* c = xyf_boot::catalog();
+        if (!c || c->default_index >= c->count || !xt::same(c->items[c->default_index].id, "opxy-121")) return P::s_ok;
+        code = file_client::read_file(xc::managed_list, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes,
+                                      mounted);
+        if (code == P::s_not_found) return P::s_ok;
+    }
+    if (code) return code;
+    if (record) {
+        xc::State state;
+        xc::parse(text, bytes, state);
+        if (state.kind != xc::official && state.kind != xc::installed) return P::s_ok;
+    }
+    for (U32 at = 0, end; at < bytes; at = end + 1) {
+        for (end = at; end != bytes && text[end] != '\n';) ++end;
+        // ["PATH","SHA-256"] in the record, SHA-256  PATH in a list
+        const U32 name = at + (record ? 2 : 66);
+        U32 size = 0;
+        while (name + size < end && text[name + size] != '"') ++size;
+        const U32 hash = record ? name + size + 3 : at;
+        if (!size || size > xc::max_rel || hash + 64 > end) continue;
+        U32 ref = 0;
+        while (ref != j.refs && !firmware_hash_is(j.references[ref], text + hash)) ++ref;
+        if (ref == j.refs || !j.source.sent(j.zip_at + j.entries[j.ref_members[ref]].local_offset)) continue;
+        if (!pack_import_checkpoint(&j)) return P::s_cancelled;
+        char rel[xc::max_rel + 1], path[file_engine::max_path], blob[file_engine::max_path];
+        for (U32 i = 0; i != size; ++i) rel[i] = char(text[name + i]);
+        rel[size] = 0;
+        if (!join(path, xc::root, rel) ||
+            !xc::allowed(xt::same(rel, xc::catalog) ? xc::Use::catalog : xc::Use::install, path, false))
+            continue;
+        firmware_blob_path(j, ref, blob);
+        xyf::managed_asset::File stored, live;
+        if (j.io.stat_asset(blob, stored)) return P::s_storage;
+        const int absent = j.io.stat_asset(path, live);
+        if (absent < 0) return P::s_storage;
+        if (!absent && (!live.sealed || xyf::managed_asset::same_file(stored, live))) continue;
+        if (absent && file_client::make_folders(path, mounted)) return P::s_storage;
+        ml::temporary(j.partial, stored.size);
+        if (j.io.unlink(j.partial) < 0 || j.io.stage_blob_link(j.partial, j.references[ref]) ||
+            j.io.publish_blob_link(j.partial, path))
+            return P::s_storage;
+        j.partial[0] = 0;
+    }
+    return P::s_ok;
+}
+// The end of an installed firmware's import (code: how it went). What a failed one brought back goes live too: its
+// upload may be set aside now.
+static U32 firmware_repaired(PackImportJob& j, U32 code) {
+    if (!(j.installed || j.repair || j.replace) || !j.firmware.id[0] || !j.refs || code == P::s_cancelled ||
+        j.io.lost())
+        return code;
+    if (!pack_import_close(j) || j.source.close()) return code ? code : U32(P::s_storage);
+    const U32 linked = firmware_relink(j);
+    return code ? code : linked;
 }
 
 // Open-XY uses the installed 1.2.1 factory set, including after its original entry was

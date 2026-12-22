@@ -68,6 +68,7 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
     Adding a version leaves your startup choice alone. To try it on the next start, pick it under **Startup** now.
     The OP-XY checks and unpacks queued versions at that start and deletes each upload after a successful install.
     If a version is already installed or queued, the page says so.
+    If an installed version has lost or damaged files, adding its `.tfw` again repairs it at the next start.
     If your OP-XY 1.2.1 entry is damaged or changed, adding the original 1.2.1 `.tfw` here replaces it at the
     next start. Factory files you changed are kept: in place, or in `xy-forever/edited-121/` if another firmware
     uses that place now or the library had no 1.2.1.

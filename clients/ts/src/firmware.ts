@@ -9,7 +9,7 @@
 import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
 import { afterJob, retryBusy } from './busy.ts';
 import { sequenceReport } from './config.ts';
-import { reducedTfw, storedParts } from './tfw-parts.ts';
+import { reducedTfw, repairTfw, storedParts } from './tfw-parts.ts';
 import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
 import { hex, sha256 } from './client.ts';
@@ -579,7 +579,8 @@ export async function importQueuedFirmware(
 
 /** Sends an OP-XY firmware .tfw for the next start, leaving the startup pick alone. An installed or queued
  * version is returned without writing, except that the original 1.2.1 .tfw is sent again when the OP-XY's 1.2.1 is
- * damaged or changed: the next start replaces it. Call setStartup with the returned id to pick it for that start. */
+ * damaged or changed: the next start replaces it. For an installed one with missing or damaged stored files, what brings
+ * them back is sent (`repair`): the next start does it. Call setStartup with the returned id to pick it for that start. */
 export async function addFirmwareTfw(
   client: Client,
   data: Uint8Array,
@@ -593,12 +594,19 @@ export async function addFirmwareTfw(
   const bases = await libraryBases(client, call);
   const existing = bases.find((e) => e.id === entry.id);
   // OP-XY 1.2.1 can't be deleted where it is kept for recovery, so its original .tfw replaces it instead.
-  const repair =
+  const replaces =
     existing?.id === STOCK_ID &&
     !existing.pending &&
     client.info.hello.answers(TYPE['boot.recovery']) &&
     hex(await sha256(data)) === STOCK_ARCHIVE_SHA256 &&
     (existing.kind !== 'official' || !(await stockIntact(client, call)));
+  let mended: Uint8Array | null = null; // what brings back its missing or damaged stored files
+  if (existing && existing.kind === 'official' && !existing.pending && !replaces) {
+    transfer.onCheck?.();
+    mended = await repairTfw(client, data, call);
+    if (mended && existing.id === STOCK_ID) mended = data; // 1.2.1's import checks every file of it
+  }
+  const repair = replaces || !!mended;
   if (existing && !repair) {
     if (existing.kind !== 'official') throw new Error(`${entry.id} is in use. Remove it before adding ${entry.name}.`);
     if (!existing.pending) return { ...entry, outcome: 'installed' as const };
@@ -624,18 +632,18 @@ export async function addFirmwareTfw(
   if (!repair && bases.length >= LIBRARY_MAX) throw new Error('The firmware library is full. Delete a firmware first.');
   const file = `${entry.id}.tfw`;
   const queued = (await inboxFiles(client, call)).find((f) => f.name.toLowerCase() === file);
+  const path = `${INBOX}/${file}`;
+  const sent = mended ?? (repair ? data : ((await reducedTfw(client, data, call)) ?? data));
   if (
     repair &&
     queued &&
-    hex(await client.fileSha256(`${INBOX}/${queued.name}`, data.length, call)) === STOCK_ARCHIVE_SHA256
+    hex(await client.fileSha256(`${INBOX}/${queued.name}`, data.length, call)) === hex(await sha256(sent))
   )
     return { ...entry, outcome: 'pending' as const };
   if (queued)
     throw new Error(`${file} is in use. Move it out of system/xy-forever/inbox in Files before adding ${entry.name}.`);
-  const path = `${INBOX}/${file}`;
-  const sent = repair ? data : ((await reducedTfw(client, data, call)) ?? data);
   await sendFirmwareFile(client, path, sent, transfer, sender);
-  return { ...entry, outcome: 'queued' as const };
+  return { ...entry, outcome: mended ? ('repair' as const) : ('queued' as const) };
 }
 
 /** Publish a verified upload in a package session, so catalog refresh only sees the complete file. */

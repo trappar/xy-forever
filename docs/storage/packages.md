@@ -100,11 +100,12 @@ Bootloader and companion images are ignored.
 A held file is a sealed blob (mode 0444, right size) that a content list names and whose SHA-256
 and CRC-32 `official_marks.hpp` pairs, else whose bytes have that CRC. 1.2.1's are hashed too.
 
-STOP or a power cut leaves the upload for retry, which skips the blobs it holds. The upload goes only once the folder is published or
-an existing OS and content list match; importing an installed firmware again also stores its missing blobs.
+STOP or a power cut leaves the upload for retry, which skips the blobs it holds. The upload goes once the folder is published or
+an existing OS and content list match; importing an installed firmware again restores
+lost or bad blobs, live too (`tfw.plan` mode 2).
 
 A failed import does not stop the plan: the log names the file and status, and the OP-XY starts. An archive that
 cannot import (damaged, or unlike the installed entry) becomes `inbox/NAME.tfw.failed`, over an older one, so no
 later start checks it again. After a space or storage failure the upload stays queued for the next start. The
-selected startup's failure stops the plan with its message; its upload stays queued unless that firmware is
-already installed. STOP and a lost link also stop.
+selected startup's failure stops the plan with its message and keeps its upload, unless it is installed already.
+STOP and a lost link also stop.
