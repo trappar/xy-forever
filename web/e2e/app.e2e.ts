@@ -1061,10 +1061,11 @@ test('a link cut while a pack is sent: the notice says so, not "Not connected"',
   await page.close();
 });
 
-test('Files: an upload says Checking while the OP-XY reads the file back, as Content does', async () => {
+test('Files: an upload says Checking while the OP-XY reads the file back, as Content does; a download shows its percent', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
   let release: (() => void) | undefined;
+  const hold = new Set<number>([v1.TYPE['file.write_end']]); // the replies held
   await page.routeWebSocket('**/xyf-relay?*', (socket) => {
     const server = socket.connectToServer();
     const replies = new v1.FrameParser();
@@ -1072,7 +1073,7 @@ test('Files: an upload says Checking while the OP-XY reads the file back, as Con
     server.onMessage((message) => {
       for (const frame of replies.feed(Buffer.from(message))) {
         const bytes = Buffer.from(v1.encodeFrame(frame.type, frame.seq, frame.payload));
-        if (frame.type === (v1.TYPE['file.write_end'] | v1.REPLY)) release = () => socket.send(bytes); // held
+        if (hold.has(frame.type & ~v1.REPLY)) release = () => socket.send(bytes); // held
         else socket.send(bytes);
       }
     });
@@ -1088,6 +1089,15 @@ test('Files: an upload says Checking while the OP-XY reads the file back, as Con
   release!();
   await expect(page.getByRole('region', { name: 'Checking check.txt' })).toHaveCount(0);
   await expect(page.locator('[data-path="/yaffs2/check.txt"]')).toBeVisible();
+  release = undefined;
+  hold.add(v1.TYPE['file.read_stream']);
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download check.txt', exact: true }).click();
+  await expect(page.getByRole('progressbar', { name: 'Downloading' })).toHaveAttribute('aria-valuenow', '0');
+  await expect.poll(() => release !== undefined).toBe(true);
+  hold.clear();
+  release!();
+  await saved;
   rmSync(join(simRoot, 'check.txt'));
   await page.close();
 });

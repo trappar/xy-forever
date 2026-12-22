@@ -146,7 +146,7 @@ export async function uninstallXyf(
     }
     if (status.job !== job) throw new Error('The OP-XY returned progress for another job.');
     if (status.phase === 'done') {
-      step(os ? `Waiting for your OP-XY to start ${os}…` : 'Waiting for your OP-XY to restart…', null);
+      step(os ? `Waiting for your OP-XY to start ${os}…` : 'Waiting for your OP-XY to restart…', 1);
       return { serial: unit, completed: true, os };
     }
     if (status.final) {

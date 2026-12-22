@@ -73,7 +73,7 @@ it('names OS 1.2.1 from the library when no other OS could be restored', async (
   });
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into OP-XY 1.2.1'));
   await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: 'OP-XY 1.2.1' });
-  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to start OP-XY 1.2.1…', null);
+  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to start OP-XY 1.2.1…', 1);
 });
 
 it('names the one other OS in full when there is no copy of OS 1.2.1, never from the cut device line', async () => {
@@ -81,7 +81,7 @@ it('names the one other OS in full when there is no copy of OS 1.2.1, never from
   const { call, step, run } = fixture([entry('previous')], { previous: { name, version: '0.0.8' } });
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into My long custom f'));
   await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: `${name} 0.0.8` });
-  expect(step).toHaveBeenLastCalledWith(`Waiting for your OP-XY to start ${name} 0.0.8…`, null);
+  expect(step).toHaveBeenLastCalledWith(`Waiting for your OP-XY to start ${name} 0.0.8…`, 1);
 });
 
 it('names no OS when the device may restore either (it takes the first copy that checks)', async () => {
@@ -91,7 +91,7 @@ it('names no OS when the device may restore either (it takes the first copy that
   });
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into Open-XY 0.0.8'));
   await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: null });
-  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to restart…', null);
+  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to restart…', 1);
 });
 
 it("says a failure in the page's own words, with the OS when certain; else the device's line", async () => {

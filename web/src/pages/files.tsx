@@ -101,10 +101,16 @@ export default function FilesPage() {
     crumbs.splice(1, 0, { name: storage ? storage.name : at.slice(at.lastIndexOf('/') + 1), path: at });
   }
 
+  /** done of total bytes; rendered again for a whole percent, not for each 4 KiB piece. */
+  const progressAt = (done: number, total: number | null): void => {
+    const next = total ? done / total : null;
+    setProgress((now) => (typeof now === 'number' && progressPercent(now) === progressPercent(next) ? now : next));
+  };
   const download = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
-    setProgress(null);
+    progressAt(0, e.size);
     try {
-      downloadBlob(new Blob([(await device().readFile(path)) as BlobPart]), e.name);
+      const data = await device().readFile(path, { onProgress: (done) => progressAt(done, e.size) });
+      downloadBlob(new Blob([data as BlobPart]), e.name);
     } finally {
       setProgress(undefined);
     }
@@ -131,13 +137,7 @@ export default function FilesPage() {
         foundPacksChanged(target);
         try {
           await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
-            onProgress: (done, total) => {
-              const next = total ? done / total : null;
-              // rendered again for a whole percent, not for each 4 KiB piece
-              setProgress((now) =>
-                typeof now === 'number' && progressPercent(now) === progressPercent(next) ? now : next,
-              );
-            },
+            onProgress: progressAt,
             onCheck: () => {
               setChecking(f.name);
               setProgress(null); // the OP-XY reads it back: no measure
