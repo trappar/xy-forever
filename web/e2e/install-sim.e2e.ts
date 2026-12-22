@@ -582,9 +582,14 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
     await previewUninstall(page);
     await press(page, 'Uninstall');
     // The page's own words, the OS named in full (the device's line reaches USB cut to 31 characters)
-    await expect(page.getByTestId('notice')).toHaveText('Uninstall failed: OP-XY 1.2.1: boot partition check failed.', {
-      timeout: 0,
-    });
+    await expect(page.locator('[data-testid=notice][data-type=error]')).toHaveText(
+      'Uninstall failed: OP-XY 1.2.1: boot partition check failed.',
+      {
+        timeout: 0,
+      },
+    );
+    await page.clock.runFor(500); // the earlier busy notice has finished leaving, the error stays
+    await expect(page.getByTestId('notice')).toHaveAttribute('data-type', 'error');
     expect(starts()).toBe(1);
     await expectActive(sim, candidate);
     expect(existsSync(file('xy-forever/firmware'))).toBe(true);
@@ -603,7 +608,7 @@ test('an uninstall that would restore a custom firmware with a long name names i
     await expect(page.getByRole('alertdialog')).toContainText(`previous OS, ${name} 0.0.8`);
     await expect(page.getByRole('alertdialog')).toContainText('won’t return it to stock');
     await press(page, 'Uninstall');
-    await expect(page.getByTestId('notice')).toHaveText(
+    await expect(page.locator('[data-testid=notice][data-type=error]')).toHaveText(
       `Uninstall failed: ${name} 0.0.8: boot partition check failed.`,
       {
         timeout: 0,
