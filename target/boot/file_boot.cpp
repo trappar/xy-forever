@@ -1,5 +1,6 @@
 #include "boot/cold_layout.hpp"
 #include "platform/hw.hpp"
+#include "platform/stack_mark.hpp"
 #include "platform/clock.hpp"
 #include "boot/file_boot.hpp"
 #include "platform/cold_heap.hpp"
@@ -11,7 +12,7 @@
 #include "ui/menu.hpp"
 #include "menu/usb_menu.hpp"
 #include "platform/crc32.hpp"
-#include "boot/cold_library.hpp"
+#include "boot/library.hpp"
 #include "boot/converge.hpp" // the fingerprint a plain power-on compares (a_converge)
 #include "content/workspace.hpp" // per-firmware workspace state
 #include "records/job_journal.hpp"
@@ -47,7 +48,6 @@ Byte byte(U32 address) { return *XYF_PTR(const volatile Byte*, address); }
 // Table-driven (crc32): this runs up to four times over a 2-4 MB image.
 U32 crc32(const volatile Byte* data, U32 count) { return xyf::crc::update_volatile(0, data, count); }
 
-const U32 paint = 0x5ca1ab1eu, stack_top = XYF_STACK_END;
 U32 stack_pointer() {
     U32 sp;
     XYF_STACK_POINTER(sp);
@@ -59,13 +59,8 @@ U32 paint_stack() {
     if (begin < XYF_STACK_PAINT_FLOOR) begin = XYF_STACK_PAINT_FLOOR;
 #endif
     const U32 end = (stack_pointer() - 256u) & ~3u;
-    for (U32 a = begin; a < end; a += 4) *XYF_PTR(volatile U32*, a) = paint;
+    for (U32 a = begin; a < end; a += 4) *XYF_PTR(volatile U32*, a) = stack_mark::paint;
     return begin;
-}
-U32 stack_used(U32 begin) {
-    U32 a = begin;
-    while (a < stack_top && *XYF_PTR(volatile U32*, a) == paint) a += 4;
-    return stack_top - a;
 }
 
 // Same admission on both processors, so the two boot decisions cannot differ
@@ -132,13 +127,20 @@ static_assert(xyf::catalog::max_bytes <= xyf_boot::catalog_capacity, "catalog bu
 
 #include "file_boot_b_link.ipp" // B: link state, poll, settle, ask, send
 
-// a: path and manifest.json promises for library entry index.
-bool entry_selection(const xyf::library::Library& lib, U32 index, xyf::cold_library::Selection& out) {
+// a: the image of a library entry and what its manifest.json promises (checked after loading).
+struct Selection {
+    char path[services::path_capacity];
+    bool has_bytes, has_crc32;
+    U32 bytes, crc32;
+};
+bool matches(const Selection& s, U32 bytes, U32 crc) {
+    return (!s.has_bytes || s.bytes == bytes) && (!s.has_crc32 || s.crc32 == crc);
+}
+bool entry_selection(const xyf::library::Library& lib, U32 index, Selection& out) {
     for (U32 i = 0; i != sizeof(out); ++i) reinterpret_cast<char*>(&out)[i] = 0;
     if (index >= lib.count || !lib.entries[index].usable) return false;
     const xyf::library::Entry& e = lib.entries[index];
     if (!xyf::library::detail::path(out.path, "/yaffs2/xy-forever/firmware/", e.id, "/os.ldr")) return false;
-    out.index = index;
     out.has_bytes = e.has_info && e.info.has_bytes;
     out.bytes = e.info.bytes;
     out.has_crc32 = e.has_info && e.info.has_crc32;
@@ -412,7 +414,7 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
     timing.a_read_ms = timing.a_crc_ms = timing.a_admit_ms = timing.a_sha_ms = timing.a_freeze_ms = 0;
     r.library.index = index;
     r.admit_reason = reason_not_run;
-    xyf::cold_library::Selection selection;
+    Selection selection;
     U32 reason = reason_no_library;
     if (mounted && storage.direct_ready() && entry_selection(lib, index, selection)) {
         const char* id = lib.entries[index].id;
@@ -429,7 +431,7 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
             crc = crc32(XYF_PTR(const volatile Byte*, staging), bytes);
             timing.a_crc_ms = now() - phase;
             timing.valid |= xyf_boot::timing_crc;
-            const bool matched = xyf::cold_library::matches(selection, bytes, crc);
+            const bool matched = matches(selection, bytes, crc);
             r.library.flags |= matched ? 4u : 0u;
             if (!matched) reason = reason_mismatch;
         }
@@ -551,7 +553,8 @@ extern "C" void xy_forever_file_boot() {
     } else {
         r.outcome = r.declined ? (r.role == 0 && !serve ? outcome_no_image : outcome_refused) : outcome_link;
     }
-    r.stack_used = stack_used(painted);
+    r.stack_used =
+        stack_mark::used(XYF_PTR(const volatile uint32_t*, painted), XYF_PTR(const volatile uint32_t*, XYF_STACK_END));
     r.end_ms = now();
     // Dry-run boot (usb_menu.hpp): everything up to the OS start, then back
     // to the USB service with this result (b), on both processors.

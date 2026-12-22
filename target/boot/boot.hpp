@@ -15,16 +15,14 @@ class Stock121PeerSession;
 //    so b may send its first one while a is still mounting.
 //    A loaded entry is checked (manifest.json size/CRC), the storage is unmounted,
 //    the image admitted (LDR policy/entry/slots), hashed, frozen and served;
-//    any failure refuses (both boot embedded).
-//  - b (role 1): without PLAY -> BOOT_DEFAULT at once. With PLAY -> CATALOG,
-//    decode, then the XY Forever menu (key_ui) with the
-//    library; Continue -> BOOT_DEFAULT, a library entry -> BOOT(i).
+//    any failure refuses (b then says why).
+//  - b (role 1): CHECK of the default, then BOOT_DEFAULT without a menu when nothing asks for one. Else
+//    CATALOG, decode, then the XY Forever menu (key_ui) with the library: BOOT_DEFAULT or BOOT(i).
 //  - Commit and hand-off exactly as file boot (release after restore).
-//  - Set default (menu SHIFT+PLAY on a library entry): b sends
-//    xyf::state_write::item_set_default + i; a writes the next A/B state slot
+//  - Set default (a saved startup pick): b sends the entry's id hash
+//    (xyf::state_write::item_set_default_by_id); a writes the next A/B state slot
 //    through Stock121ReadOnlySession::write_state_slot (the only write path),
-//    rescans and re-encodes the catalog; b re-requests the catalog and reports
-//    whether its default now is entry i. Never on a normal boot.
+//    rescans and re-encodes the catalog, which b fetches again. Never on a normal boot.
 // key_ui hooks below run on b inside the menu loop.
 namespace xy_forever { namespace xyf_boot {
 static const uint32_t item_catalog = 0x10, item_boot_default = 0x11, item_boot_entry = 0x20;   // + index
@@ -51,7 +49,6 @@ enum TimingValid : uint32_t {
     timing_read = 4,
     timing_crc = 8,
     timing_a_admit = 16,
-    timing_sha = 32,
     timing_freeze = 64,
     timing_check = 128,
     timing_receive = 256,
@@ -125,7 +122,7 @@ static const uint32_t blob_ms = 15000;          // b: bound for the catalog tran
 // v3: no session cap (wrap-safe clock); the menu stays up as long as the user wants.
 // A's idle rule still ends a session whose B stopped talking.
 static const uint32_t role0_cap_ms = 0xffffffffu;    // = peer_services::no_cap
-static const uint32_t role1_menu_cap_ms = 0xffffffffu, role1_boot_cap_ms = 30000;
+static const uint32_t role1_menu_cap_ms = 0xffffffffu;
 struct MenuInfo {
     uint32_t play, catalog_bytes, catalog_ok, catalog_entries;
     uint32_t choice, choice_entry, commands, commands_seen;   // choice: 0 none, 1 default, 2 entry
@@ -139,7 +136,6 @@ static_assert(sizeof(MenuInfo) == 64, "MenuInfo layout");
 bool tick();
 bool link_lost();
 const char* status();
-const char* command(uint32_t item);
 const xyf::catalog::Catalog* catalog();
 void choose_default();
 void choose(uint32_t entry);

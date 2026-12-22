@@ -148,7 +148,6 @@ STORAGE_CALLS = {
     '889fb928',
     '889fbfe6',
     '889fbffc',
-    '88a344a8',
     '889fa848',
     '88a0145e',
 }
@@ -1344,7 +1343,7 @@ def compile_module(jobs, plan):
         cpp('stage2', SOURCE / 'target/boot/stage2.cpp')
         jobs.assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
     if plan.file_boot:
-        for name in ('library', 'state', 'cold_library', 'manifest', 'package_record'):
+        for name in ('library', 'state', 'manifest', 'package_record'):
             cpp(name, target_file(SOURCE, name + '.cpp'))
         for name in JSON_MODULES:
             cpp(name, SOURCE / ('native/' + name + '.cpp'))
@@ -1444,7 +1443,7 @@ def module_object_names(plan):
         + (('fat_volume',) if plan.mtp else ())
         + (USB_MENU_MODULES + ('file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
         + (('stage2', 'stage2_enter') if plan.stage2_service else ())
-        + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
+        + (('library', 'state', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
         + ('crc32', 'crc32_blackfin')
         + plan.links
         + ('peer_services', 'peer_boot', 'hash', 'packet_engine', 'inflate', 'inflate_blackfin')

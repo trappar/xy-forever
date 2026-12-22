@@ -222,14 +222,14 @@ class XyfBootTest(unittest.TestCase):
         # The check (a_prepare) reads, matches and admits while mounted; the boot then unmounts and freezes.
         prepare = body(SOURCE, 'U32 a_prepare(')
         self.assertLess(
-            prepare.index('xyf::cold_library::matches(selection, bytes, crc)'),
+            prepare.index('matches(selection, bytes, crc)'),
             prepare.index('admit(XYF_PTR(Byte*, staging)'),
         )
         boot = owner[owner.index('U32 reason = a_prepared == index ?') :]
-        self.assertLess(boot.index('storage.end()'), boot.index('session.freeze_image('))
+        self.assertLess(boot.index('a_unmount(storage, mounted);'), boot.index('session.freeze_image('))
         self.assertIn('if (!serve) {\n        session.refuse();', boot)
         agreed = owner[owner.index('if (session.agreed()) {') :]
-        self.assertLess(agreed.index('r.storage_end = U32(storage.end())'), agreed.index('session.allow_close();'))
+        self.assertLess(agreed.index('a_unmount(storage, mounted);'), agreed.index('session.allow_close();'))
         self.assertIn('lib.state.once[0] = 0;', body(SOURCE, 'U32 a_default_index('))  # no 'once' while read-only
 
     def test_client_flow(self):
@@ -329,7 +329,7 @@ class XyfBootTest(unittest.TestCase):
         for at in resets:
             handler = owner[owner.rindex('if (item == ', 0, at) : at]
             self.assertIn('a_answer_out(session);', handler)
-            first = min(handler.index(t) for t in ('storage_server::finish(', 'storage.end()') if t in handler)
+            first = min(handler.index(t) for t in ('storage_server::finish(', 'a_unmount(') if t in handler)
             self.assertLess(handler.index('a_answer_out(session);'), first)  # before the unmount
         wait = body(SOURCE, 'void a_answer_out(Stock121PeerSession& session) {')
         self.assertIn('while (session.answering() && now() - start < xyf_boot::answer_out_ms) {}', wait)

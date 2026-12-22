@@ -32,9 +32,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
 candidates (for changes that must not alter the firmware). Builds are deterministic. Only the modules in
 `GC_MODULES` (`xyf_build.py`) get section garbage collection, so unreferenced code in the others is
-linked into the product. The pre-v3 flow and the stock MTP code were removed;
-the never-running `activated_` branches in `cold_storage.cpp` stay because removing them changes the
-candidate. Never linked, kept for planned features: `boot_services.cpp`'s update-key reader (calls stock
+linked into the product. The pre-v3 flow and the stock MTP code were removed. Never linked, kept for planned features: `boot_services.cpp`'s update-key reader (calls stock
 L1 wrappers; superseded by `otp_keys.cpp`) and most of `native/`. The verifier re-checks every CRC span,
 every stock call target and every symbol rule; see "Safety rules" below.
 

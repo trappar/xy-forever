@@ -8,6 +8,23 @@ void a_before_poll(Stock121PeerSession& session, cold_storage::Stock121ReadOnlyS
 void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
                xyf::library::Library& lib, U32& catalog_bytes, U32 command, U32& bytes, U32& crc);
 
+// A CHECK or BOOT item: the default's, or an entry's (+ its index).
+bool a_check_item(U32 item) {
+    return item == xyf_boot::item_check_default ||
+           (item >= xyf_boot::item_check_entry && item < xyf_boot::item_check_entry + xyf::library::max_entries);
+}
+bool a_boot_item(U32 item) {
+    return item == xyf_boot::item_boot_default ||
+           (item >= xyf_boot::item_boot_entry && item < xyf_boot::item_boot_entry + xyf::library::max_entries);
+}
+// b's files closed (the write window too), then the shared mount ended.
+void a_unmount(cold_storage::Stock121ReadOnlySession& storage, bool& mounted) {
+    if (!mounted) return;
+    a_close_files(storage);
+    result.storage_end = U32(storage.end());
+    mounted = false;
+}
+
 bool role0_menu_boot(U32& bytes, U32& crc) {
     Result& r = result;
     Stock121PeerSession session(r.diagnostic);         // zeroes the diagnostic
@@ -21,7 +38,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
     r.begin_result = U32(status);
     bool mounted = false;
     xyf::library::Library& lib = *XYF_PTR(xyf::library::Library*, xyf_boot::library_buffer);
-    xyf::library::detail::reset(lib);
     U32 catalog_bytes = 0;
     if (running(status)) mounted = a_mount_scan(session, storage, lib, catalog_bytes);
     U32 handled = 0;
@@ -40,11 +56,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
 #if defined(XYF_A_STAGE)
     storage_server::discard_install_stage(); // session end, including failed/unmounted storage
 #endif
-    if (mounted) {
-        a_close_files(storage);
-        r.storage_end = U32(storage.end());
-        mounted = false;
-    }
+    a_unmount(storage, mounted);
     r.poll_result = U32(status);
     if (status != SessionResult::ready) r.end_result = U32(session.end());
     r.declined = session.declined();
@@ -67,18 +79,7 @@ bool a_mount_scan(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySe
     // until a retry mounts; never a second begin_fresh of its own).
     storage_server::adopt();
     a_note_mount(storage, r.storage_begin, now() - mount_start);
-    const bool ready = mounted && storage.direct_ready();
-    if (ready) {
-        const xyf::library::Error error =
-            xyf::library::scan_direct(storage, lib, XYF_PTR(Byte*, xyf_boot::scan_buffer), xyf_boot::scan_capacity);
-        r.menu.scan_error = U32(error);
-        if (error != xyf::library::Error::ok) xyf::library::detail::reset(lib);
-    } else r.menu.scan_error = 0xffu;
-    r.library.count = lib.count;
-    r.library.skipped = lib.skipped;
-    catalog_bytes = xyf::catalog::encode(lib, XYF_PTR(Byte*, xyf_boot::catalog_buffer), xyf_boot::catalog_capacity,
-                                         XYF_A_STORAGE_WORD);
-    r.menu.catalog_bytes = catalog_bytes;
+    catalog_bytes = a_rescan(storage, mounted, lib);
     r.storage_ms = now();
     r.timing.a_scan_ms = now() - scan_start;
     r.timing.a_ready_ms = r.storage_ms;
@@ -91,7 +92,6 @@ bool a_mount_scan(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySe
 // library it changed), and the unmount once the session agreed.
 void a_before_poll(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
                    xyf::library::Library& lib, U32& catalog_bytes) {
-    Result& r = result;
     if (session.follow_now(now())) a_follow(storage);   // F1: b's bootloader asks
     // B took the catalog whose word says "repair pending" and asks again at once: repair
     // before that ask is answered, so B waits for it as for the first mount (its menu runs).
@@ -109,11 +109,7 @@ void a_before_poll(Stock121PeerSession& session, cold_storage::Stock121ReadOnlyS
         session.touch(now());
     }
     if (session.agreed()) {                         // unmount first, then let it close
-        if (mounted) {
-            a_close_files(storage);
-            r.storage_end = U32(storage.end());
-            mounted = false;
-        }
+        a_unmount(storage, mounted);
         session.allow_close();
     }
 }
@@ -129,7 +125,6 @@ void a_check_or_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnl
 // catalog, CHECK or BOOT.
 void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
                xyf::library::Library& lib, U32& catalog_bytes, U32 command, U32& bytes, U32& crc) {
-    Result& r = result;
     const U32 item = (command >> 8) & 0xffu;
 #if defined(XYF_A_STAGE)
     // A staging can never become a normal BOOT/default prepared image. Every new
@@ -141,11 +136,7 @@ void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySessi
     if (item == storage_server::reboot_item) {
         a_answer_out(session);
         storage_server::finish(storage);
-        if (mounted) {
-            a_close_files(storage);
-            r.storage_end = U32(storage.end());
-            mounted = false;
-        }
+        a_unmount(storage, mounted);
         usb_menu::reset_self(); // never returns (the stock reset)
     }
     if (item == storage_server::dry_run_item) {
@@ -188,10 +179,7 @@ bool a_file_access(Stock121PeerSession& session, cold_storage::Stock121ReadOnlyS
         session.set_rpc(true);
         return true;
     }
-    if (item == xyf_boot::item_catalog || item == xyf_boot::item_check_default || item == xyf_boot::item_boot_default ||
-        (item >= xyf_boot::item_check_entry && item < xyf_boot::item_check_entry + xyf::library::max_entries) ||
-        (item >= xyf_boot::item_boot_entry && item < xyf_boot::item_boot_entry + xyf::library::max_entries))
-        session.set_rpc(false);
+    if (item == xyf_boot::item_catalog || a_check_item(item) || a_boot_item(item)) session.set_rpc(false);
     return false;
 }
 
@@ -221,13 +209,8 @@ void a_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession&
 // session and the mount open, so b can show the menu and try another entry.
 void a_check_or_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
                      xyf::library::Library& lib, U32 item, U32& bytes, U32& crc) {
-    const bool check =
-        item == xyf_boot::item_check_default ||
-        (item >= xyf_boot::item_check_entry && item < xyf_boot::item_check_entry + xyf::library::max_entries);
-    const bool boot =
-        item == xyf_boot::item_boot_default ||
-        (item >= xyf_boot::item_boot_entry && item < xyf_boot::item_boot_entry + xyf::library::max_entries);
-    if (!check && !boot) return;
+    const bool check = a_check_item(item);
+    if (!check && !a_boot_item(item)) return;
     // a blob (catalog / check status) still being restored must finish
     // before the next freeze (bounded; harmless when nothing is pending).
     {
@@ -279,11 +262,7 @@ void a_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession&
     Result& r = result;
     U32 reason = a_prepared == index ? U32(reason_ok) : a_prepare(storage, mounted, lib, index, bytes, crc);
     a_prepared = 0xffffffffu;
-    if (mounted) {
-        a_close_files(storage);
-        r.storage_end = U32(storage.end());
-        mounted = false;
-    }
+    a_unmount(storage, mounted);
     r.storage_safe = storage.safe_to_handoff() && r.storage_end == U32(cold_storage::Result::ok);
     if (reason == reason_ok && !r.storage_safe) reason = reason_unmount;
     r.load_reason = reason == reason_ok ? r.load_reason : reason;

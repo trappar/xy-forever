@@ -57,7 +57,6 @@ GC_MODULES = (
         'state',
         'state_write',
         'library',
-        'cold_library',
         'catalog',
         'crc32',
         'pages',

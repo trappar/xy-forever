@@ -626,7 +626,6 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     }
     case 0x889fbffcu: return uint64_t(int64_t(close_directory(u(0))));
     case 0x889f9982u: return uint64_t(int64_t(-last_error));
-    case 0x88a344a8u: return 1;
     // Each processor's boot ROM (target/platform/otp_keys.cpp), with independent fields/state.
     case 0x04000054u:
         if (role) ++shared->otp_inits;
