@@ -414,7 +414,7 @@ uint32_t pack_scan_step() {
     // refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
     // sizes). Nothing has started: the menu says why. A resumed plan is not refused: its partial import already
     // holds some of the space it needs.
-    if (sv.why != why_resume && sv.why != why_import)
+    if (sv.why != why_resume)
         if (const char* why = usb_menu::disk_refusal()) return fail(why);
     const uint32_t code = usb_menu::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
@@ -661,14 +661,16 @@ bool unusable(uint32_t status) {
 // never keeps the OP-XY from starting. A file that can never import is set aside (NAME.tfw.failed), so no later start
 // checks it again; after a storage or space failure it stays queued for the next start. The startup's own upload stays
 // queued while nothing else of it is in the library. A stock recovery upload only supplies originals: it stops nothing
-// while its firmware is installed. ~0u: the plan fails; else pack_running's return.
+// while its firmware is installed. At the menu (why_import) the same, and the import ends there. ~0u: the plan fails;
+// else pack_running's return.
 uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     namespace P = xyf::usbp;
     if (step.op != xpk::op_import || !xpk::is_inbox(step) || status == P::s_cancelled || status == P::s_link)
         return ~0u;
     const xpk::Pack& upload = pk_actual.firmware[step.pack - xpk::inbox_first];
     const uint32_t row = index_of(upload.source);
-    const bool only = xg::same(upload.source, sv.target) && row != ~0u &&
+    const char* const pick = sv.why == why_import ? config_startup() : sv.target;
+    const bool only = pick && xg::same(upload.source, pick) && row != ~0u &&
                       (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
     const bool startup =
         only || (xg::same(upload.source, sv.target) && !xg::same(upload.id, xyf::stock_recovery::upload));

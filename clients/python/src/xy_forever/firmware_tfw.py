@@ -132,6 +132,18 @@ def _queue(store, entry, data, parts, progress):
     return 'queued'
 
 
+def _waiting(dev, entry):
+    """Whether entry's upload is still in the inbox: the OP-XY sets one it can never import aside."""
+    code, listed = device_jobs.patient(dev, lambda: dev.list_dir(INBOX))
+    package_store.check(code, 'list ' + INBOX)
+    for kind, size, raw in listed:
+        if not kind and size >= 0x45 and raw.lower().endswith(b'.tfw'):
+            code, head = dev.read_file(INBOX + '/' + raw.decode(), 0, HEAD)
+            if not code and _preview(head) == entry:
+                return True
+    return False
+
+
 def _unpack(dev, ident):
     """Import a queued firmware at the menu. Return (ready, the OP-XY's reason when it tried and stopped)."""
     code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, device_jobs.IMPORT, ident))
@@ -164,6 +176,8 @@ def add_firmware(dev, data, *, startup=False, out=print, progress=None):
         ready, why = _unpack(dev, entry.id)
         if ready:
             outcome, queued = 'ready', False
+        elif why and not _waiting(dev, entry):
+            raise Refused(f'{entry.name} was not added. {why}.')
         elif why:
             outcome += f' ({why})'
     out(f'{entry.name} ({entry.id}): {outcome}.' + (' The OP-XY unpacks it at the next start.' if queued else ''))

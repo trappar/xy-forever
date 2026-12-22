@@ -412,6 +412,8 @@ uint32_t import_request(const char* id) {
     if (!(xyf_boot::catalog()->items[i].flags & xyf::catalog::flag_pending) || xg::same(id, adopt_id) ||
         pack_marked(id))
         return xyf::usbp::s_state;
+    const uint32_t ready = fc::mount_ready(usb_menu::page_mount()); // (a stat is a raw request)
+    if (ready != s_ok) return ready;
     if (!present(xyf::content::managed_list)) return io.why == s_ok ? uint32_t(xyf::usbp::s_state) : io.why;
     converge_begin(why_import);
     copy(sv.target, id, sizeof(sv.target));

@@ -531,15 +531,16 @@ async function stockIntact(client: Client, options: CallOptions): Promise<boolea
 }
 
 /** Unpacks a queued firmware at the menu, as the next start would (protocol 1.53). Not ready: it
- * stays queued, and reason is the OP-XY's when it tried and stopped. onProgress: 0-1 of its files, null while unknown. */
+ * stays queued, and reason is the OP-XY's when it tried and stopped; queued is false when the file can never be
+ * imported (the OP-XY set it aside as NAME.tfw.failed). onProgress: 0-1 of its files, null while unknown. */
 export async function importQueuedFirmware(
   client: Client,
   id: string,
   options: CallOptions & { onProgress?: ((fraction: number | null) => void) | undefined } = {},
-): Promise<{ readonly ready: boolean; readonly reason: string }> {
+): Promise<{ readonly ready: boolean; readonly queued: boolean; readonly reason: string }> {
   const { onProgress, ...call } = options;
   const { proto } = client.info;
-  if (!proto.startsWith('1.') || Number(proto.slice(2)) < 53) return { ready: false, reason: '' };
+  if (!proto.startsWith('1.') || Number(proto.slice(2)) < 53) return { ready: false, queued: true, reason: '' };
   onProgress?.(null);
   const fields = { version: 1, mode: 4, id };
   const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
@@ -547,15 +548,18 @@ export async function importQueuedFirmware(
   try {
     await afterJob(client, () => retryBusy(client, () => client.call('menu.converge', request, call), call), call);
   } catch (error) {
-    if (isXyfError(error) && error.status !== null) return { ready: false, reason: '' };
+    if (isXyfError(error) && error.status !== null) return { ready: false, queued: true, reason: '' };
     throw error;
   }
   for (;;) {
     await client.pause(250, call.signal);
     try {
       const { state, reason } = await sequenceReport(client, call);
-      if (state === 'idle') return { ready: true, reason: '' };
-      if (state !== 'running') return { ready: false, reason: reason || 'It did not finish.' };
+      if (state === 'idle') return { ready: true, queued: false, reason: '' };
+      if (state !== 'running') {
+        const waiting = await retryBusy(client, () => pendingFirmware(client, call), call);
+        return { ready: false, queued: waiting.some((e) => e.id === id), reason: reason || 'It did not finish.' };
+      }
       const { done, total } = await jobStatus(client, 0, call);
       onProgress?.(total ? done / total : null);
     } catch (error) {

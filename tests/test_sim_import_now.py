@@ -10,6 +10,7 @@ import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
 
 from xy_forever import device_jobs, firmware_tfw, host_write
+from xy_forever.common import Refused
 from xy_forever.usb_proto import ids
 
 
@@ -121,11 +122,60 @@ class ImportNow(held.Held):
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
         self.left('Failed: not enough space.')
 
-    def test_a_damaged_upload_says_so(self):
-        self.queued.write_bytes(held.archive(self.wanted, damaged=['samples/new00.wav']))
+    def test_a_damaged_upload_is_set_aside_and_a_good_one_follows(self):
+        bad = held.archive(self.wanted, damaged=['samples/new00.wav'])
+        with self.assertRaisesRegex(Refused, 'OP-XY 1.2.6 was not added. Failed: the .tfw is not usable.'):
+            firmware_tfw.add_firmware(self.dev, bad, startup=True, out=str)
+        self.sim.settle()
+        self.assertFalse(self.queued.exists())
+        self.assertTrue((self.inbox / 'opxy-126.tfw.failed').exists())
+        self.assertEqual(self.ask('opxy-126'), ids.S_NOT_FOUND)  # nor does the menu list it
+        self.assertEqual(self.send(), 'OP-XY 1.2.6 (opxy-126): ready.')
+        self.imported()
+        # The startup firmware's own upload stays, as at a start.
+        (self.inbox / 'opxy-127.tfw').write_bytes(
+            held.archive(self.wanted | {'samples/x.wav': b'x'}, ['samples/x.wav'], (1, 2, 7, 0))
+        )
         self.restart_menu()
+        self.assertEqual(self.dev.set_startup('opxy-127'), ids.S_OK)
+        self.assertEqual(self.ask('opxy-127'), ids.S_OK)
+        self.until(lambda: self.report().get('state') == 2, 'ended')
+        self.assertTrue((self.inbox / 'opxy-127.tfw').exists())
+
+    def test_a_failure_that_can_pass_is_said_and_stays_queued(self):
+        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
+            self.sim.set(name, value)
+        self.assertEqual(
+            self.send(),
+            'OP-XY 1.2.6 (opxy-126): queued (Failed: not enough space). The OP-XY unpacks it at the next start.',
+        )
+        self.assertTrue(self.queued.exists())
+
+    def test_only_the_upload_is_imported(self):
+        """Changes waiting for the next start stay waiting, and the uploads it needs a start for are refused."""
+        (self.inbox / 'mine.tfw').write_bytes(b'a sound pack' * 9)
+        self.queued.write_bytes(held.archive(self.wanted))
+        (self.inbox / 'opxy-127.tfw').write_bytes(held.archive(self.wanted, version=(1, 2, 7, 0)))
+        (self.library / 'opxy-121').rename(self.base / 'outside-library')
+        (self.inbox / 'opxy-121.tfw').write_bytes(held.archive(self.files, version=(1, 2, 1, 0)))
+        self.restart_menu()
+        self.assertEqual(self.ask('opxy-121'), ids.S_STATE)
+        self.save('delete', 'mine.tfw', (self.saved()[0], 'mine.tfw'))
+        self.save('delete', 'opxy-127', (self.saved()[0], 'mine.tfw,opxy-127'))
+        self.assertEqual(self.ask('opxy-127'), ids.S_STATE)
+        for _ in range(24):  # 12 s later the storage is closed
+            self.sim.advance(500)
+            self.dev.hello()
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
-        self.left('Failed: the .tfw is not usable.')
+        self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.sim.settle()
+        self.imported()
+        self.save('keep', 'opxy-127', (self.saved()[0], 'mine.tfw'))
+        self.assertTrue((self.inbox / 'mine.tfw').exists())
+        self.assertTrue((self.inbox / 'opxy-127.tfw').exists())
+        (self.root / 'xy-forever/job.json').write_bytes(b'{}')  # a content change the menu could not finish
+        self.restart_menu()
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.IMPORT, 'opxy-126')[0], ids.S_BUSY)
 
     def test_the_first_import_waits_for_a_start(self):
         """It saves the factory files first: the start's plan does that."""

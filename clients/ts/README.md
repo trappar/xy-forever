@@ -69,7 +69,7 @@ On protocol 1.49 or later, send an OP-XY firmware file with `await addFirmwareTf
 or `installed` if the version was already there). Pass `{ onProgress, onCheck }` as the third argument to follow
 the upload and read-back check. `await importQueuedFirmware(client, id)`
 then has the OP-XY verify and unpack it at the menu (protocol 1.53). If that answers `ready: false`, the next start
-does it. Until then,
+does it, unless `queued` is false too: the file can never be imported. Until then,
 `libraryBases(client)` shows it with `pending: true`. To boot it on that start, call `await setStartup(client, id)`
 without `prepare`. Uploading alone leaves the startup choice unchanged.
 

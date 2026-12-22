@@ -162,7 +162,7 @@ export default function FirmwarePage() {
               : left?.ready
                 ? `${result.name} is ready. Select it under Startup to boot it.`
                 : left?.reason
-                  ? `${result.name} was not unpacked. ${left.reason}`
+                  ? `${result.name} was not ${left.queued ? 'unpacked' : 'added'}. ${left.reason}`
                   : result.outcome === 'pending'
                     ? `${result.name} is already queued for the next start.`
                     : `${result.name} will install at the next start. Select it under Startup to boot it then.`,
