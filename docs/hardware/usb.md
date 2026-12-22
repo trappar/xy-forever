@@ -29,8 +29,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - **XY Forever's own check:** at that log line, `install_commit` checks the header the writer is about to write
   (`11802920`), reads the new partition back, decrypts it in code and compares its CRC-32 with the sent image's. On a
   mismatch it never returns to the writer: it selects partition 0 and restarts, with the version before still active.
-  The same at the writer's first "verify failed at" (`88a0719e`, sector 0: `88a07178`): after a mismatch it still
-  erases the other partition (`88a070fc`).
+  The same at the writer's first "verify failed at" for the body (`88a0719e`): after a mismatch it still erases the
+  other partition (`88a070fc`). For sector 0 (`88a07178`) the new header is on the flash already, and the reader takes
+  partition 1 whenever its active byte is set: no restart then; the install fails and can be repeated.
   Should the line not come, the check runs on the staging afterwards, and the install fails.
 - **Reach audit:** a reach audit of 560 functions found no SPI-flash, metadata,
   updater or companion call.

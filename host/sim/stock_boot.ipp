@@ -98,8 +98,11 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     }
     if (!mismatch) {
         if (!boot_fault(3)) stock_log("finally, write sector 0");
+        header[8] ^= boot_fault(10);
         while (boot_write(0, header, 1)) {}
+        header[8] ^= boot_fault(10);
         while (boot_read(0, back, 1)) {}
+        back[8] ^= boot_fault(11);
         mismatch = differs(back, header, 512, "  verify failed at %u. 0x%02x != 0x%02x", 0);
     }
     // 88a06f9a -> 88a070be: even failed verify skips only the new header commit.

@@ -285,13 +285,9 @@ bool image_opens(U32 size, U32 crc, bool written) {
     }
     return running == crc;
 }
-// Both from the writer's log hook. Returning would let it write sector 0 or, after a mismatch of its own, erase the other
+// From the writer's log hook. Returning would let it write sector 0 or, after a mismatch of its own, erase the other
 // partition all the same: a refusal restarts instead, with the version that ran before whole and active.
-void install_commit() {
-    install_checked = 1;
-    if (!image_opens(put_expected, result.put_crc, true)) install_refuse();
-}
-void install_refuse() {
+static void install_refuse() {
     unhook_logs();
     for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
     result.install_status = P::s_install;
@@ -305,6 +301,17 @@ void install_refuse() {
     home_reboot(reboot_menu);
     say("Internal link lost.", "Turn the OP-XY off and on."); // home_reboot came back
     for (;;) {}
+}
+
+void install_commit() {
+    install_checked = 1;
+    if (!image_opens(put_expected, result.put_crc, true)) install_refuse();
+}
+// Sector 0's own mismatch comes after it was written. The stock reader takes partition 1 whenever its active byte is
+// set and never tries the other (88a072d4, 88a07480), so the version before might not start: no restart here.
+// write_staged looks again when the writer is done, and the menu, still running, can install again.
+void install_mismatch() {
+    if (!install_checked) install_refuse();
 }
 
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
@@ -348,13 +355,17 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         // The writer may have encrypted the staging in place: never write it again.
         result.put_ok = 0;
         beacon(step_writer_done, result.install_written);
-        code = result.install_written ? verify(put_expected, result.put_crc) : P::s_install;
+        // Past its commit it returns 0 for a mismatch in sector 0, and a failed first select returns the raw error, with
+        // nothing written. Reported as written: the version before is gone.
+        const bool committed = install_checked || result.install_written == put_expected;
+        result.install_written = committed ? put_expected : 0;
+        code = committed ? verify(put_expected, result.put_crc) : P::s_install;
         // The line before sector 0 never came: too late to keep the version before, not to say so.
         if (code == P::s_ok && !install_checked && !image_opens(put_expected, result.put_crc, false))
             code = P::s_install;
         // A failed writer stops before its own select 0 (verify ends with one): back to the
         // user partition here, or a's engine refuses all storage until a restarts.
-        if (!result.install_written)
+        if (!committed)
             for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
         say(code == P::s_ok ? "Install finished and verified." : "Install FAILED.",
             code == P::s_ok ? "Restart to use it." : "Use the dev menu to recover if needed.");

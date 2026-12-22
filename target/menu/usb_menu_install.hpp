@@ -23,7 +23,7 @@ static inline bool rehearsal_active() { return false; }
 void tfw_check(uint8_t seq, const uint8_t* payload, U32 length);
 U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous = nullptr);
 void install_commit(); // the stock writer is about to write sector 0: returns only for a good image
-void install_refuse();
+void install_mismatch(); // its own read-back found a wrong byte: returns only for sector 0's
 void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall);
 }
 #endif

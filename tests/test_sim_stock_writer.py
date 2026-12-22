@@ -127,6 +127,14 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(dev.stage(data), 0)
         self.sim.set('boot_fault', 3)
         self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, len(data)))
+        # The same for a wrong sector 0: the version before might not start, so no restart, and the next install repairs
+        # it. Only its first read wrong: the image is good.
+        for fault, code in ((10, ids.S_INSTALL), (11, 0)):
+            self.assertEqual(dev.stage(data), 0)
+            self.sim.set('boot_fault', fault)
+            self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (code, len(data)))
+        raw = media.read_bytes()
+        self.assertEqual(sorted((raw[12], raw[SLOT + 12])), [0, 1])
 
     def usb_lines(self):
         """The activity lines the menu drew, in order ("none": it went)."""
