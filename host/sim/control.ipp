@@ -95,6 +95,7 @@ std::string command(const std::string& line, bool& quit, int client) {
         snprintf(text, sizeof(text), "{\"ok\": true, \"words\": [%u, %u, %u, %u]}", w[0], w[1], w[2], w[3]);
         return text;
     }
+    if (n == 1 && !strcmp(verb, "partition")) return partition_json(); // the active boot partition, opened (boot.cpp)
     if (n == 1 && !strcmp(verb, "unplug")) { // the cable out and in: a bus reset (host/sim/stock.cpp)
         shared->usb_bus_resets.fetch_add(1);
         return "{\"ok\": true}";
