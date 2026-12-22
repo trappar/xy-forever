@@ -164,6 +164,9 @@ class PackSetup(Driver, unittest.TestCase):
         self.held(self.converge)
         if during:
             during()
+        if shown:  # a short plan is over in less than two polls: the first comes as its first step starts
+            began = lambda: any(' plan_now=1 ' in x for x in self.log()[logged:])
+            self.until(lambda: began() or self.sim.status()['a'] == 'os', 'the first step', 5)
         steps = []
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             if time.monotonic() > hang_deadline:
@@ -200,17 +203,16 @@ class PackSetup(Driver, unittest.TestCase):
 
     def stopped(self, importing=None):
         """menu.converge mode 1, until the plan ends without booting: its reason (the menu stays). importing: called
-        once job.status shows the import step (a fault armed for the import, not the plan's saves before it). Until
-        then A answers only as the test moves the clock, so a slow host does not find the step already past."""
+        once the import step starts (a fault armed for the import, not the plan's saves before it). Seen in the
+        simulator's log with the clock held: a USB request moves it, on a slow host past the step."""
         if importing:
-            for name in ('hold_clock', 'a_slow_ms'):
-                self.sim.set(name, 1)
-                self.addCleanup(self.sim.set, name, 0)
+            self.sim.set('hold_clock', 1)
+            self.addCleanup(self.sim.set, 'hold_clock', 0)
+            shown = lambda: len(self.lines(' title=Importing '))
+            before = shown()
             self.held(self.converge)
-            step = lambda: self.held(lambda: device_jobs.job_status(self.dev))[1]['plan_label']
-            self.until(lambda: step().startswith('Importing '), 'the import step', 1)
+            self.until(lambda: shown() > before, 'the import step', 1)
             importing()
-            self.sim.set('a_slow_ms', 0)
             self.sim.set('hold_clock', 0)
         else:
             self.converge()

@@ -51,7 +51,9 @@ class UserFirmware(I.PackSetup):
 
     def refused(self, mtp):
         """While a boot runs (its plan, the clock held), the USB service takes nothing new: a file request answers
-        booting, MTP Device_Busy (a session too); those that read RAM only answer."""
+        booting, MTP Device_Busy (a session too); those that read RAM only answer. A answers late meanwhile, so a slow
+        host does not find the OS started."""
+        self.sim.set('a_slow_ms', 50)
         self.assertEqual(self.held(lambda: self.dev.list_dir('/yaffs2/xy-forever'))[0], ids.S_BOOTING)
         self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BOOTING)
         self.assertEqual(self.held(lambda: self.dev.call(ids.STATUS))[0], ids.S_OK)
@@ -59,6 +61,7 @@ class UserFirmware(I.PackSetup):
         # GetObjectHandles, then OpenSession: held too (an answer can need device time, and the clock is held)
         self.assertEqual(self.held(lambda: mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT))[0], R.BUSY)
         self.assertEqual(self.held(lambda: mtp.transaction(0x1002, 2))[0], R.BUSY)
+        self.sim.set('a_slow_ms', 0)
 
     def test_its_changes_rows_name_it_alone(self):
         """The Changes rows name a firmware the user added as the Firmware page does: its name, never the hash its
