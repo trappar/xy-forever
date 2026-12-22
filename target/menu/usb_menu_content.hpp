@@ -31,6 +31,7 @@ struct ContentSlot {
     xj::File intent_file;
     bool verify_stock, restore_stock;
     bool bad_blob;    // verify_stock: this file's blob is there with wrong bytes, or cannot be read
+    bool unreadable;  // verify_stock: this file is there, but a source of it could not be read
     bool check_space; // after verify_stock found a complete set: has a restore of it room (restore_short)?
     U32 prepared, prepare_step, replay, cleaning;
 };

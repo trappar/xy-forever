@@ -155,6 +155,8 @@ def product_previews(lib, fb, out=None):
     save('home-storage-unavailable.png')
     lib.flow_storage(1)
     save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the startup firmware.')
+    save('home-recovery-again.png', b'Recovery files not saved. Next start tries again.')
+    save('home-recovery-error.png', b'Recovery files not saved: storage error.')
     lib.flow_start(2)
     save('home-no-firmware.png')
     # Firmware: the bases, a check mark beside the startup one, "can't boot" on one that can't.

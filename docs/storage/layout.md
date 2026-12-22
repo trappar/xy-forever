@@ -31,6 +31,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   recovery/content.sha256   verified 1.2.1 factory file list pointing into blobs/
   edited-121/<path>         an owner's edited factory files that a replaced OP-XY 1.2.1 listed (stock-recovery.md)
   recovery/checked/         the menu's one check after an upgrade ended without that list (stock-recovery.md)
+  recovery/retry/           a read or write error ended that check: the next start tries it once more
   recovery/restored         a stock restore began and no switch has finished since (uninstall.md)
   pack-records/.stock-recovery/xyf-pack-v1.sha256  compatibility copy of the recovery list for earlier collectors
   blobs/<sha256>            verified content referenced by firmware, recovery and imported sound packs (package-transactions.md)

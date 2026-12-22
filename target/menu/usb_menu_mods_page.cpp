@@ -309,7 +309,13 @@ const char* content_line(uint32_t& kind) {
         offer_shown = recovery_offer;
         return c.line;
     }
-    if (job_kind != 1 || c.line_seq == content_line_shown) return 0;
+    if (job_kind != 1 || c.line_seq == content_line_shown) {
+        // after the sequence's own line (the setup's, the first menu's checks'), over the menu
+        if (!recovery_line || mods_io::converging() || job_running() || closing) return 0;
+        const char* line = recovery_line;
+        recovery_line = 0;
+        return line;
+    }
     content_line_shown = c.line_seq;
     kind = c.stage != cs_ended ? line_progress : line_stays; // a success's blank line, or a failure's
     return c.line;
