@@ -258,6 +258,7 @@ def build_parser():
         default='service',
         help='where the device goes (works from the service and from the menu)',
     )
+    reboot.add_argument('--no-wait', action='store_true', help="end at the device's reply, before it restarts")
     bootp = sub.add_parser(
         'boot',
         help='boot library entry ID once; the startup firmware stays (leaves '
@@ -775,6 +776,9 @@ def cmd_boot(args, session):
     return code
 
 
+REBOOT_GONE_S = 5.0  # USB stops about 150 ms after the reply
+
+
 def cmd_reboot(args, session):
     if not args.yes_reboot:
         print('DRY RUN: would reboot both processors. Re-run with --yes-reboot.')
@@ -782,8 +786,21 @@ def cmd_reboot(args, session):
     dev, _ = session.connect()
     target = {'service': 0, 'os': 1, 'menu': 2}[args.to]
     code, _ = dev.call(P.REBOOT, struct.pack('<I', target) if target else b'')
-    print('reboot: %s' % P.status_name(code))
-    return code
+    if code or args.no_wait:
+        print('reboot: %s' % P.status_name(code))
+        return code
+    # The reply comes before the restart: until the port has gone, it is still the old menu that answers.
+    dev.t.close()
+    deadline = time.monotonic() + REBOOT_GONE_S
+    while find_port():
+        if time.monotonic() >= deadline:
+            print('reboot: accepted, but USB is still up after %g s' % REBOOT_GONE_S)
+            return 1
+        pause(0.05)
+    if args.to != 'os':
+        session.connect()
+    print('reboot: ok')
+    return 0
 
 
 def cmd_continue(args, session):
