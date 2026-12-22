@@ -4,33 +4,35 @@
 // copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing
 // else is read from it). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useIsFetching, useQuery } from '@tanstack/react-query';
-import type { DeviceInfo } from 'xy-forever';
+import { useIsFetching, useIsMutating, useQuery } from '@tanstack/react-query';
+import { previewRestore, RestoreUnavailable, type DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
-import { Recovery } from '@/manage/recovery.tsx';
+import { RecoveryOffer, type RestoreOffer } from '@/manage/recovery.tsx';
+import { Dialog, DialogContent } from '@/components/ui/dialog.tsx';
 import { startupName } from '@/manage/startup.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
 import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '@/app/ask.tsx';
+import { notice } from '@/app/notice.ts';
 import { useConnection } from '@/link/connection.ts';
-import { reread, useLibrary } from '@/manage/data.ts';
+import { reread, useLibrary, withoutReads } from '@/manage/data.ts';
 import { device, errorText, readText, useAction } from '@/link/device.ts';
 import { channelOf, pinned, releaseName, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, contentText } from '@/manage/model.ts';
 import { navigatePath } from '@/app/routing.ts';
-import { confirmStockBoot, uninstallXyf } from '@/manage/uninstall.ts';
+import { confirmStockBoot, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
 import { UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '@/manage/update.ts';
 import type { UpdateStep } from '@/manage/update.ts';
 
-async function loadDevice() {
+async function loadDevice({ signal }: { signal: AbortSignal }) {
   const c = device();
-  const info = await c.status();
-  const content = await readText(c, CONTENT_STATE);
-  const old = content === null && (await readText(c, CONTENT_STATE_OLD)) !== null;
+  const info = await c.status({ signal });
+  const content = await readText(c, CONTENT_STATE, signal);
+  const old = content === null && (await readText(c, CONTENT_STATE_OLD, signal)) !== null;
   return { info, content: contentText(content, old) };
 }
 
@@ -85,7 +87,6 @@ export default function DevicePage() {
                 {repair}
               </p>
             )}
-            {!outdated && !work && <Recovery />}
             <div className="min-h-[64px] border-t border-line pt-4">
               {work ? <WorkLine work={work} /> : null}
               <div className={cn(work && 'hidden')}>
@@ -326,22 +327,45 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
 function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
   // Both commands use the device's one job slot. Wait for stock verification to finish.
   const checking = useIsFetching({ queryKey: ['recovery'] }) > 0;
-  const uninstall = useAction(async () => {
+  const [offer, setOffer] = useState<RestoreOffer | null>(null);
+  const busy = useIsMutating() > 0;
+  const run = async (resume: RestoreOffer | null): Promise<void> => {
+    const client = device();
+    if (resume && resume.client !== client) return;
+    let choice = resume?.choice ?? null;
+    if (!choice) {
+      const waiting = setTimeout(
+        () => notice('Checking what your OP-XY can restore. This may take a few minutes.', 'busy'),
+        1000,
+      );
+      try {
+        choice = await previewRestore(client);
+        if (choice && (choice.target !== 'stock' || !choice.content)) {
+          setOffer({ client, choice, os: choice.os, content: choice.content });
+          return;
+        }
+      } catch (error) {
+        if (!(error instanceof RestoreUnavailable)) throw error;
+        setOffer({ client, choice: null, os: error.os, content: error.content });
+        return;
+      } finally {
+        clearTimeout(waiting);
+        notice('');
+      }
+    }
     if (
-      !(await confirmAction(
-        'Uninstall XY Forever?',
-        'This restores official OS 1.2.1 and its content (without a verified copy of it, the OS your OP-XY ran before XY Forever, with its content), removes your XY Forever library, mods and settings, then restarts your OP-XY. Your OP-XY names the OS it restores.',
-        'Uninstall',
-        true,
-      ))
+      device() !== client ||
+      !(await confirmAction('Uninstall XY Forever?', uninstallWarning(choice), 'Uninstall', true))
     )
       return;
+    if (device() !== client) throw new Error('Your OP-XY connection changed. Choose Uninstall again to recheck.');
     useConnection.setState({ uninstalling: true });
     let restoredOs: string | null;
     try {
-      const client = device();
-      const { serial, completed, os } = await uninstallXyf(client, (label, fraction) =>
-        onWork({ title: 'Uninstalling XY Forever', fraction, line: label }),
+      const { serial, completed, os } = await uninstallXyf(
+        client,
+        (label, fraction) => onWork({ title: 'Uninstalling XY Forever', fraction, line: label }),
+        choice,
       );
       const restarted = await confirmStockBoot(serial, () =>
         confirmAction(
@@ -360,15 +384,38 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
     }
     useConnection.setState({ client: null, installed: false, restoredOs });
     navigatePath('/install', { replace: true });
-  });
+  };
+  const uninstall = useAction((resume: RestoreOffer | null) => withoutReads(() => run(resume)));
   return (
-    <Button
-      variant="ghost"
-      aria-label="Uninstall XY Forever"
-      disabled={uninstall.isPending || checking}
-      onClick={() => uninstall.mutate()}
-    >
-      Uninstall
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        aria-label="Uninstall XY Forever"
+        disabled={uninstall.isPending || checking}
+        onClick={() => uninstall.mutate(null)}
+      >
+        {uninstall.isPending ? 'Checking restore…' : 'Uninstall'}
+      </Button>
+      {offer && (
+        <Dialog open onOpenChange={(open) => !open && !busy && setOffer(null)}>
+          <DialogContent
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[520px]"
+            aria-describedby={undefined}
+          >
+            <RecoveryOffer
+              setup={false}
+              client={offer.client}
+              status={offer}
+              choice={offer.choice}
+              close={() => setOffer(null)}
+              review={(choice) => {
+                setOffer(null);
+                uninstall.mutate({ ...offer, choice });
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }

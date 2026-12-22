@@ -1,10 +1,11 @@
 import { expect, test, vi } from 'vitest';
 import type { Client } from '../src/client.ts';
-import { backupStockOs, checkRecovery, recoverySupported, supplyRecovery } from '../src/recovery.ts';
+import { backupStockOs, checkRecovery, previewRestore, recoverySupported, supplyRecovery } from '../src/recovery.ts';
 import { STOCK_ARCHIVE_SHA256, STOCK_LIST_SHA256, addFirmwareTfw } from '../src/firmware.ts';
 import * as library from '../src/library.ts';
 import { STOCK_SHA256 } from '../src/open-xy-zip.ts';
 import { TYPE } from '../src/v1.ts';
+import { XyfError } from '../src/errors.ts';
 
 const peer = (enabled = true) => ({
   info: { hello: { answers: (id: number) => enabled && id === TYPE['boot.recovery'] } },
@@ -60,6 +61,12 @@ test('rejects a wrong file before any transfer, even with a plausible firmware h
     await expect(supplyRecovery(client, pack)).rejects.toThrow(enabled ? /Nothing was sent/ : /Update XY Forever/);
     expect(c.call).not.toHaveBeenCalled();
     expect(c.writeFile).not.toHaveBeenCalled();
+    if (enabled) {
+      await expect(supplyRecovery(client, pack, { archiveOnly: true })).rejects.toThrow(
+        'Choose the original OP-XY 1.2.1 .tfw file. Nothing was sent.',
+      );
+      expect(c.writeFile).not.toHaveBeenCalled();
+    }
   }
 });
 
@@ -98,4 +105,65 @@ test('the original 1.2.1 .tfw is sent again only for a damaged or changed 1.2.1'
   digest.mockResolvedValue(bytes(bad).buffer);
   expect(await add({ ...good, 'os.ldr': bad })).toBe('installed'); // not the original: never sent over it
   vi.restoreAllMocks();
+});
+
+test('verifies the restore target from the device before confirmation and never treats a failed check as legacy', async () => {
+  const c = {
+    ...peer(),
+    pause: vi.fn(),
+    info: { hello: { answers: (id: number) => id === TYPE['boot.restore_status'] } },
+  };
+  const client = c as unknown as Client;
+  const label = 'My long custom firmware build for the XY 0.0.8';
+  const result = {
+    checked: 1,
+    job: 0,
+    target: 2,
+    os: 0,
+    content: 1,
+    token: 22,
+    label: new TextEncoder().encode(label + '\0\0'),
+  };
+  c.call
+    .mockResolvedValueOnce({ job: 22 })
+    .mockRejectedValueOnce(new XyfError('busy', 'checking'))
+    .mockResolvedValueOnce(result);
+  expect(await previewRestore(client)).toEqual({ target: 'previous', label, os: false, content: true, token: 22 });
+  expect(c.call.mock.calls).toEqual([
+    ['boot.restore_status', { mode: 1 }],
+    ['boot.restore_status', { mode: 0 }],
+    ['boot.restore_status', { mode: 0 }],
+  ]);
+  c.call.mockResolvedValueOnce({ ...result, target: 0, token: 0 });
+  await expect(previewRestore(client)).rejects.toMatchObject({
+    os: false,
+    content: true,
+    message: expect.stringContaining('No verified OS'),
+  });
+  c.call.mockResolvedValueOnce({ ...result, target: 0, os: 1, content: 0, token: 0 });
+  await expect(previewRestore(client)).rejects.toMatchObject({
+    os: true,
+    content: false,
+    message: expect.stringContaining('needs its factory files'),
+  });
+  c.call.mockResolvedValueOnce({ ...result, os: 1, content: 0 });
+  await expect(previewRestore(client)).resolves.toMatchObject({ target: 'previous', os: true, content: false });
+  for (const bad of [{ token: 0 }, { checked: 0 }, { target: 4 }, { target: 1 }, { label: new Uint8Array(96) }]) {
+    c.call.mockResolvedValueOnce({ ...result, ...bad });
+    await expect(previewRestore(client)).rejects.toThrow('Could not verify');
+  }
+  // A check that could not finish: the job's own reason, not a generic failure.
+  const failed = { job: 23, phase: 9, code: 9, detail: new TextEncoder().encode('Free 62 MB for stock files\0') };
+  c.call.mockClear();
+  c.call
+    .mockResolvedValueOnce({ job: 23 })
+    .mockResolvedValueOnce({ ...result, checked: 0, target: 0, token: 0 })
+    .mockResolvedValueOnce(failed);
+  await expect(previewRestore(client)).rejects.toThrow(
+    'Uninstall can’t start: Free 62 MB for stock files. Then choose Uninstall again.',
+  );
+  expect(c.call).toHaveBeenLastCalledWith('job.status', { job: 23 }, {});
+  const old = peer();
+  expect(await previewRestore(old as unknown as Client)).toBeNull();
+  expect(old.call).not.toHaveBeenCalled();
 });

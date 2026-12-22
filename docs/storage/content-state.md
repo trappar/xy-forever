@@ -68,7 +68,7 @@ The first switch includes the baseline paths in the previous set. Later switches
 record. The switching record preserves hashes for removals, so replay can still check alias identity.
 A newly added or changed path gets a verified link. After adoption, a writable file at a set's path is the owner's
 replacement and stays (every linked file is read-only), except the catalog and a path an Open-XY build brings
-itself. Once the owner deletes it, the next switch puts the factory file back. A removed path is unlinked only if it still
+itself, or after an [unfinished uninstall](uninstall.md). Once the owner deletes it, the next switch puts the factory file back. A removed path is unlinked only if it still
 names the recorded blob. Empty parent directories are removed. Equal aliases stay untouched.
 
 Each distinct factory `op1_factory.json` has one immutable blob. The saved baseline and live

@@ -4,8 +4,8 @@ Part of [content state](content-state.md).
 
 Setup checks local recovery sources. So does the first menu after an upgrade from a build without
 stock recovery: `recovery/content.sha256` is absent. If that check ends without the complete list,
-it leaves the folder `recovery/checked` and the menu never repeats it by itself.
-The owner can repeat the check with **m3** on Firmware or a client using
+it leaves the folder `recovery/checked` and the menu never repeats it by itself. An uninstall's check never leaves it.
+The menu's [Uninstall page](uninstall.md) runs the check too, and a client can repeat it with
 [`boot.recovery`](../protocol/cmd-boot-write.md#0x23-bootrecovery). Normal startup skips the scan.
 The device runs the check in the content job slot and reports its progress in bytes through `job.status`.
 A client's request answers `busy` until setup or the boot plan has ended.

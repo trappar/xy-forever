@@ -36,8 +36,9 @@ void recovery_command(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_recovery, seq, p, sizeof(p));
 }
 
-// Every stock file is read and hashed, so the check gets longer slices than a switch: a pass still ends within
-// about 100 ms with the menu's own turns and frame.
+// Every stock file is read and hashed, so the check gets longer slices than a switch, as does the restore, which
+// copies them: a pass still ends within about 100 ms with the menu's own turns and frame. The step that passes the
+// slice ends it, so a slow write adds only its own time.
 const U32 recovery_slice_ms = 40;
 // One piece per step, including large samples. Never infer integrity from an inode or a name.
 static U32 recovery_hash(xc::Job& j, ContentIo& io) {
@@ -93,6 +94,11 @@ static bool recovery_live_path(xc::Job& j, ContentIo& io) {
 
 static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_save, pin_check, pin_save, list_save };
+    if (uninstall_check_closed() &&
+        (j.leg == os_scan || j.leg == list_scan || j.leg == asset_scan || j.leg == pin_check)) { // only reads
+        xc::abandon(j, io);
+        return xc::fail(j, xc::e_cancelled, P::s_cancelled, "Check stopped");
+    }
     if (j.leg == os_scan) {
         const char* const paths[] = {sr::os,     sr::backup,       "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
                                      xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};

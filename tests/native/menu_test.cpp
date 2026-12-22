@@ -143,6 +143,11 @@ TEST_CASE("menu state machine") {
     REQUIRE((turn(s, 1, 1) == Action::none && s.screen == Screen::uninstall));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
     REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::uninstall));
+    s.uninstall_os = 1;
+    REQUIRE((press(s, m4) == Action::none && !s.hold));
+    s.uninstall_os = 4;
+    REQUIRE((press(s, m4) == Action::none && !s.hold));
+    s.uninstall_os = 2;
     REQUIRE((menu::key(s, m4, true) == Action::redraw && s.hold));
     menu::hold_step(s, 5000);
     REQUIRE((menu::hold_step(s, 5000 + menu::hold_ms / 2) == Action::redraw && menu::hold_due(s)));
@@ -401,9 +406,8 @@ TEST_CASE("Firmware: the bases; knob 1 moves, its push or knob 2 picks the start
     REQUIRE((press(s, menu::key_track1 + 1u) == Action::none && !s.base_note));
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.base_note));
     s.base_marks = 0;
-    REQUIRE(press(s, menu::key_track1 + 2u) == Action::check_stock);
     for (uint32_t k : {uint32_t(menu::key_minus), uint32_t(menu::key_plus), uint32_t(menu::key_play),
-                       uint32_t(menu::key_stop), menu::key_track1 + 1u})
+                       uint32_t(menu::key_stop), menu::key_track1 + 1u, menu::key_track1 + 2u})
         REQUIRE((press(s, k) == Action::none && s.screen == Screen::firmware && !s.hold));
     REQUIRE(turn(s, 1, 1) == Action::none);
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.base_selected == 0));

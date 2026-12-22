@@ -1,8 +1,17 @@
 // The migrated 1.2.1 list is the base layer of Open-XY builds. A firmware imported
 // from a package instead brings a complete content.sha256 of its own.
 template<class Io> static void managed_step(Job& j, Io& io) {
+    if (!j.leg) {
+        managed_asset::File file;
+        const int r = io.stat_asset(restored, file);
+        if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, restored);
+        j.replace_all = !r;
+        j.leg = 1;
+        return;
+    }
     const uint32_t r = load(j, io, managed_list, j.official, j.official.capacity);
     if (r == x_more || r == x_failed) return;
+    j.leg = 0;
     if (r == x_missing && !j.factory) {
         j.stage = j.state.kind == official ? st_live : st_load_saved;
         return;
@@ -16,7 +25,7 @@ template<class Io> static void managed_step(Job& j, Io& io) {
 // Before migration, the active record listed only the overlay. Include the underlying factory files
 // in the first transition so files missing in the new release are removed and recorded for replay.
 static inline bool include_previous(Job& j) {
-    if (j.state.kind == switching || !j.official_count) return true;
+    if ((j.state.kind == switching && !j.replace_all) || !j.official_count) return true;
     for (uint32_t i = 0; i < j.record_count; ++i) {
         const Ref& f = j.record_refs[i];
         if (official_file(j, j.record.data + f.path, f.bytes)) return true;
@@ -86,7 +95,7 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
         // Another version's file is a sealed alias. After adoption a writable one is the owner's replacement: it stays,
         // as in a removal. The catalog (st_catalog) always follows the firmware.
-        const bool owners = !r && !live.sealed && j.official_count && j.stage == st_copy;
+        const bool owners = !r && !live.sealed && !j.replace_all && j.official_count && j.stage == st_copy;
         if (owners || (!r && managed_asset::same_file(a.kept, live))) {
             ++j.index;
             ++j.done;

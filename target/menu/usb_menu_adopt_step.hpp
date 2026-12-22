@@ -9,14 +9,12 @@ namespace usb_service {
 void adopt_step(AdoptSlot& a);
 // What the job adopts (a.copy, a.from), as its steps test it.
 struct AdoptKind {
-    bool previous, upgrade, check, other, from_upgrade;
+    bool previous, upgrade, from_upgrade;
 };
 static inline AdoptKind adopt_kind(const AdoptSlot& a) {
     AdoptKind k;
     k.previous = a.copy == usb_menu::adopt_previous;
     k.upgrade = a.copy == usb_menu::adopt_upgrade;
-    k.check = a.copy == usb_menu::adopt_check;
-    k.other = k.check && a.from >= xa::check_previous;
     k.from_upgrade = k.previous && a.from == xa::previous_upgrade; // upgrade/'s, as the previous OS
     return k;
 }

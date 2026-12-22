@@ -82,15 +82,8 @@ const U32 previous_count = 4, previous_moved = 1, previous_upgrade = 3;
 XYF_SHARED_CONST char previous_source[] = "/yaffs2/previous-os.ldr", previous_id[] = "previous",
                       stock_id[] = "opxy-121";
 XYF_SHARED_CONST char upgrade_id[] = "upgrade";
-// the OS copies the uninstall checks, in its order (usb_menu_uninstall.cpp; adopt_check the same): upgrade/'s,
-// the library's OS 1.2.1 entry's, then the previous entry's, then the upgrade entry's (each as its manifest's SHA-256)
-const char* const check_sources[4] = {source, "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
-                                      "/yaffs2/xy-forever/firmware/previous/os.ldr",
-                                      "/yaffs2/xy-forever/firmware/upgrade/os.ldr"};
-const U32 check_count = 4, check_previous = 2, check_upgrade = 3;
-const char* const check_ids[2] = {previous_id, upgrade_id}; // check_sources[2], [3]
-const char* const check_manifests[2] = {"/yaffs2/xy-forever/firmware/previous/manifest.json",
-                                        "/yaffs2/xy-forever/firmware/upgrade/manifest.json"};
+const char* const check_manifests[] = {"/yaffs2/xy-forever/firmware/previous/manifest.json",
+                                       "/yaffs2/xy-forever/firmware/upgrade/manifest.json"};
 // upgrade/'s os.ldr's own version text ("1.2.5+0@<commit>"), for the upgrade entry's name
 XYF_SHARED_CONST char upgrade_version[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.version";
 XYF_SHARED_CONST char root[] = "/yaffs2/xy-forever", tmp[] = "/yaffs2/xy-forever/tmp",
@@ -295,7 +288,6 @@ U32 adopt_begin(const char* id, U32 mode);
 void adopt_fail(AdoptSlot& a, U32 error, U32 code);
 void hex_text(char* out, const uint8_t* d);
 bool record_sha(const char* path, uint8_t* out);
-void check_stop();
 bool upgrade_name(AdoptSlot& a);
 bool adopt_list_tail(AdoptSlot& a, ContentSetWork& w);
 }

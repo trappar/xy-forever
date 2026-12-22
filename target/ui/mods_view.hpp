@@ -20,11 +20,5 @@ void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chr
 // the step's count as the progress screen shows it into out (bytes): "120 of 400" (files), "1.4 of 2.7 MiB" (bytes:
 // tenths under 10 MiB), "0 of ..." until its total is known; "" in a moment between counts.
 const char* count_text(const Progress& progress, char* out, uint32_t bytes);
-// the uninstall's progress screen in this layout (key_ui draws it): "uninstalling xy forever, step n of N", the
-// running part's line, its count (done of total in unit: 2 bytes, in MiB; 1 files; 0 none, a moment between), no stop.
-// The bar is the step's: part of parts done before the running one, then its count's share of it (none: it holds);
-// never lower within a step. ms: the frame's time.
-void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t steps, uint32_t part, uint32_t parts,
-                        uint32_t done, uint32_t total, uint32_t unit, uint32_t ms);
 }}
 #endif

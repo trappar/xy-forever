@@ -149,7 +149,6 @@ const char* content_undo();
 uint32_t content_switch(const char* id);
 uint32_t factory_adopt();
 uint32_t check_recovery();
-const char* recovery_note();
 // content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
 uint32_t content_switch_once(const char* id);
@@ -183,8 +182,7 @@ enum AdoptMode : uint32_t {
     adopt_previous = 3,
     adopt_uninstall_tidy = 4,
     adopt_found = 5,
-    adopt_upgrade = 6,
-    adopt_check = 7 // the uninstall's OS, checked as the uninstall checks it; nothing written (uninstall_check)
+    adopt_upgrade = 6
 };
 uint32_t adopt_start(const char* id, uint32_t mode);
 // STOP while adopt_content reads the content (nothing written yet): it ends now, error 19 (status s_cancelled);
@@ -275,20 +273,15 @@ const char* settings_set(uint32_t row, uint32_t value);
 // job runs or its end shows, uninstall_key takes every key (m1, PLAY or STOP dismisses the end) and uninstall_message is the
 // line on screen (0: none).
 const char* menu_uninstall();
-// what the Uninstall page says it restores, checked as the uninstall checks it (an adopt_check job, nothing
-// written), each menu pass with shown: the page is open (the check starts once a visit, when no other job runs; it
-// ends when the page closes). xyf::menu::State::uninstall_os's values: 0 not known, 1 checking, 2 stock OS 1.2.1,
-// 3 the previous entry, 4 none, 5 the upgrade entry.
+// Run a fresh restore preview on opening the page. Values as in State::uninstall_os.
 uint32_t uninstall_check(bool shown);
+const char* uninstall_check_note(); // why that preview failed (0: it did not)
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
-// the uninstall's progress screen while it runs (its end: uninstall_message alone): its step of uninstall_steps
-// (checking the official OS, restoring official content, restoring the root OS file, writing the boot partition,
-// removing XY Forever's files; 0: none runs), the step's part (part of parts done before the current one) and its
-// count, done of total (0: not known yet) in unit: 2 bytes (the OS file the part reads or writes, the content checked),
-// 1 files (the content restored, XY Forever's files removed), 0 none (a moment between: the bar holds).
-static const uint32_t uninstall_steps = 5;
-uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total, uint32_t& unit);
+// the uninstall's progress screen while it runs (its end: uninstall_message alone): its stage (1-based, in
+// step_times.hpp uninstall_ms's order; 0: none runs) and how far that is, done of total (0: not known yet) in unit:
+// 2 bytes, 1 files (a content switch's, XY Forever's files removed), 0 a moment with no count to show.
+uint32_t uninstall_progress(uint32_t& done, uint32_t& total, uint32_t& unit);
 bool settings_view(xyf::menu::State& state, const char*& line);
 // a change not saved yet, its write still waiting for its quiet moment: a boot asks for it now (settings_now: the
 // next menu pass starts it, as when the page is left) and waits for it (page_finishing), so it is part of that boot.

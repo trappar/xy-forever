@@ -58,8 +58,15 @@ export type {
   FirmwareTarget,
 } from './firmware.ts';
 export { firmwareInboxSupported, firmwareTfw } from './firmware-tfw.ts';
-export { backupStockOs, checkRecovery, recoverySupported, supplyRecovery } from './recovery.ts';
-export type { RecoveryStatus } from './recovery.ts';
+export {
+  RestoreUnavailable,
+  backupStockOs,
+  checkRecovery,
+  previewRestore,
+  recoverySupported,
+  supplyRecovery,
+} from './recovery.ts';
+export type { RecoveryStatus, RestoreChoice } from './recovery.ts';
 export { STOCK_SHA256, defaultOpenXyName, isZipData, parseOpenXyZip } from './open-xy-zip.ts';
 export type { OpenXyBundle } from './open-xy-zip.ts';
 export {

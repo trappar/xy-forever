@@ -1,6 +1,7 @@
 #include "ui/mods.hpp"
 #include "ui/menu.hpp"
 #include "ui/pages.hpp"
+#include "ui/step_times.hpp"
 // The progress screen's pure part (mods.hpp). Every loop is bounded by its input or a fixed size.
 namespace xyf { namespace mods {
 namespace {
@@ -87,4 +88,27 @@ uint32_t progress(Progress& p, uint32_t ms) {
     return p.bar;
 }
 
+void uninstall_progress(Progress& p, const char* line, uint32_t stage, uint32_t done, uint32_t total, uint32_t unit,
+                        uint32_t ms) {
+    namespace st = step_times;
+    if (p.bar_of != stage) p.bar = 0; // each stage's own bar
+    p.bar_of = stage;
+    const uint32_t bar = total ? ui::scale(bar_full, done < total ? done : total, total) : 0u;
+    if (bar > p.bar) p.bar = bar;
+    p.job = 0x30000u;
+    p.head = "uninstalling XY Forever";
+    p.title = line;
+    p.plan_now = st::uninstall_step[stage - 1];
+    p.plan_steps = st::uninstall_steps;
+    p.plan_before = st::before(st::uninstall_ms, stage - 1, st::uninstall_stages); // by time
+    p.plan_weight = st::uninstall_ms[stage - 1];
+    p.plan_total = st::before(st::uninstall_ms, st::uninstall_stages, st::uninstall_stages);
+    p.steps = 1; // the label is the line
+    p.job_done = done;
+    p.job_total = unit ? total : 0;
+    p.counted = unit ? 1u : 0u;
+    p.mb = unit == 2 ? 1u : 0u;
+    p.fixed = 1;
+    p.ms = ms;
+}
 }}

@@ -182,15 +182,31 @@ const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads)
 
 /** The page handed the owner to the app: every step done and the installed notice over Install, whose Open Device leads
  * to Manage's Device page, connected. */
-async function handedOff(page: Page): Promise<void> {
+async function handedOff(page: Page, complete: boolean): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
   expect(new URL(page.url()).pathname).toBe('/install/');
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '4');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
   expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP-XY on');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
-  await expect(page.getByTestId('installed').getByTestId('recovery')).toBeVisible();
-  await page.getByRole('button', { name: 'Open Device' }).click();
+  const panel = page.getByTestId('installed').getByTestId('recovery');
+  if (complete) {
+    await expect(page.getByRole('button', { name: 'Open Device' })).toBeVisible();
+    await expect(panel).toHaveCount(0);
+    await press(page, 'Open Device');
+  } else {
+    await untilPage(page, 'optional original firmware during setup', () => panel.isVisible());
+    await expect(panel).toContainText('Want to be able to go back to stock?');
+    await expect(panel).toContainText('If you uninstall XY Forever later');
+    await expect(panel.getByRole('button', { name: 'Choose firmware file' })).toBeVisible();
+    // Short windows can still scroll the installed dialog to skip or supply the file.
+    await page.setViewportSize({ width: 850, height: 475 });
+    const skip = panel.getByRole('button', { name: 'Skip for now' });
+    await skip.scrollIntoViewIfNeeded();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('button', { name: 'Choose firmware file' })).toBeInViewport({ ratio: 1 });
+    await skip.click();
+  }
   await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'attached' });
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
 }
@@ -200,9 +216,9 @@ async function handedOff(page: Page): Promise<void> {
  * on its own time. Moving the page's clock on again before the answer arrives would run out the page's time-out (a
  * look's 5 s) first, a race a loaded computer loses every time.
  */
-async function nextLookHandsOver(page: Page, pageMs: number): Promise<void> {
+async function nextLookHandsOver(page: Page, pageMs: number, complete = false): Promise<void> {
   await page.clock.runFor(pageMs);
-  await handedOff(page);
+  await handedOff(page, complete);
 }
 /** The setup ended on the device; the page's next poll (or look: pageMs) hands over. */
 async function doneThenHandedOff(page: Page, sim: SimInfo, pageMs = POLL_MS): Promise<void> {
@@ -253,17 +269,24 @@ test('a verified 1.2.1 OS and complete factory set need no additional file', asy
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await stockWithCatalog();
   await setupDone(sim);
+  const requests: number[] = [];
+  running!.relay.tap = () => {
+    const parser = new wire.FrameParser();
+    return {
+      up(message) {
+        for (const frame of parser.feed(message)) requests.push(frame.type);
+        return true;
+      },
+    };
+  };
   const page = await open(running!.relay.url, true);
   await foundInstalled(page);
-  const panel = page.getByTestId('recovery');
-  await untilPage(
-    page,
-    'recovery ready',
-    async () => (await panel.textContent())?.includes('Stock recovery ready') ?? false,
-  );
-  await expect(panel.getByRole('button', { name: 'Add recovery file' })).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Back up OS 1.2.1' })).toBeVisible();
+  await expect(page.getByTestId('recovery')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Uninstall XY Forever' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Back up OS|Check again|Choose firmware file/ })).toHaveCount(0);
   await expect(page.locator('[data-fact=boots]')).toHaveText('OP-XY 1.2.1');
+  expect(requests).not.toContain(wire.TYPE['boot.recovery']);
+  expect(requests).not.toContain(wire.TYPE['boot.restore_status']);
   await page.close();
 });
 
@@ -410,7 +433,9 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
         for (const frame of requests.feed(message)) {
           if (frame.type === wire.TYPE['boot.uninstall_start']) {
             starts++;
-            expect(wire.decodeBootUninstallStartRequest(frame.payload).confirm).toBe(1);
+            const command = wire.decodeBootUninstallStartRequest(frame.payload);
+            expect(command.confirm).toBe(1);
+            expect(command.token).toBeGreaterThan(0);
             if (interrupted) await control(sim.control, 'set fail_select 1');
           }
           if (starts && serialVisible) {
@@ -464,6 +489,30 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
   };
 }
 
+async function openOffer(page: Page, action = 'Uninstall XY Forever'): Promise<Locator> {
+  await press(page, action);
+  const offer = page.getByRole('dialog');
+  await untilPage(page, 'offer original firmware', () => offer.isVisible());
+  await expect(offer).toHaveAccessibleName('Restore your OP-XY to stock?');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(offer.getByRole('link', { name: 'Download 1.2.1 from teenage engineering' })).toHaveAttribute(
+    'href',
+    'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw',
+  );
+  return offer;
+}
+
+async function previewUninstall(page: Page, fallback = false): Promise<void> {
+  if (fallback) {
+    await openOffer(page);
+    await press(page, 'Continue without restoring to stock');
+  } else await press(page, 'Uninstall XY Forever');
+  const dialog = page.getByRole('alertdialog');
+  await untilPage(page, 'restore target before uninstall', () => dialog.isVisible());
+  for (const phrase of ['parked workspaces', 'disabled sound packs', 'queued uploads', 'active sound packs'])
+    await expect(dialog).toContainText(phrase);
+}
+
 test('uninstalls to a verified stock partition, then installs again from the same browser', async () => {
   const { sim, page, relay, file, candidate, stock, starts, showSerial } = await installedWithOtherContent(
     verifiedBuild(found),
@@ -471,7 +520,9 @@ test('uninstalls to a verified stock partition, then installs again from the sam
   );
   try {
     await nav(page, 'Device').click();
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page);
+    await expect(page.getByRole('alertdialog')).toContainText('OP-XY 1.2.1 and its original factory files');
+    await expect(page.getByRole('alertdialog')).toContainText('Edits and extra files');
     await press(page, 'Uninstall');
     // The fake MTP endpoint has no stock-OS grant. Wait for the device job before confirming the screen.
     const failure = page.locator('[data-testid=notice][data-type=error]');
@@ -511,7 +562,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await control(sim.control, 'power play');
     showSerial();
     await until('the menu after the new install', () => listening(sim));
-    await nextLookHandsOver(page, LOOK_MS);
+    await nextLookHandsOver(page, LOOK_MS, true);
     adopted(sim);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
     expect(relay.tapErrors).toEqual([]);
@@ -524,12 +575,12 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
   const { sim, page, file, candidate, starts } = await installedWithOtherContent(verifiedBuild(found), true);
   try {
     await nav(page, 'Device').click();
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page);
     await press(page, 'Cancel');
     expect(starts()).toBe(0);
     expect(existsSync(file(OWN_FILE))).toBe(true);
 
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page);
     await press(page, 'Uninstall');
     // The page's own words, the OS named in full (the device's line reaches USB cut to 31 characters)
     await expect(page.getByTestId('notice')).toHaveText('Uninstall failed: OP-XY 1.2.1: boot partition check failed.', {
@@ -549,7 +600,9 @@ test('an uninstall that would restore a custom firmware with a long name names i
   const { page, file } = await installedWithOtherContent(verifiedBuild(found), true, name);
   try {
     await nav(page, 'Device').click();
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page, true);
+    await expect(page.getByRole('alertdialog')).toContainText(`previous OS, ${name} 0.0.8`);
+    await expect(page.getByRole('alertdialog')).toContainText('won’t return it to stock');
     await press(page, 'Uninstall');
     await expect(page.getByTestId('notice')).toHaveText(
       `Uninstall failed: ${name} 0.0.8: boot partition check failed.`,
@@ -692,44 +745,71 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   await page.close();
 });
 
-test('an empty library allows use without recovery, rejects wrong files and accepts an OS backup later', async () => {
+async function emptyDevice() {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('missing');
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true);
-  await untilPage(page, 'recovery options', () => page.getByTestId('recovery').isVisible());
-  if (await page.getByTestId('installed').isVisible()) await press(page, 'Open Device');
-  await foundInstalled(page);
-  const panel = page.getByTestId('recovery');
   await untilPage(
     page,
-    'stock recovery incomplete',
-    async () => (await panel.textContent())?.includes('incomplete') ?? false,
+    'connected',
+    async () =>
+      (await page.getByTestId('installed').isVisible()) || (await page.locator('[data-fact=boots]').isVisible()),
   );
-  await expect(panel).toContainText('OS 1.2.1 and its factory files');
+  if (await page.getByTestId('installed').isVisible()) await press(page, 'Skip for now');
+  await foundInstalled(page);
   await expect(page.locator('[data-fact=boots]')).toHaveText('XY Forever menu');
-  await expect(panel.getByRole('link', { name: /Download 1.2.1/ })).toHaveAttribute(
-    'href',
-    'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw',
-  );
+  await expect(page.getByTestId('recovery')).toHaveCount(0);
+  return { page, sim };
+}
+
+test('a verified official archive queues for restart without confirming uninstall', async () => {
+  const archive = found.fixtures['stock_tfw'];
+  test.skip(!archive, 'original 1.2.1 .tfw not available');
+  test.setTimeout(60_000);
+  const { page, sim } = await emptyDevice();
+  const panel = await openOffer(page);
+  await panel.locator('input[type=file]').setInputFiles(archive!);
+  await expect(panel).toContainText('Restart your OP-XY', { timeout: 45_000 });
+  await expect(panel).toContainText('Device → Uninstall again');
+  await expect(panel.getByRole('button', { name: /Continue without restoring/ })).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(existsSync(join(sim.root, 'xy-forever/inbox/recovery-121.tfw'))).toBe(true);
+  await press(page, 'Done');
+  await expect(page.locator('[data-fact=boots]')).toHaveText('XY Forever menu');
+  await page.close();
+});
+
+test('an empty library allows use without recovery, rejects wrong files and accepts an OS backup later', async () => {
+  const { page, sim } = await emptyDevice();
+  const panel = await openOffer(page);
+  await expect(panel).toContainText('provide it before you can uninstall');
+  await expect(panel.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /Continue without restoring/ })).toHaveCount(0);
+  await press(page, 'Cancel');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openOffer(page);
   const picker = panel.locator('input[type=file]');
   await picker.setInputFiles({ name: 'wrong.tfw', mimeType: 'application/octet-stream', buffer: IMAGE });
   await expect(panel).toContainText('Nothing was sent');
   expect(existsSync(join(sim.root, 'xy-forever/inbox/recovery-121.tfw'))).toBe(false);
   const stock = readFileSync(found.fixtures['stock_os_ldr']!);
   await picker.setInputFiles({ name: 'backup.ldr', mimeType: 'application/octet-stream', buffer: stock });
-  await untilPage(
-    page,
-    'backup verified',
-    async () => (await panel.textContent())?.includes('OS backup verified') ?? false,
-  );
-  await expect(panel).toContainText('Missing the factory files');
-  await expect(panel).toContainText('To boot an OS, add it on the Firmware page.');
+  await untilPage(page, 'backup verified', () => panel.getByText(/OS 1.2.1 saved/).isVisible());
+  await expect(panel).toContainText('original factory files');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(readFileSync(join(sim.root, 'xy-forever/recovery/os.ldr')).equals(stock)).toBe(true);
-  const download = page.waitForEvent('download');
-  await press(page, 'Back up OS 1.2.1');
-  const backup = await download;
-  expect(backup.suggestedFilename()).toBe('opxy-1.2.1.ldr');
-  expect(readFileSync(await backup.path()).equals(stock)).toBe(true);
+  await openOffer(page, 'Review uninstall');
+  await expect(panel.getByRole('button', { name: 'Continue without restoring to stock' })).toBeVisible();
+  await press(page, 'Continue without restoring to stock');
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('without a verified factory set');
+  await page.setViewportSize({ width: 850, height: 475 });
+  await dialog.evaluate((e) => {
+    e.scrollTop = e.scrollHeight;
+  });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Uninstall' })).toBeInViewport({ ratio: 1 });
+  await press(page, 'Cancel');
   await page.close();
 });

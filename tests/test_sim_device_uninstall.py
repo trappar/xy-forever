@@ -1,5 +1,6 @@
 """Confirmed device and web uninstall through the shipping B writer using the actual 1.2.1 image."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -9,14 +10,16 @@ import zlib
 from unittest.mock import patch
 
 import pytest
+import test_sim_pack_import as packs
 import test_sim_startup as startup
 from conftest import verified_build
-from sim_base import UNAVAILABLE
+from sim_base import UNAVAILABLE, profile_for, stock
 from test_sim_adopt import KEPT, OFFICIAL, AdoptBase, seeder
 from test_sim_content_set import ENV, official_env
 from test_sim_firmware_import import FACTORY, firmware
 from test_sim_pack_import import OTP
 from test_sim_stock_writer import represented
+from test_xyf import assemble
 from test_xyf_stage2_service import stage2_file
 
 from xy_forever import device_jobs, native_json
@@ -34,6 +37,7 @@ STOCK = (
     b'    "seq_types": [\n        {"type": "s1", "id": 5}\n    ],\n'
     b'\t"engine_types": [\n        {"type": "e1"}\n\t]\n}\n'
 )
+NEWER = b'<svg id="newer"/>'  # OS 1.2.6's own version of a file OS 1.2.1 has too
 STOCK_LISTS = 'filter_types=1,fx_types=1,lfo_types=1,seq_types=1,engine_types=1'
 # As Open-XY's source build leaves it: two filters on the line of the list's `]`, an effect and a player appended
 # after the last official entry. Its builder never touched filter_types.
@@ -61,12 +65,13 @@ class UninstallBase(AdoptBase):
     """A simulator after the first start (official content, OS 1.2.1 in the library), the uninstall's helpers."""
 
     otp = None
+    seed = staticmethod(seeder({}, STOCK))
 
     def setUp(self):
         super().setUp()
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
         self.enterContext(patch.dict(os.environ, {ENV: official}))
-        self.start(seed=seeder({}, STOCK), otp=self.otp)
+        self.start(seed=self.seed, otp=self.otp)
         self.wait(lambda: self.lines('setup: ended'), 'first start')
         record = self.root / 'xy-forever/onboarding.json'
         self.wait(
@@ -78,11 +83,45 @@ class UninstallBase(AdoptBase):
         )
         self.quiet()
 
-    def start_job(self):
-        code, payload = self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))
+    def preview(self):
+        result = []
+        code, payload = self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', 1))
+        self.assertEqual(code, ids.S_OK)
+        self.assertNotEqual(struct.unpack_from('<I', payload)[0], 0)
+
+        def checked():
+            code, payload = self.dev.call(ids.RESTORE_STATUS, bytes(4))
+            if code == ids.S_BUSY:
+                return False
+            self.assertEqual(code, ids.S_OK)
+            job, done, os, content, target, token, name = struct.unpack('<6I96s', payload)
+            if job:
+                return False
+            self.assertEqual(done, 1)
+            result.extend((os, content, target, token, name.rstrip(b'\0').decode()))
+            return True
+
+        self.wait(checked, 'restore preview')
+        return result
+
+    def start_job(self, token=None):
+        data = struct.pack('<I', 1) if token is None else struct.pack('<II', 1, token)
+        code, payload = self.dev.call(ids.UNINSTALL_START, data)
         self.assertEqual(code, 0)
         self.assertEqual(len(payload), 20)
         return struct.unpack_from('<I', payload)[0]
+
+    def failed_check(self):
+        """A client's restore check that ends without an answer: its job's detail."""
+        code, payload = self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', 1))
+        self.assertEqual(code, ids.S_OK)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'the check failed')
+        job = self.job()[1]
+        self.assertEqual(job['job'], struct.unpack_from('<I', payload)[0])
+        code, payload = self.dev.call(ids.RESTORE_STATUS, bytes(4))
+        _, checked, _, _, target, token = struct.unpack_from('<6I', payload)
+        self.assertEqual((code, checked, target, token), (ids.S_OK, 0, 0, 0))
+        return job['detail']
 
     def press(self, key):
         for pressed in (1, 0):
@@ -108,6 +147,7 @@ class UninstallBase(AdoptBase):
 
     def hold_m4(self, full=True):
         """m4 held on the Uninstall page: to the band's end (full), or let go after its first step."""
+        self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'verified stock')
         done = len(self.lines(', done at '))
         self.assertTrue(self.sim.control(f'realkey {M4} 1').get('ok'))
         if full:  # the uninstall's own screen has the keys from there
@@ -122,17 +162,20 @@ class UninstallBase(AdoptBase):
 class ManagedUninstall(UninstallBase):
     otp = OTP
 
-    def switch_away(self, catalog):
+    def switch_away(self, catalog, incomplete=True):
         # Changes since setup become part of the migrated 1.2.1 set.
         live = self.root / 'content'
         # As an owner replacing a sealed factory file, detach the live name first.
         (live / 'op1_factory.json').unlink()
         (live / 'display/synth.svg').unlink()
+        if incomplete:
+            blob = self.root / 'xy-forever/blobs' / hashlib.sha256(OFFICIAL['display/synth.svg']).hexdigest()
+            blob.unlink()
         (live / 'op1_factory.json').write_bytes(catalog)
         (live / 'display/synth.svg').write_bytes(b'owner edit')
         inbox = self.root / 'xy-forever/inbox'
         inbox.mkdir(exist_ok=True)
-        (inbox / 'new.tfw').write_bytes(firmware())
+        (inbox / 'new.tfw').write_bytes(firmware(extra=[(packs.PREFIX + 'display/synth.svg', NEWER)]))
         self.sim.control('power play')
         self.connect()
         self.sim.settle()
@@ -147,6 +190,98 @@ class ManagedUninstall(UninstallBase):
         self.connect()
         self.sim.settle()
         self.quiet()
+
+    @pytest.mark.gate
+    def test_complete_recovery_replaces_a_modified_set_without_a_library_entry(self):
+        self.switch_away(b'{"unrecognized":true}', incomplete=False)
+        manager = self.root / 'xy-forever'
+        edited = self.root / 'content/display/synth.svg'  # an owner's file again, which a switch would keep
+        edited.unlink()
+        edited.write_bytes(b'later owner edit')
+        shutil.rmtree(manager / 'firmware/opxy-121')
+        (self.root / sim.STOCK_UPGRADE).unlink()
+        os, content, target, token, name = self.preview()
+        self.assertEqual((os, content, target, name), (1, 1, 1, 'OP-XY 1.2.1'))
+        self.assertTrue(token)
+        self.start_job(token)
+        steps = []
+
+        def restored():
+            status = self.job()[1]
+            steps.append(status['steps'])
+            return status['phase'] == 7
+
+        self.wait(restored, 'the content restored')
+        self.assertEqual(steps, sorted(steps))  # a waiting host sees it work
+        self.assertGreater(steps[-1], len(self.image) // 8192)
+        self.wait(lambda: not manager.exists(), 'verified recovery')
+        self.bar_moves_on(sum(map(len, {**OFFICIAL, 'op1_factory.json': STOCK}.values())))
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.assertFalse((self.root / 'content/stray.svg').exists())
+        for path, data in {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK}.items():
+            live = self.root / 'content' / path
+            self.assertEqual(live.read_bytes(), data, path)
+            if path not in KEPT:
+                self.assertEqual(live.stat().st_nlink, 1)
+                self.assertTrue(live.stat().st_mode & 0o200)
+
+    def bar_moves_on(self, content):
+        """The uninstall's dots never went back, each step has its own, and restoring the content (bytes) is most."""
+        frames = list(self.bar_frames())
+        first = max(i for i, f in enumerate(frames) if f[4] == 'Checking device files')
+        frames = frames[first:]
+        dots = [f[1] for f in frames]
+        self.assertEqual(dots, sorted(dots))
+        self.assertLess(dots[0], 2)
+        self.assertEqual({f[0] for f in frames}, {1, 2, 3, 4, 5})
+        restored = [f for f in frames if f[4] == 'Restoring OP-XY 1.2.1 content']
+        self.assertEqual({f[3] for f in restored} - {0}, {content})
+        self.assertGreater(restored[-1][1] - restored[0][1], 200)
+        self.assertLess(next(f[1] for f in frames if f[0] == 5), 340)  # removing the files: the rest of the bar
+
+    def boots_newer(self, extras):
+        """A plain power-on after an unfinished restore: the startup firmware with exactly its own files."""
+        self.dev.t.close()
+        self.dev = None
+        self.sim.control('power plain')
+        self.wait(self.in_os, 'the startup firmware')
+        content = self.root / 'content'
+        files = {p.relative_to(content).as_posix(): p.read_bytes() for p in content.rglob('*') if p.is_file()}
+        self.assertEqual(files, {**FACTORY, **KEPT, 'display/synth.svg': NEWER, **extras})
+        self.assertFalse((self.root / 'xy-forever/recovery/restored').exists())
+
+    @pytest.mark.gate  # one device: a cut in the restore, then a failure after it
+    def test_an_unfinished_restore_gives_the_startup_firmware_its_files_back(self):
+        """The restored files are ordinary ones, as an owner's are: a switch must not keep them for that."""
+        self.switch_away(STOCK, incomplete=False)
+        self.sim.set('rename_fault_kind', 2)
+        token = self.preview()[3]
+        self.sim.set('rename_fault', 5)  # log, marker, then two of the four stock files
+        self.start_job(token)
+        self.wait(lambda: self.sim.status()['cuts'] == 1, 'the cut')
+        self.assertEqual((self.root / 'content/display/synth.svg').read_bytes(), OFFICIAL['display/synth.svg'])
+        self.boots_newer({'stray.svg': b'unlisted'})
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.quiet()
+        self.start_job(self.preview()[3])
+        self.wait(lambda: self.lines('menu: usb line: Verifying OP-XY 1.2.1'), 'every file restored')
+        self.sim.set('fail_unmount', 1)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
+        self.sim.set('fail_unmount', 0)
+        self.boots_newer({})  # the finished restore had removed the unlisted file
+
+    @pytest.mark.gate
+    def test_stock_os_without_a_managed_factory_source_is_unavailable(self):
+        self.switch_away(SOURCE_BUILT)
+        shutil.rmtree(self.root / 'xy-forever/firmware/opxy-121')
+        self.assertEqual(self.preview(), [1, 0, 0, 0, ''])
+        self.start_job()
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'missing managed source')
+        self.assertIn('Add 1.2.1 .tfw', self.job()[1]['detail'])
+        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), FACTORY['op1_factory.json'])
+        self.assertTrue((self.root / 'xy-forever/recovery/os.ldr').exists())
 
     @pytest.mark.gate
     def test_uninstall_checks_the_migrated_set_after_switching_back(self):
@@ -172,35 +307,233 @@ class ManagedUninstall(UninstallBase):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class DeviceUninstall(UninstallBase):
-    @pytest.mark.gate
-    def test_settings_confirms_then_refuses_bad_stock(self):
-        # About's uninstall row opens its page; only m4 held to the band's end starts the same job.
-        (self.root / sim.STOCK_UPGRADE).write_bytes(b'wrong')
-        (self.root / 'xy-forever/firmware/opxy-121/os.ldr').write_bytes(b'wrong too')  # no copy matches
-        before = self.snapshot()
-        self.assertEqual(self.dev.call(ids.UNINSTALL_START, bytes(4))[0], ids.S_BAD_REQUEST)
-        self.uninstall_page()
-        self.hold_m4(full=False)  # let go early: nothing
-        self.sim.advance(2000)
-        self.until_more('menu: screen 3 ', lambda: self.press(M1))  # m1: back, nothing started
-        self.assertFalse(self.lines('menu: Checking OP-XY 1.2.1'))
-        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
-        self.hold_m4()
-        self.wait(lambda: self.job()[1].get('detail') == 'OS differs from OP-XY 1.2.1', 'bad OS refusal')
-        self.assertEqual(self.job()[1]['phase'], 9)
-        self.assertEqual(self.snapshot(), before)
+class PreviousUninstall(UninstallBase):
+    """The previous OS's content is installed, its own files only in content/ (as the first start leaves them), when
+    the complete stock set is restored."""
+
+    otp = OTP
+    OWN = {'display/fm2op.svg': b'<svg/>', 'presets/fm2op/init.json': b'{}', 'aux_presets/cv/one.json': b'{}'}
+
+    def seed(self, root):
+        seeder(self.OWN, STOCK)(root)
+        image = assemble(stock(), profile_for(stock()), (b'OPEN 0.0.6-1.2.1\0' + bytes(12288))[:12288])
+        (root / 'previous-os.ldr').write_bytes(image)
+
+    def own(self):
+        return {path for path in self.OWN if (self.root / 'content' / path).is_file()}
+
+    def state(self):
+        return native_json.content_state_head((self.root / 'xy-forever/content-state.json').read_bytes())
+
+    def boots_previous(self):
+        """A plain power-on: whatever was cut is put back, then the previous OS starts with its own files."""
+        self.dev.t.close()
+        self.dev = None
+        self.sim.control('power plain')
+        self.wait(self.in_os, 'the previous OS')
+        self.assertEqual((self.state()['state'], self.state().get('entry')), ('installed', 'previous'))
+        for path, data in {**OFFICIAL, **self.OWN, 'op1_factory.json': STOCK}.items():
+            self.assertEqual((self.root / 'content' / path).read_bytes(), data, path)
+        self.assertFalse((self.root / 'xy-forever/job.json').exists())
+
+    def restore(self):
+        os, content, target, token, _ = self.preview()
+        self.assertEqual((os, content, target), (1, 1, 1))
+        self.start_job(token)
 
     @pytest.mark.gate
-    def test_web_start_ends_the_uninstall_pages_check(self):
-        """The web's start while the device's Uninstall page runs its own check: the check ends and the uninstall
-        starts (it checks again). (Since the busy rule, the start answered busy and the web's Uninstall failed.)"""
+    def test_a_finished_uninstall_leaves_only_stock_files(self):
+        self.assertEqual(self.own(), set(self.OWN))
+        edited = self.root / 'content/display/synth.svg'
+        edited.unlink()
+        edited.write_bytes(b'owner edit')
+        self.restore()
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        content = self.root / 'content'
+        files = {p.relative_to(content).as_posix(): p.read_bytes() for p in content.rglob('*') if p.is_file()}
+        self.assertEqual(files, {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK})
+        self.assertFalse((content / 'presets/fm2op').exists())
+
+    @pytest.mark.gate
+    def test_a_failure_before_the_boot_write_keeps_the_previous_os(self):
+        self.restore()
+        self.wait(lambda: self.lines('menu: usb line: Verifying OP-XY 1.2.1'), 'the private upload')
+        self.sim.set('fail_unmount', 1)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
+        raw = self.dir / 'bootpart.bin'
+        self.assertFalse(raw.exists() and any(raw.read_bytes()[:512]))
+        self.assertEqual((self.state()['state'], self.own()), ('official', set()))
+        self.sim.set('fail_unmount', 0)
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.quiet()
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.ONCE, 'previous')[0], ids.S_OK)
+        self.wait(self.in_os, 'the previous OS')
+        self.assertEqual(self.own(), set(self.OWN))
+
+    @pytest.mark.gate
+    def test_a_failed_restore_says_to_finish_or_undo_it(self):
+        self.fault(7, kind=1)  # the second stock file
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed restore')
+        self.assertEqual(self.state()['state'], 'switching')
+        self.assertEqual(self.failed_check(), 'Finish or undo the switch first')
+        self.uninstall_page()
+        self.wait(lambda: self.lines('menu: uninstall check: '), 'the page')
+        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'Finish or undo the switch first')
+        self.boots_previous()
+
+    @pytest.mark.gate
+    def test_a_cut_while_the_files_move_goes_back_to_the_previous_os(self):
+        inbox = self.root / 'xy-forever/inbox'
+        inbox.mkdir(exist_ok=True)
+        (inbox / 'new.tfw').write_bytes(firmware())  # waits for the content change: imported once that is undone
+        self.cut(3)
+        self.assertEqual((self.state()['state'], len(self.own())), ('installed', 1))
+        self.boots_previous()
+        self.assertFalse((inbox / 'new.tfw').exists())
+        self.assertTrue((self.root / 'xy-forever/firmware/opxy-126').is_dir())
+
+    @pytest.mark.sweep
+    def test_a_cut_anywhere_in_the_restore_goes_back_to_the_previous_os(self):
+        for at in (4, 5, 7, 10):
+            with self.subTest(cut=at):
+                if at > 4:
+                    self.tearDown()
+                    self.setUp()
+                self.cut(at)
+                self.boots_previous()
+
+    def fault(self, at, kind):
+        """The restore's renames: 1 the journal, 2 to 4 the previous OS's files, 5 the marker, 6 to 9 the stock files,
+        10 the state."""
+        self.restore()
+        self.wait(lambda: self.job()[1]['detail'].startswith('Restoring'), 'the restore')
+        self.sim.set('rename_fault_kind', kind)
+        self.sim.set('rename_fault', at)
+
+    def cut(self, at):
+        self.fault(at, kind=2)
+        self.wait(lambda: self.sim.status()['cuts'] == 1, 'the power cut')
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class DeviceUninstall(UninstallBase):
+    @pytest.mark.gate
+    def test_settings_blocks_an_unavailable_target(self):
+        self.uninstall_page()
+        self.hold_m4(full=False)
+        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        for path in (sim.STOCK_UPGRADE, 'xy-forever/firmware/opxy-121/os.ldr', 'xy-forever/recovery/os.ldr'):
+            (self.root / path).write_bytes(b'wrong')
+        self.assertEqual(self.dev.call(ids.UNINSTALL_START, bytes(4))[0], ids.S_BAD_REQUEST)
+        self.assertEqual(self.preview(), [0, 1, 0, 0, ''])
+        self.assertEqual(self.dev.call(ids.UNINSTALL_START, struct.pack('<II', 1, 0))[0], ids.S_REFUSED)
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.wait(lambda: self.lines('menu: uninstall restores: 4'), 'unavailable')
+        self.press(M4)
+        self.assertFalse(self.lines('menu: hold 2 of '))
+        self.assertTrue((self.root / 'xy-forever').exists())
+
+    @pytest.mark.gate
+    def test_stale_preview_and_a_lost_factory_file_require_reconfirmation(self):
+        stale = self.preview()[3]
+        token = self.preview()[3]
+        self.assertEqual(self.dev.call(ids.UNINSTALL_START, struct.pack('<II', 1, stale))[0], ids.S_REFUSED)
+        path = 'display/synth.svg'
+        (self.root / 'content' / path).unlink()
+        (self.root / 'xy-forever/blobs' / hashlib.sha256(OFFICIAL[path]).hexdigest()).unlink()
+        self.start_job(token)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'changed set')
+        self.assertIn('Restore changed', self.job()[1]['detail'])
+        self.assertEqual(self.preview()[:3], [1, 0, 1])
+        self.assertFalse((self.root / 'xy-forever/recovery/checked').exists())  # not the upgrade's one check
+
+    @pytest.mark.gate
+    def test_space_refusal_keeps_verified_recovery_and_live_files(self):
+        token = self.preview()[3]
+        live = self.root / 'content/display/synth.svg'
+        before = live.stat().st_ino
+        self.sim.set('space', 1 << 20)
+        self.start_job(token)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'space refusal')
+        self.assertRegex(self.job()[1]['detail'], r'^Free \d+ MB for stock files$')
+        self.assertEqual(live.stat().st_ino, before)
+        self.assertEqual((self.root / 'xy-forever/recovery/os.ldr').read_bytes(), self.image)
+
+    @pytest.mark.gate
+    def test_web_start_takes_over_the_uninstall_pages_check(self):
+        """The web's start while the device's Uninstall page runs its own check: that check goes on as the
+        uninstall. (Since the busy rule, the start answered busy and the web's Uninstall failed.)"""
         self.sim.set('a_slow_ms', 300)  # the page's check long enough to send the start in it
         self.uninstall_page()
         code, payload = self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))
         self.sim.set('a_slow_ms', 0)
         self.assertEqual(code, 0)
         self.assertEqual(self.job()[1]['job'], struct.unpack_from('<I', payload)[0])
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+
+    @pytest.mark.gate
+    def test_a_check_names_the_space_to_free_before_confirmation(self):
+        state = self.root / 'xy-forever/content-state.json'
+        before = state.read_bytes() if state.exists() else None
+        self.sim.set('space', 1 << 20)
+        self.assertRegex(self.failed_check(), r'^Free \d+ MB for stock files$')
+        self.wait(lambda: not self.sim.status()['rw_open'], 'the storage closed')
+        self.uninstall_page()
+        self.wait(lambda: self.lines('menu: uninstall restores: 7'), 'the page refuses')
+        self.assertRegex(self.lines('menu: uninstall check: ')[-1], r'^Free \d+ MB for stock files$')
+        self.press(M4)
+        self.assertFalse(self.lines('menu: hold 1 of '))
+        self.assertEqual(state.read_bytes() if state.exists() else None, before)
+
+    @pytest.mark.gate
+    def test_leaving_the_uninstall_page_ends_its_check(self):
+        checked = self.root / 'xy-forever/recovery/checked'
+        for detail, enter in (
+            ('Checking device', self.uninstall_page),
+            ('Checking stock', lambda: self.press(KNOB2)),  # in the stock check itself
+        ):
+            self.sim.set('a_slow_ms', 300)
+            enter()
+            self.wait(lambda: self.job()[1]['detail'].startswith(detail), detail)
+            if detail == 'Checking stock':  # far into the OS: the next piece's read is out when the check stops
+                asked = self.sim.status()['to_a']
+                self.wait(lambda asked=asked: self.sim.status()['to_a'] > asked + 10, 'the OS read')
+            job = self.job()[1]['job']
+            self.until_more('menu: screen 3 ', lambda: self.press(M1))
+            self.sim.set('a_slow_ms', 0)
+            self.wait(lambda: self.job()[1]['phase'] == 9, 'the check stopped')
+            self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
+            self.assertFalse(checked.exists())  # not the upgrade's one check
+        # Free again: the page checks from the start when it opens.
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'a new check')
+
+    @pytest.mark.gate
+    def test_leaving_the_page_never_ends_a_clients_check_or_uninstall(self):
+        for start in (self.client_check, self.client_uninstall):
+            with self.subTest(start.__name__):
+                start()
+
+    def client_check(self):
+        self.sim.set('a_slow_ms', 300)
+        self.assertEqual(self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', 1))[0], ids.S_OK)
+        self.uninstall_page()
+        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.sim.set('a_slow_ms', 0)
+        self.wait(lambda: self.dev.call(ids.RESTORE_STATUS, bytes(4))[0] == ids.S_OK, 'the check')
+        _, payload = self.dev.call(ids.RESTORE_STATUS, bytes(4))
+        self.assertEqual(struct.unpack_from('<5I', payload), (0, 1, 1, 1, 1))
+
+    def client_uninstall(self):
+        self.sim.set('a_slow_ms', 300)
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.wait(lambda: self.dev.call(ids.RESTORE_STATUS, bytes(4))[0] == ids.S_BUSY, "the page's check")
+        self.start_job()
+        self.press(M1)
+        self.sim.set('a_slow_ms', 0)
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
 
     def boot_in_a_save(self):
@@ -254,6 +587,7 @@ class DeviceUninstall(UninstallBase):
         upgrade/firmware/blackfin/bin/os.ldr missing, the library's OS 1.2.1 (hash-checked as stock 1.2.1 again) is
         written."""
         (self.root / sim.STOCK_UPGRADE).unlink()
+        (self.root / 'xy-forever/recovery/os.ldr').unlink()
         (self.root / 'os.ldr').write_bytes(b'earlier installer')
         for path, data in SOURCE_EXTRAS.items():
             (self.root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
@@ -278,6 +612,33 @@ class DeviceUninstall(UninstallBase):
             self.assertEqual((self.root / 'content' / path).read_bytes(), expected)
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(self.image), zlib.crc32(self.image)))
+
+    @pytest.mark.gate
+    def test_power_loss_after_first_standalone_file_keeps_recovery_for_retry(self):
+        token = self.preview()[3]
+        manager = self.root / 'xy-forever'
+        live = self.root / 'content/display/synth.svg'
+        blob = manager / 'blobs' / hashlib.sha256(OFFICIAL['display/synth.svg']).hexdigest()
+        self.assertTrue(live.samefile(blob))
+        # Save log, switching marker, first verified file.
+        self.sim.set('rename_fault_kind', 2)
+        self.sim.set('rename_fault', 3)
+        self.start_job(token)
+        self.wait(lambda: self.sim.status()['cuts'] == 1, 'cut after first restored file')
+        self.assertFalse(live.samefile(blob))
+        self.assertEqual(live.read_bytes(), blob.read_bytes())
+        self.assertEqual((manager / 'recovery/os.ldr').read_bytes(), self.image)
+        state = native_json.content_state_head((manager / 'content-state.json').read_bytes())
+        self.assertEqual(state['state'], 'switching')
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.quiet()
+        self.start_job(self.preview()[3])
+        self.wait(lambda: not manager.exists(), 'retry after cut')
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        for path, data in {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK}.items():
+            self.assertEqual((self.root / 'content' / path).read_bytes(), data)
 
     @pytest.mark.gate
     def test_failed_checkpoint_stops_before_writing_boot(self):
@@ -319,20 +680,34 @@ class DeviceUninstall(UninstallBase):
         # Persistent changes in this clean-content run: create/write/close temporary OS, rename, stock
         # writer erase blocks / 128-sector body writes / commit / retire, then manager tree deletions.
         pieces = (len(self.image) + 1023) // 1024
-        publish = 1 + pieces + 1 + 1
+
+        def fresh_sim():
+            self.dev.t.close()
+            self.sim.stop()
+            shutil.rmtree(self.root)
+            shutil.copytree(seed, self.root)
+            media.write_bytes(first_image)
+            self.sim = sim.Simulator(self.root, media, binary=self.binary, log=self.dir / 'cut.log').start()
+            self.connect()
+            self.quiet()
+
+        fresh_sim()
+        # Measure the operations through publication on the same fixture. A cut
+        # here also establishes the last durable point before any boot writes.
+        self.sim.set('rename_fault_kind', 2)
+        self.sim.set('rename_fault', 9)  # log, marker, 4 files, state, log, root
+        before = self.sim.status()['storage_ops']
+        self.start_job()
+        self.wait(lambda: self.sim.status()['cuts'] == 1, 'root publication')
+        cut_log = (self.dir / 'cut.log').read_text()
+        publish = int(cut_log.split('power cut after storage operation ')[-1].split()[0]) - before
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
         erases = (len(self.image) + 512 + 65535) // 65536
         bodies = (len(self.image) // 512 + 1 + 127) // 128
         commit = publish + erases + bodies + 1
         for at in (1, pieces // 2, publish - 1, publish, commit - 1, commit, commit + 1, commit + 3):
             with self.subTest(cut=at):
-                self.dev.t.close()
-                self.sim.stop()
-                shutil.rmtree(self.root)
-                shutil.copytree(seed, self.root)
-                media.write_bytes(first_image)
-                self.sim = sim.Simulator(self.root, media, binary=self.binary, log=self.dir / 'cut.log').start()
-                self.connect()
-                self.quiet()
+                fresh_sim()
                 self.sim.set('cut_after', at)
                 self.start_job()
                 self.wait(lambda: self.sim.status()['cuts'] == 1, 'simulated power loss')

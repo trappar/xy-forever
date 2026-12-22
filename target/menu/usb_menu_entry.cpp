@@ -12,34 +12,33 @@
 #include "menu/usb_menu_settings.hpp"
 #include "menu/usb_menu_uninstall.hpp"
 namespace xy_forever { namespace usb_menu {
+U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
-    const U32 code = uninstall_begin();
+    const U32 code = check_id ? uninstall_begin(false, check_id) : U32(P::s_refused);
     return code == P::s_ok   ? "Checking the OS to restore..." :
            code == P::s_busy ? "Busy: try again." :
-                               "Uninstall can't start: check storage.";
+                               "Check restore files again.";
 }
-// the page's check: 0 not started this visit, else what the page says (1 while its job, id, runs)
-U32 check_state XYF_DATA = 0, check_id XYF_DATA = 0;
 uint32_t uninstall_check(bool shown) {
-    U32 &state = check_state, &id = check_id;
-    AdoptSlot& a = aslot();
-    const bool mine = job_kind == 3 && a.copy == adopt_check && a.id == id;
     if (!shown) {
-        if (state == 1 && mine) check_stop();
-        return state = 0;
+        if (check_id) uninstall_check_close(check_id);
+        return check_id = 0;
     }
-    if (state == 0) {
-        if (job_running() || uninstall_active() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return 1;
-        if (adopt_begin("uninstall", adopt_check) != P::s_ok) return 1;
-        id = a.id;
-        return state = 1;
+    if (check_id) {
+        const U32 state = uninstall_choice(check_id);
+        return state ? state : 7u; // a web check replaced it: reopen to check again
     }
-    if (state == 1 && !mine) state = 0; // another job took the slot: checked again once it ends
-    else if (state == 1 && job_state != job_busy)
-        state = a.error ? 4u : a.from == xa::check_upgrade ? 5u : a.from == xa::check_previous ? 3u : 2u;
-    return state ? state : 1u;
+    if (job_running() || uninstall_active() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return 1;
+    const U32 code = uninstall_begin(true, 0);
+    if (code == P::s_ok) check_id = uninstall_job.id;
+    return code == P::s_ok || code == P::s_busy ? 1u : 7u;
+}
+const char* uninstall_check_note() {
+    const auto& u = uninstall_job;
+    return u.preview && u.id == check_id && u.step == un_failed ? u.detail : nullptr;
 }
 bool uninstall_key(uint32_t key, bool pressed) {
+    if (uninstall_job.preview) return false;
     if (uninstall_active()) return true;
     if (!uninstall_owned() || uninstall_job.dismissed) return false;
     if (pressed && (key == xyf::menu::key_track1 || key == xyf::menu::key_stop ||
@@ -48,58 +47,10 @@ bool uninstall_key(uint32_t key, bool pressed) {
     return true;
 }
 const char* uninstall_message() {
-    return uninstall_owned() && !uninstall_job.dismissed ? uninstall_job.detail : nullptr;
+    return !uninstall_job.preview && uninstall_owned() && !uninstall_job.dismissed ? uninstall_job.detail : nullptr;
 }
-uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total, uint32_t& unit) {
-    const auto& u = uninstall_job;
-    if (!uninstall_active()) return 0;
-    const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
-                       u.step == un_hash_stage || u.step == un_flash;
-    done = bytes && u.step != un_flash ? u.at : 0; // (the boot partition's write: one call, its bytes known after it)
-    total = bytes && (u.stock || u.step != un_read) ? u.bytes : 0; // a previous image's size: known once read
-    unit = bytes ? 2u : 0u;
-    if (u.step == un_switching) { // the content restored: its files
-        const ContentSlot& c = cslot();
-        done = c.job.done;
-        total = c.job.total;
-        unit = 1;
-    } else if (u.step == un_tidying) { // the official content checked: its bytes
-        JobView v;
-        adopt_view(v);
-        done = v.done;
-        total = v.total;
-        unit = 2;
-    } else if (u.step == un_count || u.step == un_remove) { // XY Forever's files: listed, then removed
-        done = u.step == un_remove ? u.removed : 0;
-        total = u.step == un_remove ? u.walk.files : 0;
-        unit = 1;
-    }
-    part = 0;
-    parts = 1;
-    switch (u.step) {
-    case un_root:
-    case un_tmp:
-    case un_source:
-    case un_read: return 1;
-    case un_restore:
-    case un_switching: parts = 2; return 2;
-    case un_tidy:
-    case un_tidying:
-    case un_workspace:
-    case un_workspacing: part = 1, parts = 2; return 2;
-    case un_root_check:
-    case un_root_read: parts = 3; return 3;
-    case un_make:
-    case un_copy: part = 1, parts = 3; return 3;
-    case un_back: part = 2, parts = 3; return 3;
-    case un_publish: part = parts = 3; return 3;
-    case un_close:
-    case un_hash_stage: parts = 2; return 4;
-    case un_flash: part = 1, parts = 2; return 4;
-    case un_count:
-    case un_remove: return 5;
-    default: part = 1; return 5; // the close, the restart
-    }
+uint32_t uninstall_progress(uint32_t& done, uint32_t& total, uint32_t& unit) {
+    return uninstall_job.preview || !uninstall_active() ? 0u : uninstall_at(done, total, unit);
 }
 uint32_t workspace_swap(const char* target) { return workspace_begin(target, false); }
 bool workspace_needs_swap(const char* id) { return ws_needs_swap(id); }

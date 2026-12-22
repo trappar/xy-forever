@@ -62,6 +62,8 @@ void held_step(Result& r) {
         const uint32_t os = xy_forever::usb_menu::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
         if (os != app.uninstall_os) {
             XYF_SIM_LOG("menu: uninstall restores: %u", os);
+            if (os == 7) app.settings_note = xy_forever::usb_menu::uninstall_check_note();
+            if (os == 7) XYF_SIM_LOG("menu: uninstall check: %s", app.settings_note ? app.settings_note : "");
             dirty = 1;
         }
         app.uninstall_os = os;
@@ -188,10 +190,6 @@ Pass action_effect(Result& r, Menu& m, uint32_t action, bool boots) {
     if (action == uint32_t(Action::pick_startup)) { // the Firmware page's knob 2
         xy_forever::mods_io::startup_pick(app.entry);
         XYF_SIM_LOG("menu: base picked: %s", app.catalog->items[app.entry].id);
-        return pass_next;
-    }
-    if (action == uint32_t(Action::check_stock)) {
-        if (xy_forever::usb_menu::check_recovery()) app.base_note = "Stock check unavailable. Try again.";
         return pass_next;
     }
     if (action == uint32_t(Action::mark_base)) { // the Firmware page's m4: a delete mark, or its undo

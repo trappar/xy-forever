@@ -29,11 +29,10 @@ void log_shown(const char* line) {
 // the uninstall's progress screen (mods_view.hpp uninstall_progress), in the plans' layout.
 xyf::mods::Progress uninstall_run XYF_DATA = {};
 bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrome) {
-    uint32_t part = 0, parts = 1, done = 0, total = 0, unit = 0;
-    const uint32_t step = xy_forever::usb_menu::uninstall_progress(part, parts, done, total, unit);
-    if (!step) return false;
-    xyf::mods::uninstall_progress(uninstall_run, line, step, xy_forever::usb_menu::uninstall_steps, part, parts, done,
-                                  total, unit, xyf::clock::ms());
+    uint32_t done, total, unit;
+    const uint32_t stage = xy_forever::usb_menu::uninstall_progress(done, total, unit);
+    if (!stage) return false;
+    xyf::mods::uninstall_progress(uninstall_run, line, stage, done, total, unit, xyf::clock::ms());
     xyf::mods::draw_progress(fb, uninstall_run, &chrome, mods_frame);
     return true;
 }

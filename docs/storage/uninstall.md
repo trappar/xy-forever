@@ -1,0 +1,60 @@
+# Uninstall
+
+Part of [content state](content-state.md). What uninstall restores, checks and keeps.
+
+The Uninstall page and the website check the available files before confirmation. The
+`boot.restore_status` command starts a check with mode 1 and returns its result with mode 0.
+Only a verified OS gets a confirmation token. Uninstall rechecks the image hash, display name,
+source and completeness of the recovery set. A different result requires a new confirmation.
+A check that cannot finish says why in its job's detail, on the page and to a client: the space to
+free for a complete restore, or an unfinished content switch. Leaving the page stops the check it
+started at the next read, never a client's check or an uninstall.
+A host from before 1.51 can still start the same checks and uninstall with its original request.
+
+The progress screen's bar covers the whole job. Each stage has a share by its measured time
+(`target/ui/step_times.hpp` `uninstall_ms`), filled by its bytes done, or by its files when XY
+Forever's are removed. `job.status` reports the running stage's count. The website divides its
+bar the same way (`web/src/lib/job-bar.ts`).
+
+With a complete recovery set, uninstall reads the verified 1.2.1 list even if the library entry
+is gone. It checks the free space for a second copy of every factory file, the root OS and a
+metadata reserve. It refuses a linked parent folder or an unfinished content journal. Each of
+the 839 factory files, including the catalog, replaces the live name. This discards changes at
+those paths. A private copy must match the expected hash on both read and read-back before
+rename. Files go through the same create flags as regular storage writes, with no link to the
+sealed blob. The device makes no attempt to recreate timestamps, inode numbers or a historical
+permission mask.
+
+The content state says `switching` until every file has been published. After a power loss,
+return to the menu and check again. A retry needs enough free space for the full operation.
+
+With the `previous` entry's content installed, its own files may exist only in `content/`. After the
+space check the job writes `job.json` with `previous` as both target and previous entry and no
+default, then moves the files into `firmware/previous/content/` (`st_keep`) before the `switching`
+marker. The journal ends with the job, so a cut or failure before that puts the previous OS's
+content back at the next start; later, picking the previous OS installs its kept files as usual.
+Every other entry's live files have a kept copy or a blob already.
+
+The restored files are ordinary writable ones, as an owner's replacement is. The file
+`recovery/restored`, written before the first of them, tells the two apart: while it exists, the next
+switch (the replay after a cut, or another firmware after a failure) replaces every factory file and
+removes those its target does not carry. It then deletes the file. Edits not yet restored go too, as
+the owner confirmed.
+
+The verified recovery files stay available through the boot writer's read-back. After boot
+commit a cut can leave manager files behind even though the stock OS is bootable.
+
+With only the stock OS, the page warns that the factory set is incomplete. The original
+library switch and its safeguards still apply. Edits at official paths other than the catalog
+can survive. A missing official path or a catalog that cannot be put back stops the operation.
+If the entry needed to switch back is gone, the preview checks the previous and upgrade
+images instead. With neither, the result has a verified OS but no target. Supply the original
+1.2.1 firmware archive to restore the missing factory files.
+
+For both 1.2.1 paths, `adopt_uninstall_tidy` accepts the official state or the installed record
+for the exact stock entry just restored. It checks the official paths and catalog and removes
+non-official regular files outside protected user and DLC areas. This includes extra files added
+by other tools. It leaves links and removes a directory only when all entries it had were removed.
+The target workspace is restored before parked workspaces are removed. The manager tree includes
+other firmware, disabled packs, uploads and recovery. Active packs stay in place with their current
+file modes. The developer menu marker and the real bootloader are untouched.

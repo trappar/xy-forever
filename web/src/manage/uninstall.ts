@@ -1,5 +1,6 @@
 import { LIBRARY_ROOT as LIBRARY, STATUS, STOCK_ID, isXyfError, jobStatus, protocol } from 'xy-forever';
-import type { Client } from 'xy-forever';
+import type { Client, RestoreChoice } from 'xy-forever';
+import { UNINSTALL_MS, barFraction, uninstallStage } from '@/lib/job-bar.ts';
 
 interface UsbDevice {
   vendorId: number;
@@ -20,7 +21,7 @@ export async function stockVisible(serial: string, usb: Usb | undefined): Promis
   );
 }
 
-/** The copies the OP-XY may restore, in its order (target/menu/usb_menu_adopt.hpp check_sources): OS 1.2.1 from
+/** The copies an OP-XY that cannot preview its restore (before protocol 1.51) may restore, in its order: OS 1.2.1 from
  * upgrade/ (any os.ldr there counts: only its bytes say whether it is OS 1.2.1) or the library's OS 1.2.1 entry, then
  * the previous OS's entry, then the upgrade entry's. */
 const STOCK_COPIES = ['/yaffs2/upgrade/firmware/blackfin/bin', `${LIBRARY}/${STOCK_ID}`];
@@ -68,27 +69,57 @@ async function restoredOs(client: Client): Promise<string | null> {
 
 /** The page's own words for a failed uninstall's status code (job.status code; protocol statuses), with the OS it
  * restores when that is known; the OP-XY's own line (at most 31 characters over USB) only for a code not here. */
-const FAILURES: Record<number, (os: string | null) => string> = {
+const FAILURES: Record<number, (os: string | null, detail: string) => string> = {
   [STATUS.sha]: () => 'An OS copy on your OP-XY did not verify',
   [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
   [STATUS.not_found]: () =>
-    'A file the uninstall needs is missing on your OP-XY. If you deleted OP-XY 1.2.1, add its .tfw on the Firmware page and restart before trying again',
-  [STATUS.too_large]: (os) => `${os ?? 'The OS to restore'} is too large to restore`,
+    'A file needed to uninstall is missing. Choose Uninstall again to supply the original 1.2.1 .tfw, then restart',
+  // the OP-XY's line has the amount: "Free 62 MB for stock files"
+  [STATUS.too_large]: (os, detail) =>
+    `Not enough free space. ${/^Free \d/.test(detail) ? detail : `Free some space for ${os ?? 'the OS to restore'}`}, then choose Uninstall again`,
   [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
   [STATUS.install]: (os) => (os ? `${os}: boot partition check failed` : 'Boot partition check failed'),
   [STATUS.link]: () => 'Your OP-XY lost the link to its storage',
   [STATUS.refused]: () => 'Files on your OP-XY are not as the uninstall expects',
 };
 
+/** A legacy menu has no verified preview. Never present a folder name as a checked restore target. */
+export function uninstallWarning(choice: RestoreChoice | null): string {
+  let restore: string;
+  if (!choice) {
+    restore =
+      'This version of XY Forever can’t preview the result. It tries OS 1.2.1, then a previous OS. Update XY Forever first to verify what it can restore.';
+  } else if (choice.target !== 'stock') {
+    const source = choice.target === 'previous' ? 'previous OS' : 'OS saved from the upgrade folder';
+    const reason = choice.os ? 'OS 1.2.1 needs its factory files.' : 'Stock OS 1.2.1 is unavailable.';
+    restore = `${reason} Your OP-XY will restore the ${source}, ${choice.label}. This won’t return it to stock.`;
+  } else if (!choice.content) {
+    restore = `Your OP-XY will restore ${choice.label} without a verified factory set. Edits may remain and missing files could stop uninstall.`;
+  } else {
+    restore = `Your OP-XY will restore ${choice.label} and its original factory files. Edits and extra files in the factory area will be lost.`;
+  }
+  return [
+    restore,
+    'Back up anything you want to keep. Uninstall removes other firmware, parked workspaces, disabled sound packs, queued uploads and XY Forever settings.',
+    'Your projects and active sound packs stay. The developer menu setting stays the same. Keep your OP-XY powered until it restarts.',
+  ].join('\n\n');
+}
+
+const changed = 'The restore check is no longer valid. Choose Uninstall again to check what your OP-XY can restore.';
+
 /** Starts the OP-XY's job once, after confirmation. USB only carries its receipt and progress: step gets what the
  * OP-XY does now and how far (null: no measure). os: the OS it restored, when certain (restoredOs). */
 export async function uninstallXyf(
   client: Client,
   step: (label: string, fraction: number | null) => void,
+  choice: RestoreChoice | null,
 ): Promise<{ serial: string; completed: boolean; os: string | null }> {
   step('Starting uninstall on your OP-XY…', null);
-  const os = await restoredOs(client);
-  const { job, serial } = await client.call('boot.uninstall_start', { confirm: 1 }).catch((error: unknown) => {
+  if (!choice && client.info.hello.answers(protocol.TYPE['boot.restore_status'])) throw new Error(changed);
+  const os = choice?.label ?? (await restoredOs(client));
+  const request = choice ? { confirm: 1, token: choice.token } : { confirm: 1 };
+  const { job, serial } = await client.call('boot.uninstall_start', request).catch((error: unknown) => {
+    if (choice && isXyfError(error, 'refused')) throw new Error(changed, { cause: error });
     if (isXyfError(error, 'disconnected', 'timeout'))
       throw new Error(
         'The browser lost contact before your OP-XY acknowledged the uninstall. Check its screen to see whether it started.',
@@ -98,6 +129,8 @@ export async function uninstallXyf(
   });
   if (!job) throw new Error('The OP-XY did not return an uninstall job.');
   const unit = new TextDecoder().decode(serial).replace(/\0+$/, '');
+  let stage = 0,
+    bar = 0; // of the whole uninstall, never back
   for (;;) {
     // The stock writer can occupy B during a poll. A suspended tab can miss its final status before reboot.
     const status = await jobStatus(client, job, { timeoutMs: 900_000 }).catch((error: unknown) => {
@@ -114,10 +147,13 @@ export async function uninstallXyf(
       return { serial: unit, completed: true, os };
     }
     if (status.final) {
-      const words = FAILURES[status.code]?.(os) ?? (status.detail || status.error);
+      if (choice && status.code === STATUS.refused) throw new Error(changed);
+      const words = FAILURES[status.code]?.(os, status.detail) ?? (status.detail || status.error);
       throw new Error(`Uninstall ${status.phase}: ${words}.`);
     }
-    step(status.detail || 'Restoring your OS', status.total ? status.done / status.total : null);
+    stage = uninstallStage(stage, status.phase, status.detail);
+    bar = Math.max(bar, barFraction(UNINSTALL_MS, stage, status.done, status.total));
+    step(status.detail || 'Restoring your OS', bar);
     await client.pause(400);
   }
 }

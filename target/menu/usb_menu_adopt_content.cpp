@@ -287,7 +287,7 @@ U32 adopt_read(AdoptSlot& a, U32 error) {
     }
     return U32(r.value);
 }
-// upgrade/'s os.ldr hashed as stock 1.2.1 in this boot (by the OS 1.2.1 entry's adoption or the uninstall's check).
+// upgrade/'s os.ldr hashed as stock 1.2.1 in this boot (by the OS 1.2.1 entry's adoption).
 // Nothing writes in upgrade/ while XY Forever runs (SAFETY.md: the engine refuses it on both processors, MTP too), so the
 // upgrade entry's adoption takes that answer instead of hashing the same bytes again.
 U32 upgrade_stock XYF_DATA = 0;
@@ -301,9 +301,8 @@ void adopt_next(AdoptSlot& a, bool differs) {
         if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
     }
     const bool previous = a.copy == usb_menu::adopt_previous, upgrade = a.copy == usb_menu::adopt_upgrade;
-    const bool check = a.copy == usb_menu::adopt_check;
-    if (a.from == 0 || previous || check) a.differs |= differs;
-    if (++a.from != (previous ? xa::previous_count : upgrade ? 1u : check ? xa::check_count : xa::stock_count)) {
+    if (a.from == 0 || previous) a.differs |= differs;
+    if (++a.from != (previous ? xa::previous_count : upgrade ? 1u : xa::stock_count)) {
         a.step = ad_open;
         return;
     }

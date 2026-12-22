@@ -65,8 +65,7 @@ enum class Action : uint32_t {
                // settings_note)
     pick_startup, // knob 1's push or knob 2 on a Firmware row: catalog entry `entry` is saved as the startup
     // base
-    mark_base, // m4 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
-    check_stock // m3 on Firmware verifies stock recovery, independent of the selection
+    mark_base // m4 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
 };
 // Main menu rows, in order. No MTP mode row (MTP is always on with the composite USB device). No Info
 // row (Settings' About). No Uninstall row on home (it is About's last row, and the web app's).
@@ -144,8 +143,12 @@ struct State {
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
     // what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
     // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
-    // entry, 4 none, 5 the upgrade entry (upgrade/'s other OS).
+    // entry, 4 none, 5 the upgrade entry, 6 OS 1.2.1 with incomplete factory content, 7 failed check,
+    // 8 the OS is verified but the factory set needed for a switch is gone.
     uint32_t uninstall_os;
+    bool can_uninstall() const {
+        return uninstall_os == 2 || uninstall_os == 3 || uninstall_os == 5 || uninstall_os == 6;
+    }
     // StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).
     uint32_t storage;
     const char* note;
@@ -169,7 +172,7 @@ struct State {
     // base_marks, base_deletable (the caller's, every pass): a bit per catalog entry marked for deletion (the next boot
     // deletes it), and one per entry m4 can mark; base_note: the page's line (why m4 or knob 2 did nothing).
     uint32_t base_selected, base_marks, base_deletable;
-    const char *base_note, *recovery_note;
+    const char* base_note;
 };
 // Holding + or - moves through lists.
 // A row's flags (pack_flags): on (saved on for the current base; a pack installed without our records too, until

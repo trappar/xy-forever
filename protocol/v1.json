@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.50",
+    "version": "1.51",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -437,15 +437,16 @@
       "type": "0x22", "name": "boot.uninstall_start", "symbol": "uninstall_start", "class": "product", "since": "1.38", "switch": null,
       "summary": "start the device's stock restoration and restart",
       "timeout_ms": 5000, "destructive": true, "while_busy": "busy",
-      "request": {"size": [4, 4], "fields": [
-        {"name": "confirm", "type": "u32", "doc": "1 after the owner confirms uninstall"}
+      "request": {"size": [4, 8], "optional_fields": "all_or_none", "fields": [
+        {"name": "confirm", "type": "u32", "doc": "1 after the owner confirms uninstall"},
+        {"name": "token", "type": "u32", "optional": true, "doc": "since 1.51, the boot.restore_status result the owner confirmed"}
       ]},
       "reply": {"size": [20, 20], "extensible": true, "on_error": "status", "fields": [
         {"name": "job", "type": "u32", "doc": "job id to pass to job.status"},
         {"name": "serial", "type": "bytes[16]", "doc": "unit USB serial, zero padded when unavailable; match it to the stock USB device after restart"}
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
-      "doc": "Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, that check ends and the uninstall starts (it checks again); any other work answers `busy`. The device restores official 1.2.1 content and firmware, removes XY Forever's files, verifies the stock boot write and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
+      "doc": "Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, a request without a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A stale or unavailable token is refused. The device rechecks the selected source and stops before restoration if the confirmed destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
     },
     {
       "type": "0x23", "name": "boot.recovery", "symbol": "recovery", "class": "product", "since": "1.50", "switch": null,
@@ -463,6 +464,25 @@
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
       "doc": "Mode 1 checks the current bytes, including factory blobs, without changing startup. It answers busy until the first start's setup or a boot plan has ended. Poll job.status and then read mode 0. A missing source is a completed check with the corresponding result zero. A local 1.2.1 OS backup goes in /yaffs2/xy-forever/recovery/backup.ldr. An original 1.2.1 firmware archive goes in /yaffs2/xy-forever/inbox/recovery-121.tfw for on-device import at boot."
+    },
+    {
+      "type": "0x24", "name": "boot.restore_status", "symbol": "restore_status", "class": "product", "since": "1.51", "switch": null,
+      "summary": "check what uninstall can restore before confirmation",
+      "timeout_ms": 5000, "destructive": false, "while_busy": "busy",
+      "request": {"size": [4, 4], "fields": [
+        {"name": "mode", "type": "u32", "doc": "0 reads the last result, 1 starts a fresh check"}
+      ]},
+      "reply": {"size": [120, 120], "extensible": true, "on_error": "status", "fields": [
+        {"name": "job", "type": "u32", "doc": "running check ID or zero"},
+        {"name": "checked", "type": "u32", "doc": "1 for a completed check"},
+        {"name": "os", "type": "u32", "doc": "1 for a verified stock OS 1.2.1 image"},
+        {"name": "content", "type": "u32", "doc": "1 for a complete verified stock factory set"},
+        {"name": "target", "type": "u32", "doc": "0 unavailable, 1 OP-XY 1.2.1, 2 previous OS, 3 upgrade OS"},
+        {"name": "token", "type": "u32", "doc": "pass to boot.uninstall_start for this restore target, zero when unavailable"},
+        {"name": "label", "type": "bytes[96]", "doc": "display name of the verified target, UTF-8, zero padded"}
+      ]},
+      "errors": ["bad_request", "busy", "link", "storage", "refused"],
+      "doc": "Start a fresh check before presenting uninstall. It verifies and preserves recovery files as boot.recovery does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. If the check ends with `checked` 0, `job.status` for its job has the reason in `detail`, such as the space to free for a complete restore or a content switch to finish or undo. Show the target and warn when stock recovery is incomplete. Never confirm an unavailable result."
     },
     {
       "type": "0x30", "name": "device.reboot", "symbol": "reboot", "class": "product", "since": "1.0", "switch": null,
@@ -1253,7 +1273,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.50;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea01f7000f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35303b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303166373030306637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30460410b8"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.51;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea01f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35313b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303166373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3061613259"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,

@@ -105,6 +105,17 @@ test('Home links official updates to the boot sequence and explains when to use 
   const updates = page.getByRole('link', { name: 'official releases' });
   await expect(updates).toBeInViewport();
   await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
+  const cards = page.locator('#owners article');
+  await expect(cards.locator('h3')).toHaveText([
+    'Choose what boots',
+    'Manage sound packs',
+    'Pick up where you left off',
+    'Access all your files',
+    'Change your mind',
+    'Go back to stock',
+  ]);
+  await expect(cards.first().getByRole('img', { name: 'PLAY' })).toBeVisible();
+  await expect(cards.last()).toContainText("If you need a copy of the official 1.2.1 firmware, we'll let you know.");
   const channel = page.getByText(/available in Preview or Canary/);
   await expect(channel).toBeVisible();
   await updates.click();

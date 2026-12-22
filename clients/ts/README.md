@@ -105,8 +105,18 @@ before anything is sent; so does a command a newer 1.x device retired (it leaves
 If `recoverySupported(client)`, `await checkRecovery(client)` returns the verified OS and factory content status
 independently. Pass `{ refresh: true }` to check and preserve current files again. With the owner’s chosen bytes,
 `await supplyRecovery(client, data)` accepts the exact 1.2.1 archive (queued until restart) or OS-only backup
-(checked immediately). `await backupStockOs(client)` returns verified OS bytes. Retain the original archive for
+(checked immediately). Pass `{ archiveOnly: true }` if you need the factory files. `await backupStockOs(client)`
+returns verified OS bytes. Retain the original archive for
 the factory files.
+
+Before uninstall on protocol 1.51 or later, `await previewRestore(client)` verifies the restore target.
+A completed check with no usable target throws `RestoreUnavailable` with the verified `os` and `content`
+flags. Offer to supply the original firmware and check again before asking for confirmation.
+When a target is available, show the owner its `label`, the `target` (stock, previous, or upgrade) and whether the stock `os` and
+factory `content` are verified. Ask for confirmation after explaining [what uninstall removes](../../docs/guide/troubleshooting.md#uninstall).
+Only then pass the returned `token` alongside `confirm: 1` to `boot.uninstall_start`. A failed check or
+refused token must stop the action. Check again and get fresh confirmation. A client on an older device
+receives `null` because there is no preview.
 
 ## Developing in this repository
 

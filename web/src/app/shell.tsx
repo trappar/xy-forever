@@ -6,7 +6,8 @@
 import type { ReactNode } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
-import { useIsMutating } from '@tanstack/react-query';
+import { useIsMutating, useQuery } from '@tanstack/react-query';
+import { checkRecovery, recoverySupported } from 'xy-forever';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
@@ -17,7 +18,7 @@ import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { AskDialog } from '@/app/ask.tsx';
 import { useConnection } from '@/link/connection.ts';
-import { Recovery } from '@/manage/recovery.tsx';
+import { RecoveryOffer } from '@/manage/recovery.tsx';
 import { useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
 import { disconnect, useAction } from '@/link/device.ts';
 import { openManage } from '@/link/detect.ts';
@@ -182,12 +183,20 @@ function DisconnectButton() {
 /** Once, after the Install page hands over: how to open the menu later, and how to manage it from here. */
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
+  const client = useConnection((s) => s.client);
+  const uploading = useIsMutating() > 0;
+  const check = useQuery({
+    queryKey: ['recovery'],
+    enabled: installed && !!client && recoverySupported(client),
+    queryFn: () => checkRecovery(client!),
+  });
+  const missing = check.data && !(check.data.os && check.data.content) ? check.data : null;
   const close = () => {
     useConnection.setState({ installed: false });
     openManage();
   };
   return (
-    <Dialog open={installed} onOpenChange={(open) => !open && close()}>
+    <Dialog open={installed && !!client} onOpenChange={(open) => !open && !uploading && close()}>
       <DialogContent
         data-testid="installed"
         aria-describedby={undefined}
@@ -214,12 +223,17 @@ function InstalledDialog() {
             </span>
           </li>
         </ol>
-        <Recovery setup />
-        <div className="flex justify-end">
-          <Button variant="default" onClick={close}>
-            Open Device
-          </Button>
-        </div>
+        {client && missing ? (
+          <div className="border-t border-line pt-5">
+            <RecoveryOffer setup client={client} status={missing} close={close} />
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <Button variant="default" onClick={close}>
+              {check.isFetching ? 'Skip for now' : 'Open Device'}
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

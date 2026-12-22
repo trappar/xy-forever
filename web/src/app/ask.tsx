@@ -65,7 +65,7 @@ export function AskDialog() {
   if (asked.value === null)
     return (
       <AlertDialog open onOpenChange={close}>
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto wrap-anywhere">
           <AlertDialogHeader>
             <AlertDialogTitle>{asked.title}</AlertDialogTitle>
             <AlertDialogDescription>{asked.body}</AlertDialogDescription>

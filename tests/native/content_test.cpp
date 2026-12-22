@@ -1039,6 +1039,34 @@ TEST_CASE("factory content: a file replaced by its owner stays through switches,
     }
 }
 
+TEST_CASE("factory content: a switch after an unfinished stock restore replaces its ordinary files, at each cut") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    Files newer = official_files;
+    newer["samples/s.wav"] = "new sample";
+    newer.erase("display/a.svg");
+    add_factory(io.t, "newer", newer);
+    for (const auto& f : official_files) io.t.objects.erase(C + f.first); // each its own writable file
+    io.t.files[restored] = "";
+    const Tree before = io.t;
+    io.requests = 0;
+    REQUIRE(run(io, "newer") == st_done);
+    const long requests = io.requests;
+    for (long n = 1; n <= requests; ++n) {
+        FakeIo interrupted;
+        interrupted.t = before;
+        interrupted.cut_at = n;
+        run(interrupted, "newer");
+        FakeIo resumed;
+        resumed.t = interrupted.t;
+        REQUIRE(run(resumed, "newer") == st_done);
+        for (const auto& f : newer) CHECK(resumed.t.files.at(C + f.first) == f.second);
+        CHECK_FALSE(resumed.t.files.count(C + "display/a.svg"));
+        CHECK_FALSE(resumed.t.files.count(restored));
+    }
+}
+
 TEST_CASE("factory content: adopted upgrade without a content set leaves the active files alone") {
     FakeIo io;
     io.t = migrate_seed();

@@ -125,9 +125,9 @@ export async function disconnect(): Promise<void> {
 }
 
 /** A text file on the device, or null when it is not there. */
-export async function readText(client: Client, path: string): Promise<string | null> {
+export async function readText(client: Client, path: string, signal?: AbortSignal): Promise<string | null> {
   try {
-    return new TextDecoder().decode(await client.readFile(path));
+    return new TextDecoder().decode(await client.readFile(path, { signal }));
   } catch (e) {
     if (isXyfError(e, 'not_found')) return null;
     throw e;

@@ -184,6 +184,12 @@ void present() {
     if (kind == xyf::screen::saver) ++saver_frames;
     if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
     namespace U = xy_forever::usb_menu;
+    uint32_t done, total, unit;
+    if (const uint32_t stage = kind == xyf::screen::uninstall ? U::uninstall_progress(done, total, unit) : 0) {
+        static xyf::mods::Progress run; // as key_ui's draw_uninstall
+        xyf::mods::uninstall_progress(run, U::uninstall_message(), stage, done, total, unit, xyf::clock::ms());
+        log_bar_frame(run);
+    }
     const uint32_t marks = U::host_marks(); // as key_ui's draw_screen: the marks, the lines, the question
     const bool seen = U::host_seen(), hollow = (marks & 4u) != 0, mtp = (marks & 8u) != 0;
     if (hollow != usb_hollow) xyf_sim::log("menu: usb mark %s at %u ms", hollow ? "hollow" : "solid", device_ms());

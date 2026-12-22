@@ -58,11 +58,3 @@ takes the saved official copy or puts it back ([content state](content-state.md)
 On the device's Firmware page knob 1's push or knob 2 picks the selected base as the startup firmware (on home, knob 2
 turned on the firmware row steps through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
 boots it with its content.
-
-## Uninstall
-
-After the switch back to 1.2.1, `adopt_uninstall_tidy` accepts the legacy official state or the installed
-record for the exact stock entry just restored. It removes non-official regular files and puts back
-a changed catalog (each official list's official entries, the official SHA-256, else error 22). It refuses an
-unfinished switch or a missing official path. Edits at other official paths survive. Links stay; a folder goes only when every entry
-it had was removed, deepest first. Its detail is `tidy <id>`.

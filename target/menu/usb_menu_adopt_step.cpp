@@ -21,18 +21,12 @@ static void find_entry(AdoptSlot& a) {
                                                 adopt_fail(a, xc::e_list, P::s_storage);
     a.step = ad_open;
 }
-// ad_open: the copy's source opened, its marks cleared (a check's, or the previous OS's, next copy).
+// ad_open: the copy's source opened, its marks cleared (the previous OS's next copy).
 static void open_source(AdoptSlot& a) {
     const AdoptKind k = adopt_kind(a);
-    if (k.other && (catalog_index(xa::check_ids[a.from - xa::check_previous]) == ~0u ||
-                    !record_sha(xa::check_manifests[a.from - xa::check_previous], a.got)))
-        return adopt_next(a, false); // no such entry (or no record of its image)
     if (k.from_upgrade && catalog_index(xa::stock_id) != ~0u) return adopt_next(a, false); // OS 1.2.1 boots
     if (k.upgrade && upgrade_stock) return adopt_next(a, true); // hashed already: stock 1.2.1, no entry
-    a.in = a.io.open(k.check    ? xa::check_sources[a.from] :
-                     k.previous ? xa::previous_sources[a.from] :
-                                  xa::stock_sources[a.from],
-                     false);
+    a.in = a.io.open(k.previous ? xa::previous_sources[a.from] : xa::stock_sources[a.from], false);
     join(a.path, a.folder, "/os.ldr");
     a.moved = k.previous && a.from == xa::previous_moved;
     if (a.in == -2) return adopt_next(a, false);
@@ -64,14 +58,9 @@ static void previous_hashed(AdoptSlot& a, const AdoptKind& k, bool stock, bool x
 static void image_hashed(AdoptSlot& a, const AdoptKind& k, const xyf_core::hash::Digest& d) {
     const bool stock = a.bytes == stock_bytes() && sha_equal(d.bytes, stock_sha());
     for (U32 i = 0; i != 32; ++i) a.image[i] = d.bytes[i];
-    if (stock && !k.previous && a.from == 0) upgrade_stock = 1; // xa::source (stock, check, upgrade jobs)
+    if (stock && !k.previous && a.from == 0) upgrade_stock = 1; // xa::source (stock, upgrade jobs)
     a.image_bytes = a.bytes;
     const bool xyf = a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1;
-    if (k.check) { // the first that checks is the one the uninstall restores (a.from); nothing written
-        if (!(k.other ? sha_equal(d.bytes, a.got) : stock)) return adopt_next(a, true);
-        a.step = ad_closing;
-        return;
-    }
     if (k.upgrade) return upgrade_hashed(a, d, stock, xyf);
     if (!k.previous) {
         if (!stock) return adopt_next(a, true);
@@ -89,8 +78,8 @@ static void hash_piece(AdoptSlot& a) {
     a.crc = xyf::crc::update(a.crc, a.piece, n);
     if (k.previous || k.upgrade) adopt_scan(a, a.piece, n);
     a.bytes += n;
-    if (a.bytes > (k.other ? image_capacity : k.previous || k.upgrade ? xa::max_image : stock_bytes()))
-        return k.previous || k.upgrade || k.other ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next(a, true);
+    if (a.bytes > (k.previous || k.upgrade ? xa::max_image : stock_bytes()))
+        return k.previous || k.upgrade ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next(a, true);
     if (n) return;
     xyf_core::hash::Digest d;
     if (close_in(a) < 0 || !a.sha.finish(d)) return adopt_fail(a, xc::e_read, P::s_storage);

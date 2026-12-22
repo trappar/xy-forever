@@ -363,7 +363,10 @@ template<class Io> static void remove_step(Job& j, Io& io) {
     if (j.managed && j.leg != 2) {
         // A replacement made by the owner is no longer our alias. Keep it, including on
         // replay. Older packagers' independent .part files are not ours either.
-        if (j.leg == 0 && f.hash) {
+        if (j.leg == 0 && j.replace_all) {
+            j.leg = 1;
+            return;
+        } else if (j.leg == 0 && f.hash) {
             managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(j.record.data + f.hash));
             const int r = io.stat_asset(j.path, j.asset.kept);
             if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
@@ -376,7 +379,7 @@ template<class Io> static void remove_step(Job& j, Io& io) {
             managed_asset::File live;
             const int r = io.stat_asset(j.path, live);
             if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
-            if (!r && managed_asset::same_file(live, j.asset.kept)) {
+            if (!r && (j.replace_all || managed_asset::same_file(live, j.asset.kept))) {
                 j.leg = 3;
                 return;
             }
@@ -473,6 +476,7 @@ template<class Io> static void catalog_step(Job& j, Io& io) {
 // st_final: the record for the target, last.
 template<class Io> static void final_step(Job& j, Io& io) {
     if (j.leg == 0) {
+        if (j.replace_all && io.unlink(restored) < 0) return fail(j, io.lost() ? e_link : e_write, 0, restored);
         if (plan(j, false)) j.leg = 1;
         return;
     }

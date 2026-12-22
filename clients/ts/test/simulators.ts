@@ -66,10 +66,12 @@ const QUERY = `
 import json
 from xyf_dev import paths, sim
 build, no_build = paths.verified_build()
+archive = paths.FIRMWARE / 'official' / 'opxy_firmware_1_2_1.tfw'
 print(json.dumps({
     'no_build': no_build,
     'why': sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent'),
     'sessions': str(paths.SESSIONS),
+    'stock_tfw': str(archive) if archive.is_file() else None,
     'stock_os_ldr': str(sim.STOCK_OS) if sim.STOCK_OS.is_file() else None,
     'xyf_build': str(build / 'candidate.ldr') if build else None}))
 `;
@@ -234,11 +236,13 @@ export function findSimulator(): Found {
   const found = JSON.parse(query.stdout) as {
     why: string | null;
     sessions: string;
+    stock_tfw: string | null;
     stock_os_ldr: string | null;
     xyf_build: string | null;
     no_build: string | null;
   };
   const fixtures: Record<string, string> = {};
+  if (found.stock_tfw) fixtures['stock_tfw'] = found.stock_tfw;
   if (found.stock_os_ldr) fixtures['stock_os_ldr'] = found.stock_os_ldr;
   if (found.xyf_build) fixtures['xyf_build'] = found.xyf_build;
   return { why: found.why, sessions: found.sessions, fixtures, noBuild: found.xyf_build ? null : found.no_build };
