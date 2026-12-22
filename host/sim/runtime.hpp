@@ -68,6 +68,9 @@ struct Shared {
     std::atomic<int64_t> space; // bytes yaffs may still write (< 0: unlimited)
     std::atomic<int32_t> statfs_override, statfs_block_bytes, statfs_free_blocks, statfs_fail;
     std::atomic<int32_t> storage_ops, play, cuts;
+    // Test hook (set hold_after N): A stands still right after its Nth storage operation from now, the disk as a power cut
+    // there leaves it (status hold_after: -1), until hold_after is set again (to the next N, or 0).
+    std::atomic<int32_t> hold_after;
     std::atomic<int32_t> b_listening; // the USB CDC endpoint is open (TCP port listening)
     std::atomic<uint32_t> usb_bus_resets; // control "unplug": the cable out and in (B closes its client)
     std::atomic<int32_t> log_open_passes; // the menu log's file kept open over more passes (stock.cpp log_kept_open)

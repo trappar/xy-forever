@@ -19,6 +19,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <map>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -392,6 +393,11 @@ void storage_op_done() {
         Message m = {message_magic, k_event, 0, 0, e_cut, 0, 0, 0, 0, 0, 0};
         send_message(m, 0);
         for (;;) idle_pause(0, true); // the board cuts the power
+    }
+    const int32_t hold = shared->hold_after;
+    if (hold > 0 && (shared->hold_after = hold > 1 ? hold - 1 : -1) < 0) {
+        wake(2); // an advance is answered now
+        while (shared->hold_after < 0) usleep(200); // not idle: the clock stands still too
     }
 }
 #include "stock_otp.ipp"

@@ -27,7 +27,8 @@ words of that processor (the reboot marker after the OS started).
   `a_slow_ms`, `drop_request`, `drop_body`, `cable_pull` (bytes), `stall_replies` (while set, no reply leaves B, as
   an IN urb that never completes).
 - **Storage** (storage operations, then a power cut and a PLAY power-on): `space`, `fail_write` (the Nth write,
-  boot partition too), `fail_mount`, `vanish_marker`, `cut_after`, `fail_select` (switches, then fails),
+  boot partition too), `fail_mount`, `vanish_marker`, `cut_after`, `hold_after` (A stands still
+  there instead, status `hold_after` -1, any `advance` answered at once, the disk as a cut leaves it, until it is set again), `fail_select` (switches, then fails),
   `fail_unmount` (while set), `fail_open` (A's), `fail_list` (the library's), `fail_dlc_list` (content/dlc's
   opendir: EMFILE), `full_path` (240 B, no NUL).
 - **Delays**, in device time: `mount_ms`, `rw_mount_ms`, `unmount_ms`, `a_stall_now`.
