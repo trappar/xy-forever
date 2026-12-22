@@ -25,9 +25,11 @@ figures): the hard bounds (xyf_bounds.py) end a hang. XYF_BUDGETS=off only repor
 
 import hashlib
 import os
+import shutil
 import statistics
 import struct
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -107,6 +109,29 @@ def tier_of(item):
     return next((m.name for m in item.iter_markers() if m.name in TIERS), 'fast')
 
 
+def own_temp_folder(config):
+    """Every temporary file of a run in one folder of its own, gone at its end: a stopped test's too. A run that was
+    killed leaves its folder; the next one deletes it."""
+    parent = Path(tempfile.gettempdir())
+    for left in parent.glob('xyf-run-*-*'):
+        try:
+            os.kill(int(left.name.split('-')[2]), 0)
+        except ProcessLookupError:
+            shutil.rmtree(left, ignore_errors=True)
+        except PermissionError, ValueError:
+            pass
+    folder = tempfile.mkdtemp(prefix='xyf-run-%d-' % os.getpid())
+    before = os.environ.get('TMPDIR')
+
+    def end():
+        tempfile.tempdir = None
+        os.environ.pop('TMPDIR') if before is None else os.environ.update(TMPDIR=before)
+        shutil.rmtree(folder, ignore_errors=True)
+
+    tempfile.tempdir, os.environ['TMPDIR'] = folder, folder  # the workers and what the tests start inherit it
+    config.add_cleanup(end)
+
+
 def pytest_configure(config):  # a conftest's runs before pytest-timeout's, which reads the setting
     if config.getoption('timeout') is None:  # --timeout=N wins
         config.option.timeout = bounds.TEST_S  # past it, HUNG (xyf_bounds.py)
@@ -119,6 +144,7 @@ def pytest_configure(config):  # a conftest's runs before pytest-timeout's, whic
     xyf_select.register(config)
     config.pluginmanager.register(CpuClock(), 'xyf-cpu')
     if not hasattr(config, 'workerinput'):
+        own_temp_folder(config)
         config.pluginmanager.register(Budgets(config), 'xyf-budgets')
         if config.rootpath == ROOT:  # not a planted run (test_budgets, test_hang_bounds)
             config.pluginmanager.register(FailureLog(), 'xyf-failures')

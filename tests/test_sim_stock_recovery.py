@@ -21,6 +21,7 @@ from xy_forever.usb_proto import ids
 class OfficialSetup(packs.PackSetup):
     """OP-XY 1.2.1 in the library and its (synthetic) factory files in content/, two of them read in several pieces."""
 
+    content_listed = False
     files = {
         **adopt.OFFICIAL,
         'samples/even.wav': bytes(reversed(range(256))) * 64,  # two whole 8 KiB reads
@@ -364,6 +365,7 @@ class ArchiveSetup(packs.PackSetup):
 
     check, restart = OfficialSetup.check, OfficialSetup.restart
     image = GOOD_OS
+    content_listed = False
 
     def setUp(self):
         env = patch.dict(

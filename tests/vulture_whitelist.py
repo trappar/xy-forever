@@ -25,3 +25,6 @@ EBUSY, EMFILE  # test_simulator.py
 HOME_EMPTY  # test_ui_flow.py
 BUILD_ID  # test_xyf_stage2.py
 CHECK_MAGIC, CHECK_SIZE, CHECK_STAGE1  # test_xyf_stage2_service.py
+
+# Read by the tempfile module.
+tempdir  # conftest.py

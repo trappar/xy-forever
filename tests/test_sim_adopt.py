@@ -382,7 +382,7 @@ class Onboarding(AdoptBase):
         """An OP-XY updated from an earlier XY Forever never runs the setup; its entry gets its content set."""
 
         def updated(root):  # its entry as the earlier first start left it: no content set
-            sim.seed(root, self.image)
+            sim.seed(root, self.image, listed=False)
             seeder({})(root)
             (root / 'xy-forever/converged.json').write_text(mark_text(root, 'opxy-121'))
 

@@ -53,6 +53,7 @@ class Startup(I.PackSetup):
         return {p.relative_to(self.root).as_posix(): p.read_bytes() if p.is_file() else None for p in files}
 
     def test_saved_only_and_a_marked_firmware_refused(self):
+        self.assertNotIn('content list is in the library', self.log_path.read_text(errors='replace'))  # sim.seed's own
         before = self.untouched()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):  # xyf-host startup, as a developer picks it
@@ -164,6 +165,7 @@ class RanDeleted(I.PackSetup):
     """Development A is the default (it ran last); OP-XY 1.2.1 is picked and A marked for deletion."""
 
     pick, written = Startup.pick, Startup.written
+    content_listed = False  # its cut counts the list's renames
 
     def seeded(self):
         F.FirmwareDelete.seeded(self)
