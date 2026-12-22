@@ -245,8 +245,7 @@ class XyfBootTest(unittest.TestCase):
         # and b's next request header replaced it before a's poll sampled it. Every command of the
         # staged session is now a request that waits in a's pool slot and that a's loop answers.
         send = body(SOURCE, 'bool b_send(Stock121PeerSession& session, U32 item, U32 wait_ms = xyf_boot::command_ms) {')
-        self.assertIn('return b_ask(session, Stock121PeerSession::command_tag << 16 | (item & 0xffu) << 8 |', send)
-        self.assertIn('wait_ms);', send)
+        self.assertIn('return b_ask(session, peer_services::command_value(item, ++b_sequence), wait_ms);', send)
         ask = body(SOURCE, 'bool b_ask(Stock121PeerSession& session, U32 value, U32 wait_ms) {')
         order = [
             ask.index(t)

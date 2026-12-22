@@ -319,13 +319,18 @@ Reply unlink(const char* path) { return path_request(path, file_engine::op_unlin
 Reply rmdir(const char* path) { return path_request(path, file_engine::op_rmdir, 0x27, 0); }
 Reply opendir(const char* path) { return path_request(path, file_engine::op_list, 0x2e, 0); }
 Reply stat(const char* path, uint8_t* record) { return query(path, 0x22, record, record_bytes); }
+// A failed request's status. Past its bound (link) it stays out: A may still answer it (an open: a handle B never
+// closes), so the mount is stale.
+static uint32_t stale_if_link(const Reply& r, volatile uint32_t& mounted) {
+    if (r.outcome == link) mounted = mounted_stale;
+    return status(r.outcome);
+}
 uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uint32_t& mounted) {
     if (error == emfile) return xyf::usbp::s_storage;
     if (!folder && error == enoent) return xyf::usbp::s_not_found; // (opendir's errno may be an older one)
     uint8_t record[record_bytes];
     const Reply r = stat(path, record);
-    if (r.outcome == link) mounted = mounted_stale;
-    if (r.outcome) return status(r.outcome);
+    if (r.outcome) return stale_if_link(r, mounted);
     if (!r.value || r.error != enoent) return xyf::usbp::s_storage;
     return folder ? missing(path, mounted) : xyf::usbp::s_not_found;
 }
@@ -431,17 +436,14 @@ Reply readdir(uint32_t folder, uint8_t* entry) {
 volatile U32 command_sequence XYF_DATA = 0;
 Reply serving_start(uint32_t& expected_ack) {
     if (left_session) return outcome(busy);
-    const U32 value = U32(Stock121PeerSession::command_tag) << 16 | (storage_server::command_item & 0xffu) << 8 |
-                      (++command_sequence << 3 & 0xf8u);
+    const U32 value = peer_services::command_value(storage_server::command_item, ++command_sequence);
     expected_ack = peer_services::command_ack(value);
     Stock121PeerSession* session = 0;
     const Reply s = partition_out(session, op_command, value, 0, 0);
     return leave(session, s, request_ms);
 }
 uint32_t serving() {
-    // The low three bits stay 0 (A's bootloader's select takes the argument & 7: the user area).
-    const U32 value = U32(Stock121PeerSession::command_tag) << 16 | (storage_server::command_item & 0xffu) << 8 |
-                      (++command_sequence << 3 & 0xf8u);
+    const U32 value = peer_services::command_value(storage_server::command_item, ++command_sequence);
     const Reply r = partition(op_command, value, 0, 0);                  // a command item, bounded
     a_rpc = !r.outcome && U32(r.value) == peer_services::command_ack(value);
     if (r.outcome) return status(r.outcome);
@@ -478,19 +480,14 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
     if (file_engine::decide_engine(file_engine::op_read, path) != file_engine::allow) return xyf::usbp::s_refused;
     const uint32_t ready = mount_ready(mounted);
     if (ready != xyf::usbp::s_ok) return ready;
-    // Past its bound a request stays out: A may still answer it (an open: a handle B never closes).
-    auto failed = [&mounted](const Reply& r) -> uint32_t {
-        if (r.outcome == link) mounted = mounted_stale;
-        return status(r.outcome);
-    };
     const Reply o = open(path, 0);                                       // op 0x29, O_RDONLY
-    if (o.outcome) return failed(o);
+    if (o.outcome) return stale_if_link(o, mounted);
     if (o.value < 0) return open_failed(path, false, o.error, mounted);
     const int fd = o.value;
     U32 code = xyf::usbp::s_ok;
     if (offset) {
         const Reply k = seek(fd, int(offset));                           // op 0x2c SEEK_SET
-        if (k.outcome) return failed(k);
+        if (k.outcome) return stale_if_link(k, mounted);
         if (k.value != int(offset)) code = xyf::usbp::s_range;
     }
     for (U32 guard = 0; guard != 4096 + (capacity >> 10) && code == xyf::usbp::s_ok; ++guard) {   // 7 MiB copies
@@ -505,7 +502,7 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
             return code;
         }
         const Reply g = read(fd, room ? out + bytes : probe, room ? (room < chunk ? room : chunk) : 1u);   // op 0x2a
-        if (g.outcome) return failed(g);
+        if (g.outcome) return stale_if_link(g, mounted);
         if (g.value < 0) {
             code = xyf::usbp::s_storage;
             break;
@@ -522,7 +519,7 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
         return code;
     }                            // closed in finish_read
     const Reply c = close(fd);                                           // op 0x2d
-    if (c.outcome) return failed(c);
+    if (c.outcome) return stale_if_link(c, mounted);
     return code;
 }
 void finish_read(const Open& left, volatile uint32_t& mounted) {
@@ -545,10 +542,7 @@ uint32_t folder_page(uint32_t folder, const char* path, uint32_t skip, bool last
     count = bytes = 0;
     const Reply r = folder_request(
         folder, fe::list_page | (last ? fe::list_last : 0) | room << fe::list_room_shift | skip, fe::list_bytes);
-    if (r.outcome) {
-        if (r.outcome == link) mounted = mounted_stale;
-        return status(r.outcome);
-    }
+    if (r.outcome) return stale_if_link(r, mounted);
     const U32 value = U32(r.value), n = value & 0xfffu, entries = value >> fe::list_count_shift & 0xfffu;
     if (r.value <= 0 || !(value & fe::list_page_ok) || n > room || entries > fe::list_count_max)
         return xyf::usbp::s_storage;
@@ -584,8 +578,7 @@ uint32_t missing(const char* path, volatile uint32_t& mounted) {
         const char* const name = at + n;
         at[--n] = 0;
         const Reply d = opendir(at);
-        if (d.outcome == link) mounted = mounted_stale;
-        if (d.outcome) return status(d.outcome);
+        if (d.outcome) return stale_if_link(d, mounted);
         if (!d.value || d.value == -1) continue;
         uint8_t page[2 * (6 + max_name)];
         uint32_t count = 0, more = 1, bytes = 0, code = xyf::usbp::s_ok;
@@ -600,8 +593,7 @@ uint32_t missing(const char* path, volatile uint32_t& mounted) {
         }
         if (code == xyf::usbp::s_link) return code; // nothing more is sent
         const Reply c = closedir(U32(d.value));
-        if (c.outcome == link) mounted = mounted_stale;
-        if (c.outcome) return status(c.outcome);
+        if (c.outcome) return stale_if_link(c, mounted);
         return code != xyf::usbp::s_ok ? code : found ? xyf::usbp::s_storage : xyf::usbp::s_not_found;
     }
 }
@@ -612,12 +604,8 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
     if (file_engine::decide_engine(file_engine::op_list, path) != file_engine::allow) return xyf::usbp::s_refused;
     const uint32_t ready = mount_ready(mounted);
     if (ready != xyf::usbp::s_ok) return ready;
-    auto failed = [&mounted](const Reply& r) -> uint32_t {
-        if (r.outcome == link) mounted = mounted_stale;
-        return status(r.outcome);
-    };
     const Reply d = opendir(path);                                      // op 0x2e
-    if (d.outcome) return failed(d);
+    if (d.outcome) return stale_if_link(d, mounted);
     if (!d.value || d.value == -1) return open_failed(path, true, d.error, mounted); // NULL
     // The whole skip in this one request: about 1 ms an entry the first time after a start, so only a folder of some
     // 5,000 entries read from deep inside could pass the request's bound.
@@ -626,7 +614,7 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
                          folder_page(U32(d.value), path, skip, true, out, capacity, count, bytes, more, mounted);
     if (code == xyf::usbp::s_link) return code; // nothing more is sent
     const Reply c = closedir(U32(d.value)); // op 0x30
-    if (c.outcome) return failed(c);
+    if (c.outcome) return stale_if_link(c, mounted);
     return code;
 }
 

@@ -282,5 +282,10 @@ private:
     Result submit(const xyf_core::peer::Request& request);
     void respond(U32 result);
 };
+// A command item's argument (ask). The low three bits stay 0: should it reach A's bootloader (seconds after a
+// restart), the stock select takes the argument & 7 as the partition: 0, the user area.
+static inline U32 command_value(U32 item, U32 sequence) {
+    return U32(Stock121PeerSession::command_tag) << 16 | (item & 0xffu) << 8 | (sequence << 3 & 0xf8u);
+}
 }}
 #endif

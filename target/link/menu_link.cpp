@@ -11,7 +11,6 @@ Result result XYF_DATA = {magic};
 
 namespace {
 using namespace xy_forever;
-using peer_services::Stock121PeerSession;
 volatile uint32_t sequence XYF_DATA = 0;
 }
 
@@ -25,10 +24,7 @@ void usb_patience(uint32_t ms) { xyf_boot::link_patience(ms); }
 bool usb_idle() { return xyf_boot::link_idle(); }
 uint32_t keepalives() { return xyf_boot::link_keepalives(); }
 bool usb_command(uint32_t item) {
-    // The low three bits stay 0: should it reach a's bootloader (seconds after a restart), the
-    // stock select takes the argument & 7 as the partition: 0, the user area.
-    const bool ok =
-        xyf_boot::link_value(Stock121PeerSession::command_tag << 16 | (item & 0xffu) << 8 | (++sequence << 3 & 0xf8u));
+    const bool ok = xyf_boot::link_value(peer_services::command_value(item, ++sequence));
     if (ok) file_client::count_answer();
     // these put A in its file loop (A's set_rpc), so B's file requests reach it
     bool files = item == storage_server::command_item || item == storage_server::install_item;
