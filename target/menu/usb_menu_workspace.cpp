@@ -97,9 +97,7 @@ static void workspace_finish_now(WorkspaceSlot& w, U32 error, U32 code) {
     w.error = error;
     w.code = code;
     w.step = ws_ended;
-    w.ended_ms = now();
-    job_state = job_ended;
-    gc_defer_ms = now();
+    job_finish(w.ended_ms);
 }
 
 U32 workspace_begin(const char* target, bool only_if_exists) {
@@ -216,9 +214,6 @@ static void workspace_step(WorkspaceSlot& w) {
     case ws_enter_write: {
         const U32 code = enter_writes();
         if (code != P::s_ok) return workspace_finish_now(w, code == P::s_link ? xc::e_link : xc::e_write, code);
-        storage_used = 1;
-        writes_due = 1;
-        writes_ms = now();
         w.at = 0;
         w.step = w.length ? ws_write_open : w.write_next;
         return;
@@ -345,12 +340,7 @@ void workspace_pump() {
     WorkspaceSlot& w = wslot();
     const U32 start = now();
     while (w.step < ws_closing && now() - start < job_slice_ms) workspace_step(w);
-    if (w.step == ws_closing && !closing) {
-        w.step = ws_ended;
-        w.ended_ms = now();
-        job_state = job_ended;
-        gc_defer_ms = now();
-    }
+    if (w.step == ws_closing && !closing) workspace_finish_now(w, w.error, w.code);
 }
 
 void workspace_view(JobView& v) {
@@ -362,29 +352,15 @@ void workspace_view(JobView& v) {
     v.total = ws_ended;
     v.error = w.step == ws_ended ? w.error : 0u;
     v.status = w.code;
-    v.debris = 0;
-    v.commit = 0;
 }
 
 void workspace_status(uint8_t seq, U32 want) {
     const WorkspaceSlot& w = wslot();
-    uint8_t* p = files;
-    const U32 code = want && want != w.id ? P::s_not_found : P::s_ok;
-    P::put32(p, code);
-    if (code != P::s_ok) {
-        result.last_status = code;
-        send(P::t_job_status, seq, p, 4);
-        return;
-    }
     const U32 phase = w.step != ws_ended ? 0u : w.error ? U32(xc::phase_failed) : U32(xc::phase_done);
     const U32 values[11] = {
         w.id, phase, w.step, ws_ended, w.error, w.code, (w.step == ws_ended ? w.ended_ms : now()) - w.started_ms,
         0,    0,     0,      0};
-    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
-    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
-    for (U32 i = 0; i != 31 && w.target[i]; ++i) p[48 + i] = uint8_t(w.target[i]);
-    result.last_status = code;
-    job_status_send(seq, p);
+    job_status_reply(seq, want, values, w.target);
 }
 
 // Whether id is currently the active (or mid-park/restore) workspace in workspace-state.json.

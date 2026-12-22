@@ -279,11 +279,7 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         }
         {
             const uint8_t* hash = g.refs.data + (g.refs.count + g.cursor) * 32u;
-            for (uint32_t i = 0; i != 32; ++i) {
-                g.candidate[2 * i] = "0123456789abcdef"[hash[i] >> 4];
-                g.candidate[2 * i + 1] = "0123456789abcdef"[hash[i] & 15u];
-            }
-            g.candidate[64] = 0;
+            xyf_core::text::hex_text(g.candidate, hash, 32);
             char target[240];
             if (!path(g.path, root, "/") || !path(target, g.path, g.candidate) || io.unlink(target) < 0) return -1;
         }

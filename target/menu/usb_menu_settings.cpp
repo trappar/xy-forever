@@ -65,11 +65,7 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
         end = m < length ? config_text_end(payload, packs, length, 1023) : length;
     }
     if (code == P::s_ok && end + 1 + 32 != length) code = P::s_bad_request;
-    if (code == P::s_ok) {
-        xyf_core::hash::Sha256 h;
-        xyf_core::hash::Digest d;
-        if (!h.update(payload, end + 1) || !h.finish(d) || !sha_equal(d.bytes, payload + end + 1)) code = P::s_sha;
-    }
+    if (code == P::s_ok && !sha_is(payload, end + 1, payload + end + 1)) code = P::s_sha;
     const char* reason = "";
     const char* const text = reinterpret_cast<const char*>(payload);
     if (code == P::s_ok && version == 1)

@@ -91,7 +91,7 @@ bool content_scan(xmenu::State& s) {
         c.folders[i] = c.rows[i].folder;
     }
     content_carry(c.lists[c.front ^ 1u], actual);
-    c.free_known = system_free(c.free_kib); // the free disk now (storage.space's figure)
+    c.free_known = !system_free(c.free_kib); // the free disk now (storage.space's figure)
     return true;
 }
 // An imported pack's facts: its manifest (what teenage engineering's sound packs carry) and its record.
@@ -99,7 +99,7 @@ void content_read_pack(U32 i) {
     ContentPage& c = content;
     const xpk::Pack& p = shown_packs().packs[i];
     ContentRow& r = c.rows[i];
-    char path[file_engine::max_path], json[512], source[xpk::name_bytes];
+    char path[file_engine::max_path], json[512];
     uint32_t got = 0;
     r.read = 1;
     if (join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
@@ -112,8 +112,9 @@ void content_read_pack(U32 i) {
         xpk::manifest_text(json, got, "version", r.version, sizeof(r.version));
         xpk::manifest_text(json, got, "author", r.author, sizeof(r.author));
     }
-    uint8_t runs = 0;
-    pack_record_read(p.id, source, runs, &r.bytes);
+    PackRecord record;
+    pack_record_read(p.id, record);
+    r.bytes = record.bytes;
 }
 // inbox-packs.json read into kept_facts (absent or unreadable: none kept). s_ok, else s_link or s_busy: again.
 U32 inbox_load() {
@@ -141,13 +142,7 @@ U32 inbox_load() {
         if (!id || !json::unsigned_value(json::get(e, "size"), file) ||
             !json::unsigned_value(json::get(e, "bytes"), bytes))
             continue;
-        U32 n = 0;
-        for (; n != 16; ++n) {
-            const uint32_t h = xt::hex_digit(id[n]);
-            if (h == 16) break;
-            f.key[n >> 1] = uint8_t(n & 1 ? f.key[n >> 1] | h : h << 4);
-        }
-        if (n != 16 || id[16]) continue;
+        if (!xt::hex_bytes(id, xt::length(id), f.key, 8)) continue;
         const char* const fields[4] = {"folder", "name", "version", "author"};
         char* const outs[4] = {f.folder, f.name, f.version, f.author};
         const U32 rooms[4] = {sizeof(f.folder), sizeof(f.name), sizeof(f.version), sizeof(f.author)};
@@ -211,11 +206,7 @@ U32 inbox_store() {
     w.raw(",\"packs\":[");
     for (U32 k = 0; k != n; ++k) {
         char id[17];
-        for (U32 i = 0; i != 8; ++i) {
-            id[2 * i] = "0123456789abcdef"[f[k].key[i] >> 4];
-            id[2 * i + 1] = "0123456789abcdef"[f[k].key[i] & 15];
-        }
-        id[16] = 0;
+        xt::hex_text(id, f[k].key, 8);
         w.raw(k ? ",{\"id\":\"" : "{\"id\":\"");
         w.raw(id);
         w.raw("\"");

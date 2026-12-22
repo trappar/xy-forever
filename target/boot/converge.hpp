@@ -102,13 +102,8 @@ static inline bool setup_running(const uint8_t* text, uint32_t length) {
 // The fingerprint record (schema xy-forever.converged): inputs (64 hex), default (the id): bytes, 0 when it does not
 // fit. Only XY Forever writes it; its readers compare the exact bytes.
 static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target) {
-    static const char hex[] = "0123456789abcdef";
     char d[65];
-    for (uint32_t i = 0; i != 32; ++i) {
-        d[2 * i] = hex[digest[i] >> 4];
-        d[2 * i + 1] = hex[digest[i] & 15u];
-    }
-    d[64] = 0;
+    xyf_core::text::hex_text(d, digest, 32);
     xyf_core::json::Writer w;
     w.begin(out, capacity, mark_schema);
     w.text("inputs", d);

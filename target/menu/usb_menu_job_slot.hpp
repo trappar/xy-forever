@@ -59,9 +59,6 @@ struct GarbageIo : ContentIo {
             if (code == P::s_link) link = 1;
             return -1;
         }
-        storage_used = 1;
-        writes_due = 1;
-        writes_ms = now();
         return 0;
     }
     int open(const char* p, bool write) { return write && prepare_write() ? -1 : ContentIo::open(p, write); }
@@ -111,7 +108,8 @@ extern volatile U32 job_usb;
 extern U32 plan_step_now;
 extern U32 plan_steps_now;
 extern char plan_label_now[32];
-void job_status_send(uint8_t seq, uint8_t* p);
+void job_finish(U32& ended_ms);
+void job_status_reply(uint8_t seq, U32 want, const U32 (&values)[11], const char* detail);
 static inline JobSlot& slot() { return *XYF_PTR(JobSlot*, XYF_JOB_REGION_BEGIN); }
 extern volatile U32 blob_collecting;
 extern volatile U32 package_active;
@@ -142,8 +140,7 @@ bool busy_refuses(U32 type, bool later);
 bool join(char* out, const char* a, const char* b, const char* c = "");
 U32 decimal_text(char* at, U32 v);
 // ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit
-const U32 one_entry = 6 + file_client::max_name;
-// calls per sweep
+const U32 one_entry = 6 + file_client::max_name; // a file.list page of one entry
 enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
 bool tree_begin(Tree& t, const char* folder);
 U32 tree_change(U32 op, const char* path);
@@ -176,7 +173,7 @@ bool cleanup_can();
 U32 gone_path(char* out);
 bool cleanup_blocked();
 bool cleanup_works();
-bool system_free(U32& kib);
+U32 system_free(U32& kib, U32* bytes = 0);
 void deleted_sweep_begin(U32* files = 0);
 U32 deleted_sweep_step(); // a TreeStep
 extern xl::Times save_times;

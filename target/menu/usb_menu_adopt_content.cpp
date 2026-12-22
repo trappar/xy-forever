@@ -186,7 +186,7 @@ bool content_line(char* text, U32& n, const char* prefix, const char* rel, const
     const U32 p = xt::length(prefix), r = xt::length(rel);
     if (n + 64 + 2 + p + r + 1 > xa::text_bytes) return false;
     char* out = text + n;
-    hex_text(out, d);
+    xt::hex_text(out, d, 32);
     out += 64;
     *out++ = ' ';
     *out++ = ' ';
@@ -263,9 +263,6 @@ bool adopt_window(AdoptSlot& a) {
         adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
         return false;
     }
-    storage_used = 1;
-    writes_due = 1;
-    writes_ms = now();
     return true;
 }
 // the previous entry's kept file a.kept_at: content/<rel> (src) or tmp/adopt-ID/content/<rel>.
@@ -338,10 +335,8 @@ void adopt_pump() {
         }
     }
     a.step = ad_ended;
-    a.ended_ms = now();
-    job_state = job_ended;
     boot_sweep = 3;
-    gc_defer_ms = now();
+    job_finish(a.ended_ms);
 }
 static U32 adopt_phase(const AdoptSlot& a) {
     if (a.step == ad_ended) return a.error ? U32(xc::phase_failed) : U32(xc::phase_done);
@@ -359,31 +354,24 @@ void adopt_view(JobView& v) {
     v.total = content ? a.total : v.phase == 1 || v.phase == 5 || v.phase == 6 ? image : 0u;
     v.error = a.step == ad_ended ? a.error : 0u;
     v.status = a.code;
-    v.debris = a.step == ad_ended ? a.debris : 0u;
-    v.commit = 0;
 }
-// JOB_STATUS of the adoption: as the mod job's fields (see above).
+// JOB_STATUS of the adoption.
 void adopt_status(uint8_t seq, U32 want) {
     const AdoptSlot& a = aslot();
-    uint8_t* p = files;
-    const U32 code = want && want != a.id ? P::s_not_found : P::s_ok;
-    P::put32(p, code);
-    if (code != P::s_ok) {
-        result.last_status = code;
-        send(P::t_job_status, seq, p, 4);
-        return;
-    }
     JobView v;
     adopt_view(v);
     const bool ended = a.step == ad_ended;
-    const U32 values[11] = {
-        a.id, v.phase, v.done, v.total, v.error, ended ? a.code : 0u, (ended ? a.ended_ms : now()) - a.started_ms,
-        0,    0,       0,      v.debris};
-    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
-    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
-    const char* detail = ended && !a.error ? a.target : a.detail;
-    for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
-    result.last_status = code;
-    job_status_send(seq, p);
+    const U32 values[11] = {a.id,
+                            v.phase,
+                            v.done,
+                            v.total,
+                            v.error,
+                            ended ? a.code : 0u,
+                            (ended ? a.ended_ms : now()) - a.started_ms,
+                            0,
+                            0,
+                            0,
+                            ended ? a.debris : 0u};
+    job_status_reply(seq, want, values, ended && !a.error ? a.target : a.detail);
 }
 }

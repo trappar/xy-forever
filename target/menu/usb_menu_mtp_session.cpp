@@ -30,14 +30,8 @@ static uint32_t mtp_window() { // the first change: A's write window
     if (external_change_blocked()) return P::s_busy;
     sweep_yield();
     recovery_checked = recovery_os = recovery_content = 0;
-    U32 code = enter_writes();
-    if (code == P::s_ok) {
-        storage_used = 1;
-        writes_due = 1;
-        writes_ms = now();
-        code = file_client::mount_ready(mounted);
-    }
-    return code; // then op 8 again if needed, as file.change
+    const U32 code = enter_writes();
+    return code ? code : file_client::mount_ready(mounted); // op 8 again if needed, as file.change
 }
 static bool put_running() { return uploading(); }
 bool mtp_busy() { // an operation in flight, or the leave's closes

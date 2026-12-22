@@ -720,7 +720,7 @@ class FileEngineWiringTest(unittest.TestCase):
         order = [
             'code = P::s_bad_request;',
             'storage_server::valid_rename(from, to)',
-            'sha_equal(',
+            '!confirmed',
             'enter_writes()',
             'file_client::rename(from, to, error, mounted)',
         ]

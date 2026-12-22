@@ -24,23 +24,6 @@ static inline void copy(char* to, const char* from) {
     while ((*to++ = *from++)) {}
 }
 using xyf_core::text::same;
-static inline void hex(char* out, const uint8_t* data, uint32_t n) {
-    static const char digits[] = "0123456789abcdef";
-    for (uint32_t i = 0; i != n; ++i) {
-        out[2 * i] = digits[data[i] >> 4];
-        out[2 * i + 1] = digits[data[i] & 15];
-    }
-    out[2 * n] = 0;
-}
-static inline int digit(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
-static inline bool unhex(const char* t, uint8_t* out, uint32_t n) {
-    for (uint32_t i = 0; i != n; ++i) {
-        const int a = digit(t[2 * i]), b = digit(t[2 * i + 1]);
-        if (a < 0 || b < 0) return false;
-        out[i] = uint8_t(a * 16 + b);
-    }
-    return true;
-}
 static inline bool equal(const Identity& a, const Identity& b) {
     uint8_t d = 0;
     for (uint32_t i = 0; i != 32; ++i) d |= (a.info[i] ^ b.info[i]) | (a.list[i] ^ b.list[i]);
@@ -59,7 +42,7 @@ static inline uint32_t format(const Record& r, char* t) {
     static const char* const keys[4] = {"target_info", "target_list", "previous_info", "previous_list"};
     char h[65];
     for (uint32_t i = 0; i != 4; ++i) {
-        hex(h, values[i], 32);
+        xyf_core::text::hex_text(h, values[i], 32);
         w.text(keys[i], h);
     }
     const uint32_t n = w.end();
@@ -89,9 +72,7 @@ static inline int parse(char* t, uint32_t n, Record& r) {
     uint8_t* values[4] = {r.to.info, r.to.list, r.from.info, r.from.list};
     for (uint32_t k = 0; k != 4; ++k) {
         const char* h = json::text_field(d.root, keys[k], 64);
-        uint32_t len = 0;
-        while (h && h[len]) ++len;
-        if (len != 64 || !unhex(h, values[k], 32)) return -1;
+        if (!h || !xyf_core::text::hex_bytes(h, xyf_core::text::length(h), values[k], 32)) return -1;
     }
     return 1;
 }

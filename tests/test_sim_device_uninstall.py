@@ -563,8 +563,9 @@ class DeviceUninstall(UninstallBase):
         live = self.root / 'content/display/synth.svg'
         before = live.stat().st_ino
         self.sim.set('space', 1 << 20)
-        self.start_job(token)
+        job = self.start_job(token)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'space refusal')
+        self.assertEqual(self.dev.call(ids.JOB_CANCEL, struct.pack('<I', job))[0], ids.S_STATE)  # its id is known
         self.assertRegex(self.job()[1]['detail'], r'^Free \d+ MB for stock files$')
         self.assertEqual(live.stat().st_ino, before)
         self.assertEqual((self.root / 'xy-forever/recovery/os.ldr').read_bytes(), self.image)

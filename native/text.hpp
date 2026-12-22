@@ -50,6 +50,22 @@ static inline uint32_t hex_digit(char c) {
     return c >= '0' && c <= '9' ? uint32_t(c - '0') : c >= 'a' && c <= 'f' ? uint32_t(c - 'a' + 10) : 16;
 }
 static inline bool is_hex_digit(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }
+// data[0..n) as 2 * n lowercase hex digits (no NUL).
+template<class C> static inline void hex(C* out, const uint8_t* data, uint32_t n) {
+    for (uint32_t i = 0; i != n; ++i) {
+        out[2 * i] = C("0123456789abcdef"[data[i] >> 4]);
+        out[2 * i + 1] = C("0123456789abcdef"[data[i] & 15]);
+    }
+}
+// The same, NUL-terminated.
+static inline void hex_text(char* out, const uint8_t* data, uint32_t n) {
+    hex(out, data, n);
+    out[2 * n] = 0;
+}
+// value as 8 lowercase hex digits (no NUL).
+static inline void hex32(char* out, uint32_t value) {
+    for (uint32_t i = 0; i != 8; ++i) out[i] = "0123456789abcdef"[value >> (28 - 4 * i) & 15];
+}
 // s[0..n) as count bytes of lowercase hex into out; false unless n is 2 * count and every character a hex digit.
 static inline bool hex_bytes(const char* s, uint32_t n, uint8_t* out, uint32_t count) {
     if (n != 2 * count) return false;

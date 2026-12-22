@@ -88,16 +88,16 @@ static void report_finish_item() {
     r.text_n = 0;
     bool ok =
         report_field(r, "id", r.id) && report_field(r, "type", type) && report_field(r, "version", r.manifest.version);
-    if (r.have_identity) xj::hex(h, r.identity, 32);
+    if (r.have_identity) xt::hex_text(h, r.identity, 32);
     else h[0] = 0;
     ok = ok && report_field(r, "identity", h);
     if (r.single) {
         ok = ok && report_field(r, "sha256", h);
     } else {
-        xj::hex(h, r.manifest.sha256, 32);
+        xt::hex_text(h, r.manifest.sha256, 32);
         ok = ok && report_field(r, "sha256", h);
     }
-    xj::hex(h, r.manifest.needs_os, 32);
+    xt::hex_text(h, r.manifest.needs_os, 32);
     ok = ok && report_field(r, "needs_os", h) && report_field(r, "generation", r.manifest.generation) &&
          report_field(r, "profile", r.manifest.profile) && report_field(r, "valid", r.valid ? "1" : "0");
     report_end(ok ? P::s_ok : P::s_too_large);
@@ -428,17 +428,9 @@ void job_cancel(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
     const U32 want = length == 4 ? P::get32(payload) : 0;
-    if (length == 4 && job_kind) { // a switch is repaired, not cancelled
-        const U32 running_id = job_kind == 3 ? aslot().id : job_kind == 4 ? wslot().id : cslot().id;
-        const U32 code = want && want != running_id ? P::s_not_found : P::s_state;
-        uint8_t p[8];
-        P::put32(p, code);
-        P::put32(p + 4, 0);
-        result.last_status = code;
-        send(P::t_job_cancel, seq, p, 8);
-        return;
-    }
-    const U32 code = length != 4 ? P::s_bad_request : P::s_not_found;
+    JobView v;
+    job_view(v);
+    const U32 code = length != 4 ? P::s_bad_request : !job_kind || (want && want != v.id) ? P::s_not_found : P::s_state;
     uint8_t p[8];
     P::put32(p, code);
     P::put32(p + 4, 0);

@@ -203,7 +203,6 @@ struct ContentSetWork {
 };
 constexpr U32 content_set_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static inline ContentSetWork& cwork() { return *XYF_PTR(ContentSetWork*, content_set_work); }
-bool hex_digest(const char* t, uint8_t* out);
 // The official set's digests: in the simulator, XYF_SIM_OFFICIAL_CONTENT="<list hex> <catalog hex>" (its tests'
 // synthetic content) replaces them.
 // The stock image the adoption takes (usb_menu.hpp stock_os_bytes, stock_os_sha256): in the simulator,
@@ -213,7 +212,7 @@ static inline const uint8_t* stock_sha() {
 #if defined(XYF_SIM)
     static uint8_t sim[32];
     const char* e = getenv("XYF_SIM_STOCK_OS");
-    if (e && hex_digest(e, sim) && e[64] == ' ') return sim;
+    if (e && xt::hex_bytes(e, 64, sim, 32) && e[64] == ' ') return sim;
 #endif
     return usb_menu::stock_os_sha256;
 }
@@ -243,7 +242,8 @@ static inline const uint8_t* official_digest(bool catalog) {
 #if defined(XYF_SIM)
     static uint8_t sim[64];
     const char* e = getenv("XYF_SIM_OFFICIAL_CONTENT");
-    if (e && hex_digest(e, sim) && e[64] == ' ' && hex_digest(e + 65, sim + 32)) return catalog ? sim + 32 : sim;
+    if (e && xt::hex_bytes(e, 64, sim, 32) && e[64] == ' ' && xt::hex_bytes(e + 65, 64, sim + 32, 32))
+        return catalog ? sim + 32 : sim;
 #endif
     return catalog ? usb_menu::official_catalog_sha256 : usb_menu::official_list_sha256;
 }
@@ -282,10 +282,8 @@ __attribute__((noinline)) U32 restore_catalog(uint8_t* t, U32 n);
 bool catalog_put_back(ContentSetWork& w);
 const xyf::catalog::Item* official_121(const char* id, bool& found);
 void cs_begin(AdoptSlot& a);
-U32 catalog_index(const char* id);
 U32 adopt_begin(const char* id, U32 mode);
 void adopt_fail(AdoptSlot& a, U32 error, U32 code);
-void hex_text(char* out, const uint8_t* d);
 bool record_sha(const char* path, uint8_t* out);
 bool upgrade_name(AdoptSlot& a);
 bool adopt_list_tail(AdoptSlot& a, ContentSetWork& w);

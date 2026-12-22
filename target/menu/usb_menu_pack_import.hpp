@@ -32,7 +32,6 @@ extern U32 pack_import_done;
 extern U32 pack_import_total;
 extern U32 pack_import_error;
 extern U32 pack_import_members;
-// the members this run extracted (job.status steps)
 // where a failed import stopped, for the menu log's line. site: the step << 8 | the call (pack_site),
 // plus pack_source_close / pack_link_lost / pack_cleanup; detail: the member << 16 | A's errno or 0x8000 | an outcome.
 enum PackSite : U32 {
@@ -46,7 +45,6 @@ enum PackSite : U32 {
 };
 U32 pack_fail(U32 site, U32 detail, U32 code);
 void pack_import_usb_turn();
-void storage_space_product(U32 block, U32 blocks, U32& hi, U32& lo);
 bool pack_import_checkpoint(void*);
 struct PackImportJob {
     tf::Source source;
@@ -114,11 +112,11 @@ static inline uint8_t* firmware_buffer() { return XYF_PTR(uint8_t*, firmware_buf
 U32 firmware_admit(PackImportJob& j);
 U32 firmware_window(PackImportJob& j);
 U32 firmware_held(PackImportJob& j);
+bool pack_import_busy();
 U32 pack_import_free();
 void pack_import_begun();
 U32 pack_import_status(zip::Status status);
 U32 firmware_set_aside(const char* name);
-bool pack_import_checkpoint(void* context);
 bool pack_import_name(const char* name);
 int pack_kind(ContentIo& io, const char* parent, const char* wanted);
 // a .tfw's facts for the Content page, read by the import's admission alone (pack_peek_start: the header, the

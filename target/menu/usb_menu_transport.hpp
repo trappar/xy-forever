@@ -65,7 +65,6 @@ static inline xyf_core::hash::Sha256& put_hash() {
 extern volatile U32 put_running_crc;
 extern volatile uint32_t mounted;
 extern volatile U32 read_enabled;
-extern volatile U32 storage_used;
 extern volatile U32 held;
 extern volatile U32 dry_run;
 extern volatile U32 carried_flags;

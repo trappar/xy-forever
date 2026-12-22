@@ -13,9 +13,6 @@
 namespace usb_service {
 // B owns the file session until the pack is published or scratch cleanup ends.
 
-// The record: version=1, sha256= the header's ciphertext digest, then source= the .tfw it was imported from
-// and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs), then
-// bytes= its unpacked size (every member's), which the Content page's disk figure counts.
 volatile U32 pack_import_phase XYF_DATA = pack_idle;
 U32 pack_import_done XYF_DATA = 0;
 U32 pack_import_total XYF_DATA = 0;
@@ -109,11 +106,14 @@ void pack_import_begun() {
     pack_import_done = pack_import_total = pack_import_error = pack_import_site = pack_import_detail = 0;
     pack_import_members = 0;
 }
+// Something holds the storage: no import, peek, plan or toggle now.
+bool pack_import_busy() {
+    stop_idle_gc();
+    return job_running() || recovery_pending || closing || file_client::left_out() || uploading() XYF_OR_MTP_BUSY;
+}
 // Whether an import, a peek or a plan can begin now.
 U32 pack_import_free() {
-    stop_idle_gc();
-    if (job_running() || recovery_pending || closing || file_client::left_out() || uploading() XYF_OR_MTP_BUSY)
-        return P::s_busy;
+    if (pack_import_busy()) return P::s_busy;
     if (writes_due) {
         settle_begin();
         return P::s_busy;
@@ -277,16 +277,10 @@ U32 pack_import_admit(PackImportJob& j) {
         j.installed = true;
         return P::s_state;
     }
-    uint8_t space[file_client::space_bytes];
-    const auto r = file_client::statfs("/yaffs2", space);
-    if (r.outcome) return file_client::status(r.outcome);
-    if (r.value) return P::s_storage;
-    const U32 block = P::get32(space), blocks = P::get32(space + 8);
-    if (!block) return P::s_storage;
+    U32 kib, room;
+    if (const U32 code = system_free(kib, &room)) return code;
     const U32 wanted = j.layout.bytes + j.layout.largest + (j.layout.files + 8u) * 8192u;
-    U32 hi = 0, lo = 0;
-    storage_space_product(block, blocks, hi, lo);
-    if (!hi && lo < wanted) return P::s_too_large;
+    if (room < wanted) return P::s_too_large;
     return j.source.close(true);
 }
 
@@ -307,14 +301,8 @@ U32 pack_import_admit(PackImportJob& j) {
 const U32 progress_magic = 0x50465958u, progress_version = 1, progress_head = 7 * 4 + 32, progress_ref = 34;
 static_assert(2 * (progress_head + 4096 * progress_ref + 4) <= sizeof(PackImportJob::ref_text), "two records fit");
 static void pack_resume_name(const PackImportJob& j, char* name) { // "pkg-r-" and 16 hex digits
-    const char* head = "pkg-r-";
-    U32 n = 0;
-    while (*head) name[n++] = *head++;
-    for (U32 i = 0; i != 8; ++i) {
-        name[n++] = "0123456789abcdef"[j.source.identity().bytes[i] >> 4];
-        name[n++] = "0123456789abcdef"[j.source.identity().bytes[i] & 15];
-    }
-    name[n] = 0;
+    join(name, "pkg-r-", "");
+    xt::hex_text(name + 6, j.source.identity().bytes, 8);
 }
 // The record of what is extracted so far (the members before j.member): written into progress[seq & 1].
 U32 pack_progress_write(PackImportJob& j) {
@@ -330,8 +318,8 @@ U32 pack_progress_write(PackImportJob& j) {
     for (U32 r = 0; r != j.refs; ++r) {
         out[n++] = uint8_t(j.ref_members[r]);
         out[n++] = uint8_t(j.ref_members[r] >> 8);
-        for (U32 i = 0; i != 32; ++i)
-            out[n++] = uint8_t(xt::hex_digit(j.references[r][2 * i]) << 4 | xt::hex_digit(j.references[r][2 * i + 1]));
+        xt::hex_bytes(reinterpret_cast<const char*>(j.references[r]), 64, out + n, 32);
+        n += 32;
     }
     P::put32(out + n, xyf::crc::update(0, out, n));
     n += 4;
@@ -384,10 +372,7 @@ static U32 pack_progress_read(PackImportJob& j) {
         const uint8_t* at = in + progress_head + r * progress_ref;
         j.ref_members[r] = uint16_t(at[0] | at[1] << 8);
         j.ref_order[r] = uint16_t(r);
-        for (U32 i = 0; i != 32; ++i) {
-            j.references[r][2 * i] = "0123456789abcdef"[at[2 + i] >> 4];
-            j.references[r][2 * i + 1] = "0123456789abcdef"[at[2 + i] & 15];
-        }
+        xt::hex(j.references[r], at + 2, 32);
     }
     return P::s_ok;
 }
@@ -416,8 +401,6 @@ U32 pack_import_window(PackImportJob& j) {
     if (was != -2 && was != 1) return was == -1 ? P::s_storage : P::s_state;
     U32 code = enter_writes();
     if (code) return code;
-    writes_due = storage_used = 1;
-    writes_ms = now();
     if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || (!j.firmware.id[0] && j.io.mkdir(kept_packs) < 0))
         return P::s_storage;
     if (was == 1) { // resumed: what its record says is done stays done

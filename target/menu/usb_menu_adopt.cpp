@@ -11,16 +11,6 @@ namespace usb_service {
 
 static_assert(sizeof(AdoptSlot) < 0x10000u, "below the save log's text");
 static_assert(content_set_work + sizeof(ContentSetWork) <= job_work_end - mods_metadata_bytes, "below the page's work");
-// 64 lowercase hex digits as 32 bytes (the uninstall's previous entry; the simulator's digests below).
-bool hex_digest(const char* t, uint8_t* out) {
-    for (U32 i = 0; i != 64; ++i) {
-        const char c = t[i];
-        const U32 v = c >= '0' && c <= '9' ? U32(c - '0') : c >= 'a' && c <= 'f' ? U32(c - 'a' + 10) : 16u;
-        if (v == 16) return false;
-        out[i / 2] = uint8_t(i & 1 ? (out[i / 2] << 4) | v : v);
-    }
-    return true;
-}
 // is rel (relative to content/) an official path? In the simulator, XYF_SIM_OFFICIAL_CONTENT's further fields
 // " <list>=<count>,... <path hash>..." (the catalog's lists with their official counts, at most 8; then the first four
 // bytes of each path's SHA-256, sorted) replace the lists and the table.
@@ -91,26 +81,20 @@ bool catalog_put_back(ContentSetWork& w) {
     if (w.catalog_n > xo::catalog_max) return false;
     for (U32 i = 0; i != w.catalog_n; ++i) w.restored[i] = w.catalog[i]; // the bytes as found stay
     const U32 n = restore_catalog(w.restored, w.catalog_n);
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    if (!n || !h.update(w.restored, n) || !h.finish(d) || !sha_equal(d.bytes, official_digest(true))) return false;
+    if (!n || !sha_is(w.restored, n, official_digest(true))) return false;
     w.restored_n = n;
     return true;
 }
 // An official OS 1.2.1 entry of A's catalog (its version 1.2.1, or 1.2.1+build)? 0: no catalog.
 const xyf::catalog::Item* official_121(const char* id, bool& found) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    found = false;
-    for (U32 i = 0; c && i != c->count; ++i) {
-        const xyf::catalog::Item& item = c->items[i];
-        if (!xt::same(item.id, id)) continue;
-        found = true;
-        const char* v = item.version;
-        const bool version = v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' &&
-                             (!v[5] || v[5] == '+' || v[5] == ' ');
-        return item.kind == xyf::store::kind_official && version ? &item : 0;
-    }
-    return 0;
+    const xyf::catalog::Item* item = catalog_item(id);
+    found = item != 0;
+    if (!item || item->kind != xyf::store::kind_official) return 0;
+    const char* v = item->version;
+    return v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' &&
+                   (!v[5] || v[5] == '+' || v[5] == ' ') ?
+               item :
+               0;
 }
 // The content's listing from the start: the root ("") its first folder.
 void cs_begin(AdoptSlot& a) {
@@ -124,13 +108,6 @@ void cs_begin(AdoptSlot& a) {
     w.folder_ref[w.folders++] = 0;
     a.bytes = a.total = a.differ = 0;
     a.step = cs_state;
-}
-// Library entry id in A's catalog: its index, ~0u when it is not there.
-U32 catalog_index(const char* id) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    for (U32 i = 0; c && i != c->count; ++i)
-        if (xt::same(c->items[i].id, id)) return i;
-    return ~0u;
 }
 U32 adopt_begin(const char* id, U32 mode) {
     namespace us = usb_menu;
@@ -185,14 +162,6 @@ void adopt_fail(AdoptSlot& a, U32 error, U32 code) {
     a.step = ad_closing;
     settle_begin(); // only when a write was due
 }
-void hex_text(char* out, const uint8_t* d) { // 64 lowercase hex digits and a NUL
-    static const char hex[] = "0123456789abcdef";
-    for (U32 i = 0; i != 32; ++i) {
-        out[2 * i] = hex[d[i] >> 4];
-        out[2 * i + 1] = hex[d[i] & 15u];
-    }
-    out[64] = 0;
-}
 // an entry's image SHA-256 from its manifest (path)'s "sha256":"<64 hex>" (a native record: the key once, its
 // value 64 hex); false when it cannot be read.
 bool record_sha(const char* path, uint8_t* out) {
@@ -203,10 +172,7 @@ bool record_sha(const char* path, uint8_t* out) {
         U32 k = 0;
         while (key[k] && files[i + k] == uint8_t(key[k])) ++k;
         if (key[k]) continue;
-        char hex[65];
-        for (U32 j = 0; j != 64; ++j) hex[j] = char(files[i + k + j]);
-        hex[64] = 0;
-        return hex_digest(hex, out);
+        return xt::hex_bytes(reinterpret_cast<const char*>(files + i + k), 64, out, 32);
     }
     return false;
 }
@@ -231,11 +197,10 @@ bool upgrade_name(AdoptSlot& a) {
 // The entry's manifest.json (xyf_entry package metadata) into a.text: bytes. The previous entry's carries
 // "content":"found" (its own content), its name "Open-XY" with the label's version, else "Previous OS".
 static U32 adopt_manifest(AdoptSlot& a) {
-    static const char hex[] = "0123456789abcdef";
     xg::Out o = {a.text, a.text + sizeof(a.text) - 1, true};
     char h[65], c[9], b[12];
-    hex_text(h, a.image);
-    for (U32 i = 0; i != 8; ++i) c[i] = hex[(a.crc >> (28 - 4 * i)) & 15u];
+    xt::hex_text(h, a.image, 32);
+    xt::hex32(c, a.crc);
     c[8] = 0;
     decimal_text(b, a.image_bytes);
     // upgrade/'s os.ldr (the upgrade entry, or the previous one taken from upgrade/) is named from os.version
@@ -273,10 +238,10 @@ bool adopt_list_tail(AdoptSlot& a, ContentSetWork& w) {
     if (!n || !s.update(reinterpret_cast<const uint8_t*>(a.text), n) || !s.finish(d)) return false;
     if (w.text_n + 2 * (64 + 2 + 14) > xa::text_bytes) return false;
     char* out = w.text + w.text_n;
-    hex_text(out, d.bytes);
+    xt::hex(out, d.bytes, 32);
     join(out + 64, "  manifest.json\n", "");
     out += 64 + 16;
-    hex_text(out, a.image);
+    xt::hex(out, a.image, 32);
     join(out + 64, "  os.ldr\n", "");
     w.text_n += 64 + 16 + 64 + 9;
     return true;

@@ -66,10 +66,7 @@ template<class Io> static void factory_adopt_step(Job& j, Io& io) {
         j.fd = -1;
         if (closed || !j.sha.finish(j.digest)) return fail(j, e_read, 0, path);
         uint8_t* hex = j.official.data + f.hash;
-        for (uint32_t i = 0; i != 32; ++i) {
-            hex[2 * i] = "0123456789abcdef"[j.digest.bytes[i] >> 4];
-            hex[2 * i + 1] = "0123456789abcdef"[j.digest.bytes[i] & 15];
-        }
+        xyf_core::text::hex(hex, j.digest.bytes, 32);
         if (!put(j.list, hex, 67 + f.bytes) || !managed_asset::begin(j.asset, path, hex))
             return fail(j, e_size, 0, path);
         j.leg = 6;

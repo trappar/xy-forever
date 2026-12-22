@@ -17,14 +17,14 @@ static void find_entry(AdoptSlot& a) {
     U32 there = 0;
     if (!stat_there(a, a.path, there)) return;
     if (!there) // in A's catalog: an entry unusable (incomplete); else A's scan failed
-        return catalog_index(a.target) != ~0u ? adopt_fail(a, xc::e_rename, P::s_state) :
-                                                adopt_fail(a, xc::e_list, P::s_storage);
+        return catalog_item(a.target) ? adopt_fail(a, xc::e_rename, P::s_state) :
+                                        adopt_fail(a, xc::e_list, P::s_storage);
     a.step = ad_open;
 }
 // ad_open: the copy's source opened, its marks cleared (the previous OS's next copy).
 static void open_source(AdoptSlot& a) {
     const AdoptKind k = adopt_kind(a);
-    if (k.from_upgrade && catalog_index(xa::stock_id) != ~0u) return adopt_next(a, false); // OS 1.2.1 boots
+    if (k.from_upgrade && catalog_item(xa::stock_id)) return adopt_next(a, false); // OS 1.2.1 boots
     if (k.upgrade && upgrade_stock) return adopt_next(a, true); // hashed already: stock 1.2.1, no entry
     a.in = a.io.open(k.previous ? xa::previous_sources[a.from] : xa::stock_sources[a.from], false);
     join(a.path, a.folder, "/os.ldr");
@@ -40,7 +40,7 @@ static void open_source(AdoptSlot& a) {
 static void upgrade_hashed(AdoptSlot& a, const xyf_core::hash::Digest& d, bool stock, bool xyf) {
     uint8_t kept[32]; // the previous entry holds this image already (taken from upgrade/): no second copy
     const bool held =
-        catalog_index(xa::previous_id) != ~0u && record_sha(xa::check_manifests[0], kept) && sha_equal(d.bytes, kept);
+        catalog_item(xa::previous_id) && record_sha(xa::check_manifests[0], kept) && sha_equal(d.bytes, kept);
     if (stock || xyf || held) return adopt_next(a, true);
     if (!upgrade_name(a)) return;
     a.step = ad_window;
@@ -138,7 +138,7 @@ static void kept_line(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     const char* rel = w.pool + w.extra_ref[a.kept_at];
     char hex[65];
-    hex_text(hex, a.got);
+    xt::hex_text(hex, a.got, 32);
     if (!content_line(w.text, w.text_n, "content/", rel, a.got) ||
         (!xt::same(rel, xyf::content::catalog) &&
          !(record_put(w, w.record_n == w.extra_at ? "[\"" : ",\n[\"") && record_put(w, rel) && record_put(w, "\",\"") &&

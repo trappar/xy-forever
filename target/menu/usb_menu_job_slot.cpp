@@ -242,10 +242,6 @@ int ContentIo::absent(const char* path) {
     if (code == P::s_link) link = 1;
     return code == P::s_not_found ? 1 : code == P::s_storage ? 0 : -1;
 }
-// The jobs' shared storage IO, each call one bounded file-client request.
-
-// The idle collector normally reads only; open the existing window just for a
-// proven-unreferenced blob's unlink, as tree_change does for scratch cleanup.
 
 static_assert(menu_log_area + menu_log_bytes == mtp_slot, "the menu log's slot, then the MTP session's");
 extern const char job_tmp[] = "/yaffs2/xy-forever/tmp";
@@ -256,12 +252,24 @@ volatile U32 job_counter XYF_DATA = 0;
 volatile U32 job_kind XYF_DATA = 0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 workspace swap, uninstall_kind
 volatile U32 job_usb XYF_DATA = 0; // the job was started over USB
 // the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
-// plan runs) and the step's label. Every job.status reply ends with it (job_status_send).
+// plan runs) and the step's label. Every job.status reply ends with it (job_status_reply).
 U32 plan_step_now XYF_DATA = 0;
 U32 plan_steps_now XYF_DATA = 0;
 char plan_label_now[32] XYF_DATA = {};
-// A job.status reply's 80 bytes at p (the status, 11 words, detail), then the plan's 40: sent.
-void job_status_send(uint8_t seq, uint8_t* p) {
+// The slot's job ended (its step or stage says how): the slot free, the idle collector's wait from now.
+void job_finish(U32& ended_ms) {
+    job_state = job_ended;
+    ended_ms = gc_defer_ms = now();
+}
+// A job.status reply of a job (values[0]: its id) for the id asked (want, 0: any): not_found, or its 80 bytes
+// (the status, the values, detail), then the plan's 40.
+void job_status_reply(uint8_t seq, U32 want, const U32 (&values)[11], const char* detail) {
+    if (want && want != values[0]) return (void)status_only(P::t_job_status, seq, P::s_not_found);
+    uint8_t* const p = files;
+    P::put32(p, result.last_status = P::s_ok);
+    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
+    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
+    for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
     P::put32(p + 80, plan_step_now);
     P::put32(p + 84, plan_steps_now);
     bool end = false;
@@ -386,7 +394,7 @@ static bool inside(const char* path, const char* folder) { // folder/... (folder
     for (; folder[i]; ++i)
         if (path[i] != folder[i]) return false;
     return path[i] == '/' && path[i + 1];
-} // a file.list page of one entry
+}
 const U32 sweep_cap = 600;
 static const char gone_head[] = "pkg-v1-delete-"; // a deleted pack's or firmware's folder in tmp/ (pj_move)
 static bool gone_folder(const char* name) {
@@ -423,20 +431,17 @@ bool tree_begin(Tree& t, const char* folder) {
     t.left = t.single = 0;
     return true;
 }
-// One step, depth first, the root last: the next entry's unlink, the empty folder's rmdir or nothing (a folder: into
-// it). At most one change per call; only paths under tmp/. kept: page's size, if nothing else writes to it until the
-// tree is gone: read full, its entries used up over the next steps. 0: only this call's, one entry of it used.
 U32 tree_change(U32 op, const char* path) {
     uint32_t error = 0;
     U32 code = enter_writes();
-    if (code == P::s_ok) {
-        storage_used = 1;
-        code = file_client::change(op, path, error, mounted);
-    }
+    if (code == P::s_ok) code = file_client::change(op, path, error, mounted);
     writes_due = 1;
     writes_ms = now();
     return code;
 }
+// One step, depth first, the root last: the next entry's unlink, the empty folder's rmdir or nothing (a folder: into
+// it). At most one change per call; only paths under tmp/. kept: page's size, if nothing else writes to it until the
+// tree is gone: read full, its entries used up over the next steps. 0: only this call's, one entry of it used.
 U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 kept) { // files: one more per file unlinked
     U32 n = xt::length(t.path);
     if (!kept) t.left = 0;
@@ -600,14 +605,16 @@ bool cleanup_blocked() {
         if (kind == 1 && !gone_folder(name)) return true;
     return n < 0;
 }
-bool system_free(U32& kib) {
+U32 system_free(U32& kib, U32* bytes) {
     uint8_t space[file_client::space_bytes];
     const auto r = file_client::statfs("/yaffs2", space);
-    if (r.outcome || r.value || !P::get32(space)) return false;
+    if (r.outcome) return file_client::status(r.outcome);
+    if (r.value || !P::get32(space)) return P::s_storage;
     U32 hi = 0, lo = 0;
     storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
     kib = hi >= 0x400u ? 0xffffffffu : (lo >> 10) | (hi << 22);
-    return true;
+    if (bytes) *bytes = hi ? 0xffffffffu : lo;
+    return P::s_ok;
 }
 // leftover tmp/ folders (swept_folder) and tmp/put-* files (a cut cable, a power cut, a cleanup
 // that failed) are removed when the USB service starts. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
@@ -724,7 +731,7 @@ static bool quiet_for(U32 ms) {
 static __attribute__((noinline)) void cleanup_space() {
     U32 kib;
     if (!cleanup_free || !quiet_for(cleanup_quiet_ms) || !a_serving() || file_client::mount_ready(mounted) != P::s_ok ||
-        !system_free(kib))
+        system_free(kib))
         return;
     cleanup_free = 0;
     if (!cleanup_ask && kib < cleanup_reserve_kib && cleanup_can()) cleanup_ask = 1;
@@ -788,7 +795,6 @@ void boot_sweep_turn() {
 xl::Times save_times XYF_DATA = {};
 volatile U32 save_active XYF_DATA = 0; // a menu Save holds save_times
 void save_lap(U32 part) { xl::lap(save_times, now(), part); }
-// after the content switch's slot
 
 void job_pump() {
     // The slot's job only (job_running() also covers the pack import).

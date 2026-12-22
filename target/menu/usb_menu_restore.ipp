@@ -75,12 +75,9 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     if (j.leg == space && j.index == j.official_count) {
-        uint8_t stats[file_client::space_bytes];
-        const auto r = file_client::statfs("/yaffs2", stats);
-        if (r.outcome || r.value || !P::get32(stats)) return xc::fail(j, xc::e_read, 0, "Free space");
-        U32 hi, lo;
-        storage_space_product(P::get32(stats), P::get32(stats + 8), hi, lo);
-        restore_short = hi || lo >= j.bytes ? 0u : j.bytes - lo;
+        U32 kib, room;
+        if (system_free(kib, &room)) return xc::fail(j, xc::e_read, 0, "Free space");
+        restore_short = room >= j.bytes ? 0u : j.bytes - room;
         if (cslot().check_space) {
             j.stage = xc::st_done;
             return;
@@ -93,7 +90,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         j.index = j.done = 0;
         j.folder[0] = 0;
         if (j.state.kind == xc::installed && xt::same(j.state.entry, xa::previous_id) &&
-            (!xyf_boot::catalog() || catalog_index(xa::previous_id) != ~0u)) {
+            (!xyf_boot::catalog() || catalog_item(xa::previous_id))) {
             j.managed = true; // a managed record lists the factory files too: those are not kept
             j.stage = xc::st_keep;
         } else j.record_count = 0;
@@ -147,7 +144,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     }
     xyf::blob::scratch_name(j.part, file.size);
     uint8_t expected[32];
-    if (!hex_digest(hex, expected) || io.unlink(j.part) < 0 ||
+    if (!xt::hex_bytes(hex, 64, expected, 32) || io.unlink(j.part) < 0 ||
         !xyf::blob::begin_restore(c, j.key, j.part, j.path, expected))
         return xc::fail(j, xc::e_write, 0, j.path);
     j.offset = file.size;

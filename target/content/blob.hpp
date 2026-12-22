@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "../../native/shared_const.hpp"
 #include "../../native/hash.hpp"
+#include "../../native/text.hpp"
 // Raw content-addressed files: their name is the SHA-256 of their complete bytes.
 // One bounded IO per step; publication only after the source and read-back hashes agree.
 namespace xyf { namespace blob {
@@ -37,7 +38,7 @@ static inline void scratch_name(char* out, uint32_t size) {
     static const char prefix[] = "/yaffs2/xy-forever/tmp/put-";
     uint32_t n = 0;
     for (; prefix[n]; ++n) out[n] = prefix[n];
-    for (uint32_t i = 0; i != 8; ++i) out[n + i] = "0123456789abcdef"[(size >> (28 - 4 * i)) & 15u];
+    xyf_core::text::hex32(out + n, size);
     static const char tail[] = "-b10bcace";
     for (uint32_t i = 0; i != sizeof(tail); ++i) out[n + 8 + i] = tail[i];
 }
@@ -47,11 +48,7 @@ static inline bool begin(Copy& c, const char* source, const char* temporary, con
     for (uint32_t i = 0; i != 32; ++i) c.expected[i] = expected[i];
     char name[66];
     name[0] = '/';
-    for (uint32_t i = 0; i != 32; ++i) {
-        name[1 + 2 * i] = "0123456789abcdef"[expected[i] >> 4];
-        name[2 + 2 * i] = "0123456789abcdef"[expected[i] & 15];
-    }
-    name[65] = 0;
+    xyf_core::text::hex_text(name + 1, expected, 32);
     return path(c.source, source, "") && path(c.temporary, temporary, "") && path(c.target, root, name);
 }
 // Copy an immutable blob to a fresh, ordinary file.

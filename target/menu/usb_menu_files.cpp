@@ -186,6 +186,12 @@ bool sha_equal(const uint8_t* a, const uint8_t* b) {
     for (U32 i = 0; i != 32; ++i) d |= a[i] ^ b[i];
     return !d;
 }
+// want is the SHA-256 of data's n bytes (a request's confirmation).
+bool sha_is(const uint8_t* data, U32 n, const uint8_t* want) {
+    xyf_core::hash::Sha256 h;
+    xyf_core::hash::Digest d;
+    return h.update(data, n) && h.finish(d) && sha_equal(d.bytes, want);
+}
 
 void put_end(uint8_t seq) {
     U32 code = P::s_ok;
@@ -331,7 +337,7 @@ void settle_writes(bool catalog) {
     }
     settle_end(v, catalog);
 }
-// The same close at the mod job's end without waiting in op 9: yaffs's
+// The same close at a job's end without waiting in op 9: yaffs's
 // checkpoint after megabytes took 0.3 s to about 17 s on the device, and B's loop answered no USB
 // meanwhile (not even HELLO). settle_turn, every pass, ends it once A answered or the bound passed (then
 // no catalog fetch: it would find the request still out and end the link; a late answer frees it).
@@ -390,15 +396,11 @@ void window_release() {
 }
 }}
 namespace usb_service {
-// The catalog item B's menu lists for a library id (n bytes), or 0.
-static const xyf::catalog::Item* catalog_item(const char* id, U32 n) {
+// The catalog item B's menu lists for a library id, or 0.
+const xyf::catalog::Item* catalog_item(const char* id) {
     const xyf::catalog::Catalog* catalog = xyf_boot::catalog();
-    for (U32 i = 0; catalog && i != catalog->count; ++i) {
-        const char* e = catalog->items[i].id;
-        U32 k = 0;
-        while (k != n && e[k] == id[k]) ++k;
-        if (k == n && !e[n]) return &catalog->items[i];
-    }
+    for (U32 i = 0; catalog && i != catalog->count; ++i)
+        if (xt::same(catalog->items[i].id, id)) return &catalog->items[i];
     return 0;
 }
 
@@ -424,7 +426,6 @@ U32 default_commit(U32 hash) {
     if (code == P::s_ok) {
         // a writes right after it answers the commit. One more command is the barrier:
         // a's loop answers it only once the write has returned (bounded).
-        storage_used = 1;
         menu_link::usb_patience(write_patience_ms);
         if (!menu_link::usb_command(storage_server::usb_mode_item)) code = P::s_link;
         menu_link::usb_patience(0);
@@ -457,7 +458,7 @@ U32 prepare_now(const char* request_id, U32 n) {
     if (code == P::s_ok) code = xy_forever::mods_io::startup_check(id); // the catalog as A has it now
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
     // The content switch installs it first (a job) and writes the default when it succeeded.
-    const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id, n) : 0;
+    const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id) : 0;
     if (item && ((item->flags & xyf::catalog::flag_content_missing) || content_pending(id))) {
         code = content_begin(id, false);
         if (code == P::s_ok) code = P::s_started;
@@ -481,15 +482,13 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
     const char* const sent = reinterpret_cast<const char*>(payload);
     char id[xyf::store::max_id + 1] = {};
     U32 code = P::s_ok, chosen = 0;
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
     if (n + 1 + 32 != length || n > xyf::store::max_id || !xyf::store::valid_id(sent)) code = P::s_bad_request;
-    else if (!h.update(payload, n) || !h.finish(d) || !sha_equal(d.bytes, payload + n + 1)) code = P::s_sha;
+    else if (!sha_is(payload, n, payload + n + 1)) code = P::s_sha;
     else if (!menu_link::usb_link_up()) code = P::s_link;
     if (code == P::s_ok) {
         frame_id(id, sent, n); // before the settle
         settle_writes(); // A's window closed, the catalog fetched again
-        const xyf::catalog::Item* item = catalog_item(id, n);
+        const xyf::catalog::Item* item = catalog_item(id);
         code = !menu_link::usb_link_up()                          ? P::s_link :
                !item                                              ? P::s_not_found :
                (item->flags & 1u)                                 ? P::s_ok :

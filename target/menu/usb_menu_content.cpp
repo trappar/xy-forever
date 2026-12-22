@@ -74,10 +74,7 @@ void content_text(ContentSlot& c, const char* a, const char* b, const char* d) {
 // Library entry id as the menu names a firmware (menu firmware_name: its name, then its version; one added
 // from a host by its name alone), never by its id; fallback when the library does not list it.
 const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    const xyf::catalog::Item* item = 0;
-    for (U32 i = 0; c && i != c->count && !item; ++i)
-        if (xt::same(c->items[i].id, id)) item = &c->items[i];
+    const xyf::catalog::Item* item = catalog_item(id);
     if (!item || !item->name[0]) return fallback;
     U32 at = 0;
     for (U32 i = 0; i != sizeof(item->name) && item->name[i] && at + 1 < bytes; ++i) out[at++] = item->name[i];
@@ -152,9 +149,6 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
                    job_work_end - XYF_JOB_REGION_BEGIN - job_slot_bytes - content_slot_bytes))
         return P::s_bad_request;
     if ((code = enter_writes()) != P::s_ok) return code;
-    storage_used = 1;
-    writes_due = 1;
-    writes_ms = now(); // closed when the switch ends
     c.io.link = 0;
     c.id = ++job_counter;
     c.started_ms = c.ended_ms = now();
@@ -217,6 +211,34 @@ static void recovery_mark(ContentSlot& c) {
         if (again || !c.menu) return;
     }
     c.io.rmdir(sr::retry);
+}
+// One step of the journal's removal after a job whose default is in (cleaning: 0 at first): its write window, then a
+// file per step. tree_failed: code says why the window did not open, 0 for a file that stayed.
+static U32 journal_cleanup(ContentIo& io, U32& cleaning, U32& code) {
+    if (!cleaning) {
+        code = enter_writes();
+        if (code == P::s_ok) code = file_client::mount_ready(mounted);
+        if (code != P::s_ok) return tree_failed;
+        cleaning = 1;
+        return tree_more;
+    }
+    // The .old must disappear before the authoritative journal, so a cut cannot resurrect old intent.
+    const char* const paths[3] = {xj::old, xj::part, xj::path};
+    if (io.unlink(paths[cleaning - 1]) < 0) {
+        settle_begin();
+        return tree_failed;
+    }
+    if (++cleaning != 4) return tree_more;
+    journal_present = 0;
+    recovery_offer = 0;
+    settle_job();
+    return tree_done;
+}
+static void content_end(ContentSlot& c) {
+    c.stage = cs_ended;
+    boot_sweep = 3;
+    job_finish(c.ended_ms);
+    content_say(c, true);
 }
 void content_pump() {
     ContentSlot& c = cslot();
@@ -292,49 +314,17 @@ void content_pump() {
             c.stage = cs_cleanup;
             c.cleaning = 0;
         } else {
-            c.ended_ms = now();
-            c.stage = cs_ended;
-            job_state = job_ended;
-            boot_sweep = 3;
-            gc_defer_ms = now();
-            content_say(c, true);
+            content_end(c);
         }
     } else if (c.stage == cs_cleanup) {
-        if (!c.cleaning) {
-            U32 code = enter_writes();
-            if (code == P::s_ok) code = file_client::mount_ready(mounted);
-            if (code != P::s_ok) {
-                xc::fail(c.job, xc::e_write, code, "journal cleanup");
-                c.stage = cs_closing;
-                return;
-            }
-            storage_used = 1;
-            writes_due = 1;
-            writes_ms = now();
-            ++c.cleaning;
-            return;
-        }
-        // The .old must disappear before the authoritative journal, so a cut cannot resurrect old intent.
-        const char* paths[3] = {xj::old, xj::part, xj::path};
-        if (c.io.unlink(paths[c.cleaning - 1]) < 0) {
-            xc::fail(c.job, xc::e_write, 0, "journal cleanup");
+        U32 code = 0;
+        const U32 cleaned = journal_cleanup(c.io, c.cleaning, code);
+        if (cleaned == tree_failed) {
+            xc::fail(c.job, xc::e_write, code, "journal cleanup");
             c.stage = cs_closing;
-            settle_begin();
-            return;
-        }
-        if (++c.cleaning == 4) {
-            journal_present = 0;
-            recovery_offer = 0;
-            c.stage = cs_clean_close;
-            settle_job();
-        }
+        } else if (cleaned == tree_done) c.stage = cs_clean_close;
     } else if (c.stage == cs_clean_close && !closing) {
-        c.ended_ms = now();
-        c.stage = cs_ended;
-        job_state = job_ended;
-        boot_sweep = 3;
-        gc_defer_ms = now();
-        content_say(c, true);
+        content_end(c);
     }
     const U32 pass = now() - start;
     if (pass > c.longest_ms) c.longest_ms = pass;
@@ -344,14 +334,6 @@ void content_pump() {
 // check or restore).
 void content_status(uint8_t seq, U32 want) {
     ContentSlot& c = cslot();
-    uint8_t* p = files;
-    const U32 code = want && want != c.id ? P::s_not_found : P::s_ok;
-    P::put32(p, code);
-    if (code != P::s_ok) {
-        result.last_status = code;
-        send(P::t_job_status, seq, p, 4);
-        return;
-    }
     const bool ended = c.stage == cs_ended;
     const U32 values[11] = {c.id,
                             content_phase(c),
@@ -364,12 +346,7 @@ void content_status(uint8_t seq, U32 want) {
                             c.longest_ms,
                             c.job.peak,
                             0};
-    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
-    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
-    const char* detail = c.stage == cs_opening ? opening_text : c.job.detail;
-    for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
-    result.last_status = code;
-    job_status_send(seq, p);
+    job_status_reply(seq, want, values, c.stage == cs_opening ? opening_text : c.job.detail);
 }
 // ---- The config job (job_kind 2): the saved configuration's record (config.hpp), then the default ---
 // Save writes config.json.part, then moves config.json to config.json.old,
@@ -400,9 +377,6 @@ U32 config_begin(const char* text, U32 length, const char* id, const char* path,
     g.error = g.code = g.had = 0;
     g.io.link = 0;
     g.hash = id && *id ? xyf::state_write::id_hash(id) : 0u;
-    storage_used = 1;
-    writes_due = 1;
-    writes_ms = now(); // closed when the record is in
     g.cleaning = 0;
     g.id = ++job_counter;
     g.started_ms = g.ended_ms = now();
@@ -477,49 +451,26 @@ static void config_step(ConfigSlot& g) {
         settle_job();
     }
 }
+static void config_end(ConfigSlot& g) {
+    g.step = cg_ended;
+    boot_sweep = 3;
+    job_finish(g.ended_ms);
+}
 void config_pump() {
     ConfigSlot& g = gslot();
     const U32 start = now();
     while (g.step < cg_closing && now() - start < job_slice_ms) config_step(g);
     if (g.step == cg_cleanup) {
-        if (!g.cleaning) {
-            U32 code = enter_writes();
-            if (code == P::s_ok) code = file_client::mount_ready(mounted);
-            if (code != P::s_ok) {
-                g.error = xc::e_write;
-                g.code = code;
-                g.step = cg_clean_close;
-                return;
-            }
-            storage_used = 1;
-            writes_due = 1;
-            writes_ms = now();
-            ++g.cleaning;
-            return;
-        }
-        const char* paths[3] = {xj::old, xj::part, xj::path};
-        if (g.io.unlink(paths[g.cleaning - 1]) < 0) {
+        U32 code = 0;
+        const U32 cleaned = journal_cleanup(g.io, g.cleaning, code);
+        if (cleaned == tree_failed) {
             g.error = xc::e_write;
-            g.step = cg_clean_close;
-            settle_job();
-            return;
+            g.code = code;
         }
-        if (++g.cleaning == 4) {
-            journal_present = 0;
-            recovery_offer = 0;
-            g.step = cg_clean_close;
-            settle_job();
-        }
+        if (cleaned != tree_more) g.step = cg_clean_close;
         return;
     }
-    if (g.step == cg_clean_close && !closing) {
-        g.step = cg_ended;
-        g.ended_ms = now();
-        job_state = job_ended;
-        boot_sweep = 3;
-        gc_defer_ms = now();
-        return;
-    }
+    if (g.step == cg_clean_close && !closing) return config_end(g);
     if (g.step != cg_closing || closing) return;
     if (!g.error && g.hash && !default_already(g)) {
         const U32 code = default_commit(g.hash);
@@ -532,23 +483,11 @@ void config_pump() {
         g.step = cg_cleanup;
         return; // native Save retains intent through its config + default commit
     }
-    g.step = cg_ended;
-    g.ended_ms = now();
-    job_state = job_ended;
-    boot_sweep = 3;
-    gc_defer_ms = now();
+    config_end(g);
 }
 // JOB_STATUS of the config job: the switch's fields (phase 0 running, done 8, failed 9; done, total: steps).
 void config_status(uint8_t seq, U32 want) {
     ConfigSlot& g = gslot();
-    uint8_t* p = files;
-    const U32 code = want && want != g.id ? P::s_not_found : P::s_ok;
-    P::put32(p, code);
-    if (code != P::s_ok) {
-        result.last_status = code;
-        send(P::t_job_status, seq, p, 4);
-        return;
-    }
     const bool ended = g.step == cg_ended;
     const U32 values[11] = {g.id,
                             ended ? (g.error ? U32(xc::phase_failed) : U32(xc::phase_done)) : 0u,
@@ -561,12 +500,7 @@ void config_status(uint8_t seq, U32 want) {
                             0,
                             0,
                             0};
-    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
-    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
-    const char detail[] = "config";
-    for (U32 i = 0; detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
-    result.last_status = code;
-    job_status_send(seq, p);
+    job_status_reply(seq, want, values, "config");
 }
 static void intent_failure(ContentSlot& c, const char* why) {
     if (c.source.fd >= 0 && !c.io.lost()) c.io.close(c.source.fd);
@@ -614,10 +548,7 @@ static void intent_pump(ContentSlot& c) {
             previous = cat->items[cat->default_index].id;
         // Deleting the active firmware is legal. With no surviving previous package
         // there is no undo source. Both journal directions can finish the new target.
-        bool retained = false;
-        for (U32 i = 0; cat && i < cat->count; ++i)
-            if (xt::same(cat->items[i].id, previous)) retained = true;
-        if (!retained) previous = c.job.target;
+        if (!catalog_item(previous)) previous = c.job.target;
         xj::copy(c.intent.previous, previous);
         // Save also commits this default after its configuration record; a boot once never does
         c.intent.write_default = c.once ? 0u : 1u;

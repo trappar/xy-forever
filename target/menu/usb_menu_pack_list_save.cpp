@@ -73,9 +73,6 @@ static U32 content_duplicate() {
 // A's write window entered for the facts' write or a removal (writes_due: closed after it).
 static bool content_writes() {
     if (file_client::mount_ready(mounted) != P::s_ok || enter_writes() != P::s_ok) return false;
-    storage_used = 1;
-    writes_due = 1;
-    writes_ms = now();
     return true;
 }
 // The removal's end: A's answer (r), the window closed (the inbox only: no catalog fetch), the rows read again.
@@ -242,7 +239,7 @@ bool disk_short() {
     ContentPage& c = content;
     U32 kib;
     if (!c.scanned || !c.short_kib) return false;
-    if (file_client::mount_ready(mounted) == P::s_ok && system_free(kib) && kib > c.free_kib) {
+    if (file_client::mount_ready(mounted) == P::s_ok && !system_free(kib) && kib > c.free_kib) {
         const U32 more = kib - c.free_kib;
         c.free_kib = kib;
         c.short_kib = c.short_kib > more ? c.short_kib - more : 0u;

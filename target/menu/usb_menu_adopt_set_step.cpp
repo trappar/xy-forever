@@ -22,7 +22,7 @@ static void content_entry(AdoptSlot& a) {
     }
     // the saved official copies, when the previous entry's content is installed
     // A stock content tree can be recoverable even when there is no OS at all.
-    if (a.copy == us::adopt_found && (!stock || catalog_index(xa::previous_id) != ~0u) &&
+    if (a.copy == us::adopt_found && (!stock || catalog_item(xa::previous_id)) &&
         !stat_there(a, xyf::content::saved_list, a.record))
         return;
     // a set made before XY Forever saved the official copies
