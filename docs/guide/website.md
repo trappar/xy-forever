@@ -31,10 +31,8 @@ On builds with stock recovery, **Device** shows whether your OP-XY has verified 
 files. Without these files, uninstall can’t fully restore your OP-XY to stock. You can still use XY Forever.
 
 - Choose **Add recovery file** for your original 1.2.1 `.tfw`. Restart your OP-XY to unpack it. Your startup
-  choice and previous firmware stay in place. Use **Check again** to verify the result. If the OP-XY
-  rejects a damaged recovery upload, look for `rejected-….tfw` in `xy-forever/recovery`. You can
-  delete that file and add a fresh copy. If storage is too full, the OP-XY stays in the menu
-  and keeps the upload. Free some space, then start again.
+  choice and previous firmware stay in place. Use **Check again** to verify the result. If files are still
+  missing, look in `xy-forever/inbox/`: [a damaged or waiting file](troubleshooting.md#the-menu-says-something-needs-repair) is named there.
 - **Back up OS 1.2.1** saves a verified OS-only `.ldr` on your computer. You can supply it with **Add
   recovery file**. Keep your original `.tfw` too, because it includes the factory files.
 - Files go directly to your OP-XY over USB. You can supply a saved file even if the download disappears.
@@ -56,7 +54,8 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
     The OP-XY checks and unpacks queued versions at that start and deletes each upload after a successful install.
     If a version is already installed or queued, the page says so.
     If your OP-XY 1.2.1 entry is damaged or changed, adding the original 1.2.1 `.tfw` here replaces it at the
-    next start.
+    next start. Factory files you changed are kept: in place, or in `xy-forever/edited-121/` if another firmware
+    uses that place now.
   - An **Open-XY `.zip`** from the open-xy.com builder is added with its content and named from the build
     ([Open-XY](open-xy.md#install-a-new-open-xy-build)).
   - A bare **`os.ldr`** is added as a custom firmware: give it a name, read the warning, and it is sent. A custom

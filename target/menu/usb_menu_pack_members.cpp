@@ -429,10 +429,16 @@ static void pack_import_step(PackImportJob& j) {
             if (j.repair) {
                 if (j.io.rmdir(j.staging)) code = P::s_storage;
                 else j.created = false;
-            } else if ((j.replace && firmware_retire(j)) || j.io.rename(j.staging, j.target)) code = P::s_storage;
-            else {
-                j.created = false;
-                code = firmware_baseline(j);
+                // a cut can have left an intact entry with the previous baseline
+                if (!code && !xt::same(j.source_name, sr::upload)) code = firmware_baseline(j);
+            } else {
+                if (j.replace) code = firmware_keep_edits(j);
+                if (!code && ((j.replace && firmware_retire(j)) || j.io.rename(j.staging, j.target)))
+                    code = P::s_storage;
+                if (!code) {
+                    j.created = false;
+                    code = firmware_baseline(j);
+                }
             }
         } else code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;

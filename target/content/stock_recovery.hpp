@@ -7,6 +7,10 @@ XYF_SHARED_CONST char directory[] = "/yaffs2/xy-forever/recovery";
 XYF_SHARED_CONST char os[] = "/yaffs2/xy-forever/recovery/os.ldr";
 XYF_SHARED_CONST char backup[] = "/yaffs2/xy-forever/recovery/backup.ldr";
 XYF_SHARED_CONST char list[] = "/yaffs2/xy-forever/recovery/content.sha256";
+// The inbox name of the .tfw a computer adds to supply missing originals. It never changes an installed entry or the startup choice.
+XYF_SHARED_CONST char upload[] = "recovery-121.tfw";
+// Edited factory files a replaced opxy-121 listed, when they were not live (or are the catalog).
+XYF_SHARED_CONST char edited[] = "/yaffs2/xy-forever/edited-121";
 // A folder left by a check that ended without the complete list: the menu then never repeats it by itself.
 XYF_SHARED_CONST char checked[] = "/yaffs2/xy-forever/recovery/checked";
 // A list without a pack manifest. Firmware versions that predate boot.recovery still trace

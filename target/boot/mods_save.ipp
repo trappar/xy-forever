@@ -512,8 +512,11 @@ uint32_t pack_scan_step() {
     }
     // OP-XY 1.2.1 added again may take the place of a damaged or changed entry: its content follows when it starts.
     for (uint32_t i = 0; sv.why != why_once && xg::same(sv.base, adopt_id) && i != pk_actual.firmware_count; ++i)
-        if (xg::same(pk_actual.firmware[i].source, adopt_id) && !xg::same(pk_actual.firmware[i].id, "recovery-121.tfw"))
+        if (xg::same(pk_actual.firmware[i].source, adopt_id) &&
+            !xg::same(pk_actual.firmware[i].id, xyf::stock_recovery::upload)) {
             sv.ops |= xc::op_switch;
+            sv.next = sv_switch;
+        }
     bool record = pack_dirty || marks_n != 0 || off_n != 0; // (off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || (pk_plan.steps[k].op == xpk::op_import && !xpk::is_inbox(pk_plan.steps[k])) ||
@@ -626,15 +629,18 @@ uint32_t pack_step() {
 // A firmware upload's import failed (status). The startup's stops the plan; any other is passed over, so one bad file
 // never keeps the OP-XY from starting. A file that can never import is set aside (NAME.tfw.failed), so no later start
 // checks it again; after a storage or space failure it stays queued for the next start. The startup's own upload stays
-// queued while nothing else of it is in the library. ~0u: the plan fails; else pack_running's return.
+// queued while nothing else of it is in the library. A stock recovery upload only supplies originals: it stops nothing
+// while its firmware is installed. ~0u: the plan fails; else pack_running's return.
 uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     namespace P = xyf::usbp;
     if (step.op != xpk::op_import || !xpk::is_inbox(step) || status == P::s_cancelled || status == P::s_link)
         return ~0u;
     const xpk::Pack& upload = pk_actual.firmware[step.pack - xpk::inbox_first];
     const uint32_t row = index_of(upload.source);
-    const bool startup = xg::same(upload.source, sv.target);
-    const bool only = startup && row != ~0u && (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
+    const bool only = xg::same(upload.source, sv.target) && row != ~0u &&
+                      (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
+    const bool startup =
+        only || (xg::same(upload.source, sv.target) && !xg::same(upload.id, xyf::stock_recovery::upload));
     const bool bad = status == P::s_image || status == P::s_crc || status == P::s_sha || status == P::s_refused ||
                      status == P::s_bad_request;
     const uint32_t aside = bad && !only ? usb_menu::firmware_set_aside(upload.id) : uint32_t(P::s_state);

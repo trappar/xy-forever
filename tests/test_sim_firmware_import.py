@@ -265,7 +265,7 @@ class FirmwareInbox(packs.PackSetup):
         self.boot()
         self.assertEqual((baseline / 'managed.sha256').read_bytes(), expected)
         self.assertFalse(self.file.exists())
-        self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], 'opxy-121')
+        self.assertFalse((self.root / packs.CONFIG).exists())  # an import alone saves no setting
 
     def test_a_change_waiting_for_its_owner_is_named(self):
         """A content journal whose source is gone waits for the owner's undo: PLAY says so, it does not spin."""

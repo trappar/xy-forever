@@ -2,7 +2,6 @@
 #include "menu/usb_menu_pack_plan.hpp"
 #include "menu/usb_menu_content.hpp"
 #include "content/prune.hpp"
-#include "content/stock_recovery.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -265,13 +264,7 @@ void pack_job_pump() {
     case pj_import:
         if (pack_import_active) return;
         if (import_job().firmware.id[0]) {
-            if (pack_import_phase != pack_done) {
-                if (!xt::same(j.name, "recovery-121.tfw") || import_job().no_space ||
-                    pack_import_error == P::s_cancelled || pack_import_error == P::s_link ||
-                    pack_import_error == P::s_storage)
-                    return pack_job_end(pack_error, pack_import_error);
-                j.code = pack_import_error; // optional recovery failed validation: retain it outside the inbox
-            }
+            if (pack_import_phase != pack_done) return pack_job_end(pack_error, pack_import_error);
             j.stage = pj_tfw;
             pack_holding = 1;
             return;
@@ -301,24 +294,6 @@ void pack_job_pump() {
         if (closing || file_client::left_out()) return;
         char path[file_engine::max_path];
         if (!join(path, inbox_packs, "/", j.name)) return pack_job_end(pack_error, P::s_bad_request);
-        if (j.code) {
-            // A wrong local backup must never trap the owner in a failing boot plan.
-            // Keep the rejected upload for inspection. Never overwrite another file.
-            const U32 window = enter_writes();
-            if (window == P::s_busy) return;
-            if (window) return pack_job_end(pack_error, window);
-            writes_due = storage_used = 1;
-            writes_ms = now();
-            char stamp[12], to[file_engine::max_path];
-            stamp[decimal_text(stamp, now())] = 0;
-            ContentIo io = {};
-            const char* root = xyf::stock_recovery::directory;
-            const bool kept =
-                !io.mkdir(root) && join(to, root, "/rejected-", stamp) && join(to, to, ".tfw") && !io.rename(path, to);
-            menu_log_event("Stock recovery rejected", kept ? to : path);
-            settle_begin();
-            return pack_job_end(0, 0);
-        }
         const U32 code = tree_change(0x25u, path); // unlink
         settle_begin();
         return code ? pack_job_end(pack_error, code) : pack_job_end(0, 0);

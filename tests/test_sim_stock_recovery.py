@@ -199,8 +199,8 @@ class ArchiveSetup(packs.PackSetup):
         self.edited.parent.mkdir(exist_ok=True)
         self.edited.write_bytes(b'owner edit')
 
-    def rejected(self):
-        return [file.read_bytes() for file in self.recovery.glob('rejected-*.tfw')]
+    def failed(self):
+        return {file.name: file.read_bytes() for file in self.inbox.glob('*.failed')}
 
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
@@ -240,7 +240,7 @@ class RecoveryImport(ArchiveSetup):
         self.dev = self.connect(startup_ready=True)
         self.boot()
         self.assertFalse(self.archive.exists())
-        self.assertEqual(self.rejected(), [wrong])
+        self.assertEqual(self.failed(), {'recovery-121.tfw.failed': wrong})
         self.assertFalse((self.base / 'firmware/opxy-126').exists())
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)
 
@@ -262,14 +262,17 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual(blob.read_bytes(), packs.SAMPLE)
         self.assertEqual(self.check(), (1, 1))
 
-    @pytest.mark.gate  # a refused plan, then the same upload imported
+    @pytest.mark.gate  # a boot without room for it, then the same upload imported
     @pytest.mark.uses('host/sim/')
     def test_low_space_keeps_a_good_upload_for_the_next_start(self):
-        self.sim.set('space', 1000)
-        self.assertIn('Importing', self.stopped())
+        self.restart()
+        self.sim.set('statfs_block_bytes', 4096)
+        self.sim.set('statfs_free_blocks', 8)
+        self.sim.set('statfs_override', 1)
+        self.boot()  # its firmware is the startup one: the installed entry starts all the same
         self.assertTrue(self.archive.exists())
-        self.assertEqual(self.rejected(), [])
-        self.sim.set('space', -1)
+        self.assertEqual(self.failed(), {})
+        self.sim.set('statfs_override', 0)
         self.restart()
         self.boot()
         self.assertFalse(self.archive.exists())
@@ -294,12 +297,31 @@ class RecoveryImport(ArchiveSetup):
 
         self.assertNotEqual(self.os, GOOD_OS)
         first = add()
-        self.assertEqual(self.edited.read_bytes(), packs.SAMPLE)  # its content came with it
+        # The owner's edit was in the entry's list. It stays in place, now an ordinary file no switch replaces.
+        self.assertEqual((self.edited.read_bytes(), self.edited.stat().st_nlink), (b'owner edit', 1))
+        self.assertTrue(self.edited.stat().st_mode & 0o200)
         listing = self.stock / 'content.sha256'
-        listing.write_bytes(listing.read_bytes().replace(b'hat.wav', b'hot.wav'))
+        baseline = self.base / 'content-official/managed.sha256'
+        # An edit another firmware's file replaced: only its blob is left.
+        older = b'older edit'
+        name = hashlib.sha256(older).hexdigest()
+        blob = self.base / 'blobs' / name
+        blob.write_bytes(older)
+        blob.chmod(0o444)
+        changed = ''.join(
+            f'{name}  samples/hat2.wav\n' if line.endswith('hat2.wav\n') else line
+            for line in listing.read_text().splitlines(True)
+        )
+        listing.write_text(changed)
+        baseline.write_text(changed)
         second = add()
         self.assertNotEqual(first, second)
+        self.assertEqual((self.base / 'edited-121/samples/hat2.wav').read_bytes(), older)
+        self.assertEqual((self.root / 'content/samples/hat2.wav').read_bytes(), packs.SAMPLE)
+        self.assertEqual(self.edited.read_bytes(), b'owner edit')
+        baseline.write_bytes(b'stale')  # a cut after the entry was published, before its baseline
         self.assertEqual(add(), second)  # intact: left as it is
+        self.assertEqual(baseline.read_bytes(), listing.read_bytes())
 
     @pytest.mark.gate  # a start whose only 1.2.1 has an unreadable record
     @pytest.mark.uses('host/sim/')
