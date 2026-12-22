@@ -1,15 +1,12 @@
-"""The crash trigger test build: never in the product; the device script's decoding; the script against the simulator."""
+"""The crash trigger test build: never in the product; the device script's decoding."""
 
 import struct
 import unittest
 
 import crash_trigger as ct
 
-from xyf_dev import sim
 from xyf_dev.build import xyf_build as B
 from xyf_dev.host import xyf_host as host
-
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 
 
 class ModeTest(unittest.TestCase):
