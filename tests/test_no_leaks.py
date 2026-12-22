@@ -72,7 +72,7 @@ def tracked_texts(root=ROOT):
     return out
 
 
-def known_hex(texts):
+def known_hex(texts, lines):
     """Pins and vectors (lower case): every run in PIN_FILES and v1.json's golden and stream vectors, and every run
     on a line that labels it as a digest."""
     known = set()
@@ -81,35 +81,48 @@ def known_hex(texts):
     if 'protocol/v1.json' in texts:
         spec = json.loads(texts['protocol/v1.json'])
         known.update(HEX.findall(json.dumps([spec.get('golden'), spec.get('streams')])))
-    for text in texts.values():
-        for line in text.splitlines():
-            if DIGEST_LABEL.search(line):
-                known.update(HEX.findall(line))
+    for line in lines:
+        if (runs := HEX.findall(line)) and DIGEST_LABEL.search(line):
+            known.update(runs)
     return {h.lower() for h in known}
 
 
+def line_leaks(line, known, private):
+    """[(rule, match)] of one line. The plain substrings are in every match of the pattern behind them: far cheaper than
+    the pattern, on lines that nearly all have none."""
+    if MARKER in line:
+        return []
+    found = []
+    if '@' in line:
+        found += [
+            ('email', m.group(0))
+            for m in EMAIL.finditer(line)
+            if m.group(0) not in EMAILS_OK and not EXAMPLE_DOMAINS.search(m.group(0))
+        ]
+    if 'Users' in line or '/home' in line:
+        found += [('home path', m.group(0)) for m in HOME.finditer(line)]
+    if 'xy-forever/' in line:
+        found += [('evidence path', m.group(0)) for m in EVIDENCE.finditer(line) if m.group(2) not in TOOL_FOLDERS]
+    if 'keys/' in line:
+        found += [('key file', m.group(0)) for m in KEY_FILE.finditer(line) if m.group(1) not in KEY_FILES]
+    found += [('key-shaped hex', h) for h in HEX.findall(line) if h.lower() not in known]
+    return found + [('private pattern', m.group(0)) for p in private for m in p.finditer(line)]
+
+
 def find_leaks(texts, private_patterns=()):
-    """['file:line: rule: match'] for every hit."""
-    known = known_hex(texts)
+    """['file:line: rule: match'] for every hit. Each different line is looked at once."""
+    split = {name: text.splitlines() for name, text in texts.items()}
+    lines = set().union(*split.values())
+    known = known_hex(texts, lines)
     private = [re.compile(p) for p in private_patterns]
-    hits = []
-    for name, text in sorted(texts.items()):
-        for number, line in enumerate(text.splitlines(), 1):
-            if MARKER in line:
-                continue
-            found = []
-            found += [
-                ('email', m.group(0))
-                for m in EMAIL.finditer(line)
-                if m.group(0) not in EMAILS_OK and not EXAMPLE_DOMAINS.search(m.group(0))
-            ]
-            found += [('home path', m.group(0)) for m in HOME.finditer(line)]
-            found += [('evidence path', m.group(0)) for m in EVIDENCE.finditer(line) if m.group(2) not in TOOL_FOLDERS]
-            found += [('key file', m.group(0)) for m in KEY_FILE.finditer(line) if m.group(1) not in KEY_FILES]
-            found += [('key-shaped hex', h) for h in HEX.findall(line) if h.lower() not in known]
-            found += [('private pattern', m.group(0)) for p in private for m in p.finditer(line)]
-            hits += ['%s:%d: %s: %s' % (name, number, rule, match) for rule, match in found]
-    return hits
+    leaks = {line: found for line in lines if (found := line_leaks(line, known, private))}
+    return [
+        '%s:%d: %s: %s' % (name, number, rule, match)
+        for name in sorted(split)
+        for number, line in enumerate(split[name], 1)
+        if line in leaks
+        for rule, match in leaks[line]
+    ]
 
 
 @pytest.mark.gate

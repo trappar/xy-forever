@@ -8,12 +8,13 @@ control line to a stalled board times out without putting later replies out of s
 deadline exit is named (DeadlinePassed).
 """
 
+import contextlib
 import importlib.util
 import os
 import signal
-import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -26,28 +27,32 @@ from xyf_dev import procgroup, sim
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# The worker's child starts and its pid is written at collection, before the bound's clock (set per test): a test that
-# did both itself could be stopped first on a loaded host, its pid file never written. Once: the worker xdist starts in
-# the crashed one's place collects the module again.
-PLANTED = """import os, subprocess, sys, time, unittest
-if not os.path.exists(os.environ['XYF_PLANTED_PID']):
-    child = subprocess.Popen(['sleep', '300'])
-    with open(os.environ['XYF_PLANTED_PID'], 'w') as f:
-        f.write(str(child.pid))
-class Hang(unittest.TestCase):
-    def test_sleeps(self):
-        time.sleep(300)
+# Two workers: one test stuck, the other worker's end one after another, so the step around them is never silent for its
+# bound. Each worker's child starts and its pid is written at collection, before the bound's clock (set per test): a test
+# that did both itself could be stopped first on a loaded host, its pid file never written. The worker xdist starts in the
+# crashed one's place (gw2) starts none.
+PLANTED = """import os, pathlib, subprocess, time, pytest
+worker = os.environ.get('PYTEST_XDIST_WORKER')
+if worker in ('gw0', 'gw1'):
+    pathlib.Path('pid-' + worker).write_text(str(subprocess.Popen(['sleep', '300']).pid))
+@pytest.mark.timeout(%g)
+def test_stuck():
+    time.sleep(300)
+@pytest.mark.parametrize('n', range(6))
+def test_ends(n):
+    while not pathlib.Path('start').exists(): time.sleep(0.01)
+    time.sleep(0.1)
 """
-# The planted test's start, on the host's monotonic clock: outermost around pytest-timeout's own wrapper, so just
-# before the bound's timer starts. The bound is timed from here, never from the runs' interpreter starts and
+# The stuck test's worker and its start, on the host's monotonic clock: outermost around pytest-timeout's own wrapper, so
+# just before the bound's timer starts. The bound is timed from here, never from the run's interpreter starts and
 # collections, which a loaded host stretches by seconds.
 PLANTED_START = """import os, time, pytest
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item):
-    path = os.environ['XYF_PLANTED_START']
-    with open(path + '.part', 'w') as f:
-        f.write(repr(time.monotonic()))
-    os.replace(path + '.part', path)
+    if item.name == 'test_stuck':
+        with open('start.part', 'w') as f:
+            f.write('%s %r' % (os.environ['PYTEST_XDIST_WORKER'], time.monotonic()))
+        os.replace('start.part', 'start')
     yield
 """
 SLACK = 8.0  # s: interpreter starts, SIGTERM's grace (procgroup.GRACE), a loaded host
@@ -60,68 +65,6 @@ def gone(pid):
     except ProcessLookupError:
         return True
     return False
-
-
-@pytest.mark.gate
-class RunnerBoundsTest(unittest.TestCase):
-    @pytest.mark.uses('tests/xyf_bounds.py')
-    def test_a_test_past_its_bound(self):
-        """The planted test ends at its bound (its group killed: the child it started with it gone), timed from its
-        start; the run fails naming it, with its traceback."""
-        bound = 0.3  # past it, HUNG: the planted test sleeps 300 s, so less waiting proves the same
-        with tempfile.TemporaryDirectory(prefix='xyf-hang-') as tmp:
-            (Path(tmp) / 'test_planted_hang.py').write_text(PLANTED)
-            (Path(tmp) / 'conftest.py').write_text(PLANTED_START)
-            (Path(tmp) / 'pytest.ini').write_text('[pytest]\n')
-            pid_file, start_file = Path(tmp) / 'pid', Path(tmp) / 'start'
-            env = dict(os.environ, PYTHONPATH=str(ROOT / 'tests'), XYF_PLANTED_PID=str(pid_file))
-            env['XYF_PLANTED_START'] = str(start_file)
-            with open(Path(tmp) / 'out.txt', 'w+') as out:
-                run = subprocess.Popen(
-                    [
-                        sys.executable,
-                        '-m',
-                        'pytest',
-                        '-p',
-                        'xyf_bounds',
-                        '-p',
-                        'no:cacheprovider',
-                        '-n',
-                        '1',
-                        '-o',
-                        'timeout=%g' % bound,
-                        'test_planted_hang.py',
-                    ],
-                    cwd=tmp,
-                    env=env,
-                    stdout=out,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                )
-                try:
-                    hang_deadline = time.monotonic() + 60  # a hang bound only
-                    while not start_file.exists() and run.poll() is None:
-                        self.assertLess(time.monotonic(), hang_deadline, 'the planted test never started')
-                        time.sleep(0.01)
-                    self.assertTrue(start_file.exists(), 'the run ended before the planted test started')
-                    started, child = float(start_file.read_text()), int(pid_file.read_text())
-                    while not gone(child):
-                        self.assertLess(time.monotonic(), hang_deadline, "the hung test's group never ended")
-                        time.sleep(0.01)
-                    seconds = time.monotonic() - started
-                    returncode = run.wait(timeout=60)
-                finally:
-                    if run.poll() is None:
-                        run.kill()
-                        run.wait()
-                out.seek(0)
-                output = out.read()
-        self.assertEqual(returncode, 1, output)
-        self.assertIn('HUNG: test_planted_hang.py::Hang::test_sleeps', output)
-        self.assertIn('in test_sleeps', output)  # the hung test's traceback
-        self.assertIn("crashed while running 'test_planted_hang.py::Hang::test_sleeps'", output)
-        self.assertGreaterEqual(seconds, bound, output)  # not before its bound
-        self.assertLess(seconds, bound + KILL_S, output)  # at it: a runner that ignored it leaves it sleeping
 
 
 @pytest.mark.gate
@@ -166,27 +109,45 @@ class CheckStepBoundTest(unittest.TestCase):
 
     @pytest.mark.uses('tests/xyf_bounds.py')
     def test_a_test_stuck_beside_others_that_end_is_ended_by_its_own_bound(self):
-        """Two workers: one stuck, the other's tests end one after another, so the step is never silent for its bound;
-        the stuck test's own bound ends it, named, and the step fails."""
-        planted = """import pathlib, time, pytest
-@pytest.mark.timeout(0.5)
-def test_stuck():
-    pathlib.Path('stuck').touch()
-    time.sleep(300)
-@pytest.mark.parametrize('n', range(6))
-def test_ends(n):
-    while not pathlib.Path('stuck').exists(): time.sleep(0.01)
-    time.sleep(0.1)
-"""
+        """The stuck test ends at its own bound (its group killed: the child its worker started gone), timed from its
+        start; the step fails, naming it, with its traceback, and the other worker's tests have passed."""
+        bound = 0.3  # past it, HUNG: the planted test sleeps 300 s, so less waiting proves the same
         with tempfile.TemporaryDirectory(prefix='xyf-hang-') as tmp:
-            (Path(tmp) / 'test_planted.py').write_text(planted)
+            (Path(tmp) / 'test_planted.py').write_text(PLANTED % bound)
+            (Path(tmp) / 'conftest.py').write_text(PLANTED_START)
             (Path(tmp) / 'pytest.ini').write_text('[pytest]\n')
-            cmd = ['-m', 'pytest', '-p', 'xyf_bounds', '-p', 'no:cacheprovider', '-n', '2']
-            result, log, _ = self.run_step(tmp, cmd, 60, {'PYTHONPATH': str(ROOT / 'tests')})
+            ended = {}  # the stuck worker's child: s from the test's start to its end
+
+            def watch():
+                hang_deadline = time.monotonic() + 60  # a hang bound only
+                while time.monotonic() < hang_deadline:
+                    if (Path(tmp) / 'start').exists():
+                        worker, started = (Path(tmp) / 'start').read_text().split()
+                        if gone(int((Path(tmp) / ('pid-' + worker)).read_text())):
+                            ended['seconds'] = time.monotonic() - float(started)
+                            return
+                    time.sleep(0.01)
+
+            watcher = threading.Thread(target=watch)
+            watcher.start()
+            plugins = ['-p', 'xdist', '-p', 'pytest_timeout', '-p', 'xyf_bounds', '-p', 'no:cacheprovider']
+            env = {'PYTHONPATH': str(ROOT / 'tests'), 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1'}
+            try:
+                result, log, _ = self.run_step(tmp, ['-m', 'pytest', *plugins, '-n', '2'], 60, env)
+                watcher.join()
+            finally:
+                for file in Path(tmp).glob('pid-*'):  # the other worker's, and what a broken bound left
+                    with contextlib.suppress(ProcessLookupError):
+                        os.kill(int(file.read_text()), signal.SIGKILL)
         self.assertEqual((result['result'], result['exit']), ('fail', 1), log)
-        self.assertIn('HUNG: test_planted.py::test_stuck ran past its 0.5 s bound', log)
+        self.assertIn('HUNG: test_planted.py::test_stuck ran past its 0.3 s bound', log)
+        self.assertIn('in test_stuck', log)  # its traceback
+        self.assertIn("crashed while running 'test_planted.py::test_stuck'", log)
         self.assertNotIn('printed nothing', log)
         self.assertRegex(log, '1 failed, 6 passed')
+        self.assertIn('seconds', ended, "the hung test's group never ended")
+        self.assertGreaterEqual(ended['seconds'], bound, log)  # not before its bound
+        self.assertLess(ended['seconds'], bound + KILL_S, log)  # at it: a runner that ignored it leaves it sleeping
 
 
 @unittest.skipIf(sim.available(), sim.available())

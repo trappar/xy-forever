@@ -195,9 +195,11 @@ class BlackfinAssemblyTests(unittest.TestCase):
             ]
             cls.listing = blackfin(cls('test_crc32'), commands, work)[-1][1]
             cls.image = (work / 'all.bin').read_bytes()
+            cls.blackfin = Blackfin(cls.listing)  # one for all: decoding the instructions costs more than running them
 
     def cpu(self):
-        cpu = Blackfin(self.listing)
+        cpu = self.blackfin
+        cpu.mem = bytearray(len(cpu.mem))
         cpu.mem[CODE : CODE + len(self.image)] = self.image
         cpu.constants = (CODE, CODE + len(self.image))
         return cpu

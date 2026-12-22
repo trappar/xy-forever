@@ -41,6 +41,11 @@ static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "word loads assume litt
 typedef uint32_t __attribute__((may_alias)) Word;
 #if defined(__ADSPBLACKFIN__) // the Blackfin compiler (host builds may define __bfin__)
 extern "C" uint32_t xyf_crc32_words(uint32_t running, const void* words, uint32_t count, const uint32_t* table);
+#elif defined(__ARM_FEATURE_CRC32) // a Mac's tests and simulator: less work than the table
+inline uint32_t xyf_crc32_words(uint32_t running, const void* words, uint32_t count, const uint32_t*) {
+    for (const Word* w = static_cast<const Word*>(words); count; --count) running = __builtin_arm_crc32w(running, *w++);
+    return running;
+}
 #else
 __attribute__((always_inline)) inline uint32_t word_step(uint32_t crc, uint32_t w) {
     crc ^= w;
