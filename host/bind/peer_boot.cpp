@@ -45,14 +45,8 @@ void bind_peer_boot(nb::module_ m) {
     nb::class_<Server>(m, "Server")
         .def(nb::init<>())
         .def("begin", [](Server& s) { s.server.begin(); })
-        .def("freeze",
-             [](Server& s, nb::bytearray image, unsigned size, nb::bytes digest) {
-                 return static_cast<int>(s.server.freeze(s.hold(image, size), size, digest_of(digest)));
-             })
-        .def("freeze_unhashed",
-             [](Server& s, nb::bytearray image, unsigned size, U32 crc) {
-                 return static_cast<int>(s.server.freeze_unhashed(s.hold(image, size), size, crc));
-             })
+        .def("freeze", [](Server& s, nb::bytearray image, unsigned size,
+                          U32 crc) { return static_cast<int>(s.server.freeze(s.hold(image, size), size, crc)); })
         // process(operation, a, b, capacity) -> (status, produced, guarded): guarded is the output with 16 bytes
         // of 0xA5 on each side, all 0xA5 before the call.
         .def("process",
@@ -70,12 +64,12 @@ void bind_peer_boot(nb::module_ m) {
         .def(nb::init<>())
         .def(
             "init",
-            [](Client& c, nb::bytearray destination, unsigned capacity, bool hashed) {
+            [](Client& c, nb::bytearray destination, unsigned capacity) {
                 if (capacity > destination.size()) throw nb::value_error("capacity past the destination");
                 c.destination = destination;
-                return static_cast<int>(c.client.initialize(bytes_of(destination), capacity, hashed));
+                return static_cast<int>(c.client.initialize(bytes_of(destination), capacity));
             },
-            nb::arg("destination"), nb::arg("capacity"), nb::arg("hashed") = true)
+            nb::arg("destination"), nb::arg("capacity"))
         // request() -> (status, operation, a, b).
         .def("request",
              [](Client& c) {

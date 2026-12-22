@@ -149,11 +149,6 @@ class FileBootTest(unittest.TestCase):
             'if (req.operation != 0x18) return fail(Result::protocol);\n                    declined_ = true;\n                    respond(1);',
             poll,
         )
-        self.assertIn(
-            'status == xyf_core::peer::Status::identity && req.operation == 0x18 && !req.argument0) {\n'
-            '                    declined_ = true;\n                    respond(2);',
-            poll,
-        )
         # Release after a refusal is agreement on the embedded image.
         # (A release without a restored image also agrees on embedded.)
         self.assertIn(

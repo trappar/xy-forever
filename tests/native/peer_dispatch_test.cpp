@@ -12,7 +12,7 @@ using U32 = uintptr_t;
 using Byte = unsigned char;
 namespace xyf_core { namespace peer {
 enum class Phase { waiting, release };
-enum class Status { ok, waiting, identity, protocol };
+enum class Status { ok, waiting, protocol };
 struct Request {
     U32 operation, argument0, argument1;
 };

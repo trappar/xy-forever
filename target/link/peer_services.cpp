@@ -182,7 +182,7 @@ Result Stock121PeerSession::transfer(Byte* destination, U32 capacity, bool blob)
     if (!dma_buffer_range(second, capacity) || (first < second + capacity && second < first + 65536))
         return fail(Result::bounds);
 #endif
-    if (client_.initialize(destination, capacity, false) != xyf_core::peer::Status::ok) return fail(Result::bounds);
+    if (client_.initialize(destination, capacity) != xyf_core::peer::Status::ok) return fail(Result::bounds);
     blob_ = blob;
     blob_done_ = false;
     transferring_ = true;
@@ -204,7 +204,7 @@ Result Stock121PeerSession::freeze_image(const Byte* image, U32 size, U32 crc, x
 #endif
     // Boot transfers are identified by size and CRC-32 (manifest.json); no SHA-256 (~0.7 s per pass).
     digest = xyf_core::hash::Digest();
-    if (server_.freeze_unhashed(image, size, crc) != xyf_core::peer::Status::ok) return fail(Result::identity);
+    if (server_.freeze(image, size, crc) != xyf_core::peer::Status::ok) return fail(Result::identity);
     frozen_size_ = size;
     diagnostic_.stage = Stage::serving;
     return Result::ok;
@@ -407,7 +407,7 @@ Result Stock121PeerSession::begin(services::Phase phase, Byte* scratch, U32 capa
     Result checked = check_closed(diagnostic_.before);
     if (checked != Result::ok) return fail(checked);
     if (role() && (!dma_buffer(destination, destination_capacity) ||
-                   client_.initialize(destination, destination_capacity, false) != xyf_core::peer::Status::ok))
+                   client_.initialize(destination, destination_capacity) != xyf_core::peer::Status::ok))
         return fail(Result::bounds);
     if (role()) {
         const U32 first = XYF_ADDR(U32, scratch), second = XYF_ADDR(U32, destination);
@@ -660,11 +660,6 @@ Result Stock121PeerSession::poll(U32 now) {
                 U32 produced = 0;
                 xyf_core::peer::Status status = server_.process(req, scratch_, scratch_capacity_, produced);
                 if (status == xyf_core::peer::Status::waiting) return Result::choose_image;
-                if (status == xyf_core::peer::Status::identity && req.operation == 0x18 && !req.argument0) {
-                    declined_ = true;
-                    respond(2);
-                    return Result::waiting;      // restore veto
-                }
                 if (status != xyf_core::peer::Status::ok) return fail(Result::protocol);
                 word(pending_ + 0x10) = word(pending_ + 0x14) = 0;
                 if (req.operation != 0x18) {
