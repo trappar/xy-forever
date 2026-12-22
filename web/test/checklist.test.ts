@@ -6,15 +6,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import { STOCK_121, STOCK_PATH, sha256Hex } from '@/install/checks.ts';
+import { STOCK_121, STOCK_PATH, computerOf, sha256Hex } from '@/install/checks.ts';
 import { ADOPT_DETAIL, ENTRY } from '@/install/finish.ts';
 
-import { FAIL_MS, POLL_MS, WAIT_START_MS, computerOf, installFlow } from '@/install/checklist.ts';
+import { FAIL_MS, POLL_MS, WAIT_START_MS, installFlow } from '@/install/checklist.ts';
 import type { InstallDeps, Lease } from '@/install/checklist.ts';
 import type { ReleasePin } from '@/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
-
-const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts."; // the installed note
 
 Object.assign(STOCK_121, { bytes: 4096 }); // as install.test.ts: a small stand-in for the 2.3 MB stock file
 const IMAGE = Uint8Array.from({ length: 5_000 }, (_, i) => (i * 7) & 0xff);
@@ -78,7 +76,7 @@ class Device {
 function setup(more: Partial<InstallDeps> = {}) {
   const usb = new FakeUsb({ [STOCK_PATH]: new Uint8Array(STOCK_121.bytes) }, 64 * 1024 * 1024);
   const device = new Device();
-  const handed: [boolean, string | null][] = [];
+  const handed: boolean[] = [];
   let answering = false;
   const lease = (): Lease => ({ client: device as unknown as Client, close: async () => {} });
   const flow = installFlow({
@@ -92,7 +90,7 @@ function setup(more: Partial<InstallDeps> = {}) {
     },
     find: async () => (answering ? lease() : null),
     granted: async () => true,
-    handoff: (_lease, installed, firstStart) => handed.push([installed, firstStart]),
+    handoff: (_lease, installed) => handed.push(installed),
     release: PIN,
     canary: async () => null,
     ...more,
@@ -143,7 +141,7 @@ describe('the live checklist', () => {
     call.mockRestore();
     device.entry = true; // the setup ended meanwhile
     await vi.advanceTimersByTimeAsync(3000);
-    expect(handed).toEqual([[true, BOOTS_121]]);
+    expect(handed).toEqual([true]);
     expect(v().problem).toBeNull();
   });
 
@@ -173,7 +171,7 @@ describe('the live checklist', () => {
     expect(handed).toEqual([]); // not before the setup ended
     device.plan = null; // it ends on its own, asking nothing
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(handed).toEqual([[true, BOOTS_121]]); // Device, while the OP-XY stays in its menu
+    expect(handed).toEqual([true]); // Device, while the OP-XY stays in its menu
   });
 
   it("shows one bar for the setup's six steps, each its share of the time, which never goes back", async () => {
@@ -206,7 +204,7 @@ describe('the live checklist', () => {
     device.entry = true;
     answer();
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
-    expect(handed).toEqual([[true, BOOTS_121]]);
+    expect(handed).toEqual([true]);
     expect(usb.reads.length).toBe(reads); // nothing asked of file transfer again
   });
 
@@ -326,6 +324,6 @@ describe('the live checklist', () => {
     again.answer();
     events.dispatchEvent(new Event('connect'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(again.handed).toEqual([[false, BOOTS_121]]);
+    expect(again.handed).toEqual([false]);
   });
 });

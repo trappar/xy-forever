@@ -12,7 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog.tsx';
-import { Button, buttonVariants } from '@/components/ui/button.tsx';
+import { Button } from '@/components/ui/button.tsx';
 import {
   Dialog,
   DialogContent,
@@ -27,7 +27,6 @@ interface Question {
   title: string;
   body: string;
   ok: string;
-  danger: boolean;
   value: string | null;
   answer: (value: string | null) => void;
 }
@@ -49,12 +48,12 @@ function ask(q: Omit<Question, 'answer'>): Promise<string | null> {
 }
 
 /** Asks in plain words; resolves true only on the confirm button. */
-export const confirmAction = (title: string, body: string, ok: string, danger = false): Promise<boolean> =>
-  ask({ title, body, ok, danger, value: null }).then((v) => v !== null);
+export const confirmAction = (title: string, body: string, ok: string): Promise<boolean> =>
+  ask({ title, body, ok, value: null }).then((v) => v !== null);
 
 /** Asks for one line of text; null when cancelled. */
 export const promptText = (title: string, body: string, value: string, ok = 'OK'): Promise<string | null> =>
-  ask({ title, body, ok, danger: false, value });
+  ask({ title, body, ok, value });
 
 export function AskDialog() {
   const asked = useQuestion((s) => s.asked);
@@ -72,12 +71,7 @@ export function AskDialog() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={asked.danger ? buttonVariants({ variant: 'destructive' }) : ''}
-              onClick={() => asked.answer('')}
-            >
-              {asked.ok}
-            </AlertDialogAction>
+            <AlertDialogAction onClick={() => asked.answer('')}>{asked.ok}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

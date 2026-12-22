@@ -25,10 +25,11 @@ import { installState, otherImage } from '@/install/finish.ts';
 import type { Setup } from '@/install/finish.ts';
 import { BUSY, InstallStop, TeBoot, copyOverMtp } from '@/install/installer.ts';
 import type { MidiAccess } from '@/install/installer.ts';
-import { channelOf, fetchAhead, fetchCanary, pinned, releaseImage, validPin } from '@/install/release.ts';
+import { channelOf, fetchAhead, pinned, releaseImage, siteCanary, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { SETUP_MS, barFraction } from '@/lib/job-bar.ts';
+import { AFTER_PORT_MS } from '@/link/connection.ts';
 
 /** A connection to XY Forever; close releases it (a no-op for the app's own). */
 export interface Lease {
@@ -52,16 +53,15 @@ export interface InstallDeps {
    * chooser (or the simulator). */
   readonly connect: () => Promise<Lease>;
   /** XY Forever is installed: the app takes the connection (kept open) and switches to Manage. installed: the owner
-   * was installing (false: XY Forever was already there). firstStart: what its first start kept and found, in
-   * words, or null. */
-  readonly handoff: (lease: Lease, installed: boolean, firstStart: string | null) => void;
+   * was installing (false: XY Forever was already there). */
+  readonly handoff: (lease: Lease, installed: boolean) => void;
   /** XY Forever on a port already granted (never the chooser), or null when none answers. */
   readonly find?: () => Promise<Lease | null>;
   /** Whether this computer has a serial grant for the OP-XY (the simulator: always). */
   readonly granted?: () => Promise<boolean>;
   /** Calls back when a serial port appears (Web Serial's connect event). */
   readonly onPort?: (listener: () => void) => void;
-  /** The stable release (default: the pin), and the site's canary, if any (default: fetchCanary). */
+  /** The stable release (default: the pin), and the site's canary, if any (default: siteCanary). */
   readonly release?: ReleasePin | null;
   readonly canary?: () => Promise<ReleasePin | null>;
 }
@@ -133,12 +133,6 @@ export const FAIL_MS = 20_000;
 /** An earlier XY Forever boots OS 1.2.1 after its setup: the link then drops. */
 const STARTED =
   'Your OP-XY added OS 1.2.1 and is starting it. Switch it off, then on while holding PLAY: this page finds it.';
-
-/** The computer from the browser's platform: a Mac, else Windows (the page supports only these two). */
-export function computerOf(nav: { userAgentData?: { platform?: string }; platform?: string }): Computer {
-  const platform = (nav.userAgentData?.platform || nav.platform || '').toLowerCase();
-  return platform.includes('mac') ? 'mac' : 'windows';
-}
 
 export type InstallFlow = ReturnType<typeof installFlow>;
 
@@ -283,7 +277,7 @@ export function installFlow(deps: InstallDeps) {
   }
   deps.onPort?.(() => {
     checkGrant();
-    for (const ms of [0, 500, 2000, 5000]) setTimeout(() => void detect(), ms); // it may answer only after a moment
+    for (const ms of AFTER_PORT_MS) setTimeout(() => void detect(), ms);
   });
   setInterval(() => {
     if ((copied || failingSince !== null) && !handed) void detect();
@@ -328,7 +322,7 @@ export function installFlow(deps: InstallDeps) {
         if (!shown) return;
         if (state.kind === 'installed') {
           kept = handed = true;
-          deps.handoff(lease, copied || found || setup !== null, state.firstStart);
+          deps.handoff(lease, copied || found || setup !== null);
           return;
         }
         if (state.kind === 'refused') {
@@ -421,7 +415,7 @@ export function installFlow(deps: InstallDeps) {
   /** The site's canary read: release is then the one offered. */
   const offers =
     stable &&
-    (deps.canary ?? fetchCanary)().then((offered) => {
+    (deps.canary ?? siteCanary)().then((offered) => {
       canary = offered;
       if (!copied) {
         if (offered && channelOf(offered) === 'preview' && !chose) {

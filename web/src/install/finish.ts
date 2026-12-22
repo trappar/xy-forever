@@ -22,7 +22,6 @@ import {
   sequenceReport,
 } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import { FOUND_SCHEMA } from 'xy-forever/app';
 import { STOCK_121 } from '@/install/checks.ts';
 import type { Verdict } from '@/install/checks.ts';
 import { InstallStop } from '@/install/installer.ts';
@@ -32,17 +31,15 @@ export const ENTRY = STOCK_ID;
 /** job.status detail of the adoption while it runs or after it failed ('opxy-121' once done). */
 export const ADOPT_DETAIL = `adopt ${ENTRY}`;
 /** The previous OS's library entry, and its adoption's job.status detail. */
-export const PREVIOUS = 'previous';
+const PREVIOUS = 'previous';
 export const PREVIOUS_DETAIL = `adopt ${PREVIOUS}`;
-/** What the first start found ("differs": whether OS 1.2.1's content differs from official). */
-export const FOUND_FILE = `${XYF_ROOT}/found.json`;
 /** How far the setup got (the device's converge.hpp setup_path). */
 export const SETUP_FILE = `${XYF_ROOT}/onboarding.json`;
 export const SETUP_SCHEMA = 'xy-forever.onboarding';
 
-/** Where XY Forever's own setup stands. firstStart: what the first start kept and found, in words. */
+/** Where XY Forever's own setup stands. */
 export type Setup =
-  | { readonly kind: 'installed'; readonly firstStart: string | null }
+  | { readonly kind: 'installed' }
   | { readonly kind: 'adopting'; readonly done: number; readonly total: number }
   /** The first start's setup in the menu: its step of steps (job.status plan_step, plan_steps, plan_label), and
    * how far the step's running job is (done of total; 0 of 0: not known). */
@@ -123,12 +120,6 @@ async function setupRecord(client: Client): Promise<unknown> {
   }
 }
 
-/** found.json in words, or null when OS 1.2.1's content is official (or nothing was found). */
-export function foundWords(data: Uint8Array): string | null {
-  if (parseRecord(data, FOUND_SCHEMA)?.['differs'] !== true) return null;
-  return "OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.";
-}
-
 /** A library entry's manifest fields, or null when it is not there. */
 async function entryInfo(client: Client, id: string): Promise<Record<string, string> | null> {
   try {
@@ -137,24 +128,6 @@ async function entryInfo(client: Client, id: string): Promise<Record<string, str
     if (isXyfError(error, 'not_found')) return null;
     throw error;
   }
-}
-
-/** What the first start kept (the previous OS, the default) and found (FOUND_FILE), in words. */
-async function firstStart(client: Client): Promise<string> {
-  const previous = (await entryInfo(client, PREVIOUS))?.['name'];
-  const stock = (await entryInfo(client, ENTRY)) !== null;
-  let found: string | null = null;
-  try {
-    found = foundWords(await client.readFile(FOUND_FILE));
-  } catch (error) {
-    if (!isXyfError(error, 'not_found')) throw error;
-  }
-  const boots = !previous
-    ? "Your OP-XY's OS 1.2.1 is the firmware it starts."
-    : stock
-      ? `Your previous OS, ${previous}, is kept as the startup firmware; OS 1.2.1 is one pick away on the Firmware page.`
-      : `Your previous OS, ${previous}, is kept as the startup firmware (no OS 1.2.1 in upgrade/).`;
-  return found ? `${boots} ${found}` : boots;
 }
 
 /** Whether the library has no opxy-121 entry (false while a job holds the storage). */
@@ -236,8 +209,7 @@ export async function installState(client: Client, release: ReleasePin): Promise
     if (recoverySupported(client)) {
       const setup = await setupRecord(client);
       // This menu runs without any startup OS: once the setup ended, the owner can reach Device and Firmware.
-      if (setup === 'done')
-        return { kind: 'installed', firstStart: (await defaultListed(client)) ? await firstStart(client) : null };
+      if (setup === 'done') return { kind: 'installed' };
       if (setup === 'running') {
         const { state, reason } = await sequenceReport(client);
         if (state === 'stopped') return { kind: 'refused', verdict: stoppedVerdict(reason) };
@@ -245,7 +217,7 @@ export async function installState(client: Client, release: ReleasePin): Promise
       }
     }
     await checkEntry(client);
-    if (await defaultListed(client)) return { kind: 'installed', firstStart: await firstStart(client) };
+    if (await defaultListed(client)) return { kind: 'installed' };
   } catch (error) {
     if (isXyfError(error, 'busy')) return { kind: 'adopting', done: 0, total: 0 };
     throw error;
