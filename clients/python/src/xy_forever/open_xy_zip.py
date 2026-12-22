@@ -16,6 +16,7 @@ from pathlib import Path
 from . import depth, dev_entry, device_jobs, native_json, package_records, package_store
 from . import usb_proto as P
 from .common import Refused, sha256_hex
+from .transport import unless_busy
 from .xyf_entry import firmware_fields, read_files_sha256
 
 BUILD_FORMAT = 'opxy-kit-build/1'
@@ -294,9 +295,14 @@ def _replaceable(entry_id, kind):
     return kind in (dev_entry.KIND_CUSTOM, dev_entry.KIND_OPEN_XY) and entry_id != dev_entry.ENTRY
 
 
+def _read_all(dev, path, limit):
+    """The whole file, once the device is not busy: right after a content switch it still ends a save."""
+    return unless_busy(dev, lambda: dev.read_all(path, limit=limit))
+
+
 def _library_entries(dev):
     """[(id, fields)] for every folder under firmware/."""
-    code, entries = dev.list_dir(package_store.LIBRARY)
+    code, entries = unless_busy(dev, lambda: dev.list_dir(package_store.LIBRARY))
     if code == P.ids.S_NOT_FOUND:
         return []
     if code:
@@ -306,7 +312,7 @@ def _library_entries(dev):
         if kind != 1:
             continue
         entry_id = raw.decode('utf-8', 'replace')
-        code, data = dev.read_all('%s/%s/%s' % (package_store.LIBRARY, entry_id, package_records.NATIVE), limit=4096)
+        code, data = _read_all(dev, '%s/%s/%s' % (package_store.LIBRARY, entry_id, package_records.NATIVE), limit=4096)
         fields = {}
         if not code:
             try:
@@ -321,7 +327,7 @@ def _library_entries(dev):
 
 
 def _check_official_content(dev, content):
-    code, data = dev.read_all('%s/%s/content.sha256' % (package_store.LIBRARY, STOCK_ID), limit=1 << 20)
+    code, data = _read_all(dev, '%s/%s/content.sha256' % (package_store.LIBRARY, STOCK_ID), limit=1 << 20)
     if code == P.ids.S_NOT_FOUND:
         return
     if code:
@@ -334,7 +340,7 @@ def _check_official_content(dev, content):
 
 def _active_switch_plan(dev, entry_id, entries):
     """(restore_before_id_or_None, activate_after_bool) when replacing entry_id."""
-    code, record = dev.read_all(dev_entry.CONTENT_STATE, limit=1 << 20)
+    code, record = _read_all(dev, dev_entry.CONTENT_STATE, limit=1 << 20)
     head = None
     if code == 0:
         head = native_json.content_state_head(record)
