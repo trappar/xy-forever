@@ -229,7 +229,7 @@ bool menu_state(xyf::menu::State& a) {
         for (uint32_t i = 0; i != sizeof(label); ++i) label[i] = next[i];
     bool home_moved = false;
     { // home's values (the base the next boot starts) and its dots, by the list's rows
-        const uint32_t b = index_of(in.startup);
+        const uint32_t b = index_of(a.picked[0] ? a.picked : in.startup); // a click not taken yet stays shown
         const xyf::catalog::Item* firmware = c && b < c->count ? &c->items[b] : 0;
         uint32_t marks = 0;
         for (uint32_t i = 0; i != l.count; ++i) {

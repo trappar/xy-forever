@@ -167,7 +167,7 @@ class UiFlowTest(unittest.TestCase):
             self.drawn()
         self.lib.flow_settings_rows(0, 1, 0)
         save('setting-usb-mode.png')
-        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_setting()[2:]), (SET_SETTING, (1, 2)))
+        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_setting()[2:]), (SET_SETTING, (1 << 1, 2)))
         for _ in range(2):
             self.lib.flow_key(M1)
         self.assertEqual(self.lib.flow_screen(), SETTINGS)
@@ -343,7 +343,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertNotEqual(bytes(self.fb), drawn)
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (NONE, FIRMWARE_PAGE))  # not picked
         self.lib.flow_item_flags(2, 1)
-        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_entry()), (PICK_STARTUP, 2))  # knob 1's push picks
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_picked()), (PICK_STARTUP, 2))  # knob 1's push picks
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
         rows = [
             (b'firmware', b'OP-XY 1.2.5', b''),

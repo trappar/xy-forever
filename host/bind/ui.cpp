@@ -195,11 +195,12 @@ void bind_flow(nb::module_ m) {
         flow_state.setting_value[settings::row_saver] = uint8_t((power_on * 2 + usb) % settings::saver_modes);
         if (newer) flow_state.settings_note = settings::note_newer;
     });
-    // where the Settings pages are (the section, the selected setting or fact: settings::Row) and the last
-    // set_setting (entry, value).
+    // where the Settings pages are (the section, the selected setting or fact: settings::Row), the settings picked (bits)
+    // and the selected one's value.
     m.def("flow_setting", [] {
-        return nb::make_tuple(unsigned(flow_state.settings_section), unsigned(menu::settings_row(flow_state)),
-                              unsigned(flow_state.entry), unsigned(flow_state.setting_pick));
+        const uint32_t row = menu::settings_row(flow_state);
+        return nb::make_tuple(unsigned(flow_state.settings_section), unsigned(row),
+                              unsigned(flow_state.settings_picked), unsigned(menu::setting_value(flow_state, row)));
     });
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // xyf::menu::StorageView
     m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // the wait's blink
@@ -342,6 +343,13 @@ void bind_flow(nb::module_ m) {
         return nb::bytes(n ? n : "", n ? std::strlen(n) : 0);
     });
     m.def("flow_entry", [] { return unsigned(flow_state.entry); });
+    // the startup firmware picked by a key: its catalog index, ~0 for none.
+    m.def("flow_picked", [] {
+        const xyf::catalog::Catalog* c = flow_state.catalog;
+        for (uint32_t i = 0; c && i != c->count; ++i)
+            if (flow_state.picked[0] && !strcmp(c->items[i].id, flow_state.picked)) return unsigned(i);
+        return ~0u;
+    });
     m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });
     m.def("flow_base_selected", [] { return unsigned(flow_state.base_selected); });
 }

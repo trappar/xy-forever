@@ -371,6 +371,7 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     const U32 values[] = {r.power_on, r.usb, r.confirm, r.saver, r.workspaces}; // xs::Row from row_power_on
     static_assert(sizeof(values) / sizeof(values[0]) == xs::rows - xs::row_power_on, "settings values");
     for (U32 i = 0; i != sizeof(values) / sizeof(values[0]); ++i) {
+        if (s.settings_picked >> (xs::row_power_on + i) & 1u) continue; // a click not taken yet stays shown
         uint8_t& v = s.setting_value[xs::row_power_on + i];
         if (v != values[i]) changed = true;
         v = uint8_t(values[i]);

@@ -106,6 +106,88 @@ class FullLibrary(I.PackSetup):
             self.press(KNOB2_ON)
         self.assertEqual(self.startup(), rows[-1])
 
+    def real(self, *commands):
+        """The owner's own knobs and keys (the PSoC's frames), all before the menu's next look at them."""
+        for command in commands:
+            self.assertTrue(self.sim.control(command).get('ok'), command)
+
+    def lines(self, text):
+        log = self.sim.log.read_text(errors='replace').splitlines()
+        return [line.split(text, 1)[1] for line in log if text in line]
+
+    def picked_and_turned_in_its_save(self):
+        """Home, knob 2 on the firmware row: a click, then two more while its save waits on a slow storage. The row the
+        three clicks lead to."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1])
+        at = self.ids.index(self.startup())
+        self.sim.set('hold_clock', 1)  # the save waits as long as this test needs, not at the host's pace
+        self.sim.set('a_slow_ms', 400)
+        turn = 'knob 2 %d' % (2 if at < 8 else -2)
+        self.real(turn)
+        self.sim.until(lambda: self.sim.status()['rw_open'], 'the save began')
+        self.sim.set('a_stall_now', 2000)
+        self.sim.advance(500)  # the menu waits now, past the clicks
+        for _ in range(2):
+            self.real(turn)
+            self.sim.advance(60)
+        self.assertEqual(len(self.lines('menu: base picked: ')), 1)  # neither taken inside the wait
+        return self.ids[at + (3 if at < 8 else -3)]
+
+    def test_quick_clicks_each_count(self):
+        """On the device, knob 2 turned quickly on home moved one firmware, and a setting's knob one value: the clicks
+        the menu found together each stepped from the same one."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1], *[KNOB2_BACK] * LIBRARY)
+        first = self.ids.index(self.startup())
+        self.sim.advance(3000)  # saved
+        config = self.root / I.CONFIG  # each save is a new file, renamed over the last
+        inode = lambda: config.stat().st_ino if config.exists() else None
+        for clicks in (2, 3, 4):  # knob_input.hpp max_moves
+            with self.subTest(clicks=clicks):
+                first += clicks
+                saves = {None, inode()}
+                had = len(saves)
+                self.real('knob 2 2 %d' % clicks)
+                self.sim.advance(100)
+                self.assertEqual(self.startup(), self.ids[first])
+                for _ in range(30):
+                    self.sim.advance(100)
+                    saves.add(inode())
+                self.assertEqual(len(saves) - had, 1)  # one save, however many clicks
+        self.press(*self.home_row('settings'), F.KNOB1_ON, F.KNOB1_ON)
+        self.real('knob 3 2 3')
+        self.sim.until(lambda: self.lines('settings: set row '), 'the setting')
+        self.assertEqual(self.lines('settings: set row '), ['3 to 3: note='])  # the saver: 1 min to 10 min
+
+    def test_turned_then_m4_in_a_wait_boots_the_last_one(self):
+        """On the device, m4 right after quick clicks could start the firmware picked before them."""
+        last = self.picked_and_turned_in_its_save()
+        self.real('realkey %d 1' % F.M4, 'realkey %d 0' % F.M4)
+        self.sim.advance(60)
+        self.assertEqual(self.lines('menu: boots the default '), [])  # nothing starts inside the wait
+        self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
+        self.sim.until(lambda: self.lines('menu: boots the default '), 'the boot', 60000)
+        self.assertEqual(self.lines('menu: boots the default '), [last])
+
+    def test_turned_in_a_wait_is_saved_once(self):
+        """Two clicks while the first one's save waits: that save does not count for them, and they share one of their
+        own. PLAY after them does nothing, and leaving home's row keeps them."""
+        last = self.picked_and_turned_in_its_save()
+        self.real('realkey 51 1', 'realkey 51 0', 'knob 1 2')
+        self.sim.advance(60)
+        self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
+        self.sim.until(lambda: len(self.lines('menu: base picked: ')) == 2, 'the clicks taken')
+        self.assertEqual(self.lines('menu: base picked: ')[-1], last)
+        path = self.root / I.CONFIG
+        base = lambda: path.exists() and I.native_json.config_read(path.read_bytes())['desired']['base']
+        self.sim.until(lambda: base() == last, 'the save', 10000)
+        self.sim.settle()
+        self.assertEqual(self.lines('menu: boots the default '), [])
+        self.assertEqual(self.startup(), last)
+
     def at_once(self, *frames):
         """The requests in one write, so the menu takes them in one pass; their statuses."""
         data, seqs = b'', []

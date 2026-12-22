@@ -172,7 +172,29 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
     return pass_on;
 }
 
-// A menu action that the action step did not hold back: leave to boot, a page's change, the boot plan, a setting.
+// The picks (menu.hpp State): the startup firmware and the settings as the last clicks left them, in effect from here
+// and saved on their own at a quiet moment. Only from the loop, never from inside a wait (job_frame): a save's write
+// waits on storage with its record already made, so a pick taken there would count as written and be lost.
+void take_picks() {
+    if (!app.picked[0] && !app.settings_picked) return;
+    boot_waits = 0; // another key: the waiting boot goes
+    dirty = 1;
+    if (app.picked[0]) {
+        xy_forever::mods_io::startup_pick_id(app.picked);
+        XYF_SIM_LOG("menu: base picked: %s", app.picked);
+        app.picked[0] = 0;
+    }
+    const uint32_t set = app.settings_picked;
+    app.settings_picked = 0;
+    for (uint32_t row = 0; row != xyf::settings::rows; ++row)
+        if (set >> row & 1u) { // the line says why not
+            const uint32_t value = app.setting_value[row];
+            app.settings_note = xy_forever::usb_menu::settings_set(row, value);
+            XYF_SIM_LOG("settings: set row %u to %u: note=%s", row, value, app.settings_note ? app.settings_note : "");
+        }
+}
+
+// A menu action that the action step did not hold back: leave to boot, a page's change, the boot plan.
 Pass action_effect(Result& r, Menu& m, uint32_t action, bool boots) {
     using xyf::menu::Action;
     if (action == uint32_t(Action::continue_boot)) {
@@ -187,11 +209,6 @@ Pass action_effect(Result& r, Menu& m, uint32_t action, bool boots) {
         const char* line = xy_forever::usb_menu::content_undo();
         XYF_SIM_LOG("menu: undo: %s", line ? line : "-");
         if (line) m.status = line;
-        return pass_next;
-    }
-    if (action == uint32_t(Action::pick_startup)) { // the Firmware page's knob 2
-        xy_forever::mods_io::startup_pick(app.entry);
-        XYF_SIM_LOG("menu: base picked: %s", app.catalog->items[app.entry].id);
         return pass_next;
     }
     if (action == uint32_t(Action::mark_base)) { // the Firmware page's m4: a delete mark, or its undo
@@ -211,14 +228,6 @@ Pass action_effect(Result& r, Menu& m, uint32_t action, bool boots) {
     if (boots) { // the inputs set, then converge (the progress screen)
         xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_apply);
         XYF_SIM_ONLY(log_progress()); // the progress screen's first frame
-        return pass_next;
-    }
-    // a value's knob on the Settings pages: in effect at once and saved on its own at a
-    // quiet moment; the line says why not.
-    if (action == uint32_t(Action::set_setting)) {
-        app.settings_note = xy_forever::usb_menu::settings_set(app.entry, app.setting_pick);
-        XYF_SIM_LOG("settings: set row %u to %u: note=%s", app.entry, app.setting_pick,
-                    app.settings_note ? app.settings_note : "");
         return pass_next;
     }
     if (action == uint32_t(Action::uninstall)) { // the Uninstall page's hold, to its end
@@ -311,6 +320,7 @@ bool menu_pass(Result& r, Menu& m) {
     turn_knobs(ms_since(r.start_cycles)); // after the stock poll
     XYF_LAP(lap_knobs);
     held_step(r);
+    take_picks();
     if (home_step(r)) return false;
     XYF_LAP(lap_receive);
     if (xy_forever::xyf_boot::tick()) dirty = 1;
@@ -344,6 +354,7 @@ bool menu_pass(Result& r, Menu& m) {
         app_action = boot_waits;
         boot_waits = 0;
     }
+    take_picks(); // clicks from inside this pass's waits: before the action, so m4 boots the firmware home shows
     if (const uint32_t action = app_action)
         if (const Pass p = action_step(r, m, lost, action)) return p == pass_next;
     XYF_LAP(lap_action);
@@ -376,10 +387,10 @@ void run_menu(Result& r) {
 
 // a menu pass's keys and frame from inside a long wait (where_wait) or a job's own long work (the pack import's
 // checkpoint). Keys: read every wait_keys_ms, as a quick menu loop pass reads them, and applied to what the menu shows
-// as the loop applies them (the menu's state only: an action a key asks for runs in the loop, after the wait). Then a
-// frame when that changed the screen, or a plan's progress screen's next one is due (frame_ms). So a key shows at once,
-// and a plan's bar moves, while B waits on storage or works. Only while the menu loop has the screen, never from an
-// interrupt, inside a frame, inside a key's handling or inside itself.
+// as the loop applies them (the menu's state only: a pick or an action a key asks for is the loop's, after the wait).
+// Then a frame when that changed the screen, or a plan's progress screen's next one is due (frame_ms). So a key shows
+// at once, and a plan's bar moves, while B waits on storage or works. Only while the menu loop has the screen, never
+// from an interrupt, inside a frame, inside a key's handling or inside itself.
 const uint32_t wait_keys_ms = 16;
 volatile uint32_t wait_pass XYF_DATA = 0;
 }
@@ -407,11 +418,12 @@ void inject_key(uint32_t key, uint32_t pressed) {
     if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // a knob turn, one row
         const uint32_t knob = ((key - xyf::menu::key_turn_first) >> 1) + 1;
         if (pressed) dispatch(xyf::menu::turn_key(knob, (key & 1u) != 0), 1);
-        return;
+    } else {
+        key_injected = 1;
+        on_key(key, pressed);
+        key_injected = 0;
     }
-    key_injected = 1;
-    on_key(key, pressed);
-    key_injected = 0;
+    take_picks(); // the host's next request, maybe in this pass, reads it
 }
 void refresh_catalog() {
     XYF_SIM_LOG("menu: the library read again");

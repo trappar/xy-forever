@@ -151,7 +151,9 @@ void dispatch(uint32_t key, uint32_t pressed) {
     }
     const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
     XYF_SIM_ONLY(log_key(action));
-    if (action == xyf::menu::Action::redraw) dirty = 1;
+    if (action == xyf::menu::Action::redraw || action == xyf::menu::Action::pick_startup ||
+        action == xyf::menu::Action::set_setting)
+        dirty = 1; // a pick shows at once; the loop takes it (take_picks)
     else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
 }
 
