@@ -231,6 +231,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     if not isinstance(reached, tuple):
         return reached
     dev, port, text = reached
+    lost = []  # the connection closed before the menu was ready
     stayed = []  # a boot followed that left the menu running (it failed, or was stopped)
     try:
         while True:
@@ -248,6 +249,12 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
                     out('%s: %s' % (name, why))
                     stayed.append(1)
                     continue
+            except TimeoutError:
+                raise
+            except OSError:  # USB closed under the check, as when a boot starts its OS: reached again, once
+                if lost:
+                    raise
+                lost.append(1)
             dev.t.close()
             for kept in (waited, told, seen, sent, gone, looking):
                 kept.clear()

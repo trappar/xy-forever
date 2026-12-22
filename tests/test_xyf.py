@@ -621,6 +621,39 @@ class RestartOutcomeTest(unittest.TestCase):
         )
         self.assertLess(took, xyf.GREET_PATIENCE_S + 5)
 
+    def test_a_boot_that_closes_usb_under_the_first_check_is_followed(self):
+        """xyf menu sent as a boot (m4) closes USB to start its OS: the menu is reached again from there, not
+        "connection lost"; a connection that closes twice, or a menu that does not answer, still ends with that line. A
+        command's own work, once begun, is never run again."""
+
+        def run(*checks):
+            lines, connects = [], []
+
+            def connect(timeout, log=None, waiting=None):
+                connects.append(1)
+                return mock.Mock(), 'port', 'hello'
+
+            args = SimpleNamespace(wait=5.0, verbose=False)
+            with mock.patch.object(device_jobs, 'ready', side_effect=list(checks)):
+                return xyf.menu(args, lines.append, connect=connect), len(connects), lines
+
+        self.assertEqual(run(ConnectionResetError('reset'), None), (0, 2, ['xyf menu: the XY Forever menu answers']))
+        for checks, connects in (([OSError('gone')] * 2, 2), ([TimeoutError('no reply')], 1)):
+            code, connected, lines = run(*checks)
+            self.assertEqual((code, connected), (1, connects))
+            self.assertIn('connection lost', lines[-1])
+        begun, lines = [], []
+
+        def work(dev, detail):
+            begun.append(1)
+            raise ConnectionResetError('reset')
+
+        args = SimpleNamespace(wait=5.0, verbose=False)
+        with mock.patch.object(device_jobs, 'ready'):
+            code = xyf.session('xyf add', args, work, lines.append, lambda *a, **k: (mock.Mock(), 'port', 'hello'))
+        self.assertEqual((code, len(begun)), (1, 1))
+        self.assertIn('connection lost', lines[-1])
+
     def test_no_os_port_waits_for_the_power_cycle_as_before(self):
         """No OP-XY MIDI port (the OP-XY off, or an OS without one): the power line once PORT_S passed, then --wait."""
         code, lines, asked, _ = self.run_menu([False], answers_at=10**6)
