@@ -19,11 +19,12 @@ import zlib
 import pytest
 import test_sim_adopt as A
 import test_sim_device_uninstall as U
-from sim_base import CATALOG, UNAVAILABLE, Base, profile_for, stock
+import test_sim_firmware_import as T
+from sim_base import CATALOG, OTP, UNAVAILABLE, Base, profile_for, stock
 from test_sim_content_set import open_xy
 from test_xyf import assemble
 
-from xy_forever import device_jobs, native_json
+from xy_forever import device_jobs, firmware_tfw, native_json, package_store, xyf_entry
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
@@ -185,6 +186,79 @@ class FirstStart(A.AdoptBase):
         return {p.decode() for p in paths[:bound]}
 
     # -- the matrix ----------------------------------------------------------------------------------
+    # -- the first firmware of an OP-XY whose setup found none ----------------------------------------
+    def without_os(self):
+        self.first_start(self.seed(upgrade=None))
+        self.restart()
+        (self.root / 'xy-forever/firmware').mkdir(exist_ok=True)
+
+    def restart(self, play=True):
+        if self.dev:
+            self.dev.t.close()
+            self.dev = None
+        self.sim.stop()
+        self.power_on(OTP, play)
+        self.sim.settle()
+
+    def startup(self):
+        self.sim.settle()
+        return native_json.config_read((self.root / 'xy-forever/config.json').read_bytes())['desired']['base']
+
+    def publish(self, *names, remove=()):
+        """As the website and xyf add send a bare os.ldr or an Open-XY .zip (and xyf dev its xyf-dev)."""
+        with package_store.Session(self.dev) as session:
+            for name in remove:
+                session.remove(package_store.LIBRARY + '/' + name)
+            for name in names:
+                files = {
+                    'os.ldr': self.image,
+                    'manifest.json': xyf_entry.firmware_document(name, '1', 'custom', self.image),
+                }
+                files['files.sha256'] = package_store.list_text(files)
+                session.publish(package_store.LIBRARY + '/' + name, files)
+
+    def test_only_a_librarys_first_firmware_becomes_the_startup_by_itself(self):
+        self.without_os()
+        self.publish('xyf-dev')  # a trial
+        self.assertEqual(self.startup(), '')
+        self.publish('one', 'two')  # which one: the owner's to say
+        self.assertEqual(self.startup(), '')
+        self.publish('mine', remove=('one', 'two'))  # beside xyf dev's, the only one
+        self.wait(lambda: self.startup() == 'mine', 'saved as the startup firmware')
+        self.publish('later')
+        self.assertEqual(self.startup(), 'mine')
+        self.publish('new', remove=('mine', 'later'))  # the last one gone, then another
+        self.wait(lambda: self.startup() == 'new', 'saved as the startup firmware')
+        self.dev.t.close()
+        self.dev = None
+        self.sim.stop()
+        self.power_on(OTP, play=False)
+        self.wait(self.in_os, 'the startup firmware')
+
+    def test_a_first_tfw_becomes_the_startup_and_boots(self):
+        self.without_os()
+        firmware_tfw.add_firmware(self.dev, bytes(T.firmware()))  # as xyf add
+        self.press(U.M4)
+        self.wait(self.in_os, 'the added firmware')
+        self.restart()
+        self.assertEqual(self.startup(), 'opxy-126')
+
+    def test_a_first_tfw_in_the_inbox_boots_at_a_plain_power_on_or_is_set_aside(self):
+        self.without_os()
+        self.dev.t.close()
+        self.dev = None
+        self.sim.stop()
+        inbox = self.root / 'xy-forever/inbox'
+        inbox.mkdir(exist_ok=True)
+        (inbox / 'bad.tfw').write_bytes(T.firmware(image=b'bad image' * 100))  # nobody picked it: not kept
+        self.power_on(OTP, play=False)
+        self.wait(lambda: (inbox / 'bad.tfw.failed').exists(), 'the bad file set aside')
+        self.sim.settle()
+        self.sim.stop()
+        (inbox / 'good.tfw').write_bytes(T.firmware())
+        self.power_on(OTP, play=False)
+        self.wait(self.in_os, 'the added firmware')
+
     @pytest.mark.gate  # the first start keeps what it finds: a first start on each device state, every entry booted (a chain of ten)
     def test_every_device_state_completes_onboarding_with_the_content_kept(self):
         open_xy_extras = {**OPEN_XY, LONG: b'long', DEEP: b'deep'}

@@ -108,15 +108,33 @@ bool is_user(const char* id) {
     const uint32_t i = id ? index_of(id) : ~0u;
     return i != ~0u && c->items[i].kind == xyf::store::kind_custom;
 }
+// The library's first firmware: its only one that can boot, for a saved setup whose startup firmware is none or gone
+// and whose default is not in the library (nothing ran, or what ran is gone). With others left after the startup was
+// deleted, the default is still there, so none is. xyf dev's entry is a trial, never chosen.
+uint32_t first_firmware() {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (!c || rec.state != xg::present || index_of(rec.base) < c->count || c->default_index < c->count) return ~0u;
+    uint32_t found = ~0u;
+    for (uint32_t i = 0; i != c->count; ++i) {
+        const char* id = c->items[i].id;
+        if (!is_base(i) || xg::same(id, "xyf-dev") || pack_marked(id)) continue;
+        if (found != ~0u) return ~0u;
+        found = i;
+    }
+    return found;
+}
 // The base of the configuration: the record's when it is a base of the library, else the default when it is one
 // (the previous OS the first start made the default), else base_entry().
 const char* config_startup() { // a base picked (startup_next) and not read back yet, else the record's
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = startup_next[0] ? index_of(startup_next) : rec.state == xg::present ? index_of(rec.base) : ~0u;
     if (is_base(i)) return c->items[i].id;
-    if (rec.state == xg::present && (!rec.base[0] || pack_marked(rec.base))) return 0;
-    if (c && is_base(c->default_index)) return c->items[c->default_index].id;
-    return base_entry();
+    if (rec.state != xg::present || (rec.base[0] && !pack_marked(rec.base))) {
+        if (c && is_base(c->default_index)) return c->items[c->default_index].id;
+        if (const char* stock = base_entry()) return stock;
+    }
+    const uint32_t first = first_firmware();
+    return first != ~0u ? c->items[first].id : 0;
 }
 #include "mods_config.ipp"
 #include "mods_changes.ipp" // the changes list, the applied record
@@ -346,8 +364,8 @@ uint32_t check() {
         }
     }
     if ((!base && (have || sv.why == why_adopt)) || (base && have && pack_marked(base))) {
-        // Do not select another entry implicitly. Empty desired.base survives cuts,
-        // library rescans and a later import with the same id as the deleted image.
+        // No other entry is selected in its place (only a library's first firmware is: first_firmware). Empty
+        // desired.base survives cuts, library rescans and a later import with the same id as the deleted image.
         sv.stay = sv.why != why_adopt;
         if ((sv.why == why_apply || sv.why == why_power_on) && !base) // no startup firmware saved: why no boot
             copy(sv.reason, "Choose a startup firmware first.", sizeof(sv.reason));
@@ -742,7 +760,8 @@ bool unusable(uint32_t status) {
 // A firmware upload's import failed (status). The startup's stops the plan, unless it is installed: then it starts as it
 // did before. Any other is passed over, so one bad file never keeps the OP-XY from starting. A file that can never import
 // is set aside (NAME.tfw.failed), so no later start checks it again; after a storage or space failure it stays queued
-// for the next start. The startup's own upload stays queued while nothing else of it is in the library. A stock recovery
+// for the next start. The saved startup's own upload stays queued while nothing else of it is in the library (a first
+// firmware nobody picked is set aside as any other, and the plan still fails). A stock recovery
 // upload only supplies originals: it stops nothing while its firmware is installed. At the menu (why_import) the same,
 // and the import ends there. ~0u: the plan fails;
 // else pack_running's return.
@@ -754,7 +773,7 @@ uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     const uint32_t row = index_of(upload.source);
     const char* const pick = sv.why == why_import ? config_startup() : sv.target;
     const bool pending = row != ~0u && (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
-    const bool only = pick && xg::same(upload.source, pick) && pending;
+    const bool only = index_of(rec.base) != ~0u && pick && xg::same(upload.source, pick) && pending;
     const bool startup = only || (xg::same(upload.source, sv.target) && (pending || !is_base(row)) &&
                                   !xg::same(upload.id, xyf::stock_recovery::upload));
     const bool bad = unusable(status);
