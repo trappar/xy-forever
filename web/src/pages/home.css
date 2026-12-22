@@ -361,15 +361,11 @@
 }
 
 /* A boot, once the menu shows: lit dots fill the line below it, then the branch to that firmware, whose box lights.
-   One run at one speed (0.2 px a ms): the line's 30 px, the outer (--half, home.tsx) or inner third across, the 18 px
-   down. Reduced motion shows the end at once. */
+   Every run takes as long, near or far: only its speed across differs. Reduced motion shows the end at once. */
 .home .boot {
   --trunk: 150ms;
-  --across: var(--half, 1000ms);
+  --across: 600ms;
   --down: 90ms;
-}
-.home .boot:is([data-boots='opxy-126'], [data-boots='open-xy']) {
-  --across: calc(var(--half, 1000ms) / 3);
 }
 .home .boot[data-boots] .node + .wire::after {
   display: none;

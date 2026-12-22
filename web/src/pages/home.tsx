@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
@@ -70,16 +70,6 @@ function BootSequence() {
   const ref = useRef<HTMLElement>(null);
   const [boot, setBoot] = useState<Boot>(STOCK);
   const replay = useRef<() => void>(() => {});
-  const fan = useRef<HTMLDivElement>(null);
-  // the lit run's time across half the fan, at its speed (home.css: 0.2 px a ms), as wide as the fan is now
-  useLayoutEffect(() => {
-    const figure = ref.current!;
-    const measure = new ResizeObserver(() => {
-      figure.style.setProperty('--half', `${Math.round((fan.current!.clientWidth - 6) / 2 / 0.2)}ms`);
-    });
-    measure.observe(fan.current!);
-    return () => measure.disconnect();
-  }, []);
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let now = STOCK;
@@ -145,7 +135,7 @@ function BootSequence() {
           ))}
         </div>
         <i className="wire">{target && <b key={n} className="fill" />}</i>
-        <div className="fan" ref={fan}>
+        <div className="fan">
           {target && (
             <span key={n} className="route" data-to={target.id}>
               <b className="h" />
