@@ -1122,6 +1122,12 @@ TEST_CASE("a blob made again: one copy, read back, and nothing wrong under its n
         CHECK((!io.t.files.count(blob) || io.t.files.at(blob) == "bad" || io.t.files.at(blob) == data));
         CHECK(io.t.files.at(live) == data);
     }
+    for (long at = 1; at <= whole.requests; ++at) { // one refused request, the link's among them: never a success
+        FakeIo io = seed;
+        io.fail_at = at;
+        CHECK(run(io) != ma::ready);
+        CHECK(io.t.files.at(live) == data);
+    }
     FakeIo other = seed;
     other.t.files[live] = "edited";
     CHECK(run(other) == ma::source); // the next source may do: the name is untouched, no scratch left
