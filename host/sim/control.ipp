@@ -166,6 +166,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"rename_fault", &shared->rename_fault},
                       {"read_fault", &shared->read_fault},
                       {"read_fault_kind", &shared->read_fault_kind},
+                      {"write_flip", &shared->write_flip},
                       {"fail_list", &shared->fail_list},
                       {"fail_dlc_list", &shared->fail_dlc_list},
                       {"rename_fault_kind", &shared->rename_fault_kind},

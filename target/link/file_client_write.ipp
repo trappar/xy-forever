@@ -118,7 +118,7 @@ uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& cr
     return code;
 }
 
-uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256& sha, bool& probe,
+uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256* sha, bool& probe,
                     volatile uint32_t& mounted) {
     total = 0;
     probe = false;
@@ -136,7 +136,7 @@ uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_c
         if (k != reads) r = read_start(fd, half * stream_max, stream_max); // A reads on while B hashes these
         const uint8_t* bytes = stream(at, n); // its lines invalidated
         if (crc) *crc = xyf::crc::update(*crc, bytes, n);
-        sha.update(bytes, n);
+        if (sha) sha->update(bytes, n);
         total += n;
         if (k == reads) { // past size: total says so
             probe = true;
@@ -146,7 +146,7 @@ uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_c
 }
 
 uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                        xyf_core::hash::Sha256& sha) {
+                        xyf_core::hash::Sha256* sha) {
     total = 0;
     crc = 0;
     const Reply o = open(path, 0); // op 0x29, read-only

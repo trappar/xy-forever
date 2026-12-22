@@ -1,6 +1,7 @@
 // The USB service's host-checkable parts: the frame codec (target/usb/usb_proto.hpp), b's install
 // allowlist (storage_server.hpp), the image and boot header checks, the stock image constants, the report size.
 #include <cstdint>
+#include <cstring>
 #include <vector>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/tuple.h>
@@ -33,8 +34,13 @@ void bind_usb_menu(nb::module_ m) {
         unsigned frames = 0, type = 0, seq = 0;
         std::vector<uint8_t> payload;
         const uint8_t* p = bytes_of(data);
-        for (size_t i = 0; i != data.size(); ++i) {
-            if (!feed(parser, p[i])) continue;
+        for (size_t left = data.size();;) {  // as home_receive_chunk (usb_menu_home.cpp)
+            const size_t want = room(parser), n = want < left ? want : left;
+            if (want && !n) break;
+            memcpy(parser.buffer + parser.have, p, n);
+            p += n;
+            left -= n;
+            if (!filled(parser, uint32_t(n))) continue;
             ++frames;
             type = frame_type(parser);
             seq = frame_seq(parser);

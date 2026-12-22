@@ -27,6 +27,20 @@ TEST_CASE("usb pulse: turns while the work advances, at most one each turn_ms") 
     CHECK_FALSE(step(p, false, progress, now)); // done: solid at once
 }
 
+TEST_CASE("usb pulse: files that follow each other closely turn it twice each turn_ms at most, solid after each") {
+    Pulse p = {};
+    uint32_t turned = 0;
+    bool was = false;
+    for (uint32_t now = turn_ms; now != turn_ms + 2000; ++now) {
+        const bool work = now % 15 < 10, hollow = step(p, work, now, now); // 10 ms of work, 5 ms without
+        if (!work) CHECK_FALSE(hollow);
+        turned += hollow != was;
+        was = hollow;
+    }
+    CHECK(turned >= 2);
+    CHECK(turned <= 2 * (2000 / turn_ms));
+}
+
 TEST_CASE("usb pulse: a stalled transfer is held hollow, never turning, until it moves again") {
     for (uint32_t phase = 0; phase != 2; ++phase) { // stopped on a solid or a hollow turn
         Pulse p = {};

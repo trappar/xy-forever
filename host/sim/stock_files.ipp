@@ -158,6 +158,14 @@ int write_file(int h, const uint8_t* data, uint32_t count) {
     if (handle_of(h) < 0 || handles[h].directory) return fail(9);
     int error = 0;
     if (!media(error) || write_fault(count, error)) return fail(error);
+    const int32_t flip = shared->write_flip; // fault hook
+    std::vector<uint8_t> flipped;
+    if (flip > 0 && (shared->write_flip = flip - 1) == 0 && count) {
+        log("fault: write corrupted");
+        flipped.assign(data, data + count);
+        flipped[0] ^= 1u;
+        data = flipped.data();
+    }
     const ssize_t n = write(handles[h].fd, data, count);
     if (n < 0) return fail(errno);
     handles[h].written = true;
