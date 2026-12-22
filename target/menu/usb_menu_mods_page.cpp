@@ -194,6 +194,10 @@ void plan_progress(uint32_t step, uint32_t steps, const char* label) {
     for (; i != sizeof(plan_label_now); ++i) plan_label_now[i] = 0;
 }
 uint32_t pack_scan(xyf::packs::Actual& a) { return ::pack_scan(a); }
+bool library_settling() { // the window closed first: that lists the library again
+    if (writes_due) settle_begin();
+    return closing != 0;
+}
 uint32_t pack_scan_now(xyf::packs::Actual& a) {
     U32 code = P::s_busy;
     for (U32 guard = 0; code == P::s_busy && guard != 4096; ++guard) code = ::pack_scan(a);

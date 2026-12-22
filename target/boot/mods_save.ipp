@@ -485,6 +485,7 @@ uint32_t pack_scan_step() {
         const uint32_t row = index_of(pk_actual.firmware[i].source);
         if (row == ~0u) {
             if (firmware) continue; // let the requested deletion run, then admit the overflow at next boot
+            if (usb_menu::library_settling()) return moved(false); // copied a moment ago: not listed yet
             return fail("Firmware library full. Remove a firmware first.");
         }
         if (base_doomed(row)) xpk::add(pk_plan, xpk::op_delete, xpk::inbox_first + i);
