@@ -212,7 +212,7 @@ TEST_CASE("copy, gc, shared references and every cut") {
     {
         Io io = refs;
         b::Collect g;
-        uint8_t tiny[32];
+        alignas(4) uint8_t tiny[32];
         b::collect_begin(g, tiny, sizeof(tiny));
         int result = 0;
         for (int n = 0; n != 1000 && !result; ++n) result = b::collect_step(g, io);

@@ -33,7 +33,7 @@ int ContentIo::open(const char* p, bool write) {
     return r.value >= 0 ? r.value : !write && r.error == file_client::enoent ? -2 : -1;
 }
 int ContentIo::read(int fd, uint8_t* out, U32 n) {
-    if (link || fd < 0 || !n || n > file_client::chunk) return -1;
+    if (link || fd < 0 || !n || n > file_client::piece_max) return -1;
     const file_client::Reply r = file_client::read(fd, out, n);
     if (r.outcome) return fail(r);
     return r.value < 0 || U32(r.value) > n ? -1 : r.value;

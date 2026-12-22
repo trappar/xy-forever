@@ -18,7 +18,7 @@ struct Collect {
     manifest::ListReader reader;
     manifest::HashIndex refs;
     char candidate[65], entry[240], path[240];
-    uint8_t expected[32], buffer[1024];
+    uint8_t expected[32], buffer[4096];
     uint32_t stage, entry_skip, which, removed, cursor, sorting;
     uint32_t area, dir, found, more; // dir: the blob folder while it is read (0: none); found: hashes kept after refs
     uint32_t before, digits; // the references before this entry's; the hash being read from the content record
@@ -49,10 +49,12 @@ static inline int compare(const uint8_t* a, const uint8_t* b) {
     return 0;
 }
 static inline void exchange(Collect& g, uint32_t a, uint32_t b) {
-    for (uint32_t i = 0; i != 32; ++i) {
-        const uint8_t t = g.refs.data[a * 32u + i];
-        g.refs.data[a * 32u + i] = g.refs.data[b * 32u + i];
-        g.refs.data[b * 32u + i] = t;
+    uint32_t* const x = reinterpret_cast<uint32_t*>(g.refs.data) + a * 8u; // the workspace is aligned (collect_begin)
+    uint32_t* const y = reinterpret_cast<uint32_t*>(g.refs.data) + b * 8u;
+    for (uint32_t i = 0; i != 8; ++i) {
+        const uint32_t t = x[i];
+        x[i] = y[i];
+        y[i] = t;
     }
 }
 static inline void sift(Collect& g, uint32_t at, uint32_t count) {
