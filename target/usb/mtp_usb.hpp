@@ -243,13 +243,14 @@ bool session_open(); // an MTP session is open
 // The MTP interface's handler (usb_menu: the responder through mtp_session). With one set, every
 // bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped),
 // except a test command (sink, source, loopback) that arrives while idle() (the driver serves it, as with no handler);
-// deliver false = not now: the urb stays held (the host gets NAKs) and the rest is offered next pass. IN: the
+// deliver returns the bytes taken (the rest is offered again), 0 = not now: the urb stays held (the host gets NAKs)
+// and the rest is offered next pass. IN: the
 // driver takes the handler's bytes container by container (length: the container at the head, 0 = none yet),
 // in urbs of whole 512-byte packets except a container's last, ZLP when the container is a multiple of 512.
 // cancel(reset): Cancel (false), Device Reset, bus reset or a new configuration (true). status: Get Device
 // Status's code. All from the main loop (pump) except status (the interrupt).
 struct Handler {
-    bool (*deliver)(const uint8_t* data, uint32_t n);
+    uint32_t (*deliver)(const uint8_t* data, uint32_t n);
     uint32_t (*pending)();
     uint32_t (*length)();
     uint32_t (*take)(uint8_t* out, uint32_t n);

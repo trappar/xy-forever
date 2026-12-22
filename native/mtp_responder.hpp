@@ -183,21 +183,23 @@ inline bool within_depth(const char* path, bool folder) {
 class Responder {
 public:
     void init(const FileOps& ops);                       // also a device reset: no session
-    // One bulk-OUT transfer (<= buffer_bytes). false: not now (the transport keeps it and calls
-    // step() first; this is the USB backpressure: the urb stays held).
-    bool receive(const Byte* data, U32 count);
+    // One bulk-OUT transfer, or a part (<= buffer_bytes) -> bytes taken; the transport offers the rest again. 0: not
+    // now (it calls step() first; this is the USB backpressure: the urb stays held). An upload takes only what fills
+    // its piece, so file offsets stay multiples of it however the transfers are cut (the container's header shifts
+    // them by 12 bytes, and a write that starts inside a sector costs /fat32 another one).
+    U32 receive(const Byte* data, U32 count);
     U32 pending() const { return cancelling ? 0 : out_len - out_pos; }
-    U32 take(Byte* out, U32 room);                       // bulk-IN bytes
+    U32 take(Byte* out, U32 room); // bulk-IN bytes
     // One bounded piece of work (at most one file call). false: nothing to do until the host acts.
     bool step();
-    void cancel() { cancelling = 1; }                    // class request Cancel (may come from an interrupt)
+    void cancel() { cancelling = 1; } // class request Cancel (may come from an interrupt)
     void reset() {
         resetting = 1;
         cancelling = 1;
-    }      // Device Reset, bus reset: cancel, then no session
+    } // Device Reset, bus reset: cancel, then no session
     // An operation is in flight (it may hold a file): other users of the file client must wait.
     bool busy() const { return cancelling || phase != p_idle || fd >= 0; }
-    U32 staged_length() const;                           // the length of the container at the IN head (0: < 4 bytes)
+    U32 staged_length() const; // the length of the container at the IN head (0: < 4 bytes)
     bool session_open() const { return session != 0; }
     U16 device_status() const { return cancelling || phase == p_close ? r_device_busy : r_ok; }
     U32 handles_used() const;
@@ -222,7 +224,7 @@ private:
         U16 parent;
         U16 name_at;
         Byte name_len, kind, used, fresh; // used: 1 listed, 2 asked about (an operation named it)
-        Byte store;                       // its storage (0 system, 1 user), the same as its parent's
+        Byte store; // its storage (0 system, 1 user), the same as its parent's
         U32 size;
         U16 gen, stamp; // the slot's generation (the handle's high half); the clock of the last operation that used it
     }; // fresh: kind, size known
@@ -232,7 +234,7 @@ private:
     U32 phase, stage, session, tid, nparams, params[5];
     U16 code;
     // OUT data phase
-    U32 data_total, data_got, data_seen, in_len, in_pos;
+    U32 data_total, data_got, data_seen, in_len;
     Byte in[buffer_bytes];
     // IN staging
     U32 out_len, out_pos;

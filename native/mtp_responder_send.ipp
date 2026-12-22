@@ -19,19 +19,15 @@ bool Responder::send_object() {
         }
     }
     if (stage == 1) {
-        if (in_pos != in_len) {
-            U32 n = in_len - in_pos;
-            if (n > piece) n = piece;
+        if (phase == p_data && in_len < piece) return false;     // wait for the next OUT transfer
+        if (in_len) {
             if (!failed) {
-                const int r = ops.write(ops.context, fd, in + in_pos, n);
-                if (r != int(n)) failed = r == f_refused ? r_access_denied : r_store_full;
-                in_pos += n;
-                return true;
+                const int r = ops.write(ops.context, fd, in, in_len);
+                if (r != int(in_len)) failed = r == f_refused ? r_access_denied : r_store_full;
             }
-            in_pos = in_len;
+            in_len = 0;
             return true;
         }
-        if (phase == p_data) return false;                       // wait for the next OUT transfer
         stage = 2;
     }
     if (stage == 2) {

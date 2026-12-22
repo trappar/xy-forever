@@ -523,7 +523,8 @@ bool received(Urb* u) {
     while (rx_off != len) {
         uint32_t n = len - rx_off;
         if (n > kHandlerPiece) n = kHandlerPiece;
-        if (!g_handler->deliver(u->buf + rx_off, n)) {
+        n = g_handler->deliver(u->buf + rx_off, n);
+        if (!n) {
             ++g_stats.handler_held;
             return false;
         }
@@ -790,6 +791,7 @@ uint32_t pump() {
     uint32_t urbs = 0, bytes = 0;
     while (urbs != kOutUrbs && ring_tail != ring_head) {
         Urb* u = ring[ring_tail % kRing];
+        if (config_gen != main_gen) break; // configured again meanwhile: it may be the new host's (next pass)
         if (!received(u)) break; // held for the handler
         bytes += u->done;
         ring_tail = ring_tail + 1;
