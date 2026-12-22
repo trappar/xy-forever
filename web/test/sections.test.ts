@@ -118,7 +118,7 @@ describe('Install', () => {
     expect(app.paths).toEqual([]);
     app.answering = installed(); // switched on holding PLAY
     events.dispatchEvent(new Event('connect'));
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(0);
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
   });
   it('after an install, Install stays with the installed notice; Open Device leads on', async () => {
@@ -147,7 +147,7 @@ describe('Home and Manage without a connection', () => {
     expect(useConnection.getState().client).toBeNull();
     const device = (app.answering = installed());
     events.dispatchEvent(new Event('connect'));
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(0);
     await findDevice();
     expect(useConnection.getState().client).toBe(device);
     stop();

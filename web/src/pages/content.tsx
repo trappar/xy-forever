@@ -20,6 +20,7 @@ import {
 } from '@/components/kit.tsx';
 import { OpXy } from '@/components/op-xy.tsx';
 import { bytesText } from '@/lib/size.ts';
+import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
 import { reread, savePack, stopFoundSizes, useFoundSizes, usePacks } from '@/manage/data.ts';
 import { device, linkLost, useAction } from '@/link/device.ts';
@@ -32,7 +33,7 @@ export default function ContentPage() {
   const packsQuery = usePacks();
   const { data } = packsQuery;
   // what the panel says: the bytes going out, then (no measure) the OP-XY reading the stored file back to check it
-  const [sending, setSending] = useState<{ title: string; fraction: number | null } | null>(null);
+  const { sending, sendingAt, sent } = useSending();
   const [refused, setRefused] = useState<{ file: string; why: string } | null>(null);
   const [done, setDone] = useState('');
 
@@ -49,17 +50,17 @@ export default function ContentPage() {
       setRefused({ file: file.name, why: why[0]!.toUpperCase() + why.slice(1) });
       return;
     }
-    const sent = (fraction: number | null) =>
-      setSending({ title: `${fraction === null ? 'Checking' : 'Sending'} ${file.name}`, fraction });
+    const progress = (fraction: number | null) =>
+      sendingAt(`${fraction === null ? 'Checking' : 'Sending'} ${file.name}`, fraction);
     const client = device();
-    sent(0);
+    progress(0);
     await stopFoundSizes();
     try {
       await sendPack(client, bytes, file.name, data?.packs ?? [], {
         sender: await uploadSender(),
         untilWritten: false, // as a switch: the OP-XY writes it at its quiet moment, nothing waits for that
-        onProgress: (n) => sent(n / bytes.length),
-        onCheck: () => sent(null),
+        onProgress: (n) => progress(n / bytes.length),
+        onCheck: () => progress(null),
       });
       // its own check (still Checking): sent already, so a failure here leaves the usual line
       const made = await sentPack(client, bytes, file.name, data?.packs ?? []).catch((error: unknown) => {
@@ -76,7 +77,7 @@ export default function ContentPage() {
       if (lost) throw lost; // the notice: Manage leads Home without a connection
       setRefused({ file: file.name, why: error instanceof Error ? error.message : String(error) });
     } finally {
-      setSending(null);
+      sent();
       if (client.connected) await reread('packs', 'space');
     }
   });

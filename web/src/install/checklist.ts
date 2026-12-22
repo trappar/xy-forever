@@ -284,7 +284,7 @@ export function installFlow(deps: InstallDeps) {
   }
   deps.onPort?.(() => {
     checkGrant();
-    for (const ms of [500, 2000, 5000]) setTimeout(() => void detect(), ms); // it may answer only after a moment
+    for (const ms of [0, 500, 2000, 5000]) setTimeout(() => void detect(), ms); // it may answer only after a moment
   });
   setInterval(() => {
     if ((copied || failingSince !== null) && !handed) void detect();

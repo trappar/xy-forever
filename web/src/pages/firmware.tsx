@@ -37,6 +37,7 @@ import {
   useFileDrop,
 } from '@/components/kit.tsx';
 import { OpXy } from '@/components/op-xy.tsx';
+import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
 import { reread, rereadStopped, savePack, showChange, useLibrary } from '@/manage/data.ts';
 import type { FirmwareRow, Library } from '@/manage/data.ts';
@@ -98,7 +99,7 @@ export default function FirmwarePage() {
   const lib = libQuery.data;
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [name, setName] = useState('');
-  const [sending, setSending] = useState<{ title: string; fraction: number | null } | null>(null);
+  const { sending, sendingAt, sent } = useSending();
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const [dropRow, setDropRow] = useState<string | null>(null);
   const [done, setDone] = useState('');
@@ -134,21 +135,18 @@ export default function FirmwarePage() {
       const sender = await uploadSender(true); // this click asks for the USB permission (MTP), once
       const label = replace?.name ?? name;
       const onStage = (stage: FirmwareStage): void => {
-        if (stage.kind === 'restore-official')
-          setSending({ title: 'Restoring official content', fraction: stage.fraction });
-        else if (stage.kind === 'install-content')
-          setSending({ title: `Putting ${label}'s content in place`, fraction: stage.fraction });
-        else setSending({ title: `Sending ${label}`, fraction: stage.total ? stage.done / stage.total : 0 });
+        if (stage.kind === 'restore-official') sendingAt('Restoring official content', stage.fraction);
+        else if (stage.kind === 'install-content') sendingAt(`Putting ${label}'s content in place`, stage.fraction);
+        else sendingAt(`Sending ${label}`, stage.total ? stage.done / stage.total : 0);
       };
       const client = device();
-      setSending({ title: `Sending ${label}`, fraction: 0 });
+      sendingAt(`Sending ${label}`, 0);
       try {
         if (firmwareTfw(data)) {
           const result = await addFirmwareTfw(client, data, {
             sender,
-            onProgress: (done, total) =>
-              setSending({ title: `Sending ${label}`, fraction: total ? done / total : null }),
-            onCheck: () => setSending({ title: `Checking ${label}`, fraction: null }),
+            onProgress: (done, total) => sendingAt(`Sending ${label}`, total ? done / total : null),
+            onCheck: () => sendingAt(`Checking ${label}`, null),
           });
           setChosen(null);
           setDone(
@@ -175,7 +173,7 @@ export default function FirmwarePage() {
       } catch (error) {
         throw linkLost(client, error, `adding ${label}`) ?? error;
       } finally {
-        setSending(null);
+        sent();
         if (client.connected) await reread('firmware', 'space');
       }
     },
