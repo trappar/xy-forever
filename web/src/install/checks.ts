@@ -144,3 +144,9 @@ export async function sha256Hex(data: Uint8Array): Promise<string> {
 
 /** Which computer: decides how our os.ldr reaches the OP-XY (WebUSB on a Mac; Explorer by hand on Windows). */
 export type Computer = 'mac' | 'windows';
+
+/** The computer from the browser's platform: a Mac, else Windows (the page supports only these two). */
+export function computerOf(nav: { userAgentData?: { platform?: string }; platform?: string }): Computer {
+  const platform = (nav.userAgentData?.platform || nav.platform || '').toLowerCase();
+  return platform.includes('mac') ? 'mac' : 'windows';
+}

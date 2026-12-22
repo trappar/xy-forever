@@ -49,7 +49,6 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
       'With USB mode MTP your OP-XY stops answering this site and xyf. To connect again, pick MTP + serial in ' +
         'Settings → USB → USB mode on the OP-XY itself.',
       'Turn serial off',
-      true,
     ))
   )
     return;
