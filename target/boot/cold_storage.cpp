@@ -248,8 +248,12 @@ U32 Stock121ReadOnlySession::direct_opendir(const char* path) {
     if (dir) ++diagnostic_.handles;
     return dir;
 }
+bool Stock121ReadOnlySession::folder_ready() const {
+    return direct_ready() || (fresh_ && mounted_ && direct_ok_ && !media_guarded(device_) &&
+                              word(device_ + 0xe4) == 1 && word(device_ + 0xe8) == 0);
+}
 const services::Byte* Stock121ReadOnlySession::direct_readdir(U32 dir) {
-    return direct_ready() ? call<const services::Byte*(U32)>(0x889fb5e6u)(dir) : 0;
+    return folder_ready() ? call<const services::Byte*(U32)>(0x889fb5e6u)(dir) : 0;
 }
 int Stock121ReadOnlySession::direct_closedir(U32 dir) {
     if (!mounted_ || !direct_ok_ || !diagnostic_.handles) return -1;
@@ -602,6 +606,7 @@ int Stock121ReadOnlySession::direct_open(const char*) { return -1; }
 int Stock121ReadOnlySession::direct_read(int, services::Byte*, U32) { return -1; }
 int Stock121ReadOnlySession::direct_close(int) { return -1; }
 U32 Stock121ReadOnlySession::direct_opendir(const char*) { return 0; }
+bool Stock121ReadOnlySession::folder_ready() const { return false; }
 const services::Byte* Stock121ReadOnlySession::direct_readdir(U32) { return 0; }
 int Stock121ReadOnlySession::direct_closedir(U32) { return -1; }
 int Stock121ReadOnlySession::direct_error() const { return 0; }

@@ -203,8 +203,7 @@ class MtpSessionTests(unittest.TestCase):
     @pytest.mark.sim
     def test_a_folder_reads_the_same_in_pages_and_entry_by_entry(self):
         """A answers a folder a page at a time (kind and size from the object, a hardlink's from its file); with the
-        write window open B asks for each entry. Both list every name once with the host's kind and size, over
-        file.list and MTP."""
+        write window open too. Every name is listed once with the host's kind and size, over file.list and MTP."""
         many = self.root / 'user/many'
         many.mkdir()
         want = {}
@@ -247,6 +246,13 @@ class MtpSessionTests(unittest.TestCase):
         # MTP shows files and folders; a link is neither
         shown = {name for name, (kind, _) in want.items() if kind != 2}
         self.assertEqual(set(self.c.named(folder)), shown)
+        self.assertLess(self.sim.status()['to_a'] - before, 20)
+        # the same with the write window open: a folder made over MTP opens it
+        code, params, _ = self.c.transaction(0x100C, R.STORAGE, folder, data=R.object_info('made', fmt=R.FOLDER))
+        self.assertEqual(code, R.OK, hex(code))
+        want['made'] = (1, 0)
+        before = self.sim.status()['to_a']
+        self.assertEqual(set(self.c.named(folder)), shown | {'made'})
         self.assertLess(self.sim.status()['to_a'] - before, 20)
         self.leave()
         self.assertEqual(self.dev.change(P.MAKE_DIR, '/yaffs2/user/window')[0], P.S_OK)  # opens the write window
