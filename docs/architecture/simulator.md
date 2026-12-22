@@ -62,13 +62,12 @@ Writes precede verification; sector 0 commits last. Failed body verification ski
 still erases the old partition (stock `88a06f9a` → `88a070be`). The stock mismatch flag resets each
 sector (`88a06f22`), so an earlier mismatch can be lost, including for aligned-size extra sectors.
 B's unchanged installer independently checks the header and every staged byte, then restores partition 0.
-Its nonzero-return test can also accept an already matching plaintext image after an initial select error.
+It takes the writer's raw error after a failed first select for what it is: nothing written.
 
-`host/sim/boot_crypto.hpp` uses a deterministic reversible XOR, with a reserved-header `XYFSIM01` marker,
-to represent in-place encryption of all padded sectors. Header version 3, plaintext size/CRC, active and
-encrypted bytes retain their stock positions. Boot fetch reverses only this marked representation;
-older plaintext files remain readable. This models ownership and ciphertext readback, not AES, OTP,
-crypt-prepare failure, callback execution, media timing or hardware write atomicity. No private keys are used.
+`host/sim/boot_crypto.hpp` encrypts every padded sector in place as the writer does: its even 32-bit words are one
+AES-256-CBC stream over the whole image, with the simulated OTP's key (selectors 3 and 4) and a made-up IV; without a key the image stays plain, as on the device. Boot fetch
+decrypts it. `set boot_fault` encrypts with a wrong key (1), flips a byte afterwards (2) and more (`host/sim/runtime.hpp`). Not modelled: the packet
+engine, callback execution, media timing, hardware write atomicity. No private keys are used.
 Tests: `tests/native/sim_stock_writer_test.cpp` (both roles, retries, verification failures and cuts),
 `test_sim_stock_writer` (B installer; its fault cases: the C++ test).
 

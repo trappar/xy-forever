@@ -22,6 +22,12 @@ static inline bool rehearsal_active() { return false; }
 #endif
 void tfw_check(uint8_t seq, const uint8_t* payload, U32 length);
 U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous = nullptr);
+// A whole version that starts is on the flash: the one this menu started from, until an install that replaced it did not
+// check. While 0 nothing restarts or leaves the menu, which still runs from RAM and can install again.
+extern U32 boot_whole;
+extern bool uninstall_last; // the last write was an uninstall's: which of the two to repeat
+void install_commit(); // the stock writer is about to write sector 0: returns for a good image, or when no whole version is left
+void install_mismatch(); // its own read-back found a wrong byte: returns for sector 0's, or when no whole version is left
 void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall);
 }
 #endif

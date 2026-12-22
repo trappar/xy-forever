@@ -67,6 +67,9 @@ async function restoredOs(client: Client): Promise<string | null> {
   }
 }
 
+export const NOT_CHECKED =
+  "The OS was written but did not check. Don't switch your OP-XY off or restart it. Choose Uninstall again.";
+
 /** The page's own words for a failed uninstall's status code (job.status code; protocol statuses), with the OS it
  * restores when that is known; the OP-XY's own line (at most 31 characters over USB) only for a code not here. */
 const FAILURES: Record<number, (os: string | null, detail: string) => string> = {
@@ -148,6 +151,7 @@ export async function uninstallXyf(
     }
     if (status.final) {
       if (choice && status.code === STATUS.refused) throw new Error(changed);
+      if (status.code === STATUS.uninstall_again) throw new Error(NOT_CHECKED);
       const words = FAILURES[status.code]?.(os, status.detail) ?? (status.detail || status.error);
       throw new Error(`Uninstall ${status.phase}: ${words}.`);
     }

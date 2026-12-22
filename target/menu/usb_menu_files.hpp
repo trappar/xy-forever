@@ -16,6 +16,9 @@ void put_data(uint8_t seq, const uint8_t* payload, U32 length);
 bool sha_equal(const uint8_t* a, const uint8_t* b);
 void put_end(uint8_t seq);
 U32 validate_image(U32 size, bool uninstall, const uint8_t* previous = nullptr);
+const U32 boot_none = 0, boot_unread = 3; // boot_partition()'s besides 1 and 2
+bool read_boot(U32 sector, U32 count);
+U32 boot_partition();
 U32 verify(U32 size, U32 crc);
 extern volatile U32 writes_due;
 extern volatile U32 writes_ms;

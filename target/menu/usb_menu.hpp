@@ -97,6 +97,8 @@ static const uint32_t write_patience_ms = 60000;
 static const uint32_t t_prepare = 0x100u | xyf::usbp::t_startup;
 static const uint32_t image = 0x8b820000u, image_capacity = 0x700000u; // staging (b)
 static const uint32_t readback_buffer = 0x8bf20000u, readback_sectors = 128; // 64 KiB, end of staging
+// The stock 1.2.1 writer: the header it writes last, the IV of its encryption.
+static const uint32_t writer_header = 0x11802920u, writer_iv = 0x11802908u;
 // Install log (version 3): while the stock writer runs, b's stock log
 // level [0x11b00074] is raised to 3 and the four stock log sinks (0x8803d06c,
 // muted by the peer session) hold only log_sink; each line goes to the host as
@@ -244,6 +246,10 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc);
 // boot.install's progress (1.37): 88a06a7e is one blocking call with no progress of its own, but it logs each
 // 128-sector write as "write sectors: FIRST-LAST" (mmc_tools[117]). The LAST sector of such a line, else 0.
 uint32_t writer_sectors(const char* line);
+// The line it logs after its own read-back, before the header that makes the new image the active one.
+bool writer_commits(const char* line);
+// A byte it read back differs. Always before the other partition is erased (88a0719e, 88a07178; 88a070fc).
+bool writer_mismatch(const char* line);
 }}
 #include "menu/usb_menu_service.hpp" // the service's calls (device and simulator)
 #endif

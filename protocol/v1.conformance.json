@@ -1,7 +1,7 @@
 {
   "$comment": "Conformance suite of the XY Forever serial protocol v1 (spec: protocol/v1.json, protocol/v1.json). The behaviour a v1 device must show, as data: each case is a named exchange that every client runs the same way (Python: scripts/device/conformance.py; TypeScript: clients/ts/test/conformance.ts) against the simulator or a device. scripts/gen/protogen.py validates this file against the spec (xyf_dev/conformance.py) and the coverage rules; `syntax` documents every keyword. Frame-level vectors stay in v1.json (`streams`) and are referenced by name, not copied.",
   "format": "xyf-conformance/1",
-  "protocol": "1.54",
+  "protocol": "1.55",
   "doc": [
     "`protocol/v1.conformance.json` holds the conformance suite: the behaviour a v1 device must show, as data that any client can run. Each case is a named exchange: preconditions (`given`: a fresh boot before `hello`, files in the test area, simulator faults), requests by command name and field values (or raw bytes for malformed input and frame-level tests), and what must come back (status, field values, limits such as the device's `read=`), including reads that show what did not change. Every case says what it does (`effects`: none means read-only; `staging`, `writes_test_area`, `restarts`, `writes_device`, `boots_os`), what it needs (`needs`: simulator control, fixtures) and whether it is safe on a real device (`real_device`, else `why_not`). The keywords are documented in the file's `syntax` object.",
     "A third-party client conforms when it runs every case with its own codec and transport: send the requests in order, one at a time, and check each expectation. Two runners exist: `uv run scripts/device/conformance.py --sim 127.0.0.1:7341,7342` (or without `--sim` for the OP-XY, where only cases marked safe run and a guard refuses any request that could change more than the test area `/yaffs2/xy-forever/log/conformance/`), and `node clients/ts/test/conformance.ts --sim 127.0.0.1:7341,7342` for the TypeScript module. Both read the same file; `--check` only interprets every case."
@@ -112,6 +112,14 @@
     {"command": "boot.uninstall", "status": "install", "why": "as boot.install"},
     {"command": "config.startup", "status": "link", "why": "with prepare: processor A must fail to answer (as file.read)"},
     {"command": "config.startup", "status": "storage", "why": "with prepare: processor A must answer yet not make the entry the startup firmware; no fault hook makes it"},
+    {"command": "device.reboot", "status": "install_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
+    {"command": "device.reboot", "status": "uninstall_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
+    {"command": "menu.continue", "status": "install_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
+    {"command": "menu.continue", "status": "uninstall_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
+    {"command": "library.boot", "status": "install_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
+    {"command": "library.boot", "status": "uninstall_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
+    {"command": "menu.converge", "status": "install_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
+    {"command": "menu.converge", "status": "uninstall_again", "why": "a boot-partition write must fail after the version before is gone: tests/test_sim_stock_writer.py and tests/test_sim_device_uninstall.py show it"},
     {"command": "library.boot", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "library.boot", "status": "state", "why": "needs an entry without os.ldr in the menu's catalog, outside the test area; tests/test_simulator.py shows it"},
     {"command": "library.boot", "status": "no_content", "why": "needs an entry whose content is not installed in the menu's catalog, outside the test area"},

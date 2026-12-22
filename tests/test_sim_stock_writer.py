@@ -8,23 +8,38 @@ import zlib
 import pytest
 import test_simulator as support
 from conftest import verified_build
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from test_simulator import P, ids, sim
 
+from xy_forever import device_jobs, host_trust
 from xyf_dev.host import xyf_host
 
-KEY = bytes((0xA5 + i * 29) & 255 for i in range(256))  # the representation's period: 256 bytes
+KEY, IV = bytes(range(40, 72)), bytes(range(1, 17))  # made up: the simulated OTP's, host/sim/boot_crypto.hpp's
+OTP = b'\x03\x10' + KEY[:16] + b'\x04\x10' + KEY[16:]
+SLOT = 0x400000
 
 
-def represented(data):
-    key = (KEY * (len(data) // 256 + 1))[: len(data)]
-    return (int.from_bytes(data, 'little') ^ int.from_bytes(key, 'little')).to_bytes(len(data), 'little')
+def encrypted(data):
+    """The even 32-bit words as one AES-256-CBC stream, the odd ones as they are."""
+    words = memoryview(bytearray(data[: len(data) & ~31])).cast('I')
+    aes = Cipher(algorithms.AES(KEY), modes.CBC(IV)).encryptor()
+    words[::2] = memoryview(aes.update(words[::2].tobytes())).cast('I')
+    return words.tobytes()
+
+
+def plain_slot(image):
+    """An active boot partition whose image is not encrypted (its header's byte 13 is 0)."""
+    return struct.pack('<3IB', 3, len(image), zlib.crc32(image), 1).ljust(512, b'\0') + image
 
 
 @unittest.skipIf(sim.available() or not sim.STOCK_OS.is_file(), 'simulator fixtures unavailable')
 class StockWriterIntegration(unittest.TestCase):
     setUpClass = classmethod(support.SimulatorTest.setUpClass.__func__)
     tearDownClass = classmethod(support.SimulatorTest.tearDownClass.__func__)
-    setUp = support.SimulatorTest.setUp
+
+    def setUp(self):
+        support.SimulatorTest.setUp(self, otp=OTP)
+
     tearDown = support.SimulatorTest.tearDown
     connect = support.SimulatorTest.connect
     wait = support.SimulatorTest.wait
@@ -60,16 +75,188 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(xyf_host.progress_summary([]), 'progress: no events')
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(stock), zlib.crc32(stock)))
-        self.assertEqual(raw[512 : 512 + len(stock)], represented(stock))
-        self.assertEqual(raw[12:22], b'\x01\x01XYFSIM01')
+        self.assertEqual(raw[512 : 512 + (len(stock) & ~31)], encrypted(stock))
+        self.assertEqual(raw[12:14], b'\x01\x01')
         self.assertEqual(dev.uninstall(hashlib.sha256(stock).digest())[0], ids.S_STATE)  # staging used up
+
+    @pytest.mark.gate
+    def test_a_wrongly_encrypted_image_never_becomes_the_active_one(self):
+        """Kept: the stock writer and the read-back both compare ciphertext with ciphertext, so only this check sees a
+        wrong key (1); and the writer erases the old version even after a mismatch it saw (8), in sector 0 too (15). Before that: the version
+        that ran stays active and whole, the host gets its answer, the menu comes back and its log says why. A power cut
+        there leaves the same. Every other fault: the C++ test."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        old = plain_slot(b'the version before' * 1000)
+        media = self.dir / 'bootpart.bin'
+        with media.open('wb') as f:
+            f.write(old)
+        commit = (len(data) + 512 + 65535) // 65536 + (len(data) // 512 + 1 + 127) // 128 + 1
+        refused = 0
+        for fault, cut in ((1, 0), (8, 0), (15, 0), (0, commit - 1), (0, 0)):
+            with self.subTest(fault=fault, cut=cut):
+                dev = self.connect(startup_ready=True)
+                boots = self.sim.status()['b_boots']
+                self.assertEqual(dev.stage(data), 0)
+                self.sim.set('boot_fault', fault)
+                if cut:
+                    self.sim.set('cut_after', cut)
+                    with self.assertRaises((OSError, TimeoutError)):
+                        dev.install(hashlib.sha256(data).digest())
+                    self.wait(lambda s: s['cuts'] == 1, 'the power cut')
+                else:
+                    self.assertEqual(
+                        dev.install(hashlib.sha256(data).digest())[:2],
+                        (ids.S_INSTALL, 0) if fault else (0, len(data)),
+                    )
+                raw = media.read_bytes()
+                if not (fault or cut):  # the next good install
+                    self.assertEqual((raw[12], raw[SLOT + 12]), (0, 1))
+                    break
+                dev.t.close()
+                self.restarted(boots)
+                raw = media.read_bytes()
+                self.assertEqual((raw[: len(old)], raw[SLOT + 12]), (old, int(fault == 15)))
+                self.assertEqual(self.sim.status()['partition'], 0)
+                if fault:
+                    refused += 1
+                    self.connect(startup_ready=True)  # its first write is done
+                    kept = (self.dir / 'yaffs2/xy-forever/log/menu.txt').read_text()
+                    self.assertEqual(kept.count('restart: install refused'), refused)
+        log = (self.dir / 'log.txt').read_text(errors='replace')
+        self.assertEqual(log.count('resets with boot partition'), 1)  # the power cut's; a refusal selects 0 first
+
+    @pytest.mark.sim
+    def test_an_install_that_wrote_nothing_leaves_the_version_before(self):
+        """Kept: the writer's first select fails and nothing is written: the menu says so and may restart."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        media = self.dir / 'bootpart.bin'
+        media.write_bytes(plain_slot(b'the version before' * 1000))
+        dev = self.connect(startup_ready=True)
+        said = lambda: dev.menu_log()[5]
+        self.assertEqual(dev.stage(data), 0)
+        self.sim.set('fail_select', 4)  # the menu's own three looks before it, then the writer's first
+        before = media.read_bytes()
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, 0))
+        self.assertEqual(media.read_bytes(), before)
+        self.assertIn('The version installed before stays.', said())
+        self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)  # so a restart may go
+
+    @pytest.mark.gate
+    def test_a_sector_0_that_cannot_be_read_never_counts_as_an_inactive_one(self):
+        """Kept: that error took the version before for gone, and a wrong image was committed over it. With it in either
+        partition: before the writer nothing is written; at the refusal (16) it stays; after a good install the read is
+        asked again (17)."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        media = self.dir / 'bootpart.bin'
+        old = plain_slot(b'the version before' * 1000)
+        install = lambda dev: dev.install(hashlib.sha256(data).digest())[:2]
+        for slot in (0, SLOT):
+            with self.subTest(slot=slot):
+                media.write_bytes((bytes(slot) + old).ljust(2 * SLOT, b'\0'))
+                before = media.read_bytes()
+                dev = self.connect(startup_ready=True)
+                boots = self.sim.status()['b_boots']
+                self.assertEqual(dev.stage(data), 0)
+                self.sim.set('fail_boot_read', 1000)
+                self.assertEqual(install(dev), (ids.S_INSTALL, 0))
+                self.assertEqual(media.read_bytes(), before)
+                self.assertIn('The version installed before stays.', dev.menu_log()[5])
+                self.sim.set('fail_boot_read', 0)
+                self.assertEqual(dev.stage(data), 0)
+                self.sim.set('boot_fault', 16)
+                self.assertEqual(install(dev), (ids.S_INSTALL, 0))
+                dev.t.close()
+                self.restarted(boots)
+                raw = media.read_bytes()
+                self.assertEqual((raw[slot : slot + len(old)], raw[SLOT - slot + 12]), (old, 0))
+                self.sim.set('fail_boot_read', 0)
+                self.sim.set('boot_fault', 17)
+                dev = self.connect(startup_ready=True)
+                self.assertEqual(dev.stage(data), 0)
+                self.assertEqual(install(dev), (0, len(data)))
+                self.assertEqual(self.sim.status()['b_boots'], boots + 1)
+                self.sim.set('boot_fault', 0)
+                dev.t.close()
+
+    @pytest.mark.gate
+    def test_a_sector_0_read_wrong_without_an_error_never_loses_the_version_before(self):
+        """Kept: one such read took the version before for gone, and a wrong image was committed over it (18). Two of
+        them here, in either partition: at the refusal, and at the look before the writer."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        media = self.dir / 'bootpart.bin'
+        old = plain_slot(b'the version before' * 1000)
+        for slot in (0, SLOT):
+            for early, fault in ((0, 18), (2, 1)):
+                with self.subTest(slot=slot, early=early):
+                    media.write_bytes((bytes(slot) + old).ljust(2 * SLOT, b'\0'))
+                    dev = self.connect(startup_ready=True)
+                    boots = self.sim.status()['b_boots']
+                    self.assertEqual(dev.stage(data), 0)
+                    self.sim.set('wrong_boot_read', early)
+                    self.sim.set('boot_fault', fault)
+                    self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, 0))
+                    dev.t.close()
+                    self.restarted(boots)
+                    raw = media.read_bytes()
+                    self.assertEqual((raw[slot : slot + len(old)], raw[SLOT - slot + 12]), (old, 0))
+                    self.sim.set('boot_fault', 0)
+
+    def failures_without_a_version(self, faults, slot=0):
+        """Each fault in turn, on what the one before left: never a restart, whatever asks for one; then the repair."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        media = self.dir / 'bootpart.bin'
+        media.write_bytes(bytes(slot) + plain_slot(b'the version before' * 1000))
+        dev = self.connect(startup_ready=True)
+        boots = self.sim.status()['b_boots']
+        for fault in faults:
+            with self.subTest(fault=fault):
+                self.sim.advance(30000 + 100)  # the log leaves out a first line it said shortly before
+                self.assertEqual(dev.stage(data), 0)
+                self.sim.set('boot_fault', fault)
+                self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, len(data)))
+                self.assertIn('Do not turn off. Install again.', dev.menu_log()[5])
+                for target in (1, 2):
+                    self.assertEqual(dev.once(P.REBOOT, struct.pack('<I', target))[0], ids.S_INSTALL_AGAIN)
+        with self.assertRaises(host_trust.DoNotTurnOff) as refused:
+            dev.call(P.CONTINUE)
+        self.assertEqual(str(refused.exception), 'Do not turn off. Install again.')
+        with self.assertRaises(host_trust.DoNotTurnOff):
+            device_jobs.converge(dev, device_jobs.SAVED)
+        for pressed in (1, 0):  # m4: start
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', xyf_host.KEYS['m4'], pressed))[0], 0)
+        shown = 'menu: line: Do not turn off. Install again.'
+        self.wait(lambda _: shown in (self.dir / 'log.txt').read_text(errors='replace'), 'm4 refused')
+        self.assertEqual(self.sim.status()['b_boots'], boots)
+        self.assertEqual(dev.stage(data), 0)
+        self.sim.set('boot_fault', 11)  # only the writer's first read of sector 0 wrong: the image is good
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
+        raw = media.read_bytes()
+        self.assertEqual(sorted((raw[12], raw[SLOT + 12])), [0, 1])
+        self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+        dev.t.close()
+        self.restarted(boots)
+
+    @pytest.mark.gate
+    def test_a_wrong_image_past_the_commit_keeps_the_menu_until_an_install_checks(self):
+        """Kept: the writer's line never came (3), then a wrong key at the check (1), a wrong byte the writer sees (8)."""
+        self.failures_without_a_version((3, 1, 8))
+
+    @pytest.mark.gate
+    def test_a_wrong_sector_0_keeps_the_menu_until_an_install_checks(self):
+        """Kept: a wrong CRC and no line before it (15; the new one in partition 1, which the reader takes), the check failing on top of it (1), another header version (13)."""
+        self.failures_without_a_version((15, 1, 13), slot=SLOT)
+
+    @pytest.mark.gate
+    def test_no_active_version_keeps_the_menu_until_an_install_checks(self):
+        """Kept: both partitions inactive (12), the check failing on top of it (1), a header that says plain (14)."""
+        self.failures_without_a_version((12, 1, 14))
 
     def usb_lines(self):
         """The activity lines the menu drew, in order ("none": it went)."""
         log = (self.dir / 'log.txt').read_text(errors='replace').splitlines()
         return [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
 
-    @pytest.mark.sim
+    @pytest.mark.gate
     def test_an_install_line_stays_until_the_restart_and_the_next_start_says_installed_once(self):
         """Kept: a failed install (the stock image: no cold descriptor) keeps no line and the next start says nothing;
         after a good install its line stays while the host is there (a restart is the host's next request), and goes

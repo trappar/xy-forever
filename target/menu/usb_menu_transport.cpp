@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): Stock wrappers, the serial transport, PUT state, the install log, HELLO, STATUS; the build identity.
 #include "menu/usb_menu_transport.hpp"
+#include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_stage2.hpp"
 namespace usb_service {
 volatile U32 start_ms XYF_DATA = 0; // clock: wrap-safe
@@ -156,6 +157,8 @@ static void log_sink(int, const char* text) {
     const char* const line = text ? text + log_time_bytes : text;
     log_line(line);
     if (const U32 last = writer_sectors(line)) install_progress(1, last, progress_total);
+    if (writer_mismatch(line)) install_mismatch();
+    if (writer_commits(line)) install_commit();
 }
 void hook_logs() {
     Result& r = result;

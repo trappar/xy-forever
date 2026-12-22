@@ -6,7 +6,8 @@ usage: extract.py ROOT OUT. Writes into OUT:
   (v3_write_lifecycle_test.cpp; only the Blackfin memory barrier is dropped);
 - fake_fs.inc, default.inc: library_test.cpp's in-memory file system, and config.startup's prepare with the
   A/B cache updates it drives (v3_default_refresh_test.cpp);
-- install_verify.inc: B's INSTALL read-back of the boot partition, verify and header_matches
+- install_verify.inc: B's INSTALL read-back of the boot partition, verify and header_matches, and its look at the
+  encrypted image before the commit
   (sim_stock_writer_test.cpp);
 - content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan
   (content_carry_test.cpp).
@@ -123,8 +124,22 @@ def busy_rule():
 
 def install_verify():
     usb = usb_menu_text(ROOT / 'target/menu')
-    return function(usb, 'bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {') + function(
-        usb, 'U32 verify(U32 size, U32 crc) {'
+    return (
+        function(usb, 'bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {')
+        + 'const U32 boot_none = 0, boot_unread = 3;\n'
+        + line(usb, 'const U32 boot_tries')
+        + function(usb, 'bool read_boot(U32 sector, U32 count) {')
+        + function(usb, 'U32 boot_look(U32& seen) {')
+        + function(usb, 'U32 boot_partition() {')
+        + function(usb, 'U32 verify(U32 size, U32 crc) {')
+        + ''.join(
+            function(usb, signature)
+            for signature in (
+                'void open_words(',
+                'bool install_key(',
+                'bool image_opens(U32 size, U32 crc, bool written) {',
+            )
+        )
     )
 
 
