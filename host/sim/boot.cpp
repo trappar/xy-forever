@@ -2,7 +2,7 @@
 // [L] read from the 1.2.1 listing, [F] earlier device finding, [I] inferred, [U] unknown.
 //
 // host_poll(), called at host calls on the processor's main thread (cycles(), stock calls, B's
-// stock request wait), runs control "set a_stall_now MS" on A.
+// stock request wait), takes the link's interrupts (host/sim/link.cpp) and runs control "set a_stall_now MS" on A.
 #include "runtime.hpp"
 #include "boot_crypto.hpp"
 #include <pthread.h>
@@ -23,6 +23,7 @@ void host_start() {
 
 void host_poll() {
     if (!have_main || !pthread_equal(pthread_self(), main_thread)) return;
+    link_poll();
     if (role == 0 && !shared->in_bootloader[0])
         if (const int32_t ms = shared->a_stall_now.exchange(0)) {    // control "set a_stall_now MS"
             log("control: A's loop stalls %d ms (device time)", ms);

@@ -2,6 +2,7 @@
 // relay with fault injection, the control port) and each processor's run.
 #include "runtime.hpp"
 #include "placement.hpp"
+#include <algorithm>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -119,6 +120,11 @@ void attach_sdram(int fd) {
 
 uint32_t stack_pointer() { return 0x8ab80200u; } // module stack (WIDE layout: WIDE_STACK + 0x200), below XYF_STACK_END
 
+// From here on it hears nothing, and the clock waits until the board has seen it end.
+void processor_ends() {
+    shared->ended[role] = 1;
+    shared->ring[role].up = 0;
+}
 void log(const char* format, ...) {
     char text[600];
     va_list args;
@@ -140,10 +146,12 @@ void crash(const char* format, ...) {
     va_end(args);
     fprintf(stderr, "[sim %s] CRASH: %s\n", role == 0 ? "A" : role == 1 ? "B" : "board", text);
     fflush(stderr);
+    if (role >= 0) processor_ends();
     _exit(exit_crash);
 }
 void exit_processor(int code) {
     fflush(stderr);
+    processor_ends();
     _exit(code);
 }
 
@@ -200,7 +208,6 @@ struct Proc {
     int boots = 0;
     uint64_t restart_at = 0; // us; 0 = none
     std::vector<uint8_t> in; // partial message
-    bool cut = false; // B: a reply was cut mid-body (cut_body); nothing more reaches it
 };
 Proc procs[2];
 int sdram_fds[2] = {-1, -1};
@@ -211,34 +218,26 @@ struct Pending {
     std::vector<uint8_t> body;
 };
 std::deque<Pending> to_a; // delayed B -> A messages (A slow)
+void clear_delayed() {
+    to_a.clear();
+    shared->a_delayed = 0;
+}
 int control_fd = -1;
 std::vector<int> clients;
 std::vector<std::string> client_in;
 int power_ons = 0;
-unsigned relayed[2] = {0, 0}; // link messages delivered to A and to B (status: to_a, to_b)
 uint64_t cut_pending = 0;
 const char* names[2] = {"A", "B"};
 // Raw requests to A sent by the board itself, as if from B but past B's own checks:
 // A must refuse every brick path on its own. Their answers stay here; B never sees them.
-const uint32_t inject_bit = 0x80000000u;
 struct Injected {
     bool done;
     uint32_t result, error, body;
 };
 std::map<uint32_t, Injected> injected;
 uint32_t inject_count = 0;
-// Class requests B sent that A took and has not answered (by tag). After a reset of A
-// they reach A's bootloader once it is on the link (a_redeliver; "the request still in
-// flight" was answered by A's bootloader [F]; how the stock link carries it over is not known [U]).
-// A request sent while a processor is resetting is lost (forward(): nobody on the link) [I: a
-// USB loss of 25 s + B's 1 s patience after A's alone reset needs B's keepalive to go unanswered].
-struct Held {
-    Message m;
-    std::vector<uint8_t> body;
-};
-std::map<uint32_t, Held> outstanding;
 uint64_t board_start_us = 0;
-int64_t b_sent_ms = -1, reset_ms[2] = {-1, -1}; // board clock (ms) of B's last link message, last resets
+int64_t reset_ms[2] = {-1, -1}; // device clock (ms) of the last resets
 uint64_t board_us() { return shared->clock_ns.load() / 1000u; } // the device clock: host/sim/clock.cpp
 int64_t board_ms() { return int64_t(shared->clock_ns.load() / 1000000u); }
 
@@ -265,13 +264,43 @@ void clear_sdram(int which) { // a new one: shared memory is sized once
     make_sdram(which);
     sdram_fresh[which] = true;
 }
-bool forward(int to, const Message& m, const std::vector<uint8_t>& body);
+// Processor which starts: it hears the link from now on, its ring empty. A after a reset: first the requests B sent
+// before it that have no answer. A request sent while a processor is resetting is lost (deliver(): nobody on the
+// link) [I: a USB loss of 25 s + B's 1 s patience after A's alone reset needs B's keepalive to go unanswered].
+void link_up(int which, bool power_on) {
+    struct Held {
+        Message m;
+        std::vector<uint8_t> body;
+    };
+    std::vector<Held> carried;
+    if (which == 0 && !power_on && shared->a_redeliver.load())
+        for (auto& o : shared->outstanding)
+            if (o.tag.load()) {
+                const uint8_t* at = shared->ring[0].data + o.at.load() % Ring::bytes;
+                Held h;
+                memcpy(&h.m, at, sizeof(h.m));
+                h.body.assign(at + sizeof(h.m), at + sizeof(h.m) + h.m.body);
+                carried.push_back(h);
+            }
+    std::sort(carried.begin(), carried.end(), [](const Held& a, const Held& b) { return a.m.tag < b.m.tag; });
+    for (auto& o : shared->outstanding) o.tag = 0; // carried over, or the master that sent them is gone
+    if (which == 1) shared->b_cut = 0;
+    shared->ring[which].up = 1;
+    for (const Held& h : carried) {
+        log("board: request op %02x (tag %u) that A took before its reset reaches A's bootloader", h.m.op, h.m.tag);
+        deliver(0, h.m, h.body.data());
+    }
+}
 void start(int which, bool power_on) {
     Proc& p = procs[which];
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) crash("socketpair");
     const bool fresh = sdram_fresh[which];
     sdram_fresh[which] = false;
+    if (which == 0) clear_delayed();
+    if (!power_on) link_up(which, false); // at power-on both are, before either runs (power_cycle)
+    kick(which); // not idle until it says so (host/sim/clock.cpp)
+    shared->ended[which] = 0;
     const pid_t pid = fork();
     if (pid < 0) crash("fork");
     if (!pid) {
@@ -292,22 +321,6 @@ void start(int which, bool power_on) {
     ++p.boots;
     p.restart_at = 0;
     p.in.clear();
-    p.cut = false;
-    kick(which); // not idle until it says so (host/sim/clock.cpp)
-    if (which == 0) to_a.clear();
-    if (power_on) return;
-    if (which == 1) {
-        outstanding.clear();
-        return;
-    } // the master that sent them is gone
-    std::map<uint32_t, Held> carried;
-    carried.swap(outstanding);
-    if (!shared->a_redeliver.load()) return;
-    for (auto& h : carried) {
-        log("board: request op %02x (tag %u) that A took before its reset reaches A's bootloader", h.second.m.op,
-            h.first);
-        forward(0, h.second.m, h.second.body);
-    }
 }
 // A reset of one processor alone (its handler's stock reset, or control "reset a|b"): its link end
 // goes quiet for its bootloader's start time; the other processor keeps running.
@@ -330,7 +343,7 @@ void resetting(int which) {
     p.restart_at = board_us() + uint64_t(which ? shared->b_boot_ms.load() : shared->a_boot_ms.load()) * 1000u;
     reset_ms[which] = board_ms();
     if (which == 1) shared->b_listening = 0;
-    if (which == 0) to_a.clear();
+    if (which == 0) clear_delayed();
 }
 // The instructions of the processors that ended, all their lives (macOS; else 0): control "quit" answers them, for the
 // test budgets (xyf_dev/sim.py WORK).
@@ -345,6 +358,7 @@ void count_instructions(pid_t ended) {
 }
 void stop(int which) {
     Proc& p = procs[which];
+    shared->ended[which] = 1;
     if (p.pid > 0) {
         kill(p.pid, SIGKILL);
         siginfo_t ended;
@@ -361,8 +375,7 @@ void stop(int which) {
 }
 void power_cycle(bool play, const char* why, bool keep_sdram = false) {
     for (int k = 0; k != 2; ++k) stop(k);
-    to_a.clear();
-    outstanding.clear();
+    clear_delayed();
     for (int k = 0; k != 2; ++k) {
         if (!keep_sdram) clear_sdram(k); // a fast power cycle: SDRAM may hold its data through it
         procs[k].state = "off";
@@ -376,22 +389,12 @@ void power_cycle(bool play, const char* why, bool keep_sdram = false) {
     ++power_ons;
     ++shared->outside; // a power-on is news: the device boots on its own
     log("power on (%s, %s)", why, play ? "PLAY held" : "no keys");
+    for (int k = 0; k != 2; ++k) link_up(k, true); // B's first request waits for an A that starts after it
     start(1, true); // B enters first on the device; A about 0.5 s later
     start(0, true);
 }
-bool forward(int to, const Message& m, const std::vector<uint8_t>& body) {
-    Proc& p = procs[to];
-    if (p.fd < 0 || p.state != "running") return false; // a dead, halted or resetting processor hears nothing
-    ++shared->inflight[to]; // taken by its link thread (host/sim/link.cpp)
-    if (!send_message(p.fd, m, body.empty() ? 0 : body.data())) {
-        --shared->inflight[to];
-        return false;
-    }
-    board_link_cost(uint32_t(body.size()));
-    ++relayed[to];
-    if (to == 0 && m.kind == k_request && m.cls && !(m.tag & inject_bit)) outstanding[m.tag] = {m, body};
-    return true;
-}
+// A message a processor sent by way of the board (host/sim/link.cpp direct(): a link fault is set, or news for the
+// board): the faults, then on to the other one.
 void route(int from, const Message& m, std::vector<uint8_t>& body) {
     if (m.kind == k_event) {
         if (m.op == e_cut) {
@@ -401,13 +404,6 @@ void route(int from, const Message& m, std::vector<uint8_t>& body) {
         return;
     }
     if (from == 1) { // B -> A
-        b_sent_ms = board_ms();
-        if (m.cls == cls_partition && m.op == 0x18 && (m.a0 >> 16) == 0x434du) {
-            if (m.a0 & 7u) { // never from XY Forever's B
-                ++shared->odd_selects;
-                log("board: B's tagged select %08x has low bits %u", m.a0, m.a0 & 7u);
-            }
-        }
         if (shared->a_silent) {
             if (m.cls) ++shared->a_silenced;
             return;
@@ -422,16 +418,16 @@ void route(int from, const Message& m, std::vector<uint8_t>& body) {
         const int32_t slow = shared->a_slow_ms;
         if (m.cls && (slow > 0 || !to_a.empty())) {
             to_a.push_back({board_us() + uint64_t(slow > 0 ? slow : 0) * 1000u, m, body});
+            shared->a_delayed = int32_t(to_a.size());
             return;
         }
-        forward(0, m, body);
+        deliver(0, m, body.data());
     } else { // A -> B
         if (m.kind == k_response && (m.tag & inject_bit)) {
             auto it = injected.find(m.tag);
             if (it != injected.end()) it->second = {true, m.result, m.error, m.body};
             return;
         }
-        if (m.kind == k_response) outstanding.erase(m.tag);
         if (shared->a_silent) {
             if (m.kind == k_response && m.cls) ++shared->a_silenced;
             return;
@@ -441,24 +437,15 @@ void route(int from, const Message& m, std::vector<uint8_t>& body) {
             log("fault: dropped reply body op %02x", m.op);
             return;
         }
-        if (procs[1].cut) return; // the link dropped mid-body: B hears nothing more
+        if (shared->b_cut.load()) return; // the link dropped mid-body: B hears nothing more
         const int32_t cut = shared->cut_body;
-        if (m.kind == k_response && cut > 0 && uint32_t(cut) < m.body && procs[1].fd >= 0 &&
-            procs[1].state == "running") {
-            shared->cut_body = 0; // the header and cut bytes of the body, then nothing
-            std::vector<uint8_t> frame(sizeof(m) + uint32_t(cut));
-            memcpy(frame.data(), &m, sizeof(m));
-            memcpy(frame.data() + sizeof(m), body.data(), uint32_t(cut));
-            for (size_t at = 0; at < frame.size();) {
-                const ssize_t n = write(procs[1].fd, frame.data() + at, frame.size() - at);
-                if (n > 0) at += size_t(n);
-                else if (n < 0 && errno != EAGAIN && errno != EINTR) break;
-            }
-            procs[1].cut = true;
+        if (m.kind == k_response && cut > 0 && uint32_t(cut) < m.body && shared->ring[1].up.load()) {
+            shared->cut_body = 0; // an answer never whole: B's driver completes nothing
+            shared->b_cut = 1;
             log("fault: reply op %02x cut after %d of its %u body bytes; the link to B is down", m.op, cut, m.body);
             return;
         }
-        forward(1, m, body);
+        deliver(1, m, body.data());
     }
 }
 void drain(int which) {
@@ -477,8 +464,8 @@ void drain(int which) {
         if (p.in.size() < sizeof(m) + m.body) break;
         std::vector<uint8_t> body(p.in.begin() + sizeof(m), p.in.begin() + sizeof(m) + m.body);
         p.in.erase(p.in.begin(), p.in.begin() + sizeof(m) + m.body);
-        --shared->outflight[which];
         route(which, m, body);
+        if (!cut_pending) --shared->outflight[which]; // after: until then its sender's next message comes this way too
     }
 }
 void reap() {
@@ -508,7 +495,7 @@ void reap() {
                 p.state = "crashed";
                 log("processor %s ended (status %d)", names[k], status);
             }
-            if (k == 0) to_a.clear();
+            if (k == 0) clear_delayed();
         }
     }
 }
@@ -588,6 +575,7 @@ int main(int argc, char** argv) {
     // inside the window, every lone restart (B notices a lost A after 1 s or more) outside it. The device
     // boundary lies between 0.15 s and 1.4 s [U]; 400 ms sits in that range.
     shared->boot_a_window_ms = 400;
+    shared->b_sent_ms = -1;
     board_start_us = now_us();
     int control_port = 7342, control_listener = -1; // the usage's defaults: two fixed ports, each its own
     bool play = true, otp = false;
@@ -644,7 +632,8 @@ int main(int argc, char** argv) {
     for (int k = 0; k != 2; ++k) make_sdram(k);
     for (auto& w : shared->wake) {
         if (pipe(w)) crash("pipe: %s", strerror(errno));
-        for (int end : w) fcntl(end, F_SETFL, O_NONBLOCK);
+        for (int end : w)
+            if (end != shared->wake[0][0]) fcntl(end, F_SETFL, O_NONBLOCK); // A waits in read()
     }
     if (control_listener >= 0) {
         control_fd = control_listener;
@@ -692,11 +681,9 @@ int main(int argc, char** argv) {
         if (p.fd < 0) return;
         while (poll(&p, 1, -1) < 0 && errno == EINTR) {}
 #endif
-        const char b = 1;
-        if (write(shared->wake[2][1], &b, 1) < 0) {}
+        wake(2);
     })
         .detach();
-    bool woken = true; // the wake pipe fired at the last poll
     while (!quit) {
         if (getppid() != parent) {
             log("parent gone: stopping");
@@ -722,16 +709,18 @@ int main(int argc, char** argv) {
         uint64_t next = to_a.empty() ? 0 : to_a.front().at;
         for (const Proc& p : procs)
             if (p.restart_at && (!next || p.restart_at < next)) next = p.restart_at;
-        const bool running[2] = {procs[0].pid > 0 && procs[0].state == "running",
-                                 procs[1].pid > 0 && procs[1].state == "running"};
-        int wait_ms = board_clock(running, next * 1000u, woken);
+        shared->board_due = next * 1000u;
+        for (int k = 0; k != 2; ++k)
+            if (!procs[k].pid) shared->ended[k] = 0;
+        int wait_ms = board_clock();
         if (deadline_us) {
             const uint64_t spent = now_us() - board_start_us;
             const int left = spent < deadline_us ? int((deadline_us - spent) / 1000u) + 1 : 0;
             if (wait_ms < 0 || wait_ms > left) wait_ms = left;
         }
+        if (!may_sleep(2)) wait_ms = 0;
         if (::poll(fds.data(), fds.size(), wait_ms) < 0 && errno != EINTR) crash("poll: %s", strerror(errno));
-        woken = fds[wake_index].revents != 0;
+        awake(2, fds[wake_index].revents != 0);
         // Ended processors: on a hung-up link (a processor's end closes when it exits).
         bool hung_up = false;
         for (int k = 0; k != 2; ++k)
@@ -740,8 +729,9 @@ int main(int argc, char** argv) {
         for (int k = 0; k != 2; ++k)
             if (link_index[k] >= 0 && procs[k].fd >= 0 && (fds[link_index[k]].revents & (POLLIN | POLLHUP))) drain(k);
         while (!to_a.empty() && to_a.front().at <= board_us()) {
-            forward(0, to_a.front().m, to_a.front().body);
+            deliver(0, to_a.front().m, to_a.front().body.data());
             to_a.pop_front();
+            shared->a_delayed = int32_t(to_a.size());
         }
         if (cut_pending) {
             cut_pending = 0;
