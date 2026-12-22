@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import unittest
+import zipfile
 
 import xyf_hosttest
 
@@ -142,3 +143,15 @@ class Paths(unittest.TestCase):
         sizes = MANIFEST.with_name('content.sizes').read_text().splitlines()
         size = re.search(r'official_files_bytes = (\d+)', HEADER.read_text()).group(1)
         self.assertEqual(int(size), sum(int(line.split()[0]) for line in sizes))
+
+    def test_the_marks_are_the_official_package_s(self):
+        package = paths.DECRYPTED / 'opxy_firmware_1_2_1/firmware_secure.zip'
+        if not MANIFEST.is_file() or not package.is_file():
+            self.skipTest('no private 1.2.1 package')
+        root = 'firmware/blackfin/content/'
+        with zipfile.ZipFile(package) as archive:
+            crcs = {info.filename.removeprefix(root): info.CRC for info in archive.infolist()}
+        listed = [(line[:8], line[66:]) for line in MANIFEST.read_text().splitlines()]
+        listed.sort(key=lambda file: hashlib.sha256(file[1].encode()).digest()[:4])
+        marks = [int(sha, 16) ^ crcs[path] for sha, path in listed]
+        self.assertEqual(xyf_hosttest.module('official_content').content_marks(), marks)

@@ -1,0 +1,115 @@
+"""An official firmware's .tfw unpacks only what the OP-XY does not hold: its other files are matched by the ZIP
+directory (path, size, CRC-32) with the official list or another firmware's, and never read."""
+
+import hashlib
+import os
+import struct
+import unittest
+import zlib
+from unittest.mock import patch
+
+import pytest
+import test_sim_adopt as adopt
+import test_sim_firmware_import as imports
+import test_sim_pack_import as packs
+from test_sim_stock_recovery import OfficialSetup
+from test_sound_pack_archive import package
+from test_tfw import container
+from test_tfw_os import GOOD_OS, GOOD_VERSION, OS, VERSION
+
+from xy_forever.usb_proto import ids
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+LARGE = 'samples/long.wav'
+
+
+def archive(files, damaged=(), version=(1, 2, 6, 0)):
+    """A firmware .tfw of these factory files; the damaged ones' packed bytes are wrong (the directory is not)."""
+    names = {packs.PREFIX + path: data for path, data in files.items()}
+    plain = bytearray(package([(OS, GOOD_OS), (VERSION, GOOD_VERSION), *names.items()]))
+    for path in damaged:
+        name = (packs.PREFIX + path).encode()
+        plain[plain.index(name) + len(name)] ^= 0xFF
+    data = bytearray(container(bytes(plain)))
+    data[0x44] = 1
+    for offset in (8, 0x110):
+        struct.pack_into('<4H', data, offset, *version)
+    return bytes(data)
+
+
+@pytest.mark.sim
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class Held(OfficialSetup):
+    restart_menu = imports.FirmwareInbox.restart_menu
+    events = imports.FirmwareInbox.events
+
+    def setUp(self):
+        marks = sorted(
+            (sha256(path.encode())[:8], zlib.crc32(data) ^ int(sha256(data)[:8], 16))
+            for path, data in self.files.items()
+        )  # target/content/official_marks.hpp
+        change = patch.dict(os.environ, {'XYF_SIM_OFFICIAL_MARKS': ''.join('%08x ' % mark for _, mark in marks)})
+        change.start()
+        self.addCleanup(change.stop)
+        super().setUp()
+        (self.inbox / 'test.tfw').unlink()
+
+    def blob(self, data):
+        return self.base / 'blobs' / sha256(data)
+
+    def add(self, data):
+        (self.inbox / 'new.tfw').write_bytes(data)
+        self.restart_menu()
+        self.boot()
+
+    def entry(self, name, files):
+        entry = self.library / name
+        self.assertEqual((entry / 'os.ldr').read_bytes(), GOOD_OS)
+        self.assertEqual((entry / 'content.sha256').read_bytes(), adopt.official_list(files))
+        for path, data in files.items():
+            blob = self.blob(data)
+            self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444), path)
+        self.assertFalse((self.inbox / 'new.tfw').exists())
+
+    def test_only_what_is_not_held_is_unpacked(self):
+        self.assertEqual(self.check(), (1, 1))  # the blobs, as the setup leaves them
+        missing, writable = self.files['samples/even.wav'], self.files['display/synth.svg']
+        for data in missing, writable:  # nor in content/, which the first import adopts
+            for path in self.files:
+                if self.files[path] == data:
+                    (self.root / 'content' / path).unlink()
+        self.blob(missing).unlink()
+        self.blob(writable).chmod(0o644)
+        wanted = {**self.files, 'presets/synth/init.json': b'{"synth": 2}', 'samples/new.wav': b'new'}
+        self.add(archive(wanted, damaged=[LARGE, 'op1_factory.json']))
+        self.entry('opxy-126', wanted)
+        # A later release: the file only 1.2.6 brought is held too; one with its path and size but other bytes is not.
+        later = {**wanted, 'presets/synth/init.json': b'{"synth": 3}'}
+        self.add(archive(later, damaged=[LARGE, 'samples/new.wav'], version=(1, 2, 7, 0)))
+        self.entry('opxy-127', later)
+
+    def test_an_owner_s_edited_file_costs_only_itself(self):
+        """No official list then: the first import's adoption lists the files as found."""
+        (self.root / 'content/samples/even.wav').write_bytes(b'mine')
+        self.add(archive(self.files, damaged=[LARGE, 'op1_factory.json']))
+        self.entry('opxy-126', self.files)
+        self.assertEqual(self.blob(b'mine').read_bytes(), b'mine')
+
+    def test_without_any_list_every_file_is_unpacked(self):
+        self.assertEqual(self.check(), (1, 1))
+        for listing in self.base.rglob('*.sha256'):
+            listing.unlink()
+        self.add(archive(self.files))
+        self.entry('opxy-126', self.files)
+        self.add(archive(self.files, version=(1, 2, 7, 0)))
+        self.entry('opxy-127', self.files)
+
+    def test_a_damaged_file_that_is_needed_is_refused(self):
+        self.add(archive({**self.files, 'samples/new.wav': b'new' * 99}, damaged=['samples/new.wav']))
+        self.assertFalse((self.library / 'opxy-126').exists())
+        self.assertTrue((self.inbox / 'new.tfw.failed').exists())
+        self.assertRegex(self.events(), r'file set aside \| new.tfw \| (%d|%d)\n' % (ids.S_CRC, ids.S_IMAGE))

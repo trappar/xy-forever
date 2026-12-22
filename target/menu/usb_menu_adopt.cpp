@@ -5,6 +5,7 @@
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_pack_list.hpp"
 #include "menu/usb_menu_files.hpp"
+#include "content/official_marks.hpp"
 #include "menu/usb_menu_stream.hpp"
 namespace usb_service {
 
@@ -34,6 +35,24 @@ bool official_path(const char* rel) {
     U32 n = 0;
     const uint32_t* table = official_paths(n);
     return xo::listed(rel, table, n);
+}
+// Are this CRC-32 and this SHA-256 both official 1.2.1's file rel's (official_marks.hpp)? In the simulator,
+// XYF_SIM_OFFICIAL_MARKS (8 hex digits and a space each) replaces the marks.
+bool official_file(const char* rel, const uint8_t* sha_hex, U32 crc) {
+    U32 n = 0, first = 0;
+    const uint32_t* table = official_paths(n);
+    const U32 at = xo::find(rel, table, n);
+    if (at == n) return false;
+    for (U32 i = 0; i != 8; ++i) first = first << 4 | xt::hex_digit(char(sha_hex[i]));
+#if defined(XYF_SIM)
+    if (const char* e = getenv("XYF_SIM_OFFICIAL_MARKS")) {
+        U32 mark = 0;
+        for (U32 i = 0; i != 8; ++i) mark = mark << 4 | xt::hex_digit(e[9 * at + i]);
+        return mark == (crc ^ first);
+    }
+    if (sim_official()) return false;
+#endif
+    return xo::content_marks[at] == (crc ^ first);
 }
 // The official catalog's lists (n: how many). In the simulator, the field's lists replace the firmware's.
 static const xo::List* official_lists(U32& n) {

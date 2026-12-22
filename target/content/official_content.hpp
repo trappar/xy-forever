@@ -115,8 +115,8 @@ inline uint32_t path_hash(const char* path) {
     h.finish(d);
     return uint32_t(d.bytes[0]) << 24 | uint32_t(d.bytes[1]) << 16 | uint32_t(d.bytes[2]) << 8 | d.bytes[3];
 }
-// Is path one of table's (sorted, count entries)?
-inline bool listed(const char* path, const uint32_t* table, uint32_t count) {
+// Where path is in table (sorted, count entries); count: nowhere.
+inline uint32_t find(const char* path, const uint32_t* table, uint32_t count) {
     const uint32_t h = path_hash(path);
     uint32_t lo = 0, hi = count;
     while (lo < hi) {
@@ -124,7 +124,10 @@ inline bool listed(const char* path, const uint32_t* table, uint32_t count) {
         if (table[mid] < h) lo = mid + 1;
         else hi = mid;
     }
-    return lo < count && table[lo] == h;
+    return lo < count && table[lo] == h ? lo : count;
+}
+inline bool listed(const char* path, const uint32_t* table, uint32_t count) {
+    return find(path, table, count) != count;
 }
 
 // op1_factory.json put back after another tool added to it (Open-XY: its machines' entries appended to official lists,

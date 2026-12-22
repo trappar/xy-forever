@@ -65,6 +65,7 @@ struct PackImportJob {
     zip::Reader plain;   // the source's decrypted reader, which archive.reader times (pack_import_read)
     zip::InflateWorkspace inflate;
     zip::Entry entries[4096];
+    bool held[4096]; // a firmware's members already in the blob store (firmware_held)
     Tree tree;
     ImportStep step;
     U32 member, last_usb, pending_bytes, put_bytes, refs, verified_bytes;   // put_bytes: the piece left out, 0 none
@@ -102,6 +103,7 @@ static_assert(firmware_buffer_bytes >= 3u << 20, "room for the OS");
 static inline uint8_t* firmware_buffer() { return XYF_PTR(uint8_t*, firmware_buffer_at); }
 U32 firmware_admit(PackImportJob& j);
 U32 firmware_window(PackImportJob& j);
+U32 firmware_held(PackImportJob& j);
 U32 firmware_set_aside(const char* name);
 bool pack_import_checkpoint(void* context);
 bool pack_import_name(const char* name);

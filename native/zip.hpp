@@ -28,18 +28,24 @@ struct Archive {
 // Pass the source's Work, if any, to propagate cancellation from a reader.
 Status open(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive,
             Work* work = nullptr);
+// As open, from the directory alone: every check but the local headers', so only the members the caller unpacks are
+// read. Each is found by locate() before extract.
+Status open_index(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive,
+                  Work* work = nullptr);
 // open in steps, one directory entry per list_next (a caller's loop can stop between them): list, then
 // list_next until index == count, then list_end. whole: as open; else the directory alone (each entry's checks, none
 // between entries, no local headers): what an archive holds (the Content page's peek), never an archive to unpack
-// whole: an entry's data is found by locate() (its local header) before extract.
+// whole: an entry's data is found by locate() (its local header) before extract. names: the directory, and no name
+// twice or inside another's (open_index).
+enum class Check { directory, names, whole };
 struct Listing {
     Reader reader;
     Limits limits;
     Entry* entries;
     U32 offset, cursor, directory_offset, index, count, total;
-    bool whole;
+    Check check;
 };
-Status list(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Listing& listing, bool whole,
+Status list(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Listing& listing, Check check,
             Work* work = nullptr);
 Status list_next(Listing& listing, Work* work = nullptr);
 Status list_end(const Listing& listing, Archive& archive, Work* work = nullptr);

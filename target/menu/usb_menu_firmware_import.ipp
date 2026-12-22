@@ -33,7 +33,9 @@ static U32 firmware_extract(PackImportJob& j, U32 index, uint8_t* hex) {
     j.hash.reset();
     j.buffered = 0;
     zip::Extraction result;
-    const auto status = zip::extract(j.archive, index, j.inflate, {&j, pack_import_sink}, result, &j.work);
+    auto status = zip::locate(j.archive, j.entries[index], &j.work);
+    if (status == zip::Status::ok)
+        status = zip::extract(j.archive, index, j.inflate, {&j, pack_import_sink}, result, &j.work);
     if (!j.source.settle()) return P::s_storage;
     if (status == zip::Status::cancelled) return P::s_cancelled;
     if (status == zip::Status::io) return P::s_storage;
@@ -262,10 +264,95 @@ U32 firmware_window(PackImportJob& j) {
     return firmware_retain(j, path, firmware_buffer(), os.size, j.os_hash);
 }
 
+// The CRC-32 of a held blob's bytes, read back.
+static U32 firmware_blob_crc(PackImportJob& j, const char* path, U32& crc) {
+    const int fd = j.io.open(path, false);
+    if (fd < 0) return P::s_storage;
+    U32 code = P::s_ok;
+    for (crc = 0; !code;) {
+        const auto r = file_client::read(fd, j.pending, sizeof(j.pending));
+        if (r.outcome) j.io.fail(r);
+        if (r.outcome || r.value < 0) code = P::s_storage;
+        else if (!r.value) break;
+        else {
+            crc = xyf::crc::update(crc, j.pending, U32(r.value));
+            if (!pack_import_checkpoint(&j)) code = P::s_cancelled;
+        }
+    }
+    return j.io.close(fd) ? U32(P::s_storage) : code;
+}
+
+// The files a content list (text: firmware_buffer, bytes long) and the archive both have and whose blobs are held.
+static U32 firmware_match(PackImportJob& j, U32 bytes) {
+    const uint8_t* const text = firmware_buffer();
+    xc::Line l;
+    bool bad;
+    U32 member = 0;
+    for (U32 at = 0; xc::line(text, bytes, at, l, bad); at = l.next) {
+        if (!pack_import_checkpoint(&j)) return P::s_cancelled;
+        // Both are in about the same order: each search goes on from the last file found.
+        U32 tried = 0;
+        for (; tried != j.archive.count; ++tried, member = member + 1 == j.archive.count ? 0 : member + 1) {
+            const auto& e = j.entries[member];
+            if (e.directory || e.name_size != j.layout.relative_at + l.bytes ||
+                !sp::starts_with(e.name, factory_prefix))
+                continue;
+            U32 n = l.bytes; // from the end: folders are shared
+            while (n && uint8_t(e.name[j.layout.relative_at + n - 1]) == text[l.path + n - 1]) --n;
+            if (!n) break;
+        }
+        const auto& e = j.entries[member];
+        if (tried == j.archive.count || j.held[member]) continue;
+        const uint8_t* const hash = text + l.hash;
+        char path[file_engine::max_path];
+        ml::blob_path(path, reinterpret_cast<const char*>(hash));
+        const int held = xyf::managed_asset::held(j.io, path, e.size);
+        if (held < 0) return j.io.lost() ? P::s_link : P::s_storage;
+        if (!held) continue;
+        U32 code = P::s_ok, crc = e.crc32;
+        if (j.stock) code = firmware_verify(j, path, e.size, hash);
+        else if (!official_file(e.name + j.layout.relative_at, hash, crc)) code = firmware_blob_crc(j, path, crc);
+        if (code == P::s_cancelled || j.io.lost()) return code;
+        if (code || crc != e.crc32) continue; // unpacked
+        for (U32 i = 0; i != 64; ++i) j.references[j.refs][i] = hash[i];
+        j.ref_members[j.refs] = uint16_t(member);
+        j.ref_order[j.refs] = uint16_t(j.refs);
+        j.held[member] = true;
+        pack_import_done = ++j.refs;
+    }
+    return P::s_ok;
+}
+
+// The archive's files the OP-XY already holds, taken as references without unpacking them. The ZIP directory gives each
+// file's path, size and CRC-32; the OP-XY's content lists (the recovery copy's, the baseline's, each installed
+// firmware's) a file's path and SHA-256, whose blob must be held (managed_asset::held) with that size. That the two are
+// the same bytes: the file's official mark, else the blob's CRC-32, read back. The archive carries no stronger check of
+// a file than this CRC-32 (an unpacked one is checked by it too), and a file taken so is the blob hashed when it was
+// stored, never the archive's bytes. Importing 1.2.1 itself repairs: each blob is hashed instead. No list, or a file in
+// none: unpacked.
+U32 firmware_held(PackImportJob& j) {
+    for (U32 i = 0; i != j.archive.count; ++i) j.held[i] = false;
+    const char* const lists[] = {sr::list, xc::managed_list, xc::saved_list};
+    const U32 own = sizeof(lists) / sizeof(lists[0]);
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    const U32 count = own + (c ? c->count : 0u);
+    for (U32 i = 0; i != count && j.refs != j.layout.files; ++i) {
+        char path[file_engine::max_path];
+        if (!join(path, i < own ? lists[i] : firmware_root, i < own ? "" : "/", i < own ? "" : c->items[i - own].id) ||
+            (i >= own && !join(path, path, "/content.sha256")))
+            continue;
+        uint32_t bytes = 0;
+        U32 code = file_client::read_file(path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted);
+        if (code == P::s_link) return code;
+        if (!code && (code = firmware_match(j, bytes))) return code;
+    }
+    return P::s_ok;
+}
+
 static U32 firmware_member(PackImportJob& j) {
     const U32 index = j.member++;
     const auto& e = j.entries[index];
-    if (e.directory || !sp::starts_with(e.name, factory_prefix)) return P::s_ok;
+    if (e.directory || j.held[index] || !sp::starts_with(e.name, factory_prefix)) return P::s_ok;
     auto* hash = j.references[j.refs];
     U32 code = firmware_extract(j, index, hash);
     if (code) return code;

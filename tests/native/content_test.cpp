@@ -49,7 +49,7 @@ struct FakeIo {
         if (!request()) return -1;
         if (!t.files.count(path)) return 1;
         const uint32_t id = t.object(path);
-        info = {1, id, uint32_t(t.files.at(path).size()), (id & Tree::sealed) != 0};
+        info = {1, id, uint32_t(t.files.at(path).size()), (id & Tree::sealed) != 0, (id & Tree::sealed) != 0};
         return 0;
     }
     int stage_blob_link(const char* temporary, const uint8_t* hash, bool seal = false) {

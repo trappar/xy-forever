@@ -7,6 +7,7 @@
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 #include "target/content/official_content.hpp"
+#include "target/content/official_marks.hpp"
 
 namespace nb = nanobind;
 namespace o = xyf::official;
@@ -14,6 +15,7 @@ namespace o = xyf::official;
 void bind_official_content(nb::module_ m) {
     // The table's entries, in order.
     m.def("path_hashes", [] { return std::vector<uint32_t>(o::path_hashes, o::path_hashes + o::path_count); });
+    m.def("content_marks", [] { return std::vector<uint32_t>(o::content_marks, o::content_marks + o::path_count); });
     m.def("listed", [](const std::string& path) { return o::listed(path.c_str(), o::path_hashes, o::path_count); });
     // The official catalog's lists: (key, count) pairs.
     m.def("lists", [] {
