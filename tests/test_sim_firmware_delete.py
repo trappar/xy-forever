@@ -3,6 +3,8 @@ config.json's desired.deleted), m4 again or the Changes row's m4 takes it away, 
 (its files counted), frees its space and clears the mark. The OP-XY 1.2.1 recovery entry stays. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
+import json
+import shutil
 import struct
 import time
 import unittest
@@ -159,3 +161,71 @@ class TwoFirmwareDeletes(I.PackSetup):
         self.save('delete', SLOT, (self.saved()[0], 'opxy-121-stock,' + SLOT))
         self.assertEqual([step[2] for step in self.boot()][:2], ['Deleting Development A', 'Deleting a firmware'])
         self.assertEqual(sorted(p.name for p in (self.root / 'xy-forever/firmware').iterdir()), ['opxy-121'])
+
+
+@pytest.mark.sim
+@unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
+class LastFirmware(I.PackSetup):
+    """Kept: a firmware is deleted only while another one that stays has an intact image."""
+
+    def seeded(self):
+        FirmwareDelete.seeded(self)
+        shutil.rmtree(self.root / 'xy-forever/firmware/opxy-121-stock')
+
+    @pytest.mark.gate  # a restart for each case
+    def test_the_last_one_that_starts_stays(self):
+        """1.2.1 is the startup firmware and A is marked. 1.2.1's image or entry is gone, or the image is cut
+        short or damaged, with 1.2.1 or A as the default: A, its mark and the startup choice stay. With 1.2.1 back, A is deleted."""
+        self.save('delete', SLOT, (self.saved()[0], SLOT))
+        self.sim.settle()
+        library, aside = self.root / 'xy-forever/firmware', self.root.parent / 'aside'
+        entry = library / 'opxy-121'
+        good = (entry / 'os.ldr').read_bytes()
+        config = lambda: json.loads((self.root / I.CONFIG).read_bytes())['desired']
+        kept = config()
+        self.assertEqual((kept['base'], kept['deleted']), ('opxy-121', [SLOT]))
+        broken = {'no image': None, 'cut short': good[:-4], 'damaged': good[:-1] + bytes([good[-1] ^ 1])}
+        for default in ('opxy-121', SLOT):
+            for name in ('no entry', *broken):
+                with self.subTest(name, default=default):
+                    shutil.copytree(entry, aside)
+                    if name == 'no entry':
+                        shutil.rmtree(entry)
+                    elif broken[name] is None:
+                        (entry / 'os.ldr').unlink()
+                    else:
+                        (entry / 'os.ldr').write_bytes(broken[name])
+                    self.restart(default)
+                    self.assertEqual(self.stopped(), "Can't delete the last remaining firmware!")
+                    self.assertTrue((library / SLOT / 'os.ldr').exists())
+                    self.assertEqual(config(), kept)
+                    shutil.rmtree(entry, ignore_errors=True)
+                    aside.rename(entry)
+        self.restart(SLOT)
+        self.boot()
+        self.assertFalse((library / SLOT).exists())
+
+    @pytest.mark.gate  # a restart and a boot
+    def test_a_later_entry_that_starts_is_enough(self):
+        """The first entry that stays is damaged, the second is not and is the startup firmware: A is deleted."""
+        library = self.root / 'xy-forever/firmware'
+        shutil.copytree(library / 'opxy-121', library / 'opxy-121-copy')
+        self.restart('opxy-121-copy')
+        self.assertEqual(self.dev.set_startup('opxy-121-copy'), ids.S_OK)
+        self.save('delete', SLOT, (self.saved()[0], SLOT))
+        self.sim.settle()
+        image = library / 'opxy-121/os.ldr'
+        image.write_bytes(image.read_bytes()[:-4])
+        self.restart('opxy-121-copy')
+        self.boot()
+        self.assertFalse((library / SLOT).exists())
+
+    def restart(self, default):
+        self.dev.t.close()
+        self.sim.stop()
+        for slot in (self.root / 'xy-forever').glob('state-*.json'):
+            slot.unlink()
+        (self.root / 'xy-forever/state-a.json').write_bytes(sim.slot_text(default, 1))
+        self.sim.start()
+        self.dev = self.connect()
+        self.sim.settle()

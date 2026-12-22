@@ -132,7 +132,7 @@ def served(dev, out=print, poll=0.25, sleep=None, clock=time.monotonic):
 
 # -- the converge sequence (menu.converge) --------------------------------------------------------------
 CONVERGE = P.ids.COMMANDS[P.ids.MENU_CONVERGE]
-REPORT, SAVED, ONCE = 0, 1, 2  # menu.converge modes
+REPORT, SAVED, ONCE, IMPORT = 0, 1, 2, 4  # menu.converge modes
 ENDED, BOOTING = 2, 3  # its states (0 idle, 1 running)
 POWER = 'power the OP-XY off, then on holding PLAY (let go at the logo)'  # said once when it is not at the menu
 READY_S = 120.0  # how long to wait for its storage (the start's recovery scan; a full yaffs scan can take tens of s)

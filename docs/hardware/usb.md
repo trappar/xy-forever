@@ -76,6 +76,9 @@ USB timing and host enumeration still require device qualification.
   heap call and ring ownership change. Submit IN `88a08f24`, recycle OUT `88a08f08`, allocate `88a092ee`,
   free `88a09418`, configuration event `88a094fa`; the builder scopes these calls and checks their CRC spans.
 - OUT buffers must be multiples of 512: a packet exceeding the remaining space is truncated.
+- A transfer that ends in whole packets without a zero-length one (its program was killed) leaves its bytes in the
+  active OUT urb, and the next command lands behind them. `done` counts them: the stack copies a packet, waiting for
+  its DMA, and then adds it, all in its interrupt (`88a0ba08`). Read masked, it says where the next command starts.
   Recycling only appends to the queue; a parked packet needs kick `88a094aa` and RX service `88a0ba08`.
   These interrupt-path calls need separate explicit approval; never service endpoint 0, and service
   only a parked bulk-OUT packet. Without the parked check, the call invents a ZLP completion.

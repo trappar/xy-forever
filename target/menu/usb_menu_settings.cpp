@@ -116,12 +116,12 @@ void startup(uint8_t seq, const uint8_t* payload, U32 length) {
     P::put32(p + 4, 1);
     send(P::t_startup, seq, p, 8);
 }
-// MENU_CONVERGE: version, mode (0 report, 1 boot saved, 2 try once, 3 save base and stay), id NUL
-// (modes 2 and 3), SHA-256 confirmation. Mode 3 keeps USB available for readback before menu.continue.
+// MENU_CONVERGE: version, mode (0 report, 1 boot saved, 2 try once, 3 save base and stay, 4 import an upload), id NUL
+// (modes 2 to 4), SHA-256 confirmation. Mode 3 keeps USB available for readback before menu.continue.
 void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = length < 41 || length > 72 ? P::s_bad_request :
                P::get32(payload) != 1     ? P::s_unsupported :
-               P::get32(payload + 4) > 3  ? P::s_bad_request :
+               P::get32(payload + 4) > 4  ? P::s_bad_request :
                                             P::s_ok;
     U32 end = 8;
     const char* id = reinterpret_cast<const char*>(payload + 8);
@@ -150,7 +150,9 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
             char named[xyf::store::max_id + 1] = {};
             frame_id(named, id, end - 8); // before the settle (usb_menu_files.cpp frame_id)
             if (P::get32(payload + 4) >= 2) settle_writes(); // A's window closed, the catalog fetched again
-            code = xy_forever::mods_io::converge_request(P::get32(payload + 4), named, true);
+            code = P::get32(payload + 4) == 4 ?
+                       xy_forever::mods_io::import_request(named) :
+                       xy_forever::mods_io::converge_request(P::get32(payload + 4), named, true);
             if (code == P::s_ok && P::get32(payload + 4) == 3) package_closed = 0;
         }
     }

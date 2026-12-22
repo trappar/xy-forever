@@ -265,6 +265,9 @@ struct Handler {
 enum : uint32_t { kHandlerPiece = 4096 };
 void set_handler(const Handler* handler);
 uint32_t pump(); // one bounded main-loop pass; returns urbs handled
+// The handler gave up on a host that stopped part of the way: what that host had sent, a part full buffer included,
+// never reaches the next command. Main loop.
+void drop_received();
 State state();
 const Stats& stats();
 const Driver* driver();

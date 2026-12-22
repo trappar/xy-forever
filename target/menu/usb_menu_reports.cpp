@@ -26,6 +26,21 @@ struct PackageReport {
 };
 static_assert(sizeof(PackageReport) <= 0x10000u, "report workspace fits below the reserved MTP slot");
 static PackageReport& report_slot() { return *XYF_PTR(PackageReport*, job_work_end - 0x10000u); }
+static U32 stored_image(const char* id) {
+    if (page_claim() || (false XYF_OR_MTP_BUSY) || file_client::left_out()) return P::s_busy;
+    PackageReport& r = report_slot();
+    xyf::store::Info info;
+    uint32_t got = 0, crc = 0;
+    if (!join(r.path, xc::firmware, id, "/manifest.json")) return P::s_not_found;
+    U32 code = file_client::read_file(r.path, 0, false, r.buffer, sizeof(r.buffer), got, mounted);
+    if (code != P::s_ok) return code;
+    if (!xyf::package_record::info(reinterpret_cast<const char*>(r.buffer), got, r.record, info) ||
+        !join(r.path, xc::firmware, id, "/os.ldr"))
+        return P::s_not_found;
+    code = file_client::read_crc_ahead(r.path, info.bytes, got, crc, mounted, 0);
+    if (code != P::s_ok) return code;
+    return crc == info.crc32 ? P::s_ok : P::s_crc;
+}
 static void report_end(U32 code, bool more = true) {
     PackageReport& r = report_slot();
     if (r.fd >= 0 && !r.io.lost()) r.io.close(r.fd);
@@ -392,7 +407,8 @@ void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
     const U32 want = length == 4 ? P::get32(payload) : 0;
-    if (length == 4 && pack_job_latest()) return pack_job_status(seq, want); // a boot plan's pack step
+    // a boot plan's pack step; by its id also once a later job (a startup choice's save) ran
+    if (length == 4 && (pack_job_latest() || (want && want == pack_job.id))) return pack_job_status(seq, want);
     if (length == 4 && uninstall_owned()) return uninstall_status(seq, want);
     if (length == 4 && job_kind == 2) return config_status(seq, want);
     if (length == 4 && job_kind == 3) return adopt_status(seq, want);
@@ -430,3 +446,4 @@ void job_cancel(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_job_cancel, seq, p, 8);
 }
 }
+uint32_t xy_forever::usb_menu::image_check(const char* id) { return usb_service::stored_image(id); }

@@ -273,6 +273,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
               why == why_once     ? "Booting once" :
               why == why_persist  ? "Saving startup firmware" :
               why == why_resume   ? "Finishing stopped changes" :
+              why == why_import   ? "Importing firmware" :
                                     "Applying changes";
     r.head = r.title;
     r.note[0] = 0;
@@ -287,7 +288,8 @@ bool saving_startup() { return sv.why == why_persist && converging(); }
 // At sv_boot: the menu stays (converge_note), no boot: the setup, the start's checks, a resumed plan, a STOP
 // in a step that went on to the end.
 bool stays() {
-    return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.why == why_persist || sv.stay;
+    return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.why == why_persist ||
+           sv.why == why_import || sv.stay;
 }
 
 // entry id booted once with its own content: the content packs' steps, the switch (always: a rebuilt entry
@@ -342,7 +344,7 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
     if (sv.stage != sv_boot) return sv.reason;
     if (sv.stay) return "Stopped after the changes.";
     if (sv.why == why_resume) return "Stopped changes applied.";
-    if (sv.why == why_persist) return ""; // nothing to confirm (the host boots it next)
+    if (sv.why == why_persist || sv.why == why_import) return ""; // nothing to confirm (the host says it)
     if (sv.why == why_adopt) { // what boots now, and where OS 1.2.1 is
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const uint32_t p = index_of(previous_id), s = index_of(adopt_id);
@@ -401,11 +403,29 @@ uint32_t converge_request(uint32_t mode, const char* id, bool content) {
     return converge_once(id, content);
 }
 
+// 1.2.1 replaces an entry, and a first import saves the factory files: those stay the start's plan's.
+uint32_t import_request(const char* id) {
+    if (sv.stage != sv_idle || usb_menu::page_claim() || usb_menu::content_unfinished()) return xyf::usbp::s_busy;
+    if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
+    const uint32_t i = index_of(id);
+    if (i == ~0u) return xyf::usbp::s_not_found;
+    if (!(xyf_boot::catalog()->items[i].flags & xyf::catalog::flag_pending) || xg::same(id, adopt_id) ||
+        pack_marked(id))
+        return xyf::usbp::s_state;
+    const uint32_t ready = fc::mount_ready(usb_menu::page_mount()); // (a stat is a raw request)
+    if (ready != s_ok) return ready;
+    if (!present(xyf::content::managed_list)) return io.why == s_ok ? uint32_t(xyf::usbp::s_state) : io.why;
+    converge_begin(why_import);
+    sv.job = 0; // its import's once started (converge_report)
+    copy(sv.target, id, sizeof(sv.target));
+    return s_ok;
+}
+
 void converge_report(ConvergeView& v) {
     usb_menu::JobView j;
     usb_menu::job_view(j);
     v.state = sv.stage == sv_boot && !stays() ? 3u : converging() ? 1u : sv.failed ? 2u : 0u;
-    v.job = j.state ? j.id : 0u;
+    v.job = sv.why == why_import && v.state ? sv.job : j.state ? j.id : 0u;
     v.reason = v.state == 2 ? sv.reason : "";
 }
 
