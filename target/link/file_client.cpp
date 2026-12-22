@@ -371,6 +371,17 @@ Reply unlink(const char* path) { return path_request(path, file_engine::op_unlin
 Reply rmdir(const char* path) { return path_request(path, file_engine::op_rmdir, 0x27, 0); }
 Reply opendir(const char* path) { return path_request(path, file_engine::op_list, 0x2e, 0); }
 Reply stat(const char* path, uint8_t* record) { return query(path, 0x22, record, record_bytes); }
+uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uint32_t& mounted) {
+    if (error == emfile) return xyf::usbp::s_storage;
+    if (!folder && error == enoent) return xyf::usbp::s_not_found; // (opendir's errno may be an older one)
+    uint8_t record[record_bytes];
+    const Reply r = stat(path, record);
+    if (r.outcome == link) mounted = mounted_stale;
+    if (r.outcome) return status(r.outcome);
+    if (r.value) return r.error == enoent ? xyf::usbp::s_not_found : xyf::usbp::s_storage;
+    const bool is_folder = (xyf::usbp::get32(record + 8) & 0xf000u) == 0x4000u;
+    return is_folder == folder ? xyf::usbp::s_storage : xyf::usbp::s_not_found;
+}
 Reply statfs(const char* path, uint8_t* space) { return query(path, 0x23, space, space_bytes); }
 // A read request into dest (count bytes, the client's own buffer: data_buffer or stream_buffer) built and submitted
 // (done), or why not. A streams the reply back in 0x1000-byte bodies.
@@ -584,7 +595,7 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
     };
     const Reply o = open(path, 0);                                       // op 0x29, O_RDONLY
     if (o.outcome) return failed(o);
-    if (o.value < 0) return o.error == emfile ? xyf::usbp::s_storage : xyf::usbp::s_not_found;
+    if (o.value < 0) return open_failed(path, false, o.error, mounted);
     const int fd = o.value;
     U32 code = xyf::usbp::s_ok;
     if (offset) {
@@ -682,7 +693,7 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
     };
     const Reply d = opendir(path);                                      // op 0x2e
     if (d.outcome) return failed(d);
-    if (!d.value || d.value == -1) return d.error == emfile ? xyf::usbp::s_storage : xyf::usbp::s_not_found;   // NULL
+    if (!d.value || d.value == -1) return open_failed(path, true, d.error, mounted); // NULL
     // The whole skip in this one request: about 1 ms an entry the first time after a start, so only a folder of some
     // 5,000 entries read from deep inside could pass the request's bound.
     const U32 code = skip > file_engine::list_skip_max ?

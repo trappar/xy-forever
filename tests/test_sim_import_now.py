@@ -91,6 +91,37 @@ class ImportNow(held.Held):
         self.sim.settle()
         self.imported()
 
+    @pytest.mark.uses('host/sim/')
+    def test_the_cleanup_frees_nothing_while_it_cannot_read_what_is_used(self):
+        """Nor does the device tell a computer, which frees files too, that an unreadable folder or file is not there."""
+        firmware, sound, unused = b'only this firmware', b'only this pack', b'unused'
+        entry, pack = self.library / 'opxy-126', self.base / 'pack-records/fixture'
+        for folder, name, data in (entry, 'content.sha256', firmware), (pack, 'xyf-pack-v1.sha256', sound):
+            folder.mkdir(parents=True)
+            (folder / name).write_text('%s  samples/a.wav\n' % held.sha256(data))
+        for data in firmware, sound, unused:
+            self.blob(data).write_bytes(data)
+            self.blob(data).chmod(0o444)
+        ask = lambda path: self.dev.list_dir('/yaffs2/xy-forever/' + path)[0]
+        for folder in self.library, pack.parent, None:
+            self.sim.control('power play')
+            self.sim.wait_listening(30)
+            self.dev = self.connect(startup_ready=True)
+            if folder:
+                folder.chmod(0)
+                self.addCleanup(folder.chmod, 0o755)
+                self.assertEqual(ask(folder.name), ids.S_STORAGE)
+                for _ in range(15):
+                    self.sim.advance(1000)
+                folder.chmod(0o755)
+                self.assertTrue(self.blob(unused).exists())
+            self.assertEqual((ask('none'), ask('blobs/' + self.blob(sound).name)), (ids.S_NOT_FOUND,) * 2)
+        self.sim.until(lambda: not self.blob(unused).exists(), 'the cleanup', 60000)
+        self.assertTrue(self.blob(firmware).exists() and self.blob(sound).exists())
+        (entry / 'content.sha256').chmod(0)
+        self.addCleanup((entry / 'content.sha256').chmod, 0o644)
+        self.assertEqual(self.dev.read_all('/yaffs2/xy-forever/firmware/opxy-126/content.sha256')[0], ids.S_STORAGE)
+
     def test_stop_leaves_it_for_the_next_start(self):
         self.begin()
         # Meanwhile an OS start, another import and an upload are refused; none of them stops it.

@@ -206,7 +206,11 @@ int ContentIo::open_dir(const char* folder, uint32_t& dir) {
     }
     const file_client::Reply r = file_client::opendir(folder);
     if (r.outcome) return fail(r);
-    if (!r.value || r.value == -1) return r.error == file_client::emfile ? -1 : 0; // as file_client::list
+    if (!r.value || r.value == -1) { // as file_client::list
+        const U32 code = file_client::open_failed(folder, true, r.error, mounted);
+        if (code == P::s_link) link = 1;
+        return code == P::s_not_found ? 0 : -1;
+    }
     dir = U32(r.value);
     return 1;
 }
