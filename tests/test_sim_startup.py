@@ -9,8 +9,10 @@ import io
 import json
 import shutil
 import struct
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -157,6 +159,31 @@ class Startup(I.PackSetup):
         self.sim.until(lines, 'the menu line', 5000)
         # the simulator's seed names the entry "OP-XY 1.2.1" (a device's: "OP-XY"), then its version
         self.assertEqual(lines()[-1], 'OP-XY 1.2.1 1.2.1: size/CRC differ from manifest.json')
+
+
+@pytest.mark.sim
+@unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
+class PreparedDisk(unittest.TestCase):
+    def test_it_is_what_the_menus_first_start_makes(self):
+        """sim.seed's disk with the content list, which most simulator tests start from, against a plain one after
+        a start: the same files and folders, same bytes (the menu's log aside)."""
+
+        def disk(root):
+            paths = sorted(p for p in root.rglob('*') if p.parent.name != 'log')
+            return {
+                p.relative_to(root).as_posix(): sim.sha256_hex(p.read_bytes()) if p.is_file() else None for p in paths
+            }
+
+        with tempfile.TemporaryDirectory() as folder:
+            prepared, root = sim.seed(Path(folder) / 'prepared'), sim.seed(Path(folder) / 'plain', listed=False)
+            self.assertNotEqual(disk(prepared), disk(root))
+            log = Path(folder) / 'log.txt'
+            board = sim.Simulator(root, Path(folder) / 'bootpart.bin', log=log).start()
+            self.addCleanup(board.stop)
+            board.until(lambda: 'content list is in the library' in log.read_text(errors='replace'))
+            board.settle()
+            board.stop()
+            self.assertEqual(disk(prepared), disk(root))
 
 
 @pytest.mark.sim

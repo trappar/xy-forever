@@ -207,7 +207,7 @@ def seed(root, image=None, listed=True):
     """A typical library: opxy-121 (the default) and opxy-121-stock, both the stock 1.2.1
     os.ldr (a plain official image), and state-a.json naming the default; content/ with a stand-in
     op1_factory.json. listed: with OP-XY 1.2.1's content list, as after the menu's first start; without it each start
-    makes it first (test_sim_startup.py: a seeded start makes none). Returns root."""
+    makes it first (test_sim_startup.py: PreparedDisk). Returns root."""
     root = Path(root)
     if image is None and not root.exists():  # one made for all of this process's
         key = 'listed' if listed else 'plain'
