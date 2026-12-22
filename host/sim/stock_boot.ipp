@@ -38,6 +38,7 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     uint8_t key[32];
     header[13] = boot_key(key);                      // 88a06a0c: without the OTP's key the image stays plain
     if (boot_fault(5)) header[8] ^= 1;
+    if (boot_fault(7)) header[4] ^= 1;
     boot_header(header);
     if (header[13] && (boot_fault(1) || boot_fault(3))) key[31] ^= 1;   // the packet engine lost the key it was given
     const BootEncrypt aes(key);
@@ -67,10 +68,12 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
         stock_log(text);
         if (header[13]) aes.batch(chain, chunk, n * 512); // mutates padding too, once before write retries
         if (boot_fault(2)) chunk[n * 512 / 2] ^= 1;
-        const uint8_t flash_error = boot_fault(4) && !s;
-        chunk[600] ^= flash_error;
+        if (boot_fault(6)) chunk[n * 512 / 2 + 4] ^= 1;
+        const bool here = boot_fault(4) && s <= sectors / 2 && sectors / 2 < s + n;
+        uint8_t& middle = here ? image[sectors / 2 * 512 + 9] : chunk[0];
+        middle ^= here;
         while (boot_write(1 + s, chunk, n)) {}
-        chunk[600] ^= flash_error;
+        middle ^= here;
     }
     bool mismatch = false;
     for (uint32_t s = 0; s != sectors; ++s) {

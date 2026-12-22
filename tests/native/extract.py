@@ -131,7 +131,7 @@ def install_verify():
             function(usb, signature)
             for signature in (
                 'void open_words(',
-                '__attribute__((noinline, noclone)) bool install_key(',
+                'bool install_key(',
                 'bool image_opens(U32 size, U32 crc, bool written) {',
             )
         )

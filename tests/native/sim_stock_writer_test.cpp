@@ -170,7 +170,7 @@ void run(uint32_t r, const std::string& test) {
     }
     REQUIRE((selected == 0 && shared->partition == 0));
     REQUIRE(body_reads == int((size >> 9) + 1));
-    REQUIRE((image != plain && image.back() != plain.back())); // padded staging mutated
+    REQUIRE((image != plain && image[image.size() - 8] != plain[image.size() - 8])); // padding too
     REQUIRE(!memcmp(media[1].data() + 512, image.data(), image.size()));
     xyf_sim::boot_decrypt(otp_key, image.data(), uint32_t(image.size()));
     REQUIRE(image == plain);
@@ -289,9 +289,13 @@ std::vector<uint8_t> spread(const std::vector<uint8_t>& stream) {
     for (size_t i = 0; i != out.size(); ++i) out[i] = i & 4 ? uint8_t(0xa0 + i) : stream[(i >> 3) * 4 + (i & 3)];
     return out;
 }
-bool opens = false;
-uint32_t sent_crc = 0;
-void look() { opens = b_install::image_opens(install_size, sent_crc, true); }
+const uint32_t long_size = 100001;                    // two batches
+bool opens = false, matches = false;
+uint32_t long_crc = 0;
+void look() {
+    matches = b_install::header_matches(writer_header_area, long_size, long_crc);
+    opens = b_install::image_opens(long_size, long_crc, true);
+}
 }  // namespace
 
 TEST_CASE("the even words are one CBC stream, through every batch") {
@@ -324,20 +328,24 @@ TEST_CASE("B's look at the new partition before the writer commits it") {
     xyf_core::crypto::Aes256 aes;
     REQUIRE(b_install::install_key(aes, key));
     for (uint8_t byte : key) REQUIRE(byte == 0);          // the key is gone once its schedule is made
-    std::vector<uint8_t> plain(install_size);
-    for (uint32_t i = 0; i != install_size; ++i) plain[i] = uint8_t(i * 7);
-    sent_crc = xyf::crc::update(0, plain.data(), install_size);
     at_commit = look;
     for (bool encrypted : {true, false})
-        for (int kind : {0, 1, 2, 4, 5}) {                // boot_fault's: 1 needs the encryption
+        for (int kind : {0, 1, 2, 4, 5, 6, 7}) {          // boot_fault's: 1 needs the encryption
             CAPTURE(encrypted);
             CAPTURE(kind);
+            reset(1);
+            for (auto& m : media) m.resize(shared->capacity);
+            media[0][12] = 1;
+            wanted_body_writes = 2;
+            std::vector<uint8_t> image(((long_size >> 9) + 1) * 512, 0x7b);
+            for (uint32_t i = 0; i != long_size; ++i) image[i] = uint8_t(i * 7 + (i >> 8));
+            long_crc = xyf::crc::update(0, image.data(), long_size);
             otp_written = encrypted;
             fault = kind;
             opens = false;
-            uint32_t written = 0;
-            install(1, true, no_fault, 0, written);
+            REQUIRE(stock_writer(image.data(), long_size) == long_size);   // the writer notices none of them
             REQUIRE(bool(writer_header_area[13]) == encrypted);
+            REQUIRE(matches == (kind != 5 && kind != 7));
             REQUIRE(opens == (kind == 0 || (kind == 1 && !encrypted)));
         }
     otp_written = true;
