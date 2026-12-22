@@ -19,7 +19,7 @@ JOURNAL = 'xy-forever/job.json'
 
 def identity(root, entry):
     folder = root / LIB / entry
-    metadata = folder / package_records.local_name(folder)
+    metadata = folder / package_records.NATIVE
     listed = folder / 'files.sha256'
     return (
         hashlib.sha256(metadata.read_bytes()).hexdigest(),
