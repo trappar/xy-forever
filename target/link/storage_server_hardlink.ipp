@@ -33,6 +33,13 @@ bool managed_directory(U32 parent, const char* name, U32 device, U32& child) {
     return hardlink_lookup(parent, name, device, child) && child && word(child + object_type) == type_folder;
 }
 
+// XY Forever's folder on the mount of device.
+bool managed_home(U32 device, U32& home) {
+    U32 mount_dir = 0;
+    return managed_directory(0, "/yaffs2", device, mount_dir) &&
+           managed_directory(mount_dir, "xy-forever", device, home);
+}
+
 struct ManagedObjects {
     U32 device, tmp, source;
 };
@@ -42,10 +49,8 @@ U32 managed_objects(const char* name, const char* hash, ManagedObjects& found) {
     if (retained_lookup::stock121_yaffs_device(retained) != retained_lookup::Result::ok) return HP::s_storage;
     found.device = retained;
     if (word(found.device + 0xe4u) != 1 || word(found.device + 0xe8u) != 0) return HP::s_storage;
-    U32 mount_dir = 0, xyf_dir = 0, blobs = 0, alias = 0;
-    if (!managed_directory(0, "/yaffs2", found.device, mount_dir) ||
-        !managed_directory(mount_dir, "xy-forever", found.device, xyf_dir) ||
-        !managed_directory(xyf_dir, "tmp", found.device, found.tmp) ||
+    U32 xyf_dir = 0, blobs = 0, alias = 0;
+    if (!managed_home(found.device, xyf_dir) || !managed_directory(xyf_dir, "tmp", found.device, found.tmp) ||
         !hardlink_lookup(xyf_dir, "blobs", found.device, blobs))
         return HP::s_refused;
     if (!blobs) return HP::s_not_found;
@@ -145,6 +150,7 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
     if ((!put && (word(request) != path_class || byte(request + 5) != 0x21u)) || (arg & ml::mask) != ml::tag)
         return false;
     rename_armed = 0;
+    drop_blobs();
     const char* hash = 0;
     U32 code = HP::s_ok, detail = 0;
     if (arg >> 24 != ml::version) code = HP::s_unsupported;

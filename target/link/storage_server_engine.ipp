@@ -74,6 +74,12 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         note(op, file_engine::refuse_class, 0xffffu);
         return;
     }
+    // Only these leave every name as it is; before anything else the table of blobs goes.
+    if (writing ||
+        (action != file_engine::run_open && action != file_engine::run_query && action != file_engine::run_read &&
+         action != file_engine::run_file && action != file_engine::run_opendir && action != file_engine::run_readdir &&
+         action != file_engine::run_closedir && !(action == file_engine::run_path && op == 0x21u)))
+        drop_blobs();
     switch (action) {
     case file_engine::run_mount: {
         const bool ok = mount(storage);
@@ -154,7 +160,9 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             serve_list(request, handle, word(request + 0x18), storage, session);
         else stock<0x889f6b7cu, void>(request);
         break;
-    case file_engine::run_query: stock<0x889f72e4u, void>(request); break;
+    case file_engine::run_query:
+        if (op != 0x22u || !serve_blob_stat(request, session)) stock<0x889f72e4u, void>(request);
+        break;
     default: {
         const U32 error = action == file_engine::refuse_handle || action == file_engine::refuse_mount ? error_badf :
                           action == file_engine::refuse_full                                          ? error_mfile :
@@ -166,10 +174,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             // of that size (stat/statfs -1 with the errno; 0x31 value 0).
             const U32 bytes = op == 0x23u ? 0x0cu : op == 0x31u ? 8u : 0x34u;
             for (U32 i = 0; i != bytes / 4; ++i) folder_body[i] = 0;
-            stock<0x889f4f10u, void>(XYF_ADDR(U32, folder_body), bytes);
-            word(request + 0x20) = XYF_ADDR(U32, folder_body);
-            word(request + 0x24) = bytes;
-            session.reply(request, op == 0x31u ? 0u : 0xffffffffu, error);
+            body_reply(request, session, bytes, op == 0x31u ? 0u : 0xffffffffu, error);
             ++r.refused;
             note(op, action, 0xfffcu);
             return;

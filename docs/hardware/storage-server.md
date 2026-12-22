@@ -23,6 +23,11 @@ of the next entry is at `+0x214`, its type at `+0x64`, a file's length or a hard
 loads lazily mounted details (`88a0142e` -> `88a00f26`), and a delete moves an open folder on (`889fb350`). It works on
 the read-only mount and with the write window open.
 
+**A row of blob stats.** yaffs finds a name by walking its folder's list: 2.3 ms a stat with 2,700 blobs. From the
+eighth stat of a blob in a row, A answers from its own table of the folder's objects (`target/link/blob_table.hpp`: the
+16-bit name sum yaffs keeps, then the full name and the stat record by the stock functions `88a0145e` and `889fa848`).
+A name the table does not find goes to yaffs. A mount, an unmount and every request that can change a name drop it.
+
 There is no rename and no format request. A's slave interrupt answers the link handshake
 (ops 1 and 10) by itself in every mode, so a B that restarts alone talks to the old A.
 

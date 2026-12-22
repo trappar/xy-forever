@@ -7,6 +7,8 @@
 #include "platform/clock.hpp"
 #include "menu/usb_menu.hpp"
 #include "link/managed_blob_link.hpp"
+#include "link/blob_table.hpp"
+#include "boot/cold_layout.hpp"
 #include "platform/retained_lookup.hpp"
 #if defined(XYF_A_STAGE)
 #include "link/a_install_stage.hpp"
@@ -126,6 +128,13 @@ __attribute__((noinline)) int rename_object(const char* from, const char* to) {
     if (!spans_match()) return -2;
     return stock<0x889fa834u, int>(from, to);
 }
+// A blob found by its object (storage_server_blobs.ipp; xyf_build.py A_OBJECT_CALLS): its full name (88a0145e, which
+// reads the header's page) and its stat record (889fa848, what a stat by path ends in). Both only read; the engine's
+// spans cover them.
+__attribute__((noinline)) void object_name(U32 object, char* text) {
+    stock<0x88a0145eu, int>(object, text, blob_table::name_room);
+}
+__attribute__((noinline)) int object_stat(U32 object, U32* record) { return stock<0x889fa848u, int>(object, record); }
 // the bootloader's eMMC sector calls (xyf_build.py A_FAT_CALLS: one sector 88a08558 / 88a08566, a run
 // 88a08574 / 88a08582; (sector, buffer[, count]), 0 done), on the user area, only for a run inside the /fat32 region
 // (native/fat_region.hpp) of at most 128 sectors (the driver's limit). The FAT layer's one way to the eMMC
@@ -406,13 +415,17 @@ volatile U32 library_dirty XYF_DATA = 0;
 static const U32 dirent_bytes = 0x10cu;                              // stock readdir reply body
 // A's own reply bodies: a refused query's or readdir's zeroes, a page of a folder (serve_list).
 volatile U32 folder_body[file_engine::list_bytes / 4] XYF_DATA __attribute__((aligned(32))) = {};
-// The answer to a readdir from folder_body, always of the size B's master waits for: a page's or the stock entry's.
-void folder_reply(U32 request, Stock121PeerSession& session, U32 value, U32 error) {
-    const U32 bytes = word(request + 0x18) & file_engine::list_page ? file_engine::list_bytes : dirent_bytes;
+// An answer with a body: folder_body's first bytes.
+__attribute__((noinline)) void body_reply(U32 request, Stock121PeerSession& session, U32 bytes, U32 value, U32 error) {
     stock<0x889f4f10u, void>(XYF_ADDR(U32, folder_body), bytes);      // as stock (cache)
     word(request + 0x20) = XYF_ADDR(U32, folder_body);
     word(request + 0x24) = bytes;
     session.reply(request, value, error);
+}
+// The answer to a readdir from folder_body, always of the size B's master waits for: a page's or the stock entry's.
+void folder_reply(U32 request, Stock121PeerSession& session, U32 value, U32 error) {
+    const U32 bytes = word(request + 0x18) & file_engine::list_page ? file_engine::list_bytes : dirent_bytes;
+    body_reply(request, session, bytes, value, error);
 }
 void refuse_folder(U32 request, Stock121PeerSession& session, U32 error) {
     for (U32 i = 0; i != sizeof(folder_body) / 4; ++i) folder_body[i] = 0;
@@ -503,8 +516,11 @@ void close_between(cold_storage::Stock121ReadOnlySession& storage) {
     if (had && !window_open && window_result != U32(cold_storage::Result::ok)) unmount(storage);
 }
 
+void drop_blobs(); // storage_server_blobs.ipp
 #include "storage_server_marker.ipp" // the marker checks, rename_now
 #include "storage_server_hardlink.ipp" // managed content links (content switch only)
+
+#include "storage_server_blobs.ipp" // a stat of a blob by A's table
 
 #include "storage_server_list.ipp" // serve_list: a page of a folder in one answer
 #include "storage_server_engine.ipp" // serve_engine: every request in the engine

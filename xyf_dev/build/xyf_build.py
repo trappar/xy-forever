@@ -149,7 +149,13 @@ STORAGE_CALLS = {
     '889fbfe6',
     '889fbffc',
     '88a344a8',
+    '889fa848',
+    '88a0145e',
 }
+# The two of them that read one object (its stat record, its full name): only from storage_server::a_side's wrappers, for
+# a blob A's table found (storage_server_blobs.ipp). CRC gate: the engine's spans (mtp_spans.hpp).
+A_OBJECT_CALLS = {'889fa848', '88a0145e'}
+A_OBJECT_CALLERS = ('11object_name', '11object_stat')
 # File boot's staging/scratch reservation (outside the retained heap arena).
 FILE_STAGING = (0x8B800000, 0x8C000000)
 # Stock entry points reached from the key UI (all inside KEY_UI spans).
@@ -658,6 +664,7 @@ def own_sources():
 RETAINED_ARENA = (0x88A65BF8, 0x8AA65BF4)  # stock allocator arena (table at 0x88a2a4d0, checked below)
 BOOT_SOURCE = (0x8A000000, 0x8A810000)  # stock 8 MiB stream read (88a34a12) + margin; our boot copy
 JOB_REGION = (0x8B000000, 0x8B800000)  # B's job region (cold_layout.hpp); offline modes' embedded OS
+BLOB_TABLE = (0x8AC00000, 0x8AC08000)  # A's table of blobs (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -693,12 +700,22 @@ def check_memory_map():
         'Stage-2 window leaves the free gap',
     )
     require((MODULE, WIDE_STACK_END) in PROBE_PROTECTED, 'Wide module + stack not protected from the OS')
-    # B's job region, as the firmware's layout header states it, claimed by nothing else.
+    # B's job region and A's table of blobs, as the firmware's layout header states them, claimed by nothing else.
     header = target_source('cold_layout.hpp')
-    declared = tuple(
-        int(re.search(r'#define XYF_JOB_REGION_%s (0x[0-9a-f]{8})u' % k, header).group(1), 16) for k in ('BEGIN', 'END')
+
+    def declared(name):
+        return tuple(
+            int(re.search(r'#define XYF_%s_%s (0x[0-9a-f]{8})u' % (name, k), header).group(1), 16)
+            for k in ('BEGIN', 'END')
+        )
+
+    require(declared('JOB_REGION') == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
+    require(
+        declared('BLOB_TABLE') == BLOB_TABLE
+        and FREE_GAP[0] <= BLOB_TABLE[0] < BLOB_TABLE[1] <= FREE_GAP[1]
+        and all(apart(BLOB_TABLE, r) for r in (*busy, STAGE2_WINDOW, (MODULE, WIDE_STACK_END))),
+        "A's table of blobs leaves the free gap or overlaps another reservation",
     )
-    require(declared == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
     require(
         all(apart(JOB_REGION, r) for r in busy if r != JOB_REGION)
         and apart(JOB_REGION, STAGE2_WINDOW)
@@ -715,6 +732,7 @@ def check_boot_reservations(boot):
         for begin, end in (
             (MODULE, WIDE_STACK_END),
             STAGE2_WINDOW,
+            BLOB_TABLE,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
             (CARRY, END),
@@ -948,6 +966,9 @@ def verify(out, stock, boot):
     check_scoped_calls(raw, {'889f285a'}, '14storage_server6a_side', A_MARKER_CALLERS, 'Leftover close')
     check_scoped_calls(raw, A_RENAME_CALLS, '14storage_server6a_side', ('14storage_server',), 'Rename')
     check_scoped_calls(raw, A_FAT_CALLS, '14storage_server6a_side', A_FAT_CALLERS, 'FAT sector')
+    check_scoped_calls(raw, A_OBJECT_CALLS, '14storage_server6a_side', A_OBJECT_CALLERS, 'Blob object')
+    if A_OBJECT_CALLS & targets:
+        check_spans(boot, mtp_spans(), 'Blob object', A_OBJECT_CALLS)
     if mtp:
         check_fat_spans(boot)
         linked = A_FAT_CALLS & targets
