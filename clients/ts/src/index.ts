@@ -73,6 +73,8 @@ export {
   MAX_PACKS,
   TFW_HEAD,
   changedInputs,
+  CONTENT_DLC,
+  foundPackBytes,
   listPacks,
   packMarked,
   packNameRefusal,

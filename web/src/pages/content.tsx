@@ -21,7 +21,7 @@ import {
 import { OpXy } from '@/components/op-xy.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
-import { reread, savePack, usePacks } from '@/manage/data.ts';
+import { reread, savePack, stopFoundSizes, useFoundSizes, usePacks } from '@/manage/data.ts';
 import { device, linkLost, useAction } from '@/link/device.ts';
 import { uploadSender, useUsbGrant } from '@/link/fast-upload.ts';
 
@@ -53,6 +53,7 @@ export default function ContentPage() {
       setSending({ title: `${fraction === null ? 'Checking' : 'Sending'} ${file.name}`, fraction });
     const client = device();
     sent(0);
+    await stopFoundSizes();
     try {
       await sendPack(client, bytes, file.name, data?.packs ?? [], {
         sender: await uploadSender(),
@@ -81,6 +82,7 @@ export default function ContentPage() {
   });
   const usb = useUsbGrant();
   const working = send.isPending;
+  const foundSizes = useFoundSizes(data?.packs ?? [], !working);
   const drop = useFileDrop((file) => send.mutate(file), !working);
   if (!data)
     return (
@@ -121,6 +123,7 @@ export default function ContentPage() {
             </thead>
             <tbody>
               {packs.map((pack) => {
+                const bytes = pack.bytes ?? foundSizes.get(pack.id) ?? null;
                 const isOn = packOn(pack, inputs);
                 const marked = packMarked(pack, inputs);
                 const changed = isOn !== onNow(pack);
@@ -149,7 +152,7 @@ export default function ContentPage() {
                       )}
                     </th>
                     <td className="py-2.5 text-muted-foreground tabular-nums">
-                      {pack.bytes === null ? '' : bytesText(pack.bytes)}
+                      {bytes === null ? '' : bytesText(bytes)}
                     </td>
                     <td className="py-2.5">
                       <div className="flex justify-end gap-1">

@@ -15,6 +15,7 @@ import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '@/app/ask.tsx';
+import { foundPacksChanged } from '@/manage/data.ts';
 import { device, linkLost, queryClient, useAction } from '@/link/device.ts';
 import {
   STORAGES,
@@ -41,7 +42,11 @@ async function list(path: string): Promise<DirEntry[]> {
     (a, b) => Number(a.kind !== 'folder') - Number(b.kind !== 'folder') || a.name.localeCompare(b.name),
   );
 }
-const refresh = (): Promise<void> => queryClient.invalidateQueries({ queryKey: ['files'] });
+/** The folders shown, read again after a change at paths. */
+const refresh = (...paths: string[]): Promise<void> => {
+  paths.forEach(foundPacksChanged);
+  return queryClient.invalidateQueries({ queryKey: ['files'] });
+};
 const refuse = (why: string | null): void => {
   if (why) throw new Error(why);
 };
@@ -122,6 +127,7 @@ export default function FilesPage() {
         const target = joinPath(cwd, f.name);
         refuse(changeRefusal(target));
         setChecking(null);
+        foundPacksChanged(target);
         try {
           await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
             onProgress: (done, total) => setProgress(total ? done / total : null),
@@ -145,7 +151,7 @@ export default function FilesPage() {
     if (name === null) return;
     refuse(nameProblem(name) ?? changeRefusal(joinPath(cwd, name), true));
     await device().makeDir(joinPath(cwd, name));
-    await refresh();
+    await refresh(); // (an empty folder: no size changes)
   });
   /** Rename or move: the row's name becomes its full path, to change in place (nothing is replaced). */
   const [renaming, setRenaming] = useState<{ path: string; draft: string } | null>(null);
@@ -153,7 +159,7 @@ export default function FilesPage() {
     if (target !== path) {
       refuse(changeRefusal(target));
       await device().renamePath(path, target);
-      await refresh();
+      await refresh(path, target);
     }
     setRenaming(null);
   });
@@ -172,7 +178,7 @@ export default function FilesPage() {
     if (target === null) return;
     refuse(changeRefusal(target));
     await device().copyTree(path, target);
-    await refresh();
+    await refresh(target);
   });
   const remove = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
     if (e.kind === 'folder' && (await device().listDir(path)).length)
@@ -183,7 +189,7 @@ export default function FilesPage() {
       return;
     if (e.kind === 'folder') await device().removeDir(path);
     else await device().deleteFile(path);
-    await refresh();
+    await refresh(path);
   });
   const pick = (event: ChangeEvent<HTMLInputElement>): void => {
     const files = [...(event.target.files ?? [])];

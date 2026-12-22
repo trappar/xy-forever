@@ -17,7 +17,8 @@ import { isXyfError } from './errors.ts';
 import type { PackInputs } from './mods-config.ts';
 import { XYF_ROOT } from './paths.ts';
 
-const CONTENT_DLC = '/yaffs2/content/dlc';
+/** Where the packs that are on are. */
+export const CONTENT_DLC = '/yaffs2/content/dlc';
 const PACKS_ROOT = `${XYF_ROOT}/packs`;
 const PACK_RECORDS = `${XYF_ROOT}/pack-records`;
 import { INBOX, TFW_HEAD, firmwareInboxSupported, firmwarePreview, inboxHead, magic } from './firmware-tfw.ts';
@@ -99,6 +100,11 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 
+/** Unpacked bytes of a found pack (in content/dlc without our records): every folder below it is listed, up to several
+ * seconds for a large one. */
+export const foundPackBytes = (client: Client, folder: string, options: CallOptions = {}): Promise<number> =>
+  treeBytes(client, `${CONTENT_DLC}/${folder}`, options);
+
 /** The bytes under a folder, every file below it counted. */
 async function treeBytes(client: Client, path: string, options: CallOptions): Promise<number> {
   let total = 0;
@@ -135,7 +141,13 @@ async function inboxFacts(client: Client, options: CallOptions): Promise<InboxFa
 }
 
 /** A folder pack: its records (ours) and its manifest's name. */
-async function folderPack(client: Client, root: string, folder: string, enabled: boolean, options: CallOptions) {
+async function folderPack(
+  client: Client,
+  root: string,
+  folder: string,
+  enabled: boolean,
+  { foundBytes = true, ...options }: ReadPacksOptions,
+) {
   const record = await readJson(client, `${PACK_RECORDS}/${folder}/xyf-pack.json`, options);
   const manifest = await readJson(client, `${root}/${folder}/manifest.json`, options);
   const name = text(manifest?.['name']) || folder;
@@ -146,7 +158,7 @@ async function folderPack(client: Client, root: string, folder: string, enabled:
       name,
       where: 'found',
       source: '',
-      bytes: await treeBytes(client, `${root}/${folder}`, options),
+      bytes: foundBytes ? await treeBytes(client, `${root}/${folder}`, options) : null,
     };
   }
   return {
@@ -190,8 +202,14 @@ export async function listPacks(client: Client, options: CallOptions = {}): Prom
   return (await readPacks(client, options)).packs;
 }
 
+export interface ReadPacksOptions extends CallOptions {
+  /** false: a found pack's bytes stay null, for foundPackBytes to read when they are shown (default true). */
+  readonly foundBytes?: boolean;
+}
+
 /** listPacks, with how many packs the OP-XY counts (held). */
-export async function readPacks(client: Client, options: CallOptions = {}): Promise<PackList> {
+export async function readPacks(client: Client, readOptions: ReadPacksOptions = {}): Promise<PackList> {
+  const { foundBytes: _foundBytes, ...options } = readOptions;
   // (a .tfw just sent: the OP-XY reads it in a job of its own about a second later; each file command waits for it)
   const packs: ContentPack[] = [];
   for (const [root, enabled] of [
@@ -200,7 +218,7 @@ export async function readPacks(client: Client, options: CallOptions = {}): Prom
   ] as const)
     for (const entry of await list(client, root, options)) {
       if (entry.kind !== 'folder') continue;
-      const pack = await folderPack(client, root, entry.name, enabled, options);
+      const pack = await folderPack(client, root, entry.name, enabled, readOptions);
       if (pack) packs.push(pack as ContentPack);
     }
   packs.sort((a, b) => a.name.localeCompare(b.name));

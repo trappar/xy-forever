@@ -18,6 +18,7 @@ import {
   configGet,
   crc32,
   isXyfError,
+  foundPackBytes,
   listPacks,
   packMarked,
   packOn,
@@ -745,6 +746,12 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         { id: 'snaps', name: 'Snaps', where: 'enabled', source: 'snaps.tfw', bytes: 12345 },
         { id: 'tes', name: 'tes', where: 'found', source: '', bytes: 300 },
       ]);
+      // the site's list: a found pack's bytes apart
+      expect((await readPacks(client, { foundBytes: false })).packs).toEqual([
+        ...packs.slice(0, 2),
+        { ...packs[2]!, bytes: null },
+      ]);
+      expect(await foundPackBytes(client, 'tes')).toBe(300);
       await expect(sendPack(client, tfw(1), 'update.tfw', packs)).rejects.toThrow(/OS update/);
       await sendPack(client, tfw(6, 2000), 'field.tfw', packs);
       expect(new Uint8Array(readFileSync(host('/yaffs2/xy-forever/inbox/field.tfw')))).toEqual(tfw(6, 2000));
