@@ -477,7 +477,7 @@ export default function FirmwarePage() {
             </div>
             {chosen.official && <p className="m-0 text-lg">{name}</p>}
             {!chosen.replace && !chosen.official && (
-              <label className="flex max-w-[420px] flex-col gap-1.5">
+              <label className="flex max-w-[420px] flex-col gap-1.5 focus-within:outline-none">
                 <span className="text-sm text-muted-foreground">Name it</span>
                 <Input
                   value={name}

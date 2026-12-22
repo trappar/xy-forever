@@ -10,7 +10,7 @@ import type { DirEntry } from 'xy-forever';
 import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { ChevronRight } from '@/components/icons.tsx';
-import { ChooseFile, IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
+import { ChooseFile, IconButton, PageTitle, ProgressPanel, Reading } from '@/components/kit.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
@@ -72,10 +72,8 @@ export default function FilesPage() {
   /** The folders unfolded in place, by full path. */
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const { sending, sendingAt, sent } = useSending();
-  const { data: entries } = useQuery({
-    queryKey: ['files', cwd],
-    queryFn: () => list(cwd),
-  });
+  const folder = useQuery({ queryKey: ['files', cwd], queryFn: () => list(cwd) });
+  const entries = folder.data;
   const open = (path: string): void =>
     void navigate({
       to: '/manage/files/',
@@ -108,7 +106,7 @@ export default function FilesPage() {
     } finally {
       sent();
     }
-  }, 'Downloading...');
+  });
   const upload = useAction(async (files: File[]) => {
     const existing = new Set((await device().listDir(cwd)).map((e) => e.name));
     const replaced = files.filter((f) => existing.has(f.name)).map((f) => f.name);
@@ -136,7 +134,7 @@ export default function FilesPage() {
       sent();
       if (client.connected) await refresh(...files.map((f) => joinPath(cwd, f.name))); // (some sent before a failure)
     }
-  }, 'Uploading...');
+  });
   const newFolder = useAction(async () => {
     const name = await promptText('New folder', `In ${cwd}`, '', 'Create');
     if (name === null) return;
@@ -287,7 +285,7 @@ export default function FilesPage() {
                             <span aria-hidden className="-ml-2 size-8 shrink-0" />
                           )}
                           {editing ? (
-                            <label className="-ml-[11px] flex flex-1">
+                            <label className="-ml-[11px] flex flex-1 focus-within:outline-none">
                               <span className="sr-only">New full path</span>
                               <input
                                 autoFocus
@@ -377,6 +375,7 @@ export default function FilesPage() {
           )}
         </tbody>
       </table>
+      {!entries && <Reading query={folder} what="this folder" />}
     </section>
   );
 }

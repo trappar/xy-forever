@@ -110,7 +110,7 @@ export function RecoveryOffer(props: Props) {
             </div>
           )}
           {error && (
-            <p role="alert" className="m-0 text-primary">
+            <p role="alert" className="m-0 text-destructive">
               {error}
             </p>
           )}
