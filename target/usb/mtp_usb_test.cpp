@@ -93,11 +93,19 @@ void heap_call() {
     if (!masked && fire_in_heap) isr_malloc();
     heap_busy = false;
 }
+std::vector<Urb*> free_list; // an urb's memory is used again at once: a stale pointer in the driver matches a new urb
+Urb* new_urb() {
+    if (free_list.empty()) return new Urb();
+    Urb* u = free_list.back();
+    free_list.pop_back();
+    *u = Urb();
+    return u;
+}
 void release(Urb* u) {
     REQUIRE(live.erase(u) == 1);
     own.erase(u);
     delete[] u->buf;
-    delete u;
+    free_list.push_back(u);
 }
 void drop_out(OutEp& o) {              // 88a095a8: queued and active OUT urbs freed, no callback
     if (active(o)) release(active(o));
@@ -132,7 +140,7 @@ void raise(uint32_t code) { // 88a094fa: the stack's own handling, then the driv
         flush();
         endpoints = true;
         for (OutEp* o : {&mtp_out, &ser_out}) {
-            Urb* u = new Urb();
+            Urb* u = new_urb();
             u->buf = new uint8_t[kMaxPacket]();
             u->size = kMaxPacket;
             u->dev = kDev;
@@ -226,7 +234,7 @@ Urb* alloc(uintptr_t dev, uint32_t ep, uint32_t len) {
     REQUIRE(ep == kBulkOut || ep == kSerialOut || ep == kSerialIn || ep == kBulkIn);
     if (!endpoints) return 0; // 88a092ee: no endpoint has this address
     heap_call();
-    Urb* u = new Urb();
+    Urb* u = new_urb();
     u->buf = new uint8_t[len]();
     u->size = len;
     u->dev = dev;

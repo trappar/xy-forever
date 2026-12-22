@@ -219,7 +219,9 @@ void serial_copy_in(const Urb* u) {                            // interrupt, or 
 // both complete to us as ours do. Recycled, they stayed for good, more with every host's open (libmtp: a bus reset,
 // then SET_CONFIGURATION), until the ring overflowed and dropped one: an upload stalled 16 KiB short. A stranger's
 // data is taken in order as ours, then requeue() frees it (main loop; the heap is not the interrupt's).
+// After a configuration event the addresses below are old, and the heap may have given one to the stack's new urb.
 bool ours(const Urb* u) {
+    if (config_gen != main_gen) return false;
     for (uint32_t i = 0; i != n_out; ++i)
         if (out_urbs[i] == u) return true;
     for (uint32_t i = 0; i != kSerialOutUrbs; ++i)
@@ -318,6 +320,7 @@ void free_ours(uint32_t ring_end, uint32_t held_end) {
     }   // still the stack's (bus reset): not MTP's
     g_port->unmask(m);
     n_out = 0;
+    for (uint32_t i = 0; i != kSerialOutUrbs; ++i) serial_out[i] = 0;
     in_inflight = false;
     src = Src::none;
     phase = Phase::command;
