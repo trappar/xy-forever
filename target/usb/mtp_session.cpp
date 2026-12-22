@@ -220,10 +220,10 @@ int open(void* c, const char* path, bool write) {
 // read-ahead: C::stream_buffer in two halves. The responder's reads take the bytes of one half while the
 // request for the next ones (C::read_start, left out) fills the other: A reads while USB sends.
 const uint32_t half_bytes = C::stream_capacity / 2;
-static_assert(C::stream_max <= half_bytes && half_bytes % 32 == 0, "one request fills at most a half");
+static_assert(C::stream_piece <= half_bytes && half_bytes % 32 == 0, "one request fills at most a half");
 void ask(Files& f) {                                                // the next bytes into the half not being read
     if (f.ahead_asked || !f.ahead_left || f.link) return;
-    const uint32_t n = f.ahead_left < C::stream_max ? f.ahead_left : C::stream_max;
+    const uint32_t n = f.ahead_left < C::stream_piece ? f.ahead_left : C::stream_piece;
     const C::Reply r = C::read_start(f.ahead_fd, (f.ahead_half ^ 1u) * half_bytes, n);   // op 0x2a, left out
     if (r.outcome) {
         f.ahead_left = 0;

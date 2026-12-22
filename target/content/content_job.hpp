@@ -15,6 +15,9 @@
 //   int read(int fd, uint8_t* out, uint32_t n)    bytes (n <= chunk), 0 at the end, < 0 failed
 //   int read_hash(int fd, Sha256& sha, uint8_t* out, uint32_t room)   the next bytes of a file read only this way,
 //                                                 hashed, and copied to out (0: not); as read, more than room: not
+//   int read_keep(int fd, Sha256& sha, uint8_t* spare, const uint8_t*& bytes)   as read_hash, not copied: bytes is
+//                                                 where they are, until the file's next read or close (spare:
+//                                                 blob::write_piece bytes it may use)
 //   int write(int fd, const uint8_t* in, uint32_t n)
 //   int close(int fd)                             0 ok
 //   int unlink(const char* path)                  0 removed, 1 not there, < 0 failed

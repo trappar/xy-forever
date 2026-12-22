@@ -665,6 +665,7 @@ RETAINED_ARENA = (0x88A65BF8, 0x8AA65BF4)  # stock allocator arena (table at 0x8
 BOOT_SOURCE = (0x8A000000, 0x8A810000)  # stock 8 MiB stream read (88a34a12) + margin; our boot copy
 JOB_REGION = (0x8B000000, 0x8B800000)  # B's job region (cold_layout.hpp); offline modes' embedded OS
 BLOB_TABLE = (0x8AC00000, 0x8AC08000)  # A's table of blobs (cold_layout.hpp)
+READ_BUFFER = (0x8AC10000, 0x8AC20000)  # B's read-ahead buffer (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -700,7 +701,7 @@ def check_memory_map():
         'Stage-2 window leaves the free gap',
     )
     require((MODULE, WIDE_STACK_END) in PROBE_PROTECTED, 'Wide module + stack not protected from the OS')
-    # B's job region and A's table of blobs, as the firmware's layout header states them, claimed by nothing else.
+    # B's job region, A's table of blobs and B's read-ahead buffer, as the firmware's layout header states them, claimed by nothing else.
     header = target_source('cold_layout.hpp')
 
     def declared(name):
@@ -710,12 +711,14 @@ def check_memory_map():
         )
 
     require(declared('JOB_REGION') == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
-    require(
-        declared('BLOB_TABLE') == BLOB_TABLE
-        and FREE_GAP[0] <= BLOB_TABLE[0] < BLOB_TABLE[1] <= FREE_GAP[1]
-        and all(apart(BLOB_TABLE, r) for r in (*busy, STAGE2_WINDOW, (MODULE, WIDE_STACK_END))),
-        "A's table of blobs leaves the free gap or overlaps another reservation",
-    )
+    placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER)
+    for name, own in (('BLOB_TABLE', BLOB_TABLE), ('READ_BUFFER', READ_BUFFER)):
+        require(
+            declared(name) == own
+            and FREE_GAP[0] <= own[0] < own[1] <= FREE_GAP[1]
+            and all(apart(own, r) for r in (*busy, *placed) if r != own),
+            '%s leaves the free gap or overlaps another reservation' % name,
+        )
     require(
         all(apart(JOB_REGION, r) for r in busy if r != JOB_REGION)
         and apart(JOB_REGION, STAGE2_WINDOW)
@@ -733,6 +736,7 @@ def check_boot_reservations(boot):
             (MODULE, WIDE_STACK_END),
             STAGE2_WINDOW,
             BLOB_TABLE,
+            READ_BUFFER,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
             (CARRY, END),

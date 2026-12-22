@@ -181,7 +181,7 @@ void file_write(uint8_t seq, const uint8_t* payload, U32 length) {
 // bytes after their masks, P::mask]. Reply: u32 status,
 // then up to length bytes (fewer only at the end of the file). As a ranged file.read, but B keeps the file open on A
 // after the reply: the next request for the same path at the offset where this one ended reads on. A reads ahead: a
-// stream_max piece into one half of the read-ahead buffer (file_client.hpp) while B sends the other half's bytes, so the
+// stream_piece piece into one half of the read-ahead buffer (file_client.hpp) while B sends the other half's bytes, so the
 // link and USB work at once. The buffer is the stream's only while no MTP operation runs: one that comes closes the
 // stream first (mtp_pump), as another request does; then, or with another owner's request left out, one 4 KiB read at a
 // time into the reply buffer. The requests are file.read's
@@ -281,11 +281,11 @@ static U32 rs_open_at(const char* path, U32 offset) {
 // into the buffer's other half.
 static U32 rs_fill(bool ahead) {
     namespace fc = file_client;
-    U32 most = fc::stream_max;
+    U32 most = fc::stream_piece;
     fc::Reply g;
     if (rs_out || (ahead && !mtp_busy() && !fc::left_out())) {
         if (!rs_out) {
-            g = fc::read_start(rs_fd, rs_half * fc::stream_max, fc::stream_max); // op 0x2a, left out
+            g = fc::read_start(rs_fd, rs_half * fc::stream_piece, fc::stream_piece); // op 0x2a, left out
             if (g.outcome) return rs_failed(g);
             rs_out = 1;
         }
@@ -305,10 +305,10 @@ static U32 rs_fill(bool ahead) {
     rs_left = U32(g.value);
     rs_eof = rs_data ? !rs_left : rs_left != most; // (a read left out is short only at the end of the file)
     if (rs_data) return P::s_ok;
-    const U32 at = rs_half * fc::stream_max;
+    const U32 at = rs_half * fc::stream_piece;
     rs_half ^= 1u;
     if (!rs_eof && ahead) {
-        const fc::Reply s = fc::read_start(rs_fd, rs_half * fc::stream_max, fc::stream_max);
+        const fc::Reply s = fc::read_start(rs_fd, rs_half * fc::stream_piece, fc::stream_piece);
         if (s.outcome) return rs_failed(s);
         rs_out = 1;
     }

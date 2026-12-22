@@ -38,47 +38,52 @@ int ContentIo::read(int fd, uint8_t* out, U32 n) {
     if (r.outcome) return fail(r);
     return r.value < 0 || U32(r.value) > n ? -1 : r.value;
 }
-static_assert(sizeof(xyf::blob::Copy::buffer) >= file_client::stream_max &&
+static_assert(sizeof(xyf::blob::Copy::spare) >= file_client::piece_max &&
                   xyf::blob::write_piece <= file_client::piece_max,
-              "a blob copy takes a whole read and sends whole pieces");
-int ContentIo::read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out, U32 room) {
+              "a copy's spare buffer takes a single read, and it sends whole pieces");
+// The file's next bytes, at most half (one size for the whole file) or a single read into spare.
+static int read_next(ContentIo& io, int fd, U32 half, uint8_t* spare, const uint8_t*& bytes) {
     namespace fc = file_client;
-    if (link || fd < 0) return -1;
+    if (io.link || fd < 0) return -1;
     if (fd != ahead.fd) {
         ahead.fd = fd;
         ahead.half = ahead.out = 0;
     }
-    const uint8_t* bytes;
-    int n;
     if (!ahead.out && (pack_import_active || fc::left_out())) {
-        uint8_t* const piece = files + 64; // the reply buffer: free within the pass
-        const fc::Reply r = fc::read(fd, piece, fc::piece_max);
-        if (r.outcome) return fail(r);
-        if (r.value < 0 || U32(r.value) > fc::piece_max) return -1;
-        n = r.value;
-        bytes = piece;
-    } else {
-        if (!ahead.out) {
-            const fc::Reply s = fc::read_start(fd, ahead.half * fc::stream_max, fc::stream_max);
-            if (s.outcome) return fail(s);
-        }
-        ahead.out = 0;
-        const fc::Reply r = fc::left_poll(true); // bounded (op 0x2a's bound)
-        if (r.outcome) return fail(r);
-        if (r.value < 0 || U32(r.value) > fc::stream_max) return -1;
-        n = r.value;
-        const U32 at = ahead.half * fc::stream_max;
-        ahead.half ^= 1u;
-        if (n) { // A reads on, to a 0-byte end, while B hashes these
-            const fc::Reply s = fc::read_start(fd, ahead.half * fc::stream_max, fc::stream_max);
-            if (s.outcome) return fail(s);
-            ahead.out = 1;
-        }
-        bytes = fc::stream(at, U32(n)); // its lines invalidated
+        const fc::Reply r = fc::read(fd, spare, fc::piece_max);
+        if (r.outcome) return io.fail(r);
+        bytes = spare;
+        return r.value < 0 || U32(r.value) > fc::piece_max ? -1 : r.value;
     }
-    if (out && U32(n) > room) return n;
-    if (out)
-        for (U32 i = 0; i != U32(n); ++i) out[i] = bytes[i];
+    if (!ahead.out) {
+        const fc::Reply s = fc::read_start(fd, ahead.half * half, half);
+        if (s.outcome) return io.fail(s);
+    }
+    ahead.out = 0;
+    const fc::Reply r = fc::left_poll(true); // bounded (op 0x2a's bound)
+    if (r.outcome) return io.fail(r);
+    if (r.value < 0 || U32(r.value) > half) return -1;
+    const U32 at = ahead.half * half;
+    ahead.half ^= 1u;
+    if (r.value) { // A reads on, to a 0-byte end, while B hashes these
+        const fc::Reply s = fc::read_start(fd, ahead.half * half, half);
+        if (s.outcome) return io.fail(s);
+        ahead.out = 1;
+    }
+    bytes = fc::stream(at, U32(r.value)); // its lines invalidated
+    return r.value;
+}
+int ContentIo::read_keep(int fd, xyf_core::hash::Sha256& sha, uint8_t* spare, const uint8_t*& bytes) {
+    const int n = read_next(*this, fd, file_client::stream_max, spare, bytes);
+    return n >= 0 && sha.update(bytes, U32(n)) ? n : -1;
+}
+int ContentIo::read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out, U32 room) {
+    const uint8_t* bytes;
+    uint8_t* const spare = files + 64; // the reply buffer: free within the pass
+    if (!out) return read_keep(fd, sha, spare, bytes);
+    const int n = read_next(*this, fd, file_client::stream_piece, spare, bytes);
+    if (n < 0 || U32(n) > room) return n;
+    for (U32 i = 0; i != U32(n); ++i) out[i] = bytes[i];
     return sha.update(bytes, U32(n)) ? n : -1;
 }
 int ContentIo::write(int fd, const uint8_t* data, U32 n) {

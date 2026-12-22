@@ -132,8 +132,8 @@ template<class Io> static Result step(Asset& a, Io& io) {
         a.stage = copy_read;
         return more;
     case copy_read: {
-        const int n = io.read_hash(c.input, c.hash, c.buffer, sizeof(c.buffer));
-        if (n < 0 || n > int(sizeof(c.buffer))) return io.lost() ? storage : source;
+        const int n = io.read_keep(c.input, c.hash, c.spare, c.bytes);
+        if (n < 0) return io.lost() ? storage : source;
         c.count = uint32_t(n);
         c.written = 0;
         a.stage = n ? copy_write : close_seal;
@@ -141,7 +141,7 @@ template<class Io> static Result step(Asset& a, Io& io) {
     }
     case copy_write: {
         const uint32_t left = c.count - c.written, want = left < blob::write_piece ? left : blob::write_piece;
-        if (io.put_blob(c.buffer + c.written, want)) return storage;
+        if (io.put_blob(c.bytes + c.written, want)) return storage;
         c.written += want;
         if (c.written == c.count) a.stage = copy_read;
         return more;

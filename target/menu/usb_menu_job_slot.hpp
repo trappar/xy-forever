@@ -19,6 +19,9 @@ struct ContentIo {
     // across menu passes, and close() takes the read still out. While a job runs, MTP's operations wait before they
     // use that buffer (mtp_prepare); a pack import's source owns it, so there the reads go one by one.
     int read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out = 0, U32 room = 0);
+    // The same for a copy: bytes is their place, in that buffer or in spare (piece_max bytes). They stay until the
+    // file's next read or close: the read ahead is out till then, so nobody else can start one into the buffer.
+    int read_keep(int fd, xyf_core::hash::Sha256& sha, uint8_t* spare, const uint8_t*& bytes);
     int write(int fd, const uint8_t* data, U32 n);
     int close(int fd);
     int unlink(const char* p);

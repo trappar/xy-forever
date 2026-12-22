@@ -1,6 +1,7 @@
 #ifndef XYF_FILE_CLIENT_HPP
 #define XYF_FILE_CLIENT_HPP
 #include <stdint.h>
+#include "boot/cold_layout.hpp"
 namespace xyf_core { namespace hash {
 class Sha256;
 }}
@@ -120,16 +121,17 @@ Reply write_start(int fd, const uint8_t* data, uint32_t count);     // count <= 
 // read (op 0x2a) left out into the client's read-ahead buffer at stream_buffer + at, so B's loop goes on
 // (USB sends the bytes read before) while A reads; left_poll collects A's answer (value: the bytes read, then at
 // stream(at, value); short only at the end of the file). busy while one is left. The buffer is the client's, as
-// data_buffer is (an answer that arrives after its owner gave up lands only there): the top stream_capacity bytes
-// of the MTP session's slot (usb_menu_job_slot.cpp mtp_slot_bytes; the Session stays below it), reserved only in
-// MTP builds. Its users: the MTP session, and, only while no MTP operation runs, the pack import's source
+// data_buffer is (an answer that arrives after its owner gave up lands only there), in the memory map
+// (cold_layout.hpp). Its users: the MTP session, and, only while no MTP operation runs, the pack import's source
 // (tfw_import_source), the adoption and the jobs' hashed reads (ContentIo::read_hash).
-static const uint32_t stream_buffer = 0x8b7fc000u, stream_capacity = 0x4000u;
+static const uint32_t stream_buffer = XYF_READ_BUFFER_BEGIN, stream_capacity = XYF_READ_BUFFER_END - stream_buffer;
 // bytes per read_start: A streams them back in 0x1000-byte bodies, its stock read executor (889f6cd6) re-posting
 // itself after each (889f66fc) and B's stock master taking each body into place, then the done byte: the stock
 // fread's own shape (the dev menu's GetObject asks 16 KiB per request; the OS 64 KiB). Two halves of the buffer.
-static const uint32_t stream_max = stream_capacity / 2;
-static_assert(stream_max % 0x1000 == 0, "whole bodies");
+// stream_max: whole files hashed or copied (on the OP-XY a request costs about 0.17 ms beside its bytes). stream_piece: a
+// read that something else waits for, or that has its own smaller buffer.
+static const uint32_t stream_max = stream_capacity / 2, stream_piece = 0x2000;
+static_assert(stream_max % 0x1000 == 0 && stream_piece % 0x1000 == 0 && stream_piece <= stream_max, "whole bodies");
 Reply read_start(int fd, uint32_t at, uint32_t count);             // at + count <= stream_capacity, at % 32 == 0
 const uint8_t* stream(uint32_t at, uint32_t count);                 // after an answer: those lines invalidated
 // op 0x26 (mkdir; EEXIST is fine) without waiting in it: A's first change opens its read-write window,
@@ -258,8 +260,8 @@ uint32_t close_write(int fd, volatile uint32_t& mounted);
 // too (one read-back giving both).
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                   uint8_t* buffer = 0, xyf_core::hash::Sha256* sha = 0);
-// read_crc in stream_max reads left out into the read-ahead buffer's two halves (read_start), so A reads the next
-// half while B takes this one's CRC-32 (and SHA-256, given sha). Every byte to EOF, as read_crc's (at most size / stream_max + 2
+// read_crc in stream_piece reads left out into the read-ahead buffer's two halves (read_start), so A reads the next
+// half while B takes this one's CRC-32 (and SHA-256, given sha). Every byte to EOF, as read_crc's (at most size / stream_piece + 2
 // reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
 uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                         xyf_core::hash::Sha256* sha);

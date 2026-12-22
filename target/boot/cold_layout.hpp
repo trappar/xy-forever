@@ -16,6 +16,9 @@
 // A's table of blobs (link/blob_table.hpp), in the free gap above the stage-2 window; nothing on B.
 #define XYF_BLOB_TABLE_BEGIN 0x8ac00000u
 #define XYF_BLOB_TABLE_END 0x8ac08000u
+// B's read-ahead buffer (link/file_client.hpp stream_buffer), above it; nothing on A.
+#define XYF_READ_BUFFER_BEGIN 0x8ac10000u
+#define XYF_READ_BUFFER_END 0x8ac20000u
 #ifndef XYF_STACK_END
 #define XYF_STACK_END 0x8ab10000u
 #elif XYF_STACK_END == 0x8ab84000u

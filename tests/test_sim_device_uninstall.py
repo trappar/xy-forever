@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 import test_sim_pack_import as packs
 import test_sim_startup as startup
+import test_sim_stock_recovery as recovery
 from conftest import verified_build
 from sim_base import UNAVAILABLE, profile_for, stock
 from test_sim_adopt import KEPT, OFFICIAL, AdoptBase, seeder
@@ -332,6 +333,38 @@ class ManagedUninstall(UninstallBase):
         self.assertTrue((self.root / 'xy-forever/firmware/opxy-121/os.ldr').exists())
         raw = self.dir / 'bootpart.bin'
         self.assertFalse(raw.exists() and any(raw.read_bytes()[:512]))
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class LargeFiles(UninstallBase):
+    """Factory files of the sizes around A's pieces and B's reads, one of them over two reads long."""
+
+    files = recovery.LargeReads.files
+    long = recovery.LargeReads.LONG
+
+    def setUp(self):
+        self.enterContext(patch.dict(OFFICIAL, self.files))
+        super().setUp()
+
+    @pytest.mark.gate
+    def test_a_check_left_within_a_read_ends_and_the_uninstall_restores_every_size(self):
+        faults = len(self.lines('fault: read failed'))
+        self.sim.set('a_slow_ms', 20)
+        self.uninstall_page()
+        self.sim.set('read_fault_kind', 3)
+        self.sim.set('read_fault', 11)  # the third piece of the long file's second read: one mark that it is out
+        self.wait(lambda: len(self.lines('fault: read failed')) > faults, 'within the second read')
+        job = self.job()[1]['job']
+        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.sim.set('a_slow_ms', 0)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'the check stopped')
+        self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
+        self.start_job(self.preview()[3])  # the next check reads that file again, and the restore copies all
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+        for path, data in {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK}.items():
+            live = self.root / 'content' / path
+            self.assertEqual(live.read_bytes(), data, path)
+            self.assertEqual(live.stat().st_nlink, 1, path)
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)

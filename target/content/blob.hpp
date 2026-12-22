@@ -14,7 +14,8 @@ XYF_SHARED_CONST char pack_records[] = "/yaffs2/xy-forever/pack-records";
 static const uint32_t write_piece = 4096; // bytes per write request (file_client::piece_max)
 struct Copy {
     char source[240], temporary[240], target[240];
-    uint8_t expected[32], buffer[8192]; // one read_hash
+    uint8_t expected[32], spare[write_piece]; // spare: read_keep's
+    const uint8_t* bytes;                     // its last answer, count bytes
     xyf_core::hash::Sha256 hash;
     uint32_t stage, count, written;
     int input, output;
@@ -81,8 +82,8 @@ template<class Io> static int advance(Copy& c, Io& io) {
         c.stage = 2;
         return 0;
     case 2:
-        n = io.read_hash(c.input, c.hash, c.buffer, sizeof(c.buffer));
-        if (n < 0 || n > int(sizeof(c.buffer))) return -1;
+        n = io.read_keep(c.input, c.hash, c.spare, c.bytes);
+        if (n < 0) return -1;
         if (!n) {
             c.stage = matches(c) ? 4u : 15u;
             return 0;
@@ -93,7 +94,7 @@ template<class Io> static int advance(Copy& c, Io& io) {
         return 0;
     case 3: {
         const uint32_t left = c.count - c.written, want = left < write_piece ? left : write_piece;
-        n = io.write(c.output, c.buffer + c.written, want);
+        n = io.write(c.output, c.bytes + c.written, want);
         if (n <= 0 || uint32_t(n) > want) return -1;
         c.written += uint32_t(n);
         if (c.written == c.count) c.stage = 2;
