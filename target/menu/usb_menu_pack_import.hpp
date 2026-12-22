@@ -67,6 +67,7 @@ struct PackImportJob {
     zip::InflateWorkspace inflate;
     zip::Entry entries[4096];
     bool held[4096]; // a firmware's members already in the blob store (firmware_held)
+    uint16_t name_keys[4096]; // a value of each member's name, set by firmware_held for its search
     Tree tree;
     ImportStep step;
     U32 member, last_usb, put_bytes, refs, verified_bytes;   // put_bytes: the piece left out, 0 none

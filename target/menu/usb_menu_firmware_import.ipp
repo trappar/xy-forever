@@ -290,27 +290,33 @@ static U32 firmware_blob_crc(PackImportJob& j, const char* path, U32& crc) {
     return j.io.close(fd) ? U32(P::s_storage) : code;
 }
 
+// A name's value in j.name_keys, by which a list's line finds its member: the names decide, never the value alone.
+template<class C> static uint16_t firmware_name_key(const C* name, U32 size) {
+    U32 key = size;
+    for (U32 i = 0; i != size; ++i) key = key * 31 + uint8_t(name[i]);
+    return uint16_t(key ^ key >> 16);
+}
+// Whether e is the factory file of this name.
+static bool firmware_named(const PackImportJob& j, const zip::Entry& e, const uint8_t* name, U32 size) {
+    if (e.directory || e.name_size != j.layout.relative_at + size || !sp::starts_with(e.name, factory_prefix))
+        return false;
+    while (size && uint8_t(e.name[j.layout.relative_at + size - 1]) == name[size - 1]) --size;
+    return !size;
+}
 // The files a content list (text: firmware_buffer, bytes long) and the archive both have and whose blobs are held.
 static U32 firmware_match(PackImportJob& j, U32 bytes) {
     const uint8_t* const text = firmware_buffer();
     xc::Line l;
     bool bad;
-    U32 member = 0;
     for (U32 at = 0; xc::line(text, bytes, at, l, bad); at = l.next) {
         if (!pack_import_checkpoint(&j)) return P::s_cancelled;
-        // Both are in about the same order: each search goes on from the last file found.
-        U32 tried = 0;
-        for (; tried != j.archive.count; ++tried, member = member + 1 == j.archive.count ? 0 : member + 1) {
-            const auto& e = j.entries[member];
-            if (e.directory || e.name_size != j.layout.relative_at + l.bytes ||
-                !sp::starts_with(e.name, factory_prefix))
-                continue;
-            U32 n = l.bytes; // from the end: folders are shared
-            while (n && uint8_t(e.name[j.layout.relative_at + n - 1]) == text[l.path + n - 1]) --n;
-            if (!n) break;
-        }
+        const uint16_t key = firmware_name_key(text + l.path, l.bytes);
+        U32 member = 0;
+        while (member != j.archive.count &&
+               (j.name_keys[member] != key || !firmware_named(j, j.entries[member], text + l.path, l.bytes)))
+            ++member;
+        if (member == j.archive.count || j.held[member]) continue;
         const auto& e = j.entries[member];
-        if (tried == j.archive.count || j.held[member]) continue;
         const uint8_t* const hash = text + l.hash;
         char path[file_engine::max_path];
         ml::blob_path(path, reinterpret_cast<const char*>(hash));
@@ -339,7 +345,12 @@ static U32 firmware_match(PackImportJob& j, U32 bytes) {
 // stored, never the archive's bytes. Importing 1.2.1 itself repairs: each blob is hashed too. No list, or a file in
 // none: unpacked.
 U32 firmware_held(PackImportJob& j) {
-    for (U32 i = 0; i != j.archive.count; ++i) j.held[i] = false;
+    for (U32 i = 0; i != j.archive.count; ++i) {
+        const auto& e = j.entries[i];
+        const U32 skip = e.name_size < j.layout.relative_at ? e.name_size : j.layout.relative_at;
+        j.name_keys[i] = firmware_name_key(e.name + skip, e.name_size - skip);
+        j.held[i] = false;
+    }
     const char* const lists[] = {sr::list, xc::managed_list, xc::saved_list};
     const U32 own = sizeof(lists) / sizeof(lists[0]);
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
