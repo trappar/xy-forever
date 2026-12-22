@@ -99,6 +99,28 @@
   animation: pulse-dot 1.4s ease-in-out infinite;
 }
 
+/* Work without a measure: a segment crosses the bar from left to right, again and again. With reduced motion, even
+   dots over the whole bar: nothing that reads as a part filled. */
+@keyframes waiting-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.waiting-bar {
+  width: calc(100% / 3);
+  background: var(--color-primary);
+  animation: waiting-bar 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting-bar {
+    width: 100%;
+    background: repeating-linear-gradient(90deg, var(--color-primary) 0 4px, transparent 4px 16px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

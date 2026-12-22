@@ -117,6 +117,18 @@ describe('the live checklist', () => {
     expect(computerOf({ userAgentData: { platform: 'Windows' } })).toBe('windows');
   });
 
+  it('shows no bar while the owner chooses the OP-XY in the browser, a waiting one once it is chosen', async () => {
+    const { flow, usb, v } = setup();
+    const shown: unknown[] = [];
+    flow.view.subscribe(({ work }) => work && shown.push([work.label, work.fraction]));
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    expect(usb.requested).toBe(1);
+    const choose = shown.findIndex((s) => (s as string[])[0] === 'Choose your OP-XY when your browser asks');
+    expect(shown[choose]).toEqual(['Choose your OP-XY when your browser asks', undefined]);
+    expect(shown[choose + 1]).toEqual(['Checking your OP-XY', null]);
+  });
+
   it('shows an error it does not expect once looks have failed for FAIL_MS; looking on, it hands over once they work', async () => {
     const { flow, device, handed, v, answer } = setup();
     flow.send();

@@ -242,13 +242,15 @@ describe('the Mac copy over WebUSB MTP', () => {
   afterAll(() => void Object.assign(STOCK_121, { bytes }));
   it('checks the stock bytes, copies os.ldr to the top level and reads it back', async () => {
     const usb = new FakeUsb({ [STOCK_PATH]: STOCK, 'os.ldr': OLDER_XYF }, ROOMY);
-    const steps: string[] = [];
-    await copyOverMtp(usb, IMAGE, (text) => steps.push(text));
+    const steps: [string, number | undefined][] = [];
+    await copyOverMtp(usb, IMAGE, (text, fraction) => steps.push([text, fraction]));
     expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
     expect(usb.find(STOCK_PATH)!.data).toBe(STOCK); // untouched (toEqual walks its 2.3 MB byte by byte)
     expect(usb.find(PREVIOUS_PATH)).toBeUndefined(); // an older XY Forever is not kept
     expect(usb.reads).toEqual(['os.ldr', 'os.ldr', 'os.ldr']); // root, upgrade, new root
-    expect(steps).toContain('Checking the copy...');
+    expect(steps[0]).toEqual(['Checking your OP-XY...', undefined]);
+    expect(steps).toContainEqual(['Checking the copy...', 0]); // measured, as the copy
+    expect(steps.at(-1)).toEqual(['Checking the copy...', 1]);
   });
   it('keeps another OS as previous-os.ldr (read back) before copying, even with no stock file', async () => {
     const usb = new FakeUsb({ 'os.ldr': OTHER_OS }, ROOMY);

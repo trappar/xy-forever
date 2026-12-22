@@ -79,10 +79,10 @@ interface Problem {
   readonly final?: boolean;
 }
 
-/** Work the page does, with its bar (fraction null: no measure). */
+/** Work the page does, with its bar (fraction null: no measure; undefined: the owner's turn, no bar). */
 export interface Work {
   readonly label: string;
-  readonly fraction: number | null;
+  readonly fraction: number | null | undefined;
 }
 
 /** The first start's setup as the page follows it. */
@@ -444,7 +444,7 @@ export function installFlow(deps: InstallDeps) {
   async function send(): Promise<void> {
     setWork({ label: 'Getting XY Forever', fraction: null });
     const data = await releaseImage(release!);
-    setWork({ label: 'Choose your OP-XY when your browser asks', fraction: null });
+    setWork({ label: 'Choose your OP-XY when your browser asks', fraction: undefined });
     verifiedStock = await copyOverMtp(deps.usb, data, (text, f) =>
       setWork({ label: text.replace(/\.\.\.$/, ''), fraction: f ?? null }),
     );

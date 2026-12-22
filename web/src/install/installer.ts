@@ -136,8 +136,8 @@ export async function copyOverMtp(
 ): Promise<boolean> {
   const device = await Device.request(usb);
   try {
-    await device.open();
     progress('Checking your OP-XY...');
+    await device.open();
     const { root, kept, stock, previous, backup } = await preflight(device);
     const { free } = await device.space();
     // Any prior image must fit alongside the old root while it is being verified.
@@ -164,8 +164,11 @@ export async function copyOverMtp(
       replace: async () => true,
       onProgress: (f) => progress('Copying XY Forever to your OP-XY...', f),
     });
-    progress('Checking the copy...');
-    const back = await device.read('os.ldr', { maxBytes: image.length });
+    progress('Checking the copy...', 0);
+    const back = await device.read('os.ldr', {
+      maxBytes: image.length,
+      onProgress: (f) => progress('Checking the copy...', f),
+    });
     if ((await sha256Hex(back)) !== (await sha256Hex(image)))
       throw new Error("The copy on your OP-XY differs from XY Forever's file. Try again.");
     return stock;

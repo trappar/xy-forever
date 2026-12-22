@@ -111,7 +111,7 @@ export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode;
   </li>
 );
 
-/** Work with its bar: fraction null shows no measure; silentMs past 2 s says the OP-XY stopped answering. */
+/** Work with its bar: fraction null shows no measure, undefined no bar (the owner's turn); silentMs past 2 s says the OP-XY stopped answering. */
 export function Bar({
   label,
   fraction,
@@ -119,18 +119,18 @@ export function Bar({
   silentMs = 0,
 }: {
   label: string;
-  fraction: number | null;
+  fraction: number | null | undefined;
   detail?: string | undefined;
   silentMs?: number;
 }) {
-  const pct = progressPercent(fraction);
+  const pct = progressPercent(fraction ?? null);
   return (
     <div role="status" data-testid="bar" className="flex flex-col gap-3 pt-2">
       <div className="flex justify-between gap-6">
         <span>{label}</span>
         <span className="text-primary tabular-nums">{detail ?? (pct !== null ? `${pct}%` : '')}</span>
       </div>
-      <Progress label={label} value={pct} />
+      {fraction !== undefined && <Progress label={label} value={pct} />}
       {silentMs > 2000 && (
         <p data-testid="silent" className="m-0 text-sm text-primary">
           Your <OpXy /> stopped answering {Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.
