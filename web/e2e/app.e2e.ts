@@ -115,14 +115,16 @@ test('Home links official updates to the boot sequence and explains when to use 
     'Go back to stock',
   ]);
   await expect(cards.first().getByRole('img', { name: 'PLAY' })).toBeVisible();
-  await expect(cards.last()).toContainText("If you need a copy of the official 1.2.1 firmware, we'll let you know.");
+  await expect(cards.last()).toContainText(
+    'keeps a checked copy of 1.2.1 and shows what comes back before you uninstall',
+  );
   const channel = page.getByText(/available in Preview or Canary/);
   await expect(channel).toBeVisible();
   await updates.click();
   await expect(page.getByRole('heading', { name: 'Official firmware. Without the lock-in.' })).toBeInViewport();
   const section = page.locator('#firmware');
   await expect(section.getByRole('img', { name: /Bootloader/ })).toBeInViewport();
-  await expect(section).toContainText('switch back to 1.2.1, Open-XY, or your own builds');
+  await expect(section).toContainText('Switch back to 1.2.1, Open-XY, or your own builds');
   await expect(section.locator('strong')).toHaveText('Use XY Forever’s firmware import for official updates.');
   await expect(section).toContainText(
     'teenage engineering’s updater can permanently remove your ability to run custom firmware.',

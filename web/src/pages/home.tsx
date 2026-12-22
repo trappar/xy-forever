@@ -221,12 +221,12 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'undo',
     title: 'Change your mind',
-    line: 'Review upcoming changes and undo them individually before restarting.',
+    line: 'Review upcoming changes and undo them individually, or apply them all without booting.',
   },
   {
     motif: 'stock',
     title: 'Go back to stock',
-    line: "Uninstall XY Forever and return to the original OS. If you need a copy of the official 1.2.1 firmware, we'll let you know.",
+    line: 'XY Forever keeps a checked copy of 1.2.1 and shows what comes back before you uninstall. If anything is missing, we’ll let you know.',
   },
 ];
 
@@ -360,7 +360,7 @@ export default function HomePage() {
               Official firmware. Without the <NoBreak>lock-in.</NoBreak>
             </h2>
             <p>
-              Install newer official firmware through XY Forever and keep the freedom to switch back to 1.2.1,{' '}
+              Drop a newer official .tfw on this site and it’s ready to boot, no restart needed. Switch back to 1.2.1,{' '}
               <NoBreak>Open-XY</NoBreak>, or your own builds whenever you like.
             </p>
             <p className="update-warning">
