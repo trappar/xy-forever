@@ -24,6 +24,7 @@ LENGTH_EXTRA = [0] * 8 + [k // 4 for k in range(4, 24)] + [0]
 LENGTH_BASE = [3 + sum(1 << e for e in LENGTH_EXTRA[:k]) for k in range(28)] + [258]
 DISTANCE_EXTRA = [0, 0] + [k // 2 for k in range(28)]
 DISTANCE_BASE = [1 + sum(1 << e for e in DISTANCE_EXTRA[:k]) for k in range(30)]
+FIXED = [8] * 144 + [9] * 112 + [7] * 24 + [8] * 8, [5] * 32
 
 
 def codes(lengths):
@@ -44,7 +45,7 @@ def table(tree, root):
     for (code, n), symbol in tree.items():
         if n <= root:
             for at in range(code, 1 << root, 1 << n):
-                out[at] = symbol << 4 | n
+                out[at] = symbol << 6 | 64 - n
         else:
             first = code & (1 << root) - 1
             second[first] = max(second.get(first, 0), n - root)
@@ -55,13 +56,13 @@ def table(tree, root):
         if n > root:
             entry = out[code & (1 << root) - 1]
             for at in range(code >> root, 1 << (entry & 7), 1 << (n - root)):
-                out[(entry >> 3 & 0xFFF) + at] = symbol << 4 | n
+                out[(entry >> 3 & 0xFFF) + at] = symbol << 6 | 64 - n
     return struct.pack('<%dH' % len(out), *out)
 
 
 class Inflate:
     def __init__(self, cpu, entry, data, size, skew=0):
-        self.input = INPUT + skew  # even: run() takes halfwords
+        self.input = INPUT + skew
         self.cpu, self.entry, self.data, self.size = cpu, entry, data, size
         self.stream, self.at, self.out = int.from_bytes(data, 'little'), 0, bytearray()
         self.by_assembly = 0
@@ -91,7 +92,7 @@ class Inflate:
 
     def trees(self, kind):
         if kind == 1:
-            return codes([8] * 144 + [9] * 112 + [7] * 24 + [8] * 8), codes([5] * 32)
+            return codes(FIXED[0]), codes(FIXED[1])
         literals, distances, count = self.bits(5) + 257, self.bits(5) + 1, self.bits(4) + 4
         lengths = [0] * 19
         for i in range(count):
@@ -109,7 +110,7 @@ class Inflate:
 
     def fast(self):
         """One call of the assembly from here: its `next`, or None when too little input is left for one."""
-        first = (self.at >> 3 & ~1) + 2  # the next halfword, with the bits before it buffered
+        first = (self.at + 7) // 8  # the next whole byte, with the bits before it buffered
         chunk, at, count = self.data[first : first + 512], len(self.out) & 32767, first * 8 - self.at
         if len(chunk) < 12:
             return None
@@ -121,16 +122,23 @@ class Inflate:
         self.cpu.reads = [self.cpu.constants, (RUN, RUN + 44), (self.input, self.input + len(chunk)), *self.tables]
         self.cpu.reads.append((WINDOW, WINDOW + 32768))
         self.cpu.writes = [(RUN, RUN + 44), (WINDOW + at, end)]
+        self.cpu.unaligned = (self.input, self.input + len(chunk))
         self.cpu.call(self.entry, RUN)
         value, count, _, came, _, out, *_, following = struct.unpack('<11I', mem[RUN : RUN + 44])
         assert self.input <= came <= self.input + len(chunk) and out <= end
+        count &= 31
         before, self.at = self.at, (first + came - self.input) * 8 - count
-        assert value == self.stream >> self.at & (1 << count) - 1
+        assert (value ^ self.stream >> self.at) & (1 << count) - 1 == 0
         self.out += mem[WINDOW + at : out]
         self.by_assembly += out - WINDOW - at
         return following if following or self.at != before else None
 
     def block(self, literal, distance):
+        self.tables = []
+        for at, tree, root in ((LITERALS, literal, 10), (DISTANCES, distance, 8)):
+            made = table(tree, root)
+            self.cpu.mem[at : at + len(made)] = made
+            self.tables.append((at, at + len(made)))
         while True:
             following = self.fast()
             if following == 0:
@@ -159,13 +167,7 @@ class Inflate:
         final = 0
         while not final:
             final, kind = self.bits(1), self.bits(2)
-            literal, distance = self.trees(kind)
-            self.tables = []
-            for at, tree, root in ((LITERALS, literal, 10), (DISTANCES, distance, 8)):
-                made = table(tree, root)
-                self.cpu.mem[at : at + len(made)] = made
-                self.tables.append((at, at + len(made)))
-            self.block(literal, distance)
+            self.block(*self.trees(kind))
         if (self.at + 7) // 8 != len(self.data):
             raise ValueError('deflate')
         if len(self.out) != self.size:
@@ -260,19 +262,91 @@ class BlackfinAssemblyTests(unittest.TestCase):
                 del data[rng.randrange(min(100, len(data) - 1), len(data)) :]
             with self.subTest(case):
                 wanted, plain, status = reference.run('raw', bytes(data), [str(len(raw))])
-                code, out, error = self.inflate(bytes(data), len(raw), 2 * rng.randrange(8)).outcome()
+                code, out, error = self.inflate(bytes(data), len(raw), rng.randrange(16)).outcome()
                 self.assertEqual((code, error), (wanted, status.decode().strip()))
                 if not code:
                     self.assertEqual(out, plain)
                 ends[error] = ends.get(error, 0) + 1
         self.assertEqual(set(ends), {'', 'deflate', 'bounds', 'truncated'}, ends)
 
+    def crafted(self, symbols, error, room=100, before=b'', lengths=FIXED):
+        """One block of these literals, symbols without more and (length symbol, distance code, its extra bits), behind
+        an output that already holds `before`. What comes out before the block's end or the error must be right."""
+        trees = [codes(kind) for kind in lengths]
+        literal, distance = ({s: format(c, '0%db' % n)[::-1] for (c, n), s in tree.items()} for tree in trees)
+        bits, wanted = '', bytearray(before)
+        for item in symbols:
+            if isinstance(item, str):  # bits that are no code
+                bits += item
+            elif isinstance(item, int):
+                bits += literal[item]
+                wanted += bytes([item] if item < 256 else [])
+            else:
+                symbol, code, extra = item
+                bits += literal[symbol] + distance[code]
+                if code < 30:
+                    n = DISTANCE_EXTRA[code]
+                    bits += format(extra, '0%db' % n)[::-1] if n else ''
+                    for _ in range(LENGTH_BASE[symbol - 257]):
+                        wanted += wanted[-DISTANCE_BASE[code] - extra :][:1]
+        data = int((bits + '0' * 200)[::-1], 2).to_bytes(len(bits) // 8 + 26, 'little')
+        work = self.inflate(data, len(before) + room)
+        work.out += before
+        for at in range(max(0, len(before) - 32768), len(before)):
+            work.cpu.mem[WINDOW + (at & 32767)] = before[at]
+        if error:
+            with self.assertRaisesRegex(ValueError, error):
+                work.block(*trees)
+            self.assertEqual(work.out, wanted[: len(work.out)])
+        else:
+            work.block(*trees)
+            self.assertEqual(work.out, wanted)
+        return work
+
+    def test_the_room_ends(self):
+        for room in range(1, 6):
+            with self.subTest('literals', room=room):
+                self.assertEqual(len(self.crafted([*b'abcdefghijkl', 256], 'bounds', room).out), room)
+        for symbol, length in ((257, 3), (258, 4), (264, 10)):
+            with self.subTest('a match', length=length):
+                stream = [*b'abc', (symbol, 2, 0), 256]
+                self.crafted(stream, 'bounds', 3 + length - 1)
+                self.assertGreater(self.crafted(stream, '', 3 + length).by_assembly, 3)
+
     def test_a_match_before_the_output_is_handed_back(self):
-        # one fixed block: 'a', then length 3 at distance 2, then enough input behind it
-        bits = '1' + '10' + format(0x30 + ord('a'), '08b') + '0000001' + '00001' + '0' * 200
-        data = int(bits[::-1], 2).to_bytes(len(bits) // 8 + 1, 'little')
-        with self.assertRaisesRegex(ValueError, 'bounds'):
-            self.inflate(data, 100).run()
+        self.crafted([*b'a', (257, 1, 0), 256], 'bounds')
+
+    def test_a_match_across_the_windows_end(self):
+        before = random.Random(5).randbytes(32768 + 5)  # five bytes behind the window's start
+        for back in range(6, 13):
+            code = max(k for k in range(30) if DISTANCE_BASE[k] <= back)
+            for symbol in (257, 258, 259):
+                with self.subTest(back=back, length=symbol - 254):
+                    self.crafted([(symbol, code, back - DISTANCE_BASE[code]), *b'xyz', 256], '', before=before)
+
+    def test_symbols_without_a_meaning(self):
+        for symbol in (286, 287):
+            with self.subTest(symbol):
+                self.crafted([*b'abc', symbol, 256], 'deflate')
+        for code in (30, 31):
+            with self.subTest(distance=code):
+                self.crafted([*b'abc', (257, code, 0), 256], 'deflate')
+
+    def test_bits_that_are_no_code(self):
+        only_end = [0] * 256 + [1], [1]
+        self.crafted(['1', 256], 'deflate', lengths=only_end)
+        letters = [0] * 97 + [1] + [0] * 158 + [2, 2]  # a, the end and length 3; the one distance is 0
+        self.crafted([97, 97, 257, '1', 256], 'deflate', lengths=(letters, [1]))
+
+    def test_the_longest_distances(self):
+        # 15 bits of code and 13 more, at every count of bits left in the register
+        letters = [0] * 97 + [1, 2] + [0] * 157 + [3, 3]
+        distances = [*range(1, 15)] + [0] * 14 + [15, 15]
+        before = random.Random(6).randbytes(32767)
+        for first in range(32):
+            with self.subTest(first):
+                stream = [*b'a' * first, (257, 29, 0x1555 + first), *b'abbaabab' * 3, (257, 28, 0xAAA), *b'ab', 256]
+                self.crafted(stream, '', before=before, lengths=(letters, distances))
 
 
 if __name__ == '__main__':
