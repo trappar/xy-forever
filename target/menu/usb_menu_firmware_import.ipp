@@ -495,7 +495,7 @@ static U32 firmware_record(PackImportJob& j) {
 }
 
 // The baseline lists the files the owner had changed when factory content was first saved, at their own hashes. The
-// original list drops them, so each is kept before the entry is replaced. A live one becomes an ordinary file in place,
+// original list drops them, so each is kept before 1.2.1 is published, whether or not an entry was there. A live one becomes an ordinary file in place,
 // which a switch leaves alone (factory_asset). One another firmware's file replaced goes to edited-121/, as does the
 // catalog, which always follows the firmware. A cut repeats this: the old entry is still there.
 static U32 firmware_keep_edits(PackImportJob& j) {

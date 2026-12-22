@@ -37,7 +37,7 @@ before the new one is renamed in, so a cut between them imports the archive as n
 
 An entry can be "not the original" because the owner had edited factory files before the first import
 ([adoption](content-state.md#managed-factory-sets) lists them at their own hashes). Before the entry is replaced,
-each listed file that the original list lacks or has with other bytes is copied from its blob:
+or imported again after it was gone, each listed file that the original list lacks or has with other bytes is copied from its blob:
 
 - Live in `content/`: an ordinary writable file in the same place. Every switch leaves it alone, and
   the factory file returns after the owner deletes it.

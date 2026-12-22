@@ -142,6 +142,9 @@ class SameSizeEdit(ArchiveSetup):
     """The original 1.2.1 while the only content list names an owner's edit of the original's size: its blob is held
     and intact, but it is not the archive's file."""
 
+    pick = imports.FirmwareInbox.pick
+    written = imports.FirmwareInbox.written
+
     def seeded(self):
         super().seeded()
         self.edit = bytes(len(packs.SAMPLE))
@@ -155,6 +158,10 @@ class SameSizeEdit(ArchiveSetup):
         self.assertFalse((self.inbox / name).exists())
         self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list(FACTORY))
 
+    def kept(self):
+        self.assertEqual((self.edited.read_bytes(), self.edited.stat().st_nlink), (self.edit, 1))
+        self.assertTrue(self.edited.stat().st_mode & 0o200)
+
     def original(self):
         for listing in self.stock / 'content.sha256', self.base / 'content-official/managed.sha256':
             self.assertEqual(listing.read_bytes(), adopt.official_list(FACTORY))
@@ -164,6 +171,22 @@ class SameSizeEdit(ArchiveSetup):
         self.stock.rename(self.base / 'outside-library')
         self.add('opxy-121.tfw')
         self.original()
+        # The edit stays, now an ordinary file: through a switch each way and the clean-up after a delete.
+        self.kept()
+        (self.inbox / 'newer.tfw').write_bytes(imports.firmware())
+        self.restart()
+        self.boot()
+        for name in 'opxy-126', 'opxy-121':
+            self.restart()
+            self.assertEqual(self.pick(name), ids.S_OK)
+            self.written(name)
+            self.boot()
+            self.kept()
+        self.restart()
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
+        self.boot()
+        self.assertFalse((self.base / 'firmware/opxy-126').exists())
+        self.kept()
 
     def test_a_changed_entry_is_replaced(self):
         self.add('opxy-121.tfw')

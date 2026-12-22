@@ -438,7 +438,7 @@ static void pack_import_step(PackImportJob& j) {
                 // a cut can have left an intact entry with the previous baseline
                 if (!code && !xt::same(j.source_name, sr::upload)) code = firmware_baseline(j);
             } else {
-                if (j.replace) code = firmware_keep_edits(j);
+                if (xt::same(j.firmware.id, "opxy-121")) code = firmware_keep_edits(j); // its baseline is next
                 if (!code && ((j.replace && firmware_retire(j)) || j.io.rename(j.staging, j.target)))
                     code = P::s_storage;
                 if (!code) {
