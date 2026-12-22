@@ -44,7 +44,6 @@ class RecoveryClients(unittest.TestCase):
     def test_verified_subsets_and_retry(self):
         for os, content in [(0, 0), (0, 1), (1, 0), (1, 1)]:
             dev = Mock()
-            dev.hello_info.pre_v1 = False
             dev.call.side_effect = [
                 (0, struct.pack('<5I', 7, 0, 0, 0, 839)),
                 (0, struct.pack('<5I', 0, 1, os, content, 839)),
@@ -59,7 +58,6 @@ class RecoveryClients(unittest.TestCase):
 
     def test_protection_and_old_device(self):
         dev = Mock()
-        dev.hello_info.pre_v1 = False
         dev.hello_info.answers.return_value = True
         args = Mock(command='library-remove', id='opxy-121')
         assert library_add.write(dev, args, []) == 2

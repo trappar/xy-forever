@@ -31,7 +31,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 BASE = '/yaffs2/xy-forever/'
-PRE_V1 = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 SPEC = json.loads((ROOT / 'protocol' / 'v1.json').read_text())
 
 

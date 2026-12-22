@@ -19,8 +19,7 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
   install  --install BUILD_DIR: `install --yes-install` (xyf_host's build checks;
            the device verifies the partition), REBOOT, fresh boot back home.
   protocol default (after install, before any restart): one port per step. HELLO text
-           recorded; a pre-v1 device (no cmds) gets SKIP "pre-v1 device" for every step,
-           nothing sent but HELLO. v1: proto 1.x and the HELLO round trip; after
+           recorded: proto 1.x, not one before the tools' floor, and the HELLO round trip; after
            --install, build=/mode/cmds equal the installed build's manifest and its spec
            bitmap; error model with requests that change nothing (an unknown type:
            unsupported; file.write_staged outside /yaffs2/xy-forever/ with a 16 B staging
@@ -150,7 +149,6 @@ HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 49, 23, 2, 1
 HOME_BAND = (46, 166)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
 ACCENT = bytes((255, 154, 24))  # frame tone::accent (0xfcc3): the orange dots and the changes count
 # Protocol stage (docs/PROTOCOL.md).
-PRE_V1 = 'pre-v1 device'
 HELLO_ROUNDS = 5
 REFUSED_PATH = '/yaffs2/upgrade/device-pass-refused.txt'  # readable; 1.13: the stock updater's inbox is never written
 TINY = bytes(range(16))  # refused step: staged, never complete
@@ -193,7 +191,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'hello',
                 T_ANSWER,
-                'HELLO text; pre-v1: every protocol step SKIP; v1: proto 1.x, %d HELLO round trips' % HELLO_ROUNDS,
+                "HELLO text: proto 1.x, not before the tools' floor, %d HELLO round trips" % HELLO_ROUNDS,
             ),
             ('build', T_ANSWER, 'image=, version=, mode, cmds: those of the --install build (manifest, spec bitmap)'),
             ('unsupported', T_ANSWER, 'an unknown type (no command, not in cmds): unsupported'),
@@ -349,7 +347,7 @@ def service_check(usb):
 
 
 class StepSkip(Exception):
-    """The step does not apply (a pre-v1 device): a SKIP row with this detail."""
+    """The step does not apply (in the simulator, say): a SKIP row with this detail."""
 
 
 class NoAnswer(Exception):
@@ -757,9 +755,6 @@ class Pass:
 
     def step_ls_library(self):
         # folders known to be non-empty, so an empty listing (build 165) fails here, early.
-        code, out, err = self.host(['ls', LIBRARY, '--json'], T_ANSWER)
-        if code and 'does not answer' in out + err:
-            raise StepSkip('the device has no file.list (before build 165)')
         names = self.names(LIBRARY)
         if self.state['default'] not in names:
             raise StepFail('ls %s: %d entries, no %s (the default)' % (LIBRARY, len(names), self.state['default']))
@@ -842,11 +837,6 @@ class Pass:
         finally:
             link.close()
 
-    def v1(self):
-        if self.hello is None or self.hello.pre_v1:
-            raise StepSkip(PRE_V1)
-        return self.hello
-
     def absent(self, wire, when):
         code, body = wire.call(P.READ_FILE, P.pack(READ_REQ, dict(path=REFUSED_PATH, offset=0, length=16)))
         if code == 0:
@@ -865,14 +855,10 @@ class Pass:
     def step_hello(self):
         with self.wire() as (wire, text):
             self.hello = hello = P.Hello(text)
-            proto = self.state['protocol'] = dict(hello=text, pre_v1=hello.pre_v1)
-            installed = self.opts.build_image if self.state.get('installed') else None
-            if hello.pre_v1:
-                if installed:
-                    raise StepFail('installed build %s speaks v1, but the HELLO is pre-v1: %s' % (installed, text))
-                raise StepSkip('%s; HELLO %s' % (PRE_V1, text))
-            if hello.major != '1':
-                raise StepFail('protocol %s; this pass speaks 1.x (HELLO %s)' % (hello.proto, text))
+            proto = self.state['protocol'] = dict(hello=text)
+            if hello.major != '1' or hello.outdated:
+                floor = '%d.%d' % P.OLDEST_PROTOCOL
+                raise StepFail('protocol %s; this pass speaks 1.x from %s (HELLO %s)' % (hello.proto, floor, text))
             times = []
             for i in range(HELLO_ROUNDS):
                 start = time.monotonic()
@@ -899,7 +885,7 @@ class Pass:
         )
 
     def step_build(self):
-        hello = self.v1()
+        hello = self.hello
         image, version, mode, cmds = (
             hello.keys.get('image'),
             hello.keys.get('version'),
@@ -933,7 +919,7 @@ class Pass:
         )
 
     def step_unsupported(self):
-        hello = self.v1()
+        hello = self.hello
         kind = max(t for t in range(0x40, 0x60) if t not in ids.COMMANDS and not hello.cmds >> t & 1)
         with self.wire() as (wire, _):
             # raw: xyf_host refuses to send a type missing from cmds; this check must send one.
@@ -943,7 +929,6 @@ class Pass:
         return 'type 0x%02x (no command, not in cmds): unsupported' % kind
 
     def step_refused(self):
-        self.v1()
         with self.wire() as (wire, _):
             self.absent(wire, 'before the test')
             code, _ = wire.call(P.PUT_BEGIN, P.pack(BEGIN_REQ, dict(size=len(TINY) + 1, crc32=0, sha256=bytes(32))))
@@ -976,7 +961,6 @@ class Pass:
         )
 
     def step_bad_request(self):
-        self.v1()
         # xyf_host has no function that sends a malformed request; Device.call sends this payload as is.
         payload = P.pack(WRITE_REQ, dict(path=REFUSED_PATH, sha256=TOKEN))[:-1]
         with self.wire() as (wire, _):
@@ -987,7 +971,6 @@ class Pass:
         return 'file.write_staged %d B (one short): bad_request; %s absent' % (len(payload), REFUSED_PATH)
 
     def step_continue_link(self):
-        self.v1()
         with self.wire() as (wire, _):
             code, _ = wire.call(P.CONTINUE, CONTINUE_LINK)
             if code != ids.S_LINK:
@@ -1009,7 +992,7 @@ class Pass:
         return done, seconds, round(done / 1024.0 / max(seconds, 1e-6), 1)
 
     def step_read_speed(self):
-        hello = self.v1()
+        hello = self.hello
         if 'info' not in self.state:  # --stages without read
             self.step_read_state()
             self.step_read_info()
@@ -1080,7 +1063,6 @@ class Pass:
         return 'whole-file reads of %d B (reply > read=): %d ok, %.1f KiB/s' % (len(data), done // len(data), speed)
 
     def step_stage_speed(self):
-        self.v1()
         chunks = (host.PUT_CHUNK, BIG_CHUNK) if self.opts.big_replies else (host.PUT_CHUNK,)
         announced = SPEED_BYTES * len(chunks) + 1  # one byte more than is ever sent
         speeds, parts = {}, []
@@ -1332,7 +1314,7 @@ class Pass:
             local = self.artifact(leaf)
             local.write_bytes(data)
             start = time.monotonic()
-            self.ok(['put', local, '%s/%s' % (FILES_DIR, leaf), '--no-verify'])
+            self.ok(['put', local, '%s/%s' % (FILES_DIR, leaf)])
             seconds['put ' + leaf] = time.monotonic() - start
         listing = {e['name']: (e['type'], e['size']) for e in self.ls(FILES_DIR)}
         want = {leaf: ('file', len(data)) for leaf, data in files}
@@ -1376,7 +1358,7 @@ class Pass:
         local.write_bytes(data)
         self.ok(['mkdir', FILES_DIR])
         self.ok(['mkdir', FILES_DIR + '/sub'])
-        self.ok(['put', local, FILES_DIR + '/a.txt', '--no-verify'])
+        self.ok(['put', local, FILES_DIR + '/a.txt'])
         seconds = []
         for source, target in (('a.txt', 'sub/b.txt'), ('sub', 'sub2')):
             start = time.monotonic()
@@ -1413,7 +1395,7 @@ class Pass:
         local.write_bytes(data)
         a, b = ['%s/%s' % (FILES_DIR, leaf) for leaf in COPY_LEFT]
         self.ok(['mkdir', FILES_DIR])
-        self.ok(['put', local, a, '--no-verify'])
+        self.ok(['put', local, a])
         start = time.monotonic()
         self.ok(['cp', a, b])
         seconds = time.monotonic() - start
@@ -1449,7 +1431,7 @@ class Pass:
         data = pass_file('content')
         local, got = self.artifact(name), self.artifact('got-' + name)
         local.write_bytes(data)
-        self.ok(['put', local, CONTENT_SCRATCH, '--no-verify'])
+        self.ok(['put', local, CONTENT_SCRATCH])
         self.ok(['get', CONTENT_SCRATCH, got])
         if got.read_bytes() != data:
             raise StepFail('get %s: differs from what was put' % CONTENT_SCRATCH)

@@ -21,8 +21,8 @@ An OP-XY whose XY Forever speaks a protocol before the client's `OLDEST_PROTOCOL
 update alone:
 Manage shows only the Device page, with one line asking to update and the Update row, and reads nothing else from it
 (no free space, packs, library or checks). Once the update's restart reports the current protocol, the pages come
-back. `OLDEST_PROTOCOL` (1.45) is at most the pinned release's protocol (0.5.0: 1.48), so the site manages what it
-installs; an OP-XY on 0.4.0 (1.42) or older gets the update alone.
+back. `OLDEST_PROTOCOL` (1.48, 0.5.0's) is at most the pinned release's protocol, so the site manages what it
+installs; an OP-XY on 0.4.0 or older gets the update alone.
 
 ## Firmware
 

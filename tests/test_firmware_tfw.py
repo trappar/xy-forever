@@ -64,14 +64,13 @@ class FirmwareTfw(unittest.TestCase):
         def queue(manifest=record, archive=recovery.ARCHIVE_SHA256, **changed):
             hashes = good | changed.get('files', {})
             store = Mock()
-            store.dev.hello_info.pre_v1 = False
             listed = {firmware_tfw.package_store.LIBRARY: [(1, 0, b'opxy-121')], firmware_tfw.INBOX: []}
             store.entries = lambda path: listed.get(path, [(0, 1, b'os.ldr')])
             store.read = lambda path, optional: manifest
             store.sha256 = lambda path, size, optional: bytes.fromhex(hashes[path.rsplit('/', 1)[1]])
             with (
                 patch.object(firmware_tfw, 'sha256_hex', return_value=archive),
-                patch.object(firmware_tfw.host_write, 'put_checked', return_value=(0, True)) as put,
+                patch.object(firmware_tfw.host_write, 'put', return_value=0) as put,
             ):
                 outcome = firmware_tfw._queue(store, entry, bytes(data), None, None)
             self.assertEqual(put.called, outcome == 'queued')

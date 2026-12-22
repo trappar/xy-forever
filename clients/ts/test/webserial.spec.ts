@@ -168,17 +168,3 @@ describe.skipIf(!sim)(`Web Serial against the simulator${sim ? '' : ` (skipped: 
     }
   });
 });
-
-describe.skipIf(!sims.preV1)(`a pre-1.1 device over Web Serial${sims.preV1 ? '' : ` (skipped: ${sims.why})`}`, () => {
-  countSim(sims.preV1);
-  test('connect: update XY Forever', async () => {
-    const uninstall = new FakeSerial(sims.preV1!.relay).install();
-    try {
-      await fromClick(() => requestPort());
-      const error = await Client.connect(webSerialOpener(), { timeoutMs: 10_000 }).catch((e: unknown) => e);
-      expect(error).toMatchObject({ code: 'update_required', message: expect.stringMatching(/update XY Forever/) });
-    } finally {
-      uninstall();
-    }
-  });
-});

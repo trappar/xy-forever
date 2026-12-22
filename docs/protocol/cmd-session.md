@@ -7,8 +7,8 @@ Part of the [XY Forever serial protocol 1.56](../PROTOCOL.md).
 
 Greet the device; required before any other command. Answers in every state. While searching for the device, a tool may send `hello` every 0.1 s on the open
 port until a reply with status ok arrives. The reply tells the tool what the device supports: the protocol version, the release version and image it runs, the
-limits and the commands it answers. 1.1 added the keys from `mode` on (and `build`, replaced in 1.15 by `version` and `image`); a device without `cmds` is a
-pre-v1 device (see the rules).
+limits and the commands it answers. 1.1 added the keys from `mode` on (and `build`, replaced in 1.15 by `version` and `image`); a device without `cmds` runs a
+build before the first release: tools ask to update it.
 
 Request: empty (the device ignores any payload).
 
@@ -29,7 +29,7 @@ answered; and (1.25) `serial`, as USB mode is picked. Tools ignore keys they do 
 |---|---|---|
 | `service` | 1.0 | `usb`: the service that answers |
 | `role` | 1.0 | `b`: the processor that answers |
-| `proto` | 1.0 | `1.56`: protocol version `MAJOR.MINOR` (pre-v1 devices: `1`) |
+| `proto` | 1.0 | `1.56`: protocol version `MAJOR.MINOR` |
 | `install` | 1.0 | `stock-88a06a7e`: the boot-partition writer `boot.install` uses (the stock bootloader's own, at 0x88a06a7e) |
 | `version` | 1.15 | XY Forever release version `MAJOR.MINOR.PATCH` (`0.1.0` the first); builds between two releases carry the same one |
 | `image` | 1.15 | the os.ldr this boot runs: the first 8 lowercase hex digits of its SHA-256, which name its build (`builds/<image>/`). The device hashes the image the stock bootloader read from the boot partition, however it was installed (`boot.install` or the dev menu), once per boot, before its first `hello` reply; `unknown` when no XY Forever image is there to hash |

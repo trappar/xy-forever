@@ -16,9 +16,6 @@ oversized length; a frame cut short, then a frame; frames split across reads; an
   79 6c 6f 61 64 3d 34 31 36 30 3b 72 65 61 64 3d 31 30 32 34 3b 73 74 61 67 65 3d 37 33 34 30 30 33 32 3b 63 6d 64 73 3d 30 30 30 30 30 30 32 30 30 30 30 30 36
   65 65 61 30 33 66 37 30 30 31 66 37 66 66 66 30 30 33 65 3b 64 65 76 3d 31 3b 63 6f 6e 66 69 72 6d 3d 31 3b 74 72 75 73 74 3d 6e 6f 6e 65 3b 73 65 72 69 61 6c
   3d 6f 6e 3b 70 69 70 65 3d 34 3b 73 74 61 67 65 32 3d 30 46 72 5c 31`
-- Hello, answered by a pre-v1 device (`hello` reply, seq 1, status `ok`); `info` = "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e": `58 46 81 01 3a 00
-  00 00 00 00 00 00 58 59 46 31 3b 73 65 72 76 69 63 65 3d 75 73 62 3b 72 6f 6c 65 3d 62 3b 70 72 6f 74 6f 3d 31 3b 69 6e 73 74 61 6c 6c 3d 73 74 6f 63 6b 2d 38
-  38 61 30 36 61 37 65 26 35 15 c5`
 - Read 1024 bytes from offset 0 (`file.read` request, seq 2); `path` = "/yaffs2/firmware.version", `offset` = 0, `length` = 1024: `58 46 03 02 21 00 00 00 2f 79
   61 66 66 73 32 2f 66 69 72 6d 77 61 72 65 2e 76 65 72 73 69 6f 6e 00 00 00 00 00 00 04 00 00 68 98 97 a6`
 - File.read, file not found (`file.read` reply, seq 2, status `not_found`): `58 46 83 02 04 00 00 00 08 00 00 00 a0 85 65 1d`
@@ -53,5 +50,5 @@ Two runners exist: `uv run scripts/device/conformance.py --sim 127.0.0.1:7341,73
 guard refuses any request that could change more than the test area `/yaffs2/xy-forever/log/conformance/`), and `node clients/ts/test/conformance.ts --sim
 127.0.0.1:7341,7342` for the TypeScript module. Both read the same file; `--check` only interprets every case.
 
-97 cases: 69 safe on a real device; 45 read-only, 40 use the staging, 24 write the test area, 6 restart the device, 7 change stored state outside it and 3 boot
+96 cases: 68 safe on a real device; 44 read-only, 40 use the staging, 24 write the test area, 6 restart the device, 7 change stored state outside it and 3 boot
 the OS (simulator only).

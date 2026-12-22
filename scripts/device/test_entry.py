@@ -152,7 +152,7 @@ class TestEntry(dp.Pass):
                 if folder not in folders:
                     self.ok(['mkdir', '%s/%s' % (base, folder)])
                     folders.add(folder)
-            self.ok(['put', local / leaf, '%s/%s' % (base, leaf), '--no-verify'], 30.0)
+            self.ok(['put', local / leaf, '%s/%s' % (base, leaf)], 30.0)
 
     # -- upload --------------------------------------------------------------------------------
     def upload(self):

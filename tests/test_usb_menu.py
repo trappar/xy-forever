@@ -208,6 +208,9 @@ class UsbMenuTest(unittest.TestCase):
         self.assertTrue(B.FORBIDDEN_TARGETS.isdisjoint(B.USB_CALLS))
 
 
+HELLO = P.hello_text('0.1.0', 'f458e3cc', 'product', set(), pipe=1)
+
+
 class FakeDevice:
     """Python model of the device protocol (target/menu/usb_menu*.cpp) for host-tool tests."""
 
@@ -232,10 +235,10 @@ class FakeDevice:
         ok = struct.pack('<I', 0)
         if kind == P.HELLO:
             self.greeted = True
-            return ok + b'XYF1;service=usb;role=b;proto=1'
+            return ok + HELLO.encode()
         if not self.greeted:
             return struct.pack('<I', 3)
-        if kind == P.READ_FILE:
+        if kind in (P.READ_FILE, P.ids.READ_STREAM):
             end = payload.index(b'\0')
             path = payload[:end].decode()
             if path not in self.files:
@@ -260,7 +263,8 @@ class FakeDevice:
             return ok + struct.pack('<I', len(self.stream[2]))
         if kind == P.ids.WRITE_END:
             path, self.expected, self.staged = self.stream
-            return self.handle(P.FILE_WRITE, path + b'\0' + self.expected[2]) + struct.pack('<I', 0)
+            reply = self.handle(P.FILE_WRITE, path + b'\0' + self.expected[2])
+            return reply + struct.pack('<I', 0) + hashlib.sha256(self.staged).digest()
         if kind == P.PUT_BEGIN:
             size, crc = struct.unpack_from('<II', payload)
             self.expected = (size, crc, payload[8:40])
@@ -324,7 +328,7 @@ class ContinueTest(unittest.TestCase):
                 return 0, b''
 
             dev = mock.Mock(t=host.TcpPort(target), call=command)
-            return dev, 'simulator', 'XYF1;proto=1'
+            return dev, 'simulator', HELLO
 
         with (
             mock.patch.dict(transport._SIM_CONTROL, clear=True),
@@ -354,7 +358,7 @@ class ContinueTest(unittest.TestCase):
         def connect(timeout):
             dev = host.Device(Booting())
             dev.hello()
-            return dev, 'fake', 'XYF1'
+            return dev, 'fake', HELLO
 
         with mock.patch.object(host, 'connect', connect), mock.patch.object(host.time, 'sleep'):
             self.assertEqual(host.main(['continue']), 0)
@@ -492,8 +496,8 @@ class HostToolTest(unittest.TestCase):
         self.assertEqual(fake.installed, data)
 
     def test_hello_gates_commands(self):
-        """A v1 device's `cmds` decides what the host sends; a pre-v1 HELLO (build 153 and
-        earlier: no cmds) and a missing proto gate nothing; another major version stops the tool."""
+        """The device's `cmds` decides what the host sends. One before 0.5.0 (protocol 1.48) takes its update alone;
+        another major version stops the tool."""
         import contextlib
         import io
 
@@ -534,13 +538,18 @@ class HostToolTest(unittest.TestCase):
         missing = sum(1 << t for t in (*range(0x13, 0x1F), P.ids.STARTUP))  # no file writes, no startup
         lean = full.replace('cmds=%032x' % bits, 'cmds=%032x' % (bits & ~missing))
         self.assertNotEqual(lean, full)
-        old = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
+        old = full.replace('proto=' + P.ids.VERSION, 'proto=1.47')
         code, out, sent = run(full, ['wait'])
         self.assertEqual(code, 0)
         self.assertIn('protocol %s, version 0.1.0, image f458e3cc (product)' % P.ids.VERSION, out)
         code, out, sent = run(old, ['wait'])
         self.assertEqual(code, 0)
-        self.assertIn('protocol 1: pre-v1 device', out)
+        self.assertIn('protocol 1.47, version 0.1.0', out)
+        code, out, sent = run(old, ['read', '/yaffs2/firmware.version'])
+        self.assertEqual((code, sent), (2, [P.HELLO]))
+        self.assertIn('protocol 1.47; xyf-host needs 1.48 or a later 1.x. Update XY Forever at', out)
+        code, out, sent = run(old, ['reboot', '--yes-reboot', '--no-wait'])
+        self.assertEqual((code, sent), (0, [P.HELLO, P.REBOOT]), out)
         code, out, sent = run(lean, ['startup', 'opxy-121', '--prepare'])
         self.assertEqual(code, P.ids.S_UNSUPPORTED)
         self.assertIn('does not answer config.startup (0x38); update XY Forever', out)
@@ -555,12 +564,9 @@ class HostToolTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('speaks protocol 2.0', out)
         self.assertEqual(sent, [P.HELLO])
-        for text in (old, 'XYF1', full):  # every existing command works
-            dev = host.Device(Device(text))
-            dev.hello()
-            self.assertEqual(dev.call(P.SCREEN, b'\0' * 4)[0], 0)
         dev = host.Device(Device(full))
         dev.hello()
+        self.assertEqual(dev.call(P.SCREEN, b'\0' * 4)[0], 0)
         with self.assertRaises(host.Unsupported):
             dev.call(0x06)
 

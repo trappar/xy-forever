@@ -55,7 +55,7 @@ def job_status(dev, job=0):
     _, fields = P.decode_reply(P.ids.JOB_STATUS, struct.pack('<I', code) + body)
     if fields is not None:
         fields['detail'] = bytes(fields['detail']).split(b'\0', 1)[0].decode('ascii', 'replace')
-        # 1.35: the boot plan's step of steps and its label (absent from older devices: no plan)
+        # the boot plan's step of steps and its label (absent from an uninstall's reply: no plan)
         fields.setdefault('plan_step', 0)
         fields.setdefault('plan_steps', 0)
         fields['plan_label'] = bytes(fields.get('plan_label') or b'').split(b'\0', 1)[0].decode('utf-8', 'replace')
@@ -171,7 +171,7 @@ class Booting(Exception):
     """The menu is starting a boot (m4: its plan, then the OS) and answers only what follows one."""
 
 
-def ready(dev, text, timeout=READY_S):
+def ready(dev, timeout=READY_S):
     """Waits until the menu's start-up storage work is done (storage.space answers ok, not busy); Booting when the menu
     is starting a boot."""
 
@@ -183,7 +183,7 @@ def ready(dev, text, timeout=READY_S):
             transport.pause(dev.t, 0.25)
         return code
 
-    wait_startup_ready(text, probe, timeout)
+    wait_startup_ready(probe, timeout)
 
 
 def follow(dev, detail=print, poll=0.25, sleep=None):

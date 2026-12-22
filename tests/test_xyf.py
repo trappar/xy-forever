@@ -112,17 +112,17 @@ def dev_args(**kw):
 
 class ProtocolTest(unittest.TestCase):
     def test_the_range_and_the_lines(self):
-        for proto in ('1.45', '1.46', '1.99'):  # the first public release's protocol, or a later 1.x
+        for proto in ('1.48', '1.49', '1.99'):  # 0.5.0's protocol, or a later 1.x
             self.assertIsNone(xyf.protocol_problem(HELLO % proto))
-        older = xyf.protocol_problem(HELLO % '1.44')
+        older = xyf.protocol_problem(HELLO % '1.47')
         self.assertEqual(
             older,
-            'the OP-XY speaks XY Forever protocol 1.44; xyf needs 1.45 or a later 1.x. Update XY Forever at '
+            'the OP-XY speaks XY Forever protocol 1.47; xyf needs 1.48 or a later 1.x. Update XY Forever at '
             'https://xy-forever.trappar.com (Connect device, then Update on the Device page)',
         )
-        self.assertIn('protocol 1; xyf needs 1.45', xyf.protocol_problem('XYF1;service=usb;role=b;proto=1'))  # pre-v1
+        self.assertIn('protocol 1; xyf needs 1.48', xyf.protocol_problem('XYF1;service=usb;role=b;proto=1'))
         newer = xyf.protocol_problem(HELLO % '2.0')
-        self.assertIn('protocol 2.0; xyf needs 1.45 or a later 1.x. Update xyf: pip install -U xy-forever', newer)
+        self.assertIn('protocol 2.0; xyf needs 1.48 or a later 1.x. Update xyf: pip install -U xy-forever', newer)
 
     def test_a_mismatch_closes_the_port(self):
         port = mock.Mock()
@@ -353,7 +353,7 @@ class DevTest(Synthetic, unittest.TestCase):
                 mock.patch('xy_forever.dev_persist.single_usb_unit', return_value=alone),
                 mock.patch.object(device_jobs, 'ready') as ready,
             ):
-                connect = mock.Mock(return_value=(dev, 'COM1', HELLO % '1.45'))
+                connect = mock.Mock(return_value=(dev, 'COM1', HELLO % '1.48'))
                 code, lines = self.dev(build, connect, persist=True)
                 self.assertEqual(code, 2)
                 self.assertIn('connect only', lines[0])
@@ -471,7 +471,7 @@ class DevTest(Synthetic, unittest.TestCase):
             self.assertEqual(out.send_message.call_args_list, [mock.call(list(msg)) for msg in midi_menu.MESSAGES])
             inp.close_port.assert_called_once_with()
             self.assertEqual(out.close_port.call_count, 2)  # the request's port and the look for the OS's port
-            return dev, 'sim', HELLO % '1.45'
+            return dev, 'sim', HELLO % '1.48'
 
         build, lines = self.build(), []
         args = xyf.parser().parse_args(
@@ -976,12 +976,10 @@ class LogsTest(unittest.TestCase):
 
     def test_the_menu_log_tail_then_what_ram_holds(self):
         """The file's last lines, then this boot's lines past what it holds, from diag.menu_log (as the device
-        sends them: a reply ends mid-line, and older lines may have left RAM); a device without it: the file only."""
+        sends them: a reply ends mid-line, and older lines may have left RAM)."""
         ram = '1.000 start: XY Forever | v0.1.0\n2.500 screen: | Content switch FAILED.\n3.000 job | 4 | done\n'
 
         class Live(FakeDevice):
-            hello_info = mock.Mock(pre_v1=False, answers=lambda kind: kind == P.ids.MENU_LOG)
-
             def menu_log(self, start):
                 at = max(start, 6)  # bytes 0..5 dropped from RAM
                 return 0, 3, at, len(ram), 33, ram[at : at + 40]  # 40 bytes per reply; the first line in the file
@@ -1002,11 +1000,9 @@ class LogsTest(unittest.TestCase):
         )
         code, end, _, live = menu_log.live(Live(files))
         self.assertEqual((code, end, live[0]), (0, len(ram), '... (6 bytes of this boot dropped from RAM)'))
-        old = FakeDevice(files)
-        old.hello_info = mock.Mock(pre_v1=False, answers=lambda kind: False)
         lines.clear()
-        xyf.menu_tail(old, {}, lines.append)
-        self.assertEqual(lines, ['No XY Forever menu log on the OP-XY yet (%s).' % menu_log.PATH])
+        xyf.menu_tail(Live(files), {}, lines.append)
+        self.assertEqual(lines[0], 'No XY Forever menu log on the OP-XY yet (%s).' % menu_log.PATH)
 
     def test_the_order_of_the_os_logs(self):
         """By the clock fields, then _N as a number (the OS's first free number in that second); other names first."""

@@ -7,7 +7,6 @@ validation or the reachability snapshot used by blob collection.
 """
 
 import contextlib
-import hashlib
 import re
 import secrets
 import struct
@@ -137,23 +136,13 @@ class Session:
         check(code, 'hash %s' % path)
         return sha
 
-    def put(self, path, data):
-        """Writes data to path. The device checks the bytes it received (CRC-32) and the file it read back (CRC-32;
-        1.40: SHA-256 too) before it renames the file onto path (host_write.put_checked). True: that read-back gave
-        the data's SHA-256."""
+    def write(self, path, data):
+        """Writes data to path. The device checks the SHA-256 of the bytes it received and compares the file it read back
+        with them by CRC-32 before it renames the file onto path (host_write.put): nothing is hashed again."""
         self.command(1)
         if depth.refusal(path):
             raise StoreError(depth.refusal(path))
-        code, hashed = host_write.put_checked(self.dev, data, path, say=lambda _: None)
-        check(code, 'write %s' % path)
-        return hashed
-
-    def write(self, path, data):
-        """put, the stored file checked by its SHA-256: by the write's own read-back (1.40), else file.hash."""
-        if self.put(path, data):
-            return
-        if self.sha256(path, len(data)) != hashlib.sha256(data).digest():
-            raise StoreError('read-back SHA-256 differs: %s' % path)
+        check(host_write.put(self.dev, data, path, say=lambda _: None), 'write %s' % path)
 
     def change(self, kind, path):
         self.command(1)
@@ -222,7 +211,7 @@ class Session:
 
     def publish(self, target, files, keep=()):
         """Publishes files ({rel: bytes}) as target. keep: rels the published target already holds with these bytes (the
-        caller checked them): moved over from it on the device after the rest is staged and checked, never sent."""
+        caller checked them): moved over from it on the device after the rest is staged, never sent."""
         if not package_name(target.rsplit('/', 1)[-1]):
             raise StoreError('unsafe package name')
         if not target.startswith((LIBRARY + '/', ROOT + '/mods/')):
@@ -232,14 +221,9 @@ class Session:
         for rel in files:
             if depth.refusal(scratch + '/' + rel) or depth.refusal(target + '/' + rel):
                 raise StoreError('package exceeds storage depth')
-        sent = {rel: data for rel, data in files.items() if rel not in keep}
-        for rel, data in sorted(sent.items()):
-            self.put(scratch + '/' + rel, data)
-        # Check the entire staged result, as stored now, before the sole publication rename: one SHA-256 per file, hashed
-        # on the device from 1.32, else read back over USB.
-        for rel, data in sorted(sent.items()):
-            if self.sha256(scratch + '/' + rel, len(data)) != hashlib.sha256(data).digest():
-                raise StoreError('staged package changed: %s' % rel)
+        for rel, data in sorted(files.items()):
+            if rel not in keep:
+                self.write(scratch + '/' + rel, data)
         old = scratch + '-old'
         parent, name = target.rsplit('/', 1)
         present = any(raw == name.encode() for _, _, raw in self.entries(parent))

@@ -2,7 +2,6 @@
 // run. Each is `python -m xyf_dev.sim --port 0 --state DIR` (the repository's own simulator,
 // built from target/; python: the project venv's, PYTHON, however Vitest was started), one per spec file so that
 // files can run in parallel:
-//   preV1        the pre-v1 hello (--pre-v1)
 //   e2e          end-to-end and fault tests
 //   ws           the WebSocket transport through the relay (websocket.spec.ts)
 //   files        the file methods (files.spec.ts)
@@ -10,7 +9,7 @@
 //   chooser      choosing the port (chooser.spec.ts)
 //   buffer       the port's receive buffer (buffer.spec.ts)
 // Its USB endpoint and control port are ports the system picks, named in its output (xyf_dev/sim_main.py, B's
-// "USB on: listening" line): nothing here picks a port, so parallel runs never race for one. preV1 and the Web
+// "USB on: listening" line): nothing here picks a port, so parallel runs never race for one. The Web
 // Serial ones have a relay too (test/relay.ts, a free port). They start at the same time. State under
 // <private sessions>/ts-client-PID (XYF_TS_SIM_STATE), removed afterwards unless XYF_KEEP_SIM=1. Without the private stock images or clang++ (CI), the simulator tests are
 // skipped with the reason; the codec tests still run. Anything else that stops a simulator (no venv, a venv that
@@ -43,7 +42,6 @@ export interface RelayedSim extends SimInfo {
 }
 export interface Sims {
   why: string | null;
-  preV1: RelayedSim | null;
   e2e: SimInfo | null;
   ws: SimInfo | null;
   files: SimInfo | null;
@@ -271,7 +269,6 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const found = findSimulator();
   const sims: Sims = {
     why: found.why,
-    preV1: null,
     e2e: null,
     ws: null,
     files: null,
@@ -286,7 +283,6 @@ export default async function setup(project: TestProject): Promise<() => Promise
   if (sims.why) console.warn(`\nsimulator tests skipped: ${sims.why}\n`);
   else {
     const started = await startAll(state, [
-      ['preV1', ['--pre-v1']],
       ['e2e', []],
       ['ws', []],
       ['files', []],
@@ -296,7 +292,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     ]);
     Object.assign(sims, started.infos);
     stopAll = started.stopAll;
-    for (const name of ['preV1', 'serial', 'chooser', 'buffer'] as const) {
+    for (const name of ['serial', 'chooser', 'buffer'] as const) {
       const sim = started.infos[name]!;
       const relay = await startRelay({ target: sim.port, control: sim.control });
       relays.push(relay);

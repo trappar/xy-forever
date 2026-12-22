@@ -128,7 +128,7 @@ def _queue(store, entry, data, parts, progress, damaged=None):
             raise Refused(f'{path} is in use. Move it before adding {entry.name}.')
     if not installed and len(folders) >= P.ids.MAX_LIBRARY:
         raise Refused('The firmware library is full. Delete a firmware first.')
-    code, _ = host_write.put_checked(store.dev, sent, entry.path, progress, say=lambda _: None)
+    code = host_write.put(store.dev, sent, entry.path, progress, say=lambda _: None)
     package_store.check(code, 'upload ' + entry.path)
     return 'missing or damaged files. The next start repairs it' if damaged else 'queued'
 

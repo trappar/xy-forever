@@ -160,7 +160,7 @@ class FileWriteHostTest(unittest.TestCase):
         def connect(timeout):
             dev = host.Device(fake)
             dev.hello()
-            return dev, 'fake', 'XYF1'
+            return dev, 'fake', 'XYF1;proto=1.48'
 
         original = host.connect
         host.connect = connect

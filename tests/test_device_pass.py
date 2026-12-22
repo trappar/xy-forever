@@ -26,7 +26,6 @@ spec.loader.exec_module(dp)
 
 BASE = '/yaffs2/xy-forever/'
 P = dp.P
-PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 IMAGE = 'f458e3cc'  # the installed build's image (self.build)
 V1_HELLO = P.hello_text('0.1.0', IMAGE, 'product', ())
 PROTOCOL_STEPS = [name for name, _, _ in dict(dp.STAGES)['protocol']]
@@ -87,7 +86,7 @@ def screen_png(screen, row):
 class FakeDevice:
     """A healthy XY Forever home: answers every command xyf_host.main() would send."""
 
-    def __init__(self, fail=(), answer=True, hello=PRE_V1_HELLO, faults=()):
+    def __init__(self, fail=(), answer=True, hello=V1_HELLO, faults=()):
         self.fail, self.answer = set(fail), answer
         self.hello_text, self.faults, self.wire, self.opens = hello, set(faults), [], 0
         self.staging, self.completed, self.left = None, False, False  # [announced, received, data]
@@ -484,7 +483,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(sorted(set(order), key=order.index), stages)
         self.assertEqual(order, sorted(order, key=stages.index))
         ran = {r['stage'] for r in self.summary['steps'] if r['result'] == 'PASS'}
-        self.assertEqual(ran, {'check', 'session', 'read', 'boot', 'writes', 'end'})
+        self.assertEqual(ran, {'check', 'session', 'read', 'protocol', 'boot', 'writes', 'end'})
         for stage in ('install',):
             for r in self.summary['steps']:
                 if r['stage'] == stage:
@@ -513,7 +512,7 @@ class DevicePassTest(unittest.TestCase):
     def test_install_stage_runs_in_place(self):
         build = self.build()
         with patch.object(dp.host, 'load_build', return_value=(b'image', ['b', 'LDR ok'])):
-            code = self.run_pass(['--install', str(build)], dev=FakeDevice(hello=V1_HELLO))
+            code = self.run_pass(['--install', str(build)], dev=FakeDevice())
         self.assertEqual(code, dp.EXIT_PASS, self.out)
         passed = [r['stage'] for r in self.summary['steps'] if r['result'] == 'PASS']
         self.assertEqual(
@@ -538,7 +537,7 @@ class DevicePassTest(unittest.TestCase):
         """USB1 version 6 (and any later one) passes the check, so the pass installs over its own builds."""
         build = self.build()
         for version in (6, 7):
-            dev = FakeDevice(hello=V1_HELLO)
+            dev = FakeDevice()
             dev.version = version
             with patch.object(dp.host, 'load_build', return_value=(b'image', ['b', 'LDR ok'])):
                 code = self.run_pass(['--install', str(build), '--stages', 'read'], dev=dev)
@@ -784,19 +783,8 @@ class DevicePassTest(unittest.TestCase):
     def protocol_rows(self):
         return [r for r in self.summary['steps'] if r['stage'] == 'protocol']
 
-    def test_pre_v1_device_skips_every_protocol_step(self):
-        self.assertEqual(self.run_pass(), dp.EXIT_PASS)
-        rows = self.protocol_rows()
-        self.assertEqual([r['step'] for r in rows], PROTOCOL_STEPS)
-        self.assertEqual({r['result'] for r in rows}, {'SKIP'})
-        self.assertEqual(rows[0]['detail'], 'pre-v1 device; HELLO %s' % PRE_V1_HELLO)
-        self.assertEqual({r['detail'] for r in rows[1:]}, {'pre-v1 device'})
-        self.assertEqual((self.dev.opens, self.dev.wire), (1, []))  # nothing sent but the connect HELLO
-        self.assertEqual(self.summary['protocol'], dict(hello=PRE_V1_HELLO, pre_v1=True))
-        self.assertEqual(self.summary['failed'], 0)
-
     def test_v1_device_passes_every_protocol_check(self):
-        self.assertEqual(self.run_pass(dev=FakeDevice(hello=V1_HELLO)), dp.EXIT_PASS, self.out)
+        self.assertEqual(self.run_pass(dev=FakeDevice()), dp.EXIT_PASS, self.out)
         rows = {r['step']: r for r in self.protocol_rows()}
         self.assertEqual({r['result'] for r in rows.values()}, {'PASS'}, rows)
         self.assertIn(
@@ -824,7 +812,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertLess(order.index('protocol'), order.index('boot'))
 
     def test_protocol_stage_sends_nothing_that_writes(self):
-        dev = FakeDevice(hello=V1_HELLO)
+        dev = FakeDevice()
         files = dict(dev.files)
         self.assertEqual(self.run_pass(['--stages', 'protocol'], dev=dev), dp.EXIT_PASS, self.out)
         self.assertEqual(dev.files, files)
@@ -850,6 +838,7 @@ class DevicePassTest(unittest.TestCase):
     def test_each_protocol_check_fails_with_a_clear_detail(self):
         cases = [
             (dict(hello=V1_HELLO.replace('proto=%s' % P.ids.VERSION, 'proto=2.0')), 'hello', 'this pass speaks 1.x'),
+            (dict(hello=V1_HELLO.replace('proto=%s' % P.ids.VERSION, 'proto=1.47')), 'hello', 'speaks 1.x from 1.48'),
             (dict(faults={'hello-text'}), 'hello', 'differs'),
             (dict(faults={'unsupported'}), 'unsupported', 'unknown type 0x5f: ok, expected unsupported'),
             (dict(faults={'refused'}), 'refused', 'state, written 0; expected refused'),
@@ -910,7 +899,6 @@ class DevicePassTest(unittest.TestCase):
                 'build',
                 'cmds %032x, expected %032x' % (P.answered({P.STAGE2_LOADED}), P.answered(())),
             ),
-            (IMAGE, '0.1.0', PRE_V1_HELLO, 'hello', 'installed build %s speaks v1, but the HELLO is pre-v1' % IMAGE),
         ):
             with self.subTest(image=image, step=step, detail=detail):
                 self.assertEqual(self.run_install(image, hello, version), dp.EXIT_FAIL)
@@ -919,7 +907,7 @@ class DevicePassTest(unittest.TestCase):
                 self.assertIn(detail, row['detail'])
 
     def test_big_replies_only_on_request(self):
-        dev = FakeDevice(hello=V1_HELLO)
+        dev = FakeDevice()
         dev.files[dp.PASS_FILE] = dp.pass_file('earlier')
         self.assertEqual(self.run_pass(['--stages', 'protocol', '--big-replies'], dev=dev), dp.EXIT_PASS, self.out)
         rows = {r['step']: r for r in self.protocol_rows()}

@@ -10,10 +10,8 @@ import { packInputs, packText } from './mods-config.ts';
 import type { PackInputs } from './mods-config.ts';
 import { encodeConfigSetRequest, encodeConfigSetV2Request, encodeMenuConvergeRequest } from './v1.ts';
 
-/** config.get / config.set flags (bits 0 and 1 were Mod memory and safe mode until protocol 1.45). */
+/** config.get / config.set flags. */
 export const CONFIG_FLAGS = { unverified: 4 } as const;
-/** What an OP-XY before protocol 1.46 saved for its mods (Mod memory, safe mode): config.set sends it back as read. */
-const MOD_FLAGS = 3;
 
 export interface SavedInputs {
   /** A record is saved (config.json); false: the startup firmware boots as it is. */
@@ -66,13 +64,12 @@ export async function configSend(
   options: CallOptions & { readMs?: number; pollMs?: number } = {},
 ): Promise<void> {
   const packs = request.packs;
-  // An OP-XY on protocol 1.45 (development builds only) keeps its mod selection, Mod memory and safe mode through a pack change:
-  // they go back as config.get read them. A later one reports none (and refuses any).
-  const send = async (saved: { flags: number; base: string; mods: string }) => {
-    const flags = (saved.flags & MOD_FLAGS) | (request.unverified ? CONFIG_FLAGS.unverified : 0);
-    const mods = saved.mods;
+  const flags = request.unverified ? CONFIG_FLAGS.unverified : 0;
+  const mods = ''; // XY Forever builds none
+  const send = async () => {
     if (packs) {
-      const fields = { version: 2, flags, base: saved.base, mods, packs: packText(packs) };
+      const { base } = await client.call('config.get_v2', { version: 2 }, options);
+      const fields = { version: 2, flags, base, mods, packs: packText(packs) };
       const body = encodeConfigSetV2Request({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
       const confirmed = { ...fields, sha256: await sha256(body) };
       return () => client.call('config.set_v2', confirmed, options);
@@ -86,11 +83,7 @@ export async function configSend(
   const { readMs = 60000, pollMs = 200, signal } = options;
   try {
     await patient(client, { readMs, pollMs, signal }, async () => {
-      set ??= await send(
-        packs
-          ? await client.call('config.get_v2', { version: 2 }, options)
-          : await client.call('config.get', { version: 1 }, options),
-      );
+      set ??= await send();
       await set();
     });
   } catch (error) {

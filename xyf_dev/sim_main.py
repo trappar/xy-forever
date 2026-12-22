@@ -1,7 +1,6 @@
 """uv run -m xyf_dev.sim: the device simulator in the foreground, for a host tool or the web app
 (xyf_dev/sim.py has the simulator itself)."""
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +9,6 @@ from xyf_dev import paths, procgroup
 from xyf_dev.sim import (
     DEFAULT_CONTROL_PORT,
     DEFAULT_PORT,
-    PRE_V1_HELLO,
     STATE,
     Simulator,
     available,
@@ -44,7 +42,6 @@ def main(argv=None):
     )
     parser.add_argument('--plain', action='store_true', help='power on without PLAY (boots the default: no USB)')
     parser.add_argument('--version', help="hello version= (default: this checkout's release version)")
-    parser.add_argument('--pre-v1', action='store_true', help='serve the pre-v1 hello text (builds 153 and earlier)')
     parser.add_argument(
         '--crash-trigger',
         action='store_true',
@@ -92,8 +89,6 @@ def main(argv=None):
         if args.uninstall_rehearsal
         else 'xyf-product',
     )
-    if args.pre_v1:
-        os.environ['XYF_SIM_HELLO'] = PRE_V1_HELLO
     otp = None if args.no_otp else otp_fields()
     print('OTP: %s' % ('the private keys' if otp else 'answers nothing (tfw.check: reason no_otp)'), file=sys.stderr)
     sim = Simulator(

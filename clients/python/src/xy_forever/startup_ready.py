@@ -14,15 +14,12 @@ class StartupNotReady(RuntimeError):
     pass
 
 
-def wait_startup_ready(hello, probe, timeout=5.0, clock=time.monotonic):
+def wait_startup_ready(probe, timeout=5.0, clock=time.monotonic):
     """Probe storage.space v1 until ok; only busy may retry, within one deadline.
 
     probe(remaining_seconds) returns the status; its transport must honor the remaining bound.
     No staging or mutation is retried. This is a startup precondition, not a global idle lease.
     """
-    peer = P.Hello(hello)
-    if peer.pre_v1 or not peer.answers(ids.STORAGE_SPACE):
-        return
     deadline = clock() + timeout
     while True:
         remaining = deadline - clock()

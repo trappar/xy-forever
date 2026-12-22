@@ -74,7 +74,7 @@ imported. `remove` then names the file to delete from the inbox before adding an
 `libraryBases(client)` shows it with `pending: true`. To boot it on that start, call `await setStartup(client, id)`
 without `prepare`. Uploading alone leaves the startup choice unchanged.
 
-The startup firmware: `await setStartup(client, id)` picks a library entry as the OP-XY's Firmware page does (protocol 1.45+):
+The startup firmware: `await setStartup(client, id)` picks a library entry as the OP-XY's Firmware page does:
 saved, reported by `configGet` at once; the next start switches to it, its content included. With `{ prepare: true }`
 it picks it and gets it ready now: its content is installed at once, still at the menu, so the next start boots
 straight in (a content switch answers `started`; follow it with `job.status`).
@@ -96,8 +96,8 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 | 0.2.x | 1.48 (XY Forever 0.5.0) | XY Forever 0.5.0 and later; an older one only to update it |
 
 A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device without a
-command list (a development build from before the first release) and `protocol` for another major version. A device on
-a 1.x protocol before `OLDEST_PROTOCOL` (1.45: XY Forever 0.4.0 and older) is `info.outdated`: only its update is sent
+command list (a build from before the first release) and `protocol` for another major version. A device on
+a 1.x protocol before `OLDEST_PROTOCOL` (1.48, XY Forever 0.5.0's) is `info.outdated`: only its update is sent
 to it (`UPDATE_COMMANDS`:
 `hello`, `stage.*`, `boot.install`, `device.reboot`), and any other command throws `update_required` before anything is
 sent. A command the device's `hello` does not list (`cmds`: a build without it) throws `update_required` naming it,
