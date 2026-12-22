@@ -90,6 +90,7 @@ Reply read(int fd, uint8_t* out, uint32_t count) {
 }
 
 bool left_out() { return peer.ahead; }
+bool left_ready() { return true; } // answers at once
 
 Reply read_start(int fd, uint32_t at, uint32_t count) {
     assert(fd == 7 && peer.file && !peer.ahead && count && count <= stream_max && !(at % 32) &&

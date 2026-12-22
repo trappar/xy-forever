@@ -70,6 +70,10 @@ struct PackImportJob {
     Tree tree;
     ImportStep step;
     U32 member, last_usb, put_bytes, refs, verified_bytes;   // put_bytes: the piece left out, 0 none
+    // One more piece can wait in the ZIP window while A finishes the preceding write or read.
+    const uint8_t* queued = nullptr;
+    U32 queued_bytes = 0;
+    bool write_failed = false;
     PackBlobStep blob_step;
     bool writing, published, cleared;   // writing: the member's sealed file open on A (create); published: it is the
                                         // blob; cleared: its link's scratch name removed

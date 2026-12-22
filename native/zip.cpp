@@ -306,18 +306,20 @@ Status extract(const Archive& archive, U32 index, InflateWorkspace& workspace, c
         while (offset < entry.size) {
             U32 chunk = entry.size - offset;
             if (chunk > output_piece) chunk = output_piece;
+            // As with DEFLATE, leave the previous piece intact while filling this one.
+            Byte* const piece = workspace.window + offset % sizeof(workspace.window);
             for (U32 copied = 0; copied < chunk;) {
                 if (!checkpoint(work)) return Status::cancelled;
                 U32 count = chunk - copied;
                 if (work && count > sizeof(workspace.input)) count = sizeof(workspace.input);
-                Byte* out = workspace.window + copied;
+                Byte* out = piece + copied;
                 if (!read(archive.reader, entry.data_offset + offset + copied, out, count))
                     return cancelled(work) ? Status::cancelled : Status::io;
                 running = crc32_update(running, out, count);
                 copied += count;
             }
             if (!checkpoint(work)) return Status::cancelled;
-            if (sink.write && !write_to_sink(sink, workspace.window, chunk)) return Status::sink;
+            if (sink.write && !write_to_sink(sink, piece, chunk)) return Status::sink;
             offset += chunk;
         }
         if (!checkpoint(work)) return Status::cancelled;

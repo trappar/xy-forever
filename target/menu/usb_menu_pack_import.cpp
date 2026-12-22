@@ -33,10 +33,15 @@ U32 pack_fail(U32 site, U32 detail, U32 code) {
 
 static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack import workspace");
 
+static bool pack_send(PackImportJob& j);
 bool pack_import_checkpoint(void* context) {
     auto& j = *static_cast<PackImportJob*>(context);
     key_ui::job_frame(); // a large member keeps the progress screen moving (a plan's import)
     tick();
+    if (j.writing) {
+        if (j.queued && file_client::left_ready() && !pack_send(j)) j.write_failed = true;
+        if (!j.write_failed) j.source.prefetch();
+    }
     const U32 t = now();
     if (t - j.last_usb >= 20) {
         j.last_usb = t;
@@ -173,7 +178,8 @@ static bool pack_import_collect(PackImportJob& j) {
 
 // The member's sealed file closed on A (create's); A takes nothing else while it is open but the source's reads.
 bool pack_import_close(PackImportJob& j) {
-    const bool collected = pack_import_collect(j);
+    const bool sent = !j.write_failed && (!j.queued || pack_send(j));
+    const bool collected = pack_import_collect(j) && sent;
     if (!j.writing) return collected;
     j.writing = false;
     return !j.io.lost() && j.io.close_blob() == 0 && collected; // else op 9 closes it (close_engine)
@@ -447,17 +453,27 @@ U32 pack_import_window(PackImportJob& j) {
 
 bool pack_import_sink(void* context, const uint8_t* data, U32 count) {
     auto& j = *static_cast<PackImportJob*>(context);
-    if (!j.hash.update(data, count)) return false;
+    if (j.write_failed || !j.hash.update(data, count)) return false;
     if (j.firmware.id[0] && !j.writing) {
         if (count <= firmware_buffer_bytes - j.buffered)
             for (U32 i = 0; i < count; ++i) firmware_buffer()[j.buffered++] = data[i];
         else j.buffered = firmware_buffer_bytes;
         return true;
     }
-    // The ZIP sink hands over one write at a time. put_blob_start copies it before returning,
-    // so B can immediately reuse the window and decode the next piece while A writes this one.
+    // Both ZIP methods keep this piece intact until the next sink call (and the firmware
+    // buffer lives until close). A send copies it, so the decoder can then reuse its space.
     static_assert(zip::output_piece == file_client::piece_max, "one write per piece");
+    if (j.queued && !pack_send(j)) return false;
     if (!count) return true;
+    j.queued = data;
+    j.queued_bytes = count;
+    return !file_client::left_ready() || pack_send(j);
+}
+
+static bool pack_send(PackImportJob& j) {
+    const uint8_t* const data = j.queued;
+    const U32 count = j.queued_bytes;
+    j.queued = nullptr;
     const bool collected = pack_import_collect(j);
     j.source.settle(); // the source's read-ahead, if out (a failure: its next read)
     if (!collected) return false;

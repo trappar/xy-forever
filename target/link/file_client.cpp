@@ -323,6 +323,7 @@ Reply mount() { return partition(8, 0, 0, 0); }
 uint32_t mount_epoch() { return mounts_sent; }
 Reply unmount() { return partition(9, 0, 0, 0); }
 bool left_out() { return left_session != 0; }
+bool left_ready() { return !left_session || left_kept || !left_session->filing(); }
 Reply left_poll(bool wait) {
     Stock121PeerSession* session = left_session;
     if (!session) return outcome(refused);

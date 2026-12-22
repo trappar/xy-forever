@@ -42,6 +42,8 @@ public:
     // the source's read-ahead collected, so the owner can leave its own request out; false: it failed (the
     // next read of the source fails).
     bool settle() { return finish_ahead(); }
+    // Try a sequential read deferred while the owner's write was in flight.
+    void prefetch();
     // B's cycles spent waiting for A's reads (seek, read, the read-ahead's answer), and the reads asked.
     uint64_t waited() const { return waited_; }
     uint32_t reads() const { return reads_; }
@@ -70,7 +72,7 @@ private:
     uint64_t waited_;
     const xyf_core::Byte* cached_;
     SourcePhase phase_;
-    bool ahead_, ahead_ready_, owner_kept_;
+    bool ahead_, ahead_ready_, owner_kept_, deferred_ = false;
     int fd_;
     file_client::Reply owner_;
     xyf_core::hash::Digest digest_;
