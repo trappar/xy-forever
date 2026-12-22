@@ -86,6 +86,12 @@ it("says a failure in the page's own words, with the OS when certain; else the d
   const unsure = fixture([UPGRADE, entry('previous')], { previous: { name: 'Open-XY', version: '0.0.8' } });
   unsure.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Storage close failed', 7));
   await expect(unsure.run()).rejects.toThrow('Uninstall failed: Your OP-XY could not read or write its storage.');
+  const full = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
+  const tooLarge = protocol.STATUS.too_large;
+  full.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Free 62 MB for stock files', tooLarge));
+  await expect(full.run()).rejects.toThrow(
+    'Uninstall failed: Not enough free space. Free 62 MB for stock files, then choose Uninstall again.',
+  );
   const unknown = fixture();
   unknown.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Something new', 99));
   await expect(unknown.run()).rejects.toThrow('Uninstall failed: Something new.');

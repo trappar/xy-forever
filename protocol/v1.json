@@ -482,7 +482,7 @@
         {"name": "label", "type": "bytes[96]", "doc": "display name of the verified target, UTF-8, zero padded"}
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
-      "doc": "Start a fresh check before presenting uninstall. It verifies and preserves recovery files as boot.recovery does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. Show the target and warn when stock recovery is incomplete. Never confirm an unavailable result."
+      "doc": "Start a fresh check before presenting uninstall. It verifies and preserves recovery files as boot.recovery does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. If the check ends with `checked` 0, `job.status` for its job has the reason in `detail`, such as the space to free for a complete restore or a content switch to finish or undo. Show the target and warn when stock recovery is incomplete. Never confirm an unavailable result."
     },
     {
       "type": "0x30", "name": "device.reboot", "symbol": "reboot", "class": "product", "since": "1.0", "switch": null,

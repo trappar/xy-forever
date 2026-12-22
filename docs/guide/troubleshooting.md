@@ -53,6 +53,8 @@ hold **m4** until the band fills to confirm.
   on the website and [supply the original 1.2.1 `.tfw`](website.md#stock-recovery).
   If the OP-XY rejects a damaged upload, you can remove the file starting with
   `rejected-` in `xy-forever/recovery` and try again with a fresh copy.
+- **Check failed** comes with the reason, such as how much space to free or a
+  firmware switch to finish or undo first. Open the page again to recheck.
 - **No OS found** means uninstall can’t proceed. You can keep using XY Forever
   and [add missing recovery files](website.md#stock-recovery) later.
 
@@ -62,8 +64,7 @@ firmware, parked workspaces, disabled packs and queued uploads. To back up the
 parked workspaces, copy `xy-forever/workspaces/` from user storage using Files
 on the website or MTP from the menu.
 
-Keep the OP-XY powered until it restarts. If space runs low, free space and
-check again. If power is lost before the new OS takes over, hold PLAY at
+Keep the OP-XY powered until it restarts. If power is lost before the new OS takes over, hold PLAY at
 power-on to return to XY Forever and retry. After the OS takes over, a power
 loss can leave some XY Forever files behind. Uninstall leaves the developer
 menu setting unchanged.

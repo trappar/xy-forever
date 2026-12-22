@@ -61,6 +61,16 @@ static const char* named(UninstallJob& u, const char* head, const char* tail = "
     out[at] = 0;
     return out;
 }
+// A complete restore lacks restore_short bytes: "Free 62 MB for stock files".
+static const char* space_detail(UninstallJob& u) {
+    char* const out = u.said[u.said_at ^= 1u];
+    join(out, "Free ", "");
+    U32 mb = 1; // rounded up, without a division (decimal_text)
+    for (U32 left = restore_short; left > 1000000u; left -= 1000000u) ++mb;
+    const U32 n = 5 + decimal_text(out + 5, mb);
+    join(out + n, " MB for stock files", "");
+    return out;
+}
 static void uninstall_fail(U32 code, const char* detail) {
     auto& u = uninstall_job;
     if (u.fd >= 0 && !u.io.lost()) u.io.close(u.fd);
@@ -347,7 +357,11 @@ static void uninstall_step(UninstallJob& u) {
     case un_check: {
         job_state = job_ended;
         const U32 code = recovery_begin();
-        if (code) return uninstall_fail(code, "Finish content recovery first");
+        if (code)
+            return uninstall_fail(code, content_unfinished() ? "Finish or undo the switch first" :
+                                                               "Can't check stock recovery");
+        restore_short = 0;
+        cslot().check_space = true;
         uninstall_stage(un_checking, "Checking stock recovery");
         return;
     }
@@ -360,6 +374,7 @@ static void uninstall_step(UninstallJob& u) {
         if (file_client::mount_ready(mounted) != P::s_ok) return uninstall_fail(P::s_storage, "Cannot reopen storage");
         u.manager = true; // checking can save recovery files, even on an otherwise clean device
         u.complete = recovery_content != 0;
+        if (restore_short) return uninstall_fail(P::s_too_large, space_detail(u));
         if (u.preview) {
             choice.content = recovery_content;
             choice.os = recovery_os;
@@ -450,7 +465,7 @@ static void uninstall_step(UninstallJob& u) {
     case un_switching:
         if (job_state == job_busy) return;
         if (uninstall_close_failed) return uninstall_fail(P::s_storage, "Storage close failed");
-        if (cslot().job.code == P::s_too_large) return uninstall_fail(P::s_too_large, "Free space for stock files");
+        if (cslot().job.code == P::s_too_large) return uninstall_fail(P::s_too_large, space_detail(u));
         if (cslot().job.stage != xc::st_done)
             return uninstall_fail(P::s_storage, named(u, "", " content: restore failed"));
         job_kind = uninstall_kind;

@@ -68,12 +68,14 @@ async function restoredOs(client: Client): Promise<string | null> {
 
 /** The page's own words for a failed uninstall's status code (job.status code; protocol statuses), with the OS it
  * restores when that is known; the OP-XY's own line (at most 31 characters over USB) only for a code not here. */
-const FAILURES: Record<number, (os: string | null) => string> = {
+const FAILURES: Record<number, (os: string | null, detail: string) => string> = {
   [STATUS.sha]: () => 'An OS copy on your OP-XY did not verify',
   [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
   [STATUS.not_found]: () =>
     'A file needed to uninstall is missing. Choose Uninstall again to supply the original 1.2.1 .tfw, then restart',
-  [STATUS.too_large]: (os) => `${os ?? 'The OS to restore'} is too large to restore`,
+  // the OP-XY's line has the amount: "Free 62 MB for stock files"
+  [STATUS.too_large]: (os, detail) =>
+    `Not enough free space. ${/^Free \d/.test(detail) ? detail : `Free some space for ${os ?? 'the OS to restore'}`}, then choose Uninstall again`,
   [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
   [STATUS.install]: (os) => (os ? `${os}: boot partition check failed` : 'Boot partition check failed'),
   [STATUS.link]: () => 'Your OP-XY lost the link to its storage',
@@ -143,7 +145,7 @@ export async function uninstallXyf(
     }
     if (status.final) {
       if (choice && status.code === STATUS.refused) throw new Error(changed);
-      const words = FAILURES[status.code]?.(os) ?? (status.detail || status.error);
+      const words = FAILURES[status.code]?.(os, status.detail) ?? (status.detail || status.error);
       throw new Error(`Uninstall ${status.phase}: ${words}.`);
     }
     step(status.detail || 'Restoring your OS', status.total ? status.done / status.total : null);

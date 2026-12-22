@@ -62,6 +62,8 @@ void held_step(Result& r) {
         const uint32_t os = xy_forever::usb_menu::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
         if (os != app.uninstall_os) {
             XYF_SIM_LOG("menu: uninstall restores: %u", os);
+            if (os == 7) app.settings_note = xy_forever::usb_menu::uninstall_check_note();
+            if (os == 7) XYF_SIM_LOG("menu: uninstall check: %s", app.settings_note ? app.settings_note : "");
             dirty = 1;
         }
         app.uninstall_os = os;

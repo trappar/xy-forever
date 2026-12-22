@@ -347,7 +347,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
              s.uninstall_os == 6 ? "hold m4 without a full factory set" :
                                    nullptr;
     f.foot = s.uninstall_os == 4 || s.uninstall_os == 8 ? "add OP-XY 1.2.1 .tfw" :
-             s.uninstall_os == 7                        ? "check storage and retry" :
+             s.uninstall_os == 7                        ? "reopen to check again" :
              s.can_uninstall()                          ? "hold m4 to uninstall" :
                                                           "checking files...";
     if (s.can_uninstall()) {

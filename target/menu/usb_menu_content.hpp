@@ -30,6 +30,7 @@ struct ContentSlot {
     xj::Source source;
     xj::File intent_file;
     bool verify_stock, restore_stock;
+    bool check_space; // after verify_stock found a complete set: has a restore of it room (restore_short)?
     U32 prepared, prepare_step, replay, cleaning;
 };
 const U32 content_slot_bytes = (sizeof(ContentSlot) + 63u) & ~63u;
@@ -40,6 +41,7 @@ void content_text(ContentSlot& c, const char* a, const char* b = "", const char*
 const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback);
 void content_pump();
 U32 restore_begin();
+extern U32 restore_short; // the bytes a complete restore lacked at its last space check
 U32 content_begin(const char* id, bool menu, bool write_default);
 void config_status(uint8_t seq, U32 want);
 void content_status(uint8_t seq, U32 want);

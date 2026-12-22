@@ -91,7 +91,7 @@ const char* entry_label(char* out, U32 bytes, const char* id, const char* fallba
 static void content_say(ContentSlot& c, bool force) {
     const U32 t = now(), ph = content_phase(c);
     if (c.stage == cs_ended) {
-        if (c.verify_stock) {
+        if (c.verify_stock || c.check_space) {
             say(recovery_checked               ? "Stock recovery checked." :
                 c.job.error == xc::e_cancelled ? "Stock check stopped." :
                                                  "Stock check failed.",
@@ -124,7 +124,7 @@ static void content_say(ContentSlot& c, bool force) {
     U32 n = decimal_text(c.progress, c.verify_stock ? c.job.index : c.job.done); // files
     c.progress[n++] = '/';
     decimal_text(c.progress + n, c.verify_stock ? U32(xo::path_count) : c.job.total);
-    if (c.verify_stock) {
+    if (c.verify_stock || c.check_space) {
         say("Checking stock recovery", c.job.detail, c.progress);
         content_text(c, "Checking stock ", c.progress);
         return;
@@ -172,7 +172,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     c.menu = menu ? 1u : 0u;
     c.said_ms = 0;
     c.said_phase = ~0u;
-    c.verify_stock = c.restore_stock = false;
+    c.verify_stock = c.restore_stock = c.check_space = false;
     c.write_default = write_default ? 1u : 0u;
     c.once = replay && !recovery_record.write_default ? 1u : 0u; // a boot once's journal ends at its replay
     if (save_active) save_lap(xl::p_switch);
@@ -220,6 +220,13 @@ void content_pump() {
                 ++c.job.steps;
                 if (c.restore_stock) restore_tick(c.job, c.io);
                 else recovery_tick(c.job, c.io);
+                if (c.verify_stock && c.check_space && c.job.stage == xc::st_done && recovery_os && recovery_content) {
+                    c.verify_stock = false; // the list it verified, now for its size
+                    c.restore_stock = true;
+                    c.job.stage = xc::st_info;
+                    c.job.leg = c.job.index = c.job.done = 0;
+                    c.job.folder[0] = 0;
+                }
                 ph = xc::phase(c.job);
             } else ph = xc::step(c.job, c.io);
         } while (ph < xc::phase_done && now() - start < slice);
@@ -237,7 +244,7 @@ void content_pump() {
             settle_begin();
         } else content_say(c, false);
     } else if (c.stage == cs_closing && !closing) {
-        if (c.verify_stock) recovery_checked = c.job.stage == xc::st_done && !c.io.link;
+        if (c.verify_stock || c.check_space) recovery_checked = c.job.stage == xc::st_done && !c.io.link;
         if (c.job.stage == xc::st_done && c.write_default) { // the default, only after a success
             const U32 code = default_commit(xyf::state_write::id_hash(c.job.target));
             if (code != P::s_ok) {

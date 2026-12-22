@@ -88,8 +88,9 @@ On an error: the status only. Errors: `bad_request`, `busy`, `link`, `storage`, 
 ### 0x24 `boot.restore_status`
 
 Check what uninstall can restore before confirmation. Start a fresh check before presenting uninstall. It verifies and preserves recovery files as boot.recovery
-does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. Show the target and warn when stock
-recovery is incomplete. Never confirm an unavailable result.
+does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. If the check ends with `checked` 0,
+`job.status` for its job has the reason in `detail`, such as the space to free for a complete restore or a content switch to finish or undo. Show the target and
+warn when stock recovery is incomplete. Never confirm an unavailable result.
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|

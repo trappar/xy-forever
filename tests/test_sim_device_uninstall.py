@@ -109,6 +109,18 @@ class UninstallBase(AdoptBase):
         self.assertEqual(len(payload), 20)
         return struct.unpack_from('<I', payload)[0]
 
+    def failed_check(self):
+        """A client's restore check that ends without an answer: its job's detail."""
+        code, payload = self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', 1))
+        self.assertEqual(code, ids.S_OK)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'the check failed')
+        job = self.job()[1]
+        self.assertEqual(job['job'], struct.unpack_from('<I', payload)[0])
+        code, payload = self.dev.call(ids.RESTORE_STATUS, bytes(4))
+        _, checked, _, _, target, token = struct.unpack_from('<6I', payload)
+        self.assertEqual((code, checked, target, token), (ids.S_OK, 0, 0, 0))
+        return job['detail']
+
     def press(self, key):
         for pressed in (1, 0):
             self.assertTrue(self.sim.control(f'realkey {key} {pressed}').get('ok'))
@@ -295,6 +307,17 @@ class PreviousUninstall(UninstallBase):
         self.assertEqual(self.own(), set(self.OWN))
 
     @pytest.mark.gate
+    def test_a_failed_restore_says_to_finish_or_undo_it(self):
+        self.fault(7, kind=1)  # the second stock file
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed restore')
+        self.assertEqual(self.state()['state'], 'switching')
+        self.assertEqual(self.failed_check(), 'Finish or undo the switch first')
+        self.uninstall_page()
+        self.wait(lambda: self.lines('menu: uninstall check: '), 'the page')
+        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'Finish or undo the switch first')
+        self.boots_previous()
+
+    @pytest.mark.gate
     def test_a_cut_while_the_files_move_goes_back_to_the_previous_os(self):
         self.cut(3)
         self.assertEqual((self.state()['state'], len(self.own())), ('installed', 1))
@@ -362,7 +385,7 @@ class DeviceUninstall(UninstallBase):
         self.sim.set('space', 1 << 20)
         self.start_job(token)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'space refusal')
-        self.assertIn('Free space', self.job()[1]['detail'])
+        self.assertRegex(self.job()[1]['detail'], r'^Free \d+ MB for stock files$')
         self.assertEqual(live.stat().st_ino, before)
         self.assertEqual((self.root / 'xy-forever/recovery/os.ldr').read_bytes(), self.image)
 
@@ -377,6 +400,20 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual(code, 0)
         self.assertEqual(self.job()[1]['job'], struct.unpack_from('<I', payload)[0])
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+
+    @pytest.mark.gate
+    def test_a_check_names_the_space_to_free_before_confirmation(self):
+        state = self.root / 'xy-forever/content-state.json'
+        before = state.read_bytes() if state.exists() else None
+        self.sim.set('space', 1 << 20)
+        self.assertRegex(self.failed_check(), r'^Free \d+ MB for stock files$')
+        self.wait(lambda: not self.sim.status()['rw_open'], 'the storage closed')
+        self.uninstall_page()
+        self.wait(lambda: self.lines('menu: uninstall restores: 7'), 'the page refuses')
+        self.assertRegex(self.lines('menu: uninstall check: ')[-1], r'^Free \d+ MB for stock files$')
+        self.press(M4)
+        self.assertFalse(self.lines('menu: hold 1 of '))
+        self.assertEqual(state.read_bytes() if state.exists() else None, before)
 
     @pytest.mark.gate
     def test_leaving_the_uninstall_page_ends_its_check(self):

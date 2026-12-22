@@ -33,6 +33,10 @@ uint32_t uninstall_check(bool shown) {
     if (code == P::s_ok) check_id = uninstall_job.id;
     return code == P::s_ok || code == P::s_busy ? 1u : 7u;
 }
+const char* uninstall_check_note() {
+    const auto& u = uninstall_job;
+    return u.preview && u.id == check_id && u.step == un_failed ? u.detail : nullptr;
+}
 bool uninstall_key(uint32_t key, bool pressed) {
     if (uninstall_job.preview) return false;
     if (uninstall_active()) return true;

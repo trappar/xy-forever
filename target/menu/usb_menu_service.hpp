@@ -275,6 +275,7 @@ const char* settings_set(uint32_t row, uint32_t value);
 const char* menu_uninstall();
 // Run a fresh restore preview on opening the page. Values as in State::uninstall_os.
 uint32_t uninstall_check(bool shown);
+const char* uninstall_check_note(); // why that preview failed (0: it did not)
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
 // the uninstall's progress screen while it runs (its end: uninstall_message alone): its step of uninstall_steps

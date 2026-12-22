@@ -7,7 +7,7 @@ import type { Client, TransferOptions } from './client.ts';
 import type { FileSender } from './aside.ts';
 import { STOCK_ARCHIVE_SHA256, sendFirmwareFile } from './firmware.ts';
 import { INBOX, inboxFiles } from './firmware-tfw.ts';
-import { follow, JobError } from './library.ts';
+import { follow, JobError, jobStatus } from './library.ts';
 import type { FollowOptions } from './library.ts';
 import { STOCK_SHA256 } from './open-xy-zip.ts';
 import { XYF_ROOT } from './paths.ts';
@@ -120,6 +120,7 @@ export class RestoreUnavailable extends Error {
 export async function previewRestore(client: Client): Promise<RestoreChoice | null> {
   if (!client.info.hello.answers(TYPE['boot.restore_status'])) return null;
   let result = await afterJob(client, () => retryBusy(client, () => client.call('boot.restore_status', { mode: 1 })));
+  const { job } = result;
   // This check ends without an uninstall job. Only mode 0 holds the choice, even for "no OS".
   for (let waited = 0; result.job; waited += 250) {
     if (waited >= 900_000) throw new Error('Restore check timed out. Choose Uninstall again to recheck.');
@@ -129,6 +130,15 @@ export async function previewRestore(client: Client): Promise<RestoreChoice | nu
     } catch (error) {
       if (!isXyfError(error, 'busy')) throw error;
     }
+  }
+  if (job && result.checked !== 1) {
+    // The check could not finish: its job says why (space to free, a content switch to finish or undo).
+    const status = await jobStatus(client, job).catch((error: unknown) => {
+      if (isXyfError(error, 'not_found')) return null; // another job has run since
+      throw error;
+    });
+    if (status?.phase === 'failed' && status.detail)
+      throw new Error(`Uninstall can’t start: ${status.detail}. Then choose Uninstall again.`);
   }
   if (result.checked === 1 && result.target === 0) throw new RestoreUnavailable(result.os === 1, result.content === 1);
   const target = ([undefined, 'stock', 'previous', 'upgrade'] as const)[result.target];

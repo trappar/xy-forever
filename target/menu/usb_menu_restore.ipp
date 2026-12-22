@@ -3,6 +3,7 @@
 // inode goes through a private scratch name and a second hash before atomic publication.
 // The previous OS's own files can be live only: they move into its folder first (st_keep), under a journal that
 // names it both ways. Until the restore ends, a cut or failure leads back to that OS with its content.
+U32 restore_short XYF_DATA = 0;
 U32 restore_begin() {
     if (journal_present || recovery_pending || recovery_offer) return P::s_busy;
     const U32 code = content_start(xa::stock_id, true, false, false);
@@ -79,7 +80,12 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         if (r.outcome || r.value || !P::get32(stats)) return xc::fail(j, xc::e_read, 0, "Free space");
         U32 hi, lo;
         storage_space_product(P::get32(stats), P::get32(stats + 8), hi, lo);
-        if (!hi && lo < j.bytes) return xc::fail(j, xc::e_size, P::s_too_large, "Free space");
+        restore_short = hi || lo >= j.bytes ? 0u : j.bytes - lo;
+        if (cslot().check_space) {
+            j.stage = xc::st_done;
+            return;
+        }
+        if (restore_short) return xc::fail(j, xc::e_size, P::s_too_large, "Free space");
         xyf::managed_asset::File old;
         if (io.stat_asset(xc::record_old, old) != 1) return xc::fail(j, xc::e_verify, 0, xc::record_old);
         j.leg = mark;

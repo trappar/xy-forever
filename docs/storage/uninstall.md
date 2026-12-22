@@ -6,6 +6,9 @@ The Uninstall page and the website check the available files before confirmation
 `boot.restore_status` command starts a check with mode 1 and returns its result with mode 0.
 Only a verified OS gets a confirmation token. Uninstall rechecks the image hash, display name,
 source and completeness of the recovery set. A different result requires a new confirmation.
+A check that cannot finish says why in its job's detail, on the page and to a client: the space to
+free for a complete restore, or an unfinished content switch. Leaving the page stops the check it
+started at the next read, never a client's check or an uninstall.
 A host from before 1.51 can still start the same checks and uninstall with its original request.
 
 With a complete recovery set, uninstall reads the verified 1.2.1 list even if the library entry
