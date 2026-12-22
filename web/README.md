@@ -4,9 +4,6 @@ The website of XY Forever, the firmware manager for the OP-XY: it installs XY Fo
 the sound packs, browses the OP-XY's files, and updates or uninstalls XY Forever, talking to the OP-XY over Web
 Serial. Desktop Chrome (or Edge) only.
 
-It installs and boots Open-XY like any other firmware. It never builds mods and never reads Open-XY's catalog: the
-Open-XY website hosts that.
-
 ## Run
 
 From the repository root (the tools pinned in `mise.toml`; `pnpm install` covers `web/` and `clients/ts`):

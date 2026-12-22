@@ -141,7 +141,7 @@ export class Link {
   }
 
   /**
-   * Requests of one type with up to options.depth in flight (protocol 1.33, hello `pipe`: file.read_stream and
+   * Requests of one type with up to options.depth in flight (hello `pipe`: file.read_stream and
    * file.write_data only). The device answers in order, so a reply that is missing while a later one came was lost on
    * the way: that request is sent once more (both commands answer a resend), as is the oldest when its reply has not
    * come in resendMs. Stopping early (reply returns false) leaves the requests still out unanswered: their replies are

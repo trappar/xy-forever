@@ -11,8 +11,7 @@ only what no other build has.
 - **Programs** (`xyf_program` in `host/CMakeLists.txt`, found by `xyf_hosttest.program(NAME)`): what one shared
   build cannot serve. A library each test loads from its own copy (fresh static state), a define's variants
   (`__bfin__`), sanitized programs (`FORK_EACH`: one sanitizer start for many
-  runs, `tests/fork_each.py`), the host tools (tfw_extract; `XYF_SANITIZE=1` picks their
-  sanitized builds) and the simulator's test variants (`xyf_dev/sim.py` `VARIANTS`).
+  runs, `tests/fork_each.py`), the host tools (tfw_extract, plain and sanitized) and the simulator's test variants (`xyf_dev/sim.py` `VARIANTS`).
 - **Generated sources** (`host/sim/generate.py`): the simulator's source lists, and its defines per variant,
   each written only when its content changes. The device sources compile in place.
 - **Another simulator variant** (`--version`, `--crash-trigger`) is built on first use by CMake into `build/sim/`

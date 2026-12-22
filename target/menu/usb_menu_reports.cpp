@@ -320,7 +320,7 @@ void storage_space_product(U32 a, U32 b, U32& hi, U32& lo) {
     lo = (ll & 0xffffu) | (mid << 16);
     hi = hh + (lh >> 16) + (hl >> 16) + (mid >> 16);
 }
-// 1.44: an optional second word names the storage, 0 system (/yaffs2), 1 user (/fat32); without it, system.
+// An optional second word names the storage, 0 system (/yaffs2), 1 user (/fat32); without it, system.
 void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 storage = length == 8 ? P::get32(payload + 4) : 0;
     U32 code = length != 4 && length != 8 ? P::s_bad_request :

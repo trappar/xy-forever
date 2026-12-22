@@ -9,7 +9,7 @@ and every converge sequence but a boot once (its check: `mods_save.ipp` `cset_du
 content mode when the base is an OS 1.2.1 entry without `content.sha256` (`content_set_check`). A refusal there is
 skipped and logged (`content set: skipped, error | <n> | <id>`). At a plain
 power-on A's `doubt_content_set` (that entry the default, the official state, no `content.sha256`) makes B converge
-first, so an entry the earlier web install left without a set gets it at the next start, with no upload.
+first.
 
 It lists `/yaffs2/content/` (`dlc/` and `user/` aside), sorts the official paths (`official_content.hpp`) bytewise
 and hashes those files (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 content" on the menu): the set is

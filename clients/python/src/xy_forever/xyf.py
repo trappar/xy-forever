@@ -2,7 +2,7 @@
 
   xyf recovery [FILE]          check stock recovery or supply the original 1.2.1 .tfw or stock OS .ldr
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
-  xyf add FILE.tfw [--startup]  queue an OP-XY firmware for the next start, optionally picking it for startup
+  xyf add FILE.tfw [--startup]  add an OP-XY firmware (unpacked at once, else at the next start), optionally as startup
   xyf add ZIP [--name NAME]    import an Open-XY builder .zip (from open-xy.com) into the OP-XY's firmware library,
                                with automatic content management when switching to or from it (--replace ID to update)
   xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, an Open-XY .zip, or any
@@ -16,6 +16,8 @@
                                the tail of the XY Forever menu's log (what it showed and did)
   xyf menu                     back to the XY Forever menu: the OS's own restart over USB MIDI after a dev boot
                                (midi_menu.py), else the power-cycle line
+  xyf settings [set NAME VALUE] the OP-XY's settings, or one changed at once
+  xyf --version                this package's version and the protocol it needs
 
 Every command that talks to the OP-XY waits for its XY Forever menu (saying once how to get there; dev and menu first
 ask the OS to restart into it over USB MIDI, midi_menu.py), then checks the
@@ -786,7 +788,7 @@ def parser():
     a = sub.add_parser(
         'add',
         help='add a firmware .tfw or Open-XY .zip to the firmware library',
-        description='Queue OP-XY firmware for the next start or add an Open-XY builder .zip. XY Forever '
+        description='Add an OP-XY firmware .tfw (unpacked at once, else at the next start) or an Open-XY builder .zip. XY Forever '
         'manages its content automatically when you switch to or from it.',
     )
     a.add_argument('archive', type=Path, help='an OP-XY firmware .tfw or Open-XY .zip')

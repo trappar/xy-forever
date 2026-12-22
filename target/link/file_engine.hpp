@@ -19,7 +19,7 @@
 //    (the stock OS's user volume, A serves it with its own FAT layer, storage_server_fat.ipp), followed
 //    by '/' or its end (relative paths, "/yaffs20", "/fat320", "/YAFFS2" are outside); a rename never crosses
 //    from one volume to the other (refuse_outside);
-//  - the write rule (since 1.13): everything on /yaffs2 may be changed
+//  - the write rule: everything on /yaffs2 may be changed
 //    except (1) /yaffs2/bootloader.dev, never changed, replaced, renamed or deleted, nothing renamed onto
 //    it, and (2) the stock updater's inbox /yaffs2/upgrade: nothing written, created, renamed into or
 //    deleted inside it, it is not removed, renamed or made, nothing renamed to it. So: a write open, unlink,

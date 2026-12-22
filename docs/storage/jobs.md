@@ -2,7 +2,7 @@
 
 Part of [package storage](packages.md). The existing single-job exclusion covers content switches,
 configuration saves, package sessions, MTP operations and storage-window closing.
-`job.status` retains its protocol 1.10 layout. Reporting APIs are in [the protocol](../protocol/cmd-storage.md).
+The reporting commands are in [the protocol](../protocol/cmd-storage.md).
 
 ## Durable intent (`job.json`)
 
@@ -24,31 +24,26 @@ then runs the existing content job in bounded slices. A plain power-on that find
 first ([boot convergence](../architecture/boot/convergence.md)): the menu replays it on the progress
 screen, then boots; the content-state rule still rejects an unusable default.
 A missing or changed source, including a file that disappears during replay, leaves the journal and
-shows `Source missing. PLAY on the first row undoes: <previous>`. PLAY on the menu's first row then
+shows "Source missing: m4 undoes <previous>". m4 then
 makes that previous entry the default (`content_undo`), as a prepared pick of it (`config.startup`) does; the undo direction is published before its first
 content change. A cut during replay or undo replays that direction again. A boot once's journal has
 `default` false: it never writes the default, and one left at a later start replays back to `previous` and ends. Unrelated defaults cannot
 replace unresolved intent. Neither `job.cancel` nor a new repair command is used for content jobs.
 
 The journal remains through default commit and is removed only after success (`job.json.old`, `.part`,
-then `job.json`, so cleanup cannot resurrect older intent). The menu's converge sequence (the
-first row's apply; [state.md](state.md#saved-configuration)) retains intent
+then `job.json`, so cleanup cannot resurrect older intent). The menu's converge sequence (m4;
+[state.md](state.md#saved-configuration)) retains intent
 through its configuration/default commit: a switch is always followed by the record and the default. If
 power is lost before the configuration is saved, its existing old record remains; recovery installs the
-intended content/default, and the menu's Changes row lists what differs: the first row's PLAY converges to the record.
+intended content/default, and the menu's Changes row lists what differs: m4 converges to the record.
 Both native and host collectors suspend blob deletion while any authoritative journal remains,
 including a malformed or newer one. Ordinary package publication/removal retains its existing
 rename transaction and disposable-scratch behavior.
 
-## The first start's setup
-
-A fresh install opens the menu and sets up there, in steps `job.status` reports: [the first start's
-setup](onboarding.md).
-
 ## The stock entry's adoption
 
 The first start after Track 5 wrote XY Forever onto a stock OP-XY finds no stock library entry and no default.
-The converge sequence's check (`mods_save.ipp` `adopt`; at the first start's setup above, or a plain power-on
+The converge sequence's check (`mods_save.ipp` `adopt`; at [the first start's setup](onboarding.md), or a plain power-on
 A doubts for a missing default, or PLAY at power-on with no record and no default) then runs the adoption, a job of B's menu loop
 (`usb_menu_adopt.cpp`, job kind 3: `job.status`, `busy` for file commands, no cancel). It reads the stock
 updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and hashes it first: only the exact
@@ -75,16 +70,11 @@ phase 1 hashing, 5 copying, 6 reading back (`done`/`total` in bytes), 7 the text
 stock image, 8 (status `storage`) the library could not be read, 17 with status `state` an `opxy-121` entry A
 lists is there already, unusable (incomplete), else 16, 18, 21 as other jobs.
 
-## The base's content set and what the first start keeps
-
-The first start's setup and a start whose base has no `content.sha256` make the base's content set
-from the live content as found; the first start also keeps the previous OS and its content: [the content set](content-set.md).
-
 ## Inspection
 
-Protocol 1.21 adds `package.list` (one item/page, inbox and library), `state.get` (paged exact
-boot-slot, content and journal records), and `storage.space` (the existing 64-bit free-byte query).
-All replies are at most 1 KiB. Package identity is the SHA-256 of exact `files.sha256` bytes; a
+`package.list` (one item/page, inbox and library), `state.get` (paged exact
+boot-slot, content and journal records), and `storage.space` (free bytes)
+report without changing anything. All replies are at most 1 KiB. Package identity is the SHA-256 of exact `files.sha256` bytes; a
 single file, including a firmware entry without a list, uses the file's own SHA-256.
 The image SHA/dependencies remain separate fields. Inbox file recognition uses bytes, not extensions.
 Large files are hashed in bounded slices with bounded memory; callers allow the documented 600-second

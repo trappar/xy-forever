@@ -3,7 +3,7 @@ import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, contentStateHead, foldersOf,
 
 export { CONTENT_STATE, CONTENT_STATE_OLD } from 'xy-forever';
 
-/** The write rule in plain words (since protocol 1.13): all of /yaffs2 except the protected names, and /fat32. */
+/** The write rule in plain words: all of /yaffs2 except the protected names, and /fat32. */
 export const WRITE_RULE = `under ${WRITE_ROOTS.join(' and ')}, never ${PROTECTED_NAMES.join(' or ')} (or inside it)`;
 
 const head = (text: string): Record<string, string> | null => contentStateHead(new TextEncoder().encode(text));

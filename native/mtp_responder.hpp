@@ -11,7 +11,7 @@
 // Two storages: "system" (system_storage) rooted at /yaffs2, "user" (user_storage) rooted at /fat32, the
 // stock OS's own files (projects, samples, presets), which A serves with its own FAT layer. A storage id of
 // 0xffffffff (all) names system. Changes (SendObjectInfo, SendObject, DeleteObject, renames) anywhere below
-// /yaffs2/ (the write rule, since 1.13) except /yaffs2/bootloader.dev (the dev-menu marker) and /yaffs2/upgrade
+// /yaffs2/ (the write rule) except /yaffs2/bootloader.dev (the dev-menu marker) and /yaffs2/upgrade
 // and below (the stock updater's inbox), both ASCII case ignored: those are read-only (ProtectionStatus 1):
 // creating answers Access_Denied, deleting Object_WriteProtected; and anywhere below /fat32/. The engine's policy (B, then A, which also follows
 // links) refuses the same. A rename stays in its storage (the name changes, never the folder).

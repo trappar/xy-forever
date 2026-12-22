@@ -72,7 +72,7 @@ class Device:
         self.seq = 0
         self.on_log = on_log
         self.log = []  # (device ms, text) of every LOG frame received
-        self.progress = []  # (phase, done, total) of every PROGRESS event received (1.37: boot.install's sectors)
+        self.progress = []  # (phase, done, total) of every PROGRESS event received (boot.install's sectors)
         self.hello_info = None  # P.Hello of the last HELLO reply (None: not seen, nothing refused)
         self.on_ask = host_trust.say_ask  # the device asks (waiting): said once per call, sent again
         # The simulator answers at once, so a whole call to it (asks included) ends within this
@@ -87,7 +87,7 @@ class Device:
             self.on_log(ms, text)
 
     def _event(self, kind, body):
-        """An event frame (seq 0): a log line or (1.37) install progress; other events are ignored."""
+        """An event frame (seq 0): a log line or install progress; other events are ignored."""
         if kind == P.LOG | P.REPLY:
             self._log_frame(body)
         elif kind == P.PROGRESS | P.REPLY and len(body) >= 16:
@@ -153,7 +153,7 @@ class Device:
 
     def pipeline(self, kind, payloads, depth, timeout):
         """(status, body) of each request in payloads (an iterable), in order, with up to depth requests in flight
-        (protocol 1.33, hello pipe=: file.read_stream, file.write_data and stage.data only; depth 1 is one at a time).
+        (hello pipe=: file.read_stream, file.write_data and stage.data only; depth 1 is one at a time).
         The device answers in order, so a reply that is missing while a later one came was lost on the way: that request
         is sent again (all three answer a resend), as is the oldest when its reply has not come in RESEND_S, then in
         twice the time each until timeout is over: a resend's reply can be lost as well. A reply to any copy counts. Closing
@@ -225,7 +225,7 @@ class Device:
         return code, body
 
     def menu_log(self, start=0):
-        """diag.menu_log (1.34): (status, boot, at, end, durable, text) of this boot's menu log from offset start;
+        """diag.menu_log: (status, boot, at, end, durable, text) of this boot's menu log from offset start;
         boot 0 until the menu read its file, at past start when older lines were dropped."""
         code, body = self.call(P.ids.MENU_LOG, struct.pack('<I', start))
         if code or len(body) < 16:
@@ -270,7 +270,7 @@ class Device:
         return host_write.Upload(data).stage(self, progress)
 
     def set_startup(self, entry_id, prepare=False):
-        """config.startup (protocol 1.45): entry_id picked as the startup firmware, as the menu's Firmware page picks
+        """config.startup: entry_id picked as the startup firmware, as the menu's Firmware page picks
         it (saved at a quiet moment; the next start switches to it). prepare: pick it and get it ready now, its content
         installed at once, still at the menu, so the next start boots straight in (device tests, and replacing the
         firmware whose content is in place); `started` then means the content switch runs as a job (device_jobs.wait).

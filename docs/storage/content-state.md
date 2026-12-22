@@ -25,10 +25,13 @@ Replaying an interrupted switch uses the same checks. A's engine renames onto an
 so B replaces the record as record -> `content-state.json.old`, `.part` ->
 record, `.old` removed; only a `.old` (a cut between) reads as switching, never as official. Legacy stock entries are usable in the official
 state or when installed for their id, an entry with its own content only when the record is installed for it; a firmware the owner added (kind `custom`,
-[package files](packages.md)) in any state: nothing is switched for it. A plain power-on never writes: an unusable default opens the menu with the reason
-("Startup <name>: content not installed" or "content needs repair"), except that a default whose content is missing
-converges (`menu.converge` mode 2 installed another entry's content for a boot once), and so does one whose
-catalog another tool changed (the switch to it runs again; [convergence](../architecture/boot/convergence.md)).
+[package files](packages.md)) in any state: nothing is switched for it.
+
+A plain power-on that finds nothing to do writes nothing. It switches first, on the menu's progress screen, then boots, when the
+startup firmware's content is missing (`menu.converge` mode 2 installed another entry's content for a boot once), a
+switch is unfinished, or another tool changed the catalog (the switch to the same entry runs again;
+[convergence](../architecture/boot/convergence.md)). With Menu at power-on set to Always, missing content or a changed catalog waits in the
+menu for m4. A startup firmware that can't boot for another reason opens the menu with that reason.
 
 ## Before migration
 

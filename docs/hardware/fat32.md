@@ -35,11 +35,10 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`), and A's
   cut between the unlink and the rename leaves the new file under the temporary name; one cut mid-write leaves a
   partial one there. Either is taken over by the next write of its kind into that folder. Renames never replace
   (EEXIST) and never cross volumes.
-- `storage.space`'s user storage (protocol 1.44): B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
+- `storage.space`'s user storage: B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
   from FSINFO's free count once read).
 - A's own code: the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
   `.oxy` and anything below `xy-forever/workspaces/`.
-- The read-only build (`FAT_READ_ONLY` in `xyf_dev/build/xyf_build.py`) links the two reads only.
 
 ## Rules (binding, with docs/SAFETY.md)
 

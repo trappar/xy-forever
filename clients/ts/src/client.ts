@@ -57,7 +57,7 @@ export interface DeviceInfo {
   readonly hello: v1.Hello;
   /** Protocol version, `1.N`. */
   readonly proto: string;
-  /** Release version and image (8 hex digits or `unknown`), from 1.15. */
+  /** Release version and image (8 hex digits or `unknown`). */
   readonly version: string | null;
   readonly image: string | null;
   readonly mode: string | null;
@@ -65,7 +65,7 @@ export interface DeviceInfo {
   readonly limits: { readonly payload: number; readonly read: number; readonly stage: number };
   /** The build answers developer commands. */
   readonly dev: boolean;
-  /** From 1.23: Ask before USB control is on, and its question's state on this connection (else null). */
+  /** Ask before USB control is on, and its question's state on this connection (else null). */
   readonly ask: boolean;
   readonly trust: Trust | null;
   /** False when USB mode on the OP-XY is MTP (hello serial=off): every command but hello is refused. */
@@ -424,7 +424,7 @@ export class Client {
     return () => this.logListeners.delete(listener);
   }
 
-  /** 1.37: progress events (boot.install and boot.uninstall: sectors written, then read back); returns the
+  /** Progress events (boot.install and boot.uninstall: sectors written, then read back); returns the
    * unsubscribe function. */
   onProgress(listener: (event: InstallProgress) => void): () => void {
     this.progressListeners.add(listener);

@@ -7,9 +7,9 @@ firmware; hold PLAY at power-on to switch back in Firmware.
 
 ## Add OP-XY firmware
 
-Run `xyf add opxy_firmware_1_2_6.tfw` to queue an official firmware file. The OP-XY checks and unpacks it at
-the next start. Add `--startup` to pick it for that start, or choose it later in Firmware. Run the command
-again with another file to queue multiple versions. This needs XY Forever protocol 1.49 or later. The
+Run `xyf add opxy_firmware_1_2_6.tfw` to add an official firmware file. The OP-XY checks and unpacks it at
+once at the menu, else at the next start. Add `--startup` to pick it for that start, or choose it later in Firmware. Run the command
+again with another file to add more versions. This needs XY Forever protocol 1.49 or later. The
 package sets its own name, so `--name` and `--replace` apply only to ZIPs.
 
 ## Stock recovery

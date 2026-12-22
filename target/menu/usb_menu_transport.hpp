@@ -15,7 +15,7 @@ extern volatile U32 composite_on;
 #endif
 U32 cdc_available();
 U32 cdc_read(uint8_t* out, U32 n);
-// hello pipe= (1.33): how many file.read_stream / file.write_data requests a tool may keep in flight, and with more
+// hello pipe=: how many file.read_stream / file.write_data requests a tool may keep in flight, and with more
 // than one their pieces take max_data bytes. Our composite's serial queues 8 KiB of requests (its OUT urbs held while
 // the ring is full) and sends each reply as one IN urb; the stock serial fallback has a 2 KiB receive ring and 512-byte
 // writes (a 4 KiB request overflowed it; a 4 KiB reply hung B on it): one at a time, 1 KiB pieces.

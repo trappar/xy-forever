@@ -23,8 +23,8 @@ coding agents.
 uv pip install xy-forever    # or: pipx install xy-forever, or run it once with uvx xy-forever …
 ```
 
-Run `xyf add opxy_firmware_1_2_6.tfw` to send a firmware file. Add `--startup` to choose it for the next start.
-The OP-XY unpacks the file at that start. From Python, call `xy_forever.firmware_tfw.add_firmware(dev, data)`
+Run `xyf add opxy_firmware_1_2_6.tfw` to add a firmware file. The OP-XY unpacks it at once at the menu, else at the
+next start. Add `--startup` to choose it for that start. From Python, call `xy_forever.firmware_tfw.add_firmware(dev, data)`
 with the connected device and the file bytes. Its return value has `id` and `name`.
 
 ## TypeScript client

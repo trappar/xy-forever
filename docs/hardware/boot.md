@@ -49,10 +49,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   image installs its own tables again. The 4 KiB pages at `0x70000000` and `0x38000000` answer such reads
   and are left alone. All these registers can be read over USB (`peek`, `0x1fc00004`, `0x1fc00100`,
   `0x1fc00200`, `0x1fc01004`, `0x1fc01100`, `0x1fc01200`).
-- **Retained heap:** `0x88a65bf8..0x8aa65bf4` (allocator table at `0x88a2a4d0`). The
-  old default module address `0x8a800000` lay inside it.
+- **Retained heap:** `0x88a65bf8..0x8aa65bf4` (allocator table at `0x88a2a4d0`).
 - **Cold layout:** ROM trampoline at `0x11a00000`, RAM loader `0x88a3477a`; no build mode embeds the
-  stock OS (the old offline modes put it at `0x8b000000`). Memory map below.
+  stock OS. Memory map below.
 - **Reboot marker:** SDRAM `0x8bfff000` ("YXFR"; magic, ~magic, reason, crash
   restarts). SDRAM survives a soft reset, not a power cycle. As B starts the OS
   (`usb_menu::home_os_start`) it leaves "menu" (`0x401`, 0 restarts) after a boot once asked over USB
@@ -63,7 +62,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   [stock contracts](stock-contracts.md)); otherwise it boots as after a power-on. Any other OS start clears the
   marker. STATUS `usb_service.boot_marker` says what this start found (`reason`, `greet`: none, unset, set, refused).
 - **WDOG0** at `0x20046000`: the stock reset `11a03518` arms it with a short count. XY Forever
-  does not use it (its watchdog guard was removed in protocol 1.14: it never recovered a hang).
+  does not use it ([no guard](../SAFETY.md#current-rules-from-device-failures)).
 - **Timing:** read the current boot's timing fields, not old stopwatch estimates. A full yaffs scan
   can take tens of seconds; a checkpoint mount is much faster. The processors have different time origins.
 
@@ -82,6 +81,6 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`); unused on B | `cold_layout.hpp`, `check_memory_map` |
 | `0x8ac10000..0x8ac20000` | B's read-ahead buffer (`link/file_client.hpp`); unused on A | `cold_layout.hpp`, `check_memory_map` |
 | `0x8ac08000..0x8ac10000`, `0x8ac20000..0x8b000000` | unused | |
-| `0x8b000000..0x8b800000` | B's mod job: 64 KiB state, then the work region (6.3 MiB peak); MTP session state (33 KiB, sim only) | `cold_layout.hpp`, `check_memory_map` |
+| `0x8b000000..0x8b800000` | B's job region: 64 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
 | `0x8c000000..0x8c03c000` | B's framebuffer | |

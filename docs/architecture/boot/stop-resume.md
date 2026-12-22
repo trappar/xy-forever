@@ -19,11 +19,11 @@ STOP or a power cut leaves the record:
 
 Each step skips what is done (the plan is computed again from what is on disk). A failure that is not a STOP
 replaces the record with `"plan":"failed"`, so a failing plan does not run again by itself. The menu says why, and
-PLAY on the first row tries again.
+m4 tries again.
 
 SHIFT + m4 (apply, no boot) keeps the same record and stops, resumes and fails the same way.
 
-A boot once (PLAY on another firmware, `library.boot`, `menu.converge` mode 2) runs the saved pack changes as its
+A boot once (`library.boot`, `menu.converge` mode 2) runs the saved pack changes as its
 plan but converges nothing for the default, so its end writes `"plan":"once"` instead of the fingerprint: the
 menu start does not resume it, and a plain power-on converges the default as usual.
 

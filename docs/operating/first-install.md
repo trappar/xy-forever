@@ -52,9 +52,8 @@ build `fixtures` verified (`doctor`, "verified build"), as in [at the device](at
 3. Ask: Track 2 (exit), Track 5 ("write os to boot partition"), wait for "firmware written ok!", switch off
    and on.
 
-At first start XY Forever opens its menu and runs the setup there: it checks the device's stock copy in
-`/upgrade`, adds OS 1.2.1 to the library with its content set, reads the content packs and saves the base, asking
-nothing (Menu at power-on stays PLAY held). No key is needed; `job.status` and `uv run xyf-host menu-log` show each
+At first start XY Forever opens its menu and runs [the setup](../storage/onboarding.md) there, asking
+nothing. No key is needed; `job.status` and `uv run xyf-host menu-log` show each
 step, and until it ends the menu opens at every start. To open the menu later, start `uv run xyf-host --timeout 120 status` first, then ask for a power-on
 holding PLAY, released at the logo. First-start errors: [troubleshooting](../guide/troubleshooting.md).
 

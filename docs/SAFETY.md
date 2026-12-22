@@ -51,7 +51,7 @@ What XY Forever's code guarantees; changing one is a design change.
   fails, the window stays mounted and the restart paths still reset (by design: the next
   mount scans fully); CONTINUE never boots then. A silent B only ends A's session: no restart.
 
-- **What may be changed by hand** (MTP and the serial file commands; protocol 1.13): everything on
+- **What may be changed by hand** (MTP and the serial file commands): everything on
   `/yaffs2` is writable, `user/` and the root included, except (1) `/yaffs2/bootloader.dev`: never
   changed, replaced, renamed or deleted, nothing renamed onto it; (2) `/yaffs2/upgrade/` (the stock
   updater's inbox): nothing written, created, renamed into or deleted inside it, `upgrade` itself never
@@ -105,10 +105,10 @@ Keep a known-good build and its dev-menu kit ready at all times.
 ## Current rules from device failures
 
 - **There is no guard (watchdog).** No processor arms WDOG0, and no host command or pass step
-  turns one on: `diag.guard` (0x33) and `diag.hang` (0x60) are retired since protocol 1.14. Nothing
-  recovers a hang but a manual power cycle: stop on a suspected hang and request one. Restarting B
-  alone freezes the device; never send REBOOT after a suspected lone A restart. Builds before 1.14
-  still answer `diag.guard`: never send it to them either.
+  turns one on: `diag.guard` (0x33) and `diag.hang` (0x60) are retired; never send `diag.guard` to a
+  build that still answers it. Nothing recovers a hang but a manual power cycle: stop on a suspected
+  hang and request one. Restarting B alone freezes the device; never send REBOOT after a suspected
+  lone A restart.
 - **A fault on B while its menu has the screen** shows the crash screen (cause, addresses) and B halts until a
   power cycle; no reset, no storage write (`key_ui_crash.ipp`). Outside the menu the stock vector runs.
 - **Never leave hold on with no host attached.** Hold and the old guard together caused a
