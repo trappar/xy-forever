@@ -227,7 +227,6 @@ void label_at(uint16_t* fb, uint32_t i, const char* label, Color color) {
 void blank_frame(Frame& f, const char* title, const Chrome* chrome) { // field by field: no memset in the cold build
     f.title = title;
     f.detail = 0;
-    f.meter_used = f.meter_total = 0;
     f.detail_bad = f.shift = false;
     f.columns = 0;
     f.column_count = 0;
@@ -269,12 +268,6 @@ void draw_frame(uint16_t* fb, const Frame& f) {
     if (f.detail && *f.detail) {
         const int w = font::width(f.detail, font::small);
         font::draw(fb, right - w, base, f.detail, font::small, f.detail_bad ? tone::accent : tone::dim, black);
-        if (f.meter_total) {                     // the prototype's 44 x 3 px meter, 8 px left of the detail
-            const bool over = f.meter_used > f.meter_total;
-            fill(fb, right - w - 52, base - 5, 44, 3, tone::track);
-            fill(fb, right - w - 52, base - 5, over ? 44 : int(scale(44, f.meter_used, f.meter_total)), 3,
-                 over ? tone::accent : tone::fg);
-        }
     }
     fill(fb, 0, line, frame_w, 1, tone::divider);
     // The columns, packed to the left.

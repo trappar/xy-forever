@@ -48,7 +48,7 @@ class PeerBootTests(unittest.TestCase):
 
     def step(self, server, client):
         if client.phase() == ADMIT:
-            self.assertEqual(client.admit(client.digest()), OK)
+            self.assertEqual(client.admit(), OK)
         request = self.request(client)
         status, data = self.serve(server, request)
         self.assertEqual(status, OK)
@@ -58,7 +58,7 @@ class PeerBootTests(unittest.TestCase):
     def advance(self, server, client, phase):
         while client.phase() != phase:
             if phase == RESTORE and client.phase() == ADMIT:
-                self.assertEqual(client.admit(client.digest()), OK)
+                self.assertEqual(client.admit(), OK)
                 continue
             self.step(server, client)
 
@@ -93,7 +93,6 @@ class PeerBootTests(unittest.TestCase):
                 self.assertEqual(bytes(self.destination[:size]), image)
                 self.assertEqual(bytes(self.destination[size:]), bytes(len(self.destination) - size))
                 self.assertEqual(client.image_size(), size)
-                self.assertEqual(client.digest(), bytes(32))
 
     def test_full_eight_mib_limit_still_reserves_extra_sector(self):
         server, client = self.setup_pair(bytes(8 * 1024 * 1024))
@@ -114,7 +113,6 @@ class PeerBootTests(unittest.TestCase):
         server, client = self.setup_pair(bytes(513))
         self.advance(server, client, ADMIT)
         self.assertEqual(client.request()[0], WAITING)
-        self.assertEqual(client.admit(b'\1' * 32), IDENTITY)  # not the metadata's digest
         self.assertFalse(server.ready())
 
     def test_each_copy_is_crc_checked_once(self):

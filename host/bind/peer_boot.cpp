@@ -1,6 +1,5 @@
 // native/peer_boot.hpp: the owner (Server) and peer (Client) state machines over bytearrays the test keeps and
 // changes (tests/test_peer_boot.py).
-#include <cstring>
 #include <tuple>
 #include <vector>
 #include <nanobind/nanobind.h>
@@ -15,13 +14,6 @@ namespace {
 const Byte* bytes_of(const nb::bytes& b) { return reinterpret_cast<const Byte*>(b.data()); }
 Byte* bytes_of(nb::bytearray& b) { return static_cast<Byte*>(b.data()); }
 nb::bytes as_bytes(const Byte* b, size_t n) { return nb::bytes(reinterpret_cast<const char*>(b), n); }
-
-hash::Digest digest_of(const nb::bytes& b) {
-    if (b.size() != 32) throw nb::value_error("digest: 32 bytes");
-    hash::Digest digest;
-    std::memcpy(digest.bytes, b.data(), 32);
-    return digest;
-}
 
 // The image the owner serves: a bytearray the test may change while the server holds it.
 struct Server {
@@ -86,10 +78,9 @@ void bind_peer_boot(nb::module_ m) {
                 return static_cast<int>(c.client.accept(result, bytes_of(b), static_cast<U32>(b.size())));
             },
             nb::arg("result"), nb::arg("data").none())
-        .def("admit", [](Client& c, nb::bytes digest) { return static_cast<int>(c.client.admit(digest_of(digest))); })
+        .def("admit", [](Client& c) { return static_cast<int>(c.client.admit()); })
         .def("phase", [](Client& c) { return static_cast<int>(c.client.phase()); })
         .def("ready", [](Client& c) { return c.client.ready(); })
         .def("image_size", [](Client& c) { return c.client.image_size(); })
-        .def("digest", [](Client& c) { return as_bytes(c.client.digest().bytes, 32); })
         .def("crc", [](Client& c) { return c.client.crc(); });
 }

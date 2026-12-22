@@ -139,13 +139,11 @@ test('hello', () => {
   const product = v1.GOLDEN.find((g) => g.message === 'hello' && g.direction === 'reply');
   const hello = v1.parseHello(product!.fields['info'] as string);
   assert.equal(hello.proto, v1.VERSION);
-  assert.equal(hello.preV1, false);
   for (const name of Object.keys(v1.COMMANDS) as v1.CommandName[])
     // stage2.info: only with stage 2 loaded
     assert.equal(hello.answers(v1.TYPE[name]), v1.COMMANDS[name].switch !== 'XYF_STAGE2_LOADED');
   assert.equal(hello.answers(0x06), false);
   const old = v1.parseHello('XYF1;service=usb;role=b;proto=1');
-  assert.equal(old.preV1, true);
   assert.equal(old.answers(v1.TYPE.hello), false);
 });
 

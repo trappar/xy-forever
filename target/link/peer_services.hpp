@@ -110,9 +110,9 @@ public:
     void stage(U32 idle_ms, U32 handshake_ms); // both roles, before begin
     Result begin(services::Phase phase, Byte* scratch, U32 scratch_capacity, Byte* destination,
                  U32 destination_capacity, U32 now_ms, U32 timeout_ms);
-    // Role0: the boot image, identified by size and CRC-32 (crc: of these bytes); digest is zeroed.
-    Result freeze_image(const Byte* image, U32 size, U32 crc, xyf_core::hash::Digest& digest);
-    Result admit(const xyf_core::hash::Digest& admitted);
+    // Role0: the boot image, identified by size and CRC-32 (crc: of these bytes).
+    Result freeze_image(const Byte* image, U32 size, U32 crc);
+    Result admit(); // role1, once the caller has admitted the received image (its LDR)
     // Role0, before begin: in RPC mode, while nothing is frozen, a pending
     // stock storage request (slave pool slot at primary+4) is handed to
     // serve(context, request, session); the
@@ -129,9 +129,6 @@ public:
     // role0 once the release byte arrives after a completed transfer and
     // restore; role1 once the release reply after restore is zero.
     bool committed() const;
-    // Role1 after a complete transfer (admit phase): the digest the owner announced, which the
-    // caller passes to admit() after its own LDR admission.
-    const xyf_core::hash::Digest& received_digest() const { return client_.digest(); }
     U32 received_crc() const { return client_.crc(); } // checked over the received bytes
     Result freeze_blob(const Byte* data, U32 size);
     void refuse();

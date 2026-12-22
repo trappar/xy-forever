@@ -170,8 +170,7 @@ U32 Stock121PeerSession::blobs() const { return blobs_; }
 Result Stock121PeerSession::freeze_blob(const Byte* data, U32 size) {
     if (role() || !opened_ || failed_ || agreed_ || declined_ || server_.phase() != xyf_core::peer::Phase::waiting)
         return Result::unavailable;
-    xyf_core::hash::Digest digest;
-    const Result frozen = freeze_image(data, size, xyf::crc::update(0, data, size), digest);
+    const Result frozen = freeze_image(data, size, xyf::crc::update(0, data, size));
     if (frozen == Result::ok) blob_ = true;
     return frozen;
 }
@@ -194,7 +193,7 @@ U32 Stock121PeerSession::echoes() const { return echoes_; }
 U32 Stock121PeerSession::commands_seen() const { return commands_seen_; }
 U32 Stock121PeerSession::last_command() const { return last_command_; }
 bool Stock121PeerSession::link_ready() const { return opened_ && !failed_ && diagnostic_.link_initialized == 1; }
-Result Stock121PeerSession::freeze_image(const Byte* image, U32 size, U32 crc, xyf_core::hash::Digest& digest) {
+Result Stock121PeerSession::freeze_image(const Byte* image, U32 size, U32 crc) {
     if (!opened_ || failed_ || role() || agreed_) return Result::unavailable;
 #if defined(__bfin__) || defined(XYF_SIM)
     const U32 begin = XYF_ADDR(U32, image), scratch = XYF_ADDR(U32, scratch_);
@@ -203,15 +202,13 @@ Result Stock121PeerSession::freeze_image(const Byte* image, U32 size, U32 crc, x
         return fail(Result::bounds);
 #endif
     // Boot transfers are identified by size and CRC-32 (manifest.json); no SHA-256 (~0.7 s per pass).
-    digest = xyf_core::hash::Digest();
     if (server_.freeze(image, size, crc) != xyf_core::peer::Status::ok) return fail(Result::identity);
     frozen_size_ = size;
     diagnostic_.stage = Stage::serving;
     return Result::ok;
 }
-Result Stock121PeerSession::admit(const xyf_core::hash::Digest& admitted) {
-    if (!opened_ || failed_ || !role() || client_.phase() != xyf_core::peer::Phase::admit) return Result::unavailable;
-    if (client_.admit(admitted) != xyf_core::peer::Status::ok) return fail(Result::identity);
+Result Stock121PeerSession::admit() {
+    if (!opened_ || failed_ || !role() || client_.admit() != xyf_core::peer::Status::ok) return Result::unavailable;
     diagnostic_.stage = Stage::receiving;
     return Result::ok;
 }
@@ -741,9 +738,7 @@ Result Stock121PeerSession::poll(U32 now) {
             }
         } else {
             if (blob_) {
-                if (client_.phase() == xyf_core::peer::Phase::admit &&
-                    client_.admit(client_.digest()) != xyf_core::peer::Status::ok)
-                    return fail(Result::identity);
+                if (client_.phase() == xyf_core::peer::Phase::admit) client_.admit();
                 if (client_.phase() == xyf_core::peer::Phase::release) {             // blob restored: back to held
                     client_.stop();
                     transferring_ = false;

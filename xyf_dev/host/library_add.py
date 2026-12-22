@@ -91,7 +91,7 @@ def missing_note(entry_id):
 
 def plan(args, capacity, out=print):
     """Checks and prints the plan -> (exit code, [(remote path, bytes)] to write, or None: stop here)."""
-    if getattr(args, 'command', 'library-add') != 'library-add':
+    if args.command != 'library-add':
         if args.command == 'library-remove' and not ID.fullmatch(args.id):
             out('refused: ' + ID_RULE)
             return 2, None
@@ -189,13 +189,13 @@ def _remove_workspace(session, entry_id):
 def write(dev, args, files, out=print):
     """One host job over the device's existing single-job exclusion and file primitives."""
     try:
-        if getattr(args, 'command', '') == 'library-remove' and args.id == 'opxy-121' and recovery.supported(dev):
+        if args.command == 'library-remove' and args.id == 'opxy-121' and recovery.supported(dev):
             raise package_store.StoreError('OP-XY 1.2.1 is kept for stock recovery.')
         with package_store.Session(dev) as session:
-            if getattr(args, 'command', 'library-add') == 'library-remove':
+            if args.command == 'library-remove':
                 session.remove(LIBRARY.rstrip('/') + '/' + args.id)
                 _remove_workspace(session, args.id)
-            elif getattr(args, 'command', 'library-add') == 'library-add':
+            elif args.command == 'library-add':
                 base = LIBRARY + args.id + '/'
                 body = {path[len(base) :]: data for path, data in files}
                 body['files.sha256'] = package_store.list_text(body)
@@ -208,12 +208,12 @@ def write(dev, args, files, out=print):
                             sources[rel] = source.read_bytes()
                     session.retain(read_files_sha256(body[LIST]), sources, factory=True)
                 _, removed = session.replace(base.rstrip('/'), body)
-            if getattr(args, 'command', 'library-add') != 'library-add':
+            if args.command != 'library-add':
                 removed = session.collect()
         out(
             '%s%s: ok%s'
             % (
-                getattr(args, 'command', 'library-add'),
+                args.command,
                 ' ' + args.id if hasattr(args, 'id') else '',
                 ' (no content list)' if files and len(files) == 2 else '',
             )

@@ -9,17 +9,16 @@ import zlib
 from pathlib import Path
 
 from .census_usb import usb_menu
-from .probe_report import decode
 
 MAGIC = 0x31534E43
 HEADER = 64
+REPORT = 360  # bytes before the dump
 
 
 def parse(data):
-    if len(data) < 360 + HEADER:
+    if len(data) < REPORT + HEADER:
         raise ValueError('Census file too short')
-    report = decode(data[:360])
-    dump = data[360:]
+    dump = data[REPORT:]
     words = struct.unpack_from('<11I', dump)
     if words[0] != MAGIC or words[1] != 1 or words[2] != len(dump) or words[3] > 32:  # 16, product 24
         raise ValueError('Census header differs')
@@ -38,7 +37,7 @@ def parse(data):
         heap_brk=hex(words[8]),
         heap_result=words[10],
     )
-    return report, header, regions, dump
+    return header, regions, dump
 
 
 def read(regions, dump, address, size=4):
@@ -799,7 +798,7 @@ def main():
     parser.add_argument('census', type=Path)
     parser.add_argument('--extract', type=Path, help='write each region as <address>.bin here')
     args = parser.parse_args()
-    report, header, regions, dump = parse(args.census.read_bytes())
+    header, regions, dump = parse(args.census.read_bytes())
     if args.extract:
         args.extract.mkdir(parents=True, exist_ok=True)
         for r in regions:
@@ -808,9 +807,7 @@ def main():
         json.dumps(
             dict(
                 header=header,
-                role_byte=report['before']['role'],
                 regions=[dict(address=hex(r['address']), bytes=r['bytes']) for r in regions],
-                heap_result=report['heap_result'],
                 boot_keys=boot_key_snapshot(regions, dump),
                 key_ui=key_ui(regions, dump),
                 peer_probe=peer_probe(regions, dump),

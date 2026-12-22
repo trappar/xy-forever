@@ -136,7 +136,7 @@ class FileBootTest(unittest.TestCase):
         )
         # b (role 1): every received image is admitted before the session may release.
         client = body(SOURCE, 'bool role1_menu_boot(U32& bytes) {')
-        parts = client.split('session.admit(received)')
+        parts = client.split('session.admit()')
         self.assertEqual(len(parts), 2)  # one receive loop
         self.assertIn('r.admit_reason = admit(', parts[0])
         self.assertIn('if (r.admit_reason != reason_ok) break;', parts[0])

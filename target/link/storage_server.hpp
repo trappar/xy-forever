@@ -49,9 +49,8 @@
 namespace xy_forever { namespace storage_server {
 static const uint32_t magic = 0x31565352u;          // "RSV1"
 static const uint32_t command_item = 3;             // command item: the engine, read-only
-static const uint32_t settle_ms = 50;               // b: quiet after the command so a observes it
 static const uint32_t max_log = 16, max_fds = 4, max_path = 240;
-static const uint32_t partition_class = 0x11907694u, path_class = 0x119076b4u, read_class = 0x11907368u;
+static const uint32_t partition_class = 0x11907694u, path_class = 0x119076b4u;
 static const uint32_t path_buffer = 0x8803f6e0u;    // stock slave path body (889f8d94 stage 1)
 enum ErrorCode : uint32_t { error_badf = 9, error_access = 13, error_busy = 16, error_mfile = 24, error_rofs = 30 };
 // XY Forever USB install: after b's op-10 command

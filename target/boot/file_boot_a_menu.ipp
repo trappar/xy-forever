@@ -255,18 +255,14 @@ void a_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession&
     r.storage_safe = storage.safe_to_handoff() && r.storage_end == U32(cold_storage::Result::ok);
     if (reason == reason_ok && !r.storage_safe) reason = reason_unmount;
     r.load_reason = reason == reason_ok ? r.load_reason : reason;
-    xyf_core::hash::Digest digest;
     bool serve = false;
     if (reason == reason_ok) {
         // crc: a_prepare's CRC of exactly these staged bytes (checked against manifest.json).
         const U32 freeze_start = now();
-        serve = session.freeze_image(XYF_PTR(const Byte*, staging), bytes, crc, digest) == SessionResult::ok;
+        serve = session.freeze_image(XYF_PTR(const Byte*, staging), bytes, crc) == SessionResult::ok;
         r.timing.a_freeze_ms = now() - freeze_start;
         r.timing.valid |= xyf_boot::timing_freeze;
         if (serve) {
-            for (U32 i = 0; i != 8; ++i)
-                r.digest[i] = digest.bytes[4 * i] | U32(digest.bytes[4 * i + 1]) << 8 |
-                              U32(digest.bytes[4 * i + 2]) << 16 | U32(digest.bytes[4 * i + 3]) << 24;
             r.image_bytes = bytes;
             r.image_crc = crc;
         }

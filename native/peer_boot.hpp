@@ -1,6 +1,6 @@
 #ifndef XYF_PEER_BOOT_HPP
 #define XYF_PEER_BOOT_HPP
-#include "hash.hpp"
+#include "ldr.hpp"
 namespace xyf_core { namespace peer {
 // A storage RPC observed in bootloader 1.2.1.
 struct Request {
@@ -14,7 +14,7 @@ static const U32 maximum_sectors = 128;
 // Selected images must already pass LDR admission. Borrowed source storage must
 // remain immutable and live through handoff; output buffers must not overlap it.
 // No NAND operations occur here.
-// The metadata carries a zero digest; the image is identified by size and CRC-32 (the library's manifest.json
+// The image is identified by size and CRC-32 (the library's manifest.json
 // check). Each copy is CRC-checked once: the owner's by its caller, the client's as it arrives; both check their
 // boot copy at hand-off.
 class Server {
@@ -33,11 +33,11 @@ private:
     Phase phase_;
     bool metadata_read_;
 };
-// Loader-owned metadata extension carries a 32-byte digest (zero). The first
+// Loader-owned metadata extension carries 32 zero bytes (once a digest). The first
 // fourteen bytes retain stock v3 clear boot-partition semantics. The extension
 // is a new loader design, not a claim about a stock authentication mechanism.
-// The client pauses at admit until its caller validates the received LDR and
-// returns the metadata's digest. The owner may enter after a successful
+// The client pauses at admit until its caller has validated the received LDR.
+// The owner may enter after a successful
 // release response is generated. Lost replies can strand the peer: this is image
 // agreement, not an atomic simultaneous launch protocol.
 class Client {
@@ -46,17 +46,15 @@ public:
     Status initialize(Byte* destination, U32 capacity);
     Status request(Request& request) const;
     Status accept(U32 device_result, const Byte* bytes, U32 size);
-    Status admit(const hash::Digest& admitted);
+    Status admit();
     void stop();
     bool ready() const;
     Phase phase() const;
     U32 image_size() const;
-    const hash::Digest& digest() const;
     U32 crc() const;                 // the metadata CRC-32, checked over the received bytes
 private:
     Byte* destination_;
     U32 capacity_, size_, crc_, sectors_, next_sector_, running_;
-    hash::Digest digest_;
     Phase phase_;
 };
 }}

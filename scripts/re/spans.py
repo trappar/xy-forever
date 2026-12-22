@@ -60,7 +60,7 @@ def main(files):
     dumps = []
     for c in sorted(glob.glob(str(REPORTS / 'test-0*' / '**' / '*.bin'), recursive=True)):
         try:
-            _, hdr, regions, dump = census.parse(open(c, 'rb').read())
+            hdr, regions, dump = census.parse(open(c, 'rb').read())
             dumps.append((c, hdr['role'], regions, dump))
         except Exception:
             pass

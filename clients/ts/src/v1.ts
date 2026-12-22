@@ -533,8 +533,8 @@ export class FrameParser {
 // ---- hello -------------------------------------------------------------------------------------
 
 /**
- * A hello reply's text. A device without a valid `cmds` (`preV1`: a build before the first release) answers nothing
- * a client sends: XY Forever has to be updated.
+ * A hello reply's text. A device without a valid `cmds` (a build before the first release) answers nothing a client
+ * sends: XY Forever has to be updated.
  */
 export class Hello {
   readonly text: string;
@@ -557,10 +557,6 @@ export class Hello {
     this.major = this.proto.split('.')[0] ?? '';
     const cmds = keys['cmds'] ?? '';
     this.cmds = /^[0-9a-f]{32}$/.test(cmds) ? BigInt('0x' + cmds) : null;
-  }
-
-  get preV1(): boolean {
-    return this.cmds === null;
   }
 
   /** Whether this build answers request type `type`. */

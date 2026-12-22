@@ -69,7 +69,7 @@ struct Result {
     uint32_t start_cycles, storage_ms, hash_ms,
         link_ms;   // b: storage_ms = a's first command answer, hash_ms = the longest wait for one
     uint32_t admit_ms, end_ms, stack_used, received_bytes;
-    uint32_t digest[8];
+    uint32_t digest[8];                                // always 0: kept for the layout (census.py)
     cold_storage::Diagnostic storage;
     peer_services::Diagnostic diagnostic;
     LibraryInfo library;                               // since version 2
