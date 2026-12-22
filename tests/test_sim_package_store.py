@@ -11,7 +11,7 @@ import pytest
 from sim_base import Driver
 from test_ldr import image
 
-from xy_forever import firmware_tfw, recovery, xyf_entry
+from xy_forever import firmware_tfw, native_json, recovery, xyf_entry
 from xy_forever import package_store as S
 from xy_forever import usb_proto as P
 from xy_forever.common import Refused
@@ -152,12 +152,19 @@ class Packages(Driver, unittest.TestCase):
     @pytest.mark.sim
     def test_idle_menu_frees_unreferenced_blobs(self):
         # While the menu sits idle (no host request, no job) the idle collector frees blobs nothing refers to:
-        # the menu's own page_busy polls must not stop it, only work that needs storage does.
+        # the menu's own page_busy polls must not stop it, only work that needs storage does. The blob of an installed
+        # file stays, though its entry is gone: the switch away needs it. (An entry without content keeps it anyway.)
         orphans = [hashlib.sha256(b'orphan %d' % i).hexdigest() for i in range(3)]
         blobs = self.root / 'xy-forever/blobs'
         blobs.mkdir(exist_ok=True)
         for i, sha in enumerate(orphans):
             (blobs / sha).write_bytes(b'orphan %d' % i)
+        installed = blobs / hashlib.sha256(b'installed').hexdigest()
+        installed.write_bytes(b'installed')
+        (self.root / 'xy-forever/content-state.json').write_bytes(
+            native_json.content_state('installed', 'gone', [('display/mine.svg', installed.name)])
+        )
+        shutil.rmtree(self.root / 'xy-forever/firmware/opxy-121-stock')
         self.sim.control('cut')  # the device boots again with them in place, then idles at the menu
         self.reconnect()
         self.dev.t.close()  # no host session: the menu is idle
@@ -165,6 +172,8 @@ class Packages(Driver, unittest.TestCase):
         while any((blobs / sha).exists() for sha in orphans):
             self.assertLess(time.monotonic(), until, [sha for sha in orphans if (blobs / sha).exists()])
             self.sim.advance(1000)
+        self.sim.advance(1000)  # past the last delete
+        self.assertTrue(installed.exists())
 
     def track_reads(self):
         """Observe the first request for each read, whether the host collects the bytes or hashes them."""
