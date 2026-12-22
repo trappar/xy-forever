@@ -411,6 +411,17 @@ class NativeZipTests(unittest.TestCase):
         for archive in variants:
             self.assertNotEqual(self.run_bridge('list', archive).returncode, 0)
 
+    def test_write_boundaries_and_matches_across_the_window(self):
+        # A repeated phrase straddles each 4 KiB write boundary, including the 32 KiB history wrap.
+        data = random.Random(407).randbytes(2051) * 34
+        for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            for end in (4095, 4096, 4097, 32767, 32768, 32769, len(data)):
+                with self.subTest(method=method, end=end):
+                    archive = zip_bytes([('sample', data[:end])], method)
+                    result = self.run_bridge('extract', archive, 'sample')
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, data[:end])
+
     def test_read_and_sink_failures_propagate(self):
         archive = zip_bytes([('a', b'read error')])
         for command, status in (('fail-read', b'io'), ('fail-sink', b'sink')):

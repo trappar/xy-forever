@@ -440,24 +440,6 @@ U32 pack_import_window(PackImportJob& j) {
     return P::s_ok;
 }
 
-// One piece to A, left out (file_client::write_start copies it): B decrypts, inflates and hashes the next piece while
-// A writes this one.
-bool pack_import_flush(PackImportJob& j) {
-    if (!j.pending_bytes) return true;
-    const bool collected = pack_import_collect(j);
-    j.source.settle(); // the source's read-ahead, if out (a failure: its next read)
-    if (!collected) return false;
-    const auto sent = file_client::put_blob_start(j.pending, j.pending_bytes);
-    if (sent.outcome) {
-        j.io.fail(sent);
-        pack_fail(U32(ps_extract) << 8 | site_flush, (j.member - 1) << 16 | 0x8000u | sent.outcome, 0);
-        return false;
-    }
-    j.put_bytes = j.pending_bytes;
-    j.pending_bytes = 0;
-    return true;
-}
-
 bool pack_import_sink(void* context, const uint8_t* data, U32 count) {
     auto& j = *static_cast<PackImportJob*>(context);
     if (!j.hash.update(data, count)) return false;
@@ -467,13 +449,20 @@ bool pack_import_sink(void* context, const uint8_t* data, U32 count) {
         else j.buffered = firmware_buffer_bytes;
         return true;
     }
-    while (count) {
-        const U32 room = sizeof(j.pending) - j.pending_bytes;
-        const U32 n = count < room ? count : room;
-        for (U32 i = 0; i != n; ++i) j.pending[j.pending_bytes++] = *data++;
-        count -= n;
-        if (j.pending_bytes == sizeof(j.pending) && !pack_import_flush(j)) return false;
+    // The ZIP sink hands over one write at a time. put_blob_start copies it before returning,
+    // so B can immediately reuse the window and decode the next piece while A writes this one.
+    static_assert(zip::output_piece == file_client::piece_max, "one write per piece");
+    if (!count) return true;
+    const bool collected = pack_import_collect(j);
+    j.source.settle(); // the source's read-ahead, if out (a failure: its next read)
+    if (!collected) return false;
+    const auto sent = file_client::put_blob_start(data, count);
+    if (sent.outcome) {
+        j.io.fail(sent);
+        pack_fail(U32(ps_extract) << 8 | site_flush, (j.member - 1) << 16 | 0x8000u | sent.outcome, 0);
+        return false;
     }
+    j.put_bytes = count;
     return true;
 }
 }

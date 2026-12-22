@@ -305,7 +305,7 @@ Status extract(const Archive& archive, U32 index, InflateWorkspace& workspace, c
         U32 offset = 0, running = 0xffffffffu;
         while (offset < entry.size) {
             U32 chunk = entry.size - offset;
-            if (chunk > sizeof(workspace.window)) chunk = sizeof(workspace.window);
+            if (chunk > output_piece) chunk = output_piece;
             for (U32 copied = 0; copied < chunk;) {
                 if (!checkpoint(work)) return Status::cancelled;
                 U32 count = chunk - copied;

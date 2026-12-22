@@ -11,6 +11,8 @@ struct Reader {
     U32 size;
     bool (*read)(void*, U32 offset, Byte* output, U32 count);
 };
+// Deliver one storage write at a time. The decoder still retains all 32 KiB of match history.
+constexpr U32 output_piece = 4096;
 struct Sink {
     void* context;
     bool (*write)(void*, const Byte*, U32 count); // null discards validated output

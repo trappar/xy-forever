@@ -4,6 +4,7 @@
 #include "content/tfw_device_check.hpp"
 #include "usb/usb_proto.hpp"
 #include "platform/clock.hpp"
+#include "platform/copy.hpp"
 
 namespace xy_forever { namespace tfw_import {
 namespace {
@@ -241,7 +242,8 @@ bool Source::read_file(uint32_t offset, xyf_core::Byte* out, uint32_t count) {
         if ((offset < cached_at_ || offset - cached_at_ >= cached_bytes_) && !load(offset)) return false;
         const uint32_t skip = offset - cached_at_, available = cached_bytes_ - skip;
         const uint32_t n = count < available ? count : available;
-        for (uint32_t i = 0; i != n; ++i) *out++ = cached_[skip + i];
+        xyf::bytes::copy(out, cached_ + skip, n);
+        out += n;
         offset += n;
         count -= n;
     }

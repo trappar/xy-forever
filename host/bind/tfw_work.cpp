@@ -172,7 +172,7 @@ void run(Source& s) {
     p.writes = p.written = 0;
     p.stop_on_output = true;
     CHECK(zip::extract(archive, 1, inflate, {&s, sink}, extracted, &extraction) == zip::Status::cancelled);
-    CHECK(!extracted.produced && p.written == 32768 && p.writes == 1 && p.keys == 1);
+    CHECK(!extracted.produced && p.written == 4096 && p.writes == 1 && p.keys == 1);
     decrypted.close();
 
     p = {};
