@@ -438,7 +438,7 @@ void bind_mods(nb::module_ m) {
         }
     });
     // A full repaint (as after any other screen), or an incremental update of what the framebuffer holds.
-    m.def("mods_update", [](nb::handle fb) { mods::draw_progress(Frame(fb), run, &bridge_chrome, frame); });
+    m.def("mods_update", [](nb::handle fb) { return mods::draw_progress(Frame(fb), run, &bridge_chrome, frame); });
     m.def("mods_draw", [](nb::handle fb) {
         frame.drawn = 0;
         mods::draw_progress(Frame(fb), run, &bridge_chrome, frame);

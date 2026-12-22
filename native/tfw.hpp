@@ -81,6 +81,11 @@ private:
     Header header_;
     char filename_[129];
     Work* work_;
+    // raw_read's place: chain_ is the ciphertext block before chain_at_ (block aligned), so a read on from the last
+    // one fetches no block twice.
+    static const U32 not_read = 0xffffffffu;
+    U32 chain_at_;
+    Byte chain_[16];
     bool ready_;
 };
 // Keyless: checks the header's structure and hashes the ciphertext (every byte after the

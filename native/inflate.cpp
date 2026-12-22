@@ -224,8 +224,9 @@ struct Output {
             status = Status::cancelled;
             return false;
         }
-        crc = crc32_update(crc, workspace.window, count);  // per chunk, not per byte
-        if (count && sink.write && !write_to_sink(sink, workspace.window, count)) {
+        const Byte* const piece = workspace.window + ((produced - count) & 32767u);
+        crc = crc32_update(crc, piece, count);
+        if (count && sink.write && !write_to_sink(sink, piece, count)) {
             status = Status::sink;
             return false;
         }
@@ -238,14 +239,14 @@ struct Output {
         }
         workspace.window[produced & 32767u] = value;
         ++produced;
-        return (produced & 32767u) || flush(32768);
+        return (produced % output_piece) || flush(output_piece);
     }
     bool finish() {
         if (produced != expected) {
             status = Status::bounds;
             return false;
         }
-        return flush(produced & 32767u);
+        return flush(produced % output_piece);
     }
 };
 
@@ -442,7 +443,7 @@ int fast(Bits& bits, Output& output, InflateWorkspace& workspace) {
             if (bits.buffered - bits.cursor <= fast_input) return 0;
         }
         if ((bits.cursor & 1u) && !bits.even()) return -1;
-        // The window's last byte is left to Output::byte, which flushes the window when it is full.
+        // Leave the last byte of each piece to Output::byte so a match crossing it flushes exactly once.
         const U32 at = output.produced & 32767u, room = output.expected - output.produced;
         r.value = bits.value;
         r.count = bits.count;
@@ -450,7 +451,8 @@ int fast(Bits& bits, Output& output, InflateWorkspace& workspace) {
         r.in = workspace.input + bits.cursor;
         r.in_last = workspace.input + (bits.buffered - fast_input);
         r.out = workspace.window + at;
-        r.end = workspace.window + (room < 32767u - at ? at + room : 32767u);
+        const U32 last = at | (output_piece - 1);
+        r.end = workspace.window + (room < last - at ? at + room : last);
         run(r);
         const U32 taken = static_cast<U32>(r.in - (workspace.input + bits.cursor));
         bits.value = r.value;

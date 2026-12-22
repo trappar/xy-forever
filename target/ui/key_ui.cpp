@@ -2,6 +2,7 @@
 #include "platform/hw.hpp"
 #include "spans/span_check.hpp"
 #include "platform/smmr.hpp"
+#include "platform/packet_engine.hpp"
 #include "boot/cold_layout.hpp"
 #include "ui/key_ui.hpp"
 #include "platform/cold_heap.hpp"
@@ -103,7 +104,10 @@ uint32_t stack_used(uint32_t begin) {
 // One noinline wrapper per stock entry: the address load stays next to its
 // call, which keeps the builder's call-target audit straight-line and exact.
 __attribute__((noinline)) void delay_us(uint32_t us) { reinterpret_cast<Delay*>(0x88a3426au)(us); }
-__attribute__((noinline)) void poll() { reinterpret_cast<Poll*>(0x88a24922u)(psoc); }
+__attribute__((noinline)) void poll() {
+    const xyf::packet_engine::Hold hold; // its companion update decrypts
+    reinterpret_cast<Poll*>(0x88a24922u)(psoc);
+}
 __attribute__((noinline)) void set_key_callback(void (*cb)(uint32_t, uint32_t)) {
     reinterpret_cast<SetKeyCallback*>(0x88a245dcu)(psoc, cb);
 }

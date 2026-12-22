@@ -385,7 +385,6 @@ static U32 firmware_member(PackImportJob& j) {
         const auto opened = file_client::create_blob(j.partial);
         if (opened.outcome || opened.value) return P::s_storage;
         j.writing = true;
-        j.pending_bytes = 0;
         j.hash.reset();
         if (e.size > firmware_buffer_bytes) {
             zip::Extraction result;
@@ -400,7 +399,6 @@ static U32 firmware_member(PackImportJob& j) {
                 pos += n;
             }
         }
-        if (!code && !pack_import_flush(j)) code = P::s_storage;
         if (!pack_import_close(j)) code = P::s_storage;
         if (code) return code;
         code = firmware_written(j, j.partial, e.size, hash);

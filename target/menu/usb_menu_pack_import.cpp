@@ -33,10 +33,15 @@ U32 pack_fail(U32 site, U32 detail, U32 code) {
 
 static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack import workspace");
 
+static bool pack_send(PackImportJob& j);
 bool pack_import_checkpoint(void* context) {
     auto& j = *static_cast<PackImportJob*>(context);
     key_ui::job_frame(); // a large member keeps the progress screen moving (a plan's import)
     tick();
+    if (j.writing) {
+        if (j.queued && file_client::left_ready() && !pack_send(j)) j.write_failed = true;
+        if (!j.write_failed) j.source.prefetch();
+    }
     const U32 t = now();
     if (t - j.last_usb >= 20) {
         j.last_usb = t;
@@ -173,13 +178,15 @@ static bool pack_import_collect(PackImportJob& j) {
 
 // The member's sealed file closed on A (create's); A takes nothing else while it is open but the source's reads.
 bool pack_import_close(PackImportJob& j) {
-    const bool collected = pack_import_collect(j);
+    const bool sent = !j.write_failed && (!j.queued || pack_send(j));
+    const bool collected = pack_import_collect(j) && sent;
     if (!j.writing) return collected;
     j.writing = false;
     return !j.io.lost() && j.io.close_blob() == 0 && collected; // else op 9 closes it (close_engine)
 }
 
 void pack_import_end(PackImportJob& j, U32 code) {
+    xyf::packet_engine::release();
     if (!pack_import_close(j) && !code) code = P::s_storage;
     if (j.fd >= 0 && j.io.close(j.fd) && !code) code = P::s_storage;
     j.fd = -1;
@@ -234,6 +241,10 @@ XYF_ADMIT_LOOP U32 pack_import_list(PackImportJob& j, bool& listed) {
 
 static U32 unread(const ContentIo& io) { return io.lost() ? P::s_link : P::s_storage; } // pack_kind's -1
 U32 pack_import_admit(PackImportJob& j) {
+    // This job owns the workspace through pack_import_end. Test before the window holds any history.
+    static_assert(sizeof(j.inflate.window) >= xyf::packet_engine::work_bytes, "packet engine self-test");
+    if (!j.peek && !j.firmware.id[0] && !xyf::packet_engine::start(j.inflate.window))
+        menu_log_event("pack: packet engine unavailable, using software");
     U32 code = j.source.open(&j.work, j.firmware.id[0] != 0);
     if (code) return code;
     const auto reader = j.source.reader();
@@ -440,40 +451,39 @@ U32 pack_import_window(PackImportJob& j) {
     return P::s_ok;
 }
 
-// One piece to A, left out (file_client::write_start copies it): B decrypts, inflates and hashes the next piece while
-// A writes this one.
-bool pack_import_flush(PackImportJob& j) {
-    if (!j.pending_bytes) return true;
-    const bool collected = pack_import_collect(j);
-    j.source.settle(); // the source's read-ahead, if out (a failure: its next read)
-    if (!collected) return false;
-    const auto sent = file_client::put_blob_start(j.pending, j.pending_bytes);
-    if (sent.outcome) {
-        j.io.fail(sent);
-        pack_fail(U32(ps_extract) << 8 | site_flush, (j.member - 1) << 16 | 0x8000u | sent.outcome, 0);
-        return false;
-    }
-    j.put_bytes = j.pending_bytes;
-    j.pending_bytes = 0;
-    return true;
-}
-
 bool pack_import_sink(void* context, const uint8_t* data, U32 count) {
     auto& j = *static_cast<PackImportJob*>(context);
-    if (!j.hash.update(data, count)) return false;
+    if (j.write_failed || !j.hash.update(data, count)) return false;
     if (j.firmware.id[0] && !j.writing) {
         if (count <= firmware_buffer_bytes - j.buffered)
             for (U32 i = 0; i < count; ++i) firmware_buffer()[j.buffered++] = data[i];
         else j.buffered = firmware_buffer_bytes;
         return true;
     }
-    while (count) {
-        const U32 room = sizeof(j.pending) - j.pending_bytes;
-        const U32 n = count < room ? count : room;
-        for (U32 i = 0; i != n; ++i) j.pending[j.pending_bytes++] = *data++;
-        count -= n;
-        if (j.pending_bytes == sizeof(j.pending) && !pack_import_flush(j)) return false;
+    // Both ZIP methods keep this piece intact until the next sink call (and the firmware
+    // buffer lives until close). A send copies it, so the decoder can then reuse its space.
+    static_assert(zip::output_piece == file_client::piece_max, "one write per piece");
+    if (j.queued && !pack_send(j)) return false;
+    if (!count) return true;
+    j.queued = data;
+    j.queued_bytes = count;
+    return !file_client::left_ready() || pack_send(j);
+}
+
+static bool pack_send(PackImportJob& j) {
+    const uint8_t* const data = j.queued;
+    const U32 count = j.queued_bytes;
+    j.queued = nullptr;
+    const bool collected = pack_import_collect(j);
+    j.source.settle(); // the source's read-ahead, if out (a failure: its next read)
+    if (!collected) return false;
+    const auto sent = file_client::put_blob_start(data, count);
+    if (sent.outcome) {
+        j.io.fail(sent);
+        pack_fail(U32(ps_extract) << 8 | site_flush, (j.member - 1) << 16 | 0x8000u | sent.outcome, 0);
+        return false;
     }
+    j.put_bytes = count;
     return true;
 }
 }

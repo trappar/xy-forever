@@ -118,6 +118,9 @@ class Inflate:
         value = self.stream >> self.at & (1 << count) - 1
         run = (value, count, len(self.out) - at, self.input, self.input + len(chunk) - 12, WINDOW + at, end)
         mem[RUN : RUN + 44] = struct.pack('<11I', *run, WINDOW, LITERALS, DISTANCES, 9)
+        self.cpu.reads = [self.cpu.constants, (RUN, RUN + 44), (self.input, self.input + len(chunk)), *self.tables]
+        self.cpu.reads.append((WINDOW, WINDOW + 32768))
+        self.cpu.writes = [(RUN, RUN + 44), (WINDOW + at, end)]
         self.cpu.call(self.entry, RUN)
         value, count, _, came, _, out, *_, following = struct.unpack('<11I', mem[RUN : RUN + 44])
         assert self.input <= came <= self.input + len(chunk) and out <= end
@@ -157,9 +160,11 @@ class Inflate:
         while not final:
             final, kind = self.bits(1), self.bits(2)
             literal, distance = self.trees(kind)
+            self.tables = []
             for at, tree, root in ((LITERALS, literal, 10), (DISTANCES, distance, 8)):
                 made = table(tree, root)
                 self.cpu.mem[at : at + len(made)] = made
+                self.tables.append((at, at + len(made)))
             self.block(literal, distance)
         if (self.at + 7) // 8 != len(self.data):
             raise ValueError('deflate')
@@ -194,6 +199,7 @@ class BlackfinAssemblyTests(unittest.TestCase):
     def cpu(self):
         cpu = Blackfin(self.listing)
         cpu.mem[CODE : CODE + len(self.image)] = self.image
+        cpu.constants = (CODE, CODE + len(self.image))
         return cpu
 
     def inflate(self, data, size, skew=0):
@@ -212,6 +218,7 @@ class BlackfinAssemblyTests(unittest.TestCase):
         for _ in range(60):
             first, words, start = rng.randrange(64), rng.randint(1, rng.choice((4, 192))), rng.getrandbits(32)
             entry, part = symbols(self.listing)['_xyf_crc32_words'], data[4 * first : 4 * (first + words)]
+            cpu.reads = [cpu.constants, (LITERALS, LITERALS + 1024), (INPUT + 4 * first, INPUT + 4 * (first + words))]
             running = cpu.call(entry, start ^ 0xFFFFFFFF, INPUT + 4 * first, words, LITERALS) ^ 0xFFFFFFFF
             self.assertEqual(running, reference.update(start, part))
             self.assertEqual(running, zlib.crc32(part, start))

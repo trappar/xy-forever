@@ -45,23 +45,22 @@ static U32 pack_import_member(PackImportJob& j) {
                                                                P::s_storage);
     }
     j.writing = true;
-    j.pending_bytes = 0;
     j.hash.reset();
     ++pack_import_members;
     zip::Extraction result;
     const auto status = zip::extract(j.archive, j.member - 1, j.inflate, {&j, pack_import_sink}, result, &j.work);
-    const bool flushed = status == zip::Status::ok && pack_import_flush(j);
     if (status != zip::Status::ok)
         pack_fail(U32(ps_extract) << 8 | site_extract, (j.member - 1) << 16 | U32(status), 0);
     const bool closed = pack_import_close(j);
     if (!closed)
         return pack_fail(U32(ps_extract) << 8 | site_close, (j.member - 1) << 16 | (j.io.lost() ? 0x8000u : 0u),
                          P::s_storage);
-    if (!flushed) // a damaged member (its deflate stream, sizes) is the pack's fault; a failed write or read is not
-        return status == zip::Status::cancelled                                                      ? P::s_cancelled :
-               status == zip::Status::checksum                                                       ? P::s_crc :
-               status == zip::Status::ok || status == zip::Status::sink || status == zip::Status::io ? P::s_storage :
-                                                                                                       P::s_image;
+    // A damaged member belongs to the pack. A failed write or read is a storage error.
+    if (status != zip::Status::ok)
+        return status == zip::Status::cancelled                         ? P::s_cancelled :
+               status == zip::Status::checksum                          ? P::s_crc :
+               status == zip::Status::sink || status == zip::Status::io ? P::s_storage :
+                                                                          P::s_image;
     pack_hash::Digest digest;
     if (!j.hash.finish(digest)) return P::s_sha;
     uint8_t* const line = j.references[j.refs];

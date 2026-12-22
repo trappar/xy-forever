@@ -16,7 +16,8 @@ struct Frame {
     // its count, the dots' position, the blinking dot's phase
     // (moved: the ms the position last moved)
 };
-void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame);
+// Returns false if the framebuffer already shows this frame.
+bool draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame);
 // the step's count as the progress screen shows it into out (bytes): "120 of 400" (files), "1.4 of 2.7 MiB" (bytes:
 // tenths under 10 MiB), "0 of ..." until its total is known; "" in a moment between counts.
 const char* count_text(const Progress& progress, char* out, uint32_t bytes);

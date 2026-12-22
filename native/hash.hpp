@@ -6,7 +6,7 @@ struct Digest {
     Byte bytes[32];
 };
 bool equal(const Digest& a, const Digest& b);
-// SHA-256 as specified in FIPS 180-4 / RFC 6234. No keys or device access.
+// SHA-256 as specified in FIPS 180-4 / RFC 6234. No keys. The packet engine can process whole blocks during a sound pack import.
 class Sha256 {
 public:
     Sha256();
@@ -15,7 +15,8 @@ public:
     bool finish(Digest& digest);
 
 private:
-    void transform(const Byte* block);
+    void blocks(const Byte* data, U32 count);
+    void transform(const Byte* block); // one block in code
     U32 state_[8], low_, high_, used_;
     Byte block_[64];
     bool finished_;

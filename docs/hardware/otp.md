@@ -26,3 +26,18 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The `.tfw` format and i
 - **The sound pack import's reader** holds an inbox path under exclusive storage ownership. It
   checks size and EOF when opening and decrypts with B's AES key (index 0); it checks neither the
   signature nor the ciphertext hash, since every member's CRC-32 and SHA-256 are checked.
+
+## Hardware acceleration during sound pack imports
+
+B uses the BF707 packet engine for AES-256-CBC and SHA-256 during a sound pack import
+(`target/platform/packet_engine.cpp`). Before reading the archive it checks both operations against known
+answers and compares longer runs with the software codecs. It uses the decoder's empty history window as
+scratch. A failed check leaves the import on the software path.
+
+Each operation has a bounded wait. If the engine stops, B retries the hash from its unchanged input state
+or reads the same ciphertext again for software decryption. The engine stays off for the rest of the import.
+The next import tests it again. CRC-32, size checks, the per-file hashes and the resume record stay the same.
+
+Each operation resets the engine and decryption clears the key registers. The stock key poll and the boot
+partition writer reserve the engine while they run. Before the writer starts, XY Forever disables acceleration
+until restart, including for the [install check](boot-partition.md).

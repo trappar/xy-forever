@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 #include <nanobind/nanobind.h>
+#include <algorithm>
+#include "target/platform/packet_engine.hpp"
 #include "native/tfw_os.hpp"
 #include "native/tfw_signature.hpp"
 #include "native/zip.hpp"
@@ -109,10 +111,36 @@ void run(Source& s) {
     Work during_decryption(&s, keep_going);
     CHECK(decrypted.open_digested(source, keys, digest, signature, buffer, tfw::op_xy_sku, &during_decryption) ==
           tfw::Status::ok);
-    p.stop_at = p.polls + 3;
+    p.stop_at = p.polls + 2;
     const U32 read_before = p.read_bytes;
     CHECK(!input::read(decrypted.reader(), 0, buffer, sizeof(buffer)));
-    CHECK(during_decryption.cancelled() && p.read_bytes - read_before == 16 + 512);
+    CHECK(during_decryption.cancelled() && p.read_bytes - read_before == 512);
+    decrypted.close();
+
+    p = {};
+    Work retrying(&s, keep_going);
+    CHECK(decrypted.open_digested(source, keys, digest, signature, buffer, tfw::op_xy_sku, &retrying) ==
+          tfw::Status::ok);
+    // the packet engine gives up halfway: the same bytes are fetched again, and all of it is right. In place, through the
+    // reader's own buffer (an odd address), and at both ends of a read inside a block
+    Byte whole[4096], again[4100];
+    CHECK(input::read(decrypted.reader(), 0, whole, sizeof(whole)));
+    for (const U32 from : {0u, 512u, 7u})
+        for (const U32 skew : {0u, 1u})
+            for (const U32 lost : {1u, 2u}) {
+                xyf::packet_engine::lose = lost;
+                const bool done = input::read(decrypted.reader(), from, again + skew, 2000);
+                CHECK(done == (lost == 1) && !xyf::packet_engine::lose);
+                CHECK(input::read(decrypted.reader(), from, again + skew, 2000)); // a failed read leaves no wrong place
+                CHECK(std::equal(again + skew, again + skew + 2000, whole + from));
+                if (!done) continue;
+                xyf::packet_engine::lose = 1;
+                CHECK(input::read(decrypted.reader(), from + 2000, again, 100)); // on from the last read
+                CHECK(std::equal(again, again + 100, whole + from + 2000));
+                xyf::packet_engine::lose = 1;
+                CHECK(input::read(decrypted.reader(), from, again + skew, 2000) &&
+                      std::equal(again + skew, again + skew + 2000, whole + from));
+            }
     decrypted.close();
 
     p = {};
@@ -122,7 +150,7 @@ void run(Source& s) {
     input::Reader clear = decrypted.reader();
     std::vector<zip::Entry> entries(16);
     zip::Archive archive;
-    p.stop_at = p.polls + 3;  // cancel in the underlying read of the ZIP end record
+    p.stop_at = p.polls + 3; // cancel in the underlying read of the ZIP end record
     CHECK(zip::open({clear.context, clear.size, clear.read}, zip::Limits(), entries.data(), U32(entries.size()),
                     archive, &opening_directory) == zip::Status::cancelled);
     CHECK(!archive.count && !archive.entries);
@@ -144,7 +172,7 @@ void run(Source& s) {
     p.writes = p.written = 0;
     p.stop_on_output = true;
     CHECK(zip::extract(archive, 1, inflate, {&s, sink}, extracted, &extraction) == zip::Status::cancelled);
-    CHECK(!extracted.produced && p.written == 32768 && p.writes == 1 && p.keys == 1);
+    CHECK(!extracted.produced && p.written == 4096 && p.writes == 1 && p.keys == 1);
     decrypted.close();
 
     p = {};
@@ -164,7 +192,7 @@ void run(Source& s) {
     CHECK(!workspace.archive.reader().read);
 }
 
-}  // namespace
+} // namespace
 
 void bind_tfw_work(nb::module_ m) {
     // run(package, public key): raises RuntimeError naming the first failed check.

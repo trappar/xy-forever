@@ -372,6 +372,7 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         // Unread: the writer isn't started, as nothing could tell afterwards if the version before is still there.
         const bool write = before != boot_unread;
         if (write) {
+            xyf::packet_engine::stop();             // the stock writer's from here to the restart
             hook_logs();
             result.install_written = write_boot(staged, put_expected);
             unhook_logs();                          // before any session step (verify ticks)

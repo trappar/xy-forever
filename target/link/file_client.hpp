@@ -112,6 +112,8 @@ Reply unmount_poll();
 // answer, kept or as unmount_poll (wait: awaited up to its bound); left_out: one is left.
 Reply left_poll(bool wait);
 bool left_out();
+// After a link tick: can the caller collect the outstanding answer without waiting?
+bool left_ready();
 // write (op 0x2b) left out: B's loop goes on (USB, the next piece) while A writes; left_poll collects A's
 // answer (the next write_start waits for it through its claim). busy while one is left.
 Reply write_start(int fd, const uint8_t* data, uint32_t count);     // count <= piece_max

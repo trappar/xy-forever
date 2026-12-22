@@ -1332,6 +1332,7 @@ def compile_module(jobs, plan):
         for name in MENU_STATE_MODULES:
             cpp(name, target_file(SOURCE, name + '.cpp'))
     cpp('hash', SOURCE / 'native/hash.cpp')
+    cpp('packet_engine', SOURCE / 'target/platform/packet_engine.cpp')  # hash's and aes's hardware
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
     jobs.assembly('inflate_blackfin', SOURCE / 'native/inflate_blackfin.s')
     for name in core_names(plan):
@@ -1421,7 +1422,7 @@ def module_object_names(plan):
         + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
         + ('crc32', 'crc32_blackfin')
         + plan.links
-        + ('peer_services', 'peer_boot', 'hash', 'inflate', 'inflate_blackfin')
+        + ('peer_services', 'peer_boot', 'hash', 'packet_engine', 'inflate', 'inflate_blackfin')
         + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if plan.tfw_check else ())
         + plan.packs
         + (MENU_STATE_MODULES if plan.menu_state else ())

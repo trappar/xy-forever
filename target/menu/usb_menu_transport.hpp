@@ -2,6 +2,7 @@
 #ifndef XYF_USB_MENU_TRANSPORT_HPP
 #define XYF_USB_MENU_TRANSPORT_HPP
 #include "menu/usb_menu_internal.hpp"
+#include "platform/packet_engine.hpp"
 namespace usb_service {
 extern volatile U32 start_ms;
 U32 now();
@@ -38,7 +39,10 @@ static inline U32 cdc_callback() { return word(0x880734c0u); }
 static inline void set_cdc_callback(U32 callback) { stock<0x88a12c7cu, void>(0u, callback); }
 static inline U32 boot_capacity() { return stock<0x889f65f0u, U32>(); }
 // generic op 5 -> a's 88a086c0
-static inline U32 write_boot(const uint8_t* data, U32 size) { return stock<0x88a06a7eu, U32>(data, size, 0u); }
+static inline U32 write_boot(const uint8_t* data, U32 size) {
+    const xyf::packet_engine::Hold hold;
+    return stock<0x88a06a7eu, U32>(data, size, 0u);
+}
 static inline U32 select_partition(U32 p) { return stock<0x889f683cu, U32>(p); }
 // 0 = selected (88a08710 result)
 static inline U32 read_sector0(U32 sector, uint8_t* out) { return stock<0x889f6a6au, U32>(sector, out); }

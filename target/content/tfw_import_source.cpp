@@ -4,6 +4,7 @@
 #include "content/tfw_device_check.hpp"
 #include "usb/usb_proto.hpp"
 #include "platform/clock.hpp"
+#include "platform/copy.hpp"
 
 namespace xy_forever { namespace tfw_import {
 namespace {
@@ -112,6 +113,7 @@ uint32_t Source::open_staged(const xyf_core::Byte* data, uint32_t bytes, xyf_cor
 
 uint32_t Source::close(bool reopen) {
     reopen = reopen && phase_ == SourcePhase::open;
+    deferred_ = false;
     archive_.close();
     staged_ = nullptr;
     finish_ahead();                                                     // the read-ahead's answer first, if out
@@ -182,6 +184,7 @@ bool Source::load(uint32_t offset) {
 }
 
 bool Source::load_from(uint32_t offset) {
+    deferred_ = false; // the next bytes are needed now, or this read jumps elsewhere
     const bool next = ahead_bytes_ && offset >= ahead_at_ && offset - ahead_at_ < ahead_bytes_;
     // Onward: this half follows the cached one, read ahead or (after a jump, when nothing was) read now.
     const bool onward = next || (cached_bytes_ && offset - (cached_at_ + cached_bytes_) < half_bytes);
@@ -201,10 +204,19 @@ bool Source::load_from(uint32_t offset) {
     cached_ = file_client::stream(half_ * half_bytes, cached_bytes_);   // its cache lines invalidated
     ahead_bytes_ = 0;
     ahead_ready_ = false;
-    const uint32_t end = cached_at_ + cached_bytes_;                    // the next half, while B works on this one
-    if (onward && end < size_) ask(end, size_ - end < half_bytes ? size_ - end : half_bytes);
-    error_ = 0;                                                         // a failed read-ahead is asked again
+    deferred_ = onward && cached_at_ + cached_bytes_ < size_;
+    prefetch();
     return true;
+}
+
+// Do not wait for the previous write just to request bytes we do not yet need. The decoder
+// checks again as it consumes the current half. A failed read-ahead is asked again on demand.
+void Source::prefetch() {
+    if (!deferred_ || !file_client::left_ready()) return;
+    deferred_ = false;
+    const uint32_t end = cached_at_ + cached_bytes_;
+    ask(end, size_ - end < half_bytes ? size_ - end : half_bytes);
+    error_ = 0;
 }
 
 bool Source::read_at(void* context, xyf_core::U32 offset, xyf_core::Byte* out, xyf_core::U32 count) {
@@ -241,7 +253,8 @@ bool Source::read_file(uint32_t offset, xyf_core::Byte* out, uint32_t count) {
         if ((offset < cached_at_ || offset - cached_at_ >= cached_bytes_) && !load(offset)) return false;
         const uint32_t skip = offset - cached_at_, available = cached_bytes_ - skip;
         const uint32_t n = count < available ? count : available;
-        for (uint32_t i = 0; i != n; ++i) *out++ = cached_[skip + i];
+        xyf::bytes::copy(out, cached_ + skip, n);
+        out += n;
         offset += n;
         count -= n;
     }

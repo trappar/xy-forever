@@ -92,6 +92,8 @@ struct JobSlot {
     uint8_t page[read_range_max]; // the tree steps' listing
     xyf::blob::Collect garbage;
     Sweep leftovers;
+    // Persistent across jobs. The Content page shows one scan while the other fills.
+    xpk::Actual pack_lists[2];
 };
 extern volatile U32 job_state;
 extern volatile U32 job_counter;

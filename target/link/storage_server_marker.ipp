@@ -57,7 +57,7 @@ bool same_identity(const U32* a, const U32* b) { return a[0] == b[0] && a[1] == 
 // YAFFS resolves internal ".." after following directory links (1.2.1: 889fa246/889fa258; final ..: 889fa300).
 const U32 protect_parent_steps = max_path / 2;
 char protect_walk[max_path + 3 * protect_parent_steps] XYF_DATA = {0};
-bool directory_reaches_inbox(const char* path) {
+bool directory_reaches_inbox(const char* path, const U32* record) {
     U32 end = 0;
     while (end != max_path && path[end]) {
         protect_walk[end] = path[end];
@@ -67,20 +67,22 @@ bool directory_reaches_inbox(const char* path) {
     protect_walk[end] = 0;
     // Missing names and regular files have no usable /.. lookup. Start from their nearest existing directory;
     // retaining the whole prefix lets YAFFS, rather than lexical chopping, follow any directory symlink.
-    for (;;) {
-        if (stat_into(protect_walk, marker_record[3]) && (marker_record[3][2] & 0xf000u) == 0x4000u) break;
+    // Use the caller's stat, including a miss. Looking up an absent blob again scans the entire folder.
+    while (!record || (record[2] & 0xf000u) != 0x4000u) {
         while (end && protect_walk[--end] != '/') {}
         if (end < 7) return true;
         protect_walk[end] = 0;
+        record = stat_into(protect_walk, marker_record[3]) ? marker_record[3] : nullptr;
     }
     for (U32 step = 0; step != protect_parent_steps; ++step) {
-        if (same_identity(marker_record[3], marker_record[2])) return true;
-        if (same_identity(marker_record[3], marker_record[4])) return false;
+        if (same_identity(record, marker_record[2])) return true;
+        if (same_identity(record, marker_record[4])) return false;
         protect_walk[end++] = '/';
         protect_walk[end++] = '.';
         protect_walk[end++] = '.';
         protect_walk[end] = 0;
         if (!stat_into(protect_walk, marker_record[3])) return true;
+        record = marker_record[3];
     }
     return true;
 }
@@ -143,7 +145,7 @@ __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marke
     if (found) *found = got;
     if (got && ((marker && same_record(record, marker_record[0])) || (inbox && same_record(record, marker_record[2]))))
         return true;
-    return inbox && directory_reaches_inbox(path);
+    return inbox && directory_reaches_inbox(path, got ? record : nullptr);
 }
 // file.rename on a, after rename_to passed decide_request (the pair's policy; the write window is
 // open): both paths in the write area again, the source must exist (ENOENT) and the target must not
