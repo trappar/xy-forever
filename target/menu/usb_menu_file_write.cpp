@@ -194,31 +194,20 @@ static U32 rs_at XYF_DATA = 0;      // the offset the next piece starts at
 static U32 rs_epoch XYF_DATA = 0;   // file_client::mount_epoch() at the open
 static U32 rs_ms XYF_DATA = 0;      // the last request
 static U32 rs_checked_ms XYF_DATA = 0; // A last shown serving (a_serving)
-static U32 rs_eof XYF_DATA = 0;     // a read reached the end of the file
 static U32 rs_done XYF_DATA = 0;    // closed at the end of rs_path, which is rs_at bytes long
-static U32 rs_out XYF_DATA = 0;     // a read left out on A, into the half rs_half
-static U32 rs_half XYF_DATA = 0;
+static file_client::ReadAhead rs_reads XYF_DATA = {0, 0, 0, 0, 0};
 static const uint8_t* rs_data XYF_DATA = 0; // the bytes read and not sent yet: rs_left at rs_data
 static U32 rs_left XYF_DATA = 0;
 static char rs_path[file_engine::max_path] XYF_DATA = {0};
 
 static bool read_stream_held() { return rs_open != 0; }
 static bool rs_handle_valid() { return mounted == 1 && file_client::mount_epoch() == rs_epoch; }
-// A's answer to the read left out (busy: none left).
-static file_client::Reply rs_take() {
-    namespace fc = file_client;
-    if (!rs_out) return fc::Reply{fc::busy, 0, 0};
-    rs_out = 0;
-    const fc::Reply r = fc::left_poll(true); // bounded (op 0x2a's bound)
-    if (r.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
-    return r;
-}
 static void read_stream_end() {
-    rs_take(); // its bytes no longer matter
+    if (rs_reads.drop().outcome == file_client::link) mounted = file_client::mounted_stale; // A may still answer it
     rs_left = 0;
     if (!rs_open) return;
     rs_open = 0;
-    if (rs_handle_valid()) file_client::finish_read(file_client::Open{rs_fd, rs_eof == 0}, mounted);
+    if (rs_handle_valid()) file_client::finish_read(file_client::Open{rs_fd, rs_reads.ended == 0}, mounted);
 }
 void read_stream_forget() {
     read_stream_end();
@@ -253,9 +242,8 @@ static U32 rs_open_at(const char* path, U32 offset) {
     if (o.value < 0) return fc::open_failed(path, false, o.error, mounted);
     rs_fd = o.value;
     rs_epoch = fc::mount_epoch();
-    rs_eof = 0;
+    rs_reads.begin(fc::stream_piece);
     rs_open = 1;
-    rs_half = 0;
     if (offset) {
         const fc::Reply k = fc::seek(rs_fd, int(offset));                  // op 0x2c SEEK_SET
         if (k.outcome) return rs_failed(k);
@@ -271,42 +259,18 @@ static U32 rs_open_at(const char* path, U32 offset) {
     rs_checked_ms = now();
     return P::s_ok;
 }
-// The next bytes of the stream (rs_data, rs_left), or rs_eof. ahead: more than this request's are wanted, so A reads on
-// into the buffer's other half.
+// The next bytes of the stream (rs_data, rs_left). ahead: more than this request's are wanted, so A reads on into the
+// buffer's other half.
 static U32 rs_fill(bool ahead) {
     namespace fc = file_client;
-    U32 most = fc::stream_piece;
-    fc::Reply g;
-    if (rs_out || (ahead && !mtp_busy() && !fc::left_out())) {
-        if (!rs_out) {
-            g = fc::read_start(rs_fd, rs_half * fc::stream_piece, fc::stream_piece); // op 0x2a, left out
-            if (g.outcome) return rs_failed(g);
-            rs_out = 1;
-        }
-        g = rs_take();
-        rs_data = 0;
-    } else {
-        most = fc::piece_max;
-        uint8_t* const piece = files + 0x2000; // past the reply's own bytes
-        g = fc::read(rs_fd, piece, most); // op 0x2a
-        rs_data = piece;
-    }
+    const fc::Reply g =
+        rs_reads.next(rs_fd, ahead && !mtp_busy(), rs_data, files + 0x2000); // past the reply's own bytes
     if (g.outcome) return rs_failed(g);
-    if (g.value < 0 || U32(g.value) > most) {
+    if (g.value < 0) {
         read_stream_end();
         return P::s_storage;
     }
     rs_left = U32(g.value);
-    rs_eof = rs_data ? !rs_left : rs_left != most; // (a read left out is short only at the end of the file)
-    if (rs_data) return P::s_ok;
-    const U32 at = rs_half * fc::stream_piece;
-    rs_half ^= 1u;
-    if (!rs_eof && ahead) {
-        const fc::Reply s = fc::read_start(rs_fd, rs_half * fc::stream_piece, fc::stream_piece);
-        if (s.outcome) return rs_failed(s);
-        rs_out = 1;
-    }
-    rs_data = fc::stream(at, rs_left); // its lines invalidated
     return P::s_ok;
 }
 void read_stream(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -341,12 +305,12 @@ void read_stream(uint8_t seq, const uint8_t* payload, U32 length) {
     const uint8_t* piece = files + 4; // the reply's bytes: where they were read when they lie in one run
     while (code == P::s_ok && bytes != want) {
         if (!rs_left) {
-            if (rs_eof) break;
+            if (rs_reads.ended) break;
             code = rs_fill(want == P::max_data);
             continue;
         }
         const U32 n = rs_left < want - bytes ? rs_left : want - bytes;
-        if (!bytes && (n == want || rs_eof)) piece = rs_data;
+        if (!bytes && (n == want || rs_reads.ended)) piece = rs_data;
         else xyf::bytes::copy(files + 4 + bytes, rs_data, n);
         bytes += n;
         rs_data += n;
@@ -368,7 +332,7 @@ void read_stream(uint8_t seq, const uint8_t* payload, U32 length) {
         piece = files + 4;
     }
     send_after(P::t_read_stream, seq, head, 4 + (masked ? P::mask_bytes(bytes) : 0), piece, bytes);
-    if (rs_eof && !rs_left) { // the close while the host takes the reply
+    if (rs_reads.ended && !rs_left) { // the close while the host takes the reply
         read_stream_end();
         rs_done = 1;
     }

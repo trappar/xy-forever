@@ -17,8 +17,8 @@ class Sha256;
 //   partition 889f87d4 (already a peer call): 8 mount, 9 unmount, 0x2c lseek, 0x2d close, 0x30 closedir
 //   path      889f8d22: 0x29 open (flags), 0x26 mkdir (mode), 0x2e opendir; the path's pointer at +0x18
 //   query     889f8e36: 0x22 stat (0x34-byte record), 0x23 statfs (0x0c bytes)
-//   read      889f6c5c: 0x2a read (<= chunk bytes)
-//   write     889f8c10: 0x2b write (<= chunk bytes)
+//   read      889f6c5c: 0x2a read (<= piece_max bytes; read_start: stream_max)
+//   write     889f8c10: 0x2b write (<= piece_max bytes)
 //   readdir   889f88ac: 0x2f readdir (one 0x10c-byte entry, or a page of entries: file_engine::list_page)
 // Bounds: request_ms per request, change_ms for the ones that may change storage or wait for a
 // read-write mount or checkpoint (op 8, op 9, mkdir, unlink, rmdir, a write open, write, close, the
@@ -32,13 +32,13 @@ class Sha256;
 // only land there.
 namespace xy_forever { namespace file_client {
 static const uint32_t request_ms = 5000, change_ms = 45000;
-static const uint32_t chunk = 1024;                                  // bytes per read or write request
+static const uint32_t chunk = 1024;                                  // bytes per write of the small records
 static const uint32_t record_bytes = 0x34, space_bytes = 0x0c, entry_bytes = 0x10c;
 static const uint32_t mounted_stale = 2, emfile = 24;                 // read_file; A's errno EMFILE
 // b session scratch (DMA-able): the path (240 bytes with the NUL) and one request or reply body. The body
 // buffer holds piece_max, the stock client's own piece (its fflush 889f6f54 writes at most 0x1000 per 0x2b; A's
 // read executor streams 0x1000 per body), in the free 4 KiB below log_frame (usb_menu.hpp); read and write
-// take up to piece_max, every other caller still moves chunk.
+// take up to piece_max.
 static const uint32_t path_buffer = 0x8b80f000u, data_buffer = 0x8b80d000u, data_capacity = 0x1000u;
 static const uint32_t piece_max = data_capacity;
 static_assert(data_capacity >= chunk && data_capacity >= entry_bytes, "one body fits the client's buffer");
@@ -123,7 +123,7 @@ Reply write_start(int fd, const uint8_t* data, uint32_t count);     // count <= 
 // stream(at, value); short only at the end of the file). busy while one is left. The buffer is the client's, as
 // data_buffer is (an answer that arrives after its owner gave up lands only there), in the memory map
 // (cold_layout.hpp). Its users: the MTP session, and, only while no MTP operation runs, the pack import's source
-// (tfw_import_source), the adoption and the jobs' hashed reads (ContentIo::read_hash).
+// (tfw_import_source, its first import_base bytes) and the jobs' reads (ContentIo::read_on).
 static const uint32_t stream_buffer = XYF_READ_BUFFER_BEGIN, stream_capacity = XYF_READ_BUFFER_END - stream_buffer;
 // bytes per read_start: A streams them back in 0x1000-byte bodies, its stock read executor (889f6cd6) re-posting
 // itself after each (889f66fc) and B's stock master taking each body into place, then the done byte: the stock
@@ -134,13 +134,30 @@ static const uint32_t stream_max = stream_capacity / 2, stream_piece = 0x2000;
 static_assert(stream_max % 0x1000 == 0 && stream_piece % 0x1000 == 0 && stream_piece <= stream_max, "whole bodies");
 Reply read_start(int fd, uint32_t at, uint32_t count);             // at + count <= stream_capacity, at % 32 == 0
 const uint8_t* stream(uint32_t at, uint32_t count);                 // after an answer: those lines invalidated
+// While an import's source holds two stream_piece halves at the start, the rest is two halves for the files it checks.
+static const uint32_t import_base = 2 * stream_piece, import_piece = (stream_capacity - import_base) / 2;
+static_assert(import_piece % 0x1000 == 0, "whole bodies");
+// One file read in order to its end: A reads the next piece into one half of the buffer while B takes the other's.
+struct ReadAhead {
+    uint32_t piece, base, half, out, ended; // out: a read is left out into half; ended: the last bytes were given
+    void begin(uint32_t bytes = stream_max, uint32_t at = 0) {
+        piece = bytes;
+        base = at;
+        half = out = ended = 0;
+    }
+    // The next bytes: value their count (0 at the end, -1 a bad answer), bytes their place until the next call. more: the
+    // buffer is the caller's and the read after this one goes out now. Without it, or while another's request is left
+    // out, one piece_max read into spare (0: the client's own buffer, which any other request overwrites).
+    Reply next(int fd, bool more, const uint8_t*& bytes, uint8_t* spare = 0);
+    Reply drop(); // before the file closes early: the read left out collected, if any
+};
 // op 0x26 (mkdir; EEXIST is fine) without waiting in it: A's first change opens its read-write window,
 // which after an unclean shutdown may take seconds; unmount_poll (the same slot, bound change_ms) ends it.
 Reply mkdir_start(const char* path);
 // op 0x25 (unlink) the same way: A frees a large file's chunks (148 ms for 226 MB) while B's loop goes on.
 Reply unlink_start(const char* path);
 Reply open(const char* path, uint32_t flags);
-Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max
+Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max; out 0: left in data_buffer
 Reply write(int fd, const uint8_t* data, uint32_t count);           // count <= piece_max
 Reply seek(int fd, int offset);                                     // SEEK_SET
 Reply close(int fd);
@@ -230,7 +247,7 @@ uint32_t rename(const char* from, const char* to, uint32_t& error, volatile uint
 uint32_t replace(const char* from, const char* to, uint32_t& error, volatile uint32_t& mounted, bool& gone);
 // Streamed writes (file.write_*), FILE_WRITE's steps: open_write = op 8 when needed, mkdir -p below
 // /yaffs2/, open "wb" (fd); write_more = piece_max writes (written counts on); close_write; read_crc = open
-// read-only, read to EOF (at most size + 3 KiB) with CRC-32, close. mounted as write_file.
+// read-only, read to EOF (past size: total says so) with CRC-32, close. mounted as write_file.
 Reply stage_blob_link(const char* temporary, const uint8_t* hash);
 // a new sealed file below the scratch folder that B writes itself (put_blob, then close_blob: error 1, closed);
 // a put's answer (put_blob_start's left out: left_poll): value a status, error the bytes A wrote.
@@ -243,20 +260,9 @@ uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted);
 uint32_t make_folders(const char* path, volatile uint32_t& mounted); // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);
 uint32_t close_write(int fd, volatile uint32_t& mounted);
-// buffer: piece_max bytes for piece_max reads (0: 1 KiB reads into the stack); sha: the same bytes hashed into it
-// too (one read-back giving both).
+// ahead: ReadAhead's more (no MTP operation in flight, no import).
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                  uint8_t* buffer = 0, xyf_core::hash::Sha256* sha = 0);
-// read_crc in stream_max reads left out into the read-ahead buffer's two halves (read_start), so A reads the next
-// half while B takes this one's CRC-32 (and SHA-256, given sha). Every byte to EOF, as read_crc's (at most size / stream_max + 2
-// reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
-uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                        xyf_core::hash::Sha256* sha);
-// read_crc_ahead's reads on a file it opened and closes. probe: the reads
-// stopped past size, not at EOF (finish_read's 1-byte probe due before the close). mounted not stale on entry
-// (after mount_ready); a request that failed or went unanswered leaves it stale (A may still answer): no close then.
-uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256* sha, bool& probe,
-                    volatile uint32_t& mounted);
+                  bool ahead = false);
 // COPY, the checks before B reads the source: op 8 when needed, then a stat of the target (as
 // file.list's; found: s_state, error eexist) and of its folder (missing: s_not_found, error enoent).
 // mounted as read_file (stale: op 9 first, in read mode).

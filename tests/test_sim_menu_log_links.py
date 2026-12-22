@@ -27,9 +27,9 @@ class Case:
         self.held(self.converge)
         self.sim.until(self.writes, 'the write')
 
-    def log_saved(self):
+    def log_saved(self, step=1):
         """The log was written during the plan: its write met the job's."""
-        self.assertIn('menu log: written in plan step 1 ', self.sim.log.read_text(errors='replace'))
+        self.assertIn('menu log: written in plan step %d ' % step, self.sim.log.read_text(errors='replace'))
 
 
 @pytest.mark.sim
@@ -94,7 +94,7 @@ class TheFirstStartsRecoveryCopy(Case, test_sim_adopt.Onboarding):
         self.set_up()
         recovery = self.root / 'xy-forever/recovery'  # a copy that failed leaves "checked", and is not tried again
         self.assertEqual((recovery / 'content.sha256').read_bytes(), test_sim_adopt.official_list())
-        self.log_saved()
+        self.log_saved(step=4)  # the recovery copy's
 
 
 for case in (

@@ -176,16 +176,10 @@ static U32 pack_import_blob(PackImportJob& j) {
         j.blob_step = pb_read;
         return P::s_ok;
     case pb_read: {
-        const auto read = file_client::read(j.fd, j.pending, sizeof(j.pending));
-        if (read.outcome) {
-            j.io.fail(read);
-            break;
-        }
-        if (read.value < 0 || U32(read.value) > member.size - j.verified_bytes) break;
-        if (read.value) {
-            j.verified_bytes += U32(read.value);
-            return j.hash.update(j.pending, U32(read.value)) ? P::s_ok : P::s_sha;
-        }
+        const int n = j.io.read_hash(j.fd, j.hash);
+        if (n < 0 || U32(n) > member.size - j.verified_bytes) break;
+        j.verified_bytes += U32(n);
+        if (n) return P::s_ok;
         if (j.io.close(j.fd)) break;
         j.fd = -1;
         pack_hash::Digest digest;

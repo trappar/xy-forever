@@ -14,6 +14,7 @@
 #include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_recovery.hpp"
 #include "content/stock_recovery.hpp"
+#include "platform/copy.hpp"
 namespace usb_service {
 
 // Keep the confirmed identity outside the shared job slot. Checking again must never
@@ -456,21 +457,15 @@ static void uninstall_step(UninstallJob& u) {
     case un_root_read:
     case un_back: {
         const bool source = u.step == un_read;
-        if (source && !u.stock && u.at + file_client::piece_max > image_capacity) {
-            if (!uninstall_close()) return uninstall_fail(P::s_storage, "Can't close OS file");
-            return uninstall_next_source(u, true);
-        }
-        uint8_t* piece = source ? staged + u.at : files;
-        const auto r = file_client::read(u.fd, piece, file_client::piece_max);
-        if (r.outcome) {
-            u.io.fail(r);
-            return uninstall_fail(P::s_link, "Lost storage link reading OS");
-        }
-        if (r.value < 0 || U32(r.value) > file_client::piece_max)
-            return uninstall_fail(P::s_storage, "Can't read OS file");
-        const U32 n = U32(r.value);
+        const uint8_t* piece;
+        const int got = u.io.read_on(u.fd, piece);
+        if (got < 0)
+            return u.io.lost() ? uninstall_fail(P::s_link, "Lost storage link reading OS") :
+                                 uninstall_fail(P::s_storage, "Can't read OS file");
+        const U32 n = U32(got);
         bool match = n <= u.bytes - u.at;
         if (match && source) {
+            xyf::bytes::copy(staged + u.at, piece, n);
             put_hash().update(piece, n);
             u.crc = xyf::crc::update(u.crc, piece, n);
         } else if (match) {
@@ -586,7 +581,7 @@ static void uninstall_step(UninstallJob& u) {
     }
     case un_copy: {
         if (u.at < u.bytes) {
-            const U32 n = u.bytes - u.at > file_client::chunk ? file_client::chunk : u.bytes - u.at;
+            const U32 n = u.bytes - u.at > file_client::piece_max ? file_client::piece_max : u.bytes - u.at;
             if (u.io.write(u.fd, staged + u.at, n) != int(n))
                 return uninstall_fail(P::s_storage, "Root OS write failed");
             u.at += n;

@@ -242,7 +242,7 @@ class ManagedUninstall(UninstallBase):
 
         self.wait(restored, 'the content restored')
         self.assertEqual(steps, sorted(steps))  # a waiting host sees it work
-        self.assertGreater(steps[-1], len(self.image) // 8192)
+        self.assertGreater(steps[-1], len(self.image) // 16384)
         self.wait(lambda: not manager.exists(), 'verified recovery')
         self.bar_moves_on(sum(map(len, {**OFFICIAL, 'op1_factory.json': STOCK}.values())))
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
@@ -788,7 +788,7 @@ class DeviceUninstall(UninstallBase):
         first_image = header + manager
         # Persistent changes in this clean-content run: create/write/close temporary OS, rename, stock
         # writer erase blocks / 128-sector body writes / commit / retire, then manager tree deletions.
-        pieces = (len(self.image) + 1023) // 1024
+        pieces = (len(self.image) + 4095) // 4096
 
         def fresh_sim():
             self.dev.t.close()

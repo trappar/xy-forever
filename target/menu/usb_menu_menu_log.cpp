@@ -191,7 +191,7 @@ U32 menu_log_steps(bool whole = false) {
             w.fd = -1;
             w.step = mw_check;
             break;
-        case mw_check: // read back to EOF (the open window), chunk reads
+        case mw_check: // read back to EOF (the open window)
             code = fc::read_crc(mlg::part_path, w.n, n, back, mounted);
             if (code == P::s_ok && (n != w.n || back != w.crc)) code = P::s_crc;
             w.step = mw_unlink;

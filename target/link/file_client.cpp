@@ -352,7 +352,7 @@ Reply read(int fd, uint8_t* out, uint32_t count) {
     const Reply r = s.outcome ? s : await_answer(*session, bound_ms(0x2a, 0));
     if (r.outcome == done && r.value > 0) {
         cache_lines(data_buffer, count, true);
-        xyf::bytes::copy(out, data(), U32(r.value) < count ? U32(r.value) : count);
+        if (out) xyf::bytes::copy(out, data(), U32(r.value) < count ? U32(r.value) : count);
     }
     return r;
 }
@@ -387,6 +387,41 @@ Reply read_start(int fd, uint32_t at, uint32_t count) {
 const uint8_t* stream(uint32_t at, uint32_t count) {
     if (at <= stream_capacity && count <= stream_capacity - at) cache_lines(stream_buffer + at, count, true);
     return XYF_PTR(const uint8_t*, stream_buffer + at);
+}
+Reply ReadAhead::next(int fd, bool more, const uint8_t*& bytes, uint8_t* spare) {
+    Reply r = {done, 0, 0};
+    if (ended) return r;
+    const bool single = !out && (!more || left_out());
+    const U32 count = single ? piece_max : piece, at = base + half * piece;
+    if (single) r = read(fd, spare, count);
+    else {
+        if (!out) r = read_start(fd, at, count);
+        out = 0;
+        if (!r.outcome) r = left_poll(true); // bounded (op 0x2a's bound)
+    }
+    if (r.outcome) return r;
+    if (r.value < 0 || U32(r.value) > count) {
+        r.value = -1;
+        return r;
+    }
+    ended = U32(r.value) != count;
+    if (single) {
+        bytes = spare ? spare : data();
+        return r;
+    }
+    half ^= 1u;
+    if (more && !ended) { // A reads on while B takes these
+        const Reply s = read_start(fd, base + half * piece, piece);
+        if (s.outcome) return s;
+        out = 1;
+    }
+    bytes = stream(at, U32(r.value)); // its lines invalidated
+    return r;
+}
+Reply ReadAhead::drop() {
+    const Reply r = out ? left_poll(true) : outcome(done);
+    out = 0;
+    return r;
 }
 Reply stage_blob_link(const char* temporary, const uint8_t* hash) {
     namespace ml = managed_blob_link;
@@ -501,7 +536,8 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
             left->probe = true;
             return code;
         }
-        const Reply g = read(fd, room ? out + bytes : probe, room ? (room < chunk ? room : chunk) : 1u);   // op 0x2a
+        const U32 want = !room ? 1u : room < piece_max ? room : piece_max;
+        const Reply g = read(fd, room ? out + bytes : probe, want);      // op 0x2a
         if (g.outcome) return stale_if_link(g, mounted);
         if (g.value < 0) {
             code = xyf::usbp::s_storage;
@@ -513,6 +549,7 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
             break;
         }
         bytes += U32(g.value);
+        if (U32(g.value) < want) break;                                  // short only at the end of the file
     }
     if (left) {
         left->fd = fd;
