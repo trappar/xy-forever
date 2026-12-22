@@ -57,6 +57,38 @@ class CutReplies:
         self.port.close()
 
 
+class LateReply:
+    """The transport with the first reply of the given type kept back until the reply to its resend came, then given
+    twice. sent, answered: the (seq, payload) of that type's requests and the (seq, body) of its replies."""
+
+    def __init__(self, port, kind):
+        self.port, self.kind, self.late = port, kind, None
+        self.out, self.parser = P.Parser(), P.Parser()
+        self.sent, self.answered = [], []
+
+    def write(self, data):
+        self.sent += [(seq, body) for kind, seq, body in self.out.feed(data) if kind == self.kind]
+        self.port.write(data)
+
+    def read(self, timeout):
+        out = b''
+        for kind, seq, body in self.parser.feed(self.port.read(timeout)):
+            frame = P.encode(kind, seq, body)
+            if kind == self.kind | P.REPLY:
+                self.answered.append((seq, body))
+                if len(self.answered) == 1:
+                    self.late = frame
+                    continue
+                again = [s for s, payload in self.sent[1:] if payload == self.sent[0][1]]
+                if self.late and seq in again:
+                    frame, self.late = frame + 2 * self.late, None
+            out += frame
+        return out
+
+    def close(self):
+        self.port.close()
+
+
 class CutRequests:
     """The transport with the last `cut` bytes of chosen requests lost: requests by number of the given type,
     from 1."""
@@ -245,6 +277,32 @@ class FastSerialTest(unittest.TestCase):
         self.sim.advance(6000)  # past the read stream's idle close (1 s) and the cut-short upload's (5 s)
         self.assertEqual(dev.read_all(TARGET), (0, other))
         self.assertEqual(self.uploads(), [])
+
+    @pytest.mark.sim
+    def test_a_piece_sent_again_is_stored_once_and_its_late_first_reply_dropped(self):
+        """file.write_data and stage.data answer a piece they have with ok and their unchanged count, storing nothing;
+        the first copy's reply, coming after the second's, changes nothing on the host."""
+        self.start()
+        dev = self.connect()
+        data = os.urandom(9 * ids.MAX_DATA + 77)
+        for kind, send in (
+            (ids.WRITE_DATA, lambda: host_write.put(dev, data, TARGET, say=lambda _: None)),
+            (ids.PUT_DATA, lambda: dev.stage(data)),
+        ):
+            with self.subTest(kind=kind):
+                port = dev.t = LateReply(dev.t, kind)
+                try:
+                    result = send()
+                finally:
+                    dev.t = port.port
+                self.assertFalse(result[0] if isinstance(result, tuple) else result)
+                self.assertIsNone(port.late)  # it came, after the resend's
+                self.assertEqual(len(port.sent), 10 + 1)
+                counts = [struct.unpack('<II', body)[1] for _, body in port.answered]
+                again = next(i for i, (_, p) in enumerate(port.sent) if i and p == port.sent[0][1])
+                self.assertEqual(counts[again], counts[again - 1])  # the resend added nothing
+                self.assertEqual(counts[-1], len(data))
+        self.assertEqual(self.local(TARGET).read_bytes(), data)
 
     @pytest.mark.sim
     def test_cut_outbound_write_requests_recover_and_unrecoverable_loss_keeps_old_file(self):

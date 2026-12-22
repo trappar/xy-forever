@@ -295,10 +295,10 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertTrue(added)
         listed, call = [], self.dev.call
 
-        def spy(kind, payload=b'', timeout=5.0):
+        def spy(kind, payload=b'', timeout=5.0, **copies):
             if kind == host.P.LIST_DIR:
                 listed.append(payload.split(b'\0')[0].decode())
-            return call(kind, payload, timeout)
+            return call(kind, payload, timeout, **copies)
 
         with mock.patch.object(self.dev, 'call', spy):
             dev_entry.push(self.dev, self.files)

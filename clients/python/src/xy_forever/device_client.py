@@ -93,36 +93,61 @@ class Device:
         elif kind == P.PROGRESS | P.REPLY and len(body) >= 16:
             self.progress.append(struct.unpack_from('<III', body, 4))
 
-    def call(self, kind, payload=b'', timeout=5.0):
+    def call(self, kind, payload=b'', timeout=5.0, **copies):
+        """(status, body); copies: once()'s again and stalls, only for a request that may run twice."""
         end = time.monotonic() + (self.sim_call_s or 0)
         return host_trust.call(
             lambda: self.once(
-                kind, payload, timeout if not self.sim_call_s else min(timeout, max(0.0, end - time.monotonic()))
+                kind,
+                payload,
+                timeout if not self.sim_call_s else min(timeout, max(0.0, end - time.monotonic())),
+                **copies,
             ),
             kind,
             self.on_ask,
             lambda seconds: transport.pause(self.t, seconds),  # not_ready waits on the device's clock
         )
 
-    def once(self, kind, payload=b'', timeout=5.0):
+    def once(self, kind, payload=b'', timeout=5.0, again=None, stalls=0):
+        """One request. again(n): the wait after copy n (from 0) before it is sent once more; a reply to any copy answers
+        it, all within timeout. stalls: how many copies may find the port taking no bytes (WRITE_STALL each)."""
         info = self.hello_info
         if kind != P.HELLO and info is not None and not info.answers(kind):
             name = P.ids.COMMANDS[kind]['name'] if kind in P.ids.COMMANDS else '0x%02x' % kind
             raise Unsupported(
                 'the device (%s) does not answer %s (0x%02x); update XY Forever' % (info.describe(), name, kind)
             )
-        self.seq = (self.seq + 1) & 0xFF
-        self.t.write(P.encode(kind, self.seq, payload))
+        seqs, wait, due = set(), 0.0, None
+
+        def send():
+            nonlocal wait, due
+            self.seq = (self.seq + 1) & 0xFF
+            seqs.add(self.seq)
+            wait = again(len(seqs) - 1) if again else None
+            try:
+                self.t.write(P.encode(kind, self.seq, payload))
+            except TimeoutError:
+                if len(seqs) > stalls:
+                    raise
+            due = None if wait is None else time.monotonic() + wait
+
         deadline = time.monotonic() + timeout
+        send()
         while time.monotonic() < deadline:
-            for k, seq, body in self.parser.feed(self.t.read(0.2)):
+            if due is not None and time.monotonic() >= due:
+                self.parser.reset()  # a cut frame then cannot swallow the next reply
+                getattr(self.t, 'pause', lambda _: None)(wait)  # the simulator's clock; real time has passed
+                send()
+            for k, seq, body in self.parser.feed(self.t.read(0.2 if due is None else min(0.2, wait))):
                 if seq == 0 and (k & 0xF0) == 0xD0:
                     self._event(k, body)
                     continue
-                if k == kind | P.REPLY and seq == self.seq:
+                if k == kind | P.REPLY and seq in seqs:
                     if len(body) < 4:
                         raise OSError('short reply')
                     return struct.unpack_from('<I', body)[0], body[4:]
+                if due is not None:  # a late reply to an older request: the device is at work through its queue
+                    due = time.monotonic() + wait
         self.parser.reset()  # a late reply then cannot complete a frame
         raise TimeoutError('no reply to 0x%02x within %.1f s' % (kind, timeout))
 
@@ -130,16 +155,18 @@ class Device:
         """(status, body) of each request in payloads (an iterable), in order, with up to depth requests in flight
         (protocol 1.33, hello pipe=: file.read_stream, file.write_data and stage.data only; depth 1 is one at a time).
         The device answers in order, so a reply that is missing while a later one came was lost on the way: that request
-        is sent once more (all three answer a resend), as is the last one when its reply has not come in RESEND_S. Closing
+        is sent again (all three answer a resend), as is the oldest when its reply has not come in RESEND_S, then in
+        twice the time each until timeout is over: a resend's reply can be lost as well. A reply to any copy counts. Closing
         the generator early leaves the requests still out unanswered: their replies are dropped as stale. The caller
         sends the first request of a transfer with call() (the Ask before USB control question)."""
         payloads = iter(payloads)
-        out = []  # [seq, payload, sent at, resent], oldest first
-        early = {}  # seq -> (status, body) of a reply that came before the oldest's
+        out = []  # [seqs, payload, sent at, left of timeout (None: not resent), next wait], oldest first
+        early = {}  # id of the entry -> (status, body) of a reply that came before the oldest's
 
         def send(entry):
             self.seq = self.seq % 255 + 1
-            entry[0], entry[2] = self.seq, time.monotonic()
+            entry[0].add(self.seq)
+            entry[2] = time.monotonic()
             self.t.write(P.encode(kind, self.seq, entry[1]))
 
         def fill():
@@ -147,37 +174,41 @@ class Device:
                 payload = next(payloads, None)
                 if payload is None:
                     return
-                out.append([0, payload, 0.0, False])
+                out.append([set(), payload, 0.0, None, min(timeout, RESEND_S)])
                 send(out[-1])
 
         fill()
         while out:
             head = out[0]
-            if head[0] in early:
-                yield early.pop(head[0])
+            if id(head) in early:
+                yield early.pop(id(head))
                 out.pop(0)
                 fill()
                 continue
-            waited = time.monotonic() - head[2]
-            if waited > (timeout if head[3] else min(timeout, RESEND_S)):
+            wait = head[4] if head[3] is None else min(head[4], head[3])
+            if time.monotonic() - head[2] > wait:
                 self.parser.reset()  # a cut frame then cannot swallow the next reply
-                if head[3]:
-                    raise TimeoutError('no reply to 0x%02x within %.1f s' % (kind, timeout))
-                head[3] = True
+                if head[3] is None:
+                    head[3] = timeout
+                else:
+                    head[3] -= wait
+                    head[4] *= 2
+                    if head[3] <= 0:
+                        raise TimeoutError('no reply to 0x%02x within %.1f s' % (kind, timeout))
                 send(head)
                 continue
             for k, seq, body in self.parser.feed(self.t.read(0.05)):
                 if seq == 0 and (k & 0xF0) == 0xD0:
                     self._event(k, body)
                     continue
-                at = next((i for i, e in enumerate(out) if e[0] == seq), None)
+                at = next((i for i, e in enumerate(out) if seq in e[0]), None)
                 if k != kind | P.REPLY or at is None:
                     continue  # stale
                 if len(body) < 4:
                     raise OSError('short reply')
-                early[seq] = struct.unpack_from('<I', body)[0], body[4:]
-                if at and out[0][0] not in early and not out[0][3]:
-                    out[0][3] = True  # a later reply came first: the oldest's was lost
+                early[id(out[at])] = struct.unpack_from('<I', body)[0], body[4:]
+                if at and id(out[0]) not in early and out[0][3] is None:
+                    out[0][3] = timeout  # a later reply came first: the oldest's was lost
                     send(out[0])
 
     def hello(self):
@@ -243,7 +274,8 @@ class Device:
         # Only the first request can ask for confirmation. Start the pipeline if another piece is needed.
         head = path.encode() + b'\0'
         timeout = P.ids.COMMANDS[P.ids.READ_STREAM]['timeout_ms'] / 1000.0
-        yield self.call(P.ids.READ_STREAM, head + struct.pack('<II', 0, piece), timeout=timeout)
+        request = head + struct.pack('<II', 0, piece)
+        yield self.call(P.ids.READ_STREAM, request, timeout=timeout, again=lambda copy: RESEND_S * 2**copy)
         # A full initial reply still needs its EOF probe even when the limit is one piece.
         stop = max(limit, piece + 1) if limit > 0 else limit
         payloads = (head + struct.pack('<II', at, piece) for at in range(piece, stop, piece))

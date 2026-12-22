@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import hashlib
 import io
+import os
 import struct
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-from xy_forever import host_write, package_store
+from xy_forever import device_client, host_write, package_store, transport
 from xy_forever import usb_proto as P
 from xyf_dev.host import xyf_host
 
@@ -103,7 +104,7 @@ class UploadTests(unittest.TestCase):
         dev.hello_info = mock.Mock(pipe=4)
         calls, pipelines, progress = [], [], []
 
-        def call(kind, payload=b'', timeout=None):
+        def call(kind, payload=b'', timeout=None, **copies):
             calls.append((kind, payload, timeout))
             if kind == P.ids.WRITE_BEGIN:
                 return 0, b''
@@ -150,24 +151,124 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(host_write.write_stream(dev, '/yaffs2/x', data)[:2], (P.ids.S_RANGE, 0))
         self.assertEqual(len(dev.call.call_args_list), 2)
 
-        # Silent port: bounded retries without progress, final probe gets the full command timeout, no write_end.
+        # Silent port: short retries, then every second until the command's timeout is over, no write_end.
         silent = xyf_host.Device(None)
         silent.t = mock.Mock()
         silent.hello_info = mock.Mock(pipe=4)
-        timeouts = []
+        timeouts, waits = [], []
 
-        def silent_call(kind, payload=b'', timeout=None):
+        def silent_call(kind, payload=b'', timeout=None, again=None, stalls=0):
             if kind == P.ids.WRITE_BEGIN:
                 return 0, b''
             timeouts.append(timeout)
+            waits.extend(again(n) for n in range(5))
             raise TimeoutError('silent')
 
         silent.call = silent_call
         silent.pipeline = mock.Mock(side_effect=TimeoutError('silent'))
         with self.assertRaises(TimeoutError):
             host_write.write_stream(silent, '/yaffs2/x', data)
-        self.assertEqual(timeouts, [0.35, 0.35, 0.35, host_write.timeout_of(P.ids.WRITE_DATA)])
-        self.assertEqual(silent.t.pause.call_count, 4)
+        self.assertEqual(timeouts, [3 * 0.35 + host_write.timeout_of(P.ids.WRITE_DATA)])
+        self.assertEqual(waits, [0.35, 0.35, 0.35, 1.0, 2.0])
+
+
+class LossyPort:
+    """A port on its own clock that echoes each request's payload; answers(n) gives the reply numbers (from 1) to
+    send when request n came, [] for a lost reply."""
+
+    def __init__(self, answers):
+        self.answers, self.now, self.out, self.replies = answers, 0.0, b'', []
+        self.parser = P.Parser()
+
+    def write(self, data):
+        for kind, seq, body in self.parser.feed(data):
+            self.replies.append(P.encode(kind | P.REPLY, seq, bytes(4) + body))
+            self.out += b''.join(self.replies[n - 1] for n in self.answers(len(self.replies)))
+
+    def answer(self, data, body):
+        for kind, seq, _ in self.parser.feed(data):
+            self.out += P.encode(kind | P.REPLY, seq, body)
+
+    def read(self, timeout):
+        out, self.out = self.out, b''
+        if not out:
+            self.now += timeout
+        return out
+
+
+class AskAgainTests(unittest.TestCase):
+    def pipeline(self, port, payloads, timeout=15.0):
+        dev = xyf_host.Device(port)
+        with mock.patch.object(device_client.time, 'monotonic', lambda: port.now):
+            return [body for _, body in dev.pipeline(P.ids.READ_STREAM, payloads, 2, timeout)]
+
+    def test_a_request_whose_resend_is_lost_too_is_sent_until_the_timeout(self):
+        pieces = [b'one', b'two', b'three']
+        # Requests 1 to 4 (two pieces, the first again after 3 s and 6 s) lose their replies; from the fifth on each is
+        # answered, with every late reply twice behind the fifth's.
+        port = LossyPort(lambda n: [] if n < 5 else [5, 1, 2, 3, 4, 1, 3] if n == 5 else [n])
+        self.assertEqual(self.pipeline(port, pieces), pieces)
+
+        silent = LossyPort(lambda n: [])
+        with self.assertRaises(TimeoutError):
+            self.pipeline(silent, pieces)
+        self.assertEqual(len(silent.replies), 2 + 3)
+        self.assertLess(silent.now, 3 + 15 + 1)  # no longer than one resend with the whole timeout took
+
+    def test_a_slow_reply_to_the_first_copy_counts(self):
+        # The reply to request 1 comes with the third copy, and no copy's own ever does.
+        port = LossyPort(lambda n: [1] if n == 3 else [])
+        dev = xyf_host.Device(port)
+        with mock.patch.object(device_client.time, 'monotonic', lambda: port.now):
+            self.assertEqual(dev.call(P.ids.READ_STREAM, b'x', timeout=15.0, again=lambda n: 3.0 * 2**n), (0, b'x'))
+        port = LossyPort(lambda n: [1, 2] if n == 4 else [])
+        self.assertEqual(self.pipeline(port, [b'one', b'two']), [b'one', b'two'])
+
+    def test_a_port_that_takes_no_bytes_ends_an_upload_as_soon_as_before(self):
+        port = LossyPort(lambda n: [n])
+        write, stalled = port.write, []
+
+        def stall(data):
+            if data[2] != P.ids.WRITE_DATA:
+                return write(data)
+            port.now += transport.WRITE_STALL
+            stalled.append(port.now)
+            raise TimeoutError('write timeout')
+
+        port.write = stall
+        dev = xyf_host.Device(port)
+        dev.hello_info = mock.Mock(pipe=4)
+        with (
+            mock.patch.object(device_client.time, 'monotonic', lambda: port.now),
+            self.assertRaisesRegex(TimeoutError, 'write timeout'),
+        ):
+            host_write.write_stream(dev, '/yaffs2/x', bytes(P.ids.MAX_DATA))
+        self.assertEqual(len(stalled), 1 + 4)
+        self.assertLess(port.now, 12)
+
+    def test_the_ask_limit_ends_a_read_once(self):
+        port = LossyPort(lambda n: [n])
+        waiting = struct.pack('<I', P.ids.S_WAITING)
+        with mock.patch.object(port, 'write', lambda data: port.answer(data, waiting)):
+            dev, asked = xyf_host.Device(port), []
+            dev.on_ask, dev.hello_info = asked.append, mock.Mock(pipe=2, pre_v1=False)
+            port.pause = lambda seconds: setattr(port, 'now', port.now + seconds)
+            with (
+                mock.patch.object(device_client.time, 'monotonic', lambda: port.now),
+                mock.patch.dict(os.environ, XYF_ASK_LIMIT_S='30'),
+                self.assertRaisesRegex(TimeoutError, 'XYF_ASK_LIMIT_S'),
+            ):
+                dev.read_stream('/yaffs2/x')
+        self.assertEqual(len(asked), 1)
+        self.assertLess(port.now, 32)
+
+    def test_a_reads_first_request_is_sent_again(self):
+        port = LossyPort(lambda n: [] if n < 3 else [3, 1, 2])
+        dev = xyf_host.Device(port)
+        dev.hello_info = mock.Mock(pipe=2, pre_v1=False)
+        with mock.patch.object(device_client.time, 'monotonic', lambda: port.now):
+            code, body = dev.read_stream('/yaffs2/x')
+        self.assertEqual((code, body), (0, b'/yaffs2/x\0' + struct.pack('<II', 0, P.ids.MAX_DATA)))
 
 
 class HostWriteTests(unittest.TestCase):
