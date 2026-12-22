@@ -12,8 +12,10 @@ Synthetic builds (sim_base's stock image, test_xyf's assembly), each pushed with
 (package_store: its content retained as blobs, then the entry published). Needs clang++ and the private stock 1.2.1
 images (skipped without them). No device access."""
 
+import contextlib
 import hashlib
 import shutil
+import struct
 import sys
 import tempfile
 import threading
@@ -258,6 +260,132 @@ class SyntheticSwitch(Switch, unittest.TestCase):
                 self.assertEqual(blob.read_bytes(), corrupt)
                 self.assertEqual(blob.stat().st_mode & 0o222 != 0, not read_only)
                 self.assertFalse((self.root / 'content' / path).exists())
+
+    # -- the boot plan of a picked startup firmware (content, record, default, journal, workspace, fingerprint) --
+    def picked(self):
+        """Build alpha as the startup firmware in config.json, nothing else changed; the disk to start each case from."""
+        a = self.build('alpha')
+        self.assertEqual(self.dev.set_startup(a), 0)
+        self.until(lambda: self.config_base() == a, 'the pick written')
+        self.sim.settle()
+        seed = self.work / ('picked-' + self.id().rsplit('.', 1)[1])
+        shutil.copytree(self.root, seed, symlinks=True)
+        return a, seed
+
+    def config_base(self):
+        path = self.root / 'xy-forever/config.json'
+        return native_json.config_read(path.read_bytes())['desired']['base'] if path.exists() else None
+
+    def slot_default(self):
+        """The default the state slots on the disk say (the newest one that reads whole)."""
+        read = [native_json.parse_state_slot(p.read_bytes()) for p in self.root.glob('xy-forever/state-*.json')]
+        return max((slot['seq'], slot['default']) for slot in read if slot)[1]
+
+    def until(self, cond, what, ms=10):
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while not cond():
+            self.assertLess(time.monotonic(), hang_deadline, what)
+            self.sim.advance(ms)
+
+    def plan(self):
+        """menu.converge mode 1, as PLAY on the menu's first row (an early cut may take its answer)."""
+        with contextlib.suppress(OSError):
+            self.until(lambda: MS.converge(self.dev, 1)[0] == 0, 'the plan started')
+
+    def started(self):
+        self.sim.wait_listening(30.0)
+        self.reconnect()
+        self.assertEqual(self.dev.hello()[0], 0)
+
+    def plan_done(self, entry):
+        mark = self.root / 'xy-forever/converged.json'
+        return mark.exists() and mark.read_bytes() != self.mark_before and self.slot_default() == entry
+
+    @pytest.mark.sim
+    def test_a_startup_change_opens_four_write_windows(self):
+        """Kept: each window costs time (its open, its close, A's scan). The whole plan opens four: the content and
+        config.json, A's own for the default, the journal's removal to the plan's fingerprint, the menu log's last
+        lines."""
+        a, _ = self.picked()
+        before = self.sim.status()['rw_mounts']
+        self.sim.set('hold_clock', 1)
+        self.plan()
+        self.sim.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'the OS')
+        status = self.sim.status()
+        self.assertEqual((status['rw_mounts'] - before, status['rw_open']), (4, 0))
+        self.assertEqual(content(self.root), self.expected(a))
+        self.assertFalse((self.root / 'xy-forever/job.json').exists())
+
+    @pytest.mark.sim
+    def test_a_startup_change_stopped_or_failed_closes_its_window(self):
+        """Kept: the plan's shared write window never outlives the plan. STOP (the change goes on to its end, the menu
+        stays) and a failed write both leave it closed, and the next plan ends the change."""
+        a, _ = self.picked()
+        self.mark_before = None
+        report = lambda: MS.converge(self.dev, 0)[1]
+        for fault in ('fail', 'stop'):
+            with self.subTest(fault=fault):
+                self.sim.set('fail_write', 3 if fault == 'fail' else 0)
+                self.sim.set('hold_clock', 1)
+                self.plan()
+                if fault == 'stop':
+                    self.until(lambda: self.state() in ('switching', 'installed'), 'the switch', 1)
+                    for pressed in (1, 0):
+                        self.dev.call(P.KEY, struct.pack('<II', host.KEYS['stop'], pressed))
+                self.until(lambda: (report() or {'state': 1})['state'] != 1, 'the plan ended')
+                self.assertEqual(report()['state'], 2 if fault == 'fail' else 0)
+                self.assertEqual(self.sim.status()['rw_open'], 0)
+                self.assertEqual(self.plan_done(a), fault == 'stop')
+                self.sim.set('fail_write', 0)
+                self.sim.set('hold_clock', 0)
+        self.assertEqual(content(self.root), self.expected(a))
+
+    @pytest.mark.sweep  # a serial chain of simulator restarts
+    def test_a_startup_change_cut_after_each_odd_operation(self):
+        self.cut_after_each(1)
+
+    @pytest.mark.sweep  # as above
+    def test_a_startup_change_cut_after_each_even_operation(self):
+        self.cut_after_each(2)
+
+    def cut_after_each(self, first):
+        """A power cut after every second storage operation of the plan, by its number from first on. On the disk at
+        each cut: the new default only once config.json has it and its content is installed, the journal gone only once
+        it is the default, the fingerprint only after both. Then the next plan ends the change."""
+        a, seed = self.picked()
+        mark = self.root / 'xy-forever/converged.json'
+        self.sim.set('cut_off', 1)
+        for at in range(first, 1000, 2):
+            self.sim.set('cut_after', 0)
+            self.sim.control('cut')
+            shutil.rmtree(self.root)
+            shutil.copytree(seed, self.root, symlinks=True)
+            self.sim.control('power play')
+            self.started()
+            self.sim.settle()  # its own menu log write is in
+            self.mark_before = mark.read_bytes() if mark.exists() else None
+            cuts = self.sim.status()['cuts']
+            self.sim.set('cut_after', at)
+            self.plan()
+            self.until(lambda: self.sim.status()['cuts'] > cuts or self.plan_done(a), 'the cut or the end')
+            cut = self.sim.status()['cuts'] > cuts
+            if not cut:
+                break
+            moved = self.slot_default() == a
+            if moved:
+                self.assertEqual((self.config_base(), self.state()), (a, 'installed'))
+            elif self.state():  # the switch began (none before it)
+                self.assertTrue(any((self.root / 'xy-forever').glob('job.json*')), 'the journal')
+            if mark.exists() and mark.read_bytes() != self.mark_before:
+                self.assertTrue(moved)
+            self.sim.control('power play')
+            self.started()
+            self.mark_before = None
+            if not self.plan_done(a):
+                self.plan()
+                self.until(lambda: self.plan_done(a), 'the change ended')
+            self.assertEqual(content(self.root), self.expected(a), at)
+        self.assertGreater(at, 40)  # every step was cut
 
     # -- faults at every rename of a switch (official -> A) ------------------------------------------------
     def renames(self, entry):

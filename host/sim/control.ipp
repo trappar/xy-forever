@@ -29,8 +29,7 @@ std::string command(const std::string& line, bool& quit, int client) {
         return "";
     }   // answered at rest: host/sim/clock.cpp
     if (n >= 1 && !strcmp(verb, "cut")) {                 // power cut now, then power on (PLAY)
-        ++shared->cuts;
-        power_cycle(true, "power cut");
+        power_cut();
         return "{\"ok\": true}";
     }
     if (n >= 1 && !strcmp(verb, "inject")) { // inject CLASS OP ARG0 ARG2 [BODY-HEX] (hex; class 0: generic)
@@ -132,6 +131,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cable_pull", &shared->cable_pull},
                       {"stall_replies", &shared->stall_replies},
                       {"cut_after", &shared->cut_after},
+                      {"cut_off", &shared->cut_off},
                       {"fail_write", &shared->fail_write},
                       {"vanish_marker", &shared->vanish_marker},
                       {"a_otp_fail", &shared->a_otp_fail},

@@ -26,6 +26,7 @@ extern bool uninstall_close_failed;
 void settle_writes(bool catalog = true);
 void settle_begin();
 void settle_turn();
+void settle_job();
 void frame_id(char* out, const char* id, U32 n);
 U32 content_begin(const char* id, bool menu, bool write_default = true);
 bool content_pending(const char* id);

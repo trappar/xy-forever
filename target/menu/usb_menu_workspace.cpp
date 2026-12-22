@@ -325,7 +325,7 @@ static void workspace_step(WorkspaceSlot& w) {
     }
     case ws_close:
         if (writes_due) settle_quiet = 1;
-        settle_begin();
+        settle_job();
         w.step = ws_closing;
         return;
     default: return;
@@ -336,7 +336,7 @@ static void workspace_step(WorkspaceSlot& w) {
         w.error = w.io.lost() ? xc::e_link : xc::e_write;
         w.code = w.io.lost() ? P::s_link : P::s_storage;
         if (writes_due) settle_quiet = 1;
-        settle_begin();
+        settle_job();
         w.step = ws_closing;
     }
 }

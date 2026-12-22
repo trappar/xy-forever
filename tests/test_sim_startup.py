@@ -7,6 +7,7 @@ it. Needs clang++ and the private stock 1.2.1 images (skipped without them). No 
 import contextlib
 import io
 import json
+import shutil
 import struct
 import time
 import unittest
@@ -251,3 +252,136 @@ class RanDeleted(I.PackSetup):
         self.dev = self.connect()
         self.assertEqual(self.saved()[1], SLOT)
         self.deleted_next(self.boot())
+
+    def slots(self, root=None):
+        """The state slots on the disk that read whole: (sequence, default, file), the oldest first."""
+        read = [
+            (native_json.parse_state_slot(p.read_bytes()), p)
+            for p in (root or self.root).glob('xy-forever/state-*.json')
+        ]
+        return sorted((slot['seq'], slot['default'], path) for slot, path in read if slot)
+
+    @pytest.mark.gate  # a boot for each case
+    def test_the_firmware_that_ran_stays_unless_the_new_default_is_confirmed(self):
+        """Kept: the firmware that ran is deleted only once A's own scan has the new default, able to boot. While the
+        plan saves the settings, 1.2.1's image goes missing or the write window's close fails: the plan stops, A stays,
+        and once that is put right the next plan ends it."""
+        image = self.root / 'xy-forever/firmware' / STOCK / 'os.ldr'
+        aside = self.root.parent / 'os.ldr'
+        cases = {
+            'image gone': (lambda: image.rename(aside), lambda: aside.rename(image)),
+            'close fails': (lambda: self.sim.set('fail_unmount', 1), lambda: self.sim.set('fail_unmount', 0)),
+        }
+        seed = self.root.parent / 'seed'
+        shutil.copytree(self.root, seed, symlinks=True)
+        for name, (fault, mend) in cases.items():
+            with self.subTest(name):
+                self.again(seed)
+                self.ran_marked()
+                fault()
+                deadline = time.monotonic() + bounds.WAIT_S
+                while (f := self.held(lambda: device_jobs.converge(self.dev, 0))[1]) is None or f['state'] == 1:
+                    self.assertLess(time.monotonic(), deadline, f)
+                    self.sim.advance(20)
+                mend()
+                self.assertEqual(f['state'], 2, f)
+                self.assertTrue((self.root / 'xy-forever/firmware' / SLOT / 'os.ldr').exists())
+                self.assertEqual(self.saved()[1], SLOT)
+                self.sim.set('hold_clock', 0)
+                self.dev.t.close()  # after a failed close A's storage answers again from the next power-on
+                self.sim.control('power play')
+                self.menu()
+                self.boot()
+                self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
+                self.assertEqual(self.slots()[-1][1], STOCK)
+
+    def again(self, seed):
+        """The disk as seed, from a power-on holding PLAY."""
+        self.sim.set('cut_after', 0)
+        self.sim.set('cut_off', 1)
+        self.dev.t.close()
+        self.sim.control('cut')
+        shutil.rmtree(self.root)
+        shutil.copytree(seed, self.root, symlinks=True)
+        self.sim.control('power play')
+        self.menu()
+
+    def menu(self):
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.sim.settle()  # its own menu log write is in
+
+    @pytest.mark.sweep  # a serial chain of simulator restarts
+    def test_a_cut_after_each_odd_operation_of_a_plan_that_deletes(self):
+        self.cut_after_each(1)
+
+    @pytest.mark.sweep  # as above
+    def test_a_cut_after_each_even_operation_of_a_plan_that_deletes(self):
+        self.cut_after_each(2)
+
+    def cut_after_each(self, first):
+        """A power cut after every second storage operation, by its number from first on, of a plan that turns a pack
+        off, makes 1.2.1 the default and deletes the firmware that ran, on to the menu log's last line. At each cut the
+        default's image is there, and the firmware that ran is touched only once another is the default. Then the next
+        plan ends it all. So it does from a state slot cut short."""
+        ran = self.root / 'xy-forever/state-a.json'
+
+        def default(entry, sequence):
+            ran.write_bytes(sim.slot_text(entry, sequence))
+            self.dev.t.close()
+            self.sim.control('power play')
+            self.menu()
+
+        default(STOCK, 2)  # the pack imported by 1.2.1 (A's content set would have to be switched first)
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        self.boot()
+        default(SLOT, 9)
+        self.save('disable', 'fixture', ('', None))
+        self.assertEqual(self.pick(STOCK), ids.S_OK)
+        self.written(STOCK)
+        self.save('delete', SLOT, ('', SLOT))
+        self.sim.settle()
+        seed, torn = self.root.parent / 'seed', self.root.parent / 'torn'
+        shutil.copytree(self.root, seed, symlinks=True)
+        firmware = self.root / 'xy-forever/firmware'
+        whole = sorted(p.relative_to(firmware / SLOT) for p in (firmware / SLOT).rglob('*'))
+        running = lambda: set(map(self.sim.status().get, 'ab')) == {'os'}
+        for at in range(first, 1000, 2):
+            self.again(seed)
+            cuts = self.sim.status()['cuts']
+            self.sim.set('cut_after', at)
+            with contextlib.suppress(OSError):  # an early cut may take its answer
+                self.plan()
+            self.sim.until(lambda: self.sim.status()['cuts'] > cuts or running(), 'the cut or the OS', 60000)
+            if self.sim.status()['cuts'] == cuts:
+                break
+            default = self.slots()[-1][1]
+            self.assertTrue((firmware / default / 'os.ldr').exists(), at)
+            if default == SLOT:
+                left = sorted(p.relative_to(firmware / SLOT) for p in (firmware / SLOT).rglob('*'))
+                self.assertEqual(left, whole, at)
+            elif not torn.exists():
+                shutil.copytree(self.root, torn, symlinks=True)
+                slot = self.slots(torn)[-1][2]
+                slot.write_bytes(slot.read_bytes()[: slot.stat().st_size // 2])
+                self.assertEqual(self.slots(torn)[-1][1], SLOT)
+            self.dev.t.close()
+            self.sim.control('power play')
+            self.menu()
+            self.ended(at)
+        self.assertGreater(at, 40)  # every step was cut
+        self.again(torn)
+        self.ended('torn')
+
+    def plan(self):
+        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
+            self.sim.advance(20)
+        self.assertEqual(code, ids.S_OK)
+
+    def ended(self, at):
+        """The next plan ends in the OS, everything asked for done."""
+        self.plan()
+        self.sim.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'the OS after %s' % at, 60000)
+        self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists(), at)
+        self.assertFalse(self.live.exists(), at)
+        self.assertEqual((self.slots()[-1][1], self.saved()), (STOCK, ('', None)), at)

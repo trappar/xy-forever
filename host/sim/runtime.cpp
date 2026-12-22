@@ -359,25 +359,35 @@ void stop(int which) {
     p.restart_at = 0;
     p.in.clear();
 }
-void power_cycle(bool play, const char* why, bool keep_sdram = false) {
-    for (int k = 0; k != 2; ++k) stop(k);
+void power_off() {
+    for (int k = 0; k != 2; ++k) {
+        stop(k);
+        procs[k].state = "off";
+    }
     to_a.clear();
     outstanding.clear();
+    shared->b_listening = 0;
+}
+void power_cycle(bool play, const char* why, bool keep_sdram = false) {
+    power_off();
     for (int k = 0; k != 2; ++k) {
         if (!keep_sdram) clear_sdram(k); // a fast power cycle: SDRAM may hold its data through it
-        procs[k].state = "off";
         shared->in_bootloader[k] = 0;
         reset_ms[k] = -1;
     }
     shared->b_waits_a = 0;
     shared->b_gate = 0;
     shared->play = play ? 1 : 0;
-    shared->b_listening = 0;
     ++power_ons;
     ++shared->outside; // a power-on is news: the device boots on its own
     log("power on (%s, %s)", why, play ? "PLAY held" : "no keys");
     start(1, true); // B enters first on the device; A about 0.5 s later
     start(0, true);
+}
+void power_cut() { // then on again (PLAY), unless a test wants the disk as the cut left it
+    if (shared->cut_off) power_off();
+    else power_cycle(true, "power cut");
+    ++shared->cuts;
 }
 bool forward(int to, const Message& m, const std::vector<uint8_t>& body) {
     Proc& p = procs[to];
@@ -745,8 +755,7 @@ int main(int argc, char** argv) {
         }
         if (cut_pending) {
             cut_pending = 0;
-            ++shared->cuts;
-            power_cycle(true, "power cut");
+            power_cut();
             continue;
         }
         for (int k = 0; k != 2; ++k)

@@ -117,6 +117,7 @@ uint32_t pump() {
     XYF_LAP(lap_mods_entry);
     const uint32_t stage_was = sv.stage;
     uint32_t redraw = converge_follow();
+    window_follow();
     XYF_LAP_AT(lap_mods_stage, stage_was); // a plan's step
     // once A serves the library and the record is read: the first start's setup when it is due (no official
     // entry, or its record says it is running), whatever opened the menu; the menu stays. Else the start's own checks

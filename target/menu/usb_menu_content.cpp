@@ -244,7 +244,8 @@ void content_pump() {
             save_times.bytes = c.job.bytes;
             save_lap(xl::p_switch_close);
             if (!save_active) save_log_write(c.job.stage == xc::st_done && !c.io.link); // in its window
-            settle_begin();
+            if (c.write_default) settle_begin(); // A writes the default after the close
+            else settle_job();
         } else content_say(c, false);
     } else if (c.stage == cs_closing && !closing) {
         if (c.verify_stock || c.check_space) recovery_checked = c.job.stage == xc::st_done && !c.io.link;
@@ -296,7 +297,7 @@ void content_pump() {
             journal_present = 0;
             recovery_offer = 0;
             c.stage = cs_clean_close;
-            settle_begin();
+            settle_job();
         }
     } else if (c.stage == cs_clean_close && !closing) {
         c.ended_ms = now();
@@ -435,8 +436,9 @@ static void config_step(ConfigSlot& g) {
     }
     if (g.step == cg_closing) { // op 9: A rescans, B fetches the catalog (config.json)
         if (save_active && xt::same(g.path, xg::path)) save_log_write(!g.error && !g.io.link); // the Save's line
-        if (writes_due && !xt::same(g.path, xg::path)) settle_quiet = 1; // settings.json: no catalog fetch
-        settle_begin();
+        if (xt::same(g.path, xg::path)) return settle_begin(); // A writes the default after the close
+        if (writes_due) settle_quiet = 1; // settings.json, the plan's record: no catalog fetch
+        settle_job();
     }
 }
 void config_pump() {
@@ -463,14 +465,14 @@ void config_pump() {
         if (g.io.unlink(paths[g.cleaning - 1]) < 0) {
             g.error = xc::e_write;
             g.step = cg_clean_close;
-            settle_begin();
+            settle_job();
             return;
         }
         if (++g.cleaning == 4) {
             journal_present = 0;
             recovery_offer = 0;
             g.step = cg_clean_close;
-            settle_begin();
+            settle_job();
         }
         return;
     }

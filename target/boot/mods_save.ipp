@@ -616,6 +616,10 @@ uint32_t pack_step() {
     }
     if (run.cancel) return stopped();
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
+    if (step.op != xpk::op_link && step.op != xpk::op_unlink && usb_menu::window_held()) { // it has its own window
+        usb_menu::window_release();
+        return moved(false);
+    }
     pack_heading(step);
     xpk::Pack own;
     const uint32_t code = usb_menu::pack_job_start(step.op, step_pack(step, own), step.link);
@@ -1295,5 +1299,26 @@ uint32_t converge_follow() {
         return 1;
     }
     default: return 0;
+    }
+}
+// After every step: the plan's jobs share their write window (settle_job), closed before the boot, and at once when the
+// plan stops or fails.
+void window_follow() {
+    switch (sv.stage) {
+    case sv_plan_mark:
+    case sv_plan_marking:
+    case sv_unmark:
+    case sv_unmarking:
+    case sv_pack_step:
+    case sv_pack_running:
+    case sv_switch:
+    case sv_switching:
+    case sv_record:
+    case sv_recording:
+    case sv_once_mark:
+    case sv_workspace:
+    case sv_mark:
+    case sv_marking: usb_menu::window_keep(); break;
+    default: usb_menu::window_release();
     }
 }

@@ -23,9 +23,10 @@ void attach_sdram(int fd);
 // Shared state between the board and both processors (anonymous shared mapping).
 struct Shared {
     std::atomic<int32_t> a_silent, a_slow_ms, drop_request, drop_body, cable_pull, cut_after, fail_write;
-    std::atomic<int32_t> fail_mount;              // the Nth yaffs mount from now fails (EIO)
-    std::atomic<int32_t> stall_replies;           // no reply leaves B while set (an IN urb never completes)
-    std::atomic<int32_t> hold_clock;              // device time moves only by advance, jump and board events
+    std::atomic<int32_t> cut_off; // the power stays off after a cut, until `power` (a test reads the disk)
+    std::atomic<int32_t> fail_mount; // the Nth yaffs mount from now fails (EIO)
+    std::atomic<int32_t> stall_replies; // no reply leaves B while set (an IN urb never completes)
+    std::atomic<int32_t> hold_clock; // device time moves only by advance, jump and board events
     std::atomic<int32_t> a_silenced; // B's class requests a_silent kept from A, or A's answer to (tests: B waits)
     std::atomic<uint32_t> clock_reads[2]; // device clock reads by A and B (tests: B waits on a request)
     // Test hooks: the Nth stock select on A switches the partition and then answers failure;
