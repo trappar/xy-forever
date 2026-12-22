@@ -1,0 +1,4 @@
+# Cloudflare Pages response headers. Every file in assets/ is named by its content's hash: a browser keeps it for good
+# instead of asking again on every visit. (Pages answers a missing one 404 with no-store.)
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

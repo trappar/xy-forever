@@ -6,12 +6,47 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import type { Plugin } from 'vite';
+import type { Plugin, Rolldown } from 'vite';
 import { xyfRelay } from 'xy-forever/test/relay.ts';
 
 export const alias = [{ find: /^@\//, replacement: fileURLToPath(new URL('./src/', import.meta.url)) }];
 
-// Copy the rewritten HTML for static routes and as 404.html, and keep the notices with the published files.
+/** The page a path shows first (src/app/routing.ts): Manage opens on Device, and any Manage page on Home until the
+ * OP-XY answers (pages/manage.tsx). */
+const pagesOf = (path: string): string[] => {
+  const [top, page] = path.split('/');
+  return top === 'manage' ? ['manage', page ?? 'device', 'home'] : [top || 'home'];
+};
+
+/** html with preload links for path's own code, styles and the fonts: the browser then fetches them beside the first
+ * bundle, where it would learn of them only by running it. */
+function preloaded(html: string, path: string, bundle: Rolldown.OutputBundle): string {
+  const outputs = Object.values(bundle);
+  const chunks = outputs.filter((o) => o.type === 'chunk');
+  const links = new Set<string>();
+  const add = (link: string, file: string): void => {
+    if (!html.includes(`/${file}"`)) links.add(`    <link ${link} href="/${file}">\n`);
+  };
+  const seen = new Set<string>();
+  const visit = (chunk: Rolldown.OutputChunk): void => {
+    if (seen.has(chunk.fileName)) return;
+    seen.add(chunk.fileName);
+    add('rel="modulepreload" crossorigin', chunk.fileName);
+    for (const css of chunk.viteMetadata?.importedCss ?? []) add('rel="preload" as="style" crossorigin', css);
+    for (const file of chunk.imports) visit(chunks.find((c) => c.fileName === file)!);
+  };
+  for (const module of ['app/shell', ...pagesOf(path).map((page) => `pages/${page}`)]) {
+    const chunk = chunks.find((c) => c.facadeModuleId?.endsWith(`/src/${module}.tsx`));
+    if (!chunk) throw new Error(`The web build has no chunk for src/${module}.tsx (the page of /${path}).`);
+    visit(chunk);
+  }
+  for (const { fileName } of outputs)
+    if (fileName.endsWith('.woff2')) add('rel="preload" as="font" type="font/woff2" crossorigin', fileName);
+  return html.replace('  </head>', `${[...links].join('')}  </head>`);
+}
+
+// Copy the rewritten HTML for static routes and as 404.html, each with its page's preloads, and keep the notices with
+// the published files.
 const staticSite: Plugin = {
   name: 'xyf-static-site',
   apply: 'build',
@@ -23,10 +58,12 @@ const staticSite: Plugin = {
       // The router's paths, read at build time by Node itself (the config bundle would follow its lazy pages).
       const routing = new URL('./src/app/routing.ts', import.meta.url).href;
       const { staticPaths } = (await import(/* @vite-ignore */ routing)) as typeof import('./src/app/routing.ts');
+      const html = String(index.source);
       for (const path of staticPaths())
-        this.emitFile({ type: 'asset', fileName: `${path}/index.html`, source: index.source });
+        this.emitFile({ type: 'asset', fileName: `${path}/index.html`, source: preloaded(html, path, bundle) });
       // the app for every other address too, served with status 404: the router shows its Page not found
-      this.emitFile({ type: 'asset', fileName: '404.html', source: index.source });
+      this.emitFile({ type: 'asset', fileName: '404.html', source: html });
+      index.source = preloaded(html, '', bundle);
       const notices = [
         '../LICENSE',
         'src/vendor/open-xy/LICENSE',
