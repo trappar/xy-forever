@@ -1,5 +1,5 @@
 import type { Client, DeviceInfo } from 'xy-forever';
-import { channelOf, fetchRelease, releaseName } from '@/install/release.ts';
+import { channelOf, fetchRelease, releaseImage, releaseName } from '@/install/release.ts';
 import type { ReleasePin } from '@/install/release.ts';
 
 // Three byte-sized components match xyf_dev/build/release.py.
@@ -81,7 +81,7 @@ export async function updateXyf(
     throw new Error('This update is unavailable for the connected OP-XY.');
   const alive = options.alive ?? (() => {});
   report({ step: 0, fraction: null, detail: '' });
-  const image = await fetchRelease(release, get);
+  const image = await (get ? fetchRelease(release, get) : releaseImage(release));
   report({ step: 1, fraction: 0, detail: '' });
   alive();
   const staged = await client.stage(image, {

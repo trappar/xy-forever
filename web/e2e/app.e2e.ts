@@ -832,7 +832,13 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
         if (text && seen.at(-1) !== text) seen.push(text);
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
+    // a site without the image (a dev server without it staged) says so on the page, in one line, once asked to update:
+    // the page fetches it ahead of the click, without a word
+    const page404 = (route: Route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
+    await page.route('**/release/os.ldr', page404);
+    const ahead = page.waitForRequest('**/release/os.ldr');
     await page.goto(appUrl(`?sim=${simPort}`)); // Home switches to Manage by itself
+    await ahead;
     const update = page.getByRole('button', { name: 'Update', exact: true });
     await update.waitFor();
     await expect(page.getByTestId('update-offer')).toHaveText(`${version} ready`);
@@ -841,9 +847,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
     await expect(page.getByTestId('free-space')).toHaveCount(0);
     const canarySwitch = page.getByRole('switch', { name: 'Canary builds' });
     await expect(canarySwitch).toHaveCount(0); // no canary: nothing to opt into, so no switch
-    // a site without the image (a dev server without it staged) says so on the page, in one line
-    const page404 = (route: Route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
-    await page.route('**/release/os.ldr', page404);
+    await expect(page.getByTestId('update-status')).toBeEmpty();
     await update.click();
     await expect(page.getByTestId('update-status')).toHaveText(
       `This site has no copy of XY Forever ${version} to send.`,

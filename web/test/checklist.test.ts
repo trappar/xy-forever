@@ -198,6 +198,27 @@ describe('the live checklist', () => {
     expect(usb.reads.length).toBe(reads); // nothing asked of file transfer again
   });
 
+  it('fetches one image before Send, which then starts without a download; none once XY Forever answered', async () => {
+    const other = Uint8Array.from(IMAGE, (byte) => byte ^ 1);
+    const sha256 = await sha256Hex(other);
+    const release = { ...PIN, sha256, image: sha256.slice(0, 8) };
+    const got = vi.mocked(fetch).mockClear();
+    got.mockImplementation(async () => new Response(other.slice()));
+    vi.resetModules(); // (one image a page load)
+    const { installFlow: load } = await import('@/install/checklist.ts');
+    const deps = { ...setup({ release }).flow.deps, find: async () => null };
+    got.mockClear();
+    const flow = load(deps);
+    flow.setShown(true);
+    await vi.waitFor(() => expect(got).toHaveBeenCalledTimes(1));
+    flow.setShown(false);
+    flow.setShown(true);
+    flow.send();
+    await vi.waitFor(() => expect(flow.view.getState().copied).toBe(true));
+    expect(got).toHaveBeenCalledTimes(1);
+    got.mockImplementation(async () => new Response(IMAGE.slice()));
+  });
+
   it('restarts the stall clock with each new step', async () => {
     const { flow, v } = setup();
     const first = v().since;
