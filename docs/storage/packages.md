@@ -87,18 +87,18 @@ containing `bootloader` (case ignored), the companion images `*.cyacd` and
 
 Copy a kind-1 [firmware archive](../hardware/tfw.md) intact to `inbox/`. The catalog reads the
 four little-endian version fields at offset 8. A pending entry can be selected immediately.
-IDs preserve the existing `opxy-121` convention. Multi-digit components and nonzero build
-numbers use separators, as in `opxy-1-1-33-1`. Inbox filenames follow the pack rules (63 bytes).
-Up to 16 firmware archives can wait independently of the 24 packs. The library holds 16 entries.
+IDs are like `opxy-121`; multi-digit parts and build numbers use separators: `opxy-1-1-33-1`. Inbox filenames follow the pack rules (63 bytes).
+16 archives can wait besides 24 packs. The library holds 16 entries.
 
-At boot the device imports every pending firmware, including unselected releases. It compares
-the version with the inner header, checks ZIP paths, member CRCs and the OS loader layout,
-and reads back the OS and content by SHA-256. As with packs, it does no signature check.
-It ignores bootloader and companion images. Only the OS and metadata enter the library
-folder. Each file under `firmware/blackfin/content/` has a reference to a sealed blob.
+At boot the device imports every pending firmware, selected or not. It compares the version
+with the inner header, checks the ZIP directory and the OS loader layout, and unpacks the OS and
+each content file it does not hold: CRC-32, then read back by SHA-256. No signature check.
+Bootloader and companion images are ignored. The library folder gets the OS and metadata.
 
-STOP or a power cut leaves the upload for retry. The importer reads the members again and
-reuses verified blobs. It removes the upload only after publishing the folder or confirming
+A held file is a sealed blob (mode 0444, right size) that a content list names and whose SHA-256
+and CRC-32 `official_marks.hpp` pairs, else whose bytes have that CRC. 1.2.1's are all hashed.
+
+STOP or a power cut leaves the upload for retry, which skips the blobs it holds. It removes the upload only after publishing the folder or confirming
 an existing OS and content list match; importing an installed firmware again also stores its missing blobs.
 
 A failed import does not stop the plan: the log names the file and status, and the OP-XY starts. An archive that
