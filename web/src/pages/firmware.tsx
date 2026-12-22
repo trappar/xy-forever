@@ -8,6 +8,7 @@ import type { DragEvent, KeyboardEvent } from 'react';
 import {
   addFirmware,
   addFirmwareTfw,
+  importQueuedFirmware,
   firmwareInboxSupported,
   firmwareTfw,
   addOpenXyFirmware,
@@ -148,13 +149,23 @@ export default function FirmwarePage() {
             onProgress: (done, total) => sendingAt(`Sending ${label}`, total ? done / total : null),
             onCheck: () => sendingAt(`Checking ${label}`, null),
           });
+          const left =
+            result.outcome === 'installed'
+              ? null
+              : await importQueuedFirmware(client, result.id, {
+                  onProgress: (fraction) => sendingAt(`Unpacking ${label}`, fraction),
+                });
           setChosen(null);
           setDone(
             result.outcome === 'installed'
               ? `${result.name} is already installed.`
-              : result.outcome === 'pending'
-                ? `${result.name} is already queued for the next start.`
-                : `${result.name} will install at the next start. Select it under Startup to boot it then.`,
+              : left?.ready
+                ? `${result.name} is ready. Select it under Startup to boot it.`
+                : left?.reason
+                  ? `${result.name} was not unpacked. ${left.reason}`
+                  : result.outcome === 'pending'
+                    ? `${result.name} is already queued for the next start.`
+                    : `${result.name} will install at the next start. Select it under Startup to boot it then.`,
           );
           return;
         }
@@ -477,7 +488,7 @@ export default function FirmwarePage() {
             <p className="m-0 max-w-[620px] text-pretty text-soft">
               {chosen.replace ? `It keeps the name ${chosen.replace.name}. ` : ''}
               {chosen.official
-                ? 'Your OP-XY checks and unpacks the firmware and its factory content at the next start. You can choose it under Startup before then. '
+                ? 'Your OP-XY checks and unpacks the firmware and its factory content. '
                 : chosen.bundle
                   ? 'XY Forever manages its content automatically when you switch to or from it. '
                   : !chosen.replace

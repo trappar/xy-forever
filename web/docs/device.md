@@ -31,8 +31,9 @@ saves it as the OP-XY's own Firmware page does (`config.startup`, `setStartup`; 
 at a quiet moment). Nothing else changes then: the next start switches to it, its content included.
 
 Choose or drop an OP-XY firmware `.tfw` (protocol 1.49 and later) to send it to the device inbox.
-The page displays the package version and marks it queued. Adding a firmware leaves the startup choice alone.
-The device imports queued versions at the next start. An Open-XY ZIP goes into the library with its content.
+The device then imports it at once (`importQueuedFirmware`, protocol 1.53) and the page says it is ready. If it is
+stopped, fails or cannot start, the page says why, the firmware stays queued, and the next start imports it. Adding a
+firmware leaves the startup choice alone. An Open-XY ZIP goes into the library with its content.
 
 Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
 7,340,032 bytes), name it, read the one warning, and it is sent

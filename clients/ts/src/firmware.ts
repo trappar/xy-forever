@@ -7,6 +7,8 @@
 // The rules are xyf's (clients/python/src/xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
+import { afterJob, retryBusy } from './busy.ts';
+import { sequenceReport } from './config.ts';
 import { reducedTfw, storedParts } from './tfw-parts.ts';
 import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
@@ -15,14 +17,14 @@ import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, LIBRARY_ROOT, TMP_ROOT } from './paths.ts';
-import { infoValues, libraryBases, listPaths, makeDefault, pendingFirmware } from './library.ts';
+import { infoValues, jobStatus, libraryBases, listPaths, makeDefault, pendingFirmware } from './library.ts';
 import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
 import { STOCK_SHA256 } from './open-xy-zip.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
-import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32 } from './v1.ts';
+import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32, encodeMenuConvergeRequest } from './v1.ts';
 import { isXyfError } from './errors.ts';
 
 /** The kind of a bare custom firmware entry added here. */
@@ -526,6 +528,40 @@ async function stockIntact(client: Client, options: CallOptions): Promise<boolea
     }
   }
   return true;
+}
+
+/** Unpacks a queued firmware at the menu, as the next start would (protocol 1.53). Not ready: it
+ * stays queued, and reason is the OP-XY's when it tried and stopped. onProgress: 0-1 of its files, null while unknown. */
+export async function importQueuedFirmware(
+  client: Client,
+  id: string,
+  options: CallOptions & { onProgress?: ((fraction: number | null) => void) | undefined } = {},
+): Promise<{ readonly ready: boolean; readonly reason: string }> {
+  const { onProgress, ...call } = options;
+  const { proto } = client.info;
+  if (!proto.startsWith('1.') || Number(proto.slice(2)) < 53) return { ready: false, reason: '' };
+  onProgress?.(null);
+  const fields = { version: 1, mode: 4, id };
+  const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
+  const request = { ...fields, sha256: await sha256(body) };
+  try {
+    await afterJob(client, () => retryBusy(client, () => client.call('menu.converge', request, call), call), call);
+  } catch (error) {
+    if (isXyfError(error) && error.status !== null) return { ready: false, reason: '' };
+    throw error;
+  }
+  for (;;) {
+    await client.pause(250, call.signal);
+    try {
+      const { state, reason } = await sequenceReport(client, call);
+      if (state === 'idle') return { ready: true, reason: '' };
+      if (state !== 'running') return { ready: false, reason: reason || 'It did not finish.' };
+      const { done, total } = await jobStatus(client, 0, call);
+      onProgress?.(total ? done / total : null);
+    } catch (error) {
+      if (!isXyfError(error, 'busy') && !isXyfError(error, 'not_found')) throw error;
+    }
+  }
 }
 
 /** Sends an OP-XY firmware .tfw for the next start, leaving the startup pick alone. An installed or queued

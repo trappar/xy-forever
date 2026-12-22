@@ -142,7 +142,7 @@ export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> 
   "device.reboot.request.target": { 0: "the XY Forever menu with USB", 1: "the startup firmware (OS)", 2: "the XY Forever menu with USB" },
   "menu.continue.request.mode": { 0: "boot the startup firmware", 1: "dry run: the whole boot path without starting the OS, then back to the menu" },
   "service.hold.request.on": { 0: "off", 1: "on" },
-  "menu.converge.request.mode": { 0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row)", 2: "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay", 3: "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)" },
+  "menu.converge.request.mode": { 0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row)", 2: "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay", 3: "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)", 4: "unpack the queued firmware `id` now, as the next start would, staying in the menu; `state` for OP-XY 1.2.1 and before the first import saved the factory files: the next start does those (since 1.53)" },
   "menu.converge.reply.state": { 0: "idle: no sequence runs (the last one, if any, booted or ended with a note)", 1: "running on the menu's progress screen", 2: "the last sequence ended without booting: `reason`", 3: "booting: the menu closes on its next pass and USB goes away" },
   "settings.get.reply.saving": { 0: "saved: the fields are what `settings.json` holds", 1: "a change waits for its quiet moment (1 s after the last) or is being written (a failed write is tried again: three writes in all)", 2: "its writes failed: the next change, or leaving the Settings pages, writes it again" },
   "settings.set.request.setting": { 0: "power_on", 1: "usb", 2: "confirm", 3: "saver", 4: "workspaces" },
@@ -952,7 +952,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     errors: ["bad_request", "unsupported", "sha", "busy", "link", "not_found", "state"],
     request: { size: [41, 72], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "mode", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 3] },
+      { name: "mode", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 4] },
       { name: "id", type: "cstr", bytes: null, optional: false, encoding: "ascii", maxBytes: 32, range: null },
       { name: "sha256", type: "bytes", bytes: 32, optional: false, encoding: null, maxBytes: null, range: null },
     ] },

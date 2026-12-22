@@ -5,7 +5,17 @@ import re
 import struct
 from dataclasses import dataclass
 
-from . import dev_entry, host_write, native_json, package_records, package_store, recovery, tfw_parts
+from . import (
+    dev_entry,
+    device_jobs,
+    host_write,
+    native_json,
+    package_records,
+    package_store,
+    recovery,
+    tfw_parts,
+    transport,
+)
 from . import usb_proto as P
 from .common import Refused, sha256_hex
 
@@ -122,6 +132,23 @@ def _queue(store, entry, data, parts, progress):
     return 'queued'
 
 
+def _unpack(dev, ident):
+    """Import a queued firmware at the menu. Return (ready, the OP-XY's reason when it tried and stopped)."""
+    code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, device_jobs.IMPORT, ident))
+    if code:
+        return False, ''  # the next start's: 1.2.1, the first import, or the OP-XY is busy
+    for _ in range(2400):
+        code, report = device_jobs.converge(dev, device_jobs.REPORT)
+        if not code and report['state'] == device_jobs.ENDED:
+            return False, report['reason'].rstrip('.') or 'it did not finish'
+        if not code and not report['state']:
+            return True, ''
+        if code not in (0, P.ids.S_BUSY):
+            return False, device_jobs.plain(code)
+        transport.pause(dev.t, 0.25)
+    return False, 'it did not finish'
+
+
 def add_firmware(dev, data, *, startup=False, out=print, progress=None):
     """Queue a complete .tfw and optionally save the startup pick. Return the firmware's library identity."""
     entry = firmware(data)
@@ -131,10 +158,15 @@ def add_firmware(dev, data, *, startup=False, out=print, progress=None):
     parts = tfw_parts.reduced(dev, data)
     with package_store.Session(dev, sweep=False) as store:
         outcome = _queue(store, entry, data, parts, progress)
-    out(
-        f'{entry.name} ({entry.id}): {outcome}.'
-        + (' The OP-XY unpacks it at the next start.' if 'queued' in outcome else '')
-    )
+    queued = 'queued' in outcome
+    if queued and int(info.proto[2:]) >= 53:
+        out(f'{entry.name}: unpacking.')
+        ready, why = _unpack(dev, entry.id)
+        if ready:
+            outcome, queued = 'ready', False
+        elif why:
+            outcome += f' ({why})'
+    out(f'{entry.name} ({entry.id}): {outcome}.' + (' The OP-XY unpacks it at the next start.' if queued else ''))
     if startup:
         code = dev.set_startup(entry.id)
         if code:
