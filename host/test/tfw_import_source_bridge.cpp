@@ -23,7 +23,7 @@ struct Peer {
     U32 stats, opens, reads, closes, public_reads, aes_reads;
     U32 ahead_bytes;   // a read left out (read_start) into stream: its answer, the bytes read
     U32 ahead_checks; // checkpoints with a read left out, so while the source's caller works on the half before
-    bool file, fail_close, ahead;
+    bool file, fail_close, ahead, writing, ready;
 } peer;
 Byte stream_bytes[xy_forever::file_client::stream_capacity];
 
@@ -61,6 +61,11 @@ Reply stat(const char* name, uint8_t* record) {
 }
 
 Reply left_poll(bool wait) { // the source's read-ahead: answered at once
+    if (peer.writing) {
+        assert(wait && !peer.ahead && peer.ready);
+        peer.writing = false;
+        return {done, 0, 4096};
+    }
     assert(wait && peer.ahead);
     peer.ahead = false;
     return {done, int32_t(peer.ahead_bytes), 0};
@@ -89,8 +94,8 @@ Reply read(int fd, uint8_t* out, uint32_t count) {
     return {done, int32_t(bytes), 0};
 }
 
-bool left_out() { return peer.ahead; }
-bool left_ready() { return true; } // answers at once
+bool left_out() { return peer.ahead || peer.writing; }
+bool left_ready() { return !peer.writing || peer.ready; }
 
 Reply read_start(int fd, uint32_t at, uint32_t count) {
     assert(fd == 7 && peer.file && !peer.ahead && count && count <= stream_max && !(at % 32) &&
@@ -219,6 +224,24 @@ int main(int argc, char** argv) {
     assert(!input::read(source.reader(), 8192, decrypted.data(), 512));
     assert(during_read.cancelled() && peer.reads == reads);
     assert(source.close() == P::s_ok && peer.opens == peer.closes);
+
+    // A write still occupies the link when the reader crosses into the prefetched half.
+    // It can consume that half now, and ask for more as soon as the write completes.
+    begin(source);
+    assert(source.open() == P::s_ok);
+    const U32 half = xy_forever::file_client::stream_max;
+    assert(input::read(source.reader(), 0, decrypted.data(), half) && peer.ahead);
+    assert(source.settle());
+    const U32 next = peer.position - half - source.zip_offset(), before = peer.reads;
+    peer.writing = true;
+    assert(input::read(source.reader(), next, decrypted.data(), 512));
+    assert(!peer.ahead && peer.reads == before && !source.owner_kept());
+    assert(std::equal(decrypted.begin(), decrypted.begin() + 512, archive.begin() + next));
+    peer.ready = true;
+    source.prefetch();
+    assert(peer.ahead && peer.reads == before + 1 && source.owner_kept());
+    assert(source.take_owner().error == 4096 && !source.owner_kept());
+    assert(source.close() == P::s_ok && !peer.ahead && !peer.writing);
 
     // read straight through, the next half is out (read ahead) while the reader decrypts the one before.
     begin(source);
