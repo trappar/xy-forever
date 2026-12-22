@@ -149,14 +149,6 @@ Reply stat(const char* path, uint8_t* record);                      // record_by
 // Why a file (or a folder) could not be opened, from A's errno: s_not_found only if nothing is there, else s_storage.
 // What frees files takes "not there" for "refers to nothing", so any other failure must never look like it.
 uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uint32_t& mounted);
-// Check a literal directory entry after a stat follows a link and reports ENOENT.
-// A scan owns at most one directory. scan_again asks the caller for another step.
-static const uint32_t scan_again = 0xffffffffu;
-struct NameScan {
-    uint32_t folder, seen;
-};
-uint32_t scan_name(const char* path, NameScan& scan, volatile uint32_t& mounted);
-uint32_t close_name_scan(NameScan& scan, volatile uint32_t& mounted);
 // s_not_found: path's folder has no such name; s_storage: it has (a link to nothing, which stat calls missing).
 uint32_t missing(const char* path, volatile uint32_t& mounted);
 Reply statfs(const char* path, uint8_t* space);                     // space_bytes
