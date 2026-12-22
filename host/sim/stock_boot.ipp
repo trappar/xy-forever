@@ -12,6 +12,7 @@ uint32_t local_select(uint32_t p) {
 uint32_t boot_capacity() { return role ? b_call(0, 5, 0, 0, 0, 0, 0, 0, 0) : shared->capacity; }
 uint32_t boot_select(uint32_t p) { return role ? b_call(cls_partition, 0x18, p, 0, 0, 0, 0, 0, 0) : local_select(p); }
 uint32_t boot_read(uint32_t sector, uint8_t* out, uint32_t count) {
+    if (role && !sector && shared->fail_boot_read.load() > 0) return --shared->fail_boot_read, uint32_t(-1);
     return role ? b_call(cls_sector, count == 1 ? 0x11 : 0x12, sector, count, 0, 0, 0, out, count * 512u) :
            sectors_io(false, sector, count, out) ? 0 :
                                                    uint32_t(-1);
@@ -52,7 +53,8 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     if (boot_fault(7)) header[4] ^= 1;
     if (boot_fault(9)) header[0] = 2;
     boot_header(header);
-    if (header[13] && (boot_fault(1) || boot_fault(3))) key[31] ^= 1;   // the packet engine lost the key it was given
+    if (header[13] && (boot_fault(1) || boot_fault(3) || boot_fault(16)))
+        key[31] ^= 1;   // the packet engine lost the key it was given
     const BootEncrypt aes(key);
     uint8_t chain[16];
     memcpy(chain, boot_iv, 16);
@@ -98,7 +100,9 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
                            s * 512);
     }
     if (!mismatch) {
+        if (boot_fault(16)) shared->fail_boot_read = 1000;
         if (!boot_fault(3) && !boot_fault(15)) stock_log("finally, write sector 0");
+        if (boot_fault(16)) shared->fail_boot_read = 0;
         uint8_t kept[512];
         memcpy(kept, header, 512);
         kept[8] ^= boot_fault(10) || boot_fault(15);
@@ -115,5 +119,6 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     stock_log("erase block 0 to disable other boot partition");
     while (boot_trim(0)) {}
     while (boot_select(0)) {}
+    if (boot_fault(17)) shared->fail_boot_read = 10;
     return mismatch ? 0 : size;
 }

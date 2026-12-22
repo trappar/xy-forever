@@ -79,7 +79,7 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(raw[12:14], b'\x01\x01')
         self.assertEqual(dev.uninstall(hashlib.sha256(stock).digest())[0], ids.S_STATE)  # staging used up
 
-    @pytest.mark.sim
+    @pytest.mark.gate
     def test_a_wrongly_encrypted_image_never_becomes_the_active_one(self):
         """Kept: the stock writer and the read-back both compare ciphertext with ciphertext, so only this check sees a
         wrong key (1); and the writer erases the old version even after a mismatch it saw (8), in sector 0 too (15). Before that: the version
@@ -141,6 +141,43 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertIn('The version installed before stays.', said())
         self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)  # so a restart may go
 
+    @pytest.mark.gate
+    def test_a_sector_0_that_cannot_be_read_never_counts_as_an_inactive_one(self):
+        """Kept: that error took the version before for gone, and a wrong image was committed over it. With it in either
+        partition: before the writer nothing is written; at the refusal (16) it stays; after a good install the read is
+        asked again (17)."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        media = self.dir / 'bootpart.bin'
+        old = plain_slot(b'the version before' * 1000)
+        install = lambda dev: dev.install(hashlib.sha256(data).digest())[:2]
+        for slot in (0, SLOT):
+            with self.subTest(slot=slot):
+                media.write_bytes((bytes(slot) + old).ljust(2 * SLOT, b'\0'))
+                before = media.read_bytes()
+                dev = self.connect(startup_ready=True)
+                boots = self.sim.status()['b_boots']
+                self.assertEqual(dev.stage(data), 0)
+                self.sim.set('fail_boot_read', 1000)
+                self.assertEqual(install(dev), (ids.S_INSTALL, 0))
+                self.assertEqual(media.read_bytes(), before)
+                self.assertIn('The version installed before stays.', dev.menu_log()[5])
+                self.sim.set('fail_boot_read', 0)
+                self.assertEqual(dev.stage(data), 0)
+                self.sim.set('boot_fault', 16)
+                self.assertEqual(install(dev), (ids.S_INSTALL, 0))
+                dev.t.close()
+                self.restarted(boots)
+                raw = media.read_bytes()
+                self.assertEqual((raw[slot : slot + len(old)], raw[SLOT - slot + 12]), (old, 0))
+                self.sim.set('fail_boot_read', 0)
+                self.sim.set('boot_fault', 17)
+                dev = self.connect(startup_ready=True)
+                self.assertEqual(dev.stage(data), 0)
+                self.assertEqual(install(dev), (0, len(data)))
+                self.assertEqual(self.sim.status()['b_boots'], boots + 1)
+                self.sim.set('boot_fault', 0)
+                dev.t.close()
+
     def failures_without_a_version(self, faults, slot=0):
         """Each fault in turn, on what the one before left: never a restart, whatever asks for one; then the repair."""
         data = (verified_build(self) / 'candidate.ldr').read_bytes()
@@ -176,7 +213,7 @@ class StockWriterIntegration(unittest.TestCase):
         dev.t.close()
         self.restarted(boots)
 
-    @pytest.mark.sim
+    @pytest.mark.gate
     def test_a_wrong_image_past_the_commit_keeps_the_menu_until_an_install_checks(self):
         """Kept: the writer's line never came (3), then a wrong key at the check (1), a wrong byte the writer sees (8)."""
         self.failures_without_a_version((3, 1, 8))
@@ -196,7 +233,7 @@ class StockWriterIntegration(unittest.TestCase):
         log = (self.dir / 'log.txt').read_text(errors='replace').splitlines()
         return [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
 
-    @pytest.mark.sim
+    @pytest.mark.gate
     def test_an_install_line_stays_until_the_restart_and_the_next_start_says_installed_once(self):
         """Kept: a failed install (the stock image: no cold descriptor) keeps no line and the next start says nothing;
         after a good install its line stays while the host is there (a restart is the host's next request), and goes

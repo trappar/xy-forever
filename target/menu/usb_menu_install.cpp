@@ -275,12 +275,7 @@ bool image_opens(U32 size, U32 crc, bool written) {
     for (U32 s = 0; s < sectors; s += readback_sectors) {
         const U32 count = sectors - s < readback_sectors ? sectors - s : readback_sectors, base = s * 512;
         if (written) {
-            for (U32 tries = 0;; ++tries) {
-                cache_lines(readback_buffer, count * 512, true);
-                if (!read_sectors(1 + s, plain, count)) break;
-                if (tries == 2) return false;
-            }
-            cache_lines(readback_buffer, count * 512, true);
+            if (!read_boot(1 + s, count)) return false;
         } else
             for (U32 i = 0; i != count * 512; ++i) plain[i] = staged[base + i];
         if (header[13]) open_words(aes, chain, XYF_PTR(uint32_t*, readback_buffer), count * 128);
@@ -291,15 +286,25 @@ bool image_opens(U32 size, U32 crc, bool written) {
 static U32 before XYF_DATA = 0,
                   before_crc XYF_DATA = 0; // what the next start opened when this install began: its sector 0
 static U32 sector0_crc() { return xyf::crc::update(0, XYF_PTR(const uint8_t*, readback_buffer), 512); }
-// The next start still opens that one. Leaves its partition selected.
-static bool before_stays() { return before && boot_partition() == before && sector0_crc() == before_crc; }
+// Whether the next start still opens that one. unread: a sector 0 can't be read. Leaves a partition selected.
+enum class Before { gone, stays, unread };
+static Before before_now() {
+    if (before == boot_none) return Before::gone;
+    const U32 next = boot_partition();
+    if (next == boot_unread) return Before::unread;
+    return next == before && sector0_crc() == before_crc ? Before::stays : Before::gone;
+}
 // From the writer's log hook. Returning would let it write sector 0 or, after a mismatch of its own, erase the other
 // partition all the same: a refusal restarts instead, with the version that ran before whole and active. Without such a
 // version (boot_whole), or once it is gone, the writer goes on and write_staged says that it failed.
-static void install_refuse() {
+// untouched: the writer has not reached what the next start opens, so the version before is there even if its sector 0
+// can't be read now.
+static void install_refuse(bool untouched) {
     if (!boot_whole) return;
-    if (!before_stays()) { // too late: its new partition selected again, as it was
-        while (select_partition(3 - (before ? before : 2)) != 0) {}
+    const Before state = before_now();
+    if (state == Before::gone ||
+        (state == Before::unread && !untouched)) { // its new partition selected again, as it was
+        while (select_partition(3 - before) != 0) {}
         return;
     }
     unhook_logs();
@@ -319,11 +324,11 @@ static void install_refuse() {
 
 void install_commit() {
     install_checked = image_opens(put_expected, result.put_crc, true) ? 2 : 1;
-    if (install_checked == 1) install_refuse();
+    if (install_checked == 1) install_refuse(true); // no sector 0 is written yet
 }
 // Sector 0's own mismatch comes after it was written: too late for the version before, write_staged looks again.
 void install_mismatch() {
-    if (!install_checked) install_refuse();
+    if (!install_checked) install_refuse(before == 1); // the new one is in 2, which counts only without an active 1
 }
 
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
@@ -363,10 +368,14 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         uninstall_last = uninstall;
         before = boot_partition();
         before_crc = sector0_crc();
-        if (!before) boot_whole = 0;
-        hook_logs();
-        result.install_written = write_boot(staged, put_expected);
-        unhook_logs();                              // before any session step (verify ticks)
+        if (before == boot_none) boot_whole = 0;
+        // Unread: the writer isn't started, as nothing could tell afterwards if the version before is still there.
+        const bool write = before != boot_unread;
+        if (write) {
+            hook_logs();
+            result.install_written = write_boot(staged, put_expected);
+            unhook_logs();                          // before any session step (verify ticks)
+        }
         result.install_ms = now() - start;
         // The writer may have encrypted the staging in place: never write it again.
         result.put_ok = 0;
@@ -374,7 +383,7 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         // Its result doesn't tell what is left: a failed first select returns the raw error with nothing written, and
         // after a mismatch it returns 0 with the version before gone. The flash does.
         code = P::s_install;
-        if (!before_stays()) {
+        if (write && before_now() != Before::stays) {
             code = verify(put_expected, result.put_crc);
             if (code == P::s_ok && install_checked != 2 && !image_opens(put_expected, result.put_crc, false))
                 code = P::s_install;

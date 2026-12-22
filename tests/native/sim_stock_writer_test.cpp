@@ -20,7 +20,7 @@ using xyf_sim::boot_iv;
 using xyf_sim::BootEncrypt;
 struct State {
     uint32_t capacity = 0x40000;
-    std::atomic<int32_t> partition{0}, fail_select{0};
+    std::atomic<int32_t> partition{0}, fail_select{0}, fail_boot_read{0};
 } state, *shared = &state;
 uint32_t selected = 0, role = 0;
 const uint32_t erase_block = 0x10000, cls_partition = 1, cls_sector = 2, cls_write = 3;
@@ -106,7 +106,7 @@ uint32_t b_call(uint32_t cls, uint32_t op, uint32_t a0, uint32_t a1, uint32_t, c
 void reset(uint32_t r) {
     state.capacity = 0x40000;
     state.partition = 0;
-    state.fail_select = 0;
+    state.fail_select = state.fail_boot_read = 0;
     selected = 0;
     role = r;
     for (auto& m : media) m.clear();
@@ -364,12 +364,12 @@ TEST_CASE("B's look at the new partition before the writer commits it") {
             REQUIRE(opens == (kind == 0 || (kind == 1 && !encrypted)));
             if (kind) continue;
             selected = 2; // as while the writer runs
-            fail_read = 2; // a failed read is asked again, three times in all
+            fail_read = b_install::boot_tries - 1; // a failed read is asked again
             REQUIRE(b_install::image_opens(long_size, long_crc, true));
             const int before = io_calls;
-            fail_read = 3;
+            fail_read = b_install::boot_tries;
             REQUIRE(!b_install::image_opens(long_size, long_crc, true));
-            REQUIRE((io_calls == before + 3 && !fail_read));
+            REQUIRE((io_calls == before + int(b_install::boot_tries) && !fail_read));
         }
     otp_written = true;
     fault = 0;
@@ -390,6 +390,17 @@ TEST_CASE("B's read-back of sector 0: only as the stock reader opens what the wr
     SUBCASE("neither is active") { media[1][12] = 0; }
     REQUIRE(look() == P::s_install);
     REQUIRE((b_install::result.verify_partition == 0 && selected == 0));
+}
+
+TEST_CASE("a sector 0 that can't be read is not an inactive one") {
+    reset(1);
+    for (auto& m : media) m.resize(shared->capacity);
+    REQUIRE(b_install::boot_partition() == b_install::boot_none);
+    media[1][12] = 1;
+    shared->fail_boot_read = b_install::boot_tries - 1;
+    REQUIRE(b_install::boot_partition() == 2);
+    shared->fail_boot_read = b_install::boot_tries; // partition 1's: it may be the active one
+    REQUIRE(b_install::boot_partition() == b_install::boot_unread);
 }
 
 TEST_CASE("both roles match the stock failure and commit paths") {
@@ -426,7 +437,7 @@ TEST_CASE("B's install read-back: a failed select or media call at every one") {
             CAPTURE(k);
             const b_install::U32 code = install(r, old_active, no_fault, k, written);
             installed(code, written, old_active);
-            if (k <= writer_calls) REQUIRE(code == P::s_ok); // the writer retries it
+            REQUIRE(code == P::s_ok); // the writer retries it, and so does the read-back
         }
     }
 }

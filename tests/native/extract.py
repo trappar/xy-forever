@@ -126,6 +126,9 @@ def install_verify():
     usb = usb_menu_text(ROOT / 'target/menu')
     return (
         function(usb, 'bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {')
+        + 'const U32 boot_none = 0, boot_unread = 3;\n'
+        + line(usb, 'const U32 boot_tries')
+        + function(usb, 'bool read_boot(U32 sector, U32 count) {')
         + function(usb, 'U32 boot_partition() {')
         + function(usb, 'U32 verify(U32 size, U32 crc) {')
         + ''.join(
