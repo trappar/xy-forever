@@ -1,7 +1,8 @@
 // Part of stock.cpp, included inside its anonymous namespace.
 // ---- yaffs: the host folder standing in for /yaffs2 (A) ------------------------------------
 struct Handle {
-    bool used = false, directory = false, written = false, library = false, tmp = false; // tmp: read_fault's
+    bool used = false, directory = false, written = false, library = false;
+    int place = 0; // read_fault's: 1 in tmp/, 3 in blobs/, 4 a stored file's copy (asset.part)
     int fd = -1;
     int watch = -1; // its index in XYF_SIM_WATCH_READS (-1: not watched)
     DIR* dir = 0;
@@ -125,7 +126,11 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
             handles[i].fd = fd;
             handles[i].written = create || truncate;
             handles[i].watch = watched(path);
-            handles[i].tmp = path && strstr(path, "/xy-forever/tmp/");
+            handles[i].place = !path                              ? 0 :
+                               strstr(path, "/asset.part")        ? 4 :
+                               strstr(path, "/xy-forever/tmp/")   ? 1 :
+                               strstr(path, "/xy-forever/blobs/") ? 3 :
+                                                                    0;
             if (create || truncate) storage_op_done();
             return int(i);
         }
@@ -135,8 +140,9 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
 int read_file(int h, uint8_t* out, uint32_t count) {
     if (handle_of(h) < 0 || handles[h].directory) return fail(9);
     const int32_t k = shared->read_fault, kind = shared->read_fault_kind;   // fault hook
-    const bool hit = handles[h].tmp && k > 0 && (shared->read_fault = k - 1) == 0;
-    if (hit && kind == 1) {
+    const int place = handles[h].place, wanted = kind < 3 ? 1 : kind;
+    const bool hit = (place == wanted || (place == 4 && wanted == 1)) && k > 0 && (shared->read_fault = k - 1) == 0;
+    if (hit && (kind & 1)) {
         log("fault: read failed");
         return fail(5);
     }
