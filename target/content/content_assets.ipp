@@ -121,6 +121,11 @@ template<class Io> static void copy_place(Job& j, Io& io, const Ref& f, const ui
 
 // st_copy: each target file in turn, then the catalog.
 template<class Io> static void copy_step(Job& j, Io& io) {
+    while (!j.leg && j.managed && j.index != j.list_count && j.list_refs[j.index].path >= j.overlay_bytes &&
+           unchanged(j, j.list_refs[j.index])) {
+        ++j.index;
+        ++j.done;
+    }
     if (j.index == j.list_count) {
         j.stage = st_catalog;
         j.leg = 0;

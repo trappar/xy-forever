@@ -75,6 +75,23 @@ template<class Io> static bool factory_target(Job& j, Io& io) {
     return true;
 }
 
+// The record of a finished switch has this path with this SHA-256: the switch before linked it, so the file is not
+// looked at. Its first look after a start costs yaffs a read of its details, twice a file with its blob's; a switch
+// between two OS versions of the same content did 1,678 of them to change nothing. Not when the entry installed is
+// installed again, nor from a record left "switching": those look at every file and repair.
+static inline bool unchanged(Job& j, const Ref& f) {
+    if (j.state.kind != installed || j.replace_all ||
+        !order(bytes(j.state.entry), length(j.state.entry), bytes(j.target), length(j.target)))
+        return false;
+    for (uint32_t i = 0; i != j.record_count; ++i) { // written in the lists' order: found where the last one was
+        if (++j.same_at >= j.record_count) j.same_at = 0;
+        const Ref& r = j.record_refs[j.same_at];
+        if (order(j.record.data + r.path, r.bytes, j.list.data + f.path, f.bytes)) continue;
+        return r.hash && !order(j.record.data + r.hash, 64, j.list.data + f.hash, 64);
+    }
+    return false;
+}
+
 // Unlike an overlay file, a factory asset has no other kept name. Compare its sealed blob
 // directly to the live inode. Equal files require no scratch link, rename, unlink or data IO.
 // If they differ, validate the staged link before replacing any live name of ours.

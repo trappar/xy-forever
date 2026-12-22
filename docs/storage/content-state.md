@@ -68,7 +68,7 @@ The first switch includes the baseline paths in the previous set. Later switches
 record. The switching record preserves hashes for removals, so replay can still check alias identity.
 A newly added or changed path gets a verified link. After adoption, a writable file at a set's path is the owner's
 replacement and stays (every linked file is read-only), except the catalog and a path an Open-XY build brings
-itself, or after an [unfinished uninstall](uninstall.md). Once the owner deletes it, the next switch puts the factory file back. A removed path is unlinked only if it still
+itself, or after an [unfinished uninstall](uninstall.md). Once the owner deletes it, a switch that looks at the path puts the factory file back. A removed path is unlinked only if it still
 names the recorded blob. Empty parent directories are removed. Equal aliases stay untouched.
 
 Each distinct factory `op1_factory.json` has one immutable blob. The saved baseline and live
@@ -76,7 +76,10 @@ factory catalog alias their corresponding blobs. The catalog switches last, afte
 Installing an absent 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
 Repairing recovery with an intact 1.2.1 present preserves that entry and its baseline. A damaged or
 changed entry is [replaced](stock-recovery.md).
-Switching between entries with equal intact content makes zero changes under `/yaffs2/content/`.
+A switch from a finished one looks only at the files whose path or SHA-256 differs from the record's (`unchanged`), and
+the catalog: the switch before linked the rest. Installing the entry that is installed again, a record left `switching`
+and an unfinished uninstall look at every file.
+Switching between entries with equal content makes zero changes under `/yaffs2/content/`.
 
 When deleting a firmware, the foreground collector sorts all remaining references before removing
 unreferenced live aliases and their blobs. It matches device, inode and size, so an independent user

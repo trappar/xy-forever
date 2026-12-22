@@ -117,6 +117,33 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue((self.live / 'samples/hand.wav').samefile(self.root / 'xy-forever/blobs' / key))
         self.assertEqual(self.saved(), ('fixture', None))
 
+    def test_a_switch_looks_only_at_the_files_that_differ(self):
+        """Kept: from one finished factory set to another, only a file whose path or SHA-256 differs is looked at (and the
+        catalog): the rest was put there by the switch before. One the owner deleted since stays deleted. From a switch
+        cut short, every file is looked at, and the deleted one is back."""
+        other = 'opxy-1-1-33-1'
+        extra = [(packs.PREFIX + 'samples/new.wav', b'new')]
+        (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1), extra=extra))
+        live = self.root / 'content/samples'
+
+        def switched(entry):
+            self.assertEqual(self.pick(entry), ids.S_OK)
+            self.written(entry)
+            self.boot()
+            lines = (self.root / 'xy-forever/log/save-times.txt').read_text().splitlines()
+            fields = dict(f.split('=', 1) for f in lines[-1].split())
+            return fields['compared'], fields['removed_files']
+
+        self.assertEqual(switched('opxy-126')[0], '3')
+        (live / 'hat.wav').unlink()
+        self.assertEqual(switched(other), ('2', '0'))  # new.wav and the catalog
+        self.assertEqual(sorted(p.name for p in live.iterdir()), ['hat2.wav', 'new.wav'])
+        record = self.root / 'xy-forever/content-state.json'
+        record.write_bytes(record.read_bytes().replace(b'"installed","entry"', b'"switching","target"'))
+        self.restart_menu()
+        self.assertEqual(switched('opxy-126'), ('3', '1'))
+        self.assertEqual(sorted(p.name for p in live.iterdir()), ['hat.wav', 'hat2.wav'])
+
     def events(self):
         return (self.root / 'xy-forever/log/menu.txt').read_text()
 
