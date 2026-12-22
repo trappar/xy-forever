@@ -105,7 +105,7 @@ export class PackageSession {
     await this.mkdir(path);
     return path;
   }
-  /** True: the write's own read-back gave data's SHA-256 (1.40), so the stored file needs no holds. */
+  /** True: the write checked the received bytes' SHA-256 and the stored file's CRC-32 (1.40), so it needs no holds. */
   async write(path: string, data: Uint8Array, onProgress?: TransferOptions['onProgress']): Promise<boolean> {
     await this.command(1);
     const options: TransferOptions = onProgress ? { ...this.options, onProgress } : this.options;
@@ -150,8 +150,8 @@ export class PackageSession {
       throw new Error('unsafe package name');
     const scratch = await this.scratch();
     const sorted = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    // Each write_end checked its bytes and their on-device read-back (1.40: by SHA-256 too); a file it did not
-    // hash is checked as stored now, before the one publishing rename (hashed on the device from 1.32).
+    // Each write_end checked the received bytes (1.40: by SHA-256 too) and compared the file read back by CRC-32; a
+    // file it did not hash is checked as stored now, before the one publishing rename (hashed on the device from 1.32).
     const unhashed: [string, Uint8Array][] = [];
     for (const [name, data] of sorted) {
       const from = moved.get(name);

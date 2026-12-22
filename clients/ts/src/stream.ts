@@ -34,7 +34,8 @@ export async function writeStream(
       { command: 'file.write_end' },
     );
   }
-  // 1.40: the read-back's SHA-256 too, which the device checked against the one sent: no file.hash after it
+  // 1.40: the received bytes' SHA-256 too, which the device checked against the one sent (the file read back matched
+  // their CRC-32): no file.hash after it
   const back = reply.readback_sha256 as Uint8Array | undefined;
   if (back && !(back.length === digest.length && back.every((byte, index) => byte === digest[index]))) {
     throw new XyfError('sha', `file.write_end ${path}: the read-back's SHA-256 differs`, {

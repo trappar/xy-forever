@@ -160,8 +160,8 @@ class Upload:
 
 def write_stream(dev, path, data, progress=None):
     """(status, written, readback_crc, error, readback_sha256) of one streamed write; progress(done, total) after each
-    piece. readback_sha256 (1.40): the SHA-256 of the file as the device read it back, which it checked against
-    the one sent; None from an earlier device."""
+    piece. readback_sha256 (1.40): the SHA-256 of the bytes as the device received them, which it checked
+    against the one sent and whose CRC-32 the file read back matched; None from an earlier device."""
     return Upload(data).write_stream(dev, path, progress)
 
 
