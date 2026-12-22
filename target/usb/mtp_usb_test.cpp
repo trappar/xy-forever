@@ -1031,9 +1031,18 @@ void log(void*, U32, const U32*, U32, U32, U32) { ++logged; }
 void steps() {
     for (int i = 0; i != 8 && responder.step(); ++i) {}
 }
+bool new_host; // the next upload_file() ends with another host's arrival
+uint32_t old_left; // bytes of the old host's upload still to come before the new host's first packet
 uint32_t h_deliver(const uint8_t* d, uint32_t n) {
     REQUIRE(n && n <= kHandlerPiece);
-    return responder.receive(d, n);
+    const uint32_t took = responder.receive(d, n);
+    if (old_left && !(old_left -= took)) { // interrupts inside this very pass: a new host, and its OpenSession
+        stack::isr_event(4);
+        stack::isr_event(6);
+        const std::vector<uint8_t> open = container(1, 0x1002, 1, {1});
+        REQUIRE(stack::deliver(open.data(), uint32_t(open.size())));
+    }
+    return took;
 }
 uint32_t h_pending() { return responder.pending(); }
 uint32_t h_length() { return responder.staged_length(); }
@@ -1059,8 +1068,9 @@ uint32_t handle_named(const std::vector<uint8_t>& handles, uint32_t tx, const ch
     return 0;
 }
 // Announces up.bin with size bytes and sends the first sent of them, the container's header with them or in a
-// transfer of its own; a whole one is answered and read back.
-void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, uint32_t& tx) {
+// transfer of its own; a whole one is answered and read back. cut: transfers of so many bytes, the main loop idle in
+// between.
+void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, uint32_t& tx, uint32_t cut = 0) {
     std::vector<uint8_t> data, resp, info(52, 0), body(size);
     info[0] = 1;
     info[2] = 1;
@@ -1081,6 +1091,7 @@ void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, 
     REQUIRE(get16(resp.data() + 6) == 0x2001);
     for (size_t i = 0; i != body.size(); ++i) body[i] = uint8_t(i * 7 + tx);
     up_exists = false;
+    if (new_host) old_left = 12 + 12 + sent; // the command, the data's header, the data
     phase = container(2, 0x100d, ++tx, {}, body.size());
     host_out(container(1, 0x100d, tx, {}));
     if (header_apart) {
@@ -1088,6 +1099,10 @@ void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, 
         phase.clear();
     }
     phase.insert(phase.end(), body.begin(), body.begin() + sent);
+    for (; cut && phase.size() > cut; phase.erase(phase.begin(), phase.begin() + cut)) {
+        host_out({phase.begin(), phase.begin() + cut});
+        for (int i = 0; i != 3; ++i) pass();
+    }
     if (!phase.empty()) host_out(phase);
     if (sent != size) return;
     run_until_response(data, resp);
@@ -1132,6 +1147,7 @@ void run() {
     // SendObjectInfo and SendObject: the OUT urbs (16 KiB) go in 4 KiB pieces, held meanwhile. write() wants whole ones.
     uint32_t tx = 9;
     upload_file(tmp, 20000, 20000, false, tx);
+    for (uint32_t cut : {700u, 4096u, 5000u, 12u}) upload_file(tmp, 20000, 20000, cut & 4, tx, cut);
     // The host stops part of the way. The session's stall cancel (10 s: the responder's only) and the host's Cancel
     // both leave nothing behind: the next command is answered, the next upload written whole.
     for (uint32_t sent = 0; sent < 14000; sent += 1237)
@@ -1153,6 +1169,25 @@ void run() {
             upload_file(tmp, 20000 + sent, 20000 + sent, by_host, tx);
         }
     REQUIRE(stats().handler_in >= 20000 && stats().urbs_dropped == 0);
+    // An upload lacks its last 16 bytes when another host configures the device and sends a 16-byte command, all while
+    // pump() is in the upload's last transfer: the command must not become the file's end.
+    new_host = true;
+    upload_file(tmp, 20000, 20000 - 16, false, tx);
+    new_host = false;
+    for (int i = 0; i != 20; ++i) {
+        pass();
+        stack::service_in();
+    }
+    REQUIRE(!old_left && !up_exists && !responder.busy());
+    stack::host_in.clear();
+    host_out(container(1, 0x1001, 10, {}));
+    run_until_response(data, resp);
+    REQUIRE(get16(resp.data() + 6) == 0x2001);
+    if (!responder.session_open()) {
+        host_out(container(1, 0x1002, 10, {1}));
+        run_until_response(data, resp);
+        REQUIRE(get16(resp.data() + 6) == 0x2001);
+    }
     // An unknown operation answers OperationNotSupported; the device keeps going.
     host_out(container(1, 0x95c1, 11, {1, 0, 0, 16}));
     run_until_response(data, resp);

@@ -791,6 +791,7 @@ uint32_t pump() {
     uint32_t urbs = 0, bytes = 0;
     while (urbs != kOutUrbs && ring_tail != ring_head) {
         Urb* u = ring[ring_tail % kRing];
+        if (config_gen != main_gen) break; // configured again meanwhile: it may be the new host's (next pass)
         if (!received(u)) break; // held for the handler
         bytes += u->done;
         ring_tail = ring_tail + 1;
