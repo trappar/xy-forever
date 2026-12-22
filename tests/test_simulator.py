@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import socket
 import struct
 import tempfile
@@ -1030,19 +1031,20 @@ class SimulatorTest(unittest.TestCase):
         dev = self.connect(startup_ready=True)
         data = bytes(3000)
         log = lambda: (self.dir / 'log.txt').read_text(errors='replace').splitlines()
-        marks = lambda lines: [line.split('usb mark ')[1].split(' ')[0] for line in lines if 'usb mark ' in line]
-        self.assertFalse({'hollow', 'solid'} & set(marks(log())))  # hello and status: no turn
+        marks = lambda: [
+            line.split('usb mark ')[1].split(' ')[0] for line in log() if re.search('usb mark (hollow|solid)', line)
+        ]
+        self.assertEqual(marks(), [])  # hello and status: no turn
         begin = raw_path(BASE + 'log/stuck.bin') + struct.pack('<II', len(data), zlib.crc32(data))
         self.assertEqual(dev.call(P.ids.WRITE_BEGIN, begin + hashlib.sha256(data).digest())[0], 0)
         self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000])[0], 0)
         start = len(log())
         self.sim.until(lambda: any('menu: home content:' in line for line in log()[start:]), 'the content scan', 3000)
         self.sim.advance(2000)
-        self.assertEqual(marks(log()[start:]), [])  # hollow since the data, no turn
-        self.assertEqual(marks(log())[-1], 'hollow')
+        self.assertEqual(marks(), ['hollow'])  # since the data, no turn
         self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 1000) + data[1000:])[0], 0)
         self.assertEqual(dev.call(P.ids.WRITE_END)[0], 0)
-        self.sim.until(lambda: marks(log())[-1] == 'solid', 'the mark solid again', 1000)
+        self.sim.until(lambda: marks()[-1] == 'solid', 'the mark solid again', 1000)
 
     @pytest.mark.sim
     def test_file_list_pages_a_large_folder(self):
