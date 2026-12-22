@@ -17,6 +17,7 @@
 #include <string.h>
 #include <string>
 #ifdef __APPLE__
+#include <libproc.h>
 #include <sys/event.h>
 #else
 #include <sys/syscall.h>
@@ -331,10 +332,24 @@ void resetting(int which) {
     if (which == 1) shared->b_listening = 0;
     if (which == 0) to_a.clear();
 }
+// The instructions of the processors that ended, all their lives (macOS; else 0): control "quit" answers them, for the
+// test budgets (xyf_dev/sim.py WORK).
+uint64_t instructions = 0;
+int quit_client = -1;
+void count_instructions(pid_t ended) {
+#ifdef __APPLE__
+    rusage_info_v4 info; // of a process that ended and is not reaped yet: its whole life's
+    if (!proc_pid_rusage(ended, RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*>(&info)))
+        instructions += info.ri_instructions;
+#endif
+}
 void stop(int which) {
     Proc& p = procs[which];
     if (p.pid > 0) {
         kill(p.pid, SIGKILL);
+        siginfo_t ended;
+        waitid(P_PID, id_t(p.pid), &ended, WEXITED | WNOWAIT);
+        count_instructions(p.pid);
         waitpid(p.pid, 0, 0);
     }
     if (p.fd >= 0) close(p.fd);
@@ -469,7 +484,10 @@ void drain(int which) {
 void reap() {
     for (;;) {
         int status = 0;
-        const pid_t pid = waitpid(-1, &status, WNOHANG);
+        siginfo_t ended = {};
+        if (waitid(P_ALL, 0, &ended, WEXITED | WNOHANG | WNOWAIT) || !ended.si_pid) return;
+        count_instructions(ended.si_pid);
+        const pid_t pid = waitpid(ended.si_pid, &status, 0);
         if (pid <= 0) return;
         for (int k = 0; k != 2; ++k) {
             Proc& p = procs[k];
@@ -771,6 +789,12 @@ int main(int argc, char** argv) {
         }
     }
     for (int k = 0; k != 2; ++k) stop(k);
+    if (quit_client >= 0) {
+        char reply[80];
+        const int n = snprintf(reply, sizeof(reply), "{\"ok\": true, \"instructions\": %llu}\n",
+                               (unsigned long long)instructions);
+        if (write(quit_client, reply, size_t(n)) < 0) {}
+    }
     wipe_otp();
     log("stopped");
     return code;

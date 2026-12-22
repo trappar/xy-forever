@@ -34,12 +34,13 @@ test is in a tier: `fast` (the default), `gate` (slower: sanitizer builds, fuzzi
 short simulator sweeps), `sim` (the simulator core, each test saying why it is kept) or `sweep` (chains of
 simulator restarts: they doubled a shared run, so only `test-sweeps`).
 
-Budgets are enforced on CPU time everywhere, CI too: one test's and each tier's sum (`BUDGETS` in
-`tests/conftest.py`, the one place they live). A test's CPU time is its phases in its worker plus the child
-processes it waited for (a simulator it stopped); the host C++ is built before the run, never in a test. Going
-over fails the run, naming the test or tier: make it faster or move it a tier. A busy machine stretches wall
-time far more than CPU time; a probe raises the limits on slower hardware and, rerun as the tests run, on a busy
-machine; `--testmon` by its tracing. Wall time is only reported. The TS suites' budgets (Vitest, Playwright) are on CPU time too: a test's process plus, sampled, the
+Budgets are enforced everywhere, CI too: one test's and each tier's sum (`tests/conftest.py`, the one place they
+live), each test's phases in its worker plus the child processes it waited for (a simulator it stopped); the host
+C++ is built before the run, never in a test. Going over fails the run, naming the test or tier: make it faster
+or move it a tier. On macOS they are on instructions retired (`INSTRUCTIONS`), which a busy Mac does not change
+(within 2%), where the CPU time of the same work grows by half and more; so a tier over its budget there does
+more work, and a rerun does not help. On Linux they are on CPU time (`BUDGETS`): a probe raises the limits on slower
+hardware and, rerun as the tests run, on a busy machine; `--testmon` by its tracing. Wall time is only reported. The TS suites' budgets (Vitest, Playwright) are on CPU time too: a test's process plus, sampled, the
 simulator and Chrome processes it drives, counted on macOS in instructions, which a busy Mac does not raise
 (`clients/ts/test/cpu.ts`). Every test is also bounded, to end a hang,
 never a slow run (`clients/python/src/xy_forever/bounds.py`): past it the run prints HUNG with every thread's traceback and its

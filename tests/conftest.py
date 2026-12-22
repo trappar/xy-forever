@@ -6,10 +6,14 @@ test says why in its docstring) and `sweep` (simulator sweeps too long to share 
 every other test is `fast`. `mise run test` runs the fast tier (named tests: any tier), `mise run check` and
 `mise run test-all` every tier but `sweep`.
 
-Budgets (BUDGETS), on CPU time: one test's, and the sum of a tier's tests'. A test's CPU time sums its setup,
+Budgets: one test's, and the sum of a tier's tests'. On macOS they are on instructions retired (INSTRUCTIONS), by this
+process and the simulators a test stopped: a busy Mac stretches the CPU time of the same work by half and more (slower
+cores, contended caches: the sim tier's 15.5 s read 18-22 s, past what the probe below allows for), its instructions by
+2%. What else a test ran (a compiler, a nested run) counts by its CPU time, scaled as below, at INSTRUCTIONS_PER_S.
+Elsewhere (CI's Linux) they are on CPU time (BUDGETS). A test's CPU time sums its setup,
 call and teardown: this process (every thread) and the child processes it waited for (a simulator it stopped,
 a binary it ran); the host C++ is built before the run (`uv sync`), never in a test. A busy machine stretches wall
-time; CPU time grows with the tests running at once, so `-n auto` runs at most WORKERS (auto_workers). Every limit
+time; CPU time grows with the tests running at once, so `-n auto` runs at most WORKERS (auto_workers). Every CPU limit
 scales by probe_s() against PROBE_S, at most MAX_SCALE: slower hardware raises them (never below the table); with
 xdist, the probe is also run in the controller every PROBE_EVERY_S while the workers run, and the median of those
 counts when higher: a busy machine raises the tests' CPU time (other runs, this run's own workers), which a probe on
@@ -38,7 +42,7 @@ import xyf_bounds
 import xyf_select
 
 from xy_forever import bounds, no_device
-from xyf_dev import paths
+from xyf_dev import instructions, paths
 from xyf_dev.build import container
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +60,17 @@ BUDGETS = {
     'sim': (15.0, 1.8, 5.0),  # the simulator core; hard-killed at bounds.SIM_TEST_S
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
+# macOS: tier: (the instructions of all its tests, one test's). About 1.15x what they measured, alike (2%) on a quiet
+# machine and beside a busy loop on every core: fast 46e9, slowest 1.5; gate 475 (70 of it other commands' CPU time),
+# slowest 33; sim 95, slowest 3.0; sweep 115, slowest 36.
+INSTRUCTIONS = {
+    'fast': (55e9, 2e9),
+    'gate': (545e9, 40e9),
+    'sim': (108e9, 4e9),
+    'sweep': (130e9, 42e9),
+}
+INSTRUCTIONS_PER_S = 6e9  # a CPU second of the sim and gate tiers' tests on the quiet reference machine
+COUNTED = instructions.retired(os.getpid()) is not None  # the budgets are on instructions here
 TIERS = tuple(BUDGETS)
 PROBE_S = 0.015  # probe_s() on the reference machine (Apple M5 Max): more scales the limits
 PROBE_EVERY_S = 0.5  # the controller's probe while xdist workers run the tests (Budgets.sample)
@@ -174,6 +189,17 @@ def cpu_s():
     return time.process_time() + (children.ru_utime + children.ru_stime if children else 0.0)
 
 
+def work():
+    """(instructions, CPU seconds) so far: where instructions are counted, those of this process and of the simulators
+    it stopped (sim.WORK), and the CPU time of the other child processes it has waited for; else 0 and cpu_s()."""
+    if not COUNTED:
+        return 0, cpu_s()
+    sims = getattr(sys.modules.get('xyf_dev.sim'), 'WORK', {'instructions': 0, 'cpu_s': 0.0})
+    children = resource.getrusage(resource.RUSAGE_CHILDREN)
+    other = children.ru_utime + children.ru_stime - sims['cpu_s']
+    return instructions.retired(os.getpid()) + sims['instructions'], other
+
+
 def probe_once():
     """CPU seconds of a fixed workload (Python and hashing, as the fast tests mix them), on this thread: PROBE_S on
     the reference machine, more on slower hardware or slower cores. CPU time, as the budgets: a wall-time probe read
@@ -191,7 +217,7 @@ def probe_s():
 
 
 class CpuClock:
-    """Worker side (or the only process): each phase's CPU time, in its report's user_properties."""
+    """Worker side (or the only process): each phase's work(), in its report's user_properties."""
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_setup(self, item):
@@ -206,16 +232,16 @@ class CpuClock:
         return (yield from self.timed())
 
     def timed(self):
-        start = cpu_s()
+        start = work()
         try:
             return (yield)
         finally:
-            self.phase_s = cpu_s() - start
+            self.phase = [after - before for before, after in zip(start, work())]
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_makereport(self, item, call):
         report = yield
-        report.user_properties.append(('xyf_cpu_s', self.phase_s))
+        report.user_properties.append(('xyf_work', self.phase))
         return report
 
 
@@ -248,32 +274,39 @@ class Budgets:
         if hasattr(report, 'context'):  # a subtest's report: its time is in its test's call phase
             return
         props = dict(report.user_properties)
-        entry = self.tests.setdefault(report.nodeid, [props.get('xyf_tier', 'fast'), 0.0])
-        entry[1] += props.get('xyf_cpu_s', report.duration)
+        entry = self.tests.setdefault(report.nodeid, [props.get('xyf_tier', 'fast'), 0, 0.0])
+        counted, cpu = props.get('xyf_work', (0, report.duration))
+        entry[1] += counted
+        entry[2] += cpu
 
     def pytest_sessionfinish(self, session):
         wall = time.monotonic() - self.start
         self.done.set()
         self.probe = max(self.probe, probe_s(), statistics.median(self.during) if self.during else 0.0)
-        scale = (self.fixed or min(MAX_SCALE, max(1.0, self.probe / PROBE_S))) * self.tracing
+        busy = self.fixed or min(MAX_SCALE, max(1.0, self.probe / PROBE_S))
+        scale = busy * self.tracing
+        if COUNTED:  # in 1e9 instructions; other commands' CPU time at the machine's speed now
+            table, limits, unit = INSTRUCTIONS, self.tracing / 1e9, 'G instructions'
+        else:
+            table, limits, unit = BUDGETS, scale, 's of CPU'
         tiers = {}
-        for nodeid, (tier, cpu) in sorted(self.tests.items()):
-            tiers.setdefault(tier, []).append((cpu, nodeid))
-            limit = BUDGETS[tier][1] * scale
-            if cpu > limit:
-                self.over("%s took %.2f s of CPU: over the %s tier's %.2f s a test" % (nodeid, cpu, tier, limit))
+        for nodeid, (tier, counted, cpu) in sorted(self.tests.items()):
+            used = (counted + cpu / busy * INSTRUCTIONS_PER_S) / 1e9 if COUNTED else cpu
+            tiers.setdefault(tier, []).append((used, nodeid))
+            limit = table[tier][1] * limits
+            if used > limit:
+                self.over("%s took %.2f %s: over the %s tier's %.2f a test" % (nodeid, used, unit, tier, limit))
         shown = []
         for tier in (t for t in TIERS if t in tiers):
             total, (slowest, _) = sum(c for c, _ in tiers[tier]), max(tiers[tier])
-            limit = BUDGETS[tier][0] * scale
+            limit = table[tier][0] * limits
             if total > limit:
-                self.over('the %s tier took %.1f s of CPU: over its %.1f s' % (tier, total, limit))
+                self.over('the %s tier took %.1f %s: over its %.1f' % (tier, total, unit, limit))
             shown.append(
-                '%s %.1f of %.0f s (slowest test %.2f of %.2f s)'
-                % (tier, total, limit, slowest, BUDGETS[tier][1] * scale)
+                '%s %.1f of %.0f (most in a test %.2f of %.2f)' % (tier, total, limit, slowest, table[tier][1] * limits)
             )
         if shown:
-            self.lines.append('budgets, CPU (x%.2f): ' % scale + '; '.join(shown))
+            self.lines.append('budgets, %s (CPU x%.2f): ' % (unit, scale) + '; '.join(shown))
             figure = sum(BUDGETS[t][2] for t in tiers) * scale
             if wall > figure:  # reported, never failed: a busy machine stretches wall time
                 self.lines.append("wall time (reported only): %.1f s, over the tiers' %.1f s" % (wall, figure))
@@ -281,7 +314,7 @@ class Budgets:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
     def over(self, line):
-        """Over a CPU budget: fails the run unless XYF_BUDGETS=off."""
+        """Over a budget: fails the run unless XYF_BUDGETS=off."""
         self.failed |= self.mode == 'on'
         self.lines.append(('BUDGET: ' if self.mode == 'on' else 'budget (not enforced): ') + line)
 

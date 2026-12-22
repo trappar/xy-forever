@@ -1,4 +1,4 @@
-"""The suite's budgets (tests/conftest.py): a fast test is held to its CPU time, so one that waits passes and
+"""The suite's budgets (tests/conftest.py): a fast test is held to its work, so one that waits passes and
 one that computes past the limit fails the run, named. The planted run fixes the scale at 1
 (XYF_BUDGETS_SCALE): a busy machine's probe would raise the 0.3 s limit past the planted 0.35 s."""
 
@@ -19,6 +19,8 @@ class Planted(unittest.TestCase):
 
     def test_computes(self):
         end = time.process_time() + 0.35
+        for _ in range(12_000_000):
+            pass
         while time.process_time() < end:
             pass
 """
@@ -55,7 +57,7 @@ class BudgetsTest(unittest.TestCase):
         self.assertIn('2 passed', output)
         self.assertRegex(
             output,
-            r'BUDGET: \S*test_planted.py::Planted::test_computes took 0\.\d+ s of CPU: over the fast '
-            r"tier's [\d.]+ s a test",
+            r'BUDGET: \S*test_planted.py::Planted::test_computes took [\d.]+ (s of CPU|G instructions): over the fast '
+            r"tier's [\d.]+ a test",
         )
         self.assertNotIn('test_waits took', output)
