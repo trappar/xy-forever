@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from sim_base import UNAVAILABLE
 
 from xy_forever import host_write
 from xy_forever import usb_proto as P
@@ -21,7 +22,6 @@ from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
 
 ids = P.ids
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 TARGET = '/yaffs2/user/fast/image.bin'
 SIZE = 2_373_336  # the stock os.ldr's size: what xyf stock-os and xyf dev move
 

@@ -4,22 +4,21 @@ import hashlib
 import os
 import struct
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
 import busy_probe as B
 import pytest
 import test_sim_pack_import as I
+from sim_base import UNAVAILABLE, Driver
 from test_sim_device_uninstall import UninstallBase
 
-from xy_forever import bounds, device_jobs, menu_log
+from xy_forever import device_jobs, menu_log
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
 from xyf_dev.host import pack_change as packs
 from xyf_dev.host import xyf_host as host
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 DUMP = os.environ.get('XYF_BUSY_DUMP')  # a folder: each test writes its probe's answers there (the PR's table)
 
 
@@ -98,10 +97,8 @@ class PlanStates(I.PackSetup):
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
         self.assertEqual(self.held(lambda: self.change('enable', 'test.tfw')), ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (f := self.held(lambda: device_jobs.job_status(self.dev)))[0] or f[1]['phase'] >= 8:
-            self.assertLess(time.monotonic(), deadline, f)
-            self.sim.advance(50)
+        job = lambda: self.held(lambda: device_jobs.job_status(self.dev))
+        self.until(lambda: (f := job())[0] == 0 and f[1]['phase'] < 8, 'a job', 50)
         statuses = B.probe(self.sim, self.dev)
         dump('job', statuses)
         self.assertEqual(B.refused(statuses), B.expected(self.dev, takes_later=True))
@@ -124,7 +121,7 @@ class Uninstalling(UninstallBase):
     def test_uninstall(self):
         self.sim.set('a_slow_ms', 50)
         self.sim.set('hold_clock', 1)  # (tearDown stops the simulator)
-        I.PackSetup.held(self, self.start_job)
+        Driver.held(self, self.start_job)
         statuses = B.probe(self.sim, self.dev)
         dump('uninstall', statuses)
         self.assertEqual(B.refused(statuses), B.expected(self.dev))
@@ -146,12 +143,6 @@ class ContentPageStates(I.PackSetup):
         (live / 'manifest.json').write_bytes(b'{"folder":"fixture"}')
         (live / 'samples/hand.wav').write_bytes(I.SAMPLE)
 
-    def until(self, done, step=50):
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not done():
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(step)
-
     def mounts(self):
         return self.sim.log.read_text(errors='replace').count('the read-write mount takes')
 
@@ -161,14 +152,18 @@ class ContentPageStates(I.PackSetup):
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
         # Held, each request goes through self.held: the menu may be in a wait on device time when it comes.
-        self.until(lambda: any('content: read' in x for x in self.held(lambda: menu_log.live(self.dev))[3]))
+        self.until(
+            lambda: any('content: read' in x for x in self.held(lambda: menu_log.live(self.dev))[3]),
+            'the page read',
+            50,
+        )
         code, fields = self.held(lambda: packs.saved(self.dev))
         self.assertEqual(code, ids.S_OK)
         kept = packs.save_request(fields, fields['on'] or [], fields['deleted'])  # the inputs as they are
         for left in ('its facts written', 'the duplicate removed'):
             seen = self.mounts()
             self.sim.set('rw_mount_ms', 600000)
-            self.until(lambda: self.mounts() > seen)
+            self.until(lambda: self.mounts() > seen, 'the mount', 50)
             self.assertTrue(tfw.exists(), left)
             self.assertEqual(B.answer(self.sim, self.dev, ids.READ_FILE, read), ids.S_BUSY, left)
             self.assertEqual(B.answer(self.sim, self.dev, ids.CONFIG_GET, struct.pack('<I', 2)), ids.S_BUSY, left)
@@ -176,4 +171,4 @@ class ContentPageStates(I.PackSetup):
                 self.assertEqual(B.answer(self.sim, self.dev, ids.CONFIG_SET, kept), ids.S_OK, left)
             self.sim.set('rw_mount_ms', 0)
             self.sim.advance(1)  # A sees it before the next round sets it again, else this mount never ends
-        self.until(lambda: not tfw.exists())
+        self.until(lambda: not tfw.exists(), 'the file gone', 50)

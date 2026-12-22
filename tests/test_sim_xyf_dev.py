@@ -86,15 +86,6 @@ class DevEntry(Switch, unittest.TestCase):
         for name in ('content.sha256', 'firmware.version'):
             (self.root / SET / name).unlink()
 
-    def menu_again(self):
-        """PLAY at power-on: the menu again, as for the next xyf dev."""
-        self.dev.t.close()
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
-        self.assertEqual(self.dev.hello()[0], 0)
-        self.sim.settle()
-
     def journal_defaults(self):
         """([(menu.converge mode, its content journal's "default")] of each save (mode 3) or boot once (mode 2) from
         now on, the journal read as the content switch that request started writes it; the patch, to stop).

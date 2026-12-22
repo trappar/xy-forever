@@ -115,10 +115,6 @@ class FullLibrary(I.PackSetup):
         for command in commands:
             self.assertTrue(self.sim.control(command).get('ok'), command)
 
-    def lines(self, text):
-        log = self.sim.log.read_text(errors='replace').splitlines()
-        return [line.split(text, 1)[1] for line in log if text in line]
-
     def turned_in_its_save(self, *commands):
         """Home, knob 2 on the firmware row: a click, then commands (the owner's) while its save waits on a stalled
         storage, 60 ms apart. The ids from the startup firmware on, in the way the clicks (self.turn) go."""
@@ -276,9 +272,7 @@ class FullLibrary(I.PackSetup):
         for i in range(50):
             (blobs / hashlib.sha256(b'gone %d' % i).hexdigest()).write_bytes(b'x')
         left = lambda: len({p.name for p in blobs.iterdir()} - kept)
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         self.seen = {}
         self.press(*self.home_row('firmware')[:-1], *[KNOB2_BACK] * LIBRARY)
         first = self.ids.index(self.startup())

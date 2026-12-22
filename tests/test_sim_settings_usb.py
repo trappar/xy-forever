@@ -21,7 +21,7 @@ NEWER = b'{"schema":"xy-forever.settings","schema_version":2,"power_on":"always"
 
 
 @unittest.skipIf(T.UNAVAILABLE, T.UNAVAILABLE)
-class SettingsOverUsb(unittest.TestCase):
+class SettingsOverUsb(T.Driver, unittest.TestCase):
     setUpClass = classmethod(T.SimulatorTest.setUpClass.__func__)
     tearDownClass = classmethod(T.SimulatorTest.tearDownClass.__func__)
     tearDown, connect, wait = T.SimulatorTest.tearDown, T.SimulatorTest.connect, T.SimulatorTest.wait
@@ -40,13 +40,13 @@ class SettingsOverUsb(unittest.TestCase):
 
     def saved(self, dev):
         """settings.get once the latest change is written (the device's quiet moment passed on its clock)."""
-        for _ in range(300):
+
+        def written():
             code, f = ds.read(dev)
             self.assertEqual(code, 0)
-            if not f['saving']:
-                return f
-            self.sim.advance(50)
-        self.fail('never saved: %s' % f)
+            return not f['saving'] and f
+
+        return self.until(written, 'the save', 50)
 
     def xyf(self, *change, yes=False):
         """xyf settings on a connection of its own (the simulator serves one: an earlier one ends): (exit code, its
@@ -138,13 +138,7 @@ class SettingsOverUsb(unittest.TestCase):
             jobs = {x.split(' | ')[1] for x in lines if 'record write | /yaffs2/xy-forever/settings.json' in x}
             return sum(1 for x in lines if ' | FAILED' in x and x.split(' | ')[1] in jobs)
 
-        def until(done):
-            for _ in range(400):
-                if done():
-                    return
-                self.sim.advance(50)
-            self.fail('never: %s' % menu_log.live(dev)[3][-8:])
-
+        until = lambda done: self.until(done, 'the write', 50)
         self.sim.set('space', 0)
         self.assertEqual(ds.change(dev, 'saver', '10'), 3)
         until(lambda: failed() == 1)
@@ -199,10 +193,6 @@ class SettingsOverUsb(unittest.TestCase):
         # Answered: the start's first job, or none yet when the host comes before it starts.
         self.assertIn(code, (P.ids.S_OK, P.ids.S_NOT_FOUND))
         self.assertEqual(self.lines('trust: asks'), [])
-
-    def lines(self, marker):
-        log = (self.dir / 'log.txt').read_text(errors='replace')
-        return [line[line.find(marker) + len(marker) :] for line in log.splitlines() if marker in line]
 
 
 if __name__ == '__main__':

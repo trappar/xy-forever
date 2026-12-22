@@ -18,8 +18,8 @@ import zlib
 from pathlib import Path
 
 import pytest
+from sim_base import UNAVAILABLE, Driver
 
-from xy_forever import bounds
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
@@ -29,7 +29,6 @@ from xyf_dev.host import xyf_host as host
 
 ROOT = Path(__file__).resolve().parents[1]
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 BASE = '/yaffs2/xy-forever/'
 PRE_V1 = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 SPEC = json.loads((ROOT / 'protocol' / 'v1.json').read_text())
@@ -71,7 +70,7 @@ def raw_path(path):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class SimulatorTest(unittest.TestCase):
+class SimulatorTest(Driver, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-sim-')
@@ -115,20 +114,13 @@ class SimulatorTest(unittest.TestCase):
         return (self.dir / 'yaffs2' / path[len('/yaffs2/') :]).read_bytes()
 
     def wait(self, predicate, what='simulator state'):
-        """Until predicate(status), the board clock advanced between tries: a processor's restart delay
-        (its bootloader's start time) is passed with advance, never waited for. The wall-clock deadline
-        (bounds.WAIT_S) is a hang bound only, never a budget: the test's CPU budget (tests/conftest.py)
-        holds its time."""
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while time.monotonic() < hang_deadline:
+        """The simulator's status once predicate(status)."""
+
+        def reached():
             status = self.sim.status()
-            if predicate(status):
-                return status
-            if 'resetting' in (status['a'], status['b']):
-                self.sim.advance(100)
-            else:
-                self.sim.advance(10)
-        self.fail('%s not reached within the %g s hang bound: %s' % (what, bounds.WAIT_S, self.sim.status()))
+            return predicate(status) and status
+
+        return self.sim.until(reached, what, most=10)
 
     def restarted(self, boots):
         """Until B booted again after a restart and its endpoint listens (home, USB on)."""
@@ -572,9 +564,7 @@ class SimulatorTest(unittest.TestCase):
         self.sim.set('fail_unmount', 1)
         self.sim.advance(self.SETTLE_MS + 1000)
         self.wait(lambda s: s['rw_open'] == 1, what='settle tried')
-        deadline = time.monotonic() + 10
-        while self.b_window(dev)[0] != 0 and time.monotonic() < deadline:
-            self.sim.advance(50)
+        self.until(lambda: self.b_window(dev)[0] == 0, "B's window closed", 50)
         self.assertEqual(self.b_window(dev), (0, windows, catalogs + 1))
         self.assertEqual(self.sim.status()['rw_open'], 1)
         self.sim.set('fail_unmount', 0)
@@ -1017,7 +1007,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertGreaterEqual(status['storage_ops'], ops + 3)  # and the next start's (the menu log's)
         self.assertEqual(status['power_ons'], 2)
         self.assertEqual(self.file(path), data[:4096])  # what reached storage before the cut stays
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)
         self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         self.assertEqual(self.write(dev, data, path)[0], 0)
         self.assertEqual(self.file(path), data)

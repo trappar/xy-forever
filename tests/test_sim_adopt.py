@@ -15,16 +15,15 @@ import os
 import shutil
 import struct
 import tempfile
-import time
 import unittest
 import zlib
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from sim_base import CATALOG, UNAVAILABLE, mark_text
+from sim_base import CATALOG, UNAVAILABLE, Driver, mark_text
 
-from xy_forever import bounds, native_json
+from xy_forever import bounds, menu_log, native_json
 from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xyf_dev import sim
@@ -103,7 +102,7 @@ def expected_entry(image):
     return {'os.ldr': image, 'manifest.json': info, 'files.sha256': files}
 
 
-class AdoptBase(unittest.TestCase):
+class AdoptBase(Driver, unittest.TestCase):
     """A fresh simulator per test (a stock OP-XY just after Track 5) and the checks on it; no tests of its own."""
 
     @classmethod
@@ -159,16 +158,9 @@ class AdoptBase(unittest.TestCase):
         self.sim.wait_listening(bounds.WAIT_S)
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.assertEqual(self.dev.hello()[0], 0)
+        return self.dev
 
-    def lines(self, marker):
-        log = (self.dir / 'log.txt').read_text(errors='replace') if (self.dir / 'log.txt').exists() else ''
-        return [line[line.find(marker) + len(marker) :] for line in log.splitlines() if marker in line]
-
-    def wait(self, cond, what, timeout=bounds.WAIT_S):
-        deadline = time.monotonic() + timeout
-        while not cond():
-            self.assertLess(time.monotonic(), deadline, what)
-            self.sim.advance(20)
+    wait = Driver.until
 
     def bar_frames(self):
         """The progress screen's frames, as they changed: (step, dots lit, done, total, title)."""
@@ -177,8 +169,7 @@ class AdoptBase(unittest.TestCase):
             yield (*(int(f.partition('=')[2]) for f in head.split(' ')), title)
 
     def in_os(self):
-        s = self.sim.status()
-        return s['a'] == 'os' and s['b'] == 'os'
+        return set(map(self.sim.status().get, 'ab')) == {'os'}
 
     def entry(self):
         folder = self.root / ENTRY
@@ -238,16 +229,8 @@ class AdoptBase(unittest.TestCase):
         return f['plan_step'], f['plan_steps'], f['plan_label']
 
     def menu_log(self):
-        """This boot's menu log, its lines without their times, page by page."""
-        text, at = '', 0
-        while True:
-            code, _, got, end, _, part = self.dev.menu_log(at)
-            self.assertEqual(code, 0)
-            text += part
-            at = got + len(part)
-            if at >= end or not part:
-                break
-        return [line.split(' ', 1)[1] for line in text.splitlines() if ' ' in line]
+        """This boot's menu log, its lines without their boot and time."""
+        return [line.split(' ', 2)[2] for line in menu_log.live(self.dev)[3] if line.count(' ') > 1]
 
     def setup_record(self):
         path = self.root / SETUP

@@ -7,12 +7,12 @@ import hashlib
 import shutil
 import struct
 import tempfile
-import time
 import unittest
 import zlib
 from pathlib import Path
 
 import pytest
+from sim_base import UNAVAILABLE
 
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
@@ -21,7 +21,6 @@ from xyf_dev.build import xyf_build
 from xyf_dev.build import xyf_stage2 as S2
 from xyf_dev.host import xyf_host as host
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 STAGE1 = xyf_build.release.code()  # this stage 1's release (XYF_VERSION_CODE)
 IMAGE = bytes(range(256)) * 2  # not run here: the host build of stage 2 is
 CHECK_MAGIC, CHECK_SIZE, CHECK_STAGE1, CHECK_SHA = 2, 1, 9, 11  # xyf::stage2::Check
@@ -131,13 +130,11 @@ class Stage2ServiceTest(unittest.TestCase):
         self.refused(bytes(data), 'check', CHECK_SHA)
 
     def until(self, predicate, what):
-        deadline = time.monotonic() + 60  # host time bounds a hang only
-        while time.monotonic() < deadline:
-            s = self.sim.status()
-            if predicate(s):
-                return s
-            self.sim.advance(10)  # device time: the boot runs on the simulator clock
-        self.fail('%s not reached: %s' % (what, self.sim.status()))
+        def reached():
+            status = self.sim.status()
+            return predicate(status) and status
+
+        return self.sim.until(reached, what)
 
 
 if __name__ == '__main__':

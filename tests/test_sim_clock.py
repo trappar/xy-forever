@@ -12,13 +12,13 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from sim_base import UNAVAILABLE
 
 from xy_forever import bounds, transport
 from xy_forever import usb_proto as P
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 PATH = '/yaffs2/xy-forever/state-a.json'
 
 

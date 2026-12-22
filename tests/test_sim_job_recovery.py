@@ -2,7 +2,6 @@
 
 import hashlib
 import shutil
-import time
 import unittest
 
 import pytest
@@ -40,29 +39,12 @@ class Recovery(Switch, unittest.TestCase):
     base = 'modbase'
     setUpClass = classmethod(CS.SyntheticSwitch.setUpClass.__func__)
 
-    def wait(self, predicate, what, seconds=30):
-        end = time.monotonic() + seconds
-        while not predicate():
-            self.assertLess(time.monotonic(), end, what)
-            self.dev.hello()
-            self.sim.advance(10)
-
-    def restart(self, plain=False):
-        self.sim.control('power plain' if plain else 'power play')
-        if not plain:
-            self.sim.wait_listening(30)
-            self.reconnect()
-            self.assertEqual(self.dev.hello()[0], 0)
-
     def repaired(self, target, official=False):
-        self.wait(
-            lambda: not (self.root / JOURNAL).exists() and not (self.root / 'xy-forever/job.json.old').exists(),
-            'repair cleanup',
-        )
+        self.replayed()
         self.assertEqual(MS.served(self.dev, out=lambda _: None), 0)
         self.assertEqual(self.default(), target)
         self.assertEqual(content(self.root), self.expected(None if official else target))
-        self.wait(lambda: not self.sim.status()['rw_open'], 'the storage closed')  # just after the cleanup
+        self.until(lambda: not self.sim.status()['rw_open'], 'the storage closed')  # just after the cleanup
 
     @pytest.mark.sim
     def test_startup_finishes_then_cleans_intent_and_keeps_usb(self):
@@ -70,7 +52,8 @@ class Recovery(Switch, unittest.TestCase):
         previous = self.default()
         target = self.build('alpha')
         (self.root / JOURNAL).write_bytes(intent(self.root, target, previous))
-        self.restart()
+        self.sim.control('power play')
+        self.reconnect()
         self.repaired(target)
         self.assertEqual(self.dev.hello()[0], 0)
 
@@ -94,13 +77,9 @@ class Recovery(Switch, unittest.TestCase):
             if cut_after:
                 self.sim.set('cut_after', cut_after)
             self.sim.control('power play')
-            end = time.monotonic() + 30
-            while cut_after and self.sim.status()['cuts'] == cuts:
-                self.assertLess(time.monotonic(), end, 'the armed mutation boundary')
-                self.sim.advance(10)
-            self.sim.wait_listening(30)
+            if cut_after:
+                self.until(lambda: self.sim.status()['cuts'] > cuts, 'the armed mutation boundary', 10)
             self.reconnect()
-            self.dev.hello()
             self.repaired(**want)
 
         before = self.sim.status()['storage_ops']
@@ -134,16 +113,10 @@ class Recovery(Switch, unittest.TestCase):
                 self.sim.set('a_slow_ms', 20)
                 self.sim.set('cut_after', 6)
                 self.sim.control('power play')
-                end = time.monotonic() + 30
-                while self.sim.status()['cuts'] == cuts:
-                    self.assertLess(time.monotonic(), end, 'first interrupted replay')
-                    self.sim.advance(5)
+                self.until(lambda: self.sim.status()['cuts'] > cuts, 'first interrupted replay', 5)
                 self.sim.set('cut_after', 1)
-                while self.sim.status()['cuts'] < cuts + 2:
-                    self.assertLess(time.monotonic(), end, 'replay interrupted again')
-                    self.sim.advance(5)
+                self.until(lambda: self.sim.status()['cuts'] > cuts + 1, 'replay interrupted again', 5)
                 self.sim.set('a_slow_ms', 0)
-                self.sim.wait_listening(30)
                 self.reconnect()
                 self.dev.hello()
                 self.repaired(previous if undo else target, official=undo)

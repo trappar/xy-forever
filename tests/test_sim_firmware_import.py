@@ -84,14 +84,14 @@ class FirmwareInbox(packs.PackSetup):
         (self.library / 'mine').mkdir()
         (self.library / 'mine/os.ldr').write_bytes(GOOD_OS)
         (self.library / 'mine/manifest.json').write_bytes(firmware_document('Mine', '60358afdaa9b', 'custom', GOOD_OS))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()  # installed: it starts as it did before
         self.assertIn('Firmware import failed, file set aside | renamed.tfw | %d\n' % ids.S_SHA, self.events())
         self.assertFalse(self.file.exists())
         self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
         self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
 
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.pick('mine'), ids.S_OK)
         self.written('mine')
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
@@ -103,10 +103,7 @@ class FirmwareInbox(packs.PackSetup):
     def test_separate_pack_and_multiple_firmware_steps(self):
         (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1)))
         (self.inbox / 'copy.tfw').write_bytes(self.file.read_bytes())
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect()
-        self.sim.settle()
+        self.menu_again()
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.boot()
         self.assertTrue((self.library / 'opxy-1-1-33-1/os.ldr').is_file())
@@ -134,8 +131,7 @@ class FirmwareInbox(packs.PackSetup):
         copied = '/yaffs2/xy-forever/inbox/packs-1.tfw'
         self.assertEqual(host_write.put(self.dev, bytes(firmware((1, 1, 33, 1))), copied, say=lambda _: None), 0)
         self.assertEqual(device_settings.change(self.dev, 'saver', 'off'), 4)
-        while device_settings.read(self.dev)[1]['saving']:
-            self.sim.advance(50)
+        self.until(lambda: not device_settings.read(self.dev)[1]['saving'], 'the setting saved', 50)
         self.boot()
         self.assertEqual((self.library / 'opxy-1-1-33-1/os.ldr').read_bytes(), GOOD_OS)
 
@@ -146,7 +142,7 @@ class FirmwareInbox(packs.PackSetup):
             mine.mkdir()
             (mine / 'os.ldr').write_bytes(GOOD_OS)
             (mine / 'manifest.json').write_bytes(firmware_document(f'Mine {i}', '60358afdaa9b', 'custom', GOOD_OS))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.stopped(), 'Firmware library full. Remove a firmware first.')
         self.assertFalse(self.entry.exists())
         self.assertEqual(self.file.read_bytes(), firmware())
@@ -206,7 +202,7 @@ class FirmwareInbox(packs.PackSetup):
         before = {p.name for p in self.library.iterdir()}
         for name, (data, _) in bad.items():
             (self.inbox / name).write_bytes(data)
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
         events = self.events()
         for name, (data, status) in bad.items():
@@ -223,7 +219,7 @@ class FirmwareInbox(packs.PackSetup):
         original = {p.name: (p.stat().st_ino, p.read_bytes()) for p in self.entry.iterdir()}
         later = self.inbox / 'later.tfw'
         later.write_bytes(firmware((1, 2, 5, 0)))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.sim.set('space', 100000)
         self.boot()
         self.assertIn('Firmware import failed, file kept | later.tfw | %d\n' % ids.S_TOO_LARGE, self.events())
@@ -234,7 +230,7 @@ class FirmwareInbox(packs.PackSetup):
         blob = self.root / 'xy-forever/blobs' / hashlib.sha256(b'only in 1.2.6').hexdigest()
         blob.unlink()
         self.file.write_bytes(again)
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertTrue((self.library / 'opxy-125').exists())
         self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (b'only in 1.2.6', 0o444))
@@ -249,22 +245,13 @@ class FirmwareInbox(packs.PackSetup):
         self.assertIn('Failed: Importing OP-XY 1.2.6', self.stopped())
         self.assertTrue(self.file.exists())
 
-    converge = resume.ImportStopResume.converge
     report = resume.ImportStopResume.report
-    until = resume.ImportStopResume.until
-    key = resume.ImportStopResume.key
-
-    def restart_menu(self):
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
-        self.sim.settle()
 
     def test_same_name_delete_does_not_remove_both_a_pack_and_firmware(self):
         pack = self.root / 'content/dlc/opxy-126'
         pack.mkdir(parents=True)
         (pack / 'manifest.json').write_text('{"folder":"opxy-126","name":"Unrelated"}')
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
         self.assertIn('Pack and firmware share a name', self.stopped())
         self.assertTrue((pack / 'manifest.json').exists())
@@ -283,7 +270,7 @@ class FirmwareInbox(packs.PackSetup):
             own = '%s  samples/own.wav\n' % hashlib.sha256(b'own').hexdigest()
             (self.library / entry / 'content.sha256').write_text(own)
         self.entry.rename(self.root / resume.TMP / 'pkg-v1-delete-test')
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.until(lambda: not blob.exists(), 'orphaned blob removed')
         self.assertFalse(live.exists())
         self.assertFalse((self.root / 'content/op1_factory.json').exists())
@@ -306,7 +293,7 @@ class FirmwareInbox(packs.PackSetup):
             blob.write_bytes(bytes(len(data)) if path == 'samples/kept.wav' else data[:-1])
             blob.chmod(0o444)
         (self.library / 'opxy-121/content.sha256').write_text(''.join(rows))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertTrue(self.entry.is_dir())
         self.assertEqual((self.root / 'xy-forever/content-official/managed.sha256').read_text(), ''.join(rows))
@@ -327,12 +314,12 @@ class FirmwareInbox(packs.PackSetup):
         self.save('delete', 'opxy-121-stock', (self.saved()[0], 'opxy-121-stock'))
         image, aside = self.library / 'opxy-121/os.ldr', self.root.parent / 'aside'
         image.rename(aside)
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.stopped(), "Can't delete the last remaining firmware!")
         self.assertTrue((self.library / 'opxy-121-stock/os.ldr').exists())
         self.assertFalse(self.entry.exists())
         aside.rename(image)
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertFalse((self.library / 'opxy-121-stock').exists())
         self.assertTrue((self.entry / 'os.ldr').exists())
@@ -357,7 +344,7 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(self.entry.is_dir())
         self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], '')
         self.file.write_bytes(firmware())
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.converge()
         self.until(lambda: self.report().get('state') == 0, 'no startup after reinstall')
         self.assertEqual((self.entry / 'os.ldr').read_bytes(), GOOD_OS)
@@ -367,7 +354,7 @@ class FirmwareInbox(packs.PackSetup):
     def test_reinstall_missing_stock_baseline(self):
         (self.library / 'opxy-121').rename(self.library.parent / 'outside-library')
         self.file.write_bytes(firmware((1, 2, 1, 0)))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertEqual((self.library / 'opxy-121/os.ldr').read_bytes(), GOOD_OS)
         baseline = self.root / 'xy-forever/content-official'
@@ -379,7 +366,7 @@ class FirmwareInbox(packs.PackSetup):
         # A cut between publishing the firmware folder and updating the overlay baseline.
         (baseline / 'managed.sha256').write_bytes(b'stale')
         self.file.write_bytes(firmware((1, 2, 1, 0)))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertEqual((baseline / 'managed.sha256').read_bytes(), expected)
         self.assertFalse(self.file.exists())
@@ -390,7 +377,7 @@ class FirmwareInbox(packs.PackSetup):
         shutil.copytree(self.library / 'opxy-121', self.library / 'gone')
         (self.root / recovery.JOURNAL).write_bytes(recovery.intent(self.root, 'gone', 'opxy-121'))
         shutil.rmtree(self.library / 'gone')
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.stopped(), 'An earlier content change is not finished.')
         self.assertTrue((self.root / recovery.JOURNAL).exists())
         self.assertTrue(self.file.exists())
@@ -410,7 +397,7 @@ class FirmwareInbox(packs.PackSetup):
 
     def test_stop_and_resume(self):
         self.start_slow_import()
-        self.key(resume.STOP)
+        self.press(resume.STOP)
         self.sim.set('a_slow_ms', 0)
         self.until(lambda: self.report().get('state') == 2, 'stopped')
         self.assertFalse(self.entry.exists())
@@ -418,7 +405,7 @@ class FirmwareInbox(packs.PackSetup):
         (next((self.root / resume.TMP).glob('pkg-r-*')) / 'asset.part').write_bytes(b'cut')
         blob = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
         blob.unlink()
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.until(lambda: self.entry.exists() and not self.file.exists(), 'resumed')
         self.assertEqual(blob.read_bytes(), packs.SAMPLE)
         self.assertFalse((self.entry / 'asset.part').exists())

@@ -13,7 +13,7 @@ import test_sim_firmware_import as imports
 import test_sim_pack_import as packs
 from test_sim_stock_recovery import ArchiveSetup, OfficialSetup
 
-from xy_forever import device_jobs, firmware_tfw, host_write, package_store, tfw_parts
+from xy_forever import firmware_tfw, host_write, package_store, tfw_parts
 from xy_forever.usb_proto import ids
 
 HUGE = 'samples/huge.wav'
@@ -49,7 +49,7 @@ class Parts(held.Held):
         return said[-1]
 
     def start(self):
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
 
     def test_only_the_parts_it_needs_are_sent(self):
@@ -106,7 +106,7 @@ class Parts(held.Held):
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
         self.written('opxy-126')
         self.start()
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
 
     @pytest.mark.gate  # a start for each cut
     @pytest.mark.uses('host/sim/')
@@ -127,12 +127,11 @@ class Parts(held.Held):
         self.assertIn('already queued', self.send())
         # Cut after one more write at each start: the next one goes on, and the upload stays until all is back.
         for writes in range(1, 40):
-            self.restart_menu()
+            self.menu_again(startup_ready=True)
             cuts = self.sim.status()['cuts']
             self.sim.set('cut_after', writes)
             with contextlib.suppress(OSError):
-                while device_jobs.converge(self.dev, 1)[0] == ids.S_BUSY:
-                    self.sim.advance(50)
+                self.converge()
             ended = lambda: (status := self.sim.status())['cuts'] != cuts or status['a'] == 'os'
             self.sim.until(ended, 'the cut or the OS', 60000)
             self.sim.set('cut_after', 0)
@@ -144,7 +143,7 @@ class Parts(held.Held):
             )
             self.assertTrue(whole or self.queued.exists(), writes)
         self.assertGreater(writes, 3)
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.entry('opxy-126', self.wanted)
         self.linked('samples/even.wav')
         self.assertEqual(self.failed(), {})
@@ -156,7 +155,7 @@ class Parts(held.Held):
     def test_a_start_that_fails_on_a_stored_file_says_what_helps(self):
         self.send()
         self.start()
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
         self.written('opxy-126')
         why = 'OP-XY 1.2.6 has a missing or damaged file. Add its .tfw again.'
@@ -174,7 +173,7 @@ class Parts(held.Held):
                 self.assertEqual((self.root / 'content' / path).read_bytes(), new)
                 (self.root / 'content' / path).unlink()
                 (self.base / 'content-state.json').unlink()  # so the next start puts the files in place again
-                self.restart_menu()
+                self.menu_again(startup_ready=True)
         # Its .tfw is there already, but not the space for it.
         self.damage(path)
         self.assertIn('repairs it', self.send())
@@ -210,9 +209,7 @@ class Parts(held.Held):
         gone, lost = self.base / 'tmp/pkg-v1-delete-7', self.blob(b'lost')
         gone.mkdir(parents=True)
         lost.write_bytes(b'lost')
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         with patch.object(self.dev, 'call', self.before_repairs(self.dev.call)):
             self.assertIn('already installed', self.send())
         self.assertIn('repairs it', self.send())
@@ -232,7 +229,7 @@ class Parts(held.Held):
         """No list says whose files are live: the content record is gone, or its switch did not finish."""
         self.running()
         custom_entry(self.library)
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.pick('mine'), ids.S_OK)
         self.written('mine')
         self.start()
@@ -240,7 +237,7 @@ class Parts(held.Held):
         text, live = record.read_text(), self.root / 'content' / path
         for left in text.replace('"installed"', '"switching"'), None:
             with self.subTest(record=left and 'switching'):
-                self.restart_menu()
+                self.menu_again(startup_ready=True)
                 record.unlink()
                 if left:
                     record.write_text(left)
@@ -268,7 +265,7 @@ class Parts(held.Held):
         self.start()
         self.linked('samples/new.wav')
         # What came back before a file the .tfw cannot give goes live; the other stays as it was.
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.spoil('samples/even.wav')
         self.spoil('samples/new.wav')
         self.queued.write_bytes(held.archive(self.wanted, damaged=['samples/new.wav']))
@@ -307,7 +304,7 @@ class Parts(held.Held):
         # An entry of that name which is not an official firmware is not looked at.
         manifest = self.library / 'opxy-126/manifest.json'
         manifest.write_text(manifest.read_text().replace('"official"', '"custom"'))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.dev.stage(self.package), 0)
         self.assertEqual(self.dev.call(ids.TFW_PLAN, struct.pack('<I', 2))[0], ids.S_NOT_FOUND)
 
@@ -371,7 +368,7 @@ class Original(ArchiveSetup):
         self.archive.unlink()
         for name, data in ('opxy-121.tfw', package), *others:
             (self.inbox / name).write_bytes(data)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()
         for change in (
             patch.object(tfw_parts, 'TAIL', 1024),
@@ -396,11 +393,11 @@ class Original(ArchiveSetup):
         self.sim.settle()
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
             self.sim.set(name, value)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()  # too little space: it starts as it did before, with nothing switched
         self.assertFalse(blob.exists())
         self.sim.set('statfs_override', 0)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertEqual(blob.read_bytes(), packs.SAMPLE)
         add()
@@ -419,7 +416,7 @@ class Original(ArchiveSetup):
         """A custom one, for which 1.2.1's files stay live, then 1.2.6, which has the same file."""
         _, add, blob = self.installed(('opxy-126.tfw', bytes(imports.firmware())))
         custom_entry(self.stock.parent)
-        self.restart()
+        self.menu_again(startup_ready=True)
         live = self.root / 'content/samples/hat2.wav'
         for startup in 'mine', 'opxy-126':
             with self.subTest(startup):
@@ -427,16 +424,16 @@ class Original(ArchiveSetup):
                 imports.FirmwareInbox.written(self, startup)
                 if startup != 'mine':
                     self.boot()
-                    self.restart()
+                    self.menu_again(startup_ready=True)
                 self.assertTrue(live.samefile(blob))
                 blob.chmod(0o644)
                 blob.write_bytes(b'short')
                 blob.chmod(0o444)
                 add()
                 self.sim.settle()
-                self.restart()
+                self.menu_again(startup_ready=True)
                 self.boot()
-                self.restart()
+                self.menu_again(startup_ready=True)
                 self.assertEqual((live.read_bytes(), live.samefile(blob)), (packs.SAMPLE, True))
                 self.assertEqual(self.failed(), {})
 

@@ -6,8 +6,6 @@ goes too. Picking OP-XY 1.2.1 again keeps the packs as they are. Needs clang++ a
 
 import hashlib
 import json
-import struct
-import time
 import unittest
 
 import pytest
@@ -15,11 +13,10 @@ import test_mtp_responder as R
 import test_sim_pack_import as I
 from test_sim_mtp_session import TunnelClient
 
-from xy_forever import bounds, device_jobs, native_json
+from xy_forever import device_jobs, native_json
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
 from xyf_dev import sim
-from xyf_dev.host import pack_change as packs
 from xyf_dev.host import xyf_host
 
 KNOB1_BACK = xyf_host.KEYS['knob1-']
@@ -45,15 +42,7 @@ class UserFirmware(I.PackSetup):
         self.extra = self.root / 'content/mine.txt'  # a file content/ holds that no list names
         self.extra.write_bytes(ONLY_MINE)
 
-    def pick(self, base, turn):
-        """Home's firmware row: knob 2 picks the next or previous base; saved once config.get says so."""
-        for k in [KNOB1_BACK] * 5 + [xyf_host.KEYS[turn]]:
-            for pressed in (1, 0):
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (f := packs.saved(self.dev))[0] or f[1]['base'] != base:
-            self.assertLess(time.monotonic(), deadline, f)
-            self.sim.advance(100)
+    pick = I.PackSetup.pick_on_home
 
     def default(self):
         paths = [self.root / 'xy-forever' / n for n in ('state-a.json', 'state-b.json')]
@@ -76,14 +65,10 @@ class UserFirmware(I.PackSetup):
         version field holds."""
         self.pick(MINE, 'knob2-')
         self.save('delete', OLD, (None, OLD))
-        rows = 'menu: changes Changes: 2: firmware=Mine; Old=delete'
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not (
-            lines := [x for x in self.sim.log.read_text(errors='replace').splitlines() if 'menu: changes ' in x]
-        )[-1].endswith(rows):
-            self.assertLess(time.monotonic(), deadline, lines[-1])
-            self.sim.advance(100)
-        self.assertNotIn(HASH, '\n'.join(lines))
+        rows = 'Changes: 2: firmware=Mine; Old=delete'
+        changes = lambda: self.lines('menu: changes ')
+        self.until(lambda: changes()[-1] == rows, rows, 100)
+        self.assertNotIn(HASH, '\n'.join(changes()))
 
     def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))  # a pack turned on, not imported yet
@@ -129,30 +114,21 @@ class UserFirmware(I.PackSetup):
         """menu.converge mode 2 (xyf dev), or library.boot (by_name: xyf-host boot): entry booted once, until the OS
         runs; then back to the menu. written: right after a file write; then its plan's record ends as a boot once's
         and the menu start resumes nothing."""
-        deadline = time.monotonic() + bounds.WAIT_S
         if written:
             self.assertEqual(self.dev.stage(b'x'), 0)
             self.assertEqual(
                 self.dev.file_write('/yaffs2/xy-forever/tmp/x.txt', hashlib.sha256(b'x').digest(), 10.0)[0], 0
             )
-            logged = len(self.sim.log.read_text(errors='replace').splitlines())
+            logged = len(self.log())
         send = (
             (lambda: self.dev.library_boot(entry)) if by_name else (lambda: device_jobs.converge(self.dev, 2, entry)[0])
         )
-        while (code := self.held(send)) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
-        while set(map(self.sim.status().get, 'ab')) != {'os'}:
-            self.assertLess(time.monotonic(), deadline, self.sim.status())
-            self.sim.advance(20)
+        self.assertEqual(self.taken(lambda: self.held(send)), ids.S_OK)
+        self.os_runs()
         if written:
             self.assertEqual((self.root / 'xy-forever/converged.json').read_text(), PLAN_ONCE)
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
-        self.sim.settle()
+        self.menu_again()
         if written:
-            lines = self.sim.log.read_text(errors='replace').splitlines()[logged:]
+            lines = self.log()[logged:]
             self.assertEqual([x for x in lines if 'unfinished' in x or 'Stopped changes' in x], [])
             self.assertEqual((self.root / 'xy-forever/converged.json').read_text(), PLAN_ONCE)

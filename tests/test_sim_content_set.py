@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 import test_sim_content_switch as CS
-from sim_base import CATALOG, INSERTS, OFFICIAL, UNAVAILABLE, Menu, official_text, stock
+from sim_base import CATALOG, INSERTS, OFFICIAL, UNAVAILABLE, official_text, stock
 from test_sim_adopt import ENV, expected_entry, official_env
 
 from xy_forever import device_jobs as MS
@@ -55,7 +55,7 @@ class OfficialFacts(unittest.TestCase):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class ContentSet(Menu, CS.Switch, unittest.TestCase):
+class ContentSet(CS.Switch, unittest.TestCase):
     base = 'modbase'
 
     @classmethod
@@ -85,39 +85,33 @@ class ContentSet(Menu, CS.Switch, unittest.TestCase):
         os.environ[ENV] = official_env(files)
         cls.addClassCleanup(lambda: os.environ.pop(ENV) if before is None else os.environ.update({ENV: before}))
 
-    def log(self):
-        return (self.dir / 'log.txt').read_text(errors='replace')
-
     def entry(self, name):
         path = self.root / 'xy-forever/firmware' / self.base / name
         return path.read_bytes() if path.exists() else None
 
     def started(self):
         """The start's own checks are over (the base's content set written or skipped)."""
-        self.wait_log(lambda: self.lines('menu: home row: ') and not self.job_running(), 'the start', 30.0)
+        self.until(lambda: self.lines('menu: home row: ') and not self.job_running(), 'the start')
 
     def job_running(self):
         code, f = MS.job_status(self.dev, 0)
         return code == 0 and f['phase'] < 8
 
-    def menu_log(self):
-        """This boot's menu log, its lines without their times, page by page."""
-        text, at = '', 0
-        while True:
-            code, _, got, end, _, part = self.dev.menu_log(at)
-            self.assertEqual(code, 0)
-            text += part
-            at = got + len(part)
-            if at >= end or not part:
-                break
-        return [line.split(' ', 1)[1] for line in text.splitlines() if ' ' in line]
+    def booted(self):
+        """The menu booted the default: its id; both processors in the OS."""
+        seen, failures = self.mark  # counted before the boot was asked for
+        boots, failed = 'menu: boots the default ', 'menu: save failed: '
+        self.until(lambda: len(self.lines(boots)) > seen or len(self.lines(failed)) > failures, 'boot')
+        self.assertEqual(self.lines(failed)[failures:], [])
+        self.os_runs()
+        return self.lines(boots)[-1]
 
     @pytest.mark.sim
     def test_a_web_installed_base_gets_its_content_set_at_the_next_start(self):
         """Kept: every OP-XY installed from the earlier web app gets its content set this way, with no upload."""
-        self.wait_log(lambda: self.lines("menu: line: OP-XY 1.2.1's content list is in the library."), 'the set', 30.0)
+        self.until(lambda: self.lines("menu: line: OP-XY 1.2.1's content list is in the library."), 'the set')
         # A line only for information goes passing_ms (5 s) after it is first drawn, by the device's clock
-        self.wait_log(lambda: self.lines('menu: line gone: '), 'the line gone')
+        self.until(lambda: self.lines('menu: line gone: '), 'the line gone')
         gone = re.fullmatch(
             r"OP-XY 1.2.1's content list is in the library\. at (\d+) ms \(shown at (\d+) ms\)",
             self.lines('menu: line gone: ')[0],
@@ -132,7 +126,7 @@ class ContentSet(Menu, CS.Switch, unittest.TestCase):
     @pytest.mark.gate  # the menu's start keeps the content set; this is the plain power-on's way to it
     def test_a_plain_power_on_writes_a_missing_content_set_then_boots(self):
         """A's doubt (doubt_content_set) makes the plain power-on converge first: the two files back, then the OS."""
-        self.wait_log(lambda: self.entry('content.sha256'), 'the start-time set', 30.0)
+        self.until(lambda: self.entry('content.sha256'), 'the start-time set')
         self.started()
         for name in ('content.sha256', 'firmware.version'):
             (self.root / 'xy-forever/firmware' / self.base / name).unlink()

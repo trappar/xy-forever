@@ -10,7 +10,6 @@ import json
 import shutil
 import struct
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -19,7 +18,7 @@ import pytest
 import test_sim_firmware_delete as F
 import test_sim_pack_import as I
 
-from xy_forever import bounds, device_jobs, menu_log, native_json, transport
+from xy_forever import device_jobs, menu_log, native_json, transport
 from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import pack_change as packs
@@ -41,13 +40,8 @@ class Startup(I.PackSetup):
     def written(self, want):
         """config.json's base, once the device wrote it (its quiet moment)."""
         path = self.root / I.CONFIG
-        deadline = time.monotonic() + bounds.WAIT_S
-        while True:
-            base = native_json.config_read(path.read_bytes())['desired']['base'] if path.exists() else None
-            if base == want:
-                return
-            self.assertLess(time.monotonic(), deadline, (base, want))
-            self.sim.advance(100)
+        base = lambda: path.exists() and native_json.config_read(path.read_bytes())['desired']['base']
+        self.until(lambda: base() == want, 'base %s written' % want, 100)
 
     def untouched(self):
         """What a pick must leave as it is: the default's state slots and /yaffs2/content/."""
@@ -90,10 +84,7 @@ class Startup(I.PackSetup):
         job = lambda: (self.held(lambda: device_jobs.job_status(self.dev))[1] or {}).get('job')
         before = job()
         self.assertEqual(self.held(lambda: self.pick(SLOT)), ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while job() == before:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(20)
+        self.until(lambda: job() != before, 'the save')
         remote, local = '/yaffs2/' + I.CONFIG, self.root.parent / 'config.json'
         self.assertEqual(self.held(lambda: self.dev.read_file(remote))[0], ids.S_BUSY)  # the save runs
         self.dev.t.close()  # the tool's connection takes the simulator's
@@ -124,21 +115,13 @@ class Startup(I.PackSetup):
         self.assertEqual(self.pick(SLOT), ids.S_OK)
         self.written(SLOT)
         self.save('delete', SLOT, (self.saved()[0], SLOT))
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (code := device_jobs.converge(self.dev, device_jobs.SAVED)[0]) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(20)
-        self.assertEqual(code, ids.S_OK)
-        while (report := device_jobs.converge(self.dev, device_jobs.REPORT)[1]) is None or report['state'] == 1:
-            self.assertLess(time.monotonic(), deadline, report)
-            self.sim.advance(50)
+        self.assertEqual(self.taken(lambda: device_jobs.converge(self.dev, device_jobs.SAVED)[0]), ids.S_OK)
+        report = self.plan_ended()
         self.assertEqual(report['state'], 0, report)
         self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
         self.assertEqual(json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'], '')
         self.assertEqual(self.pick(STOCK), ids.S_OK)
-        while json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'] != STOCK:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
+        self.written(STOCK)
 
     def test_a_startup_firmware_that_cannot_boot_is_named(self):
         """A plain power-on whose startup firmware fails its check opens the menu, and its line names the firmware as
@@ -151,11 +134,7 @@ class Startup(I.PackSetup):
         self.sim.control('power plain')
         self.sim.wait_listening(30.0)
         marker = 'menu (home): Startup '
-        lines = lambda: [
-            line.split(marker, 1)[1]
-            for line in self.log_path.read_text(errors='replace').splitlines()
-            if marker in line
-        ]
+        lines = lambda: self.lines(marker)
         self.sim.until(lines, 'the menu line', 5000)
         # the simulator's seed names the entry "OP-XY 1.2.1" (a device's: "OP-XY"), then its version
         self.assertEqual(lines()[-1], 'OP-XY 1.2.1 1.2.1: size/CRC differ from manifest.json')
@@ -223,19 +202,12 @@ class RanDeleted(I.PackSetup):
         armed()
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (code := self.held(lambda: device_jobs.converge(self.dev, 1))[0]) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
+        self.held(self.converge)
 
     def ran_marked(self):
         """marked, until the plan saves the settings (the record, before A's delete)."""
         self.marked()
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (f := self.status()) is None or f['plan_label'] != 'Saving settings':
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(1)
+        self.until(lambda: (f := self.status()) and f['plan_label'] == 'Saving settings', 'the settings step', 1)
 
     def status(self):
         return self.held(lambda: device_jobs.job_status(self.dev))[1]
@@ -251,12 +223,8 @@ class RanDeleted(I.PackSetup):
         """STOP while the plan saves the settings: the switch is saved, A stays in the library still marked (the
         record kept its mark), and the next boot deletes it."""
         self.ran_marked()
-        for pressed in (1, 0):
-            self.assertEqual(self.held(lambda: self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed)))[0], ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (f := self.held(lambda: device_jobs.converge(self.dev, 0))[1]) is None or f['state'] == 1:
-            self.assertLess(time.monotonic(), deadline, f)
-            self.sim.advance(20)
+        self.held(lambda: self.press(STOP))
+        f = self.plan_ended()
         self.assertNotEqual(f['state'], 3, f)  # the menu stays
         self.assertTrue((self.root / 'xy-forever/firmware' / SLOT).exists())
         self.assertEqual(self.saved()[1], SLOT)
@@ -270,15 +238,11 @@ class RanDeleted(I.PackSetup):
         content's facts are put with, the record's two (config.json kept as config.json.old, the new one in its
         place), the save-time log's, then workspace-state.json's, the last of the step (A's delete renames next)."""
         self.marked(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', 8)))
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not self.sim.status()['cuts']:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(10)
+        self.until(lambda: self.sim.status()['cuts'], 'the cut', 10)
         self.dev.t.close()
         self.sim.set('hold_clock', 0)
         self.assertTrue((self.root / 'xy-forever/firmware' / SLOT).exists())
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
+        self.reconnect()
         self.assertEqual(self.saved()[1], SLOT)
         self.deleted_next(self.boot())
 
@@ -308,18 +272,14 @@ class RanDeleted(I.PackSetup):
                 self.again(seed)
                 self.ran_marked()
                 fault()
-                deadline = time.monotonic() + bounds.WAIT_S
-                while (f := self.held(lambda: device_jobs.converge(self.dev, 0))[1]) is None or f['state'] == 1:
-                    self.assertLess(time.monotonic(), deadline, f)
-                    self.sim.advance(20)
+                f = self.plan_ended()
                 mend()
                 self.assertEqual(f['state'], 2, f)
                 self.assertTrue((self.root / 'xy-forever/firmware' / SLOT / 'os.ldr').exists())
                 self.assertEqual(self.saved()[1], SLOT)
                 self.sim.set('hold_clock', 0)
                 self.dev.t.close()  # after a failed close A's storage answers again from the next power-on
-                self.sim.control('power play')
-                self.menu()
+                self.menu_again()
                 self.boot()
                 self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
                 self.assertEqual(self.slots()[-1][1], STOCK)
@@ -331,9 +291,5 @@ class RanDeleted(I.PackSetup):
         shutil.rmtree(self.root)
         shutil.copytree(seed, self.root, symlinks=True)
         self.sim.start()
-        self.menu()
-
-    def menu(self):
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
+        self.reconnect()
         self.sim.settle()  # its own menu log write is in
