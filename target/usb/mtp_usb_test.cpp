@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <algorithm>
 #include <deque>
+#include <sanitizer/asan_interface.h>
 #include <set>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,11 +94,18 @@ void heap_call() {
     if (!masked && fire_in_heap) isr_malloc();
     heap_busy = false;
 }
-std::vector<Urb*> free_list; // an urb's memory is used again at once: a stale pointer in the driver matches a new urb
+// The heap hands an urb's memory out again at once: a stale pointer in the driver matches a new urb. A freed one is
+// poisoned: under the address sanitizer any use of it fails.
+std::deque<Urb> heap;
+std::vector<Urb*> free_urbs;
 Urb* new_urb() {
-    if (free_list.empty()) return new Urb();
-    Urb* u = free_list.back();
-    free_list.pop_back();
+    if (free_urbs.empty()) {
+        heap.push_back(Urb());
+        return &heap.back();
+    }
+    Urb* u = free_urbs.back();
+    free_urbs.pop_back();
+    ASAN_UNPOISON_MEMORY_REGION(u, sizeof(*u));
     *u = Urb();
     return u;
 }
@@ -105,7 +113,8 @@ void release(Urb* u) {
     REQUIRE(live.erase(u) == 1);
     own.erase(u);
     delete[] u->buf;
-    free_list.push_back(u);
+    ASAN_POISON_MEMORY_REGION(u, sizeof(*u));
+    free_urbs.push_back(u);
 }
 void drop_out(OutEp& o) {              // 88a095a8: queued and active OUT urbs freed, no callback
     if (active(o)) release(active(o));
@@ -188,7 +197,7 @@ bool deliver(OutEp& o, const uint8_t* p, uint32_t n) { // one packet into the ac
     }
     uint32_t take = u->size - u->done;
     if (take > n) take = n;
-    memcpy(u->buf + u->done, p, take);
+    if (take) memcpy(u->buf + u->done, p, take);
     u->done += take;
     if (u->done == u->size || n < kMaxPacket) complete_out(o);
     return true;
