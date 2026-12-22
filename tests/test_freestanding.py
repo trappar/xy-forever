@@ -55,6 +55,8 @@ FLAGS = [
 # uses open_digested instead.
 EXTRACTOR = ('tfw_os', 'tfw', 'tfw_check', 'tfw_signature', 'p224', 'aes', 'hash', 'inflate', 'ldr', 'package_policy')
 SUPPLIED = {'_memcpy', '_memset'}
+# the hot loops in assembly beside their file
+ASSEMBLY = {'inflate': {'_xyf_inflate_run'}, 'platform/crc32': {'_xyf_crc32_words'}}
 SELF_CONTAINED = {'tfw_os', 'tfw_signature', 'p224'}  # no calls outside xyf_core at all
 LARGE_FRAMES = ('xyf_core::tfw::Archive::open(',)
 # The signature check: its whole call tree, and the bound on its stack.
@@ -99,7 +101,7 @@ class FreestandingTest(unittest.TestCase):
                 text = (Path(tmp) / (Path(name).name + '.s')).read_text()
                 calls = set(re.findall(r'\bcall\s+(_[A-Za-z0-9_.]+)', text))
                 external = {c for c in calls if not c.startswith('__Z')}
-                self.assertEqual(external, set(), name)
+                self.assertEqual(external, ASSEMBLY.get(name, set()), name)
                 self.assertNotRegex(text, r'\.(bss|lcomm|comm)\b', name + ' uses BSS (no zero-init in the cold link)')
                 usage = (Path(tmp) / (Path(name).name + '.su')).read_text().splitlines()
                 worst = max(int(line.split('\t')[1]) for line in usage)
@@ -112,7 +114,9 @@ class FreestandingTest(unittest.TestCase):
                 text = (Path(tmp) / (name + '.s')).read_text()
                 calls = set(re.findall(r'\bcall\s+(_[A-Za-z0-9_.]+)', text))
                 external = {c for c in calls if not c.startswith('__Z')}
-                self.assertLessEqual(external, set() if name in SELF_CONTAINED else SUPPLIED, name)
+                self.assertLessEqual(
+                    external, set() if name in SELF_CONTAINED else SUPPLIED | ASSEMBLY.get(name, set()), name
+                )
                 self.assertNotRegex(text, r'\.(bss|lcomm|comm)\b', name + ' uses BSS')
                 for line in (Path(tmp) / (name + '.su')).read_text().splitlines():
                     function, size = line.split('\t')[:2]

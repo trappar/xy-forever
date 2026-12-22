@@ -19,6 +19,7 @@
         "native/*.cpp",
         "native/*.hpp",
         "native/*.ipp",
+        "native/*.s",
         "clients/python/src/xy_forever/__init__.py",
         "clients/python/src/xy_forever/common.py",
         "clients/python/src/xy_forever/ldr.py",

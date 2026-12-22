@@ -39,6 +39,9 @@ const uint32_t table[256] = {
 // (one data load per 4 bytes instead of 4; the table lookups are unchanged).
 static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "word loads assume little-endian");
 typedef uint32_t __attribute__((may_alias)) Word;
+#if defined(__ADSPBLACKFIN__) // the Blackfin compiler (host builds may define __bfin__)
+extern "C" uint32_t xyf_crc32_words(uint32_t running, const void* words, uint32_t count, const uint32_t* table);
+#else
 __attribute__((always_inline)) inline uint32_t word_step(uint32_t crc, uint32_t w) {
     crc ^= w;
     crc = table[crc & 0xffu] ^ (crc >> 8);
@@ -46,12 +49,20 @@ __attribute__((always_inline)) inline uint32_t word_step(uint32_t crc, uint32_t 
     crc = table[crc & 0xffu] ^ (crc >> 8);
     return table[crc & 0xffu] ^ (crc >> 8);
 }
+inline uint32_t xyf_crc32_words(uint32_t running, const void* words, uint32_t count, const uint32_t*) {
+    for (const Word* w = static_cast<const Word*>(words); count; --count) running = word_step(running, *w++);
+    return running;
+}
+#endif
 uint32_t update(uint32_t crc, const uint8_t* data, uint32_t count) {
     crc = ~crc;
     uint32_t i = 0;
     for (; i != count && (reinterpret_cast<unsigned long>(data + i) & 3u); ++i)
         crc = table[(crc ^ data[i]) & 0xffu] ^ (crc >> 8);
-    for (; count - i >= 4; i += 4) crc = word_step(crc, *reinterpret_cast<const Word*>(data + i));
+    if (const uint32_t words = (count - i) / 4) {
+        crc = xyf_crc32_words(crc, data + i, words, table);
+        i += 4 * words;
+    }
     for (; i != count; ++i) crc = table[(crc ^ data[i]) & 0xffu] ^ (crc >> 8);
     return ~crc;
 }
@@ -60,17 +71,14 @@ uint32_t update_volatile(uint32_t crc, const volatile uint8_t* data, uint32_t co
     uint32_t i = 0;
     for (; i != count && (reinterpret_cast<unsigned long>(data + i) & 3u); ++i)
         crc = table[(crc ^ data[i]) & 0xffu] ^ (crc >> 8);
-    // Read four aligned image words together. This keeps uncached loads
-    // consecutive and pays the loop branch once per 16 bytes on Blackfin.
-    for (; count - i >= 16; i += 16) {
-        const volatile Word* words = reinterpret_cast<const volatile Word*>(data + i);
-        const uint32_t a = words[0], b = words[1], c = words[2], d = words[3];
-        crc = word_step(crc, a);
-        crc = word_step(crc, b);
-        crc = word_step(crc, c);
-        crc = word_step(crc, d);
+    // aligned image words read together, which keeps uncached loads consecutive
+    for (uint32_t words[16]; count - i >= 4;) {
+        const uint32_t n = count - i < sizeof(words) ? (count - i) / 4 : 16;
+        const volatile Word* const from = reinterpret_cast<const volatile Word*>(data + i);
+        for (uint32_t k = 0; k != n; ++k) words[k] = from[k];
+        crc = xyf_crc32_words(crc, words, n, table);
+        i += 4 * n;
     }
-    for (; count - i >= 4; i += 4) crc = word_step(crc, *reinterpret_cast<const volatile Word*>(data + i));
     for (; i != count; ++i) crc = table[(crc ^ data[i]) & 0xffu] ^ (crc >> 8);
     return ~crc;
 }

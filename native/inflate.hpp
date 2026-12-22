@@ -41,9 +41,9 @@ struct Extraction {
 };
 // table: every code in one or two look-ups. The next root input bits (deflate's bit order) index the root
 // table. An entry is symbol << 4 | length, or for a longer code table_link | start << 3 | bits: a second table at
-// start, indexed by the bits input bits after those. 0: no code there (an unused code, or no room left for its
-// second table), decoded bit by bit from the canonical tables, as is a code the input ends inside.
-static const U32 table_entries = 1536, table_link = 0x8000u;
+// start, indexed by the bits input bits after those. table_none: no code there (an unused code, or no room left for
+// its second table), decoded bit by bit from the canonical tables, as is a code the input ends inside.
+static const U32 table_entries = 1536, table_link = 0x8000u, table_none = table_link;
 struct Huffman {
     U32 count[16], first[16], offset[16], root;
     unsigned short symbols[288], table[table_entries];
@@ -52,7 +52,7 @@ struct Huffman {
 // reader storage or sink storage and cannot be shared by concurrent calls.
 struct InflateWorkspace {
     Byte window[32768];
-    Byte input[512];
+    Byte input[512] __attribute__((aligned(4)));
     Byte lengths[320];
     Huffman literal, distance, code;
 };

@@ -1,0 +1,270 @@
+"""The device's hot loops in assembly against zlib: native/inflate_blackfin.s and target/platform/crc32_blackfin.s. The
+host and the simulator run the portable loops of inflate.cpp and crc32.cpp, so the assembly runs here, in
+blackfin_run's interpreter. For inflate this file plays the rest of inflate.cpp (block headers, look-up tables, the
+careful decoder) from RFC 1951; random and damaged streams must then end as they do in the C code."""
+
+import random
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+import pytest
+import xyf_hosttest
+from blackfin_run import Blackfin, symbols
+from conftest import blackfin
+
+from xyf_dev.paths import REPO
+
+CODE, RUN, WINDOW, INPUT, LITERALS, DISTANCES = 0x1000, 0x9000, 0x20000, 0x30000, 0x40000, 0x41000
+NONE = 0x8000  # inflate.hpp's table_none
+ORDER = (16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15)
+LENGTH_EXTRA = [0] * 8 + [k // 4 for k in range(4, 24)] + [0]
+LENGTH_BASE = [3 + sum(1 << e for e in LENGTH_EXTRA[:k]) for k in range(28)] + [258]
+DISTANCE_EXTRA = [0, 0] + [k // 2 for k in range(28)]
+DISTANCE_BASE = [1 + sum(1 << e for e in DISTANCE_EXTRA[:k]) for k in range(30)]
+
+
+def codes(lengths):
+    """{(the code as its bits arrive, its length): symbol}"""
+    out, code = {}, 0
+    for n in range(1, 16):
+        code <<= 1
+        for symbol, length in enumerate(lengths):
+            if length == n:
+                out[int(format(code, '0%db' % n)[::-1], 2), n] = symbol
+                code += 1
+    return out
+
+
+def table(tree, root):
+    """inflate.cpp's look-up table: a root table, and a second one for each root entry longer codes share."""
+    out, second = [NONE] * (1 << root), {}
+    for (code, n), symbol in tree.items():
+        if n <= root:
+            for at in range(code, 1 << root, 1 << n):
+                out[at] = symbol << 4 | n
+        else:
+            first = code & (1 << root) - 1
+            second[first] = max(second.get(first, 0), n - root)
+    for first, bits in second.items():
+        out[first] = NONE | len(out) << 3 | bits
+        out += [NONE] * (1 << bits)
+    for (code, n), symbol in tree.items():
+        if n > root:
+            entry = out[code & (1 << root) - 1]
+            for at in range(code >> root, 1 << (entry & 7), 1 << (n - root)):
+                out[(entry >> 3 & 0xFFF) + at] = symbol << 4 | n
+    return struct.pack('<%dH' % len(out), *out)
+
+
+class Inflate:
+    def __init__(self, cpu, entry, data, size, skew=0):
+        self.input = INPUT + skew  # even: run() takes halfwords
+        self.cpu, self.entry, self.data, self.size = cpu, entry, data, size
+        self.stream, self.at, self.out = int.from_bytes(data, 'little'), 0, bytearray()
+        self.by_assembly = 0
+
+    def bits(self, n):
+        if self.at + n > 8 * len(self.data):
+            raise ValueError('truncated')
+        value = self.stream >> self.at & (1 << n) - 1
+        self.at += n
+        return value
+
+    def symbol(self, tree):
+        for n in range(1, 16):
+            if self.at + n > 8 * len(self.data):
+                raise ValueError('truncated')
+            symbol = tree.get((self.stream >> self.at & (1 << n) - 1, n))
+            if symbol is not None:
+                self.at += n
+                return symbol
+        raise ValueError('deflate')
+
+    def put(self, value):
+        if len(self.out) == self.size:
+            raise ValueError('bounds')
+        self.cpu.mem[WINDOW + (len(self.out) & 32767)] = value
+        self.out.append(value)
+
+    def trees(self, kind):
+        if kind == 1:
+            return codes([8] * 144 + [9] * 112 + [7] * 24 + [8] * 8), codes([5] * 32)
+        literals, distances, count = self.bits(5) + 257, self.bits(5) + 1, self.bits(4) + 4
+        lengths = [0] * 19
+        for i in range(count):
+            lengths[ORDER[i]] = self.bits(3)
+        tree, lengths = codes(lengths), []
+        while len(lengths) < literals + distances:
+            symbol = self.symbol(tree)
+            if symbol < 16:
+                lengths.append(symbol)
+            elif symbol == 16:
+                lengths += lengths[-1:] * (3 + self.bits(2))
+            else:
+                lengths += [0] * (3 + self.bits(3) if symbol == 17 else 11 + self.bits(7))
+        return codes(lengths[:literals]), codes(lengths[literals:])
+
+    def fast(self):
+        """One call of the assembly from here: its `next`, or None when too little input is left for one."""
+        first = (self.at >> 3 & ~1) + 2  # the next halfword, with the bits before it buffered
+        chunk, at, count = self.data[first : first + 512], len(self.out) & 32767, first * 8 - self.at
+        if len(chunk) < 12:
+            return None
+        mem, end = self.cpu.mem, WINDOW + min(32767, at + self.size - len(self.out))
+        mem[self.input : self.input + len(chunk)] = chunk
+        value = self.stream >> self.at & (1 << count) - 1
+        run = (value, count, len(self.out) - at, self.input, self.input + len(chunk) - 12, WINDOW + at, end)
+        mem[RUN : RUN + 44] = struct.pack('<11I', *run, WINDOW, LITERALS, DISTANCES, 9)
+        self.cpu.call(self.entry, RUN)
+        value, count, _, came, _, out, *_, following = struct.unpack('<11I', mem[RUN : RUN + 44])
+        assert self.input <= came <= self.input + len(chunk) and out <= end
+        before, self.at = self.at, (first + came - self.input) * 8 - count
+        assert value == self.stream >> self.at & (1 << count) - 1
+        self.out += mem[WINDOW + at : out]
+        self.by_assembly += out - WINDOW - at
+        return following if following or self.at != before else None
+
+    def block(self, literal, distance):
+        while True:
+            following = self.fast()
+            if following == 0:
+                continue
+            if following == 1:
+                return
+            symbol = self.symbol(literal)  # the careful decoder's
+            if symbol < 256:
+                self.put(symbol)
+            elif symbol == 256:
+                return
+            elif symbol > 285:
+                raise ValueError('deflate')
+            else:
+                length = LENGTH_BASE[symbol - 257] + self.bits(LENGTH_EXTRA[symbol - 257])
+                code = self.symbol(distance)
+                if code > 29:
+                    raise ValueError('deflate')
+                back = DISTANCE_BASE[code] + self.bits(DISTANCE_EXTRA[code])
+                if back > len(self.out) or length > self.size - len(self.out):
+                    raise ValueError('bounds')
+                for _ in range(length):
+                    self.put(self.out[-back])
+
+    def run(self):
+        final = 0
+        while not final:
+            final, kind = self.bits(1), self.bits(2)
+            literal, distance = self.trees(kind)
+            for at, tree, root in ((LITERALS, literal, 10), (DISTANCES, distance, 8)):
+                made = table(tree, root)
+                self.cpu.mem[at : at + len(made)] = made
+            self.block(literal, distance)
+        if (self.at + 7) // 8 != len(self.data):
+            raise ValueError('deflate')
+        if len(self.out) != self.size:
+            raise ValueError('bounds')
+        return bytes(self.out)
+
+    def outcome(self):
+        try:
+            return 0, self.run(), ''
+        except ValueError as error:
+            return 1, None, str(error)
+
+
+@pytest.mark.gate
+@pytest.mark.toolchain
+class BlackfinAssemblyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory(prefix='xyf-assembly-') as tmp:
+            work = Path(tmp)
+            commands = [
+                ['as', '-mcpu=bf707', '-o', 'inflate.o', REPO / 'native/inflate_blackfin.s'],
+                ['as', '-mcpu=bf707', '-o', 'crc32.o', REPO / 'target/platform/crc32_blackfin.s'],
+                ['ld', '-Ttext', hex(CODE), '-e', hex(CODE), '-o', 'all.elf', 'inflate.o', 'crc32.o'],
+                ['objcopy', '-O', 'binary', 'all.elf', 'all.bin'],
+                ['objdump', '-d', 'all.elf'],
+            ]
+            cls.listing = blackfin(cls('test_crc32'), commands, work)[-1][1]
+            cls.image = (work / 'all.bin').read_bytes()
+
+    def cpu(self):
+        cpu = Blackfin(self.listing)
+        cpu.mem[CODE : CODE + len(self.image)] = self.image
+        return cpu
+
+    def inflate(self, data, size, skew=0):
+        return Inflate(self.cpu(), symbols(self.listing)['_xyf_inflate_run'], data, size, skew)
+
+    def test_crc32(self):
+        cpu, data = self.cpu(), random.Random(32).randbytes(1024)
+        table = []
+        for value in range(256):
+            for _ in range(8):
+                value = value >> 1 ^ (0xEDB88320 if value & 1 else 0)
+            table.append(value)
+        cpu.mem[LITERALS : LITERALS + 1024] = struct.pack('<256I', *table)
+        cpu.mem[INPUT : INPUT + len(data)] = data
+        rng, reference = random.Random(4), xyf_hosttest.module('crc32')
+        for _ in range(60):
+            first, words, start = rng.randrange(64), rng.randint(1, rng.choice((4, 192))), rng.getrandbits(32)
+            entry, part = symbols(self.listing)['_xyf_crc32_words'], data[4 * first : 4 * (first + words)]
+            running = cpu.call(entry, start ^ 0xFFFFFFFF, INPUT + 4 * first, words, LITERALS) ^ 0xFFFFFFFF
+            self.assertEqual(running, reference.update(start, part))
+            self.assertEqual(running, zlib.crc32(part, start))
+
+    def test_streams(self):
+        rng = random.Random(1951)
+        letters = bytes(rng.choice(b'abcdefghijklmnopqrstuvwxyz') for _ in range(1500))
+        cases = {
+            'long codes': bytes(min(255, int(rng.expovariate(0.06))) for _ in range(3000)),
+            'the window wraps': letters + b'a' * 30000 + letters * 2,
+            'overlapping matches': letters[:500] + b'xyz' * 300 + letters[500:700] + b'a' * 600 + letters[700:1000],
+        }
+        for name, raw in cases.items():
+            for strategy in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED):
+                with self.subTest(name, strategy=strategy):
+                    packer = zlib.compressobj(9, zlib.DEFLATED, -15, 9, strategy)
+                    work = self.inflate(packer.compress(raw) + packer.flush(), len(raw))
+                    self.assertEqual(work.run(), raw)
+                    self.assertGreater(work.by_assembly, len(raw) * 0.6)
+
+    def test_random_and_damaged_streams_end_as_in_c(self):
+        rng, reference, ends = random.Random(1952), xyf_hosttest.module('zip'), {}
+        for case in range(150):
+            size, letters = rng.randint(1, 1200), rng.choice((2, 20, 256))
+            raw = bytearray()
+            while len(raw) < size:
+                back = rng.randint(1, len(raw) or 1)
+                raw += (
+                    raw[-back:][: rng.randint(3, 80)] if raw and rng.random() < 0.3 else bytes([rng.randrange(letters)])
+                )
+            packer = zlib.compressobj(9, zlib.DEFLATED, -15, 9, rng.choice((zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED)))
+            data = bytearray(packer.compress(bytes(raw)) + packer.flush())
+            if case % 3:  # behind the block's header, which this file does not check
+                for _ in range(rng.randint(1, 3)):
+                    data[rng.randrange(min(100, len(data) - 1), len(data))] ^= 1 << rng.randrange(8)
+            if case % 6 == 5:
+                del data[rng.randrange(min(100, len(data) - 1), len(data)) :]
+            with self.subTest(case):
+                wanted, plain, status = reference.run('raw', bytes(data), [str(len(raw))])
+                code, out, error = self.inflate(bytes(data), len(raw), 2 * rng.randrange(8)).outcome()
+                self.assertEqual((code, error), (wanted, status.decode().strip()))
+                if not code:
+                    self.assertEqual(out, plain)
+                ends[error] = ends.get(error, 0) + 1
+        self.assertEqual(set(ends), {'', 'deflate', 'bounds', 'truncated'}, ends)
+
+    def test_a_match_before_the_output_is_handed_back(self):
+        # one fixed block: 'a', then length 3 at distance 2, then enough input behind it
+        bits = '1' + '10' + format(0x30 + ord('a'), '08b') + '0000001' + '00001' + '0' * 200
+        data = int(bits[::-1], 2).to_bytes(len(bits) // 8 + 1, 'little')
+        with self.assertRaisesRegex(ValueError, 'bounds'):
+            self.inflate(data, 100).run()
+
+
+if __name__ == '__main__':
+    unittest.main()

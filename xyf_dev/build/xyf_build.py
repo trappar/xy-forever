@@ -1305,6 +1305,7 @@ def compile_module(jobs, plan):
     for name in ('pages', 'frame', 'menu', 'menu_view', 'catalog', 'store'):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
+    jobs.assembly('crc32_blackfin', SOURCE / 'target/platform/crc32_blackfin.s')
     if plan.mtp:
         # FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
         # direct (the call audit resolves them)
@@ -1330,6 +1331,7 @@ def compile_module(jobs, plan):
             cpp(name, target_file(SOURCE, name + '.cpp'))
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
+    jobs.assembly('inflate_blackfin', SOURCE / 'native/inflate_blackfin.s')
     for name in core_names(plan):
         cpp(name, target_file(SOURCE, name + '.cpp'), core_defines(name, plan))
     if plan.mtp_usb:  # the driver, its stock binding (kicks on); 188: the product
@@ -1415,9 +1417,9 @@ def module_object_names(plan):
         + (USB_MENU_MODULES + ('file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
         + (('stage2', 'stage2_enter') if plan.stage2_service else ())
         + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
-        + ('crc32',)
+        + ('crc32', 'crc32_blackfin')
         + plan.links
-        + ('peer_services', 'peer_boot', 'hash', 'inflate')
+        + ('peer_services', 'peer_boot', 'hash', 'inflate', 'inflate_blackfin')
         + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if plan.tfw_check else ())
         + plan.packs
         + (MENU_STATE_MODULES if plan.menu_state else ())
