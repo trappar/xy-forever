@@ -28,8 +28,11 @@ class ImportNow(held.Held):
         listing = self.base / 'content-official/managed.sha256'  # an import saved the factory files before
         listing.parent.mkdir(exist_ok=True)
         listing.write_bytes(adopt.official_list(self.files))
-        self.wanted = {**self.files, **{f'samples/new{i:02}.wav': packs.SAMPLE + bytes([i]) for i in range(24)}}
+        self.wanted = self.upload_files(6)
         self.queued = self.inbox / 'opxy-126.tfw'
+
+    def upload_files(self, count):
+        return {**self.files, **{f'samples/new{i:02}.wav': packs.SAMPLE + bytes([i]) for i in range(count)}}
 
     def send(self):
         said = []
@@ -112,6 +115,8 @@ class ImportNow(held.Held):
     @pytest.mark.uses('host/sim/')
     def test_a_deleted_packs_space_is_freed_before_anything_is_too_large(self):
         """Its cleanup runs first, on the screen, for an upload, an import and a plan."""
+        # The cleanup must span several turns so the host can report the freed space before the plan checks again.
+        self.wanted = self.upload_files(24)
         blocks = lambda n: self.sim.set('statfs_free_blocks', n)
         self.sim.set('statfs_block_bytes', 4096)
         blocks(100000)

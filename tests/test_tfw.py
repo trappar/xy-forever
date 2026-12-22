@@ -1,12 +1,11 @@
-import functools
 import hashlib
 import random
 import struct
-import subprocess
 import unittest
 
 import pytest
 import xyf_hosttest
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from xy_forever import tfw_parts
 
@@ -14,14 +13,10 @@ KEY = bytes(range(32))  # Public synthetic test vector, not a device key.
 IV = bytes(range(16))
 
 
-@functools.cache  # the simulator tests' setUps encrypt the same payloads again and again: openssl once each
 def encrypted(clear):
-    return subprocess.run(
-        ['openssl', 'enc', '-aes-256-cbc', '-nopad', '-K', KEY.hex(), '-iv', IV.hex()],
-        input=clear,
-        capture_output=True,
-        check=True,
-    ).stdout
+    """The fixture already includes the padding. Encrypt in process, including for each new simulator archive."""
+    aes = Cipher(algorithms.AES(KEY), modes.CBC(IV)).encryptor()
+    return aes.update(clear) + aes.finalize()
 
 
 def container(payload, *, short=False, index=0, filename=b'firmware.zip', sku=0x84001, bad_padding=False):
