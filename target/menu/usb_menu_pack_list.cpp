@@ -24,7 +24,6 @@ namespace xy_forever { namespace usb_menu {
 
 static const char inbox_path[] = "/yaffs2/xy-forever/inbox-packs.json";
 static const char inbox_old[] = "/yaffs2/xy-forever/inbox-packs.json.old";
-static const char inbox_part[] = "/yaffs2/xy-forever/inbox-packs.json.part";
 ContentPage content XYF_DATA = {};
 
 static void content_copy(char* out, const char* in, U32 room) {
@@ -184,7 +183,7 @@ bool inbox_name(const char* tfw, char* out, U32 room) {
     content_copy(out, f->name, room);
     return true;
 }
-// the kept facts written (the config job: inbox-packs.json whole, .part and .old as every record), only those of
+// the kept facts written (the config job: inbox-packs.json whole), only those of
 // the .tfw files the page lists now (the others are gone). s_busy: a job runs, again later.
 U32 inbox_store() {
     ContentPage& c = content;
@@ -221,7 +220,7 @@ U32 inbox_store() {
     w.raw("]");
     const U32 bytes = w.end();
     if (!bytes) return P::s_too_large;
-    const U32 code = config_begin(text, bytes, "", inbox_path, inbox_old, inbox_part);
+    const U32 code = config_begin(text, bytes, "", inbox_path);
     if (code == P::s_ok) {
         c.kept = c.kept_next = n;
         JobView v;

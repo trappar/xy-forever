@@ -390,12 +390,12 @@ class Onboarding(AdoptBase):
     @pytest.mark.sweep  # parked: a serial chain of simulator restarts, the run's critical path
     def test_power_cut_anywhere_in_the_setup_resumes_at_the_next_start(self):
         """A cut before the setup's record says done resumes the setup at the next start. A cut after it (the last
-        cut point: only the old record's removal is left) finds the setup done, and the next start runs nothing."""
+        cut point: the record's rename) finds the setup done, and the next start runs nothing."""
         self.start(seed=seeder({}))
         self.finished()
         total = self.sim.status()['storage_ops']  # every mutating storage operation
         self.assertGreater(total, 6)
-        for at in sorted({1, 2, 3, 5, total // 4, total // 2, 3 * total // 4, total - 1}):
+        for at in sorted({1, 2, 3, 5, total // 4, total // 2, 3 * total // 4, total - 1, total}):
             with self.subTest(cut_after=at):
                 shutil.rmtree(self.root)  # a just-installed device again
                 sim.seed_fresh(self.root, 'stock', self.image)
@@ -415,7 +415,7 @@ class Onboarding(AdoptBase):
                     self.assertEqual(self.setup_record(), SETUP_DONE)
                     self.assertFalse([line for line in self.menu_log() if line.startswith('setup: step')])
                     self.assertFalse((self.root / 'xy-forever/settings.json').exists())
-                self.assertEqual(at == total - 1, not self.due())
+                self.assertEqual(at == total, not self.due())
                 self.adopted(official_list())
                 self.assertEqual(self.lines('menu: save failed: '), [])
                 self.quiet()  # the sequence ended, before the next rmtree

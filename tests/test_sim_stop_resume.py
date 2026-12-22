@@ -29,7 +29,7 @@ ENTRIES = MEMBERS + 2  # the archive's members: the samples, the manifest and th
 SMALL = 20  # a pack for the phases after the extraction (no progress record needed)
 BLOB_RENAMES = SMALL + 1  # its blob phase: each member's file into its blob (its link is made in the same request)
 
-PLAN_RENAMES = 2  # before a plan's first step: its record
+PLAN_RENAMES = 1  # before a plan's first step: its record
 
 
 def rows(folder='fixture', count=MEMBERS):
@@ -130,12 +130,19 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         return stopped_at
 
     def cut_plan(self, rename, disk, want):
-        """A plan, the power cut after its rename-th rename (disk() is want then); the next start finishes it."""
+        """A plan, the power cut after its rename-th rename, or for 0 at the storage operation after the first that
+        leaves disk() as want (disk() is want then); the next start finishes it."""
         cuts = self.sim.status()['cuts']
         self.sim.set('hold_clock', 1)
         self.sim.set('rename_fault_kind', 2)
         self.sim.set('rename_fault', rename)
+        self.sim.set('hold_after', 0 if rename else 1)
         self.held(self.converge)
+        while not rename:
+            self.until(lambda: self.sim.status()['hold_after'] < 0, 'a storage operation')
+            rename = disk() == want
+            self.sim.set('cut_after', int(rename))
+            self.sim.set('hold_after', int(not rename))
         self.until(lambda: self.sim.status()['cuts'] == cuts + 1, 'the cut')
         self.assertEqual(disk(), want)
         self.sim.set('hold_clock', 0)
@@ -150,9 +157,12 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         self.save('delete', 'fixture', ('fixture', 'fixture'))
         tfw.write_bytes(I.signed(I.container(I.package(self.rows))))
         self.save('enable', 'test.tfw', ('fixture,test.tfw', 'fixture'))
-        # the delete's two, the import's blobs, its records, its pack, its link; then the settings
+        config = self.root / 'xy-forever/config.json'
+        marked = native_json.config_read(config.read_bytes())
         self.cut_plan(
-            PLAN_RENAMES + 2 + BLOB_RENAMES + 3 + 1, lambda: (self.live.exists(), tfw.exists()), (True, False)
+            0,
+            lambda: (self.live.exists(), tfw.exists(), native_json.config_read(config.read_bytes()) == marked),
+            (True, False, True),
         )
         self.imported()
 

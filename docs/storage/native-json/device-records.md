@@ -47,8 +47,8 @@ no valid head and reads as switching.
 
 ## Replacement
 
-The content switch's record and saved lists are written to `tmp/put-<size>-<tag>`, read back, then renamed over the old
-file in one request (`target/records/replace.hpp`; A checks the size first). A power cut leaves the old file or the new one:
+Every record but the state slots, `job.json` and `workspace-state.json` is written to `tmp/put-<size>-<tag>` (the
+content switch's are read back), then renamed over the old file in one request (`target/records/replace.hpp`; A checks the size first). A power cut leaves the old file or the new one:
 
 - The rename (`88a01afa`) first writes the upload's object header with its new name, folder and the old file's id as
   the one it replaces (`+0x1f8`), garbage collection held (`+0xd80`). Before that header is stored the old file is
@@ -59,6 +59,8 @@ file in one request (`target/records/replace.hpp`; A checks the size first). A p
 - The old file must have no other name: its hard links go with it when the cut falls before its own removal. No
   record has one; a blob with wrong bytes is unlinked first (`managed_asset.hpp`).
 
-The other records (`config.json` and those written like it): `<name>.json.part` is written,
+0.5.0 moved the old record to `<name>.json.old` first, so a reader still takes `<name>.json`, else `<name>.json.old`.
+
+`job.json` and `workspace-state.json`: `<name>.json.part` is written,
 the current file moves to `<name>.json.old`, the part is renamed in, the old file is removed. A cut
-leaves the old record or the new one. A reader takes `<name>.json`, else `<name>.json.old`.
+leaves the old record or the new one.

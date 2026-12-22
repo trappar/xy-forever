@@ -49,7 +49,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   workspaces/<id>/          parked workspace.xy and workspace.oxy for library entry <id> (same /fat32 volume as /fat32/projects/ for instant rename)
 ```
 
-Every record is JSON, replaced through `.part` and `.old` as `config.json` is (state slots alternate instead):
+Every record is JSON, replaced in one rename (state slots alternate instead):
 [device records](native-json/device-records.md) has each one's fields.
 
 Changes by hand (MTP, serial file commands; all of `/fat32` too: hardware/fat32.md) may touch all of `/yaffs2` except

@@ -11,11 +11,10 @@
 // The JSON record (json::config_read reads it): its base, the library entry the next boot starts, and the content
 // packs (mods_packs.ipp keeps them as packs=, deleted= and off= lines). The record's other fields (its mod selection,
 // from when mods were built) are written empty and not read.
-// Save replaces config.json with config.json.part and config.json.old.
+// Save replaces it in one rename (replace.hpp); config.json.old is read for a cut in 0.5.0, whose Save moved it there.
 namespace xyf { namespace config {
 XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/config.json";
 XYF_SHARED_CONST char old_path[] = "/yaffs2/xy-forever/config.json.old";
-XYF_SHARED_CONST char part_path[] = "/yaffs2/xy-forever/config.json.part";
 static const char* const names[] = {"config.json", "config.json.old"};
 static const char* const paths[] = {path, old_path};
 static const uint32_t path_count = sizeof(names) / sizeof(names[0]);

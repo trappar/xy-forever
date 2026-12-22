@@ -349,16 +349,14 @@ void content_status(uint8_t seq, U32 want) {
     job_status_reply(seq, want, values, c.stage == cs_opening ? opening_text : c.job.detail);
 }
 // ---- The config job (job_kind 2): the saved configuration's record (config.hpp), then the default ---
-// Save writes config.json.part, then moves config.json to config.json.old,
-// publishes .part as config.json, removes the backup and closes A's window. It then sets the
-// default (default_commit) unless it is that entry already. A failure or cut leaves the old record (or only its
-// .old, which the reader takes) and the old default. One file request per step, as the content switch.
+// Save replaces config.json (records/replace.hpp, not read back) and closes A's window. It then sets the default
+// (default_commit) unless it is that entry already. A failure or cut leaves the old record and the old default. One
+// file request per step, as the content switch.
 // Not while the Content page's change is left out on A (content_holds): its end closes A's write window
 // (settle_begin), which would end the job's writes midway (e_write, status storage).
 
 static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below the save-log workspace");
-U32 config_begin(const char* text, U32 length, const char* id, const char* path, const char* old_path,
-                 const char* part_path) {
+U32 config_begin(const char* text, U32 length, const char* id, const char* path) {
     stop_idle_gc();
     if (job_running() || closing || content_holds() XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (!a_serving()) return P::s_link;
@@ -368,13 +366,10 @@ U32 config_begin(const char* text, U32 length, const char* id, const char* path,
     ConfigSlot& g = gslot();
     for (U32 i = 0; i != length; ++i) g.text[i] = text[i];
     g.path = path;
-    g.old_path = old_path;
-    g.part_path = part_path;
     g.length = length;
-    g.at = 0;
-    g.fd = -1;
-    g.step = cg_open;
-    g.error = g.code = g.had = 0;
+    g.put.step = 0;
+    g.step = cg_replace;
+    g.error = g.code = 0;
     g.io.link = 0;
     g.hash = id && *id ? xyf::state_write::id_hash(id) : 0u;
     g.cleaning = 0;
@@ -393,63 +388,18 @@ static bool default_already(const ConfigSlot& g) {
            xyf::state_write::id_hash(catalog->items[catalog->default_index].id) == g.hash;
 }
 static void config_step(ConfigSlot& g) {
-    const U32 failed = g.step;
-    switch (g.step) {
-    case cg_open:
-        g.fd = g.io.open(g.part_path, true);
-        if (g.fd >= 0) g.step = cg_write;
-        break;
-    case cg_write: {
-        const U32 want = g.length - g.at < file_client::chunk ? g.length - g.at : file_client::chunk;
-        const int put = g.io.write(g.fd, reinterpret_cast<const uint8_t*>(g.text + g.at), want);
-        if (put > 0 && U32(put) <= want) {
-            g.at += U32(put);
-            if (g.at == g.length) g.step = cg_close;
-        }
-        break;
-    }
-    case cg_close:
-        if (!g.io.close(g.fd)) g.step = cg_stat;
-        g.fd = -1;
-        break;
-    case cg_stat: {
-        uint8_t record[file_client::record_bytes];
-        const file_client::Reply r = file_client::stat(g.path, record);
-        if (r.outcome) {
-            g.io.fail(r);
-            break;
-        }
-        if (r.value != 0 && r.error != file_client::enoent) break;
-        g.had = r.value == 0 ? 1u : 0u;
-        g.step = g.had ? cg_unlink_old : cg_in;
-        break;
-    }
-    case cg_unlink_old:
-        if (g.io.unlink(g.old_path) >= 0) g.step = cg_away;
-        break; // a stale .old
-    case cg_away:
-        if (!g.io.rename(g.path, g.old_path)) g.step = cg_in;
-        break;
-    case cg_in:
-        if (!g.io.rename(g.part_path, g.path)) g.step = g.had ? cg_drop : cg_closing;
-        break;
-    case cg_drop:
-        if (g.io.unlink(g.old_path) >= 0) g.step = cg_closing;
-        break;
-    default: return;
-    }
-    if (g.step == failed) { // this step failed: nothing more is written
-        g.error = g.io.lost() ? xc::e_link : failed == cg_away || failed == cg_in ? xc::e_rename : xc::e_write;
+    const int r = xyf::records::replace(g.put, g.io, g.path, reinterpret_cast<const uint8_t*>(g.text), g.length);
+    if (r == xyf::records::replace_more) return;
+    g.step = cg_closing;
+    if (r < 0) { // nothing more is written
+        g.error = g.io.lost() ? xc::e_link : r == xyf::records::failed_rename ? xc::e_rename : xc::e_write;
         g.code = g.io.lost() ? P::s_link : P::s_storage;
-        g.step = cg_closing;
     }
-    if (g.step == cg_closing) { // op 9: A rescans, B fetches the catalog (config.json)
-        if (save_active && xt::same(g.path, xg::path)) save_log_write(!g.error && !g.io.link); // the Save's line
-        const bool config = xt::same(g.path, xg::path);
-        if (config && !default_already(g)) return settle_begin(); // A writes the default after the close
-        if (!config && writes_due) settle_quiet = 1; // settings.json, the plan's record: no catalog fetch
-        settle_job();
-    }
+    const bool config = xt::same(g.path, xg::path); // op 9: A rescans, B fetches the catalog
+    if (save_active && config) save_log_write(!g.error && !g.io.link); // the Save's line
+    if (config && !default_already(g)) return settle_begin(); // A writes the default after the close
+    if (!config && writes_due) settle_quiet = 1; // settings.json, the plan's record: no catalog fetch
+    settle_job();
 }
 static void config_end(ConfigSlot& g) {
     g.step = cg_ended;

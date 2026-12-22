@@ -311,8 +311,6 @@ class SyntheticSwitch(Switch, unittest.TestCase):
 
     def config_base(self):
         path = self.root / 'xy-forever/config.json'
-        if not path.exists():  # between the two renames of its replacement
-            path = path.with_name('config.json.old')
         return native_json.config_read(path.read_bytes())['desired']['base'] if path.exists() else None
 
     def slot_default(self):
@@ -392,10 +390,11 @@ class SyntheticSwitch(Switch, unittest.TestCase):
                 self.assertEqual((self.under(disk, LIB + '/' + ran), ended), (whole, False), at)
                 if state.get('state') == 'switching':
                     self.assertTrue(any(name.startswith('xy-forever/job.json') for name in disk), at)
-            else:  # config.json.old: between the two renames of a replacement
-                config = native_json.config_read(text(CONFIG) or text(CONFIG + '.old'))['desired']['base']
+            else:
+                config = native_json.config_read(text(CONFIG))['desired']['base']
                 self.assertEqual((default, config, state.get('state')), (a, a, 'installed'), at)
                 moved.append(disk)
+            self.assertIn(CONFIG, disk, at)  # never without its record
             disks[self.found(disk)] = disk
         self.assertGreater(at, 90)  # every step was in it
         slot = self.newest_slot(moved[0])[2]

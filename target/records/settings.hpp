@@ -24,7 +24,7 @@
 //                          default true.
 // A higher schema_version is a newer XY Forever's record: it reads as the defaults with newer set (the page says so and
 // changes nothing); anything else unreadable: the defaults.
-// Replaced as config.json is: settings.json.part, settings.json -> settings.json.old, .part -> settings.json, old removed.
+// Replaced as config.json is.
 // No record (absent or unreadable): the defaults, confirm on; the simulator and tests seed confirm off.
 // Readers: B's menu (usb_menu settings_load, through A) and A at each check of the default (file_boot a_power_on:
 // settings.json, else settings.json.old; bounded, read-only), whose answer tells B to open the menu without PLAY.
@@ -36,7 +36,6 @@
 namespace xyf { namespace settings {
 XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/settings.json";
 XYF_SHARED_CONST char old_path[] = "/yaffs2/xy-forever/settings.json.old";
-XYF_SHARED_CONST char part_path[] = "/yaffs2/xy-forever/settings.json.part";
 static const uint32_t max_text = 256;
 enum PowerOn : uint32_t { power_play = 0, power_always = 1 };
 enum Usb : uint32_t { usb_mtp_serial = 0, usb_mtp_only = 1, usb_serial = 2, usb_modes };
@@ -101,7 +100,7 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // section's own page (setting . value) and a setting's own page (every value, and one line on what the selected one
 // does). A value's knob sets it at once: B's copy, saved on its own at a quiet moment, quiet_ms after the last
 // change (quick changes: one write), or at once when the pages are left (usb_menu settings_view: the config job, so
-// settings.json or its .old always holds a whole record). A power cut before that loses only that change.
+// settings.json always holds a whole record). A power cut before that loses only that change.
 // settings.set (usb_menu_settings.cpp) takes the same path as a knob (usb_menu settings_set).
 // A setting (its value: setting_value in menu State), then About's facts (read-only), then About's last row,
 // Uninstall: no value; its own page (menu Screen::uninstall) confirms with a held m4.

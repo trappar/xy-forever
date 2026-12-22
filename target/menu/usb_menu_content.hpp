@@ -49,31 +49,17 @@ void config_status(uint8_t seq, U32 want);
 void content_status(uint8_t seq, U32 want);
 struct ConfigSlot {
     ContentIo io;
-    int fd;
-    U32 id, step, at, length, error, code, had, started_ms, ended_ms, hash, cleaning;
-    const char *path, *old_path, *part_path; // config.json's, or another record's (settings.json, ...)
+    xyf::records::Replace put;
+    U32 id, step, length, error, code, started_ms, ended_ms, hash, cleaning;
+    const char* path; // config.json's, or another record's (settings.json, ...)
     char text[xyf_core::json::document_bytes];
 };
 // In the content switch's work region (one job at a time; the switch has ended when this starts).
 static inline ConfigSlot& gslot() {
     return *XYF_PTR(ConfigSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
 }
-enum ConfigStep : U32 {
-    cg_open = 0,
-    cg_write,
-    cg_close,
-    cg_stat,
-    cg_unlink_old,
-    cg_away,
-    cg_in,
-    cg_drop,
-    cg_closing,
-    cg_cleanup,
-    cg_clean_close,
-    cg_ended
-};
-U32 config_begin(const char* text, U32 length, const char* id, const char* path = xg::path,
-                 const char* old_path = xg::old_path, const char* part_path = xg::part_path);
+enum ConfigStep : U32 { cg_replace = 0, cg_closing, cg_cleanup, cg_clean_close, cg_ended };
+U32 config_begin(const char* text, U32 length, const char* id, const char* path = xg::path);
 void config_pump();
 bool content_pending(const char* id);
 }
