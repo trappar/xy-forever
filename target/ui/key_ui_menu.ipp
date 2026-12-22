@@ -176,13 +176,11 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
 // and saved on their own at a quiet moment. Only from the loop, never from inside a wait (job_frame): a save's write
 // waits on storage with its record already made, so a pick taken there would count as written and be lost.
 void take_picks() {
-    if (!app.picked[0] && !app.settings_picked) return;
-    boot_waits = 0; // another key: the waiting boot goes
-    dirty = 1;
     if (app.picked[0]) {
-        xy_forever::mods_io::startup_pick_id(app.picked);
-        XYF_SIM_LOG("menu: base picked: %s", app.picked);
+        const bool taken = xy_forever::mods_io::startup(app.picked) == xyf::usbp::s_ok;
+        XYF_SIM_LOG("menu: base %s: %s", taken ? "picked" : "refused", app.picked);
         app.picked[0] = 0;
+        if (!taken) cancel_boot(); // gone or marked for deletion since the click: m4 saw it on screen
     }
     const uint32_t set = app.settings_picked;
     app.settings_picked = 0;
@@ -320,7 +318,6 @@ bool menu_pass(Result& r, Menu& m) {
     turn_knobs(ms_since(r.start_cycles)); // after the stock poll
     XYF_LAP(lap_knobs);
     held_step(r);
-    take_picks();
     if (home_step(r)) return false;
     XYF_LAP(lap_receive);
     if (xy_forever::xyf_boot::tick()) dirty = 1;
@@ -354,7 +351,7 @@ bool menu_pass(Result& r, Menu& m) {
         app_action = boot_waits;
         boot_waits = 0;
     }
-    take_picks(); // clicks from inside this pass's waits: before the action, so m4 boots the firmware home shows
+    take_picks(); // this pass's clicks, before the action: m4 after a turn boots the firmware home shows
     if (const uint32_t action = app_action)
         if (const Pass p = action_step(r, m, lost, action)) return p == pass_next;
     XYF_LAP(lap_action);
@@ -425,6 +422,7 @@ void inject_key(uint32_t key, uint32_t pressed) {
     }
     take_picks(); // the host's next request, maybe in this pass, reads it
 }
+void take_clicks() { take_picks(); }
 void refresh_catalog() {
     XYF_SIM_LOG("menu: the library read again");
     xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // the data, never the home row or the page shown

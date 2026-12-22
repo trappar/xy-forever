@@ -161,6 +161,8 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d);
 // a fault no menu follows ("Internal link lost.", "Firmware copy failed."): the same screen, titled "can't start".
 bool fault_screen(const char* a, const char* b);
 void inject_key(uint32_t key, uint32_t pressed);
+// The loop's own code only, never inside a wait: the clicks shown and not in effect yet (take_picks) take effect.
+void take_clicks();
 void refresh_catalog();                 // return to the main menu and redraw the current default
 // A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when
 // the USB mark or the activity line changed (before a long request such as INSTALL runs).

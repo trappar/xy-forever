@@ -386,6 +386,7 @@ static void menu_continue(uint8_t seq, const uint8_t* payload,
     if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
     if (ok) settle_writes(false); // A's window closed before the boot
     U32 code = ok ? P::s_ok : P::s_link;
+    if (ok) key_ui::take_clicks(); // a click while the window closed
     if (ok && mode == 0) // the saved plan first, as m4 (menu.converge mode 1); key_ui boots
         code = xy_forever::mods_io::converge_request(1, 0, false);
     else if (ok) {

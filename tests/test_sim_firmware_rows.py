@@ -25,6 +25,8 @@ from xyf_dev.host import xyf_host
 LIBRARY = 16  # library.hpp max_entries: the most the library holds
 KNOB2_BACK, KNOB2_ON = xyf_host.KEYS['knob2-'], xyf_host.KEYS['knob2+']
 KNOB2 = xyf_host.KEYS['click2']  # its push
+PRESS_M4 = ['realkey %d %d' % (F.M4, pressed) for pressed in (1, 0)]
+SETTINGS_QUIET_MS = 1000  # settings.hpp quiet_ms
 
 
 @pytest.mark.sim
@@ -115,24 +117,35 @@ class FullLibrary(I.PackSetup):
         log = self.sim.log.read_text(errors='replace').splitlines()
         return [line.split(text, 1)[1] for line in log if text in line]
 
-    def picked_and_turned_in_its_save(self):
-        """Home, knob 2 on the firmware row: a click, then two more while its save waits on a slow storage. The row the
-        three clicks lead to."""
+    def turned_in_its_save(self, *commands):
+        """Home, knob 2 on the firmware row: a click, then commands (the owner's) while its save waits on a stalled
+        storage, 60 ms apart. The ids from the startup firmware on, in the way the clicks (self.turn) go."""
         self.seen = {}
         self.press(*self.home_row('firmware')[:-1])
         at = self.ids.index(self.startup())
+        self.turn, ahead = ('knob 2 2', self.ids[at:]) if at < 8 else ('knob 2 -2', self.ids[at::-1])
         self.sim.set('hold_clock', 1)  # the save waits as long as this test needs, not at the host's pace
         self.sim.set('a_slow_ms', 400)
-        turn = 'knob 2 %d' % (2 if at < 8 else -2)
-        self.real(turn)
+        self.real(self.turn)
         self.sim.until(lambda: self.sim.status()['rw_open'], 'the save began')
         self.sim.set('a_stall_now', 2000)
-        self.sim.advance(500)  # the menu waits now, past the clicks
-        for _ in range(2):
-            self.real(turn)
+        self.sim.advance(500)  # the menu waits now, past the commands
+        for command in commands:
+            self.real(*(self.turn if part == 'turn' else part for part in command))
             self.sim.advance(60)
-        self.assertEqual(len(self.lines('menu: base picked: ')), 1)  # neither taken inside the wait
-        return self.ids[at + (3 if at < 8 else -3)]
+        self.assertEqual(len(self.lines('menu: base picked: ')), 1)  # none taken inside the wait
+        return ahead
+
+    def go_on(self):
+        self.sim.set('a_slow_ms', 0)
+        self.sim.set('hold_clock', 0)
+
+    def nothing_starts(self, startup):
+        self.sim.advance(5000)
+        self.sim.settle()
+        self.assertEqual(self.lines('menu: boots the default '), [])
+        self.assertEqual(len(self.lines('frame: progress')), 1)  # the simulator's start
+        self.assertEqual((self.startup(), self.lines('frame: home firmware ')[-1]), (startup, startup))
 
     def test_quick_clicks_each_count(self):
         """On the device, knob 2 turned quickly on home moved one firmware, and a setting's knob one value: the clicks
@@ -159,50 +172,143 @@ class FullLibrary(I.PackSetup):
         self.real('knob 3 2 3')
         self.sim.until(lambda: self.lines('settings: set row '), 'the setting')
         self.assertEqual(self.lines('settings: set row '), ['3 to 3: note='])  # the saver: 1 min to 10 min
+        self.assertEqual(self.lines('frame: setting ')[-1], '3 is 3')
 
     def test_turned_then_m4_in_a_wait_boots_the_last_one(self):
         """On the device, m4 right after quick clicks could start the firmware picked before them."""
-        last = self.picked_and_turned_in_its_save()
-        self.real('realkey %d 1' % F.M4, 'realkey %d 0' % F.M4)
-        self.sim.advance(60)
+        ahead = self.turned_in_its_save(['turn'], ['turn'], PRESS_M4)
         self.assertEqual(self.lines('menu: boots the default '), [])  # nothing starts inside the wait
-        self.sim.set('a_slow_ms', 0)
-        self.sim.set('hold_clock', 0)
+        self.go_on()
         self.sim.until(lambda: self.lines('menu: boots the default '), 'the boot', 60000)
-        self.assertEqual(self.lines('menu: boots the default '), [last])
+        self.assertEqual(self.lines('menu: boots the default '), [ahead[3]])
+
+    def test_m4_then_a_turn_starts_nothing(self):
+        """m4 starts the firmware on screen when it is pressed, or nothing: a turn after it takes it back, found in the
+        same look, inside the same wait, or while the boot waits for a save."""
+        ahead = self.turned_in_its_save(PRESS_M4, ['turn'])
+        self.go_on()
+        self.nothing_starts(ahead[2])
+        self.sim.set('hold_clock', 1)  # the menu's next look is the advance's, all three there
+        self.real(*PRESS_M4, self.turn)
+        self.sim.advance(60)
+        self.sim.set('hold_clock', 0)
+        self.nothing_starts(ahead[3])
+        self.sim.set('hold_clock', 1)
+        self.sim.set('a_slow_ms', 400)
+        self.real(self.turn)
+        self.sim.until(lambda: self.sim.status()['rw_open'], 'the save began')
+        self.real(*PRESS_M4)
+        self.sim.until(lambda: self.lines('menu: boot waits for a save'), 'the boot waits')
+        self.real(self.turn)
+        self.sim.advance(60)
+        self.go_on()
+        self.nothing_starts(ahead[5])
 
     def test_turned_in_a_wait_is_saved_once(self):
-        """Two clicks while the first one's save waits: that save does not count for them, and they share one of their
-        own. PLAY after them does nothing, and leaving home's row keeps them."""
-        last = self.picked_and_turned_in_its_save()
-        self.real('realkey 51 1', 'realkey 51 0', 'knob 1 2')
-        self.sim.advance(60)
-        self.sim.set('a_slow_ms', 0)
-        self.sim.set('hold_clock', 0)
+        """Two clicks while the first one's save waits: each shows at once, that save does not count for them, and they
+        share one of their own. PLAY after them does nothing, and leaving home's row keeps them."""
+        ahead = self.turned_in_its_save(['turn'], ['turn'], ['realkey 51 1', 'realkey 51 0', 'knob 1 2'])
+        self.assertEqual(self.lines('frame: home firmware ')[-3:], ahead[1:4])
+        self.go_on()
         self.sim.until(lambda: len(self.lines('menu: base picked: ')) == 2, 'the clicks taken')
-        self.assertEqual(self.lines('menu: base picked: ')[-1], last)
         path = self.root / I.CONFIG
         base = lambda: path.exists() and I.native_json.config_read(path.read_bytes())['desired']['base']
-        self.sim.until(lambda: base() == last, 'the save', 10000)
-        self.sim.settle()
-        self.assertEqual(self.lines('menu: boots the default '), [])
-        self.assertEqual(self.startup(), last)
+        self.sim.until(lambda: base() == ahead[3], 'the save', 10000)
+        self.nothing_starts(ahead[3])
+        self.assertEqual(self.lines('frame: home firmware ')[-3:], ahead[1:4])  # no older one in between
 
-    def at_once(self, *frames):
-        """The requests in one write, so the menu takes them in one pass; their statuses."""
+    def test_a_setting_turned_in_its_save_keeps_the_clicks(self):
+        """Two clicks on a setting while the save of the one before waits for storage: each shows, both are saved."""
+        self.seen = {}
+        self.press(*self.home_row('settings'), F.KNOB1_ON, F.KNOB1_ON)
+        self.sim.settle()
+        self.sim.set('hold_clock', 1)
+        self.real('knob 3 2')
+        self.sim.advance(SETTINGS_QUIET_MS - 100)
+        self.assertFalse(self.sim.status()['rw_open'])
+        self.sim.set('a_stall_now', 2000)
+        self.sim.advance(500)  # the save asks for its write window now
+        for _ in range(2):
+            self.real('knob 3 2')
+            self.sim.advance(60)
+        self.assertEqual(self.lines('frame: setting ')[-3:], ['3 is 1', '3 is 2', '3 is 3'])
+        self.go_on()
+        path = self.root / 'xy-forever/settings.json'
+        self.sim.until(lambda: path.exists() and '"saver":"10"' in path.read_text(), 'the save', 10000)
+        self.assertEqual(self.lines('settings: set row '), ['3 to 1: note=', '3 to 3: note='])
+        self.assertEqual(self.lines('frame: setting ')[-1], '3 is 3')
+
+    def turned_in_a_request(self, *frames):
+        """A click on home's firmware row while the first of a host's requests waits on storage, frames behind it in the
+        same write: (the startup firmware before, the one clicked to, the replies)."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1])
+        self.sim.settle()
+        before = self.startup()
+        at = self.ids.index(before)
+        to = self.ids[at + 1 if at < 8 else at - 1]
+        behind = [frame(to) if callable(frame) else frame for frame in frames]
+        self.sim.set('hold_clock', 1)
+        self.sim.set('a_stall_now', 2000)
+        seqs = self.send((P.LIST_DIR, b'/yaffs2\0' + bytes(4)), *behind)
+        self.sim.advance(500)
+        self.real('knob 2 %d' % (2 if at < 8 else -2))
+        self.sim.advance(60)
+        self.assertEqual(self.lines('frame: home firmware ')[-1], to)
+        self.assertEqual(self.lines('menu: base picked: '), [])
+        self.sim.set('hold_clock', 0)
+        return before, to, self.replies(seqs)
+
+    def test_m4_on_a_firmware_marked_since_the_click_starts_nothing(self):
+        """A click, and the firmware it shows is marked for deletion (a host's change) before the menu takes the click:
+        m4 then starts nothing, never the one before it."""
+        before, to, replies = self.turned_in_a_request(
+            self.mark(), *[(ids.KEY, struct.pack('<II', F.M4, pressed)) for pressed in (1, 0)]
+        )
+        self.assertEqual([struct.unpack_from('<I', body)[0] for body in replies], [ids.S_OK] * 4)
+        self.assertEqual(self.lines('menu: base refused: '), [to])
+        self.nothing_starts(before)
+
+    def mark(self):
+        """A host's delete mark, on the firmware given later."""
+        fields = packs.saved(self.dev)[1]
+        return lambda to: (ids.CONFIG_SET, packs.save_request(fields, fields['on'] or [], [to]))
+
+    def test_a_click_before_menu_continue_counts(self):
+        """A click shown just before a host's menu.continue is the firmware that starts."""
+        _, to, _ = self.turned_in_a_request((ids.CONTINUE, b''))
+        self.sim.until(lambda: self.lines('menu: boots the default '), 'the boot', 60000)
+        self.assertEqual(self.lines('menu: boots the default '), [to])
+
+    def test_a_hosts_turn_reads_back_in_the_same_pass(self):
+        """diag.key's turn, then config.get in the same write: the pick is in the reply."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1], *[KNOB2_BACK] * LIBRARY)
+        turn = [(ids.KEY, struct.pack('<II', KNOB2_ON, pressed)) for pressed in (1, 0)]
+        body = self.replies(self.send(*turn, (ids.CONFIG_GET, struct.pack('<I', 2))))[-1]
+        self.assertEqual(P.decode_reply(ids.CONFIG_GET, body, version=2)[1]['base'], self.ids[1])
+
+    def send(self, *frames):
+        """The requests in one write, so the menu takes them in one pass; their numbers."""
         data, seqs = b'', []
         for kind, payload in frames:
             self.dev.seq = self.dev.seq % 255 + 1
             seqs.append(self.dev.seq)
             data += P.encode(kind, self.dev.seq, payload)
         self.dev.t.write(data)
+        return seqs
+
+    def replies(self, seqs):
         got, deadline = {}, time.monotonic() + bounds.WAIT_S
         while len(got) < len(seqs):
             self.assertLess(time.monotonic(), deadline, got)
             for _, seq, body in self.dev.parser.feed(self.dev.t.read(0.2)):
                 if seq in seqs:
-                    got[seq] = struct.unpack_from('<I', body)[0]
+                    got[seq] = body
         return [got[seq] for seq in seqs]
+
+    def at_once(self, *frames):
+        return [struct.unpack_from('<I', body)[0] for body in self.replies(self.send(*frames))]
 
     def test_knob2_steps_in_the_pass_the_library_is_read_again(self):
         """On the device, knob 2 on home jumped to the first entry when the host's key came in the pass a save's

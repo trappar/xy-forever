@@ -126,6 +126,13 @@ void on_key(uint32_t key, uint32_t pressed) {
     dispatch(key, pressed);
 }
 
+// m4 starts the firmware on screen when it is pressed, or nothing: a pick after it takes back a boot not begun yet.
+void cancel_boot() {
+    using xyf::menu::Action;
+    boot_waits = 0;
+    if (app_action == uint32_t(Action::continue_boot) || app_action == uint32_t(Action::apply)) app_action = 0;
+}
+
 // A key to the screen shown: the progress screen or the menu (on_key, and the repeat of a held - / +).
 #if defined(XYF_FRAME_LOG)
 void dispatch_key(uint32_t key, uint32_t pressed);
@@ -151,9 +158,10 @@ void dispatch(uint32_t key, uint32_t pressed) {
     }
     const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
     XYF_SIM_ONLY(log_key(action));
-    if (action == xyf::menu::Action::redraw || action == xyf::menu::Action::pick_startup ||
-        action == xyf::menu::Action::set_setting)
-        dirty = 1; // a pick shows at once; the loop takes it (take_picks)
+    if (action == xyf::menu::Action::pick_startup || action == xyf::menu::Action::set_setting) {
+        dirty = 1; // shown at once; the loop takes it (take_picks)
+        cancel_boot();
+    } else if (action == xyf::menu::Action::redraw) dirty = 1;
     else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
 }
 

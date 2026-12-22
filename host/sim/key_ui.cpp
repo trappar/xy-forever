@@ -165,13 +165,24 @@ const char* ui_status = " ";
 bool usb_seen = false, usb_hollow = false, mtp_hollow = false;
 const char* image_logged = 0;
 uint32_t where_logged = 0;
-Shown status_line, bar_shown;
+Shown status_line, bar_shown, picks_shown;
 // A progress screen's frame: the plan's step, the dots lit and the count, as draw_progress takes them.
 void log_bar_frame(const xyf::mods::Progress& r) {
     char line[160];
     snprintf(line, sizeof(line), "bar shown: step=%u dots=%u done=%u total=%u title=%s", r.plan_now, plan_dots(r),
              r.job_done, r.job_total, r.title ? r.title : "");
     bar_shown.log(line);
+}
+// A menu frame: home's firmware, or the selected setting's value.
+void log_picks_frame() {
+    char line[96];
+    if (app.screen == xyf::menu::Screen::main)
+        snprintf(line, sizeof(line), "frame: home firmware %s", app.firmware ? app.firmware->id : "-");
+    else if (xyf::menu::in_settings(app.screen) && xyf::menu::settings_row(app) < xyf::settings::rows)
+        snprintf(line, sizeof(line), "frame: setting %u is %u", xyf::menu::settings_row(app),
+                 xyf::menu::setting_value(app, xyf::menu::settings_row(app)));
+    else return;
+    picks_shown.log(line);
 }
 void present() {
     xyf::screen::Facts f = screen_facts();
@@ -183,6 +194,7 @@ void present() {
     drawn = kind;
     if (kind == xyf::screen::saver) ++saver_frames;
     if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
+    if (kind == xyf::screen::menu) log_picks_frame();
     namespace U = xy_forever::usb_menu;
     uint32_t done, total, unit;
     if (const uint32_t stage = kind == xyf::screen::uninstall ? U::uninstall_progress(done, total, unit) : 0) {
