@@ -114,6 +114,7 @@ static inline uint8_t* firmware_buffer() { return XYF_PTR(uint8_t*, firmware_buf
 U32 firmware_admit(PackImportJob& j);
 U32 firmware_window(PackImportJob& j);
 U32 firmware_held(PackImportJob& j);
+bool pack_import_busy();
 U32 pack_import_free();
 void pack_import_begun();
 U32 pack_import_status(zip::Status status);

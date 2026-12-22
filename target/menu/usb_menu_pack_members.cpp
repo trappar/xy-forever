@@ -6,6 +6,7 @@
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_pack_import.hpp"
+#include "menu/usb_menu_pack_plan.hpp"
 #include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_recovery.hpp"
@@ -460,12 +461,11 @@ static void pack_import_step(PackImportJob& j) {
     }
 }
 
-// The boot plan's link and unlink step: the pack's folder moved between xy-forever/packs and content/dlc.
+// The boot plan's link and unlink step: the pack's folder moved between xy-forever/packs and content/dlc. In the
+// plan's write window, which stays open (not pack_import_free, which closes it).
 U32 pack_import_toggle(const char* name, bool enable) {
     if (!xyf::manifest::pack_name(name)) return P::s_bad_request;
-    stop_idle_gc();
-    if (job_running() || recovery_pending || closing || file_client::left_out() || uploading() XYF_OR_MTP_BUSY)
-        return P::s_busy;
+    if (pack_import_busy()) return P::s_busy;
     if (!a_serving()) return P::s_link;
     ContentIo io = {};
     if (pack_kind(io, "/yaffs2", "xy-forever") != 1 || pack_kind(io, "/yaffs2", "content") != 1) return P::s_refused;
@@ -474,29 +474,17 @@ U32 pack_import_toggle(const char* name, bool enable) {
     const int from_kind = enable ? kept : live, to_kind = enable ? live : kept;
     const char* from_root = enable ? kept_packs : live_packs;
     const char* to_root = enable ? live_packs : kept_packs;
-    char from[file_engine::max_path], to[file_engine::max_path], path[file_engine::max_path];
+    char from[file_engine::max_path], to[file_engine::max_path];
     char records[file_engine::max_path];
     if (!join(records, xyf::blob::pack_records, "/", name)) return P::s_refused;
     if (from_kind != 1 || pack_kind(io, from_root, name) != 1 || !join(from, from_root, "/", name) ||
         pack_kind(io, "/yaffs2/xy-forever", "pack-records") != 1 || pack_kind(io, xyf::blob::pack_records, name) != 1 ||
         pack_kind(io, records, sp::record_name) != 0)
         return P::s_not_found;
-    if (!join(path, records, "/", sp::record_name) || !join(to, to_root, "/", name)) return P::s_refused;
-    { // the record: a pack record with its SHA-256 (64 hex)
-        namespace json = xyf_core::json;
-        char record[192 + 2 * file_client::max_name];
-        uint32_t size = 0;
-        const U32 read = file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(record), sizeof(record) - 1,
-                                                size, mounted);
-        if (read) return read;
-        json_t pool[json::small_count];
-        const json::Document d = json::parse_in_place(record, size, pool, json::small_count, json::pack_schema);
-        const char* sha = d.status == json::ok ? json::text_field(d.root, "sha256", 64) : 0;
-        U32 n = 0;
-        while (sha && ((sha[n] >= '0' && sha[n] <= '9') || (sha[n] >= 'a' && sha[n] <= 'f'))) ++n;
-        if (n != 64 || sha[n]) return P::s_unsupported;
-    }
-
+    if (!join(to, to_root, "/", name)) return P::s_refused;
+    PackRecord record;
+    if (const U32 code = pack_record_read(name, record)) return code;
+    if (!record.sha) return P::s_unsupported;
     // an imported pack is enabled on any official base (untested there: the menu and packs list say so);
     // disabling it from the menu recovers.
     if (to_kind != -2 && (to_kind != 1 || pack_kind(io, to_root, name) != -2)) return P::s_state;

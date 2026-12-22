@@ -99,7 +99,7 @@ void content_read_pack(U32 i) {
     ContentPage& c = content;
     const xpk::Pack& p = shown_packs().packs[i];
     ContentRow& r = c.rows[i];
-    char path[file_engine::max_path], json[512], source[xpk::name_bytes];
+    char path[file_engine::max_path], json[512];
     uint32_t got = 0;
     r.read = 1;
     if (join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
@@ -112,8 +112,9 @@ void content_read_pack(U32 i) {
         xpk::manifest_text(json, got, "version", r.version, sizeof(r.version));
         xpk::manifest_text(json, got, "author", r.author, sizeof(r.author));
     }
-    uint8_t runs = 0;
-    pack_record_read(p.id, source, runs, &r.bytes);
+    PackRecord record;
+    pack_record_read(p.id, record);
+    r.bytes = record.bytes;
 }
 // inbox-packs.json read into kept_facts (absent or unreadable: none kept). s_ok, else s_link or s_busy: again.
 U32 inbox_load() {

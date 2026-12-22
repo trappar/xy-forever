@@ -213,17 +213,12 @@ uint32_t pack_bytes(const xyf::packs::Pack& p) {
     return st.outcome || st.value ? 0u : P::get32(record + 0x1c);
 }
 uint32_t pack_files(const xyf::packs::Pack& p) {
-    char source[xyf::packs::name_bytes];
-    uint8_t runs = 0;
-    U32 files = 0;
     if (p.kind != xyf::packs::k_retained && p.kind != xyf::packs::k_enabled) return 0;
-    if (file_client::mount_ready(mounted) != P::s_ok) return 0;
-    return pack_record_read(p.id, source, runs, 0, &files) ? files : 0u;
+    return file_client::mount_ready(mounted) == P::s_ok ? ContentIo().pack_files(p.id) : 0u;
 }
 bool pack_records_left(const char* id) {
-    char source[xyf::packs::name_bytes];
-    uint8_t runs = 0;
-    return file_client::mount_ready(mounted) == P::s_ok && pack_record_read(id, source, runs);
+    PackRecord r;
+    return file_client::mount_ready(mounted) == P::s_ok && !pack_record_read(id, r);
 }
 void input_seen() { input_ms = now() | 1u; }
 bool cleanup_defers() {

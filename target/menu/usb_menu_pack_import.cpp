@@ -109,11 +109,14 @@ void pack_import_begun() {
     pack_import_done = pack_import_total = pack_import_error = pack_import_site = pack_import_detail = 0;
     pack_import_members = 0;
 }
+// Something holds the storage: no import, peek, plan or toggle now.
+bool pack_import_busy() {
+    stop_idle_gc();
+    return job_running() || recovery_pending || closing || file_client::left_out() || uploading() XYF_OR_MTP_BUSY;
+}
 // Whether an import, a peek or a plan can begin now.
 U32 pack_import_free() {
-    stop_idle_gc();
-    if (job_running() || recovery_pending || closing || file_client::left_out() || uploading() XYF_OR_MTP_BUSY)
-        return P::s_busy;
+    if (pack_import_busy()) return P::s_busy;
     if (writes_due) {
         settle_begin();
         return P::s_busy;

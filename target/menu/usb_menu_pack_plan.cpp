@@ -42,34 +42,32 @@ void pack_job_end(U32 error, U32 code) {
     pack_job.ended_ms = now();
     pack_holding = 0;
 }
-// The record of pack id (xyf-pack.json, schema xy-forever.pack): its "runs_on" is "official", and its "source" into
-// source; its "bytes" into bytes, its "files" into files (0 unknown).
-bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes, U32* files) {
+// Pack id's record into r (one that is no pack record: r empty): s_ok, or why it could not be read.
+U32 pack_record_read(const char* id, PackRecord& r) {
     namespace json = xyf_core::json;
-    char path[file_engine::max_path];
-    uint8_t record[192 + file_client::max_name];
+    char path[file_engine::max_path], record[192 + 2 * file_client::max_name];
+    uint8_t sha[32];
     uint32_t size = 0;
-    source[0] = 0;
-    runs = 0;
-    if (!join(path, xyf::blob::pack_records, "/", id) || !join(path, path, "/", sp::record_name)) return false;
-    if (file_client::read_file(path, 0, false, record, sizeof(record) - 1, size, mounted) != P::s_ok) return false;
+    r.source[0] = 0;
+    r.runs = r.sha = 0;
+    r.bytes = r.files = 0;
+    if (!join(path, xyf::blob::pack_records, "/", id) || !join(path, path, "/", sp::record_name)) return P::s_refused;
+    const U32 code =
+        file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(record), sizeof(record) - 1, size, mounted);
+    if (code) return code;
     json_t pool[json::small_count];
-    const json::Document d =
-        json::parse_in_place(reinterpret_cast<char*>(record), size, pool, json::small_count, json::pack_schema);
-    if (d.status != json::ok) return true;
-    if (const char* v = json::text_field(d.root, "source", xpk::name_bytes - 1))
-        for (uint32_t i = 0; (source[i] = v[i]); ++i) {}
-    runs = json::same(json::text_field(d.root, "runs_on"), "official") ? 1 : 0;
-    uint32_t size_ = 0;
-    if (bytes) *bytes = json::unsigned_value(json::get(d.root, "bytes"), size_) ? U32(size_) : 0u;
-    if (files) *files = json::unsigned_value(json::get(d.root, "files"), size_) ? U32(size_) : 0u;
-    return true;
+    const json::Document d = json::parse_in_place(record, size, pool, json::small_count, json::pack_schema);
+    if (d.status != json::ok) return P::s_ok;
+    if (const char* v = json::text_field(d.root, "source", sizeof(r.source) - 1)) xj::copy(r.source, v);
+    if (const char* v = json::text_field(d.root, "sha256", 64)) r.sha = xt::hex_bytes(v, xt::length(v), sha, 32);
+    r.runs = json::same(json::text_field(d.root, "runs_on"), "official");
+    if (!json::unsigned_value(json::get(d.root, "bytes"), r.bytes)) r.bytes = 0;
+    if (!json::unsigned_value(json::get(d.root, "files"), r.files)) r.files = 0;
+    return P::s_ok;
 }
 U32 ContentIo::pack_files(const char* id) {
-    char source[xpk::name_bytes];
-    uint8_t runs = 0;
-    U32 files = 0;
-    return !link && pack_record_read(id, source, runs, 0, &files) ? files : 0u;
+    PackRecord r;
+    return !link && !pack_record_read(id, r) ? r.files : 0u;
 }
 static void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, uint8_t runs) {
     if (a.count == xpk::max_packs) {
@@ -89,8 +87,8 @@ PackScan pack_scanning XYF_DATA = {};
 const U32 pack_scan_ms = 8;
 // One entry of folder root: the inbox's .tfw (its header read), or a pack folder (with our record, or live without).
 static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) {
-    char source[xpk::name_bytes], path[file_engine::max_path];
     if (!root) {
+        char path[file_engine::max_path];
         if (kind != 0 || !pack_import_name(name) || xt::length(name) >= xpk::name_bytes) return;
         uint8_t head[0x48];
         uint32_t got = 0;
@@ -109,10 +107,9 @@ static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t
         } else pack_add(a, xpk::k_archive, name, "", 0);
         return;
     }
-    uint8_t runs = 0;
+    PackRecord r;
     if (kind != 1 || xt::length(name) >= xpk::name_bytes) return;
-    if (pack_record_read(name, source, runs))
-        pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, source, runs);
+    if (!pack_record_read(name, r)) pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, r.source, r.runs);
     else if (root == 2) pack_add(a, xpk::k_foreign, name, "", 1);
 }
 // A scan left between calls ended, its open folder closed (its next call starts again from the top).
@@ -193,18 +190,14 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         }
         j.stage = pj_import;
     } else if (op == xpk::op_take) {
-        if (job_running() || closing) return P::s_busy;
+        if (job_running()) return P::s_busy;
         const U32 code = take_start(p.id);
         if (code) return code;
         j.files = 0; // known once its folders are read
         j.stage = pj_take;
         pack_holding = 1;
     } else if (op == xpk::op_link || op == xpk::op_unlink) {
-        char source[xpk::name_bytes];
-        uint8_t runs = 0;
-        U32 files = 0;
-        pack_record_read(p.id, source, runs, 0, &files);
-        if (files) j.files = files;
+        if (const U32 files = ContentIo().pack_files(p.id)) j.files = files;
         j.enable = op == xpk::op_link ? 1 : 0;
         j.stage = pj_link;
     } else if (op == xpk::op_delete && (p.kind == xpk::k_archive || p.kind == xpk::k_firmware)) {
@@ -226,11 +219,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         j.stage = pj_count;
         pack_holding = 1;
     } else if (op == xpk::op_delete) {
-        char source[xpk::name_bytes];
-        uint8_t runs = 0;
-        U32 files = 0;
-        pack_record_read(p.id, source, runs, 0, &files);
-        j.files = files + 2; // its files, then its records (the refs, the record)
+        j.files = ContentIo().pack_files(p.id) + 2; // its files, then its records (the refs, the record)
         j.later = link != 0;
         if (j.later) j.files = 1; // its folder's rename
         const U32 named = gone_path(j.to[0]);
@@ -241,7 +230,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         j.stage = pj_move;
         pack_holding = 1;
     } else if (op == xpk::op_collect) {
-        if (job_running() || closing) return P::s_busy;
+        if (job_running()) return P::s_busy;
         const U32 ready = file_client::mount_ready(mounted); // journal_kept's stat reads (op 8 first)
         if (ready) return ready;
         if (journal_kept()) { // a content journal suspends every blob deletion: nothing to free now

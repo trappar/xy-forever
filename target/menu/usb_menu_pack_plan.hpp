@@ -37,7 +37,15 @@ extern PackJob pack_job;
 static inline bool pack_job_latest() { return pack_job.id && pack_job.id == job_counter; }
 bool pack_job_running();
 void pack_job_end(U32 error, U32 code);
-bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 0, U32* files = 0);
+// A pack's record (xyf-pack.json, schema xy-forever.pack): its .tfw's name, whether "runs_on" is "official", whether
+// its "sha256" is one, its bytes and files (0 unknown).
+struct PackRecord {
+    char source[xyf::packs::name_bytes];
+    uint8_t runs;
+    bool sha;
+    uint32_t bytes, files;
+};
+U32 pack_record_read(const char* id, PackRecord& r);
 // What is on the device: the inbox's .tfw files (an official firmware's by its header), the retained and the enabled
 // packs that have our records, the enabled ones without (k_foreign: installed some other way). s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
 // again (the next pass) with the same a. Each folder is read once, in order, through one open folder (a
