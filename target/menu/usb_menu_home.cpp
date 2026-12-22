@@ -565,6 +565,7 @@ static U32 home_receive_chunk() {
             host_change_ms = host_frame_ms;
             if (mtp_on) mslot().responder.invalidate(); // speed: MTP's cached object facts (mtp_responder.hpp)
         }
+        key_ui::take_clicks(); // they came before this request: it reads them, and the last change counts
         key_ui::host_view(); // drawn before a long request runs
         // The busy rule (protocol/v1.json, rule busy): whatever the OP-XY is busy with (busy_refuses), a request is
         // answered, taken (saved later) or answers busy (booting during a boot) by its while_busy.

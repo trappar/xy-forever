@@ -59,9 +59,9 @@ TEST_CASE("menu state machine") {
     REQUIRE((turn(s, 2, 1) == Action::none && turn(s, 1, -1) == Action::none && s.main_selected == 0));
     // knob 2 turned on the firmware row steps through the bases that can boot, clamped (the caller saves the
     // pick, as the Firmware page's knob 2): back from OS 1.2.1 past the one without an image, then forward again.
-    REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.entry == 0));
-    s.firmware = &cat.items[0];
-    REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_startup && s.entry == 2));
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.firmware == &cat.items[0]));
+    REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_startup && s.firmware == &cat.items[2] &&
+             !strcmp(s.picked, cat.items[2].id)));
     s.base_marks = 1u << 2; // marked for deletion: stepped past, never picked
     REQUIRE(turn(s, 2, 1) == Action::none);
     s.base_marks = 0;
@@ -99,7 +99,7 @@ TEST_CASE("menu state machine") {
     s.pending = false;
     s.continue_note = 0;
     // Settings is section . setting . value: knob 1 the section, knob 2 its setting, knob 3 the value (set at
-    // once: set_setting with entry and setting_pick; a turn clamps, a click wraps). Knob 1's click goes into the
+    // once: set_setting, with setting_value and settings_picked; a turn clamps, a click wraps). Knob 1's click goes into the
     // section's page (setting . value: knobs 1 and 2), knob 2's into the setting's page (its values: knob 1). m1 back
     // to where each came from; -, +, PLAY and STOP do nothing there.
     menu::start(s, &cat, false);
@@ -118,16 +118,19 @@ TEST_CASE("menu state machine") {
     REQUIRE(turn(s, 2, 1) == Action::none); // the last setting: clamped
     s.setting_value[settings::row_confirm] = 1;
     REQUIRE((turn(s, 3, 1) == Action::none && turn(s, 3, -1) == Action::set_setting &&
-             s.entry == settings::row_confirm && s.setting_pick == 0));
-    REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting && s.setting_pick == 0)); // a click wraps
+             s.settings_picked == 1u << settings::row_confirm && s.setting_value[settings::row_confirm] == 0));
+    REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting && s.setting_value[settings::row_confirm] == 1));
+    REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting && !s.setting_value[settings::row_confirm])); // wraps
+    s.setting_value[settings::row_confirm] = 1;
     turn(s, 1, -1);
     REQUIRE(menu::settings_row(s) == settings::row_power_on); // each section keeps its row
     turn(s, 1, 1);
     REQUIRE(menu::settings_row(s) == settings::row_confirm);
     turn(s, 2, -1);
     s.setting_value[settings::row_usb] = settings::usb_serial;
-    REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting && s.setting_pick == settings::usb_mtp_serial));
-    REQUIRE((turn(s, 4, 1) == Action::none));                                 // no fourth column
+    REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting &&
+             s.setting_value[settings::row_usb] == settings::usb_mtp_serial));
+    REQUIRE((turn(s, 4, 1) == Action::none)); // no fourth column
     // About's facts: read-only, nothing inside.
     turn(s, 1, 2);
     REQUIRE((s.settings_section == settings::section_about && menu::about_shown(s) &&
@@ -164,12 +167,13 @@ TEST_CASE("menu state machine") {
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::section &&
              s.settings_section == settings::section_usb));
     REQUIRE((turn(s, 1, 1) == Action::redraw && menu::settings_row(s) == settings::row_confirm));
-    REQUIRE(
-        (turn(s, 2, -1) == Action::set_setting && s.entry == settings::row_confirm && turn(s, 3, 1) == Action::none));
+    REQUIRE((turn(s, 2, -1) == Action::set_setting && !s.setting_value[settings::row_confirm] &&
+             turn(s, 3, 1) == Action::none));
+    s.setting_value[settings::row_confirm] = 1;
     // A setting's page from there: knob 1 its value; back to the section's page, then Settings, then home.
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::setting));
-    REQUIRE((turn(s, 1, -1) == Action::set_setting && s.entry == settings::row_confirm && s.setting_pick == 0));
-    REQUIRE((press(s, menu::key_knob1) == Action::set_setting && s.setting_pick == 0)); // its click: the next
+    REQUIRE((turn(s, 1, -1) == Action::set_setting && !s.setting_value[settings::row_confirm]));
+    REQUIRE((press(s, menu::key_knob1) == Action::set_setting && s.setting_value[settings::row_confirm])); // the next
     REQUIRE((turn(s, 2, 1) == Action::none && press(s, menu::key_knob1 + 1) == Action::none));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::section));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
@@ -394,11 +398,13 @@ TEST_CASE("Firmware: the bases; knob 1 moves, its push or knob 2 picks the start
     // knob 1's push and knob 2 (push or turn) pick the selected base (the caller saves it as the startup base);
     // knob 1 turns the list (clamped); m4 asks the caller to mark it for deletion (or to take the mark away); -, +,
     // PLAY, STOP, m2 and m3 do nothing. A marked base is not picked: the line says why.
-    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.entry == 2 && s.screen == Screen::firmware));
-    s.entry = 0;
-    REQUIRE((press(s, menu::key_knob1 + 1u) == Action::pick_startup && s.entry == 2 && s.screen == Screen::firmware));
-    s.entry = 0;
-    REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.entry == 2));
+    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && !strcmp(s.picked, cat.items[2].id) &&
+             s.screen == Screen::firmware));
+    s.picked[0] = 0;
+    REQUIRE((press(s, menu::key_knob1 + 1u) == Action::pick_startup && !strcmp(s.picked, cat.items[2].id) &&
+             s.screen == Screen::firmware));
+    s.picked[0] = 0;
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && !strcmp(s.picked, cat.items[2].id)));
     s.entry = 0;
     REQUIRE((press(s, m4) == Action::mark_base && s.entry == 2 && s.screen == Screen::firmware));
     s.base_marks = 1u << 2;
@@ -413,7 +419,7 @@ TEST_CASE("Firmware: the bases; knob 1 moves, its push or knob 2 picks the start
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.base_selected == 0));
     menu::rescan(s, &cat); // a rescan keeps the page and its row
     REQUIRE((s.screen == Screen::firmware && s.base_selected == 0));
-    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.entry == 0));
+    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && !strcmp(s.picked, cat.items[0].id)));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main)); // m1: back home
     // No base in the library: the page says so.
     cat.count = 0;
@@ -439,13 +445,22 @@ TEST_CASE("Firmware: a full library, every entry a row (knob 1, its push, m4, ho
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::firmware && s.base_selected == 0));
     REQUIRE((turn(s, 1, 99) == Action::none && s.base_selected == catalog::max_entries - 1));
     REQUIRE((press(s, m4) == Action::mark_base && s.entry == catalog::max_entries - 1));
-    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.entry == catalog::max_entries - 1));
+    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.firmware == &cat.items[catalog::max_entries - 1]));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
+    s.firmware = &cat.items[0];
     for (uint32_t i = 1; i != catalog::max_entries; ++i) { // home's knob 2 steps to every entry
-        REQUIRE((turn(s, 2, 1) == Action::pick_startup && s.entry == i));
-        s.firmware = &cat.items[i];
+        REQUIRE((turn(s, 2, 1) == Action::pick_startup && s.firmware == &cat.items[i]));
     }
     REQUIRE(turn(s, 2, 1) == Action::none);
+    // A pick leaves another action's entry alone (m4's mark, not taken yet, must not move to another row), and a rescan
+    // keeps the picks not taken yet.
+    s.entry = 3;
+    s.settings_picked = 1u << settings::row_saver;
+    s.setting_value[settings::row_saver] = 4;
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.entry == 3));
+    menu::rescan(s, &cat);
+    REQUIRE((!strcmp(s.picked, cat.items[catalog::max_entries - 2].id) &&
+             s.settings_picked == 1u << settings::row_saver && s.setting_value[settings::row_saver] == 4));
 }
 
 TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") {

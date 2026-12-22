@@ -166,6 +166,7 @@ void present() {
     const uint32_t drawn = cycles_div1024();
     transfer(0);
     frame_sending = 1;
+    if (kind == xyf::screen::menu) menu_drawn();
     const uint32_t sent = cycles_div1024();
     presented_at = sent;
     presenting = 0;

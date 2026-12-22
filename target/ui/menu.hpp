@@ -55,16 +55,15 @@ enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
     continue_boot,   // boot the default (or the built-in copy)
-    set_setting, // setting `entry` (settings.hpp Row) takes value `setting_pick` at once (the caller's;
-                 // settings_note: why not)
+    set_setting, // a setting's new value is in setting_value, its bit in settings_picked (the picks below)
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
     undo_change, // m4 pressed on a Changes row (entry): the caller puts that input back as applied, or
                  // says why not (changes_note)
     uninstall, // m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
                // settings_note)
-    pick_startup, // knob 1's push or knob 2 on a Firmware row: catalog entry `entry` is saved as the startup
-    // base
+    pick_startup, // knob 1's push or knob 2 on a Firmware row, or knob 2 on home's: the new startup base is in
+                  // picked and firmware (the picks below)
     mark_base // m4 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
 };
 // Main menu rows, in order. No MTP mode row (MTP is always on with the composite USB device). No Info
@@ -94,7 +93,14 @@ struct State {
     uint32_t main_selected; // (the "no firmware" home has one row: no selection)
     bool shift_held;
     const catalog::Catalog* catalog; // may be null (library not loaded)
-    uint32_t entry; // the setting for set_setting (the catalog entry for pick_startup)
+    uint32_t entry; // the catalog entry for mark_base, the list's row for undo_change
+    // The picks: a click shows its value at once and the next click counts from it, also when several come before the
+    // caller looks (inside a wait on storage, where the caller must not change what the waiting code uses). The caller
+    // takes the last ones, between waits and before any action, and clears them; until then it leaves firmware and
+    // those setting_value as they are. picked: the startup base's id ("": none); settings_picked: a bit per
+    // settings.hpp Row whose setting_value is new. A rescan keeps both.
+    char picked[sizeof(catalog::Item::id)];
+    uint32_t settings_picked;
     // Set by the caller (mods_io) every pass. pending: the plan of the saved inputs is not empty (or a
     // toggle flipped is not written yet, or the changes list has a row): PLAY on the first row converges, then boots.
     // continue_label: the first row's text (0: the default's name). continue_note: why the saved inputs cannot be
@@ -120,8 +126,8 @@ struct State {
     const char* settings_note;
     // the selected section (knob 1 on Settings), each section's selected row, and the page a setting's own page
     // goes back to. setting_value: the settings.json settings' values (settings.hpp Row),
-    // set by the caller every pass (usb_menu settings_view). setting_pick: set_setting's value.
-    uint32_t settings_section, setting_pick;
+    // set by the caller every pass (usb_menu settings_view), and by a pick.
+    uint32_t settings_section;
     uint8_t settings_rows[settings::sections], setting_value[settings::rows];
     Screen setting_back;
     // the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts).

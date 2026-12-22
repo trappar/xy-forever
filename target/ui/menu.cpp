@@ -59,7 +59,12 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     uint8_t rows[settings::sections + settings::rows];
     for (uint32_t i = 0; i != settings::sections; ++i) rows[i] = s.settings_rows[i];
     for (uint32_t i = 0; i != settings::rows; ++i) rows[settings::sections + i] = s.setting_value[i];
+    char picked[sizeof(s.picked)];
+    for (uint32_t i = 0; i != sizeof(picked); ++i) picked[i] = s.picked[i];
+    const uint32_t settings_picked = s.settings_picked;
     start(s, catalog, true);
+    for (uint32_t i = 0; i != sizeof(picked); ++i) s.picked[i] = picked[i]; // clicks not taken yet
+    s.settings_picked = settings_picked;
     s.storage = storage; // the view stays (the caller's loop updates it)
     s.passing = passing;
     s.passing_since = passing_since;
@@ -205,8 +210,8 @@ Action settings_key(State& s, uint32_t k) {
     if (!turn) to = now >= count || now + 1 == count ? 0 : now + 1;
     else if (now < count) to = forward ? (now + 1 < count ? now + 1 : now) : (now ? now - 1 : 0);
     if (to == now) return Action::none;
-    s.entry = row;
-    s.setting_pick = to;
+    s.setting_value[row] = uint8_t(to);
+    s.settings_picked |= 1u << row;
     s.settings_note = 0;
     return Action::set_setting;
 }
@@ -238,6 +243,12 @@ Action changes_key(State& s, uint32_t k) {
     s.changes_note = 0;
     return clamp_turn(s.changes_selected, s.changes_shown - 1, k);
 }
+// Library entry i is the startup base from this click on (State's picks).
+Action pick(State& s, uint32_t i) {
+    s.firmware = &s.catalog->items[i];
+    for (uint32_t k = 0; k != sizeof(s.picked); ++k) s.picked[k] = s.firmware->id[k];
+    return Action::pick_startup;
+}
 // Firmware (the bases, a check mark beside the startup one): knob 1 turns the list (clamped). Knob 1's push, or knob 2
 // (turned or pushed), on a row that can boot picks it as the startup base (pick_startup; m4 then boots it, its
 // content put
@@ -261,8 +272,7 @@ Action firmware_key(State& s, uint32_t k) {
             s.base_note = "Deleted at the next boot: m4 undoes it.";
             return Action::redraw;
         }
-        s.entry = rows[s.base_selected];
-        return Action::pick_startup;
+        return pick(s, rows[s.base_selected]);
     }
     if (!knob1_turn(k)) return Action::none;
     return n ? clamp_turn(s.base_selected, n - 1, k) : Action::none;
@@ -347,10 +357,8 @@ Action startup_step(State& s, bool down) {
         if (s.firmware == &s.catalog->items[rows[i]]) at = i;
     for (int i = at + step; i >= 0 && i < n; i += step)
         if ((s.catalog->items[rows[i]].flags & (catalog::flag_usable | catalog::flag_content_missing)) &&
-            !(s.base_marks >> rows[i] & 1u)) {
-            s.entry = rows[i];
-            return Action::pick_startup;
-        }
+            !(s.base_marks >> rows[i] & 1u))
+            return pick(s, rows[i]);
     return Action::none;
 }
 // Home: knob 1 turns the rows, its click goes into the selected one; m4 boots (SHIFT + m4 nothing). Values

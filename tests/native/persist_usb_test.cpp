@@ -41,6 +41,9 @@ void send(U32, U32, const uint8_t* data, U32 n) {
     reply = P::get32(data);
     reply_state = P::get32(data + 8);
 }
+namespace key_ui {
+void take_clicks() {}
+}
 namespace menu_link {
 bool usb_link_up() { return true; }
 }

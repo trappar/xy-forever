@@ -102,6 +102,7 @@ struct ConvergeView {
     const char* reason;
 };
 uint32_t converge_request(uint32_t mode, const char* id, bool content);
+uint32_t startup_hash(); // the firmware a boot of the saved setup starts now, as home shows it: its id's hash, 0 none
 uint32_t import_request(const char* id);
 void converge_report(ConvergeView& v);
 // usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;

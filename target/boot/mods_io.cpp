@@ -4,6 +4,7 @@
 #include "platform/clock.hpp"
 #include "ui/step_times.hpp" // the steps' expected times
 #include "boot/boot.hpp"
+#include "records/state_write.hpp" // id_hash
 #include "records/store.hpp"
 #include "content/stock_recovery.hpp"
 #include "link/file_client.hpp"
@@ -229,7 +230,7 @@ bool menu_state(xyf::menu::State& a) {
         for (uint32_t i = 0; i != sizeof(label); ++i) label[i] = next[i];
     bool home_moved = false;
     { // home's values (the base the next boot starts) and its dots, by the list's rows
-        const uint32_t b = index_of(in.startup);
+        const uint32_t b = index_of(a.picked[0] ? a.picked : in.startup); // a click not taken yet stays shown
         const xyf::catalog::Item* firmware = c && b < c->count ? &c->items[b] : 0;
         uint32_t marks = 0;
         for (uint32_t i = 0; i != l.count; ++i) {
@@ -400,6 +401,7 @@ uint32_t converge_request(uint32_t mode, const char* id, bool content) {
     if (const uint32_t again = usb_menu::must_repeat()) return again;
     if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
     if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
+    key_ui::take_clicks(); // a click while the request closed A's write window
     if (mode == 1) {
         converge_begin(why_apply);
         return s_ok;
@@ -451,6 +453,11 @@ void startup_pick(uint32_t index) {
     copy(startup_next, c->items[index].id, sizeof(startup_next)); // shown at once (config_startup); saved once quiet
     ++ppick.flips;
     ppick.since = cycles_div1024();
+}
+
+uint32_t startup_hash() {
+    const char* id = config_startup();
+    return id && index_of(id) != ~0u ? xyf::state_write::id_hash(id) : 0u;
 }
 
 void startup_pick_id(const char* id) {
