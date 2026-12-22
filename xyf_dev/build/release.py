@@ -5,7 +5,7 @@ every build between two releases carries the same version. The firmware gets it 
 hello `version=`, the menu) and XYF_VERSION_CODE (a number: stage 2's min_stage1, reports).
 """
 
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 
 
 def code(version=VERSION):
