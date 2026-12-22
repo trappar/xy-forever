@@ -232,6 +232,8 @@ uint32_t pack_bytes(const xyf::packs::Pack& p);
 uint32_t pack_files(const xyf::packs::Pack& p);
 uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
+// Whether a write is still closing, after which the menu lists the library again.
+bool library_settling();
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
 void pack_job_view(PackJobView& v);
 // a firmware .tfw the plan refused, out of the queue: inbox/NAME.tfw.failed. s_ok, s_busy (ask again) or why not.

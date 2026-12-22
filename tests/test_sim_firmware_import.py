@@ -15,7 +15,7 @@ from test_sound_pack_archive import package
 from test_tfw import container
 from test_tfw_os import BOOTLOADER, GOOD_OS, GOOD_VERSION, OS, VERSION
 
-from xy_forever import device_jobs
+from xy_forever import device_jobs, device_settings, host_write
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
 
@@ -116,6 +116,38 @@ class FirmwareInbox(packs.PackSetup):
         key = hashlib.sha256(packs.SAMPLE).hexdigest()
         self.assertTrue((self.live / 'samples/hand.wav').samefile(self.root / 'xy-forever/blobs' / key))
         self.assertEqual(self.saved(), ('fixture', None))
+
+    def test_one_copied_a_moment_before_the_start_is_imported(self):
+        """The menu has not listed it yet: that is not a full library."""
+        self.boot()  # nothing else is left to do at the next start
+        copied = '/yaffs2/xy-forever/inbox/copied.tfw'
+        self.assertEqual(host_write.put(self.dev, bytes(firmware((1, 1, 33, 1))), copied, say=lambda _: None), 0)
+        self.boot()
+        for name in 'opxy-126', 'opxy-1-1-33-1':
+            self.assertEqual((self.library / name / 'os.ldr').read_bytes(), GOOD_OS)
+
+    def test_a_setting_saved_after_the_copy_does_not_hide_it(self):
+        """The setting's save closes the write window without listing the library: the copy in it still counts."""
+        self.boot()
+        copied = '/yaffs2/xy-forever/inbox/packs-1.tfw'
+        self.assertEqual(host_write.put(self.dev, bytes(firmware((1, 1, 33, 1))), copied, say=lambda _: None), 0)
+        self.assertEqual(device_settings.change(self.dev, 'saver', 'off'), 4)
+        while device_settings.read(self.dev)[1]['saving']:
+            self.sim.advance(50)
+        self.boot()
+        self.assertEqual((self.library / 'opxy-1-1-33-1/os.ldr').read_bytes(), GOOD_OS)
+
+    def test_a_full_library_refuses_the_next_firmware_and_keeps_its_file(self):
+        have = sum((entry / 'os.ldr').is_file() for entry in self.library.iterdir())
+        for i in range(16 - have):
+            mine = self.library / f'mine-{i}'
+            mine.mkdir()
+            (mine / 'os.ldr').write_bytes(GOOD_OS)
+            (mine / 'manifest.json').write_bytes(firmware_document(f'Mine {i}', '60358afdaa9b', 'custom', GOOD_OS))
+        self.restart_menu()
+        self.assertEqual(self.stopped(), 'Firmware library full. Remove a firmware first.')
+        self.assertFalse(self.entry.exists())
+        self.assertEqual(self.file.read_bytes(), firmware())
 
     def events(self):
         return (self.root / 'xy-forever/log/menu.txt').read_text()
