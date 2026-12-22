@@ -86,7 +86,7 @@ class NewestVerifiedBuild(unittest.TestCase):
                 want = make(builds, b'b', when=2000)
                 make(builds, b'c', passed=False, when=3000)
                 make(builds, b'd', source=dict(SOURCE, **{'target/a.cpp': '33'}), when=4000)  # another branch's
-                make(builds, b'e', mode='xyf-mtp-usb', when=5000)
+                make(builds, b'e', mode='xyf-crash-trigger', when=5000)
                 make(builds, b'f', name='xy-forever-product-195-001', when=6000)  # the old numbered names
                 make(builds, b'g', name='0badc0de', when=7000)  # not its image
                 self.assertEqual(paths.newest_verified_build(), want)

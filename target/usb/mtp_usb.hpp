@@ -8,9 +8,8 @@
 // registers no stock class but makes the stack build the CDC functional descriptors (from our extras)
 // and the IAD (from the 0x18-byte config record).
 // The stock callbacks (USB interrupt) only queue urbs into rings (serial: copy into a RAM ring); all
-// other work runs in B's main loop through pump(). MTP: OpenSession / CloseSession / GetDeviceInfo and
-// three test operations: sink (count N bytes), source (send N pattern bytes) and loopback (echo up to
-// kLoopMax bytes). Serial: serial_available / serial_read / serial_write for the USB service's frames.
+// other work runs in B's main loop through pump(). MTP: the bytes go to and come
+// from a Handler. Serial: serial_available / serial_read / serial_write for the USB service's frames.
 // Stock entry points go through Port, so the host test (mtp_usb_test.cpp) mocks the stack;
 // mtp_usb::stock_port() binds them to the 1.2.1 addresses.
 #include <stdint.h>
@@ -157,20 +156,7 @@ enum : uint32_t {
     kOutUrbs = 4,
     kOutSize = 16384, // K x S; S a multiple of 512
     kInChunk = 16384,
-    kLoopMax = 4096,
-    op_get_device_info = 0x1001,
-    op_open_session = 0x1002,
-    op_close_session = 0x1003,
-    // Vendor codes no client uses (the old 0x9801..03 are MTP's GetObjectPropsSupported etc.: macOS clients send them)
-    op_test_sink = 0x9f01,
-    op_test_source = 0x9f02,
-    op_test_loopback = 0x9f03,
-    rc_ok = 0x2001,
-    rc_general_error = 0x2002,
-    rc_session_not_open = 0x2003,
-    rc_operation_not_supported = 0x2005,
-    rc_session_already_open = 0x201e,
-    rc_invalid_parameter = 0x201d,
+    rc_device_busy = 0x2019, // Get Device Status while a Cancel or a Device Reset waits for pump()
 };
 enum class State : uint32_t { off, started, configured };
 // 88a0ba08 takes the control-endpoint (EP0) path for 0: the binding refuses 0 and every endpoint but
@@ -180,73 +166,16 @@ inline bool rx_service_allowed(uint32_t ep_number) {
 }
 
 struct Stats {
-    uint32_t passes, longest_pass_urbs, longest_pass_bytes, urbs_received, urbs_dropped;
-    uint32_t in_sent, kicks, kick_rx, deconfigures, resets, cancels, resets_bus;
-    uint64_t sink_bytes, source_bytes;
-    uint32_t sink_sum; // byte sum of the last sink's data
-    uint32_t device_infos, sessions_opened, sessions_closed; // what the probe's host did
-    uint32_t marks_written, marks_failed; // progress marks (mark hook) written, failed (<= 1)
+    uint32_t longest_pass_urbs, longest_pass_bytes, urbs_dropped;
+    uint32_t in_sent, kick_rx, deconfigures, resets_bus;
     uint32_t mtp_commands; // MTP commands received (the screen's MTP mark)
-    uint32_t serial_rx, serial_tx, serial_held,
-        serial_busy; // bytes in / out, urbs held (ring full), writes refused busy
+    uint32_t serial_rx, serial_held; // bytes in, urbs held (ring full)
     uint32_t line_codings, control_lines; // SET_LINE_CODING count; last SET_CONTROL_LINE_STATE wValue
-    uint32_t handler_in, handler_out, handler_held,
-        handler_urbs_in; // bytes to / from the handler, passes it said not now, IN urbs
-    uint32_t resumes; // resumes after which the stack set the endpoints up again (not in op 1's words)
+    uint32_t handler_in; // bytes to the handler
+    uint32_t resumes; // resumes after which the stack set the endpoints up again
 };
-// Called from pump() (main loop) for the test sink: first = true when a sink starts (no data), then
-// once per received piece of its data, in order. The probe hashes them (SHA-256 reported afterwards).
-typedef void (*SinkHook)(const uint8_t* data, uint32_t n, bool first);
-void set_sink_hook(SinkHook hook);
-
-// Progress marks that survive a power cycle. The hook (usb_menu: a whole rewrite of a small file
-// through A's file engine, each request bounded by the file client) runs in the main loop only, before
-// each step that could freeze; false = the mark was not written: no further mark is tried until the hook
-// is set again (one failed request costs at most its bound once). Interrupt-side facts (first SETUP)
-// are marked by the next pump() pass.
-// One boot's steps (usb_menu writes 1-2, 3-7 here, 10-11 and 13-14 usb_menu, 8-9 and 12 pump()).
-enum Mark : uint32_t {
-    mark_flag_found = 1,
-    mark_flag_deleted,
-    mark_registered,
-    mark_before_start,
-    mark_after_start,
-    mark_attach_ok,
-    mark_attach_failed, // the stack's init flag [0x88a137a0] after start (88a13714)
-    mark_first_setup,
-    mark_configured,
-    mark_first_serial_byte,
-    mark_first_hello,
-    mark_first_command,
-    mark_fallback_restart,
-    mark_register_refused,
-    mark_count
-};
-const char* mark_name(uint32_t step); // short name ("before-start-0"), "?" outside 1..mark_count-1
-typedef bool (*MarkHook)(uint32_t step);
-void set_mark_hook(MarkHook hook); // also re-enables marks after a failed one
-void mark(uint32_t step); // the hook, unless none is set or one failed
-
-// Register ours, start(0x200): the boot's only start (no stop before: nothing runs yet). false: the
-// slot was taken (register refused): nothing started; the caller starts the stock serial service instead.
-bool begin(const Port& port);
-// Before a restart or a boot (menu_release): stop(0), unregister ours, free the urbs we hold. marked: marks
-// around it (none now: the restart's own mark comes first).
-void leave(bool marked = false);
-// Serial (CDC data, main loop only). available: bytes in the ring; read: up to n of them; write: one IN
-// urb of n (<= kSerialInMax) bytes, ZLP when n is a multiple of 512; -1 while one is in flight or before
-// SET_CONFIGURATION (the caller retries, bounded), else n.
-uint32_t serial_available();
-uint32_t serial_read(uint8_t* out, uint32_t n);
-int serial_write(const uint8_t* data, uint32_t n);
-// serial_write in two steps, for a frame built in place: claim gives the urb's buffer of n bytes (0: as serial_write's
-// -1), submit sends it (n: the claim's; -1: it did not leave, claim again). Nothing else of the driver between the two.
-uint8_t* serial_claim(uint32_t n);
-int serial_submit(uint32_t n);
-bool session_open(); // an MTP session is open
-// The MTP interface's handler (usb_menu: the responder through mtp_session). With one set, every
-// bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped),
-// except a test command (sink, source, loopback) that arrives while idle() (the driver serves it, as with no handler);
+// The MTP interface's handler (usb_menu: the responder through mtp_session). Every
+// bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped);
 // deliver returns the bytes taken (the rest is offered again), 0 = not now: the urb stays held (the host gets NAKs)
 // and the rest is offered next pass. IN: the
 // driver takes the handler's bytes container by container (length: the container at the head, 0 = none yet),
@@ -263,7 +192,22 @@ struct Handler {
     uint16_t (*status)();
 };
 enum : uint32_t { kHandlerPiece = 4096 };
-void set_handler(const Handler* handler);
+
+// Register ours, start(0x200): the boot's only start (no stop before: nothing runs yet). false: the
+// slot was taken (register refused): nothing started; the caller starts the stock serial service instead.
+bool begin(const Port& port, const Handler& handler);
+// Before a restart or a boot (menu_release): stop(0), unregister ours, free the urbs we hold.
+void leave();
+// Serial (CDC data, main loop only). available: bytes in the ring; read: up to n of them; write: one IN
+// urb of n (<= kSerialInMax) bytes, ZLP when n is a multiple of 512; -1 while one is in flight or before
+// SET_CONFIGURATION (the caller retries, bounded), else n.
+uint32_t serial_available();
+uint32_t serial_read(uint8_t* out, uint32_t n);
+int serial_write(const uint8_t* data, uint32_t n);
+// serial_write in two steps, for a frame built in place: claim gives the urb's buffer of n bytes (0: as serial_write's
+// -1), submit sends it (n: the claim's; -1: it did not leave, claim again). Nothing else of the driver between the two.
+uint8_t* serial_claim(uint32_t n);
+int serial_submit(uint32_t n);
 uint32_t pump(); // one bounded main-loop pass; returns urbs handled
 // The handler gave up on a host that stopped part of the way: what that host had sent, a part full buffer included,
 // never reaches the next command. Main loop.
