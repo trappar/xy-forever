@@ -3,4 +3,5 @@
 // publishConfig.exports), so it promises nothing to other apps.
 export { ASK_TEXT, INSTALL_AGAIN_TEXT, SERIAL_OFF_TEXT, UNINSTALL_AGAIN_TEXT } from './trust.ts';
 export { CHOOSE_TEXT, RELEASE_FILTERS } from './serial-connect.ts';
+export { orMissing } from './errors.ts';
 export { FOUND_SCHEMA } from './native-json.ts';

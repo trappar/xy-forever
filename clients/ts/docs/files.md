@@ -13,7 +13,7 @@ device checks again.
 |---|---|
 | `listDir(path)` | every entry `{ name, nameBytes, kind: 'file' \| 'folder' \| 'other', size }`, all pages, device order |
 | `readFile(path, { onProgress })` | the whole file in pieces of up to 4 KiB, with `onProgress(done, null)`. If a streamed reply is lost, the client can resume at the missing byte in pieces of up to 1 KiB |
-| `writeFile(path, data, { onProgress })` → `{ written, readbackCrc, hashed }` | creates or replaces (missing folders made): streamed in pieces of up to 4 KiB, resuming at the missing byte in pieces of up to 1 KiB if one is lost, then checked by read-back CRC; `hashed` (1.40): the read-back gave data's SHA-256 too, so no `fileSha256` is needed |
+| `writeFile(path, data, { onProgress })` → `{ written, readbackCrc, hashed }` | creates or replaces (missing folders made): streamed in pieces of up to 4 KiB, resuming at the missing byte in pieces of up to 1 KiB if one is lost, then checked by read-back CRC; `hashed`: always true: the read-back gave data's SHA-256 too, so no `fileSha256` is needed |
 | `deleteFile(path)`, `removeDir(path)`, `makeDir(path)` | one file; one empty folder (else `state`); one folder (parent must exist: `not_found`; exists: `storage`) |
 | `renamePath(source, target)` | renames or moves a file or a whole folder (1.8); target exists: `state`, nothing replaced; no source or target folder: `not_found`; a folder into itself: `storage` |
 | `copyFile(source, target, { size })` → `{ bytes }` | copies one file on the device (1.9; at most `info.limits.stage` bytes, else `too_large`); target exists: `state`; waits 60 s + 1 s per 10000 bytes of `size` (default: from the source's listing); discards a staging |

@@ -13,7 +13,7 @@ import { sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
 import { configGet, configSend, configSet } from './config.ts';
 import type { SavedInputs } from './config.ts';
-import { isXyfError } from './errors.ts';
+import { isXyfError, orMissing } from './errors.ts';
 import type { PackInputs } from './mods-config.ts';
 import { XYF_ROOT } from './paths.ts';
 
@@ -75,14 +75,8 @@ export function tfwIdentity(head: Uint8Array): string | null {
   return hex(head.subarray(base + 0x9c, base + 0x9c + 8));
 }
 
-async function list(client: Client, path: string, options: CallOptions): Promise<DirEntry[]> {
-  try {
-    return await client.listDir(path, options);
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return [];
-    throw error;
-  }
-}
+const list = (client: Client, path: string, options: CallOptions): Promise<DirEntry[]> =>
+  orMissing(client.listDir(path, options), []);
 
 async function readJson(client: Client, path: string, options: CallOptions): Promise<Record<string, unknown> | null> {
   try {

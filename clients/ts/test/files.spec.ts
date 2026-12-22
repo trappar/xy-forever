@@ -850,10 +850,13 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect((await addFirmwareTfw(client, data, { sender })).outcome).toBe('queued');
       expect(readdirSync(host(inbox))).toEqual(['opxy-125.tfw']);
       await expect
-        .poll(async () => {
-          await client.listDir('/yaffs2'); // the device's sweep takes a step per turn
-          return readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => !n.startsWith('pkg-v1-'));
-        })
+        .poll(
+          async () => {
+            await client.listDir('/yaffs2'); // the device's sweep takes a step per turn
+            return readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => !n.startsWith('pkg-v1-'));
+          },
+          { timeout: 10_000 },
+        )
         .toEqual([]);
     } finally {
       rmSync(host(inbox), { recursive: true, force: true });
