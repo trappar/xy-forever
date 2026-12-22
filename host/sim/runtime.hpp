@@ -126,6 +126,9 @@ struct Shared {
     // media change (it calls the erase callback, dev +0x88) and fails, until a read-write mount is
     // followed by its unmount (the checkpoint; a power cut before that leaves it set).
     std::atomic<int32_t> needs_repair;
+    // set no_checkpoint 1: no room for yaffs's checkpoint: an unmount or a sync succeeds without one, and the volume
+    // needs_repair.
+    std::atomic<int32_t> no_checkpoint;
     // set rename_fault N, rename_fault_kind K: the Nth yaffs rename on A from now fails with EIO
     // (K 1, nothing renamed), is followed by a power cut (K 2) or leaves A silent from then on (K 3: a_silent).
     std::atomic<int32_t> rename_fault, rename_fault_kind;

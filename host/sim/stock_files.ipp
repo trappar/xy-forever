@@ -59,6 +59,9 @@ bool media(int& error) {
         return false;
     }
     media_change("write");
+    // The first change after a checkpoint drops it (88a0500a): a cut from here on leaves an unclean volume.
+    w32(yaffs_device + 0xec, 0);
+    shared->rw_open = 1;
     return true;
 }
 // Fault hooks: fail_write = the Nth data write from now fails (EIO); space = bytes left (ENOSPC).

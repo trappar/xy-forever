@@ -162,6 +162,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"mount_ms", &shared->mount_ms},
                       {"rw_mount_ms", &shared->rw_mount_ms},
                       {"needs_repair", &shared->needs_repair},
+                      {"no_checkpoint", &shared->no_checkpoint},
                       {"rename_fault", &shared->rename_fault},
                       {"read_fault", &shared->read_fault},
                       {"read_fault_kind", &shared->read_fault_kind},

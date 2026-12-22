@@ -202,6 +202,26 @@ uint32_t construct(uint32_t name) {
     yaffs_device = device;
     return device;
 }
+// The folders of unlinked and deleted objects (+0xdbc, +0xdc0): empty.
+const uint32_t empty_folders = 0x8aa5a000u;
+void mount_time(bool read_only_mount) {
+    std::atomic<int32_t>& slow = read_only_mount ? shared->mount_ms : shared->rw_mount_ms; // and read-write
+    if (const int32_t ms = slow.load()) { // ends early once the fault is cleared
+        log("fault: the %s mount takes %d ms", read_only_mount ? "read-only" : "read-write", ms);
+        for (const uint64_t end = device_cycles() + uint64_t(ms) * 400000u; device_cycles() < end && slow.load();)
+            idle_pause(end);
+    }
+}
+// XY Forever asks it before a change between read-only and read-write in place: the last stock call it sees of one to
+// read-write, so that takes rw_mount_ms and counts as a mount here; an armed fail_mount leaves it to the real mount.
+int busy() {
+    if (any_open() || (read_only() && shared->fail_mount.load() > 0)) return 1;
+    if (read_only()) {
+        mount_time(false);
+        ++shared->rw_mounts;
+    }
+    return 0;
+}
 int mount(uint32_t device, int read_only_mount) {
     ++shared->mount_calls;
     if (device != yaffs_device || r32(device + 0xe4)) return fail(16);
@@ -210,13 +230,8 @@ int mount(uint32_t device, int read_only_mount) {
         log("fault: yaffs mount failed");
         return fail(5);
     }
-    std::atomic<int32_t>& slow = read_only_mount ? shared->mount_ms : shared->rw_mount_ms;   // and read-write
-    if (const int32_t ms = slow.load()) {                // ends early once the fault is cleared
-        log("fault: the %s mount takes %d ms", read_only_mount ? "read-only" : "read-write", ms);
-        for (const uint64_t end = device_cycles() + uint64_t(ms) * 400000u; device_cycles() < end && slow.load();)
-            idle_pause(end);
-    }
-    if (read_only_mount && shared->needs_repair.load()) {   // the scan wants to repair (erase)
+    mount_time(read_only_mount != 0);
+    if (read_only_mount && shared->needs_repair.load()) { // the scan wants to repair (erase)
         const uint32_t gate = r32(device + 0x88);
         if (gate >= 0xc0000000u) function<int()>(gate)();      // a deny gate: called as the media would
         else media_change("repair erase on a read-only mount");
@@ -224,7 +239,8 @@ int mount(uint32_t device, int read_only_mount) {
         return fail(5);
     }
     if (!read_only_mount) media_change("read-write mount");
-    if (shared->rw_open.exchange(0)) {
+    const bool unclean = shared->rw_open.exchange(0);
+    if (unclean) {
         ++shared->unclean_mounts;
         log("yaffs: the last read-write mount was never unmounted (no checkpoint): a full scan on the device");
     }
@@ -234,19 +250,24 @@ int mount(uint32_t device, int read_only_mount) {
     }
     w32(device + 0xe4, 1);
     w32(device + 0xe8, read_only_mount ? 1 : 0);
-    if (!read_only_mount) {                            // the stock mount fills only empty tag slots
+    w32(device + 0xec, unclean ? 0 : 1);
+    for (uint32_t slot : {0xdbcu, 0xdc0u}) { // the unlinked and deleted folders: empty
+        const uint32_t folder = empty_folders + slot;
+        w32(folder + 0x68, folder + 0x68);
+        w32(device + slot, folder);
+    }
+    if (!read_only_mount) { // the stock mount fills only empty tag slots
         if (!r32(device + 0x9c)) w32(device + 0x9c, 0x88a0310cu);
         if (!r32(device + 0xa8)) w32(device + 0xa8, 0x88a030fau);
     }
     return 0;
 }
-int unmount(uint32_t device) {
-    if (device != yaffs_device || !r32(device + 0xe4)) return fail(22);
+// The checkpoint, by an unmount or a sync; false: the test hook's failure (while set).
+bool checkpoint(uint32_t device) {
     if (shared->fail_unmount.load()) {
         log("fault: yaffs unmount failed");
-        return fail(5);
-    }   // test hook (while set)
-    if (any_open()) return fail(16);
+        return false;
+    }
     if (!read_only()) {
         if (const int32_t ms = shared->unmount_ms.load()) {           // ends early once the fault is cleared
             log("fault: the checkpoint takes %d ms", ms);
@@ -254,11 +275,30 @@ int unmount(uint32_t device) {
                  device_cycles() < end && shared->unmount_ms.load();)
                 idle_pause(end);
         }
+        if (shared->no_checkpoint.load()) { // stock: no error, +0xec 0
+            log("fault: no room for yaffs's checkpoint");
+            w32(device + 0xec, 0);
+            shared->needs_repair = 1;
+            return true;
+        }
         media_change("read-write unmount (checkpoint)");
         shared->rw_open = 0;
         if (shared->needs_repair.exchange(0)) log("yaffs: repaired; the checkpoint is written");
+        w32(device + 0xec, 1);
+        w32(device + 0x10c, 16); // its last page is written
     }
-    w32(device + 0xe4, 0);                             // read-write: the checkpoint is written here (no-op)
+    return true;
+}
+int sync(uint32_t device, int with_checkpoint) {
+    if (device != yaffs_device || !r32(device + 0xe4)) return fail(22);
+    if (read_only() || !with_checkpoint) crash("yaffs sync without a checkpoint");
+    return checkpoint(device) ? 0 : fail(5);
+}
+int unmount(uint32_t device) {
+    if (device != yaffs_device || !r32(device + 0xe4)) return fail(22);
+    if (any_open()) return fail(16);
+    if (!checkpoint(device)) return fail(5);
+    w32(device + 0xe4, 0); // read-write: the checkpoint is written here (no-op)
     return 0;
 }
 
@@ -521,6 +561,8 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     // A: yaffs device and direct API (cold_storage.cpp)
     case 0x889f963eu: return construct(u(0));
     case 0x889fae2eu: return uint64_t(int64_t(mount(u(0), int(u(2)))));
+    case 0x889faf3cu: return uint64_t(int64_t(sync(u(0), int(u(2)))));
+    case 0x889faffau: return uint64_t(int64_t(busy()));
     case 0x889fb02cu: return uint64_t(int64_t(unmount(u(0))));
     case 0x889fbfe6u: {
         const uint32_t f = u(1); // yaffs flags: 1 write, 2 read-write, 0x40 create, 0x200 trunc

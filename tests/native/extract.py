@@ -45,7 +45,10 @@ def lifecycle():
     server = ''.join(
         (ROOT / 'target/link' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp')
     )
-    bodies = '\n'.join(
+    start = storage.index('const U32 dev_mounted')
+    in_place = storage[start : storage.index('Result Stock121ReadOnlySession::begin_fresh(')]
+    in_place = in_place[: in_place.rindex('}\n#include')]
+    bodies = in_place + '\n'.join(
         function(storage, 'Result Stock121ReadOnlySession::' + name)
         for name in ('open_write_window(', 'close_write_window(', 'reopen_read_only(')
     )

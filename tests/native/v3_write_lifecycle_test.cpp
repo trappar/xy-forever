@@ -41,6 +41,21 @@ int y_unmount(U32 device) {
     word(device + 0xe4) = 0;
     return 0;
 }
+int syncs = 0;
+bool checkpoints = false; // whether a sync saves one; without: the unmount and mount below
+bool last_page = true;    // found a block for its last page
+int y_sync(U32 device) {
+    ++syncs;
+    if (fail_unmount) return -1;
+    if (!word(device + 0xec)) {
+        word(device + 0x10c) = last_page ? 16 : 100;
+        ++word(device + 0xe34);
+    }
+    word(device + 0xec) = checkpoints;
+    return 0;
+}
+bool handle_open = false;
+int y_busy(U32) { return handle_open; }
 namespace cold_storage {
 enum class Result { ok, lifecycle, write_refused, identity, unmount, mount, remount };
 enum class Stage { mounted, failed };
@@ -51,7 +66,7 @@ struct Diagnostic {
 };
 struct Stock121ReadOnlySession {
     Diagnostic diagnostic_;
-    U32 device_ = 0x1000, saved_[5] = {1, 2, 3, 4, 5};
+    U32 device_ = 0x1000, saved_[5] = {1, 2, 3, 0, 0};
     bool fresh_ = true, guarded_ = true, mounted_ = true;
     int mount_status_ = 0;
     Stock121ReadOnlySession() {
@@ -104,6 +119,9 @@ U32 held_files() { return held; }
 void reset() {
     memory.clear();
     mounts.clear();
+    syncs = 0;
+    handle_open = checkpoints = false;
+    last_page = true;
     denied = 0;
     identities = true;
     fail_rw = fail_ro = partial_ro = fail_unmount = false;
@@ -112,6 +130,56 @@ void reset() {
     handles_closed = 0;
 }
 }  // namespace
+
+TEST_CASE("write window: a volume with its checkpoint changes in place, any other is mounted again") {
+    using cold_storage::Result;
+    using cold_storage::Stock121ReadOnlySession;
+    const auto with_checkpoint = [](U32 device) {
+        word(device + 0xec) = 1;
+        for (U32 slot : {U32(0xdbc), U32(0xdc0)}) {
+            word(device + slot) = 0x9000 + slot;
+            word(0x9000 + slot + 0x68) = 0x9000 + slot + 0x68; // no children
+        }
+    };
+    reset();
+    checkpoints = true;
+    Stock121ReadOnlySession s;
+    with_checkpoint(s.device_);
+    for (int i = 1; i != 3; ++i) {
+        REQUIRE((open_window(s) && window_open && !s.ready() && word(s.device_ + 0xe8) == 0));
+        CHECK((word(s.device_ + 0x90) == 1 && word(s.device_ + 0x9c) == 0x88a0310c));
+        word(s.device_ + 0xec) = 0; // a write dropped it
+        close_engine(s);
+        REQUIRE((!window_open && window_result == U32(Result::ok) && s.ready() && syncs == i));
+    }
+    CHECK(mounts.empty());
+    word(0x9000 + 0xdbc + 0x68) = 0x9999; // a deleted file still held: a read-write mount removes it
+    REQUIRE(open_window(s));
+    close_engine(s);
+    CHECK((mounts == std::vector<int>{0} && s.ready())); // closed in place all the same
+    with_checkpoint(s.device_);
+    REQUIRE(open_window(s)); // nothing changed: the position is the mount's own read of the checkpoint
+    word(s.device_ + 0x10c) = 700;
+    close_engine(s);
+    CHECK((mounts.size() == 1 && s.ready()));
+    for (bool* room : {&last_page, &checkpoints}) { // no room for the checkpoint's last page, or for any
+        mounts.clear();
+        with_checkpoint(s.device_);
+        REQUIRE(open_window(s));
+        word(s.device_ + 0xec) = 0;
+        *room = false;
+        close_engine(s);
+        CHECK((mounts == std::vector<int>{1} && window_result == U32(Result::ok) && s.ready()));
+        *room = true;
+    }
+    mounts.clear();
+    with_checkpoint(s.device_);
+    REQUIRE(open_window(s));
+    handle_open = true; // the full unmount decides (stock: busy)
+    fail_unmount = true;
+    close_engine(s);
+    CHECK((window_open && window_result == U32(Result::unmount) && !media_guarded(s.device_)));
+}
 
 TEST_CASE("write window: success and fault paths") {
     using cold_storage::Result;

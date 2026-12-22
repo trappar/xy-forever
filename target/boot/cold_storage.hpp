@@ -97,12 +97,11 @@ public:
     // Fresh session only, mounted read-only and ready(), no open handles.
     // path must be exactly /yaffs2/xy-forever/state-a.json or .../state-b.json,
     // 0 < count <= 4096, and /yaffs2/xy-forever must already exist (mkdir is
-    // not identified). Sequence: unmount RO (gates on) -> restore the stock
-    // media callbacks -> mount RW -> open O_WRONLY|O_CREAT|O_TRUNC (0x241, mode
+    // not identified). Sequence: read-write as open_write_window below -> open O_WRONLY|O_CREAT|O_TRUNC (0x241, mode
     // 0x180: exactly stock "wb") -> write -> close -> read back and compare ->
-    // unmount RW -> re-install the deny gates -> mount RO again (ready()).
-    // Any failure stops at the first safe point: RW is always unmounted and the
-    // gates re-installed before returning; a failed RO remount leaves the
+    // read-only again as close_write_window, with the deny gates (ready()).
+    // Any failure stops at the first safe point: read-only with the gates re-installed
+    // before returning, but for a failed unmount (stage failed); a failed RO remount (only after a full unmount) leaves the
     // session unmounted (end() is still ok). readback: caller buffer >= count + 1
     // (one extra byte detects a longer file).
     // step: last step reached (diagnostics).
@@ -115,7 +114,8 @@ public:
     // the stock media callbacks -> mount RW, and leave it mounted read-write
     // for the stock posix layer. On failure it returns to the gated, unmounted
     // state (end() ok). close_write_window: unmount RW (yaffs checkpoint) and
-    // re-install the deny gates; then end() as usual. A failed RW unmount
+    // re-install the deny gates; then end() as usual. Both change a volume that has its checkpoint in place,
+    // still mounted (cold_storage.cpp writable_in_place, read_only_in_place); so does write_state_slot. A failed RW unmount
     // leaves the stage failed (never hand off). step: diagnostics.
     Result open_write_window(U32& step);
     Result close_write_window();
