@@ -271,7 +271,7 @@ class FullLibrary(I.PackSetup):
         self.assertEqual(self.lines('menu: boots the default '), [to])
 
     def test_every_order_of_a_click_m4_and_the_host(self):
-        """m4 starts the firmware the last frame showed when it was pressed, or nothing; of a click and config.startup the
+        """m4 starts the firmware Home's last frame showed when it was pressed, or nothing; of a click and config.startup the
         last one counts. What shares a step is in one pass, its keys first; a boot ends the row's simulator, so only the
         last row boots."""
         self.seen = {}
@@ -286,6 +286,7 @@ class FullLibrary(I.PackSetup):
             ('startup, then a click', [['startup 2'], ['back']], 1),
             ('m4 waits for a save, startup', [['click'], ['save'], ['m4'], ['startup 3']], 3),
             ('m4 waits for a save, click', [['click'], ['save'], ['m4'], ['click']], 2),
+            ('startup on another page, back and m4', [['page'], ['startup -4'], ['m1', 'm4']], -4),
         ):
             with self.subTest(name):
                 self.steps(at, steps)
@@ -333,8 +334,9 @@ class FullLibrary(I.PackSetup):
                 if word == 'save':
                     self.sim.set('a_slow_ms', 400)
                     self.sim.until(lambda: self.sim.status()['rw_open'], 'the save began')
-                elif word == 'm4':
-                    self.real(*PRESS_M4)
+                elif word in ('m1', 'm4', 'page'):  # page: the Firmware page, from home's row
+                    key = {'m1': F.M1, 'm4': F.M4, 'page': F.KNOB1}[word]
+                    self.real(*['realkey %d %d' % (key, pressed) for pressed in (1, 0)])
                 elif word == 'startup':
                     payload = struct.pack('<II', 1, 0) + self.ids[at + int(n)].encode() + b'\0'
                     seqs += self.send((ids.STARTUP, payload))
