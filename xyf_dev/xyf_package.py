@@ -77,7 +77,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         prog='uv run xyf-package', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument('command', choices=('extract-os', 'content-manifest', 'content-compare', 'index'))
+    parser.add_argument('command', choices=('extract-os', 'content-manifest', 'content-compare'))
     parser.parse_args(argv)
     return 2
 

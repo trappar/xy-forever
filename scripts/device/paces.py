@@ -27,7 +27,6 @@ import time
 from pathlib import Path
 
 from xy_forever import device_client, device_jobs, host_write, menu_log
-from xy_forever import package_store as store
 from xy_forever import usb_proto as P
 from xyf_dev.host import census, host_probe, pack_change
 from xyf_dev.host.xyf_host import KEYS
@@ -174,8 +173,8 @@ class Paces:
         if state['state'] == 1:
             raise Failed('a plan is running: not started')
         code, job = device_jobs.job_status(self.dev)
-        if not code and job and job.get('state') == 1:
-            raise Failed('a job is running (%s): not started' % job.get('detail'))
+        if not code and 0 < job['phase'] < device_jobs.DONE:
+            raise Failed('a job is running (%s): not started' % job['detail'])
         return f
 
     def home(self):
@@ -187,8 +186,7 @@ class Paces:
         self.pause(SETTLE_S)
 
     def write(self, path, data):
-        """Sent again while the device answers busy (a write window closing after the last operation)."""
-        code = store.unless_busy(self.dev, lambda: (host_write.put(self.dev, data, path, say=lambda _: None),))[0]
+        code = host_write.put(self.dev, data, path, say=lambda _: None)
         if code:
             raise Failed('could not write %s: %s' % (path, P.status_name(code)))
 
@@ -462,7 +460,7 @@ class Paces:
                     self.plan('first start (resumed)', 'its record running', SETUP_RECORD, SETUP_RUNNING, 'setup: due')
             except Skip as why:
                 self.out('skipped %s: %s' % (op, why))
-            except (Failed, OSError, ValueError) as error:  # store.StoreError is an OSError
+            except (Failed, OSError, ValueError) as error:
                 self.out('FAILED %s: %s' % (op, error))
                 failed.append(op)
         try:

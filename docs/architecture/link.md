@@ -18,7 +18,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
      `~value` itself and acts on the command before it polls again. B may therefore
      send a command while A is busy (mounting, reading an image): it is answered
      late, never lost. B waits up to 15 s (`xyf_boot::command_ms`).
-   - **Op-10 arguments** (keepalives; commands of the removed v2 flow; proven). A only
+   - **Op-10 arguments** (keepalives; proven). A only
      samples the header buffer, so a command is lost if another header follows
      before A polls again. That is safe only while A's loop is polling. Use queued requests for commands that must reach A while it is busy.
 4. **Image transfer** (proven). A freezes an admitted image (or a small blob) and serves it through stock

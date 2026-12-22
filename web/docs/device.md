@@ -48,7 +48,7 @@ does. The next start deletes it, and Keep takes the mark away. A marked firmware
 Protocol 1.49 allows deletion of OP-XY 1.2.1 and the startup firmware too. Deleting the startup choice without
 picking a replacement leaves the menu as the startup destination.
 
-A startup pick, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/manage/data.ts`). The OP-XY
+A startup pick, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/manage/shown.ts`). The OP-XY
 writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change
 right after waits that out (`config.get` asked again; every file command follows `job.status` until the job ends), never
 fails on it.
@@ -82,7 +82,8 @@ spec's (`protocol/v1.json` `settings`, generated into both clients as `SETTINGS`
 the same; `tests/test_settings.py` checks the names against the firmware's. Read with `settings.get` (busy until A
 answers, asked again); a pick is shown at once and sent with `settings.set` in the device scope, applied by the OP-XY
 at once and saved by it a moment later, as its knob does. One it refuses (a `settings.json` from a newer XY Forever:
-the controls are then off, with one line) goes back, the reason in the notice. **USB mode → MTP** asks first
+the controls are then off, with one line) goes back (the settings are read again once no
+other pick waits), the reason in the notice. **USB mode → MTP** asks first
 (`confirmAction`); once sent the app disconnects (held: no reconnect) with the serial-off notice. **Serial** keeps
 working: fast uploads fall back to serial. A change made on the OP-XY
 shows by `checkDevice`'s settings read (every check once the page has read them).

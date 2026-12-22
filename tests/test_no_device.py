@@ -11,7 +11,6 @@ from unittest import mock
 
 import conformance
 import setup
-import usb_alive
 
 from xy_forever import mtp_read, no_device, transport
 from xy_forever.no_device import DeviceRefused
@@ -138,11 +137,6 @@ class UsbTest(unittest.TestCase):
         with mock.patch.object(mtp_read, 'load_libusb', reached('libusb')):
             with self.assertRaisesRegex(DeviceRefused, REFUSED + r'USB MTP'):
                 setup.import_from_device(incoming=os.devnull)
-
-    def test_usb_alive_refuses_before_libusb(self):
-        with mock.patch.object(usb_alive, 'load', reached('libusb')):
-            with self.assertRaisesRegex(DeviceRefused, REFUSED + r'USB \(libusb\)$'):
-                usb_alive.main(['--seconds', '0'])
 
 
 if __name__ == '__main__':

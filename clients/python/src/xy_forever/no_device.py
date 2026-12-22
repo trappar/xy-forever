@@ -1,7 +1,7 @@
 """Tests never open a real OP-XY (docs/operating/checks.md).
 
 With XYF_NO_DEVICE set, every opener of a real device raises DeviceRefused before it looks for one: the serial
-port (xyf_host.find_port's port list, transport.SerialPort) and USB (mtp_read.open_op_xy, scripts/device/usb_alive.py).
+port (xyf_host.find_port's port list, transport.SerialPort) and USB (mtp_read.open_op_xy).
 The simulator (TCP) and pseudo-terminals stay open.
 tests/conftest.py and scripts/dev/check.py set it, so every test and every script a test runs as a subprocess inherits
 it. Nothing else turns it on, so a user's own process, pytest included, may open a real OP-XY. Once switched on, a

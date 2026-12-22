@@ -76,41 +76,6 @@ bool usable(const input::Reader& source) {
     return source.read && source.size >= prefix_bytes && source.size <= max_package_bytes;
 }
 }
-Status ciphertext_span(const Byte* prefix, U32& start, U32& end, U32 expected_sku) {
-    const U32 base = wrapper(prefix);
-    if (!base) return Status::header;
-    const U32 offset = base + crypto_header_bytes;
-    const U32 size = little32(prefix + base + 0x98);
-    if (size > max_package_bytes - offset) return Status::size;
-    Header h;
-    const Status parsed = parse(prefix, offset + size, expected_sku, h);
-    if (parsed == Status::ok) {
-        start = offset;
-        end = offset + size;
-    }
-    return parsed;
-}
-Status Archive::open(const input::Reader& source, const KeyProvider& keys, U32 expected_sku) {
-    close();
-    if (!usable(source)) return Status::size;
-    Byte raw[prefix_bytes];
-    if (!input::read(source, 0, raw, sizeof(raw))) return Status::io;
-    Header h;
-    const Status parsed = parse(raw, source.size, expected_sku, h);
-    if (parsed != Status::ok) return parsed;
-    hash::Sha256 hasher;
-    Byte buffer[512];
-    for (U32 offset = 0; offset < h.ciphertext_size;) {
-        const U32 amount = h.ciphertext_size - offset < sizeof(buffer) ? h.ciphertext_size - offset : sizeof(buffer);
-        if (!input::read(source, h.ciphertext_offset + offset, buffer, amount)) return Status::io;
-        if (!hasher.update(buffer, amount)) return Status::size;
-        offset += amount;
-    }
-    hash::Digest digest;
-    if (!hasher.finish(digest) || !hash::equal(digest, h.ciphertext_hash)) return Status::ciphertext_hash;
-    source_ = source;
-    return finish(h, keys);
-}
 namespace {
 // The header (header_bytes into `header`) read and checked, as both opens do; the clear container is refused.
 Status read_header(const input::Reader& source, Byte* header, U32 expected_sku, Work* work, Header& h) {
@@ -165,27 +130,25 @@ Status Archive::open_unsigned(const input::Reader& source, const KeyProvider& ke
 Status Archive::finish(const Header& h, const KeyProvider& keys) {
     header_ = h;
     Byte buffer[256];
-    if (h.key_index != 0xfe) {
-        Byte key[32] = {};
-        const bool received = keys.read && get_key(keys, h.key_index, key);
-        const bool configured = received && aes_.initialize(key);
-        erase(key, sizeof(key));
-        if (!configured) {
-            close();
-            return Status::key;
-        }
-        Byte tail[16];
-        if (!raw_read(h.ciphertext_size - 16, tail, 16)) {
-            close();
-            return Status::io;
-        }
-        const U32 padding = 16 - (h.archive_size & 15);
-        for (U32 i = 16 - padding; i < 16; ++i)
-            if (tail[i] != padding) {
-                close();
-                return Status::padding;
-            }
+    Byte key[32] = {};
+    const bool received = keys.read && get_key(keys, h.key_index, key);
+    const bool configured = received && aes_.initialize(key);
+    erase(key, sizeof(key));
+    if (!configured) {
+        close();
+        return Status::key;
     }
+    Byte tail[16];
+    if (!raw_read(h.ciphertext_size - 16, tail, 16)) {
+        close();
+        return Status::io;
+    }
+    const U32 padding = 16 - (h.archive_size & 15);
+    for (U32 i = 16 - padding; i < 16; ++i)
+        if (tail[i] != padding) {
+            close();
+            return Status::padding;
+        }
     if (!raw_read(0, buffer, 256)) {
         close();
         return Status::io;
@@ -216,7 +179,6 @@ Status Archive::finish(const Header& h, const KeyProvider& keys) {
 bool Archive::raw_read(U32 offset, Byte* destination, U32 count) {
     if ((!destination && count) || offset > header_.ciphertext_size || count > header_.ciphertext_size - offset)
         return false;
-    if (header_.key_index == 0xfe) return input::read(source_, header_.ciphertext_offset + offset, destination, count);
     if (!count) return true;
     Byte cipher[512] __attribute__((aligned(4)));
     U32 block = offset & ~15u, skip = offset & 15;

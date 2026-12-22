@@ -140,7 +140,7 @@ UNUSABLE = (P.ids.S_IMAGE, P.ids.S_CRC, P.ids.S_SHA, P.ids.S_REFUSED, P.ids.S_BA
 def _waiting(dev, entry):
     """The path of entry's upload if it is still in the inbox: the OP-XY sets one it can never import aside, but not the
     startup firmware's own."""
-    code, listed = device_jobs.patient(dev, lambda: dev.list_dir(INBOX))
+    code, listed = package_store.unless_busy(dev, lambda: dev.list_dir(INBOX))
     package_store.check(code, 'list ' + INBOX)
     for kind, size, raw in listed:
         if not kind and size >= 0x45 and raw.lower().endswith(b'.tfw'):
@@ -154,7 +154,7 @@ def _waiting(dev, entry):
 def _unpack(dev, ident):
     """Import a queued firmware at the menu. Return (ready, the OP-XY's reason when it tried and stopped, whether the
     file can never be imported)."""
-    code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, device_jobs.IMPORT, ident))
+    code, _ = package_store.unless_busy(dev, lambda: device_jobs.converge(dev, device_jobs.IMPORT, ident))
     if code:
         return False, '', False  # the next start's: 1.2.1, the first import, or the OP-XY is busy
     for _ in range(2400):

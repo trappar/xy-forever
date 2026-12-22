@@ -1,5 +1,6 @@
 import { LIBRARY_ROOT as LIBRARY, STATUS, STOCK_ID, isXyfError, jobStatus, protocol } from 'xy-forever';
 import type { Client, RestoreChoice } from 'xy-forever';
+import { orMissing } from 'xy-forever/app';
 import { UNINSTALL_MS, barFraction, uninstallStage } from '@/lib/job-bar.ts';
 
 interface UsbDevice {
@@ -29,23 +30,14 @@ const OTHER_ENTRIES = ['previous', 'upgrade'];
 
 /** Whether folder holds an os.ldr (a missing folder: no). */
 async function holdsOs(client: Client, folder: string): Promise<boolean> {
-  try {
-    return (await client.listDir(folder)).some((f) => f.kind === 'file' && f.name === 'os.ldr');
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return false;
-    throw error;
-  }
+  const files = await orMissing(client.listDir(folder), []);
+  return files.some((f) => f.kind === 'file' && f.name === 'os.ldr');
 }
 
 /** A library entry's name as the OP-XY's Firmware page shows it (its name and version, in full), else fallback. */
 async function entryName(client: Client, id: string, fallback: string): Promise<string> {
-  try {
-    const { name, version } = await client.libraryEntry(id);
-    return name ? (version ? `${name} ${version}` : name) : fallback;
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return fallback;
-    throw error;
-  }
+  const { name, version } = await orMissing(client.libraryEntry(id), { name: '', version: '' });
+  return name ? (version ? `${name} ${version}` : name) : fallback;
 }
 
 /**

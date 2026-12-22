@@ -87,7 +87,5 @@ bool b_ask(Stock121PeerSession& session, U32 value, U32 wait_ms) {
 // b: one tagged command item.
 bool b_send(Stock121PeerSession& session, U32 item, U32 wait_ms = xyf_boot::command_ms) {
     usb_menu::rpc_reset(item);                      // a leaves RPC mode on every b_send item
-    // The low three bits stay 0 (a's bootloader's select takes the argument & 7: the user area).
-    return b_ask(session, Stock121PeerSession::command_tag << 16 | (item & 0xffu) << 8 | (++b_sequence << 3 & 0xf8u),
-                 wait_ms);
+    return b_ask(session, peer_services::command_value(item, ++b_sequence), wait_ms);
 }

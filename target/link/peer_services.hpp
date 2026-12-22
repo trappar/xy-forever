@@ -73,7 +73,7 @@ Result check_quiet(const Snapshot& snapshot);
 bool dma_buffer_range(U32 address, U32 count);
 // Exact four embedded request slots in the retained role0 driver.
 bool request_pool_slot(U32 driver, U32 request);
-// A staged-session command (Stock121PeerSession::ask): a stock partition-select
+// A command (Stock121PeerSession::ask): a stock partition-select
 // request (op 0x18, no data body) whose argument 0 carries command_tag in bits
 // 31..16. The image transfer's own selects use argument 0 = 0 or 1, and b's
 // install selects a partition number, so the two cannot be confused.
@@ -84,110 +84,72 @@ inline U32 command_ack(U32 value) { return ~value; }   // role0's answer to a co
 bool boot_request(U32 vtable, U32 operation, U32 argument0, U32 argument1);
 static const U32 handshake_value = 0x12345678u;        // the stock link open's op-10 argument (889f55fc)
 
-// Experimental cold-only adapter. Uses the retained SPI machinery but never
-// calls its NAND request executors or its unbounded synchronous RPC wrapper.
-// begin()/poll() on BOTH roles form the image-selection barrier: no caller may
-// independently fall back or call RAM boot until safe_to_handoff() is true.
+// The boot's one link session, held on both roles from the cold start until the boot decision, over the retained SPI
+// machinery (never its NAND request executors or its unbounded synchronous RPC wrapper). Both sides poll; role1 (b)
+// sends the requests, role0 (a) answers them. While it is held it carries:
+//  - keepalives (command(): stock op 10, answered by role0's stock ISR) and commands (ask());
+//  - role1's file requests (request_slot()), which role0 hands to its serve() hook in RPC mode;
+//  - transfers from role0: small blobs (the catalog, a check's answer: freeze_blob(), the session stays held after
+//    the restore) and the boot image (freeze_image(), which ends with release 7 and the commit). Role1 starts each
+//    with transfer(). A blob is admitted by its own CRC (blob_done()); an image pauses at admit_image for its caller.
+// No caller may fall back or call RAM boot by itself until safe_to_handoff() is true. refuse(): role0 has no image,
+// so role1's select is answered 1 and both boot embedded, as after a release 7 without a frozen image.
+// Role0 fails with timeout once idle_ms pass without a request header from role1 (every change of the stock slave RX
+// header, L1 scratch 0x11b000c0, 12 bytes: op|seq<<8, argument0, argument1) or a served request; role1 when the
+// link is not initialized within handshake_ms of begin.
 // Caller buffers, this object and its diagnostic must remain live until closed.
 // Scratch/destination are separate, 32-byte aligned, outside the whole live old
 // heap and both module/stack reservations. Scratch is >=65536 bytes; destination
 // capacity on role1 includes the extra sector. Frozen owner sources must also
 // remain outside the heap/reservations while retained services are reopened;
-// 0x8a staging is therefore unavailable during this session. Caller ownership
-// and live mapping still require qualification. Nest readonly storage inside this
+// 0x8a staging is therefore unavailable during this session. Nest readonly storage inside this
 // session so their retained logger guards are restored in reverse order.
 class Stock121PeerSession {
 public:
     explicit Stock121PeerSession(Diagnostic& diagnostic);
+    void stage(U32 idle_ms, U32 handshake_ms); // both roles, before begin
     Result begin(services::Phase phase, Byte* scratch, U32 scratch_capacity, Byte* destination,
                  U32 destination_capacity, U32 now_ms, U32 timeout_ms);
-    Result freeze(const Byte* image, U32 size, const xyf_core::hash::Digest& admitted);
-    // As freeze(), without SHA-256: identified by size and CRC-32; digest is zeroed.
-    Result freeze_image(const Byte* image, U32 size, U32 crc, xyf_core::hash::Digest& digest); // crc: of these bytes
+    // Role0: the boot image, identified by size and CRC-32 (crc: of these bytes); digest is zeroed.
+    Result freeze_image(const Byte* image, U32 size, U32 crc, xyf_core::hash::Digest& digest);
     Result admit(const xyf_core::hash::Digest& admitted);
-    // Handshake-only probes may hold both roles here. Image reception starts
-    // only after this explicit call on role1; role0 may freeze earlier.
-    Result start_receiving();
-    // handshake-only probe: call before begin(). Role1 performs the
-    // fresh 1/10 handshake, then sends stock generic release 7; role0 serves
-    // the stock 1/10/7 exchange and accepts that release only after the link
-    // initialized, without a frozen image. No storage requests are allowed.
-    // Both roles then drain and close; the caller boots its embedded image.
-    void handshake_only();
-    // held session (call before begin, both roles). As handshake_only,
-    // but role1 never releases by itself: its caller sends command() echoes
-    // (stock generic op 10; role0's stock slave ISR 889f7af4 replies ~value
-    // without any storage access) and finally release(). Role0 counts every
-    // change of the stock slave RX header (L1 scratch 0x11b000c0, 12 bytes:
-    // op|seq<<8, argument0, argument1) as role1 activity and fails with timeout
-    // once idle_ms pass without activity; begin()'s timeout stays a hard cap.
-    // Role1 fails if the link is not initialized within handshake_ms of begin.
-    void hold(U32 idle_ms, U32 handshake_ms);
-    // remote read (role0 held session; call before begin). A pending
+    // Role0, before begin: in RPC mode, while nothing is frozen, a pending
     // stock storage request (slave pool slot at primary+4) is handed to
-    // serve(context, request, session) instead of failing the session; the
+    // serve(context, request, session); the
     // handler answers it exactly once, either through the request's stock
     // executor (which queues the stock reply itself) or reply(). Requests
-    // outside the four pool slots still fail (no safe reply exists). Serving
-    // counts as role1 activity for the idle window.
+    // outside the four pool slots still fail (no safe reply exists).
     typedef void (*Serve)(void* context, U32 request, Stock121PeerSession& session);
     void serve(Serve handler, void* context);
     // Role0: answer a served request with result/errno and no data body (the
     // stock executors' own reply shape: +0x10, +0x14, then 889f6508).
     void reply(U32 request, U32 result, U32 error);
-    U32 served() const; // role0 requests handed to serve()
-    // File boot (XY Forever): image transfer with an explicit outcome.
-    // Role0 without an image calls decline() before begin(): it answers role1's
-    // first partition select (stock 0x18, no data body) with result 1, then
-    // accepts role1's release 7 as agreement on the embedded image. Role0 with
-    // a frozen image refuses on restore (0x18 argument 0, result 2) if its
-    // final identity check fails: the stock slave ISR acknowledges generic 7
-    // itself, so restore is the owner's last refusal point. Role1 treats a
-    // nonzero select/restore result as declined: it releases role0 and both
-    // boot embedded. watch(): role0 fails once idle_ms pass without a request.
-    void decline();
-    void watch(U32 idle_ms);
     bool declined() const;
     // Commit point (the boot decision; independent of later drain/close):
     // role0 once the release byte arrives after a completed transfer and
     // restore; role1 once the release reply after restore is zero.
     bool committed() const;
-    // Role1 after a complete transfer (admit phase): the CRC/SHA-verified
-    // digest the owner announced; the caller passes it to admit() after its
-    // own LDR admission instead of hashing the image a third time.
+    // Role1 after a complete transfer (admit phase): the digest the owner announced, which the
+    // caller passes to admit() after its own LDR admission.
     const xyf_core::hash::Digest& received_digest() const { return client_.digest(); }
     U32 received_crc() const { return client_.crc(); } // checked over the received bytes
-    // XY Forever menu boot (both roles, call before begin): a held session
-    // (keepalives/commands as hold()) that can also carry transfers. Role0
-    // freezes on command: freeze_blob() for small non-LDR data (the library
-    // catalog; ends after restore, the session stays held and the server
-    // waits for the next freeze) or freeze() for the boot image (ends with
-    // release 7 and the commit, as file boot). refuse() declines at run time:
-    // role1's next select is answered 1 and both boot embedded. A release 7
-    // without a frozen image also agrees on embedded. Role1 starts each
-    // transfer with transfer(); a blob is admitted by its own CRC/SHA and
-    // ends after restore (blob_done()), an image pauses at admit_image as in
-    // file boot. touch(): role0's own long work (mount, image read) is not idle.
-    void stage(U32 idle_ms, U32 handshake_ms);
     Result freeze_blob(const Byte* data, U32 size);
     void refuse();
-    void touch(U32 now_ms);
+    void touch(U32 now_ms); // role0's own long work (mount, image read) is not idle
     Result transfer(Byte* destination, U32 capacity, bool blob);
     bool blob_done() const;
     bool blob_pending() const { return blob_; } // role0, a frozen blob not yet restored
-    // One link session: role0 staged session with a serve hook. While RPC mode
-    // is on and nothing is frozen, b's stock storage requests go to the serve hook (storage
-    // server); otherwise the image protocol. The owner switches modes from b's command items.
+    // Role0: RPC mode (serve()), else b's stock storage requests are the image protocol's.
+    // The owner switches modes from b's command items.
     void set_rpc(bool on) { rpc_ = on; }
-    bool rpc() const { return rpc_; }
     U32 blobs() const; // blobs completed (role0 served / role1 received)
-    // Role0 staged: after agreement the session waits for allow_close() before
+    // Role0: after agreement the session waits for allow_close() before
     // draining and closing, so storage nested inside it can unmount first
     // (logger guards are restored last-in, first-out).
     bool agreed() const;
     void allow_close();
-    Result command(U32 value); // role1, held, link ready and idle
-    // Staged sessions (role1, link ready and idle): one command to role0 as a request.
+    Result command(U32 value); // role1, link ready and idle: a keepalive
+    // Role1, link ready and idle: one command to role0 as a request.
     // An op-10 command() is echoed by role0's stock ISR and only sampled by role0's
     // poll: it is lost when another header follows before role0 polls again (role0
     // mounting storage, Diagnosis 075). A request waits in role0's stock pool slot
@@ -195,7 +157,7 @@ public:
     // command_ack(value). So busy() ending with one more echoes() means role0's loop
     // has the command, and it acts on it before it polls again.
     Result ask(U32 value);
-    // role0, staged: b restarted alone and its stock bootloader asks.
+    // role0: b restarted alone and its stock bootloader asks.
     // Seen as the stock link open's op-10 header (handshake_value) after b's first command, or as a
     // boot request while image mode has nothing frozen (in RPC mode the serve hook decides and calls
     // follow(), as it knows install mode). From then on poll() answers nothing: it takes b's first
@@ -210,11 +172,10 @@ public:
     // code sends it. A caller about to reset the processor waits (bounded) for false:
     // the stock reset disables interrupts at once.
     bool answering() const;
-    Result release(); // role1, held, link ready and idle
-    // Role1, staged, link ready and idle: B's own file request (file_client.cpp) on this
+    // Role1, link ready and idle: B's own file request (file_client.cpp) on this
     // session's one request slot. request_slot() is the zeroed request object for a stock request
-    // builder, or 0 while the slot is taken (a keepalive, command, transfer or file request) or the
-    // session is not held. send_request() submits it as the stock RPC 889f7b12 does (done byte +4
+    // builder, or 0 while the slot is taken (a keepalive, command, transfer or file request).
+    // send_request() submits it as the stock RPC 889f7b12 does (done byte +4
     // cleared, 11a0060c) but never waits: poll() completes it. filing(): a file request is still
     // out, also after its caller stopped waiting (the slot stays in flight until the answer comes;
     // the stock code still owns the object and its buffers). Then request_value() / request_error()
@@ -226,14 +187,11 @@ public:
     U32 request_error() const { return request_[5]; }
     bool busy() const; // role1 request outstanding
     U32 echoes() const; // role1 verified op-10 echoes and command answers after the handshake
-    U32 activity() const; // role0 RX header changes seen
     U32 commands_seen() const; // role0 commands: op-10 arguments tagged command_tag, or ask() requests
     U32 last_command() const; // role0 last such argument
-    U32 last_argument() const; // role0 last op-10 argument of any kind
-    U32 max_gap() const; // role0 longest gap between activity (ms)
     static const U32 command_tag = 0x434du; // "CM" in argument bits 31..16
     // Caller supplies a real monotonic millisecond clock; timeout is for the
-    // complete selection+transfer session and may not exceed ten minutes.
+    // whole session: at most ten minutes, or no_cap.
     // Retained interrupt helpers have not been fault-injection qualified.
     Result poll(U32 now_ms);
     Result end();
@@ -247,11 +205,7 @@ public:
     // (the per-poll CRC set the link round trip, ~4 ms per request, and the USB
     // upload rate). begin(), end() and capture() still check it every time.
     static const U32 identity_interval_ms = 250;
-    // Role1 at cold entry: the stock master's deferred list
-    // still names one stale node (head == tail, no next). The master setup
-    // resets that list; capture() reports it here instead of as open work.
-    static U32 stale_deferred(); // first stale node seen (0 if none)
-    static U32 stale_deferred_last(); // latest stale node seen
+
 private:
     Stock121PeerSession(const Stock121PeerSession&);
     Stock121PeerSession& operator=(const Stock121PeerSession&);
@@ -261,14 +215,13 @@ private:
     Byte* scratch_;
     U32 scratch_capacity_, driver_, primary_, timeout_, pending_;
     U32 saved_logs_[4], request_[12], expected_bytes_, frozen_size_;
-    bool opened_, guarded_, active_, failed_, agreed_, transferring_, handshake_only_, hold_;
-    bool decline_, declined_, committed_, watch_, staged_, blob_, blob_done_, defer_close_;
+    bool opened_, guarded_, active_, failed_, agreed_, transferring_;
+    bool declined_, committed_, blob_, blob_done_, defer_close_;
     U32 blobs_;
     U32 idle_ms_, handshake_ms_, last_activity_, header_[3], expected_echo_;
-    U32 echoes_, activity_, commands_seen_, last_command_, last_argument_, max_gap_;
+    U32 echoes_, commands_seen_, last_command_;
     Serve serve_;
     void* serve_context_;
-    U32 served_;
     bool served_activity_;
     bool rpc_;
     bool asking_; // role1: the outstanding request is an ask()
@@ -282,5 +235,10 @@ private:
     Result submit(const xyf_core::peer::Request& request);
     void respond(U32 result);
 };
+// A command item's argument (ask). The low three bits stay 0: should it reach A's bootloader (seconds after a
+// restart), the stock select takes the argument & 7 as the partition: 0, the user area.
+static inline U32 command_value(U32 item, U32 sequence) {
+    return U32(Stock121PeerSession::command_tag) << 16 | (item & 0xffu) << 8 | (sequence << 3 & 0xf8u);
+}
 }}
 #endif

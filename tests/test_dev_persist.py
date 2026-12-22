@@ -46,13 +46,7 @@ class Memory:
     def sha256(self, path, size):
         return hashlib.sha256(self.data[path]).digest()
 
-    def retain(self, refs, content):
-        pass
-
-    def collect(self):
-        pass
-
-    def publish(self, folder, files):
+    def replace(self, folder, files):
         package_store.validate(files)
         if self.error == 'upload':
             raise OSError('interrupted upload')

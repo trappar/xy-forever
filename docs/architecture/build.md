@@ -27,6 +27,8 @@ abandoned; our MTP responder uses the file engine from the main loop.
 |---|---|---|
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
 | `--xyf-crash-trigger` | device test: the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/device/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
+| `--xyf-frames` | the product plus the frame log, for measuring (`xyf-host frames`, `scripts/device/paces.py`) | measuring |
+| `--xyf-uninstall-rehearsal` | device test: the product whose uninstall skips the stock boot write (`scripts/device/uninstall_rehearsal.py`) | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the

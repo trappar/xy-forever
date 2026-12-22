@@ -1,16 +1,16 @@
 // The Settings page's picks (src/manage/settings.ts): shown at once and sent as the OP-XY's own knob; one the OP-XY
 // refuses goes back with its reason; USB mode MTP asks first and, once sent, ends the connection with the way back; a
 // change made on the OP-XY shows at the next check. A fake connection whose settings.get answers what settings.set set.
+import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
-import { XyfError } from 'xy-forever';
-import type { Client } from 'xy-forever';
+import { XyfError, settingsGet } from 'xy-forever';
+import type { Client, DeviceSettings } from 'xy-forever';
 import { SERIAL_OFF_TEXT } from 'xy-forever/app';
 import { confirmAction } from '@/app/ask.tsx';
 import { useConnection } from '@/link/connection.ts';
 import { queryClient } from '@/link/device.ts';
 import { notice } from '@/app/notice.ts';
-import { checkSettings, pickSetting, readSettings } from '@/manage/settings.ts';
-import type { Settings } from '@/manage/settings.ts';
+import { checkSettings, pickSetting } from '@/manage/settings.ts';
 
 vi.mock('@/app/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
 vi.mock('@/app/ask.tsx', () => ({ confirmAction: vi.fn() }));
@@ -19,19 +19,22 @@ const failures = () =>
     .mocked(notice)
     .mock.calls.filter(([, kind]) => kind === 'error')
     .map(([text]) => text);
-const shown = () => queryClient.getQueryData<Settings>(['settings'])?.device?.values;
+const shown = () => queryClient.getQueryData<DeviceSettings>(['settings'])?.values;
 const settled = () => vi.waitFor(() => expect(queryClient.isMutating()).toBe(0));
 const NEWER = 'settings.json is from a newer XY Forever: kept unchanged.';
 
-/** A connected OP-XY (confirm on, the rest the defaults); refuse: settings.set answers refused, as with a newer file. */
-async function connected(refuse = false) {
+let leave = (): void => {};
+/** A connected OP-XY (confirm on, the rest the defaults); refuse: the settings whose settings.set
+ * answers refused, as with a newer file. The settings are shown, as on the page (read again when asked). */
+async function connected(...refuse: number[]) {
   const values = { power_on: 0, usb: 0, confirm: 1, saver: 0, workspaces: 1 };
   const sets: number[][] = [];
   const call = vi.fn(async (name: string, request: { setting: number; value: number }) => {
     if (name === 'settings.get') return { version: 1, ...values, newer: 0, saving: 0 };
     if (name !== 'settings.set') throw new Error(name);
     sets.push([request.setting, request.value]);
-    if (refuse) throw new XyfError('refused', 'settings.set: refused', { status: 14, fields: { reason: NEWER } });
+    if (refuse.includes(request.setting))
+      throw new XyfError('refused', 'settings.set: refused', { status: 14, fields: { reason: NEWER } });
     values[(['power_on', 'usb', 'confirm', 'saver', 'workspaces'] as const)[request.setting]!] = request.value;
     return { version: 1, reason: '' };
   });
@@ -43,11 +46,14 @@ async function connected(refuse = false) {
     info: { hello: { answers: () => true } },
   } as unknown as Client;
   useConnection.setState({ client });
-  queryClient.setQueryData(['settings'], await readSettings(client));
+  const page = new QueryObserver(queryClient, { queryKey: ['settings'], queryFn: () => settingsGet(client) });
+  leave = page.subscribe(() => {});
+  await vi.waitFor(() => expect(shown()).toBeDefined());
   return { sets, values, client };
 }
 
 afterEach(() => {
+  leave();
   vi.mocked(notice).mockClear();
   vi.mocked(confirmAction).mockReset();
   useConnection.setState({ client: null, held: false });
@@ -56,9 +62,8 @@ afterEach(() => {
 
 it('a pick shows at once and is sent as the setting and its value', async () => {
   const { sets } = await connected();
-  const picking = pickSetting('saver', 4);
-  expect(shown()?.saver).toBe(4);
-  await picking;
+  void pickSetting('saver', 4);
+  await vi.waitFor(() => expect(shown()?.saver).toBe(4));
   await settled();
   expect(sets).toEqual([[3, 4]]);
   expect(confirmAction).not.toHaveBeenCalled();
@@ -66,11 +71,25 @@ it('a pick shows at once and is sent as the setting and its value', async () => 
 });
 
 it('one the OP-XY refuses goes back, and the notice says why', async () => {
-  await connected(true);
+  const { sets } = await connected(2);
   await pickSetting('confirm', 0);
-  await settled();
+  await vi.waitFor(() => expect(failures()).toEqual([NEWER]));
+  expect(sets).toEqual([[2, 0]]);
   expect(shown()?.confirm).toBe(1);
-  expect(failures()).toEqual([NEWER]);
+});
+
+it('one the OP-XY refuses leaves the picks made after it as they are', async () => {
+  const { sets } = await connected(2);
+  void pickSetting('confirm', 0);
+  void pickSetting('saver', 4); // made before the first is refused
+  await vi.waitFor(() =>
+    expect(sets).toEqual([
+      [2, 0],
+      [3, 4],
+    ]),
+  );
+  await settled();
+  await vi.waitFor(() => expect(shown()).toMatchObject({ confirm: 1, saver: 4 }));
 });
 
 it('USB mode MTP asks first: cancelled, nothing is sent; confirmed, it is sent and the app disconnects', async () => {
@@ -81,9 +100,9 @@ it('USB mode MTP asks first: cancelled, nothing is sent; confirmed, it is sent a
   expect([sets, shown()?.usb]).toEqual([[], 0]);
   vi.mocked(confirmAction).mockResolvedValue(true);
   await pickSetting('usb', 1);
+  await vi.waitFor(() => expect(client.close).toHaveBeenCalled());
   await settled();
   expect(sets).toEqual([[1, 1]]);
-  expect(client.close).toHaveBeenCalled();
   expect(useConnection.getState()).toMatchObject({ client: null, held: true });
   expect(failures()).toEqual([SERIAL_OFF_TEXT]);
 });

@@ -22,6 +22,7 @@ import {
   sequenceReport,
 } from 'xy-forever';
 import type { Client } from 'xy-forever';
+import { orMissing } from 'xy-forever/app';
 import { STOCK_121 } from '@/install/checks.ts';
 import type { Verdict } from '@/install/checks.ts';
 import { InstallStop } from '@/install/installer.ts';
@@ -112,28 +113,14 @@ const stoppedVerdict = (reason: string): Verdict => ({
 
 /** The setup's own record: 'running' from its first write, 'done' once it ended, null before it began. */
 async function setupRecord(client: Client): Promise<unknown> {
-  try {
-    return parseRecord(await client.readFile(SETUP_FILE), SETUP_SCHEMA)?.['state'];
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return null;
-    throw error;
-  }
-}
-
-/** A library entry's manifest fields, or null when it is not there. */
-async function entryInfo(client: Client, id: string): Promise<Record<string, string> | null> {
-  try {
-    return await client.libraryEntry(id);
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return null;
-    throw error;
-  }
+  const data = await orMissing(client.readFile(SETUP_FILE), null);
+  return data && parseRecord(data, SETUP_SCHEMA)?.['state'];
 }
 
 /** Whether the library has no opxy-121 entry (false while a job holds the storage). */
 async function stockMissing(client: Client): Promise<boolean> {
   try {
-    return (await entryInfo(client, ENTRY)) === null;
+    return (await orMissing(client.libraryEntry(ENTRY), null)) === null;
   } catch (error) {
     if (isXyfError(error, 'busy')) return false;
     throw error;
@@ -142,7 +129,7 @@ async function stockMissing(client: Client): Promise<boolean> {
 
 /** InstallStop when entry opxy-121 holds other firmware. `busy` (the setup runs) is thrown. */
 async function checkEntry(client: Client): Promise<void> {
-  const info = await entryInfo(client, ENTRY);
+  const info = await orMissing(client.libraryEntry(ENTRY), null);
   if (info && info['sha256'] !== STOCK_121.sha256) {
     throw new InstallStop({
       kind: 'refuse',
@@ -157,13 +144,7 @@ async function defaultListed(client: Client): Promise<boolean> {
   const id = (await client.readState())?.default;
   if (!id) return false;
   if (id === ENTRY) return true;
-  try {
-    await client.libraryEntry(id);
-    return true;
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return false;
-    throw error;
-  }
+  return (await orMissing(client.libraryEntry(id), null)) !== null;
 }
 
 /**
@@ -175,10 +156,7 @@ async function defaultListed(client: Client): Promise<boolean> {
  * (yet). InstallStop: an opxy-121 entry holding other firmware.
  */
 export async function installState(client: Client, release: ReleasePin): Promise<Setup> {
-  const job = await jobStatus(client).catch((error: unknown) => {
-    if (isXyfError(error, 'not_found')) return null;
-    throw error;
-  });
+  const job = await orMissing(jobStatus(client), null);
   if (
     (job?.detail === ADOPT_DETAIL || job?.detail === PREVIOUS_DETAIL) &&
     job.phase === 'failed' &&

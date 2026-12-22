@@ -46,7 +46,7 @@
     @apply text-primary;
   }
   :is(button, a, input, summary, [tabindex]):focus-visible,
-  label:focus-within {
+  label:has(:focus-visible) {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
   }

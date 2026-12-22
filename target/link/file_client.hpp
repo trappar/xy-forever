@@ -6,9 +6,9 @@ namespace xyf_core { namespace hash {
 class Sha256;
 }}
 // Processor B's file client (docs/architecture/link.md): B's own requests to
-// A's file engine, each one ending within a time limit. It replaced B's 12 stock posix client
-// calls, which submit through 889f869e -> 889f7b12 and spin on the request's done byte with no
-// limit (a silent A froze B for good; the builder now forbids both entries).
+// A's file engine, each one ending within a time limit. Never the stock posix client calls: they submit
+// through 889f869e -> 889f7b12 and spin on the request's done byte with no limit, so a silent A would
+// freeze B for good (the builder forbids both entries).
 //
 // One request = one stock request builder on the boot session's single request slot
 // (peer_services Stock121PeerSession::request_slot), submitted as 889f7b12 does but polled from
@@ -99,7 +99,7 @@ Reply unmount();
 // 1 since a request changed what A's library scan reads (firmware/, inbox/, config.json), until B
 // asks for the list again (usb_menu_files.cpp settle_end). Every request that names a path passes it.
 extern volatile uint32_t library_touched;
-// Op 9 without waiting in it (the window close at the mod job's end; yaffs's
+// Op 9 without waiting in it (a write window's close; yaffs's
 // checkpoint took 0.3 s to about 17 s on the device), so B's loop keeps answering USB meanwhile.
 // unmount_start: sent (done), or why not (busy, lost). unmount_poll, once per pass of B's loop: busy
 // while A has not answered within the bound (change_ms); then done (A's value), link (past the bound;
@@ -142,17 +142,6 @@ Reply unlink_start(const char* path);
 Reply open(const char* path, uint32_t flags);
 Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max
 Reply write(int fd, const uint8_t* data, uint32_t count);           // count <= piece_max
-// diagnostic: B's own log of its last log_entries requests to A, kept without A: every request this client
-// sends (or could not send) and the USB service's command items. An entry is 4 words: op | outcome << 8 | flags << 12
-// | (argument & 0xffff) << 16 (outcome log_pending until its caller saw one), B's clock when it left (ms), A's value,
-// A's errno & 0xffff | the ms to its outcome << 16 (0xffff: longer). log_copy: the entries, oldest first; their count.
-static const uint32_t log_entries = 32, log_pending = 0xf;
-enum LogFlag : uint32_t { log_left = 1, log_kept = 2, log_late = 4, log_unsent = 8 };
-enum LogOp : uint32_t { log_mark = 0xa0, log_command = 0xc0, log_transfer = 0xc1 };
-uint32_t log_add(uint32_t op, uint32_t argument);
-void log_end(uint32_t entry, uint32_t outcome, int32_t value, uint32_t error, uint32_t flags = 0);
-void log_note(uint32_t op, uint32_t argument);
-uint32_t log_copy(uint32_t* out);
 Reply seek(int fd, int offset);                                     // SEEK_SET
 Reply close(int fd);
 Reply mkdir(const char* path);
@@ -160,14 +149,6 @@ Reply stat(const char* path, uint8_t* record);                      // record_by
 // Why a file (or a folder) could not be opened, from A's errno: s_not_found only if nothing is there, else s_storage.
 // What frees files takes "not there" for "refers to nothing", so any other failure must never look like it.
 uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uint32_t& mounted);
-// Check a literal directory entry after a stat follows a link and reports ENOENT.
-// A scan owns at most one directory. scan_again asks the caller for another step.
-static const uint32_t scan_again = 0xffffffffu;
-struct NameScan {
-    uint32_t folder, seen;
-};
-uint32_t scan_name(const char* path, NameScan& scan, volatile uint32_t& mounted);
-uint32_t close_name_scan(NameScan& scan, volatile uint32_t& mounted);
 // s_not_found: path's folder has no such name; s_storage: it has (a link to nothing, which stat calls missing).
 uint32_t missing(const char* path, volatile uint32_t& mounted);
 Reply statfs(const char* path, uint8_t* space);                     // space_bytes
@@ -222,6 +203,7 @@ void release(volatile uint32_t& mounted); // op 9 when mounted
 uint32_t mount_epoch();
 // Counts every request A answered: moves while storage work advances, stands still when it does not.
 uint32_t answered();
+void count_answer();                         // one more (menu_link: a command item, which goes past this client)
 // B's op-8 state ready for raw requests (the mod job's file calls): a stale mount closed first (op 9),
 // then op 8 when not mounted. s_ok, else the status (link, storage).
 uint32_t mount_ready(volatile uint32_t& mounted);
@@ -257,7 +239,7 @@ Reply create_blob(const char* path);
 Reply put_blob(const uint8_t* data, uint32_t count);
 Reply put_blob_start(const uint8_t* data, uint32_t count);
 Reply close_blob();
-uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why = 0); // why: detail
+uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted);
 uint32_t make_folders(const char* path, volatile uint32_t& mounted); // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);
 uint32_t close_write(int fd, volatile uint32_t& mounted);
@@ -270,7 +252,7 @@ uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& cr
 // reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
 uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                         xyf_core::hash::Sha256* sha);
-// read_crc_ahead's reads on a file the caller opened and closes (file.hash: crc 0, SHA-256 only). probe: the reads
+// read_crc_ahead's reads on a file it opened and closes. probe: the reads
 // stopped past size, not at EOF (finish_read's 1-byte probe due before the close). mounted not stale on entry
 // (after mount_ready); a request that failed or went unanswered leaves it stale (A may still answer): no close then.
 uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256* sha, bool& probe,

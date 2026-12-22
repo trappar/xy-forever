@@ -4,11 +4,10 @@ the last change). The names, values and what each does come from the protocol sp
 P.ids.SETTINGS), the same words the web app shows. Used by `xyf settings` (xyf.py)."""
 
 import struct
-import time
 
-from . import transport
 from . import usb_proto as P
 from .common import Refused
+from .transport import unless_busy
 
 SETTINGS = P.ids.SETTINGS
 NAMES = tuple(s['name'] for s in SETTINGS)
@@ -38,34 +37,28 @@ def value_index(s, value):
     raise Refused('%s takes %s' % (s['name'], ', '.join(v['word'] for v in s['values'])))
 
 
-def _call(dev, kind, payload, sleep, clock, timeout):
+def _call(dev, kind, payload):
     """(status, body) of one request, sent again while the device answers busy (its first read of settings.json)."""
-    start = clock()
-    while True:
-        code, body = dev.call(kind, payload, timeout=P.ids.COMMANDS[kind]['timeout_ms'] / 1000.0)
-        if code != P.ids.S_BUSY or clock() - start > timeout:
-            return code, body
-        sleep(0.1)
+    timeout = P.ids.COMMANDS[kind]['timeout_ms'] / 1000.0
+    return unless_busy(dev, lambda: dev.call(kind, payload, timeout=timeout), READ_S)
 
 
-def read(dev, sleep=None, clock=time.monotonic, timeout=READ_S):
+def read(dev):
     """(status, fields or None) of settings.get: power_on, usb, confirm, saver, workspaces (value numbers), newer, saving."""
-    sleep = sleep or (lambda s: transport.pause(dev.t, s))
-    code, body = _call(dev, P.ids.SETTINGS_GET, struct.pack('<I', 1), sleep, clock, timeout)
+    code, body = _call(dev, P.ids.SETTINGS_GET, struct.pack('<I', 1))
     _, f = P.decode_reply(P.ids.SETTINGS_GET, struct.pack('<I', code) + body)
     if code or f is None:
         return code or P.ids.S_BAD_REQUEST, None
     return code, f
 
 
-def change(dev, name, value, sleep=None, clock=time.monotonic, timeout=READ_S):
+def change(dev, name, value):
     """settings.set: name (a setting's name or label) to value (its word or label). Returns the value's
     number; Refused with the device's reason (settings.json from a newer XY Forever) or a status name."""
     s = setting(name)
     index = value_index(s, value)
-    sleep = sleep or (lambda t: transport.pause(dev.t, t))
     payload = struct.pack('<III', 1, NAMES.index(s['name']), index)
-    code, body = _call(dev, P.ids.SETTINGS_SET, payload, sleep, clock, timeout)
+    code, body = _call(dev, P.ids.SETTINGS_SET, payload)
     if code == P.ids.S_REFUSED:
         raise Refused(body[4:].decode('ascii', 'replace') or 'refused')
     if code:

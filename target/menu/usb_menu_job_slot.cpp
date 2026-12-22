@@ -14,6 +14,7 @@
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_pack_list.hpp"
 #include "menu/usb_menu_reports.hpp"
+#include "platform/copy.hpp"
 namespace usb_service {
 // ContentIo (usb_menu_job_slot.hpp): the storage reads and writes every job uses.
 // read_hash's file: the half A's next answer is for, a read left out.
@@ -84,7 +85,7 @@ int ContentIo::read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out, U32 
     if (!out) return read_keep(fd, sha, spare, bytes);
     const int n = read_next(*this, fd, file_client::stream_piece, spare, bytes);
     if (n < 0 || U32(n) > room) return n;
-    for (U32 i = 0; i != U32(n); ++i) out[i] = bytes[i];
+    xyf::bytes::copy(out, bytes, U32(n));
     return sha.update(bytes, U32(n)) ? n : -1;
 }
 int ContentIo::write(int fd, const uint8_t* data, U32 n) {

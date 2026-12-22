@@ -136,7 +136,6 @@ REPORT, SAVED, ONCE, IMPORT = 0, 1, 2, 4  # menu.converge modes
 ENDED, BOOTING = 2, 3  # its states (0 idle, 1 running)
 POWER = 'power the OP-XY off, then on holding PLAY (let go at the logo)'  # said once when it is not at the menu
 READY_S = 120.0  # how long to wait for its storage (the start's recovery scan; a full yaffs scan can take tens of s)
-BUSY_S = 60.0  # a request answered busy is sent again this long (A's write window closing after a write)
 PLAIN = {  # the device's refusals, in plain words
     'busy': 'the OP-XY is busy (a content change or a saved change runs, or its menu asks to repair content):'
     ' try again when its menu is idle',
@@ -166,16 +165,6 @@ def converge(dev, mode, entry='', *, token=b''):
     )
     _, fields = P.decode_reply(P.ids.MENU_CONVERGE, struct.pack('<I', code) + body)
     return code, fields
-
-
-def patient(dev, request, timeout=BUSY_S, clock=time.monotonic):
-    """request() -> (status, ...), sent again while the device answers busy (paused between), for timeout at most."""
-    start = clock()
-    while True:
-        answer = request()
-        if answer[0] != P.ids.S_BUSY or clock() - start > timeout:
-            return answer
-        transport.pause(dev.t, 0.25)
 
 
 class Booting(Exception):

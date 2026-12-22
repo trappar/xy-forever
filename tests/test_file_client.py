@@ -167,9 +167,9 @@ class BoundsTest(unittest.TestCase):
             self.assertEqual(self.lib.readdir_result(value), entry, hex(value))
         self.assertEqual(self.lib.readdir_result(0), end)
         self.assertEqual(self.lib.readdir_result(-1), error)
-        # Both B file-client walks that read one entry at a time use it: rename depth and native metadata name lookup.
+        # The rename's depth walk, the one that reads an entry at a time, uses it.
         client = unit_text(ROOT / 'target/link/file_client.cpp')
-        self.assertEqual(client.count(' = readdir('), 2)
+        self.assertEqual(client.count(' = readdir('), 1)
         self.assertEqual(client.count('readdir_result(r.value)'), client.count(' = readdir('))
 
     def test_child_path(self):

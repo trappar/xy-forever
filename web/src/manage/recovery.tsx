@@ -7,10 +7,11 @@ import { ExternalLink } from '@/components/external-link.tsx';
 import { OFFICIAL_121_TFW } from '@/install/checks.ts';
 import { DialogTitle } from '@/components/ui/dialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { Progress } from '@/components/ui/progress.tsx';
+import { Progress, progressPercent } from '@/components/ui/progress.tsx';
+import { useSending } from '@/lib/use-sending.ts';
 import { errorText, useAction } from '@/link/device.ts';
 import { uploadSender } from '@/link/fast-upload.ts';
-import { reread } from './data.ts';
+import { reread } from './shown.ts';
 
 type Originals = Pick<RecoveryStatus, 'os' | 'content'>;
 export type RestoreOffer = Originals & { client: Client; choice: RestoreChoice | null };
@@ -23,28 +24,30 @@ type Props = { client: Client; status: Originals; close: () => void } & (
 export function RecoveryOffer(props: Props) {
   const { client, setup, close } = props;
   const input = useRef<HTMLInputElement>(null);
-  const [progress, setProgress] = useState<number | null>(null);
+  const { sending, sendingAt, sent } = useSending();
   const [error, setError] = useState('');
   const [queued, setQueued] = useState(false);
   const [saved, setSaved] = useState<RecoveryStatus | null>(null);
   const status = saved ?? props.status;
   const send = useAction(async (file: File) => {
     setError('');
-    setProgress(null);
+    sendingAt('Checking firmware', null);
     try {
       const result = await supplyRecovery(client, new Uint8Array(await file.arrayBuffer()), {
         sender: await uploadSender(),
         archiveOnly: status.os,
-        onProgress: (done, total) => setProgress(total ? (100 * done) / total : null),
-        onCheck: () => setProgress(null),
+        onProgress: (done, total) => sendingAt('Sending firmware', total ? done / total : null),
+        onCheck: () => sendingAt('Checking firmware', null),
       });
       if (result.queued) setQueued(true);
       else if (result.status.os) setSaved(result.status);
       else setError('Your OP-XY could not keep this backup. Try the original 1.2.1 .tfw.');
-      await reread('space', 'firmware');
+      await reread('space', 'firmware', 'files');
     } catch (cause) {
       if (!client.connected) throw cause;
       setError(errorText(cause));
+    } finally {
+      sent();
     }
   });
   const busy = send.isPending;
@@ -103,11 +106,11 @@ export function RecoveryOffer(props: Props) {
           {busy && (
             <div role="status" className="flex flex-col gap-2 text-sm">
               Checking and sending your file…
-              {progress !== null && <Progress label="Sending firmware" value={progress} className="h-1" />}
+              {sending && <Progress label={sending.title} value={progressPercent(sending.fraction)} className="h-1" />}
             </div>
           )}
           {error && (
-            <p role="alert" className="m-0 text-primary">
+            <p role="alert" className="m-0 text-destructive">
               {error}
             </p>
           )}

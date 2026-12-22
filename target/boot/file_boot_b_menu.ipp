@@ -120,8 +120,7 @@ void b_fetch_begin(Stock121PeerSession& session) {
     if (!b_settle(session)) return;
     usb_menu::rpc_reset(xyf_boot::item_catalog);
     b_fetch_echoes = session.echoes();
-    if (session.ask(Stock121PeerSession::command_tag << 16 | (xyf_boot::item_catalog & 0xffu) << 8 |
-                    (++b_sequence << 3 & 0xf8u)) != SessionResult::waiting) {
+    if (session.ask(peer_services::command_value(xyf_boot::item_catalog, ++b_sequence)) != SessionResult::waiting) {
         b_lost = 1;
         st.phase = 4;
         return;

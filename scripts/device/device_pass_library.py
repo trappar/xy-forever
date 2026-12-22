@@ -26,19 +26,12 @@ def change(self, scratch_info, scratch_id, fail):
     return 'menu shows %s = %r without a restart (removed again by scratch-cleanup)' % (scratch_id, label)
 
 
-def read_metadata(self, folder, artifact, extra, names, fail):
-    candidates = (package_records.NATIVE,) if names is None else (package_records.record_name(names),)
-    for name in candidates:
-        if name is None:
-            break
-        path = folder + '/' + name
-        data = self.read(path, artifact + '-' + name, *extra)
-        if data is None:
-            if names is not None:
-                raise fail('%s not readable' % path)
-            continue
-        try:
-            return {key: value.strip() for key, value in package_records.values(data, name).items()}
-        except ValueError as error:
-            raise fail('%s: %s' % (path, error)) from error
-    return {}
+def read_metadata(self, folder, artifact, extra, fail):
+    path = '%s/%s' % (folder, package_records.NATIVE)
+    data = self.read(path, '%s-%s' % (artifact, package_records.NATIVE), *extra)
+    if data is None:
+        return {}
+    try:
+        return {key: value.strip() for key, value in package_records.values(data).items()}
+    except ValueError as error:
+        raise fail('%s: %s' % (path, error)) from error

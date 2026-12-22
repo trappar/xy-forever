@@ -817,7 +817,7 @@ class FileEngineWiringTest(unittest.TestCase):
             self.server,
         )
         cw = self.body(client, 'uint32_t open_write(')
-        self.assertLess(cw.index('if (!storage_server::valid_write_path(path)'), cw.index('mount()'))
+        self.assertLess(cw.index('if (!storage_server::valid_write_path(path)'), cw.index('mount_ready(mounted)'))
         fw = self.body(self.usb, 'void file_write(uint8_t seq')
         self.assertLess(
             fw.index('storage_server::valid_write_path(path)) code = P::s_refused;'), fw.index('enter_writes()')

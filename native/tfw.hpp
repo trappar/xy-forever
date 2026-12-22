@@ -43,7 +43,7 @@ struct Header {
     Byte iv[16];
 };
 // Random-access view of the decrypted ZIP. No firmware/key file is written.
-// The source must remain immutable. open() and open_unsigned() verify no signature; open_digested()
+// The source must remain immutable. open_unsigned() verifies no signature; open_digested()
 // runs the caller's HeaderCheck (tfw::signature_check for the vendor key).
 // An optional Work must outlive the open Archive and is shared with consumers of reader().
 // If reader() returns false, the consumer can use Work::cancelled() to distinguish cancellation.
@@ -51,7 +51,6 @@ class Archive {
 public:
     Archive();
     ~Archive();
-    Status open(const input::Reader& source, const KeyProvider& keys, U32 expected_sku = op_xy_sku);
     // Reads only the header (into `header`, header_bytes long), the encrypted name and the
     // last cipher block: never the rest of the ciphertext. The caller supplies the SHA-256
     // of the ciphertext from this same immutable source (ciphertext_digest), compared with
@@ -93,9 +92,6 @@ private:
 // With a Work, each read and hash update covers at most 512 bytes.
 Status ciphertext_digest(const input::Reader& source, Byte* buffer, U32 capacity, hash::Digest& digest,
                          U32 expected_sku = op_xy_sku, Work* work = nullptr);
-// For sequential readers without a file size. Validates the first prefix_bytes and gives
-// the declared ciphertext span [start, end). The caller verifies end against actual EOF.
-Status ciphertext_span(const Byte* prefix, U32& start, U32& end, U32 expected_sku = op_xy_sku);
 const char* status_name(Status status);
 }}
 #endif

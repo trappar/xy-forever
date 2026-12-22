@@ -12,7 +12,7 @@ using U32 = uintptr_t;
 using Byte = unsigned char;
 namespace xyf_core { namespace peer {
 enum class Phase { waiting, release };
-enum class Status { ok, waiting, identity, protocol };
+enum class Status { ok, waiting, protocol };
 struct Request {
     U32 operation, argument0, argument1;
 };
@@ -70,9 +70,9 @@ struct Session {
     Diagnostic diagnostic_;
     xyf_core::peer::Server server_;
     U32 primary_ = primary_address, driver_ = 0, pending_ = 0;
-    U32 commands_seen_ = 0, last_command_ = 0, last_argument_ = 0, last_activity_ = 0;
-    U32 served_ = 0, scratch_capacity_ = 0, frozen_size_ = 0, blobs_ = 0;
-    bool staged_ = true, agreed_ = false, handshake_only_ = false, rpc_ = true;
+    U32 commands_seen_ = 0, last_command_ = 0, last_activity_ = 0;
+    U32 scratch_capacity_ = 0, frozen_size_ = 0, blobs_ = 0;
+    bool agreed_ = false, rpc_ = true;
     bool blob_ = false, served_activity_ = false, committed_ = false, declined_ = false;
     bool peer_restart_ = false;                  // F1
     U32 peer_request_ = 0, peer_ms_ = 0;
@@ -164,13 +164,6 @@ TEST_CASE("arrivals keep their command, storage or image route") {
     seen.peer_restart_ = true;
     REQUIRE(
         (seen.dispatch(100) == Result::waiting && seen.handler_calls == 0 && seen.peer_request_ == request_address));
-    // The legacy held service still serves requests through its own branch.
-    reset(1, false);
-    Session legacy;
-    legacy.staged_ = false;
-    legacy.handshake_only_ = true;
-    REQUIRE(legacy.dispatch(100) == Result::waiting);
-    REQUIRE(legacy.handler_calls == 1);
     // An invalid pool address must never reach a handler.
     reset(0, false);
     words[primary_address + 4] = 0xdead;

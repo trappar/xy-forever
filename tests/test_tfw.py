@@ -61,10 +61,6 @@ class NativeTfwTests(unittest.TestCase):
                         self.assertEqual(data, payload[offset : offset + count])
                         self.assertEqual((index, calls), (0, 1))
 
-    def test_clear_payload_never_requests_key(self):
-        source = container(b'PK hello', index=0xFE)
-        self.assertEqual(self.read(source, 0, 8, key=None), (0, b'PK hello', 0, 0))
-
     def test_index_one_uses_provider_without_embedded_keys(self):
         source = container(b'PK test', index=1)
         self.assertEqual(self.read(source, 0, 7), (0, b'PK test', 1, 1))

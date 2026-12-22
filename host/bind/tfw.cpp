@@ -52,7 +52,14 @@ void bind_tfw(nb::module_ m) {
             Keys keys = {k, 0, 0};
             std::string output(count, 'X');
             tfw::Archive archive;
-            int status = static_cast<int>(archive.open({&memory, memory.size, read_memory}, {&keys, read_key}));
+            const input::Reader package = {&memory, memory.size, read_memory};
+            const tfw::HeaderCheck unchecked = {nullptr, [](void*, const Byte*, U32) { return true; }};
+            Byte header[tfw::header_bytes];
+            hash::Digest digest;
+            tfw::Status opened = tfw::ciphertext_digest(package, header, sizeof(header), digest);
+            if (opened == tfw::Status::ok)
+                opened = archive.open_digested(package, {&keys, read_key}, digest, unchecked, header);
+            int status = static_cast<int>(opened);
             if (status == 0) {
                 const input::Reader reader = archive.reader();
                 if (!input::read(reader, offset, reinterpret_cast<Byte*>(&output[0]), count)) status = 100;

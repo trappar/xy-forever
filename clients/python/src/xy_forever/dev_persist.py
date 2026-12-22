@@ -148,10 +148,7 @@ def stage(dev, image, content, kind):
     with package_store.Session(dev) as session:
         active, slot, state = spare(session)
         files = dev_entry.entry_files(image, content, kind, slot=slot)
-        refs = [(sha256_hex(data), path) for path, data in content.items()]
-        session.retain(refs, content)
-        session.publish(package_store.LIBRARY + '/' + slot, files)
-        session.collect()
+        session.replace(package_store.LIBRARY + '/' + slot, files)
     return (slot, session.token, state), '%s staged and verified. Previous firmware: %s' % (slot, active)
 
 
@@ -172,7 +169,7 @@ def menu_always(dev):
 
 
 def save(dev, slot, token, detail):
-    code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, SAVE, slot, token=token))
+    code, _ = package_store.unless_busy(dev, lambda: device_jobs.converge(dev, SAVE, slot, token=token))
     if code:
         return False, 'refused: ' + device_jobs.plain(code)
     last = None
@@ -250,7 +247,7 @@ def verify(dev, slot, image, content, kind, state):
 
 
 def boot(dev, always):
-    code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE))  # busy while a save ends
+    code, _ = package_store.unless_busy(dev, lambda: dev.call(P.CONTINUE))  # busy while a save ends
     if code:
         return False, device_jobs.plain(code)
     booted, why = device_jobs.follow(dev, detail=lambda _: None)  # the saved plan runs first, as m4's

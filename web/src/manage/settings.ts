@@ -1,6 +1,6 @@
 // The Settings page's data: the OP-XY's settings (settings.get).
 // A pick is shown at once and sent as the OP-XY's own Settings pages take it: in effect at once, saved by the OP-XY a
-// moment later; nothing waits for that. One the OP-XY refuses is put back, with its reason in the notice. USB mode MTP
+// moment later; nothing waits for that. After one the OP-XY refuses the settings are read again, its reason in the notice. USB mode MTP
 // asks first: serial goes off, so the app disconnects and can reconnect only once it is changed back on the OP-XY.
 // A change made on the OP-XY itself shows when the page opens and when checkDevice (data.ts) sees it.
 import { MutationObserver, useQuery } from '@tanstack/react-query';
@@ -11,30 +11,10 @@ import { confirmAction } from '@/app/ask.tsx';
 import { useConnection } from '@/link/connection.ts';
 import { device, disconnect, queryClient } from '@/link/device.ts';
 import { notice } from '@/app/notice.ts';
-
-export interface Settings {
-  readonly device: DeviceSettings;
-}
-
-export async function readSettings(client: Client = device()): Promise<Settings> {
-  return {
-    device: await settingsGet(client),
-  };
-}
+import { rereadStopped, showChange } from '@/manage/shown.ts';
 
 export const useSettings = () =>
-  useQuery({ queryKey: ['settings'], queryFn: () => readSettings(), refetchOnMount: 'always' });
-
-const show = (change: (s: Settings) => Settings): void => {
-  queryClient.setQueryData<Settings>(['settings'], (s) => s && change(s));
-};
-
-/** Sends work in the device scope, after any earlier action; a failure puts before back and says why. */
-function send(before: Settings | undefined, work: () => Promise<void>): Promise<void> {
-  return new MutationObserver(queryClient, { mutationFn: work }).mutate().catch(() => {
-    if (before) queryClient.setQueryData(['settings'], before); // (the notice: link/device.ts's mutation cache)
-  });
-}
+  useQuery({ queryKey: ['settings'], queryFn: () => settingsGet(device()), refetchOnMount: 'always' });
 
 /**
  * A value picked for a setting: shown at once and sent. USB mode MTP first asks; once sent, the app disconnects (the
@@ -52,14 +32,26 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
     ))
   )
     return;
-  const before = queryClient.getQueryData<Settings>(['settings']);
-  show((s) => ({ ...s, device: { ...s.device, values: { ...s.device.values, [name]: value } } }));
-  await send(before, async () => {
-    await settingsSet(device(), name, value);
-    if (!serialOff) return;
+  const save = async (): Promise<void> => {
+    try {
+      await settingsSet(device(), name, value);
+    } catch (error) {
+      await rereadStopped('settings'); // (settings.get answers even while the OP-XY boots)
+      throw error;
+    }
+    if (!serialOff) return void rereadStopped();
     await disconnect();
     notice(SERIAL_OFF_TEXT, 'error');
-  });
+  };
+  showChange(
+    ['settings'],
+    () =>
+      queryClient.setQueryData<DeviceSettings>(
+        ['settings'],
+        (s) => s && { ...s, values: { ...s.values, [name]: value } },
+      ),
+    () => void new MutationObserver(queryClient, { mutationFn: save }).mutate().catch(() => {}), // (notice)
+  );
 }
 
 /** What checkDevice (data.ts) found not saved: a change the OP-XY could not write (config.get or settings.get saving 2,
@@ -74,11 +66,11 @@ export function sayNotSaved(what: 'inputs' | 'settings', failed: boolean): void 
 
 /** checkDevice's part (data.ts): the settings as the OP-XY has them now, shown when a change made there differs. */
 export async function checkSettings(client: Client): Promise<void> {
-  const shown = queryClient.getQueryData<Settings>(['settings'])?.device;
+  const shown = queryClient.getQueryData<DeviceSettings>(['settings']);
   if (!shown) return;
   const now = await settingsGet(client, { readMs: 0 });
   sayNotSaved('settings', now.write === 'failed');
   if (useConnection.getState().client !== client || queryClient.isMutating() > 0) return; // a pick of ours meanwhile
   if (JSON.stringify([now.values, now.newer]) !== JSON.stringify([shown.values, shown.newer]))
-    show((s) => ({ ...s, device: now }));
+    queryClient.setQueryData<DeviceSettings>(['settings'], now);
 }
