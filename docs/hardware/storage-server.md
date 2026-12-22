@@ -64,9 +64,9 @@ A holds `/yaffs2` read-only and changes it in a read-write window. A mount reads
   then the flag and the deny gates.
 
 The checkpoint's page writes have no result to check: the media write (`88a3454a`) repeats until the eMMC reports
-success. Without a free block the save fails and leaves `+0xec` 0; only for its last page is that ignored (`889fd168`),
-which the position `+0x10c` shows (16 after a written page). Every write collects garbage until a checkpoint fits
-(`889ff20a`), so this is rare.
+success, without a limit: a lasting eMMC error hangs A until a power cycle. Without a free block the save fails and leaves `+0xec` 0; only for its last page is that ignored (`889fd168`),
+which the position `+0x10c` shows (16 after a written page). While the erased blocks are too few for a
+checkpoint, each write first collects garbage, in at most two passes (`889ff20a`), so this should be rare.
 
 The full unmount and mount still run when the volume has no checkpoint (`+0xec`), when the folders of unlinked and
 deleted objects (`+0xdbc`, `+0xdc0`; a read-write mount empties them, `88a00c90`) are not empty, or when a handle is open

@@ -599,7 +599,8 @@ class SimulatorTest(unittest.TestCase):
     @pytest.mark.sim
     def test_no_room_for_the_checkpoint(self):
         """The storage nearly full: the window closes without yaffs's checkpoint, so the read-only mount after it fails.
-        The menu answers, files say so, and the next start repairs the volume with the file intact."""
+        The menu answers, files say so, and the next start repairs the volume with the file intact. This is the save that
+        fails as a whole (+0xec 0); the one that misses only its last page is v3_write_lifecycle_test.cpp's."""
         dev = self.connect(startup_ready=True)
         self.sim.set('no_checkpoint', 1)
         data = b'kept\n' * 300
