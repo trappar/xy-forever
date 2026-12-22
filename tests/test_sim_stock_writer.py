@@ -8,23 +8,34 @@ import zlib
 import pytest
 import test_simulator as support
 from conftest import verified_build
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from test_simulator import P, ids, sim
 
 from xyf_dev.host import xyf_host
 
-KEY = bytes((0xA5 + i * 29) & 255 for i in range(256))  # the representation's period: 256 bytes
+KEY, IV = bytes(range(40, 72)), bytes(range(1, 17))  # made up: the simulated OTP's, host/sim/boot_crypto.hpp's
+OTP = b'\x03\x10' + KEY[:16] + b'\x04\x10' + KEY[16:]
+SLOT = 0x400000
 
 
-def represented(data):
-    key = (KEY * (len(data) // 256 + 1))[: len(data)]
-    return (int.from_bytes(data, 'little') ^ int.from_bytes(key, 'little')).to_bytes(len(data), 'little')
+def encrypted(data):
+    aes = Cipher(algorithms.AES(KEY), modes.CBC(IV)).encryptor()
+    return aes.update(data[: len(data) & ~15])
+
+
+def plain_slot(image):
+    """An active boot partition whose image is not encrypted (its header's byte 13 is 0)."""
+    return struct.pack('<3IB', 3, len(image), zlib.crc32(image), 1).ljust(512, b'\0') + image
 
 
 @unittest.skipIf(sim.available() or not sim.STOCK_OS.is_file(), 'simulator fixtures unavailable')
 class StockWriterIntegration(unittest.TestCase):
     setUpClass = classmethod(support.SimulatorTest.setUpClass.__func__)
     tearDownClass = classmethod(support.SimulatorTest.tearDownClass.__func__)
-    setUp = support.SimulatorTest.setUp
+
+    def setUp(self):
+        support.SimulatorTest.setUp(self, otp=OTP)
+
     tearDown = support.SimulatorTest.tearDown
     connect = support.SimulatorTest.connect
     wait = support.SimulatorTest.wait
@@ -60,9 +71,50 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(xyf_host.progress_summary([]), 'progress: no events')
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(stock), zlib.crc32(stock)))
-        self.assertEqual(raw[512 : 512 + len(stock)], represented(stock))
-        self.assertEqual(raw[12:22], b'\x01\x01XYFSIM01')
+        self.assertEqual(raw[512 : 512 + (len(stock) & ~15)], encrypted(stock))
+        self.assertEqual(raw[12:14], b'\x01\x01')
         self.assertEqual(dev.uninstall(hashlib.sha256(stock).digest())[0], ids.S_STATE)  # staging used up
+
+    @pytest.mark.sim
+    def test_a_wrongly_encrypted_image_never_becomes_the_active_one(self):
+        """Kept: the stock writer and the read-back both compare ciphertext with ciphertext, so only this check sees a
+        wrong key or a byte changed after the encryption. Before sector 0: the version that ran stays active and
+        whole, the host gets its answer, the menu comes back and its log says why. A power cut there leaves the same."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        old = plain_slot(b'the version before' * 1000)
+        media = self.dir / 'bootpart.bin'
+        with media.open('wb') as f:
+            f.write(old)
+        commit = (len(data) + 512 + 65535) // 65536 + (len(data) // 512 + 1 + 127) // 128 + 1
+        for fault, cut in ((1, 0), (2, 0), (0, commit - 1), (0, 0)):
+            with self.subTest(fault=fault, cut=cut):
+                dev = self.connect(startup_ready=True)
+                boots = self.sim.status()['b_boots']
+                self.assertEqual(dev.stage(data), 0)
+                self.sim.set('boot_fault', fault)
+                if cut:
+                    self.sim.set('cut_after', cut)
+                    with self.assertRaises((OSError, TimeoutError)):
+                        dev.install(hashlib.sha256(data).digest())
+                    self.wait(lambda s: s['cuts'] == 1, 'the power cut')
+                else:
+                    self.assertEqual(
+                        dev.install(hashlib.sha256(data).digest())[:2],
+                        (ids.S_INSTALL, 0) if fault else (0, len(data)),
+                    )
+                raw = media.read_bytes()
+                if not (fault or cut):  # the next good install
+                    self.assertEqual((raw[12], raw[SLOT + 12]), (0, 1))
+                    break
+                dev.t.close()
+                self.restarted(boots)
+                raw = media.read_bytes()
+                self.assertEqual((raw[: len(old)], raw[SLOT + 12]), (old, 0))
+                self.assertEqual(self.sim.status()['partition'], 0)
+                if fault:
+                    self.connect(startup_ready=True)  # its first write is done
+                    kept = (self.dir / 'yaffs2/xy-forever/log/menu.txt').read_text()
+                    self.assertEqual(kept.count('restart: install refused'), fault)
 
     def usb_lines(self):
         """The activity lines the menu drew, in order ("none": it went)."""

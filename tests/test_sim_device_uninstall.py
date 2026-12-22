@@ -18,7 +18,6 @@ from test_sim_adopt import KEPT, OFFICIAL, AdoptBase, seeder
 from test_sim_content_set import ENV, official_env
 from test_sim_firmware_import import FACTORY, firmware
 from test_sim_pack_import import OTP
-from test_sim_stock_writer import represented
 from test_xyf import assemble
 from test_xyf_stage2_service import stage2_file
 
@@ -403,6 +402,19 @@ class PreviousUninstall(UninstallBase):
         self.assertEqual(self.own(), set(self.OWN))
 
     @pytest.mark.gate
+    def test_a_boot_image_that_does_not_check_leaves_xy_forever_and_the_previous_os(self):
+        """The restart from inside the stock writer (install_commit): as a power cut at that point."""
+        self.sim.set('boot_fault', 2)
+        boots = self.sim.status()['b_boots']
+        self.restore()
+        self.wait(lambda: self.sim.status()['b_boots'] > boots and self.sim.status()['listening'], 'the restart')
+        raw = (self.dir / 'bootpart.bin').read_bytes()
+        self.assertFalse(any(raw[:512]) or any(raw[0x400000 : 0x400000 + 512]))  # no sector 0 written
+        self.sim.set('boot_fault', 0)
+        self.boots_previous()
+        self.assertIn('restart: install refused', (self.root / 'xy-forever/log/menu.txt').read_text())
+
+    @pytest.mark.gate
     def test_a_failed_restore_says_to_finish_or_undo_it(self):
         self.fault(7, kind=1)  # the second stock file
         self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed restore')
@@ -751,7 +763,7 @@ class DeviceUninstall(UninstallBase):
                     self.assertEqual(raw[512 : 512 + len(manager)], manager)
                     self.assertTrue((self.root / 'xy-forever/firmware/opxy-121/os.ldr').is_file())
                 if new:
-                    self.assertEqual(second[512 : 512 + len(self.image)], represented(self.image))
+                    self.assertEqual(second[512 : 512 + len(self.image)], self.image)
                 self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image if at >= publish else manager)
                 for path, expected in KEPT.items():
                     self.assertEqual((self.root / 'content' / path).read_bytes(), expected)

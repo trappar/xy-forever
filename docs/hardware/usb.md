@@ -15,6 +15,16 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   wrappers `889f65f0`/`889f683c`/`889f6a6a`/`889f6abe` use local MMC on A and synchronous RPC on B
   (role byte `8807cac4`). The [simulator model](../architecture/simulator.md#stock-boot-writer-model)
   preserves the failure/commit ordering with explicitly artificial encryption.
+- **What the writer checks, and what it doesn't (1.2.1):** it encrypts the staging in place (`11a02170`), and its
+  read-back compares the flash with that, so an image encrypted with a wrong key passes; of the mismatches
+  only the last sector's counts (R7 is cleared for each, `88a06f22`). After the "finally, write sector 0" log line
+  (`88a06fac`) it commits (`88a06fc8`) and erases block 0 of the other partition, so the version before is gone when
+  it returns. The next start's reader `88a07240` takes the first active partition, decrypts it (`88a07438`) and
+  compares its CRC-32 with the header's (`88a07480`). On a mismatch it returns 0 without trying the other partition,
+  and both its callers (`88a352b6`, `88a35c0a`) then idle for good: no OS, no message. Only the dev menu helps.
+- **XY Forever's own check:** at that log line, `install_commit` decrypts the staging in code and compares its CRC-32
+  with the sent image's. On a mismatch it never returns to the writer: it selects partition 0 and restarts, with the
+  version before still active. Key: OTP selectors 3 and 4, as the writer's; IV: `11802908`; header: `11802920`.
 - **Reach audit:** a reach audit of 560 functions found no SPI-flash, metadata,
   updater or companion call.
 - **USB:** CDC serial on B. smxUSBD start `88a35044` / stop `88a34fec`. The stale

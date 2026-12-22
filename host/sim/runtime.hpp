@@ -181,6 +181,9 @@ struct Shared {
     // set rename_fault N, rename_fault_kind K: the Nth yaffs rename on A from now fails with EIO
     // (K 1, nothing renamed), is followed by a power cut (K 2) or leaves A silent from then on (K 3: a_silent).
     std::atomic<int32_t> rename_fault, rename_fault_kind;
+    // set boot_fault 1: the stock boot partition writer encrypts with another key than it was given; 2: one byte of each
+    // piece flips in the staging after its encryption, before it is written.
+    std::atomic<int32_t> boot_fault;
     // set read_fault N, read_fault_kind K: the Nth read of a file in xy-forever/tmp/ (an upload, a package's
     // staged file) on A from now fails with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's
     // read-back, file.hash.

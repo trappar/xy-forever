@@ -35,7 +35,13 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     const uint32_t words[3] = {3, size, xyf::crc::update(0, image, size)};
     memcpy(header, words, sizeof(words));
     header[12] = 1;
-    boot_crypto_mark(header);                        // crypt_prepare success represented, never real AES
+    uint8_t key[32];
+    header[13] = boot_key(key);                      // 88a06a0c: without the OTP's key the image stays plain
+    boot_header(header);
+    if (header[13] && boot_fault(1)) key[31] ^= 1;   // the packet engine lost the key it was given
+    const BootEncrypt aes(key);
+    uint8_t chain[16];
+    memcpy(chain, boot_iv, 16);
     if (const uint32_t error = boot_select(1)) return error;
     while (boot_read(0, back, 1)) {}
     uint32_t target = 1;
@@ -56,9 +62,10 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     for (uint32_t s = 0; s < sectors; s += 128) {
         const uint32_t n = sectors - s < 128 ? sectors - s : 128;
         uint8_t* chunk = image + s * 512;
-        boot_crypt(chunk, n * 512, s * 512);          // mutates padding too, once before write retries
         snprintf(text, sizeof(text), "write sectors: %u-%u", 1 + s, s + n);
         stock_log(text);
+        if (header[13]) aes.cbc(chain, chunk, n * 512); // mutates padding too, once before write retries
+        if (boot_fault(2)) chunk[n * 512 / 2] ^= 1;
         while (boot_write(1 + s, chunk, n)) {}
     }
     bool mismatch = false;

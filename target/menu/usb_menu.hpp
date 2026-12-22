@@ -245,6 +245,8 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc);
 // boot.install's progress (1.37): 88a06a7e is one blocking call with no progress of its own, but it logs each
 // 128-sector write as "write sectors: FIRST-LAST" (mmc_tools[117]). The LAST sector of such a line, else 0.
 uint32_t writer_sectors(const char* line);
+// The line it logs after its own read-back, before the header that makes the new image the active one.
+bool writer_commits(const char* line);
 }}
 #include "menu/usb_menu_service.hpp" // the service's calls (device and simulator)
 #endif

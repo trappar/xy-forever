@@ -4,6 +4,9 @@
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
+#include "menu/usb_menu_home.hpp"
+#include "platform/otp_keys.hpp"
+#include "../../native/aes.hpp"
 namespace usb_service {
 // The RAM-only A admission rehearsal (XYF_A_STAGE: the lab build, never the product): one request left out per menu pass. No
 // writer or filesystem mutation.
@@ -228,6 +231,58 @@ void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_tfw_check, seq, p, code == P::s_ok ? sizeof(p) : 4);
 }
 
+// ---- The encrypted image, before it counts ------------------------------------------------------------------------
+// The stock writer encrypts the staging in place and then, as verify() does, compares the flash with that: neither
+// notices a wrong key, and the writer's last steps retire the version that ran before (docs/hardware/usb.md). So
+// when it logs that sector 0 comes next, the staging is decrypted here and its CRC-32 compared with the sent image's.
+// The stock 1.2.1 image: the header it is about to write and the IV of its encryption.
+static const U32 writer_header = 0x11802920u, writer_encrypted = 13, writer_iv = 0x11802908u;
+static U32 install_reply XYF_DATA = 0; // the request a refusal answers: type << 8 | seq (0: a job's install)
+__attribute__((noinline, noclone)) bool install_key(xyf_core::crypto::Aes256& aes) {
+    uint8_t key[otp_keys::aes_key_bytes];
+    const bool read = otp_keys::aes_key(0, 0, key) && aes.initialize(key);
+    for (U32 i = 0; i != sizeof(key); ++i) *static_cast<volatile uint8_t*>(key + i) = 0;
+    return read;
+}
+bool staged_opens(U32 size, U32 crc) {
+    if (!byte(writer_header + writer_encrypted)) return xyf::crc::update(0, staged, size) == crc;
+    xyf_core::crypto::Aes256 aes; // erases its key schedule at the end
+    if (!install_key(aes)) return false;
+    uint8_t* const plain = XYF_PTR(uint8_t*, readback_buffer);
+    const uint8_t* before = XYF_PTR(const uint8_t*, writer_iv);
+    U32 running = 0;
+    for (U32 at = 0; at < size;) {
+        const U32 n = size - at < readback_sectors * 512 ? size - at : readback_sectors * 512;
+        for (U32 i = 0; i < n; i += 16) {             // whole blocks: the staging is padded to its sector
+            const uint8_t* const block = staged + at + i;
+            aes.decrypt(block, plain + i);
+            for (U32 k = 0; k != 16; ++k) plain[i + k] ^= before[k];
+            before = block;
+        }
+        running = xyf::crc::update(running, plain, n);
+        at += n;
+    }
+    return running == crc;
+}
+// From the writer's log hook. Returning would let it write sector 0, so a refusal restarts instead: the version that
+// ran before is still the active one.
+void install_commit() {
+    if (staged_opens(put_expected, result.put_crc)) return;
+    unhook_logs();
+    for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
+    result.install_status = P::s_install;
+    say("Install FAILED.", "The version installed before stays.");
+    if (install_reply) {
+        uint8_t p[16] = {};
+        P::put32(p, P::s_install);
+        send(uint8_t(install_reply >> 8), uint8_t(install_reply), p, sizeof(p));
+    }
+    menu_log_restart("restart: install refused, its encrypted image is wrong", "the version installed before stays");
+    home_reboot(reboot_menu);
+    say("Internal link lost.", "Turn the OP-XY off and on."); // home_reboot came back
+    for (;;) {}
+}
+
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
 // staged image. UNINSTALL differs only in the image acceptance (the exact
 // stock 1.2.1 os.ldr instead of an XY Forever build) and the reply type.
@@ -287,8 +342,9 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
 }
 void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {
     host_installs = 1;
+    install_reply = U32(uninstall ? P::t_uninstall : P::t_install) << 8 | seq;
     const U32 code = write_staged(payload, length, uninstall);
-    host_installs = 0;
+    install_reply = host_installs = 0;
     uint8_t p[16];
     P::put32(p, code);
     P::put32(p + 4, result.install_written);

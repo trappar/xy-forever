@@ -1,6 +1,5 @@
 // host/sim/stock_boot.ipp: the simulator's real stock writer shim with observable local media/RPC stand-ins: both role
-// routes, ABI, retries and commit/cut ordering. Synthetic media only: the XOR representation tests buffer ownership
-// and ciphertext readback; it supplies no cryptographic evidence about the real bootloader. Then B's INSTALL read-back
+// routes, ABI, retries and commit/cut ordering, on synthetic media. Then B's INSTALL read-back
 // after the writer (target/menu/usb_menu_files.cpp verify, cut from the source at build time) with a failed
 // select or
 // media call at every one.
@@ -17,8 +16,8 @@
 #include "platform/crc32.hpp"
 
 namespace {
-using xyf_sim::boot_crypt;
-using xyf_sim::boot_crypto_mark;
+using xyf_sim::boot_iv;
+using xyf_sim::BootEncrypt;
 struct State {
     uint32_t capacity = 0x40000;
     std::atomic<int32_t> partition{0}, fail_select{0};
@@ -38,6 +37,10 @@ struct Cut {};
 struct Stuck {};
 void log(const char*, ...) {}
 void stock_log(const char*) {}
+const uint8_t otp_key[32] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
+bool boot_key(uint8_t* key) { return memcpy(key, otp_key, 32); }
+void boot_header(const uint8_t*) {}
+bool boot_fault(int32_t) { return false; }
 bool sectors_io(bool write, uint32_t sector, uint32_t count, uint8_t* data) {
     REQUIRE((selected == 1 || selected == 2));
     REQUIRE((sector + count) * 512 <= shared->capacity);
@@ -163,8 +166,8 @@ void run(uint32_t r, const std::string& test) {
     REQUIRE(body_reads == int((size >> 9) + 1));
     REQUIRE((image != plain && image.back() != plain.back())); // padded staging mutated
     REQUIRE(!memcmp(media[1].data() + 512, image.data(), image.size()));
-    xyf_sim::boot_crypt(image.data(), uint32_t(image.size()));
-    REQUIRE(image == plain);                           // representation is reversible, not AES evidence
+    xyf_sim::boot_decrypt(otp_key, image.data(), uint32_t(image.size()));
+    REQUIRE(image == plain);
     REQUIRE(!media[0][12]);                            // even when new verify failed
     REQUIRE((writes.front().partition == 2 && writes.front().sector == 0));
     REQUIRE((writes.back().partition == 1 && writes.back().sector == 0));
@@ -173,7 +176,7 @@ void run(uint32_t r, const std::string& test) {
         REQUIRE(writes.size() == 3);                  // body verify failure skips only header commit
     } else {
         REQUIRE(result == (test == "header" ? 0 : size));
-        REQUIRE((media[1][12] && xyf_sim::boot_crypto_model(media[1].data())));
+        REQUIRE((media[1][12] && media[1][13] == 1));
         uint32_t header[3];
         memcpy(header, media[1].data(), 12);
         REQUIRE((header[0] == 3 && header[1] == size && header[2] == xyf::crc::update(0, plain.data(), size)));

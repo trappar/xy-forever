@@ -31,20 +31,25 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {
            xyf::usbp::get32(sector + 8) == crc && sector[12] != 0 && sector[13] <= 1;
 }
 
-uint32_t writer_sectors(const char* line) {
-    static const char key[] = "write sectors: ";
+// Past the text in the line; null when it is not there.
+static const char* past(const char* line, const char* text) {
     for (; line && *line; ++line) {
         uint32_t k = 0;
-        while (key[k] && line[k] == key[k]) ++k;
-        if (key[k]) continue;
-        const char* p = line + k;
-        if (*p < '0' || *p > '9') return 0;
-        while (*p >= '0' && *p <= '9') ++p;
-        if (*p++ != '-' || *p < '0' || *p > '9') return 0;
-        uint32_t last = 0;
-        for (; *p >= '0' && *p <= '9' && last < 0x10000000u; ++p) last = last * 10 + uint32_t(*p - '0');
-        return last;
+        while (text[k] && line[k] == text[k]) ++k;
+        if (!text[k]) return line + k;
     }
-    return 0;
+    return nullptr;
+}
+
+bool writer_commits(const char* line) { return past(line, "finally, write sector 0"); }
+
+uint32_t writer_sectors(const char* line) {
+    const char* p = past(line, "write sectors: ");
+    if (!p || *p < '0' || *p > '9') return 0;
+    while (*p >= '0' && *p <= '9') ++p;
+    if (*p++ != '-' || *p < '0' || *p > '9') return 0;
+    uint32_t last = 0;
+    for (; *p >= '0' && *p <= '9' && last < 0x10000000u; ++p) last = last * 10 + uint32_t(*p - '0');
+    return last;
 }
 }}
