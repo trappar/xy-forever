@@ -1,4 +1,6 @@
 // The Device page's canvas. Cache the figure-eight and the random sparkle of each dot until the canvas changes size.
+import { DotPaint } from '@/lib/dot-paint.ts';
+
 const LAP = 8000,
   TAU = Math.PI * 2;
 
@@ -25,11 +27,14 @@ export class Field {
   private cx = 0;
   private cy = 0;
   private dots: Dot[] = [];
+  private readonly paint: DotPaint;
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
     private readonly hero = false,
-  ) {}
+  ) {
+    this.paint = new DotPaint(ctx);
+  }
 
   private curve(u: number): [number, number] {
     const t = u * TAU;
@@ -56,6 +61,7 @@ export class Field {
     if (w !== this.w || h !== this.h || traceHeight !== this.traceHeight || traceMiddle !== this.traceMiddle)
       this.layout(w, h, traceHeight, traceMiddle);
     this.shade(quiet);
+    this.paint.clear(w, h);
     return true;
   }
 
@@ -110,6 +116,7 @@ export class Field {
           sp: 0.0004 + Math.random() * 0.0008,
         });
       }
+    this.paint.layout(this.dots.length, step);
   }
 
   private shade(quiet: readonly DOMRect[]): void {
@@ -133,14 +140,11 @@ export class Field {
   }
 
   draw(T: number, moving: boolean): void {
-    const ctx = this.ctx;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, this.w, this.h);
     const p = (T / LAP) % 1,
       hd = this.curve(p),
       hs = this.a * 0.09,
       hs2 = 2 * hs * hs;
-    for (const d of this.dots) {
+    for (const [i, d] of this.dots.entries()) {
       let g = 40 - 16 * d.quiet,
         spark = 0;
       if (moving) {
@@ -174,10 +178,7 @@ export class Field {
       cr += (255 - cr) * lift;
       cg += (236 - cg) * lift;
       cb += (200 - cb) * lift;
-      ctx.fillStyle = `rgb(${cr | 0},${cg | 0},${cb | 0})`;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, r, 0, TAU);
-      ctx.fill();
+      this.paint.dot(i, d.x, d.y, cr, cg, cb, r);
     }
   }
 }

@@ -1,29 +1,21 @@
 import { expect, it } from 'vitest';
 import { Motif, motifs, stillAt, type MotifName } from '@/lib/dot-motif.ts';
+import { dotCanvas } from './dot-canvas.ts';
 
 it('lights part of each picture orange and draws every dot in a real colour', () => {
   for (const name of Object.keys(motifs) as MotifName[]) {
-    const colors: string[] = [];
-    const columns: number[] = [];
-    const canvas = { clientWidth: 360, clientHeight: 270, width: 0, height: 0 };
-    const ctx = {
-      canvas,
-      fillStyle: '',
-      setTransform() {},
-      fillRect() {},
-      beginPath() {},
-      arc(x: number, y: number) {
-        if (y === 6) columns.push(x);
-      },
-      fill() {
-        colors.push(this.fillStyle);
-      },
-    };
-    const picture = new Motif(ctx as unknown as CanvasRenderingContext2D, motifs[name]);
+    const { ctx, columns, colours, dots } = dotCanvas({ clientWidth: 360, clientHeight: 270 });
+    const picture = new Motif(ctx, motifs[name]);
     expect(picture.resize(2)).toBe(true);
     picture.draw(stillAt[name], false);
-    expect(columns, name).toEqual(Array.from({ length: 30 }, (_, i) => 6 + 12 * i));
+    expect(columns(), name).toEqual(Array.from({ length: 30 }, (_, i) => 6 + 12 * i));
+    const colors = colours();
     for (const T of [0, 1300, 5000]) picture.draw(T, true);
+    colors.push(...colours());
+    const changed = dots().join('\n');
+    picture.resize(2); // drawn whole: the same picture as by its changes
+    picture.draw(5000, true);
+    expect(dots().join('\n'), name).toBe(changed);
     expect(
       colors.filter((c) => !/^rgb\(\d+,\d+,\d+\)$/.test(c)),
       name,

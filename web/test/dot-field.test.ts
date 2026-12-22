@@ -1,31 +1,14 @@
 import { expect, it } from 'vitest';
 import { Field } from '@/lib/dot-field.ts';
+import { dotCanvas } from './dot-canvas.ts';
 
 it('reshades the same dots when text moves and rebuilds the grid when the canvas grows', () => {
-  const canvas = {
-    clientWidth: 320,
-    clientHeight: 160,
-    width: 0,
-    height: 0,
-    getBoundingClientRect: () => ({ left: 10, top: 10 }),
-  };
-  const colors: string[] = [];
-  const ctx = {
-    canvas,
-    fillStyle: '',
-    setTransform() {},
-    fillRect() {},
-    beginPath() {},
-    arc() {},
-    fill() {
-      colors.push(this.fillStyle);
-    },
-  };
-  const field = new Field(ctx as unknown as CanvasRenderingContext2D);
+  const { canvas, ctx, colours } = dotCanvas({ clientWidth: 320, clientHeight: 160 });
+  const field = new Field(ctx);
   const render = (quiet: DOMRect[], dpr = 1, time = 1600) => {
     field.resize(quiet, dpr);
     field.draw(time, true);
-    return colors.splice(0);
+    return colours();
   };
   const text = [{ left: 10, top: 10, right: 30, bottom: 30 } as DOMRect];
   const first = render([]);
@@ -50,4 +33,20 @@ it('reshades the same dots when text moves and rebuilds the grid when the canvas
   expect([canvas.width, canvas.height]).toEqual([640, 320]);
   canvas.clientWidth *= 2;
   expect(render([])).toHaveLength(first.length * 2);
+});
+
+it('draws only the dots that changed, and the canvas looks as if every one was drawn', () => {
+  const { ctx, dots } = dotCanvas({ clientWidth: 640, clientHeight: 320 });
+  const field = new Field(ctx);
+  field.resize([], 1);
+  field.draw(0, true);
+  const all = ctx.drawn;
+  expect(all).toBe(40 * 20);
+  for (let frame = 1; frame <= 10; frame++) field.draw((frame * 1000) / 60, true);
+  expect(ctx.drawn - all).toBeLessThan(10 * all * 0.3);
+  const changed = dots();
+  field.resize([], 1); // clears the canvas: the next frame draws every dot
+  expect(dots()).toEqual([]);
+  field.draw(10_000 / 60, true);
+  expect(dots().join('\n')).toBe(changed.join('\n'));
 });

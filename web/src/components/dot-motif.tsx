@@ -46,11 +46,13 @@ export function DotMotif({ motif }: { motif: MotifName }) {
     const observer = new ResizeObserver(run);
     observer.observe(canvas);
     still.addEventListener('change', run);
+    canvas.addEventListener('contextrestored', run); // the browser dropped the canvas's content: drawn whole again
     return () => {
       cancelAnimationFrame(raf);
       visibility.disconnect();
       observer.disconnect();
       still.removeEventListener('change', run);
+      canvas.removeEventListener('contextrestored', run);
     };
   }, [motif]);
   return <canvas ref={ref} aria-hidden className="absolute inset-0 block size-full" />;
