@@ -187,6 +187,8 @@ struct Shared {
     // read-back, file.hash. K 3: as 1, of a stored file (xy-forever/blobs/); K 4: as 2, of a stored file's copy
     // (asset.part).
     std::atomic<int32_t> read_fault, read_fault_kind;
+    // set write_flip N: the Nth data write on A from now stores its first byte flipped, and says it went well.
+    std::atomic<int32_t> write_flip;
     // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails
     std::atomic<int32_t> fail_list;
     // set fail_dlc_list 1: A's opendir of content/dlc fails with EMFILE (B: storage) while set (a pack's admission)

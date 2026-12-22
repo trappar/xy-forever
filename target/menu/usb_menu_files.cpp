@@ -177,8 +177,8 @@ void put_data(uint8_t seq, const uint8_t* payload, U32 length) {
     P::put32(p, P::s_ok);
     P::put32(p + 4, result.put_received);
     send(P::t_put_data, seq, p, 8);
-    put_running_crc = xyf::crc::update(put_running_crc, payload + 4, n); // while the host sends the next piece
-    put_hash().update(payload + 4, n);
+    put_running_crc = xyf::crc::update(put_running_crc, staged + offset, n); // while the host sends the next piece:
+    put_hash().update(staged + offset, n); // the staged bytes themselves, what an install writes
 }
 
 bool sha_equal(const uint8_t* a, const uint8_t* b) {

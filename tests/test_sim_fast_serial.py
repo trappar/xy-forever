@@ -278,6 +278,70 @@ class FastSerialTest(unittest.TestCase):
         self.assertEqual(dev.read_all(TARGET), (0, other))
         self.assertEqual(self.uploads(), [])
 
+    def bad_frames(self, dev, kind, at, piece):
+        """A piece at `at` damaged, cut short, then with other bytes than its CRC-32 says: none is answered."""
+        whole = P.encode(kind, 200, struct.pack('<I', at) + piece)
+        for bad in (
+            whole[:14] + bytes([whole[14] ^ 0xFF]) + whole[15:],  # a data byte
+            whole[:-4] + bytes(4),  # the CRC-32
+            whole[: len(whole) // 2],  # its second half lost
+        ):
+            dev.t.write(bad)
+            self.sim.advance(2 * ids.IDLE_RESET_MS)  # the cut frame's rest never comes
+
+    @pytest.mark.sim
+    def test_damaged_short_and_resent_frames_leave_no_byte_behind(self):
+        """Kept: a frame is received where it is checked, never where its bytes go: a damaged or cut-short piece leaves
+        nothing in the staged image (what an install writes) or in the file's next piece, and neither does a resend
+        whose bytes differ: refused by the staging, not stored again by the file."""
+        self.start()
+        dev = self.connect()
+        data, other = os.urandom(3 * ids.MAX_DATA + 11), os.urandom(ids.MAX_DATA)
+        header = struct.pack('<II', len(data), zlib.crc32(data)) + hashlib.sha256(data).digest()
+        staged, streamed = '/yaffs2/user/fast/staged.bin', '/yaffs2/user/fast/streamed.bin'
+        for kind, begin, end, differs in (
+            (P.PUT_DATA, (P.PUT_BEGIN, header), P.PUT_END, ids.S_RANGE),
+            (ids.WRITE_DATA, (ids.WRITE_BEGIN, streamed.encode() + b'\0' + header), ids.WRITE_END, 0),
+        ):
+            self.assertEqual(dev.call(*begin, timeout=30.0)[0], 0)
+            for at in range(0, len(data), ids.MAX_DATA):
+                piece = data[at : at + ids.MAX_DATA]
+                self.bad_frames(dev, kind, at, other[: len(piece)])
+                self.assertEqual(dev.call(kind, struct.pack('<I', at) + piece), (0, struct.pack('<I', at + len(piece))))
+                if at:  # the piece before again: the same bytes, then others
+                    again = struct.pack('<I', at - ids.MAX_DATA)
+                    self.assertEqual(dev.call(kind, again + data[at - ids.MAX_DATA : at])[0], 0)
+                    self.assertEqual(dev.call(kind, again + other)[0], differs)
+            self.assertEqual(dev.call(end, timeout=60.0)[0], 0)
+        self.assertEqual(dev.file_write(staged, hashlib.sha256(data).digest(), 60.0)[0], 0)
+        self.assertEqual(self.local(staged).read_bytes(), data)
+        self.assertEqual(self.local(streamed).read_bytes(), data)
+
+    @pytest.mark.sim
+    def test_a_file_changed_while_a_read_is_ahead_reads_as_it_is_now(self):
+        """Kept: A reads up to 16 KiB past the piece asked for. A change of that file, or the write window opening for
+        another, drops those bytes: the next piece comes from the file as it is then."""
+        self.start()
+        dev = self.connect()
+        old, new = os.urandom(9 * ids.MAX_DATA + 3), os.urandom(9 * ids.MAX_DATA + 3)
+
+        def piece(at):
+            request = TARGET.encode() + b'\0' + struct.pack('<II', at, ids.MAX_DATA)
+            code, body = dev.call(ids.READ_STREAM, request, timeout=15.0)
+            self.assertEqual(code, 0)
+            return body
+
+        for ahead in (1, 2, 3):  # the change at each phase of the read-ahead's halves
+            self.assertEqual(host_write.put(dev, old, TARGET, say=lambda _: None), 0)
+            for k in range(ahead):
+                self.assertEqual(piece(k * ids.MAX_DATA), old[k * ids.MAX_DATA :][: ids.MAX_DATA])
+            self.assertEqual(host_write.put(dev, b'x', TARGET + '.other', say=lambda _: None), 0)  # the window opens
+            self.assertEqual(piece(ahead * ids.MAX_DATA), old[ahead * ids.MAX_DATA :][: ids.MAX_DATA])
+            self.assertEqual(host_write.put(dev, new, TARGET, say=lambda _: None), 0)
+            for k in range(ahead + 1, 10):
+                self.assertEqual(piece(k * ids.MAX_DATA), new[k * ids.MAX_DATA :][: ids.MAX_DATA], (ahead, k))
+            self.assertEqual(piece(len(new)), b'')
+
     @pytest.mark.sim
     def test_a_piece_sent_again_is_stored_once_and_its_late_first_reply_dropped(self):
         """file.write_data and stage.data answer a piece they have with ok and their unchanged count, storing nothing;
