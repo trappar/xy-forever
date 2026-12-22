@@ -243,6 +243,8 @@ uint32_t pack_bytes(const xyf::packs::Pack& p);
 uint32_t pack_files(const xyf::packs::Pack& p);
 uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
+// Whether pack id's records are there (asked when its folder is gone: its delete was cut or failed and is not over).
+bool pack_records_left(const char* id);
 // Whether a write is still closing, after which the menu lists the library again.
 bool library_settling();
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);

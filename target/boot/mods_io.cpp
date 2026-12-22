@@ -603,7 +603,7 @@ void pack_marks_tidy(const xpk::Actual& a) {
         for (uint32_t k = 0; k != a.count && !there; ++k)
             there =
                 xg::same(a.packs[k].id, list + at) || (a.packs[k].source[0] && xg::same(a.packs[k].source, list + at));
-        if (!there) pack_unmark(list + at);
+        if (!there && !usb_menu::pack_records_left(list + at)) pack_unmark(list + at); // (its delete is not over)
         at = e + 1;
     }
 }

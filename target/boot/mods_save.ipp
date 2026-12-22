@@ -441,9 +441,38 @@ uint32_t pack_scan_step() {
         if ((p.kind != xpk::k_retained && p.kind != xpk::k_enabled) || !p.source[0]) continue;
         const char* listed = pack_on_list(on_n);
         const char* marks = pack_value("deleted", marks_n);
-        if (xpk::listed(marks, marks_n, p.id)) continue;
+        if (xpk::listed(marks, marks_n, p.id)) {
+            // a cut plan, its .tfw turned on and used up: this is the new copy, the marked one is deleted already
+            bool waits = false;
+            for (uint32_t i = 0; i != pk_actual.count; ++i)
+                waits =
+                    waits || (pk_actual.packs[i].kind == xpk::k_archive && xg::same(pk_actual.packs[i].id, p.source));
+            if (waits || !xpk::listed(listed, listed ? on_n : 0, p.source) || !usb_menu::plan_running()) continue;
+            pack_edit(pe_unmark_only, p.id);
+            pack_edit(pe_rename, p.id, p.source);
+            continue;
+        }
         if (xpk::listed(listed, listed ? on_n : 0, p.source) || xpk::listed(marks, marks_n, p.source))
             pack_edit(pe_rename, p.id, p.source);
+    }
+    { // a delete ended between its two renames: the folder is gone, the records still keep its blobs
+        uint32_t n = 0;
+        const char* const marks = pack_value("deleted", n);
+        for (uint32_t at = 0; at < n;) {
+            char id[xpk::name_bytes];
+            uint32_t k = 0;
+            for (; at < n && marks[at] != ','; ++at)
+                if (k + 1 < sizeof(id)) id[k++] = marks[at];
+            id[k] = 0;
+            ++at;
+            if (!id[0] || index_of(id) != ~0u || xpk::names_one(pk_actual, id)) continue;
+            if (pk_actual.count == xpk::max_packs || !usb_menu::pack_records_left(id)) continue;
+            xpk::Pack& p = pk_actual.packs[pk_actual.count++];
+            p.kind = xpk::k_retained;
+            p.runs_official = 0;
+            p.source[0] = 0;
+            copy(p.id, id, sizeof(p.id));
+        }
     }
     // a name turned on or off that names no pack on the device (a .tfw removed as a duplicate before its name
     // became its pack's, a folder deleted by hand) is forgotten: the record then names only packs.

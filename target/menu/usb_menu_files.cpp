@@ -316,8 +316,8 @@ bool uninstall_close_failed XYF_DATA = false;
 static void settle_end(U32 v, bool catalog);
 // A boot plan's jobs share a write window (window_keep, from mods_io's window_follow): every close costs a yaffs
 // checkpoint, a read-only mount and A's library scan. While the plan keeps it, a job's end (settle_job) leaves it open.
-// The record's end closes it whatever the plan (settle_begin): A writes the default after that. Whatever else closes
-// it (A by itself after window_idle_ms) costs one more window: every job enters it again.
+// The record's end closes it when the default changes (settle_begin): A writes the default after that. Whatever else
+// closes it (A by itself after window_idle_ms) costs one more window: every job enters it again.
 static volatile U32 window_kept XYF_DATA = 0;
 static volatile U32 kept_catalog XYF_DATA = 0; // a job that left it open wanted the catalog fetched after the close
 void settle_writes(bool catalog) {

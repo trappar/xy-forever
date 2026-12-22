@@ -32,7 +32,9 @@ menu start does not resume it, and a plain power-on converges the default as usu
   extracts from the member the record names (records every 8 MiB or 256 members, at the end of the extraction
   and at a pause). In the blob phase it skips the members already linked to their blob. The records and the
   publish are redone whole. The code comment that owns the record lists its layout and points.
-- **Removing a pack, freeing space**: ends at once; the next plan does what is left.
+- **Removing a pack, freeing space**: ends at once; the next plan does what is left. After a cut or a
+  failure the delete marks are still saved: a marked pack with records and no folder is deleted on; one whose
+  `.tfw` was turned on and is used up is the new copy, and stays.
 - **The content set** (a base's `content.sha256`): its reading ends, and the next plan reads it again (one pass).
 - **Installing content, saving**: these go on to the plan's end. Then the menu stays, with no boot. The bottom line says so.
 
