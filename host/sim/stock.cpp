@@ -275,10 +275,17 @@ bool checkpoint(uint32_t device) {
                  device_cycles() < end && shared->unmount_ms.load();)
                 idle_pause(end);
         }
+        if (shared->no_checkpoint.load()) { // stock: no error, +0xec 0
+            log("fault: no room for yaffs's checkpoint");
+            w32(device + 0xec, 0);
+            shared->needs_repair = 1;
+            return true;
+        }
         media_change("read-write unmount (checkpoint)");
         shared->rw_open = 0;
         if (shared->needs_repair.exchange(0)) log("yaffs: repaired; the checkpoint is written");
         w32(device + 0xec, 1);
+        w32(device + 0x10c, 16); // its last page is written
     }
     return true;
 }

@@ -43,9 +43,14 @@ int y_unmount(U32 device) {
 }
 int syncs = 0;
 bool checkpoints = false; // whether a sync saves one; without: the unmount and mount below
+bool last_page = true;    // found a block for its last page
 int y_sync(U32 device) {
     ++syncs;
     if (fail_unmount) return -1;
+    if (!word(device + 0xec)) {
+        word(device + 0x10c) = last_page ? 16 : 100;
+        ++word(device + 0xe34);
+    }
     word(device + 0xec) = checkpoints;
     return 0;
 }
@@ -116,6 +121,7 @@ void reset() {
     mounts.clear();
     syncs = 0;
     handle_open = checkpoints = false;
+    last_page = true;
     denied = 0;
     identities = true;
     fail_rw = fail_ro = partial_ro = fail_unmount = false;
@@ -151,6 +157,22 @@ TEST_CASE("write window: a volume with its checkpoint changes in place, any othe
     REQUIRE(open_window(s));
     close_engine(s);
     CHECK((mounts == std::vector<int>{0} && s.ready())); // closed in place all the same
+    with_checkpoint(s.device_);
+    REQUIRE(open_window(s)); // nothing changed: the position is the mount's own read of the checkpoint
+    word(s.device_ + 0x10c) = 700;
+    close_engine(s);
+    CHECK((mounts.size() == 1 && s.ready()));
+    for (bool* room : {&last_page, &checkpoints}) { // no room for the checkpoint's last page, or for any
+        mounts.clear();
+        with_checkpoint(s.device_);
+        REQUIRE(open_window(s));
+        word(s.device_ + 0xec) = 0;
+        *room = false;
+        close_engine(s);
+        CHECK((mounts == std::vector<int>{1} && window_result == U32(Result::ok) && s.ready()));
+        *room = true;
+    }
+    mounts.clear();
     with_checkpoint(s.device_);
     REQUIRE(open_window(s));
     handle_open = true; // the full unmount decides (stock: busy)

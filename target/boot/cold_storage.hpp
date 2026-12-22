@@ -97,12 +97,11 @@ public:
     // Fresh session only, mounted read-only and ready(), no open handles.
     // path must be exactly /yaffs2/xy-forever/state-a.json or .../state-b.json,
     // 0 < count <= 4096, and /yaffs2/xy-forever must already exist (mkdir is
-    // not identified). Sequence: unmount RO (gates on) -> restore the stock
-    // media callbacks -> mount RW -> open O_WRONLY|O_CREAT|O_TRUNC (0x241, mode
+    // not identified). Sequence: read-write as open_write_window below -> open O_WRONLY|O_CREAT|O_TRUNC (0x241, mode
     // 0x180: exactly stock "wb") -> write -> close -> read back and compare ->
-    // unmount RW -> re-install the deny gates -> mount RO again (ready()).
-    // Any failure stops at the first safe point: RW is always unmounted and the
-    // gates re-installed before returning; a failed RO remount leaves the
+    // read-only again as close_write_window, with the deny gates (ready()).
+    // Any failure stops at the first safe point: read-only with the gates re-installed
+    // before returning, but for a failed unmount (stage failed); a failed RO remount (only after a full unmount) leaves the
     // session unmounted (end() is still ok). readback: caller buffer >= count + 1
     // (one extra byte detects a longer file).
     // step: last step reached (diagnostics).

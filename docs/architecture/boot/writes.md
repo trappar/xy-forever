@@ -3,9 +3,10 @@
 Part of [boot architecture](../boot.md).
 
 Boot state uses power-safe A/B slots (`state-a.json` / `state-b.json`).
-Sequence on A: read-only unmount → stock callbacks → read-write mount → write ≤ 4 KiB → read back →
-read-write unmount → gates back → read-only remount. Writes are exact-path checked and happen only on an
-explicit user/host action or a power-on convergence; a power-on whose fingerprint matches writes nothing. The boot partition is written only by the stock
+Sequence on A: stock callbacks → read-write → write ≤ 4 KiB → read back → checkpoint → read-only, gates back. The volume
+stays mounted; without a saved checkpoint it is unmounted and mounted again instead
+([storage server](../../hardware/storage-server.md#read-only-and-read-write-without-a-new-mount)). Writes are
+exact-path checked and happen only on an explicit user/host action or a power-on convergence; a power-on whose fingerprint matches writes nothing. The boot partition is written only by the stock
 writer `88a06a7e` (commit-last A/B, power-loss safe).
 
 ### A admission rehearsal

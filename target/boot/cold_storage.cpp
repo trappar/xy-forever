@@ -294,7 +294,7 @@ __attribute__((noinline)) int y_busy(U32 device) { return call<int(U32)>(0x889fa
 // yaffs's own remount (upstream yaffs_remount) only changes the flag, a read-only one after saving the checkpoint.
 // The checkpoint is what the next mount would read, so what is in memory already is what that mount would give.
 const U32 dev_mounted = 0xe4, dev_read_only = 0xe8, dev_checkpointed = 0xec, dev_unlinked = 0xdbc, dev_deleted = 0xdc0,
-          object_children = 0x68;
+          dev_checkpoint_at = 0x10c, dev_page_writes = 0xe34, object_children = 0x68;
 // A read-write mount also deletes what these folders still hold (88a00c90, skipped read-only): then it is needed.
 bool nothing_left(U32 folder) { return folder && word(folder + object_children) == folder + object_children; }
 bool writable_in_place(U32 device, const U32 (&saved)[5]) {
@@ -308,8 +308,12 @@ bool writable_in_place(U32 device, const U32 (&saved)[5]) {
     return true;
 }
 // What unmount does up to its checkpoint (889fb092..889fb0ac). False: nothing given up, unmount it as before.
+// No room for the checkpoint: stock leaves it unset. Except for its last page, whose failure the save ignores
+// (889fd168): a written page puts the position back to its header's end (889fc7b4), one without a block does not.
 bool read_only_in_place(U32 device) {
-    if (word(device + dev_mounted) != 1 || y_busy(device) || y_sync(device) || !word(device + dev_checkpointed))
+    const U32 written = word(device + dev_page_writes); // the same after it: nothing to save
+    if (word(device + dev_mounted) != 1 || y_busy(device) || y_sync(device) || !word(device + dev_checkpointed) ||
+        (word(device + dev_page_writes) != written && word(device + dev_checkpoint_at) != 16))
         return false;
     word(device + dev_read_only) = 1;
     for (U32 i = 0; i != 5; ++i) word(device + slots[i]) = XYF_ADDR(U32, &deny_media_change);

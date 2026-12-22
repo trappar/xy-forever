@@ -597,6 +597,23 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(status['unclean_mounts'], 0)
 
     @pytest.mark.sim
+    def test_no_room_for_the_checkpoint(self):
+        """The storage nearly full: the window closes without yaffs's checkpoint, so the read-only mount after it fails.
+        The menu answers, files say so, and the next start repairs the volume with the file intact."""
+        dev = self.connect(startup_ready=True)
+        self.sim.set('no_checkpoint', 1)
+        data = b'kept\n' * 300
+        self.assertEqual(self.write(dev, data, BASE + 'log/w/full.txt')[0], 0)
+        self.sim.advance(self.SETTLE_MS + 1000)
+        self.wait(lambda s: s['needs_repair'] == 1, what='closed without a checkpoint')
+        self.assertEqual(dev.hello()[0], 0)
+        self.assertEqual(dev.read_file(BASE + 'log/w/full.txt')[0], ids.S_STORAGE)
+        self.sim.set('no_checkpoint', 0)
+        dev = self.reboot_home(dev)
+        self.assertEqual(self.storage_phase(dev, 'up')['a_mount']['repair']['state'], 'done')
+        self.assertEqual(dev.read_file(BASE + 'log/w/full.txt'), (0, data))
+
+    @pytest.mark.sim
     def test_power_cut_with_the_window_open(self):
         """Kept: Power cut with the write window open: the next start repairs. A cut while the window is open, after a write completed: no checkpoint (the next mount is
         unclean: on the device a full scan), storage mounts, the file is the new one. A cut inside an
