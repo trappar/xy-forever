@@ -52,7 +52,6 @@ U32 put_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 volatile U32 put_running_crc XYF_DATA = 0;
 volatile uint32_t mounted XYF_DATA = 0;
 volatile U32 read_enabled XYF_DATA = 0;
-volatile U32 storage_used XYF_DATA = 0; // a wrote (set default)
 
 volatile U32 held XYF_DATA = 0;
 volatile U32 dry_run XYF_DATA = 0; // this boot ends in a dry-run reset

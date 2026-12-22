@@ -97,9 +97,7 @@ static void workspace_finish_now(WorkspaceSlot& w, U32 error, U32 code) {
     w.error = error;
     w.code = code;
     w.step = ws_ended;
-    w.ended_ms = now();
-    job_state = job_ended;
-    gc_defer_ms = now();
+    job_finish(w.ended_ms);
 }
 
 U32 workspace_begin(const char* target, bool only_if_exists) {

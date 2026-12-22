@@ -252,11 +252,17 @@ volatile U32 job_counter XYF_DATA = 0;
 volatile U32 job_kind XYF_DATA = 0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 workspace swap, uninstall_kind
 volatile U32 job_usb XYF_DATA = 0; // the job was started over USB
 // the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
-// plan runs) and the step's label. Every job.status reply ends with it (job_status_send).
+// plan runs) and the step's label. Every job.status reply ends with it (job_status_reply).
 U32 plan_step_now XYF_DATA = 0;
 U32 plan_steps_now XYF_DATA = 0;
 char plan_label_now[32] XYF_DATA = {};
-// A job.status reply of a job (values[0]: its id) for the id asked (want, 0: any): not_found, or the values and detail.
+// The slot's job ended (its step or stage says how): the slot free, the idle collector's wait from now.
+void job_finish(U32& ended_ms) {
+    job_state = job_ended;
+    ended_ms = gc_defer_ms = now();
+}
+// A job.status reply of a job (values[0]: its id) for the id asked (want, 0: any): not_found, or its 80 bytes
+// (the status, the values, detail), then the plan's 40.
 void job_status_reply(uint8_t seq, U32 want, const U32 (&values)[11], const char* detail) {
     if (want && want != values[0]) return (void)status_only(P::t_job_status, seq, P::s_not_found);
     uint8_t* const p = files;
@@ -264,10 +270,6 @@ void job_status_reply(uint8_t seq, U32 want, const U32 (&values)[11], const char
     for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
     for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
     for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
-    job_status_send(seq, p);
-}
-// A job.status reply's 80 bytes at p (the status, 11 words, detail), then the plan's 40: sent.
-void job_status_send(uint8_t seq, uint8_t* p) {
     P::put32(p + 80, plan_step_now);
     P::put32(p + 84, plan_steps_now);
     bool end = false;

@@ -335,10 +335,8 @@ void adopt_pump() {
         }
     }
     a.step = ad_ended;
-    a.ended_ms = now();
-    job_state = job_ended;
     boot_sweep = 3;
-    gc_defer_ms = now();
+    job_finish(a.ended_ms);
 }
 static U32 adopt_phase(const AdoptSlot& a) {
     if (a.step == ad_ended) return a.error ? U32(xc::phase_failed) : U32(xc::phase_done);
