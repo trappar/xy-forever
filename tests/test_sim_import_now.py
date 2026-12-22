@@ -77,6 +77,20 @@ class ImportNow(held.Held):
         self.assertEqual(self.ask('opxy-126'), ids.S_STATE)
         self.assertEqual(self.ask('opxy-127'), ids.S_NOT_FOUND)
 
+    def test_asked_while_storage_is_open_it_stays_in_the_menu(self):
+        for i in range(8):
+            self.blob(b'unused %d' % i).write_bytes(b'')
+        self.queued.write_bytes(held.archive(self.wanted))
+        self.restart_menu()
+        self.sim.set('hold_after', 2)  # within the idle menu's removal of those
+        self.sim.until(lambda: self.sim.status()['hold_after'] < 0, 'the cleanup', 60000)
+        self.sim.set('hold_after', 0)
+        self.assertEqual(self.sim.status()['rw_open'], 1)
+        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+        self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.sim.settle()
+        self.imported()
+
     def test_stop_leaves_it_for_the_next_start(self):
         self.begin()
         # Meanwhile an OS start, another import and an upload are refused; none of them stops it.
