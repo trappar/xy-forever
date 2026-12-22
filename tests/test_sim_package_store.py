@@ -10,9 +10,10 @@ from pathlib import Path
 import pytest
 from test_ldr import image
 
+from xy_forever import firmware_tfw, xyf_entry
 from xy_forever import package_store as S
 from xy_forever import usb_proto as P
-from xy_forever import xyf_entry
+from xy_forever.common import Refused
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
 
@@ -90,6 +91,44 @@ class Packages(unittest.TestCase):
         self.assertEqual(self.dev.hello()[0], 0)
 
     @pytest.mark.sim
+    def test_queue_firmware_and_skip_duplicate(self):
+        data = bytearray(9000)
+        data[:4] = bytes.fromhex('babecafe')
+        data[8:16] = bytes.fromhex('0100020006000000')
+        data[64:69] = bytes.fromhex('beefcafe01')
+        lines, progress = [], []
+        for attempt in range(2):
+            progress.clear()
+            result = firmware_tfw.add_firmware(
+                self.dev, bytes(data), startup=not attempt, out=lines.append, progress=lambda n, _: progress.append(n)
+            )
+            self.assertEqual(result.id, 'opxy-126')
+            self.assertEqual(result.name, 'OP-XY 1.2.6')
+            self.assertEqual((self.root / 'xy-forever/inbox/opxy-126.tfw').read_bytes(), data)
+            if not attempt:
+                self.assertEqual(progress[-1], len(data))
+            else:
+                self.assertFalse(progress)
+                self.assertIn('already queued', lines[-1])
+        self.assertFalse((self.root / 'xy-forever/firmware/opxy-126').exists())
+        data[-1] ^= 1
+        with self.assertRaisesRegex(Refused, 'different file is queued'):
+            firmware_tfw.add_firmware(self.dev, bytes(data))
+        self.assertEqual((self.root / 'xy-forever/inbox/opxy-126.tfw').read_bytes()[-1], 0)
+
+    @pytest.mark.sim
+    def test_overlay_keeps_saved_factory_set(self):
+        root = self.root / 'xy-forever'
+        saved = root / 'content-official'
+        saved.mkdir(exist_ok=True)
+        (saved / 'content.sha256').write_bytes(S.list_text({'a': b'base'}))
+        overlay = root / 'firmware/user-overlay'
+        overlay.mkdir()
+        (overlay / 'files.sha256').write_bytes(S.list_text({'content/b': b'overlay'}))
+        with S.Session(self.dev) as session:
+            self.assertIn(hashlib.sha256(b'base').hexdigest(), session.references())
+
+    @pytest.mark.sim
     def test_idle_menu_frees_unreferenced_blobs(self):
         # While the menu sits idle (no host request, no job) the idle collector frees blobs nothing refers to:
         # the menu's own page_busy polls must not stop it, only work that needs storage does.
@@ -119,26 +158,25 @@ class Packages(unittest.TestCase):
         return reads
 
     @pytest.mark.sim
-    def test_factory_retention_reuses_live_files_without_reading_blobs(self):
-        sources = {'factory.bin': b'factory bytes', 'also-mod.bin': b'shared bytes', 'absent.bin': b'cached'}
+    def test_factory_retention_keeps_and_adds_blobs_whatever_is_live(self):
+        """A firmware switch reads blobs alone: one that matches a live file stays, a missing one is stored."""
+        sources = {'factory.bin': b'factory bytes', 'live-only.bin': b'live bytes', 'absent.bin': b'cached'}
         references = xyf_entry.read_files_sha256(S.list_text(sources))
         blobs = self.root / 'xy-forever/blobs'
         blobs.mkdir(exist_ok=True)
         (self.root / 'content').mkdir(exist_ok=True)
         for sha, rel in references:
-            (blobs / sha).write_bytes(sources[rel])
+            if rel != 'live-only.bin':
+                (blobs / sha).write_bytes(sources[rel])
             if rel != 'absent.bin':
                 (self.root / 'content' / rel).write_bytes(sources[rel])
-        mod = self.root / 'xy-forever/firmware/mods-retained'
-        mod.mkdir()
-        (mod / 'files.sha256').write_bytes(S.list_text({'content/shared.bin': sources['also-mod.bin']}))
 
         reads = self.track_reads()
         with S.Session(self.dev) as session:
-            session.retain(references, sources, factory=True)
+            session.retain(references, factory=True)
         self.assertFalse(any(path.startswith(S.BLOBS + '/') for path in reads), reads)
         for sha, rel in references:
-            self.assertEqual((blobs / sha).exists(), rel != 'factory.bin')
+            self.assertEqual((blobs / sha).read_bytes(), sources[rel])
             if rel != 'absent.bin':
                 self.assertEqual((self.root / 'content' / rel).read_bytes(), sources[rel])
 

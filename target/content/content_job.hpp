@@ -62,6 +62,8 @@ enum Refusal : uint32_t {                                // job.status `code` wi
 };
 enum Stage : uint32_t {
     st_info = 0,
+    st_adopt_factory,
+    st_managed,
     st_record,
     st_live,
     st_candidate,
@@ -94,6 +96,8 @@ struct Job {
     uint32_t candidate_count, candidate;
     uint32_t source; // the catalog matched: 0 the live one, 1 the saved copy, 2 the live one put back
     uint32_t lined;  // a stock list with a catalog line was seen (none: no stock content set)
+    bool original, managed, factory; // legacy 1.2.1 present, factory set migrated, target uses factory blobs
+    uint32_t overlay_bytes;
     bool mods;                                           // the target is an assembled mod set
     bool record_on_disk;                                 // the record file exists (store renames it to .old)
     uint32_t stage, leg, sub, error, code, done, total, steps, peak;
@@ -254,16 +258,16 @@ static inline bool index_target(Job& j) {
     for (uint32_t at = 0; line(j.list.data, j.list.length, at, l, bad); at = l.next) {
         uint32_t k = 0;
         const uint8_t* p = j.list.data + l.path;
-        if (!starts(p, l.bytes, "content/", k) || l.bytes == 8) continue;
-        const uint8_t* rel = p + 8;
-        const uint32_t n = l.bytes - 8;
+        if (!j.factory && (!starts(p, l.bytes, "content/", k) || l.bytes == 8)) continue;
+        const uint8_t* rel = p + k;
+        const uint32_t n = l.bytes - k;
         if (!order(rel, n, bytes(catalog), length(catalog))) {
             for (uint32_t i = 0; i != 64; ++i) j.target_catalog[i] = j.list.data[l.hash + i];
             catalog_seen = true;
             continue;
         }
         join(j.key, "", rel, n);
-        if (official_file(j, rel, n)) {
+        if (!j.factory && official_file(j, rel, n)) {
             fail(j, e_content, r_official_file, j.key);
             return false;
         }
@@ -281,7 +285,7 @@ static inline bool index_target(Job& j) {
             return false;
         }
         Ref& r = j.list_refs[j.list_count++];
-        r.path = l.path + 8;
+        r.path = l.path + k;
         r.bytes = n;
         r.hash = l.hash;
     }
@@ -299,7 +303,7 @@ static inline bool index_target(Job& j) {
 static inline bool removable(Job& j, uint32_t i) {
     const Ref& r = j.record_refs[i];
     const uint8_t* rel = j.record.data + r.path;
-    return !listed(j.list, j.list_refs, j.list_count, rel, r.bytes) && !official_file(j, rel, r.bytes) &&
+    return !listed(j.list, j.list_refs, j.list_count, rel, r.bytes) && (j.managed || !official_file(j, rel, r.bytes)) &&
            rule(j, Use::remove_file, rel, r.bytes, false);
 }
 static inline bool put(Text& t, const uint8_t* s, uint32_t n) {
@@ -319,18 +323,20 @@ static inline bool plan(Job& j, bool switching_) {
     Text& t = j.plan;
     t.length = 0;
     bool ok = put(t, head_text) &&
-              (switching_ ? put(t, "switching\",\"target\":\"") && put(t, j.target) :
-               j.mods     ? put(t, "installed\",\"entry\":\"") && put(t, j.target) :
-                            put(t, "official")) &&
+              (switching_            ? put(t, "switching\",\"target\":\"") && put(t, j.target) :
+               (j.mods || j.factory) ? put(t, "installed\",\"entry\":\"") && put(t, j.target) :
+                                       put(t, "official")) &&
               put(t, files_text);
     uint32_t lines = 0;
     for (uint32_t i = 0; ok && i != j.list_count; ++i, ++lines) {
         const Ref& f = j.list_refs[i];
         ok = put_file(t, j.list.data + f.path, f.bytes, switching_ ? 0 : j.list.data + f.hash, !lines);
     }
+    if (ok && j.managed && !switching_) ok = put_file(t, bytes(catalog), length(catalog), j.target_catalog, !lines++);
     for (uint32_t i = 0; ok && switching_ && i != j.record_count; ++i)
         if (removable(j, i))
-            ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes, 0, !lines++);
+            ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes,
+                          j.managed && j.record_refs[i].hash ? j.record.data + j.record_refs[i].hash : 0, !lines++);
     ok = ok && put(t, lines ? "\n]}\n" : "]}\n");
     if (!ok) fail(j, e_size, 0, "record");
     return ok;
@@ -363,6 +369,8 @@ static inline bool start(Job& j, const char* target, const char* const* candidat
     return true;
 }
 
+#include "factory_adopt.ipp"
+#include "factory_switch.ipp"
 #include "content_steps.ipp" // each stage's step
 
 // One step of the job: its stage's (at most one file request); the job's phase after it. Not inlined: the steps go
@@ -371,6 +379,8 @@ template<class Io> __attribute__((noinline)) static uint32_t step(Job& j, Io& io
     if (j.stage >= st_done) return phase(j);
     ++j.steps;
     switch (j.stage) {
+    case st_adopt_factory: factory_adopt_step(j, io); break;
+    case st_managed: managed_step(j, io); break;
     case st_info: info_step(j, io); break;
     case st_record: record_step(j, io); break;
     case st_live: live_step(j, io); break;

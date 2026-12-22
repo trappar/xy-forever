@@ -49,6 +49,9 @@ void storage_space_product(U32 block, U32 blocks, U32& hi, U32& lo);
 bool pack_import_checkpoint(void*);
 struct PackImportJob {
     tf::Source source;
+    xyf::firmware_inbox::Preview firmware{};
+    U32 os_index = 0, buffered = 0;
+    uint8_t os_hash[64];
     xyf_core::Work work;
     ContentIo io;
     sp::Layout layout;
@@ -90,6 +93,13 @@ struct PackImportJob {
 };
 constexpr U32 pack_import_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static inline PackImportJob& import_job() { return *XYF_PTR(PackImportJob*, pack_import_work); }
+constexpr U32 firmware_buffer_at = (pack_import_work + sizeof(PackImportJob) + 63u) & ~63u;
+constexpr U32 firmware_buffer_bytes = job_work_end - mods_metadata_bytes - firmware_buffer_at;
+static_assert(firmware_buffer_bytes >= 3u << 20, "room for the OS");
+static inline uint8_t* firmware_buffer() { return XYF_PTR(uint8_t*, firmware_buffer_at); }
+U32 firmware_admit(PackImportJob& j);
+U32 firmware_window(PackImportJob& j);
+U32 firmware_set_aside(const char* name);
 bool pack_import_checkpoint(void* context);
 bool pack_import_name(const char* name);
 int pack_kind(ContentIo& io, const char* parent, const char* wanted);
@@ -104,7 +114,7 @@ struct PackPeek {
 };
 extern PackPeek pack_peek;
 void pack_peek_take(PackImportJob& j);
-U32 pack_import_start(const char* name, bool peek = false);
+U32 pack_import_start(const char* name, bool peek = false, const char* firmware_id = nullptr);
 bool pack_import_close(PackImportJob& j);
 void pack_import_end(PackImportJob& j, U32 code);
 XYF_ADMIT_LOOP U32 pack_import_list(PackImportJob& j, bool& listed);

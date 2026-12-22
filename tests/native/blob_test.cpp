@@ -224,3 +224,42 @@ TEST_CASE("the blob folder is read once, in order; a full workspace frees in rou
     CHECK(run(full, 0) == -1); // the references fill it: nothing deleted
     CHECK(full.files.size() == io.files.size());
 }
+
+TEST_CASE("the live factory set stays while a firmware without content of its own remains") {
+    Io io;
+    const std::string mine = "/yaffs2/xy-forever/firmware/mine/files.sha256";
+    io.files[mine] = digest("os") + "  os.ldr\n";
+    io.files[xyf::content::managed_list] = digest("base") + "  samples/s.wav\n";
+    for (const char* data : {"base", "live", "gone"}) io.files[blob(data)] = data;
+    Io official = io;                                  // no content record: the migrated 1.2.1 set is live
+    REQUIRE(collect(official) >= 0);
+    CHECK(official.files.count(blob("base")));
+    CHECK_FALSE(official.files.count(blob("gone")));
+    std::string record = R"({"state":"installed","entry":"opxy-126","files":[)"; // longer than one read
+    for (int i = 0; i != 60; ++i) record += "\n[\"samples/" + std::to_string(i) + ".wav\",\"" + digest("x") + "\"],";
+    io.files[xyf::content::record_path] = record + "\n[\"samples/s.wav\",\"" + digest("live") + "\"]\n]}\n";
+    Io installed = io;
+    REQUIRE(collect(installed) >= 0);
+    CHECK(installed.files.count(blob("live")));
+    CHECK_FALSE(installed.files.count(blob("base")));
+    CHECK_FALSE(installed.files.count(blob("gone")));
+    installed.files.erase(mine);
+    REQUIRE(collect(installed) >= 0);
+    CHECK_FALSE(installed.files.count(blob("live")));
+}
+
+TEST_CASE("an Open-XY overlay retains the migrated factory set until the last overlay is gone") {
+    Io io;
+    const std::string entry = "/yaffs2/xy-forever/firmware/overlay/files.sha256";
+    io.files[entry] = digest("overlay") + "  content/display/a.svg\n";
+    io.files[xyf::content::managed_list] = digest("base") + "  samples/s.wav\n";
+    for (const char* data : {"base", "gone", "overlay"}) io.files[blob(data)] = data;
+    REQUIRE(collect(io) >= 0);
+    CHECK(io.files.count(blob("base")));
+    CHECK(io.files.count(blob("overlay")));
+    CHECK_FALSE(io.files.count(blob("gone")));
+    io.files.erase(entry);
+    REQUIRE(collect(io) >= 0);
+    CHECK_FALSE(io.files.count(blob("base")));
+    CHECK_FALSE(io.files.count(blob("overlay")));
+}

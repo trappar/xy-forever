@@ -85,6 +85,7 @@ int ContentIo::stat_asset(const char* path, xyf::managed_asset::File& file) {
     file.device = P::get32(record);
     file.inode = P::get32(record + 4);
     file.size = P::get32(record + 28);
+    file.sealed = !(P::get32(record + 8) & 0222u);
     return 0;
 }
 int ContentIo::stage_blob_link(const char* temporary, const uint8_t* hash, bool seal) {
@@ -390,8 +391,18 @@ static bool resumable(const char* name, bool folder) {
         if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f'))) return false;
     return folder || (name[22] == '.' && name[23] == 'p' && (name[24] == '0' || name[24] == '1'));
 }
-// The leftover sweep: tmp/'s entries one per call; a folder named job-* (an older version's build) or pkg-* (not keep)
-// is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. The boot plan's
+// A folder of tmp/ whose work is over once the sweep runs: job-* (an older version's build), pkg-*, mtp-* (an older
+// website's upload), rename-* (a website's rename of a firmware: its copy).
+static bool swept_folder(const char* name) {
+    static const char* const heads[4] = {"job-", "pkg-", "mtp-", "rename-"};
+    for (U32 k = 0; k != 4; ++k) {
+        U32 i = 0;
+        while (heads[k][i] && name[i] == heads[k][i]) ++i;
+        if (!heads[k][i] && name[i]) return true;
+    }
+    return false;
+}
+// The leftover sweep: tmp/'s entries one per call; a swept_folder (not keep) is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. The boot plan's
 // resumable work (resumable()) too, unless w.resumable asks to keep it (the startup sweep while the plan is unfinished:
 // plan_running, read when the first one is met). False: the sweep ended (nothing left, a failure, or sweep_cap calls).
 static bool sweep_step(Sweep& w, uint8_t* page) {
@@ -408,8 +419,6 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
     const U32 n = page[5];
     for (U32 i = 0; i != n; ++i) name[i] = char(page[6 + i]);
     name[n] = 0;
-    const bool job = page[0] == 1 && n > 4 && name[0] == 'j' && name[1] == 'o' && name[2] == 'b' && name[3] == '-';
-    const bool package = page[0] == 1 && n > 4 && name[0] == 'p' && name[1] == 'k' && name[2] == 'g' && name[3] == '-';
     const bool found = resumable(name, page[0] == 1);
     if (found && w.resumable == 3) w.resumable = xy_forever::usb_menu::plan_running() ? 1u : 0u; // (one read)
     const bool kept = found && w.resumable;
@@ -418,7 +427,7 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
     if (page[0] == 0 && join(path, job_tmp, "/", name) &&
         (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
         return tree_change(0x25u, path) == P::s_ok; // unlink (uploading(): never the open one)
-    if ((job || package) && !kept && join(path, job_tmp, "/", name) && !xt::same(path, w.keep) &&
+    if (page[0] == 1 && swept_folder(name) && !kept && join(path, job_tmp, "/", name) && !xt::same(path, w.keep) &&
         tree_begin(w.tree, path))
         w.removing = 1;
     else ++w.skip;
@@ -429,12 +438,20 @@ static void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
     w.resumable = resumable ? 3u : 0u;
     join(w.keep, keep, "");
 }
-// leftover tmp/job-* and pkg-* folders and tmp/put-* files (a cut cable, a power cut, a cleanup
+// leftover tmp/ folders (swept_folder) and tmp/put-* files (a cut cable, a power cut, a cleanup
 // that failed) are removed when the USB service starts. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
 // menu pass while nothing else uses the files (no job, upload, window close or MTP operation); the job
 // slot's sweep and page are free then. A job that starts ends it. Bounded: sweep_cap calls, the first failure ends it.
 volatile U32 gc_defer_ms XYF_DATA = 0;
 volatile U32 boot_sweep XYF_DATA = 0; // 0 waiting, 1 running, 2 ended
+// A computer stages something of its own (MTP's first change, a file.mkdir or file.copy in tmp/): a sweep not over
+// ends here, so it never takes the new folder for a leftover. The next start or package session's end sweeps again.
+void sweep_yield() {
+    if (boot_sweep < 2) boot_sweep = 2;
+}
+void sweep_yield_to(const char* path) {
+    if (inside(path, job_tmp)) sweep_yield();
+}
 // Background collection yields only between completed IO calls. Foreground
 // jobs may then reuse the workspace; deletion was based on a complete snapshot.
 void stop_idle_gc() {
@@ -483,7 +500,9 @@ void boot_sweep_turn() {
         if (writes_due || !menu_link::usb_idle() || now() - rx_quiet_from < storage_server::window_settle_ms ||
             now() - gc_defer_ms < storage_server::window_settle_ms)
             return;
-        if (!a_serving()) {
+        // A cut after a firmware deletion leaves only its live aliases and blob names.
+        // The resumed plan needs both to compare their identities before pruning.
+        if (!a_serving() || xy_forever::usb_menu::plan_running()) {
             boot_sweep = 2;
             return;
         }

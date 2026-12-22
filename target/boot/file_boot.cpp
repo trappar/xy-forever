@@ -281,6 +281,7 @@ bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::libr
     const char* file = a_present(storage, xc::setup_path) ? xc::setup_path : xc::setup_old;
     uint32_t length = 0;
     if (a_read(storage, file, text, xc::setup_max, length)) return xc::setup_running(text, length);
+    if (a_present(storage, xyf::config::path) || a_present(storage, xyf::config::old_path)) return false;
     for (U32 i = 0; i != lib.count; ++i)
         if (lib.entries[i].has_info && lib.entries[i].image_present && !lib.entries[i].info.has_generation)
             return false;
@@ -343,9 +344,10 @@ bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf
                        const xyf::library::Entry& e) {
     namespace xn = xyf::content;
     if (!e.has_info || e.info.kind == xyf::store::kind_custom || xn::same(e.id, xn::previous_entry)) return false;
-    const bool own = e.info.has_generation || e.info.has_content;
-    if (own ? lib.content.kind != xn::installed || !xn::same(lib.content.entry, e.id) :
-              lib.content.kind != xn::official)
+    const bool factory = e.info.kind == xyf::store::kind_official && lib.content.kind == xn::installed;
+    const bool own = !factory && (e.info.has_generation || e.info.has_content);
+    if ((own || factory) ? lib.content.kind != xn::installed || !xn::same(lib.content.entry, e.id) :
+                           lib.content.kind != xn::official)
         return false;
     char path[xyf::library::detail::path_capacity];
     Byte want[64];
@@ -356,7 +358,7 @@ bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf
     xyf_core::hash::Digest d;
     const int live = a_file_sha(storage, "/yaffs2/content/op1_factory.json", d);
     if (live < 0 || (live && xn::hash_equal(want, d.bytes))) return false;
-    if (own) return true;
+    if (own || factory) return true;
     return live && a_file_sha(storage, xn::saved_catalog, d) == 1 && xn::hash_equal(want, d.bytes);
 }
 U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib,
@@ -364,6 +366,8 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     namespace xc = xyf::converge;
     if (!mounted || !storage.direct_ready()) return 0;
     U32 doubt = 0;
+    for (U32 i = 0; i < lib.count; ++i)
+        if (lib.entries[i].inbox) doubt |= xc::doubt_firmware;
     if (a_present(storage, xyf::journal::path) || a_present(storage, xyf::journal::old)) doubt |= xc::doubt_job;
     if (lib.content.kind == xyf::content::switching) doubt |= xc::doubt_switching;
     const int32_t def = xyf::library::find(lib, lib.state.default_id);

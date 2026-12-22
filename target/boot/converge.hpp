@@ -74,7 +74,8 @@ enum Doubt : uint32_t {
     doubt_onboard = 64,
     doubt_content_set = 128,
     doubt_catalog = 256,
-    doubt_workspace = 512
+    doubt_workspace = 512,
+    doubt_firmware = 1024
 };
 // the first start's setup (onboarding). Its first write is setup_path with state "running"; its last, after
 // power_on is in settings.json, state "done". Written by the config job as config.json is (.part, .old: a cut leaves the

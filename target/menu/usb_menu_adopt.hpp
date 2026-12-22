@@ -59,7 +59,7 @@ namespace usb_service {
 // and not yet installed, its files are hashed too, and the live content stays as it is: content-official/ gets the list
 // and the official op1_factory.json (put back, else as found), content-state.json says installed for the previous entry
 // (its files), then xy-forever/found.json ({"differs":true|false}) and the list last. Without it, found.json comes before the list.
-// adopt_uninstall_tidy: before an uninstall, in the official state with every official path there, only
+// adopt_uninstall_tidy: before an uninstall, with every official path in the restored 1.2.1 set, only
 // op1_factory.json is read (cs_catalog) and put back when Open-XY added to it; the other files are removed (cs_extras:
 // regular files only, a link stays), then each folder whose every entry went, deepest first (cs_folders: never content/
 // itself, nor a folder that was empty). Its detail is "tidy ID".

@@ -20,9 +20,9 @@ needs the highest bar of confidence. These rules are binding and override conven
 - **Never run the official updater or TE tools near the device.** An unmodified
   official OS in the library keeps its own updater, which can stage a bootloader
   flash.
-  - Only the 1.2.5 `os.ldr` goes into the library.
-  - Do not install a full 1.2.5 OS without first proving that the OS can't trigger
-    an upgrade, and then only with the maintainer's explicit yes.
+  - Official 1.2.5 and 1.2.6 may be imported and started from the library, OS and
+    content: the maintainer has run both on an OP-XY.
+  - The importer never installs their bootloader.
 - **Never write SPI metadata** (the record at SPI `0xc000`: upgrade marker, `factory`
   field). This one gives way only to the maintainer's explicit, separate yes for that exact operation.
 
@@ -60,8 +60,10 @@ What XY Forever's code guarantees; changing one is a design change.
   `reaches_protected` and `final_link_reaches_inbox` (writable opens)
   ([how](hardware/storage-server.md#protected-inbox-paths)), by the MTP responder (`xyf_core::mtp::writable`:
   ProtectionStatus 1, refusals) and early in the clients (`xyf_host.in_write_area`, `clients/ts inWriteArea`).
-  Own jobs are narrower (content: `storage_server::own_area`, never `user/`). Content jobs put back
-  only the official `op1_factory.json`, cut-safe, and delete only non-official files.
+  Own jobs are narrower (content: `storage_server::own_area`, never `user/`). Content jobs write only
+  listed paths, never `dlc/` or `user/`. A factory switch removes a previous asset only when its live
+  name still aliases the recorded blob. Collection applies the same check to unreferenced aliases, including
+  the factory catalog. See [content state](storage/content-state.md).
 - **Depth**: no file over 6 folders below `/yaffs2`; deeper hangs Track 5 after dev MTP.
   Deletes work at any depth ([details](storage/layout.md)).
 

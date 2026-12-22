@@ -214,36 +214,24 @@ class Session:
         return code != MISSING
 
     def retain(self, references, sources=None, *, factory=False):
-        """Retain missing hashes. An exact live factory file already satisfies its reference."""
+        """Stores the blobs the references miss: a firmware switch reads only blobs, never the live files."""
         sources = sources or {}
         if factory:
             existing = {name.decode('ascii') for kind, _, name in self.entries(BLOBS) if kind == 0 and name.isascii()}
         else:  # a build's few files: each looked up, as the whole store (a sound pack's files too) takes seconds to list
             existing = {sha for sha in {sha for sha, _ in references} if self.has_blob(sha)}
-        live_hashes = set()
         for sha, rel in references:
-            live_path = '/yaffs2/content/' + rel
-            want = bytes.fromhex(sha)
-            live = self.sha256(live_path, optional=True) if factory else None
-            if factory and rel == 'op1_factory.json' and live != want:
-                live = self.sha256(ROOT + '/content-official/op1_factory.json', optional=True)
-            if live == want:
-                live_hashes.add(sha)
-                continue
-            if sha in existing or sha in live_hashes:
+            if sha in existing:
                 continue
             data = sources.get(rel)
-            if data is None and not factory:
-                data = self.read(live_path, optional=True)
+            if data is None:
+                data = self.read('/yaffs2/content/' + rel, optional=True)
+                if factory and rel == 'op1_factory.json' and (data is None or sha256_hex(data) != sha):
+                    data = self.read(ROOT + '/content-official/op1_factory.json', optional=True)
             if data is None or sha256_hex(data) != sha:
                 raise StoreError('content unavailable or differs: %s (%s)' % (rel, sha))
             self.write(BLOBS + '/' + sha, data)
             existing.add(sha)
-        duplicates = live_hashes & existing
-        if duplicates:
-            # Mod entries and recorded packs may also need these hashes by their blob name.
-            for sha in sorted(duplicates - self.references(include_factory=False)):
-                self.change(P.ids.DELETE_FILE, BLOBS + '/' + sha)
 
     def publish(self, target, files, keep=()):
         """Publishes files ({rel: bytes}) as target. keep: rels the published target already holds with these bytes (the
@@ -287,19 +275,26 @@ class Session:
         self.rename(target, scratch)
         self.erase(scratch)
 
-    def references(self, *, include_factory=True):
+    def references(self):
         keep = set()
+        overlay = False
         for kind, _, name in self.entries(LIBRARY):
             if kind != 1:
                 continue
             folder = LIBRARY + '/' + name.decode('utf-8', 'strict')
-            for manifest in ('content.sha256', 'files.sha256') if include_factory else ('files.sha256',):
+            for manifest in ('content.sha256', 'files.sha256'):
                 text = self.read(folder + '/' + manifest, optional=True)
                 if text is None:
                     continue
                 for sha, rel in read_files_sha256(text):
                     if manifest == 'content.sha256' or rel.startswith('content/'):
                         keep.add(sha)
+                        overlay |= manifest == 'files.sha256'
+        if overlay:
+            # An Open-XY overlay still needs the saved factory set after removing its original base.
+            saved = self.read(ROOT + '/content-official/content.sha256', optional=True)
+            if saved is not None:
+                keep.update(sha for sha, _ in read_files_sha256(saved))
         for kind, _, name in self.entries(PACK_RECORDS):
             if kind != 1:
                 continue

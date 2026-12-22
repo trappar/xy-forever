@@ -92,6 +92,12 @@ const char* content_undo() {                                             // the 
                                "Content switch: could not start.";
 }
 uint32_t content_switch(const char* id) { return content_begin(id, true, false); }
+uint32_t factory_adopt() {
+    if (content_unfinished()) return P::s_busy;
+    const uint32_t code = content_begin("opxy-121", true, false);
+    if (!code) cslot().job.stage = xc::st_adopt_factory;
+    return code;
+}
 bool content_unfinished() { return journal_present || recovery_pending || recovery_offer; }
 uint32_t content_switch_once(const char* id) {
     const U32 code = content_begin(id, true, false);
@@ -192,6 +198,7 @@ uint32_t pack_scan_now(xyf::packs::Actual& a) {
     return code;
 }
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) { return ::pack_job_start(op, p, link); }
+uint32_t firmware_set_aside(const char* name) { return usb_service::firmware_set_aside(name); }
 uint32_t pack_bytes(const xyf::packs::Pack& p) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes];

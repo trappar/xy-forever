@@ -11,6 +11,8 @@ import {
   replaceable,
   userId,
 } from '../src/firmware.ts';
+import { firmwareTfw, firmwareInboxSupported } from '../src/firmware-tfw.ts';
+import type { Client } from '../src/client.ts';
 import { firmwareName } from '../src/library.ts';
 import type { BaseEntry } from '../src/library.ts';
 
@@ -98,4 +100,18 @@ test('a firmware is named as the menu names it: its name and version, an added o
   expect(named('Previous OS', 'unverified', '')).toBe('Previous OS');
   expect(named('My build', 'custom', 'd28b760830b6')).toBe('My build');
   expect(named('Old', '')).toBe('Old');
+});
+
+test('firmware inbox uses the package version, including the build number, and needs 1.49', () => {
+  const header = new Uint8Array(410).subarray(10);
+  header.set([0xba, 0xbe, 0xca, 0xfe]);
+  header.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+  header.set([1, 0, 1, 0, 33, 0, 1], 8);
+  expect(firmwareTfw(header)).toEqual({ id: 'opxy-1-1-33-1', name: 'OP-XY 1.1.33+1', version: '1.1.33+1' });
+  header[68] = 6;
+  expect(firmwareTfw(header)).toBeNull();
+  expect(firmwareInboxSupported('1.48')).toBe(false);
+  expect(firmwareInboxSupported('1.49')).toBe(true);
+  expect(firmwareInboxSupported({ info: { proto: '1.48' } } as Client)).toBe(false);
+  expect(firmwareInboxSupported({ info: { proto: '1.49' } } as Client)).toBe(true);
 });

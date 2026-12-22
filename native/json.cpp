@@ -398,7 +398,7 @@ Status config_read(const Document& doc, ConfigRecord& out) {
     for (uint32_t i = 0; i != 4; ++i) {
         const json_t* p = get(desired, keys[i]);
         if (!text_value(p, 31)) return value;
-        if (i < 3 && !identifier(p->u.value, i == 0, i != 0)) return value;
+        if (i < 3 && !identifier(p->u.value, i == 0, true)) return value;
         if (i == 3 && !word(p->u.value, "standard expanded")) return value;
         bytes += length(keys[i]) + length(p->u.value) + 2;
     }
@@ -470,7 +470,7 @@ Status config_read(const Document& doc, ConfigRecord& out) {
 }
 Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t& bytes) {
     bytes = 0;
-    if (!identifier(c.base, true, false) || !identifier(c.profile, false, true) ||
+    if (!identifier(c.base, true, true) || !identifier(c.profile, false, true) ||
         !identifier(c.generation, false, true))
         return value;
     Out o = {out, 0, capacity_, true};

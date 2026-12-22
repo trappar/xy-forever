@@ -14,7 +14,7 @@ OS doesn't answer it: open the menu first (power on holding ▶ PLAY, or `xyf me
 
 ## xyf
 
-The [`xy-forever`](https://pypi.org/project/xy-forever/) package on PyPI. `xyf` boots builds, adds firmware ZIPs,
+The [`xy-forever`](https://pypi.org/project/xy-forever/) package on PyPI. `xyf` boots builds, adds firmware `.tfw` files and Open-XY ZIPs,
 fetches logs, changes the OP-XY's settings and restarts the OP-XY into the menu; [firmware development](firmware.md) walks through the loop. Its
 [reference](../../clients/python/README.md) lists every output line and what to do about each failure, with a section for
 coding agents.
@@ -22,6 +22,10 @@ coding agents.
 ```sh
 uv pip install xy-forever    # or: pipx install xy-forever, or run it once with uvx xy-forever …
 ```
+
+Run `xyf add opxy_firmware_1_2_6.tfw` to send a firmware file. Add `--startup` to choose it for the next start.
+The OP-XY unpacks the file at that start. From Python, call `xy_forever.firmware_tfw.add_firmware(dev, data)`
+with the connected device and the file bytes. Its return value has `id` and `name`.
 
 ## TypeScript client
 

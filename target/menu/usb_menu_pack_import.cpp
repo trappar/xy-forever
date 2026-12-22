@@ -51,12 +51,7 @@ static bool pack_import_read(void* context, U32 offset, xyf_core::Byte* out, U32
     return j.plain.read(j.plain.context, offset, out, count);
 }
 
-bool pack_import_name(const char* name) {
-    if (!xyf::manifest::pack_name(name)) return false;
-    const U32 n = xt::length(name);
-    return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 't' && (name[n - 2] | 32) == 'f' &&
-           (name[n - 1] | 32) == 'w';
-}
+bool pack_import_name(const char* name) { return xyf::firmware_inbox::archive_name(name); }
 
 // Literal directory entries, with the already checked parent. stat follows links.
 int pack_kind(ContentIo& io, const char* parent, const char* wanted) {
@@ -103,7 +98,7 @@ void pack_peek_take(PackImportJob& j) {
     pk::manifest_text(text, j.manifest.bytes, "author", pack_peek.author, sizeof(pack_peek.author));
     pack_peek.bytes = j.layout.bytes;
 }
-U32 pack_import_start(const char* name, bool peek) {
+U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     if (!pack_import_name(name)) return P::s_bad_request;
     stop_idle_gc();
     if (rehearsal_active() || job_running() || recovery_pending || closing || file_client::left_out() ||
@@ -125,6 +120,14 @@ U32 pack_import_start(const char* name, bool peek) {
     const int kind = pack_kind(j.io, inbox_packs, name);
     if (kind == -2) return P::s_not_found;
     if (kind != 0 || !join(path, inbox_packs, "/", name)) return P::s_bad_request;
+    if (firmware_id) {
+        uint8_t head[0x48];
+        uint32_t got = 0;
+        const U32 code = file_client::read_file(path, 0, true, head, sizeof(head), got, mounted);
+        if (code) return code;
+        if (!xyf::firmware_inbox::preview(head, got, j.firmware) || !xt::same(j.firmware.id, firmware_id))
+            return P::s_image;
+    }
     const U32 code = j.source.begin(path);
     if (code) return code;
     xj::copy(j.source_name, name);
@@ -235,6 +238,10 @@ U32 pack_import_admit(PackImportJob& j) {
         return pack_import_status(zip::list(zip_reader, sp::limits(), j.entries, 4096, j.listing, false, &j.work));
     }
     auto status = zip::open(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
+    if (status == zip::Status::ok && j.firmware.id[0]) {
+        if (!j.source.settle()) return P::s_storage;
+        return firmware_admit(j);
+    }
     if (status == zip::Status::ok) status = sp::admit(j.archive, j.inflate, j.manifest, j.layout, &j.work);
     if (status != zip::Status::ok) return pack_import_status(status);
     // installed only when a listing found the pack's folder: one that failed (-1) is storage (link: link), never
@@ -397,10 +404,13 @@ U32 pack_import_window(PackImportJob& j) {
     if (code) return code;
     writes_due = storage_used = 1;
     writes_ms = now();
-    if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || j.io.mkdir(kept_packs) < 0) return P::s_storage;
+    if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || (!j.firmware.id[0] && j.io.mkdir(kept_packs) < 0))
+        return P::s_storage;
     if (was == 1) { // resumed: what its record says is done stays done
         j.resumed = true;
-        if ((code = pack_progress_read(j))) return code;
+        // The owner could have changed a referenced blob or the source since STOP. Re-read the
+        // member stream on firmware resumes; verified blobs already published still need no writes.
+        if (!j.firmware.id[0] && (code = pack_progress_read(j))) return code;
     } else {
         if (tmp == 1 && (code = pack_progress_remove(j))) return code; // an earlier attempt's, its folder gone
         const auto mkdir = file_client::mkdir(j.staging);
@@ -408,6 +418,7 @@ U32 pack_import_window(PackImportJob& j) {
         if (mkdir.value < 0) return P::s_storage;
     }
     j.created = true;
+    if (j.firmware.id[0] && (code = firmware_window(j))) return code;
     code = j.source.open(&j.work);
     if (code) return code;
     file_client::log_note(file_client::log_mark, 1); // B's log: the source opened
@@ -441,6 +452,12 @@ bool pack_import_flush(PackImportJob& j) {
 bool pack_import_sink(void* context, const uint8_t* data, U32 count) {
     auto& j = *static_cast<PackImportJob*>(context);
     if (!j.hash.update(data, count)) return false;
+    if (j.firmware.id[0] && !j.writing) {
+        if (count <= firmware_buffer_bytes - j.buffered)
+            for (U32 i = 0; i < count; ++i) firmware_buffer()[j.buffered++] = data[i];
+        else j.buffered = firmware_buffer_bytes;
+        return true;
+    }
     while (count) {
         const U32 room = sizeof(j.pending) - j.pending_bytes;
         const U32 n = count < room ? count : room;

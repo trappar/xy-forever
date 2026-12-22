@@ -36,18 +36,11 @@ const char* last_startup() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && is_base(c->default_index) ? c->items[c->default_index].id : 0;
 }
-// Why library entry i can't be deleted (the Firmware page's m4: its delete mark; the boot plan deletes only the others),
-// 0: it can. Every firmware the page lists is one XY Forever added; OP-XY 1.2.1 stays (uninstall needs it), and so
-// does the startup firmware. The one that runs now can go once another is the startup one: the plan deletes it after
-// the switch (pack_scan_step's late step).
+// An owner can delete every firmware, including the last one. Deleting the selected
+// startup without choosing a replacement leaves the OP-XY in the menu.
 const char* base_kept(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (!c || i >= c->count || (c->items[i].flags & xyf::catalog::flag_invalid_record)) return "Can't be deleted.";
-    const char* id = c->items[i].id;
-    const char* next = config_startup();
-    if (xg::same(id, adopt_id)) return "OP-XY 1.2.1 stays: uninstall needs it.";
-    if (next ? xg::same(id, next) : i == c->default_index) return "Startup firmware: it can't be deleted.";
-    return 0;
+    return !c || i >= c->count || !xyf::store::valid_id(c->items[i].id) ? "Can't be deleted." : 0;
 }
 // Library entry i is marked for deletion and the next boot deletes it.
 bool base_doomed(uint32_t i) {
@@ -98,6 +91,9 @@ void changes_compute(const char* base, uint32_t ops) {
         if (base_doomed(i)) {
             char name[xch::name_bytes];
             xch::add(l, xch::k_base_delete, false, i, xyf::menu::firmware_name(name, sizeof(name), c->items[i]));
+        } else if (c->items[i].flags & xyf::catalog::flag_pending) {
+            char name[xch::name_bytes];
+            xch::add(l, xch::k_base_import, true, i, xyf::menu::firmware_name(name, sizeof(name), c->items[i]));
         }
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);

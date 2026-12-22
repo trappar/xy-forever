@@ -176,7 +176,9 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
         REQUIRE(session(0, 3) == s_ok);
         REQUIRE(session(2, 3) == s_ok);
     }
+    REQUIRE(boot_sweep == 0); // the closed session has tmp/ swept
     REQUIRE(mtp_window() == s_ok);
+    REQUIRE(boot_sweep == 2); // but never what MTP now stages there
     REQUIRE(request(3) == P::s_state);
     REQUIRE(session(0, 3) == s_ok);
     REQUIRE(session(2, 3) == s_ok);

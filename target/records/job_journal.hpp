@@ -121,7 +121,7 @@ template<class Io> int source_step(Source& s, Io& io) {
         copy(s.name, s.folder);
         uint32_t n = 0;
         while (s.name[n]) ++n;
-        copy(s.name + n, s.which ? "/files.sha256" : "/manifest.json");
+        copy(s.name + n, !s.which ? "/manifest.json" : s.mods == 2 ? "/content.sha256" : "/files.sha256");
         s.fd = io.open(s.name, false);
         if (s.fd == -2 && s.which && !s.mods) return 1;
         if (s.fd < 0) return -1;
@@ -161,7 +161,9 @@ template<class Io> int source_step(Source& s, Io& io) {
         store::Info info = {};
         const bool valid = package_record::info(reinterpret_cast<const char*>(s.buffer), s.bytes, s.record, info);
         if (!s.bytes || !valid) return -1;
-        s.mods = info.has_generation || info.has_content;
+        s.mods = info.kind == store::kind_official && info.has_content ? 2u :
+                 info.has_generation || info.has_content               ? 1u :
+                                                                         0u;
         s.which = 1;
         s.stage = 0;
         return 0;

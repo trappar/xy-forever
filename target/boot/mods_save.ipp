@@ -27,6 +27,7 @@ enum SaveStage : uint32_t {
     sv_unmarking,
     sv_upgrade, // upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
     sv_once_mark, // a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
+    sv_factory,
     sv_workspace // per-firmware workspace swap for sv.target
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
@@ -49,6 +50,7 @@ struct Save {
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
     uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
+    uint32_t migrated;
     uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
@@ -106,6 +108,7 @@ const char* config_startup() { // a base picked (startup_next) and not read back
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = startup_next[0] ? index_of(startup_next) : rec.state == xg::present ? index_of(rec.base) : ~0u;
     if (is_base(i)) return c->items[i].id;
+    if (rec.state == xg::present && (!rec.base[0] || pack_marked(rec.base))) return 0;
     if (c && is_base(c->default_index)) return c->items[c->default_index].id;
     return base_entry();
 }
@@ -233,7 +236,7 @@ bool setup_due() {
     uint32_t bytes = 0;
     if (read_text(xc::setup_path, bytes) || (io.why == xyf::usbp::s_not_found && read_text(xc::setup_old, bytes)))
         return xc::setup_running(io.buffer, bytes);
-    return io.why == xyf::usbp::s_not_found && !config_startup();
+    return io.why == xyf::usbp::s_not_found && rec.state != xg::present && !config_startup();
 }
 // The input (the saved base), the actual state, the plan.
 uint32_t check() {
@@ -265,6 +268,42 @@ uint32_t check() {
     }
     if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
         return fail("Complete setup before saving startup firmware.");
+    if (c && (xyf::catalog::inbox_firmware(*c) || pack_marked(adopt_id)) && !sv.migrated && sv.why != why_tidy &&
+        sv.why != why_persist && sv.why != why_adopt && !present(xyf::content::managed_list)) {
+        if (cset_due(adopt_id)) {
+            copy(sv.base, adopt_id, sizeof(sv.base));
+            sv.cset = 1;
+            return content_set();
+        }
+        // The menu's own replay is over (sv_check's claim): a journal still open waits for the owner.
+        if (usb_menu::content_unfinished()) return fail("An earlier content change is not finished.");
+        const uint32_t status = usb_menu::factory_adopt();
+        if (status == xyf::usbp::s_busy) return moved(false);
+        if (status != s_ok) return fail("Could not start saving factory content.");
+        usb_menu::JobView v;
+        usb_menu::job_view(v);
+        sv.job = v.id;
+        sv.stage = sv_factory;
+        sv.shown = 1;
+        // The pack scan does not know the rest of the plan yet. Reserve its first quarter for
+        // this one-time preparation, then weight the remaining steps normally.
+        run.plan_weight = 1;
+        run.plan_total = 4;
+        run.title = "Saving factory content";
+        run.job_done = run.job_total = 0;
+        run.counted = 1;
+        return 1;
+    }
+    if (have && (!base || pack_marked(base))) {
+        // Do not select another entry implicitly. Empty desired.base survives cuts,
+        // library rescans and a later import with the same id as the deleted image.
+        sv.stay = 1;
+        sv.base[0] = sv.target[0] = 0;
+        sv.ops = rec.base[0] ? uint32_t(xc::op_record) : 0u;
+        sv.next = sv.ops ? sv_switch : sv_mark;
+        sv.stage = sv_pack_scan;
+        return 1;
+    }
     if (!base || (!have && !(c && c->default_index < c->count))) return adopt(base); // nothing to boot yet
     // Keep the requested base in RAM until the switch succeeds. Do not use startup_pick:
     // its quiet write would change the saved setup before checking the new content.
@@ -323,6 +362,7 @@ uint32_t check() {
 bool worth(uint32_t pack_steps, uint32_t ops) { return pack_steps || (ops & xc::op_switch); }
 // The pack a plan step is for. A firmware's (a library row) is built in own from the catalog.
 const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
+    if (xpk::is_inbox(s)) return pk_actual.firmware[s.pack - xpk::inbox_first];
     if (!xpk::is_firmware(s)) return pk_actual.packs[s.pack];
     own.kind = xpk::k_library;
     own.runs_official = 0;
@@ -403,16 +443,29 @@ uint32_t pack_scan_step() {
     uint32_t late = ~0u; // the default's row: its delete runs after the switch
     for (uint32_t i = 0; c && i != c->count; ++i)
         if (base_doomed(i)) {
-            if (i == c->default_index && !moving) { // the delete step refuses the default: kept for a later plan
+            // Config has one delete list. A name shared by a pack and firmware is ambiguous.
+            if (xpk::names_one(pk_actual, c->items[i].id)) return fail("Pack and firmware share a name. Undo delete.");
+            if (c->items[i].flags & xyf::catalog::flag_pending) continue;
+            if (i == c->default_index && !moving && sv.target[0]) { // boot once keeps the default
                 sv.held = 1;
                 continue;
             }
-            if (i == c->default_index) late = i;
+            if (i == c->default_index && moving) late = i;
             firmware |= 1u << i;
         }
     uint32_t off_n = 0;
     const char* off = pack_value("off", off_n);
-    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware);
+    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware, marks_n && sv.why == why_resume);
+    // Removing a pending firmware discards its inbox file. For a duplicate marked for deletion,
+    // discard the upload too so the same plan cannot reinstall the entry it just removed.
+    for (uint32_t i = 0; i != pk_actual.firmware_count; ++i) {
+        const uint32_t row = index_of(pk_actual.firmware[i].source);
+        if (row == ~0u) {
+            if (firmware) continue; // let the requested deletion run, then admit the overflow at next boot
+            return fail("Firmware library full. Remove a firmware first.");
+        }
+        xpk::add(pk_plan, base_doomed(row) ? xpk::op_delete : xpk::op_import, xpk::inbox_first + i);
+    }
     if (late != ~0u) { // the default's delete, then a collect (its blobs), run after the switch: the plan's last steps
         const uint32_t row = xpk::max_packs + late;
         uint32_t n = 0, freed = 0;
@@ -438,7 +491,8 @@ uint32_t pack_scan_step() {
     }
     bool record = pack_dirty || marks_n != 0 || off_n != 0; // (off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
-        record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;
+        record = record || (pk_plan.steps[k].op == xpk::op_import && !xpk::is_inbox(pk_plan.steps[k])) ||
+                 pk_plan.steps[k].op == xpk::op_delete; // (a firmware's import changes no setting)
     if (record && sv.why == why_once) ++ppick.flips; // a boot once leaves the default: saved as a pack change
     else if (record) {
         sv.ops |= xc::op_record;
@@ -454,7 +508,7 @@ uint32_t pack_scan_step() {
             const xpk::Step& s = pk_plan.steps[k];
             xpk::Pack own;
             const xpk::Pack& pack = step_pack(s, own);
-            const bool tfw = pack.kind == xpk::k_archive;
+            const bool tfw = pack.kind == xpk::k_archive || pack.kind == xpk::k_firmware;
             const st::Work w = s.op == xpk::op_import  ? st::w_import :
                                s.op == xpk::op_delete  ? st::w_delete :
                                s.op == xpk::op_collect ? st::w_collect :
@@ -471,6 +525,11 @@ uint32_t pack_scan_step() {
             plan_ms += ms;
         }
     }
+    if (sv.migrated) {
+        run.plan_weight = (plan_ms + 2) / 3;
+        plan_ms += run.plan_weight;
+        run.plan_total = plan_ms;
+    }
     if (worth(pk_plan.count, sv.ops)) sv.shown = 1; // the plan known: shown only with work worth showing
     sv.step_now = 0;
     sv.pack_at = 0;
@@ -486,6 +545,13 @@ uint32_t pack_scan_step() {
 // pack_title: a .tfw's once the page has read it), else "a content pack" (xpk::label: also where it would be cut).
 void pack_heading(const xpk::Step& step) {
     char known[32];
+    if (xpk::is_inbox(step)) {
+        const uint32_t row = index_of(pk_actual.firmware[step.pack - xpk::inbox_first].source);
+        const char* name =
+            row == ~0u ? "a firmware" : xyf::menu::firmware_name(known, sizeof(known), xyf_boot::catalog()->items[row]);
+        xpk::label(step, pk_actual, pk_label, name);
+        return;
+    }
     const xpk::Pack& p = pk_actual.packs[xpk::is_firmware(step) ? 0 : step.pack];
     const uint32_t f = xpk::is_firmware(step) ? step.pack - xpk::max_packs : ~0u;
     if (f != ~0u) copy(known, xyf_boot::catalog()->items[f].name, sizeof(known)); // a firmware: its name
@@ -532,6 +598,33 @@ uint32_t pack_step() {
     sv.stage = sv_pack_running;
     return 1;
 }
+// A firmware upload's import failed (status). The startup's stops the plan; any other is passed over, so one bad file
+// never keeps the OP-XY from starting. A file that can never import is set aside (NAME.tfw.failed), so no later start
+// checks it again; after a storage or space failure it stays queued for the next start. The startup's own upload stays
+// queued while nothing else of it is in the library. ~0u: the plan fails; else pack_running's return.
+uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
+    namespace P = xyf::usbp;
+    if (step.op != xpk::op_import || !xpk::is_inbox(step) || status == P::s_cancelled || status == P::s_link)
+        return ~0u;
+    const xpk::Pack& upload = pk_actual.firmware[step.pack - xpk::inbox_first];
+    const uint32_t row = index_of(upload.source);
+    const bool startup = xg::same(upload.source, sv.target);
+    const bool only = startup && row != ~0u && (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
+    const bool bad = status == P::s_image || status == P::s_crc || status == P::s_sha || status == P::s_refused ||
+                     status == P::s_bad_request;
+    const uint32_t aside = bad && !only ? usb_menu::firmware_set_aside(upload.id) : uint32_t(P::s_state);
+    if (aside == P::s_busy) return moved(false);
+    char d[12];
+    m::decimal(d, status);
+    usb_menu::menu_log_event(
+        aside == s_ok ? "Firmware import failed, file set aside" : "Firmware import failed, file kept", upload.id, d);
+    if (startup) return ~0u;
+    run.job_done = run.job_total = 1; // its dots lit whole
+    moved(false);
+    ++sv.pack_at;
+    sv.stage = sv_pack_step;
+    return 1;
+}
 uint32_t pack_running() {
     usb_menu::PackJobView v;
     usb_menu::pack_job_view(v);
@@ -544,6 +637,8 @@ uint32_t pack_running() {
     }
     if (v.error && run.cancel && v.status == xyf::usbp::s_cancelled) return stopped();
     if (v.error) {
+        const uint32_t passed = firmware_failed(pk_plan.steps[sv.pack_at], v.status);
+        if (passed != ~0u) return passed;
         char d[12];
         m::decimal(d, v.status);
         xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
@@ -850,7 +945,7 @@ uint32_t packs_pick(bool now) {
     if (code == xyf::usbp::s_busy) return 1;
     if (code != s_ok) return pack_write_failed();
     const char* base = config_startup();
-    if (!base) return pack_write_failed();
+    if (!base && rec.state != xg::present) return pack_write_failed();
     const bool have = rec.state == xg::present;
     xg::Record r;
     xg::clear(r, xg::present);
@@ -910,6 +1005,21 @@ uint32_t converge_follow() {
         const uint32_t packs = packs_pick(true); // a change not written yet first: the plan is of what is saved
         if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
         return packs ? moved(false) : check();
+    }
+    case sv_factory: {
+        usb_menu::JobView v;
+        usb_menu::job_view(v);
+        if (v.state == 1 && v.id == sv.job) {
+            run.job_done = v.done;
+            run.job_total = v.total;
+            if (run.cancel) m::stop_later(run);
+            return moved(false);
+        }
+        if (v.id != sv.job || v.state != 2 || v.phase != 8) return fail("Could not save factory content.");
+        sv.migrated = 1;
+        sv.stage = sv_check;
+        run.title = "Applying changes";
+        return 1;
     }
     case sv_adopting: return adopting();
     case sv_content_set: return content_setting();

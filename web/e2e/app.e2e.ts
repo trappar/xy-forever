@@ -96,6 +96,32 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
+test('Home links official updates to the boot sequence and explains when to use Preview or Canary', async ({
+  page,
+}) => {
+  const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
+  await serveRelease(page, { ...stable, protocol: '1.48' });
+  await page.goto(appUrl());
+  const updates = page.getByRole('link', { name: 'official releases' });
+  await expect(updates).toBeInViewport();
+  await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
+  const channel = page.getByText(/available in Preview or Canary/);
+  await expect(channel).toBeVisible();
+  await updates.click();
+  await expect(page.getByRole('heading', { name: 'Official firmware. Without the lock-in.' })).toBeInViewport();
+  const section = page.locator('#firmware');
+  await expect(section.getByRole('img', { name: /Bootloader/ })).toBeInViewport();
+  await expect(section).toContainText('switch back to 1.2.1, Open-XY, or your own builds');
+  await expect(section.locator('strong')).toHaveText('Use XY Forever’s firmware import for official updates.');
+  await expect(section).toContainText(
+    'teenage engineering’s updater can permanently remove your ability to run custom firmware.',
+  );
+  await serveRelease(page, { ...stable, protocol: '1.49' });
+  await page.reload();
+  await expect(updates).toBeVisible();
+  await expect(channel).toHaveCount(0);
+});
+
 test('Home opens the boot sequence into the menu and copies the pip line', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' }); // its motion, on the page's own clock (below)
   await page.setViewportSize({ width: 375, height: 812 });
@@ -108,51 +134,75 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
       },
     });
   });
-  // the page's clock: the diagram's hold and steps take no real time (and the dot fields draw only when it moves)
-  await page.clock.install();
+  // the page's clock, stopped (installed alone it goes on in real time, the dot fields drawing every frame): the
+  // diagram's hold and steps take no real time, and the dot fields draw only when it moves
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
   /** Moves the page's clock on, a second at a time, until the diagram's attribute reaches value. */
   const until = (attribute: string, value: string) =>
     expect
-      .poll(async () => {
-        await page.clock.fastForward(1000);
-        return page.locator('.boot').getAttribute(attribute);
-      })
+      .poll(
+        async () => {
+          await page.clock.fastForward(1000);
+          return page.locator('.boot').getAttribute(attribute);
+        },
+        { intervals: [20] },
+      )
       .toBe(value);
   const play = (phase: string) => until('data-phase', phase);
   await page.goto(appUrl());
   const boot = page.getByRole('img', { name: /Bootloader/ });
-  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
-  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await expect(boot).toHaveAccessibleName(/directly to OP-XY 1.2.1/);
+  await page.locator('#firmware').scrollIntoViewIfNeeded();
   await play('xyf');
   await expect(boot).toHaveAccessibleName(/XY Forever/);
   await play('menu');
   // one rendered menu screen per firmware, all loaded: the menu boots each in turn, showing it selected
   for (const image of await page.locator('.boot img').all()) await expect(image).toHaveJSProperty('naturalWidth', 960);
+  await expect(page.locator('.branches .box')).toHaveText([
+    'OP-XY 1.2.1',
+    'OP-XY 1.2.6',
+    'Open-XY 0.0.8',
+    'Custom firmware',
+  ]);
   const shown = page.locator('.boot img[data-on]');
-  for (const id of ['official', 'open-xy', 'custom', 'official']) {
+  for (const id of ['opxy-121', 'opxy-126', 'open-xy', 'custom', 'opxy-121']) {
     await until('data-boots', id);
-    await expect(shown).toHaveAttribute('src', new RegExp(`menu-${id}`));
+    await expect(shown).toHaveAttribute('src', new RegExp(`firmware-${id}`));
     await expect(page.locator(`.branches .box.${id}`)).toHaveAttribute('data-lit', 'true');
     await expect(page.locator('.branches .box[data-lit]')).toHaveCount(1);
+    // The last drop of the orange route lines up with the lit destination, including the two inside branches.
+    // The first box slides from centre on the CSS clock, independent of the page clock above: to its end at once.
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => {
+          for (const motion of document.getAnimations())
+            if (motion.effect?.getComputedTiming().endTime !== Infinity) motion.finish();
+        });
+        const drop = await page.locator('.boot .route .v').boundingBox();
+        const box = await page.locator('.branches .box[data-lit]').boundingBox();
+        return drop!.x + drop!.width / 2 - (box!.x + box!.width / 2);
+      })
+      .toBeCloseTo(0, 0);
   }
   // Replay, once the menu shows: back to stock, then the menu again
   const replay = page.getByRole('button', { name: 'Replay' });
   await replay.click();
-  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await expect(boot).toHaveAccessibleName(/directly to OP-XY 1.2.1/);
   await expect(replay).toHaveCount(0); // hidden while it plays
   await play('menu');
   await page.locator('#developers').scrollIntoViewIfNeeded();
-  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
-  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await expect(boot).toHaveAccessibleName(/directly to OP-XY 1.2.1/);
+  await page.locator('#firmware').scrollIntoViewIfNeeded();
   await play('xyf');
-  await expect(boot).toHaveAccessibleName(/custom build/);
+  await expect(boot).toHaveAccessibleName(/Custom firmware/);
   // reduced motion: the menu at once, Official OS booting, no cycle
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('#developers').scrollIntoViewIfNeeded();
-  await page.locator('#startup').scrollIntoViewIfNeeded();
-  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
+  await page.locator('#firmware').scrollIntoViewIfNeeded();
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'opxy-121');
   await page.clock.fastForward(4000); // a cycle's step: still Official OS
-  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'opxy-121');
   await expect(page.locator('#developers .terminal code')).toHaveText([
     'xyf dev ./build/os.ldr',
     'xyf dev --watch ./builds',
@@ -358,6 +408,56 @@ async function serveRelease(page: Page, stable: object, image?: Buffer): Promise
 /** The most a firmware's name holds (47 bytes): the Device page's heading still fits it on one line. */
 const LONG = 'Understudy with the longest name a firmware has';
 
+test('Firmware: queue a .tfw with its own name without changing startup, and show it only once', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  const path = join(simRoot, 'xy-forever/inbox/opxy-126.tfw');
+  try {
+    await page.goto(appUrl(`?sim=${simPort}`));
+    await nav(page, 'Firmware').click({ timeout: 20_000 });
+    const fw = page.getByTestId('firmware');
+    const tfw = Buffer.alloc(400);
+    tfw.set([0xba, 0xbe, 0xca, 0xfe]);
+    tfw.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+    tfw.set([1, 0, 2, 0, 6], 8);
+    for (const status of ['will install', 'already queued']) {
+      await fw
+        .getByTestId('drop-zone')
+        .locator('input[type=file]')
+        .setInputFiles({ name: 'os.tfw', mimeType: '', buffer: tfw });
+      const add = fw.getByTestId('add-firmware');
+      await expect(add).toContainText('OP-XY 1.2.6');
+      await expect(add.getByLabel('Name it')).toHaveCount(0);
+      await add.getByRole('button', { name: 'Add' }).click();
+      await expect(fw.getByTestId('firmware-status')).toContainText(status);
+      const row = fw.locator('[data-firmware=opxy-126]');
+      await expect(row.locator('td[data-state]')).toHaveText('queued');
+      await expect(row.getByRole('radio')).toBeEnabled();
+      await expect(row.getByRole('radio')).not.toBeChecked();
+      expect(readFileSync(path).equals(tfw)).toBe(true);
+    }
+    // The actual config.startup handler has to recognize the new id without a reboot.
+    const before = await fw
+      .getByRole('radio', { checked: true })
+      .locator('xpath=ancestor::tr')
+      .getAttribute('data-firmware');
+    for (const id of ['opxy-126', before]) {
+      await fw.locator(`[data-firmware="${id}"] label`).first().click();
+      await expect
+        .poll(async () => {
+          await advance(simControl, 500);
+          const config = join(simRoot, 'xy-forever/config.json');
+          return existsSync(config) && (JSON.parse(readFileSync(config, 'utf8')) as Config).desired.base;
+        })
+        .toBe(id);
+      expect(readFileSync(path).equals(tfw)).toBe(true);
+    }
+  } finally {
+    await page.close();
+    rmSync(path, { force: true });
+  }
+});
+
 test('Firmware: refuses what is not an image, adds one under a name, replaces, renames and marks it', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
@@ -378,7 +478,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   const tfw = Buffer.alloc(400);
   tfw.set([0xba, 0xbe, 0xca, 0xfe]);
   await refusal.locator('input[type=file]').setInputFiles({ name: 'update.tfw', mimeType: '', buffer: tfw });
-  await expect(refusal).toContainText("OS update files (.tfw) aren't supported here yet.");
+  await expect(refusal).toContainText('Choose an OP-XY firmware .tfw file.');
   const image = readFileSync(found.fixtures['stock_os_ldr']!);
   await refusal.locator('input[type=file]').setInputFiles({ name: 'os.ldr', mimeType: '', buffer: image });
   const add = fw.getByTestId('add-firmware');
@@ -413,7 +513,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       timeout: 20_000,
     })
     .toBe(LONG);
-  await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept: always
+  await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(1); // any firmware can be marked
   // a mark shows at once (the OP-XY's clock stands still: nothing waits for its write), is saved at once and written
   // once the OP-XY is quiet: its clock moved on, as idle time passes on a device
   const config = join(simRoot, 'xy-forever/config.json');
@@ -456,6 +556,12 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   };
   const wasId = (await before.locator('xpath=ancestor::tr').getAttribute('data-firmware'))!;
   await pick(LONG, 'user-stand-in');
+  await fw.getByRole('button', { name: `Delete ${LONG}` }).click();
+  await expect(fw).toContainText('Choose another startup firmware');
+  await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
+  await fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true }).click();
+  await expect(fw).toContainText('before uninstalling XY Forever');
+  await fw.getByRole('button', { name: 'Keep OP-XY 1.2.1', exact: true }).click();
   // the Device page names the startup firmware in full, on one line however long (scaled down to fit)
   await nav(page, 'Device').click();
   const boots = page.locator('[data-fact=boots]');

@@ -12,10 +12,14 @@ and says why.
 
 - **"Installing content failed: Boot again repairs it."** Boot again (m4); the same install repairs it.
 - **"content needs repair"** after a power cut while content was changing: boot again (m4) to finish. If it says
-  "Source missing: m4 undoes …", m4 puts that file back.
+  "Source missing: m4 undoes …", m4 puts that file back. **"An earlier content change is not finished."** means
+  the same.
 - **"Too little space for the packs"**: turn a pack off, or delete one, then boot.
 - **"too many content packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
   some `.tfw` files from there (the website's Files page, or file transfer), then boot.
+- **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
+  added is renamed to end in `.tfw.failed`. Delete it and add the original file again. A file still named `.tfw` is
+  tried again at the next start: free some space if the OP-XY is full.
 - **"No OS found"** on the first start: put teenage engineering's OS 1.2.1 update back in `upgrade/`, then start
   again.
 
@@ -36,8 +40,11 @@ Either:
 - **On the OP-XY:** Settings → about → uninstall, then hold m4 until the band fills.
 - **On the website:** Device → **Uninstall** (on XY Forever 0.4.0 or older, update first, or use the menu).
 
-The OP-XY goes back to the official OS 1.2.1 with its official content, removes XY Forever and its firmware library,
-and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
+To restore OP-XY 1.2.1 after deleting it, [add its firmware `.tfw`](website.md#firmware) and restart before
+uninstalling. Without a verified copy, XY Forever tries the OS it kept from before your first install.
+If neither is available, uninstall stops.
+
+The OP-XY restores the OS and its content, removes XY Forever and its firmware library, and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
 it, so keep a copy of any build you want back. The workspace the restored OS last used comes back; the workspaces
 other firmware kept aside are deleted, so copy any you want from `xy-forever/workspaces/` on the user storage first
 (the website's Files page, or MTP from the menu).

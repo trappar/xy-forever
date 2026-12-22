@@ -54,10 +54,12 @@ template<class Io> static uint32_t store_fail(Job& j, Io& io, uint32_t error, co
     return x_failed;
 }
 // data -> path + ".part", read back and compared, renamed over path. The caller checked both with `allowed`.
-template<class Io> static uint32_t store(Job& j, Io& io, const char* path, const uint8_t* data, uint32_t n) {
+template<class Io>
+static uint32_t store(Job& j, Io& io, const char* path, const uint8_t* data, uint32_t n, bool atomic = false) {
     switch (j.sub) {
     case 0:
-        if (!join(j.part, path, 0, 0, ".part")) {
+        if (atomic) blob::scratch_name(j.part, n);
+        else if (!join(j.part, path, 0, 0, ".part")) {
             fail(j, e_path, 0, path);
             return x_failed;
         }
@@ -112,6 +114,11 @@ template<class Io> static uint32_t store(Job& j, Io& io, const char* path, const
         return x_more;
     }
     case 6:                                              // a content file: the old copy away (the state says
+        if (atomic) {
+            if (io.publish_blob_link(j.part, path) < 0) return store_fail(j, io, e_rename, path);
+            j.sub = 0;
+            return x_done;
+        }
         if (!same(path, record_path)) {                  // switching), then the new one in
             if (io.unlink(path) < 0) return store_fail(j, io, e_write, path);
             j.sub = 9;

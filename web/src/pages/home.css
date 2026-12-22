@@ -103,6 +103,25 @@
   max-width: 32em;
   margin-top: 1em;
 }
+.home .subtitle a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+.home .update-warning {
+  border-left: 2px solid var(--color-primary);
+  padding-left: 16px;
+  margin-top: 1.5em;
+}
+.home .update-warning strong {
+  display: block;
+  font-weight: 500;
+  color: var(--color-primary);
+  margin-bottom: 0.3em;
+}
+.home .requirements span {
+  display: block;
+}
 .home .requirements {
   font-size: 14px;
   color: #8c8c8c;
@@ -160,11 +179,11 @@
     display: none;
   }
 }
-/* Room for the menu from the start, so the page does not move when it opens. Every wire is dots on one 6 px grid:
-   --span, the menu's and the branches' width, is cut so that the middle of each outer branch sits a whole number of
-   dots from the middle one ((span + 10px) / 3, a multiple of 6), so the fan's corners and ends land on single dots. */
+/* Reserve the menu's space from the start. Each of the four branches is an odd number of half-steps from
+   the centre. Round the full span (including a trailing 8px gap) so every half-step lands on a 6px dot. */
 .home .boot-diagram {
-  --span: calc(round(down, 100cqw + 10px, 18px) - 10px);
+  --span: calc(round(down, 100cqw + 8px, 48px) - 8px);
+  --step: calc((var(--span) + 8px) / 8);
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -281,10 +300,10 @@
   transition-duration: 0.5s;
   transition-delay: 0.6s;
 }
-/* The fan from one line to three firmware: its middle always, its arms once XY Forever is in. */
+/* The centre drop leads to stock alone. XY Forever replaces it with four branches. */
 .home .fan {
   position: relative;
-  width: calc((var(--span) + 10px) * 2 / 3 + 6px);
+  width: calc(6 * var(--step) + 6px);
   height: 18px;
 }
 .home .fan::before,
@@ -306,45 +325,57 @@
     var(--dots) 100% 0 / 6px 6px repeat-y;
   transition: opacity 0.4s 0.3s;
 }
+.home .boot:not([data-phase='stock']) .fan::before {
+  inset: 0 calc(var(--step) * 2);
+  width: auto;
+  background:
+    var(--dots) 0 0 / 6px 6px repeat-y,
+    var(--dots) 100% 0 / 6px 6px repeat-y;
+}
 .home .branches {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
   width: var(--span);
 }
 .home .branches .box {
-  padding-inline: 4px;
+  display: grid;
+  place-items: center;
+  padding-inline: 2px;
+  white-space: normal;
+  text-wrap: balance;
   opacity: 0;
   transition: opacity 0.4s 0.45s;
 }
-.home .branches .official {
+.home .branches .opxy-121 {
   opacity: 1;
-  transform: translateX(calc(100% + 10px));
+  transform: translateX(calc(150% + 12px));
   transition: transform 0.65s cubic-bezier(0.45, 0, 0.15, 1);
 }
 .home .boot:not([data-phase='stock']) .branches .box,
 .home .boot:not([data-phase='stock']) .fan::after {
   opacity: 1;
 }
-.home .boot:not([data-phase='stock']) .branches .official {
+.home .boot:not([data-phase='stock']) .branches .opxy-121 {
   transform: none;
 }
 
 /* A boot, once the menu shows: lit dots fill the line below it, then the branch to that firmware, whose box lights.
-   One run at one speed (0.2 px a ms): the line's 30 px, the half across (--half, from its width: home.tsx), the 18 px
+   One run at one speed (0.2 px a ms): the line's 30 px, the outer (--half, home.tsx) or inner third across, the 18 px
    down. Reduced motion shows the end at once. */
 .home .boot {
   --trunk: 150ms;
   --across: var(--half, 1000ms);
   --down: 90ms;
 }
-.home .boot[data-boots='open-xy'] {
-  --across: 0ms;
+.home .boot:is([data-boots='opxy-126'], [data-boots='open-xy']) {
+  --across: calc(var(--half, 1000ms) / 3);
 }
 .home .boot[data-boots] .node + .wire::after {
   display: none;
 }
 .home .route {
+  --inset: 0px;
   position: absolute;
   inset: 0;
   z-index: 1; /* over the fan's grey dots (its ::after), on the same grid */
@@ -366,35 +397,32 @@
   background-repeat: repeat-y;
   animation: fill-down var(--down) linear calc(var(--trunk) + var(--across)) both;
 }
-/* The horizontal: only the half from the middle toward the firmware's box, filled from the middle outward. */
+/* Fill outward from the middle, then down to the matching row. */
 .home .route .h {
   top: 0;
   height: 6px;
   background-repeat: repeat-x;
   animation: var(--across) linear var(--trunk) both;
 }
-.home .route[data-to='official'] .h {
-  left: 0;
+.home .route:is([data-to='opxy-126'], [data-to='open-xy']) {
+  --inset: calc(2 * var(--step));
+}
+.home .route[data-to^='opxy-'] .h {
+  left: var(--inset);
   right: calc(50% - 3px);
   animation-name: fill-left;
 }
-.home .route[data-to='custom'] .h {
+.home .route:not([data-to^='opxy-']) .h {
   left: calc(50% - 3px);
-  right: 0;
+  right: var(--inset);
   background-position: 100% 0;
   animation-name: fill-right;
 }
-.home .route[data-to='official'] .v {
-  left: 0;
+.home .route[data-to^='opxy-'] .v {
+  left: var(--inset);
 }
-.home .route[data-to='custom'] .v {
-  right: 0;
-}
-.home .route[data-to='open-xy'] .h {
-  display: none;
-}
-.home .route[data-to='open-xy'] .v {
-  left: calc(50% - 3px);
+.home .route:not([data-to^='opxy-']) .v {
+  right: var(--inset);
 }
 .home .branches .box[data-lit] {
   border-color: var(--color-primary);

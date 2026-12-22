@@ -68,9 +68,6 @@ class PacksAtBoot(I.PackSetup):
         keeper = self.root / 'xy-forever/pack-records/keeper'
         keeper.mkdir(parents=True)
         (keeper / 'xyf-pack-v1.sha256').write_text(''.join('%s  s/%s\n' % (d, d) for d in kept))
-        firmware = bytearray(self.data)
-        firmware[0x44] = 1  # an official firmware's header (content packs have 6)
-        (self.inbox / 'opxy_firmware_9_9_9.tfw').write_bytes(firmware)
         before = self.space()
         # on: saved by its .tfw name; nothing imported yet
         self.save('enable', 'test.tfw', ('test.tfw', None))
@@ -78,7 +75,6 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
         self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
         self.assertFalse((self.inbox / 'test.tfw').exists())
-        self.assertTrue((self.inbox / 'opxy_firmware_9_9_9.tfw').exists())  # never a pack
         record = native_json.parse((self.records / 'xyf-pack.json').read_bytes(), native_json.PACK_SCHEMA)
         unpacked = sum(len(data) for name, data in I.ROWS if '/dlc/' in name)
         self.assertEqual((record['source'], record['runs_on'], record['bytes']), ('test.tfw', 'official', unpacked))

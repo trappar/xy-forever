@@ -1,6 +1,7 @@
 // The firmware library and the device's jobs: library entries (libraryBases, firmwareName), a package record's views
 // (infoValues, listPaths), job.status (jobStatus, JobError) and makeDefault (setStartup with prepare), which installs
 // an entry's content first when it is not installed (the content switch, a job followed through job.status).
+import { firmwareInboxSupported, firmwarePreview, inboxFirmwareFile, inboxFiles, inboxHead } from './firmware-tfw.ts';
 import { afterJob, retryBusy } from './busy.ts';
 import { setStartup } from './config.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
@@ -251,6 +252,8 @@ export interface BaseEntry {
   readonly id: string;
   readonly name: string;
   readonly contentList: boolean;
+  /** Present for an official .tfw waiting to be checked and unpacked at the next start. */
+  readonly pending?: boolean;
   /** manifest.json's kind: official, open-xy, unverified, custom (a firmware added from the web app); '' without one */
   readonly kind: string;
   /** manifest.json's source (xyf-persist: an `xyf dev --persist` slot); '' without one */
@@ -274,8 +277,20 @@ export function firmwareName(entry: Pick<BaseEntry, 'name' | 'kind' | 'version'>
 const storedKind = (id: string, kind: string): string =>
   kind === 'user' ? 'custom' : kind === 'custom' && (id === 'previous' || id === 'upgrade') ? 'unverified' : kind;
 
+/** Official updates in the inbox, one per version. Never treat an unverified preview as installed. */
+export async function pendingFirmware(client: Client, options: CallOptions): Promise<BaseEntry[]> {
+  if (!firmwareInboxSupported(client)) return [];
+  const pending = new Map<string, BaseEntry>();
+  for (const file of (await inboxFiles(client, options)).filter(inboxFirmwareFile)) {
+    const preview = firmwarePreview(await inboxHead(client, file, options));
+    if (preview)
+      pending.set(preview.id, { ...preview, kind: 'official', source: file.name, pending: true, contentList: false });
+  }
+  return [...pending.values()];
+}
+
 /**
- * Firmware library entries that hold an os.ldr, by id; name from manifest.json (else the id). A mod set an older
+ * Installed firmware and selectable inbox entries, by id; name from manifest.json (else the id). A mod set an older
  * XY Forever built on the device (`generation` in manifest.json) is left out.
  */
 export async function libraryBases(client: Client, options: CallOptions = {}): Promise<BaseEntry[]> {
@@ -283,7 +298,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
   try {
     entries = await client.listDir(LIBRARY_ROOT, options);
   } catch (error) {
-    if (isXyfError(error, 'not_found')) return [];
+    if (isXyfError(error, 'not_found')) return pendingFirmware(client, options);
     throw error;
   }
   const out: BaseEntry[] = [];
@@ -306,5 +321,6 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       version: info['version'] ?? '',
     });
   }
+  for (const entry of await pendingFirmware(client, options)) if (!out.some((e) => e.id === entry.id)) out.push(entry);
   return out;
 }

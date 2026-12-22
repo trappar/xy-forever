@@ -1,0 +1,363 @@
+// Part of usb_menu_pack_members.cpp. Firmware uses the pack reader, job exclusion, progress records,
+// STOP and publication. Only os.ldr gets a library path; each factory member is a hash reference.
+static const char factory_prefix[] = "firmware/blackfin/content/";
+static const char firmware_root[] = "/yaffs2/xy-forever/firmware";
+static const char digits[] = "0123456789abcdef";
+static void firmware_hex(uint8_t* out, const pack_hash::Digest& hash) {
+    for (U32 i = 0; i < 32; ++i) {
+        out[2 * i] = digits[hash.bytes[i] >> 4];
+        out[2 * i + 1] = digits[hash.bytes[i] & 15];
+    }
+}
+
+// A refused upload leaves the queue: NAME.tfw becomes NAME.tfw.failed beside it (over an older one), so no later
+// start checks it again. s_busy: ask again.
+U32 firmware_set_aside(const char* name) {
+    char from[file_engine::max_path], to[file_engine::max_path];
+    if (!join(from, inbox_packs, "/", name) || !join(to, from, ".failed")) return P::s_bad_request;
+    if (closing || file_client::left_out()) return P::s_busy;
+    const U32 code = enter_writes();
+    if (code) return code;
+    writes_due = storage_used = 1;
+    writes_ms = now();
+    ContentIo io = {};
+    const bool ok = file_client::mount_ready(mounted) == P::s_ok && io.unlink(to) >= 0 && io.rename(from, to) == 0;
+    settle_begin();
+    return ok ? P::s_ok : io.lost() ? P::s_link : P::s_storage;
+}
+
+// Hash before writing. Keep one member in the existing job workspace to avoid a second inflate on a
+// miss. Larger assets stream twice on a miss, never twice when already present.
+static U32 firmware_extract(PackImportJob& j, U32 index, uint8_t* hex) {
+    j.hash.reset();
+    j.buffered = 0;
+    zip::Extraction result;
+    const auto status = zip::extract(j.archive, index, j.inflate, {&j, pack_import_sink}, result, &j.work);
+    if (!j.source.settle()) return P::s_storage;
+    if (status == zip::Status::cancelled) return P::s_cancelled;
+    if (status == zip::Status::io) return P::s_storage;
+    if (status != zip::Status::ok) return status == zip::Status::checksum ? P::s_crc : P::s_image;
+    pack_hash::Digest d;
+    if (!j.hash.finish(d)) return P::s_sha;
+    firmware_hex(hex, d);
+    return P::s_ok;
+}
+
+// s_ok, s_sha (another size or other bytes), or why the file could not be read.
+static U32 firmware_verify(PackImportJob& j, const char* path, U32 size, const uint8_t* expected) {
+    const int fd = j.io.open(path, false);
+    if (fd < 0) return P::s_storage;
+    j.hash.reset();
+    U32 bytes = 0, code = P::s_storage;
+    for (;;) {
+        if (!pack_import_checkpoint(&j)) {
+            code = P::s_cancelled;
+            break;
+        }
+        const auto r = file_client::read(fd, j.pending, sizeof(j.pending));
+        if (r.outcome) {
+            j.io.fail(r);
+            break;
+        }
+        if (r.value < 0) break;
+        if (U32(r.value) > size - bytes) {
+            code = P::s_sha;
+            break;
+        }
+        if (!r.value) {
+            uint8_t hex[64];
+            pack_hash::Digest d;
+            code = P::s_sha;
+            if (bytes != size || !j.hash.finish(d)) break;
+            firmware_hex(hex, d);
+            code = P::s_ok;
+            for (U32 i = 0; i != 64; ++i)
+                if (expected[i] != hex[i]) code = P::s_sha;
+            break;
+        }
+        if (!j.hash.update(j.pending, U32(r.value))) break;
+        bytes += U32(r.value);
+    }
+    return j.io.close(fd) ? U32(P::s_storage) : code;
+}
+
+// A file this import just wrote: other bytes there are the storage's fault, not the archive's.
+static U32 firmware_written(PackImportJob& j, const char* path, U32 size, const uint8_t* expected) {
+    const U32 code = firmware_verify(j, path, size, expected);
+    return code == P::s_sha ? U32(P::s_storage) : code;
+}
+
+// Reserve two checkpoint lists, the asset list, the overlay lists for 1.2.1, and room
+// for metadata and directory entries. Charge only each new blob, never the expanded size of shared files.
+static U32 firmware_space(PackImportJob& j, U32 bytes) {
+    uint8_t space[file_client::space_bytes];
+    const auto r = file_client::statfs("/yaffs2", space);
+    if (r.outcome || r.value || !P::get32(space)) return P::s_storage;
+    U32 hi, lo;
+    storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
+    const U32 lists = xt::same(j.firmware.id, "opxy-121") ? 3u : 1u;
+    const U32 reserve = (128u << 10) + j.layout.files * (2 * 34 + lists * (67 + xc::max_rel));
+    return !hi && lo < bytes + reserve ? P::s_too_large : P::s_ok;
+}
+
+U32 firmware_admit(PackImportJob& j) {
+    for (U32 i = 0; i != 4; ++i)
+        if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
+    const int folder = pack_kind(j.io, "/yaffs2/xy-forever", "firmware");
+    if (folder != 1 && folder != -2) return P::s_storage;
+    if (!join(j.target, firmware_root, "/", j.firmware.id)) return P::s_refused;
+    const int existing = folder == 1 ? pack_kind(j.io, firmware_root, j.firmware.id) : -2;
+    if (existing != 1 && existing != -2) return P::s_storage;
+    j.layout.relative_at = sizeof(factory_prefix) - 1;
+    j.layout.files = j.layout.bytes = 0;
+    bool catalog = false;
+    j.os_index = ~0u;
+    U32 version = ~0u;
+    for (U32 i = 0; i < j.archive.count; ++i) {
+        const auto& e = j.entries[i];
+        if (e.directory) continue;
+        if (xt::same(e.name, "firmware/blackfin/bin/os.ldr")) j.os_index = i;
+        else if (xt::same(e.name, "firmware/blackfin/bin/os.version")) version = i;
+        else if (sp::starts_with(e.name, factory_prefix)) {
+            const char* rel = e.name + j.layout.relative_at;
+            char path[file_engine::max_path];
+            if (!join(path, xc::root, rel) || xt::length(rel) > xc::max_rel ||
+                file_engine::decide_engine(file_engine::op_write, path) != file_engine::allow ||
+                xt::same_ignoring_case(rel, "user") ||
+                (xt::length(rel) >= 5 && (rel[0] | 32) == 'u' && (rel[1] | 32) == 's' && (rel[2] | 32) == 'e' &&
+                 (rel[3] | 32) == 'r' && rel[4] == '/'))
+                return P::s_refused;
+            if (xt::same(rel, xc::catalog)) catalog = true;
+            else if (!xc::allowed(xc::Use::install, path, false)) return P::s_refused;
+            ++j.layout.files;
+            j.layout.bytes += e.size;
+        }
+    }
+    if (!catalog || j.os_index == ~0u || version == ~0u || !j.entries[version].size || j.entries[version].size > 128)
+        return P::s_image;
+    U32 code = firmware_extract(j, version, j.os_hash);
+    if (code) return code;
+    const auto& os = j.entries[j.os_index];
+    if (os.size > firmware_buffer_bytes || os.size < 32) return P::s_image;
+    code = firmware_extract(j, j.os_index, j.os_hash);
+    if (code) return code;
+    xyf_core::Summary summary;
+    const auto* policy = xy_forever_cold_policy;
+    if (!policy || xyf_core::inspect(firmware_buffer(), os.size, *policy, summary, &j.work) != xyf_core::Error::ok ||
+        summary.entry != 0x11a00000u)
+        return j.cancelled ? P::s_cancelled : P::s_image;
+    if (existing == 1) {
+        char path[file_engine::max_path];
+        if (!join(path, j.target, "/os.ldr")) return P::s_refused;
+        code = firmware_verify(j, path, os.size, j.os_hash);
+        if (code) return code;
+        j.installed = true;
+    }
+    // A duplicate goes on too: its missing blobs are stored again, then its complete factory list is compared.
+    // Never overwrite an owner's modified set or mistake a new content version for a duplicate.
+    if (!j.installed && (code = firmware_space(j, os.size))) return code;
+    return j.source.close(true);
+}
+
+static U32 firmware_write(PackImportJob& j, const char* file, const uint8_t* data, U32 n) {
+    char path[file_engine::max_path];
+    if (!join(path, j.staging, "/", file) || j.io.unlink(path) < 0) return P::s_storage;
+    uint32_t written = 0, crc = 0;
+    return file_client::write_file(path, data, n, xyf::crc::update(0, data, n), written, crc, mounted);
+}
+
+U32 firmware_window(PackImportJob& j) {
+    // Recreate the OS from the checked member even after a cut. A previous partial is never trusted.
+    const auto& os = j.entries[j.os_index];
+    const int blobs = pack_kind(j.io, "/yaffs2/xy-forever", "blobs");
+    if ((blobs != 1 && blobs != -2) || (blobs == -2 && j.io.mkdir(xyf::blob::root)) || j.io.mkdir(firmware_root))
+        return P::s_storage;
+    char path[file_engine::max_path];
+    // A cut can leave a partial member or metadata. Empty the flat scratch folder before
+    // publication so the directory rename can never carry unlisted files into the library.
+    if (j.resumed) {
+        for (U32 i = 0;; ++i) {
+            char name[file_client::max_name + 1];
+            uint32_t kind;
+            const int found = j.io.list_one(j.staging, 0, name, kind);
+            if (!found) break;
+            if (i >= 8 || found < 0 || !join(path, j.staging, "/", name) || j.io.unlink(path)) return P::s_storage;
+        }
+    }
+    if (j.installed) return P::s_ok; // only missing blobs are written
+    if (!join(path, j.staging, "/os.ldr")) return P::s_storage;
+    int fd = -1;
+    U32 code = file_client::open_write(path, fd, mounted);
+    if (code) return code;
+    uint32_t written = 0;
+    while (written < os.size && !code) {
+        const U32 left = os.size - written;
+        const U32 n = left < file_client::piece_max ? left : file_client::piece_max;
+        if (!pack_import_checkpoint(&j)) code = P::s_cancelled;
+        else code = file_client::write_more(fd, firmware_buffer() + written, n, written, mounted);
+    }
+    if (mounted == file_client::mounted_stale) return P::s_link;
+    const U32 closed = file_client::close_write(fd, mounted);
+    if (code || closed) return code ? code : closed;
+    return firmware_written(j, path, os.size, j.os_hash);
+}
+
+static U32 firmware_member(PackImportJob& j) {
+    const U32 index = j.member++;
+    const auto& e = j.entries[index];
+    if (e.directory || !sp::starts_with(e.name, factory_prefix)) return P::s_ok;
+    auto* hash = j.references[j.refs];
+    U32 code = firmware_extract(j, index, hash);
+    if (code) return code;
+    j.ref_members[j.refs] = uint16_t(index);
+    j.ref_order[j.refs] = uint16_t(j.refs);
+    char path[file_engine::max_path];
+    ml::blob_path(path, reinterpret_cast<const char*>(hash));
+    // The source stays open, so A cannot stage links here. Check the same seal as the link
+    // service and replace a writable legacy blob only after a scratch copy passes read-back.
+    uint8_t record[file_client::record_bytes];
+    const auto r = file_client::stat(path, record);
+    if (r.outcome || (r.value && r.error != file_client::enoent)) return P::s_storage;
+    if (!r.value && (P::get32(record + 8) & 0xf000u) != 0x8000u) return P::s_refused;
+    if (r.value || (P::get32(record + 8) & 0777u) != 0444u) {
+        if ((code = firmware_space(j, e.size))) return code;
+        if (!join(j.partial, j.staging, "/asset.part")) return P::s_refused;
+        if (j.io.unlink(j.partial) < 0) return P::s_storage;
+        const auto opened = file_client::create_blob(j.partial);
+        if (opened.outcome || opened.value) return P::s_storage;
+        j.writing = true;
+        j.pending_bytes = 0;
+        j.hash.reset();
+        if (e.size > firmware_buffer_bytes) {
+            zip::Extraction result;
+            const auto status = zip::extract(j.archive, index, j.inflate, {&j, pack_import_sink}, result, &j.work);
+            if (status != zip::Status::ok) code = j.cancelled ? P::s_cancelled : P::s_storage;
+        } else {
+            for (U32 pos = 0; pos < e.size && !code;) {
+                const U32 left = e.size - pos;
+                const U32 n = left < sizeof(j.pending) ? left : sizeof(j.pending);
+                if (!pack_import_checkpoint(&j)) code = P::s_cancelled;
+                else if (!pack_import_sink(&j, firmware_buffer() + pos, n)) code = P::s_storage;
+                pos += n;
+            }
+        }
+        if (!code && !pack_import_flush(j)) code = P::s_storage;
+        if (!pack_import_close(j)) code = P::s_storage;
+        if (code) return code;
+        code = firmware_written(j, j.partial, e.size, hash);
+        if (code) return code;
+        if ((!r.value && j.io.unlink(path) < 0) || j.io.rename(j.partial, path)) return P::s_storage;
+        j.partial[0] = 0;
+    } else {
+        code = firmware_verify(j, path, e.size, hash);
+        if (code) return code;
+    }
+    ++j.refs;
+    ++pack_import_members;
+    pack_import_done = j.refs;
+    return P::s_ok;
+}
+
+static U32 firmware_record(PackImportJob& j) {
+    if (j.refs != j.layout.files) return P::s_state;
+    const U32 refs_size = pack_import_refs(j);
+    if (j.installed) {
+        char path[file_engine::max_path];
+        if (!join(path, j.target, "/content.sha256")) return P::s_refused;
+        pack_hash::Digest digest;
+        uint8_t hex[64];
+        j.hash.reset();
+        if (!j.hash.update(j.ref_text, refs_size) || !j.hash.finish(digest)) return P::s_sha;
+        firmware_hex(hex, digest);
+        return firmware_verify(j, path, refs_size, hex);
+    }
+    U32 code = firmware_write(j, "content.sha256", j.ref_text, refs_size);
+    if (code) return code;
+    char version[36];
+    U32 size = 0;
+    bool build = false;
+    for (; j.firmware.version[size]; ++size) {
+        version[size] = j.firmware.version[size];
+        if (version[size] == '+') build = true;
+    }
+    if (!build) {
+        version[size++] = '+';
+        version[size++] = '0';
+    }
+    version[size++] = '\n';
+    code = firmware_write(j, "firmware.version", reinterpret_cast<uint8_t*>(version), size);
+    if (code) return code;
+    char manifest[512], hash[65], crc[9];
+    for (U32 i = 0; i < 64; ++i) hash[i] = char(j.os_hash[i]);
+    hash[64] = 0;
+    const auto& os = j.entries[j.os_index];
+    for (U32 i = 0; i < 8; ++i) crc[i] = digits[(os.crc32 >> (28 - 4 * i)) & 15];
+    crc[8] = 0;
+    xyf_core::json::Writer w;
+    w.begin(manifest, sizeof(manifest), "xy-forever.package");
+    w.text("type", "firmware");
+    w.text("kind", "official");
+    w.text("name", "OP-XY");
+    w.text("version", j.firmware.version);
+    w.text("content", "factory");
+    w.number("bytes", os.size);
+    w.text("crc32", crc);
+    w.text("sha256", hash);
+    const U32 n = w.end();
+    if (!n) return P::s_state;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(manifest);
+    code = firmware_write(j, "manifest.json", bytes, n);
+    if (code) return code;
+    pack_hash::Digest digest;
+    j.hash.reset();
+    if (!j.hash.update(bytes, n) || !j.hash.finish(digest)) return P::s_sha;
+    firmware_hex(j.ref_text, digest);
+    U32 used = 64;
+    for (const char* s = "  manifest.json\n"; *s; ++s) j.ref_text[used++] = uint8_t(*s);
+    for (uint8_t b : j.os_hash) j.ref_text[used++] = b;
+    for (const char* s = "  os.ldr\n"; *s; ++s) j.ref_text[used++] = uint8_t(*s);
+    return firmware_write(j, "files.sha256", j.ref_text, used);
+}
+
+// Open-XY uses the installed 1.2.1 factory set, including after its original entry was
+// removed. The archive remains in the inbox until the last rename, so a cut repeats this
+// step through the verified duplicate path. Leave an already current baseline untouched.
+static U32 firmware_baseline(PackImportJob& j) {
+    if (!xt::same(j.firmware.id, "opxy-121")) return P::s_ok;
+    const U32 n = pack_import_refs(j);
+    pack_hash::Digest digest;
+    uint8_t hash[64];
+    j.hash.reset();
+    if (!j.hash.update(j.ref_text, n) || !j.hash.finish(digest)) return P::s_sha;
+    firmware_hex(hash, digest);
+    const U32 current = firmware_verify(j, xc::managed_list, n, hash);
+    if (!current || current == P::s_cancelled || j.io.lost()) return current;
+    if (j.io.mkdir(job_tmp) || j.io.mkdir(xc::saved_folder)) return P::s_storage;
+    for (U32 i = 0; i < j.refs; ++i) {
+        if (!xt::same(pack_import_relative(j, i), xc::catalog)) continue;
+        char path[file_engine::max_path];
+        ml::blob_path(path, reinterpret_cast<const char*>(j.references[i]));
+        xyf::managed_asset::File blob, saved;
+        if (j.io.stat_asset(path, blob)) return P::s_storage;
+        const int absent = j.io.stat_asset(xc::saved_catalog, saved);
+        if (absent < 0) return P::s_storage;
+        if (!absent && xyf::managed_asset::same_file(blob, saved)) break;
+        ml::temporary(j.partial, j.entries[j.ref_members[i]].size);
+        if (j.io.unlink(j.partial) < 0 || j.io.stage_blob_link(j.partial, j.references[i]) ||
+            j.io.publish_blob_link(j.partial, xc::saved_catalog))
+            return P::s_storage;
+        j.partial[0] = 0;
+        break;
+    }
+    for (U32 i = 0; i < 2; ++i) {
+        xyf::blob::scratch_name(j.partial, n);
+        if (j.io.unlink(j.partial) < 0) return P::s_storage;
+        uint32_t written = 0, crc = 0;
+        const U32 code = file_client::write_file(j.partial, j.ref_text, n, xyf::crc::update(0, j.ref_text, n), written,
+                                                 crc, mounted);
+        if (code) return code;
+        if (j.io.publish_blob_link(j.partial, i ? xc::managed_list : xc::saved_list)) return P::s_storage;
+        j.partial[0] = 0;
+    }
+    return P::s_ok;
+}

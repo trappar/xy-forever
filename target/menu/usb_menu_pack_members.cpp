@@ -232,6 +232,8 @@ static U32 pack_import_refs(PackImportJob& j) {
     return used;
 }
 
+#include "menu/usb_menu_firmware_import.ipp"
+
 // The records go to their own scratch folder, published beside (never in) the pack folder: the OS reads that one.
 static U32 pack_import_record(PackImportJob& j) {
     char path[file_engine::max_path], record[192 + 2 * file_client::max_name];
@@ -337,7 +339,8 @@ static void pack_import_step(PackImportJob& j) {
     // a pause takes effect between two members (a member being extracted stops at its next checkpoint and is
     // extracted again at the resume), never inside one member's blob steps; the members done so far are recorded.
     if (j.cancelled && (!j.pause || j.step != ps_blobs || j.blob_step == pb_try)) {
-        if (j.pause && j.step == ps_extract && j.member != j.batch_from && !j.io.lost()) pack_progress_write(j);
+        if (j.pause && !j.installed && j.step == ps_extract && j.member != j.batch_from && !j.io.lost())
+            pack_progress_write(j);
         pack_import_end(j, P::s_cancelled);
         return;
     }
@@ -369,9 +372,10 @@ static void pack_import_step(PackImportJob& j) {
         const U32 start = now();
         do {
             if (j.member == j.archive.count) j.step = ps_blob_begin;
-            else if (!(code = pack_import_member(j))) { // the progress record at its points
+            else if (!(code = j.firmware.id[0] ? firmware_member(j) :
+                                                 pack_import_member(j))) { // the progress record at its points
                 j.batch_bytes += j.entries[j.member - 1].size;
-                if (j.batch_bytes >= progress_bytes || j.member - j.batch_from >= progress_members)
+                if (!j.installed && (j.batch_bytes >= progress_bytes || j.member - j.batch_from >= progress_members))
                     code = pack_progress_write(j);
             }
         } while (!code && j.step == ps_extract && now() - start < job_slice_ms && !j.cancelled);
@@ -379,11 +383,17 @@ static void pack_import_step(PackImportJob& j) {
             --j.member;
             code = P::s_ok;
         }
-        if (!code && j.step == ps_blob_begin && j.member != j.batch_from) code = pack_progress_write(j); // all of them
+        if (!code && !j.installed && j.step == ps_blob_begin && j.member != j.batch_from)
+            code = pack_progress_write(j); // all of them
         j.source.settle();
         break;
     }
     case ps_blob_begin:
+        if (j.firmware.id[0]) {
+            code = j.source.close();
+            j.step = ps_record;
+            break;
+        }
         code = pack_import_begin_blobs(j);
         j.step = ps_blobs;
         break;
@@ -399,11 +409,26 @@ static void pack_import_step(PackImportJob& j) {
         break;
     }
     case ps_record:
-        code = pack_import_record(j);
+        code = j.firmware.id[0] ? firmware_record(j) : pack_import_record(j);
+        if (j.installed) { // a firmware's duplicate: nothing to publish
+            if (!code) code = firmware_baseline(j);
+            if (!code && !(code = pack_progress_remove(j))) {
+                if (j.io.rmdir(j.staging)) code = P::s_storage;
+                else j.created = false;
+            }
+            pack_import_end(j, code);
+            return;
+        }
         j.step = ps_publish;
         break;
     case ps_publish:
-        code = pack_import_publish(j);
+        if (j.firmware.id[0]) {
+            if (j.io.rename(j.staging, j.target)) code = P::s_storage;
+            else {
+                j.created = false;
+                code = firmware_baseline(j);
+            }
+        } else code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;
         if (!code) {
             pack_progress_remove(j); // published: a leftover record would only wait for the sweep

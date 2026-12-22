@@ -1,5 +1,7 @@
 // XY Forever USB service (usb_menu.hpp): the boot plan's pack steps.
 #include "menu/usb_menu_pack_plan.hpp"
+#include "menu/usb_menu_content.hpp"
+#include "content/prune.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -25,6 +27,8 @@ namespace usb_service {
 // - take: a pack in content/dlc without our records made ours in place (usb_menu_pack_take.cpp), before its
 //   unlink. A delete of such a pack deletes it as it is (its folder from content/dlc, no records).
 
+// Above the previous job's status (still read by the menu log), below the 4 MiB hash index.
+static inline xc::Job& prune_job() { return *XYF_PTR(xc::Job*, pack_import_work); }
 PackJob pack_job XYF_DATA = {};
 const U32 pack_retry_ms = 30000;
 bool pack_job_running() { return pack_job.stage != pj_idle && pack_job.stage != pj_ended; }
@@ -83,7 +87,17 @@ static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t
         uint32_t got = 0;
         if (!join(path, inbox_packs, "/", name)) return;
         if (file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) got = 0;
-        pack_add(a, xpk::tfw_kind(head, got), name, "", 0);
+        xyf::firmware_inbox::Preview preview;
+        if (xyf::firmware_inbox::preview(head, got, preview)) {
+            if (a.firmware_count == xpk::max_firmware) a.overflow = 1;
+            else {
+                xpk::Pack& p = a.firmware[a.firmware_count++];
+                p.kind = xpk::k_firmware;
+                p.runs_official = 0;
+                xj::copy(p.id, name);
+                xj::copy(p.source, preview.id);
+            }
+        } else pack_add(a, xpk::k_archive, name, "", 0);
         return;
     }
     uint8_t runs = 0;
@@ -106,7 +120,7 @@ U32 pack_scan(xpk::Actual& a) {
         pack_scan_end(); // another's, or A's handles ended
     ContentIo io = {};
     if (!s.into) {
-        a.count = a.overflow = 0;
+        a.count = a.overflow = a.firmware_count = 0;
         if (!a_serving()) return P::s_link;
         const U32 ready = file_client::mount_ready(mounted);
         if (ready) return ready;
@@ -158,10 +172,16 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     j.error = j.code = j.moved = j.removed = 0;
     j.files = 1;
     xj::copy(j.name, p.id);
-    xj::copy(j.folder, p.kind == xpk::k_archive ? "" : p.id);
+    xj::copy(j.folder, p.kind == xpk::k_archive || p.kind == xpk::k_firmware ? "" : p.id);
     if (op == xpk::op_import) {
-        const U32 code = pack_import_start(p.id);
-        if (code) return code;
+        const U32 code = pack_import_start(p.id, false, p.kind == xpk::k_firmware ? p.source : nullptr);
+        if (code && (p.kind != xpk::k_firmware || code == P::s_busy || code == P::s_link)) return code;
+        if (code) { // refused before it opened (cut short): a failed step, which the plan may pass over
+            j.id = ++job_counter;
+            j.started_ms = now();
+            pack_job_end(pack_error, code);
+            return P::s_ok;
+        }
         j.stage = pj_import;
     } else if (op == xpk::op_take) {
         if (job_running() || closing) return P::s_busy;
@@ -178,14 +198,11 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         if (files) j.files = files;
         j.enable = op == xpk::op_link ? 1 : 0;
         j.stage = pj_link;
-    } else if (op == xpk::op_delete && p.kind == xpk::k_archive) {
+    } else if (op == xpk::op_delete && (p.kind == xpk::k_archive || p.kind == xpk::k_firmware)) {
         j.stage = pj_tfw;
         pack_holding = 1;
     } else if (op == xpk::op_delete && p.kind == xpk::k_library) {
-        const xyf::catalog::Catalog* c = xyf_boot::catalog();
-        if (xpk::same(p.id, "opxy-121") || !c ||
-            (c->default_index < c->count && xpk::same(c->items[c->default_index].id, p.id)))
-            return P::s_state; // never OP-XY 1.2.1 or the default (the menu refuses them first)
+        if (!xyf::store::valid_id(p.id)) return P::s_bad_request;
         const U32 ready = file_client::mount_ready(mounted);
         if (ready) return ready;
         j.files = 0; // counted first (pj_count): "0 of ..." until then
@@ -230,6 +247,9 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         stop_idle_gc();
         xyf::blob::collect_begin(slot().garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
                                  xyf::blob::index_bytes);
+        const U32 work = pack_import_work + sizeof(xc::Job);
+        static_assert(work + xc::prune_bytes <= job_work_end - xyf::blob::index_bytes, "disjoint collector slots");
+        xc::prune_begin(prune_job(), XYF_PTR(uint8_t*, work));
         pack_holding = 1; // not blob_collecting: the idle collector's own turn and USB's stop leave it alone
         j.stage = pj_collect;
     } else return P::s_bad_request;
@@ -243,6 +263,12 @@ void pack_job_pump() {
     switch (j.stage) {
     case pj_import:
         if (pack_import_active) return;
+        if (import_job().firmware.id[0]) {
+            if (pack_import_phase != pack_done) return pack_job_end(pack_error, pack_import_error);
+            j.stage = pj_tfw;
+            pack_holding = 1;
+            return;
+        }
         if (pack_import_phase != pack_done && import_job().installed) { // its folder is in content/dlc already:
             xj::copy(j.folder, import_job().layout.folder); // its name saved on becomes the folder's (pe_rename)
             j.stage = pj_tfw; // installed, its .tfw used up, nothing else
@@ -343,8 +369,13 @@ void pack_job_pump() {
         xyf::blob::Collect& g = slot().garbage;
         const U32 start = now();
         int done = 0;
-        do done = xyf::blob::collect_step(g, io);
-        while (!done && now() - start < job_slice_ms);
+        do {
+            if (g.stage == 7 && !g.pruned) {
+                const int r = xc::prune_step(prune_job(), g, io);
+                if (r < 0) done = -1;
+                else if (r > 0) g.pruned = true;
+            } else done = xyf::blob::collect_step(g, io);
+        } while (!done && now() - start < job_slice_ms);
         if (!done) return;
         xyf::blob::collect_close(g, io);
         settle_begin();

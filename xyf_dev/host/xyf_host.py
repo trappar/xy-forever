@@ -23,6 +23,7 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host rmdir /yaffs2/PATH           remove an empty folder (as rm --dir)
   uv run xyf-host mv /yaffs2/xy-forever/a.txt /yaffs2/xy-forever/b.txt   move or rename
   uv run xyf-host cp -r /yaffs2/xy-forever/firmware/a /yaffs2/xy-forever/firmware/b   copy (-r: a folder)
+  uv run xyf-host library-import FILE.tfw [--yes-write]   queue firmware for the next start
   uv run xyf-host library-add ID OS_LDR --name NAME --version VER [--content DIR]   DRY RUN: plan
   uv run xyf-host library-add ID OS_LDR --name NAME --version VER --content DIR --yes-write
                                                firmware/ID/{os.ldr,manifest.json}, from DIR (official
@@ -607,6 +608,24 @@ def cmd_tfw_check(args, session):
     return tfw_check_cli.command(dev, args, TFW_CHECK_TIMEOUT)
 
 
+def cmd_library_import(args, session):
+    from xy_forever import firmware_tfw
+    from xy_forever.common import Refused
+
+    try:
+        data = args.archive.read_bytes()
+        entry = firmware_tfw.firmware(data)
+        if not args.yes_write:
+            print(f'DRY RUN: queue {entry.name} at {entry.path}. Re-run with --yes-write to send.')
+            return 0
+        dev, _ = session.connect()
+        firmware_tfw.add_firmware(dev, data)
+        return 0
+    except Refused as error:
+        print(f'refused: {error}')
+        return 2
+
+
 def cmd_library(args, session):
     """library-add, library-remove, library-gc."""
     code, files = library_add.plan(args, P.ids.MAX_FIRMWARE)
@@ -813,6 +832,7 @@ COMMANDS = {
     'screenshot': cmd_screenshot,
     'peek': cmd_peek,
     'tfw-check': cmd_tfw_check,
+    'library-import': cmd_library_import,
     'library-add': cmd_library,
     'library-remove': cmd_library,
     'library-gc': cmd_library,

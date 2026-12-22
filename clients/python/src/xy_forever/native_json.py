@@ -175,7 +175,7 @@ def config_read(data):
         value = _text(desired.get(key), 31)
         if key != 'memory':
             _need(
-                re.fullmatch(r'[a-z0-9_-]+' if key == 'base' else r'(?:[a-z0-9][a-z0-9._-]*)?', value),
+                re.fullmatch(r'[a-z0-9_-]*' if key == 'base' else r'(?:[a-z0-9][a-z0-9._-]*)?', value),
                 'JSON configuration identifier',
             )
         _need(key != 'memory' or value in ('standard', 'expanded'), 'JSON memory choice')

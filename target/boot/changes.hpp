@@ -13,7 +13,7 @@
 // changes()). Pure and header-only: static functions (an inline, weak function is a
 // register call on Blackfin).
 namespace xyf { namespace changes {
-enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete };
+enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k_base_import };
 static const uint32_t max_rows = 40, name_bytes = 32; // (a firmware row: name and version)
 struct Row {
     uint8_t kind, on;  // on: the new value (a pack: on)
@@ -70,6 +70,7 @@ static inline const char* value(const Row& r) {
     case k_delete:
     case k_base_delete: return "delete";
     case k_setup: return "apply";
+    case k_base_import: return "install";
     default: return r.on ? "on" : "off";
     }
 }

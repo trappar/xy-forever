@@ -10,6 +10,7 @@ namespace xyf { namespace managed_asset {
 namespace ml = xy_forever::managed_blob_link;
 struct File {
     uint32_t device, inode, size;
+    bool sealed; // no write bits: a blob, or a name linked to one
 };
 static inline bool same_file(const File& a, const File& b) {
     return a.inode && a.inode == b.inode && a.device == b.device && a.size == b.size;

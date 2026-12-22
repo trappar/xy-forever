@@ -28,8 +28,8 @@ describe('uploads over MTP', () => {
     const { uploadSender } = await load();
     const sender = await uploadSender(true);
     const fractions: number[] = [];
-    await sender!.send('/yaffs2/xy-forever/tmp/mtp-1/os.ldr', new Uint8Array([1, 2, 3]), (f) => fractions.push(f));
-    expect(usb.find('xy-forever/tmp/mtp-1/os.ldr')?.data).toEqual(new Uint8Array([1, 2, 3]));
+    await sender!.send('/yaffs2/xy-forever/tmp/pkg-mtp-1/os.ldr', new Uint8Array([1, 2, 3]), (f) => fractions.push(f));
+    expect(usb.find('xy-forever/tmp/pkg-mtp-1/os.ldr')?.data).toEqual(new Uint8Array([1, 2, 3]));
     expect(fractions.at(-1)).toBe(1);
     expect(usb.requested).toBe(0);
   });

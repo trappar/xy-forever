@@ -15,7 +15,7 @@ newer `schema_version` is treated as the table says; nothing is migrated.
 | `settings.json` | `xy-forever.settings` | `confirm` (bool), `power_on` (`play`/`always`), `usb` (`mtp_serial`/`mtp_only`/`serial`), `saver` (`1`/`2`/`5`/`10`/`off`), `workspaces` (bool, default `true`) | the defaults; a newer version is never rewritten |
 | `state-a.json`, `state-b.json` | `xy-forever.state` | `default`, `once`, `stage2`, `stage2_previous` (absent when empty), `stage2_tries`, `seq` (integers), then `crc32` | that slot is ignored |
 | `job.json` | `xy-forever.job` | `target`, `previous`, `default` and `undo` (bools), `target_info`, `target_list`, `previous_info`, `previous_list` (64 hex) | refused, kept on disk ([jobs](../jobs.md)) |
-| `content-state.json` | `xy-forever.content-state` | `state` (`official`/`installed`/`switching`), `entry` or `target`, `files` | switching: needs repair |
+| `content-state.json` | `xy-forever.content-state` | `state` (`official`/`installed`/`switching`/`removed`), `entry` or `target`, `files` | switching: needs repair |
 | `converged.json` | `xy-forever.converged` | `inputs` (64 hex), `default`; or `plan`: `running`/`failed`/`once` | no match: converge |
 | `onboarding.json` | `xy-forever.onboarding` | `state`: `running`/`done` | not running |
 | `found.json` | `xy-forever.found` | `differs` (boolean) | nothing shown |

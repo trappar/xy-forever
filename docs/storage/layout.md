@@ -15,11 +15,14 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   firmware/<id>/content/<path>   an entry's own content (the previous OS's, moved here by its first switch away)
   log/                      device reports, prod-a.bin / prod-b.bin, pfile-a.bin / pfile-b.bin
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
-  inbox/                    MTP drop folder for sound packs
-  inbox-packs.json          what each .tfw in inbox/ holds, as the Content page read it: kept, so each is read once
+  inbox/                    MTP drop folder for sound packs and firmware .tfw files
+  inbox-packs.json          what each sound pack in inbox/ holds, as the Content page read it: kept, so each is read once
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
   pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes, files), xyf-pack-v1.sha256
   tmp/pkg-v1-<token>/       host package transaction; -old: detached old package, both swept
+  tmp/pkg-mtp-<hex>/        a website upload (MTP) until its check and rename into inbox/ or firmware/; swept
+  tmp/mtp-<hex>/            the same from an older website; swept
+  tmp/rename-<hex>/         a firmware the website renames, copied until its rename into firmware/; swept
   tmp/pkg-r-<hex>/, .p0 .p1 the boot plan's pack import staging and progress records (kept for the resume while converged.json says plan running)
   tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (jobs.md); swept by the next one
   tmp/cset-<id>             a base's content.sha256 until its rename into firmware/<id>/ (content-set.md); replaced by the next

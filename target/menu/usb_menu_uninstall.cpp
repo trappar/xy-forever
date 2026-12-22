@@ -65,6 +65,7 @@ U32 uninstall_begin() {
     u.started = now();
     u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = 0;
     u.stock = true;
+    u.stock_id = xa::stock_id;
     u.manager = u.root_image = u.content = u.dismissed = false;
     uninstall_close_failed = false;
     u.fd = -1;
@@ -189,6 +190,14 @@ static void uninstall_restore(UninstallJob& u) {
         return;
     }
     if (official && !journal_present) {
+        // A retained upgrade/os.ldr alone cannot restore a deleted factory set.
+        if (u.from < uninstall_previous) {
+            xyf::managed_asset::File file;
+            const int migrated = u.io.stat_asset(xc::managed_list, file);
+            if (migrated < 0) return uninstall_fail(P::s_storage, "Can't check the factory set");
+            if (!migrated && u.io.stat_asset(xc::original_list, file) != 0)
+                return uninstall_fail(P::s_not_found, "Restore OP-XY 1.2.1 first");
+        }
         u.step = un_tidy;
         return;
     }
@@ -196,6 +205,7 @@ static void uninstall_restore(UninstallJob& u) {
     for (const char* id : ids) {
         bool found = false;
         if (!official_121(id, found)) continue;
+        u.stock_id = id;
         job_state = job_ended; // only in this call, to hand the slot to the content job
         code = content_begin(id, true, true);
         if (code) return uninstall_fail(code, named(u, "Can't restore ", " content"));
@@ -336,7 +346,7 @@ static void uninstall_step(UninstallJob& u) {
         return;
     case un_tidy: {
         job_state = job_ended;
-        const U32 code = adopt_begin("opxy-121", adopt_uninstall_tidy);
+        const U32 code = adopt_begin(u.stock_id, adopt_uninstall_tidy);
         if (code) return uninstall_fail(code, named(u, "Can't check ", " content"));
         uninstall_stage(un_tidying, named(u, "Checking ", " content"));
         return;

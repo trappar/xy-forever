@@ -147,6 +147,7 @@ const char* content_undo();
 // error as a switch's): the record written (replaced by renames), A's window closed, then the default set to
 // default_id unless it is that already ("" or 0: not changed).
 uint32_t content_switch(const char* id);
+uint32_t factory_adopt();
 // content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
 uint32_t content_switch_once(const char* id);
@@ -167,8 +168,8 @@ bool content_unfinished();
 // mode adopt_found: the first start's content: adopt_content's set for the OS 1.2.1 entry (when there is one), and
 // when the previous entry is there, its content as installed: content-official/ (the set, the official op1_factory.json
 // put back or as found), content-state.json installed for it; xy-forever/found.json (whether the set differs from official).
-// adopt_uninstall_tidy: Open-XY's leftovers removed before an uninstall: always recheck, refuse incomplete or
-// managed content; writes no note.
+// adopt_uninstall_tidy: check the original or restored 1.2.1 set and remove Open-XY's leftovers before uninstall.
+// Refuse missing official paths or a catalog that cannot be put back. Writes no note.
 // mode adopt_upgrade: library entry id ("upgrade") from upgrade/'s os.ldr when it is not stock 1.2.1 (copied, upgrade/
 // left as it is): "OP-XY <version>" from upgrade/'s os.version, else "Official firmware"; no content set (as any base but
 // OS 1.2.1); never the default. error 4: no such file, 9: stock 1.2.1 or an XY Forever image (no entry), else as the
@@ -233,6 +234,8 @@ uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
 void pack_job_view(PackJobView& v);
+// a firmware .tfw the plan refused, out of the queue: inbox/NAME.tfw.failed. s_ok, s_busy (ask again) or why not.
+uint32_t firmware_set_aside(const char* name);
 // STOP in a pack step: an import pauses (what is extracted stays, the next import of it resumes), a delete's
 // tree removal or a collection ends now (the step's status s_cancelled): s_ok. s_state: a one-request step, which ends
 // at its next pass; s_not_found: no step runs.

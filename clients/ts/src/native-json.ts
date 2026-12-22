@@ -212,7 +212,7 @@ export function nativeConfigText(data: Uint8Array): Uint8Array {
     const value = text(desired[key], 31);
     if (key !== 'memory')
       need(
-        (key === 'base' ? /^[a-z0-9_-]+$/ : /^(?:[a-z0-9][a-z0-9._-]*)?$/).test(value),
+        (key === 'base' ? /^[a-z0-9_-]*$/ : /^(?:[a-z0-9][a-z0-9._-]*)?$/).test(value),
         'JSON configuration identifier',
       );
     need(key !== 'memory' || ['standard', 'expanded'].includes(value), 'JSON memory choice');

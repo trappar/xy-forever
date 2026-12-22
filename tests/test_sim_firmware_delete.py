@@ -1,7 +1,6 @@
 """A firmware deleted from the library, as a content pack is: m4 on the Firmware page saves its delete mark (its id among
 config.json's desired.deleted), m4 again or the Changes row's m4 takes it away, and the next boot's plan deletes it
-(its files counted), frees its space and clears the mark. The default (OP-XY 1.2.1 here) stays: m4 says why and
-saves nothing. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
+(its files counted), frees its space and clears the mark. The default (OP-XY 1.2.1 here) can be marked too. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
 import struct
@@ -77,9 +76,9 @@ class FirmwareDelete(I.PackSetup):
             self.sim.advance(100)
 
     @pytest.mark.gate  # the menu driven key by key, then a boot
-    def test_mark_undo_refuse_then_delete_at_boot(self):
+    def test_mark_undo_then_delete_at_boot(self):
         self.seen = {}
-        # Firmware, each row's m4 from the top: the default stays (m4 says why), another firmware is marked (the seed's
+        # Firmware, each row's m4 from the top: the default and another firmware can be marked (the seed's
         # other stock copy: its mark taken away again)
         top = [KNOB1_BACK] * 8
         self.press(*self.home_row('firmware'), *top)
@@ -91,7 +90,7 @@ class FirmwareDelete(I.PackSetup):
                 self.press(M4)
                 self.assertEqual(self.logged('firmware: '), 'keep | ' + said[-1][len('delete | ') :])
             self.press(KNOB1_ON)
-        self.assertIn('stays | opxy-121 | OP-XY 1.2.1 stays: uninstall needs it.', said)
+        self.assertIn('delete | opxy-121', said)
         at = top + [KNOB1_ON] * said.index('delete | ' + SLOT)
         FirmwareDelete.marked(self, SLOT)
         # m4 again: the mark goes; m4 once more, then the Changes row's m4 takes it away

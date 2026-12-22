@@ -23,6 +23,7 @@ public:
     const xyf_core::hash::Digest& identity() const { return digest_; }
     // The decrypted reader is borrowed and is valid only until close().
     xyf_core::input::Reader reader();
+    const xyf_core::package::Version& version() const { return archive_.header().version; }
     const char* path() const { return path_; }
     // the owner's request that was left out (file_client::write_start's kind), collected here so the source
     // could leave its own read out; the owner takes its answer here instead of from left_poll.

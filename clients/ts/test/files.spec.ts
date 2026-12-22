@@ -13,6 +13,7 @@ import {
   STOCK_SHA256,
   XyfError,
   addFirmware,
+  addFirmwareTfw,
   addOpenXyFirmware,
   configGet,
   crc32,
@@ -481,7 +482,16 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     // renamed: the manifest's name and files.sha256's line for it, published together; the image copied on the device
     await expect(renameFirmware(client, added.id, 'OP-XY 1.2.1')).rejects.toThrow(/already: choose another name/);
     await expect(renameFirmware(client, 'opxy-121', 'Mine')).rejects.toThrow(/Only a firmware added before/);
+    // what an older website's cut upload and a cut rename left: swept after a package session
+    const tmp = '/yaffs2/xy-forever/tmp';
+    for (const left of ['mtp-0123456789abcdef', 'rename-0123456789abcdef'])
+      for (let i = 0; i < 8; ++i) seed(`${tmp}/${left}/content/${i}`, 'x');
     await renameFirmware(client, added.id, 'My Renamed');
+    // its end starts the OP-XY's sweep, which never takes a folder made now (the next rename's copy) for a leftover
+    const running = `${tmp}/rename-fedcba9876543210`;
+    await client.makeDir(running);
+    for (let i = 0; i < 300; ++i) await client.listDir('/yaffs2'); // the sweep takes a step per turn
+    expect(existsSync(host(running))).toBe(true);
     const manifest = readFileSync(join(folder, 'manifest.json'));
     expect(JSON.parse(manifest.toString('utf8'))).toMatchObject({
       name: 'My Renamed',
@@ -496,6 +506,13 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect((await libraryBases(client)).find((b) => b.id === added.id)?.name).toBe('My Renamed');
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
     await renameFirmware(client, added.id, 'My Firmware'); // back, for the tests after
+    expect(new Uint8Array(readFileSync(join(folder, 'os.ldr')))).toEqual(newer);
+    await expect
+      .poll(async () => {
+        await client.listDir('/yaffs2');
+        return readdirSync(host(tmp)).filter((n) => /^(mtp|rename)-/.test(n));
+      })
+      .toEqual([]);
   });
 
   test('a prepared pick of a base also picks it to boot next, past a saved record, as the menu does', async () => {
@@ -606,6 +623,25 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await control(sim!.control, 'set a_slow_ms 0');
       rmSync(host(smallFolder), { recursive: true, force: true });
       rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
+    }
+  });
+
+  test('a serial upload can start during a background pack rescan', async () => {
+    // A pack change triggers a rescan. More folders than one pass reads keep its handle open.
+    for (let i = 0; i < 64; i++) seed(`/yaffs2/content/dlc/p${i}/manifest.json`, JSON.stringify({ name: `p${i}` }));
+    const path = '/yaffs2/xy-forever/inbox/during.tfw';
+    try {
+      const packs = await listPacks(client);
+      const p1 = packs.find((p) => p.id === 'p1')!;
+      await savePackChange(client, p1, 'off', packs, { untilWritten: false });
+      await client.pause(1200);
+      await savePackChange(client, p1, 'on', packs, { untilWritten: false });
+      const data = new Uint8Array(512);
+      await client.writeFile(path, data);
+      expect(readFileSync(host(path))).toEqual(Buffer.from(data));
+    } finally {
+      rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
+      rmSync(host(path), { force: true });
     }
   });
 
@@ -734,6 +770,86 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('multiple pending firmware packages, counted separately and never selected by upload', async () => {
+    const data = new Uint8Array(512);
+    data.set([0xba, 0xbe, 0xca, 0xfe]);
+    data.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+    const inbox = '/yaffs2/xy-forever/inbox';
+    const startup = (await configGet(client)).base;
+    try {
+      data.set([1, 0, 2, 0, 1], 8);
+      expect((await addFirmwareTfw(client, data)).outcome).toBe('installed');
+      for (const n of [5, 6]) {
+        data[12] = n;
+        const sender: FileSender = {
+          send: async (path, bytes) => {
+            expect(path).toMatch(/\/tmp\/pkg-/); // never in the inbox before its check
+            const file = bytes.slice();
+            if (n === 6) file[350] = 1; // damaged MTP upload must fall back to verified serial
+            seed(path, file);
+          },
+        };
+        const added = await addFirmwareTfw(client, data, { sender });
+        expect(added).toMatchObject({ id: `opxy-12${n}`, name: `OP-XY 1.2.${n}`, outcome: 'queued' });
+        expect(readFileSync(host(`${inbox}/${added.id}.tfw`))).toEqual(Buffer.from(data));
+        expect((await addFirmwareTfw(client, data)).outcome).toBe('pending');
+        const changed = data.slice();
+        changed[350] = 7;
+        await expect(addFirmwareTfw(client, changed)).rejects.toThrow(/different file is queued/);
+        expect(readFileSync(host(`${inbox}/${added.id}.tfw`))).toEqual(Buffer.from(data));
+      }
+      expect(readdirSync(host(inbox)).sort()).toEqual(['opxy-125.tfw', 'opxy-126.tfw']);
+      const entries = (await libraryBases(client)).filter((e) => e.pending);
+      expect(entries.map((e) => e.id).sort()).toEqual(['opxy-125', 'opxy-126']);
+      expect((await readPacks(client)).held).toBe(0);
+      expect((await configGet(client)).base).toBe(startup);
+      for (const entry of entries) {
+        await setStartup(client, entry.id);
+        expect((await configGet(client)).base).toBe(entry.id);
+      }
+      await setStartup(client, startup);
+    } finally {
+      rmSync(host(inbox), { recursive: true, force: true });
+    }
+  });
+
+  test('an upload cut before its check (the tab closed) is gone after the next one, never in the inbox', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const data = new Uint8Array(512);
+    data.set([0xba, 0xbe, 0xca, 0xfe]);
+    data.set([1, 0, 2, 0, 5], 8);
+    data.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+    const inbox = '/yaffs2/xy-forever/inbox';
+    /** Starts an upload whose file arrives whole, then nothing more is heard from the page. Resolves with its path. */
+    const cut = (upload: (sender: FileSender) => Promise<unknown>) =>
+      new Promise<string>((sent, failed) => {
+        const send: FileSender['send'] = (path, bytes) => {
+          seed(path, bytes);
+          sent(path);
+          return new Promise(() => {});
+        };
+        upload({ send }).catch(failed);
+      });
+    try {
+      const left = [
+        await cut((sender) => addFirmwareTfw(client, data, { sender })),
+        await cut((sender) => addFirmware(client, stock, { name: 'Cut' }, { sender })),
+      ];
+      expect(left.map((path) => existsSync(host(path)))).toEqual([true, true]);
+      const sender: FileSender = { send: async (path, bytes) => seed(path, bytes) };
+      expect((await addFirmwareTfw(client, data, { sender })).outcome).toBe('queued');
+      expect(readdirSync(host(inbox))).toEqual(['opxy-125.tfw']);
+      await expect
+        .poll(async () => {
+          await client.listDir('/yaffs2'); // the device's sweep takes a step per turn
+          return readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => !n.startsWith('pkg-v1-'));
+        })
+        .toEqual([]);
+    } finally {
+      rmSync(host(inbox), { recursive: true, force: true });
+    }
+  });
+
   test('the pack limit: on, off and the inbox count as the OP-XY counts them; a pack past it refused, nothing sent', async () => {
     const tfw = (kind: number, n: number, size = 400) => {
       const data = new Uint8Array(size);
@@ -752,15 +868,15 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     seed('/yaffs2/xy-forever/packs/dc/manifest.json', JSON.stringify({ name: 'Douglas Carr' }));
     seed('/yaffs2/xy-forever/pack-records/dc/xyf-pack.json', record('dc.tfw'));
     seed('/yaffs2/xy-forever/packs/bare/manifest.json', '{}'); // retained without records: not a pack
-    seed('/yaffs2/xy-forever/inbox/os.tfw', tfw(1, 0)); // an OS update: no row, but the OP-XY counts it
+    seed('/yaffs2/xy-forever/inbox/os.tfw', tfw(1, 0)); // firmware has its own limit
     seed('/yaffs2/xy-forever/inbox/notes.txt', 'x'); // not a .tfw: not counted
-    for (let i = 1; i <= MAX_PACKS - 5; i++) seed(`/yaffs2/xy-forever/inbox/p${i}.tfw`, tfw(6, i));
+    for (let i = 1; i <= MAX_PACKS - 4; i++) seed(`/yaffs2/xy-forever/inbox/p${i}.tfw`, tfw(6, i));
     try {
       let list = await readPacks(client);
-      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 2, MAX_PACKS - 1]);
+      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 1, MAX_PACKS - 1]);
       await sendPack(client, tfw(6, 100), 'last.tfw', list.packs, { untilWritten: false });
       list = await readPacks(client);
-      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 1, MAX_PACKS]);
+      expect([list.packs.length, list.held]).toEqual([MAX_PACKS, MAX_PACKS]);
       const saved = await configGet(client);
       const error = await failure(sendPack(client, tfw(6, 101), 'more.tfw', list.packs));
       expect(error.message).toBe(packsFullText);
@@ -772,7 +888,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect((await readPacks(client)).held).toBe(MAX_PACKS + 1);
       // one removed: room for one again
       rmSync(host('/yaffs2/xy-forever/inbox/hand.tfw'));
-      rmSync(host('/yaffs2/xy-forever/inbox/os.tfw'));
+      rmSync(host('/yaffs2/xy-forever/inbox/p1.tfw'));
       list = await readPacks(client);
       expect(list.held).toBe(MAX_PACKS - 1);
       await sendPack(client, tfw(6, 101), 'more.tfw', list.packs, { untilWritten: false });
@@ -809,7 +925,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const call = vi.spyOn(client, 'call');
     const serial = () =>
       call.mock.calls.filter(([n]) => n === 'file.write_begin').map(([, r]) => (r as { path: string }).path);
-    const aside = () => readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('mtp-'));
+    const aside = () => readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-'));
     let folder = '';
     try {
       const progress: number[] = [];

@@ -27,20 +27,29 @@ Shows the startup firmware and the version of XY Forever.
 
 ## Firmware
 
-Your firmware library, one row each. Pick one under **Startup** to choose the one that starts: your OP-XY switches
-to it the next time it starts.
+**Use XY Forever’s firmware import for official updates.** Updating through teenage engineering’s updater can
+permanently remove your ability to run custom firmware.
+
+Keep official OS versions, Open-XY and custom builds together in your library. Pick one under **Startup** and
+your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in place whichever version you pick.
 
 - **Add a firmware:** drop or choose a file.
+  - An **OP-XY firmware `.tfw`** appears as **queued**, with the version from the file. You can add more than one.
+    Adding a version leaves your startup choice alone. To try it on the next start, pick it under **Startup** now.
+    The OP-XY checks and unpacks queued versions at that start and deletes each upload after a successful install.
+    If a version is already installed or queued, the page says so.
   - An **Open-XY `.zip`** from the open-xy.com builder is added with its content and named from the build
     ([Open-XY](open-xy.md#install-a-new-open-xy-build)).
   - A bare **`os.ldr`** is added as a custom firmware: give it a name, read the warning, and it is sent. A custom
     firmware starts exactly as it is, with no content changes.
-- **Replace:** drop a newer file on a firmware you added; it keeps its name.
-- **Rename** a firmware you added.
+- **Replace** or **Rename** an Open-XY build or a custom firmware. To replace it, drop the new file on its row.
+  Official firmware keeps its version as its name.
 - **Delete** marks a firmware for deletion; the OP-XY deletes it at its next start. **Keep** takes the mark away.
-  OP-XY 1.2.1 and the startup firmware can't be removed, and a firmware marked for deletion can't be picked.
+  A firmware marked for deletion can't be picked. If you delete the startup firmware without picking another,
+  the OP-XY opens the menu. If you remove OP-XY 1.2.1, you may need its `.tfw` again to uninstall XY Forever.
 
-The library holds up to 16 firmware.
+The library holds up to 16 firmware versions. If the website asks you to update XY Forever, do that first.
+Use **Firmware** for OS files and **Content** for sound packs. Both end in `.tfw`.
 
 ## Content
 

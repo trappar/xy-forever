@@ -6,6 +6,7 @@ it. Needs clang++ and the private stock 1.2.1 images (skipped without them). No 
 
 import contextlib
 import io
+import json
 import struct
 import time
 import unittest
@@ -114,6 +115,24 @@ class Startup(I.PackSetup):
         self.assertEqual(device_jobs.converge(self.dev, device_jobs.REPORT)[1]['state'], 0)  # no sequence
         self.assertTrue((self.root / 'xy-forever/firmware' / SLOT / 'os.ldr').exists())
         self.assertEqual(self.saved()[1], SLOT)
+
+    def test_delete_startup_without_replacement_then_pick(self):
+        self.save('delete', STOCK, (self.saved()[0], STOCK))
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (code := device_jobs.converge(self.dev, device_jobs.SAVED)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(20)
+        self.assertEqual(code, ids.S_OK)
+        while (report := device_jobs.converge(self.dev, device_jobs.REPORT)[1]) is None or report['state'] == 1:
+            self.assertLess(time.monotonic(), deadline, report)
+            self.sim.advance(50)
+        self.assertEqual(report['state'], 0, report)
+        self.assertFalse((self.root / 'xy-forever/firmware' / STOCK).exists())
+        self.assertEqual(json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'], '')
+        self.assertEqual(self.pick(SLOT), ids.S_OK)
+        while json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'] != SLOT:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
 
     def test_a_startup_firmware_that_cannot_boot_is_named(self):
         """A plain power-on whose startup firmware fails its check opens the menu, and its line names the firmware as

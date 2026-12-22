@@ -2,6 +2,7 @@
 // file system with a fault, a power cut or A going silent at every request.
 #include "doctest.h"
 #include "content/content_job.hpp"
+#include "content/prune.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,7 +48,8 @@ struct FakeIo {
     int stat_asset(const char* path, xyf::managed_asset::File& info) {
         if (!request()) return -1;
         if (!t.files.count(path)) return 1;
-        info = {1, t.object(path), uint32_t(t.files.at(path).size())};
+        const uint32_t id = t.object(path);
+        info = {1, id, uint32_t(t.files.at(path).size()), (id & Tree::sealed) != 0};
         return 0;
     }
     int stage_blob_link(const char* temporary, const uint8_t* hash, bool seal = false) {
@@ -825,3 +827,203 @@ TEST_CASE("content: a standalone development base survives a trial and rolls bac
     }
 }
 TEST_CASE("content: the previous entry's files, kept in content/ only") { previous_kept(); }
+
+namespace {
+void add_factory(Tree& t, const std::string& id, const Files& files) {
+    const std::string base = F + id + "/";
+    t.dirs.insert(F + id);
+    auto m = manifest("OP-XY", false);
+    m.insert(m.size() - 1, ",\"content\":\"factory\"");
+    t.files[base + "manifest.json"] = m;
+    t.files[base + "content.sha256"] = list_text(files);
+    for (const auto& f : files) {
+        const auto blob = std::string(xyf::blob::root) + "/" + hex(f.second);
+        t.files[blob] = f.second;
+        t.objects[blob] = t.object(blob) | Tree::sealed;
+    }
+}
+
+static Tree migrate_seed() {
+    Tree t = seed();
+    t.dirs.insert("/yaffs2/xy-forever/tmp");
+    t.dirs.insert(saved_folder);
+    t.files[original_list] = t.files[saved_list] = list_text(official_files);
+    t.files[saved_catalog] = official_files.at(catalog);
+    return t;
+}
+
+void migrate(FakeIo& io) {
+    REQUIRE(start(job, "opxy-121", candidates, 3, work.data(), uint32_t(work.size())));
+    job.stage = st_adopt_factory;
+    for (long guard = 0; guard != 100000 && !io.cut && step(job, io) < phase_done; ++guard) {}
+    if (!io.cut) {
+        INFO(job.detail);
+        REQUIRE(job.stage == st_done);
+    }
+}
+}
+
+TEST_CASE("factory content: preserve edits since setup and resume adoption at each cut") {
+    Tree before = migrate_seed();
+    Files edited = official_files;
+    before.files[C + "display/a.svg"] = edited["display/a.svg"] = "owner edit";
+    edited.erase("samples/s.wav");
+    before.files.erase(C + "samples/s.wav");
+    FakeIo count;
+    count.t = before;
+    migrate(count);
+    for (long n = 1; n <= count.requests; ++n) {
+        FakeIo interrupted;
+        interrupted.t = before;
+        interrupted.cut_at = n;
+        migrate(interrupted);
+        FakeIo resumed;
+        resumed.t = interrupted.t;
+        migrate(resumed);
+        CHECK(resumed.t.files.at(original_list) == list_text(edited));
+        CHECK(resumed.t.files.at(managed_list) == list_text(edited));
+        add_factory(resumed.t, "opxy-126", official_files);
+        REQUIRE(run(resumed, "opxy-126") == st_done);
+        REQUIRE(run(resumed, "opxy-121") == st_done);
+        CHECK(resumed.t.files.at(C + "display/a.svg") == "owner edit");
+        CHECK_FALSE(resumed.t.files.count(C + "samples/s.wav"));
+    }
+}
+
+TEST_CASE("factory content: no live changes between identical sets, even the catalog") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    add_factory(io.t, "opxy-126", official_files);
+    auto blob = std::string(xyf::blob::root) + "/" + hex(official_files.at(catalog));
+    CHECK(io.t.object(C + catalog) == io.t.object(blob));
+    CHECK(io.t.object(saved_catalog) == io.t.object(blob));
+    io.written.clear();
+    for (const char* id : {"opxy-126", "opxy-121"}) {
+        REQUIRE(run(io, id) == st_done);
+        CHECK(job.written == 0);
+        CHECK(job.removed == 0);
+        for (const auto& p : io.written) CHECK(p.compare(0, C.size(), C) != 0);
+    }
+}
+
+TEST_CASE("factory content: one changed asset, one addition and one removal survive each cut") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    Files changed = official_files;
+    changed.erase("samples/s.wav");
+    changed["display/a.svg"] = "new icon";
+    changed["display/b.svg"] = "extra";
+    changed[catalog] = "updated catalog";
+    add_factory(io.t, "older", changed);
+    const Tree before = io.t;
+    io.requests = 0;
+    REQUIRE(run(io, "older") == st_done);
+    CHECK(job.removed == 1);
+    CHECK(job.written == 3);
+    CHECK(io.t.object(C + catalog) == io.t.object(std::string(xyf::blob::root) + "/" + hex(changed.at(catalog))));
+    for (long n = 1; n <= io.requests; ++n) {
+        FakeIo interrupted;
+        interrupted.t = before;
+        interrupted.cut_at = n;
+        run(interrupted, "older");
+        FakeIo resumed;
+        resumed.t = interrupted.t;
+        REQUIRE(run(resumed, "older") == st_done);
+        for (const auto& f : changed) CHECK(resumed.t.files.at(C + f.first) == f.second);
+        CHECK_FALSE(resumed.t.files.count(C + "samples/s.wav"));
+        REQUIRE(run(resumed, "mods-a") == st_done);
+        REQUIRE(run(resumed, "opxy-121") == st_done);
+        for (const auto& f : official_files) CHECK(resumed.t.files.at(C + f.first) == f.second);
+        CHECK_FALSE(resumed.t.files.count(C + "display/b.svg"));
+        CHECK(resumed.t.files.at(C + "dlc/pack.bin") == "dlc");
+        CHECK(resumed.t.files.at(C + "stray.txt") == "unknown");
+    }
+}
+
+TEST_CASE("factory content: deleting the active package keeps edited files, then the same id can be applied again") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    add_factory(io.t, "opxy-126", official_files);
+    REQUIRE(run(io, "opxy-126") == st_done);
+    io.t.files.erase(F + "opxy-126/manifest.json");
+    io.t.files[C + "display/a.svg"] = "owner edit";
+    io.t.objects.erase(C + "display/a.svg");
+    xyf::blob::Collect g = {};
+    prune_begin(job, work.data());
+    int result = 0;
+    for (unsigned i = 0; i < 1000 && !result; ++i) result = prune_step(job, g, io);
+    REQUIRE(result == 1);
+    CHECK(io.t.files.at(C + "display/a.svg") == "owner edit");
+    CHECK(io.t.files.at(C + "stray.txt") == "unknown");
+    CHECK_FALSE(io.t.files.count(C + "samples/s.wav"));
+    CHECK_FALSE(io.t.files.count(C + catalog));
+    CHECK(state_of(io).kind == xyf::content::removed);
+    add_factory(io.t, "opxy-126", official_files);
+    REQUIRE(run(io, "opxy-126") == st_done);
+    CHECK(io.t.files.at(C + "samples/s.wav") == official_files.at("samples/s.wav"));
+}
+
+TEST_CASE("factory content: a removed path replaced by its owner stays untouched") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    Files older = official_files;
+    older.erase("samples/s.wav");
+    add_factory(io.t, "older", older);
+    io.t.files[C + "samples/s.wav"] = "user";
+    io.t.objects.erase(C + "samples/s.wav");
+    REQUIRE(run(io, "older") == st_done);
+    CHECK(io.t.files.at(C + "samples/s.wav") == "user");
+}
+
+TEST_CASE("factory content: a file replaced by its owner stays through switches, mods and each cut") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    Files newer = official_files;
+    newer["samples/s.wav"] = "new sample";
+    add_factory(io.t, "newer", newer);
+    io.t.files[C + "samples/s.wav"] = "owner edit";
+    io.t.objects.erase(C + "samples/s.wav");
+    const Tree before = io.t;
+    io.requests = 0;
+    for (const char* id : {"newer", "mods-a", "opxy-121"}) {
+        REQUIRE(run(io, id) == st_done);
+        CHECK(io.t.files.at(C + "samples/s.wav") == "owner edit");
+    }
+    for (const auto& f : official_files)
+        if (f.first != "samples/s.wav") CHECK(io.t.files.at(C + f.first) == f.second);
+    io.t = before;
+    io.requests = 0;
+    REQUIRE(run(io, "newer") == st_done);
+    const long requests = io.requests;
+    for (long n = 1; n <= requests; ++n) {
+        FakeIo interrupted;
+        interrupted.t = before;
+        interrupted.cut_at = n;
+        run(interrupted, "newer");
+        FakeIo resumed;
+        resumed.t = interrupted.t;
+        REQUIRE(run(resumed, "newer") == st_done);
+        CHECK(resumed.t.files.at(C + "samples/s.wav") == "owner edit");
+        CHECK(resumed.t.files.at(C + catalog) == newer.at(catalog));
+    }
+}
+
+TEST_CASE("factory content: adopted upgrade without a content set leaves the active files alone") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    add_factory(io.t, "opxy-126", official_files);
+    REQUIRE(run(io, "opxy-126") == st_done);
+    auto m = manifest("Upgrade", false);
+    m.replace(m.find("official"), 8, "unverified");
+    io.t.files[F + "upgrade/manifest.json"] = m;
+    io.written.clear();
+    REQUIRE(run(io, "upgrade") == st_done);
+    CHECK(io.written.empty());
+    CHECK(std::string(state_of(io).entry) == "opxy-126");
+}

@@ -29,8 +29,9 @@ an in-flight upload or package-list read keeps it held. Release closes the write
 ABI is refused. This is cooperative exclusion for one CDC client, not a security boundary on manual
 file operations. The marker, updater inbox, boot-partition latch and depth rules still apply on A.
 
-When no job runs, the existing bounded startup sweep removes disposable `tmp/job-*`, `tmp/pkg-*`
-folders and abandoned `tmp/put-*` uploads. A boot plan that is not finished keeps its
+When no job runs, the existing bounded startup sweep removes disposable `tmp/job-*`, `tmp/pkg-*`,
+`tmp/mtp-*` and `tmp/rename-*` folders and abandoned `tmp/put-*` uploads. It ends when a computer stages something of
+its own (MTP's first change, `file.mkdir` or `file.copy` in `tmp/`), and runs again after the next package session. A boot plan that is not finished keeps its
 `tmp/pkg-r-*` for the resume ([STOP and resume](../architecture/boot/stop-resume.md)). It also runs after an abandoned/released package session.
 The collector below follows after eight seconds without host traffic. It re-enters A's file service
 after a window close/catalog refresh, and yields at completed IO boundaries to foreground work. Library transactions sweep versioned scratch before
@@ -43,10 +44,9 @@ separate disk index or new serialized container. Firmware references come from e
 `content.sha256` and the `content/` lines of its `files.sha256`. A shared hash has one stored copy.
 The store may also retain a live file; collection depends on kept references, not current installation.
 
-Host `library-add --content` hashes existing live factory files and uses a matching file directly.
-The saved official catalog can satisfy its own reference while another entry's content is installed. A matching live
-file replaces a redundant legacy cache copy when no entry or recorded pack needs its blob name.
-Other hashes use the existing cache entry or a verified upload from the supplied files.
+Host `library-add --content` stores every blob the entry's list names that the store lacks, from the supplied
+files, else from a matching live file or the saved official catalog. A blob stays when a live file has the same
+bytes: a firmware switch reads blobs alone.
 
 Native assembly and first adoption bind each kept asset to its sealed blob. A missing blob is copied
 through scratch and verified. A writable legacy blob is sealed in 4 KiB pieces and checked by SHA-256

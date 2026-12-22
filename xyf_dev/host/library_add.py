@@ -31,6 +31,9 @@ HOW = (
 
 
 def configure(sub):
+    queue = sub.add_parser('library-import', help='queue a firmware .tfw for the next start')
+    queue.add_argument('archive', type=Path)
+    queue.add_argument('--yes-write', action='store_true')
     add_arguments(sub.add_parser('library-add', help='atomically add a checked firmware package'))
     remove = sub.add_parser('library-remove', help='atomically remove a firmware package and collect unused blobs')
     remove.add_argument('id')

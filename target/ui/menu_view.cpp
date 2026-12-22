@@ -354,7 +354,11 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         names[i].count = values[i].count = 0;
         names[i].text = firmware_name(firmware_texts[i], sizeof(firmware_texts[i]), b);
         names[i].flags = ready ? 0u : ui::cell_dim;
-        values[i].text = marked ? "delete" : !ready ? "can't boot" : &b == next ? ui::check_mark : "";
+        values[i].text = marked                          ? "delete" :
+                         !ready                          ? "can't boot" :
+                         &b == next                      ? ui::check_mark :
+                         b.flags & catalog::flag_pending ? "install" :
+                                                           "";
         values[i].flags = marked ? ui::cell_accent : ready ? 0u : ui::cell_dim;
     }
     ui::Column columns[2];

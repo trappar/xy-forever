@@ -34,8 +34,8 @@
 namespace xyf { namespace packs {
 // a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
 // steps name a row as pack = max_packs + row (is_firmware).
-static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64, max_steps = 2 * max_packs + 1 + max_firmware,
-                      label_bytes = 32,
+static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64,
+                      max_steps = 2 * max_packs + 2 + 2 * max_firmware, label_bytes = 32,
                       heading_chars = 26; // about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
@@ -46,12 +46,17 @@ struct Pack {
 struct Actual {
     uint32_t count, overflow;           // overflow: more packs than max_packs (the plan refuses then)
     Pack packs[max_packs];
+    // Inbox firmware has a separate quota. Its id is the file name, source the prospective library id.
+    uint32_t firmware_count;
+    Pack firmware[max_firmware];
 };
 enum Op : uint8_t { op_delete = 1, op_collect, op_unlink, op_link, op_import, op_take };
 struct Step {
     uint8_t op, link, pack;             // pack: its index in Actual (op_collect: none); link: an import then links it
 };
 static inline bool is_firmware(const Step& s) { return s.op != op_collect && s.pack >= max_packs; }
+static const uint32_t inbox_first = max_packs + max_firmware;
+static inline bool is_inbox(const Step& s) { return s.pack >= inbox_first; }
 struct Plan {
     uint32_t count;
     Step steps[max_steps];
@@ -121,9 +126,12 @@ static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
 // on, on_n: the packs turned on; deleted, deleted_n: the delete marks; off, off_n: the packs without our
 // records turned off (by their folder).
 static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
-                        Plan& p, const char* off = 0, uint32_t off_n = 0, uint32_t firmware = 0) {
+                        Plan& p, const char* off = 0, uint32_t off_n = 0, uint32_t firmware = 0,
+                        bool retry_delete = false) {
     p.count = 0;
-    bool freed = false;
+    // A cut after moving a package out of its library hides it from the new scan.
+    // Its delete mark survives until collection has removed its unreferenced aliases.
+    bool freed = retry_delete;
     for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (a .tfw already imported: the menu's)
         const Pack& k = a.packs[i];
         if (k.kind == k_firmware) continue;

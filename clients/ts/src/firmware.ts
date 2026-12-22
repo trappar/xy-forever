@@ -6,14 +6,15 @@
 // One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
 // The rules are xyf's (clients/python/src/xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
 // entry files, byte for byte (test/firmware-parity.spec.ts).
-import { sendAside } from './aside.ts';
+import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
+import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
 import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, LIBRARY_ROOT, TMP_ROOT } from './paths.ts';
-import { infoValues, libraryBases, listPaths, makeDefault } from './library.ts';
+import { infoValues, libraryBases, listPaths, makeDefault, pendingFirmware } from './library.ts';
 import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
@@ -27,8 +28,7 @@ const CUSTOM_KIND = 'custom';
 /** The kind and content marker of an Open-XY builder ZIP added here. */
 const OPEN_XY_KIND = 'open-xy';
 const OPEN_XY_CONTENT = 'open-xy';
-/** The installed content's record, and its previous copy while a switch runs. */
-/** The library entry of the stock OS 1.2.1, which the OP-XY always keeps. */
+/** The original stock OS 1.2.1 library id. */
 export const STOCK_ID = 'opxy-121';
 /** The largest os.ldr a tool adds to the OP-XY's library (protocol constant `max_firmware`). */
 export const MAX_IMAGE = MAX_FIRMWARE;
@@ -208,7 +208,12 @@ async function freeName(client: Client, name: string, self: string, options: Cal
     if (taken.toLowerCase() === name.toLowerCase())
       throw new Error(`Your OP-XY has a firmware named ${taken} already: ${instead}.`);
   }
-  return folders;
+  const names = folders.map((e) => e.name);
+  for (const pending of await pendingFirmware(client, options)) {
+    if (pending.name.toLowerCase() === name.toLowerCase()) throw new Error(`${pending.name} is queued already.`);
+    if (!names.includes(pending.id)) names.push(pending.id);
+  }
+  return names;
 }
 
 /** manifest.json with its name changed, every other field as it was (in its order); checked as the device reads it. */
@@ -253,7 +258,8 @@ export async function renameFirmware(
     hex(await sha256(manifest)),
   );
   // The entry's other files copied on the device first (file.copy waits while a package session is open), beside the
-  // session's scratch folders so that its sweep leaves them; then, in the session, the two records and one rename.
+  // session's scratch folders so that its sweep leaves them (the OP-XY's own removes a tmp/rename-* cut short, and ends
+  // when the folder is made: usb_menu_job_slot.cpp sweep_yield); then, in the session, the two records and one rename.
   const staged = `${TMP_ROOT}/rename-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
   try {
     await client.makeDir(staged, options);
@@ -348,7 +354,8 @@ async function activeSwitchPlan(
   const installedHere = head?.['state'] === 'installed' && head['entry'] === id;
   let restoreBefore: string | null = null;
   if (installedHere) {
-    const official = bases.find((e) => e.id === STOCK_ID) ?? bases.find((e) => e.kind === 'official');
+    const official =
+      bases.find((e) => !e.pending && e.id === STOCK_ID) ?? bases.find((e) => !e.pending && e.kind === 'official');
     if (!official) throw new Error('Switch to another firmware before replacing this one.');
     restoreBefore = official.id;
   }
@@ -373,7 +380,7 @@ async function publishEntry(
     onProgress?.(sum, totalBytes);
     onStage?.({ kind: 'upload', done: sum, total: totalBytes });
   };
-  const aside = sender && `${TMP_ROOT}/mtp-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
+  const aside = sender && asideFolder();
   const moved =
     aside &&
     (await sendAside(client, sender, `${aside}/os.ldr`, osLdr, {
@@ -384,16 +391,10 @@ async function publishEntry(
       : undefined;
   if (moved) report('os.ldr', osLdr.length);
   else sentByFile.delete('os.ldr');
-  try {
-    await packageTransaction(client, call, (session) =>
-      session.publish(`${LIBRARY_ROOT}/${id}`, files, moved, (path, done) => report(path, done)),
-    );
-  } finally {
-    if (aside) {
-      if (moved) await client.deleteFile(`${aside}/os.ldr`, call).catch(() => {}); // still there if never moved in
-      await client.removeDir(aside, call).catch(() => {});
-    }
-  }
+  await packageTransaction(client, call, async (session) => {
+    await session.publish(`${LIBRARY_ROOT}/${id}`, files, moved, (path, done) => report(path, done));
+    if (aside) await client.removeDir(aside, call).catch(() => {}); // after a failure the OP-XY removes it
+  });
 }
 
 /**
@@ -431,10 +432,7 @@ export async function addFirmware(
       throw new Error(
         `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
       );
-    id = userId(
-      name,
-      folders.map((e) => e.name),
-    );
+    id = userId(name, folders);
   }
   const files = await firmwareFiles(data, name, source);
   if (plan.restoreBefore) {
@@ -487,10 +485,7 @@ export async function addOpenXyFirmware(
         `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
       );
     await checkOfficialContent(client, bundle.content, call);
-    id = userId(
-      name,
-      folders.map((e) => e.name),
-    );
+    id = userId(name, folders);
   }
   const files = await openXyFirmwareFiles(bundle, name, source);
   if (plan.restoreBefore) {
@@ -509,4 +504,49 @@ export async function addOpenXyFirmware(
     switched = result.switched;
   }
   return { id, name, replaced: 'replace' in target, switched };
+}
+
+/** Sends an OP-XY firmware .tfw for the next start, leaving the startup pick alone. An installed or queued
+ * version is returned without writing. Call setStartup with the returned id to pick it for that start. */
+export async function addFirmwareTfw(
+  client: Client,
+  data: Uint8Array,
+  options: TransferOptions & { sender?: FileSender | undefined } = {},
+) {
+  const entry = firmwareTfw(data);
+  if (!entry) throw new Error('Choose an OP-XY firmware .tfw file. Add sound packs on the Content page.');
+  if (!firmwareInboxSupported(client)) throw new Error('Update XY Forever to add firmware .tfw files.');
+  const { sender, ...transfer } = options;
+  const { onProgress: _progress, onCheck: _check, ...call } = transfer;
+  const bases = await libraryBases(client, call);
+  const existing = bases.find((e) => e.id === entry.id);
+  if (existing) {
+    if (existing.kind !== 'official') throw new Error(`${entry.id} is in use. Remove it before adding ${entry.name}.`);
+    if (!existing.pending) return { ...entry, outcome: 'installed' as const };
+    transfer.onCheck?.();
+    const path = `${INBOX}/${existing.source}`;
+    const [stored, expected] = await Promise.all([client.fileSha256(path, data.length, call), sha256(data)]);
+    if (hex(stored) !== hex(expected))
+      throw new Error(
+        `A different file is queued for ${entry.name}. To replace it, remove ${existing.source} from system/xy-forever/inbox in Files, then add this file again.`,
+      );
+    return { ...entry, outcome: 'pending' as const };
+  }
+  if (bases.length >= LIBRARY_MAX) throw new Error('The firmware library is full. Delete a firmware first.');
+  const file = `${entry.id}.tfw`;
+  if ((await inboxFiles(client, call)).some((f) => f.name.toLowerCase() === file))
+    throw new Error(`${file} is in use. Move it out of system/xy-forever/inbox in Files before adding ${entry.name}.`);
+  const path = `${INBOX}/${file}`;
+  // MTP writes directly, so keep the upload out of the inbox scan until read-back succeeds.
+  const aside = sender && asideFolder();
+  const moved = aside && (await sendAside(client, sender, `${aside}/${file}`, data, transfer));
+  // Closing a package session refreshes the device catalog. The new id is selectable as soon as this returns.
+  await withFileSession(client, call, async (session) => {
+    if (moved) {
+      await session.mkdir(INBOX);
+      await client.renamePath(`${aside}/${file}`, path, call);
+    } else await client.writeFile(path, data, transfer);
+    if (aside) await client.removeDir(aside, call).catch(() => {}); // after a failure the OP-XY removes it
+  });
+  return { ...entry, outcome: 'queued' as const };
 }

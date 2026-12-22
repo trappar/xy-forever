@@ -168,7 +168,7 @@ bool menu_state(xyf::menu::State& a) {
     const xc::Actual act = {&rec, c && def < c->count ? c->items[def].id : "", installed(index_of(in.startup)),
                             installed(def), 0};
     const bool read = have || rec.state == xg::none;
-    const uint32_t ops = read ? xc::plan(in, act).ops : 0u;
+    const uint32_t ops = read && base ? xc::plan(in, act).ops : 0u;
     const bool waiting = unsaved(); // a change not written yet: PLAY writes it, then converges
     if (ch_due || cycles_div1024() - ch_units >= redraw_units) { // at most every redraw_ms, and at once after a change
         ch_due = 0;
@@ -199,6 +199,7 @@ bool menu_state(xyf::menu::State& a) {
     char next[sizeof(label)];
     next[0] = 0;
     if (io.config_error) copy(next, "Saved configuration unavailable", sizeof(next));
+    else if (!base && have) copy(next, "Choose a firmware", sizeof(next));
     else if (have || waiting) {
         const uint32_t b = index_of(in.startup);
         xg::Out o = {next, next + sizeof(next) - 1, true};
@@ -220,9 +221,10 @@ bool menu_state(xyf::menu::State& a) {
         uint32_t marks = 0;
         for (uint32_t i = 0; i != l.count; ++i) {
             const uint32_t k = l.rows[i].kind;
-            marks |= k == xch::k_delete || k == xch::k_pack         ? 1u << xyf::menu::item_content :
-                     k == xch::k_startup || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
-                                                                      0u; // other changes: the Changes row
+            marks |= k == xch::k_delete || k == xch::k_pack ? 1u << xyf::menu::item_content :
+                     k == xch::k_startup || k == xch::k_base_delete || k == xch::k_base_import ?
+                                                              1u << xyf::menu::item_firmware :
+                                                              0u; // other changes: the Changes row
         }
         uint32_t doomed = 0, deletable = 0; // the Firmware page's delete marks, and the rows m4 can mark
         for (uint32_t i = 0; c && i != c->count && i != 32; ++i) {
@@ -244,7 +246,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.why = why;
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
-    sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
+    sv.migrated = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
@@ -306,7 +308,7 @@ uint32_t converge_once(const char* id, bool content) {
     sv.next = sv_switch;
     sv.stage = sv_pack_scan;
     const char* base = base_entry();
-    if (!base || !own) return s_ok;
+    if (!base || !own || !cset_due(base)) return s_ok;
     copy(sv.base, base, sizeof(sv.base));
     content_set(); // sv_content_set, or failed with the build's reason (the menu says it; mode 0 reports it)
     return s_ok;
