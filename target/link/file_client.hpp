@@ -194,18 +194,17 @@ struct Open {
 uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out, uint32_t capacity, uint32_t& bytes,
                    volatile uint32_t& mounted, Open* left = 0);
 void finish_read(const Open& left, volatile uint32_t& mounted);     // probe, close; link: mounted_stale
-// LIST: one page of a folder (opendir, one page request to A for the entries past skip that fit capacity,
-// closedir); more = 1 when the page ended before the folder did. A reads names, kinds and sizes itself
-// (file_engine::list_page); where it can't now (/yaffs2 with the write window open) B reads past skip entries and asks
-// a readdir and a stat for each, at most max_page. mounted as read_file. A folder A cannot open is s_not_found (EMFILE: s_storage); a
-// readdir A refused (folder_error) is s_storage after the closedir: never an ok, short page.
+// LIST: one page of a folder (opendir, one page request to A for the entries past skip that fit capacity, closedir);
+// more = 1 when the page ended before the folder did. A reads names, kinds and sizes itself (file_engine::list_page).
+// mounted as read_file. A folder A cannot open is s_not_found (EMFILE: s_storage); a page A refused is s_storage after
+// the closedir: never an ok, short page.
 static const uint32_t max_page = 64;
 uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
               uint32_t& bytes, volatile uint32_t& mounted);
-// LIST's entries from a folder the caller holds open (opendir; it closes it): entries (in A's pages, or
-// one by one as LIST's) until there are enough, while they fit capacity, read on from where the last call ended, so a large folder is read once
+// LIST's entries from a folder the caller holds open (opendir; it closes it): entries, in A's pages,
+// until there are enough, while they fit capacity, read on from where the last call ended, so a large folder is read once
 // (LIST's skip reads past every earlier entry again). more = 0 once the folder ended. A failed request is its status
-// (link: mounted_stale; the folder is then A's to close); folder_error is s_storage.
+// (link: mounted_stale; the folder is then A's to close).
 uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
                    uint32_t& bytes, volatile uint32_t& mounted, uint32_t enough = max_page);
 void release(volatile uint32_t& mounted); // op 9 when mounted

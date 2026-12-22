@@ -248,10 +248,7 @@ U32 Stock121ReadOnlySession::direct_opendir(const char* path) {
     if (dir) ++diagnostic_.handles;
     return dir;
 }
-bool Stock121ReadOnlySession::folder_ready() const {
-    return direct_ready() || (fresh_ && mounted_ && direct_ok_ && !media_guarded(device_) &&
-                              word(device_ + 0xe4) == 1 && word(device_ + 0xe8) == 0);
-}
+bool Stock121ReadOnlySession::folder_ready() const { return mounted_ && direct_ok_ && word(device_ + 0xe4) == 1; }
 const services::Byte* Stock121ReadOnlySession::direct_readdir(U32 dir) {
     return folder_ready() ? call<const services::Byte*(U32)>(0x889fb5e6u)(dir) : 0;
 }
