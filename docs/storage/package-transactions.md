@@ -32,7 +32,7 @@ When no job runs, the existing bounded startup sweep removes disposable `tmp/pkg
 `tmp/mtp-*` and `tmp/rename-*` folders and abandoned `tmp/put-*` uploads. It ends when a computer stages something of
 its own (MTP's first change, `file.mkdir` or `file.copy` in `tmp/`), and runs again after the next package session. A boot plan that is not finished keeps its
 `tmp/pkg-r-*` for the resume ([STOP and resume](../architecture/boot/stop-resume.md)). It also runs after an abandoned/released package session.
-The collector below follows after eight seconds without host traffic. It re-enters A's file service
+The collector below follows after 8 s without host traffic, in 3 ms slices. It re-enters A's file service
 after a window close/catalog refresh, and yields at completed IO boundaries to foreground work. Library transactions sweep versioned scratch before
 starting. Sound pack changes leave other scratch to the idle sweep.
 

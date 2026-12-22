@@ -659,17 +659,18 @@ void cleanup_fail() {
 }
 // Whether it can run now, on the screen too (a content journal suspends every blob deletion).
 bool cleanup_can() { return cleanup_due && !cleanup_failed && !cleanup_blocked() && !journal_kept(); }
-// The collection's next step; with a cleanup due a slice of them, then the folders.
+// The collection's next slice (some 15,000 short steps for 2,700 blobs: one a pass took over a minute); with a cleanup
+// due the folders after it.
 static __attribute__((noinline)) void collect_turn() {
     if (job_running_not_gc() || uploading()) return stop_idle_gc(); // (each stops it before it starts)
-    if (cleanup_due && cleanup_held()) return;
+    if (cleanup_held()) return;
     xyf::blob::Collect& g = slot().garbage;
     GarbageIo io;
     io.link = 0;
     const U32 start = now();
     int done;
     do done = xyf::blob::collect_step(g, io);
-    while (!done && cleanup_due && now() - start < cleanup_slice_ms);
+    while (!done && now() - start < cleanup_slice_ms);
     if (!done) return;
     xyf::blob::collect_close(g, io);
     blob_collecting = 0;
