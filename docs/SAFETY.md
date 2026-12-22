@@ -20,9 +20,9 @@ needs the highest bar of confidence. These rules are binding and override conven
 - **Never run the official updater or TE tools near the device.** An unmodified
   official OS in the library keeps its own updater, which can stage a bootloader
   flash.
-  - Only the 1.2.5 `os.ldr` goes into the library.
-  - Do not install a full 1.2.5 OS without first proving that the OS can't trigger
-    an upgrade, and then only with the maintainer's explicit yes.
+  - Official 1.2.5 and 1.2.6 may be imported and started from the library, OS and
+    content: the maintainer has run both on an OP-XY.
+  - The importer never installs their bootloader.
 - **Never write SPI metadata** (the record at SPI `0xc000`: upgrade marker, `factory`
   field). This one gives way only to the maintainer's explicit, separate yes for that exact operation.
 
