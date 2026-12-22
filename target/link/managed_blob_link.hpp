@@ -5,9 +5,9 @@
 
 namespace xy_forever { namespace managed_blob_link {
 // create, put: B writes a sealed file itself. create opens a new file (mode 0444) in XY Forever's scratch on A;
-// each put (a write-class request whose descriptor is put_handle) writes B's piece to it; copy then closes it. B
-// hashes what it sends: no copy and no read-back.
-enum Operation : uint32_t { stage = 0, seal = 1, copy = 2, create = 3, put = 4 };
+// each put (a write-class request whose descriptor is put_handle) writes B's piece to it; close then closes it. B
+// hashes what it sends, and reads the file back where its bytes did not come from a checked source.
+enum Operation : uint32_t { stage = 0, close = 2, create = 3, put = 4 };
 constexpr uint32_t piece_bytes = 4096;
 constexpr uint32_t version = 1, tag = 0x004d4200u, mask = 0x00ffff00u;
 XYF_SHARED_CONST char scratch[] = "/yaffs2/xy-forever/tmp/";
@@ -39,16 +39,15 @@ inline void temporary(char path[file_engine::max_path], uint32_t bytes, bool sea
     const char* end = sealed ? seal_tail : tail;
     for (uint32_t i = 0; i != sizeof(tail); ++i) path[at++] = end[i];
 }
-inline bool temporary_path(const char* path, bool sealed = false) {
+inline bool temporary_path(const char* path) {
     for (uint32_t i = 0; i != sizeof(scratch) - 1; ++i)
         if (*path++ != scratch[i]) return false;
     for (const char* p = "put-"; *p; ++p)
         if (*path++ != *p) return false;
     for (uint32_t i = 0; i != 8; ++i)
         if (!hex(*path++)) return false;
-    const char* end = sealed ? seal_tail : tail;
     for (uint32_t i = 0; i != sizeof(tail); ++i)
-        if (path[i] != end[i]) return false;
+        if (path[i] != tail[i]) return false;
     return true;
 }
 // create's path: a new file somewhere below the scratch folder.
@@ -57,19 +56,19 @@ inline bool scratch_path(const char* path) {
         if (*path++ != scratch[i]) return false;
     return *path != 0;
 }
-inline bool decode(char* path, const char*& hash, bool sealed = false) {
+inline bool decode(char* path, const char*& hash) {
     for (uint32_t i = 0; i != frame_bytes - 1; ++i)
         if (!path[i]) return false;
     if (path[scratch_bytes] != file_engine::upload_mark || path[frame_bytes - 1]) return false;
     path[scratch_bytes] = 0;
-    if (!temporary_path(path, sealed)) return false;
+    if (!temporary_path(path)) return false;
     hash = path + scratch_bytes + 1;
     for (uint32_t i = 0; i != 64; ++i)
         if (!hex(hash[i])) return false;
     return true;
 }
-inline bool encode(const char* path, const uint8_t* sha, char* frame, bool sealed = false) {
-    if (!temporary_path(path, sealed)) return false;
+inline bool encode(const char* path, const uint8_t* sha, char* frame) {
+    if (!temporary_path(path)) return false;
     for (uint32_t i = 0; i != scratch_bytes; ++i) frame[i] = path[i];
     frame[scratch_bytes] = file_engine::upload_mark;
     for (uint32_t i = 0; i != 64; ++i) {

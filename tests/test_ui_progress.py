@@ -182,8 +182,8 @@ class Progress(unittest.TestCase):
             self.assertAlmostEqual(got, 400 * measured / 93.9, delta=20)
 
     def test_the_first_start_steps_share_the_dots_by_their_expected_time(self):
-        """The first start's 6 steps: saving the stock recovery files (222 s measured) takes most of the grid, reading
-        the content (28 s) about a tenth, reading the packs (0.1 s) nothing; the bar never goes back."""
+        """The first start's 6 steps: saving the stock recovery files (108 s measured) takes most of the grid, reading
+        the content (28 s) about a fifth, reading the packs (0.1 s) nothing; the bar never goes back."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
         lib.mods_saving(0, 0, 0)
@@ -199,9 +199,9 @@ class Progress(unittest.TestCase):
                 starts.append(lit)
         self.assertEqual(starts, sorted(starts))
         content, half, recovery, packs, saving = starts[6], starts[10], starts[9], starts[12], starts[15]
-        self.assertAlmostEqual(recovery - content, 400 * 28 / 256, delta=2)
-        self.assertAlmostEqual(packs - recovery, 400 * 222 / 256, delta=2)
-        self.assertAlmostEqual(half - recovery, 200 * 222 / 256, delta=2)  # its own progress, in proportion
+        self.assertAlmostEqual(recovery - content, 400 * 28 / 142, delta=2)
+        self.assertAlmostEqual(packs - recovery, 400 * 108 / 142, delta=2)
+        self.assertAlmostEqual(half - recovery, 200 * 108 / 142, delta=2)  # its own progress, in proportion
         self.assertLess(saving - packs, 2)
         self.assertEqual(starts[-1], 400)
 

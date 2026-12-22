@@ -1,6 +1,6 @@
 /** The first start's setup steps' expected times on an OP-XY (ms), as its own screen divides its bar
  * (target/ui/step_times.hpp setup_ms; test/job-bar.test.ts compares them). */
-export const SETUP_MS = [1000, 2700, 28_000, 222_000, 100, 2000];
+export const SETUP_MS = [1000, 2700, 28_000, 108_000, 100, 2000];
 
 /** The uninstall's stages' expected times (ms; step_times.hpp uninstall_ms): checking the device's files, the stock
  * recovery files, the OS; restoring the content, checking it, restoring the workspace; restoring os.ldr, verifying it;
