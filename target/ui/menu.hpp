@@ -226,8 +226,9 @@ uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
 // catalog indices into rows (at most max_bases), how many.
 uint32_t bases(const State& state, uint32_t* rows);
 // A firmware as the menu names it: its name, then its version ("OP-XY 1.2.1"), cut to fit out (bytes); home's, About's,
-// the Firmware page's and why the menu opened. A firmware added from the host (kind user) has no version: its
-// "version" is the first 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only its name shows.
+// the Firmware page's, the starting screen's and why the menu opened. A firmware added from the host (kind custom) has
+// no version: its "version" is the first 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only
+// its name shows.
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
 // The main menu's line: a refused key's (State::note), else why the saved setup cannot boot (continue_note, the disk
 // refusal), else 0.
