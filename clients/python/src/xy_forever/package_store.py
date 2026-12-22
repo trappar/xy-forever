@@ -251,7 +251,11 @@ class Session:
             }
             dropped = {sha for rel, sha in before.items() if rel.startswith('content/')}
             if 'content.sha256' in before:
-                dropped |= {sha for sha, _ in read_files_sha256(self.read(target + '/content.sha256'))}
+                content_list = self.read(target + '/content.sha256', optional=True)
+                if content_list is None:
+                    del before['content.sha256']  # listed but lost: sent again, not kept
+                else:
+                    dropped |= {sha for sha, _ in read_files_sha256(content_list)}
         listed = read_files_sha256(files['files.sha256'])
         keep = [rel for sha, rel in listed if keep_unchanged and '/' not in rel and before.get(rel) == sha]
         content = [(sha, rel[len('content/') :]) for sha, rel in listed if rel.startswith('content/')]

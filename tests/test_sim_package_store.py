@@ -138,6 +138,18 @@ class Packages(Driver, unittest.TestCase):
             self.assertIn(hashlib.sha256(b'base').hexdigest(), session.references())
 
     @pytest.mark.sim
+    def test_replace_an_entry_that_lost_its_content_list(self):
+        target = S.LIBRARY + '/package-lost'
+        entry = self.root / 'xy-forever/firmware/package-lost'
+        files = package('lost', {'a': b'base'})
+        for keep_unchanged in (False, True):
+            with self.subTest(keep_unchanged=keep_unchanged), S.Session(self.dev) as session:
+                session.publish(target, files)
+                session.change(P.ids.DELETE_FILE, target + '/content.sha256')
+                session.replace(target, files, keep_unchanged=keep_unchanged)
+                self.assertEqual({p.name: p.read_bytes() for p in entry.iterdir()}, files)
+
+    @pytest.mark.sim
     def test_idle_menu_frees_unreferenced_blobs(self):
         # While the menu sits idle (no host request, no job) the idle collector frees blobs nothing refers to:
         # the menu's own page_busy polls must not stop it, only work that needs storage does.
