@@ -89,18 +89,14 @@ bool catalog_put_back(ContentSetWork& w) {
 }
 // An official OS 1.2.1 entry of A's catalog (its version 1.2.1, or 1.2.1+build)? 0: no catalog.
 const xyf::catalog::Item* official_121(const char* id, bool& found) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    found = false;
-    for (U32 i = 0; c && i != c->count; ++i) {
-        const xyf::catalog::Item& item = c->items[i];
-        if (!xt::same(item.id, id)) continue;
-        found = true;
-        const char* v = item.version;
-        const bool version = v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' &&
-                             (!v[5] || v[5] == '+' || v[5] == ' ');
-        return item.kind == xyf::store::kind_official && version ? &item : 0;
-    }
-    return 0;
+    const xyf::catalog::Item* item = catalog_item(id);
+    found = item != 0;
+    if (!item || item->kind != xyf::store::kind_official) return 0;
+    const char* v = item->version;
+    return v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' &&
+                   (!v[5] || v[5] == '+' || v[5] == ' ') ?
+               item :
+               0;
 }
 // The content's listing from the start: the root ("") its first folder.
 void cs_begin(AdoptSlot& a) {
@@ -114,13 +110,6 @@ void cs_begin(AdoptSlot& a) {
     w.folder_ref[w.folders++] = 0;
     a.bytes = a.total = a.differ = 0;
     a.step = cs_state;
-}
-// Library entry id in A's catalog: its index, ~0u when it is not there.
-U32 catalog_index(const char* id) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    for (U32 i = 0; c && i != c->count; ++i)
-        if (xt::same(c->items[i].id, id)) return i;
-    return ~0u;
 }
 U32 adopt_begin(const char* id, U32 mode) {
     namespace us = usb_menu;

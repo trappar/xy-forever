@@ -390,15 +390,11 @@ void window_release() {
 }
 }}
 namespace usb_service {
-// The catalog item B's menu lists for a library id (n bytes), or 0.
-static const xyf::catalog::Item* catalog_item(const char* id, U32 n) {
+// The catalog item B's menu lists for a library id, or 0.
+const xyf::catalog::Item* catalog_item(const char* id) {
     const xyf::catalog::Catalog* catalog = xyf_boot::catalog();
-    for (U32 i = 0; catalog && i != catalog->count; ++i) {
-        const char* e = catalog->items[i].id;
-        U32 k = 0;
-        while (k != n && e[k] == id[k]) ++k;
-        if (k == n && !e[n]) return &catalog->items[i];
-    }
+    for (U32 i = 0; catalog && i != catalog->count; ++i)
+        if (xt::same(catalog->items[i].id, id)) return &catalog->items[i];
     return 0;
 }
 
@@ -456,7 +452,7 @@ U32 prepare_now(const char* request_id, U32 n) {
     if (code == P::s_ok) code = xy_forever::mods_io::startup_check(id); // the catalog as A has it now
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
     // The content switch installs it first (a job) and writes the default when it succeeded.
-    const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id, n) : 0;
+    const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id) : 0;
     if (item && ((item->flags & xyf::catalog::flag_content_missing) || content_pending(id))) {
         code = content_begin(id, false);
         if (code == P::s_ok) code = P::s_started;
@@ -488,7 +484,7 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
     if (code == P::s_ok) {
         frame_id(id, sent, n); // before the settle
         settle_writes(); // A's window closed, the catalog fetched again
-        const xyf::catalog::Item* item = catalog_item(id, n);
+        const xyf::catalog::Item* item = catalog_item(id);
         code = !menu_link::usb_link_up()                          ? P::s_link :
                !item                                              ? P::s_not_found :
                (item->flags & 1u)                                 ? P::s_ok :

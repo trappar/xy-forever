@@ -19,11 +19,8 @@ static bool plan_switch_unfinished(PackImportJob& j) {
 }
 
 static bool plan_in_library(const char* id) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    for (U32 i = 0; c && i != c->count; ++i)
-        if (xt::same(c->items[i].id, id))
-            return c->items[i].kind == xyf::store::kind_official && !(c->items[i].flags & xyf::catalog::flag_pending);
-    return false;
+    const xyf::catalog::Item* item = catalog_item(id);
+    return item && item->kind == xyf::store::kind_official && !(item->flags & xyf::catalog::flag_pending);
 }
 
 static U32 firmware_plan_start(bool installed) {

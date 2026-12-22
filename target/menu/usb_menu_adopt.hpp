@@ -282,7 +282,6 @@ __attribute__((noinline)) U32 restore_catalog(uint8_t* t, U32 n);
 bool catalog_put_back(ContentSetWork& w);
 const xyf::catalog::Item* official_121(const char* id, bool& found);
 void cs_begin(AdoptSlot& a);
-U32 catalog_index(const char* id);
 U32 adopt_begin(const char* id, U32 mode);
 void adopt_fail(AdoptSlot& a, U32 error, U32 code);
 bool record_sha(const char* path, uint8_t* out);

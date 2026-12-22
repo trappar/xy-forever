@@ -14,6 +14,7 @@ void peek(uint8_t seq, const uint8_t* payload, U32 length);
 void put_begin(uint8_t seq, const uint8_t* payload, U32 length);
 void put_data(uint8_t seq, const uint8_t* payload, U32 length);
 bool sha_equal(const uint8_t* a, const uint8_t* b);
+const xyf::catalog::Item* catalog_item(const char* id);
 void put_end(uint8_t seq);
 U32 validate_image(U32 size, bool uninstall, const uint8_t* previous = nullptr);
 const U32 boot_none = 0, boot_unread = 3; // boot_partition()'s besides 1 and 2

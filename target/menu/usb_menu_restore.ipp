@@ -93,7 +93,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         j.index = j.done = 0;
         j.folder[0] = 0;
         if (j.state.kind == xc::installed && xt::same(j.state.entry, xa::previous_id) &&
-            (!xyf_boot::catalog() || catalog_index(xa::previous_id) != ~0u)) {
+            (!xyf_boot::catalog() || catalog_item(xa::previous_id))) {
             j.managed = true; // a managed record lists the factory files too: those are not kept
             j.stage = xc::st_keep;
         } else j.record_count = 0;

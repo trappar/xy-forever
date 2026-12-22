@@ -99,13 +99,11 @@ static U32 firmware_space(PackImportJob& j, U32 bytes) {
 // Whether the library's OP-XY 1.2.1 (its record, OS and content list) is the original. Read only when its .tfw is added.
 static U32 firmware_stock_intact(PackImportJob& j, U32 os_bytes, bool& intact) {
     intact = false;
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (!c) return P::s_storage;
-    for (U32 i = 0; i < c->count; ++i)
-        if (xt::same(c->items[i].id, j.firmware.id) &&
-            (c->items[i].kind != xyf::store::kind_official ||
-             (c->items[i].flags & (xyf::catalog::flag_invalid_record | xyf::catalog::flag_content_missing))))
-            return P::s_ok;
+    if (!xyf_boot::catalog()) return P::s_storage;
+    const xyf::catalog::Item* item = catalog_item(j.firmware.id);
+    if (item && (item->kind != xyf::store::kind_official ||
+                 (item->flags & (xyf::catalog::flag_invalid_record | xyf::catalog::flag_content_missing))))
+        return P::s_ok;
     char path[file_engine::max_path];
     if (!join(path, j.target, "/os.ldr")) return P::s_refused;
     U32 code = firmware_verify(j, path, os_bytes, j.os_hash);

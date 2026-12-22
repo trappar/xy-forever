@@ -16,6 +16,7 @@ using Byte = uint8_t;
 namespace services = xy_forever::services;
 namespace cold_storage = xy_forever::cold_storage;
 namespace P = xyf::usbp;
+namespace xt = xyf_core::text;
 
 namespace {
 #include "fake_fs.inc"

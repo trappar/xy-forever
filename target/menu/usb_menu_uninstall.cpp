@@ -379,10 +379,7 @@ static void uninstall_next_source(UninstallJob& u, bool differs) {
 // u.name: library entry id's name as the Firmware page shows it (its catalog name and version), else fallback.
 // False: no such entry.
 static bool uninstall_name(UninstallJob& u, const char* id, const char* fallback) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    const xyf::catalog::Item* item = 0;
-    for (U32 i = 0; c && i != c->count && !item; ++i)
-        if (xt::same(c->items[i].id, id)) item = &c->items[i];
+    const xyf::catalog::Item* item = catalog_item(id);
     U32 at = 0;
     for (U32 i = 0; item && i != sizeof(item->name) && item->name[i] && at + 1 < sizeof(u.name); ++i)
         u.name[at++] = item->name[i];
@@ -404,12 +401,7 @@ static bool uninstall_previous_entry(UninstallJob& u) {
 // the library entry id whose workspace should be restored before uninstall wipes /yaffs2/xy-forever/.
 static const char* uninstall_workspace_id(const UninstallJob& u) {
     if (!u.stock) return check_ids[u.from - uninstall_previous];
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    const char* ids[] = {"opxy-121", "opxy-121-stock"};
-    for (const char* id : ids)
-        for (U32 i = 0; c && i != c->count; ++i)
-            if (xt::same(c->items[i].id, id)) return id;
-    return "opxy-121";
+    return !catalog_item("opxy-121") && catalog_item("opxy-121-stock") ? "opxy-121-stock" : "opxy-121";
 }
 static void uninstall_step(UninstallJob& u) {
     if (uninstall_check_closed() && (u.step != un_checking || job_state != job_busy))
