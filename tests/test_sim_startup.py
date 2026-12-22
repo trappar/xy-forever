@@ -216,23 +216,27 @@ class RanDeleted(I.PackSetup):
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
 
     def marked(self, armed=lambda: None):
-        """1.2.1 picked, A marked; then menu.converge mode 1 with the clock held. Held, each request goes through
-        self.held: B may be in a wait on device time when it comes, so it moves the clock until the reply."""
+        """1.2.1 picked, A marked; then m4 on home (the boot) with the clock held."""
         self.assertEqual(self.pick(STOCK), ids.S_OK)
         self.written(STOCK)
         self.save('delete', SLOT, (self.saved()[0], SLOT))
         armed()
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        self.held(self.converge)
+        self.real_press(xyf_host.KEYS['m4'])
+
+    def real_press(self, key):
+        """The key itself, no USB request: one moves the clock (self.held), on a slow host past the settings step, a few
+        ms long."""
+        for pressed in 1, 0:
+            self.assertTrue(self.sim.control('realkey %d %d' % (key, pressed)).get('ok'))
 
     def ran_marked(self):
-        """marked, until the plan saves the settings (the record, before A's delete)."""
+        """marked, until the plan saves the settings (the record, before A's delete), seen in the simulator's log."""
+        shown = lambda: len(self.lines(' title=Saving settings'))
+        before = shown()
         self.marked()
-        self.until(lambda: (f := self.status()) and f['plan_label'] == 'Saving settings', 'the settings step', 1)
-
-    def status(self):
-        return self.held(lambda: device_jobs.job_status(self.dev))[1]
+        self.until(lambda: shown() > before, 'the settings step', 1)
 
     def deleted_next(self, plan):
         """The next boot's plan deletes A as any marked firmware (no longer the default), then saves its mark cleared."""
@@ -245,7 +249,7 @@ class RanDeleted(I.PackSetup):
         """STOP while the plan saves the settings: the switch is saved, A stays in the library still marked (the
         record kept its mark), and the next boot deletes it."""
         self.ran_marked()
-        self.held(lambda: self.press(STOP))
+        self.real_press(STOP)
         f = self.plan_ended()
         self.assertNotEqual(f['state'], 3, f)  # the menu stays
         self.assertTrue((self.root / 'xy-forever/firmware' / SLOT).exists())
