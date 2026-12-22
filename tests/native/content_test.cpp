@@ -129,6 +129,14 @@ struct FakeIo {
         h.pos += k;
         return int(k);
     }
+    std::vector<uint8_t> kept; // read_keep's bytes: gone at the next read (the address sanitizer sees a late use)
+    int read_keep(int fd, xyf_core::hash::Sha256& sha, uint8_t*, const uint8_t*& bytes) {
+        std::vector<uint8_t>(1024).swap(kept);
+        const int n = read(fd, kept.data(), 1024u);
+        ahead = n > 0 ? fd : -1;
+        bytes = kept.data();
+        return n <= 0 ? n : sha.update(bytes, uint32_t(n)) ? n : -1;
+    }
     int read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out = 0, uint32_t room = 0) {
         uint8_t piece[1024];
         const int n = read(fd, piece, sizeof(piece));

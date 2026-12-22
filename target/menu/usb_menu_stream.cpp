@@ -279,10 +279,10 @@ void hash_suspend() {
     namespace fc = file_client;
     if (!hash_active || hash_fd < 0) return;
     if (hash_out) {
-        const U32 at = hash_half * fc::stream_max;
+        const U32 at = hash_half * fc::stream_piece;
         const fc::Reply r = hash_take();
         if (r.outcome) return hash_end(fc::status(r.outcome), false);
-        if (r.value < 0 || U32(r.value) > fc::stream_max) return hash_end(P::s_storage, false);
+        if (r.value < 0 || U32(r.value) > fc::stream_piece) return hash_end(P::s_storage, false);
         const U32 n = U32(r.value);
         if (!n) return hash_end(P::s_ok, false); // EOF
         hash_sha().update(fc::stream(at, n), n); // its lines invalidated
@@ -341,7 +341,7 @@ void hash_turn() {
     if (hash_out || (ahead && !fc::left_out())) {
         for (;;) {
             if (!hash_out) {
-                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_max, fc::stream_max); // op 0x2a
+                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_piece, fc::stream_piece); // op 0x2a
                 if (s.outcome) {
                     if (s.outcome == fc::link) mounted = fc::mounted_stale;
                     code = fc::status(s.outcome);
@@ -354,18 +354,18 @@ void hash_turn() {
                 code = fc::status(r.outcome);
                 break;
             }
-            if (r.value < 0 || U32(r.value) > fc::stream_max) {
+            if (r.value < 0 || U32(r.value) > fc::stream_piece) {
                 code = P::s_storage;
                 break;
             }
-            const U32 n = U32(r.value), at = hash_half * fc::stream_max;
+            const U32 n = U32(r.value), at = hash_half * fc::stream_piece;
             if (!n) {
                 done = true; // EOF
                 break;
             }
             hash_half ^= 1u;
             if (ahead && hash_size <= hash_max) { // A reads on while B hashes these (and while the loop runs)
-                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_max, fc::stream_max);
+                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_piece, fc::stream_piece);
                 if (s.outcome == fc::link) mounted = fc::mounted_stale;
                 if (s.outcome) code = fc::status(s.outcome);
                 else hash_out = 1;

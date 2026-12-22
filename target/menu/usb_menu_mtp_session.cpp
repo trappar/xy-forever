@@ -21,10 +21,8 @@ namespace usb_service {
 // by the menu loop's settle window_settle_ms after the last one (as after serial writes).
 
 namespace mr = xyf_core::mtp;
-static_assert(
-    sizeof(ms::Session) <= mtp_slot_bytes - file_client::stream_capacity &&      // the read-ahead
-        mtp_slot + mtp_slot_bytes == file_client::stream_buffer + file_client::stream_capacity,
-    "the session fits its slot below the file client's read-ahead buffer (the slot's top)"); // diag.mtp (dev, test only): the test transport
+static_assert(sizeof(ms::Session) <= mtp_slot_bytes,
+              "the session fits its slot"); // diag.mtp (dev, test only): the test transport
 const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000, mtp_hold_ms = 5000;
 volatile U32 mtp_pass_ms XYF_DATA = 0; // the composite's longest menu-loop pass
 volatile U32 mtp_on XYF_DATA = 0; // the session is enabled

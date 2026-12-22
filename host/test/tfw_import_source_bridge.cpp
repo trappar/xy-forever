@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
     // It can consume that half now, and ask for more as soon as the write completes.
     begin(source);
     assert(source.open() == P::s_ok);
-    const U32 half = xy_forever::file_client::stream_max;
+    const U32 half = xy_forever::file_client::stream_piece;
     assert(input::read(source.reader(), 0, decrypted.data(), half) && peer.ahead);
     assert(source.settle());
     const U32 next = peer.position - half - source.zip_offset(), before = peer.reads;
@@ -249,6 +249,6 @@ int main(int argc, char** argv) {
     assert(source.open(&counting) == P::s_ok);
     peer.ahead_checks = 0;
     assert(input::read(source.reader(), 0, decrypted.data(), reader.size) && decrypted == archive);
-    assert(reader.size > 3 * xy_forever::file_client::stream_max && peer.ahead_checks > 3);
+    assert(reader.size > 3 * xy_forever::file_client::stream_piece && peer.ahead_checks > 3);
     assert(source.close() == P::s_ok && peer.opens == peer.closes && !peer.ahead);
 }

@@ -123,17 +123,17 @@ uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_c
     total = 0;
     probe = false;
     U32 half = 0;
-    const U32 reads = size / stream_max + 2; // the full halves, a short one, the 0-byte end
-    Reply r = read_start(fd, 0, stream_max); // op 0x2a, left out
+    const U32 reads = size / stream_piece + 2; // the full halves, a short one, the 0-byte end
+    Reply r = read_start(fd, 0, stream_piece); // op 0x2a, left out
     for (U32 k = 1;; ++k) {
         if (r.outcome) return failed(r, mounted); // (not sent, or A's answer late: op 9 next)
         r = left_poll(true); // bounded (op 0x2a's bound)
         if (r.outcome) return failed(r, mounted);
-        if (r.value < 0 || U32(r.value) > stream_max) return xyf::usbp::s_storage;
-        const U32 n = U32(r.value), at = half * stream_max;
+        if (r.value < 0 || U32(r.value) > stream_piece) return xyf::usbp::s_storage;
+        const U32 n = U32(r.value), at = half * stream_piece;
         if (!n) return xyf::usbp::s_ok; // EOF
         half ^= 1u;
-        if (k != reads) r = read_start(fd, half * stream_max, stream_max); // A reads on while B hashes these
+        if (k != reads) r = read_start(fd, half * stream_piece, stream_piece); // A reads on while B hashes these
         const uint8_t* bytes = stream(at, n); // its lines invalidated
         if (crc) *crc = xyf::crc::update(*crc, bytes, n);
         if (sha) sha->update(bytes, n);

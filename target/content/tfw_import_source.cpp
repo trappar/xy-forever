@@ -132,11 +132,11 @@ uint32_t Source::close(bool reopen) {
     return P::s_ok;
 }
 
-// one request reads a half (stream_max, two of A's 0x1000-byte bodies) into the stream buffer, left out, so A
+// one request reads a half (stream_piece, two of A's 0x1000-byte bodies) into the stream buffer, left out, so A
 // reads the next bytes while B decrypts, inflates and hashes these. Sequential reads ask for the next half as soon
 // as they start on one (also the first half after a jump); a jump (the archive's directory, a header) is read on its
 // own, as before.
-const uint32_t half_bytes = file_client::stream_max;
+const uint32_t half_bytes = file_client::stream_piece;
 static_assert(2 * half_bytes <= file_client::stream_capacity && half_bytes % 512 == 0, "two halves");
 
 bool Source::finish_ahead() {

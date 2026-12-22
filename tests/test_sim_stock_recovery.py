@@ -24,7 +24,7 @@ class OfficialSetup(packs.PackSetup):
     content_listed = False
     files = {
         **adopt.OFFICIAL,
-        'samples/even.wav': bytes(reversed(range(256))) * 64,  # two whole 8 KiB reads
+        'samples/even.wav': bytes(reversed(range(256))) * 64,
         'samples/long.wav': bytes(range(256)) * 80 + b'end',
     }
 
@@ -243,6 +243,75 @@ class StockRecovery(OfficialSetup):
         (self.recovery / 'backup.ldr').write_bytes(original)
         self.assertEqual(self.check(), (1, 1))
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), original)
+
+
+def pieces(size):
+    """size bytes, no two 4 KiB pieces alike."""
+    return b''.join(struct.pack('<I', at * 2654435761 & 0xFFFFFFFF) for at in range(size // 4 + 1))[:size]
+
+
+READ, BODY = 0x8000, 0x1000  # file_client.hpp stream_max, and the bodies A sends it in
+
+
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class LargeReads(OfficialSetup):
+    """Files hashed in 32 KiB reads, each of eight 4 KiB bodies, the next one read while one is hashed."""
+
+    LONG = 'a/long.wav'  # first in the list: its bodies are the check's first
+    files = {
+        **adopt.OFFICIAL,
+        LONG: pieces(2 * READ + BODY + 1),
+        **{'sizes/%06d' % size: pieces(size) for edge in (BODY, READ, 2 * READ) for size in (edge - 1, edge, edge + 1)},
+        'sizes/0': b'',
+        'sizes/1': b'x',
+    }
+
+    def faults(self):
+        return self.sim.log.read_text(errors='replace').count('fault: read failed')
+
+    @pytest.mark.gate  # one check of the factory set per body of a file
+    @pytest.mark.uses('host/sim/')
+    def test_every_size_and_every_piece_counts(self):
+        self.assertEqual(self.check(), (1, 1))
+        self.assertEqual(self.check(), (1, 1))  # the blobs, now all made
+        data = self.files[self.LONG]
+        blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+        for body in range(1, len(data) // BODY + 3):  # each one, and the empty read at the end
+            before, faults = blob.stat().st_ino, self.faults()
+            self.sim.set('read_fault_kind', 3)
+            self.sim.set('read_fault', body)
+            self.assertEqual(self.check(), (1, 1), body)
+            self.assertEqual(self.faults(), faults + 1)
+            self.assertNotEqual(blob.stat().st_ino, before, body)  # not taken for good: made again
+            self.assertEqual(blob.read_bytes(), data)
+        for at in range(BODY - 1, len(data), BODY):  # one bit, in the blob and its live name
+            for bit in 1, 0:
+                blob.chmod(0o644)
+                with blob.open('r+b') as file:
+                    file.seek(at)
+                    file.write(bytes([data[at] ^ bit]))
+                blob.chmod(0o444)
+                self.assertEqual(self.check(), (1, 1 - bit), at)
+
+    @pytest.mark.gate  # a lost link needs a restart each time
+    @pytest.mark.uses('host/sim/')
+    def test_a_link_lost_within_a_read_ends_the_check(self):
+        self.assertEqual(self.check(), (1, 1))
+        data = self.files[self.LONG]
+        blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+        for cut in 100, BODY - 1:
+            self.assertEqual(self.dev.call(ids.RECOVERY, struct.pack('<I', 1))[0], 0)
+            self.sim.set('cut_body', cut)
+            for _ in range(200):
+                self.sim.advance(50)
+                code, job = device_jobs.job_status(self.dev)
+                if code == 0 and job['phase'] >= 8:
+                    break
+            self.assertEqual(job['phase'], 9)  # failed, and the menu answers
+            self.assertEqual(self.sim.status()['cut_body'], 0)
+            self.assertEqual(blob.read_bytes(), data)
+            self.restart()
+            self.assertEqual(self.check(), (1, 1))
 
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)

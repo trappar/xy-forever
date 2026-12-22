@@ -69,9 +69,9 @@ class Rehearsal:
         return P.Hello(text)
 
     def read(self, path):
-        """The file's bytes, None when absent or not answered (busy while the first start writes)."""
+        """The file's bytes, None when absent or not answered (still busy after unless_busy's wait)."""
         try:
-            code, data = self.dev.read_all(path, limit=1 << 20)
+            code, data = store.unless_busy(self.dev, lambda: self.dev.read_all(path, limit=1 << 20))
         except OSError, TimeoutError:
             return None
         return bytes(data) if not code else None
@@ -142,7 +142,8 @@ class Rehearsal:
     def checks(self, restored):
         """What the first start put back after the uninstall restored `restored` (its last line's OS): [failures]."""
         failed = []
-        code, entries = self.dev.list_dir(FIRMWARE)
+        # the first start's write window closes after its record says done: busy until then
+        code, entries = store.unless_busy(self.dev, lambda: self.dev.list_dir(FIRMWARE))
         library = sorted(name.decode('utf-8', 'replace') for _, _, name in entries) if not code else []
         if restored == STOCK:
             entry = self.read(ENTRY)

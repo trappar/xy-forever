@@ -298,6 +298,30 @@ class SameSizeEdit(ArchiveSetup):
         self.assertEqual(self.edited.read_bytes(), self.edit)
         self.original()
 
+    def test_an_edit_is_kept_whole_while_the_menu_answers(self):
+        """The menu log is read all through the copy: its replies never land in the bytes being copied."""
+        answered = []
+
+        def ask():
+            for _ in range(3000):
+                if self.aside.exists():
+                    break
+                self.sim.advance(1)
+            self.sim.set('a_slow_ms', 20)  # so each step of the copy has its answer
+            while not (self.aside / 'hat.wav').exists():
+                answered.append(self.held(lambda: self.dev.menu_log(0))[0])
+                self.assertLess(len(answered), 200)
+            self.sim.set('a_slow_ms', 0)
+
+        self.stock.rename(self.base / 'outside-library')
+        self.archive.rename(self.inbox / 'opxy-121.tfw')
+        self.restart()
+        self.sim.set('a_slow_ms', 1)
+        self.boot(during=ask)
+        self.assertEqual(set(answered), {ids.S_OK})
+        self.assertGreater(len(answered), 5)
+        self.assertEqual((self.aside / 'hat.wav').read_bytes(), self.edit)
+
     def test_a_recovery_upload_is_kept(self):
         self.add('recovery-121.tfw')
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)

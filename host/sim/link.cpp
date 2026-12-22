@@ -456,6 +456,8 @@ void b_submit(void* request) {
     }
     w->out = b.out;
     w->capacity = b.capacity;
+    if (b.cls == cls_read)
+        memset(b.out, 0xee, b.capacity); // the answer may land from now on: nobody else's bytes there
     auto old = session_waits.find(request);                  // a request object reused before its answer
     if (old != session_waits.end()) {
         for (auto it = waits.begin(); it != waits.end(); ++it)
