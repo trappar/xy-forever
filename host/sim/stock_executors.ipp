@@ -7,7 +7,6 @@ void executor(uint32_t address, uint32_t request) {
         strncpy(static_cast<char*>(host(0x8803f6e0u)), shared->swap_path, 239);
         log("fault: stock path buffer now holds %s", shared->swap_path);
     }
-    if (a0 == 0x41535447u) ++shared->stage_executor_hits; // quarantined RAM handle must never reach stock
     const char* path = cls == cls_path || cls == cls_query ? static_cast<const char*>(host(r32(request + 0x18))) : 0;
     if (address == 0x889f76cau && cls == cls_partition) {
         if (op == 0x2c && fat_handle(int(a0)))
@@ -73,7 +72,7 @@ void executor(uint32_t address, uint32_t request) {
         int result = op == 0x31 ? 0 : found ? 0 : fail(2);
         if (op == 0x23 && found) {
             struct statvfs fs = {};
-            if (shared->statfs_fail || statvfs(where.c_str(), &fs)) result = fail(5);
+            if (statvfs(where.c_str(), &fs)) result = fail(5);
             else {
                 const uint32_t block =
                     shared->statfs_override ? uint32_t(shared->statfs_block_bytes.load()) : uint32_t(fs.f_frsize);

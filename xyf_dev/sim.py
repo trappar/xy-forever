@@ -41,22 +41,17 @@ STOCK_OS = paths.STOCK_121 / 'os.ldr'
 STATE = paths.SESSIONS / 'simulator'  # default storage folder, boot partition and build cache
 
 
-def product_defines(version=None, mode='xyf-product', switches=None):
+def product_defines(version=None, mode='xyf-product'):
     """The product build's defines (xyf_build.py build()), the hello release version (another one: version)
-    and mode, and optionally other usb build switches."""
+    and mode."""
     from xyf_dev.build import release, xyf_build
 
-    if switches is None:
-        switches = xyf_build.usb_switches(mode) | ({'XYF_A_STAGE'} if mode == xyf_build.FRAMES_MODE else set())
-    switches = set(switches)
     flags = [
         '-DXYF_SIM=1',
-        '-DXYF_STACK_END=%#xu' % xyf_build.WIDE_STACK_END,
         '-DXYF_VERSION="%s"' % (version or release.VERSION),
         '-DXYF_VERSION_CODE=%#xu' % release.code(version or release.VERSION),
         '-DXYF_BUILD_MODE="%s"' % mode[len('xyf-') :],
     ]
-    flags += ['-D%s=1' % s for s in sorted(switches)]
     if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; host/sim/key_ui.cpp halts B in place of the fault
         flags += xyf_build.CRASH_TRIGGER_DEFINES
     if mode == xyf_build.REHEARSAL_MODE:  # the uninstall rehearsal
@@ -114,7 +109,6 @@ PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 VARIANTS = {
     'default': {},
     'uninstall-rehearsal': {'mode': 'xyf-uninstall-rehearsal'},
-    'frames': {'mode': 'xyf-frames'},  # the lab build's USB commands (XYF_A_STAGE: #8's A staging rehearsal)
 }
 
 
@@ -290,31 +284,18 @@ class Simulator:
         log=None,
         capacity=0x400000,
         otp=None,
-        otp_initialized=False,
-        otp_a=None,
-        a_otp_initialized=False,
         ask=False,
         deadline_s=bounds.SIM_DEADLINE_S,
         faults=None,
         control_port=0,
     ):
         """otp: B's OTP fields for the ROM stand-in (otp_fields()); None: an OTP that answers nothing.
-        Device time moves only under the simulator's control (host/sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
-        guard already set, as after the stock bootloader's encrypted-image read. ask: the Ask before USB control question as on the device
+        Device time moves only under the simulator's control (host/sim/clock.cpp). ask: the Ask before USB control question as on the device
         (Ask before USB control as settings.json says); False (tests that are not about it): the setting reads Off,
         so no serial request waits for an answer nobody gives. deadline_s: the board stops on its own that
         long after it started (None: never, interactive runs); default bounds.SIM_DEADLINE_S. faults: {name: value} armed before the power-on (control set)."""
         self.root, self.bootpart = Path(root), Path(bootpart)
-        # B records retain their original framing; bit7 marks independent A selectors.
-        a_records = bytearray()
-        at = 0
-        while otp_a and at < len(otp_a):
-            selector, count = otp_a[at : at + 2]
-            a_records += bytes((selector | 0x80, count)) + otp_a[at + 2 : at + 2 + count]
-            at += 2 + count
-        self.otp = (otp or b'') + a_records
-        self.a_otp_initialized = a_otp_initialized
-        self.otp_initialized = otp_initialized
+        self.otp = otp or b''
         # port None: no port is picked here (parallel runs raced for picked ones). B's endpoint binds port 0 when USB
         # first comes on and keeps it (start() reads it from the board's status). control_port 0: the one
         # listen_control() gets. Two independent ports: a host names both (address).
@@ -349,8 +330,6 @@ class Simulator:
             + ['--capacity', str(self.capacity)]
             + ([] if self.play else ['--plain'])
             + (['--otp-stdin'] if self.otp else [])
-            + (['--otp-initialized'] if self.otp_initialized else [])
-            + (['--a-otp-initialized'] if self.a_otp_initialized else [])
             + (['--ask'] if self.ask else [])
             + (['--deadline-s', '%g' % self.deadline_s] if self.deadline_s else [])
             + [w for name, value in self.faults.items() for w in ('--set', '%s=%d' % (name, value))]
@@ -483,7 +462,7 @@ class Simulator:
 
     def reset(self, which):
         """Resets processor 'a' or 'b' alone (no handler runs, the other keeps running); after the
-        board's reset delay its stock bootloader stand-in runs (status a_bootloader/b_bootloader)."""
+        board's reset delay its stock bootloader stand-in runs (status a_bootloader)."""
         reply = self.control('reset %s' % which)
         if not reply.get('ok'):
             raise RuntimeError('simulator: %s' % reply.get('error'))

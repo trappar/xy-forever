@@ -11,7 +11,7 @@ from xy_forever.ldr import inspect_ldr
 DESCRIPTOR = struct.pack('<II', 0x584C4348, 1)
 MIN_IMAGE, IMAGE_CAPACITY = 0x10000, P.ids.MAX_STAGE  # an install is staged whole
 # Keep the historical USB fixture mode and the supported product/device-test modes.
-USB_MODES = ('xyf-usb', 'xyf-product', 'xyf-mtp-usb', 'xyf-crash-trigger', 'xyf-frames', 'xyf-uninstall-rehearsal')
+USB_MODES = ('xyf-usb', 'xyf-product', 'xyf-crash-trigger', 'xyf-frames', 'xyf-uninstall-rehearsal')
 
 
 def load_build(target):

@@ -212,7 +212,7 @@ class Base:
 
 # -- the menu: keys and its log ---------------------------------------------------------------------------------------
 PLAY, STOP, SHIFT = 51, 52, 55
-M1, M4, CLICK1 = 6, 9, 10  # back, boot, knob 1's push
+CLICK1 = 10  # knob 1's push
 TURN_BACK, TURN_ON = 56, 57  # diag.key: knob 1 turned one row (injected only); knob n: + 2 (n - 1)
 CONTENT_ROW = 1  # home's rows from the top: firmware, content (menu MainItem)
 
@@ -258,10 +258,6 @@ class Menu(Base):
             self.assertLess(time.monotonic(), deadline, what)
             self.sim.advance(20)
 
-    def home(self):
-        rows = self.lines('menu: home row: ')
-        return rows[-1] if rows else ''
-
     def snapshot(self):
         return {
             p.relative_to(self.root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -269,14 +265,9 @@ class Menu(Base):
             if p.is_file()
         }
 
-    def cont(self):
-        """m4 on home: it converges to what is saved and boots."""
-        self.mark = len(self.lines('menu: boots the default ')), len(self.lines('menu: save failed: '))
-        self.key(M4, 1)  # it boots: no release reaches B
-
     def booted(self, timeout=bounds.WAIT_S):
         """The menu booted the default: its id; both processors in the OS."""
-        seen, failures = self.mark  # counted before the key (cont)
+        seen, failures = self.mark  # counted before the boot was asked for
         self.wait_log(
             lambda: (
                 len(self.lines('menu: boots the default ')) > seen or len(self.lines('menu: save failed: ')) > failures

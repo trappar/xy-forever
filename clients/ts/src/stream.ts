@@ -3,7 +3,7 @@
 // target in one step, so a cut cable or a power cut leaves the old file or the new one. No staging-size limit.
 import { XyfError, isXyfError, statusError } from './errors.ts';
 import { checkWaitMs, sha256 } from './client.ts';
-import { afterJob, retryBusy } from './busy.ts';
+import { retryBusy, whenFree } from './busy.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import * as v1 from './v1.ts';
 
@@ -19,7 +19,7 @@ export async function writeStream(
   const digest = await sha256(data);
   // busy at the start (a startup pick's save, a write window closing) is waited out, as for every file command
   const begin = () => client.call('file.write_begin', { path, size: data.length, crc, sha256: digest }, call);
-  await afterJob(client, () => retryBusy(client, begin, call), call);
+  await whenFree(client, begin, call);
   await sendPieces(client, 'file.write_data', data, options);
   options.onCheck?.(); // file.write_end reads the file back before it answers
   const reply = await writeEnd(client, path, {
@@ -34,15 +34,15 @@ export async function writeStream(
       { command: 'file.write_end' },
     );
   }
-  // 1.40: the received bytes' SHA-256 too, which the device checked against the one sent (the file read back matched
-  // their CRC-32): no file.hash after it
+  // The received bytes' SHA-256 too, which the device checked against the one sent (the file read back matched their
+  // CRC-32): no file.hash after it
   const back = reply.readback_sha256 as Uint8Array | undefined;
-  if (back && !(back.length === digest.length && back.every((byte, index) => byte === digest[index]))) {
-    throw new XyfError('sha', `file.write_end ${path}: the read-back's SHA-256 differs`, {
+  if (!(back?.length === digest.length && back.every((byte, index) => byte === digest[index]))) {
+    throw new XyfError('sha', `file.write_end ${path}: the read-back's SHA-256 ${back ? 'differs' : 'is missing'}`, {
       command: 'file.write_end',
     });
   }
-  return { written: reply.written, readbackCrc: reply.readback_crc, hashed: back !== undefined };
+  return { written: reply.written, readbackCrc: reply.readback_crc, hashed: true };
 }
 
 /**

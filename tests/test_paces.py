@@ -70,21 +70,18 @@ class WindowTest(unittest.TestCase):
         finally:
             paces.host_probe.frame_log = real
 
-    def test_a_write_is_sent_again_while_the_device_answers_busy(self):
-        """A plan's record written just after an import found its write window closing (busy)."""
-        answers = [paces.P.ids.S_BUSY, paces.P.ids.S_BUSY, 0]
+    def test_nothing_is_measured_while_a_job_runs(self):
         p = paces.Paces(None, out=lambda _: None)
-        p.dev = types.SimpleNamespace()
+        job = dict(phase=5, detail='presets/a')
         with (
-            unittest.mock.patch.object(paces.host_write, 'put', lambda *a, **k: answers.pop(0)),
-            unittest.mock.patch.object(paces.store, 'pause', lambda *a: None),
+            unittest.mock.patch.object(p, 'frames', dict),
+            unittest.mock.patch.object(p, 'converge_state', lambda: dict(state=0)),
+            unittest.mock.patch.object(paces.device_jobs, 'job_status', lambda dev: (0, job)),
         ):
-            p.write('/yaffs2/x', b'x')
-        self.assertEqual(answers, [])
-        answers[:] = [paces.P.ids.S_STORAGE]
-        with unittest.mock.patch.object(paces.host_write, 'put', lambda *a, **k: answers.pop(0)):
-            with self.assertRaisesRegex(paces.Failed, 'storage'):
-                p.write('/yaffs2/x', b'x')
+            with self.assertRaisesRegex(paces.Failed, r'a job is running \(presets/a\)'):
+                p.preflight()
+            job['phase'] = paces.device_jobs.DONE
+            p.preflight()
 
     def test_records_match_the_device(self):
         converge = (ROOT / 'target/boot/converge.hpp').read_text()

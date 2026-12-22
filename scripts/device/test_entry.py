@@ -190,13 +190,11 @@ class TestEntry(dp.Pass):
         old = self.walk(self.entry())
         keep_os = False
         if old is not None:
-            old_info = self.read_metadata(self.entry(), 'old', '--all', names=old[0])
+            old_info = self.read_metadata(self.entry(), 'old', '--all')
             keep_os = old[0].get('os.ldr') == len(image) and old_info.get('sha256') == hashlib.sha256(image).hexdigest()
-            records = (package_records.NATIVE,)
-            for name in records:
-                if name in old[0]:
-                    self.remove(self.entry(name))
-            stale = [f for f in old[0] if f not in files and f not in records]
+            if package_records.NATIVE in old[0]:
+                self.remove(self.entry(package_records.NATIVE))
+            stale = [f for f in old[0] if f not in files]
             for leaf in stale:
                 self.remove(self.entry(leaf))
             for folder in sorted(old[1], key=len, reverse=True):

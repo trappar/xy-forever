@@ -6,8 +6,8 @@
 .type xy_forever_cold_entry, STT_FUNC
 .extern xy_forever_cold_run
 xy_forever_cold_entry:
-    P0.H = 0x8ab1;
-    P0.L = 0;
+    P0.H = 0x8ab8; // XYF_STACK_END (cold_layout.hpp)
+    P0.L = 0xc000;
     SP = P0;
     FP = SP;
     [--SP] = RETS;

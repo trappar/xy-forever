@@ -3,19 +3,29 @@
 import contextlib
 import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from sim_base import UNAVAILABLE
-from sim_settings import Rows
+from sim_base import CATALOG, OFFICIAL, UNAVAILABLE, Menu, official_text, stock
 
 from xy_forever import package_store
 from xyf_dev.host import xyf_host as host
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class PackChanges(Rows, unittest.TestCase):
+class PackChanges(Menu, unittest.TestCase):
+    base = 'modbase'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-simpacks-')
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.work = Path(cls.tmp.name)
+        cls.seed_base(stock(), CATALOG, official_text(OFFICIAL))
+
     def seed_pack(self, pack_id='fixture'):
         folder = self.root / 'xy-forever/inbox' / pack_id
         folder.mkdir(parents=True)

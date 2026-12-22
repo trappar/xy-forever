@@ -23,51 +23,26 @@ uint32_t make_folders(const char* path, volatile uint32_t& mounted) {
     return xyf::usbp::s_ok;
 }
 
-uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why) {
+uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted) {
     fd = -1;
-    uint32_t ignored = 0;
-    uint32_t& detail = why ? *why : ignored;                             // A's errno, 0x8000 | an outcome
-    detail = 0;
     if (!storage_server::valid_write_path(path)) return xyf::usbp::s_refused;
     if (mounted == mounted_stale) return xyf::usbp::s_state;            // the caller sends op 9 first
-    if (!mounted) {
-        const Reply m = mount();                                         // op 8: a's read-only mount
-        if (m.outcome) {
-            detail = 0x8000u | m.outcome;
-            return status(m.outcome);
-        }
-        if (m.value) {
-            detail = 0x4000u | (m.error & 0xfffu);
-            return xyf::usbp::s_storage;
-        }
-        mounted = 1;
-    }
+    const uint32_t ready = mount_ready(mounted);                         // op 8: a's read-only mount
+    if (ready != xyf::usbp::s_ok) return ready;
     // a opens its read-write window on the first change below and keeps it for the next
     // writes; b closes it (op 9) once no write came for a while (usb_menu). Past a request's
     // bound: op 9 before the next file command (a closes b's handles and the window).
     // the open first; the folders (mkdir -p) only when it fails ENOENT, then the open again: an upload's
     // tmp/ is there after the first one, so a file takes one request here instead of one per folder too.
     Reply o = open(path, storage_server::write_open_flags);              // op 0x29, "wb"
-    if (o.outcome) {
-        detail = 0x8000u | o.outcome;
-        return failed(o, mounted);
-    }
+    if (o.outcome) return failed(o, mounted);
     if (o.value < 0 && o.error == enoent) {
         const U32 made = make_folders(path, mounted);
-        if (made != xyf::usbp::s_ok) {
-            detail = 0x2000u;
-            return made;
-        }
+        if (made != xyf::usbp::s_ok) return made;
         o = open(path, storage_server::write_open_flags);
-        if (o.outcome) {
-            detail = 0x8000u | o.outcome;
-            return failed(o, mounted);
-        }
+        if (o.outcome) return failed(o, mounted);
     }
-    if (o.value < 0) {
-        detail = o.error & 0xfffu;
-        return xyf::usbp::s_storage;
-    }
+    if (o.value < 0) return xyf::usbp::s_storage;
     fd = o.value;
     return xyf::usbp::s_ok;
 }
@@ -259,13 +234,9 @@ namespace {
 uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted) {
     const uint32_t s = file_engine::depth(from), t = file_engine::depth(to);
     if (t <= s || file_engine::volume(from) == file_engine::volume_fat) return xyf::usbp::s_ok; // (no depth rule)
-    auto failed = [&mounted](const Reply& r) -> uint32_t {
-        if (r.outcome == link) mounted = mounted_stale;
-        return status(r.outcome);
-    };
     uint8_t record[record_bytes], entry[entry_bytes + 4];
     const Reply q = stat(from, record); // op 0x22
-    if (q.outcome) return failed(q);
+    if (q.outcome) return stale_if_link(q, mounted);
     if (q.value != 0 || (xyf::usbp::get32(record + 8) & 0xf000u) != 0x4000u) return xyf::usbp::s_ok;
     if (t > file_engine::max_folders) return xyf::usbp::s_refused;
     const U32 room = file_engine::max_folders - t; // folder levels allowed below the target
@@ -276,13 +247,13 @@ uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted)
     skip[0] = 0;
     for (;;) {
         const Reply d = opendir(path); // op 0x2e
-        if (d.outcome) return failed(d);
+        if (d.outcome) return stale_if_link(d, mounted);
         if (!d.value || d.value == -1) return d.error == emfile ? xyf::usbp::s_storage : xyf::usbp::s_not_found;
         U32 code = xyf::usbp::s_ok, seen = 0;
         bool down = false;
         for (; seen != 0x10000u && !down; ++seen) {
             const Reply r = readdir(U32(d.value), entry); // op 0x2f
-            if (r.outcome) return failed(r);
+            if (r.outcome) return stale_if_link(r, mounted);
             const U32 got = readdir_result(r.value);
             if (got == folder_end) break;
             if (got == folder_error) {
@@ -298,7 +269,7 @@ uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted)
             bool folder = entry[10] == 4;
             if (entry[10] != 4 && entry[10] != 8 && entry[10] != 10) { // not said: stat it
                 const Reply e = stat(child, record);
-                if (e.outcome) return failed(e);
+                if (e.outcome) return stale_if_link(e, mounted);
                 folder = e.value == 0 && (xyf::usbp::get32(record + 8) & 0xf000u) == 0x4000u;
             }
             if (!folder) continue;
@@ -307,7 +278,7 @@ uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted)
             down = true;
         }
         const Reply c = closedir(U32(d.value)); // op 0x30
-        if (c.outcome) return failed(c);
+        if (c.outcome) return stale_if_link(c, mounted);
         if (code != xyf::usbp::s_ok) return code;
         if (down) {
             for (U32 k = 0; k != file_engine::max_path; ++k)

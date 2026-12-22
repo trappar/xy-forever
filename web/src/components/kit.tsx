@@ -130,16 +130,19 @@ export function ChooseFile({
   accept,
   onFile,
   disabled,
+  multiple,
 }: {
   label?: string;
   accept?: string | undefined;
-  onFile: (file: File) => void;
+  /** files: every one chosen (multiple). */
+  onFile: (file: File, files: File[]) => void;
   disabled?: boolean | undefined;
+  multiple?: boolean;
 }) {
   const pick = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.target.files?.[0];
+    const files = [...(event.target.files ?? [])];
     event.target.value = '';
-    if (file) onFile(file);
+    if (files[0]) onFile(files[0], files);
   };
   return (
     <label
@@ -149,7 +152,7 @@ export function ChooseFile({
       )}
     >
       {label}
-      <input type="file" accept={accept} className="sr-only" onChange={pick} disabled={disabled} />
+      <input type="file" accept={accept} multiple={multiple} className="sr-only" onChange={pick} disabled={disabled} />
     </label>
   );
 }

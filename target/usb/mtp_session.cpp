@@ -2,9 +2,10 @@
 #include "link/file_client.hpp"
 #include "link/storage_server.hpp"
 #include "platform/clock.hpp"
+#include "platform/copy.hpp"
 #include "usb/usb_proto.hpp"
-// The responder's FileOps over B's timed file client (mtp_session.hpp). One request per call (list:
-// one file.list page, which is opendir + readdirs + stats + closedir, as the serial file.list's page).
+// The responder's FileOps over B's timed file client (mtp_session.hpp). One request per call; a
+// folder is opened once and listed in A's pages (list_more).
 // A request past its bound (link) or a lost link sets link: every later call answers f_link at once.
 namespace xy_forever { namespace mtp_session {
 namespace C = file_client;
@@ -275,8 +276,7 @@ int read(void* c, int fd, xyf_core::Byte* out, xyf_core::U32 n) {
         }
         if (f.ahead_at != f.ahead_end) {
             const uint32_t k = n < f.ahead_end - f.ahead_at ? n : f.ahead_end - f.ahead_at;
-            const uint8_t* from = C::stream(f.ahead_half * half_bytes + f.ahead_at, 0);
-            for (uint32_t i = 0; i != k; ++i) out[i] = from[i];
+            xyf::bytes::copy(out, C::stream(f.ahead_half * half_bytes + f.ahead_at, 0), k);
             f.ahead_at += k;
             return int(k);
         }

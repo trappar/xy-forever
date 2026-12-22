@@ -23,12 +23,12 @@
 #include "ui/knob_input.hpp"      // the knob reader's counters (diag.status block KNB1)
 #include "usb/mtp_session.hpp"          // the MTP session (product build and simulator)
 #if defined(XYF_MTP_USB)
-#include "usb/mtp_usb.hpp"              // the composite MTP USB driver (product build and xyf-mtp-usb)
+#include "usb/mtp_usb.hpp"              // the composite MTP USB driver (every device build)
 #include "spans/mtp_usb_spans.hpp"
 #include "spans/mtp_spans.hpp"
-#include "usb/mtp_usb_gate.hpp"         // which check refuses a probe start, and why
+#include "usb/mtp_usb_gate.hpp"         // the span checks before the start
 #endif
-#include "usb/unlisted_op.hpp"          // what 0x61 and 0x62 answer to a request none of their ops takes
+#include "usb/unlisted_op.hpp"          // what 0x61 answers to a request none of their ops takes
 #include "link/menu_link.hpp"
 #include "link/storage_server.hpp"
 #include "link/file_client.hpp"
@@ -58,7 +58,6 @@
 #else
 inline void* operator new(__SIZE_TYPE__, void* address) noexcept { return address; }
 #endif
-#include "link/a_install_stage.hpp"
 #include "content/tfw_device_check.hpp"
 #include "../../native/tfw_check.hpp"
 extern "C" {

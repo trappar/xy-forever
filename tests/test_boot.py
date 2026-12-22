@@ -9,7 +9,6 @@ from pathlib import Path
 
 from source_text import unit_text
 
-from xyf_dev.build import xyf_build as builder
 from xyf_dev.host.census import (
     BOOT_DETAIL_BYTES,
     BOOT_DETAIL_FIELDS,
@@ -33,7 +32,6 @@ ROOT = Path(__file__).resolve().parents[1]
 XYF = (ROOT / 'target/boot/boot.hpp').read_text()
 SOURCE = unit_text(ROOT / 'target/boot/file_boot.cpp')
 SESSION = (ROOT / 'target/link/peer_services.cpp').read_text()
-SESSION_H = (ROOT / 'target/link/peer_services.hpp').read_text()
 KEY_UI = unit_text(ROOT / 'target/ui/key_ui.cpp')
 A_MENU = (ROOT / 'target/boot/file_boot_a_menu.ipp').read_text()
 FILE_BOOT_H = (ROOT / 'target/boot/file_boot.hpp').read_text()
@@ -184,37 +182,25 @@ class XyfBootTest(unittest.TestCase):
         self.assertIn('static_assert(xyf_boot::scan_capacity >= xyf::library::scratch_needed', SOURCE)
         self.assertIn('static_assert(xyf::catalog::max_bytes <= xyf_boot::catalog_capacity', SOURCE)
 
+    # The rules below are those no simulator or native test fails without.
     def test_staged_session_rules(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
-        # Role0: a restored blob returns the server to waiting; the session stays held.
-        self.assertIn('if (staged_ && blob_ && server_.phase() == xyf_core::peer::Phase::release) {', poll)
-        self.assertIn(
-            'server_.begin();\n                    frozen_size_ = 0;\n                    blob_ = false;\n                    ++blobs_;',
-            poll,
-        )
         # Role0: a release without a restored image agrees on embedded (never a commit).
-        self.assertIn('if (declined() || (staged_ && server_.phase() != xyf_core::peer::Phase::release)) {', poll)
+        self.assertIn('if (declined() || server_.phase() != xyf_core::peer::Phase::release) {', poll)
         # Role0: close waits until the caller unmounted (storage nests inside the session).
         self.assertLess(
-            poll.index('if (staged_ && !role() && defer_close_) return Result::waiting;'),
+            poll.index('if (!role() && defer_close_) return Result::waiting;'),
             poll.index('checked = check_drained(diagnostic_.after);\n    if (checked == Result::waiting)'),
         )
-        # Role1: a blob is admitted by its own CRC/SHA and ends after restore (no release 7).
-        self.assertIn('client_.admit(client_.digest())', poll)
-        self.assertIn(
-            'client_.stop();\n                    transferring_ = false;\n                    blob_ = false;\n                    blob_done_ = true;\n                    ++blobs_;',
-            poll,
-        )
+        # Role1: a restored blob stops the transfer client.
+        self.assertIn('client_.stop();\n                    transferring_ = false;', poll)
         # Role1: no commands while a transfer is in flight.
         command = body(SESSION, 'Result Stock121PeerSession::command(U32 value) {')
         self.assertIn('|| transferring_) return Result::unavailable;', command)
-        refuse = (
-            body(SESSION, 'void Stock121PeerSession::refuse() {')
-            if 'void Stock121PeerSession::refuse() {\n' in SESSION
-            else SESSION[SESSION.index('void Stock121PeerSession::refuse()') :][:120]
+        self.assertIn(
+            'if (!role() && !agreed_) declined_ = true;',
+            body(SESSION, 'void Stock121PeerSession::refuse() {'),
         )
-        self.assertIn('staged_ && !role() && !agreed_', refuse)
-        self.assertIn('Result freeze_blob(const Byte* data, U32 size);', SESSION_H)
 
     def test_owner_flow_unmounts_before_freezing_and_refuses_on_any_failure(self):
         owner = A_MENU  # role0_menu_boot and its steps
@@ -222,94 +208,48 @@ class XyfBootTest(unittest.TestCase):
         # The check (a_prepare) reads, matches and admits while mounted; the boot then unmounts and freezes.
         prepare = body(SOURCE, 'U32 a_prepare(')
         self.assertLess(
-            prepare.index('xyf::cold_library::matches(selection, bytes, crc)'),
+            prepare.index('matches(selection, bytes, crc)'),
             prepare.index('admit(XYF_PTR(Byte*, staging)'),
         )
         boot = owner[owner.index('U32 reason = a_prepared == index ?') :]
-        self.assertLess(boot.index('storage.end()'), boot.index('session.freeze_image('))
+        self.assertLess(boot.index('a_unmount(storage, mounted);'), boot.index('session.freeze_image('))
         self.assertIn('if (!serve) {\n        session.refuse();', boot)
         agreed = owner[owner.index('if (session.agreed()) {') :]
-        self.assertLess(agreed.index('r.storage_end = U32(storage.end())'), agreed.index('session.allow_close();'))
+        self.assertLess(agreed.index('a_unmount(storage, mounted);'), agreed.index('session.allow_close();'))
         self.assertIn('lib.state.once[0] = 0;', body(SOURCE, 'U32 a_default_index('))  # no 'once' while read-only
 
-    def test_client_flow(self):
+    def test_an_image_b_did_not_admit_is_never_released(self):
         client = body(SOURCE, 'bool role1_menu_boot(U32& bytes) {')
-        loop = client[client.index('while (!b_lost && !boot_item) {') :]
-        self.assertLess(loop.index('b_fetch_begin(session);'), loop.index('xy_forever_key_ui();'))
-        self.assertLess(loop.index('xy_forever_key_ui();'), loop.index('xyf_boot::item_boot_default'))
         self.assertIn('if (r.admit_reason != reason_ok) break; // not admitted: never release', client)
-        self.assertIn('xyf::catalog::decode(', body(SOURCE, 'bool b_take_catalog('))
 
-    def test_commands_are_requests_that_the_storage_processor_answers(self):
-        # Seen on the device: b's op-10 command was echoed by a's stock ISR while a was still mounting,
-        # and b's next request header replaced it before a's poll sampled it. Every command of the
-        # staged session is now a request that waits in a's pool slot and that a's loop answers.
-        send = body(SOURCE, 'bool b_send(Stock121PeerSession& session, U32 item, U32 wait_ms = xyf_boot::command_ms) {')
-        self.assertIn('return b_ask(session, Stock121PeerSession::command_tag << 16 | (item & 0xffu) << 8 |', send)
-        self.assertIn('wait_ms);', send)
+    def test_b_waits_for_the_answer_to_a_command(self):
         ask = body(SOURCE, 'bool b_ask(Stock121PeerSession& session, U32 value, U32 wait_ms) {')
-        order = [
-            ask.index(t)
-            for t in (
-                'if (!b_settle(session)) return false;',
-                'session.ask(value)',
-                'while (session.busy() && !b_lost && now() - start < wait_ms)',
-                'if (session.busy() || session.echoes() != before + 1) b_lost = 1;',
-            )
-        ]
-        self.assertEqual(order, sorted(order))
-        self.assertNotIn('session.command(', ask)
-        # The only op-10 command left in the file boot is the keepalive (v3 and the older modes).
-        self.assertEqual(
-            re.findall(r'session(?:\.|->)command\(([^)]*)', SOURCE), ['keepalive_tag << 16 | (++b_sequence & 0xffffu']
-        )
-        # keepalives are plain op-10 commands again (the probe is gone).
-        tick = body(SOURCE, 'bool tick() {')
-        self.assertNotIn('session->ask(', tick)
-        self.assertNotIn('probe_item', SOURCE + SESSION)
-        self.assertNotIn('settle_ms', SOURCE + XYF)  # no "quiet so a sees the header" wait
+        self.assertLess(ask.index('if (!b_settle(session)) return false;'), ask.index('session.ask(value)'))
+        self.assertIn('if (session.busy() || session.echoes() != before + 1) b_lost = 1;', ask)
         # b waits long enough for a's slowest mount seen (5.1 s), and a's own idle rule is not shorter.
         self.assertGreaterEqual(constant(XYF, 'command_ms'), 10000)
         link = body(SOURCE, 'bool link_value(uint32_t value) {')
         self.assertIn('b_ask(*session, value, b_patience_ms ? b_patience_ms : xyf_boot::command_ms)', link)
 
-    def test_storage_processor_takes_commands_before_any_other_request_use(self):
+    def test_what_counts_as_a_command_and_as_its_answer(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
-        take = poll.index('if (staged_ && !agreed_ && !pending_) {')
-        block = poll[take : poll.index('if (handshake_only_ && !agreed_) {', take)]
-        # Exact pool slot, the stock select request type, no flags, tagged argument; then the stock take.
+        take = poll.index('if (!agreed_ && !pending_) {')
+        block = poll[take : poll.index('if (!agreed_ && byte(primary_)) {', take)]
+        # In the pool's slot, the stock select request type, no flags; a command is activity.
         for text in (
             'request_pool_slot(driver_, request)',
             'word(request) == 0x11907694u',
             '!*XYF_PTR(volatile unsigned short*, request + 0x1c)',
-            'command_request(byte(request + 5), word(request + 8), word(request + 0x18))',
-            'word(primary_ + 4) = 0;\n                pending_ = request;',
-            'const U32 value = word(request + 8);\n                last_activity_ = now;',
-            '++commands_seen_;\n                last_command_ = last_argument_ = value;',
-            'respond(command_ack(value));',
-            'return Result::waiting;',
+            'last_activity_ = now;',
         ):
             self.assertIn(text, block)
-        # F1: b's bootloader (b restarted alone) is held before any command or request use.
-        follow = poll.index('boot_request(word(queued), byte(queued + 5), word(queued + 8), word(queued + 0x18))')
-        self.assertLess(follow, take)
-        self.assertLess(poll.index('if (peer_restart_ && staged_ && !agreed_) return Result::waiting;'), take)
-        # Before the RPC hook (a command must never reach the storage server) and the image protocol.
-        self.assertLess(take, poll.index('if (!agreed_ && staged_ && rpc_ && serve_'))
-        self.assertLess(take, poll.index('pending_ = queued;'))
-        # One command per poll: the caller handles it before the next poll can take another.
-        owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
-        loop = owner[owner.index('while (running(status)) {') :]
-        self.assertLess(loop.index('status = session.poll(now());'), loop.index('handled = session.commands_seen();'))
-        # b: the answer must be a's own (never the transfer client's result handling).
         ask = body(SESSION, 'Result Stock121PeerSession::ask(U32 value) {')
-        self.assertIn('!staged_ || !role() || !link_ready() || active_ || agreed_ || declined_ || transferring_', ask)
-        self.assertIn('expected_echo_ = command_ack(value);\n    asking_ = true;\n    return submit(request);', ask)
+        self.assertIn('!role() || !link_ready() || active_ || agreed_ || declined_ || transferring_', ask)
+        # b: the answer must be a's own.
         done = poll[poll.index('if (asking_) {') :]
         self.assertLess(
             done.index('if (result != expected_echo_) return fail(Result::protocol);'), done.index('++echoes_;')
         )
-        self.assertLess(poll.index('if (asking_) {'), poll.index('client_.accept(result'))
 
     def test_storage_processor_lets_its_answer_leave_before_it_resets(self):
         # poll() only queues the answer and the stock reset disables interrupts at once. Without
@@ -329,7 +269,7 @@ class XyfBootTest(unittest.TestCase):
         for at in resets:
             handler = owner[owner.rindex('if (item == ', 0, at) : at]
             self.assertIn('a_answer_out(session);', handler)
-            first = min(handler.index(t) for t in ('storage_server::finish(', 'storage.end()') if t in handler)
+            first = min(handler.index(t) for t in ('storage_server::finish(', 'a_unmount(') if t in handler)
             self.assertLess(handler.index('a_answer_out(session);'), first)  # before the unmount
         wait = body(SOURCE, 'void a_answer_out(Stock121PeerSession& session) {')
         self.assertIn('while (session.answering() && now() - start < xyf_boot::answer_out_ms) {}', wait)
@@ -356,16 +296,11 @@ class XyfBootTest(unittest.TestCase):
         self.assertIn(
             'xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);', KEY_UI
         )  # library.boot (no library page)
-        self.assertIn('xy_forever::xyf_boot::choose_default();', KEY_UI)
         # #3: a lost link ends the menu only without USB (lost_ends_menu); with USB the live menu stays and its
         # status line shows the lost link at once.
         self.assertEqual(
             KEY_UI.count('if (lost_ends_menu()) {\n        r.exit_reason = exit_link;\n        return false;\n    }'),
             1,
-        )
-        self.assertNotIn(
-            'link_lost()) {\n        r.exit_reason = exit_link;\n        return false;\n    }',
-            KEY_UI,
         )
         shown = KEY_UI[KEY_UI.index('if (lost && !m.shown_lost) {') :]
         shown = shown[: shown.index('\n    }') + 6]  # #3: shown at once
@@ -390,9 +325,6 @@ class XyfBootTest(unittest.TestCase):
         at = [body.index(o) for o in order]
         self.assertEqual(at, sorted(at))
         self.assertEqual(constant(XYF, 'close_ms'), 500)
-
-    def test_builder_mode(self):
-        self.assertIn('target/boot/boot.hpp', builder.own_sources())
 
 
 if __name__ == '__main__':

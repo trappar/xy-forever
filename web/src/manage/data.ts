@@ -1,12 +1,14 @@
 // What several pages and the sidebar read from the OP-XY: the free space, the sound packs with their saved
 // inputs, and the firmware library with the startup firmware. Each is one TanStack Query, read again after a change. A
-// change saved from here shows at once (showChange, savePack); one made on the OP-XY itself shows once checkDevice
+// change saved from here shows at once (shown.ts, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
 import { shownEntry } from '@/manage/startup.ts';
 import { useEffect } from 'react';
 import { MutationObserver, useQueries, useQuery } from '@tanstack/react-query';
 import {
   CONTENT_DLC,
+  LIBRARY_ROOT,
+  XYF_ROOT,
   changedInputs,
   configGet,
   foundPackBytes,
@@ -20,9 +22,9 @@ import {
 } from 'xy-forever';
 import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
 import { useConnection } from '@/link/connection.ts';
-import { device, deviceBusy, errorText, queryClient } from '@/link/device.ts';
-import { notice } from '@/app/notice.ts';
+import { device, deviceBusy, queryClient } from '@/link/device.ts';
 import { checkSettings, sayNotSaved } from '@/manage/settings.ts';
+import { reread, rereadStopped, showChange } from '@/manage/shown.ts';
 
 /** Free bytes on the OP-XY's two storages. */
 export interface Space {
@@ -83,17 +85,32 @@ export function useFoundSizes(packs: readonly ContentPack[], reading: boolean): 
 }
 /** Stops the sizes being read: an upload gets the link to itself (useFoundSizes reads on once reading is true again). */
 export const stopFoundSizes = (): Promise<void> => queryClient.cancelQueries({ queryKey: [FOUND_SIZE] });
+/** Whether one of two paths is the other or in it. */
+const touches = (a: string, b: string): boolean => `${a}/`.startsWith(`${b}/`) || `${b}/`.startsWith(`${a}/`);
 /** Something at path changed (none given: anything may have): the found packs it is in, or that are in it, have their
  * sizes read again when next shown. */
 export function foundPacksChanged(path?: string): void {
-  const inside = (a: string, b: string): boolean => `${a}/`.startsWith(`${b}/`);
   void queryClient.invalidateQueries({
     queryKey: [FOUND_SIZE],
-    predicate: ({ queryKey }) => {
-      const folder = `${CONTENT_DLC}/${String(queryKey[1])}`;
-      return path === undefined || inside(path, folder) || inside(folder, path);
-    },
+    predicate: ({ queryKey }) => path === undefined || touches(path, `${CONTENT_DLC}/${String(queryKey[1])}`),
   });
+}
+
+const INBOX = `${XYF_ROOT}/inbox`;
+/** Where readPacks and libraryBases look. */
+const PACKS_IN = [CONTENT_DLC, `${XYF_ROOT}/packs`, `${XYF_ROOT}/pack-records`, INBOX];
+const FIRMWARE_IN = [LIBRARY_ROOT, INBOX];
+/** A pack's own files, which its row does not show (its manifest has its name). */
+const IN_PACK = new RegExp(`^${CONTENT_DLC}/[^/]+/(?!manifest\\.json$)`);
+
+/** The Files page changed paths: its folders and the free space are read again, the packs and the firmware only when
+ * one of paths is where they are listed from. Resolves once the folders are. */
+export function filesChanged(...paths: string[]): Promise<void[]> {
+  const isIn = (path: string, places: readonly string[]) => places.some((place) => touches(path, place));
+  void reread('space');
+  if (paths.some((path) => !IN_PACK.test(path) && isIn(path, PACKS_IN))) void reread('packs');
+  if (paths.some((path) => isIn(path, FIRMWARE_IN))) void reread('firmware');
+  return reread('files');
 }
 
 /** How many packs are on, of how many (the sidebar's Content count, the Device page's line); undefined until read. */
@@ -131,38 +148,6 @@ function showInputs(packs: PackInputs): void {
   queryClient.setQueryData<Library>(['firmware'], (d) => d && { ...d, saved: { ...d.saved, packs } });
 }
 
-type Shown = 'packs' | 'firmware';
-/** Reads a change shown at once stopped: read again once every change is saved (rereadStopped). */
-const stopped = new Set<Shown>();
-/** Changes are shown in the order they were made. */
-let showing: Promise<void> = Promise.resolve();
-
-/**
- * A change shown at once in what keys hold (show: the cached data changed), then saved (save: its mutation, in the
- * device scope after any earlier one). A read of keys under way is stopped first: its answer, from before the change,
- * would put the row back; rereadStopped reads it again once saved.
- */
-export function showChange(keys: readonly Shown[], show: () => void, save: () => void): void {
-  showing = showing
-    .then(async () => {
-      const reading = keys.filter((key) => queryClient.isFetching({ queryKey: [key] }) > 0);
-      for (const key of reading) stopped.add(key);
-      await Promise.all(reading.map((key) => queryClient.cancelQueries({ queryKey: [key] })));
-      show();
-      save();
-    })
-    .catch((error: unknown) => notice(errorText(error), 'error'));
-}
-
-/** At the end of a save: the reads a shown change stopped, read again once no other save waits (the OP-XY then has
- * every change). */
-export function rereadStopped(): void {
-  if (queryClient.isMutating() > 1 || !stopped.size) return; // (the save calling this one counts)
-  const keys = [...stopped];
-  stopped.clear();
-  void reread(...keys);
-}
-
 type PackRef = Pick<ContentPack, 'id' | 'source' | 'where'>;
 /** Pack changes shown and not sent yet: the next save sends them all, in order, as one config.set. */
 let unsent: { pack: PackRef; change: PackChange }[] = [];
@@ -187,7 +172,7 @@ async function sendUnsent(): Promise<void> {
     if (!isXyfError(error, 'booting')) await reread('packs', 'firmware');
     throw error;
   }
-  rereadStopped();
+  void rereadStopped();
 }
 
 /**
@@ -298,10 +283,6 @@ export function useDeviceCheck(connected: boolean): void {
     };
   }, [connected]);
 }
-
-/** After a change: what the pages and the sidebar show, read again. */
-export const reread = (...keys: ('packs' | 'firmware' | 'space' | 'device')[]): Promise<void[]> =>
-  Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
 /**
  * Runs work (the uninstall and its check) with no read beside it. Those jobs count no steps, so a read that waits for

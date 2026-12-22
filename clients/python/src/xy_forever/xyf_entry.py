@@ -1,23 +1,13 @@
-"""Prepare an XY Forever firmware-library entry (docs/STORAGE.md)
-on the host: firmware/<id>/{os.ldr, manifest.json}. Offline only."""
+"""A firmware-library entry's records (docs/STORAGE.md) on the host: manifest.json and files.sha256. Offline only."""
 
-import hashlib
 import re
-from pathlib import Path
 
 from . import package_records
 from .common import crc32_hex, sha256_hex
-from .ldr import inspect_ldr
-from .usb_proto_ids import MAX_FIRMWARE
 
 ID = re.compile(r'^[a-z0-9_-]{1,31}$')
 ID_RULE = 'id must be 1-31 of [a-z0-9_-]'  # the text every refusal of a bad id uses
 KINDS = ('official', 'open-xy', 'unverified', 'custom')
-
-
-def info_text(name, version, kind, data):
-    """A firmware manifest's text view (the key=value form parse_manifest checks)."""
-    return manifest_text(firmware_fields(name, version, kind, data))
 
 
 def firmware_fields(name, version, kind, data):
@@ -34,33 +24,6 @@ def firmware_fields(name, version, kind, data):
 
 def firmware_document(name, version, kind, data):
     return package_records.document(firmware_fields(name, version, kind, data))
-
-
-def make_entry(ldr, out_root, entry_id, name, version='', kind='unverified'):
-    if not ID.fullmatch(entry_id):
-        raise ValueError(ID_RULE)
-    if kind not in KINDS:
-        raise ValueError('kind must be one of ' + ', '.join(KINDS))
-    data = Path(ldr).read_bytes()
-    if len(data) > MAX_FIRMWARE:
-        raise ValueError('LDR exceeds %d bytes, the most a library entry holds' % MAX_FIRMWARE)
-    structure = inspect_ldr(data)
-    folder = Path(out_root) / 'xy-forever' / 'firmware' / entry_id
-    if folder.exists():
-        raise ValueError('entry folder already exists: ' + str(folder))
-    fields = firmware_fields(name, version, kind, data)
-    metadata = package_records.document(fields)
-    folder.mkdir(parents=True)
-    (folder / 'os.ldr').write_bytes(data)
-    (folder / package_records.NATIVE).write_bytes(metadata)
-    return dict(
-        folder=str(folder),
-        bytes=fields['bytes'],
-        crc32=fields['crc32'],
-        sha256=structure['sha256'],
-        entry=structure['entry'],
-        device_installation=False,
-    )
 
 
 # The package manifests (docs/storage/packages.md, docs/STORAGE.md): the host twin of
@@ -301,14 +264,6 @@ def manifest_values(fields, extra=()):
     return values
 
 
-def manifest_text(fields, extra=()):
-    """The canonical manifest text form for the given keys (manifest_values as key=value lines, LF); refused unless
-    parse_manifest accepts it."""
-    text = ''.join('%s=%s\n' % item for item in manifest_values(fields, extra).items()).encode()
-    parse_manifest(text)
-    return text.decode()
-
-
 LIST_STATUS = (
     'ok',
     'empty',
@@ -369,19 +324,3 @@ def read_files_sha256(data):
     if not entries:
         raise ListError('empty', 0)
     return entries
-
-
-def files_sha256_text(folder, exclude=('files.sha256',)):
-    """files.sha256 for every file under folder (sorted by path, bytewise), checked by read_files_sha256."""
-
-    folder = Path(folder)
-    paths = sorted(
-        p.relative_to(folder).as_posix().encode()
-        for p in folder.rglob('*')
-        if p.is_file() and p.relative_to(folder).as_posix() not in exclude
-    )
-    text = b''.join(
-        b'%s  %s\n' % (hashlib.sha256((folder / p.decode()).read_bytes()).hexdigest().encode(), p) for p in paths
-    )
-    read_files_sha256(text)
-    return text.decode()

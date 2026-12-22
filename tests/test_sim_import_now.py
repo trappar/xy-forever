@@ -12,9 +12,10 @@ import test_sim_mtp_session as mtp
 import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
 
-from xy_forever import device_jobs, firmware_tfw, host_write
+from xy_forever import device_jobs, firmware_tfw, host_write, transport
 from xy_forever.common import Refused
 from xy_forever.usb_proto import ids
+from xyf_dev import sim
 
 
 @pytest.mark.sim
@@ -28,8 +29,11 @@ class ImportNow(held.Held):
         listing = self.base / 'content-official/managed.sha256'  # an import saved the factory files before
         listing.parent.mkdir(exist_ok=True)
         listing.write_bytes(adopt.official_list(self.files))
-        self.wanted = {**self.files, **{f'samples/new{i:02}.wav': packs.SAMPLE + bytes([i]) for i in range(24)}}
+        self.wanted = self.upload_files(6)
         self.queued = self.inbox / 'opxy-126.tfw'
+
+    def upload_files(self, count):
+        return {**self.files, **{f'samples/new{i:02}.wav': packs.SAMPLE + bytes([i]) for i in range(count)}}
 
     def send(self):
         said = []
@@ -52,7 +56,7 @@ class ImportNow(held.Held):
         self.assertFalse((self.library / 'opxy-126').exists())
 
     def ask(self, name):
-        return device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, device_jobs.IMPORT, name))[0]
+        return transport.unless_busy(self.dev, lambda: device_jobs.converge(self.dev, device_jobs.IMPORT, name))[0]
 
     def left(self, reason):
         """The menu says why, the upload waits, and the next start imports it."""
@@ -112,6 +116,8 @@ class ImportNow(held.Held):
     @pytest.mark.uses('host/sim/')
     def test_a_deleted_packs_space_is_freed_before_anything_is_too_large(self):
         """Its cleanup runs first, on the screen, for an upload, an import and a plan."""
+        # The cleanup must span several turns so the host can report the freed space before the plan checks again.
+        self.wanted = self.upload_files(24)
         blocks = lambda n: self.sim.set('statfs_free_blocks', n)
         self.sim.set('statfs_block_bytes', 4096)
         blocks(100000)
@@ -143,7 +149,6 @@ class ImportNow(held.Held):
         gone, sound = start(), b'a sound pack' * 1000
         blocks(100)
         put = lambda: host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str)
-        self.assertEqual(self.held(put), ids.S_BUSY)
         frees(gone, lambda: put() == 0)
         self.assertEqual((self.inbox / 'other.tfw').read_bytes(), sound)
         (self.inbox / 'other.tfw').unlink()
@@ -167,10 +172,44 @@ class ImportNow(held.Held):
             self.held(self.dev.hello)
         self.assertTrue(gone.exists())
         self.assertEqual(
-            self.held(lambda: device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, 1)))[0], 0
+            self.held(lambda: transport.unless_busy(self.dev, lambda: device_jobs.converge(self.dev, 1)))[0], 0
         )
         frees(gone, lambda: self.sim.status()['a'] == 'os')
         self.assertTrue((self.root / 'content/dlc/fixture/samples/big.wav').exists())
+
+    @pytest.mark.gate  # three starts and a boot
+    @pytest.mark.uses('host/sim/')
+    def test_the_startup_firmwares_delete_survives_a_cleanup_in_the_middle_of_the_plan(self):
+        """The import runs out of space, the deleted pack's cleanup goes before it, and the last steps stay the same."""
+        old = self.library / 'opxy-121-stock'
+        self.sim.stop()
+        for slot in self.base.glob('state-*.json'):
+            slot.unlink()
+        (self.base / 'state-a.json').write_bytes(sim.slot_text(old.name, 1))
+        self.sim.start()
+        self.dev = self.connect(startup_ready=True)
+        self.assertEqual(self.dev.set_startup('opxy-121'), ids.S_OK)
+        self.save('delete', old.name, (self.saved()[0], old.name))
+        self.sim.settle()
+        self.queued.write_bytes(held.archive(self.wanted))
+        gone = self.deleted_pack()
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
+            self.sim.set(name, value)
+        self.assertTrue(gone.exists())
+
+        def freed():
+            self.until(lambda: not gone.exists(), 'the cleanup')
+            self.sim.set('statfs_free_blocks', 100000)
+
+        steps = self.boot(during=lambda: self.held(freed))
+        last = ['Saving settings', 'Deleting a firmware', 'Freeing space']
+        unpack = 'Importing OP-XY 1.2.6'
+        self.assertEqual([label for _, _, label in steps], [unpack, 'Freeing space', unpack, *last])
+        self.assertFalse(old.exists())
+        self.assertEqual(self.saved()[1], None)
 
     def freeing(self):
         return self.sim.log.read_text(errors='replace').count('title=Freeing space')
@@ -228,7 +267,18 @@ class ImportNow(held.Held):
             self.sim.advance(1000)
         self.assertEqual((failed(), gone.exists(), kept.exists()), (1, True, True))
         self.library.chmod(0o755)
-        self.sim.until(lambda: not gone.exists(), 'the next try', 90000)
+        files = len(list(gone.iterdir()))
+        self.sim.set('a_slow_ms', 20)  # the next try, on the screen or not, seen between two requests
+        self.until(lambda: not any(self.blob(b'unused %d' % i).exists() for i in range(8)), 'the collection')
+        tmp = gone.parent  # its files are freed; now the folder can't be found
+        tmp.chmod(0)
+        self.addCleanup(tmp.chmod, 0o755)
+        self.sim.set('a_slow_ms', 0)
+        for _ in range(5):
+            self.sim.advance(1000)
+        tmp.chmod(0o755)
+        self.assertEqual(len(list(gone.iterdir())), files)
+        self.sim.until(lambda: not gone.exists(), 'the last try', 90000)
         self.assertTrue(kept.exists())
 
     @pytest.mark.uses('host/sim/')
@@ -243,7 +293,17 @@ class ImportNow(held.Held):
             self.blob(data).write_bytes(data)
             self.blob(data).chmod(0o444)
         answers = ids.S_NOT_FOUND, ids.S_NOT_FOUND, ids.S_STORAGE  # a file is no folder
-        ask = lambda path: self.dev.list_dir('/yaffs2/xy-forever/' + path)[0]
+
+        def ask(path):  # busy while the start's own work runs: asked again, as a computer does
+            codes = []
+
+            def answered():
+                codes.append(self.dev.list_dir('/yaffs2/xy-forever/' + path)[0])
+                return codes[-1] != ids.S_BUSY
+
+            self.sim.until(answered, 'an answer')
+            return codes[-1]
+
         for folder in self.library, pack.parent, None:
             self.sim.control('power play')
             self.sim.wait_listening(30)
@@ -307,10 +367,10 @@ class ImportNow(held.Held):
         self.dev = self.connect()
         self.sim.set('a_slow_ms', 2)
         sound = b'a sound pack' * 1000
-        put = lambda: (host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str),)
-        self.assertEqual(put()[0], ids.S_BUSY)
+        self.assertEqual(self.dev.list_dir('/yaffs2/xy-forever/inbox')[0], ids.S_BUSY)
         self.sim.set('a_slow_ms', 0)
-        self.assertEqual(device_jobs.patient(self.dev, put)[0], 0)  # the website waits for a job's end too
+        # an upload waits for a job's end, as the website's
+        self.assertEqual(host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str), 0)
         self.assertEqual((self.inbox / 'other.tfw').read_bytes(), sound)
         self.until(lambda: self.report().get('state') == 0, 'ended')
         self.imported()
@@ -394,7 +454,7 @@ class ImportNow(held.Held):
             self.sim.set(name, value)
         self.save('enable', 'test.tfw', ('pack,test.tfw', None))
         self.sim.advance(5000)  # its size read
-        self.assertEqual(device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, 1))[0], ids.S_OK)
+        self.assertEqual(transport.unless_busy(self.dev, lambda: device_jobs.converge(self.dev, 1))[0], ids.S_OK)
         ended = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'refused')
         self.assertRegex(ended['reason'], '^Too little space for the packs')
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)

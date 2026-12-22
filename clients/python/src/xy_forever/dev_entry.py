@@ -37,7 +37,7 @@ from .common import Refused, sha256_hex
 from .device_client import SLOTS, current_state
 from .ldr import parse_ldr, validate_memory
 from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY, S_NOT_FOUND, TRANSPORT
-from .xyf_entry import firmware_fields, read_files_sha256
+from .xyf_entry import firmware_fields
 
 STOCK_SHA256 = TRANSPORT['stock_os_ldr_sha256'][0]  # OS 1.2.1 (protocol/v1.json)
 STOCK_BYTES = 2373336
@@ -309,21 +309,19 @@ def stock_entries(dev, needs_os=None):
         name = raw.decode('utf-8', 'replace')
         if kind != 1 or name == ENTRY:
             continue
-        for record in (package_records.NATIVE,):
-            code, data = dev.read_all('%s/%s/%s' % (package_store.LIBRARY, name, record), limit=4096)
-            if code:
-                continue
-            try:
-                fields = package_records.parse(data, record)
-            except ValueError:
-                fields = {}
-            if (
-                fields.get('sha256') == (needs_os or STOCK_SHA256)
-                and 'generation' not in fields
-                and 'content' not in fields
-            ):
-                found.append(name)
-            break
+        code, data = dev.read_all('%s/%s/%s' % (package_store.LIBRARY, name, package_records.NATIVE), limit=4096)
+        if code:
+            continue
+        try:
+            fields = package_records.parse(data)
+        except ValueError:
+            continue
+        if (
+            fields.get('sha256') == (needs_os or STOCK_SHA256)
+            and 'generation' not in fields
+            and 'content' not in fields
+        ):
+            found.append(name)
     if not found:
         raise Refused("the OP-XY's library has no stock OS 1.2.1 (XY Forever adds it on its first start)")
     return found
@@ -361,19 +359,8 @@ def preflight(dev, needs_os=None, kind=KIND_OPEN_XY):
 def push(dev, files, detail=lambda line: None):
     """One package transaction: the content retained as blobs, then the entry published. The phase's note."""
     target = '%s/%s' % (package_store.LIBRARY, ENTRY)
-    content = [(sha, rel[len('content/') :]) for sha, rel in read_files_sha256(files['files.sha256'])]
-    content = [(sha, rel) for sha, rel in content if ('content/' + rel) in files]
     with package_store.Session(dev) as session:
-        old = session.read(target + '/files.sha256', optional=True)
-        before = {rel: sha for sha, rel in read_files_sha256(old)} if old else {}
-        keep = [  # moved over on the device: top-level files only (publish's scratch has no subfolders to move into)
-            rel
-            for rel, data in files.items()
-            if '/' not in rel and rel != 'files.sha256' and before.get(rel) == sha256_hex(data)
-        ]
-        session.retain(content, {rel: files['content/' + rel] for _, rel in content})
-        session.publish(target, files, keep=keep)
-        removed = session.collect({sha for rel, sha in before.items() if rel.startswith('content/')})
+        keep, removed = session.replace(target, files, keep_unchanged=True)
     sent = [rel for rel in files if rel not in keep]
     detail('%s: sent %s; kept %d; blobs collected %d' % (ENTRY, ', '.join(sorted(sent)), len(keep), removed))
     image = 'os.ldr unchanged' if 'os.ldr' in keep else 'os.ldr %d KB' % (len(files['os.ldr']) // 1024)
@@ -389,7 +376,7 @@ def push(dev, files, detail=lambda line: None):
 
 def start(dev):
     """menu.converge mode 2 of the entry: None, or the phase's refusal note."""
-    code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, device_jobs.ONCE, ENTRY))
+    code, _ = package_store.unless_busy(dev, lambda: device_jobs.converge(dev, device_jobs.ONCE, ENTRY))
     return 'refused: %s' % device_jobs.plain(code) if code else None
 
 

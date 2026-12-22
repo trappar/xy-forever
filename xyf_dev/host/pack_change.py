@@ -4,7 +4,6 @@ import hashlib
 import json
 import secrets
 import struct
-import time
 
 from xy_forever import depth, transport
 from xy_forever import package_store as store
@@ -20,7 +19,6 @@ PACK_RECORD = b'xyf-pack.json'
 # app and the Content page do); the next boot from the menu applies them: one list for every base.
 SAVE_ACTIONS = ('enable', 'disable', 'delete', 'keep')
 SAVING = ('saved', 'waiting for a quiet moment to be written', 'the last write failed: set it again')  # config.get
-SAVE_S = 60.0  # s: a config.set answered busy is sent again this long
 
 
 def configure(sub):
@@ -193,22 +191,16 @@ def save_request(f, on, deleted, off=None):
     return body + hashlib.sha256(body).digest()
 
 
-def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=SAVE_S, off=None):
+def save(dev, on, deleted, timeout=transport.BUSY_S, off=None):
     """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ([names]) and deleted
     ([names]) (and off, when given); the rest sent back as config.get version 2 has it. Sent again while the device
     answers busy. The next boot applies it."""
-    sleep = sleep or (lambda s: transport.pause(dev.t, s))
     code, f = saved(dev)
     if code:
         return code, ''
-    payload, start = save_request(f, on, deleted, off), clock()
-    while True:
-        code, body = dev.call(
-            P.ids.CONFIG_SET, payload, timeout=P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0
-        )
-        if code != P.ids.S_BUSY or clock() - start >= timeout:
-            return code, body[4:].decode('ascii', 'replace') if len(body) > 4 else ''
-        sleep(0.2)
+    payload, answer_s = save_request(f, on, deleted, off), P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0
+    code, body = store.unless_busy(dev, lambda: dev.call(P.ids.CONFIG_SET, payload, timeout=answer_s), timeout)
+    return code, body[4:].decode('ascii', 'replace')
 
 
 def print_saved(dev):
@@ -244,16 +236,13 @@ def found(dev, name):
     return code == P.ids.S_NOT_FOUND
 
 
-def edit(dev, action, name, timeout=SAVE_S):
+def edit(dev, action, name, timeout=transport.BUSY_S):
     """Destructive: (status, reason) of saving one pack change as the Content page does (applied at the next boot):
     enable or disable, name on or off (its delete mark kept); delete, name marked (on or off as it was, so keep puts
     it back); keep, the mark taken away. Before the first on or off the enabled packs count as on (a mark alone
     saves no on list: they stay as they are). A pack without our records turned off goes in the off list (the
     next boot takes it over, then turns it off); on takes it out."""
-    hang = time.monotonic() + timeout
-    while (got := saved(dev))[0] == P.ids.S_BUSY and time.monotonic() < hang:
-        transport.pause(dev.t, 0.2)
-    code, f = got
+    code, f = store.unless_busy(dev, lambda: saved(dev), timeout)
     if code:
         return code, ''
     on = None if f['on'] is None else list(f['on'])

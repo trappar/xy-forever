@@ -83,7 +83,7 @@ def kind_while_busy(kind, payload):
     if not isinstance(rule, dict):
         return rule
     ((form, fields),) = rule.items()
-    ((_, values),) = fields.items()  # a u32 after the version (menu.converge's mode, the rehearsal's op, a prepare)
+    ((_, values),) = fields.items()  # a u32 after the version (menu.converge's mode, a prepare)
     met = len(payload) >= 8 and struct.unpack_from('<I', payload, 4)[0] in values
     return ('answers' if form == 'answers_if' else 'saved_later') if met else 'busy'
 

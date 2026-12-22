@@ -127,11 +127,7 @@ const char* status() {
     case xyf::menu::storage_unavailable: return ""; // the header says it, the foot what to do
     default: return "";
     }
-    return b_lost ? "Storage link lost: starting the built-in OP-XY." : // nothing when storage is OK
-               b_catalog_ok ? "" :
-                              "Storage link: OK (library unavailable)";
 }
-const char* command(uint32_t) { return "Not available yet."; }
 bool link_lost() { return b_lost != 0; }
 const xyf::catalog::Catalog* catalog() { return b_catalog_ok ? &b_catalog() : 0; }
 void choose_default() {

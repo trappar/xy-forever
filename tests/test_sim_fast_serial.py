@@ -250,7 +250,8 @@ class FastSerialTest(unittest.TestCase):
         head = TARGET.encode() + b'\0'
         quiet = b'\xff' * 50_000 + data  # masked replies (1.53): the same bytes, none of those sent 0xFF
         self.assertEqual(host_write.put(dev, quiet, TARGET, say=lambda _: None), 0)
-        self.assertEqual(dev.read_stream(TARGET, masked=True), (0, quiet))
+        ask = lambda at: dev.call(ids.READ_STREAM, head + struct.pack('<III', at, 4096, 1))[1]
+        self.assertEqual(b''.join(P.unmask(ask(at)) for at in range(0, len(quiet), 4096)), quiet)
         code, body = dev.call(ids.READ_STREAM, head + struct.pack('<III', 0, 4096, 1))
         self.assertEqual((code, len(body), body.count(0xFF)), (0, 4116, 0))
         for tail in (struct.pack('<III', 0, 4096, 2), bytes(10)):

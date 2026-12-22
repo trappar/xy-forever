@@ -2,8 +2,8 @@
 in the image pins/toolchains.json pins ("image": docker/toolchain.Dockerfile, published by toolchain-image.yml) on every
 OS, so the bytes come from the image, never from the host that ran it.
 
-    container.run(['xyf-build', '--xyf-mtp-usb', '--out', 'build/mtp-usb'])
-    uv run -m xyf_dev.build.container run xyf-build --xyf-mtp-usb --out build/mtp-usb     (the same, by hand)
+    container.run(['xyf-build', '--xyf-crash-trigger', '--out', 'build/crash'])
+    uv run -m xyf_dev.build.container run xyf-build --xyf-crash-trigger --out build/crash     (the same, by hand)
     uv run -m xyf_dev.build.container pull                                                 (pull the image, once)
 
 Inside, the checkout is /src (the working directory: give paths relative to it), with its own venv

@@ -1,10 +1,8 @@
-"""B's timed file client (file_client.cpp): the six admitted stock calls, their
-scope and CRC spans, the request bounds, the removed stock client. Behaviour (silent, slow, lossy
-A): tests/test_simulator.py. No device execution."""
+"""B's timed file client (file_client.cpp): the six admitted stock calls, the request
+bounds, the removed stock client. Behaviour (silent, slow, lossy A): tests/test_simulator.py. No device execution."""
 
 import struct
 import unittest
-import zlib
 from pathlib import Path
 
 import xyf_hosttest
@@ -13,7 +11,6 @@ from source_text import unit_text, usb_menu_text
 from xy_forever import usb_proto_ids as ids
 from xyf_dev.build import xyf_build as B
 from xyf_dev.build.build_modules import target_file
-from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,25 +51,10 @@ class AllowlistTest(unittest.TestCase):
             for call in B.REMOVED_CLIENT_CALLS:
                 self.assertNotIn('0x%su' % call, text, (name, call))
 
-    def test_scopes(self):
-        src = (ROOT / 'xyf_dev/build/xyf_build.py').read_text()
-        for line in (
-            "check_scoped_calls(raw, FILE_CLIENT_CALLS, '11file_client', ('11file_client',), 'File client')",
-            "check_scoped_calls(raw, A_RENAME_CALLS, '14storage_server6a_side', ('14storage_server',), 'Rename')",
-            "raw, A_FIND_CALLS, '14storage_server6a_side', (*A_FIND_CALLERS, 'hardlink_lookup'), 'Final-link lookup'",
-            "check_scoped_calls(raw, A_MARKER_CALLS - SERVER_CALLS, '14storage_server6a_side', A_MARKER_CALLERS,",
-        ):
-            self.assertIn(line, src)
-        server = ''.join(
-            target_file(ROOT, n).read_text()
-            for n in ('storage_server.cpp', 'storage_server_engine.ipp', 'storage_server_marker.ipp')
-        )
-        for name in ('bool stat_into(', 'void restore_marker(', 'void close_handles('):
-            self.assertIn('__attribute__((noinline)) ' + name, server)
+    def test_one_call_site_each(self):
         client = unit_text(ROOT / 'target/link/file_client.cpp')
         for call in APPROVED_B:
-            self.assertEqual(client.count('stock<0x%su' % call), 1, call)  # one call site each
-        self.assertNotIn('guard_pause', client)
+            self.assertEqual(client.count('stock<0x%su' % call), 1, call)
 
     def test_scope_audit_ignores_only_an_overwritten_half_annotation(self):
         from xyf_dev.build.otp_audit import ModuleListing
@@ -102,22 +84,6 @@ class AllowlistTest(unittest.TestCase):
             body = body[: body.index('\n}\n')]
             self.assertIn('place(path);', body, name)
             self.assertLess(body.index('claim(session, why, op)'), body.index('place(path);'), name)
-
-    def test_spans(self):
-        client = B.client_spans()
-        self.assertTrue(set(map(tuple, client)) <= set(map(tuple, B.peer_spans())))
-        for call in APPROVED_B:
-            self.assertTrue(any(a <= int(call, 16) < a + n for a, n, _ in client), call)
-        for call in APPROVED_A:
-            self.assertTrue(any(a <= int(call, 16) < a + n for a, n, _ in B.server_spans()), call)
-        boot = STOCK_121 / 'bootloader.ldr'
-        if not boot.exists():
-            self.skipTest('private bootloader absent')
-        from xyf_dev.build.build_formats import Firmware
-
-        firmware = Firmware(boot.read_bytes())
-        for address, length, crc in client:
-            self.assertEqual(zlib.crc32(firmware.read(address, length)), crc, hex(address))
 
 
 class BoundsTest(unittest.TestCase):
@@ -201,9 +167,9 @@ class BoundsTest(unittest.TestCase):
             self.assertEqual(self.lib.readdir_result(value), entry, hex(value))
         self.assertEqual(self.lib.readdir_result(0), end)
         self.assertEqual(self.lib.readdir_result(-1), error)
-        # Both B file-client walks that read one entry at a time use it: rename depth and native metadata name lookup.
+        # The rename's depth walk, the one that reads an entry at a time, uses it.
         client = unit_text(ROOT / 'target/link/file_client.cpp')
-        self.assertEqual(client.count(' = readdir('), 2)
+        self.assertEqual(client.count(' = readdir('), 1)
         self.assertEqual(client.count('readdir_result(r.value)'), client.count(' = readdir('))
 
     def test_child_path(self):

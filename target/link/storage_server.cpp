@@ -10,9 +10,6 @@
 #include "link/blob_table.hpp"
 #include "boot/cold_layout.hpp"
 #include "platform/retained_lookup.hpp"
-#if defined(XYF_A_STAGE)
-#include "link/a_install_stage.hpp"
-#endif
 #include "boot/file_boot.hpp"
 #include "link/file_client.hpp"
 #include "../../native/tfw.hpp"
@@ -176,10 +173,8 @@ U32 mismatch() { return xyf::spans::mismatch(spans); }
 // Role 0 state (initialized data; one mount per boot).
 volatile U32 provider_object XYF_DATA = 0;    // stock: malloc(4) = {vtable}
 volatile U32 mounted XYF_DATA = 0;
-volatile U32 used XYF_DATA = 0;
 // a (file boot) owns one fresh read-only storage session for the whole link session;
-// the server adopts it: op 8 registers the stock provider once, op 9 only closes b's files.
-volatile U32 adopted XYF_DATA = 0;
+// the server shares it: op 8 registers the stock provider once, op 9 only closes b's files.
 volatile U32 provider_registered XYF_DATA = 0;
 // The files and folders a opened for b (the engine admits handle requests only for these).
 volatile int fds[max_fds] XYF_DATA = {-1, -1, -1, -1};
@@ -254,78 +249,38 @@ void note(U32 op, U32 action, U32 value) {
     ++r.log_count;
 }
 
-U32 heap_break() {
-    cold_heap::Snapshot heap;
-    cold_heap::Result code;
-    return cold_heap::guard(heap, code) ? heap.brk : 0;
-}
-
+// The caller's storage session is mounted (or not: false until a retry mounts it); the first call registers the stock
+// provider on it.
 bool mount(cold_storage::Stock121ReadOnlySession& storage) {
     Result& r = result;
-    if (adopted) {
-        if (mounted) return true;
-        if (!storage.ready()) return false;
-        if (!provider_registered) {
-            r.identity_mismatch = mismatch();
-            if (r.identity_mismatch) return false;
-            if (word(0x8803f6b8u) || word(0x8803f6bcu) || word(0x8803f6c0u) || word(0x8803f6c4u) ||
-                word(0x1190733cu) != 0x11906448u)
-                return false;
-            provider_object = 0x11906448u;
-            stock<0x889f3910u, void>(&provider_object, 0x119073acu);          // "/yaffs2"
-            const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);
-            r.registered = end - begin == 8 && word(begin) == XYF_ADDR(U32, &provider_object) &&
-                           word(begin + 4) == 0x119073acu && register_fat();
-            if (!r.registered) return false;
-            provider_registered = 1;
-        }
-        used = 1;
-        mounted = 1;
-        return true;
-    }
-    if (used) return mounted;
-    used = 1;
-    r.identity_mismatch = mismatch();
-    if (r.identity_mismatch) return false;
-    // Stock registry at 0x8803f6b8: {0, begin, end, capacity} (889f2afc reads
-    // begin at +4, 889f2b14 end at +8; a: {0, 88b189c0, 88b189c8,
-    // 88b189c8} after one registration). All zero at every cold entry seen,
-    // and the stock op-8 provider vtable must be the
-    // CRC-checked one.
-    if (word(0x8803f6b8u) || word(0x8803f6bcu) || word(0x8803f6c0u) || word(0x8803f6c4u) ||
-        word(0x1190733cu) != 0x11906448u)
-        return false;
-    r.heap_before = heap_break();
-    r.mount_begin = U32(storage.begin_fresh(services::Phase::cold_after_teardown));
-    if (r.mount_begin != U32(cold_storage::Result::ok) || !storage.ready()) {
-        r.mount_end = U32(storage.end());
-        return false;
-    }
-    provider_object = 0x11906448u;
-    stock<0x889f3910u, void>(&provider_object, 0x119073acu);              // "/yaffs2"
-    const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);       // was +0/+4 (always failed)
-    r.registered = end - begin == 8 && word(begin) == XYF_ADDR(U32, &provider_object) &&
-                   word(begin + 4) == 0x119073acu && register_fat();
-    if (!r.registered) {
-        r.mount_end = U32(storage.end());
-        return false;
+    if (mounted) return true;
+    if (!storage.ready()) return false;
+    if (!provider_registered) {
+        r.identity_mismatch = mismatch();
+        if (r.identity_mismatch) return false;
+        // Stock registry at 0x8803f6b8: {0, begin, end, capacity} (889f2afc reads
+        // begin at +4, 889f2b14 end at +8; a: {0, 88b189c0, 88b189c8,
+        // 88b189c8} after one registration). All zero at every cold entry seen,
+        // and the stock op-8 provider vtable must be the
+        // CRC-checked one.
+        if (word(0x8803f6b8u) || word(0x8803f6bcu) || word(0x8803f6c0u) || word(0x8803f6c4u) ||
+            word(0x1190733cu) != 0x11906448u)
+            return false;
+        provider_object = 0x11906448u;
+        stock<0x889f3910u, void>(&provider_object, 0x119073acu);          // "/yaffs2"
+        const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);
+        r.registered = end - begin == 8 && word(begin) == XYF_ADDR(U32, &provider_object) &&
+                       word(begin + 4) == 0x119073acu && register_fat();
+        if (!r.registered) return false;
+        provider_registered = 1;
     }
     mounted = 1;
     return true;
 }
 
-void unmount(cold_storage::Stock121ReadOnlySession& storage) {
-    Result& r = result;
+void unmount() { // B's side only: file boot ends the shared mount
     if (!mounted) return;
     close_handles();
-    if (adopted) {
-        mounted = 0;
-        return;
-    }            // the file boot ends the shared mount
-    r.mount_end = U32(storage.end());
-    r.mount_safe = storage.safe_to_handoff() && r.mount_end == U32(cold_storage::Result::ok);
-    r.denied_writes = r.storage.denied_writes;
-    r.heap_after = heap_break();
     mounted = 0;
 }
 
@@ -422,14 +377,21 @@ __attribute__((noinline)) void body_reply(U32 request, Stock121PeerSession& sess
     word(request + 0x24) = bytes;
     session.reply(request, value, error);
 }
-// The answer to a readdir from folder_body, always of the size B's master waits for: a page's or the stock entry's.
-void folder_reply(U32 request, Stock121PeerSession& session, U32 value, U32 error) {
-    const U32 bytes = word(request + 0x18) & file_engine::list_page ? file_engine::list_bytes : dirent_bytes;
-    body_reply(request, session, bytes, value, error);
+// The body B's receiver waits for, a refusal's too (0: none): the query class's (stock 889f72e4: 0x22 stat, 0x23 statfs,
+// 0x31 a 64-bit value) and a readdir's, a page or the stock entry (889f6b7c sends one even at the end of a folder).
+// Without it B freezes inside its USB interrupt.
+U32 body_bytes(U32 request) {
+    const U32 cls = word(request), op = byte(request + 5);
+    if (cls == file_engine::query_class) return op == 0x23u ? 0x0cu : op == 0x31u ? 8u : 0x34u;
+    if (cls != sector_class || op != 0x2fu) return 0;
+    return word(request + 0x18) & file_engine::list_page ? file_engine::list_bytes : dirent_bytes;
 }
-void refuse_folder(U32 request, Stock121PeerSession& session, U32 error) {
-    for (U32 i = 0; i != sizeof(folder_body) / 4; ++i) folder_body[i] = 0;
-    folder_reply(request, session, 0xffffffffu, error);
+// A refusal, its body zeroed. folder_body is free: B has one request out, and took the last answer's body with it.
+void refuse(U32 request, Stock121PeerSession& session, U32 error, U32 value = 0xffffffffu) {
+    const U32 bytes = body_bytes(request);
+    if (!bytes) return session.reply(request, value, error);
+    for (U32 i = 0; i != bytes / 4; ++i) folder_body[i] = 0;
+    body_reply(request, session, bytes, value, error);
 }
 
 // Latch the entry b's latest command names (one latch per command). Writable entries need the engine's stock code to match (mtp_spans.hpp).
@@ -450,7 +412,7 @@ void latch(Stock121PeerSession& session) {
     r.enabled = entry | (engine_refused ? 0x10u : 0u);
 }
 
-// The read-write window on a's read-only mount (fresh, or the adopted one): in the write entry the
+// The read-write window on a's read-only mount (file boot's): in the write entry the
 // first request that changes storage.
 __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession& storage) { // noinline: builder scope
     if (window_open) return window_result == U32(cold_storage::Result::ok); // not after a failed close
@@ -459,19 +421,19 @@ __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession
     // the read-only entry would make the read-only unmount fail and end a's storage for this boot.
     // They stay b's; op 9 closes them.
     if (held_files()) return false;
-    if ((used && !adopted) || !mount(storage)) return false; // v3: the adopted mount is reusable
+    if (!mount(storage)) return false;
     services::U32 step = 0;
     const cold_storage::Result w = storage.open_write_window(step);
     window_step = step;
     window_result = U32(w);
     // A failed read-write mount has already restored the gates. Restore the shared read-only
     // mount too; identity, refusal or unmount failures must not attempt a new mount.
-    if (w == cold_storage::Result::mount && adopted) {
+    if (w == cold_storage::Result::mount) {
         const cold_storage::Result resumed = storage.reopen_read_only();
         if (resumed != cold_storage::Result::ok) window_result = U32(resumed);
     }
     if (w != cold_storage::Result::ok) {
-        unmount(storage);
+        unmount();
         return false;
     }
     window_open = 1;
@@ -500,12 +462,12 @@ __attribute__((noinline)) void close_engine(cold_storage::Stock121ReadOnlySessio
         window_result = U32(storage.close_write_window());
         if (window_result == U32(cold_storage::Result::ok)) {
             window_open = 0;
-            if (adopted) window_result = U32(storage.reopen_read_only());
+            window_result = U32(storage.reopen_read_only());
         }
         note(9, 0x20u, window_result); // 0x20: a window close (any trigger)
         if (window_open) return;
     }
-    if (end) unmount(storage);
+    if (end) unmount();
 }
 // a closes the window between requests (idle, another command item). A failed close keeps it
 // open (reported in a's log; retried after the next idle time; the restart paths still reset, the
@@ -513,7 +475,7 @@ __attribute__((noinline)) void close_engine(cold_storage::Stock121ReadOnlySessio
 void close_between(cold_storage::Stock121ReadOnlySession& storage) {
     const bool had = window_open != 0;
     close_engine(storage, false);
-    if (had && !window_open && window_result != U32(cold_storage::Result::ok)) unmount(storage);
+    if (had && !window_open && window_result != U32(cold_storage::Result::ok)) unmount();
 }
 
 void drop_blobs(); // storage_server_blobs.ipp
@@ -569,24 +531,8 @@ void install(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession
     session.serve(serve_hook, &storage);
 }
 
-void finish(cold_storage::Stock121ReadOnlySession& storage) {
-#if defined(XYF_A_STAGE)
-    a_stage.clear();
-#endif
-    close_engine(storage);
-} // the window too
-#if defined(XYF_A_STAGE)
-bool discard_install_stage() {
-    const bool held = a_stage.active;
-    a_stage.clear();
-    return held;
-}
-#endif
-void adopt() { adopted = 1; }
+void finish(cold_storage::Stock121ReadOnlySession& storage) { close_engine(storage); } // the window too
 void close_files(cold_storage::Stock121ReadOnlySession& storage) {
-#if defined(XYF_A_STAGE)
-    a_stage.clear();
-#endif
     close_engine(storage); // the read-write window first (checkpoint), then b's handles
     close_handles();
     mounted = 0;
@@ -598,10 +544,6 @@ uint32_t held_files() {
     return n;
 }
 void tick(cold_storage::Stock121ReadOnlySession& storage, uint32_t now) {
-#if defined(XYF_A_STAGE)
-    const U32 clock = xyf::clock::ms();
-    if (a_stage.expired(clock)) a_stage.clear();
-#endif
     if (!window_open || engine != entry_write) return;
     if (window_touched) {
         window_touched = 0;

@@ -16,7 +16,6 @@ TARGET_SOURCES = (
     'platform/cold_heap',
     'link/peer_services',
     'boot/library',
-    'boot/cold_library',
     'records/manifest',
     'records/package_record',
     'records/recognise',

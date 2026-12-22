@@ -27,14 +27,14 @@ abandoned; our MTP responder uses the file engine from the main loop.
 |---|---|---|
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
 | `--xyf-crash-trigger` | device test: the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/device/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
+| `--xyf-frames` | the product plus the frame log, for measuring (`xyf-host frames`, `scripts/device/paces.py`) | measuring |
+| `--xyf-uninstall-rehearsal` | device test: the product whose uninstall skips the stock boot write (`scripts/device/uninstall_rehearsal.py`) | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
 
 `scripts/dev/neutral.py [REF]` builds every mode from a git ref and from the working tree and compares the
 candidates (for changes that must not alter the firmware). Builds are deterministic. Only the modules in
 `GC_MODULES` (`xyf_build.py`) get section garbage collection, so unreferenced code in the others is
-linked into the product. The pre-v3 flow and the stock MTP code were removed;
-the never-running `activated_` branches in `cold_storage.cpp` stay because removing them changes the
-candidate. Never linked, kept for planned features: `boot_services.cpp`'s update-key reader (calls stock
+linked into the product. The pre-v3 flow and the stock MTP code were removed. Never linked, kept for planned features: `boot_services.cpp`'s update-key reader (calls stock
 L1 wrappers; superseded by `otp_keys.cpp`) and most of `native/`. The verifier re-checks every CRC span,
 every stock call target and every symbol rule; see "Safety rules" below.
 
@@ -54,10 +54,9 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | Switch | Builds | What it adds |
 |---|---|---|
 | `XYF_MTP_USB` | every device build, not the simulator | the composite MTP USB driver on the stock USB stack (`mtp_usb*.cpp`); the simulator has its own USB |
-| `XYF_FRAME_LOG`, `XYF_A_STAGE` | `--xyf-frames`; the simulator's `frames` variant alone has `XYF_A_STAGE` | lab diagnostics, never the product (its verifier refuses them): the frame log, and the RAM-only A staging rehearsal (`dev.a_rehearsal`) |
+| `XYF_FRAME_LOG` | `--xyf-frames` | the frame log, never in the product (its verifier refuses it) |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
-| `XYF_MTP_USB_TRIAL` | `--xyf-mtp-usb` | the old MTP USB trial's flag file, marks and fallback |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |
 
 ## Source layout

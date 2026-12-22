@@ -203,7 +203,7 @@ public:
     bool session_open() const { return session != 0; }
     U16 device_status() const { return cancelling || phase == p_close ? r_device_busy : r_ok; }
     U32 handles_used() const;
-    // Speed (2026-11-15): GetObjectInfo of an object whose kind and size came from the last listing of its folder
+    // GetObjectInfo of an object whose kind and size came from the last listing of its folder
     // (or from our own change) is answered from the handle table at once: no file call, no prepare. invalidate()
     // forgets every such fact (the next GetObjectInfo stats); the session calls it on every change made outside
     // MTP (serial file commands, jobs). A listing marks its folder's children stale first, then fresh as listed.

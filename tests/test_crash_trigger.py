@@ -1,22 +1,18 @@
-"""The crash trigger test build: never in the product; the device script's decoding; the script against the simulator."""
+"""The crash trigger test build: never in the product; the device script's decoding."""
 
 import struct
 import unittest
 
 import crash_trigger as ct
 
-from xyf_dev import sim
 from xyf_dev.build import xyf_build as B
 from xyf_dev.host import xyf_host as host
-
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 
 
 class ModeTest(unittest.TestCase):
     def test_a_test_mode_never_the_product(self):
         mode = B.CRASH_TRIGGER_MODE
         self.assertIn(mode, B.MODES)
-        self.assertEqual(B.usb_switches(mode), B.usb_switches('xyf-product'))
         self.assertIn(mode, host.USB_MODES)
         self.assertEqual(B.CRASH_TRIGGER_DEFINES, ('-DXYF_CRASH_TRIGGER=1',))
 

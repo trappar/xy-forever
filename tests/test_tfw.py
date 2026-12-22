@@ -1,12 +1,11 @@
-import functools
 import hashlib
 import random
 import struct
-import subprocess
 import unittest
 
 import pytest
 import xyf_hosttest
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from xy_forever import tfw_parts
 
@@ -14,14 +13,10 @@ KEY = bytes(range(32))  # Public synthetic test vector, not a device key.
 IV = bytes(range(16))
 
 
-@functools.cache  # the simulator tests' setUps encrypt the same payloads again and again: openssl once each
 def encrypted(clear):
-    return subprocess.run(
-        ['openssl', 'enc', '-aes-256-cbc', '-nopad', '-K', KEY.hex(), '-iv', IV.hex()],
-        input=clear,
-        capture_output=True,
-        check=True,
-    ).stdout
+    """The fixture already includes the padding. Encrypt in process, including for each new simulator archive."""
+    aes = Cipher(algorithms.AES(KEY), modes.CBC(IV)).encryptor()
+    return aes.update(clear) + aes.finalize()
 
 
 def container(payload, *, short=False, index=0, filename=b'firmware.zip', sku=0x84001, bad_padding=False):
@@ -65,10 +60,6 @@ class NativeTfwTests(unittest.TestCase):
                         self.assertEqual(status, 0)
                         self.assertEqual(data, payload[offset : offset + count])
                         self.assertEqual((index, calls), (0, 1))
-
-    def test_clear_payload_never_requests_key(self):
-        source = container(b'PK hello', index=0xFE)
-        self.assertEqual(self.read(source, 0, 8, key=None), (0, b'PK hello', 0, 0))
 
     def test_index_one_uses_provider_without_embedded_keys(self):
         source = container(b'PK test', index=1)

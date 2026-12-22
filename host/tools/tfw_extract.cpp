@@ -18,6 +18,7 @@
 // when the extractor hands over its first byte. --allow makes every package read outside the
 // listed byte ranges fail (the read-restriction proof). The policy is cold.cpp's
 // (target/boot/cold_policy.inc). Prints JSON.
+#include "boot/cold_layout.hpp"
 #include "../../native/tfw_os.hpp"
 #include "../../native/tfw_signature.hpp"
 #include "../../native/tfw_check.hpp"

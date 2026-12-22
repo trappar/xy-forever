@@ -14,6 +14,7 @@
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_pack_list.hpp"
 #include "menu/usb_menu_reports.hpp"
+#include "platform/copy.hpp"
 namespace usb_service {
 // ContentIo (usb_menu_job_slot.hpp): the storage reads and writes every job uses.
 // read_hash's file: the half A's next answer is for, a read left out.
@@ -84,7 +85,7 @@ int ContentIo::read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out, U32 
     if (!out) return read_keep(fd, sha, spare, bytes);
     const int n = read_next(*this, fd, file_client::stream_piece, spare, bytes);
     if (n < 0 || U32(n) > room) return n;
-    for (U32 i = 0; i != U32(n); ++i) out[i] = bytes[i];
+    xyf::bytes::copy(out, bytes, U32(n));
     return sha.update(bytes, U32(n)) ? n : -1;
 }
 int ContentIo::write(int fd, const uint8_t* data, U32 n) {
@@ -322,8 +323,8 @@ bool job_running() { return job_running_not_gc() || blob_collecting; }
 
 using xy_forever::usb_menu::content_holds;
 // Whether the storage is held for a request the busy rule refuses (busy_refuses): a job, the write window closing
-// after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight, the A-stage
-// rehearsal, the Content page's own change left out on A (content_holds: its write window opened, a duplicate .tfw
+// after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight,
+// the Content page's own change left out on A (content_holds: its write window opened, a duplicate .tfw
 // removed; A may answer it later than another request's claim waits, which would answer link). The idle collection
 // gives way instead. Two holders let their own requests through: a package session, those marked in_package
 // (protocol/v1.json), and the start-up check, before anything runs, the reads and (nothing written, the link idle) the
@@ -335,24 +336,24 @@ bool storage_held(U32 type) {
         package_file = 1;
         return false;
     }
-    if (recovery_pending && !rehearsal_active() && !job_running() && !closing XYF_AND_NOT_MTP_ONLY) {
+    if (recovery_pending && !job_running() && !closing XYF_AND_NOT_MTP_ONLY) {
         if (type == P::t_read_file || type == P::t_hash_file || type == P::t_read_stream || type == P::t_list_dir)
             return false;
         if (!writes_due && mounted != file_client::mounted_stale && !file_client::left_out() && menu_link::usb_idle() &&
             (type == P::t_reboot || type == P::t_continue || type == P::t_library_boot))
             return false;
     }
-    return rehearsal_active() || job_running() || recovery_pending || closing || content_holds() XYF_OR_MTP_ONLY;
+    return job_running() || recovery_pending || closing || content_holds() XYF_OR_MTP_ONLY;
 }
 // The busy rule (protocol/v1.json, rule busy): a request whose while_busy does not answer answers busy while any work
 // holds the device: a file.hash, an uninstall, a pack import or take-over (their file work serves USB from inside), a
 // startup firmware being saved, or the storage held (storage_held). One saved later (later: it changes only what is
-// saved at the next quiet moment, a setting or a pick) waits only for the first three and the A-stage rehearsal.
+// saved at the next quiet moment, a setting or a pick) waits only for the first three.
 bool busy_refuses(U32 type, bool later) {
     if (hash_active || uninstall_active() || pack_import_active || pack_taking) return true;
     if (!later) return startup_busy() || storage_held(type);
     stop_idle_gc(); // the idle collection gives way, as to any change
-    return rehearsal_active();
+    return false;
 }
 // String helpers (no library calls).
 bool join(char* out, const char* a, const char* b, const char* c) {
@@ -533,19 +534,20 @@ static bool swept_folder(const char* name) {
 }
 // The leftover sweep: tmp/'s entries one per call; a swept_folder (not keep) is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. The boot plan's
 // resumable work (resumable()) too, unless w.resumable asks to keep it (the startup sweep while the plan is unfinished:
-// plan_running, read when the first one is met). False: the sweep ended (nothing left, a failure, or sweep_cap calls).
+// plan_running, read when the first one is met). tree_done: nothing left, or sweep_cap calls.
 // w.gone (deleted_sweep): only the gone_folders, however many steps they take. The others leave those: they go after
 // their blobs (boot_sweep_turn), so the folder says until the end that there is something to clean up.
-static bool sweep_step(Sweep& w, uint8_t* page) {
-    if (!w.gone && ++w.calls > sweep_cap) return false;
+static U32 sweep_step(Sweep& w, uint8_t* page) {
+    if (!w.gone && ++w.calls > sweep_cap) return tree_done;
     if (w.removing) {
         const U32 t = tree_step(w.tree, page, false, w.gone, read_range_max);
-        if (t == tree_done) w.removing = 0;
-        return t != tree_failed;
+        if (t != tree_done) return t;
+        w.removing = 0;
+        return tree_more;
     }
     uint32_t count = 0, more = 0, bytes = 0;
-    if (file_client::list(job_tmp, w.skip, page, one_entry, count, more, bytes, mounted) != P::s_ok || !count)
-        return false;
+    if (file_client::list(job_tmp, w.skip, page, one_entry, count, more, bytes, mounted) != P::s_ok) return tree_failed;
+    if (!count) return tree_done;
     char path[file_engine::max_path], name[file_client::max_name + 1];
     const U32 n = page[5];
     for (U32 i = 0; i != n; ++i) name[i] = char(page[6 + i]);
@@ -555,7 +557,7 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
         if (gone && w.gone && join(path, job_tmp, "/", name) && tree_begin(w.tree, path)) w.removing = 1;
         else ++w.skip;
         if (gone && !cleanup_due) cleanup_later();
-        return true;
+        return tree_more;
     }
     const bool found = resumable(name, page[0] == 1);
     if (found && w.resumable == 3) w.resumable = xy_forever::usb_menu::plan_running() ? 1u : 0u; // (one read)
@@ -564,12 +566,13 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
     uint32_t size; // an upload's tmp file left behind; a progress record not kept
     if (page[0] == 0 && join(path, job_tmp, "/", name) &&
         (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
-        return tree_change(0x25u, path) == P::s_ok; // unlink (uploading(): never the open one)
+        return tree_change(0x25u, path) == P::s_ok ? tree_more :
+                                                     tree_failed; // unlink (uploading(): never the open one)
     if (page[0] == 1 && swept_folder(name) && !kept && join(path, job_tmp, "/", name) && !xt::same(path, w.keep) &&
         tree_begin(w.tree, path))
         w.removing = 1;
     else ++w.skip;
-    return true;
+    return tree_more;
 }
 static void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
     w.removing = w.skip = w.calls = 0;
@@ -585,12 +588,7 @@ void deleted_sweep_begin(U32* files) {
     w.resumable = kept;
     w.gone = files ? files : &uncounted;
 }
-U32 deleted_sweep_step() {
-    Sweep& w = slot().leftovers;
-    const bool inside_one = w.removing != 0;
-    if (sweep_step(w, slot().page)) return tree_more;
-    return inside_one ? tree_failed : tree_done;
-}
+U32 deleted_sweep_step() { return sweep_step(slot().leftovers, slot().page); }
 // Anything in tmp/ but the deleted packs' own folders: a paused import or a computer's staging, whose blobs no list
 // names yet. Unreadable: as if there were.
 bool cleanup_blocked() {
@@ -780,7 +778,7 @@ void boot_sweep_turn() {
         sweep_begin(s.leftovers, "", boot_sweep == 1); // kept while the plan is unfinished (plan_running)
         return;
     }
-    if (!sweep_step(s.leftovers, s.page)) {
+    if (sweep_step(s.leftovers, s.page) != tree_more) {
         boot_sweep = 3;
         gc_defer_ms = now();
     }

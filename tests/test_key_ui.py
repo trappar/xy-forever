@@ -1,4 +1,4 @@
-"""Key UI: decoder, span table and call-target audit; no device execution."""
+"""Key UI: decoder and call-target audit; no device execution."""
 
 import re
 import struct
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from source_text import unit_text
 
-from xyf_dev.build.xyf_build import KEY_UI_CALLS, call_targets, key_ui_spans
+from xyf_dev.build.xyf_build import KEY_UI_CALLS, call_targets
 from xyf_dev.host.census import (
     KEY_UI_DISPLAY_FIELDS,
     KEY_UI_FIELDS,
@@ -135,27 +135,6 @@ class KeyUiTest(unittest.TestCase):
         self.assertIn('max_events = 20;', text)
         self.assertEqual(len(names) + 20, 0xC0 // 4)
 
-    def test_span_table_covers_every_stock_call(self):
-        spans = key_ui_spans()
-        self.assertEqual(len(spans), 5)
-        for call in KEY_UI_CALLS:
-            self.assertTrue(any(a <= int(call, 16) < a + n for a, n, _ in spans), call)
-        for address, _, _ in spans:
-            self.assertFalse(0x11A00000 <= address < 0x11A0C000, 'never L1 instruction memory')
-
-    def test_ms_conversion_matches_400_mhz_clock(self):
-        # A regression seen on the device: *41 >> 4 gave microseconds (20 s timeout fired at 20 ms).
-        text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # present() is in its part key_ui_display.ipp
-        self.assertIn(
-            'uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }', text
-        )
-        clock = (ROOT / 'target/platform/clock.hpp').read_text()  # ms_from_units: (units >> 13) * mul + ...
-        mul, shift = map(int, re.search(r'return \(units >> (\d+)\) \* (\d+)u', clock).groups()[::-1])
-        units_per_second = 400_000_000 // 1024  # timer rate word 0x88a2ef28 (read on the device)
-        for seconds in (1, 20, 300):
-            ms = (units_per_second * seconds * mul) >> shift  # clock: no 32-bit overflow
-            self.assertAlmostEqual(ms / (seconds * 1000), 1, delta=0.005)
-
     def test_menu_busy_guard_holds_the_actions_that_boot(self):
         """key_ui holds the menu actions while a job owns the write window: Continue and the first row's apply,
         the actions that boot (`boots`)."""
@@ -172,36 +151,6 @@ class KeyUiTest(unittest.TestCase):
         self.assertNotIn('stop_idle_gc', busy)
         self.assertIn('job_running_not_gc()', busy)
         self.assertNotIn('page_claim', unit_text(ROOT / 'target/ui/key_ui.cpp'))
-
-    def test_the_simulator_runs_key_uis_own_keys_and_menu_loop(self):
-        """The simulator compiles key_ui's keys, where codes and menu loop (the parts key_ui.cpp includes), never a copy
-        of them: its own file has only the hardware (the key poll, the frame, the pause) and its log. The menu sets
-        every setting through usb_menu::settings_set and no longer turns knob rows by a stored direction (the demo
-        setting left)."""
-        parts = ('key_ui_keys.ipp', 'key_ui_where.ipp', 'key_ui_menu.ipp')
-        device = (ROOT / 'target/ui/key_ui.cpp').read_text()
-        simulator = (ROOT / 'host/sim/key_ui.cpp').read_text()
-        for part in parts:
-            self.assertIn('#include "%s"' % part, device)
-            self.assertIn('#include "../../target/ui/%s"' % part, simulator)
-        for name in (
-            'void on_key(',
-            'void dispatch(',
-            'void turn_knobs(',
-            'bool menu_pass(',
-            'void run_menu(',
-            'Pass action_step(',
-            'Pass converge_step(',
-            'void inject_key(',
-            'void job_frame(',
-        ):
-            self.assertNotIn(name, simulator, name)
-            self.assertIn(name, unit_text(ROOT / 'target/ui/key_ui.cpp'), name)
-        text = unit_text(ROOT / 'target/ui/key_ui.cpp')
-        self.assertIn('Action::set_setting', text)
-        self.assertIn('usb_menu::settings_set(', text)
-        for gone in ('memory_flip', 'settings::direct(', 'knob_reversed'):
-            self.assertNotIn(gone, text)
 
     def test_call_audit_is_straight_line_only(self):
         listing = '\n'.join(

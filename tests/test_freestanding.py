@@ -51,14 +51,12 @@ FLAGS = [
 ]
 # The OS-only .tfw extractor, tfw.check's verdict and the native codecs they
 # use. The codecs' aggregate copies (and tfw_check's zeroed View) call memcpy/memset, which
-# native/memory.cpp supplies; the extractor itself calls nothing outside xyf_core. tfw::Archive::open hashes into a 1 KiB stack buffer; the extractor
-# uses open_digested instead.
+# native/memory.cpp supplies; the extractor itself calls nothing outside xyf_core.
 EXTRACTOR = ('tfw_os', 'tfw', 'tfw_check', 'tfw_signature', 'p224', 'aes', 'hash', 'inflate', 'ldr', 'package_policy')
 SUPPLIED = {'_memcpy', '_memset'}
 # the hot loops in assembly beside their file
 ASSEMBLY = {'inflate': {'_xyf_inflate_run'}, 'platform/crc32': {'_xyf_crc32_words'}}
 SELF_CONTAINED = {'tfw_os', 'tfw_signature', 'p224'}  # no calls outside xyf_core at all
-LARGE_FRAMES = ('xyf_core::tfw::Archive::open(',)
 # The signature check: its whole call tree, and the bound on its stack.
 SIGNATURE = ('tfw_signature', 'p224', 'hash')
 SIGNATURE_STACK = 3072
@@ -120,8 +118,7 @@ class FreestandingTest(unittest.TestCase):
                 self.assertNotRegex(text, r'\.(bss|lcomm|comm)\b', name + ' uses BSS')
                 for line in (Path(tmp) / (name + '.su')).read_text().splitlines():
                     function, size = line.split('\t')[:2]
-                    if not any(f in function for f in LARGE_FRAMES):
-                        self.assertLess(int(size), 1024, function)
+                    self.assertLess(int(size), 1024, function)
 
     def test_signature_check_stack_is_bounded(self):
         """No recursion anywhere in the signature check's modules, so the sum of all their

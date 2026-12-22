@@ -1,6 +1,6 @@
 """XY Forever USB service: frame codec (device C++ vs host Python), the exact
-install allowlist, image/header checks, decoder layout, builder spans, and the
-host tool against a fake device. No device access."""
+install allowlist, image/header checks, decoder layout, and the host
+tool against a fake device. No device access."""
 
 import contextlib
 import hashlib
@@ -202,15 +202,9 @@ class UsbMenuTest(unittest.TestCase):
         self.assertEqual(usb_menu([dict(address=0, bytes=len(block), offset=0)], block)['build']['image'], 'unknown')
         self.assertIsNone(usb_menu([dict(address=0, bytes=len(block) - 4, offset=0)], block))  # another layout
 
-    def test_spans_match_bootloader_and_cover_calls(self):
-        boot = STOCK_121 / 'bootloader.ldr'
-        if not boot.exists():
-            self.skipTest('private bootloader absent')
+    def test_no_forbidden_call(self):
         from xyf_dev.build import xyf_build as B
 
-        B.check_usb_spans(boot.read_bytes())
-        for a, _n, _ in B.usb_spans():
-            self.assertFalse(0x11A00000 <= a < 0x11A0C000)
         self.assertTrue(B.FORBIDDEN_TARGETS.isdisjoint(B.USB_CALLS))
 
 
@@ -606,9 +600,7 @@ class HostToolTest(unittest.TestCase):
         with mock.patch.object(self.host.Session, 'connect', side_effect=AssertionError('connected')):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.host.main(['key', 'nope']), 2)
-                self.assertEqual(self.host.main(['dev-a-rehearsal', 'unread', '--deadline-ms', '0']), 2)
         self.assertIn('refused: unknown key', out.getvalue())
-        self.assertIn('refused: --deadline-ms', out.getvalue())
 
     def test_put_file_sends_the_bytes_it_planned(self):
         sent = []

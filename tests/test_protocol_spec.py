@@ -237,8 +237,7 @@ class GoldenFramesTest(unittest.TestCase):
         g = next(g for g in spec()['golden'] if g['message'] == 'hello' and g['direction'] == 'reply')
         info = P.Hello(g['fields']['info'])
         image = info.keys['image']
-        product = builder.usb_switches('xyf-product')
-        self.assertEqual(product, set())  # every product command is in every build; no switch on
+        product = set()  # every product command is in every build; no switch on
         compiled = self.device_hello(product, info.keys['version'], info.keys['mode'])[0]
         self.assertEqual(compiled, g['fields']['info'].replace(';image=%s;' % image, ';image=unknown;'))
         self.assertEqual(P.hello_text(info.keys['version'], image, info.keys['mode'], product), g['fields']['info'])
@@ -267,10 +266,10 @@ class GoldenFramesTest(unittest.TestCase):
         self.assertIn('uint8_t p[4 + P::max_hello];', us)
 
     def test_cmds_bitmap_follows_the_switches(self):
-        """Every combination of the build switches (the lab build's XYF_A_STAGE and the run-time XYF_STAGE2_LOADED):
+        """Every combination of the build switches (today only the run-time XYF_STAGE2_LOADED):
         the generated #if blocks give the spec's bitmap."""
         switches = sorted({c['switch'] for c in spec()['commands'] if c['switch']})
-        self.assertEqual(switches, ['XYF_A_STAGE', 'XYF_STAGE2_LOADED'])
+        self.assertEqual(switches, ['XYF_STAGE2_LOADED'])
         combos = [set(c) for n in range(len(switches) + 1) for c in itertools.combinations(switches, n)]
         for on in combos:
             with self.subTest(switches=on):
@@ -523,7 +522,6 @@ class DeviceAgreesTest(unittest.TestCase):
             'else if (!answers && busy_for(type, gate, payload, length)) status_only(type, seq, P::s_busy);', us
         )
         self.assertIn('    return busy_refuses(gate, P::saved_later(type, payload, length));\n', us)
-        # The product A rehearsal can be cancelled; the old staged file writer still cannot.
         self.assertNotIn('s_cancelled', text('target/menu/usb_menu_file_write.cpp') + write_path)
 
     def test_published_document(self):

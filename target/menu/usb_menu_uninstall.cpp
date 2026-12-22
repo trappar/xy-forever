@@ -88,7 +88,7 @@ U32 uninstall_begin(bool preview, U32 token) {
     if (token && token != choice.token) return P::s_refused;
     if (!menu_usb) return P::s_refused; // the stock service identity gate did not open
     stop_idle_gc();
-    if (uninstall_active() || rehearsal_active() || recovery_pending || job_running() || closing || uploading() ||
+    if (uninstall_active() || recovery_pending || job_running() || closing || uploading() ||
         file_client::left_out() XYF_OR_MTP_BUSY || xy_forever::mods_io::converging())
         return P::s_busy;
     if (!a_serving()) return P::s_link;

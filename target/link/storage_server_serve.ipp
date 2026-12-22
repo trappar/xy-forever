@@ -1,10 +1,8 @@
 // Part of storage_server.cpp, included there at this point (file scope, after serve()): not compiled alone.
 #include "platform/clock.hpp"
 namespace {
-#include "storage_server_a_stage.ipp"
 // The serve hook: A's own queries first, then serve().
 void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
-    if (stage_query(request, session)) return;
     if (managed_link_query(context, request, session)) return;
     // While B writes create's file it still reads its source: reads and seeks pass, as anything else waits.
     const bool source =
@@ -12,7 +10,7 @@ void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
                                   (word(request) == partition_class && byte(request + 5) == 0x2cu));
     if (managed_blob_active() && !source && (word(request) != partition_class || byte(request + 5) != 9) &&
         !peer_services::boot_request(word(request), byte(request + 5), word(request + 8), word(request + 0x18))) {
-        storage_busy_reply(request, session);
+        refuse(request, session, error_busy);
         return;
     }
     serve(context, request, session);

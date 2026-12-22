@@ -272,7 +272,7 @@ Turn clock_turn() {
     Shared::Clock& c = shared->clock;
     const uint64_t now = shared->clock_ns.load();
     // set hold_clock 1: nothing the device waits on or works at runs the clock, a board event (a slow A's reply) neither,
-    // only advance and jump: a test that acts while B waits, so that B's wait never ends at the host's pace.
+    // only advance: a test that acts while B waits, so that B's wait never ends at the host's pace.
     const bool hold = shared->hold_clock.load() != 0;
     const uint64_t advance = shared->advance_due.load(), event = shared->board_due.load();
     if ((advance && advance <= now) || (event && event <= now)) return Turn::board;
@@ -340,7 +340,6 @@ void board_reset_flight(int which) {
         shared->usb_asked = 0;
     } // B's held reply went with it, and the request
 }
-void board_jump(int64_t ms) { move_clock(uint64_t(ms) * 1000000u); }
 void board_advance(int client, int64_t ms) {
     advances.push_back({client, shared->clock_ns.load() + uint64_t(ms) * 1000000u});
 }

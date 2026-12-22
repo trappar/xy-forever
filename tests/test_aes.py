@@ -1,9 +1,9 @@
 import random
-import subprocess
 import unittest
 
 import pytest
 import xyf_hosttest
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 
 @pytest.mark.gate
@@ -26,10 +26,6 @@ class NativeAesTests(unittest.TestCase):
         for _ in range(30):
             key = rng.randbytes(32)
             clear = rng.randbytes(16)
-            encrypted = subprocess.run(
-                ['openssl', 'enc', '-aes-256-ecb', '-nopad', '-K', key.hex()],
-                input=clear,
-                capture_output=True,
-                check=True,
-            ).stdout
+            aes = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+            encrypted = aes.update(clear) + aes.finalize()
             self.assertEqual(self.decrypt(key, encrypted), clear)

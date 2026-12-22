@@ -74,7 +74,6 @@ PACKAGE_SESSION = 0x47  # package.session
 PACKAGE_LIST = 0x49     # package.list
 STATE_GET = 0x4a        # state.get
 STORAGE_SPACE = 0x4b    # storage.space
-A_REHEARSAL = 0x4c      # dev.a_rehearsal
 CONFIG_GET = 0x4d       # config.get
 CONFIG_SET = 0x4e       # config.set
 MENU_LOG = 0x65         # diag.menu_log
@@ -495,14 +494,6 @@ COMMANDS = {
         request=(('version', 'u32', 4, False, None), ('storage', 'u32', 4, True, None)),
         reply_size=(12, 12), reply_on_error='status', reply_extensible=True,
         reply=(('version', 'u32', 4, False, None), ('free_low', 'u32', 4, False, None), ('free_high', 'u32', 4, False, None)),
-        versions={}),
-    0x4c: dict(
-        name='dev.a_rehearsal', symbol='a_rehearsal', cls='dev', test_only=True, switch='XYF_A_STAGE',
-        destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'state', 'sha', 'busy'),
-        request_size=(8, 48), request_ignored=False,
-        request=(('version', 'u32', 4, False, None), ('operation', 'u32', 4, False, None), ('kind', 'u32', 4, True, None), ('deadline_ms', 'u32', 4, True, None), ('sha256', 'bytes', 32, True, None)),
-        reply_size=(56, 56), reply_on_error='status', reply_extensible=True,
-        reply=(('version', 'u32', 4, False, None), ('phase', 'u32', 4, False, None), ('done', 'u32', 4, False, None), ('total', 'u32', 4, False, None), ('crc32', 'u32', 4, False, None), ('result', 'u32', 4, False, None), ('sha256', 'bytes', 32, False, None)),
         versions={}),
     0x4d: dict(
         name='config.get', symbol='config_get', cls='product', test_only=False, switch=None,

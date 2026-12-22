@@ -12,8 +12,8 @@
 // (file_engine::decide_engine) is the same function b applies before it sends: a enforces it on
 // every request, so no caller can bypass it. b enters the engine with one of three op-10/request
 // command items:
-//   command_item (3)      read-only: op 8 = a's read-only mount (the one shared with the file
-//                         boot: adopt()), op 9 closes b's handles; every change is refused
+//   command_item (3)      read-only: op 8 = a's read-only mount (file boot's,
+//                         shared), op 9 closes b's handles; every change is refused
 //   file_write_item (10)  the write entry: op 8 is the read-only mount; the first request
 //                         that changes storage opens the read-write window (cold_storage
 //                         open_write_window: read-only -> read-write on the same device), which
@@ -39,17 +39,14 @@
 // b's bootloader asking (b restarted alone): a gives no
 // answer (the session holds it), closes storage and restarts; the rest of the raw layer is refused,
 // or served by install mode below.
-// Mount: never the stock op-8 path (889f75dc mounts read-write). a mounts with the proven
-// write-denied fresh path (cold_storage begin_fresh) and registers only the stock yaffs provider
+// Mount: never the stock op-8 path (889f75dc mounts read-write). file boot mounts
+// with the proven write-denied fresh path (cold_storage begin_fresh); a registers only the stock yaffs provider
 // (889f3910 with the stock provider vtable 0x11906448), which the stock posix layer needs.
 // b (role 1) sends these requests with its own timed client (file_client.hpp): the
 // stock request builders on its session's slot, never the stock posix client calls (their RPC
 // 889f7b12 waits without a bound). a's own posix calls (stat, open, close: the marker check; close
 // and closedir: b's leftovers) run on a, where they reach yaffs directly.
 namespace xy_forever { namespace storage_server {
-#if defined(XYF_A_STAGE)
-bool discard_install_stage(); // A: release RAM staging before any competing command
-#endif
 static const uint32_t magic = 0x31565352u;          // "RSV1"
 static const uint32_t command_item = 3;             // command item: the engine, read-only
 static const uint32_t settle_ms = 50;               // b: quiet after the command so a observes it
@@ -134,7 +131,7 @@ uint32_t engine_identity();
 // engine entry checks the spans too (latch).
 static const uint32_t spans_recheck_ms = 1000;
 bool spans_match();
-struct Result {
+struct Result { // mount_begin to mount_safe, heap_* and denied_writes: always 0, kept for the layout (census.py)
     uint32_t magic, version, role, enabled;
     uint32_t identity_mismatch, mount_begin, mount_end, mount_safe;
     uint32_t registered, requests, executed, refused;
@@ -154,9 +151,6 @@ void install(peer_services::Stock121PeerSession& session, cold_storage::Stock121
 // Role 0: after the session loop (b never sent op 9): close leftovers and the read-write window
 // then unmount.
 void finish(cold_storage::Stock121ReadOnlySession& storage);
-// a: the caller's storage session is already mounted (fresh, read-only) and lives as
-// long as the link session: op 8 registers the provider once, op 9 only closes b's files.
-void adopt();
 // Before the shared mount ends (a boot, the session's end, a reset): the read-write window (yaffs
 // checkpoint, read-only again; a reset or boot with it open is a power cut for yaffs), then
 // b's open files.

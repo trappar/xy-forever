@@ -6,7 +6,7 @@ import unittest
 import pytest
 
 from xy_forever.dev_entry import ALLOWED, PROTECTED
-from xy_forever.ldr import inspect_ldr, parse_ldr, replay
+from xy_forever.ldr import inspect_ldr, parse_ldr, validate_memory
 from xyf_dev.build.build_formats import Firmware
 from xyf_dev.paths import DECRYPTED, STOCK_121
 
@@ -57,13 +57,6 @@ class LdrTests(unittest.TestCase):
 
     def test_overlap_and_non_word_fill(self):
         data = image([(4, 0x1000, 16, 0, bytes(range(16))), (0x104, 0x1005, 7, 0x12345678, b'')])
-        memory = {}
-        entry = replay(data, [(0x1000, 0x2000)], [], lambda at, chunk: memory.update(enumerate(chunk, at)))
-        self.assertEqual(entry, 0x1000)
-        self.assertEqual(
-            bytes(memory[i] for i in range(0x1000, 0x1010)),
-            bytes(range(5)) + bytes.fromhex('78563412785634') + bytes(range(12, 16)),
-        )
         r = parse_ldr(data)[2]
         self.assertEqual(self.native.expand(data, r.offset, 1, 5), bytes.fromhex('5634127856'))
         self.assertEqual(self.native.inspect(data)[0], 0)
@@ -77,17 +70,15 @@ class LdrTests(unittest.TestCase):
     def test_all_records_checked_before_write(self):
         data = bytearray(image([(4, 0x1000, 4, 0, b'abcd')]))
         data[-1] ^= 1
-        writes = []
         with self.assertRaises(ValueError):
-            replay(data, [(0x1000, 0x2000)], [], lambda *args: writes.append(args))
-        self.assertEqual(writes, [])
+            parse_ldr(data)
         self.assertNotEqual(self.native.inspect(data)[0], 0)
 
     def test_protected_source_and_unknown_flags(self):
         data = image([(4, 0x1000, 4, 0, b'abcd')])
         self.assertNotEqual(self.native.inspect(data, protected=((0x1002, 0x1003),))[0], 0)
         with self.assertRaises(ValueError):
-            replay(data, [(0x1000, 0x2000)], [(0x1002, 0x1003)], lambda *args: None)
+            validate_memory(parse_ldr(data), [(0x1000, 0x2000)], [(0x1002, 0x1003)])
         unknown = image([(0x404, 0x1000, 4, 0, b'abcd')])
         with self.assertRaises(ValueError):
             parse_ldr(unknown)
@@ -113,7 +104,7 @@ class LdrTests(unittest.TestCase):
             if rng.randrange(4) == 0:
                 data = data[: rng.randrange(len(data))]
             try:
-                replay(data, [(0x1000, 0x10000)], [], lambda *args: None)
+                validate_memory(parse_ldr(data), [(0x1000, 0x10000)])
                 valid = True
             except ValueError:
                 valid = False

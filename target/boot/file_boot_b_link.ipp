@@ -11,7 +11,6 @@ volatile U32 b_dev_once XYF_DATA = 0;   // the choice came from choose_dev
 volatile U32 b_patience_ms XYF_DATA = 0;
 volatile U32 b_keepalives XYF_DATA = 0;
 volatile U32 b_catalog_ok XYF_DATA = 0;
-#define XYF_A_STORAGE_WORD a_storage_word
 // B's catalog request in flight while the menu runs (0 none, 1 asked, 2 the blob), since when,
 // the echo count before it, and when A's last answer said its mount failed (0: it did not).
 volatile U32 b_fetching XYF_DATA = 0;
@@ -88,7 +87,5 @@ bool b_ask(Stock121PeerSession& session, U32 value, U32 wait_ms) {
 // b: one tagged command item.
 bool b_send(Stock121PeerSession& session, U32 item, U32 wait_ms = xyf_boot::command_ms) {
     usb_menu::rpc_reset(item);                      // a leaves RPC mode on every b_send item
-    // The low three bits stay 0 (a's bootloader's select takes the argument & 7: the user area).
-    return b_ask(session, Stock121PeerSession::command_tag << 16 | (item & 0xffu) << 8 | (++b_sequence << 3 & 0xf8u),
-                 wait_ms);
+    return b_ask(session, peer_services::command_value(item, ++b_sequence), wait_ms);
 }

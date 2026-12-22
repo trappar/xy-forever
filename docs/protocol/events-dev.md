@@ -55,7 +55,7 @@ Request: empty (the device ignores any payload).
 On an error: the status only. Errors: none of its own. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Answered while busy (rule `busy`).
 Since 1.0.
 
-Types 0x05, 0x34, 0x42, 0x4c are internal test commands, described only in the spec file; tools must not send them.
+Types 0x05, 0x34, 0x42 are internal test commands, described only in the spec file; tools must not send them.
 
 ## Reserved for later versions
 
@@ -65,7 +65,9 @@ retired, never reused: the test command `diag.guard` until 1.13 (the watchdog gu
 command `diag.hang` until 1.13. Types 0x40..0x40: retired, never reused: `library.set_default` until 1.44 (made a library entry the default and ran its content
 switch; `config.boots_next` with `prepare` does that since 1.45). Types 0x44..0x44: retired, never reused: `mods.apply` until 1.45 (assembling mod firmware on
 the device; XY Forever no longer builds mods). Types 0x48..0x48: retired, never reused: `tfw.check_role` (a firmware check with the selected processor's own OTP
-keys for a one-off device probe), removed before the first release. Types 0x4f..0x4f: retired, never reused: `packs.manage` until 1.38 (a pack's import over
-serial, its status, trace and timing; enable, disable and delete saves). Since 1.39 a tool puts the `.tfw` in `/yaffs2/xy-forever/inbox` (MTP, or a file write),
-saves the packs turned on and the delete marks with `config.set` version 2, and the next boot's plan imports, links and deletes them (`job.status` follows each
-step). Types 0x61..0x64: new developer commands. Types 0x66..0x7f: new developer commands. Types 0xd0..0xdf: events, seq 0 (0xD0 log, 0xD1 progress).
+keys for a one-off device probe), removed before the first release. Types 0x4c..0x4c: retired, never reused: the test command `dev.a_rehearsal` (an install
+image sent to processor A's memory and checked there, nothing written); no released build answered it. Types 0x4f..0x4f: retired, never reused: `packs.manage`
+until 1.38 (a pack's import over serial, its status, trace and timing; enable, disable and delete saves). Since 1.39 a tool puts the `.tfw` in
+`/yaffs2/xy-forever/inbox` (MTP, or a file write), saves the packs turned on and the delete marks with `config.set` version 2, and the next boot's plan imports,
+links and deletes them (`job.status` follows each step). Types 0x61..0x64: new developer commands. Types 0x66..0x7f: new developer commands. Types 0xd0..0xdf:
+events, seq 0 (0xD0 log, 0xD1 progress).

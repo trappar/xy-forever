@@ -267,40 +267,36 @@ uint32_t home_pump() {
 #endif
     if (!pack_import_active && !uninstall_active()) stage2_turn();
     XYF_LAP(lap_stage2);
-    rehearsal_pump();
-    XYF_LAP(lap_rehearsal);
-    if (!rehearsal_active()) {
-        if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
-            pack_import_pump();
-            XYF_LAP(lap_pack_import);
-            pack_job_pump(); // a boot plan's pack step
-            XYF_LAP(lap_pack_job);
-            recovery_turn();
-            report_turn();
-            package_turn();
-            XYF_LAP(lap_turns);
-            job_pump(); // a slice of the running job
-            XYF_LAP(lap_job);
-            if (uninstall_turn()) home_reboot(uninstall_restart);
-            XYF_LAP(lap_uninstall);
-        }
-        boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
-        XYF_LAP(lap_sweep);
-        stream_turn(); // a streamed write left without data
-        read_stream_turn(); // a read stream left without requests
-        hash_turn(); // a file.hash's reads, a slice per pass
-        list_turn(); // a listing left without its next page
-        XYF_LAP(lap_streams);
-        settle_turn(); // a window close still out
-        XYF_LAP(lap_settle);
-        menu_log_turn(); // jobs' lines; the log's file read or written once quiet
-        XYF_LAP(lap_menu_log);
-        if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
-            settle_writes();
-        XYF_LAP(lap_close);
+    if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
+        pack_import_pump();
+        XYF_LAP(lap_pack_import);
+        pack_job_pump(); // a boot plan's pack step
+        XYF_LAP(lap_pack_job);
+        recovery_turn();
+        report_turn();
+        package_turn();
+        XYF_LAP(lap_turns);
+        job_pump(); // a slice of the running job
+        XYF_LAP(lap_job);
+        if (uninstall_turn()) home_reboot(uninstall_restart);
+        XYF_LAP(lap_uninstall);
     }
+    boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
+    XYF_LAP(lap_sweep);
+    stream_turn(); // a streamed write left without data
+    read_stream_turn(); // a read stream left without requests
+    hash_turn(); // a file.hash's reads, a slice per pass
+    list_turn(); // a listing left without its next page
+    XYF_LAP(lap_streams);
+    settle_turn(); // a window close still out
+    XYF_LAP(lap_settle);
+    menu_log_turn(); // jobs' lines; the log's file read or written once quiet
+    XYF_LAP(lap_menu_log);
+    if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
+        settle_writes();
+    XYF_LAP(lap_close);
 #if defined(XYF_MTP_USB)
-    composite_turn(); // the driver's pass, the HELLO bound (fallback restart)
+    composite_turn(); // the driver's pass
 #endif
     mtp_pump(); // responder steps for a slice (one file request each)
 #if defined(XYF_MTP_USB)
@@ -447,18 +443,12 @@ struct Command {
     void (*run)(uint8_t seq, const uint8_t* payload, U32 length);
 };
 static const Command commands[] = {
-#if defined(XYF_MTP_USB)
-    {t_mtp_usb, mtp_usb_command}, // the probe (test build only)
-#endif
 #if defined(XYF_CRASH_TRIGGER)
     {t_crash, crash_command}, // a fault on purpose (test build only)
 #endif
     {P::t_uninstall_start, uninstall_command},
     {P::t_recovery, recovery_command},
     {P::t_restore_status, restore_command},
-#if defined(XYF_A_STAGE)
-    {P::t_a_rehearsal, rehearsal_command},
-#endif
     {t_mtp_tunnel, mtp_tunnel}, // the test transport
     {P::t_package_session, package_session},
     {P::t_package_list, package_list},
@@ -505,9 +495,6 @@ static const Command commands[] = {
 // A test build's own types, outside the busy rule: each checks for itself (MTP's responder answers Device_Busy, as on
 // its own interface).
 static bool test_type(U32 type) {
-#if defined(XYF_MTP_USB)
-    if (type == t_mtp_usb) return true;
-#endif
 #if defined(XYF_CRASH_TRIGGER)
     if (type == t_crash) return true;
 #endif
@@ -532,9 +519,6 @@ static U32 home_receive_chunk() {
         return 0;
     }
     ++r.rx_events;
-#if defined(XYF_MTP_USB)
-    if (avail) composite_byte(); // mark 10 once
-#endif
     // Straight from the receive ring into the frame, as many bytes as it still lacks.
     for (U32 left = avail < rx_step_bytes ? avail : rx_step_bytes;;) {
         const U32 room = P::room(parser), most = room < left ? room : left;
@@ -579,9 +563,6 @@ static U32 home_receive_chunk() {
             if (!pack_import_active && !uninstall_active())
                 if (!s2_tried) stage2_load(); // once per boot, before the reply
             hello(seq);
-#if defined(XYF_MTP_USB)
-            composite_hello(); // the composite stays this boot; mark 11, marks end
-#endif
         } else if (!home_greeted) status_only(type, seq, P::s_state);
         else if (off) status_only(type, seq, P::s_serial_off); // answered at once, nothing done
         else if (!c && !stage2_loaded()) status_only(type, seq, P::s_unsupported); // busy or not
@@ -626,7 +607,6 @@ void menu_release() {
     if (composite_on) { // our driver leaves (stop(0), unregister, frees)
         composite_on = 0;
         mu::leave();
-        mu::set_mark_hook(0);
     } // then stop(1) as every boot (teardown skipped: flag 0)
 #endif
     usb_stop();

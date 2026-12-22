@@ -264,22 +264,21 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'rename',
                 T_FILES,
-                'in %s (created, removed; build 169+): put a.txt (2,500 B); mv it to '
+                'in %s (created, removed): put a.txt (2,500 B); mv it to '
                 'sub/b.txt; mv sub to sub2 (a whole folder with a file in it); ls; get '
                 'sub2/b.txt identical; mv onto an existing name: state; rm all' % FILES_DIR,
             ),
             (
                 'copy',
                 T_FILES,
-                'in %s (created, removed; build 170+): put a.bin (%d B); cp it to b.bin '
+                'in %s (created, removed): put a.bin (%d B); cp it to b.bin '
                 '(on the device); get both identical; cp onto an existing name: state; rm all'
                 % (FILES_DIR, COPY_BYTES),
             ),
             (
                 'content-scratch',
                 T_FILES,
-                'put %s (2,500 B; build 168+: the content folder), get it '
-                'identical, rm it; ls content/: gone' % CONTENT_SCRATCH,
+                'put %s (2,500 B, the content folder), get it identical, rm it; ls content/: gone' % CONTENT_SCRATCH,
             ),
             ('writes-restart', T_GONE + T_BACK, 'REBOOT --to menu'),
             ('after-restart', T_ANSWER, 'file and default unchanged on the fresh boot; no scratch entry'),
@@ -743,10 +742,10 @@ class Pass:
         self.state['default'] = fields['default']
         return 'default %s (%s seq %d)' % (fields['default'], Path(path).name, seq)
 
-    def read_metadata(self, folder, artifact, *extra, names=None):
+    def read_metadata(self, folder, artifact, *extra):
         from device_pass_library import read_metadata
 
-        return read_metadata(self, folder, artifact, extra, names, StepFail)
+        return read_metadata(self, folder, artifact, extra, StepFail)
 
     def step_read_info(self):
         folder = LIBRARY + '/' + self.state['default']
@@ -1204,7 +1203,7 @@ class Pass:
         decoded, usb = self.status()
         server = (decoded or {}).get('remote_read') or {}
         if 'b_windows' not in server:
-            raise StepFail('status: no file server block with the write-window fields (a build before 163?)')
+            raise StepFail('status: no file server block with the write-window fields')
         return decoded, usb, server
 
     def settled(self, before, what):
@@ -1533,13 +1532,12 @@ WRITE_REQ = ids.COMMANDS[P.FILE_WRITE]['request']
 
 def filler(n):
     """Staged bytes without 0x58 ('X'), so no frame start can appear inside the data."""
-    return bytes(i & 0x3F for i in range(n))
+    return (bytes(range(64)) * ((n + 63) // 64))[:n]
 
 
 def build_identity(build_dir):
     """(image, release version, mode, cmds bitmap) the HELLO of this build must show: its manifest (image: the
-    first 8 hex digits of its candidate's SHA-256), and the bitmap the spec gives for its mode (xyf_build.usb_switches,
-    as --verify checks it)."""
+    first 8 hex digits of its candidate's SHA-256), and the bitmap the spec gives (as --verify checks it)."""
     manifest = json.loads((Path(build_dir) / 'manifest.json').read_text())
     if manifest.get('schema') != xyf_build.MANIFEST_SCHEMA:
         raise ValueError(
@@ -1549,7 +1547,7 @@ def build_identity(build_dir):
         xyf_build.image_name(manifest['candidate_sha256']),
         manifest['version'],
         manifest['mode'],
-        P.answered(xyf_build.usb_switches(manifest['mode'])),
+        P.answered(()),
     )
 
 

@@ -90,8 +90,8 @@ class Rehearsal:
         if mode != MODE:  # the product's uninstall writes stock 1.2.1 to the boot partition: never here
             raise Failed('the device runs mode=%s, not the rehearsal build (mode=%s): not started' % (mode, MODE))
         code, job = device_jobs.job_status(self.dev)
-        if not code and job and job.get('state') == 1:
-            raise Failed('a job is running (%s): not started' % job.get('detail'))
+        if not code and 0 < job['phase'] < device_jobs.DONE:
+            raise Failed('a job is running (%s): not started' % job['detail'])
         if self.read(XYF + '/onboarding.json') != SETUP_DONE:
             raise Failed('the first start has not ended: not started')
         return hello
@@ -170,9 +170,7 @@ class Rehearsal:
     def put_back_settings(self):
         if self.settings is None:
             return
-        code = store.unless_busy(
-            self.dev, lambda: (host_write.put(self.dev, self.settings, SETTINGS, say=lambda _: None),)
-        )[0]
+        code = host_write.put(self.dev, self.settings, SETTINGS, say=lambda _: None)
         if code:
             raise Failed('settings.json not written back: %s' % P.status_name(code))
 

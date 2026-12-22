@@ -16,11 +16,6 @@ bool same(const Byte* a, const Byte* b, U32 size) {
     for (U32 i = 0; i < size; ++i) difference |= a[i] ^ b[i];
     return !difference;
 }
-bool hash_image(const Byte* image, U32 size, hash::Digest& out) {
-    hash::Sha256 hash;
-    return hash.update(image, size) && hash.finish(out);
-}
-U32 crc_image(const Byte* image, U32 size) { return zip::crc32_update(0xffffffffu, image, size) ^ 0xffffffffu; }
 // Copy count bytes; word-wise when both ends are aligned (boot buffers are uncached).
 void copy_bytes(Byte* to, const Byte* from, U32 count) {
     typedef U32 __attribute__((may_alias)) Word;
@@ -33,59 +28,9 @@ U32 batch(U32 next, U32 sectors) {
     U32 remaining = sectors + 1 - next;
     return remaining < maximum_sectors ? remaining : maximum_sectors;
 }
-bool operation(U32 value) { return value == 7 || value == 0x11 || value == 0x12 || value == 0x18; }
-bool command(const Request& request) {
-    if (request.operation == 7 || request.operation == 0x11) return !request.argument0 && !request.argument1;
-    if (request.operation == 0x18) return request.argument0 <= 1 && !request.argument1;
-    if (request.operation == 0x12)
-        return request.argument0 && request.argument0 <= (maximum_image >> 9) + 1 && request.argument1 &&
-               request.argument1 <= maximum_sectors &&
-               request.argument1 <= (maximum_image >> 9) + 2 - request.argument0;
-    return false;
-}
-}
-Status encode_command(const Request& request, U32 sequence, Byte* output, U32 capacity, U32& produced) {
-    produced = 0;
-    if (!command(request) || sequence > 255 || !output) return Status::argument;
-    if (capacity < 12) return Status::capacity;
-    put(output, request.operation | (sequence << 8));
-    put(output + 4, request.argument0);
-    put(output + 8, request.argument1);
-    produced = 12;
-    return Status::ok;
-}
-Status decode_command(const Byte* bytes, U32 size, Request& request, U32& sequence) {
-    request.operation = 0;
-    request.argument0 = 0;
-    request.argument1 = 0;
-    sequence = 0;
-    if (!bytes || size != 12) return Status::argument;
-    const U32 header = get(bytes);
-    Request decoded = {header & 255, get(bytes + 4), get(bytes + 8)};
-    if ((header >> 16) || !command(decoded)) return Status::protocol;
-    request = decoded;
-    sequence = (header >> 8) & 255;
-    return Status::ok;
-}
-Status encode_result(U32 op, U32 sequence, U32 result, Byte* output, U32 capacity, U32& produced) {
-    produced = 0;
-    if (!operation(op) || sequence > 255 || !output) return Status::argument;
-    if (capacity < 8) return Status::capacity;
-    put(output, op | (sequence << 8));
-    put(output + 4, result);
-    produced = 8;
-    return Status::ok;
-}
-Status decode_result(const Byte* bytes, U32 size, U32 op, U32 sequence, U32& result) {
-    result = 0;
-    if (!bytes || size != 8 || !operation(op) || sequence > 255) return Status::argument;
-    if (get(bytes) != (op | (sequence << 8))) return Status::protocol;
-    result = get(bytes + 4);
-    return Status::ok;
 }
 Server::Server()
-    : image_(0), size_(0), crc_(0), sectors_(0), next_sector_(1), digest_(), phase_(Phase::stopped),
-      metadata_read_(false), recheck_(true) {}
+    : image_(0), size_(0), crc_(0), sectors_(0), next_sector_(1), phase_(Phase::stopped), metadata_read_(false) {}
 void Server::begin() {
     stop();
     phase_ = Phase::waiting;
@@ -101,29 +46,7 @@ void Server::stop() {
 }
 bool Server::ready() const { return phase_ == Phase::ready; }
 Phase Server::phase() const { return phase_; }
-Status Server::freeze(const Byte* image, U32 size, const hash::Digest& admitted) {
-    if (phase_ != Phase::waiting) return Status::stopped;
-    if (!image || !size || size > maximum_image) {
-        stop();
-        return Status::argument;
-    }
-    hash::Digest actual;
-    if (!hash_image(image, size, actual) || !hash::equal(actual, admitted)) {
-        stop();
-        return Status::identity;
-    }
-    image_ = image;
-    size_ = size;
-    digest_ = actual;
-    crc_ = crc_image(image, size);
-    recheck_ = true;
-    // Stock reads one extra sector even when the logical length is aligned.
-    sectors_ = (size >> 9) + 1;
-    next_sector_ = 1;
-    phase_ = Phase::select;
-    return Status::ok;
-}
-Status Server::freeze_unhashed(const Byte* image, U32 size, U32 crc) {
+Status Server::freeze(const Byte* image, U32 size, U32 crc) {
     if (phase_ != Phase::waiting) return Status::stopped;
     if (!image || !size || size > maximum_image) {
         stop();
@@ -131,29 +54,8 @@ Status Server::freeze_unhashed(const Byte* image, U32 size, U32 crc) {
     }
     image_ = image;
     size_ = size;
-    digest_ = hash::Digest();
     crc_ = crc;
-    recheck_ = false;
-    sectors_ = (size >> 9) + 1;
-    next_sector_ = 1;
-    phase_ = Phase::select;
-    return Status::ok;
-}
-Status Server::freeze_hashing(const Byte* image, U32 size, hash::Digest& digest) {
-    if (phase_ != Phase::waiting) return Status::stopped;
-    if (!image || !size || size > maximum_image) {
-        stop();
-        return Status::argument;
-    }
-    if (!hash_image(image, size, digest)) {
-        stop();
-        return Status::identity;
-    }
-    image_ = image;
-    size_ = size;
-    digest_ = digest;
-    crc_ = crc_image(image, size);
-    recheck_ = true;
+    // Stock reads one extra sector even when the logical length is aligned.
     sectors_ = (size >> 9) + 1;
     next_sector_ = 1;
     phase_ = Phase::select;
@@ -170,13 +72,6 @@ Status Server::process(const Request& req, Byte* out, U32 capacity, U32& produce
         }
         if (req.argument0 == 0 && metadata_read_ && next_sector_ == sectors_ + 1 &&
             (phase_ == Phase::data || phase_ == Phase::restore || phase_ == Phase::release)) {
-            // Last point the owner can refuse: on the stock link, generic 7 is
-            // acknowledged by the stock slave ISR before this code sees it, so
-            // the owner's final identity check happens on restore instead.
-            if (recheck_ && crc_image(image_, size_) != crc_) {
-                stop();
-                return Status::identity;
-            }
             phase_ = Phase::release;
             return Status::ok;
         }
@@ -189,8 +84,7 @@ Status Server::process(const Request& req, Byte* out, U32 capacity, U32& produce
         put(out + 8, crc_);
         out[12] = 1;
         for (U32 i = 0; i < 8; ++i) out[16 + i] = extension[i];
-        put(out + 24, 1);
-        for (U32 i = 0; i < 32; ++i) out[28 + i] = digest_.bytes[i];
+        put(out + 24, 1); // then the digest: zero
         produced = sector_bytes;
         metadata_read_ = true;
         phase_ = Phase::data;
@@ -209,7 +103,6 @@ Status Server::process(const Request& req, Byte* out, U32 capacity, U32& produce
             return Status::ok;
         }
     } else if (req.operation == 7 && req.argument0 == 0 && req.argument1 == 0 && phase_ == Phase::release) {
-        // No veto here: the peer already holds a zero result (see restore).
         phase_ = Phase::ready;
         return Status::ok;
     }
@@ -218,21 +111,20 @@ Status Server::process(const Request& req, Byte* out, U32 capacity, U32& produce
 }
 Client::Client()
     : destination_(0), capacity_(0), size_(0), crc_(0), sectors_(0), next_sector_(1), running_(0xffffffffu), digest_(),
-      phase_(Phase::stopped), hashed_(true) {}
+      phase_(Phase::stopped) {}
 void Client::stop() { phase_ = Phase::stopped; }
 bool Client::ready() const { return phase_ == Phase::ready; }
 Phase Client::phase() const { return phase_; }
 U32 Client::image_size() const { return size_; }
 const hash::Digest& Client::digest() const { return digest_; }
 U32 Client::crc() const { return crc_; }
-Status Client::initialize(Byte* destination, U32 capacity, bool hashed) {
+Status Client::initialize(Byte* destination, U32 capacity) {
     stop();
     size_ = 0;
     crc_ = 0;
     sectors_ = 0;
     next_sector_ = 1;
     running_ = 0xffffffffu;
-    hashed_ = hashed;
     if (!destination || capacity < sector_bytes) return Status::argument;
     destination_ = destination;
     capacity_ = capacity;
@@ -322,9 +214,7 @@ Status Client::accept(U32 result, const Byte* bytes, U32 count) {
                     stop();
                     return Status::protocol;
                 }
-            hash::Digest actual;
-            if ((running_ ^ 0xffffffffu) != crc_ ||
-                (hashed_ && (!hash_image(destination_, size_, actual) || !hash::equal(actual, digest_)))) {
+            if ((running_ ^ 0xffffffffu) != crc_) {
                 stop();
                 return Status::identity;
             }
@@ -337,11 +227,7 @@ Status Client::accept(U32 result, const Byte* bytes, U32 count) {
 }
 Status Client::admit(const hash::Digest& admitted) {
     if (phase_ != Phase::admit) return Status::stopped;
-    // The received bytes were hashed and CRC-checked at the last sector; re-check
-    // the CRC so a change during the caller's admission still stops the agreement.
-    // Hashed transfers re-check the CRC here; unhashed ones checked it at the last sector
-    // and check their boot copy at hand-off (each copy is CRC-checked once).
-    if (!hash::equal(admitted, digest_) || (hashed_ && crc_image(destination_, size_) != crc_)) {
+    if (!hash::equal(admitted, digest_)) {
         stop();
         return Status::identity;
     }

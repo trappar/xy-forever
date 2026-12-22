@@ -20,15 +20,15 @@ uint32_t page_serving() { return a_serving() ? uint32_t(P::s_ok) : uint32_t(P::s
 volatile uint32_t& page_mount() { return mounted; }
 // page_busy only asks; the idle blob collector is not "busy" (it yields to whoever needs storage). page_claim
 // is the ask of work about to use storage: it stops the collector first, then asks.
-bool page_busy() { return rehearsal_active() || recovery_pending || job_running_not_gc() || closing XYF_OR_MTP_BUSY; }
+bool page_busy() { return recovery_pending || job_running_not_gc() || closing XYF_OR_MTP_BUSY; }
 bool page_claim() {
     stop_idle_gc();
     return page_busy();
 }
 bool page_held() { return content_holds(); }
 bool page_finishing() {
-    const bool other = rehearsal_active() || recovery_pending || pack_import_active || package_active || reporting ||
-                       pack_holding || (false XYF_OR_MTP_BUSY);
+    const bool other = recovery_pending || pack_import_active || package_active || reporting || pack_holding ||
+                       (false XYF_OR_MTP_BUSY);
     return page_busy() && !other && (job_state != job_busy || job_kind == 2);
 }
 void* mods_metadata_work() {

@@ -1,7 +1,7 @@
 // Host package transactions over the existing file service, session ABI 1.
-import { sha256 } from './client.ts';
+import { patient } from './busy.ts';
 import type { Client, CallOptions, TransferOptions } from './client.ts';
-import { isXyfError } from './errors.ts';
+import { orMissing } from './errors.ts';
 import { TMP_ROOT, XYF_ROOT } from './paths.ts';
 import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
 const ROOT = XYF_ROOT,
@@ -20,13 +20,10 @@ async function remoteTree(client: Client, folder: string, options: CallOptions):
     todo = [''];
   while (todo.length) {
     const rel = todo.shift()!;
-    let entries;
-    try {
-      entries = await client.listDir(rel ? `${folder}/${rel}` : folder, options);
-    } catch (error) {
-      if (!rel && isXyfError(error, 'not_found')) return null;
-      throw error;
-    }
+    const entries = rel
+      ? await client.listDir(`${folder}/${rel}`, options)
+      : await orMissing(client.listDir(folder, options), null);
+    if (!entries) return null;
     for (const e of entries) {
       const path = rel ? `${rel}/${e.name}` : e.name;
       if (e.kind === 'file') files.set(path, e.size);
@@ -50,16 +47,12 @@ export class PackageSession {
   async command(action: number): Promise<void> {
     await this.client.call('package.session', { version: 1, action, token: this.token }, this.options);
   }
+  /** send, asked again every 20 ms for up to a minute while the OP-XY is busy. */
+  private patient<T>(send: () => Promise<T>): Promise<T> {
+    return patient(this.client, { readMs: 60_000, pollMs: 20, signal: this.options.signal }, send);
+  }
   async acquire(): Promise<void> {
-    for (let waited = 0; ; waited += 20) {
-      try {
-        await this.command(0);
-        break;
-      } catch (error) {
-        if (!isXyfError(error, 'busy') || waited >= 60_000) throw error;
-        await this.client.pause(20, this.options.signal);
-      }
-    }
+    await this.patient(() => this.command(0));
   }
   async sweepScratch(): Promise<void> {
     for (const entry of await this.entries(TMP))
@@ -69,24 +62,11 @@ export class PackageSession {
   }
   async release(): Promise<void> {
     await this.command(2);
-    for (let waited = 0; ; waited += 20) {
-      try {
-        await this.client.listDir('/yaffs2', this.options);
-        return;
-      } catch (error) {
-        if (!isXyfError(error, 'busy') || waited >= 60_000) throw error;
-        await this.client.pause(20, this.options.signal);
-      }
-    }
+    await this.patient(() => this.client.listDir('/yaffs2', this.options));
   }
   async entries(path: string): ReturnType<Client['listDir']> {
     await this.command(1);
-    try {
-      return await this.client.listDir(path, this.options);
-    } catch (error) {
-      if (isXyfError(error, 'not_found')) return [];
-      throw error;
-    }
+    return orMissing(this.client.listDir(path, this.options), []);
   }
   async mkdir(path: string): Promise<void> {
     await this.command(1);
@@ -105,11 +85,10 @@ export class PackageSession {
     await this.mkdir(path);
     return path;
   }
-  /** True: the write checked the received bytes' SHA-256 and the stored file's CRC-32 (1.40), so it needs no holds. */
-  async write(path: string, data: Uint8Array, onProgress?: TransferOptions['onProgress']): Promise<boolean> {
+  async write(path: string, data: Uint8Array, onProgress?: TransferOptions['onProgress']): Promise<void> {
     await this.command(1);
     const options: TransferOptions = onProgress ? { ...this.options, onProgress } : this.options;
-    return (await this.client.writeFile(path, data, options)).hashed;
+    await this.client.writeFile(path, data, options);
   }
   /** True: source renamed to target; false: it could not be (sent instead). */
   async move(source: string, target: string): Promise<boolean> {
@@ -118,13 +97,6 @@ export class PackageSession {
       () => true,
       () => false,
     );
-  }
-  /** Does the file stored at path hold data? By its SHA-256: hashed on the device (1.32), else read back over USB. */
-  async holds(path: string, data: Uint8Array): Promise<boolean> {
-    await this.command(1);
-    const expected = await sha256(data),
-      actual = await this.client.fileSha256(path, data.length, this.options);
-    return actual.length === expected.length && actual.every((byte, index) => byte === expected[index]);
   }
   async erase(path: string): Promise<void> {
     for (const entry of await this.entries(path)) {
@@ -150,18 +122,15 @@ export class PackageSession {
       throw new Error('unsafe package name');
     const scratch = await this.scratch();
     const sorted = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    // Each write_end checked the received bytes (1.40: by SHA-256 too) and compared the file read back by CRC-32; a
-    // file it did not hash is checked as stored now, before the one publishing rename (hashed on the device from 1.32).
-    const unhashed: [string, Uint8Array][] = [];
+    // Each write checked the received bytes by SHA-256 and compared the file read back by CRC-32 (stream.ts), so
+    // nothing is hashed again before the one publishing rename.
     for (const [name, data] of sorted) {
       const from = moved.get(name);
       if (from && (await this.move(from, `${scratch}/${name}`))) continue;
       const progress = onFileProgress && ((done: number) => onFileProgress(name, done, data.length));
-      if (!(await this.write(`${scratch}/${name}`, data, progress))) unhashed.push([name, data]);
+      await this.write(`${scratch}/${name}`, data, progress);
       onFileProgress?.(name, data.length, data.length);
     }
-    for (const [name, data] of unhashed)
-      if (!(await this.holds(`${scratch}/${name}`, data))) throw new Error(`package read-back differs: ${name}`);
     await this.swap(scratch, target);
   }
   /** Puts the package staged in scratch in target's place by one rename, the old one (if any) erased after. */

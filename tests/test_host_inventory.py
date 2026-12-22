@@ -18,6 +18,9 @@ class ReadOnlyDevice:
     contents = {'op1_factory.json': b'catalog', 'presets/a': b'a' * 1024, 'empty': b''}
 
     def call(self, command, payload, timeout):
+        if command == P.ids.HASH_FILE:
+            data = self.contents[payload[len('/yaffs2/content/') : -1].decode()]
+            return 0, struct.pack('<I', len(data)) + hashlib.sha256(data).digest()
         assert command == P.ids.STORAGE_SPACE and payload == struct.pack('<I', 1)
         return 0, struct.pack('<IQ', 1, 2**33)
 
@@ -31,10 +34,6 @@ class ReadOnlyDevice:
                 name, slash, _ = path[len(prefix) :].partition('/')
                 entries.add((1 if slash else 0, 0 if slash else len(data), name.encode()))
         return 0, sorted(entries)
-
-    def read_file(self, remote, offset):
-        data = self.contents[remote[len('/yaffs2/content/') :]]
-        return 0, data[offset : offset + P.ids.MAX_READ]
 
 
 class HostInventoryTest(unittest.TestCase):
@@ -81,11 +80,9 @@ class HostInventoryTest(unittest.TestCase):
 
     def test_incomplete_and_failed_reads_cannot_return_a_match(self):
         dev = ReadOnlyDevice()
-        with patch.object(dev, 'read_file', return_value=(0, b'')), self.assertRaisesRegex(ValueError, 'listed .*read'):
-            host_inventory.read_inventory(dev)
         with patch.object(dev, 'list_dir', return_value=(P.ids.S_STORAGE, [])), self.assertRaisesRegex(OSError, 'list'):
             host_inventory.read_inventory(dev)
-        with patch.object(dev, 'read_file', return_value=(P.ids.S_LINK, b'')), self.assertRaisesRegex(OSError, 'read'):
+        with patch.object(dev, 'call', return_value=(P.ids.S_LINK, b'')), self.assertRaisesRegex(OSError, 'read'):
             host_inventory.read_inventory(dev)
 
     def test_truncated_directory_reply_cannot_masquerade_as_an_empty_folder(self):

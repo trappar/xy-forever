@@ -100,21 +100,3 @@ def validate_memory(records, allowed, protected=()):
             raise ValueError(f'Write outside allowed RAM at {r.target:#x}')
         if any(lo < r.target + r.count and r.target < hi for lo, hi in protected):
             raise ValueError(f'Write overlaps live loader/source/stack at {r.target:#x}')
-
-
-def replay(data, allowed, protected, write):
-    """Host replay: validate immutable stream before any callback writes."""
-    data = bytes(data)
-    records = parse_ldr(data)
-    validate_memory(records, allowed, protected)
-    for r in records[1:-1]:
-        pattern = struct.pack('<I', r.argument)
-        for delta in range(0, r.count, 4096):
-            amount = min(4096, r.count - delta)
-            chunk = (
-                (pattern * ((amount + 3) // 4))[:amount]
-                if r.fill
-                else data[r.offset + 16 + delta : r.offset + 16 + delta + amount]
-            )
-            write(r.target + delta, chunk)
-    return records[-1].target

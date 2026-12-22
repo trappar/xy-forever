@@ -2,15 +2,11 @@
 //: one driver slot, start/stop, descriptors built from the driver tables, the stack's
 // OUT urb queue (completion when full or on a short packet, a packet parks while no urb is active,
 // recycle only appends, kick / kick_rx resume), IN urbs completing later through urb_sent, and the
-// stop/deconfigure teardown that frees queued OUT urbs without a callback. Also the
-// serial service (CDC) in the slot before and after, stop(arg) closing GP timer 7 only for arg != 0 and a
-// start with the timer closed never returning (candidate 1), progress marks, and freezes injected at
-// every stock step (each in a forked child) leaving the marks file naming that step.
+// stop/deconfigure teardown that frees queued OUT urbs without a callback, and stop(arg)
+// closing GP timer 7 only for arg != 0.
 #include "usb/mtp_usb.hpp"
 #include "../../native/mtp_responder.hpp"
-#include <sys/wait.h>
 #include <time.h>
-#include <unistd.h>
 #include <algorithm>
 #include <deque>
 #include <sanitizer/asan_interface.h>
@@ -38,13 +34,6 @@ bool started;
 uint32_t flags_word;
 bool timer_open = true;
 std::vector<uint32_t> stops, starts;
-// Freeze injection: the n-th call of one stock step never returns (a Freeze is thrown out of it).
-struct Freeze {};
-enum Op : uint32_t { op_none, op_stop, op_register, op_start, op_alloc, op_submit, op_unregister, op_ops };
-uint32_t freeze_op, freeze_nth, calls[op_ops];
-void step(Op op) {
-    if (++calls[op] == freeze_nth && op == freeze_op) throw Freeze();
-}
 Driver other = {"other", 0, 0, 0, 0, 0, 0, 0};
 void boot() {                          // a boot before USB: empty slot, nothing started
     slot = 0;
@@ -53,7 +42,6 @@ void boot() {                          // a boot before USB: empty slot, nothing
     timer_open = true;
     stops.clear();
     starts.clear();
-    for (uint32_t& c : calls) c = 0;
 }
 int masked;
 // One OUT endpoint: its active urb (ep.active), its queue, a packet parked while no urb is active.
@@ -205,19 +193,16 @@ bool deliver(OutEp& o, const uint8_t* p, uint32_t n) { // one packet into the ac
 bool deliver(const uint8_t* p, uint32_t n) { return deliver(mtp_out, p, n); }
 // Port
 int reg(Driver* d) {
-    step(op_register);
     REQUIRE(!masked);
     if (slot) return -1;
     slot = d;
     return 0;
 }
 void unreg(Driver* d) {
-    step(op_unregister);
     if (slot == d) slot = 0;
 }
 void stop(uint32_t arg) { // 88a34fec
     stops.push_back(arg);
-    step(op_stop);
     if (started) { // teardown only while the init flag is set
         started = false;
         flush(); // event 0xf -> 88a08ab4
@@ -230,15 +215,13 @@ void start(uint32_t flags) { // 88a35044: its own stop(0) finds nothing (never c
     starts.push_back(flags);
     REQUIRE(!started && flags == kCompositeFlags);
     flags_word = flags;
-    if (!timer_open) throw Freeze(); // a re-open does not tick: the 5-tick wait never ends
-    step(op_start); // the controller init's 5-tick wait (88a0bfec)
+    REQUIRE(timer_open); // a re-open does not tick: the controller init's 5-tick wait (88a0bfec) never ends
     REQUIRE(slot); // bit 9: no class registers; ours must be in the slot
     started = true;
     isr_event(1);
     isr_event(2);
 }
 Urb* alloc(uintptr_t dev, uint32_t ep, uint32_t len) {
-    step(op_alloc);
     REQUIRE(dev == kDev && started);
     REQUIRE(ep == kBulkOut || ep == kSerialOut || ep == kSerialIn || ep == kBulkIn);
     if (!endpoints) return 0; // 88a092ee: no endpoint has this address
@@ -255,7 +238,6 @@ Urb* alloc(uintptr_t dev, uint32_t ep, uint32_t len) {
     return u;
 }
 int submit_in(Urb* u) {
-    step(op_submit);
     REQUIRE(masked && (u->ep == uintptr_t(&ep_in) || u->ep == uintptr_t(&ep_ser_in)) && u->wanted <= u->size);
     in_pending.push_back(u);
     return 0;
@@ -464,17 +446,34 @@ static void run_until_response(std::vector<uint8_t>& data, std::vector<uint8_t>&
     REQUIRE(false);
 }
 
-// The probe's sink hook sees exactly the sink's data, in order.
-static std::vector<uint8_t> hooked;
-static unsigned hook_starts;
-static void hook(const uint8_t* data, uint32_t n, bool first) {
-    if (first) {
-        REQUIRE(!data && !n);
-        ++hook_starts;
-        hooked.clear();
-        return;
+// An MTP handler that takes every byte and answers each command (a delivery of 12 bytes with type 1) with OK.
+namespace taker {
+std::vector<uint8_t> got, reply;
+bool flush_inside; // the next delivery is interrupted by a deconfigure
+uint32_t deliver(const uint8_t* d, uint32_t n) {
+    REQUIRE(n && n <= kHandlerPiece);
+    got.insert(got.end(), d, d + n);
+    if (n == 12 && get16(d + 4) == 1) {
+        const std::vector<uint8_t> r = container(3, 0x2001, get32(d + 8), {});
+        reply.insert(reply.end(), r.begin(), r.end());
     }
-    hooked.insert(hooked.end(), data, data + n);
+    if (flush_inside) {
+        flush_inside = false;
+        stack::isr_event(0xa);
+    }
+    return n;
+}
+uint32_t pending() { return uint32_t(reply.size()); }
+uint32_t length() { return reply.empty() ? 0 : get32(reply.data()); }
+uint32_t take(uint8_t* out, uint32_t n) {
+    std::copy(reply.begin(), reply.begin() + n, out);
+    reply.erase(reply.begin(), reply.begin() + n);
+    return n;
+}
+bool idle() { return true; }
+void cancel(bool) { reply.clear(); }
+uint16_t status() { return 0x2001; }
+const Handler handler = {deliver, pending, length, take, idle, cancel, status};
 }
 
 // Every OUT urb live after a configure: ours (MTP, serial) and the stack's own (one per OUT endpoint at each
@@ -579,12 +578,12 @@ static void serial() {
         for (uint32_t i = 0; i != n; ++i) REQUIRE(stack::host_serial[i] == uint8_t(i * 7 + n));
     }
     stack::host_serial.assign(2024, 0);
-    // MTP and serial interleaved: a GetDeviceInfo while a serial reply is in flight.
+    // MTP and serial interleaved: a command while a serial reply is in flight.
     std::vector<uint8_t> mdata, resp;
     REQUIRE(serial_write(reply.data(), 1000) == 1000);
-    host_out(container(1, op_get_device_info, 40, {}));
+    host_out(container(1, 0x1001, 40, {}));
     run_until_response(mdata, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok && stack::host_serial.size() == 3024);
+    REQUIRE(get32(resp.data() + 8) == 40 && stack::host_serial.size() == 3024);
     // Deconfigure with serial urbs held (ring full): ours freed by us, the stack's by its flush.
     const uint32_t held1 = stats().serial_held;
     for (uint32_t off = 0; !stack::ser_out.has_parked; off += kMaxPacket) {
@@ -596,8 +595,8 @@ static void serial() {
     stack::isr_event(0xa);
     pass();
     REQUIRE(state() == State::started && stack::live.empty());
-    uint8_t sink[4096];
-    while (serial_read(sink, sizeof(sink))) {}
+    uint8_t rest[4096];
+    while (serial_read(rest, sizeof(rest))) {}
     stack::isr_event(6);
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == all_out());
@@ -612,73 +611,44 @@ static void serial() {
     stack::isr_event(6);
     pass(); // the flush completes the old urb
     REQUIRE(state() == State::configured && stack::in_pending.empty());
-    host_out(container(1, op_get_device_info, 41, {}));
+    host_out(container(1, 0x1001, 41, {}));
     run_until_response(mdata, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok);
+    REQUIRE(get32(resp.data() + 8) == 41);
     REQUIRE(serial_write(reply.data(), 10) == 10);
     stack::service_in();
 }
 
-static bool flushed_inside;
-static void flush_inside_pump(const uint8_t*, uint32_t n, bool first) {
-    if (!first && n && !flushed_inside) {
-        flushed_inside = true;
-        stack::isr_event(0xa);
-    }
-}
-
-static uint32_t opens_deconfigures; // the kick build's opens after the sink (session())
 static void session() {
-    std::vector<uint8_t> data, resp;
     stack::boot();
-    REQUIRE(begin(stack::port) && state() == State::started && stack::slot == driver());
-    REQUIRE(!begin(stack::port));
+    stack::slot = &stack::other; // the slot taken: refused, nothing started
+    REQUIRE(!begin(stack::port, taker::handler) && state() == State::off && stack::starts.empty());
+    stack::slot = 0;
+    REQUIRE(begin(stack::port, taker::handler) && state() == State::started && stack::slot == driver());
+    REQUIRE(!begin(stack::port, taker::handler));
     REQUIRE(stack::starts == std::vector<uint32_t>({kCompositeFlags}) && stack::stops.empty()); // one start, no stop
     enumerate();
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == all_out()); // ours + the stack's own
     REQUIRE(stack::active() && stack::mtp_out.queue.size() == kOutUrbs); // the stack's urb is active first
     REQUIRE(stack::active(stack::ser_out) && stack::ser_out.queue.size() == kSerialOutUrbs);
-    // GetDeviceInfo before a session (allowed), then OpenSession.
-    host_out(container(1, 0x1001, 1, {}));
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok && get32(resp.data() + 8) == 1);
-    REQUIRE(data.size() > 40 && get16(data.data() + 6) == 0x1001 && get16(data.data() + 12) == 100);
-    REQUIRE(get32(data.data() + 14) == 6);
-    host_out(container(1, 0x1002, 2, {1}));
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok && data.empty());
-    REQUIRE(stats().device_infos == 1 && stats().sessions_opened == 1 && stats().sessions_closed == 0);
-    host_out(container(1, 0x1002, 3, {1}));
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_session_already_open);
-    host_out(container(1, 0x1234, 4, {}));
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_operation_not_supported);
-    // 1 MiB counted sink: paced by the urbs; every pass bounded.
+    // 1 MiB to the handler: paced by the urbs, in order; every pass bounded.
     const uint32_t mib = 1u << 20;
-    host_out(container(1, op_test_sink, 5, {mib}));
-    std::vector<uint8_t> payload = container(2, op_test_sink, 5, {}, mib);
-    uint32_t sum = 0;
-    for (uint32_t i = 0; i != mib; ++i) {
-        payload.push_back(uint8_t(i * 13 + (i >> 11)));
-        sum += payload.back();
-    }
+    std::vector<uint8_t> payload;
+    for (uint32_t i = 0; i != mib; ++i) payload.push_back(uint8_t(i * 13 + (i >> 11)));
     const uint32_t parks0 = stack::parks;
+    const auto takes = [&](const std::vector<uint8_t>& sent) {
+        taker::got.clear();
+        host_out(sent);
+        for (uint32_t i = 0; i != 4; ++i) pass();
+        REQUIRE(taker::got == sent);
+    };
     longest_us = 0;
-    hooked.clear();
-    hook_starts = 0;
-    set_sink_hook(hook);
-    host_out(payload);
-    run_until_response(data, resp);
-    set_sink_hook(0);
-    REQUIRE(get16(resp.data() + 6) == rc_ok && get32(resp.data() + 12) == mib && get32(resp.data() + 16) == sum);
-    REQUIRE(stats().sink_bytes == mib && stack::parks > parks0 && stats().kick_rx > 0);
+    takes(payload);
+    REQUIRE(stack::parks > parks0 && stats().kick_rx > 0);
     // A host's every open (libmtp: a bus reset, then SET_CONFIGURATION) on a stack that keeps the OUT urbs queued
-    // before the reset (keep_past_reset): they complete to us as strangers, then go. Four opens, each a 512 KiB sink:
+    // before the reset (keep_past_reset): they complete to us as strangers, then go. Four opens, each with 512 KiB:
     // no urb dropped (recycled, they piled up until the ring overflowed: an upload stalled), only ours left.
     stack::keep_past_reset = true;
-    const uint32_t deconf_opens = stats().deconfigures;
     for (uint32_t open = 0; open != 4; ++open) {
         stack::isr_event(4);
         pass();
@@ -686,19 +656,9 @@ static void session() {
         stack::isr_event(6);
         pass();
         REQUIRE(state() == State::configured);
-        const uint32_t part = 512 * 1024; // past the ring once the strangers pile up (more than 16 urbs' worth)
-        host_out(container(1, op_test_sink, 20 + open, {part}));
-        std::vector<uint8_t> again = container(2, op_test_sink, 20 + open, {}, part);
-        again.insert(again.end(), payload.begin() + 12, payload.begin() + 12 + part);
-        host_out(again);
-        run_until_response(data, resp);
-        uint32_t part_sum = 0;
-        for (uint32_t i = 0; i != part; ++i) part_sum += payload[12 + i];
-        REQUIRE(get16(resp.data() + 6) == rc_ok && get32(resp.data() + 12) == part &&
-                get32(resp.data() + 16) == part_sum);
+        takes({payload.begin(), payload.begin() + 512 * 1024}); // past the ring once the strangers pile up
     }
     stack::keep_past_reset = false;
-    opens_deconfigures = stats().deconfigures - deconf_opens;
     for (uint8_t k = 0; k != 16; ++k) { // the serial's strangers go as they carry packets, in order
         const uint8_t packet[3] = {k, uint8_t(k + 1), uint8_t(k + 2)};
         REQUIRE(stack::deliver(stack::ser_out, packet, 3));
@@ -707,31 +667,16 @@ static void session() {
         REQUIRE(serial_read(got, 8) == 3 && !memcmp(got, packet, 3));
     }
     REQUIRE(stats().urbs_dropped == 0 && stack::live.size() == all_out());
-    REQUIRE(hook_starts == 1 && hooked.size() == mib && std::equal(hooked.begin(), hooked.end(), payload.begin() + 12));
     REQUIRE(stats().longest_pass_urbs <= kOutUrbs && stats().longest_pass_bytes <= kOutUrbs * kOutSize);
     REQUIRE(longest_us < 50000); // host: generous; the bound is in bytes
     REQUIRE(stack::live.size() == all_out() && stats().urbs_dropped == 0);
-    // Source 100000 bytes and a 3000-byte loopback.
-    host_out(container(1, op_test_source, 6, {100000}));
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok && data.size() == 100012);
-    bool same = true;
-    for (uint32_t i = 0; i != 100000; ++i) same = same && data[12 + i] == uint8_t(i * 7u + (i >> 9));
-    REQUIRE(same);
-    host_out(container(1, op_test_loopback, 7, {}));
-    std::vector<uint8_t> echo = container(2, op_test_loopback, 7, {}, 3000);
-    for (uint32_t i = 0; i != 3000; ++i) echo.push_back(uint8_t(i ^ 0x5a));
-    host_out(echo);
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok && data.size() == 3012 &&
-            !memcmp(data.data() + 12, echo.data() + 12, 3000));
     // Class requests on EP0: Get Device Status.
     Urb ep0 = {};
     uint8_t buf[0x280];
     ep0.buf = buf;
     const uint8_t gds[8] = {0xa1, 0x67, 0, 0, kIfaceMtp, 0, 4, 0};
     memcpy(ep0.setup, gds, 8);
-    REQUIRE(stack::slot->ops->recv_setup(&ep0) == 0 && ep0.wanted == 4 && get16(buf + 2) == rc_ok);
+    REQUIRE(stack::slot->ops->recv_setup(&ep0) == 0 && ep0.wanted == 4 && get16(buf + 2) == 0x2001);
     ep0.setup[4] = kIfaceComm;
     REQUIRE(stack::slot->ops->recv_setup(&ep0) != 0); // by interface: not the CDC's
     ep0.setup[4] = kIfaceData;
@@ -741,17 +686,17 @@ static void session() {
     memcpy(ep0.setup, std_req, 8);
     REQUIRE(stack::slot->ops->recv_setup(&ep0) != 0);
     // Deconfigure mid-transfer (OUT): held urbs freed by us, queued ones by the stack; reconfigure re-arms.
-    host_out(container(1, op_test_sink, 8, {mib}));
-    stack::deliver(container(2, op_test_sink, 8, {}, mib).data(), 12); // short: completes one urb, held in the ring
+    const uint32_t deconfigures = stats().deconfigures;
+    stack::deliver(payload.data(), 12); // short: completes one urb, held in the ring
     stack::isr_event(0xa);
     pass();
-    REQUIRE(state() == State::started && stack::live.empty() && stats().deconfigures == 1u + opens_deconfigures);
+    REQUIRE(state() == State::started && stack::live.empty() && stats().deconfigures == deconfigures + 1);
     stack::isr_event(6);
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == all_out());
     // Deconfigure mid-transfer (IN): the in-flight IN urb is completed by the flush and freed by the stack.
-    host_out(container(1, op_test_source, 10, {100000}));
-    pass();
+    taker::reply = container(2, 0x1009, 10, {}, 100000);
+    taker::reply.resize(100012);
     pass();
     REQUIRE(stack::in_pending.size() == 1);
     stack::isr_event(0xa);
@@ -762,8 +707,7 @@ static void session() {
     REQUIRE(state() == State::configured && stack::live.size() == all_out());
     // Bus reset mid-transfer: no flush at reset; queued urbs stay with the stack (not ours to free), the
     // held one is freed by us, and the next SET_CONFIGURATION's flush frees the queued ones.
-    host_out(container(1, op_test_sink, 11, {mib}));
-    stack::deliver(container(2, op_test_sink, 11, {}, mib).data(), 12);
+    stack::deliver(payload.data(), 12);
     const uint32_t resets0 = stats().resets_bus;
     stack::isr_event(4);
     pass();
@@ -776,16 +720,11 @@ static void session() {
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == all_out());
     // A flush between taking a urb from the ring and requeueing it (event 0xa while pump() is inside the
-    // sink hook): the old-generation urb is freed, not appended to the stack's queue.
-    host_out(container(1, op_test_sink, 12, {mib}));
-    set_sink_hook(flush_inside_pump);
-    flushed_inside = false;
-    std::vector<uint8_t> piece = container(2, op_test_sink, 12, {}, mib);
-    piece.resize(12 + 100, 0x33);
-    stack::deliver(piece.data(), uint32_t(piece.size())); // short: completes one urb
+    // handler): the old-generation urb is freed, not appended to the stack's queue.
+    taker::flush_inside = true;
+    stack::deliver(payload.data(), 100); // short: completes one urb
     pass();
-    set_sink_hook(0);
-    REQUIRE(flushed_inside && stack::live.empty()); // the old-generation urb freed
+    REQUIRE(!taker::flush_inside && stack::live.empty()); // the old-generation urb freed
     pass();
     REQUIRE(state() == State::started && stack::live.empty());
     stack::isr_event(6);
@@ -840,112 +779,6 @@ static void session() {
     REQUIRE(stack::stops == std::vector<uint32_t>({0}) && stack::timer_open); // stop(0): GP timer 7 kept
     REQUIRE(serial_write(reinterpret_cast<const uint8_t*>("x"), 1) == -1);
     pump(); // off: nothing
-}
-
-// ---- Progress marks --------------------------------------------------------------------------------
-// The hook as usb_menu's: each mark rewrites the whole file (here: the list); fail_at's write fails.
-static std::vector<uint32_t> marks_file, marks_ram;
-static uint32_t fail_at, hook_calls;
-static bool record_mark(uint32_t s) {
-    ++hook_calls;
-    if (s == fail_at) return false;
-    marks_ram.push_back(s);
-    marks_file = marks_ram;
-    return true;
-}
-// One trial boot as usb_menu runs it: the flag found and deleted (marks 1, 2), begin, the host's MTP
-// session (GetDeviceInfo, OpenSession, an 8 KiB sink, CloseSession), the restart (leave).
-static void trial_run() {
-    std::vector<uint8_t> data, resp;
-    stack::boot();
-    marks_file.clear();
-    marks_ram.clear();
-    hook_calls = 0;
-    set_mark_hook(record_mark);
-    mark(mark_flag_found);
-    mark(mark_flag_deleted);
-    REQUIRE(begin(stack::port));
-    enumerate();
-    pass();
-    host_out(container(1, op_get_device_info, 1, {}));
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok);
-    host_out(container(1, op_open_session, 2, {1}));
-    run_until_response(data, resp);
-    REQUIRE(session_open());
-    std::vector<uint8_t> payload = container(2, op_test_sink, 3, {}, 8192);
-    for (uint32_t i = 0; i != 8192; ++i) payload.push_back(uint8_t(i * 5));
-    host_out(container(1, op_test_sink, 3, {8192}));
-    host_out(payload);
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == rc_ok && get32(resp.data() + 12) == 8192);
-    host_out(container(1, op_close_session, 4, {}));
-    run_until_response(data, resp);
-    REQUIRE(!session_open() && stats().mtp_commands == 4);
-    leave();
-    REQUIRE(state() == State::off && !stack::slot && stack::live.empty());
-    REQUIRE(stack::stops == std::vector<uint32_t>({0}) && stack::starts == std::vector<uint32_t>({kCompositeFlags}));
-}
-static void marks() {
-    const std::vector<uint32_t> pass_order = {mark_flag_found,  mark_flag_deleted, mark_registered, mark_before_start,
-                                              mark_after_start, mark_first_setup,  mark_configured, mark_first_command};
-    fail_at = 0;
-    trial_run(); // clean: the driver's marks in order; 6/7, 10, 11, 13 are usb_menu's
-    REQUIRE(marks_file == pass_order);
-    REQUIRE(stats().marks_written == pass_order.size() && stats().marks_failed == 0);
-    for (uint32_t s = 1; s != mark_count; ++s) REQUIRE(strcmp(mark_name(s), "?") != 0);
-    REQUIRE(!strcmp(mark_name(0), "?") && !strcmp(mark_name(mark_count), "?"));
-    // A failed mark (A did not answer, or refused): the boot goes on unchanged; no further mark is tried.
-    for (uint32_t k = 0; k != pass_order.size(); ++k) {
-        fail_at = pass_order[k];
-        trial_run();
-        REQUIRE(marks_file.size() == k && hook_calls == k + 1);
-        REQUIRE(stats().marks_written == k && stats().marks_failed == 1);
-    }
-    fail_at = 0;
-    // Register refused (the slot taken): nothing started, mark 14.
-    stack::boot();
-    stack::slot = &stack::other;
-    marks_file.clear();
-    marks_ram.clear();
-    set_mark_hook(record_mark);
-    REQUIRE(!begin(stack::port) && state() == State::off && stack::starts.empty());
-    REQUIRE(marks_file == std::vector<uint32_t>({mark_register_refused}));
-    stack::slot = 0;
-    // A freeze inside each stock step (n-th call of it): the marks file's last mark names that step.
-    struct Case {
-        stack::Op op;
-        uint32_t nth;
-        uint32_t last;
-        const char* what;
-    };
-    const Case cases[] = {
-        {stack::op_register, 1, mark_flag_deleted, "register"},
-        {stack::op_start, 1, mark_before_start, "start(0x200): the controller init's 5-tick wait"},
-        {stack::op_alloc, 1, mark_first_setup, "configure (the first alloc)"},
-        {stack::op_submit, 1, mark_first_command, "the first reply (GetDeviceInfo)"},
-        {stack::op_stop, 1, mark_first_command, "stop(0) before the restart"},
-    };
-    for (const Case& c : cases) {
-        fflush(stdout);
-        const pid_t pid = fork();
-        REQUIRE(pid >= 0);
-        if (!pid) {
-            stack::freeze_op = c.op;
-            stack::freeze_nth = c.nth;
-            bool frozen = false;
-            try {
-                trial_run();
-            } catch (stack::Freeze&) { frozen = true; }
-            _exit(frozen && !marks_file.empty() && marks_file.back() == c.last ? 0 : 1);
-        }
-        int status = 0;
-        REQUIRE(waitpid(pid, &status, 0) == pid);
-        if (!WIFEXITED(status) || WEXITSTATUS(status)) fprintf(stderr, "freeze in %s: marks do not name it\n", c.what);
-        REQUIRE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-        printf("freeze in %s: last mark %u %s\n", c.what, c.last, mark_name(c.last));
-    }
-    set_mark_hook(0);
 }
 
 static void unmasked_free() { // argv "unmasked-free": the model must abort (Python checks)
@@ -1246,11 +1079,10 @@ void run() {
                             refuse, unlink, refuse, rename, prepare, log,  upload, commit, 0};
     responder.init(ops);
     stack::boot();
-    set_handler(&handler);
     after_pump = steps;
     check_containers = true;
     mtp_left = mtp_zlps = mtp_urbs = 0;
-    REQUIRE(begin(stack::port));
+    REQUIRE(begin(stack::port, handler));
     enumerate();
     pass();
     host_out(container(1, 0x1001, 1, {}));
@@ -1340,19 +1172,11 @@ void run() {
     host_out(container(1, 0x95c1, 11, {1, 0, 0, 16}));
     run_until_response(data, resp);
     REQUIRE(get16(resp.data() + 6) == 0x2005);
-    // The test sink still runs in the driver while the responder is idle.
-    std::vector<uint8_t> sink = container(2, op_test_sink, 12, {}, 4096);
-    for (uint32_t i = 0; i != 4096; ++i) sink.push_back(uint8_t(i));
-    host_out(container(1, op_test_sink, 12, {4096}));
-    host_out(sink);
-    run_until_response(data, resp);
-    REQUIRE(get16(resp.data() + 6) == 0x2001 && get32(resp.data() + 12) == 4096);
     host_out(container(1, 0x1003, 13, {}));
     run_until_response(data, resp);
     REQUIRE(get16(resp.data() + 6) == 0x2001 && !responder.session_open());
     REQUIRE(prepared >= 5 && logged >= 13);
     leave();
-    set_handler(0);
     after_pump = 0;
     check_containers = false;
     REQUIRE(state() == State::off && stack::live.empty());
@@ -1366,19 +1190,20 @@ void run() {
 static void first_request() {
     std::vector<uint8_t> data, resp;
     stack::boot();
-    REQUIRE(begin(stack::port));
+    taker::got.clear();
+    REQUIRE(begin(stack::port, taker::handler));
     enumerate();
     const uint8_t hello[5] = {1, 2, 3, 4, 5};
-    const std::vector<uint8_t> first = container(1, op_get_device_info, 1, {}), next = container(1, 0x1002, 2, {1});
+    const std::vector<uint8_t> first = container(1, 0x1001, 1, {}), next = container(1, 0x1003, 2, {});
     REQUIRE(stack::deliver(next.data(), uint32_t(next.size())) && stack::deliver(stack::ser_out, hello, 4));
-    stack::isr_event(6); // configured again: OpenSession and the four bytes above are the old configuration's
+    stack::isr_event(6); // configured again: the command and the four bytes above are the old configuration's
     REQUIRE(stack::deliver(stack::ser_out, hello, 5));
     REQUIRE(stack::deliver(first.data(), uint32_t(first.size())));
     run_until_response(data, resp);
-    REQUIRE(get32(resp.data() + 8) == 1 && get16(resp.data() + 6) == rc_ok && data.size() > 40 && !session_open());
+    REQUIRE(get32(resp.data() + 8) == 1 && taker::got == first);
     host_out(next);
     run_until_response(data, resp);
-    REQUIRE(get32(resp.data() + 8) == 2 && get16(resp.data() + 6) == rc_ok);
+    REQUIRE(get32(resp.data() + 8) == 2);
     uint8_t five[8] = {};
     REQUIRE(serial_read(five, 8) == 5 && !memcmp(five, hello, 5));
     REQUIRE(stats().urbs_dropped == 0);
@@ -1395,7 +1220,6 @@ int main(int argc, char** argv) {
     session();
     session(); // begin and leave twice
     first_request();
-    marks();
     t2b::run();
     printf("%u checks passed\n", checks);
     return 0;

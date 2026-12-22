@@ -121,13 +121,7 @@ void send_message(const Message& m, const void* body) {
     if (role == 0 && m.kind == k_response)
         for (auto& o : shared->outstanding)
             if (o.tag.load() == m.tag) o.tag = 0;
-    if (role == 1) {
-        shared->b_sent_ms = int64_t(shared->clock_ns.load() / 1000000u);
-        if (m.cls == cls_partition && m.op == 0x18 && (m.a0 >> 16) == 0x434du && (m.a0 & 7u)) {
-            ++shared->odd_selects;                            // never from XY Forever's B
-            log("B's tagged select %08x has low bits %u", m.a0, m.a0 & 7u);
-        }
-    }
+    if (role == 1) shared->b_sent_ms = int64_t(shared->clock_ns.load() / 1000000u);
     if (direct(m)) {
         deliver(1 - role, m, body);
         return;
@@ -301,12 +295,6 @@ bool a_service() {
         memcpy(host(a_in_buffer), in.body.data(), bytes < a_buffer_bytes ? bytes : a_buffer_bytes);
         w32(slot + 0x20, a_in_buffer);
         w32(slot + 0x24, bytes);
-    }
-    // A-only RAM corruption, after every chunk crossed the real transport. B's identical
-    // numeric address belongs to its separate SDRAM object and must remain untouched.
-    if (in.m.a0 == 0x41535447u && bytes >= 32 && r32(a_in_buffer + 8) == 2 && shared->a_stage_corrupt.exchange(0)) {
-        w8(0x8b820000u, r8(0x8b820000u) ^ 1u);
-        log("fault: corrupted A staging after transfer, before local admission");
     }
     in_service = true;
     service_slot = slot;

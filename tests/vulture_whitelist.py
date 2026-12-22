@@ -11,9 +11,6 @@ _.create_system, _.external_attr
 _.spi_control, _.spi, _.gpio_role, _.gpio_slots, _.gpio_table, _.interrupt_mask, _.vtable, _.rx_dma
 _.primary_state, _.released, _.driver_phase, _.rx_pending
 
-# Read by pyusb: a device's timeout for control transfers that pass none (usb.util.get_string; usb_alive.py).
-_.default_timeout
-
 # Private-folder paths scripts/dev/setup.py makes by name (LAYOUT: getattr(paths, name)).
 RECOVERY
 

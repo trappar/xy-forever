@@ -595,10 +595,6 @@ FILE_BOOT_REASONS = (
     'content',
     'content_repair',
 )
-STORAGE_RESULTS = (
-    'ok unavailable identity role lifecycle irq device busy activate mount write_attempt '
-    'open_handles unmount shutdown write_refused write_failed verify_failed remount'
-).split()
 STATE_WRITE_STATUS = ('none ok bad_entry unusable plan not_mounted storage hash').split()
 
 
