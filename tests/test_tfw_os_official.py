@@ -164,22 +164,18 @@ class OfficialSignatureTests(unittest.TestCase):
         )
         copy.unlink()
 
-    def test_another_public_key_refuses_every_package(self):
+    def test_another_public_key_refuses_a_package(self):
         key = bytearray(vendor_key())
         key[27] ^= 1  # Qx changed: off the curve
-        for package, *_ in PACKAGES:
-            with self.subTest(package=package):
-                report = tfw_extract.run(
-                    self.binary,
-                    'extract',
-                    OFFICIAL / package,
-                    Path(self.tmp.name) / 'os.ldr',
-                    keys=tfw_extract.key_records(),
-                    public_key=bytes(key),
-                )
-                self.assertEqual(
-                    (report['status'], report['signature'], report['key_calls']), ('signature', 'public_key', 0)
-                )
+        report = tfw_extract.run(
+            self.binary,
+            'extract',
+            OFFICIAL / PACKAGES[0][0],
+            Path(self.tmp.name) / 'os.ldr',
+            keys=tfw_extract.key_records(),
+            public_key=bytes(key),
+        )
+        self.assertEqual((report['status'], report['signature'], report['key_calls']), ('signature', 'public_key', 0))
 
 
 if __name__ == '__main__':

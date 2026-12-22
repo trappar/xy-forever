@@ -436,7 +436,7 @@ class HostToolTest(unittest.TestCase):
             client.SerialPort = lambda path: Deaf()
             start = time.monotonic()
             with self.assertRaises(SystemExit):
-                host.connect(0.5, hello_every=0.01, hello_window=0.2)
+                host.connect(0.05, hello_every=0.002, hello_window=0.02)
             self.assertLess(time.monotonic() - start, 2.0)  # hard deadline
             self.assertGreaterEqual(Deaf.closed, 1)  # every silent port closed
         finally:

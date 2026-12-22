@@ -67,6 +67,8 @@ class FakeTty:
         assert fd == self.FD
         self.reads += 1
         queued = self.device.replies if self.device else b''
+        if not self.device:
+            time.sleep(0.001)  # nobody answers: the caller's timeout is waited out, not computed
         if not queued or (self.read_eagain and self.reads % self.read_eagain == 0):
             self.read_errors += 1
             raise BlockingIOError(35, 'Resource temporarily unavailable')
@@ -127,12 +129,12 @@ class SerialTransportTest(unittest.TestCase):
     def test_read_keeps_its_timeout(self):
         port = FakeTty(None).patch(self)  # always ready, never data
         start = time.monotonic()
-        self.assertEqual(port.read(0.05), b'')
+        self.assertEqual(port.read(0.005), b'')
         self.assertLess(time.monotonic() - start, 1.0)
         dev = xyf_host.Device(port, on_log=None)
         start = time.monotonic()
         with self.assertRaises(TimeoutError):
-            dev.call(P.HELLO, timeout=0.05)
+            dev.call(P.HELLO, timeout=0.005)
         self.assertLess(time.monotonic() - start, 1.0)
 
     def test_write_that_never_progresses_times_out(self):
