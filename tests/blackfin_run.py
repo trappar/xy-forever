@@ -1,6 +1,6 @@
 """A small Blackfin interpreter for test_blackfin_assembly.py: runs one function of an objdump listing
 (`bfin-elf-objdump -d`) over a flat memory, so its results are checked on the host. It knows only the instructions
-those files use and stops on any other. No timing: cycles are measured on the device."""
+those files use and stops on any other, and on a load or store that is not aligned or outside the given ranges. No timing: cycles are measured on the device."""
 
 import re
 from itertools import pairwise
@@ -41,11 +41,22 @@ class Blackfin:
         self.compiled = {}
         self.steps = 0
         self.mem = bytearray(memory)
+        self.reads, self.writes = [], []  # the caller's (first, end) ranges; the stack comes on top
+
+    def check(self, at, size, ranges):
+        if at % size:
+            raise AssertionError('%d bytes at %#x: not aligned' % (size, at))
+        for first, end in (*ranges, (STACK - 256, STACK + 32)):
+            if first <= at and at + size <= end:
+                return
+        raise AssertionError('%d bytes at %#x: out of bounds' % (size, at))
 
     def load(self, at, size):
+        self.check(at, size, self.reads)
         return int.from_bytes(self.mem[at : at + size], 'little')
 
     def store(self, at, size, value):
+        self.check(at, size, self.writes)
         self.mem[at : at + size] = (value & ((1 << 8 * size) - 1)).to_bytes(size, 'little')
 
     def call(self, entry, *args):

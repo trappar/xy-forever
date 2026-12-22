@@ -1,4 +1,5 @@
 #include "hash.hpp"
+#include "../target/platform/packet_engine.hpp"
 namespace xyf_core { namespace hash {
 namespace {
 const U32 constants[64] = {
@@ -72,12 +73,19 @@ bool Sha256::update(const Byte* data, U32 count) {
     if (used_) {                                   // finish a partly filled block first
         while (used_ < 64 && i < count) block_[used_++] = data[i++];
         if (used_ < 64) return true;
-        transform(block_);
+        blocks(block_, 1);
         used_ = 0;
     }
-    for (; count - i >= 64; i += 64) transform(data + i);    // whole blocks straight from the input
+    if (count - i >= 64) {                         // whole blocks straight from the input
+        blocks(data + i, (count - i) / 64);
+        i += (count - i) & ~63u;
+    }
     while (i < count) block_[used_++] = data[i++];
     return true;
+}
+void Sha256::blocks(const Byte* data, U32 count) {
+    if (xyf::packet_engine::sha256(reinterpret_cast<uint32_t*>(state_), data, count)) return;
+    for (; count; --count, data += 64) transform(data);
 }
 void Sha256::transform(const Byte* block) {
     U32 w[64];                                     // the whole message schedule first, then the rounds
@@ -105,13 +113,13 @@ bool Sha256::finish(Digest& digest) {
     block_[used_++] = 0x80;
     if (used_ > 56) {
         while (used_ < 64) block_[used_++] = 0;
-        transform(block_);
+        blocks(block_, 1);
         used_ = 0;
     }
     while (used_ < 56) block_[used_++] = 0;
     put32(block_ + 56, (high_ << 3) | (low_ >> 29));
     put32(block_ + 60, low_ << 3);
-    transform(block_);
+    blocks(block_, 1);
     for (U32 i = 0; i < 8; ++i) put32(digest.bytes + 4 * i, state_[i]);
     finished_ = true;
     return true;

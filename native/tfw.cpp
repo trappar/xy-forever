@@ -27,7 +27,7 @@ bool read(const Reader& reader, U32 offset, Byte* destination, U32 count) {
 }
 }
 namespace tfw {
-Archive::Archive() : work_(nullptr), ready_(false) {
+Archive::Archive() : work_(nullptr), chain_at_(not_read), ready_(false) {
     filename_[0] = 0;
     source_ = {0, 0, 0};
     header_ = {};
@@ -35,6 +35,7 @@ Archive::Archive() : work_(nullptr), ready_(false) {
 Archive::~Archive() { close(); }
 void Archive::close() {
     aes_.erase();
+    chain_at_ = not_read;
     ready_ = false;
     filename_[0] = 0;
     source_ = {0, 0, 0};
@@ -217,37 +218,37 @@ bool Archive::raw_read(U32 offset, Byte* destination, U32 count) {
         return false;
     if (header_.key_index == 0xfe) return input::read(source_, header_.ciphertext_offset + offset, destination, count);
     if (!count) return true;
-    Byte previous[16], cipher[512], clear[16];
+    Byte cipher[512] __attribute__((aligned(4)));
     U32 block = offset & ~15u, skip = offset & 15;
-    if (!block)
-        for (U32 i = 0; i < 16; ++i) previous[i] = header_.iv[i];
-    else if (!checkpoint(work_) || !input::read(source_, header_.ciphertext_offset + block - 16, previous, 16))
-        return false;
+    if (block != chain_at_) {                              // not on from the last read
+        chain_at_ = not_read;
+        if (!block)
+            for (U32 i = 0; i < 16; ++i) chain_[i] = header_.iv[i];
+        else if (!checkpoint(work_) || !input::read(source_, header_.ciphertext_offset + block - 16, chain_, 16))
+            return false;
+    }
+    chain_at_ = not_read;                                  // until these are read
     while (count) {
         const U32 amount = count + skip > sizeof(cipher) ? sizeof(cipher) : (count + skip + 15) & ~15u;
-        if (!checkpoint(work_) || amount > header_.ciphertext_size - block ||
-            !input::read(source_, header_.ciphertext_offset + block, cipher, amount))
-            return false;
-        // the chain is the block before (no copy per block); a whole block goes without a count per byte.
-        const Byte* chain = previous;
-        for (U32 at = 0; at < amount; at += 16) {
-            if (!aes_.decrypt(cipher + at, clear)) return false;
-            if (!skip && count >= 16) {
-                for (U32 i = 0; i < 16; ++i) destination[i] = clear[i] ^ chain[i];
-                destination += 16;
-                count -= 16;
-            } else {
-                for (U32 i = skip; i < 16 && count; ++i) {
-                    *destination++ = clear[i] ^ chain[i];
-                    --count;
-                }
-                skip = 0;
-            }
-            chain = cipher + at;
+        // whole blocks for an aligned destination are read and decrypted in it
+        const bool direct = !skip && amount <= count && (reinterpret_cast<uintptr_t>(destination) & 3u) == 0;
+        Byte* const data = direct ? destination : cipher;
+        if (amount > header_.ciphertext_size - block) return false;
+        for (U32 tries = 0;; ++tries) {                    // a second time only if the packet engine gave up
+            if (tries == 2 || !checkpoint(work_) ||
+                !input::read(source_, header_.ciphertext_offset + block, data, amount))
+                return false;
+            if (aes_.decrypt_cbc(chain_, data, amount / 16)) break;
         }
-        for (U32 i = 0; i < 16; ++i) previous[i] = cipher[amount - 16 + i];
+        const U32 whole = amount - skip, given = whole < count ? whole : count;
+        if (!direct)
+            for (U32 i = 0; i < given; ++i) destination[i] = data[skip + i];
+        destination += given;
+        count -= given;
+        skip = 0;
         block += amount;
     }
+    chain_at_ = block;
     return true;
 }
 bool Archive::zip_read(void* context, U32 offset, Byte* destination, U32 count) {

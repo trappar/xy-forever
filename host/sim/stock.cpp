@@ -12,6 +12,7 @@
 #include "menu/usb_menu.hpp"
 #include "link/managed_blob_link.hpp"
 #include "platform/crc32.hpp"
+#include "platform/packet_engine.hpp"
 #define XYF_FAT_MKFS 1                                 // the sim's /fat32 image (stock_fat.ipp)
 #include "../../native/fat_volume.hpp"
 #include <arpa/inet.h>
@@ -569,6 +570,9 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889f65f0u: return boot_capacity();
     case 0x88a06a7eu:
         if (u(2)) crash("stock writer callback is not hosted (call with R2=0)");
+        if (!xyf::packet_engine::started) crash("the menu never started the packet engine");
+        if (!xyf::packet_engine::holds) crash("the stock writer without a packet_engine::Hold");
+        if (!xyf::packet_engine::stopped) crash("the stock writer without packet_engine::stop");
         return stock_writer(static_cast<uint8_t*>(p(0)), u(1));
     case 0x889f683cu: return boot_select(u(0));
     case 0x889f6a6au: return boot_read(u(0), static_cast<uint8_t*>(p(1)), 1);

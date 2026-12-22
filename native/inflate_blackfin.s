@@ -11,6 +11,10 @@
 // table's mask, R5: the first entry that is no root literal. P4: out, P3: literals, P2: distances, FP: r.
 // The frame: 0 R7, 4 R6 and 8 P5 before a match's symbol, 12 its length.
 
+// GCC's workaround for the BF707's speculative loads is not applied to a file in assembly: a load in the shadow of a
+// conditional branch (the instructions after it, or at its target when it is predicted taken) may start even when the
+// branch goes the other way. So each one here must read mapped memory whatever the branch does, never a register of
+// the system (a read there can have an effect).
 .macro REFILL                                       // 16 bits or more
     CC = R6 < R3 (IU);
     IF !CC JUMP .Lfull\@ (BP);

@@ -3,6 +3,10 @@
 // words word aligned, count of them, not 0. The four look-ups of a word overlap: a pointer register written from a
 // data register stalls a use of it in the next four cycles, and the compiler, which finishes one look-up before the
 // next, waits every time.
+// GCC's workaround for the BF707's speculative loads is not applied to a file in assembly: a load in the shadow of a
+// conditional branch (the instructions after it, or at its target when it is predicted taken) may start even when the
+// branch goes the other way. So each one here must read mapped memory whatever the branch does, never a register of
+// the system (a read there can have an effect).
 .section .rodata.crc32, "a"
 .align 4
 after:                                              // the table's entries followed by one, two and three zero bytes
