@@ -66,7 +66,7 @@ static inline bool matches(Copy& c) {
     return !diff;
 }
 // 0 more, 2 ready to publish, -1 failed. A failed/cut copy leaves only scratch bytes.
-template<class Io> int advance(Copy& c, Io& io) {
+template<class Io> static int advance(Copy& c, Io& io) {
     int n;
     switch (c.stage) {
     case 0:
@@ -133,7 +133,7 @@ template<class Io> int advance(Copy& c, Io& io) {
     }
 }
 // Also after a lost link: close then sends nothing, but takes the read still out.
-template<class Io> void abandon(Copy& c, Io& io) {
+template<class Io> static void abandon(Copy& c, Io& io) {
     if (c.input >= 0) io.close(c.input);
     if (c.output >= 0) io.close(c.output);
     c.input = c.output = -1;
