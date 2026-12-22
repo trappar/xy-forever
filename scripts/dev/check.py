@@ -15,7 +15,9 @@ The steps, in order, stopping at the first failure:
   - every tier but the sweeps in one pytest run (-m 'not sweep': tests/conftest.py, which enforces the CPU
     budgets). The tests read this checkout's own build/product (paths.verified_build()), which no other checkout
     writes; XYF_REQUIRE_BUILD fails a test that finds no usable build instead of skipping it, and
-    XYF_REQUIRE_CONTAINER one that cannot run the build container (the toolchain tests).
+    XYF_REQUIRE_CONTAINER one that cannot run the build container (the toolchain tests);
+  - the web app's browser tests (`mise run web-e2e`, about 25 s) when what they run on differs from that merge base
+    (E2E, or with --js): CI has no stock firmware and skips the ones against the simulator.
 First, when node_modules is missing or older than pnpm-lock.yaml (a fresh worktree), `pnpm install --frozen-lockfile`
 (Turborepo and the type checks need it).
 Wall time: a step over STEP_WALL_S or the whole over TOTAL_WALL_S is reported, never failed (a busy machine
@@ -185,6 +187,7 @@ def standard_steps(args, root, tree):
         step('lint', [shutil.which('mise') or 'mise', 'run', '--quiet', 'lint'], root),
         *js,
         step('tests', [py, *PYTEST, '-m', 'not sweep'], root, env, tests_parser('every tier but the sweeps')),
+        *e2e_steps(args, root),
     ]
 
 
@@ -196,6 +199,18 @@ def js_steps(args, root):
     if not any((root / rel).is_dir() for rel in JS) or not (args.js or changed(root, *JS)):
         return []
     return [step('web-test', [shutil.which('mise') or 'mise', 'run', '--quiet', 'web-test'], root)]
+
+
+# A change in one of these runs `mise run web-e2e`: the web app with its client and rig, the simulator, and the menu's
+# install and uninstall, which the browser tests drive to the end.
+E2E = (*JS, 'host/sim', 'target/menu/usb_menu_install*', 'target/menu/usb_menu_uninstall*')
+
+
+def e2e_steps(args, root):
+    """`mise run web-e2e` when one of E2E changed (or with --js)."""
+    if not (root / 'web').is_dir() or not (args.js or changed(root, *E2E)):
+        return []
+    return [step('web-e2e', [shutil.which('mise') or 'mise', 'run', '--quiet', 'web-e2e'], root)]
 
 
 def over_wall(results):
@@ -421,7 +436,9 @@ def main(argv=None, root=ROOT, checks=CHECKS):
         metavar='REF',
         help="exit 0 only when a passing receipt matches REF's tree (default HEAD)",
     )
-    parser.add_argument('--js', action='store_true', help='the TypeScript suites and type checks even when unchanged')
+    parser.add_argument(
+        '--js', action='store_true', help='the TypeScript suites, type checks and browser tests even when unchanged'
+    )
     parser.add_argument('--force', action='store_true', help='run even when a passing receipt matches the tree')
     args = parser.parse_args(argv)
     no_device.switch_on()  # every step and its subprocesses: no real device
