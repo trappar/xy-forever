@@ -462,7 +462,7 @@
         {"name": "total", "type": "u32", "doc": "expected factory file count (839)"}
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
-      "doc": "Mode 1 checks the current bytes, including factory blobs, without changing startup. Poll job.status and then read mode 0. A missing source is a completed check with the corresponding result zero. A local 1.2.1 OS backup goes in /yaffs2/xy-forever/recovery/backup.ldr. An original 1.2.1 firmware archive goes in /yaffs2/xy-forever/inbox/recovery-121.tfw for on-device import at boot."
+      "doc": "Mode 1 checks the current bytes, including factory blobs, without changing startup. It answers busy until the first start's setup or a boot plan has ended. Poll job.status and then read mode 0. A missing source is a completed check with the corresponding result zero. A local 1.2.1 OS backup goes in /yaffs2/xy-forever/recovery/backup.ldr. An original 1.2.1 firmware archive goes in /yaffs2/xy-forever/inbox/recovery-121.tfw for on-device import at boot."
     },
     {
       "type": "0x30", "name": "device.reboot", "symbol": "reboot", "class": "product", "since": "1.0", "switch": null,

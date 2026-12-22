@@ -73,7 +73,8 @@ names the recorded blob. Empty parent directories are removed. Equal aliases sta
 Each distinct factory `op1_factory.json` has one immutable blob. The saved baseline and live
 factory catalog alias their corresponding blobs. The catalog switches last, after its assets.
 Installing an absent 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
-Repairing recovery with 1.2.1 already present preserves that entry and its baseline.
+Repairing recovery with an intact 1.2.1 present preserves that entry and its baseline. A damaged or
+changed entry is [replaced](stock-recovery.md).
 Switching between entries with equal intact content makes zero changes under `/yaffs2/content/`.
 
 When deleting a firmware, the foreground collector sorts all remaining references before removing

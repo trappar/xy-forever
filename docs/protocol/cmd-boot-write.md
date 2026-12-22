@@ -64,9 +64,10 @@ On an error: the status only. Errors: `bad_request`, `busy`, `link`, `storage`, 
 
 ### 0x23 `boot.recovery`
 
-Check and preserve stock OS and factory content independently. Mode 1 checks the current bytes, including factory blobs, without changing startup. Poll
-job.status and then read mode 0. A missing source is a completed check with the corresponding result zero. A local 1.2.1 OS backup goes in
-/yaffs2/xy-forever/recovery/backup.ldr. An original 1.2.1 firmware archive goes in /yaffs2/xy-forever/inbox/recovery-121.tfw for on-device import at boot.
+Check and preserve stock OS and factory content independently. Mode 1 checks the current bytes, including factory blobs, without changing startup. It answers
+busy until the first start's setup or a boot plan has ended. Poll job.status and then read mode 0. A missing source is a completed check with the corresponding
+result zero. A local 1.2.1 OS backup goes in /yaffs2/xy-forever/recovery/backup.ldr. An original 1.2.1 firmware archive goes in
+/yaffs2/xy-forever/inbox/recovery-121.tfw for on-device import at boot.
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|
