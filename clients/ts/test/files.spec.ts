@@ -38,8 +38,9 @@ import { STOCK_ARCHIVE_SHA256, firmwareFiles, replaceable } from '../src/firmwar
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
 import { firmwareName, libraryBases, makeDefault } from '../src/library.ts';
+import type { PackChange } from '../src/packs.ts';
 import { supplyRecovery } from '../src/recovery.ts';
-import { control, simOpener } from './simulators.ts';
+import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
 const sims = inject('sims');
@@ -561,19 +562,23 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const firmware = { id, source: '', where: 'retained' } as const;
     seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
     seed('/yaffs2/content/dlc/tes/manifest.json', JSON.stringify({ name: 'Tes' }));
-    // a second of quiet after the change before: the OP-XY writes it in a job of its own, its storage busy until it
-    // ends; the control: config.get answers busy then. A answers each request 20 ms late (a_slow_ms), so each write
-    // stays busy for 10 ms or more of device time and a look every 2 ms finds it: after a fixed second's pause the job
-    // may already have run whole in the menu's own passes (seen under load), so the test looks until it is under way
-    const writing = async () => {
-      for (let waited = 0; ; waited += 2) {
-        const busy = await client.call('config.get_v2', { version: 2 }).then(
-          () => false,
-          (e: unknown) => isXyfError(e, 'busy') || Promise.reject(e),
-        );
-        if (busy) return;
-        expect(waited, 'the change before written in a job of its own').toBeLessThan(3000);
-        await client.pause(2);
+    // a second of quiet after a change the OP-XY writes it, in a job of its own, its storage busy until that ends. A
+    // stands still in that write (hold_after) until the next change's first request is out: that one is answered busy
+    // (a startup pick is taken all the same)
+    const during = async (change: () => Promise<unknown>, busy = true) => {
+      await control(sim!.control, 'set hold_after 1');
+      const status = () => control(sim!.control, 'status');
+      await until(sim!.control, 'the change before written', async () => (await status())['hold_after'] === -1);
+      const calls = vi.spyOn(client, 'call');
+      try {
+        const done = change();
+        await status(); // its request is sent by the time this answers
+        await control(sim!.control, 'set hold_after 0');
+        await done;
+        const answers = await Promise.allSettled(calls.mock.results.map((r) => r.value));
+        expect(answers.some((a) => a.status === 'rejected' && isXyfError(a.reason, 'busy'))).toBe(busy);
+      } finally {
+        calls.mockRestore();
       }
     };
     // the rename copies the firmware's files on the device: a small firmware of its own keeps that quick
@@ -594,26 +599,20 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       `${smallFolder}/files.sha256`,
       `${await digest(smallManifest)}  manifest.json\n${await digest(image)}  os.ldr\n`,
     );
-    await control(sim!.control, 'set a_slow_ms 20');
     try {
       const packs = await listPacks(client);
       const [snaps, tes] = ['snaps', 'tes'].map((name) => packs.find((p) => p.id === name)!);
       const before = (await configGet(client)).base;
-      await savePackChange(client, snaps!, 'off', packs, { untilWritten: false });
-      await writing();
-      await savePackChange(client, snaps!, 'on', packs, { untilWritten: false }); // the same pack again
-      await writing();
-      await savePackChange(client, tes!, 'off', packs, { untilWritten: false }); // another one
-      await writing();
-      await savePackChange(client, firmware, 'delete', packs, { untilWritten: false });
-      await writing();
-      await renameFirmware(client, small, 'My Busy Firmware');
-      await savePackChange(client, firmware, 'keep', packs, { untilWritten: false });
-      await writing();
-      await setStartup(client, id);
-      await writing();
-      await setStartup(client, before); // back, for the tests after
-      await writing();
+      const change = (pack: Parameters<typeof savePackChange>[1], to: PackChange) =>
+        savePackChange(client, pack, to, packs, { untilWritten: false });
+      await change(snaps!, 'off');
+      await during(() => change(snaps!, 'on')); // the same pack again
+      await during(() => change(tes!, 'off')); // another one
+      await during(() => change(firmware, 'delete'));
+      await during(() => renameFirmware(client, small, 'My Busy Firmware'));
+      await change(firmware, 'keep');
+      await during(() => setStartup(client, id), false);
+      await during(() => setStartup(client, before), false); // back, for the tests after
       const saved = await configGet(client);
       expect([packOn(snaps!, saved.packs), packOn(tes!, saved.packs), packMarked(firmware, saved.packs)]).toEqual([
         true,
@@ -624,7 +623,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect((await libraryBases(client)).find((b) => b.id === small)?.name).toBe('My Busy Firmware');
       await savePackChange(client, tes!, 'on', packs);
     } finally {
-      await control(sim!.control, 'set a_slow_ms 0');
+      await control(sim!.control, 'set hold_after 0');
       rmSync(host(smallFolder), { recursive: true, force: true });
       rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
     }
@@ -840,6 +839,8 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         };
         upload({ send }).catch(failed);
       });
+    // the test before's startup pick saved first: a job that starts before the sweep ends it (until the next upload)
+    while ((await configGet(client)).write === 'writing') await client.pause(200);
     try {
       const left = [
         await cut((sender) => addFirmwareTfw(client, data, { sender })),
