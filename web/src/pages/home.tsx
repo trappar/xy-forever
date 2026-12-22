@@ -360,7 +360,7 @@ export default function HomePage() {
               Official firmware. Without the <NoBreak>lock-in.</NoBreak>
             </h2>
             <p>
-              Drop a newer official .tfw on this site and it’s ready to boot, no restart needed. Switch back to 1.2.1,{' '}
+              Drop a newer official .tfw on this site to add it next to your other firmware. Switch back to 1.2.1,{' '}
               <NoBreak>Open-XY</NoBreak>, or your own builds whenever you like.
             </p>
             <p className="update-warning">
