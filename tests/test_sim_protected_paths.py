@@ -38,6 +38,19 @@ class ProtectedPaths(unittest.TestCase):
         return self.a_request(S.PATH_CLASS, 0x21, 0x4F544E52, path=target)
 
     @pytest.mark.sim
+    def test_a_hardlink_renamed_onto_its_file_s_own_name_ends_the_simulator(self):
+        """Stock yaffs may leave that name in the folder twice (its rename drops the target's name first)."""
+        root = self.aliases()
+        (root / 'xy-forever/tmp').mkdir(exist_ok=True)
+        link = 'xy-forever/tmp/put-00000004-00000001'  # named as a link a build publishes, by its size (move.txt: 4)
+        self.assertEqual(self.sim.control('hardlink xy-forever/log/move.txt ' + link), {'ok': True})
+        self.assertEqual(self.a_request(S.PATH_CLASS, 0x21, 0x52464E52, path='/yaffs2/' + link), (0, 0))
+        over = self.a_request(S.PATH_CLASS, 0x21, 0x4F545052, path='/yaffs2/xy-forever/log/move.txt')
+        self.assertIsNone(over)
+        log = self.sim.log.read_text(errors='replace')
+        self.assertIn("CRASH: a hardlink renamed onto its file's own name", log)
+
+    @pytest.mark.sim
     def test_mutations_to_descendant_directory_aliases_are_refused(self):
         """Kept: Protected paths: aliases to protected folders cannot be changed."""
         root = self.aliases()

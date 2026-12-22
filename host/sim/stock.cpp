@@ -29,6 +29,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 #include <vector>
 
@@ -355,6 +356,13 @@ void storage_op_done() {
     }
 }
 #include "stock_otp.ipp"
+
+bool hardlink_name(const char* file, const char* name) {
+    const std::string root = std::string(shared->root) + "/", from = root + file, to = root + name;
+    if (link(from.c_str(), to.c_str())) return false;
+    add_name(from, to);
+    return true;
+}
 
 int cdc_fd() { return client >= 0 ? client : listener; }
 int cdc_next_fd() { return client >= 0 ? listener : -1; }

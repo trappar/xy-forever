@@ -6,12 +6,12 @@
 // the mount root. The final "." / ".." are the folder / its parent. Objects are fake yaffs_obj records in emulated
 // memory, one per host path whose folders hold no link: parent +0x1c (0 at the root), type +0x64 (1 file, 2 link,
 // 3 folder), link text +0x68 (a pointer to it, stored after the record). A host link to an absolute host path in
-// the folder stands for a /yaffs2 link (the tests make them so). Hardlinks look like files on the host. Records live
+// the folder stands for a /yaffs2 link (the tests make them so). A hardlink the simulator made is type 4,
+// +0x68 its file's object (hardlink_of); one a test made itself looks like a file. Records live
 // for one request: the table restarts at each stock executor call (stock.cpp), after A's checks for that request.
 const uint32_t objects_base = 0x8aaa0000u, object_bytes = 0x200u, object_text = 0x70u;
 const uint32_t objects_max = (0x8ab00000u - objects_base) / object_bytes;
 std::vector<std::string> object_paths;
-std::string managed_alias, managed_source; // create_managed_alias's last link
 
 std::string link_text(const std::string& where) {
     char text[1024];
@@ -50,13 +50,10 @@ uint32_t object_at(const std::string& where) {
     struct stat mode;
     if (!lstat(where.c_str(), &mode)) w32(at + 0x34, mode.st_mode);
     w32(at + 8, yaffs_device);
-    if (where == managed_alias) { // the managed hardlink: type 4, its equivalent object
-        struct stat source, alias;
-        if (!lstat(managed_source.c_str(), &source) && !lstat(where.c_str(), &alias) && source.st_dev == alias.st_dev &&
-            source.st_ino == alias.st_ino) {
-            w32(at + 0x64, 4);
-            w32(at + 0x68, object_at(managed_source));
-        }
+    const std::string file = hardlink_of(where);
+    if (!file.empty()) { // type 4, its equivalent object
+        w32(at + 0x64, 4);
+        w32(at + 0x68, object_at(file));
     }
     if (r32(at + 0x64) == 2) {
         const std::string alias = link_text(where);
@@ -140,7 +137,6 @@ uint32_t create_managed_alias(uint32_t directory, const char* name, uint32_t sou
     int error = 0;
     if (!media(error) || write_fault(0, error, false) || link(base.c_str(), alias.c_str())) return 0;
     storage_op_done();
-    managed_alias = alias;
-    managed_source = base;
+    add_name(base, alias);
     return object_at(alias);
 }

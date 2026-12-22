@@ -35,6 +35,11 @@ words of that processor (the reboot marker after the OS started).
   changes it, so requests answer `not_ready` until settings.json is read; else it reads Off, and hosts here
   wait on it at most `XYF_ASK_LIMIT_S`).
 
+## Files
+
+`hardlink FILE NAME` (from the root): NAME becomes a yaffs hardlink of FILE. The simulator keeps which name is the file's
+own and which are hardlinks, through renames and deletions as yaffs does; a link a test makes on the host has none of it.
+
 ## Stock calls and A's requests
 
 `swap PATH` (stock path buffer); `inject CLASS OP ARG0 ARG2 [HEX]` sends A a raw request past B's checks (class

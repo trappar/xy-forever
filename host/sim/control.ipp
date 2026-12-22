@@ -99,6 +99,13 @@ std::string command(const std::string& line, bool& quit, int client) {
         shared->usb_bus_resets.fetch_add(1);
         return "{\"ok\": true}";
     }
+    if (n >= 2 && !strcmp(verb, "hardlink")) { // hardlink FILE NAME, from the root: NAME a yaffs hardlink of FILE
+        const std::string pair = line.substr(9);
+        const size_t space = pair.find(' ');
+        if (space == std::string::npos || !hardlink_name(pair.substr(0, space).c_str(), pair.substr(space + 1).c_str()))
+            return "{\"ok\": false, \"error\": \"hardlink: not made\"}";
+        return "{\"ok\": true}";
+    }
     if (n >= 2 && !strcmp(verb, "swap")) { // swap PATH: test hook (runtime.hpp)
         snprintf(shared->swap_path, sizeof(shared->swap_path), "%s", line.c_str() + 5);
         shared->swap_armed = 1;

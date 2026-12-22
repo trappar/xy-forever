@@ -242,6 +242,7 @@ void board_reset_flight(int which); // processor which stopped: its link message
 void host_start(); // processor start: this thread is main
 void host_poll(); // at host calls on the main thread (A's control stall)
 void stock_bootloader(); // after a reset: the stock bootloader's side of the boot
+bool hardlink_name(const char* file, const char* name); // from the root: name becomes a yaffs hardlink of file
 void power_on_image(); // B at power-on: the image its bootloader read (boot.cpp)
 // (host/sim/devices.cpp): the stock OS's greet flag in B's SDRAM (usb_menu.hpp greet_sites); os_loaded: B, as the OS
 // starts: its image's data sets the flag to 0, as every OS load does on the device.
