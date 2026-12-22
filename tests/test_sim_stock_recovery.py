@@ -163,6 +163,72 @@ class StockRecovery(OfficialSetup):
             self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (self.files[path], 0o444), path)
             self.assertEqual((self.root / 'content' / path).read_bytes(), self.files[path])
 
+    @pytest.mark.gate  # five checks of the image and factory set in one simulator session
+    @pytest.mark.uses('host/sim/')
+    def test_a_copy_that_goes_wrong_never_replaces_a_stored_file(self):
+        """A byte changed on its way to the card, or a failed rename: the check ends as failed, no scratch is left, and
+        the next check makes the blob again. A blob with the right bytes may be the only copy, so it keeps its name."""
+        self.assertEqual(self.check(), (1, 1))
+        path = 'samples/long.wav'
+        data, live = self.files[path], self.root / 'content' / path
+        blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+        wrong = bytes(len(data))
+        live.unlink()  # the blob's other name
+        live.write_bytes(data)
+
+        def store(found, mode):
+            blob.unlink(missing_ok=True)
+            blob.write_bytes(found)
+            blob.chmod(mode)
+
+        def failed(fault, value=1):
+            self.sim.set(fault, value)
+            self.assertEqual(self.dev.call(ids.RECOVERY, struct.pack('<I', 1))[0], 0)
+            for _ in range(200):
+                self.sim.advance(50)
+                code, job = device_jobs.job_status(self.dev)
+                if code == 0 and job['phase'] >= 8:
+                    break
+            self.assertEqual(job['phase'], 9, fault)  # failed
+            self.sim.settle()
+            self.assertEqual(live.read_bytes(), after)
+            self.assertEqual(list((self.base / 'tmp').glob('put-*')), [])
+
+        after = data
+        store(wrong, 0o444)
+        failed('write_flip', 3)
+        self.assertEqual(blob.read_bytes(), wrong)
+        self.sim.set('rename_fault_kind', 1)
+        failed('rename_fault')
+        self.assertFalse(blob.exists())  # unlinked first: a bad blob's other names keep their file
+        self.assertEqual(self.check(), (1, 1))
+        self.assertEqual(blob.read_bytes(), data)
+        after = b'an edit'
+        live.unlink()
+        live.write_bytes(after)
+        store(data, 0o644)
+        failed('rename_fault')
+        self.assertEqual(blob.read_bytes(), data)
+        self.assertEqual(self.check(), (1, 1))
+        self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444))
+
+    @pytest.mark.gate  # two checks of the image and factory set in one simulator session
+    @pytest.mark.uses('host/sim/')
+    def test_the_saved_catalog_makes_a_missing_blob_again(self):
+        """Open-XY adds to the live catalog: the saved official copy is then the only one with the right bytes."""
+        self.assertEqual(self.check(), (1, 1))
+        name = 'op1_factory.json'
+        live, saved = self.root / 'content' / name, self.base / 'content-official' / name
+        data = live.read_bytes()
+        blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+        for file in (live, blob, saved):
+            file.unlink(missing_ok=True)
+        live.write_bytes(b'{}')
+        saved.parent.mkdir(exist_ok=True)
+        saved.write_bytes(data)
+        self.assertEqual(self.check(), (1, 1))
+        self.assertEqual((blob.read_bytes(), live.read_bytes()), (data, b'{}'))
+
     @pytest.mark.gate
     @pytest.mark.uses('host/sim/')
     def test_verified_backup_and_content_are_independent(self):

@@ -46,6 +46,8 @@ struct Tree {
 struct FakeIo {
     Tree t;
     std::string blob; // the sealed file being written: A then takes only reads and that file's own requests
+    long puts = 0, flip_put = -1, fail_put = -1; // this put stores its first byte changed; this one stores nothing
+    bool fail_close = false;                     // the sealed file closes, with an error
     int stat_asset(const char* path, xyf::managed_asset::File& info) {
         if (!request()) return -1;
         if (!t.files.count(path)) return 1;
@@ -75,14 +77,16 @@ struct FakeIo {
         return 0;
     }
     int put_blob(const uint8_t* in, uint32_t n) {
-        if (!request(true) || blob.empty()) return -1;
-        t.files[blob].append(reinterpret_cast<const char*>(in), n);
+        if (!request(true) || blob.empty() || ++puts == fail_put) return -1;
+        std::string piece(reinterpret_cast<const char*>(in), n);
+        if (puts == flip_put) piece[0] ^= 1;
+        t.files[blob] += piece;
         return 0;
     }
     int close_blob() {
         if (!request(true) || blob.empty()) return -1;
         blob.clear();
-        return 0;
+        return fail_close ? -1 : 0;
     }
     int publish_blob_link(const char* from, const char* to) { return rename(from, to, true); }
     struct Handle {
@@ -1136,6 +1140,62 @@ TEST_CASE("a blob made again: one copy, read back, and nothing wrong under its n
     FakeIo gone = seed;
     gone.t.files.erase(live);
     CHECK(run(gone) == ma::storage);
+}
+
+TEST_CASE("a blob made again: a write that went wrong never gets its name, and only a bad blob is unlinked first") {
+    namespace ma = xyf::managed_asset;
+    const std::string data(9000, 'd'), live = C + "samples/s.wav", digits = hex(data);
+    const std::string blob = std::string(xyf::blob::root) + "/" + digits;
+    FakeIo seed;
+    for (const char* d : {"/yaffs2/xy-forever", "/yaffs2/xy-forever/tmp", "/yaffs2/content", "/yaffs2/content/samples"})
+        seed.t.dirs.insert(d);
+    seed.t.dirs.insert(xyf::blob::root);
+    seed.t.files[live] = data;
+    seed.t.files[blob] = "bad";
+    seed.t.objects[blob] = Tree::sealed | 500u;
+    const auto run = [&](FakeIo& io, const std::string& from, bool bad) {
+        ma::Asset a;
+        REQUIRE(ma::begin(a, from.c_str(), reinterpret_cast<const uint8_t*>(digits.data()), true, bad));
+        ma::Result r;
+        while ((r = ma::step(a, io)) == ma::more) {}
+        if (r != ma::ready) ma::abandon(a, io);
+        return r;
+    };
+    // Refused: the old blob and the live file as they were, no scratch left, nothing open on A.
+    const auto refused = [&](const FakeIo& io) { CHECK((io.t.files == seed.t.files && io.blob.empty())); };
+    for (long put = 1; put <= 3; ++put) {
+        FakeIo flipped = seed;
+        flipped.flip_put = put;
+        CHECK(run(flipped, live, true) == ma::damaged); // only the read-back can tell
+        refused(flipped);
+        FakeIo failed = seed;
+        failed.fail_put = put;
+        CHECK(run(failed, live, true) == ma::storage);
+        CHECK(failed.puts == put); // it ends there
+        refused(failed);
+    }
+    FakeIo closing = seed;
+    closing.fail_close = true;
+    CHECK(run(closing, live, true) == ma::storage);
+    refused(closing);
+    // An unsealed blob with the right bytes may be the only copy: its name has them at every cut.
+    FakeIo only = seed;
+    only.t.files.erase(live);
+    only.t.files[blob] = data;
+    only.t.objects[blob] = 500u;
+    FakeIo whole = only;
+    REQUIRE(run(whole, blob, false) == ma::ready);
+    CHECK((whole.t.objects.at(blob) & Tree::sealed));
+    for (long at = 1; at <= whole.requests; ++at) {
+        FakeIo io = only;
+        io.cut_at = at;
+        run(io, blob, false);
+        CHECK((io.t.files.count(blob) && io.t.files.at(blob) == data));
+    }
+    // A bad blob loses its name before the new one takes it, so its other names keep their file (publish_seal).
+    FakeIo bad = seed;
+    REQUIRE(run(bad, live, true) == ma::ready);
+    CHECK(std::count(bad.written.begin(), bad.written.end(), blob) == 2); // unlinked, then renamed onto
 }
 
 TEST_CASE("factory content: adoption makes a damaged blob again from the live file, and no other") {
