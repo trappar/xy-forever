@@ -56,9 +56,7 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
     }
     for (uint32_t i = 0; i <= n; ++i) pack_view[i] = packs[i];
     pack_dirty = 1;
-    ++ppick.flips;
-    ppick.since = cycles_div1024();
-    ch_due = 1; // home's changes (and pending) as of now
+    pack_changed();
     usb_menu::content_stale(); // the host's own change: what is on the device read again (a .tfw it just put)
     return s_ok;
 }

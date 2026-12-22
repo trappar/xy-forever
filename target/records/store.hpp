@@ -28,6 +28,11 @@ struct Info {
     bool has_content;          // a content key: the entry carries its own content (what a first start found)
 };
 
+// An official version that is OS 1.2.1: "1.2.1", or with its build ("1.2.1+...").
+static inline bool is_121(const char* v) {
+    return v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' && (!v[5] || v[5] == '+');
+}
+
 // An adopted upgrade without a content set boots on the files already there, like a bare loader.
 // The previous OS can also be unverified, but carries the content found during setup.
 inline bool unmanaged(const Info& info) {

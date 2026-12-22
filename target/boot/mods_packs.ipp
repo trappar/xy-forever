@@ -7,8 +7,9 @@ namespace xpk = xyf::packs;
 static const uint32_t pack_view_bytes = 1024;
 char pack_view[pack_view_bytes] XYF_DATA = {};
 char pack_next[pack_view_bytes] XYF_DATA = {}; // pack_edit's rewrite (not on B's stack)
-char pack_marks[pack_view_bytes] XYF_DATA = {}; // pack_clear_marks' copy of the marks
+char pack_marks[pack_view_bytes] XYF_DATA = {}; // each_name's copy of the list
 uint32_t pack_dirty XYF_DATA = 0; // pack_view differs from config.json
+uint32_t ch_due XYF_DATA = 1, ch_units XYF_DATA = 0; // the changes list: compute it now; when it was
 struct PackPick {
     uint32_t flips, written, since, stage, job; // flips: pack_save's count; written: the count the write running has
     uint32_t failed, failed_flips; // the writes of change failed_flips that failed in a row
@@ -25,6 +26,12 @@ uint32_t pack_write_failed() {
     ppick.written = ppick.flips - 1u;
     ppick.since = cycles_div1024();
     return 2;
+}
+// The saved lists changed: written a quiet moment from now, home's changes computed at once.
+void pack_changed() {
+    ++ppick.flips;
+    ppick.since = cycles_div1024();
+    ch_due = 1;
 }
 bool pack_gave_up() { return ppick.stage != 1 && ppick.failed_flips == ppick.flips && ppick.failed >= pack_tries; }
 char startup_next[32] XYF_DATA = {}; // the base picked in the menu, written with the next pack write, read back
@@ -52,6 +59,21 @@ void pack_capture(const json::ConfigRecord* saved) {
 const char* pack_value(const char* key, uint32_t& n) {
     const char* v = xg::value(pack_view, xyf_core::text::length(pack_view), key, n);
     return v ? v : "";
+}
+// name(each name of key's list): of a copy, as name may edit pack_view; never one each_name inside another.
+template<class F> void each_name(const char* key, F name) {
+    uint32_t n = 0;
+    const char* const names = pack_value(key, n);
+    char* const list = pack_marks;
+    for (uint32_t i = 0; i != n; ++i) list[i] = names[i];
+    list[n] = 0;
+    for (uint32_t at = 0; at < n;) {
+        uint32_t e = at;
+        while (e < n && list[e] != ',') ++e;
+        list[e] = 0;
+        if (list[at]) name(list + at);
+        at = e + 1;
+    }
 }
 const char* pack_deleted() {
     uint32_t n = 0;
@@ -166,17 +188,6 @@ void pack_clear_off() {
 }
 // The boot plan's end: every marked name removed from every list, then the marks themselves.
 void pack_clear_marks() {
-    uint32_t n = 0;
-    const char* marks = pack_value("deleted", n);
-    char* const list = pack_marks;
-    for (uint32_t i = 0; i != n; ++i) list[i] = marks[i];
-    list[n] = 0;
-    for (uint32_t at = 0; at < n;) {
-        uint32_t e = at;
-        while (e < n && list[e] != ',') ++e;
-        list[e] = 0;
-        pack_edit(pe_unmark, list + at);
-        at = e + 1;
-    }
+    each_name("deleted", [](const char* name) { pack_edit(pe_unmark, name); });
     pack_drop_line("deleted=", 8, true); // empty now
 }

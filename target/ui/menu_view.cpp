@@ -307,9 +307,7 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     bool stock = false;
     for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
         const catalog::Item& item = s.catalog->items[i];
-        stock = stock || (item.kind == store::kind_official && item.version[0] == '1' && item.version[1] == '.' &&
-                          item.version[2] == '2' && item.version[3] == '.' && item.version[4] == '1' &&
-                          (!item.version[5] || item.version[5] == '+'));
+        stock = stock || (item.kind == store::kind_official && store::is_121(item.version));
         if (same_id(item.id, "previous")) previous = &item;
         if (same_id(item.id, "upgrade")) upgrade = &item;
     }

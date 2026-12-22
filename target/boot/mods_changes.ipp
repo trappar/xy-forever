@@ -3,7 +3,6 @@ namespace xch = xyf::changes;
 xch::List changes_list XYF_DATA = {};
 xpk::Plan ch_plan XYF_DATA = {};
 char undo_line[64] XYF_DATA = {};
-uint32_t ch_due XYF_DATA = 1, ch_units XYF_DATA = 0; // the list: compute it now; when it was
 const char* change_titles[xch::max_rows] XYF_DATA = {}; // the menu's rows (menu_state)
 const char* change_values[xch::max_rows] XYF_DATA = {};
 const char* change_keeps[xch::max_rows] XYF_DATA = {};

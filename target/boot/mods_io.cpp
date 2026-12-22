@@ -478,8 +478,7 @@ void startup_pick(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (sv.stage != sv_idle || !c || index >= c->count || pack_marked(c->items[index].id)) return; // m4 undoes it first
     copy(startup_next, c->items[index].id, sizeof(startup_next)); // shown at once (config_startup); saved once quiet
-    ++ppick.flips;
-    ppick.since = cycles_div1024();
+    pack_changed();
 }
 
 uint32_t startup_hash() {
@@ -551,9 +550,7 @@ uint32_t pack_save(uint32_t what, const char* name, bool found) {
                                        pe_mark,
                    name))
         return xyf::usbp::s_too_large;
-    ++ppick.flips;
-    ppick.since = cycles_div1024();
-    ch_due = 1;
+    pack_changed();
     return s_ok;
 }
 
@@ -619,9 +616,7 @@ bool pack_marked(const char* name) {
 void pack_unmark(const char* name) {
     if (sv.stage != sv_idle || (rec.state != xg::present && rec.state != xg::none) || !pack_marked(name)) return;
     if (!pack_edit(pe_unmark_only, name)) return;
-    ++ppick.flips;
-    ppick.since = cycles_div1024();
-    ch_due = 1;
+    pack_changed();
 }
 
 void pack_found_as(const char* tfw, const char* id) {
@@ -629,29 +624,15 @@ void pack_found_as(const char* tfw, const char* id) {
     if (sv.stage != sv_idle || (rec.state != xg::present && rec.state != xg::none)) return;
     const char* on = pack_on_list(n);
     if (!on || !xpk::listed(on, n, tfw) || !pack_edit(pe_rename, id, tfw)) return;
-    ++ppick.flips;
-    ppick.since = cycles_div1024();
-    ch_due = 1;
+    pack_changed();
 }
 
 void pack_marks_tidy(const xpk::Actual& a) {
     if (a.overflow || !xyf_boot::catalog()) return; // (a firmware's mark: its library read first)
-    uint32_t n = 0;
-    const char* marks = pack_value("deleted", n);
-    char* const list = pack_marks; // (pack_unmark rewrites pack_view)
-    for (uint32_t i = 0; i != n; ++i) list[i] = marks[i];
-    list[n] = 0;
-    for (uint32_t at = 0; at < n;) {
-        uint32_t e = at;
-        while (e < n && list[e] != ',') ++e;
-        list[e] = 0;
-        bool there = index_of(list + at) != ~0u; // a firmware's mark (the Firmware page's)
-        for (uint32_t k = 0; k != a.count && !there; ++k)
-            there =
-                xg::same(a.packs[k].id, list + at) || (a.packs[k].source[0] && xg::same(a.packs[k].source, list + at));
-        if (!there && !usb_menu::pack_records_left(list + at)) pack_unmark(list + at); // (its delete is not over)
-        at = e + 1;
-    }
+    each_name("deleted", [&a](const char* name) {
+        const bool there = index_of(name) != ~0u || xpk::names_one(a, name); // a firmware's mark (the Firmware page's)
+        if (!there && !usb_menu::pack_records_left(name)) pack_unmark(name); // (its delete is not over)
+    });
 }
 
 bool pack_found_off(const char* id) {
