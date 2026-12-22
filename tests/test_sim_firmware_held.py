@@ -62,6 +62,15 @@ class Held(OfficialSetup):
     def blob(self, data):
         return self.base / 'blobs' / sha256(data)
 
+    def hold(self):
+        """The recovery copy's list and blobs, as a stock check leaves them."""
+        self.recovery.mkdir(exist_ok=True)
+        (self.recovery / 'content.sha256').write_bytes(adopt.official_list(self.files))
+        (self.base / 'blobs').mkdir(exist_ok=True)
+        for data in set(self.files.values()):
+            self.blob(data).write_bytes(data)
+            self.blob(data).chmod(0o444)
+
     def add(self, data):
         (self.inbox / 'new.tfw').write_bytes(data)
         self.restart_menu()
@@ -77,7 +86,7 @@ class Held(OfficialSetup):
         self.assertFalse((self.inbox / 'new.tfw').exists())
 
     def test_only_what_is_not_held_is_unpacked(self):
-        self.assertEqual(self.check(), (1, 1))  # the blobs, as the setup leaves them
+        self.hold()
         missing, writable = self.files['samples/even.wav'], self.files['display/synth.svg']
         for data in missing, writable:  # nor in content/, which the first import adopts
             for path in self.files:
@@ -101,7 +110,7 @@ class Held(OfficialSetup):
         self.assertEqual(self.blob(b'mine').read_bytes(), b'mine')
 
     def test_without_any_list_every_file_is_unpacked(self):
-        self.assertEqual(self.check(), (1, 1))
+        self.hold()
         for listing in self.base.rglob('*.sha256'):
             listing.unlink()
         self.add(archive(self.files))
