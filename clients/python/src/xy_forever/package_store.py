@@ -302,6 +302,12 @@ class Session:
                 keep.update(sha for sha, _ in read_files_sha256(data))
         return keep
 
+    def installed(self):
+        """The hashes content-state.json lists. A switch removes a file only when it still is its blob, so these blobs
+        stay while their files are installed, even when no package names them any more."""
+        record = self.read(ROOT + '/content-state.json', optional=True) or b''
+        return {sha.decode('ascii') for sha in re.findall(rb'"([0-9a-f]{64})"', record)}
+
     def collect(self, dropped=None):
         """Deletes the blobs nothing references; the number deleted. dropped: only these hashes (those the replaced
         package held): nothing else lost a reference, and the device collects a cut push's leftovers when idle."""
@@ -317,11 +323,13 @@ class Session:
         keep = self.references()
         removed = 0
         if dropped is not None:
-            for sha in sorted(set(dropped) - keep):
+            unnamed = set(dropped) - keep
+            for sha in sorted(unnamed - self.installed() if unnamed else ()):
                 if self.has_blob(sha):
                     self.change(P.ids.DELETE_FILE, BLOBS + '/' + sha)
                     removed += 1
             return removed
+        keep |= self.installed()
         for kind, _, name in self.entries(BLOBS):
             sha = name.decode('ascii', 'strict')
             if kind == 0 and HEX.fullmatch(sha) and sha not in keep:

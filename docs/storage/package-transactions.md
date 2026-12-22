@@ -41,7 +41,9 @@ starting. Sound pack changes leave other scratch to the idle sweep.
 `blobs/<64 lowercase SHA-256 hex>` contains the raw, complete bytes named by the hash; there is no
 separate disk index or new serialized container. Firmware references come from every kept entry's
 `content.sha256` and the `content/` lines of its `files.sha256`. A shared hash has one stored copy.
-The store may also retain a live file; collection depends on kept references, not current installation.
+The blobs `content-state.json` lists stay too while their files are installed, even when no entry names them any more
+(a push replaced the entry, or it was removed): a switch removes a file only when it still is its blob. The first idle
+collection after the switch frees them. Only a boot plan's collection doesn't keep them: it removes those files first.
 
 Host `library-add --content` stores every blob the entry's list names that the store lacks, from the supplied
 files, else from a matching live file or the saved official catalog. A blob stays when a live file has the same

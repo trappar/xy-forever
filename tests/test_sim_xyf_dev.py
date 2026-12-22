@@ -312,6 +312,37 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), found)
         self.assertFalse((self.root / SET / 'content.sha256').exists())
 
+    def migrated(self):
+        """As once an OP-XY .tfw was installed: every official file is a link to its blob, managed.sha256 lists them."""
+        self.sim.settle()
+        blobs, saved = self.root / 'xy-forever/blobs', self.root / 'xy-forever/content-official'
+        blobs.mkdir(exist_ok=True)
+        saved.mkdir(exist_ok=True)
+        for line in self.official_text.splitlines():
+            sha, rel = line.split('  ')
+            blob, live = blobs / sha, self.root / 'content' / rel
+            if not blob.exists():
+                blob.write_bytes(live.read_bytes())
+                blob.chmod(0o444)
+            live.unlink()
+            os.link(blob, live)
+        for name in ('managed.sha256', 'content.sha256'):
+            (saved / name).write_text(self.official_text)
+        (saved / 'op1_factory.json').write_bytes(self.official[0]['op1_factory.json'])
+
+    @pytest.mark.gate  # a simulator chain: a boot once with content, a push over it, a switch
+    def test_replacing_a_build_leaves_none_of_its_content(self):
+        """The switch away removes a file only when it is still its blob: a push that replaces the build whose content
+        is installed keeps those blobs."""
+        self.migrated()
+        self.assertEqual(self.xyf_dev(self.files)[0], 0)
+        self.menu_again()
+        dev_entry.push(self.dev, self.user)
+        self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
+        code, ended = self.switch(self.base)
+        self.assertEqual((code, ended and ended['error']), (host.P.ids.S_STARTED, 0), ended)
+        self.assertEqual(content(self.root), self.official)
+
     @pytest.mark.gate  # a simulator chain: the content set, a switch, a boot; again without the content set
     def test_an_op_xy_without_a_content_set(self):
         self.no_content_set()
