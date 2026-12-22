@@ -782,7 +782,7 @@ test('a verified official archive queues for restart without confirming uninstal
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(existsSync(join(sim.root, 'xy-forever/inbox/recovery-121.tfw'))).toBe(true);
   await press(page, 'Done');
-  await expect(page.locator('[data-fact=boots]')).toHaveText('XY Forever menu');
+  await expect(page.locator('[data-fact=boots]')).toHaveText('OP-XY 1.2.1'); // the library's first firmware
   await page.close();
 });
 
