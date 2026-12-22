@@ -22,9 +22,11 @@ else:
 from serial.tools import list_ports
 
 from xy_forever import device_lock, no_device
+from xy_forever import usb_proto as P
 from xy_forever.mtp_read import OP_XY_VID
 
 WRITE_STALL = 2.0  # seconds a write may make no progress before it is a timeout
+BUSY_S = 60  # how long unless_busy waits for a busy device (its time)
 OPEN_LIMIT = 3.0  # seconds SerialPort waits for the port to open before it is a timeout
 DETACHED = [sys.executable, '-m', 'xy_forever.transport']  # the detached side's command (_detached)
 _children = []  # detached processes not yet reaped (_detached)
@@ -290,6 +292,17 @@ def sim_pause(address, seconds):
 def pause(port, seconds):
     """The host waits seconds on the device: time.sleep, or on the simulator (TcpPort) its clock moves on."""
     getattr(port, 'pause', time.sleep)(seconds)
+
+
+def unless_busy(dev, request, seconds=BUSY_S, every=0.05):
+    """request()'s result (its status first), sent again while the device answers busy (a write window settling
+    after a change, a job's step) for at most seconds, every seconds apart, on the device's clock (the simulator's,
+    in tests)."""
+    for tries in range(int(seconds / every), -1, -1):
+        result = request()
+        if result[0] != P.ids.S_BUSY or not tries:
+            return result
+        pause(getattr(dev, 't', None), every)
 
 
 class TcpPort:

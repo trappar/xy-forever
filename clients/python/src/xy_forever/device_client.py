@@ -239,21 +239,12 @@ class Device:
         code = self.read_into(path, data.extend, limit, progress)
         return code, bytes(data)
 
-    def read_stream(self, path, limit=16 << 20, progress=None, masked=False):
-        """Read explicitly over file.read_stream (1.33). masked: ask for replies without a 0xFF byte (1.53), which Chrome
-        on a Mac needs; this client opens the port raw and loses nothing without."""
-        data = bytearray()
-        code = self.read_into(path, data.extend, limit, progress, stream=True, masked=masked)
-        return code, bytes(data)
-
-    def read_into(self, path, consume, limit=16 << 20, progress=None, *, stream=None, masked=False):
+    def read_into(self, path, consume, limit=16 << 20, progress=None):
         """Pass each successful piece to consume and return the final status. A short piece ends the file."""
-        if stream is None:
-            info = self.hello_info
-            stream = info is not None and not info.pre_v1 and info.answers(P.ids.READ_STREAM)
-        if stream:
+        info = self.hello_info
+        if info is not None and not info.pre_v1 and info.answers(P.ids.READ_STREAM):
             piece = P.ids.MAX_DATA if self.hello_info.pipe > 1 else READ_RANGE
-            replies = self._stream_replies(path, piece, limit, masked)
+            replies = self._stream_replies(path, piece, limit)
         else:
             piece = READ_RANGE
             replies = (self.read_file(path, at) for at in range(0, limit, piece))
@@ -263,8 +254,6 @@ class Device:
             for code, body in replies:
                 if code:
                     return code
-                if masked:
-                    body = P.unmask(body)
                 consume(body)
                 done += len(body)
                 if progress:
@@ -273,16 +262,15 @@ class Device:
                     return 0
         return P.ids.S_TOO_LARGE
 
-    def _stream_replies(self, path, piece, limit, masked):
+    def _stream_replies(self, path, piece, limit):
         # Only the first request can ask for confirmation. Start the pipeline if another piece is needed.
         head = path.encode() + b'\0'
         timeout = P.ids.COMMANDS[P.ids.READ_STREAM]['timeout_ms'] / 1000.0
-        tail = struct.pack('<I', 1) if masked else b''
-        request = head + struct.pack('<II', 0, piece) + tail
+        request = head + struct.pack('<II', 0, piece)
         yield self.call(P.ids.READ_STREAM, request, timeout=timeout, again=lambda copy: RESEND_S * 2**copy)
         # A full initial reply still needs its EOF probe even when the limit is one piece.
         stop = max(limit, piece + 1) if limit > 0 else limit
-        payloads = (head + struct.pack('<II', at, piece) + tail for at in range(piece, stop, piece))
+        payloads = (head + struct.pack('<II', at, piece) for at in range(piece, stop, piece))
         yield from self.pipeline(P.ids.READ_STREAM, payloads, self.hello_info.pipe, timeout)
 
     def stage(self, data, progress=None):
@@ -294,12 +282,8 @@ class Device:
         installed at once, still at the menu, so the next start boots straight in (device tests, and replacing the
         firmware whose content is in place); `started` then means the content switch runs as a job (device_jobs.wait).
         Its status, asked again while busy: right after a pack change the write window is still settling."""
-        from xy_forever import package_store
-
         body = struct.pack('<II', 1, 1 if prepare else 0) + entry_id.encode('ascii') + b'\0'
-        return package_store.unless_busy(
-            self, lambda: self.call(P.ids.STARTUP, body, timeout=75.0 if prepare else 5.0), every=0.25
-        )[0]
+        return transport.unless_busy(self, lambda: self.call(P.ids.STARTUP, body, timeout=75.0 if prepare else 5.0))[0]
 
     def library_boot(self, entry_id):
         """library.boot (1.7): boot entry_id once; ok means the device leaves the menu and USB goes away."""
@@ -372,15 +356,13 @@ class Device:
         )
         return (code,) + (struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0))
 
-    def install(self, sha):
-        code, body = self.call(P.INSTALL, sha, timeout=INSTALL_TIMEOUT)
-        written, partition, sectors = struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0)
-        return code, written, partition, sectors
+    def install(self, sha, kind=P.INSTALL):
+        """The staged image written to the boot partition: (status, bytes written, partition, sectors verified)."""
+        code, body = self.call(kind, sha, timeout=INSTALL_TIMEOUT)
+        return (code,) + (struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0))
 
     def uninstall(self, sha):
-        code, body = self.call(P.UNINSTALL, sha, timeout=INSTALL_TIMEOUT)
-        written, partition, sectors = struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0)
-        return code, written, partition, sectors
+        return self.install(sha, P.UNINSTALL)
 
 
 def parse_entries(data):

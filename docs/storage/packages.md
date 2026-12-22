@@ -48,7 +48,7 @@ relative to the package folder, at most 160 bytes of printable ASCII without `\`
 or `:`; no empty, `.` or `..` name, no name ending in `.` or space; never the list
 itself or a name containing `bootloader`. Lines are sorted by path, bytewise
 (`LC_ALL=C sort`), so a duplicate is always the line before: the device streams the
-list with one line of memory, at most 4096 entries. Host: `files_sha256_text`.
+list with one line of memory, at most 4096 entries. Host: `package_store.list_text`.
 
 `content.sha256` (a firmware entry's content set) is the same form, with paths relative to
 `/yaffs2/content/`. `uv run xyf-package content-manifest CONTENT --out DIR` writes it from an

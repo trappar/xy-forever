@@ -10,6 +10,7 @@ import zlib
 from contextlib import closing
 
 from xy_forever import usb_proto as P
+from xy_forever.transport import unless_busy
 
 # put/rm/mkdir/mv/cp write only here (the device checks again: target/link/file_engine.hpp; xyf_host.py, clients/ts inWriteArea).
 AREA_TEXT = 'under /yaffs2/ (never bootloader.dev or upgrade/) or /fat32/'
@@ -145,15 +146,18 @@ class Upload:
         return code
 
     def write_stream(self, dev, path, progress):
-        code, _ = dev.call(
-            P.ids.WRITE_BEGIN, path.encode('utf-8') + b'\0' + self.header, timeout=timeout_of(P.ids.WRITE_BEGIN)
-        )
+        begin = path.encode('utf-8') + b'\0' + self.header
+        code, _ = unless_busy(dev, lambda: dev.call(P.ids.WRITE_BEGIN, begin, timeout=timeout_of(P.ids.WRITE_BEGIN)))
         if code:
             return code, 0, 0, 0, None
         code, done = send_chunks(dev, P.ids.WRITE_DATA, self.data, progress)
         if code:
             return code, done, 0, 0, None
-        code, body = dev.call(P.ids.WRITE_END, timeout=self.write_timeout)
+        end = lambda: dev.call(P.ids.WRITE_END, timeout=self.write_timeout)
+        try:
+            code, body = end()
+        except TimeoutError:  # its reply was lost: the device answers a repeat of a successful end the same
+            code, body = unless_busy(dev, end)
         written, back, error = struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0)
         return code, written, back, error, bytes(body[12:44]) if len(body) >= 44 else None
 

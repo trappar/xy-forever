@@ -11,6 +11,7 @@ import types
 import unittest
 from pathlib import Path
 
+from xy_forever import package_records, package_store
 from xy_forever import xyf_entry as E
 from xyf_dev import paths
 
@@ -451,7 +452,9 @@ class ManifestTest(unittest.TestCase):
             ):
                 (folder / rel).parent.mkdir(parents=True, exist_ok=True)
                 (folder / rel).write_bytes(data)
-            text = E.files_sha256_text(folder)
+            files = {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+            del files['files.sha256']
+            text = package_store.list_text(files).decode()
             status, entries, _, _ = self.listing(text.encode(), chunk=13)
             self.assertEqual(status, 'ok')
             self.assertEqual(
@@ -623,12 +626,12 @@ class ManifestTest(unittest.TestCase):
 
     def test_host_writer_emits_only_what_the_device_reads(self):
         fields = E.parse_manifest((DATA / 'mod-base.txt').read_bytes())
-        text = E.manifest_text(fields).encode()
-        self.assertEqual(self.outcome(text)[3], fields)
-        self.assertTrue(text.startswith(b'type=mod-base\nname='))
+        values = E.manifest_values(fields)
+        self.assertEqual(self.outcome(''.join('%s=%s\n' % item for item in values.items()).encode())[3], fields)
+        self.assertEqual(list(values)[:2], ['type', 'name'])
         for bad in (dict(fields, profile='Bad'), dict(fields, name='café'), dict(type='mod', name='x')):
-            with self.subTest(bad=bad), self.assertRaises(E.ManifestError):
-                E.manifest_text(bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                package_records.document(bad)
 
 
 if __name__ == '__main__':

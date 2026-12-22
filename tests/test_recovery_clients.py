@@ -35,6 +35,7 @@ class RecoveryClients(unittest.TestCase):
         session = Mock()
         assert xyf.stock_recovery(request, connect=session.connect) == 2
         assert xyf_host.cmd_recovery(request, session) == 2
+        assert xyf_host.cmd_library_import(Mock(archive=tmp_path / 'missing.tfw'), session) == 2
         request.yes_write = False
         request.file = None
         assert xyf_host.cmd_recovery(request, session) == 0

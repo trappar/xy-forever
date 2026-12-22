@@ -365,7 +365,7 @@ def _active_switch_plan(dev, entry_id, entries):
 
 def _prepare(dev, entry_id, detail=lambda line: None):
     """entry_id picked and prepared (config.startup with prepare), following its content switch job when started."""
-    code = device_jobs.patient(dev, lambda: (dev.set_startup(entry_id, prepare=True),))[0]
+    code = dev.set_startup(entry_id, prepare=True)
     if code == P.ids.S_STARTED:
         final = device_jobs.wait(dev, 0, out=detail)
         if final is None or final['phase'] != device_jobs.DONE:
@@ -419,14 +419,9 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
 
             def pushed():
                 target = '%s/%s' % (package_store.LIBRARY, entry_id)
-                refs = [(sha256_hex(data), rel) for rel, data in bundle.content.items()]
                 try:
                     with package_store.Session(dev) as session:
-                        old = session.read(target + '/files.sha256', optional=True)
-                        before = {rel: sha for sha, rel in read_files_sha256(old)} if old else {}
-                        session.retain(refs, bundle.content)
-                        session.publish(target, files)
-                        removed = session.collect({sha for rel, sha in before.items() if rel.startswith('content/')})
+                        _, removed = session.replace(target, files)
                 except package_store.StoreError as error:
                     return False, 'failed: %s' % error
                 detail('%s: %d content files; blobs collected %d' % (entry_id, len(bundle.content), removed))

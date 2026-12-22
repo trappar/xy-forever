@@ -15,10 +15,8 @@ import struct
 from . import depth, host_write, package_records
 from . import usb_proto as P
 from .common import crc32_hex, sha256_hex
-from .transport import pause
-from .xyf_entry import read_files_sha256
-
-BUSY_S = 60  # how long a busy device is waited for (its time)
+from .transport import unless_busy
+from .xyf_entry import ListError, read_files_sha256
 
 ROOT = '/yaffs2/xy-forever'
 TMP = ROOT + '/tmp'
@@ -81,17 +79,6 @@ def validate(files):
     if 'content.sha256' in files:
         read_files_sha256(files['content.sha256'])
     return fields
-
-
-def unless_busy(dev, request, seconds=BUSY_S, every=0.05):
-    """request()'s result (its status first), sent again while the device answers busy (a write window settling
-    after a change, a job's step) for at most seconds, every seconds apart, on the device's clock (the simulator's,
-    in tests)."""
-    for tries in range(int(seconds / every), -1, -1):
-        result = request()
-        if result[0] != P.ids.S_BUSY or not tries:
-            return result
-        pause(getattr(dev, 't', None), every)
 
 
 class Session:
@@ -267,6 +254,26 @@ class Session:
         self.rename(scratch, target)
         if present:
             self.erase(old)
+
+    def replace(self, target, files, keep_unchanged=False):
+        """Publishes files as target with its content/ files retained as blobs, then deletes the blobs only the package
+        it replaces named: (rels kept on the device, blobs deleted). keep_unchanged: its unchanged top-level files are
+        moved over on the device, not sent (publish's scratch has no subfolders to move the others into)."""
+        before, dropped = {}, set()
+        # No package there, or a damaged list: nothing dropped here, the device frees its blobs when idle.
+        with contextlib.suppress(ListError):
+            before = {
+                rel: sha for sha, rel in read_files_sha256(self.read(target + '/files.sha256', optional=True) or b'')
+            }
+            dropped = {sha for rel, sha in before.items() if rel.startswith('content/')}
+            if 'content.sha256' in before:
+                dropped |= {sha for sha, _ in read_files_sha256(self.read(target + '/content.sha256'))}
+        listed = read_files_sha256(files['files.sha256'])
+        keep = [rel for sha, rel in listed if keep_unchanged and '/' not in rel and before.get(rel) == sha]
+        content = [(sha, rel[len('content/') :]) for sha, rel in listed if rel.startswith('content/')]
+        self.retain(content, {rel: files['content/' + rel] for _, rel in content})
+        self.publish(target, files, keep=keep)
+        return keep, self.collect(dropped)
 
     def remove(self, target):
         scratch = self.scratch()
