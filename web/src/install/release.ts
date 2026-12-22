@@ -102,3 +102,27 @@ export async function fetchRelease(
   }
   return data;
 }
+
+/** The last image fetched and checked (or on its way), kept while the page is open. */
+let held: { readonly sha256: string; readonly data: Promise<Uint8Array> } | null = null;
+let ahead = false;
+
+/** release's os.ldr, checked (fetchRelease): the held one when it is that image, else fetched now. */
+export function releaseImage(release: ReleasePin): Promise<Uint8Array> {
+  if (held?.sha256 === release.sha256) return held.data;
+  const data = fetchRelease(release);
+  const mine = (held = { sha256: release.sha256, data });
+  data.catch(() => {
+    if (held === mine) held = null; // the next ask tries again
+  });
+  return data;
+}
+
+/** Fetches release's os.ldr (about 0.5 MB) before the owner asks for it, so that Send or Update starts at once: one
+ * image a page load, none when the browser is set to save data. A failure shows only once the owner asks. */
+export function fetchAhead(release: ReleasePin): void {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (ahead || connection?.saveData) return;
+  ahead = true;
+  releaseImage(release).catch(() => {});
+}

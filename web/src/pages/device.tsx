@@ -3,7 +3,7 @@
 // state only when it needs repair; Uninstall (restores stock OS 1.2.1, or the previous OS without a verified stock
 // copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing
 // else is read from it). The dot figure is the page's backdrop.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useIsFetching, useIsMutating, useQuery } from '@tanstack/react-query';
 import { previewRestore, RestoreUnavailable, type DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
@@ -20,7 +20,7 @@ import { notice } from '@/app/notice.ts';
 import { useConnection } from '@/link/connection.ts';
 import { foundPacksChanged, reread, useLibrary, withoutReads } from '@/manage/data.ts';
 import { device, errorText, readText, useAction } from '@/link/device.ts';
-import { channelOf, pinned, releaseName, validPin } from '@/install/release.ts';
+import { channelOf, fetchAhead, pinned, releaseName, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, contentText } from '@/manage/model.ts';
 import { navigatePath } from '@/app/routing.ts';
@@ -246,12 +246,16 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
     await reread('device', 'firmware', 'packs', 'space');
     setResult(`${releaseName(release)} is running in the menu.`);
   });
-  if (!stable) return null;
   const offered = canary ? channelOf(canary) : null;
   const isPreview = offered === 'preview';
   const useOffered = isPreview ? savedChannel !== 'stable' : savedChannel === 'canary';
   const target = useOffered && canary ? canary : stable;
-  const offer = updateOffer(info, target, stable);
+  const offer = target && updateOffer(info, target, stable);
+  const ready = offer === 'update' && canary !== undefined; // (undefined: the site's canary not read yet)
+  useEffect(() => {
+    if (ready && target) fetchAhead(target);
+  }, [ready, target]);
+  if (!stable || !target) return null;
   const choose = (on: boolean): void => {
     const next: Channel = on ? (offered && offered !== 'stable' ? offered : 'canary') : 'stable';
     setSavedChannel(next);

@@ -25,7 +25,7 @@ import { installState, otherImage } from '@/install/finish.ts';
 import type { Setup } from '@/install/finish.ts';
 import { BUSY, InstallStop, TeBoot, copyOverMtp } from '@/install/installer.ts';
 import type { MidiAccess } from '@/install/installer.ts';
-import { channelOf, fetchCanary, fetchRelease, pinned, validPin } from '@/install/release.ts';
+import { channelOf, fetchAhead, fetchCanary, pinned, releaseImage, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { SETUP_MS, barFraction } from '@/lib/job-bar.ts';
@@ -179,7 +179,6 @@ export function installFlow(deps: InstallDeps) {
   let detecting: Promise<void> | null = null,
     probing: Promise<unknown> | null = null,
     later = false;
-  let image: Uint8Array | null = null;
   const teBoot = deps.midi ? new TeBoot(deps.midi) : null;
 
   const current = (): 1 | 2 | 3 => (found || setup ? 3 : copied ? 2 : 1);
@@ -403,8 +402,6 @@ export function installFlow(deps: InstallDeps) {
       }
     }
   }
-  const ourImage = async (): Promise<Uint8Array> => (image ??= await fetchRelease(release!));
-
   const defaultRelease = (offered: ReleasePin | null = canary): ReleasePin | null =>
     offered && channelOf(offered) === 'preview' ? offered : stable;
 
@@ -418,32 +415,35 @@ export function installFlow(deps: InstallDeps) {
       return;
     }
     release = next;
-    image = null;
     save();
     render();
   }
-  if (stable) {
-    void (deps.canary ?? fetchCanary)().then((offered) => {
+  /** The site's canary read: release is then the one offered. */
+  const offers =
+    stable &&
+    (deps.canary ?? fetchCanary)().then((offered) => {
       canary = offered;
       if (!copied) {
         if (offered && channelOf(offered) === 'preview' && !chose) {
           release = offered;
-          image = null;
         } else if (release && ![stable.sha256, offered?.sha256].includes(release.sha256)) {
           // before the copy, a kept release the site no longer offers goes back to the default build
           release = defaultRelease(offered);
-          image = null;
           save();
         }
       }
       render();
     });
+  /** While the owner opens file transfer: the image, unless XY Forever answered or this browser cannot install. */
+  async function getAhead(): Promise<void> {
+    await Promise.all([detect(), offers]);
+    if (release && deps.serial && shown && current() === 1 && !handed) fetchAhead(release);
   }
 
   /** The Mac copy over WebUSB: checks, copy, read-back; then leaving file transfer ticks on WebUSB's disconnect. */
   async function send(): Promise<void> {
     setWork({ label: 'Getting XY Forever', fraction: null });
-    const data = await ourImage();
+    const data = await releaseImage(release!);
     setWork({ label: 'Choose your OP-XY when your browser asks', fraction: null });
     verifiedStock = await copyOverMtp(deps.usb, data, (text, f) =>
       setWork({ label: text.replace(/\.\.\.$/, ''), fraction: f ?? null }),
@@ -460,7 +460,7 @@ export function installFlow(deps: InstallDeps) {
   });
 
   async function download(): Promise<void> {
-    downloadBlob(new Blob([(await ourImage()) as BlobPart]), 'os.ldr');
+    downloadBlob(new Blob([(await releaseImage(release!)) as BlobPart]), 'os.ldr');
     downloaded = true;
     save();
   }
@@ -523,7 +523,6 @@ export function installFlow(deps: InstallDeps) {
     problem = null;
     devMenu = null;
     work = null;
-    image = null;
     release = defaultRelease();
     teBoot?.close();
     save();
@@ -557,7 +556,7 @@ export function installFlow(deps: InstallDeps) {
       if (on) {
         handed = false; // shown again: XY Forever found sends the owner to Manage again
         checkGrant();
-        void detect();
+        void getAhead();
       }
     },
     /** Resets: an uninstall restored the OS, so the install starts over. */
