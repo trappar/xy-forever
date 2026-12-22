@@ -266,9 +266,8 @@ bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::libr
 // firmware.version alone is a cut set, written again with it).
 bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,
                            const xyf::library::Entry& e) {
-    const char* v = e.info.version;
     if (!e.has_info || e.info.kind != xyf::store::kind_official || lib.content.kind != xyf::content::official ||
-        !(v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' && (!v[5] || v[5] == '+')))
+        !xyf::store::is_121(e.info.version))
         return false;
     char path[xyf::library::detail::path_capacity];
     return xyf::library::detail::path(path, "/yaffs2/xy-forever/firmware/", e.id, "/content.sha256") &&

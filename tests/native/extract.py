@@ -97,6 +97,7 @@ def persist():
             function(mods, 'uint32_t index_of(const char* id) {'),
             function(mods, 'bool is_base(uint32_t i) {'),
             function(config, 'bool startup_applied('),
+            function(mods, 'uint32_t job_begin(uint32_t stage) {'),
             function(mods, 'uint32_t mark() {'),
             # converging() and saving_startup() are single lines, followed by stays().
             function(mods, 'bool converging() {'),
