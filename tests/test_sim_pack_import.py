@@ -269,6 +269,26 @@ class PackImport(PackSetup):
         self.assertFalse(self.retained.exists())
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-*')), [])
 
+    def test_a_failed_piece_stops_the_import(self):
+        """Kept: A's answer to a member's piece comes after B went on. A piece that A can't write stops the import with
+        storage, whether another piece follows (its answer: before the next one is sent) or it is the last one (its
+        answer: at the close). Nothing is published, nothing left in tmp/, and the next import goes through."""
+        rows = ROWS[:2] + [(PREFIX + 'dlc/fixture/samples/hand.wav', random.Random(1).randbytes(10000))]  # 3 pieces
+        (self.inbox / 'test.tfw').write_bytes(container(package(rows)))
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        for piece in (1, 2, 4):  # the manifest's only one, the sample's first and last
+            with self.subTest(piece=piece):
+                reason = self.stopped(lambda piece=piece: self.sim.set('fail_write', piece))
+                self.assertEqual(self.sim.status()['fail_write'], 0)
+                self.assertEqual(reason, 'Failed: Importing a content pack (%d).' % ids.S_STORAGE)
+                member = 1 if piece == 1 else 2  # the write's step and its answer, not the close that fails after it
+                self.assertEqual(self.stopped_at(), (2 << 8 | 3, member << 16 | 0x4000 | ids.S_STORAGE))
+                self.assertFalse(self.retained.exists())
+                self.assertFalse(self.live.exists())
+                self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-*')), [])
+        self.assertEqual(self.boot()[0], (1, 2, 'Importing a content pack'))
+        self.assertEqual((self.live / 'samples/hand.wav').read_bytes(), rows[2][1])
+
     def test_blob_already_there_and_a_stale_link_name(self):
         """Kept: the shorter blob step falls back where it must: a member whose blob is there (the same bytes twice
         in one pack) is read back and linked; a link's scratch name left by a cut import is removed, then linked.
