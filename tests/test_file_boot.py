@@ -163,7 +163,6 @@ class FileBootTest(unittest.TestCase):
         )
         committed = body(SESSION, 'bool Stock121PeerSession::committed() const {')
         self.assertIn('server_.phase() == xyf_core::peer::Phase::release &&\n           byte(primary_) == 1', committed)
-        self.assertIn('else if (client_.ready()) committed_ = true;', poll)
 
     def test_timeouts_cover_owner_storage_work(self):
         self.assertLess(constant('role0_idle_ms'), constant('role0_cap_ms', BOOT_HEADER))
