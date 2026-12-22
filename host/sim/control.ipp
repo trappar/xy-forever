@@ -60,7 +60,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                      uint32_t(body.size())};
         injected[m.tag] = {false, 0, 0, 0};
         log("inject: class %08x op %02x arg %08x (%zu body bytes)", cls, op, a0, body.size());
-        forward(0, m, body);
+        deliver(0, m, body.data());
         char text[64];
         snprintf(text, sizeof(text), "{\"ok\": true, \"tag\": %u}", m.tag & ~inject_bit);
         return text;

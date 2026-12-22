@@ -20,12 +20,44 @@ uint8_t r8(uint32_t address);
 void w8(uint32_t address, uint8_t value);
 void reset_private_memory();                    // L1/L2/MMR back to zero (processor reset)
 void attach_sdram(int fd);
+// Link messages (processor -> processor, or by way of the board), little endian, header + body.
+// k_body: one data body of a streamed answer (A's read executor, 0x1000 bytes each) before its k_response.
+enum Kind : uint32_t { k_request = 1, k_response = 2, k_event = 3, k_body = 4 };
+enum Event : uint32_t { e_cut = 1 };
+struct Message {
+    uint32_t magic, kind, tag, cls, op, a0, a1, a2, result, error, body;
+};
+static const uint32_t message_magic = 0x4d495358u; // "XSIM"
+// Raw requests to A sent by the board itself (control "inject"): this bit in their tag. B never sees an answer.
+static const uint32_t inject_bit = 0x80000000u;
+// A processor's receiving end of the link (host/sim/link.cpp): the messages it has not taken yet, whole, in order.
+// head, tail: bytes ever taken and written (head == tail: none in flight). Writers (the other processor, the board)
+// hold owner (role + 1, 3 the board); the board frees a killed one's.
+struct Ring {
+    static const uint32_t bytes = 0x80000;
+    std::atomic<uint32_t> owner;
+    std::atomic<int32_t> up; // the processor hears the link: from its start until it ends
+    std::atomic<uint64_t> head, tail;
+    alignas(16) uint8_t data[bytes];
+};
 // Shared state between the board and both processors (anonymous shared mapping).
 struct Shared {
+    Ring ring[2]; // to A, to B
+    // Class requests B sent that A has not answered: the tag (0: free) and where in A's ring it is, kept until then.
+    // After a reset of A they reach A's bootloader once it is on the link (a_redeliver; "the request still in
+    // flight" was answered by A's bootloader [F]; how the stock link carries it over is not known [U]).
+    struct Outstanding {
+        std::atomic<uint32_t> tag;
+        std::atomic<uint64_t> at;
+    } outstanding[64];
+    std::atomic<uint32_t> relayed[2]; // link messages delivered to A and to B (status: to_a, to_b)
+    std::atomic<int64_t> b_sent_ms; // device clock (ms) of B's last link message (-1: none)
+    std::atomic<int32_t> a_delayed; // B's messages the board holds back (a_slow_ms)
+    std::atomic<int32_t> b_cut; // a reply to B was cut mid-body (cut_body): B hears nothing more until it restarts
     std::atomic<int32_t> a_silent, a_slow_ms, drop_request, drop_body, cable_pull, cut_after, fail_write;
-    std::atomic<int32_t> fail_mount;              // the Nth yaffs mount from now fails (EIO)
-    std::atomic<int32_t> stall_replies;           // no reply leaves B while set (an IN urb never completes)
-    std::atomic<int32_t> hold_clock;              // device time moves only by advance, jump and board events
+    std::atomic<int32_t> fail_mount; // the Nth yaffs mount from now fails (EIO)
+    std::atomic<int32_t> stall_replies; // no reply leaves B while set (an IN urb never completes)
+    std::atomic<int32_t> hold_clock; // device time moves only by advance, jump and board events
     std::atomic<int32_t> a_silenced; // B's class requests a_silent kept from A, or A's answer to (tests: B waits)
     std::atomic<uint32_t> clock_reads[2]; // device clock reads by A and B (tests: B waits on a request)
     // Test hooks: the Nth stock select on A switches the partition and then answers failure;
@@ -57,10 +89,12 @@ struct Shared {
     // are idle and something is due), the link messages it relays and the clock reads of a busy processor.
     // work: what a processor did or was given (a link message, USB data, a control command); idle_work,
     // idle_steps: the main thread was idle at that work and that step, and its wait ends by itself at
-    // idle_until (clock_ns; 0: no bound). inflight, outflight: link messages to and from a processor not yet
-    // taken. usb_held: B's last USB write found no room (the host is not reading). outside: news from outside
-    // the device (USB data or a connection, a control command other than status, inject, injected, settle, advance).
-    // wake: pipes that wake processor A, B, the board, and A's and B's link threads.
+    // idle_until (clock_ns; 0: no bound). outflight: link messages a processor sent the board (a link fault is set)
+    // that it has not taken yet (those to a processor: its ring). usb_held: B's last USB write found no
+    // room (the host is not reading). outside: news from outside the device (USB data or a connection, a control
+    // command other than status, inject, injected, settle, advance).
+    // wake: pipes that wake processor A, B and the board; news: something for it since it last looked; sleeping: it
+    // waits on its pipe (else nobody writes to it).
     std::atomic<int32_t> usb_held;
     std::atomic<uint32_t> outside;
     std::atomic<int32_t> usb_asked; // B read host bytes and wrote none to the host since (2: then asked A)
@@ -68,8 +102,23 @@ struct Shared {
     std::atomic<uint32_t> steps, work[2], idle_work[2], idle_steps[2];
     std::atomic<uint64_t> idle_until[2];
     std::atomic<int32_t> idle_rest[2]; // that wait is at rest (A: any; B: 1 its menu loop's pause, 2 a hang)
-    std::atomic<int32_t> inflight[2], outflight[2];
-    int wake[5][2];
+    std::atomic<int32_t> outflight[2];
+    // The clock's turns (host/sim/clock.cpp clock_turn(), by whichever processor is idle last, or the board): one at a
+    // time (turn: role + 1, 3 the board). advance_due, board_due: the nearest "advance" end and board event (clock_ns;
+    // 0 none); board_asked: the board acts when the clock stands still; ended: that
+    // processor ended or is being stopped or started, and the board has not yet set its next event: no step till then.
+    std::atomic<uint32_t> turn;
+    std::atomic<uint64_t> advance_due, board_due;
+    std::atomic<int32_t> board_asked, ended[2];
+    struct Clock { // under turn
+        uint64_t step_ns = 1000000, quiet_ns = 0; // the next step; device time stepped since the last work
+        uint64_t outside_ns = 0; // clock_ns at the last news from outside (outside_any: there was one)
+        uint64_t bound = 0; // the last turn's: what a step would go no further than
+        uint32_t stepped_work = 0, seen_outside = 0;
+        bool outside_any = false, hung = false;
+    } clock;
+    std::atomic<int32_t> news[3], sleeping[3];
+    int wake[3][2];
     // Processor B's OTP as its boot-ROM stand-in answers it (host/sim/stock.cpp: ROM 04000048/04000054):
     // fields by selector, given on the simulator's stdin at start (--otp-stdin; xyf_dev/sim.py takes
     // them from the private area), never from a file or the command line. Test hook (set otp_fail N):
@@ -178,21 +227,15 @@ void log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void crash(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void exit_processor(int code);
 uint64_t now_us();
-// Link messages (processor <-> board <-> processor), little endian, header + body.
-// k_body: one data body of a streamed answer (A's read executor, 0x1000 bytes each) before its k_response.
-enum Kind : uint32_t { k_request = 1, k_response = 2, k_event = 3, k_body = 4 };
-enum Event : uint32_t { e_cut = 1 };
-struct Message {
-    uint32_t magic, kind, tag, cls, op, a0, a1, a2, result, error, body;
-};
-static const uint32_t message_magic = 0x4d495358u; // "XSIM"
-bool send_message(int fd, const Message& m, const void* body); // whole message or false
+void send_message(const Message& m, const void* body); // this processor's: to the other, or to the board
+bool deliver(int to, const Message& m, const void* body); // into processor to's ring; false: it hears nothing
 // Stock SPI request classes (storage_server.hpp, peer_services.cpp); 0 = generic op.
 static const uint32_t cls_partition = 0x11907694u, cls_path = 0x119076b4u, cls_read = 0x11907368u,
                       cls_sector = 0x11907348u, cls_write = 0x11907710u, cls_query = 0x11907388u;
 // Link services (host/sim/link.cpp).
-void link_start(); // the receiving thread ("interrupt") of this processor
-extern std::atomic<int> a_held; // A: class requests its link thread holds until A's slave opens
+void link_start(); // ends this processor with the board
+bool link_poll(); // this processor's link interrupts, taken now (main thread; true: it took something)
+void link_dropped(int which); // board: processor which ended: what it had not taken is lost, its ring's lock freed
 // B: send a request and wait for its answer (stock client RPC: unbounded, as 889f7b12).
 uint32_t b_call(uint32_t cls, uint32_t op, uint32_t a0, uint32_t a1, uint32_t a2, const void* body, uint32_t bytes,
                 void* out, uint32_t capacity, uint32_t* error = 0);
@@ -219,9 +262,11 @@ void storage_op_done(); // one mutating storage operation finished (power-cut ho
 // host/sim/boot.cpp: the stock bootloader after a lone reset.
 // host/sim/clock.cpp: the device clock (runtime.hpp: Shared clock_ns).
 uint64_t device_cycles(); // this processor's CCLK cycle count (advance included)
-void kick(int which, bool link = true); // work for processor which (its main thread wakes; link: its link thread too)
+void kick(int which); // work for processor which (it wakes)
+void wake(int which); // processor which or the board (2) looks again
+bool may_sleep(int which); // about to wait on its pipe: false when there is news already
+void awake(int which, bool readable); // after that wait (readable: the pipe has a byte)
 void active(); // the main thread did something (it is not idle)
-void link_taken(); // a link thread took its message (after kick)
 // One pause of a wait on the main thread (B's stock request, a bootloader's wait, a fault's delay): idle
 // meanwhile. bound: the device_cycles() at which the wait ends by itself (the board steps no further), 0
 // none. rest (B): nothing inside the device ends it (the clock may stand still); else B waits on device time.
@@ -230,17 +275,15 @@ void cdc_wait(int ms, uint64_t event = 0); // B's menu loop pause, woken by USB 
 int cdc_fd(); // B: the USB client's socket, else the listener's (-1: USB off)
 uint32_t cdc_connection(); // B: changes whenever cdc_fd() may name another socket
 int cdc_next_fd(); // B: the listener while a client is attached (a new host), else -1
-// Board: one step of the clock when both processors are idle and something is due (deadline: the board's own
-// next event, clock_ns; 0 none; woken: its wake pipe had news); returns how long the board may wait for events
-// (ms; -1: until one comes).
-int board_clock(const bool running[2], uint64_t deadline_ns, bool woken);
+// Board: answers what the clock has reached and takes a turn of it (its own next event in board_due); returns how long the board may wait for events (ms; -1: until one comes).
+int board_clock();
 void board_advance(int client, int64_t ms); // control "advance MS": answered once the clock is there
 void board_settle(int client); // control "settle": answered once the clock stands still
 void board_idle_wall(); // --idle-wall: idle device time follows the host's (interactive only)
 void board_forget(int client);
 void board_jump(int64_t ms); // control "jump MS": both clocks jump at once (a slow pass)
 std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob*, realkey
-void board_link_cost(uint32_t bytes); // a relayed link message's transfer time
+void link_cost(uint32_t bytes); // a link message's transfer time
 void board_reset_flight(int which); // processor which stopped: its link messages are gone
 void host_start(); // processor start: this thread is main
 void host_poll(); // at host calls on the main thread (A's control stall)

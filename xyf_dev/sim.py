@@ -2,8 +2,8 @@
 
 The simulator runs the device's own C++ on the Mac: B's USB service and menu link, A's storage
 server, both sides of the file boot and the peer session, cold_storage's yaffs session. Each
-processor is a process; they talk through the board (host/sim/runtime.cpp), which relays the link,
-injects faults and power-cycles. B's USB CDC endpoint is a TCP port on 127.0.0.1 that carries
+processor is a process; they talk through shared memory (host/sim/link.cpp). The board (host/sim/runtime.cpp)
+injects faults, the link's included, and power-cycles. B's USB CDC endpoint is a TCP port on 127.0.0.1 that carries
 the device's raw byte stream; it exists only while the service has USB on, so a restart drops
 the connection and the port comes back as the device re-enumerates.
 

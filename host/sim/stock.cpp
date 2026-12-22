@@ -312,7 +312,6 @@ void register_provider(uintptr_t object, uint32_t name) {
         w32(end + 4, name);
         w32(0x8803f6c0u, end + 8);
         w32(0x8803f6c4u, end + 8);
-        if (!strcmp(static_cast<const char*>(host(name)), "/fat32")) fat_format();
         return;
     }
     w32(table, device(object));
@@ -391,7 +390,7 @@ void storage_op_done() {
     if (left > 0 && (shared->cut_after = left - 1) == 0) {
         log("fault: power cut armed: cutting after this storage operation");
         Message m = {message_magic, k_event, 0, 0, e_cut, 0, 0, 0, 0, 0, 0};
-        send_message(link_fd, m, 0);
+        send_message(m, 0);
         for (;;) idle_pause(0, true); // the board cuts the power
     }
 }
