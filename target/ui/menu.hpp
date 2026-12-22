@@ -36,25 +36,13 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // Settings is section . setting . value (Screen::settings), with a section's own page (Screen::section) and a
 // setting's own page (Screen::setting); settings.hpp. Every build has them.
 // content: the Content page (the content packs); pack: a pack's own page. changes: what the
-// next boot changes (changes.hpp), a row each. firmware: the bases (base switching). info: the offline
-// modes' About page. uninstall: About's Uninstall row's own page (a Settings page).
-enum class Screen : uint32_t {
-    main,
-    info,
-    home_empty,
-    settings,
-    setting,
-    content,
-    pack,
-    changes,
-    section,
-    firmware,
-    uninstall
-};
+// next boot changes (changes.hpp), a row each. firmware: the bases (base switching). uninstall: About's Uninstall
+// row's own page (a Settings page). The simulator's log gives the numbers (its tests read them).
+enum class Screen : uint32_t { main = 0, settings = 3, setting, content, pack, changes, section, firmware, uninstall };
 enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
-    continue_boot,   // boot the default (or the built-in copy)
+    continue_boot,   // boot the default
     set_setting, // a setting's new value is in setting_value, its bit in settings_picked (the picks below)
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
@@ -73,7 +61,7 @@ enum class Action : uint32_t {
 // each with its value; m4 boots, SHIFT + m4 applies the changes and stays.
 enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_changes = 2, item_settings = 3, main_items = 4 };
 // what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
-// unknown: not reported (the offline modes, whose stock OS is embedded: "Continue (built-in OP-XY)");
+// unknown: not set yet (start());
 // waiting: the first 400 ms of A's mount (the first row stays blank: a normal library arrives in about
 // 250 ms); starting / checking (a long mount: yaffs's full scan, no checkpoint) / repairing: the
 // first row says "Starting storage...", nothing that needs the library opens; unavailable: the library
@@ -87,11 +75,10 @@ enum StorageView : uint32_t {
     storage_repairing,
     storage_unavailable
 };
-// The offline modes: TRACK1 and TRACK4 (keys 6, 9) jump to Continue and Settings (the last row).
-// they are m1-m4, the buttons under the screen: m1 back, m4 boot. (Keys 10..13 are the knob pushes.)
+// Keys 6..9 (key_track1..) are m1-m4, the buttons under the screen: m1 back, m4 boot. (Keys 10..13 are the knob pushes.)
 struct State {
-    Screen screen, info_return; // info_return: screen PLAY goes back to from Info
-    uint32_t main_selected; // (the "no firmware" home has one row: no selection)
+    Screen screen;
+    uint32_t main_selected;
     bool shift_held;
     const catalog::Catalog* catalog; // may be null (library not loaded)
     uint32_t entry; // the catalog entry for mark_base, the list's row for undo_change
@@ -124,7 +111,7 @@ struct State {
     // Set by the caller every pass: undo_offer, the status line offers to undo a content change whose source is
     // missing (usb_menu content_line): PLAY on the first row does that.
     bool undo_offer;
-    // The Settings pages' line. The offline modes: the page's row.
+    // The Settings pages' line.
     const char* settings_note;
     // the selected section (knob 1 on Settings), each section's selected row, and the page a setting's own page
     // goes back to. setting_value: the settings.json settings' values (settings.hpp Row),
@@ -166,7 +153,6 @@ struct State {
     const char* passing;
     uint32_t passing_since;
     bool passing_timed, pressed;
-    bool no_firmware; // start(): nothing to boot (Screen::home_empty is home)
     // while storage starts, is checked or repaired, home's striped bar moves a step each time this does (the
     // caller's, every ~200 ms).
     uint32_t wait_phase;
@@ -217,27 +203,23 @@ inline uint32_t waiting_boot(const State& state, uint32_t action) { return state
 // the row needs the library (shown dimmed, PLAY refused while storage is not ready). Settings never does
 // (its About row; a setting that needs A says so).
 bool needs_storage(const State& state, uint32_t item);
-// Start screen: the main menu, or the "no firmware" home when no catalog
-// entry is usable and there is nothing built in to continue to.
-void start(State& state, const catalog::Catalog* catalog, bool has_builtin);
-// A rescan (the library read again: a USB job's end, a pack save's own write): start() afresh (with the built-in copy),
-// keeping SHIFT as held, home's row, the storage view, the settings' rows and values and the packs as read (the next
-// pass sets them again: no frame in between shows them gone). The Settings pages and Content (or a pack's page) stay on screen with
-// their selection and line; Content is read again (pack_reload) while its rows stay, with a held m4 and a flip or
-// delete not saved yet (pack_op).
+// Start screen: the main menu, everything else cleared.
+void start(State& state, const catalog::Catalog* catalog);
+// A rescan (the library read again: a USB job's end, a pack save's own write): the new catalog; the refused key's line
+// goes, and Content (or a pack's page) is read again (pack_reload) while its rows stay. Everything else stays as it is,
+// the page shown and the keys held among it; the caller sets what follows from the catalog (mods_io menu_state).
 void rescan(State& state, const catalog::Catalog* catalog);
 // SHIFT + m4 on home does something (its label "apply"): m4 would change something before the boot, and the status
 // line offers no undo. (picked: a firmware picked and not taken yet.)
 inline bool applies(const State& s) { return !s.undo_offer && (s.pending || s.workspace_due || s.picked[0]); }
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);
-// Label of a main-menu row ("content"; the offline modes' first row: boot_label).
+// Label of a main-menu row ("content").
 const char* main_label(const State& state, uint32_t item);
 // What the next boot starts ("OP-XY 1.2.1"; while storage starts, that), as the first
-// row said before the redesign (the simulator's log and the menu log still say it).
+// row said before the redesign (the simulator's log still says it).
 const char* boot_label(const State& state);
-// home's rows now, MainItem values in order (changes only while there are some; no firmware: firmware and
-// settings), and the index of the selected one among them (a row that went: the next one).
+// home's rows now, MainItem values in order (changes only while there are some), and the index of the selected one among them (a row that went: the next one).
 uint32_t home_rows(const State& state, uint32_t* rows);
 uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
 // The Firmware page's rows: the catalog's firmwares that boot alone (the bases; not only official ones), their
@@ -248,7 +230,7 @@ uint32_t bases(const State& state, uint32_t* rows);
 // "version" is the first 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only its name shows.
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
 // The main menu's line: a refused key's (State::note), else why the saved setup cannot boot (continue_note, the disk
-// refusal; the offline modes: while the first row is selected), else 0.
+// refusal), else 0.
 const char* main_note(const State& state);
 // the Settings pages (Settings, a section's, a setting's; Uninstall's).
 inline bool in_settings(Screen screen) {

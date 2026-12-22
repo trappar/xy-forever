@@ -13,7 +13,6 @@
 //     XY Forever's stack, draws the crash screen with the menu's own present (stock display calls, CRC-checked
 //     before the menu showed its first frame), then stops in an IDLE loop until a power cycle. No storage,
 //     no reset, no link: A ends its session when B goes silent (it closes its read-write window itself).
-// Built with the USB service (the product builds); the narrow offline modes have no room for it (no vector).
 const uint32_t evt3 = 0x1fc0200cu;      // core event vector table + 3 * 4 (stock 88a33b86: base 0x1fc02000)
 volatile xyf::crash::Record crash_record __asm__("xyf_crash_record") XYF_DATA __attribute__((used)) = {0, 0, 0, 0};
 volatile uint32_t crash_stack __asm__("xyf_crash_stack") XYF_DATA __attribute__((used)) = stack_top;

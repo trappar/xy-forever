@@ -9,7 +9,7 @@ from ui_preview import shot
 NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_STARTUP, MARK_BASE, APPLY_STAY = range(
     11
 )  # menu Action
-MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE = range(10)  # Screen
+MAIN, _, _, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE = range(10)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
@@ -87,14 +87,8 @@ class UiFlowTest(unittest.TestCase):
         self.drawn()
         self.assertEqual(self.lib.flow_key(M4), CONTINUE)  # m4 boots
         self.lib.flow_start(0)
-        self.drawn()  # built-in only
+        self.drawn()  # no library read yet
         self.assertEqual(self.lib.flow_key(M4), CONTINUE)
-        self.lib.flow_start(2)
-        self.drawn()  # nothing bootable: home is firmware ("none") and settings
-        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_screen()), (REDRAW, HOME_EMPTY))
-        self.drawn()
-        self.assertEqual((self.open_row(1), self.lib.flow_screen()), (REDRAW, SETTINGS))
-        self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, HOME_EMPTY))
 
     def test_home_menu_has_no_uninstall_row(self):
         """Home is firmware, content, settings (changes only while there are some): knob 1 stops at both ends,

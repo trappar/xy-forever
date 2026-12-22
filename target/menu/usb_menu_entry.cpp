@@ -221,13 +221,6 @@ bool starts_change(U32 type) {
     return change_line(type) || type == P::t_put_begin || type == P::t_write_begin || type == P::t_package_session;
 }
 
-#if defined(XYF_SIM)
-uint32_t idle_gc_state() {
-    return blob_collecting ?
-               1u | (slot().garbage.fd >= 0 || slot().garbage.dir ? 2u : 0u) | (slot().garbage.refs.count << 16) :
-               0u;
-}
-#endif
 #if defined(XYF_CRASH_TRIGGER)
 void crash_command(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 kind = length == 1 ? payload[0] : 0;

@@ -49,29 +49,21 @@ namespace {
 // ---- the key link: the PSoC's frames and keys ------------------------------------------------------------------------
 
 // The PSoC frames the board holds for B (runtime.hpp) reach the stock receive queue where the stock poll
-// runs in key_ui's loop: each into slot write % 128, the write index advanced (counting on, or wrapping at
-// 128), then the read index set to it (the poll pops them all; type 0x45 is dropped).
+// runs in key_ui's loop: each into slot write % 128, the write index advanced, then the read index set to it (the
+// poll pops them all; type 0x45 is dropped).
 void knob_deliver() {
     using namespace xyf_sim;
     using xy_forever::knob_input::read_index;
     using xy_forever::knob_input::write_index;
     const uint32_t head = shared->knob_head.load();
-    uint32_t tail = shared->knob_tail.load(), limit = uint32_t(shared->knob_per_pass.load());
-    const uint32_t first = tail;
-    for (uint32_t taken = 0;; ++tail, ++taken) {
-        if (tail == shared->knob_jump_at.load()) // a jump comes after the frames sent before it
-            if (const int32_t jump = shared->knob_jump.exchange(0)) {
-                w32(write_index, r32(write_index) + uint32_t(jump));
-                w32(read_index, r32(write_index));
-                log("knob: indexes stepped by %d to %u", jump, r32(write_index));
-            }
-        if (tail == head || (limit && taken == limit)) break;
-        const Shared::KnobFrame& f = shared->knob_frame[tail % Shared::knob_frames];
+    uint32_t tail = shared->knob_tail.load();
+    if (tail == head) return;
+    for (; tail != head; ++tail) {
         const uint32_t w = r32(write_index);
-        memcpy(host(xy_forever::knob_input::queue + (w % 128) * xy_forever::knob_input::slot_bytes), f.bytes, f.length);
-        w32(write_index, shared->knob_wrap ? (w + 1) % 128 : w + 1);
+        memcpy(host(xy_forever::knob_input::queue + (w % 128) * xy_forever::knob_input::slot_bytes),
+               shared->knob_frame[tail % Shared::knob_frames], Shared::knob_frame_bytes);
+        w32(write_index, w + 1);
     }
-    if (tail == first) return;
     shared->knob_tail.store(tail);
     w32(read_index, r32(write_index));
 }
@@ -80,7 +72,6 @@ void knob_deliver() {
 void poll_keys() {
     using xyf_sim::shared;
     using xyf_sim::Shared;
-    shared->package_gc = xy_forever::usb_menu::idle_gc_state(); // B's idle collector, for the status
     knob_deliver();
     const uint32_t head = shared->real_head.load();
     uint32_t tail = shared->real_tail.load();
@@ -114,7 +105,7 @@ void saver_pass() { // the pass's saver step (key_ui_menu.ipp saver_step)
         xyf_sim::log("saver: off at %u ms: busy after %u frames", device_ms(), saver_frames);
     saver_on = saver.on != 0;
 }
-// The progress screen: a full redraw ("progress: ..."), or the bar and its numbers ("mods bar: ...").
+// The progress screen's full redraw ("progress: ...").
 uint32_t plan_dots(const xyf::mods::Progress& r) {
     return xyf::ui::scale(400, xyf::mods::plan_bar(r), xyf::mods::bar_full); // the dots it lights (400: the whole bar)
 }
@@ -125,11 +116,6 @@ void log_progress() {
                  r.job, r.bar, r.job_phase, r.job_done, r.job_total, r.save, r.save_stage, r.cancel,
                  uint32_t(app.screen), app.main_selected, device_ms(), r.plan_now, r.plan_steps, plan_dots(r),
                  r.title ? r.title : "", r.note);
-}
-void log_bar() {
-    const xyf::mods::Progress& r = xy_forever::mods_io::progress();
-    xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u ms=%u plan_now=%u plan_steps=%u dots=%u", r.job,
-                 r.bar, r.job_phase, r.job_done, r.job_total, device_ms(), r.plan_now, r.plan_steps, plan_dots(r));
 }
 // A key the menu took (key_ui_keys.ipp dispatch) that changed what it shows: the page, its row and setting
 // (settings.hpp Row, or a fact), or the line saying why a row is refused (while storage starts).
@@ -382,35 +368,20 @@ extern "C" void xy_forever_key_ui() {
 }
 
 namespace xyf_sim {
-// Control "knob", "knob_raw", "knob_jump" and "realkey" (runtime.hpp): the PSoC's frames and keys for B.
+// Control "knob" and "realkey" (runtime.hpp): the PSoC's frames and keys for B.
 std::string input_command(const std::string& line, const char* verb) {
-    if (!strcmp(verb, "knob") || !strcmp(verb, "knob_raw")) {
+    if (!strcmp(verb, "knob")) { // knob ID DELTA [COUNT]: one record each
         static uint8_t seq = 0xc4; // the PSoC's frame counter (as measured)
-        Shared::KnobFrame f = {};
-        long count = 1;
-        if (verb[4] == 0) { // knob ID DELTA [COUNT]: one record each
-            long id = 0, delta = 0;
-            if (sscanf(line.c_str(), "knob %ld %ld %ld", &id, &delta, &count) < 2 || id < 0 || id > 255)
-                return "{\"ok\": false, \"error\": \"knob: ID DELTA [COUNT]\"}";
-            const uint8_t bytes[] = {0x41, 0, 0x45, 3, uint8_t(id), uint8_t(uint16_t(delta) >> 8), uint8_t(delta)};
-            f.length = sizeof(bytes);
-            memcpy(f.bytes, bytes, sizeof(bytes));
-        } else { // knob_raw HEX [COUNT]: exactly these bytes
-            char hex[96] = "";
-            sscanf(line.c_str(), "knob_raw %95s %ld", hex, &count);
-            for (const char* h = hex; h[0] && h[1] && f.length < sizeof(f.bytes); h += 2) {
-                unsigned byte = 0;
-                if (sscanf(h, "%2x", &byte) != 1) return "{\"ok\": false, \"error\": \"knob_raw: bad hex\"}";
-                f.bytes[f.length++] = uint8_t(byte);
-            }
-        }
+        long id = 0, delta = 0, count = 1;
+        if (sscanf(line.c_str(), "knob %ld %ld %ld", &id, &delta, &count) < 2 || id < 0 || id > 255)
+            return "{\"ok\": false, \"error\": \"knob: ID DELTA [COUNT]\"}";
         const uint32_t head = shared->knob_head.load(), tail = shared->knob_tail.load();
         if (count < 1 || head - tail + uint32_t(count) > Shared::knob_frames)
             return "{\"ok\": false, \"error\": \"knob: COUNT 1.., the mailbox holds 512\"}";
         for (long i = 0; i != count; ++i) {
-            Shared::KnobFrame& slot = shared->knob_frame[(head + uint32_t(i)) % Shared::knob_frames];
-            slot = f;
-            if (verb[4] == 0) slot.bytes[1] = seq++;
+            const uint8_t bytes[] = {0x41, seq++, 0x45, 3, uint8_t(id), uint8_t(uint16_t(delta) >> 8), uint8_t(delta)};
+            static_assert(sizeof(bytes) == Shared::knob_frame_bytes, "a knob record's frame");
+            memcpy(shared->knob_frame[(head + uint32_t(i)) % Shared::knob_frames], bytes, sizeof(bytes));
         }
         shared->knob_head.store(head + uint32_t(count));
         return "{\"ok\": true}";
@@ -425,13 +396,6 @@ std::string input_command(const std::string& line, const char* verb) {
             return "{\"ok\": false, \"error\": \"realkey: mailbox full\"}";
         shared->real_key[head % Shared::real_keys] = uint32_t(key) | uint32_t(pressed) << 8;
         shared->real_head.store(head + 1);
-        return "{\"ok\": true}";
-    }
-    long jump = 0;
-    if (!strcmp(verb, "knob_jump") &&
-        sscanf(line.c_str(), "knob_jump %ld", &jump) == 1) { // after the frames sent before it
-        if (!shared->knob_jump) shared->knob_jump_at = shared->knob_head.load();
-        shared->knob_jump += int32_t(jump);
         return "{\"ok\": true}";
     }
     return "{\"ok\": false, \"error\": \"unknown command\"}";

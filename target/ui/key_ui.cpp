@@ -2,6 +2,7 @@
 #include "platform/hw.hpp"
 #include "spans/span_check.hpp"
 #include "platform/smmr.hpp"
+#include "platform/stack_mark.hpp"
 #include "platform/packet_engine.hpp"
 #include "boot/cold_layout.hpp"
 #include "ui/key_ui.hpp"
@@ -79,7 +80,8 @@ using xyf::clock::cycles_div1024;
 // Not *41/16, which gives microseconds: a "20 s" timeout would be 20 ms.
 uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }
 
-const uint32_t paint = 0x5ca1ab1eu, stack_top = XYF_STACK_END;
+namespace stack_mark = xy_forever::stack_mark;
+const uint32_t stack_top = XYF_STACK_END;
 uint32_t stack_pointer() {
     uint32_t sp;
     XYF_STACK_POINTER(sp);
@@ -89,17 +91,10 @@ uint32_t stack_pointer() {
 // report shows the deepest stack the stock PSoC/display code reached.
 uint32_t paint_stack() {
     uint32_t begin = (XYF_ADDR(uint32_t, XYF_MODULE_END) + 3u) & ~3u;
-#if defined(XYF_STACK_PAINT_FLOOR)
     if (begin < XYF_STACK_PAINT_FLOOR) begin = XYF_STACK_PAINT_FLOOR;
-#endif
     const uint32_t end = (stack_pointer() - 256u) & ~3u;
-    for (uint32_t a = begin; a < end; a += 4) *reinterpret_cast<volatile uint32_t*>(a) = paint;
+    for (uint32_t a = begin; a < end; a += 4) *reinterpret_cast<volatile uint32_t*>(a) = stack_mark::paint;
     return begin;
-}
-uint32_t stack_used(uint32_t begin) {
-    uint32_t a = begin;
-    while (a < stack_top && *reinterpret_cast<volatile uint32_t*>(a) == paint) a += 4;
-    return stack_top - a;
 }
 
 // One noinline wrapper per stock entry: the address load stays next to its
@@ -205,7 +200,8 @@ extern "C" void xy_forever_key_ui() {
     // Leave the display DMA finished and its busy flag clear for the OS.
     if (dma_idle(200)) wait_dma();
     r.heap_results |= heap_check(r.heap_brk_after) << 16;
-    r.stack_used = stack_used(painted);
+    r.stack_used =
+        stack_mark::used(XYF_PTR(const volatile uint32_t*, painted), XYF_PTR(const volatile uint32_t*, stack_top));
     r.end_ms = ms_since(r.start_cycles);
 }
 

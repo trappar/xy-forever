@@ -136,8 +136,7 @@ def product_previews(lib, fb, out=None):
         lib.flow_turn(1, index)
         lib.flow_key(KNOB1)
 
-    # Home: its rows, a change waiting (the changes row and its count), storage starting and unavailable, a note, no
-    # firmware.
+    # Home: its rows, a change waiting (the changes row and its count), storage starting and unavailable, a note.
     start()
     save('home.png')
     start(2)
@@ -160,8 +159,6 @@ def product_previews(lib, fb, out=None):
     save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the startup firmware.')
     save('home-recovery-again.png', b'Recovery files not saved. Next start tries again.')
     save('home-recovery-error.png', b'Recovery files not saved: storage error.')
-    lib.flow_start(2)
-    save('home-no-firmware.png')
     # Firmware: the bases, a check mark beside the startup one, "can't boot" on one that can't.
     start()
     lib.flow_startup(2)

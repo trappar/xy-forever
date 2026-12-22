@@ -292,7 +292,7 @@ class XyfBootTest(unittest.TestCase):
         self.assertLessEqual(constant(XYF, 'item_boot_entry') + 16, 0x100)  # entry index fits the item byte
 
     def test_menu_uses_catalog_and_reports_choice(self):
-        self.assertIn('xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);', KEY_UI)
+        self.assertIn('xyf::menu::start(app, xy_forever::xyf_boot::catalog());', KEY_UI)
         self.assertIn(
             'xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);', KEY_UI
         )  # library.boot (no library page)

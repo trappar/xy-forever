@@ -395,7 +395,6 @@ FRAME_LAPS = (
     'keys',
     'image',
     'stage2',
-    'rehearsal',
     'pack import',
     'pack job',
     'turns',

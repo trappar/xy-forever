@@ -43,7 +43,7 @@ TEST_CASE("menu state machine") {
     strcpy(cat.items[2].name, "OP-XY 1.2.1");
     cat.items[2].flags = 1;
     menu::State s;
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_firmware));
     REQUIRE(!strcmp(menu::boot_label(s), "OP-XY 1.2.1"));
     // home is firmware, content, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
@@ -103,7 +103,7 @@ TEST_CASE("menu state machine") {
     // once: set_setting, with setting_value and settings_picked; a turn clamps, a click wraps). Knob 1's click goes into the
     // section's page (setting . value: knobs 1 and 2), knob 2's into the setting's page (its values: knob 1). m1 back
     // to where each came from; -, +, PLAY and STOP do nothing there.
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     turn(s, 1, 9);
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings &&
              s.settings_section == settings::section_startup && menu::settings_row(s) == settings::row_power_on));
@@ -181,22 +181,10 @@ TEST_CASE("menu state machine") {
     REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::setting)); // knob 2: in
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
-    // No usable firmware and nothing built in: home is firmware ("none") and settings; m4 says why it cannot boot.
-    cat.items[0].flags = cat.items[2].flags = 0;
-    menu::start(s, &cat, false);
-    REQUIRE((s.screen == Screen::home_empty && s.no_firmware && menu::home_rows(s, rows) == 2 &&
-             rows[1] == menu::item_settings));
-    REQUIRE((press(s, m4) == Action::redraw && !strcmp(s.note, "No firmware to boot yet.")));
-    REQUIRE((turn(s, 1, 1) == Action::redraw && press(s, menu::key_knob1) == Action::redraw &&
-             s.screen == Screen::settings));
-    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::home_empty)); // m1: back
-    menu::start(s, &cat, true);
-    REQUIRE((s.screen == Screen::main && !s.no_firmware)); // built-in copy counts
-    menu::start(s, 0, true);
-    REQUIRE(!strcmp(menu::boot_label(s), "Continue (built-in OP-XY)"));
+    menu::start(s, 0);
     REQUIRE((menu::key(s, m4, false) == Action::none && menu::key(s, 99, true) == Action::none));
     // while storage starts the first row says so and nothing that needs the library opens; Settings does.
-    menu::start(s, 0, true);
+    menu::start(s, 0);
     REQUIRE(s.storage == menu::storage_unknown);
     s.storage = menu::storage_waiting;
     REQUIRE(!strcmp(menu::boot_label(s), ""));
@@ -220,7 +208,7 @@ TEST_CASE("menu state machine") {
     s.storage = menu::storage_unavailable;
     REQUIRE((!strcmp(menu::boot_label(s), "Storage unavailable") && press(s, m4) == Action::redraw &&
              !strcmp(s.note, "Storage unavailable: the firmware library can't be read.")));
-    menu::start(s, &cat, true);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready; // the library known: as before
     REQUIRE(press(s, m4) == Action::continue_boot);
     cat.default_index = ~0u;
@@ -229,7 +217,7 @@ TEST_CASE("menu state machine") {
 
 TEST_CASE("the Content page: a pack installed without our records turns off and deletes as any pack") {
     menu::State s;
-    menu::start(s, &cat, true);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready;
     s.main_selected = menu::item_content;
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::content));
@@ -248,7 +236,7 @@ TEST_CASE("the Content page: a pack installed without our records turns off and 
 
 TEST_CASE("the Content page: pack . on/off, a pack's own page, m4 marks one of ours for deletion") {
     menu::State s;
-    menu::start(s, &cat, true);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready;
     s.main_selected = menu::item_content;
     REQUIRE(
@@ -312,6 +300,7 @@ TEST_CASE("the Content page: pack . on/off, a pack's own page, m4 marks one of o
              s.pack_reload && s.pack_ready && !strcmp(s.pack_result, "Deleted at the next boot.")));
     s.pack_op = menu::pack_op_none;
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
+    s.pack_reload = false; // the caller took it
     s.main_selected = menu::item_changes; // home: a rescan keeps its row, never another page
     menu::rescan(s, &cat);
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_changes && !s.pack_reload && s.pack_ready &&
@@ -325,7 +314,7 @@ TEST_CASE("Changes: home's count, the list, holding m4 undoes a row, refusals be
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
     cat.items[0].flags = 1;
     menu::State s;
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready;
     uint32_t rows[menu::main_items];
     REQUIRE(menu::home_rows(s, rows) == 3);
@@ -389,7 +378,7 @@ TEST_CASE("Firmware: the bases; knob 1 moves, its push or knob 2 picks the start
     cat.items[2].kind = store::kind_official;
     cat.items[2].flags = catalog::flag_content_missing;
     menu::State s;
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready;
     uint32_t rows[menu::max_bases];
     REQUIRE((menu::bases(s, rows) == 2 && rows[0] == 0 && rows[1] == 2));
@@ -438,7 +427,7 @@ TEST_CASE("Firmware: a full library, every entry a row (knob 1, its push, m4, ho
         cat.items[i].flags = 1;
     }
     menu::State s;
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready;
     s.firmware = &cat.items[0];
     uint32_t rows[menu::max_bases];
@@ -471,7 +460,7 @@ TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") 
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
     cat.items[0].flags = 1;
     menu::State s;
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     uint32_t rows[menu::main_items];
     REQUIRE(menu::home_rows(s, rows) == 3);
     REQUIRE((rows[0] == menu::item_firmware && rows[1] == menu::item_content && rows[2] == menu::item_settings));
@@ -500,7 +489,7 @@ TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; 
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
     cat.items[0].flags = 1;
     menu::State s;
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready;
     static const char note[] = "OP-XY 1.2.1 is the default.";
     menu::pass_line(s, note);
@@ -528,7 +517,7 @@ TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and st
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
     cat.items[0].flags = 1;
     menu::State s;
-    menu::start(s, &cat, false);
+    menu::start(s, &cat);
     s.storage = menu::storage_ready;
     REQUIRE((!menu::applies(s) && shift_m4(s) == Action::none));
     s.workspace_due = true; // only the workspace: m4 would swap it
@@ -551,6 +540,21 @@ TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and st
     // SHIFT still held when the library is read again (a plan's end)
     menu::key(s, menu::key_shift, true);
     menu::rescan(s, &cat);
-    REQUIRE((s.shift_held && press(s, m4) == Action::none)); // the caller's next pass says what is pending
+    REQUIRE((s.shift_held && press(s, m4) == Action::apply_stay));
     REQUIRE((menu::key(s, menu::key_shift, false) == Action::redraw && !s.shift_held));
+}
+
+TEST_CASE("a rescan keeps the uninstall's check, a key not seen yet and the Settings section") {
+    menu::State s;
+    menu::start(s, &cat);
+    s.storage = menu::storage_ready;
+    s.settings_section = settings::section_about;
+    s.uninstall_os = 2;
+    s.pressed = true;
+    s.note = "Storage is still starting.";
+    menu::rescan(s, &cat); // on home
+    REQUIRE((s.settings_section == settings::section_about && s.pressed && !s.note));
+    s.screen = Screen::uninstall;
+    menu::rescan(s, &cat);
+    REQUIRE((s.screen == Screen::uninstall && s.can_uninstall() && menu::key(s, m4, true) == Action::redraw && s.hold));
 }

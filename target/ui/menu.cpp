@@ -3,9 +3,7 @@
 #include "records/store.hpp"
 namespace xyf { namespace menu {
 namespace {
-bool usable(const State& s, uint32_t i) { return s.catalog && i < s.catalog->count && (s.catalog->items[i].flags & 1); }
 bool storage_down(const State& s) { return s.storage != storage_unknown && s.storage != storage_ready; }
-Screen home(const State& s) { return s.no_firmware ? Screen::home_empty : Screen::main; }
 }
 
 const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
@@ -23,88 +21,18 @@ const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
 
 bool needs_storage(const State& s, uint32_t item) { return storage_down(s) && item != item_settings; }
 
-void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
+void start(State& s, const catalog::Catalog* catalog) {
     for (uint32_t i = 0; i != sizeof(s); ++i)
-        reinterpret_cast<char*>(&s)[i] = 0;   // storage unknown (the caller sets it)
+        reinterpret_cast<char*>(&s)[i] = 0; // Screen::main, storage unknown (the caller sets it)
     s.catalog = catalog;
-    bool any = has_builtin;
-    for (uint32_t i = 0; !any && catalog && i != catalog->count; ++i) any = usable(s, i);
-    s.screen = any ? Screen::main : Screen::home_empty;
-    s.no_firmware = !any;
 }
 
 void rescan(State& s, const catalog::Catalog* catalog) {
-    const uint32_t row = s.main_selected, storage = s.storage;
-    const bool shift = s.shift_held, workspace = s.workspace_due;
-    // Field by field: a copy of the whole state could compile to memcpy.
-    const Screen screen = s.screen, back = s.setting_back;
-    const bool packs = screen == Screen::content || screen == Screen::pack;
-    const bool keep = packs || in_settings(screen) || screen == Screen::changes || screen == Screen::firmware;
-    const uint32_t entry = s.entry, section = s.settings_section, pack = s.pack_selected, op = s.pack_op;
-    const uint32_t change = s.changes_selected, base = s.base_selected;
-    const uint32_t base_marks = s.base_marks, base_deletable = s.base_deletable; // the caller's, until its next pass
-    const char *const note = s.settings_note, *const result = s.pack_result, *const said = s.changes_note;
-    const char* const base_note = s.base_note;
-    const bool hold = s.hold, timed = s.hold_timed;
-    const uint32_t since = s.hold_since, fill = s.hold_fill;
-    const char* const passing = s.passing; // home's passing line keeps its time
-    const uint32_t passing_since = s.passing_since;
-    const bool passing_timed = s.passing_timed;
-    // The packs as read (the caller's): kept on every screen, so no frame shows them gone while they are read again
-    const char* const* const pack_names = s.pack_names;
-    const uint8_t* const pack_flags = s.pack_flags;
-    const char* const* const pack_facts = s.pack_facts;
-    const char *const pack_note = s.pack_note, *const disk_text = s.disk_text;
-    const uint32_t pack_count = s.pack_count, pack_fact = s.pack_fact;
-    const bool pack_ready = s.pack_ready, disk_short = s.disk_short;
-    uint8_t rows[settings::sections + settings::rows];
-    for (uint32_t i = 0; i != settings::sections; ++i) rows[i] = s.settings_rows[i];
-    for (uint32_t i = 0; i != settings::rows; ++i) rows[settings::sections + i] = s.setting_value[i];
-    char picked[sizeof(s.picked)];
-    for (uint32_t i = 0; i != sizeof(picked); ++i) picked[i] = s.picked[i];
-    const uint32_t settings_picked = s.settings_picked;
-    start(s, catalog, true);
-    for (uint32_t i = 0; i != sizeof(picked); ++i) s.picked[i] = picked[i]; // clicks not taken yet
-    s.settings_picked = settings_picked;
-    s.storage = storage; // the view stays (the caller's loop updates it)
-    s.shift_held = shift;
-    s.workspace_due = workspace;
-    s.passing = passing;
-    s.passing_since = passing_since;
-    s.passing_timed = passing_timed;
-    s.main_selected = row;
-    for (uint32_t i = 0; i != settings::sections; ++i) s.settings_rows[i] = rows[i];
-    for (uint32_t i = 0; i != settings::rows; ++i) s.setting_value[i] = rows[settings::sections + i];
-    s.pack_names = pack_names;
-    s.pack_flags = pack_flags;
-    s.pack_facts = pack_facts;
-    s.pack_note = pack_note;
-    s.disk_text = disk_text;
-    s.pack_count = pack_count;
-    s.pack_ready = pack_ready;
-    s.disk_short = disk_short;
-    if (!keep) return;
-    s.screen = screen;
-    s.entry = entry;
-    s.settings_note = note;
-    s.settings_section = section;
-    s.setting_back = back;
-    s.changes_selected = change; // (the caller's next pass clamps it to the list)
-    s.changes_note = said;
-    s.base_selected = base;
-    s.base_marks = base_marks;
-    s.base_deletable = base_deletable;
-    s.base_note = base_note;
-    s.hold = hold; // a held m4 (the save's rescan): a delete waits for the list
-    s.hold_timed = timed;
-    s.hold_since = since;
-    s.hold_fill = fill;
-    if (!packs) return;
-    s.pack_reload = true; // read again (a rescan can follow any change on the device), the last reading shown meanwhile
-    s.pack_selected = pack;
-    s.pack_fact = pack_fact;
-    s.pack_result = result;
-    s.pack_op = op; // a flip made as a job ended: saved once the list is read again
+    s.catalog = catalog;
+    s.firmware = 0; // it points into the catalog: the caller's menu_state sets it again
+    s.note = 0;
+    // read again (a rescan can follow any change on the device), the last reading shown meanwhile
+    if (s.screen == Screen::content || s.screen == Screen::pack) s.pack_reload = true;
 }
 
 const char* boot_label(const State& s) {
@@ -115,8 +43,7 @@ const char* boot_label(const State& s) {
     if (s.continue_label) return s.continue_label;
     if (s.catalog && s.catalog->default_index < s.catalog->count)
         return s.catalog->items[s.catalog->default_index].name;
-    if (s.storage == storage_ready) return "Continue (no startup firmware set)";
-    return "Continue (built-in OP-XY)"; // offline modes: the embedded stock OS
+    return "Continue (no startup firmware set)";
 }
 
 const char* main_label(const State&, uint32_t item) {
@@ -127,10 +54,8 @@ const char* main_label(const State&, uint32_t item) {
 uint32_t home_rows(const State& s, uint32_t* rows) {
     uint32_t n = 0;
     rows[n++] = item_firmware;
-    if (!s.no_firmware) {
-        rows[n++] = item_content;
-        if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
-    }
+    rows[n++] = item_content;
+    if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
     rows[n++] = item_settings;
     return n;
 }
@@ -173,7 +98,7 @@ Action hold_begin(State& s) {
 Action settings_key(State& s, uint32_t k) {
     if (k == key_track1) { // m1: back
         s.settings_note = 0;
-        s.screen = s.screen == Screen::settings ? home(s) :
+        s.screen = s.screen == Screen::settings ? Screen::main :
                    s.screen == Screen::section  ? Screen::settings :
                                                   s.setting_back; // a setting's page, Uninstall's
         return Action::redraw;
@@ -232,7 +157,7 @@ bool knob1_turn(uint32_t k) { return (k & key_turn) && turn_knob(k) == 1; }
 // other knobs do nothing.
 Action changes_key(State& s, uint32_t k) {
     if (k == key_track1) {
-        s.screen = home(s);
+        s.screen = Screen::main;
         s.changes_note = 0;
         return Action::redraw;
     }
@@ -260,7 +185,7 @@ Action pick(State& s, uint32_t i) {
 // the other knobs do nothing.
 Action firmware_key(State& s, uint32_t k) {
     if (k == key_track1) {
-        s.screen = home(s);
+        s.screen = Screen::main;
         return Action::redraw;
     }
     uint32_t rows[max_bases];
@@ -300,7 +225,7 @@ Action content_key(State& s, uint32_t k) {
     const uint32_t m3 = key_track1 + 2, m4 = key_track1 + 3;
     const bool list = s.screen == Screen::content;
     if (k == key_track1) {
-        s.screen = list ? home(s) : Screen::content;
+        s.screen = list ? Screen::main : Screen::content;
         s.pack_result = 0;
         return Action::redraw;
     }
@@ -383,10 +308,6 @@ Action home_key(State& s, uint32_t k) {
         return Action::redraw;
     }
     if (k == key_track1 + 3) { // m4
-        if (s.no_firmware) {
-            s.note = "No firmware to boot yet.";
-            return Action::redraw;
-        }
         if (storage_down(s)) {
             s.note = storage_refusal(s);
             return Action::redraw;
@@ -437,8 +358,8 @@ Action home_key(State& s, uint32_t k) {
 Action key(State& s, uint32_t k, bool pressed) {
     if (k == key_shift) {
         // home labels m1-m4 with what SHIFT does, so its press and release show at once
-        const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::home_empty ||
-                                                       s.screen == Screen::content || s.screen == Screen::pack);
+        const bool shown = s.shift_held != pressed &&
+                           (s.screen == Screen::main || s.screen == Screen::content || s.screen == Screen::pack);
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
     }
@@ -451,7 +372,7 @@ Action key(State& s, uint32_t k, bool pressed) {
     s.pressed = true; // a failure's line stays until a key: the caller's home line, the pages' own here
     s.settings_note = 0;
     s.pack_result = s.changes_note = s.base_note = 0;
-    if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
+    if (s.screen == Screen::main) return home_key(s, k);
     if (in_settings(s.screen)) return settings_key(s, k);
     if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
     if (s.screen == Screen::changes) return changes_key(s, k);

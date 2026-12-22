@@ -83,7 +83,9 @@ void draw_dot(uint16_t* fb, uint32_t i, Color c) {
 Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
     return i < at ? ui::tone::fg : i > at ? ui::tone::dark : blink ? ui::tone::dim_accent : ui::tone::accent;
 }
-bool progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
+}
+
+bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
     Texts x;
     texts(p, x);
     const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u) |
@@ -97,24 +99,15 @@ bool progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, 
     if (f.drawn && f.job == p.job && f.title == head && f.done == at && f.blink == blink && f.step == detail)
         return false;
     if (!f.drawn || f.job != p.job || f.title != head) {
-        ui::Frame frame; // field by field: no memset in the cold build
-        frame.title = x.title;
-        frame.detail = x.step;
-        frame.meter_used = frame.meter_total = 0;
-        frame.detail_bad = frame.shift = false;
-        frame.columns = 0;
-        frame.column_count = 0;
-        frame.empty = frame.foot = 0;
-        frame.line = 0;
-        frame.labels[0] = x.stop ? "stop" : "";
-        frame.labels[1] = frame.labels[2] = frame.labels[3] = "";
-        frame.lit = 1;
         // the marks and the activity in this screen's own places (the heading's right is the step's): the
         // marks bottom right, in the keys' row (no m4 here), the activity as the bottom line when there is no note
         ui::Chrome bare = {0, false, 0, false, 0, false, false};
         if (chrome) bare.version = chrome->version, bare.image = chrome->image;
-        frame.chrome = chrome ? &bare : 0;
-        frame.list_keep = 0;
+        ui::Frame frame;
+        ui::blank_frame(frame, x.title, chrome ? &bare : 0);
+        frame.detail = x.step;
+        if (x.stop) frame.labels[0] = "stop";
+        frame.lit = 1;
         ui::draw_frame(fb, frame);
         fill(fb, 0, 26, width, 1, black); // (no divider)
         for (uint32_t i = 0; i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
@@ -155,7 +148,6 @@ bool progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, 
     }
     return true;
 }
-}
 
 const char* count_text(const Progress& p, char* out, uint32_t bytes) {
     char* at = out;
@@ -174,9 +166,5 @@ const char* count_text(const Progress& p, char* out, uint32_t bytes) {
     }
     *at = 0;
     return out;
-}
-
-bool draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {
-    return progress_screen(fb, progress, chrome, frame);
 }
 }}

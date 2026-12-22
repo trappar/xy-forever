@@ -19,7 +19,6 @@ H_RANGE  # test_p224.py
 WAITING_PHASE  # test_peer_boot.py
 CHOOSE, BOUNDS, TIMEOUT, DRAIN, CLOSE  # test_peer_services.py
 EBUSY, EMFILE  # test_simulator.py
-HOME_EMPTY  # test_ui_flow.py
 BUILD_ID  # test_xyf_stage2.py
 CHECK_MAGIC, CHECK_SIZE, CHECK_STAGE1  # test_xyf_stage2_service.py
 
