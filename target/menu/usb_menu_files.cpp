@@ -314,6 +314,12 @@ U32 settle_quiet XYF_DATA = 0;
 
 bool uninstall_close_failed XYF_DATA = false;
 static void settle_end(U32 v, bool catalog);
+// A boot plan's jobs share a write window (window_keep, from mods_io's window_follow): every close costs a yaffs
+// checkpoint, a read-only mount and A's library scan. While the plan keeps it, a job's end (settle_job) leaves it open.
+// The record's end closes it whatever the plan (settle_begin): A writes the default after that. Whatever else closes
+// it (A by itself after window_idle_ms) costs one more window: every job enters it again.
+static volatile U32 window_kept XYF_DATA = 0;
+static volatile U32 kept_catalog XYF_DATA = 0; // a job that left it open wanted the catalog fetched after the close
 void settle_writes(bool catalog) {
     if (!writes_due) return;
     writes_due = 0;
@@ -341,6 +347,12 @@ void settle_begin() {
     }
     settle_end(~0u, true);
 }
+void settle_job() {
+    if (!window_kept || !writes_due) return settle_begin();
+    if (!settle_quiet) kept_catalog = 1;
+    settle_quiet = 0;
+    writes_ms = now();
+}
 void settle_turn() {
     if (!closing) return;
     const file_client::Reply u = file_client::unmount_poll();
@@ -358,10 +370,26 @@ static void settle_end(U32 v, bool catalog) {
     settle_quiet = 0;
     if (!catalog || (quiet && !file_client::library_touched)) return;
     file_client::library_touched = 0;
+    kept_catalog = 0;
     if (xyf_boot::refresh_catalog()) ++s.b_catalogs;
     key_ui::refresh_catalog();
 }
 
+}
+namespace xy_forever { namespace usb_menu {
+void window_keep() { window_kept = 1; }
+bool window_held() { return window_kept && (writes_due || kept_catalog); }
+// Not under a running job, which may write in it (a setting's save): the plan asks again every pass.
+void window_release() {
+    if (!window_kept || job_running_not_gc()) return;
+    window_kept = 0;
+    if (kept_catalog) writes_due = 1; // closed meanwhile: the fetch is still owed (op 9 then closes nothing)
+    else if (writes_due) settle_quiet = 1;
+    kept_catalog = 0;
+    settle_begin();
+}
+}}
+namespace usb_service {
 // The catalog item B's menu lists for a library id (n bytes), or 0.
 static const xyf::catalog::Item* catalog_item(const char* id, U32 n) {
     const xyf::catalog::Catalog* catalog = xyf_boot::catalog();

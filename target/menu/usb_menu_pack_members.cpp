@@ -507,7 +507,7 @@ U32 pack_import_toggle(const char* name, bool enable) {
     writes_due = storage_used = 1;
     writes_ms = now();
     const bool ok = (to_kind != -2 || io.mkdir(to_root) == 0) && io.rename(from, to) == 0;
-    settle_begin();
+    settle_job();
     return ok ? P::s_ok : io.lost() ? P::s_link : P::s_storage;
 }
 }

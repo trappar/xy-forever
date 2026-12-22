@@ -7,6 +7,7 @@ it. Needs clang++ and the private stock 1.2.1 images (skipped without them). No 
 import contextlib
 import io
 import json
+import shutil
 import struct
 import time
 import unittest
@@ -251,3 +252,59 @@ class RanDeleted(I.PackSetup):
         self.dev = self.connect()
         self.assertEqual(self.saved()[1], SLOT)
         self.deleted_next(self.boot())
+
+    def slots(self, root=None):
+        """The state slots on the disk that read whole: (sequence, default, file), the oldest first."""
+        read = [
+            (native_json.parse_state_slot(p.read_bytes()), p)
+            for p in (root or self.root).glob('xy-forever/state-*.json')
+        ]
+        return sorted((slot['seq'], slot['default'], path) for slot, path in read if slot)
+
+    @pytest.mark.gate  # a boot for each case
+    def test_the_firmware_that_ran_stays_unless_the_new_default_is_confirmed(self):
+        """Kept: the firmware that ran is deleted only once A's own scan has the new default, able to boot. While the
+        plan saves the settings, 1.2.1's image goes missing or the write window's close fails: the plan stops, A stays,
+        and once that is put right the next plan ends it."""
+        image = self.root / 'xy-forever/firmware' / STOCK / 'os.ldr'
+        aside = self.root.parent / 'os.ldr'
+        cases = {
+            'image gone': (lambda: image.rename(aside), lambda: aside.rename(image)),
+            'close fails': (lambda: self.sim.set('fail_unmount', 1), lambda: self.sim.set('fail_unmount', 0)),
+        }
+        seed = self.root.parent / 'seed'
+        shutil.copytree(self.root, seed, symlinks=True)
+        for name, (fault, mend) in cases.items():
+            with self.subTest(name):
+                self.again(seed)
+                self.ran_marked()
+                fault()
+                deadline = time.monotonic() + bounds.WAIT_S
+                while (f := self.held(lambda: device_jobs.converge(self.dev, 0))[1]) is None or f['state'] == 1:
+                    self.assertLess(time.monotonic(), deadline, f)
+                    self.sim.advance(20)
+                mend()
+                self.assertEqual(f['state'], 2, f)
+                self.assertTrue((self.root / 'xy-forever/firmware' / SLOT / 'os.ldr').exists())
+                self.assertEqual(self.saved()[1], SLOT)
+                self.sim.set('hold_clock', 0)
+                self.dev.t.close()  # after a failed close A's storage answers again from the next power-on
+                self.sim.control('power play')
+                self.menu()
+                self.boot()
+                self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
+                self.assertEqual(self.slots()[-1][1], STOCK)
+
+    def again(self, seed):
+        """The disk as seed, from a power-on holding PLAY."""
+        self.dev.t.close()
+        self.sim.stop()
+        shutil.rmtree(self.root)
+        shutil.copytree(seed, self.root, symlinks=True)
+        self.sim.start()
+        self.menu()
+
+    def menu(self):
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.sim.settle()  # its own menu log write is in

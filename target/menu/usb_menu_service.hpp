@@ -143,6 +143,11 @@ void menu_log_event(const char* a, const char* b = "", const char* c = "", const
 void menu_log_shown(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void menu_log_leave(const char* a, const char* b = "");
 void menu_log_restart(const char* a, const char* b = "");
+// The boot plan's write window: kept open from one job to the next (window_keep, every pass), then closed
+// (window_release; page_busy until A answered).
+void window_keep();
+bool window_held();
+void window_release();
 enum LineKind : uint32_t { line_progress = 0, line_stays };
 const char* content_line(uint32_t& kind);
 bool content_offer();

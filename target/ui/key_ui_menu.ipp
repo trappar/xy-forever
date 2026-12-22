@@ -136,7 +136,9 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
     if (!saved) return pass_on;
     if (saved == xy_forever::mods_io::converge_boot) {
         // A finished converge can still have its boot deferred when a USB rehearsal starts.
-        if (lost || !xy_forever::xyf_boot::link_idle() || xy_forever::usb_menu::page_busy()) return pass_next;
+        if (lost || !xy_forever::xyf_boot::link_idle() || xy_forever::usb_menu::page_busy() ||
+            xy_forever::usb_menu::window_held()) // never with the plan's write window open
+            return pass_next;
         if (xy_forever::usb_menu::settings_waiting()) { // a setting changed over USB: saved first, as PLAY's boot
             xy_forever::usb_menu::settings_now();
             return pass_next;
