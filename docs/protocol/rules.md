@@ -23,10 +23,9 @@ Part of the [XY Forever serial protocol 1.52](../PROTOCOL.md).
   link; a power cycle restores the processors together.
 - Events are frames the device sends on its own, with seq 0 and a type of 0x80 or above that is not a reply to the request outstanding. Today there are two,
   `log` (0xD0) and `progress` (0xD1, since 1.37). Tools accept events at any time, also while waiting for a reply, and ignore types they do not know.
-- Both sides decode byte by byte. On a wrong magic, a length above `max_payload` or a CRC mismatch the decoder drops one byte and searches again, so a frame
-  after noise or a damaged frame is still found (the `streams` in the spec file are test cases). A frame cut short (a write that stopped part way, bytes lost on
-  the way) is dropped once no byte has arrived for `idle_reset_ms`, so a request sent after that silence is found. Tools send each frame in one go (no pause of
-  `idle_reset_ms` inside a frame).
+- On a wrong magic, a length above `max_payload` or a CRC mismatch the decoder drops one byte and searches again, so a frame after noise or a damaged frame is
+  still found (the `streams` in the spec file are test cases). A frame cut short (a write that stopped part way, bytes lost on the way) is dropped once no byte
+  has arrived for `idle_reset_ms`, so a request sent after that silence is found. Tools send each frame in one go (no pause of `idle_reset_ms` inside a frame).
 - Requests are decoded strictly: exactly the listed fields (the device checks lengths). Replies and events are decoded leniently: a tool ignores bytes after the
   fields it knows, so a later 1.x can add fields at the end. A reply or event marked `extensible: false` ends in `rest` or `text` and can never gain fields; a
   later version that needs more adds a command. An error reply holds the fields its `on_error` names, or the status alone. A common status sent as such (`state`

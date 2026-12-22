@@ -44,13 +44,13 @@ On an error: the status only. Errors: `state`, `range`, `link`, `storage`. Tool 
 
 ### 0x1c `file.write_end`
 
-Check the streamed file and rename it onto its target. Closes the temporary file, checks the received bytes' CRC-32 against `file.write_begin` (`crc`), reads
-the file back and compares its CRC-32 (`crc`) and, since 1.40, its SHA-256 (`sha`; before 1.40 the received bytes' SHA-256 was checked instead, and the
-read-back only by CRC-32), then processor A checks its size against its name and renames it onto the target in one step (yaffs replaces an existing file
-atomically: after a power cut the target is the old file or the new one, never a partial one). On `/fat32`, which has no replacing rename, processor B removes
-the target, then renames the file onto it: a power cut between the two leaves the new file as `.xyf-write` and no target, and a rename that fails then keeps it
-there. A target that is a folder is `storage` (error 21). On any other failure the temporary file is removed and the target is unchanged. `state` when not every
-announced byte arrived or no streamed write is in progress. The host waits 60 s plus 1 s per 20000 bytes.
+Check the streamed file and rename it onto its target. Closes the temporary file, reads it back and compares its CRC-32 with `file.write_begin`'s (`crc`), then
+the received bytes' SHA-256, taken as they came, with `file.write_begin`'s (`sha`; builds of 1.40 to 1.51 may hash the read-back instead), then processor A
+checks its size against its name and renames it onto the target in one step (yaffs replaces an existing file atomically: after a power cut the target is the old
+file or the new one, never a partial one). On `/fat32`, which has no replacing rename, processor B removes the target, then renames the file onto it: a power
+cut between the two leaves the new file as `.xyf-write` and no target, and a rename that fails then keeps it there. A target that is a folder is `storage`
+(error 21). On any other failure the temporary file is removed and the target is unchanged. `state` when not every announced byte arrived or no streamed write
+is in progress. The host waits 60 s plus 1 s per 20000 bytes.
 
 Request: empty (the device ignores any payload).
 
@@ -59,7 +59,7 @@ Request: empty (the device ignores any payload).
 | `written` | u32 | bytes written to the temporary file |
 | `readback_crc` | u32 | CRC-32 of the temporary file read back (0 when it was not read) |
 | `error` | u32 | the device file system's error number of the rename (0 when none; 21 the target is a folder) |
-| `readback_sha256` | bytes[32] | Optional. 1.40: SHA-256 of the temporary file read back (zeros when it was not read to its end): with `ok`, the stored file is the one `file.write_begin` announced, so a tool needs no `file.hash` after it |
+| `readback_sha256` | bytes[32] | Optional. 1.40: SHA-256 of the file's bytes as received, which the read-back's CRC-32 matched (zeros when the check did not get that far): with `ok`, the stored file is the one `file.write_begin` announced, so a tool needs no `file.hash` after it |
 
 On an error: every field (zero where not reached). Errors: `state`, `crc`, `sha`, `link`, `storage`, `not_found`. Tool timeout: 120 s. **Destructive**: ask the
 user first. Answered in a package session. Since 1.18.

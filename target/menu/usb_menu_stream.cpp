@@ -7,10 +7,11 @@
 namespace usb_service {
 // streamed, replace-safe file writes (file.write_begin / write_data / write_end, protocol 1.18). The bytes go
 // straight into A's storage, a piece at a time, as /yaffs2/xy-forever/tmp/put-<size>-<crc> (file_engine::upload_name):
-// no staging, so any size fits. B hashes each piece while A writes it. At the end B reads the file back over the read path
-// and compares its CRC-32 with write_begin's, then the received bytes' SHA-256 with write_begin's: the bytes that came are
-// the announced ones and the stored ones are those (the SHA-256 is in the reply, so a host needs no file.hash after it;
-// hashing the read-back too took most of the check, 75 cycles a byte). A gets no new stock call. Then B asks A to rename it onto the target with
+// no staging, so any size fits. B hashes each piece while A writes it. At the end B reads the file back over the read
+// path and compares its CRC-32 with write_begin's, then the received bytes' SHA-256 with write_begin's: the bytes that
+// came are the announced ones and the stored ones are those (the SHA-256 is in the reply, so a host needs no file.hash
+// after it; hashing the read-back too took most of the check, 75 cycles a byte). A gets no new stock call. Then B asks A
+// to rename it onto the target with
 // rename_over: A checks the upload's size against its name and replaces the target in one yaffs rename
 // (storage_server_marker.ipp rename_now). A cut cable or a power cut leaves the target old or new; only the tmp file
 // can be left, and it is removed when the abandoned write is noticed (stream_turn, the next write_begin) or at the

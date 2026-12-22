@@ -309,8 +309,8 @@ uint32_t home_pump() {
     XYF_LAP(lap_trust);
     return home_receive();
 }
-// A pass takes up to rx_chunks_per_pass steps (rx_step_bytes each) of what the receive ring already holds (it never waits for more): a 4 KiB
-// request (pipe=) whole, and the requests a tool sent ahead of their replies, each answered in this pass.
+// A pass takes up to rx_chunks_per_pass steps (rx_step_bytes each) of what the receive ring already holds (it never waits for
+// more): a 4 KiB request (pipe=) whole, and the requests a tool sent ahead of their replies, each answered in this pass.
 const U32 rx_chunks_per_pass = 4, rx_step_bytes = 0x1000;
 // a serial burst. While transfer requests come (serial_traffic) the pass goes on taking them past
 // rx_chunks_per_pass, as mtp_burst around MTP traffic: on our composite the driver's pass between reads (mu::pump),
