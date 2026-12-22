@@ -117,7 +117,7 @@ void link_dropped(int which) {
 }
 void send_message(const Message& m, const void* body) {
     active();                                                 // host/sim/clock.cpp
-    if (role == 1 && shared->usb_asked.load() == 1) shared->usb_asked = 2;  // B acts on a host request it read
+    if (role == 1 && cdc_request()) shared->usb_asked = 2;    // B acts on a host request it took
     if (role == 0 && m.kind == k_response)
         for (auto& o : shared->outstanding)
             if (o.tag.load() == m.tag) o.tag = 0;

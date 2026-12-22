@@ -87,6 +87,20 @@ class EventClock(unittest.TestCase):
         self.assertEqual(self.dev.read_file(PATH)[0], 0)
 
     @pytest.mark.sim
+    def test_a_damaged_request_does_not_run_the_clock(self):
+        """Kept: the simulator's own rule. A request that lost bytes on the way is none B owes an answer, whatever B
+        asks A meanwhile (its keepalive): the clock comes to rest until the host sends again, so a streamed write
+        waits for the host's resend however long a busy host takes."""
+        self.sim.settle()
+        before = self.clock()
+        frame = P.encode(P.HELLO, 1)
+        self.dev.t.write(frame[:-1] + bytes([frame[-1] ^ 0xFF]) + frame[:-2])  # a bad CRC, then one cut short
+        self.sim.advance(1000)  # past B's next keepalive
+        for _ in range(20):
+            self.assertLess(self.clock() - before, 2000)
+        self.assertEqual(self.dev.hello()[0], 0)
+
+    @pytest.mark.sim
     def test_a_request_sent_while_b_waits_on_a_is_answered_when_the_wait_ends(self):
         """A host request that comes while B waits on A inside a menu pass (a busy host's next request during
         the last one's close) is answered once that wait ends, with no more device time: B never rests on unread
