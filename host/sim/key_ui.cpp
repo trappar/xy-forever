@@ -22,6 +22,7 @@
 #include "boot/mods_io.hpp"
 #include "boot/converge.hpp" // doubt_catalog, named in the power-on line
 #include "platform/clock.hpp"
+#include "records/state_write.hpp" // id_hash
 
 namespace xy_forever { namespace key_ui {
 Result result = {magic};
@@ -194,7 +195,10 @@ void present() {
     drawn = kind;
     if (kind == xyf::screen::saver) ++saver_frames;
     if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
-    if (kind == xyf::screen::menu) log_picks_frame();
+    if (kind == xyf::screen::menu) {
+        menu_drawn();
+        log_picks_frame();
+    }
     namespace U = xy_forever::usb_menu;
     uint32_t done, total, unit;
     if (const uint32_t stage = kind == xyf::screen::uninstall ? U::uninstall_progress(done, total, unit) : 0) {

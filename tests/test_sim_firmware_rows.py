@@ -3,6 +3,7 @@ reaches each row, m4 marks each one (and takes the mark away again), knob 1's pu
 one, and knob 2 on home's firmware row steps through every entry to the last, also in the pass the library is read
 again. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
+import hashlib
 import os
 import shutil
 import struct
@@ -259,15 +260,94 @@ class FullLibrary(I.PackSetup):
         self.sim.set('hold_clock', 0)
         return before, to, self.replies(seqs)
 
-    def test_m4_on_a_firmware_marked_since_the_click_starts_nothing(self):
-        """A click, and the firmware it shows is marked for deletion (a host's change) before the menu takes the click:
-        m4 then starts nothing, never the one before it."""
-        before, to, replies = self.turned_in_a_request(
+    def test_a_hosts_change_made_before_a_click_is_refused(self):
+        """A click, then a host's change still made for the startup firmware before it (a delete mark on the one clicked
+        to): refused, and m4 starts the firmware on screen."""
+        _, to, replies = self.turned_in_a_request(
             self.mark(), *[(ids.KEY, struct.pack('<II', F.M4, pressed)) for pressed in (1, 0)]
         )
-        self.assertEqual([struct.unpack_from('<I', body)[0] for body in replies], [ids.S_OK] * 4)
-        self.assertEqual(self.lines('menu: base refused: '), [to])
-        self.nothing_starts(before)
+        self.assertEqual([struct.unpack_from('<I', body)[0] for body in replies], [ids.S_OK, ids.S_REFUSED, 0, 0])
+        self.sim.until(lambda: self.lines('menu: boots the default '), 'the boot', 60000)
+        self.assertEqual(self.lines('menu: boots the default '), [to])
+
+    def test_every_order_of_a_click_m4_and_the_host(self):
+        """m4 starts the firmware the last frame showed when it was pressed, or nothing; of a click and config.startup the
+        last one counts. What shares a step is in one pass, its keys first; a boot ends the row's simulator, so only the
+        last row boots."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1], *[KNOB2_BACK] * LIBRARY)
+        at = self.ids.index(self.startup())
+        for name, steps, moved in (  # steps, a pass each; moved: rows from the startup firmware before
+            ('click and m4', [['click', 'm4']], 1),
+            ('m4 and click', [['m4', 'click']], 1),
+            ('m4 and startup', [['m4', 'startup 2']], 2),
+            ('click, m4 and startup', [['click'], ['m4', 'startup 2']], 2),
+            ('click and startup', [['click', 'startup 2']], 2),
+            ('startup, then a click', [['startup 2'], ['back']], 1),
+            ('m4 waits for a save, startup', [['click'], ['save'], ['m4'], ['startup 3']], 3),
+            ('m4 waits for a save, click', [['click'], ['save'], ['m4'], ['click']], 2),
+        ):
+            with self.subTest(name):
+                self.steps(at, steps)
+                at += moved
+                self.nothing_starts(self.ids[at])
+                self.sim.advance(3000)  # saved
+        self.steps(at, [['click', 'startup -2'], ['m4']])
+        self.sim.until(lambda: self.lines('menu: boots the default '), 'the boot', 60000)
+        self.assertEqual(self.lines('menu: boots the default '), [self.ids[at - 2]])
+
+    def test_a_click_while_menu_continue_waits_counts(self):
+        """A click while a host's menu.continue closes the write window, before the boot begins, still counts."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1], *[KNOB2_BACK] * LIBRARY)
+        self.sim.settle()
+        self.assertEqual(self.dev.change(P.MAKE_DIR, '/yaffs2/xy-forever/inbox/new')[0], ids.S_OK)
+        self.sim.set('hold_clock', 1)
+        self.sim.set('a_stall_now', 2000)
+        self.send((ids.CONTINUE, b''))
+        self.sim.advance(500)
+        self.real('knob 2 2')
+        self.sim.advance(60)
+        self.assertEqual(self.lines('frame: home firmware ')[-1], self.ids[1])
+        self.assertNotIn(self.ids[1], self.lines('menu: base picked: '))  # not taken inside the wait
+        self.sim.set('hold_clock', 0)
+        self.sim.until(lambda: self.lines('menu: boots the default '), 'the boot', 60000)
+        self.assertEqual(self.lines('menu: boots the default '), [self.ids[1]])
+
+    def test_a_click_before_menu_converge_counts(self):
+        """A click in the pass of a host's menu.converge (mode 1, boot what is saved) is the firmware that starts."""
+        self.seen = {}
+        self.press(*self.home_row('firmware')[:-1], *[KNOB2_BACK] * LIBRARY)
+        self.steps(self.ids.index(self.startup()), [['click', 'converge']])
+        self.sim.until(lambda: self.lines('menu: boots the default '), 'the boot', 60000)
+        self.assertEqual(self.lines('menu: boots the default '), [self.ids[1]])
+
+    def steps(self, at, steps):
+        """Each step's inputs in one pass (its commands), then a frame; startup N: config.startup of the row at + N."""
+        request = struct.pack('<II', 1, 1) + b'\0'
+        self.sim.set('hold_clock', 1)
+        for step in steps:
+            seqs = []
+            for part in step:
+                word, _, n = part.partition(' ')
+                if word == 'save':
+                    self.sim.set('a_slow_ms', 400)
+                    self.sim.until(lambda: self.sim.status()['rw_open'], 'the save began')
+                elif word == 'm4':
+                    self.real(*PRESS_M4)
+                elif word == 'startup':
+                    payload = struct.pack('<II', 1, 0) + self.ids[at + int(n)].encode() + b'\0'
+                    seqs += self.send((ids.STARTUP, payload))
+                elif word == 'converge':
+                    seqs += self.send((ids.MENU_CONVERGE, request + hashlib.sha256(request).digest()))
+                else:
+                    self.real('knob 2 %d' % (2 if word == 'click' else -2))
+            self.sim.advance(60)
+            if seqs:
+                self.sim.set('hold_clock', 0)
+                self.assertEqual([struct.unpack_from('<I', body)[0] for body in self.replies(seqs)], [ids.S_OK])
+                self.sim.set('hold_clock', 1)
+        self.go_on()
 
     def mark(self):
         """A host's delete mark, on the firmware given later."""

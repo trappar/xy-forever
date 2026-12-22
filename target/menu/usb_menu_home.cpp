@@ -386,7 +386,6 @@ static void menu_continue(uint8_t seq, const uint8_t* payload,
     if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
     if (ok) settle_writes(false); // A's window closed before the boot
     U32 code = ok ? P::s_ok : P::s_link;
-    if (ok) key_ui::take_clicks(); // a click while the window closed
     if (ok && mode == 0) // the saved plan first, as m4 (menu.converge mode 1); key_ui boots
         code = xy_forever::mods_io::converge_request(1, 0, false);
     else if (ok) {
@@ -566,6 +565,7 @@ static U32 home_receive_chunk() {
             host_change_ms = host_frame_ms;
             if (mtp_on) mslot().responder.invalidate(); // speed: MTP's cached object facts (mtp_responder.hpp)
         }
+        key_ui::take_clicks(); // they came before this request: it reads them, and the last change counts
         key_ui::host_view(); // drawn before a long request runs
         // The busy rule (protocol/v1.json, rule busy): whatever the OP-XY is busy with (busy_refuses), a request is
         // answered, taken (saved later) or answers busy (booting during a boot) by its while_busy.

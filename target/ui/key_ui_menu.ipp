@@ -180,7 +180,6 @@ void take_picks() {
         const bool taken = xy_forever::mods_io::startup(app.picked) == xyf::usbp::s_ok;
         XYF_SIM_LOG("menu: base %s: %s", taken ? "picked" : "refused", app.picked);
         app.picked[0] = 0;
-        if (!taken) cancel_boot(); // gone or marked for deletion since the click: m4 saw it on screen
     }
     const uint32_t set = app.settings_picked;
     app.settings_picked = 0;
@@ -280,6 +279,10 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
         }
     }
     if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes
+    if (boots && xy_forever::mods_io::startup_hash() != firmware_asked) { // changed since m4 (a click, USB)
+        XYF_SIM_LOG("menu: no boot: not the firmware m4 was pressed on");
+        return pass_on;
+    }
     return action_effect(r, m, action, boots);
 }
 
@@ -351,7 +354,7 @@ bool menu_pass(Result& r, Menu& m) {
         app_action = boot_waits;
         boot_waits = 0;
     }
-    take_picks(); // this pass's clicks, before the action: m4 after a turn boots the firmware home shows
+    take_picks(); // this pass's clicks, before the action
     if (const uint32_t action = app_action)
         if (const Pass p = action_step(r, m, lost, action)) return p == pass_next;
     XYF_LAP(lap_action);
@@ -420,7 +423,6 @@ void inject_key(uint32_t key, uint32_t pressed) {
         on_key(key, pressed);
         key_injected = 0;
     }
-    take_picks(); // the host's next request, maybe in this pass, reads it
 }
 void take_clicks() { take_picks(); }
 void refresh_catalog() {

@@ -22,6 +22,12 @@ volatile uint32_t last_key_ms XYF_DATA = 0;
 xyf::menu::State app XYF_DATA = {};
 volatile uint32_t app_action XYF_DATA = 0;
 uint32_t boot_waits XYF_DATA = 0; // a boot's action waiting for a save to be written
+// m4 starts the firmware on screen when it is pressed, or nothing: the startup firmware the last menu frame showed, and
+// the one it showed at the last m4 (id hashes, 0 none). action_step compares, right before the start.
+uint32_t firmware_drawn XYF_DATA = 0, firmware_asked XYF_DATA = 0;
+void menu_drawn() { // each menu frame (present)
+    firmware_drawn = app.firmware ? xyf::state_write::id_hash(app.firmware->id) : 0u;
+}
 xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 // (saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
 xyf::saver::State saver XYF_DATA = {};
@@ -126,13 +132,6 @@ void on_key(uint32_t key, uint32_t pressed) {
     dispatch(key, pressed);
 }
 
-// m4 starts the firmware on screen when it is pressed, or nothing: a pick after it takes back a boot not begun yet.
-void cancel_boot() {
-    using xyf::menu::Action;
-    boot_waits = 0;
-    if (app_action == uint32_t(Action::continue_boot) || app_action == uint32_t(Action::apply)) app_action = 0;
-}
-
 // A key to the screen shown: the progress screen or the menu (on_key, and the repeat of a held - / +).
 #if defined(XYF_FRAME_LOG)
 void dispatch_key(uint32_t key, uint32_t pressed);
@@ -158,11 +157,13 @@ void dispatch(uint32_t key, uint32_t pressed) {
     }
     const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
     XYF_SIM_ONLY(log_key(action));
-    if (action == xyf::menu::Action::pick_startup || action == xyf::menu::Action::set_setting) {
-        dirty = 1; // shown at once; the loop takes it (take_picks)
-        cancel_boot();
-    } else if (action == xyf::menu::Action::redraw) dirty = 1;
-    else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
+    if (action == xyf::menu::Action::redraw || action == xyf::menu::Action::pick_startup ||
+        action == xyf::menu::Action::set_setting)
+        dirty = 1; // a pick: shown at once; the loop takes it (take_picks)
+    else if (action != xyf::menu::Action::none) {
+        app_action = uint32_t(action);
+        firmware_asked = firmware_drawn;
+    }
 }
 
 // Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (knob n turns column n on
