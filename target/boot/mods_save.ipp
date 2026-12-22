@@ -275,6 +275,8 @@ uint32_t check() {
             sv.cset = 1;
             return content_set();
         }
+        // The menu's own replay is over (sv_check's claim): a journal still open waits for the owner.
+        if (usb_menu::content_unfinished()) return fail("An earlier content change is not finished.");
         const uint32_t status = usb_menu::factory_adopt();
         if (status == xyf::usbp::s_busy) return moved(false);
         if (status != s_ok) return fail("Could not start saving factory content.");

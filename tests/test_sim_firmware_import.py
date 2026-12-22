@@ -2,10 +2,12 @@
 
 import hashlib
 import json
+import shutil
 import struct
 import unittest
 
 import pytest
+import test_sim_job_recovery as recovery
 import test_sim_pack_import as packs
 import test_sim_startup as startup
 import test_sim_stop_resume as resume
@@ -279,6 +281,16 @@ class FirmwareInbox(packs.PackSetup):
         self.assertEqual((baseline / 'managed.sha256').read_bytes(), expected)
         self.assertFalse(self.file.exists())
         self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], '')
+
+    def test_a_change_waiting_for_its_owner_is_named(self):
+        """A content journal whose source is gone waits for the owner's undo: PLAY says so, it does not spin."""
+        shutil.copytree(self.library / 'opxy-121', self.library / 'gone')
+        (self.root / recovery.JOURNAL).write_bytes(recovery.intent(self.root, 'gone', 'opxy-121'))
+        shutil.rmtree(self.library / 'gone')
+        self.restart_menu()
+        self.assertEqual(self.stopped(), 'An earlier content change is not finished.')
+        self.assertTrue((self.root / recovery.JOURNAL).exists())
+        self.assertTrue(self.file.exists())
 
     def start_slow_import(self):
         rows = [(packs.PREFIX + f'samples/{i}.wav', packs.SAMPLE + bytes([i])) for i in range(64)]
