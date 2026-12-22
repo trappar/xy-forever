@@ -63,14 +63,10 @@ static U32 pack_import_member(PackImportJob& j) {
                                                                           P::s_image;
     pack_hash::Digest digest;
     if (!j.hash.finish(digest)) return P::s_sha;
-    uint8_t* const line = j.references[j.refs];
+    xt::hex(j.references[j.refs], digest.bytes, 32);
     j.ref_members[j.refs] = uint16_t(j.member - 1);
     j.ref_order[j.refs] = uint16_t(j.refs);
     ++j.refs;
-    for (U32 i = 0; i != 32; ++i) {
-        line[2 * i] = "0123456789abcdef"[digest.bytes[i] >> 4];
-        line[2 * i + 1] = "0123456789abcdef"[digest.bytes[i] & 15];
-    }
     return P::s_ok;
 }
 // Publish and link the verified members only after closing the TFW reader. Each member is already a sealed file
@@ -192,12 +188,8 @@ static U32 pack_import_blob(PackImportJob& j) {
         if (j.io.close(j.fd)) break;
         j.fd = -1;
         pack_hash::Digest digest;
-        if (j.verified_bytes != member.size || !j.hash.finish(digest)) return P::s_sha;
-        for (U32 i = 0; i != 32; ++i) {
-            const char* const hex = "0123456789abcdef";
-            if (hex[digest.bytes[i] >> 4] != expected[2 * i] || hex[digest.bytes[i] & 15] != expected[2 * i + 1])
-                return P::s_sha;
-        }
+        if (j.verified_bytes != member.size || !j.hash.finish(digest) || !xc::hash_equal(expected, digest.bytes))
+            return P::s_sha;
         j.blob_step = pb_link;
         return P::s_ok;
     }
@@ -267,13 +259,8 @@ static U32 pack_import_record(PackImportJob& j) {
                                              written, crc, mounted);
     if (refs) return refs;
     if (!join(path, j.records, "/", sp::record_name)) return P::s_refused;
-    const auto& digest = j.source.identity();
     char hex[65];
-    for (U32 i = 0; i != 32; ++i) {
-        hex[2 * i] = "0123456789abcdef"[digest.bytes[i] >> 4];
-        hex[2 * i + 1] = "0123456789abcdef"[digest.bytes[i] & 15];
-    }
-    hex[64] = 0;
+    xt::hex_text(hex, j.source.identity().bytes, 32);
     xyf_core::json::Writer w;
     w.begin(record, sizeof(record), xyf_core::json::pack_schema);
     w.text("sha256", hex);

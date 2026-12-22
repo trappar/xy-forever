@@ -49,13 +49,6 @@ struct TakeJob {
 static_assert(sizeof(TakeJob) < job_work_end - pack_import_work, "take-over workspace");
 static TakeJob& take_job() { return *XYF_PTR(TakeJob*, pack_import_work); } // (no import runs meanwhile)
 
-static void take_hex(const uint8_t* sha, char* hex) {
-    for (U32 i = 0; i != 32; ++i) {
-        hex[2 * i] = "0123456789abcdef"[sha[i] >> 4];
-        hex[2 * i + 1] = "0123456789abcdef"[sha[i] & 15];
-    }
-    hex[64] = 0;
-}
 // The step's start: s_ok, or why not.
 U32 take_start(const char* id) {
     if (!xyf::manifest::pack_name(id)) return P::s_bad_request;
@@ -161,7 +154,7 @@ static U32 take_read(TakeJob& t, int fd, bool copy) {
 static U32 take_file(TakeJob& t) {
     char path[file_engine::max_path], hex[65];
     if (!take_path(t, t.file, path)) return P::s_bad_request;
-    take_hex(t.sha[t.file], hex);
+    xt::hex_text(hex, t.sha[t.file], 32);
     switch (t.step) {
     case tf_stat: { // a file (its mode: sealed, linked before?), its size
         uint8_t record[file_client::record_bytes];
@@ -184,7 +177,7 @@ static U32 take_file(TakeJob& t) {
         if (code) return code;
         for (U32 i = 0; i != 32; ++i) t.sha[t.file][i] = t.digest[i];
         t.hashed = true;
-        take_hex(t.sha[t.file], hex);
+        xt::hex_text(hex, t.sha[t.file], 32);
         ml::blob_path(path, hex);
         xyf::managed_asset::File blob = {};
         const int there = t.io.stat_asset(path, blob);
@@ -291,11 +284,10 @@ static U32 take_list(TakeJob& t) {
             t.order[at] = f;
         }
     U32 used = 0;
-    char hex[65];
     for (U32 i = 0; i != t.count; ++i) {
         const U32 f = t.order[i];
-        take_hex(t.sha[f], hex);
-        for (U32 k = 0; k != 64; ++k) t.list[used++] = uint8_t(hex[k]);
+        xt::hex(t.list + used, t.sha[f], 32);
+        used += 64;
         t.list[used++] = ' ';
         t.list[used++] = ' ';
         for (const char* p = t.text + t.at[f]; *p; ++p) t.list[used++] = uint8_t(*p);
@@ -317,7 +309,7 @@ static U32 take_record(TakeJob& t) {
     pack_hash::Sha256 h; // the record's sha256: its list's (a pack taken over has no .tfw digest)
     pack_hash::Digest d;
     if (!h.update(t.list, size_list) || !h.finish(d)) return P::s_sha;
-    take_hex(d.bytes, hex);
+    xt::hex_text(hex, d.bytes, 32);
     if (!join(path, t.records, "/", sp::record_name)) return P::s_refused;
     xyf_core::json::Writer w;
     w.begin(record, sizeof(record), xyf_core::json::pack_schema);

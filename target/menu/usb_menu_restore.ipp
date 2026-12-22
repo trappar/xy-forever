@@ -147,7 +147,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     }
     xyf::blob::scratch_name(j.part, file.size);
     uint8_t expected[32];
-    if (!hex_digest(hex, expected) || io.unlink(j.part) < 0 ||
+    if (!xt::hex_bytes(hex, 64, expected, 32) || io.unlink(j.part) < 0 ||
         !xyf::blob::begin_restore(c, j.key, j.part, j.path, expected))
         return xc::fail(j, xc::e_write, 0, j.path);
     j.offset = file.size;

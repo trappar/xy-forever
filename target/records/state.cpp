@@ -1,6 +1,7 @@
 #include "records/state.hpp"
 #include "platform/crc32.hpp"
 #include "../../native/json.hpp"
+#include "../../native/text.hpp"
 namespace xyf { namespace state {
 namespace json = xyf_core::json;
 namespace {
@@ -40,17 +41,11 @@ bool parse_slot(char* text, uint32_t length, Slot& out) {
     const json::Document d = json::parse_in_place(text, length, pool, json::small_count, json::state_schema);
     if (d.status != json::ok) return false;
     const char* c = json::text_field(d.root, "crc32", 8);
-    uint32_t expected = 0, n = 0;
-    for (; c && c[n]; ++n) {
-        const char h = c[n];
-        const uint32_t v = h >= '0' && h <= '9' ? uint32_t(h - '0') :
-                           h >= 'a' && h <= 'f' ? uint32_t(h - 'a' + 10) :
-                                                  16;
-        if (v == 16) return false;
-        expected = expected << 4 | v;
-    }
+    char expected[9];
+    xyf_core::text::hex32(expected, crc);
+    expected[8] = 0;
     store::State& s = out.state;
-    if (n != 8 || expected != crc || !json::unsigned_value(json::get(d.root, "seq"), out.seq) ||
+    if (!json::same(c, expected) || !json::unsigned_value(json::get(d.root, "seq"), out.seq) ||
         !field(d.root, "default", s.default_id, sizeof(s.default_id), true) ||
         !field(d.root, "once", s.once, sizeof(s.once), true) ||
         !field(d.root, "stage2", s.stage2, sizeof(s.stage2), false) ||
@@ -73,7 +68,7 @@ uint32_t write_slot(const store::State& s, uint32_t seq, char* out, uint32_t cap
     w.number("seq", seq);
     const uint32_t crc = crc::update(0, reinterpret_cast<const uint8_t*>(out), w.bytes);
     char hex[9];
-    for (uint32_t i = 0; i != 8; ++i) hex[i] = "0123456789abcdef"[(crc >> (28 - 4 * i)) & 15u];
+    xyf_core::text::hex32(hex, crc);
     hex[8] = 0;
     w.text("crc32", hex);
     const uint32_t n = w.end();

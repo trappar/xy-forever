@@ -138,7 +138,7 @@ static void kept_line(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     const char* rel = w.pool + w.extra_ref[a.kept_at];
     char hex[65];
-    hex_text(hex, a.got);
+    xt::hex_text(hex, a.got, 32);
     if (!content_line(w.text, w.text_n, "content/", rel, a.got) ||
         (!xt::same(rel, xyf::content::catalog) &&
          !(record_put(w, w.record_n == w.extra_at ? "[\"" : ",\n[\"") && record_put(w, rel) && record_put(w, "\",\"") &&

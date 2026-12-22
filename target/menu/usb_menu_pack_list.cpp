@@ -141,13 +141,7 @@ U32 inbox_load() {
         if (!id || !json::unsigned_value(json::get(e, "size"), file) ||
             !json::unsigned_value(json::get(e, "bytes"), bytes))
             continue;
-        U32 n = 0;
-        for (; n != 16; ++n) {
-            const uint32_t h = xt::hex_digit(id[n]);
-            if (h == 16) break;
-            f.key[n >> 1] = uint8_t(n & 1 ? f.key[n >> 1] | h : h << 4);
-        }
-        if (n != 16 || id[16]) continue;
+        if (!xt::hex_bytes(id, xt::length(id), f.key, 8)) continue;
         const char* const fields[4] = {"folder", "name", "version", "author"};
         char* const outs[4] = {f.folder, f.name, f.version, f.author};
         const U32 rooms[4] = {sizeof(f.folder), sizeof(f.name), sizeof(f.version), sizeof(f.author)};
@@ -211,11 +205,7 @@ U32 inbox_store() {
     w.raw(",\"packs\":[");
     for (U32 k = 0; k != n; ++k) {
         char id[17];
-        for (U32 i = 0; i != 8; ++i) {
-            id[2 * i] = "0123456789abcdef"[f[k].key[i] >> 4];
-            id[2 * i + 1] = "0123456789abcdef"[f[k].key[i] & 15];
-        }
-        id[16] = 0;
+        xt::hex_text(id, f[k].key, 8);
         w.raw(k ? ",{\"id\":\"" : "{\"id\":\"");
         w.raw(id);
         w.raw("\"");

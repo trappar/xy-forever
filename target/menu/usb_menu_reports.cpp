@@ -88,16 +88,16 @@ static void report_finish_item() {
     r.text_n = 0;
     bool ok =
         report_field(r, "id", r.id) && report_field(r, "type", type) && report_field(r, "version", r.manifest.version);
-    if (r.have_identity) xj::hex(h, r.identity, 32);
+    if (r.have_identity) xt::hex_text(h, r.identity, 32);
     else h[0] = 0;
     ok = ok && report_field(r, "identity", h);
     if (r.single) {
         ok = ok && report_field(r, "sha256", h);
     } else {
-        xj::hex(h, r.manifest.sha256, 32);
+        xt::hex_text(h, r.manifest.sha256, 32);
         ok = ok && report_field(r, "sha256", h);
     }
-    xj::hex(h, r.manifest.needs_os, 32);
+    xt::hex_text(h, r.manifest.needs_os, 32);
     ok = ok && report_field(r, "needs_os", h) && report_field(r, "generation", r.manifest.generation) &&
          report_field(r, "profile", r.manifest.profile) && report_field(r, "valid", r.valid ? "1" : "0");
     report_end(ok ? P::s_ok : P::s_too_large);

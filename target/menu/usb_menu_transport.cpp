@@ -188,8 +188,8 @@ void beacon(U32 step, U32 value) {
     text[n++] = char('0' + step % 10);
     const char* mid = " value 0x";
     for (; *mid; ++mid) text[n++] = *mid;
-    for (U32 k = 0; k != 8; ++k) text[n++] = "0123456789abcdef"[value >> (28 - 4 * k) & 0xfu];
-    text[n] = 0;
+    xt::hex32(text + n, value);
+    text[n + 8] = 0;
     log_line(text);
 }
 
@@ -387,7 +387,7 @@ static void image_hash_some(U32 limit) {
     }
     r.image = U32(digest.bytes[0]) << 24 | U32(digest.bytes[1]) << 16 | U32(digest.bytes[2]) << 8 | digest.bytes[3];
     char hex[9];
-    for (U32 i = 0; i != 8; ++i) hex[i] = "0123456789abcdef"[r.image >> (28 - 4 * i) & 15u];
+    xt::hex32(hex, r.image);
     hex[8] = 0;
     image_label_set(hex);
     r.image_state = image_known;

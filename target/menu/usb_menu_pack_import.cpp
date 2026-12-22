@@ -307,14 +307,8 @@ U32 pack_import_admit(PackImportJob& j) {
 const U32 progress_magic = 0x50465958u, progress_version = 1, progress_head = 7 * 4 + 32, progress_ref = 34;
 static_assert(2 * (progress_head + 4096 * progress_ref + 4) <= sizeof(PackImportJob::ref_text), "two records fit");
 static void pack_resume_name(const PackImportJob& j, char* name) { // "pkg-r-" and 16 hex digits
-    const char* head = "pkg-r-";
-    U32 n = 0;
-    while (*head) name[n++] = *head++;
-    for (U32 i = 0; i != 8; ++i) {
-        name[n++] = "0123456789abcdef"[j.source.identity().bytes[i] >> 4];
-        name[n++] = "0123456789abcdef"[j.source.identity().bytes[i] & 15];
-    }
-    name[n] = 0;
+    join(name, "pkg-r-", "");
+    xt::hex_text(name + 6, j.source.identity().bytes, 8);
 }
 // The record of what is extracted so far (the members before j.member): written into progress[seq & 1].
 U32 pack_progress_write(PackImportJob& j) {
@@ -330,8 +324,8 @@ U32 pack_progress_write(PackImportJob& j) {
     for (U32 r = 0; r != j.refs; ++r) {
         out[n++] = uint8_t(j.ref_members[r]);
         out[n++] = uint8_t(j.ref_members[r] >> 8);
-        for (U32 i = 0; i != 32; ++i)
-            out[n++] = uint8_t(xt::hex_digit(j.references[r][2 * i]) << 4 | xt::hex_digit(j.references[r][2 * i + 1]));
+        xt::hex_bytes(reinterpret_cast<const char*>(j.references[r]), 64, out + n, 32);
+        n += 32;
     }
     P::put32(out + n, xyf::crc::update(0, out, n));
     n += 4;
@@ -384,10 +378,7 @@ static U32 pack_progress_read(PackImportJob& j) {
         const uint8_t* at = in + progress_head + r * progress_ref;
         j.ref_members[r] = uint16_t(at[0] | at[1] << 8);
         j.ref_order[r] = uint16_t(r);
-        for (U32 i = 0; i != 32; ++i) {
-            j.references[r][2 * i] = "0123456789abcdef"[at[2 + i] >> 4];
-            j.references[r][2 * i + 1] = "0123456789abcdef"[at[2 + i] & 15];
-        }
+        xt::hex(j.references[r], at + 2, 32);
     }
     return P::s_ok;
 }

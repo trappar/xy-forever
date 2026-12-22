@@ -186,7 +186,7 @@ bool content_line(char* text, U32& n, const char* prefix, const char* rel, const
     const U32 p = xt::length(prefix), r = xt::length(rel);
     if (n + 64 + 2 + p + r + 1 > xa::text_bytes) return false;
     char* out = text + n;
-    hex_text(out, d);
+    xt::hex_text(out, d, 32);
     out += 64;
     *out++ = ' ';
     *out++ = ' ';
