@@ -97,6 +97,9 @@ struct State {
     // row's PLAY then says it (note) and nothing starts.
     bool pending;
     bool workspace_due; // set by the caller while SHIFT is held on home: m4 would swap the workspace first
+    // unchosen: a setup is saved, a firmware could start and none is chosen: home's row and boot_label are
+    // continue_label, and m4 never boots.
+    bool unchosen;
     const char* continue_label;
     const char* continue_note;
     const char* refusal_disk;

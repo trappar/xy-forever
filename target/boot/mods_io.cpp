@@ -237,7 +237,7 @@ bool menu_state(xyf::menu::State& a) {
     char next[sizeof(label)];
     next[0] = 0;
     if (io.config_error) copy(next, "Saved configuration unavailable", sizeof(next));
-    else if (!base && have) copy(next, "Choose a firmware", sizeof(next));
+    else if (!base && have) copy(next, "choose a firmware", sizeof(next));
     else if (have || waiting) {
         const uint32_t b = index_of(in.startup);
         xg::Out o = {next, next + sizeof(next) - 1, true};
@@ -245,6 +245,9 @@ bool menu_state(xyf::menu::State& a) {
         *o.at = 0; // no "(to apply)": the Changes row counts what the next boot changes
     }
     a.continue_label = next[0] ? label : 0;
+    bool startable = false; // an empty library has nothing to choose
+    for (uint32_t i = 0; c && i != c->count; ++i) startable |= is_base(i);
+    a.unchosen = !base && have && startable;
     bool same_text = true;
     for (uint32_t i = 0; i != sizeof(label) && same_text; ++i) {
         same_text = label[i] == next[i];

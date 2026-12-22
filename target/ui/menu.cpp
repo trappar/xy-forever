@@ -269,7 +269,7 @@ namespace {
 Action boot(State& s) {
     if (s.shift_held && !applies(s)) return Action::none;
     if (s.undo_offer) return Action::undo; // the status line's offer comes first
-    if (!s.shift_held && !s.pending) return Action::continue_boot;
+    if (!s.shift_held && !s.pending && !s.unchosen) return Action::continue_boot;
     s.note = s.refusal_disk; // refused up front, nothing starts
     return s.note ? Action::redraw : s.shift_held ? Action::apply_stay : Action::apply;
 }

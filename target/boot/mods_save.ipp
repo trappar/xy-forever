@@ -349,7 +349,7 @@ uint32_t check() {
         // Do not select another entry implicitly. Empty desired.base survives cuts,
         // library rescans and a later import with the same id as the deleted image.
         sv.stay = sv.why != why_adopt;
-        if (sv.why == why_apply && !base) // Boot with no startup firmware saved: say why it did not boot
+        if ((sv.why == why_apply || sv.why == why_power_on) && !base) // no startup firmware saved: why no boot
             copy(sv.reason, "Choose a startup firmware first.", sizeof(sv.reason));
         sv.base[0] = sv.target[0] = 0;
         sv.ops = !have || rec.base[0] ? uint32_t(xc::op_record) : 0u;
