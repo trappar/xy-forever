@@ -169,6 +169,62 @@ int seek_file(int h, int offset, int whence) {
     const off_t at = lseek(handles[h].fd, offset, whence == 1 ? SEEK_CUR : whence == 2 ? SEEK_END : SEEK_SET);
     return at < 0 ? fail(errno) : int(at);
 }
+// A yaffs file is one object with one name; its other names are hardlink objects (type 4) that point to it, and a lookup
+// tells them apart. The host's names of a file are all alike, so a file the simulator linked keeps its names (from the
+// root, a line each) in an extended attribute: the file's own first, then its hardlinks, newest first. Its own name gone,
+// yaffs gives the file the newest hardlink's (yaffs_unlink_obj). A link a test made has none.
+const char* const names_key = "user.xyf.names";
+std::vector<std::string> file_names(const std::string& where) {
+    struct stat file, st;
+    if (lstat(where.c_str(), &file) || file.st_nlink < 2) return {}; // one name: its own
+    char text[8192];
+#if defined(__APPLE__)
+    const ssize_t n = getxattr(where.c_str(), names_key, text, sizeof(text), 0, XATTR_NOFOLLOW);
+#else
+    const ssize_t n = lgetxattr(where.c_str(), names_key, text, sizeof(text));
+#endif
+    std::vector<std::string> names;
+    for (ssize_t at = 0, end; at < n; at = end + 1) {
+        for (end = at; end != n && text[end] != '\n';) ++end;
+        const std::string name = shared->root + ("/" + std::string(text + at, size_t(end - at)));
+        if (!lstat(name.c_str(), &st) && st.st_dev == file.st_dev && st.st_ino == file.st_ino)
+            names.push_back(name); // (one the test took away itself no longer counts)
+    }
+    return names;
+}
+void keep_names(const std::vector<std::string>& names) {
+    if (names.empty()) return;
+    const size_t root = strlen(shared->root) + 1;
+    std::string text;
+    for (const std::string& name : names) text += (text.empty() ? "" : "\n") + name.substr(root);
+    const char* const where = names[0].c_str();
+    struct stat st;
+    if (lstat(where, &st) || chmod(where, st.st_mode | 0200)) crash("a linked file's name is gone");
+#if defined(__APPLE__)
+    const int r = setxattr(where, names_key, text.data(), text.size(), 0, XATTR_NOFOLLOW);
+#else
+    const int r = lsetxattr(where, names_key, text.data(), text.size(), 0);
+#endif
+    if (r || chmod(where, st.st_mode & 07777)) crash("a linked file's names not kept");
+}
+void drop_name(std::vector<std::string>& names, const std::string& where) {
+    for (size_t i = 0; i != names.size(); ++i)
+        if (names[i] == where) {
+            names.erase(names.begin() + long(i));
+            break;
+        }
+}
+void add_name(const std::string& file, const std::string& alias) { // linked already
+    std::vector<std::string> names = file_names(file);
+    if (names.empty()) names.push_back(file);
+    names.insert(names.begin() + 1, alias);
+    keep_names(names);
+}
+// The file's own name when where is one of its hardlinks, else empty.
+std::string hardlink_of(const std::string& where) {
+    const std::vector<std::string> names = file_names(where);
+    return names.empty() || names[0] == where ? std::string() : names[0];
+}
 int path_op(uint32_t op, const char* path) {          // mkdir 0x26, unlink 0x25, rmdir 0x27, access 0x21
     std::string where;
     if (!mounted()) return fail(19);
@@ -183,8 +239,12 @@ int path_op(uint32_t op, const char* path) {          // mkdir 0x26, unlink 0x25
     // is EISDIR 21 (the Mac: EPERM), a folder not empty ENOTEMPTY 93 (the Mac: 66).
     struct stat st;
     if (op == 0x25 && !lstat(where.c_str(), &st) && S_ISDIR(st.st_mode)) return fail(21);   // yaffs: a link itself
+    std::vector<std::string> names;
+    if (op == 0x25) names = file_names(where);
     const int r = op == 0x26 ? mkdir(where.c_str(), 0755) : op == 0x25 ? unlink(where.c_str()) : rmdir(where.c_str());
     if (r) return fail(errno == ENOTEMPTY ? 93 : errno);
+    drop_name(names, where);
+    keep_names(names);
     if (op != 0x26 && shared->vanish_marker.exchange(0)) {      // test hook: the marker goes with it
         unlink((std::string(shared->root) + "/bootloader.dev").c_str());
         log("fault: /yaffs2/bootloader.dev vanished with this operation");
@@ -218,7 +278,20 @@ int rename_object(const char* from, const char* to) {
         log("fault: rename failed");
         return failed(5);
     }
+    std::vector<std::string> names = file_names(a), replaced = file_names(b);
+    struct stat target;
+    const bool same = !lstat(b.c_str(), &target) && target.st_dev == st.st_dev && target.st_ino == st.st_ino;
+    // The stock code (1.2.1 listing) drops the target's name first, so a file renamed onto its own name by a hardlink of it
+    // may end up in the folder twice. No build may ask for it.
+    if (same && !names.empty() && names[0] == b && a != b) crash("a hardlink renamed onto its file's own name");
     if (rename(a.c_str(), b.c_str())) return failed(errno == ENOTEMPTY ? 93 : errno);
+    if (!same) {
+        drop_name(replaced, b);
+        keep_names(replaced);
+        for (std::string& name : names)
+            if (name == a) name = b;
+        keep_names(names);
+    }
     if (hit && kind == 3) {
         log("fault: A silent after this rename");
         shared->a_silent = 1;
@@ -261,7 +334,8 @@ void look_ahead(int i) {
     struct stat st = {};
     if (lstat((handles[i].folder + "/" + e->d_name).c_str(), &st)) st.st_mode = e->d_type == DT_DIR ? S_IFDIR : S_IFREG;
     const uint32_t type = S_ISLNK(st.st_mode) ? 2 : S_ISDIR(st.st_mode) ? 3 : 1;
-    const bool hard = type == 1 && st.st_nlink > 1;
+    const std::string where = handles[i].folder + "/" + e->d_name;
+    const bool hard = type == 1 && (file_names(where).empty() ? st.st_nlink > 1 : !hardlink_of(where).empty());
     w32(file + 0x64, type);
     w32(file + 0x68, type == 1 ? uint32_t(st.st_size) : 0);
     w32(object + 0x64, hard ? 4 : type);

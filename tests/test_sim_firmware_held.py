@@ -102,6 +102,19 @@ class Held(OfficialSetup):
         self.add(archive(later, damaged=[LARGE, 'samples/new.wav'], version=(1, 2, 7, 0)))
         self.entry('opxy-127', later)
 
+    def test_a_hardlinked_blob_name_is_refused(self):
+        """A blob name that is a hardlink of the live file, as no build leaves it: A links only to a blob that is a file
+        itself, so the factory files are not saved and the archive waits."""
+        (self.base / 'blobs').mkdir(exist_ok=True)
+        for name, path in {sha256(data): path for path, data in self.files.items()}.items():
+            self.assertEqual(self.sim.control('hardlink content/%s xy-forever/blobs/%s' % (path, name)), {'ok': True})
+            (self.root / 'content' / path).chmod(0o444)
+        (self.inbox / 'new.tfw').write_bytes(archive(self.files))
+        self.restart_menu()
+        self.boot(shown=False)  # no step ran
+        self.assertIn('Factory content not saved: | firmware uploads stay queued', self.events())
+        self.assertTrue((self.inbox / 'new.tfw').exists())
+
     def test_an_owner_s_edited_file_costs_only_itself(self):
         """No official list then: the first import's adoption lists the files as found."""
         (self.root / 'content/samples/even.wav').write_bytes(b'mine')
