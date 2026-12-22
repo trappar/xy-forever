@@ -404,7 +404,20 @@ volatile U32 window_touched XYF_DATA = 0;
 volatile U32 window_since XYF_DATA = 0;
 volatile U32 library_dirty XYF_DATA = 0;
 static const U32 dirent_bytes = 0x10cu;                              // stock readdir reply body
-volatile U32 dirent_zero[0x120 / 4] XYF_DATA __attribute__((aligned(32))) = {};   // 128
+// A's own reply bodies: a refused query's or readdir's zeroes, a page of a folder (serve_list).
+volatile U32 folder_body[file_engine::list_bytes / 4] XYF_DATA __attribute__((aligned(32))) = {};
+// The answer to a readdir from folder_body, always of the size B's master waits for: a page's or the stock entry's.
+void folder_reply(U32 request, Stock121PeerSession& session, U32 value, U32 error) {
+    const U32 bytes = word(request + 0x18) & file_engine::list_page ? file_engine::list_bytes : dirent_bytes;
+    stock<0x889f4f10u, void>(XYF_ADDR(U32, folder_body), bytes);      // as stock (cache)
+    word(request + 0x20) = XYF_ADDR(U32, folder_body);
+    word(request + 0x24) = bytes;
+    session.reply(request, value, error);
+}
+void refuse_folder(U32 request, Stock121PeerSession& session, U32 error) {
+    for (U32 i = 0; i != sizeof(folder_body) / 4; ++i) folder_body[i] = 0;
+    folder_reply(request, session, 0xffffffffu, error);
+}
 
 // Latch the entry b's latest command names (one latch per command). Writable entries need the engine's stock code to match (mtp_spans.hpp).
 void latch(Stock121PeerSession& session) {
@@ -496,6 +509,7 @@ void close_between(cold_storage::Stock121ReadOnlySession& storage) {
 #include "storage_server_marker.ipp" // the marker checks, rename_now
 #include "storage_server_hardlink.ipp" // managed content links (content switch only)
 
+#include "storage_server_list.ipp" // serve_list: a page of a folder in one answer
 #include "storage_server_engine.ipp" // serve_engine: every request in the engine
 
 void serve(void* context, U32 request, Stock121PeerSession& session) {

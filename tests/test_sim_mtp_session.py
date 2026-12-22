@@ -201,6 +201,58 @@ class MtpSessionTests(unittest.TestCase):
         self.assertEqual(self.file_command(), P.S_OK)  # serial commands work again
 
     @pytest.mark.sim
+    def test_a_folder_reads_the_same_in_pages_and_entry_by_entry(self):
+        """A answers a folder a page at a time (kind and size from the object, a hardlink's from its file); with the
+        write window open B asks for each entry. Both list every name once with the host's kind and size, over
+        file.list and MTP."""
+        many = self.root / 'user/many'
+        many.mkdir()
+        want = {}
+        for i in range(90):
+            name = ('n%02d-' % i) + 'x' * (i * 3 % 60)
+            (many / name).write_bytes(b'z' * (i * 37))
+            want[name] = (0, i * 37)
+        long = 'L' * 200  # its path still fits; the pages end where any name fits
+        (many / long).write_bytes(b'12345')
+        want[long] = (0, 5)
+        for i in range(3):
+            (many / ('sub%d' % i)).mkdir()
+            want['sub%d' % i] = (1, 0)
+        (many / 'hard').hardlink_to(many / 'n89-xxxxxxxxxxxxxxxxxxxxxxxxxxx')
+        want['hard'] = (0, 89 * 37)
+        (many / 'soft').symlink_to(many / 'n50-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+        want['soft'] = (2, 0)
+
+        def listed():
+            rows, skip, more = [], 0, 1
+            while more:
+                code, body = self.dev.call(P.LIST_DIR, b'/yaffs2/user/many\0' + struct.pack('<I', skip))
+                self.assertEqual(code, P.S_OK)
+                count, more = struct.unpack_from('<II', body)
+                at = 8
+                for _ in range(count):
+                    kind, size, n = struct.unpack_from('<BIB', body, at)
+                    rows.append((body[at + 6 : at + 6 + n].decode(), (kind, size)))
+                    at += 6 + n
+                self.assertEqual(at, len(body))
+                skip += count
+            self.assertEqual(len(rows), len(want))
+            self.assertEqual(dict(rows), want)
+
+        listed()
+        self.enter()
+        self.opened()
+        folder = self.c.named(self.folder('user'))['many']
+        before = self.c.state()['requests']
+        # MTP shows files and folders; a link is neither
+        shown = {name for name, (kind, _) in want.items() if kind != 2}
+        self.assertEqual(set(self.c.named(folder)), shown)
+        self.assertLess(self.c.state()['requests'] - before, 20)
+        self.leave()
+        self.assertEqual(self.dev.change(P.MAKE_DIR, '/yaffs2/user/window')[0], P.S_OK)  # opens the write window
+        listed()
+
+    @pytest.mark.sim
     def test_user_storage_fat32(self):
         """The user storage is /fat32, served by A's FatFs provider over the simulated eMMC (a FAT32 image made
         as the device's: an MBR, /projects/workspace.xy): browse, download, upload in place, rename, delete."""

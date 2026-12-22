@@ -145,6 +145,16 @@ enum Action : uint32_t {
     run_rename_to,      // path 0x21 rename_to (A renames source -> this path: a change)
     run_rename_over     // path 0x21 rename_over (an upload replaces this path, or takes it: a change)
 };
+// A page of a folder in one request: B's readdir (sector 0x2f) with list_page set in its word +0x18, where the stock
+// one has 0, so the class, the op and the handle checks stay the stock request's. The word: list_page, list_last (B closes
+// the folder after this page: an entry read that does not fit is simply left), the bytes the entries may take
+// (<= list_bytes) << list_room_shift, and the entries to read past first (<= list_skip_max). A answers with a body of
+// list_bytes always (B's master waits for exactly that): file.list entries (file_client::list_entry), kind list_ask
+// where B has to stat the name itself. The value: list_page_ok | list_ended | entries << list_count_shift | their
+// bytes; -1 a failure, with the error list_unserved when A can't read the folder this way now (B then asks entry by entry).
+static const uint32_t list_page = 0x80000000u, list_last = 0x08000000u, list_room_shift = 16, list_skip_max = 0xffffu;
+static const uint32_t list_bytes = 1024, list_ask = 3, list_unserved = 38;
+static const uint32_t list_page_ok = 0x40000000u, list_ended = 0x01000000u, list_count_shift = 12, list_count_max = 64;
 // What a knows when it decides (each nonzero = true). session: a's storage session for this
 // entry is mounted; window: the read-write window is open; partition: install mode has a boot
 // partition selected (the stock select 88a08710 switches the chip's partition register).

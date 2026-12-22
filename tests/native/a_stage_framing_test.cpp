@@ -36,7 +36,7 @@ struct State {
 };
 }}
 namespace file_engine {
-enum { query_class = 7 };
+enum : uint32_t { query_class = 7, list_page = 0x80000000u, list_bytes = 1024 };
 }
 namespace file_client {
 enum { piece_max = 4096 };
@@ -54,8 +54,11 @@ bool window_open = false;
 U32 engine = entry_read;
 bool boot_selected() { return false; }
 bool held_files() { return false; }
-template<U32, typename R, typename... Args> R stock(Args...) {
-    FAIL("a stock call");
+U32 flushed = 0; // the stock cache flush of a reply body
+template<U32 address, typename R, typename... Args> R stock(Args... args) {
+    if (address != 0x889f4f10u) FAIL("a stock call");
+    const U32 values[] = {U32(args)...};
+    flushed = values[1];
     return R();
 }
 struct Stock121PeerSession {
@@ -120,4 +123,19 @@ TEST_CASE("stock request layout and malformed quarantine") {
     REQUIRE(stage_query(request, s));
     REQUIRE((s.replies == 1 && s.result == U32(0xffffffff) && s.error == error_busy));
     REQUIRE(!ais::applied);
+}
+// B's master waits for a body of the size it asked for, a refusal included: the stock entry's, or a page's.
+TEST_CASE("a refused readdir answers with the body its request waits for") {
+    const U32 request = 0x1000;
+    for (bool page : {false, true}) {
+        fields.clear();
+        word(request) = sector_class;
+        word(request + 5) = 0x2f;
+        word(request + 0x18) = page ? U32(file_engine::list_page) : 0;
+        Stock121PeerSession s;
+        storage_busy_reply(request, s);
+        const U32 bytes = page ? 1024 : 0x10c;
+        REQUIRE((s.replies == 1 && s.result == U32(0xffffffff) && s.error == error_busy));
+        REQUIRE((word(request + 0x24) == bytes && flushed == bytes && sizeof(zero_body) >= bytes));
+    }
 }

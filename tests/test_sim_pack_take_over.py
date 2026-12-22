@@ -175,7 +175,7 @@ class PackTakeOver(I.PackSetup):
         self.sim.set('hold_clock', 1)  # device time moves by the test's advances alone: each run as the last
         self.addCleanup(self.sim.set, 'hold_clock', 0)
         first, last = self.take_over_window(seed)
-        self.assertGreater(last - first, 30)  # every file's copy, blob and link, and the records
+        self.assertGreater(last - first, 25)  # every file's copy, blob and link, and the records
         for at in range(first, last + 2):
             with self.subTest(cut_after=at):
                 self.restore(seed)

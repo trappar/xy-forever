@@ -439,7 +439,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     // the stock argument layout: partition (req, op, a0, a1 -> +0x18, a2 -> +0x1c), sector (req, op,
     // sector, count, 0, out, bytes), path (req, op, path, a0, a1), query (req, op, path, 0, 0, out,
     // bytes), read (req, 0x2a, fd, count, out, 0x1000), write (req, 0x2b, fd, count, data, count),
-    // readdir (req, 0x2f, folder, 0, out, 0x10c)
+    // readdir (req, 0x2f, folder, 0, out, 0x10c; our page request: its word instead of 0)
     case 0x889f87d4u: b_build(p(0), cls_partition, u(1), u(2), u(3), u(4), 0, 0, 0, 0); return 0;
     case 0x889f8872u: b_build(p(0), cls_sector, u(1), u(2), u(3), 0, 0, 0, p(5), u(6)); return 0;
     case 0x889f8d22u: {
@@ -449,7 +449,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889f8e36u: b_build(p(0), cls_query, u(1), 0, 0, 0, s(2), uint32_t(strlen(s(2)) + 1), p(5), u(6)); return 0;
     case 0x889f6c5cu: b_build(p(0), cls_read, u(1), u(2), 0, u(3), 0, 0, p(4), u(3)); return 0;
     case 0x889f8c10u: b_build(p(0), cls_write, u(1), u(2), u(3), 0, p(4), u(5), 0, 0); return 0;
-    case 0x889f88acu: b_build(p(0), cls_sector, u(1), u(2), 0, 0, 0, 0, p(4), u(5)); return 0;
+    case 0x889f88acu: b_build(p(0), cls_sector, u(1), u(2), u(3), 0, 0, 0, p(4), u(5)); return 0;
     case 0x11a0060cu: b_submit(p(1)); return 0;
     case 0x889f6508u: a_respond(u(1)); return 0;
     // A's own posix calls (they reach yaffs on role 0). B's stock posix client (889f869e ->
