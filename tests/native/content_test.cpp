@@ -48,7 +48,8 @@ struct FakeIo {
     int stat_asset(const char* path, xyf::managed_asset::File& info) {
         if (!request()) return -1;
         if (!t.files.count(path)) return 1;
-        info = {1, t.object(path), uint32_t(t.files.at(path).size())};
+        const uint32_t id = t.object(path);
+        info = {1, id, uint32_t(t.files.at(path).size()), (id & Tree::sealed) != 0};
         return 0;
     }
     int stage_blob_link(const char* temporary, const uint8_t* hash, bool seal = false) {
@@ -976,6 +977,40 @@ TEST_CASE("factory content: a removed path replaced by its owner stays untouched
     io.t.objects.erase(C + "samples/s.wav");
     REQUIRE(run(io, "older") == st_done);
     CHECK(io.t.files.at(C + "samples/s.wav") == "user");
+}
+
+TEST_CASE("factory content: a file replaced by its owner stays through switches, mods and each cut") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    Files newer = official_files;
+    newer["samples/s.wav"] = "new sample";
+    add_factory(io.t, "newer", newer);
+    io.t.files[C + "samples/s.wav"] = "owner edit";
+    io.t.objects.erase(C + "samples/s.wav");
+    const Tree before = io.t;
+    io.requests = 0;
+    for (const char* id : {"newer", "mods-a", "opxy-121"}) {
+        REQUIRE(run(io, id) == st_done);
+        CHECK(io.t.files.at(C + "samples/s.wav") == "owner edit");
+    }
+    for (const auto& f : official_files)
+        if (f.first != "samples/s.wav") CHECK(io.t.files.at(C + f.first) == f.second);
+    io.t = before;
+    io.requests = 0;
+    REQUIRE(run(io, "newer") == st_done);
+    const long requests = io.requests;
+    for (long n = 1; n <= requests; ++n) {
+        FakeIo interrupted;
+        interrupted.t = before;
+        interrupted.cut_at = n;
+        run(interrupted, "newer");
+        FakeIo resumed;
+        resumed.t = interrupted.t;
+        REQUIRE(run(resumed, "newer") == st_done);
+        CHECK(resumed.t.files.at(C + "samples/s.wav") == "owner edit");
+        CHECK(resumed.t.files.at(C + catalog) == newer.at(catalog));
+    }
 }
 
 TEST_CASE("factory content: adopted upgrade without a content set leaves the active files alone") {

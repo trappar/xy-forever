@@ -68,7 +68,7 @@ template<class Io> static bool factory_target(Job& j, Io& io) {
 
 // Unlike an overlay file, a factory asset has no other kept name. Compare its sealed blob
 // directly to the live inode. Equal files require no scratch link, rename, unlink or data IO.
-// If they differ, validate the staged link before replacing any live name.
+// If they differ, validate the staged link before replacing any live name of ours.
 template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex, const uint8_t* rel, uint32_t size) {
     auto& a = j.asset;
     if (!j.leg) {
@@ -84,7 +84,10 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         managed_asset::File live;
         const int r = io.stat_asset(j.path, live);
         if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
-        if (!r && managed_asset::same_file(a.kept, live)) {
+        // Another version's file is a sealed alias. After adoption a writable one is the owner's replacement: it stays,
+        // as in a removal. The catalog (st_catalog) always follows the firmware.
+        const bool owners = !r && !live.sealed && j.official_count && j.stage == st_copy;
+        if (owners || (!r && managed_asset::same_file(a.kept, live))) {
             ++j.index;
             ++j.done;
             j.leg = 0;
