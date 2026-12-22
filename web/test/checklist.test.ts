@@ -16,6 +16,7 @@ import { FakeMidi, FakeUsb } from './fake-devices.ts';
 
 const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts."; // the installed note
 
+Object.assign(STOCK_121, { bytes: 4096 }); // as install.test.ts: a small stand-in for the 2.3 MB stock file
 const IMAGE = Uint8Array.from({ length: 5_000 }, (_, i) => (i * 7) & 0xff);
 const SHA = await sha256Hex(IMAGE);
 const PIN: ReleasePin = { schema: 1, version: '0.2.0', image: SHA.slice(0, 8), sha256: SHA, bytes: IMAGE.length };

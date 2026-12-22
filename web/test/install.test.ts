@@ -2,7 +2,7 @@
 // the Mac copy over a fake WebUSB MTP device, and reading XY Forever's own setup over a fake client. The page never
 // writes to upgrade/. It verifies a stock copy before deciding what to preserve.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OLDEST_PROTOCOL, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { FOUND_SCHEMA, RELEASE_FILTERS } from 'xy-forever/app';
@@ -229,13 +229,17 @@ describe('te-boot over Web MIDI', () => {
   });
 });
 
-const STOCK = new Uint8Array(STOCK_121.bytes).fill(9); // the stock size, not its bytes
+const STOCK = new Uint8Array(4096).fill(9); // the stand-in stock file
 const ROOMY = 64 * 1024 * 1024;
 
 const OLDER_XYF = new TextEncoder().encode('older XY Forever: /yaffs2/xy-forever/firmware'); // its library's path
 const OTHER_OS = new TextEncoder().encode('OPEN 0.0.6-1.2.1'); // Open-XY, say
 
 describe('the Mac copy over WebUSB MTP', () => {
+  // The real stock file is 2.3 MB, copied and hashed on every pass through the fake device; the flow reads the pin's size.
+  const { bytes } = STOCK_121;
+  beforeAll(() => void Object.assign(STOCK_121, { bytes: STOCK.length }));
+  afterAll(() => void Object.assign(STOCK_121, { bytes }));
   it('checks the stock bytes, copies os.ldr to the top level and reads it back', async () => {
     const usb = new FakeUsb({ [STOCK_PATH]: STOCK, 'os.ldr': OLDER_XYF }, ROOMY);
     const steps: string[] = [];
@@ -298,7 +302,7 @@ describe('the Mac copy over WebUSB MTP', () => {
     expect(usb.find(PREVIOUS_PATH)!.data).toBe(IMAGE);
   });
   it('stops on low storage', async () => {
-    const usb = new FakeUsb({ [STOCK_PATH]: STOCK }, 2 * 1024 * 1024);
+    const usb = new FakeUsb({ [STOCK_PATH]: STOCK }, 1024 * 1024);
     const stop = await copyOverMtp(usb, IMAGE).catch((e: unknown) => e);
     expect((stop as InstallStop).verdict.kind).toBe('space');
     expect(usb.find('os.ldr')).toBeUndefined();
