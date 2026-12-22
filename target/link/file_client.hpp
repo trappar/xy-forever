@@ -157,7 +157,7 @@ Reply seek(int fd, int offset);                                     // SEEK_SET
 Reply close(int fd);
 Reply mkdir(const char* path);
 Reply stat(const char* path, uint8_t* record);                      // record_bytes
-// Why a file (or a folder) could not be opened, from A's errno: s_not_found only when none is there, else s_storage.
+// Why a file (or a folder) could not be opened, from A's errno: s_not_found only if nothing is there, else s_storage.
 // What frees files takes "not there" for "refers to nothing", so any other failure must never look like it.
 uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uint32_t& mounted);
 // Check a literal directory entry after a stat follows a link and reports ENOENT.
@@ -168,6 +168,8 @@ struct NameScan {
 };
 uint32_t scan_name(const char* path, NameScan& scan, volatile uint32_t& mounted);
 uint32_t close_name_scan(NameScan& scan, volatile uint32_t& mounted);
+// s_not_found: path's folder has no such name; s_storage: it has (a link to nothing, which stat calls missing).
+uint32_t missing(const char* path, volatile uint32_t& mounted);
 Reply statfs(const char* path, uint8_t* space);                     // space_bytes
 Reply opendir(const char* path);
 Reply readdir(uint32_t folder, uint8_t* entry);                     // entry_bytes
@@ -203,7 +205,7 @@ uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out,
 void finish_read(const Open& left, volatile uint32_t& mounted);     // probe, close; link: mounted_stale
 // LIST: one page of a folder (opendir, one page request to A for the entries past skip that fit capacity, closedir);
 // more = 1 when the page ended before the folder did. A reads names, kinds and sizes itself (file_engine::list_page).
-// mounted as read_file. A folder A cannot open is s_not_found (EMFILE: s_storage); a page A refused is s_storage after
+// mounted as read_file. A folder A cannot open: as open_failed; a page A refused is s_storage after
 // the closedir: never an ok, short page.
 static const uint32_t max_page = 64;
 uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,

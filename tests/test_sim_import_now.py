@@ -1,6 +1,7 @@
 """A firmware upload unpacked right after it, at the menu (menu.converge mode 4): it stays in the menu, and whatever
 stops it leaves the upload for the next start."""
 
+import json
 import unittest
 from unittest import mock
 
@@ -102,6 +103,7 @@ class ImportNow(held.Held):
         for data in firmware, sound, unused:
             self.blob(data).write_bytes(data)
             self.blob(data).chmod(0o444)
+        answers = ids.S_NOT_FOUND, ids.S_NOT_FOUND, ids.S_STORAGE  # a file is no folder
         ask = lambda path: self.dev.list_dir('/yaffs2/xy-forever/' + path)[0]
         for folder in self.library, pack.parent, None:
             self.sim.control('power play')
@@ -115,9 +117,33 @@ class ImportNow(held.Held):
                     self.sim.advance(1000)
                 folder.chmod(0o755)
                 self.assertTrue(self.blob(unused).exists())
-            self.assertEqual((ask('none'), ask('blobs/' + self.blob(sound).name)), (ids.S_NOT_FOUND,) * 2)
+            self.assertEqual((ask('none'), ask('none/below'), ask('blobs/' + self.blob(sound).name)), answers)
         self.sim.until(lambda: not self.blob(unused).exists(), 'the cleanup', 60000)
         self.assertTrue(self.blob(firmware).exists() and self.blob(sound).exists())
+        self.blob(unused).write_bytes(unused)
+        count = json.dumps(dict(schema='xy-forever.pack', schema_version=1, sha256='0' * 64, files=2, bytes=2))
+        faults = [
+            (self.library, lambda path: path.write_text('a file')),
+            (self.library, lambda path: path.symlink_to('nothing')),
+            (entry / 'content.sha256', lambda path: path.symlink_to('nothing')),
+            (pack / 'xyf-pack.json', lambda path: path.write_text(count)),  # a file more than the list has
+        ]
+        for path, damage in faults:
+            aside = path.with_name('aside')
+            if path.exists():
+                path.rename(aside)
+            damage(path)
+            self.sim.control('power play')
+            self.sim.wait_listening(30)
+            self.dev = self.connect(startup_ready=True)
+            if path == self.library:
+                self.assertEqual(ask('firmware'), ids.S_STORAGE)
+            for _ in range(15):
+                self.sim.advance(1000)
+            self.assertTrue(self.blob(firmware).exists() and self.blob(sound).exists() and self.blob(unused).exists())
+            path.unlink()
+            if aside.exists():
+                aside.rename(path)
         (entry / 'content.sha256').chmod(0)
         self.addCleanup((entry / 'content.sha256').chmod, 0o644)
         self.assertEqual(self.dev.read_all('/yaffs2/xy-forever/firmware/opxy-126/content.sha256')[0], ids.S_STORAGE)

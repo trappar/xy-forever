@@ -234,6 +234,12 @@ int ContentIo::close_dir(uint32_t dir) {
     if (r.outcome) return fail(r);
     return r.value ? -1 : 0;
 }
+int ContentIo::absent(const char* path) {
+    if (link) return -1;
+    const U32 code = file_client::missing(path, mounted);
+    if (code == P::s_link) link = 1;
+    return code == P::s_not_found ? 1 : code == P::s_storage ? 0 : -1;
+}
 // The jobs' shared storage IO, each call one bounded file-client request.
 
 // The idle collector normally reads only; open the existing window just for a

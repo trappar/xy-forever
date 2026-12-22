@@ -46,6 +46,8 @@ struct ContentIo {
     int open_dir(const char* folder, uint32_t& dir);
     int read_dir(uint32_t dir, char* name, uint32_t& kind);
     int close_dir(uint32_t dir);
+    int absent(const char* path); // 1 no such name in its folder, 0 there (a link to nothing too), -1 failed
+    U32 pack_files(const char* id); // the files pack id's record counts, 0 not known
     bool lost() const { return link != 0; }
 };
 bool journal_kept();
