@@ -52,7 +52,7 @@ Decided by the maintainer; changing it needs the maintainer.
 
 - **Protocol:** the specification is published in this repository; the screenshot
   command is a product command and is documented. Commands used only for testing
-  (memory peek, key injection, hang test) stay in every build but are left out of the
+  (memory peek, key injection) stay in every build but are left out of the
   published documentation.
 - **Destructive host commands:** on-device confirmation is on by default (Settings → USB → ask
   before control). The web app targets Chrome.
@@ -82,9 +82,9 @@ Decided by the maintainer; changing it needs the maintainer.
   first: official content is re-creatable from the `.tfw`. Unknown files in `content/`
   are left and reported; a full reinstall removes them. Unsigned content packs (plain
   folders) may be installed.
-- **Packages:** leaving a trial of an entry with other content is Undo in the
-  menu, never a write during a normal boot. A `.tfw` is deleted after install. Stock's
-  `upgrade/` folder is never deleted automatically (its size is shown, removal offered).
+- **Packages:** after a trial of an entry with other content, the next plain power-on puts the startup firmware's
+  content back before it boots (with Menu at power-on set to Always, the menu opens and m4 does it). A `.tfw` is deleted after install. Stock's
+  `upgrade/` folder is never deleted automatically (showing its size and offering removal: not built).
 - **Per-firmware workspaces:** on by default (Settings → start-up → workspaces). When booting another
   library entry (startup change or Boot Once), XY Forever parks `/fat32/projects/workspace.{xy,oxy}` into
   `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
