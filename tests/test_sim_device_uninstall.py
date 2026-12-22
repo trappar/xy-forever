@@ -515,10 +515,10 @@ class PreviousUninstall(UninstallBase):
     def fault(self, at, kind):
         """The restore's renames: 1 the journal, 2 to 4 the previous OS's files, 5 the marker, 6 to 9 the stock files,
         10 the state."""
-        self.restore()
-        self.wait(lambda: self.job()[1]['detail'].startswith('Restoring'), 'the restore')
+        token = self.preview()[3]
         self.sim.set('rename_fault_kind', kind)
-        self.sim.set('rename_fault', at)
+        self.sim.set('rename_fault', at + 1)  # its log's first. Set before the start: a running job gets ahead
+        self.start_job(token)
 
     def cut(self, at):
         self.fault(at, kind=2)

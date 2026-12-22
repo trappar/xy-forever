@@ -92,7 +92,7 @@ const U32 max_fds = 4;
 struct {
     U32 open_fds = 0;
 } result;
-U32 mounted = 0, adopted = 1, used = 0, window_open = 0, window_step = 0, window_result = 0;
+U32 mounted = 0, window_open = 0, window_step = 0, window_result = 0;
 const U32 entry_write = 2;
 U32 engine = entry_write, handles_closed = 0;
 void close_handles() {
@@ -107,10 +107,10 @@ void note(U32, U32, U32) {}
 bool mount(cold_storage::Stock121ReadOnlySession& storage) {
     if (mounted) return true;
     if (!storage.ready()) return false;
-    mounted = used = 1;
+    mounted = 1;
     return true;
 }
-void unmount(cold_storage::Stock121ReadOnlySession&) { mounted = 0; }
+void unmount() { mounted = 0; }
 U32 selected = 0;                                          // install mode's boot partition
 bool boot_selected() { return selected != 0; }
 U32 held = 0;                                              // files and folders b opened (read-only entry)
@@ -125,7 +125,7 @@ void reset() {
     denied = 0;
     identities = true;
     fail_rw = fail_ro = partial_ro = fail_unmount = false;
-    mounted = used = window_open = window_step = window_result = selected = held = fat_closed = 0;
+    mounted = window_open = window_step = window_result = selected = held = fat_closed = 0;
     engine = entry_write;
     handles_closed = 0;
 }

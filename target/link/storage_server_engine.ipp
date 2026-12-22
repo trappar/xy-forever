@@ -168,31 +168,11 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
                           action == file_engine::refuse_full                                          ? error_mfile :
                           action == file_engine::refuse_read_only                                     ? error_rofs :
                                                                                                         error_access;
-        if (vtable == file_engine::query_class) {
-            // The query class always answers with a body too (stock 889f72e4: 0x22 stat
-            // 0x34 bytes, 0x23 statfs 0x0c, 0x31 a 64-bit value 8). Refuse with a zeroed one
-            // of that size (stat/statfs -1 with the errno; 0x31 value 0).
-            const U32 bytes = op == 0x23u ? 0x0cu : op == 0x31u ? 8u : 0x34u;
-            for (U32 i = 0; i != bytes / 4; ++i) folder_body[i] = 0;
-            body_reply(request, session, bytes, op == 0x31u ? 0u : 0xffffffffu, error);
-            ++r.refused;
-            note(op, action, 0xfffcu);
-            return;
-        }
-        if (vtable == sector_class && op == 0x2fu) {
-            // b's readdir always waits for a 0x10c-byte entry, or a page (stock 889f6b7c sends one
-            // even at the end of a folder). A refusal without it froze b inside its USB
-            // interrupt. Refuse with a zeroed entry, the errno and result -1 (not
-            // the stock end of folder, 0, so B's file.list reports it; the stock result is A's
-            // dirent address, any nonzero word, so the body travels the same way).
-            refuse_folder(request, session, error);
-            ++r.refused;
-            note(op, action, 0xfffdu);
-            return;
-        }
-        session.reply(request, 0xffffffffu, error);
+        // 0x31 has no error in its value: 0. A readdir's -1 is not the stock end of folder (0), so B's file.list reports it.
+        const bool query = vtable == file_engine::query_class;
+        refuse(request, session, error, query && op == 0x31u ? 0u : 0xffffffffu);
         ++r.refused;
-        note(op, action, 0xffffu);
+        note(op, action, query ? 0xfffcu : vtable == sector_class && op == 0x2fu ? 0xfffdu : 0xffffu);
         return;
     }
     }

@@ -58,7 +58,7 @@ static xyf_core::U32 mtp_wait(ms::Session& m) {
 static xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the files
     ms::Session& m = mslot();
     stop_idle_gc();
-    if (rehearsal_active() || recovery_pending || job_running() || closing || put_running() || startup_busy() ||
+    if (recovery_pending || job_running() || closing || put_running() || startup_busy() ||
         xy_forever::usb_menu::content_holds())
         return mtp_wait(m);
     // A settle closed A's window, or a new confirmation must see the next change even

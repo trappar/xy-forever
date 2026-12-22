@@ -41,14 +41,11 @@ STOCK_OS = paths.STOCK_121 / 'os.ldr'
 STATE = paths.SESSIONS / 'simulator'  # default storage folder, boot partition and build cache
 
 
-def product_defines(version=None, mode='xyf-product', switches=None):
+def product_defines(version=None, mode='xyf-product'):
     """The product build's defines (xyf_build.py build()), the hello release version (another one: version)
-    and mode, and optionally other usb build switches."""
+    and mode."""
     from xyf_dev.build import release, xyf_build
 
-    if switches is None:
-        switches = xyf_build.usb_switches(mode) | ({'XYF_A_STAGE'} if mode == xyf_build.FRAMES_MODE else set())
-    switches = set(switches)
     flags = [
         '-DXYF_SIM=1',
         '-DXYF_CENSUS_BASE=%#xu' % (xyf_build.REPORTER - xyf_build.CENSUS_BYTES),
@@ -57,7 +54,6 @@ def product_defines(version=None, mode='xyf-product', switches=None):
         '-DXYF_VERSION_CODE=%#xu' % release.code(version or release.VERSION),
         '-DXYF_BUILD_MODE="%s"' % mode[len('xyf-') :],
     ]
-    flags += ['-D%s=1' % s for s in sorted(switches)]
     if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; host/sim/key_ui.cpp halts B in place of the fault
         flags += xyf_build.CRASH_TRIGGER_DEFINES
     if mode == xyf_build.REHEARSAL_MODE:  # the uninstall rehearsal
@@ -115,7 +111,6 @@ PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 VARIANTS = {
     'default': {},
     'uninstall-rehearsal': {'mode': 'xyf-uninstall-rehearsal'},
-    'frames': {'mode': 'xyf-frames'},  # the lab build's USB commands (XYF_A_STAGE: #8's A staging rehearsal)
 }
 
 

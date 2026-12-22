@@ -34,8 +34,7 @@ void serve_list(U32 request, U32 dir, U32 asked, cold_storage::Stock121ReadOnlyS
     namespace fe = file_engine;
     const int fat = dir_slot(dir);
     const U32 room = asked >> fe::list_room_shift & 0x7ffu;
-    if (room > fe::list_bytes || (fat < 0 && !storage.folder_ready()))
-        return refuse_folder(request, session, error_access);
+    if (room > fe::list_bytes || (fat < 0 && !storage.folder_ready())) return refuse(request, session, error_access);
     uint8_t* const out = XYF_PTR(uint8_t*, XYF_ADDR(U32, folder_body));
     U32 skip = asked & fe::list_skip_max, count = 0, bytes = 0, ended = 0;
     while (count != fe::list_count_max) {
@@ -44,7 +43,7 @@ void serve_list(U32 request, U32 dir, U32 asked, cold_storage::Stock121ReadOnlyS
         U32 n = 0;
         const U32 left = skip ? fe::list_bytes - bytes : room - bytes;
         const int r = fat < 0 ? next_yaffs(dir, storage, out + bytes, left, n) : next_fat(fat, out + bytes, left, n);
-        if (r < 0) return refuse_folder(request, session, 5);
+        if (r < 0) return refuse(request, session, 5);
         if (!r) {
             ended = fe::list_ended;
             break;
@@ -57,5 +56,5 @@ void serve_list(U32 request, U32 dir, U32 asked, cold_storage::Stock121ReadOnlyS
         bytes += n;
         ++count;
     }
-    folder_reply(request, session, fe::list_page_ok | ended | count << fe::list_count_shift | bytes, 0);
+    body_reply(request, session, fe::list_bytes, fe::list_page_ok | ended | count << fe::list_count_shift | bytes, 0);
 }

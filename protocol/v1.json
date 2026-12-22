@@ -69,7 +69,7 @@
     {"name": "lengths", "text": "The device checks request lengths exactly (except where a command says the payload is ignored); a request with the wrong length is refused with the status the command lists."},
     {"name": "versions", "text": "Version 1 never renumbers a type or status, changes a meaning or changes a request layout. A later 1.x may add commands, status codes, events, `hello` keys and fields at the end of a reply, and may retire a command: it leaves `hello`'s `cmds` and answers `unsupported`, and its type is never reused. Tools ignore reply bytes after the fields they know and `hello` keys they do not know, and show an unknown status by number as a failure. A tool stops when the major version in `proto` is not the one it speaks. Developer commands are outside this promise."},
     {"name": "destructive", "text": "Commands marked destructive change what the OP-XY stores. Each binds its request to what it changes: the data it writes (a SHA-256 the tool sends again as confirmation), or, for `file.delete`, `file.rmdir` and `file.mkdir`, the SHA-256 of the path bytes (without the NUL; `file.rename` and `file.copy`: both paths and the NUL between them). Tools must show the user what will be written or removed and ask before sending one."},
-    {"name": "busy", "text": "While the OP-XY is busy, one rule answers each command, whatever it is busy with (1.48; before, each kind of work had its own list): its `while_busy`. `answers`: it reads only memory or reports on the work, and is answered; `busy`: nothing is done, and it answers `busy` (send it again later), or `booting` during a boot. `saved_later`: it changes only what is saved at the next quiet moment (a setting, the startup pick, a pack change): it is taken during a job, the write window, the menu's own change waiting for processor A, an MTP transfer, a startup firmware save and the start-up check, as when idle, but answers `busy` during a `file.hash`, an uninstall, a pack import or take-over and the A-stage rehearsal (`booting` during a boot). `answers_if` and `saved_later_if` name the request field values that are so (`menu.converge` mode 0, its report; `config.startup` without prepare); other values answer `busy`. Busy means: a job runs (a content switch, a record write, a boot plan's step, an uninstall, a pack import or take-over), a `file.hash` runs, a startup firmware is being saved, the write window is closing after a write, the menu's own change to the storage waits for processor A (the Content page saving what it read of an inbox `.tfw`, or removing a `.tfw` whose pack is installed already), an MTP transfer is in flight, or the start-up check for an interrupted job has not run yet. Two kinds of work let their own requests through: a package session (`package.session`) the commands marked `in_package`, and the start-up check `file.read`, `file.list`, `file.hash`, `file.read_stream` and, while nothing is written, the boot commands."}
+    {"name": "busy", "text": "While the OP-XY is busy, one rule answers each command, whatever it is busy with (1.48; before, each kind of work had its own list): its `while_busy`. `answers`: it reads only memory or reports on the work, and is answered; `busy`: nothing is done, and it answers `busy` (send it again later), or `booting` during a boot. `saved_later`: it changes only what is saved at the next quiet moment (a setting, the startup pick, a pack change): it is taken during a job, the write window, the menu's own change waiting for processor A, an MTP transfer, a startup firmware save and the start-up check, as when idle, but answers `busy` during a `file.hash`, an uninstall and a pack import or take-over (`booting` during a boot). `answers_if` and `saved_later_if` name the request field values that are so (`menu.converge` mode 0, its report; `config.startup` without prepare); other values answer `busy`. Busy means: a job runs (a content switch, a record write, a boot plan's step, an uninstall, a pack import or take-over), a `file.hash` runs, a startup firmware is being saved, the write window is closing after a write, the menu's own change to the storage waits for processor A (the Content page saving what it read of an inbox `.tfw`, or removing a `.tfw` whose pack is installed already), an MTP transfer is in flight, or the start-up check for an interrupted job has not run yet. Two kinds of work let their own requests through: a package session (`package.session`) the commands marked `in_package`, and the start-up check `file.read`, `file.list`, `file.hash`, `file.read_stream` and, while nothing is written, the boot commands."}
   ],
   "statuses": [
     {"code": 0, "name": "ok", "class": "ok", "since": "1.0", "doc": "done"},
@@ -950,110 +950,6 @@
       "doc": "An official firmware `.tfw` is about 98 MB, nearly all of it factory files the device already holds. Stage the package's head (at least 1152 bytes) and its tail (at least the ZIP directory: 128 KiB is enough for the official ones) as a package in parts, send mode 1, then mode 0 until it no longer answers `busy`. The plan is read once; it leaves the staging unusable and writes nothing. Then write the parts it names, as a package in parts, to `/yaffs2/xy-forever/inbox/NAME.tfw`. A package in parts is the parts' bytes in order, the table (u32 offset, u32 bytes for each), and 16 bytes: u32 `0x54505958`, u32 parts, u32 whole package's bytes, u32 CRC-32 of the table and these first 12 bytes. The import checks every file it unpacks as from a whole package; one that needs a byte that was not sent is refused as `image`. On any error send the whole package. `unsupported`: OP-XY 1.2.1 in mode 1, whose import repairs from the whole package. Mode 2 looks at the files the library entry's `content.sha256` names: there, sealed and of the package's size; after a content switch that did not finish each is also read and hashed (about 125 MB: allow a minute). `not_found`: no such official firmware in the library. `sha`: its list does not name the package's files, or something is missing but the import would refuse: the installed OS or files are not the package's."
     },
     {
-      "type": "0x4c",
-      "name": "dev.a_rehearsal",
-      "symbol": "a_rehearsal",
-      "class": "dev",
-      "test_only": true,
-      "since": "1.22",
-      "switch": "XYF_A_STAGE",
-      "switch_optional": true,
-      "summary": "transfer staged B input to A and admit it without writing",
-      "timeout_ms": 5000,
-      "destructive": false,
-      "while_busy": {"answers_if": {"operation": [1, 2]}},
-      "request": {
-        "size": [
-          8,
-          48
-        ],
-        "optional_fields": "all_or_none",
-        "fields": [
-          {
-            "name": "version",
-            "type": "u32",
-            "doc": "format 1; newer is unsupported"
-          },
-          {
-            "name": "operation",
-            "type": "u32",
-            "doc": "0 start, 1 status, 2 cancel"
-          },
-          {
-            "name": "kind",
-            "type": "u32",
-            "optional": true,
-            "doc": "start only: 0 XY Forever install, 1 exact stock uninstall"
-          },
-          {
-            "name": "deadline_ms",
-            "type": "u32",
-            "optional": true,
-            "doc": "start only: 1..120000 ms"
-          },
-          {
-            "name": "sha256",
-            "type": "bytes[32]",
-            "optional": true,
-            "doc": "start only: staged input token"
-          }
-        ]
-      },
-      "reply": {
-        "size": [
-          56,
-          56
-        ],
-        "fields": [
-          {
-            "name": "version",
-            "type": "u32",
-            "doc": "reply format 1"
-          },
-          {
-            "name": "phase",
-            "type": "u32",
-            "doc": "0 finished or idle, 1..8 cooperative transfer phase"
-          },
-          {
-            "name": "done",
-            "type": "u32",
-            "doc": "A-acknowledged bytes"
-          },
-          {
-            "name": "total",
-            "type": "u32",
-            "doc": "input bytes"
-          },
-          {
-            "name": "crc32",
-            "type": "u32",
-            "doc": "staged input CRC-32"
-          },
-          {
-            "name": "result",
-            "type": "u32",
-            "doc": "terminal status; meaningful when phase is 0"
-          },
-          {
-            "name": "sha256",
-            "type": "bytes[32]",
-            "doc": "A-computed readback digest; zero until admission"
-          }
-        ],
-        "on_error": "status",
-        "extensible": true
-      },
-      "errors": [
-        "bad_request",
-        "unsupported",
-        "state",
-        "sha",
-        "busy"
-      ],
-      "doc": "Developer RAM-only rehearsal. Starts from the current stage.end-verified B input. Transfers contiguous chunks into A-owned staging, checks chunk and full CRC/SHA on A, and applies the existing boot.install or boot.uninstall policy independently on A. Poll status until phase 0; result 0 plus A SHA-256 proves admission. Cancel and deadline abort the transfer. Success collects A proof then releases A ownership. No boot-partition write, filesystem write, read-write mount or reset. A delayed request never blocks USB/status. A link failure stops without reset, retry or fallback; ordinary lost-link behavior is retained. Shipping boot.install and boot.uninstall are unchanged."
-    },
-    {
       "type": "0x4d",
       "name": "config.get",
       "symbol": "config_get",
@@ -1396,7 +1292,8 @@
       {"first": "0x60", "last": "0x60", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.hang` until 1.13"},
       {"first": "0x40", "last": "0x40", "kind": "retired", "item": "#533", "doc": "retired, never reused: `library.set_default` until 1.44 (made a library entry the default and ran its content switch; `config.boots_next` with `prepare` does that since 1.45)"},
       {"first": "0x44", "last": "0x44", "kind": "retired", "item": "#402", "doc": "retired, never reused: `mods.apply` until 1.45 (assembling mod firmware on the device; XY Forever no longer builds mods)"},
-      {"first": "0x48", "last": "0x48", "kind": "retired", "item": "#15", "doc": "retired, never reused: `tfw.check_role` (a firmware check with the selected processor's own OTP keys for a one-off device probe), removed before the first release"}, {"first": "0x4f", "last": "0x4f", "kind": "retired", "item": "#413", "doc": "retired, never reused: `packs.manage` until 1.38 (a pack's import over serial, its status, trace and timing; enable, disable and delete saves). Since 1.39 a tool puts the `.tfw` in `/yaffs2/xy-forever/inbox` (MTP, or a file write), saves the packs turned on and the delete marks with `config.set` version 2, and the next boot's plan imports, links and deletes them (`job.status` follows each step)"},
+      {"first": "0x48", "last": "0x48", "kind": "retired", "item": "#15", "doc": "retired, never reused: `tfw.check_role` (a firmware check with the selected processor's own OTP keys for a one-off device probe), removed before the first release"},
+      {"first": "0x4c", "last": "0x4c", "kind": "retired", "item": "#8", "doc": "retired, never reused: the test command `dev.a_rehearsal` (an install image sent to processor A's memory and checked there, nothing written); no released build answered it"}, {"first": "0x4f", "last": "0x4f", "kind": "retired", "item": "#413", "doc": "retired, never reused: `packs.manage` until 1.38 (a pack's import over serial, its status, trace and timing; enable, disable and delete saves). Since 1.39 a tool puts the `.tfw` in `/yaffs2/xy-forever/inbox` (MTP, or a file write), saves the packs turned on and the delete marks with `config.set` version 2, and the next boot's plan imports, links and deletes them (`job.status` follows each step)"},
       {"first": "0x61", "last": "0x64", "kind": "dev", "item": "004", "doc": "new developer commands"}, {"first": "0x66", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
       {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 log, 0xD1 progress)"}
     ]

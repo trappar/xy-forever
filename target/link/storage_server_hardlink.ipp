@@ -149,8 +149,8 @@ U32 create_managed(cold_storage::Stock121ReadOnlySession& storage) {
     return managed_blob_out >= 0 ? HP::s_ok : HP::s_storage;
 }
 
-// put: B's piece is the write request's body (+0x20, its bytes +0x24), as the stock write executor reads it (and A's
-// staging, storage_server_a_stage.ipp: the stock receiver stores the count at +0x18 too).
+// put: B's piece is the write request's body (+0x20, its bytes +0x24), as the stock write executor reads it (the
+// stock receiver stores the count at +0x18 too).
 U32 put_managed(cold_storage::Stock121ReadOnlySession& storage, U32 request, U32& detail) {
     const U32 bytes = word(request + 0x24);
     if (!bytes || bytes > ml::piece_bytes || word(request + 0x18) != bytes || !word(request + 0x20)) {

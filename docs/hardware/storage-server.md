@@ -92,8 +92,3 @@ background it looks for a block with at most `(misses + 2) * 2` pages in use (`8
 and searches at most 100 blocks per call (`889ff1b4`), of 4,608: a call that collects nothing does not mean there is
 nothing to collect. Collecting ahead while the menu is idle was tried and dropped: a few misses ended it early, and it
 only moves work that ends by itself.
-
-## A install staging
-
-The [RAM-only A staging transport](a-install-staging.md) uses existing owned
-request framing, exclusive RAM ownership and no storage writes.

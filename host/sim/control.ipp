@@ -148,7 +148,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"a_stall_now", &shared->a_stall_now},
                       {"b_queue", &shared->b_queue},
                       {"cut_body", &shared->cut_body},
-                      {"a_stage_corrupt", &shared->a_stage_corrupt},
                       {"unmount_ms", &shared->unmount_ms},
                       {"rw_mount_ms", &shared->rw_mount_ms},
                       {"needs_repair", &shared->needs_repair},

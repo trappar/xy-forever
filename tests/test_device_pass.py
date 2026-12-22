@@ -28,7 +28,7 @@ BASE = '/yaffs2/xy-forever/'
 P = dp.P
 PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 IMAGE = 'f458e3cc'  # the installed build's image (self.build)
-V1_HELLO = P.hello_text('0.1.0', IMAGE, 'product', dp.xyf_build.usb_switches('xyf-product'))
+V1_HELLO = P.hello_text('0.1.0', IMAGE, 'product', ())
 PROTOCOL_STEPS = [name for name, _, _ in dict(dp.STAGES)['protocol']]
 
 
@@ -906,10 +906,9 @@ class DevicePassTest(unittest.TestCase):
             (
                 IMAGE,
                 '0.1.0',
-                P.hello_text('0.1.0', IMAGE, 'product', {'XYF_A_STAGE'}),  # the lab build's commands
+                P.hello_text('0.1.0', IMAGE, 'product', {P.STAGE2_LOADED}),  # another build's commands
                 'build',
-                'cmds %032x, expected %032x'
-                % (P.answered({'XYF_A_STAGE'}), P.answered(dp.xyf_build.usb_switches('xyf-product'))),
+                'cmds %032x, expected %032x' % (P.answered({P.STAGE2_LOADED}), P.answered(())),
             ),
             (IMAGE, '0.1.0', PRE_V1_HELLO, 'hello', 'installed build %s speaks v1, but the HELLO is pre-v1' % IMAGE),
         ):

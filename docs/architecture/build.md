@@ -54,7 +54,7 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | Switch | Builds | What it adds |
 |---|---|---|
 | `XYF_MTP_USB` | every device build, not the simulator | the composite MTP USB driver on the stock USB stack (`mtp_usb*.cpp`); the simulator has its own USB |
-| `XYF_FRAME_LOG`, `XYF_A_STAGE` | `--xyf-frames`; the simulator's `frames` variant alone has `XYF_A_STAGE` | lab diagnostics, never the product (its verifier refuses them): the frame log, and the RAM-only A staging rehearsal (`dev.a_rehearsal`) |
+| `XYF_FRAME_LOG` | `--xyf-frames` | the frame log, never in the product (its verifier refuses it) |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |

@@ -58,7 +58,6 @@
 #else
 inline void* operator new(__SIZE_TYPE__, void* address) noexcept { return address; }
 #endif
-#include "link/a_install_stage.hpp"
 #include "content/tfw_device_check.hpp"
 #include "../../native/tfw_check.hpp"
 extern "C" {

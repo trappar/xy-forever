@@ -32,19 +32,3 @@ four:
   check (`0x889fda7a`) reads that count.
 - Sharing is only an optimisation: every job enters the window again, so A's own close after 10 s idle costs one more
   window and nothing else.
-
-### A admission rehearsal
-
-The lab test command `dev.a_rehearsal` (`XYF_A_STAGE`: the simulator's `frames` variant, no device build) transfers the current verified USB staging input from
-B's `0x8b820000` into **A's separate RAM** at the same address. It never invokes a writer. The
-cooperative B pump leaves one bounded file-client request out per pass; USB, menu and status keep
-running while A is delayed. Shipping B install/uninstall keep their existing path.
-
-A owns its existing file-boot staging exclusively during begin/chunk/finalize/proof/abort. Begin
-revokes normal CHECK preparation before mutation; competing commands/requests revoke the lease
-and are refused before scratch, mount or file work. A checks version, token replay, exact contiguous
-offsets/size, chunk CRC, its own complete CRC/SHA and the existing install or stock-uninstall
-admission policy. The extra padding sector remains within the original reservation. An admitted
-install buffer never becomes a BOOT/default prepared image. Success collects A's digest and then
-aborts the lease; failure, cancellation, timeout and session end also release logical ownership.
-Transport failure keeps the existing lost-link behavior, with no reset, retry or fallback.
