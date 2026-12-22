@@ -438,13 +438,12 @@ static void pack_import_step(PackImportJob& j) {
                 // a cut can have left an intact entry with the previous baseline
                 if (!code && !xt::same(j.source_name, sr::upload)) code = firmware_baseline(j);
             } else {
-                if (xt::same(j.firmware.id, "opxy-121")) code = firmware_keep_edits(j); // its baseline is next
+                // The baseline before the entry: after a cut it says that what differed is kept, and which files are 1.2.1's.
+                if (xt::same(j.firmware.id, "opxy-121") && !(code = firmware_keep_edits(j)))
+                    code = firmware_baseline(j);
                 if (!code && ((j.replace && firmware_retire(j)) || j.io.rename(j.staging, j.target)))
                     code = P::s_storage;
-                if (!code) {
-                    j.created = false;
-                    code = firmware_baseline(j);
-                }
+                if (!code) j.created = false;
             }
         } else code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;

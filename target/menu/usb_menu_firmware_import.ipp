@@ -494,10 +494,55 @@ static U32 firmware_record(PackImportJob& j) {
     return firmware_write(j, "files.sha256", j.ref_text, used);
 }
 
-// The baseline lists the files the owner had changed when factory content was first saved, at their own hashes. The
-// original list drops them, so each is kept before 1.2.1 is published, whether or not an entry was there. A live one becomes an ordinary file in place,
-// which a switch leaves alone (factory_asset). One another firmware's file replaced goes to edited-121/, as does the
-// catalog, which always follows the firmware. A cut repeats this: the old entry is still there.
+// Where bytes of a listed file go under edited-121/: a name still free, or one that has them already (kept).
+// noinline: the build's check of call targets.
+__attribute__((noinline)) static U32 firmware_aside(PackImportJob& j, const char* rel, uint32_t size,
+                                                    const uint8_t* hex, char* path, bool& kept) {
+    if (!join(path, sr::edited, "/", rel) || file_client::make_folders(path, mounted)) return P::s_storage;
+    const U32 end = U32(xt::length(path));
+    for (U32 n = 2; n != 100; ++n) {
+        xyf::managed_asset::File there;
+        const int absent = j.io.stat_asset(path, there);
+        if (absent) return absent < 0 ? P::s_storage : P::s_ok;
+        const U32 code = there.size == size ? firmware_verify(j, path, size, hex) : U32(P::s_sha);
+        kept = code == P::s_ok;
+        if (code != P::s_sha) return code;
+        if (end + 4 > file_engine::max_path) break;
+        path[end] = '.';
+        path[end + 1 + decimal_text(path + end + 1, n)] = 0;
+    }
+    return P::s_storage;
+}
+
+// noinline, both: as firmware_aside. A step: blob::advance's answer, or 3 when cancelled.
+__attribute__((noinline)) static int firmware_restore_step(PackImportJob& j) {
+    return pack_import_checkpoint(&j) ? xyf::blob::advance(j.edit, j.io) : 3;
+}
+// A stored blob's bytes as an ordinary file at path.
+__attribute__((noinline)) static U32 firmware_restore(PackImportJob& j, const char* blob, const char* path,
+                                                      const uint8_t* digest, uint32_t size) {
+    const U32 code = firmware_space(j, size);
+    if (code) return code;
+    xyf::blob::scratch_name(j.partial, size);
+    xyf::blob::Copy& c = j.edit;
+    if (j.io.unlink(j.partial) < 0 || !xyf::blob::begin_restore(c, blob, j.partial, path, digest)) return P::s_storage;
+    int step;
+    while (!(step = firmware_restore_step(j))) {}
+    if (step != 2) {
+        xyf::blob::abandon(c, j.io);
+        return step == 3 ? P::s_cancelled : P::s_storage;
+    }
+    if (j.io.publish_blob_link(j.partial, path)) return P::s_storage;
+    j.partial[0] = 0;
+    return P::s_ok;
+}
+
+// The baseline lists the files that differed from 1.2.1's when factory content was first saved, at their own hashes.
+// The original list drops them, so each is kept before 1.2.1 is published. With an entry to replace they are the
+// owner's edits: a live one becomes an ordinary file in place, which a switch leaves alone (factory_asset). One
+// another firmware's file replaced goes to edited-121/, as does the catalog, which always follows the firmware. With no
+// entry they can also be what an earlier release shipped, so 1.2.1's own files go live and all of these go to
+// edited-121/. A cut repeats this and finds what is kept already.
 static U32 firmware_keep_edits(PackImportJob& j) {
     uint8_t* const text = firmware_buffer();
     uint32_t bytes = 0;
@@ -522,23 +567,20 @@ static U32 firmware_keep_edits(PackImportJob& j) {
         if (missing < 0) return P::s_storage;
         if (missing) continue;
         if (!join(path, xc::root, rel)) return P::s_storage;
-        const bool in_place = !xt::same(rel, xc::catalog) && xc::allowed(xc::Use::install, path, false) &&
-                              !j.io.stat_asset(path, live) && xyf::managed_asset::same_file(sealed, live);
-        if (!in_place && (!join(path, sr::edited, "/", rel) || file_client::make_folders(path, mounted)))
-            return P::s_storage;
-        if ((code = firmware_space(j, sealed.size))) return code;
-        xyf::blob::scratch_name(j.partial, sealed.size);
-        xyf::blob::Copy& c = j.edit;
-        if (j.io.unlink(j.partial) < 0 || !xyf::blob::begin_restore(c, blob, j.partial, path, digest))
-            return P::s_storage;
-        int step = 0;
-        while (!step && pack_import_checkpoint(&j)) step = xyf::blob::advance(c, j.io);
-        if (step != 2) {
-            xyf::blob::abandon(c, j.io);
-            return step ? P::s_storage : P::s_cancelled;
+        const bool there =
+            !xt::same(rel, xc::catalog) && xc::allowed(xc::Use::install, path, false) && !j.io.stat_asset(path, live);
+        const uint8_t* hex = text + l.hash;
+        if (there && live.size == sealed.size && !live.blob) { // an ordinary file: kept there before a cut?
+            code = firmware_verify(j, path, sealed.size, hex);
+            if (!code) continue;
+            if (code != P::s_sha) return code;
         }
-        if (j.io.publish_blob_link(j.partial, path)) return P::s_storage;
-        j.partial[0] = 0;
+        if (!j.replace || !there || !xyf::managed_asset::same_file(sealed, live)) {
+            bool kept = false;
+            if ((code = firmware_aside(j, rel, sealed.size, hex, path, kept))) return code;
+            if (kept) continue;
+        }
+        if ((code = firmware_restore(j, blob, path, digest, sealed.size))) return code;
         menu_log_event("Edited factory file kept", path);
     }
     return P::s_ok;
