@@ -157,6 +157,9 @@ Reply seek(int fd, int offset);                                     // SEEK_SET
 Reply close(int fd);
 Reply mkdir(const char* path);
 Reply stat(const char* path, uint8_t* record);                      // record_bytes
+// Why a file (or a folder) could not be opened, from A's errno: s_not_found only when none is there, else s_storage.
+// What frees files takes "not there" for "refers to nothing", so any other failure must never look like it.
+uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uint32_t& mounted);
 // Check a literal directory entry after a stat follows a link and reports ENOENT.
 // A scan owns at most one directory. scan_again asks the caller for another step.
 static const uint32_t scan_again = 0xffffffffu;

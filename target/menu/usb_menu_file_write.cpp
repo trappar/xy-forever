@@ -256,7 +256,7 @@ static U32 rs_open_at(const char* path, U32 offset) {
     if (ready != P::s_ok) return ready;
     const fc::Reply o = fc::open(path, 0);                                // op 0x29, O_RDONLY
     if (o.outcome) return rs_failed(o);
-    if (o.value < 0) return o.error == fc::emfile ? P::s_storage : P::s_not_found;
+    if (o.value < 0) return fc::open_failed(path, false, o.error, mounted);
     rs_fd = o.value;
     rs_epoch = fc::mount_epoch();
     rs_eof = 0;
@@ -412,7 +412,7 @@ static U32 list_open(const char* path, U32 skip, bool& ended) {
     const fc::Reply d = fc::opendir(path); // op 0x2e
     if (d.outcome == fc::link) mounted = fc::mounted_stale;
     if (d.outcome) return fc::status(d.outcome);
-    if (!d.value || d.value == -1) return d.error == fc::emfile ? P::s_storage : P::s_not_found;
+    if (!d.value || d.value == -1) return fc::open_failed(path, true, d.error, mounted);
     ls_dir = U32(d.value);
     ls_epoch = fc::mount_epoch();
     U32 i = 0;
