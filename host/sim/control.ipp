@@ -167,6 +167,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"needs_repair", &shared->needs_repair},
                       {"no_checkpoint", &shared->no_checkpoint},
                       {"rename_fault", &shared->rename_fault},
+                      {"link_fault", &shared->link_fault},
+                      {"link_fault_kind", &shared->link_fault_kind},
                       {"boot_fault", &shared->boot_fault},
                       {"read_fault", &shared->read_fault},
                       {"read_fault_kind", &shared->read_fault_kind},

@@ -153,8 +153,15 @@ uint32_t create_managed_alias(uint32_t directory, const char* name, uint32_t sou
         alias = directory_path + "/" + name;
     if (alias.empty() || directory_path != parent_of(alias)) crash("hardlink creator outside managed scratch");
     int error = 0;
+    const int32_t n = shared->link_fault; // fault hook
+    const bool hit = n > 0 && (shared->link_fault = n - 1) == 0;
+    if (hit && shared->link_fault_kind == 1) {
+        log("fault: a hardlink refused");
+        return 0;
+    }
     if (!media(error) || write_fault(0, error, false) || link(base.c_str(), alias.c_str())) return 0;
-    storage_op_done();
     add_name(base, alias);
+    if (hit && shared->link_fault_kind == 2) shared->cut_after = 1; // the power cut right after it
+    storage_op_done();
     return object_at(alias);
 }
