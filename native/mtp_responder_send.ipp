@@ -19,6 +19,9 @@ bool Responder::send_object() {
         }
     }
     if (stage == 1) {
+        // Whole pieces: file offsets stay multiples of the piece, whatever the transfers' sizes (the container's
+        // header shifts them by 12 bytes; a write that starts inside a sector costs /fat32 another one).
+        if (phase == p_data && !in_full && in_len < piece) return false;
         if (in_pos != in_len) {
             U32 n = in_len - in_pos;
             if (n > piece) n = piece;

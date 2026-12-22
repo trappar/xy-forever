@@ -241,7 +241,8 @@ uint32_t serial_read(uint8_t* out, uint32_t n);
 int serial_write(const uint8_t* data, uint32_t n);
 bool session_open(); // an MTP session is open
 // The MTP interface's handler (usb_menu: the responder through mtp_session). With one set, every
-// bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped),
+// bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped; a data
+// container: its header, then cut where the data reaches a multiple of kHandlerPiece),
 // except a test command (sink, source, loopback) that arrives while idle() (the driver serves it, as with no handler);
 // deliver false = not now: the urb stays held (the host gets NAKs) and the rest is offered next pass. IN: the
 // driver takes the handler's bytes container by container (length: the container at the head, 0 = none yet),

@@ -995,6 +995,7 @@ int read(void*, int fd, xyf_core::Byte* out, U32 n) {
 }
 int write(void*, int fd, const xyf_core::Byte* data, U32 n) {
     REQUIRE(fd == 4 && n <= M::default_piece);
+    REQUIRE(up.size() % M::default_piece == 0); // whole pieces but the last, whatever the header's 12 bytes shift
     up.insert(up.end(), data, data + n);
     return int(n);
 }

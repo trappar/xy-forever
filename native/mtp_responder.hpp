@@ -183,7 +183,7 @@ inline bool within_depth(const char* path, bool folder) {
 class Responder {
 public:
     void init(const FileOps& ops);                       // also a device reset: no session
-    // One bulk-OUT transfer (<= buffer_bytes). false: not now (the transport keeps it and calls
+    // One bulk-OUT transfer or a part of one (<= buffer_bytes). false: not now (the transport keeps it and calls
     // step() first; this is the USB backpressure: the urb stays held).
     bool receive(const Byte* data, U32 count);
     U32 pending() const { return cancelling ? 0 : out_len - out_pos; }
@@ -233,6 +233,7 @@ private:
     U16 code;
     // OUT data phase
     U32 data_total, data_got, data_seen, in_len, in_pos;
+    U32 in_full; // SendObject: the piece in in[] is written now, not joined by the next transfer
     Byte in[buffer_bytes];
     // IN staging
     U32 out_len, out_pos;

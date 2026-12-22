@@ -302,7 +302,13 @@ bool Responder::receive(const Byte* data, U32 count_in) {
         return true;
     }
     // p_data
-    if (code == op_send_object && in_pos != in_len) return false;
+    if (code == op_send_object && in_len) {                      // join a piece that is not whole yet
+        if (in_pos == in_len) in_len = in_pos = 0;
+        else if (in_pos || in_len + count_in > piece) {
+            in_full = 1;                                         // no room: written as it is
+            return false;
+        }
+    }
     if (!data_seen) {
         if (count_in < 12 || get16(data + 4) != t_data || get16(data + 6) != code || get32(data) < 12) {
             respond(r_general_error);                            // not the data phase: end the transaction
@@ -318,9 +324,9 @@ bool Responder::receive(const Byte* data, U32 count_in) {
     if (n > count_in) n = count_in;
     data_got += n;
     if (code == op_send_object) {
-        copy(in, data, n);
-        in_len = n;
-        in_pos = 0;
+        copy(in + in_len, data, n);
+        in_len += n;
+        in_full = in_len >= piece;
     } else if (code == op_send_object_info || code == op_set_object_prop_value) {
         U32 room = buffer_bytes - in_len, k = n < room ? n : room;
         copy(in + in_len, data, k);
