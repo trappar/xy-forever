@@ -37,8 +37,9 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     header[12] = 1;
     uint8_t key[32];
     header[13] = boot_key(key);                      // 88a06a0c: without the OTP's key the image stays plain
+    if (boot_fault(5)) header[8] ^= 1;
     boot_header(header);
-    if (header[13] && boot_fault(1)) key[31] ^= 1;   // the packet engine lost the key it was given
+    if (header[13] && (boot_fault(1) || boot_fault(3))) key[31] ^= 1;   // the packet engine lost the key it was given
     const BootEncrypt aes(key);
     uint8_t chain[16];
     memcpy(chain, boot_iv, 16);
@@ -64,9 +65,12 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
         uint8_t* chunk = image + s * 512;
         snprintf(text, sizeof(text), "write sectors: %u-%u", 1 + s, s + n);
         stock_log(text);
-        if (header[13]) aes.cbc(chain, chunk, n * 512); // mutates padding too, once before write retries
+        if (header[13]) aes.batch(chain, chunk, n * 512); // mutates padding too, once before write retries
         if (boot_fault(2)) chunk[n * 512 / 2] ^= 1;
+        const uint8_t flash_error = boot_fault(4) && !s;
+        chunk[600] ^= flash_error;
         while (boot_write(1 + s, chunk, n)) {}
+        chunk[600] ^= flash_error;
     }
     bool mismatch = false;
     for (uint32_t s = 0; s != sectors; ++s) {
@@ -78,7 +82,7 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     }
     if (mismatch) stock_log("verify failed");
     else {
-        stock_log("finally, write sector 0");
+        if (!boot_fault(3)) stock_log("finally, write sector 0");
         while (boot_write(0, header, 1)) {}
         while (boot_read(0, back, 1)) {}
         mismatch = memcmp(back, header, 512) != 0;

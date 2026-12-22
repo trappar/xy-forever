@@ -98,6 +98,8 @@ static const uint32_t write_patience_ms = 60000;
 static const uint32_t t_prepare = 0x100u | xyf::usbp::t_startup;
 static const uint32_t image = 0x8b820000u, image_capacity = 0x700000u; // staging (b)
 static const uint32_t readback_buffer = 0x8bf20000u, readback_sectors = 128; // 64 KiB, end of staging
+// The stock 1.2.1 writer: the header it writes last, the IV of its encryption.
+static const uint32_t writer_header = 0x11802920u, writer_iv = 0x11802908u;
 // Install log (version 3): while the stock writer runs, b's stock log
 // level [0x11b00074] is raised to 3 and the four stock log sinks (0x8803d06c,
 // muted by the peer session) hold only log_sink; each line goes to the host as

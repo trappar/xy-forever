@@ -411,8 +411,9 @@ class PreviousUninstall(UninstallBase):
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertFalse(any(raw[:512]) or any(raw[0x400000 : 0x400000 + 512]))  # no sector 0 written
         self.sim.set('boot_fault', 0)
+        kept = self.root / 'xy-forever/log/menu.txt'  # the menu writes it once it is idle
+        self.wait(lambda: kept.is_file() and 'restart: install refused' in kept.read_text(), 'the reason in the log')
         self.boots_previous()
-        self.assertIn('restart: install refused', (self.root / 'xy-forever/log/menu.txt').read_text())
 
     @pytest.mark.gate
     def test_a_failed_restore_says_to_finish_or_undo_it(self):

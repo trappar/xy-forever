@@ -16,8 +16,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The `.tfw` format and i
   Callers: the boot fetch `88a07240` on both processors when the boot image is encrypted
   (`88a06a0c`: AES key to `0x88072de0`), the Track-5 writer `88a06a7e` on B every install, update
   mode on B (`88a18cae`, `88a17f2a`: sel 9). So sel 3/4 already run in XY Forever's context on B;
-  sel 9 never has. XY Forever's reader: `target/platform/otp_keys.cpp` (A or B, solely owned by shared `tfw_check_run`).
-- **Reader audit and probe:** `xyf_dev/build/otp_audit.py` confines the provider to `tfw_check_run`,
+  sel 9 never has. XY Forever's reader: `target/platform/otp_keys.cpp` (A or B; callers: the shared `tfw_check_run`,
+  and `install_key`, which opens the image an install wrote: [USB and the install](usb.md)).
+- **Reader audit and probe:** `xyf_dev/build/otp_audit.py` confines the provider to those two,
   rejects the old update-key reader, and rejects ROM-table or provider pointers in aligned words of
   `.data` and `.rodata`. The keys were read on both processors once (A through a probe since removed); `tfw.check`
   runs the complete native signature/AES/directory check on B with its own OTP. The simulator models the

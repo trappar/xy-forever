@@ -4,8 +4,11 @@
 #include <string.h>
 #include "../../native/aes.hpp"
 namespace xyf_sim {
-// The stock writer's in-place encryption: AES-256-CBC over every padded sector, one chain over the whole image. The key
-// is the simulated OTP's selectors 3 and 4; the IV is made up here (the real one is the stock image's).
+// The stock writer's in-place encryption, from the 1.2.1 listing. 88a06a0c loads the key (OTP selectors 3 and 4) and the IV
+// into the packet engine once an image; 11a02170 then runs per batch of 128 sectors with a stride of 2 (88a06e08): it
+// feeds words 0, 2, 4, ... of the batch and stores each result where its word was. So AES-256-CBC over the even words, one
+// chain through all batches, the odd words as they are. The reader does the same (88a07428, header version 3). The IV
+// is made up here (the real one is the stock image's, 11802908).
 const uint8_t boot_iv[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
 class BootEncrypt { // FIPS 197, plainly: native/aes.cpp has the decryption only
 public:
@@ -37,11 +40,11 @@ public:
             for (int k = 0; k != 4; ++k) round_[i + k] = uint8_t(round_[i + k - 32] ^ t[k]);
         }
     }
-    void cbc(uint8_t* chain, uint8_t* data, uint32_t bytes) const { // chain: its last block afterwards
-        for (; bytes; bytes -= 16, data += 16) {
-            for (int i = 0; i != 16; ++i) data[i] ^= chain[i];
-            block(data);
-            memcpy(chain, data, 16);
+    void batch(uint8_t* chain, uint8_t* data, uint32_t bytes) const { // chain: the last cipher block afterwards
+        for (uint32_t at = 0; at != bytes; at += 32) {
+            for (int i = 0; i != 16; ++i) chain[i] ^= data[at + 2 * (i & ~3) + (i & 3)];
+            block(chain);
+            for (int i = 0; i != 16; ++i) data[at + 2 * (i & ~3) + (i & 3)] = chain[i];
         }
     }
 
@@ -64,16 +67,17 @@ private:
     }
     uint8_t sbox_[256], round_[240];
 };
-inline void boot_decrypt(const uint8_t* key, uint8_t* data, uint32_t bytes) { // the stock reader's
+inline void boot_decrypt(const uint8_t* key, uint8_t* data, uint32_t bytes,
+                         const uint8_t* iv = boot_iv) { // the stock reader's
     xyf_core::crypto::Aes256 aes;
     aes.initialize(key);
-    uint8_t chain[16], next[16];
-    memcpy(chain, boot_iv, 16);
-    for (uint32_t at = 0; at + 16 <= bytes; at += 16) {
-        memcpy(next, data + at, 16);
-        aes.decrypt(next, data + at);
-        for (int i = 0; i != 16; ++i) data[at + i] ^= chain[i];
-        memcpy(chain, next, 16);
+    uint8_t chain[16], cipher[16], plain[16];
+    memcpy(chain, iv, 16);
+    for (uint32_t at = 0; at != bytes; at += 32) {
+        for (int i = 0; i != 16; ++i) cipher[i] = data[at + 2 * (i & ~3) + (i & 3)];
+        aes.decrypt(cipher, plain);
+        for (int i = 0; i != 16; ++i) data[at + 2 * (i & ~3) + (i & 3)] = uint8_t(plain[i] ^ chain[i]);
+        memcpy(chain, cipher, 16);
     }
 }
 }

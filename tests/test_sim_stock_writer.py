@@ -19,8 +19,11 @@ SLOT = 0x400000
 
 
 def encrypted(data):
+    """The even 32-bit words as one AES-256-CBC stream, the odd ones as they are."""
+    words = memoryview(bytearray(data[: len(data) & ~31])).cast('I')
     aes = Cipher(algorithms.AES(KEY), modes.CBC(IV)).encryptor()
-    return aes.update(data[: len(data) & ~15])
+    words[::2] = memoryview(aes.update(words[::2].tobytes())).cast('I')
+    return words.tobytes()
 
 
 def plain_slot(image):
@@ -71,14 +74,15 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(xyf_host.progress_summary([]), 'progress: no events')
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(stock), zlib.crc32(stock)))
-        self.assertEqual(raw[512 : 512 + (len(stock) & ~15)], encrypted(stock))
+        self.assertEqual(raw[512 : 512 + (len(stock) & ~31)], encrypted(stock))
         self.assertEqual(raw[12:14], b'\x01\x01')
         self.assertEqual(dev.uninstall(hashlib.sha256(stock).digest())[0], ids.S_STATE)  # staging used up
 
     @pytest.mark.sim
     def test_a_wrongly_encrypted_image_never_becomes_the_active_one(self):
         """Kept: the stock writer and the read-back both compare ciphertext with ciphertext, so only this check sees a
-        wrong key or a byte changed after the encryption. Before sector 0: the version that ran stays active and
+        wrong key or a byte changed after the encryption; nor does the writer count a wrong sector on the flash (4).
+        Before sector 0: the version that ran stays active and
         whole, the host gets its answer, the menu comes back and its log says why. A power cut there leaves the same."""
         data = (verified_build(self) / 'candidate.ldr').read_bytes()
         old = plain_slot(b'the version before' * 1000)
@@ -86,7 +90,8 @@ class StockWriterIntegration(unittest.TestCase):
         with media.open('wb') as f:
             f.write(old)
         commit = (len(data) + 512 + 65535) // 65536 + (len(data) // 512 + 1 + 127) // 128 + 1
-        for fault, cut in ((1, 0), (2, 0), (0, commit - 1), (0, 0)):
+        refused = 0
+        for fault, cut in ((1, 0), (2, 0), (4, 0), (0, commit - 1), (0, 0)):
             with self.subTest(fault=fault, cut=cut):
                 dev = self.connect(startup_ready=True)
                 boots = self.sim.status()['b_boots']
@@ -112,9 +117,15 @@ class StockWriterIntegration(unittest.TestCase):
                 self.assertEqual((raw[: len(old)], raw[SLOT + 12]), (old, 0))
                 self.assertEqual(self.sim.status()['partition'], 0)
                 if fault:
+                    refused += 1
                     self.connect(startup_ready=True)  # its first write is done
                     kept = (self.dir / 'yaffs2/xy-forever/log/menu.txt').read_text()
-                    self.assertEqual(kept.count('restart: install refused'), fault)
+                    self.assertEqual(kept.count('restart: install refused'), refused)
+        self.assertNotIn('resets with boot partition', (self.dir / 'log.txt').read_text(errors='replace'))
+        # Without the writer's line there is no moment to stop it: the host is told, at least.
+        self.assertEqual(dev.stage(data), 0)
+        self.sim.set('boot_fault', 3)
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, len(data)))
 
     def usb_lines(self):
         """The activity lines the menu drew, in order ("none": it went)."""

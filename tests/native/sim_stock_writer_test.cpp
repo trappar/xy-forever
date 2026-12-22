@@ -36,11 +36,17 @@ uint32_t wanted_body_writes = 1;
 struct Cut {};
 struct Stuck {};
 void log(const char*, ...) {}
-void stock_log(const char*) {}
+int fault = 0;                                        // the writer's (host/sim/runtime.hpp boot_fault)
+void (*at_commit)() = nullptr;                        // as B's log hook: before the writer writes sector 0
+void stock_log(const char* line) {
+    if (at_commit && !strcmp(line, "finally, write sector 0")) at_commit();
+}
 const uint8_t otp_key[32] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
-bool boot_key(uint8_t* key) { return memcpy(key, otp_key, 32); }
-void boot_header(const uint8_t*) {}
-bool boot_fault(int32_t) { return false; }
+bool otp_written = true;
+bool boot_key(uint8_t* key) { return otp_written && memcpy(key, otp_key, 32); }
+uint8_t writer_header_area[512];
+void boot_header(const uint8_t* header) { memcpy(writer_header_area, header, 512); }
+bool boot_fault(int32_t kind) { return fault == kind; }
 bool sectors_io(bool write, uint32_t sector, uint32_t count, uint8_t* data) {
     REQUIRE((selected == 1 || selected == 2));
     REQUIRE((sector + count) * 512 <= shared->capacity);
@@ -201,6 +207,14 @@ U32 read_sector0(U32 sector, uint8_t* out) { return boot_read(sector, out, 1); }
 U32 read_sectors(U32 sector, uint8_t* out, U32 count) { return boot_read(sector, out, count); }
 void cache_lines(uintptr_t, U32, bool) {}
 void tick() {}
+const uintptr_t writer_header = uintptr_t(writer_header_area), writer_iv = uintptr_t(boot_iv);
+namespace otp_keys {
+const U32 aes_key_bytes = 32;
+bool aes_key(void*, U32 index, uint8_t* out) {
+    REQUIRE(!index);
+    return boot_key(out);
+}
+}
 U32 last_progress[3];   // install_progress: its last phase, done and total (1.37)
 void install_progress(U32 phase, U32 done, U32 total) {
     last_progress[0] = phase;
@@ -257,7 +271,79 @@ void installed(b_install::U32 code, uint32_t written, bool old_active) {
     REQUIRE((media[target - 1][12] && !media[2 - target][12]));
     REQUIRE(!memcmp(media[target - 1].data() + 512, install_image.data(), install_size));
 }
+// NIST SP 800-38A F.2.5 (CBC-AES256.Encrypt): what the cipher itself must do, from the standard.
+std::vector<uint8_t> hex(const char* text) {
+    std::vector<uint8_t> out;
+    for (unsigned v; sscanf(text, "%2x", &v) == 1; text += 2) out.push_back(uint8_t(v));
+    return out;
+}
+const std::vector<uint8_t> nist_key = hex("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4"),
+                           nist_iv = hex("000102030405060708090a0b0c0d0e0f"),
+                           nist_plain = hex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
+                                            "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710"),
+                           nist_cipher = hex("f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d"
+                                             "39f23369a9d9bacfa530e26304231461b2eb05e2c39be9fcda6c19078c6a9d1b");
+// As the stock routine lays it out: the stream in words 0, 2, 4, ..., other words between them, which stay.
+std::vector<uint8_t> spread(const std::vector<uint8_t>& stream) {
+    std::vector<uint8_t> out(stream.size() * 2);
+    for (size_t i = 0; i != out.size(); ++i) out[i] = i & 4 ? uint8_t(0xa0 + i) : stream[(i >> 3) * 4 + (i & 3)];
+    return out;
+}
+bool opens = false;
+uint32_t sent_crc = 0;
+void look() { opens = b_install::image_opens(install_size, sent_crc, true); }
 }  // namespace
+
+TEST_CASE("the even words are one CBC stream, through every batch") {
+    std::vector<uint8_t> data = spread(nist_plain);
+    uint8_t chain[16];
+    memcpy(chain, nist_iv.data(), 16);
+    const BootEncrypt aes(nist_key.data());
+    aes.batch(chain, data.data(), 32);                    // batches: the chain runs on
+    aes.batch(chain, data.data() + 32, 96);
+    REQUIRE(data == spread(nist_cipher));
+    SUBCASE("the simulated stock reader opens it") {
+        xyf_sim::boot_decrypt(nist_key.data(), data.data(), 128, nist_iv.data());
+        REQUIRE(data == spread(nist_plain));
+    }
+    SUBCASE("so does B before an install counts") {
+        xyf_core::crypto::Aes256 open;
+        REQUIRE(open.initialize(nist_key.data()));
+        uint32_t words[32], before[4];
+        memcpy(words, data.data(), 128);
+        memcpy(before, nist_iv.data(), 16);
+        b_install::open_words(open, before, words, 8);
+        b_install::open_words(open, before, words + 8, 24);
+        REQUIRE(!memcmp(words, spread(nist_plain).data(), 128));
+    }
+}
+
+TEST_CASE("B's look at the new partition before the writer commits it") {
+    uint8_t key[32];
+    memset(key, 1, sizeof(key));
+    xyf_core::crypto::Aes256 aes;
+    REQUIRE(b_install::install_key(aes, key));
+    for (uint8_t byte : key) REQUIRE(byte == 0);          // the key is gone once its schedule is made
+    std::vector<uint8_t> plain(install_size);
+    for (uint32_t i = 0; i != install_size; ++i) plain[i] = uint8_t(i * 7);
+    sent_crc = xyf::crc::update(0, plain.data(), install_size);
+    at_commit = look;
+    for (bool encrypted : {true, false})
+        for (int kind : {0, 1, 2, 4, 5}) {                // boot_fault's: 1 needs the encryption
+            CAPTURE(encrypted);
+            CAPTURE(kind);
+            otp_written = encrypted;
+            fault = kind;
+            opens = false;
+            uint32_t written = 0;
+            install(1, true, no_fault, 0, written);
+            REQUIRE(bool(writer_header_area[13]) == encrypted);
+            REQUIRE(opens == (kind == 0 || (kind == 1 && !encrypted)));
+        }
+    otp_written = true;
+    fault = 0;
+    at_commit = nullptr;
+}
 
 TEST_CASE("both roles match the stock failure and commit paths") {
     for (uint32_t r : {0u, 1u})

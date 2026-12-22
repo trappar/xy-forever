@@ -232,42 +232,64 @@ void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
 }
 
 // ---- The encrypted image, before it counts ------------------------------------------------------------------------
-// The stock writer encrypts the staging in place and then, as verify() does, compares the flash with that: neither
-// notices a wrong key, and the writer's last steps retire the version that ran before (docs/hardware/usb.md). So
-// when it logs that sector 0 comes next, the staging is decrypted here and its CRC-32 compared with the sent image's.
-// The stock 1.2.1 image: the header it is about to write and the IV of its encryption.
-static const U32 writer_header = 0x11802920u, writer_encrypted = 13, writer_iv = 0x11802908u;
-static U32 install_reply XYF_DATA = 0; // the request a refusal answers: type << 8 | seq (0: a job's install)
-__attribute__((noinline, noclone)) bool install_key(xyf_core::crypto::Aes256& aes) {
-    uint8_t key[otp_keys::aes_key_bytes];
+// The stock writer encrypts the staging in place, then compares the flash with that, as verify() does: neither notices
+// a wrong key, the writer's own comparison counts only its last sector, and its last steps retire the version that ran
+// before (docs/hardware/usb.md). So when it logs that sector 0 comes next, the new partition is read back and decrypted
+// here, in code, and its CRC-32 compared with the sent image's.
+static U32 install_reply XYF_DATA = 0;   // the request a refusal answers: type << 8 | seq (0: a job's install)
+static U32 install_checked XYF_DATA = 0; // this install's image was looked at before its sector 0
+// The even words are one AES-256-CBC stream over the whole image, the odd ones plain (11a02170 with a stride of 2).
+// chain: the cipher block before these words, then their last one.
+void open_words(const xyf_core::crypto::Aes256& aes, uint32_t* chain, uint32_t* words, U32 count) {
+    for (U32 at = 0; at != count; at += 8) {
+        uint32_t cipher[4], plain[4];
+        for (U32 i = 0; i != 4; ++i) cipher[i] = words[at + 2 * i];
+        aes.decrypt(reinterpret_cast<const uint8_t*>(cipher), reinterpret_cast<uint8_t*>(plain));
+        for (U32 i = 0; i != 4; ++i) {
+            words[at + 2 * i] = plain[i] ^ chain[i];
+            chain[i] = cipher[i];
+        }
+    }
+}
+// key: 32 bytes for the time of the call, zero afterwards. aes erases its schedule itself.
+__attribute__((noinline, noclone)) bool install_key(xyf_core::crypto::Aes256& aes, uint8_t* key) {
     const bool read = otp_keys::aes_key(0, 0, key) && aes.initialize(key);
-    for (U32 i = 0; i != sizeof(key); ++i) *static_cast<volatile uint8_t*>(key + i) = 0;
+    for (U32 i = 0; i != otp_keys::aes_key_bytes; ++i) static_cast<volatile uint8_t*>(key)[i] = 0;
     return read;
 }
-bool staged_opens(U32 size, U32 crc) {
-    if (!byte(writer_header + writer_encrypted)) return xyf::crc::update(0, staged, size) == crc;
-    xyf_core::crypto::Aes256 aes; // erases its key schedule at the end
-    if (!install_key(aes)) return false;
+// written: from the partition the writer has selected; else from the staging, which verify() has compared with it.
+bool image_opens(U32 size, U32 crc, bool written) {
+    const uint8_t* const header = XYF_PTR(const uint8_t*, writer_header);
+    if (!header_matches(header, size, crc)) return false;
     uint8_t* const plain = XYF_PTR(uint8_t*, readback_buffer);
-    const uint8_t* before = XYF_PTR(const uint8_t*, writer_iv);
+    xyf_core::crypto::Aes256 aes;
+    uint8_t key[otp_keys::aes_key_bytes];
+    if (header[13] && !install_key(aes, key)) return false;
+    uint32_t chain[4];
+    for (U32 i = 0; i != 4; ++i) chain[i] = XYF_PTR(const uint32_t*, writer_iv)[i];
+    const U32 sectors = (size >> 9) + 1; // as the stock reader 88a07240
     U32 running = 0;
-    for (U32 at = 0; at < size;) {
-        const U32 n = size - at < readback_sectors * 512 ? size - at : readback_sectors * 512;
-        for (U32 i = 0; i < n; i += 16) {             // whole blocks: the staging is padded to its sector
-            const uint8_t* const block = staged + at + i;
-            aes.decrypt(block, plain + i);
-            for (U32 k = 0; k != 16; ++k) plain[i + k] ^= before[k];
-            before = block;
-        }
-        running = xyf::crc::update(running, plain, n);
-        at += n;
+    for (U32 s = 0; s < sectors; s += readback_sectors) {
+        const U32 count = sectors - s < readback_sectors ? sectors - s : readback_sectors, base = s * 512;
+        if (written) {
+            for (U32 tries = 0;; ++tries) {
+                cache_lines(readback_buffer, count * 512, true);
+                if (!read_sectors(1 + s, plain, count)) break;
+                if (tries == 2) return false;
+            }
+            cache_lines(readback_buffer, count * 512, true);
+        } else
+            for (U32 i = 0; i != count * 512; ++i) plain[i] = staged[base + i];
+        if (header[13]) open_words(aes, chain, XYF_PTR(uint32_t*, readback_buffer), count * 128);
+        running = xyf::crc::update(running, plain, size - base < count * 512 ? size - base : count * 512);
     }
     return running == crc;
 }
 // From the writer's log hook. Returning would let it write sector 0, so a refusal restarts instead: the version that
 // ran before is still the active one.
 void install_commit() {
-    if (staged_opens(put_expected, result.put_crc)) return;
+    install_checked = 1;
+    if (image_opens(put_expected, result.put_crc, true)) return;
     unhook_logs();
     for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
     result.install_status = P::s_install;
@@ -316,6 +338,7 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         beacon(step_writer, put_expected);
         progress_total = (put_expected >> 9) + 1;   // the sectors the writer writes and verify reads (88a07240)
         install_progress(1, 0, progress_total);
+        install_checked = 0;
         hook_logs();
         result.install_written = write_boot(staged, put_expected);
         unhook_logs();                              // before any session step (verify ticks)
@@ -324,6 +347,9 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         result.put_ok = 0;
         beacon(step_writer_done, result.install_written);
         code = result.install_written ? verify(put_expected, result.put_crc) : P::s_install;
+        // The line before sector 0 never came: too late to keep the version before, not to say so.
+        if (code == P::s_ok && !install_checked && !image_opens(put_expected, result.put_crc, false))
+            code = P::s_install;
         // A failed writer stops before its own select 0 (verify ends with one): back to the
         // user partition here, or a's engine refuses all storage until a restarts.
         if (!result.install_written)

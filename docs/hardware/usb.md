@@ -22,9 +22,14 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   it returns. The next start's reader `88a07240` takes the first active partition, decrypts it (`88a07438`) and
   compares its CRC-32 with the header's (`88a07480`). On a mismatch it returns 0 without trying the other partition,
   and both its callers (`88a352b6`, `88a35c0a`) then idle for good: no OS, no message. Only the dev menu helps.
-- **XY Forever's own check:** at that log line, `install_commit` decrypts the staging in code and compares its CRC-32
-  with the sent image's. On a mismatch it never returns to the writer: it selects partition 0 and restarts, with the
-  version before still active. Key: OTP selectors 3 and 4, as the writer's; IV: `11802908`; header: `11802920`.
+- **The encryption (1.2.1):** the key (OTP selectors 3 and 4) and the IV (`11802908`) are loaded once an image
+  (`88a06a0c`). `11a02170` runs per batch of 128 sectors; its fifth argument is a stride in words, and the writer
+  passes 2 (`88a06e08`): only words 0, 2, 4, ... are encrypted, as one AES-256-CBC stream through all batches, and the
+  odd ones stay plain. The reader's stride is 2 for header version 3 and 1 for version 2 (`88a07428`); a `.tfw`'s is 1.
+- **XY Forever's own check:** at that log line, `install_commit` checks the header the writer is about to write
+  (`11802920`), reads the new partition back, decrypts it in code and compares its CRC-32 with the sent image's. On a
+  mismatch it never returns to the writer: it selects partition 0 and restarts, with the version before still active.
+  Should the line not come, the check runs on the staging afterwards, and the install fails.
 - **Reach audit:** a reach audit of 560 functions found no SPI-flash, metadata,
   updater or companion call.
 - **USB:** CDC serial on B. smxUSBD start `88a35044` / stop `88a34fec`. The stale

@@ -9,7 +9,7 @@ BOOT_ROM = (0x04000000, 0x04100000)
 OTP_CALLS = {'04000048', '04000054'}
 OTP_READ, OTP_INIT, OTP_INIT_FLAG = 0x04000048, 0x04000054, 0x11B01650
 TFW_CHECK_RUN = '__ZN12_GLOBAL__N_113tfw_check_runEPKcPh'
-INSTALL_KEY = '__ZN11usb_service11install_keyERN8xyf_core6crypto6Aes256E'  # usb_menu_install.cpp: the image's check
+INSTALL_KEY = '__ZN11usb_service11install_keyERN8xyf_core6crypto6Aes256EPh'  # usb_menu_install.cpp: the image's check
 OLD_READERS = ('read_update_key', 'stock121_otp_provider', 'stock_key_provider', 'stock_otp_prepare', 'stock_otp_read')
 
 
