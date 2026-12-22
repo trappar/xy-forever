@@ -171,6 +171,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"knob_per_pass", &shared->knob_per_pass},
                       {"knob_wrap", &shared->knob_wrap},
+                      {"log_open_passes", &shared->log_open_passes},
                       {"ask", &shared->ask}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {
