@@ -121,6 +121,7 @@ struct FakeIo {
     int read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out = 0, uint32_t room = 0) {
         uint8_t piece[1024];
         const int n = read(fd, piece, sizeof(piece));
+        ahead = n > 0 ? fd : -1;
         if (n <= 0 || (out && uint32_t(n) > room)) return n;
         if (out) memcpy(out, piece, size_t(n));
         return sha.update(piece, uint32_t(n)) ? n : -1;
@@ -130,7 +131,9 @@ struct FakeIo {
         t.files[open_[fd].path].append(reinterpret_cast<const char*>(in), n);
         return int(n);
     }
+    int ahead = -1; // the file with a read ahead still out: only its close takes that, the link lost or not
     int close(int fd) {
+        if (fd == ahead) ahead = -1;
         if (!request()) return -1;
         open_.erase(fd);
         return 0;
@@ -894,6 +897,22 @@ TEST_CASE("factory content: preserve edits since setup and resume adoption at ea
         REQUIRE(run(resumed, "opxy-121") == st_done);
         CHECK(resumed.t.files.at(C + "display/a.svg") == "owner edit");
         CHECK_FALSE(resumed.t.files.count(C + "samples/s.wav"));
+    }
+}
+
+TEST_CASE("factory content: a lost link during adoption leaves no read out") {
+    FakeIo count;
+    count.t = migrate_seed();
+    migrate(count);
+    for (long n = 1; n <= count.requests; ++n) {
+        FakeIo io;
+        io.t = migrate_seed();
+        io.silent_at = n;
+        REQUIRE(start(job, "opxy-121", candidates, 3, work.data(), uint32_t(work.size())));
+        job.stage = st_adopt_factory;
+        while (step(job, io) < phase_done) {}
+        CHECK(job.stage == st_failed);
+        CHECK(io.ahead == -1);
     }
 }
 

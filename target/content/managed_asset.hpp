@@ -142,8 +142,8 @@ template<class Io> static Result step(Asset& a, Io& io) {
 }
 
 template<class Io> static void abandon(Asset& a, Io& io) {
-    if (io.lost()) return;
     blob::abandon(a.copy, io);
+    if (io.lost()) return;
     if (a.alias[0]) io.unlink(a.alias);
     if (a.seal[0]) io.unlink(a.seal);
     if (a.copy.temporary[0]) io.unlink(a.copy.temporary);

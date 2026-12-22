@@ -11,9 +11,10 @@ XYF_SHARED_CONST char pack_refs[] = "xyf-pack-v1.sha256";
 // an imported pack's records (pack_refs and its identity record) live in pack_records/<pack id>/, outside the pack
 // folder the OS reads, and stay there whether the pack is retained or active.
 XYF_SHARED_CONST char pack_records[] = "/yaffs2/xy-forever/pack-records";
+static const uint32_t write_piece = 4096; // bytes per write request (file_client::piece_max)
 struct Copy {
     char source[240], temporary[240], target[240];
-    uint8_t expected[32], buffer[1024];
+    uint8_t expected[32], buffer[8192]; // one read_hash
     xyf_core::hash::Sha256 hash;
     uint32_t stage, count, written;
     int input, output;
@@ -105,23 +106,24 @@ template<class Io> int advance(Copy& c, Io& io) {
         c.stage = 6;
         return 0;
     case 6:
-        n = io.read(c.input, c.buffer, sizeof(c.buffer));
+        n = io.read_hash(c.input, c.hash, c.buffer, sizeof(c.buffer));
         if (n < 0 || n > int(sizeof(c.buffer))) return -1;
         if (!n) {
             c.stage = matches(c) ? 8u : 15u;
             return 0;
         }
-        c.hash.update(c.buffer, uint32_t(n));
         c.count = uint32_t(n);
         c.written = 0;
         c.stage = 7;
         return 0;
-    case 7:
-        n = io.write(c.output, c.buffer + c.written, c.count - c.written);
-        if (n <= 0 || uint32_t(n) > c.count - c.written) return -1;
+    case 7: {
+        const uint32_t left = c.count - c.written, want = left < write_piece ? left : write_piece;
+        n = io.write(c.output, c.buffer + c.written, want);
+        if (n <= 0 || uint32_t(n) > want) return -1;
         c.written += uint32_t(n);
         if (c.written == c.count) c.stage = 6;
         return 0;
+    }
     case 8:
         n = io.close(c.input);
         c.input = -1;
@@ -159,6 +161,7 @@ template<class Io> int step(Copy& c, Io& io) {
     const int result = advance(c, io);
     return result == 2 ? (io.rename(c.temporary, c.target) ? -1 : 1) : result;
 }
+// Also after a lost link: close then sends nothing, but takes the read still out.
 template<class Io> void abandon(Copy& c, Io& io) {
     if (c.input >= 0) io.close(c.input);
     if (c.output >= 0) io.close(c.output);

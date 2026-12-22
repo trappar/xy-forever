@@ -76,9 +76,15 @@ class StockRecovery(OfficialSetup):
         self.assertEqual(self.check(), (1, 1))
         # A read per 8 KiB, and a few requests per file and candidate (1 KiB reads: over 2,300 for the OS alone).
         size = len(self.os.read_bytes()) + sum(map(len, self.files.values()))
-        self.assertLess(self.sim.status()['to_a'] - before, size // 8192 + 100)
+        checked = self.sim.status()['to_a'] - before
+        self.assertLess(checked, size // 8192 + 100)
         data = self.files['samples/long.wav']
         blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+        # A missing blob is copied from the live file in 8 KiB reads and 4 KiB writes (at 1 KiB: 33 requests more).
+        blob.unlink()
+        self.assertEqual(self.check(), (1, 1))
+        self.assertLess(self.sim.status()['to_a'] - before - 2 * checked, 105)
+        self.assertEqual(blob.read_bytes(), data)
         kept = blob.stat()
         blob.chmod(0o644)
         with blob.open('r+b') as file:

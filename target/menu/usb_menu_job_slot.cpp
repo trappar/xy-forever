@@ -38,6 +38,9 @@ int ContentIo::read(int fd, uint8_t* out, U32 n) {
     if (r.outcome) return fail(r);
     return r.value < 0 || U32(r.value) > n ? -1 : r.value;
 }
+static_assert(sizeof(xyf::blob::Copy::buffer) >= file_client::stream_max &&
+                  xyf::blob::write_piece <= file_client::piece_max,
+              "a blob copy takes a whole read and sends whole pieces");
 int ContentIo::read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out, U32 room) {
     namespace fc = file_client;
     if (link || fd < 0) return -1;
@@ -79,7 +82,7 @@ int ContentIo::read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out, U32 
     return sha.update(bytes, U32(n)) ? n : -1;
 }
 int ContentIo::write(int fd, const uint8_t* data, U32 n) {
-    if (link || fd < 0 || !n || n > file_client::chunk) return -1;
+    if (link || fd < 0 || !n || n > file_client::piece_max) return -1;
     const file_client::Reply r = file_client::write(fd, data, n);
     if (r.outcome) return fail(r);
     return r.value < 0 || U32(r.value) > n ? -1 : r.value;
