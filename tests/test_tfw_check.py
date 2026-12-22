@@ -319,6 +319,38 @@ class BuilderRules(unittest.TestCase):
         listing = self.listing(extra=[line(0x8AB0F908, 'P3.L = 0x4c'), line(0x8AB0F90C, 'P3.H = 0x400')])
         self.assertEqual(listing.rom_references(), {'04000048', '04000054', '0400004c'})
 
+    def test_every_register_shows_the_provider_and_the_rom(self):
+        """An OTP address built in any register a call can use, FP too, counts for the function that builds it."""
+        name = '__ZN12_GLOBAL__N_19read_fileEhPKhj'
+        provider = '/* X=0x8ab0f7ac <__ZN10xy_forever8otp_keys10public_keyEPvPh> */'
+        frame = 'LINK 0xc', 'UNLINK', 'R7 = -0x1 (X)'  # the first two use FP without naming it
+        for reg in 'P0', 'P2', 'P5', 'R1', 'FP':
+            high, low = f'{reg}.H = 0x8ab0', f'{reg}.L = 0xf7ac'
+            # Its other half set before, or never here: the first half's own label counts unless that half is replaced.
+            for lines in (
+                [line(0, high), line(4, low) + provider],
+                [line(0, low), line(4, high) + provider],
+                [line(0, high) + provider, line(4, f'CALL ({reg})')],
+                [line(0, high) + provider, line(4, 'IF CC JUMP 0x8ab0015c'), line(8, f'{reg}.L = 0x0')],
+                [line(0, high) + provider, line(4, f'R0 = {reg}'), line(8, f'{reg}.L = 0x0')],
+                [line(0, high) + provider, line(4, high)],
+                *([[line(0, high) + provider, line(4, x), line(8, low)] for x in frame] if reg == 'FP' else []),
+            ):
+                with self.subTest(reg=reg, lines=lines):
+                    good = self.listing()
+                    text = '\n'.join([good.text, f'8ab10000 <{name}>:', *lines, ''])
+                    listing = otp_audit.ModuleListing(text)
+                    self.assertIn(name, listing.referencing_symbols('8otp_keys'))
+                    with self.assertRaisesRegex(ValueError, 'outside the tfw.check handler'):
+                        builder.check_otp_rules(listing, self.symbols(listing), True)
+            for address in otp_audit.OTP_READ, otp_audit.OTP_INIT, otp_audit.OTP_INIT_FLAG:
+                with self.subTest(reg=reg, address=hex(address)):
+                    halves = [f'{reg}.L = {address & 0xFFFF:#x}', 'R0 = 0x0 (X)', f'{reg}.H = {address >> 16:#x}']
+                    self.assertEqual(otp_audit.loaded_values([line(i, h) for i, h in enumerate(halves)]), {address})
+                    stray = self.listing(extra=[line(0x8AB0F908 + 4 * i, half) for i, half in enumerate(halves)])
+                    with self.assertRaisesRegex(ValueError, 'loaded by 2 functions|init flag used outside'):
+                        builder.check_otp_rules(stray, self.symbols(stray), True)
+
     def test_the_rom_and_forbidden_lists(self):
         self.assertEqual(builder.ROM_TARGETS, {'040201c4', '04000048', '04000054'})
         self.assertEqual(builder.OTP_CALLS, {'04000048', '04000054'})
