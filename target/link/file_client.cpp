@@ -424,17 +424,21 @@ Reply create_blob(const char* path) {
 Reply put_blob_start(const uint8_t* data, uint32_t count) {
     return write_start(int(managed_blob_link::put_handle), data, count);
 }
-Reply readdir(uint32_t folder, uint8_t* entry) {
+// A readdir request (asked: 0 stock's one entry, else a page: file_engine::list_page) answered into data_buffer.
+static Reply folder_request(uint32_t folder, U32 asked, U32 bytes) {
     Stock121PeerSession* session;
     Reply why;
     U32* request = claim(session, why, 0x2fu);
     if (!request) return why;
-    stock<0x889f88acu, void>(request, 0x2fu, folder, 0u, data(), entry_bytes);   // sector class (invalidates)
+    stock<0x889f88acu, void>(request, 0x2fu, folder, asked, data(), bytes);      // sector class (invalidates)
     const Reply r = send(*session, 0x2f, bound_ms(0x2f, 0), folder);
-    if (r.outcome == done) {
-        cache_lines(data_buffer, entry_bytes, true);
+    if (r.outcome == done) cache_lines(data_buffer, bytes, true);
+    return r;
+}
+Reply readdir(uint32_t folder, uint8_t* entry) {
+    const Reply r = folder_request(folder, 0, entry_bytes);
+    if (r.outcome == done)
         for (U32 i = 0; i != entry_bytes; ++i) entry[i] = data()[i];
-    }
     return r;
 }
 
@@ -598,6 +602,69 @@ void finish_read(const Open& left, volatile uint32_t& mounted) {
     if (close(left.fd).outcome == link) mounted = mounted_stale;                                       // op 0x2d
 }
 
+namespace {
+// The stat LIST does for a name (op 0x22; have: A found it). A name B's policy refuses has no record: s_ok.
+uint32_t child_record(const char* path, const char* name, uint8_t* record, bool& have, volatile uint32_t& mounted) {
+    char child[file_engine::max_path];
+    have = false;
+    if (!child_path(path, name, child)) return xyf::usbp::s_ok;
+    const Reply q = stat(child, record);
+    if (q.outcome == link || q.outcome == busy || q.outcome == lost) {
+        if (q.outcome == link) mounted = mounted_stale;
+        return status(q.outcome);
+    }
+    have = q.outcome == done && q.value == 0;
+    return xyf::usbp::s_ok;
+}
+// One page of an open folder in one request (file_engine::list_page), past its next skip entries. served: false when A
+// can't read it so now (nothing was read: ask entry by entry). last: the caller closes the folder after it.
+uint32_t folder_page(uint32_t folder, const char* path, uint32_t skip, bool last, uint8_t* out, uint32_t room,
+                     uint32_t& count, uint32_t& bytes, bool& ended, bool& served, volatile uint32_t& mounted) {
+    namespace fe = file_engine;
+    if (room > fe::list_bytes) room = fe::list_bytes;
+    count = bytes = 0;
+    ended = false;
+    served = true;
+    const Reply r = folder_request(
+        folder, fe::list_page | (last ? fe::list_last : 0) | room << fe::list_room_shift | skip, fe::list_bytes);
+    if (r.outcome) {
+        if (r.outcome == link) mounted = mounted_stale;
+        return status(r.outcome);
+    }
+    if (r.value == -1 && r.error == fe::list_unserved) {
+        served = false;
+        return xyf::usbp::s_ok;
+    }
+    const U32 value = U32(r.value), n = value & 0xfffu, entries = value >> fe::list_count_shift & 0xfffu;
+    if (r.value <= 0 || !(value & fe::list_page_ok) || n > room || entries > fe::list_count_max)
+        return xyf::usbp::s_storage;
+    ended = (value & fe::list_ended) != 0;
+    for (U32 i = 0; i != n; ++i) out[i] = data()[i];
+    for (U32 at = 0; count != entries; ++count) {
+        if (at + 6 > n || at + 6 + out[at + 5] > n) return xyf::usbp::s_storage;
+        uint8_t* const e = out + at;
+        at += 6 + e[5];
+        if (e[0] == 1 || e[0] == 2) continue;
+        char name[max_name + 1], child[fe::max_path];
+        for (U32 i = 0; i != e[5]; ++i) name[i] = char(e[6 + i]);
+        name[e[5]] = 0;
+        if (e[0] == 0) {                                                 // a file whose stat B would refuse: size 0
+            if (!child_path(path, name, child) || !allowed(child, fe::op_stat)) xyf::usbp::put32(e + 1, 0);
+            continue;
+        }
+        uint8_t record[record_bytes];
+        bool have;
+        const U32 code = child_record(path, name, record, have, mounted);
+        if (code != xyf::usbp::s_ok) return code;
+        const U32 mode = have ? xyf::usbp::get32(record + 8) & 0xf000u : 0;
+        e[0] = mode == 0x4000u ? 1 : mode == 0x8000u ? 0 : 2;
+        xyf::usbp::put32(e + 1, e[0] ? 0 : xyf::usbp::get32(record + 0x1c));
+    }
+    bytes = n;
+    return xyf::usbp::s_ok;
+}
+}
+
 uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
               uint32_t& bytes, volatile uint32_t& mounted) {
     count = 0;
@@ -614,11 +681,19 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
     if (d.outcome) return failed(d);
     if (!d.value || d.value == -1) return d.error == emfile ? xyf::usbp::s_storage : xyf::usbp::s_not_found;   // NULL
     const U32 folder = U32(d.value);
-    uint8_t entry[entry_bytes + 4], record[record_bytes];
-    char child[file_engine::max_path];
     U32 code = xyf::usbp::s_ok;
-    for (U32 seen = 0; seen != 0x10000u; ++seen) {
-        const Reply r = readdir(folder, entry);                          // op 0x2f: A's dirent address, 0 the end
+    bool served = false;
+    if (skip <= file_engine::list_skip_max) {                            // one page, the folder closed after it
+        // The whole skip in this one request: about 1 ms an entry the first time after a start, so only a folder of
+        // some 5,000 entries read from deep inside could pass the request's bound.
+        bool ended;
+        code = folder_page(folder, path, skip, true, out, capacity, count, bytes, ended, served, mounted);
+        if (code == xyf::usbp::s_link) return code; // nothing more is sent
+        if (served && code == xyf::usbp::s_ok) more = !ended;
+    }
+    uint8_t entry[entry_bytes + 4], record[record_bytes];
+    for (U32 seen = 0; !served && seen != 0x10000u; ++seen) {
+        const Reply r = readdir(folder, entry); // op 0x2f: A's dirent address, 0 the end
         if (r.outcome) return failed(r);
         const U32 got = readdir_result(r.value);
         if (got == folder_end) break;
@@ -632,12 +707,9 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
             break;
         }
         entry[11 + max_name] = 0;
-        bool have = false;
-        if (child_path(path, reinterpret_cast<const char*>(entry + 11), child)) {
-            const Reply q = stat(child, record);                         // op 0x22 (a refused name: no record)
-            if (q.outcome == link || q.outcome == busy || q.outcome == lost) return failed(q);
-            have = q.outcome == done && q.value == 0;
-        }
+        bool have;
+        const U32 asked = child_record(path, reinterpret_cast<const char*>(entry + 11), record, have, mounted);
+        if (asked != xyf::usbp::s_ok) return asked;
         const U32 n = list_entry(entry, have, record, out + bytes, capacity - bytes);
         if (!n) {
             more = 1;
@@ -646,20 +718,34 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
         bytes += n;
         ++count;
     }
-    const Reply c = closedir(folder);                                    // op 0x30
+    const Reply c = closedir(folder); // op 0x30
     if (c.outcome) return failed(c);
     return code;
 }
 
 uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
-                   uint32_t& bytes, volatile uint32_t& mounted) {
+                   uint32_t& bytes, volatile uint32_t& mounted, uint32_t enough) {
     count = 0;
     more = 1;
     bytes = 0;
     uint8_t entry[entry_bytes + 4], record[record_bytes];
-    char child[file_engine::max_path];
-    while (count != max_page && capacity - bytes >= 6 + max_name) {     // room for any entry: none is read and lost
-        const Reply r = readdir(folder, entry);                          // op 0x2f
+    bool served = true;
+    while (count < enough && capacity - bytes >= 6 + max_name) { // room for any entry: none is read and lost
+        if (served) { // whole pages while A serves them
+            uint32_t n = 0, got = 0;
+            bool ended;
+            const U32 code =
+                folder_page(folder, path, 0, false, out + bytes, capacity - bytes, n, got, ended, served, mounted);
+            if (code != xyf::usbp::s_ok) return code;
+            bytes += got;
+            count += n;
+            if (ended) {
+                more = 0;
+                break;
+            }
+            continue;
+        }
+        const Reply r = readdir(folder, entry); // op 0x2f
         if (r.outcome) {
             if (r.outcome == link) mounted = mounted_stale;
             return status(r.outcome);
@@ -671,15 +757,9 @@ uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t cap
             break;
         }
         entry[11 + max_name] = 0;
-        bool have = false;
-        if (child_path(path, reinterpret_cast<const char*>(entry + 11), child)) {
-            const Reply q = stat(child, record);                         // op 0x22 (a refused name: no record)
-            if (q.outcome == link || q.outcome == busy || q.outcome == lost) {
-                if (q.outcome == link) mounted = mounted_stale;
-                return status(q.outcome);
-            }
-            have = q.outcome == done && q.value == 0;
-        }
+        bool have;
+        const U32 asked = child_record(path, reinterpret_cast<const char*>(entry + 11), record, have, mounted);
+        if (asked != xyf::usbp::s_ok) return asked;
         bytes += list_entry(entry, have, record, out + bytes, capacity - bytes);
         ++count;
     }
@@ -688,10 +768,10 @@ uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t cap
 
 void release(volatile uint32_t& mounted) {
     if (!mounted) return;
-    unmount();                                                           // op 9 (a link error: A closes on its own)
+    unmount(); // op 9 (a link error: A closes on its own)
     mounted = 0;
 }
 
-#include "file_client_write.ipp"   // the write commands
+#include "file_client_write.ipp" // the write commands
 }}
 #endif

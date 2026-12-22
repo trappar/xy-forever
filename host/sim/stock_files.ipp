@@ -5,6 +5,7 @@ struct Handle {
     int fd = -1;
     int watch = -1; // its index in XYF_SIM_WATCH_READS (-1: not watched)
     DIR* dir = 0;
+    std::string folder, name; // a folder's host path and the entry its next read returns
 };
 const unsigned max_handles = 64;
 Handle handles[max_handles];
@@ -242,7 +243,32 @@ int stat_record(const char* path, uint32_t* out) {
     memcpy(out, record, sizeof(record));
     return 0;
 }
-const uint32_t dir_handles = 0x8aa98000u, dirents = 0x8aa90000u, dirent_bytes = 0x120u;
+// A folder handle as yaffs keeps it (1.2.1 listing 889fb51e): the entry last read at its start, the object the next
+// read returns at +0x214 (type +0x64, length +0x68; a file with more than one name is a hardlink, type 4: +0x68 its
+// file's object); the object before it keeps its place, as yaffs's do. Read ahead from the host folder: "." and ".." never listed.
+const uint32_t dir_handles = 0x8aa90000u, dir_bytes = 0x400u, dirent_bytes = 0x10cu;
+const uint32_t dir_next = 0x214u, dir_objects = 0x230u, object_stride = 0x70u; // two entries' objects, two each
+void look_ahead(int i) {
+    const uint32_t at = dir_handles + uint32_t(i) * dir_bytes;
+    const uint32_t object =
+        r32(at + dir_next) == at + dir_objects ? at + dir_objects + 2 * object_stride : at + dir_objects;
+    const uint32_t file = object + object_stride;
+    w32(at + dir_next, 0);
+    dirent* e;
+    do e = readdir(handles[i].dir);
+    while (e && (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")));
+    if (!e) return;
+    struct stat st = {};
+    if (lstat((handles[i].folder + "/" + e->d_name).c_str(), &st)) st.st_mode = e->d_type == DT_DIR ? S_IFDIR : S_IFREG;
+    const uint32_t type = S_ISLNK(st.st_mode) ? 2 : S_ISDIR(st.st_mode) ? 3 : 1;
+    const bool hard = type == 1 && st.st_nlink > 1;
+    w32(file + 0x64, type);
+    w32(file + 0x68, type == 1 ? uint32_t(st.st_size) : 0);
+    w32(object + 0x64, hard ? 4 : type);
+    w32(object + 0x68, hard ? file : r32(file + 0x68));
+    w32(at + dir_next, object);
+    handles[i].name = e->d_name;
+}
 uint32_t open_directory(const char* path) {
     std::string where;
     if (!mounted() || !to_host(path, where)) {
@@ -268,14 +294,16 @@ uint32_t open_directory(const char* path) {
             handles[i].dir = d;
             const size_t n = strlen(path);
             handles[i].library = n >= 20 && !strcmp(path + n - 20, "/xy-forever/firmware");
-            return dir_handles + i * 16;
+            handles[i].folder = where;
+            look_ahead(int(i));
+            return dir_handles + i * dir_bytes;
         }
     closedir(d);
     last_error = 24;
     return 0;
 }
 int directory_of(uint32_t handle) {
-    const uint32_t i = (handle - dir_handles) / 16;
+    const uint32_t i = (handle - dir_handles) / dir_bytes;
     return handle >= dir_handles && i < max_handles && handles[i].used && handles[i].directory ? int(i) : -1;
 }
 uint32_t next_entry(uint32_t handle) {                 // yaffs_dirent: type at +10, name at +11
@@ -284,16 +312,14 @@ uint32_t next_entry(uint32_t handle) {                 // yaffs_dirent: type at 
         last_error = 9;
         return 0;
     }
-    for (;;) {
-        dirent* e = readdir(handles[i].dir);
-        if (!e) return 0;
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        const uint32_t at = dirents + uint32_t(i) * dirent_bytes;
-        memset(host(at), 0, dirent_bytes);
-        w8(at + 10, e->d_type == DT_DIR ? 4 : e->d_type == DT_LNK ? 10 : 8);   // yaffs reports links (DT_LNK)
-        strncpy(static_cast<char*>(host(at + 11)), e->d_name, 255 < dirent_bytes - 12 ? 255 : dirent_bytes - 12);
-        return at;
-    }
+    const uint32_t at = dir_handles + uint32_t(i) * dir_bytes;
+    if (!r32(at + dir_next)) return 0;
+    const uint32_t type = r32(r32(at + dir_next) + object_stride + 0x64);
+    memset(host(at), 0, dirent_bytes);
+    w8(at + 10, type == 3 ? 4 : type == 2 ? 10 : 8);                          // yaffs reports links (DT_LNK)
+    strncpy(static_cast<char*>(host(at + 11)), handles[i].name.c_str(), 255);
+    look_ahead(i);
+    return at;
 }
 int close_directory(uint32_t handle) {
     const int i = directory_of(handle);

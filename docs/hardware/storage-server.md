@@ -16,6 +16,13 @@ data body, and B waits for it without a timeout**, so a refusal must have the sa
 | read `0x11907368` (`889f6cd6`) | `0x2a` read | streamed |
 | write `0x11907710` (`889f6dca`) | `0x2b` write; `0x15` / `0x16` boot-partition sector writes | none |
 
+**Our page of a folder:** `0x2f` with `file_engine::list_page` in its word `+0x18` (0 in the stock request) asks our A
+for up to 1 KiB of ready entries (name, kind, size) instead of one readdir and one stat per name. A reads them in
+`storage_server_list.ipp`: `yaffs_readdir` returns the folder's own `yaffs_DIR` (dirent at its start) and moves on; the object
+of the next entry is at `+0x214`, its type at `+0x64`, a file's length or a hardlink's file at `+0x68`. The read itself
+loads lazily mounted details (`88a0142e` -> `88a00f26`), and a delete moves an open folder on (`889fb350`). For
+`/yaffs2` it needs the read-only session; with the write window open B asks name by name.
+
 There is no rename and no format request. A's slave interrupt answers the link handshake
 (ops 1 and 10) by itself in every mode, so a B that restarts alone talks to the old A.
 

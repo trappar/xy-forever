@@ -1,14 +1,16 @@
 // One quarantine seam, before engine entry, mounts or FD dispatch: the busy reply (product) and the admission rehearsal's staging (lab).
-U32 zero_body[128] XYF_DATA __attribute__((aligned(32))) = {};
+U32 zero_body[file_engine::list_bytes / 4] XYF_DATA __attribute__((aligned(32))) = {};
 void storage_busy_reply(U32 request, Stock121PeerSession& session) {
     const U32 cls = word(request), op = byte(request + 5);
-    const U32 bytes = cls == file_engine::query_class ? (op == 0x23 ? 12u :
-                                                         op == 0x31 ? 8u :
-                                                                      52u) :
-                      cls == sector_class             ? (op == 0x2f ? 0x10cu :
-                                                         op == 0x11 ? 512u :
-                                                                      0u) :
-                                                        0u;
+    const U32 bytes =
+        cls == file_engine::query_class ? (op == 0x23 ? 12u :
+                                           op == 0x31 ? 8u :
+                                                        52u) :
+        cls == sector_class ? (op == 0x2f ?
+                                   (word(request + 0x18) & file_engine::list_page ? file_engine::list_bytes : 0x10cu) :
+                               op == 0x11 ? 512u :
+                                            0u) :
+                              0u;
     if (bytes) {
         // Stock query/readdir/one-sector receivers require their body even on refusal.
         // A zero sector of its own, never staging/default scratch.

@@ -51,7 +51,13 @@ struct Files {
     uint32_t fat; // the upload's target is on /fat32 (upload: fat_temp; commit: replace)
     char upload[240]; // SendObject's temporary file (file_engine::upload_name; /fat32: fat_temp)
     char put[64]; // the name of an upload just committed into xy-forever/inbox ("" none; usb_menu takes it)
-    uint8_t page[M::page * (6 + 255)] __attribute__((aligned(4))); // one list page (file_client::list_entry)
+    // The folder being listed stays open on A between the responder's pages, so each entry is read once: its handle (0
+    // none), the mount it is valid in (file_client::mount_epoch), the skip its next page starts at, and the entries read
+    // but not yet given: page[dir_at, dir_end), dir_more when A has more. Closed at its end, before any other call and
+    // when the operation ends (list_end).
+    uint32_t dir, dir_epoch, dir_next, dir_at, dir_end, dir_more;
+    char dir_path[240];
+    uint8_t page[M::page * (6 + 255)] __attribute__((aligned(4))); // entries read (file_client::list_entry)
 };
 void files_init(Files& f, volatile uint32_t* mounted, uint32_t (*on_change)());
 M::FileOps file_ops(Files& f); // the adapter (context: &f)
@@ -59,6 +65,7 @@ M::FileOps file_ops(Files& f); // the adapter (context: &f)
 // (none left: 0 too), else the failure (M::f_*). The adapter's next write and close call it first. A read-ahead
 // still out is collected and dropped first.
 int collect(Files& f);
+void list_end(Files& f); // the folder being listed closed, its unread entries dropped
 void drop_ahead(Files& f); // the read-ahead ended (its request out collected, bounded)
 struct Session {
     M::Responder responder;

@@ -18,7 +18,7 @@ class Sha256;
 //   query     889f8e36: 0x22 stat (0x34-byte record), 0x23 statfs (0x0c bytes)
 //   read      889f6c5c: 0x2a read (<= chunk bytes)
 //   write     889f8c10: 0x2b write (<= chunk bytes)
-//   readdir   889f88ac: 0x2f readdir (one 0x10c-byte entry)
+//   readdir   889f88ac: 0x2f readdir (one 0x10c-byte entry, or a page of entries: file_engine::list_page)
 // Bounds: request_ms per request, change_ms for the ones that may change storage or wait for a
 // read-write mount or checkpoint (op 8, op 9, mkdir, unlink, rmdir, a write open, write, close, the
 // rename_to access). Past its bound the
@@ -191,20 +191,21 @@ struct Open {
 uint32_t read_file(const char* path, uint32_t offset, bool ranged, uint8_t* out, uint32_t capacity, uint32_t& bytes,
                    volatile uint32_t& mounted, Open* left = 0);
 void finish_read(const Open& left, volatile uint32_t& mounted);     // probe, close; link: mounted_stale
-// LIST: one page of a folder (opendir, readdir past skip entries, then entries with a stat
-// each while they fit capacity and max_page, closedir); more = 1 when the page ended before the
-// folder did. mounted as read_file. A folder A cannot open is s_not_found (EMFILE: s_storage); a
+// LIST: one page of a folder (opendir, one page request to A for the entries past skip that fit capacity,
+// closedir); more = 1 when the page ended before the folder did. A reads names, kinds and sizes itself
+// (file_engine::list_page); where it can't now (/yaffs2 with the write window open) B reads past skip entries and asks
+// a readdir and a stat for each, at most max_page. mounted as read_file. A folder A cannot open is s_not_found (EMFILE: s_storage); a
 // readdir A refused (folder_error) is s_storage after the closedir: never an ok, short page.
 static const uint32_t max_page = 64;
 uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
               uint32_t& bytes, volatile uint32_t& mounted);
-// LIST's entries from a folder the caller holds open (opendir; it closes it): up to max_page entries (each with a
-// stat, as LIST's) while they fit capacity, read on from where the last call ended, so a large folder is read once
+// LIST's entries from a folder the caller holds open (opendir; it closes it): entries (in A's pages, or
+// one by one as LIST's) until there are enough, while they fit capacity, read on from where the last call ended, so a large folder is read once
 // (LIST's skip reads past every earlier entry again). more = 0 once the folder ended. A failed request is its status
 // (link: mounted_stale; the folder is then A's to close); folder_error is s_storage.
 uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
-                   uint32_t& bytes, volatile uint32_t& mounted);
-void release(volatile uint32_t& mounted);                           // op 9 when mounted
+                   uint32_t& bytes, volatile uint32_t& mounted, uint32_t enough = max_page);
+void release(volatile uint32_t& mounted); // op 9 when mounted
 // Counts every op 8 and op 9 sent (op 9 closes B's files on A, so an fd kept across requests is valid only while
 // this stays the same; file.read_stream).
 uint32_t mount_epoch();
@@ -243,8 +244,8 @@ Reply copy_blob_piece();
 // put_blob_start's answer (left out: left_poll): value a status, error the bytes A wrote.
 Reply create_blob(const char* path);
 Reply put_blob_start(const uint8_t* data, uint32_t count);
-uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why = 0);   // why: detail
-uint32_t make_folders(const char* path, volatile uint32_t& mounted);  // open_write's mkdir -p alone (mounted)
+uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why = 0); // why: detail
+uint32_t make_folders(const char* path, volatile uint32_t& mounted); // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);
 uint32_t close_write(int fd, volatile uint32_t& mounted);
 // buffer: piece_max bytes for piece_max reads (0: 1 KiB reads into the stack); sha: the same bytes hashed into it

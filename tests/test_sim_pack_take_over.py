@@ -175,7 +175,7 @@ class PackTakeOver(I.PackSetup):
         self.sim.set('hold_clock', 1)  # device time moves by the test's advances alone: each run as the last
         self.addCleanup(self.sim.set, 'hold_clock', 0)
         first, last = self.take_over_window(seed)
-        self.assertGreater(last - first, 30)  # every file's copy, blob and link, and the records
+        self.assertGreater(last - first, 48)  # every file's copy, blob and link, and the records
         for at in range(first, last + 2):
             with self.subTest(cut_after=at):
                 self.restore(seed)
@@ -192,25 +192,31 @@ class PackTakeOver(I.PackSetup):
                 self.assertIsNone(self.off())
 
     def take_over_window(self, seed):
-        """The storage operations, counted from menu.converge, of the take-over step: (its first, its last). Measured
-        from the start each cut run makes (restore), so the operations before the step are theirs."""
+        """The storage operations, counted from menu.converge, to cut after: (the first, the last). First: the one that
+        writes the plan's record, found by cutting (a sample could come many operations later), as a cut from there on
+        goes on at the next start. Last: the take-over step's."""
+        mark = self.root / MARK
+        for first in range(1, 20):
+            self.restore(seed)
+            cuts = self.sim.status()['cuts']
+            self.converge(cut_after=first)
+            self.until(lambda: self.sim.status()['cuts'] == cuts + 1, 'the cut')
+            if mark.exists() and mark.read_text() == PLAN_RUNNING:
+                break
+            self.until(lambda: self.sim.status()['listening'], 'the restart')
+        else:
+            self.fail("the plan's record never written")
+        self.until(lambda: self.sim.status()['listening'], 'the restart')
         self.restore(seed)
         ops = self.sim.status()['storage_ops']
         self.converge()
-        first = running = None
+        seen = False
         while not self.finished():
-            code, f = device_jobs.job_status(self.dev)
-            taking = code == ids.S_OK and f['plan_label'] == 'Taking over Theirs'
+            taking = self.taking()
             done = self.sim.status()['storage_ops'] - ops
-            mark = self.root / MARK
-            if running is None and mark.exists() and mark.read_text() == PLAN_RUNNING:
-                running = done  # the plan's record says it runs: a cut from here goes on at the next start
-            if taking and first is None:
-                # It may have begun a moment before it was seen; its label shows as it is picked, before its first
-                # operation, so never before the record that makes a cut go on.
-                first = max(1, done - 2, running or done)
-            if first is not None and not taking:
+            if seen and not taking:
                 return first, done
+            seen = seen or taking
             self.sim.advance(2)
         self.fail('the take-over step never seen')
 

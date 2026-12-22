@@ -50,6 +50,8 @@ void files_init(Files& f, volatile uint32_t* mounted, uint32_t (*on_change)()) {
     f.ahead_left = f.ahead_half = f.ahead_at = f.ahead_end = f.ahead_asked = 0;
     f.put[0] = 0;
     f.fat = 0;
+    f.dir = f.dir_epoch = f.dir_next = f.dir_at = f.dir_end = f.dir_more = 0;
+    f.dir_path[0] = 0;
     for (uint32_t i = 0; i != max_open; ++i) {
         f.open[i] = -1;
         f.open_write[i] = 0;
@@ -57,11 +59,21 @@ void files_init(Files& f, volatile uint32_t* mounted, uint32_t (*on_change)()) {
 }
 #if defined(__bfin__) || defined(XYF_SIM)
 namespace {
-const uint32_t entry_room = 6 + C::max_name;
-static_assert(sizeof(Files::page) == M::page * entry_room, "one list page");
+static_assert(sizeof(Files::page) == M::page * (6 + C::max_name) && sizeof(Files::page) >= file_engine::list_bytes,
+              "a page");
+static_assert(sizeof(Files::dir_path) == file_engine::max_path, "a folder's path");
 Files& of(void* c) {
     ++static_cast<Files*>(c)->requests;
+    list_end(*static_cast<Files*>(c)); // (list itself goes on: listing)
     return *static_cast<Files*>(c);
+}
+bool dir_valid(const Files& f) { return f.dir && *f.mounted == 1 && C::mount_epoch() == f.dir_epoch; }
+// The folder of f.page's entries, open where the last page ended: the same path at the next skip.
+bool listing(const Files& f, const char* folder, uint32_t skip) {
+    if (!f.dir_path[0] || skip != f.dir_next || (f.dir_more && !dir_valid(f))) return false;
+    uint32_t i = 0;
+    while (folder[i] && folder[i] == f.dir_path[i]) ++i;
+    return folder[i] == f.dir_path[i];
 }
 int fail(Files& f, const C::Reply& r) {
     if (r.outcome == C::link || r.outcome == C::lost || r.outcome == C::busy) {
@@ -105,29 +117,62 @@ void name_copy(char* out, const uint8_t* name, uint32_t n) {
     for (uint32_t i = 0; i != n; ++i) out[i] = char(name[i]);
     out[n] = 0;
 }
+// Opens folder for a listing from its start: P::s_ok, else the status (as file_client::list's).
+uint32_t list_begin(Files& f, const char* folder) {
+    if (file_engine::decide_engine(file_engine::op_list, folder) != file_engine::allow) return P::s_refused;
+    const uint32_t ready = C::mount_ready(*f.mounted);
+    if (ready != P::s_ok) return ready;
+    const C::Reply d = C::opendir(folder);                          // op 0x2e
+    if (d.outcome == C::link) *f.mounted = C::mounted_stale;
+    if (d.outcome) return C::status(d.outcome);
+    if (!d.value || d.value == -1) return d.error == C::emfile ? P::s_storage : P::s_not_found;
+    f.dir = uint32_t(d.value);
+    f.dir_epoch = C::mount_epoch();
+    f.dir_more = 1;
+    uint32_t i = 0;
+    for (; folder[i]; ++i) f.dir_path[i] = folder[i];               // < max_path: decide_engine checked
+    f.dir_path[i] = 0;
+    return P::s_ok;
+}
 int list(void* c, const char* folder, xyf_core::U32 skip, M::Entry* out, xyf_core::U32 room, xyf_core::U32& count,
          xyf_core::U32& more) {
-    Files& f = of(c);
+    Files& f = *static_cast<Files*>(c);
+    ++f.requests;
     count = more = 0;
+    const bool goes_on = listing(f, folder, skip);
+    if (!goes_on) list_end(f);
     if (f.link) return M::f_link;
-    if (room > M::page) room = M::page;
-    uint32_t n = 0, bytes = 0, more_out = 0;
-    uint8_t* const page_buffer = f.page;
-    const uint32_t code = C::list(folder, skip, page_buffer, room * entry_room, n, more_out, bytes, *f.mounted);
-    more = more_out;
-    if (code != P::s_ok) return from_status(f, code);
-    uint32_t at = 0;
-    for (uint32_t i = 0; i != n && count != room && at + 6 <= bytes; ++i) {
-        const uint8_t* e = page_buffer + at;
+    uint32_t n = 0, bytes = 0, more_out = 0, code = P::s_ok;
+    if (!goes_on && skip) {                                         // from the middle: a page of its own
+        code = C::list(folder, skip, f.page, sizeof(f.page), n, more_out, bytes, *f.mounted);
+        if (code != P::s_ok) return from_status(f, code);
+        f.dir_end = bytes;
+    } else {
+        if (!goes_on) code = list_begin(f, folder);
+        if (code == P::s_ok && f.dir_at == f.dir_end && f.dir_more) {
+            f.dir_at = f.dir_end = 0;
+            code = C::list_more(f.dir, folder, f.page, sizeof(f.page), n, more_out, bytes, *f.mounted, room);
+            f.dir_end = bytes;
+            f.dir_more = more_out;
+        }
+        if (code != P::s_ok) {
+            list_end(f);
+            return from_status(f, code);
+        }
+    }
+    while (count != room && f.dir_at + 6 <= f.dir_end) {
+        const uint8_t* e = f.page + f.dir_at;
         const uint32_t name_bytes = e[5];
-        if (at + 6 + name_bytes > bytes) break;
+        if (f.dir_at + 6 + name_bytes > f.dir_end) break;
         out[count].kind = e[0];
-        out[count].size = uint32_t(e[1]) | uint32_t(e[2]) << 8 | uint32_t(e[3]) << 16 | uint32_t(e[4]) << 24;
+        out[count].size = P::get32(e + 1);
         name_copy(out[count].name, e + 6, name_bytes);
         ++count;
-        at += 6 + name_bytes;
+        f.dir_at += 6 + name_bytes;
     }
-    if (count < n) more = 1;                                        // the rest comes with the next page
+    more = f.dir_at != f.dir_end || more_out || f.dir_more;
+    f.dir_next = skip + count;
+    if (!more || (!goes_on && skip)) list_end(f);
     return 0;
 }
 int stat(void* c, const char* path, M::Entry& out) {
@@ -246,6 +291,13 @@ int read(void* c, int fd, xyf_core::Byte* out, xyf_core::U32 n) {
     return r.value;
 }
 }
+void list_end(Files& f) {
+    const uint32_t dir = f.dir;
+    const bool valid = dir_valid(f);
+    f.dir = f.dir_at = f.dir_end = f.dir_more = 0;
+    f.dir_path[0] = 0;
+    if (dir && valid && !f.link && C::closedir(dir).outcome == C::link) *f.mounted = C::mounted_stale; // op 0x30
+}
 void drop_ahead(Files& f) {
     if (f.ahead_asked) {
         f.ahead_asked = 0;
@@ -256,6 +308,7 @@ void drop_ahead(Files& f) {
     f.ahead_left = f.ahead_at = f.ahead_end = 0;
 }
 int collect(Files& f) {
+    list_end(f);
     drop_ahead(f);
     if (f.write_fd < 0) return 0;
     const uint32_t n = f.write_n;

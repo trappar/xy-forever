@@ -149,7 +149,11 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         if (dir) track_dir(dir);
         break;
     }
-    case file_engine::run_readdir: stock<0x889f6b7cu, void>(request); break;
+    case file_engine::run_readdir:
+        if (word(request + 0x18) & file_engine::list_page)
+            serve_list(request, handle, word(request + 0x18), storage, session);
+        else stock<0x889f6b7cu, void>(request);
+        break;
     case file_engine::run_query: stock<0x889f72e4u, void>(request); break;
     default: {
         const U32 error = action == file_engine::refuse_handle || action == file_engine::refuse_mount ? error_badf :
@@ -161,9 +165,9 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             // 0x34 bytes, 0x23 statfs 0x0c, 0x31 a 64-bit value 8). Refuse with a zeroed one
             // of that size (stat/statfs -1 with the errno; 0x31 value 0).
             const U32 bytes = op == 0x23u ? 0x0cu : op == 0x31u ? 8u : 0x34u;
-            for (U32 i = 0; i != dirent_bytes / 4; ++i) dirent_zero[i] = 0;
-            stock<0x889f4f10u, void>(XYF_ADDR(U32, dirent_zero), bytes);
-            word(request + 0x20) = XYF_ADDR(U32, dirent_zero);
+            for (U32 i = 0; i != bytes / 4; ++i) folder_body[i] = 0;
+            stock<0x889f4f10u, void>(XYF_ADDR(U32, folder_body), bytes);
+            word(request + 0x20) = XYF_ADDR(U32, folder_body);
             word(request + 0x24) = bytes;
             session.reply(request, op == 0x31u ? 0u : 0xffffffffu, error);
             ++r.refused;
@@ -171,16 +175,12 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             return;
         }
         if (vtable == sector_class && op == 0x2fu) {
-            // b's readdir always waits for a 0x10c-byte entry (stock 889f6b7c sends one
+            // b's readdir always waits for a 0x10c-byte entry, or a page (stock 889f6b7c sends one
             // even at the end of a folder). A refusal without it froze b inside its USB
             // interrupt. Refuse with a zeroed entry, the errno and result -1 (not
             // the stock end of folder, 0, so B's file.list reports it; the stock result is A's
             // dirent address, any nonzero word, so the body travels the same way).
-            for (U32 i = 0; i != dirent_bytes / 4; ++i) dirent_zero[i] = 0;
-            stock<0x889f4f10u, void>(XYF_ADDR(U32, dirent_zero), dirent_bytes); // as stock (cache)
-            word(request + 0x20) = XYF_ADDR(U32, dirent_zero);
-            word(request + 0x24) = dirent_bytes;
-            session.reply(request, 0xffffffffu, error);
+            refuse_folder(request, session, error);
             ++r.refused;
             note(op, action, 0xfffdu);
             return;
