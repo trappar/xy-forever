@@ -242,6 +242,8 @@ class MtpSessionTests(unittest.TestCase):
         self.enter()
         self.opened()
         folder = self.c.named(self.folder('user'))['many']
+        for _ in range(15):  # past the idle menu's storage cleanup, whose requests would count too
+            self.sim.advance(1000)
         before = self.sim.status()['to_a']
         # MTP shows files and folders; a link is neither
         shown = {name for name, (kind, _) in want.items() if kind != 2}

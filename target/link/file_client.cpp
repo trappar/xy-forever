@@ -378,9 +378,8 @@ uint32_t open_failed(const char* path, bool folder, uint32_t error, volatile uin
     const Reply r = stat(path, record);
     if (r.outcome == link) mounted = mounted_stale;
     if (r.outcome) return status(r.outcome);
-    if (r.value) return r.error == enoent ? xyf::usbp::s_not_found : xyf::usbp::s_storage;
-    const bool is_folder = (xyf::usbp::get32(record + 8) & 0xf000u) == 0x4000u;
-    return is_folder == folder ? xyf::usbp::s_storage : xyf::usbp::s_not_found;
+    if (!r.value || r.error != enoent) return xyf::usbp::s_storage;
+    return folder ? missing(path, mounted) : xyf::usbp::s_not_found;
 }
 Reply statfs(const char* path, uint8_t* space) { return query(path, 0x23, space, space_bytes); }
 // A read request into dest (count bytes, the client's own buffer: data_buffer or stream_buffer) built and submitted
@@ -679,6 +678,41 @@ uint32_t folder_page(uint32_t folder, const char* path, uint32_t skip, bool last
     bytes = n;
     return xyf::usbp::s_ok;
 }
+}
+
+// Its folder's names, a page a request. A folder that does not open: is that one missing?
+uint32_t missing(const char* path, volatile uint32_t& mounted) {
+    char at[file_engine::max_path];
+    U32 n = 0;
+    for (; path[n] && n != sizeof(at) - 1; ++n) at[n] = path[n];
+    for (;;) {
+        while (n && at[n - 1] == '/') --n;
+        at[n] = 0;
+        while (n && at[n - 1] != '/') --n;
+        if (n < 2) return xyf::usbp::s_storage; // (the volume itself)
+        const char* const name = at + n;
+        at[--n] = 0;
+        const Reply d = opendir(at);
+        if (d.outcome == link) mounted = mounted_stale;
+        if (d.outcome) return status(d.outcome);
+        if (!d.value || d.value == -1) continue;
+        uint8_t page[2 * (6 + max_name)];
+        uint32_t count = 0, more = 1, bytes = 0, code = xyf::usbp::s_ok;
+        bool found = false;
+        while (more && !found && code == xyf::usbp::s_ok) {
+            code = folder_page(U32(d.value), at, 0, false, page, sizeof(page), count, bytes, more, mounted);
+            for (U32 e = 0; e < bytes && !found; e += 6u + page[e + 5]) {
+                U32 k = 0;
+                while (k != page[e + 5] && name[k] && char(page[e + 6 + k]) == name[k]) ++k;
+                found = k == page[e + 5] && !name[k];
+            }
+        }
+        if (code == xyf::usbp::s_link) return code; // nothing more is sent
+        const Reply c = closedir(U32(d.value));
+        if (c.outcome == link) mounted = mounted_stale;
+        if (c.outcome) return status(c.outcome);
+        return code != xyf::usbp::s_ok ? code : found ? xyf::usbp::s_storage : xyf::usbp::s_not_found;
+    }
 }
 
 uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,

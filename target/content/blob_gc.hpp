@@ -7,7 +7,10 @@
 namespace xyf { namespace blob {
 // One complete reachability snapshot, using 4 MiB of the completed job's reusable
 // workspace (not its status/slot or MTP's reserved slot). Each kept list is streamed
-// once. Invalid/newer/oversized lists stop before any deletion. Sort the raw hashes
+// once. Invalid/newer/oversized lists stop before any deletion, and so does one cut short, where that shows: a pack's
+// record counts its files (one line each), and a firmware's files.sha256 is sorted, so manifest.json or os.ldr follows
+// content/. (Nothing says how long a firmware's content.sha256 is.) A list is missing only when its name is: a link to
+// nothing is not. Sort the raw hashes
 // in bounded heap steps, then read the blob folder once through one open folder
 // (one readdir per step: a listing by index costs a readdir per entry before it, every
 // time, minutes over a few thousand blobs), keeping each unreferenced blob's hash after
@@ -103,7 +106,7 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         return 0;
     case 14: // the live set stays reachable for such an entry: the content record's hashes, else the migrated base's
         g.fd = io.open(content::record_path, false);
-        if (g.fd < 0 && g.fd != -2) return -1;
+        if (g.fd < 0 && (g.fd != -2 || io.absent(content::record_path) != 1)) return -1;
         g.before = g.refs.count;
         g.digits = 0;
         g.stage = g.fd < 0 ? 12u : 15u;
@@ -148,6 +151,7 @@ template<class Io> int collect_step(Collect& g, Io& io) {
     case 13:
         g.fd = io.open(g.path, false);
         if (g.fd == -2) {
+            if (io.absent(g.path) != 1) return -1;
             g.stage = 4;
             return 0;
         }
@@ -168,12 +172,22 @@ template<class Io> int collect_step(Collect& g, Io& io) {
             return 0;
         }
         if (manifest::list_end(g.reader) != manifest::list_ok) return -1;
+        if (!g.area && g.which) {
+            static const char content[] = "content/";
+            uint32_t same = 0;
+            while (content[same] && g.reader.previous[same] == content[same]) ++same;
+            if (!content[same]) return -1; // cut short
+        }
         g.stage = 3;
         return 0;
     case 3:
         n = io.close(g.fd);
         g.fd = -1;
         if (n) return -1;
+        g.stage = g.area == 1 ? 16u : 4u;
+        return 0;
+    case 16: // a pack's list: a line for each file its record counts (0: not known)
+        if (g.reader.count < io.pack_files(g.entry + sizeof(pack_records))) return -1;
         g.stage = 4;
         return 0;
     case 4:

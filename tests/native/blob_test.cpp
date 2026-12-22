@@ -78,6 +78,11 @@ struct Io {
     std::map<std::string, uint32_t> children(const char* folder) const {
         std::map<std::string, uint32_t> found;
         const std::string prefix = std::string(folder) + "/";
+        for (const std::string& link : dangling) // (each lies in a folder of its own)
+            if (!link.compare(0, prefix.size(), prefix)) {
+                const size_t slash = link.find('/', prefix.size());
+                found[link.substr(prefix.size(), slash - prefix.size())] = slash == std::string::npos ? 2 : 1;
+            }
         for (auto f = files.lower_bound(prefix); f != files.end() && !f->first.compare(0, prefix.size(), prefix); ++f) {
             const std::string tail = f->first.substr(prefix.size());
             const size_t slash = tail.find('/');
@@ -113,6 +118,10 @@ struct Io {
         left.pop_back();
         return 1;
     }
+    std::set<std::string> dangling; // links to nothing: open calls them missing, their folder lists them
+    int absent(const char* p) { return !files.count(p) && !dangling.count(p); }
+    std::map<std::string, uint32_t> counts; // a pack's files, by its record
+    uint32_t pack_files(const char* id) { return counts.count(id) ? counts[id] : 0; }
     int close_dir(uint32_t dir) { return folders.erase(dir) ? 0 : -1; }
 };
 static std::string digest(const std::string& data, uint8_t* out = nullptr) {
@@ -284,7 +293,7 @@ TEST_CASE("the live factory set stays while a firmware without content of its ow
 TEST_CASE("an Open-XY overlay retains the migrated factory set until the last overlay is gone") {
     Io io;
     const std::string entry = "/yaffs2/xy-forever/firmware/overlay/files.sha256";
-    io.files[entry] = digest("overlay") + "  content/display/a.svg\n";
+    io.files[entry] = digest("overlay") + "  content/display/a.svg\n" + digest("os") + "  os.ldr\n";
     io.files[xyf::content::managed_list] = digest("base") + "  samples/s.wav\n";
     for (const char* data : {"base", "gone", "overlay"}) io.files[blob(data)] = data;
     REQUIRE(collect(io) >= 0);
@@ -295,4 +304,29 @@ TEST_CASE("an Open-XY overlay retains the migrated factory set until the last ov
     REQUIRE(collect(io) >= 0);
     CHECK_FALSE(io.files.count(blob("base")));
     CHECK_FALSE(io.files.count(blob("overlay")));
+}
+
+TEST_CASE("a list that shows it was cut, or is a link to nothing, frees nothing; every whole one counts") {
+    const std::string base = "/yaffs2/xy-forever/", own = base + "firmware/own/files.sha256";
+    const std::string pack = base + "pack-records/p/xyf-pack-v1.sha256";
+    const std::string one = digest("one"), two = digest("two"), file = one + "  content/a.svg\n";
+    const std::string sound = one + "  a.wav\n", image = one + "  os.ldr\n", record = one + "  manifest.json\n";
+    const auto frees = [&](const std::string& path, const std::string& list, uint32_t count = 0) {
+        Io io;
+        if (list.empty()) io.dangling.insert(path);
+        else io.files[path] = list;
+        if (count) io.counts["p"] = count;
+        for (const char* data : {"one", "dead"}) io.files[blob(data)] = data;
+        const bool freed = collect(io) >= 0;
+        CHECK(io.files.count(blob("dead")) == !freed);
+        if (!freed) CHECK(io.files.count(blob("one")));
+        return freed;
+    };
+    for (const std::string& whole : {file + record + image, file + image, record + image, image})
+        CHECK(frees(own, whole));
+    CHECK_FALSE(frees(own, file));
+    CHECK(frees(pack, sound + two + "  b.wav\n", 2));
+    CHECK(frees(pack, sound)); // no record, or one without the count
+    CHECK_FALSE(frees(pack, sound, 2));
+    for (const std::string& path : {own, pack, base + "firmware/own/content.sha256"}) CHECK_FALSE(frees(path, ""));
 }

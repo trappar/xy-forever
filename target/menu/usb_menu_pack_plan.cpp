@@ -62,6 +62,12 @@ bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes, U
     if (files) *files = json::unsigned_value(json::get(d.root, "files"), size_) ? U32(size_) : 0u;
     return true;
 }
+U32 ContentIo::pack_files(const char* id) {
+    char source[xpk::name_bytes];
+    uint8_t runs = 0;
+    U32 files = 0;
+    return !link && pack_record_read(id, source, runs, 0, &files) ? files : 0u;
+}
 static void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, uint8_t runs) {
     if (a.count == xpk::max_packs) {
         a.overflow = 1;

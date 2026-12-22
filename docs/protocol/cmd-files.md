@@ -10,7 +10,7 @@ passes `max_read`) and 64 entries per page. The device keeps the folder open aft
 at `skip` plus `count`; any other request, or 1 s without one, closes it, and a page then opens it again and passes over `skip` entries. A folder that changes
 between pages may show an entry twice or not at all; a page with `more` 1 may hold no entries. A path the device's file policy refuses (outside `/yaffs2` and
 `/fat32`, an empty, `.` or `..` part, a control byte) is `refused`; a request whose length does not match its path is `bad_request`; a folder that does not
-exist (or a file) is `not_found`. Reads only: the write window stays as it is.
+exist is `not_found`, one that cannot be read (or a file) `storage`. Reads only: the write window stays as it is.
 
 | Request field (12 to 244 bytes) | Type | Meaning |
 |---|---|---|
