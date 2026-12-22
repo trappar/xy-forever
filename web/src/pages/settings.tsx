@@ -27,11 +27,10 @@ export default function SettingsPage() {
         <Reading query={settingsQuery} what="the settings" />
       </>
     );
-  const { device } = data;
   return (
     <div className="flex max-w-[880px] flex-col gap-10" data-testid="settings">
       <PageTitle>Settings</PageTitle>
-      {device.newer && (
+      {data.newer && (
         <p role="status" className="m-0 text-primary">
           settings.json is from a newer XY Forever: kept unchanged.
         </p>
@@ -45,8 +44,8 @@ export default function SettingsPage() {
               label={s.label}
               note={s.note}
               values={s.values}
-              value={device.values[s.name]}
-              disabled={device.newer}
+              value={data.values[s.name]}
+              disabled={data.newer}
               onPick={(v) => void pickSetting(s.name, v)}
             />
           ))}

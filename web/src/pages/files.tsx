@@ -3,21 +3,21 @@
 // in place by its chevron. Changes are allowed only in the write area (manage/model.ts: the device refuses the rest too);
 // removals ask first.
 import { Fragment, useState } from 'react';
-import type { ChangeEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DirEntry } from 'xy-forever';
 import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { ChevronRight } from '@/components/icons.tsx';
-import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
+import { ChooseFile, IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '@/app/ask.tsx';
-import { foundPacksChanged } from '@/manage/data.ts';
-import { device, linkLost, queryClient, useAction } from '@/link/device.ts';
+import { filesChanged, foundPacksChanged } from '@/manage/data.ts';
+import { device, linkLost, useAction } from '@/link/device.ts';
 import {
   STORAGES,
   TOP,
@@ -43,10 +43,10 @@ async function list(path: string): Promise<DirEntry[]> {
     (a, b) => Number(a.kind !== 'folder') - Number(b.kind !== 'folder') || a.name.localeCompare(b.name),
   );
 }
-/** The folders shown, read again after a change at paths. */
-const refresh = (...paths: string[]): Promise<void> => {
+/** What a change at paths made old, read again. */
+const refresh = (...paths: string[]): Promise<unknown> => {
   paths.forEach(foundPacksChanged);
-  return queryClient.invalidateQueries({ queryKey: ['files'] });
+  return filesChanged(...paths);
 };
 const refuse = (why: string | null): void => {
   if (why) throw new Error(why);
@@ -122,7 +122,6 @@ export default function FilesPage() {
       for (const f of files) {
         const target = joinPath(cwd, f.name);
         refuse(changeRefusal(target));
-        foundPacksChanged(target);
         try {
           await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
             onProgress: (done, total) => progressAt('Uploading', done, total),
@@ -135,15 +134,16 @@ export default function FilesPage() {
       }
     } finally {
       sent();
+      if (client.connected) await refresh(...files.map((f) => joinPath(cwd, f.name))); // (some sent before a failure)
     }
-    await refresh();
   }, 'Uploading...');
   const newFolder = useAction(async () => {
     const name = await promptText('New folder', `In ${cwd}`, '', 'Create');
     if (name === null) return;
-    refuse(nameProblem(name) ?? changeRefusal(joinPath(cwd, name), true));
-    await device().makeDir(joinPath(cwd, name));
-    await refresh(); // (an empty folder: no size changes)
+    const path = joinPath(cwd, name);
+    refuse(nameProblem(name) ?? changeRefusal(path, true));
+    await device().makeDir(path);
+    await filesChanged(path); // (an empty folder: no pack's size changes)
   });
   /** Rename or move: the row's name becomes its full path, to change in place (nothing is replaced). */
   const [renaming, setRenaming] = useState<{ path: string; draft: string } | null>(null);
@@ -181,11 +181,6 @@ export default function FilesPage() {
     else await device().deleteFile(path);
     await refresh(path);
   });
-  const pick = (event: ChangeEvent<HTMLInputElement>): void => {
-    const files = [...(event.target.files ?? [])];
-    event.target.value = '';
-    if (files.length) upload.mutate(files);
-  };
 
   return (
     <section className="flex max-w-[1040px] flex-col gap-6">
@@ -211,12 +206,7 @@ export default function FilesPage() {
         </nav>
         {cwd === TOP ? null : writable ? (
           <>
-            <Button asChild>
-              <label className="cursor-pointer">
-                Upload
-                <input type="file" multiple hidden onChange={pick} />
-              </label>
-            </Button>
+            <ChooseFile label="Upload" multiple onFile={(_, files) => upload.mutate(files)} />
             <Button onClick={() => newFolder.mutate()}>New folder</Button>
           </>
         ) : (

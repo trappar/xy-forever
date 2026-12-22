@@ -26,6 +26,7 @@ import {
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
+import { Input } from '@/components/ui/input.tsx';
 import { ArrowRightLeft } from '@/components/icons.tsx';
 import {
   ChooseFile,
@@ -40,11 +41,14 @@ import {
 import { OpXy } from '@/components/op-xy.tsx';
 import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
-import { reread, rereadStopped, savePack, showChange, useLibrary } from '@/manage/data.ts';
+import { savePack, useLibrary } from '@/manage/data.ts';
+import { reread, rereadStopped, showChange } from '@/manage/shown.ts';
 import type { FirmwareRow, Library } from '@/manage/data.ts';
 import { device, linkLost, queryClient, useAction } from '@/link/device.ts';
 import { uploadSender } from '@/link/fast-upload.ts';
 
+/** The most characters a name field takes (a firmware's name: 47 bytes). */
+const NAME_MAX = 47;
 const WARNING = "XY Forever doesn't check what this firmware does. Only install firmware from someone you trust.";
 
 /** A file chosen or dropped: to add (replace: null) or to put in place of an added firmware's image. */
@@ -187,7 +191,7 @@ export default function FirmwarePage() {
         throw linkLost(client, error, `adding ${label}`) ?? error;
       } finally {
         sent();
-        if (client.connected) await reread('firmware', 'space');
+        if (client.connected) await reread('firmware', 'space', 'files');
       }
     },
   );
@@ -199,7 +203,7 @@ export default function FirmwarePage() {
   const saving = async (save: Promise<unknown>): Promise<void> => {
     try {
       await save;
-      rereadStopped();
+      void rereadStopped();
     } catch (error) {
       await reread('firmware');
       throw error;
@@ -345,7 +349,7 @@ export default function FirmwarePage() {
                         aria-label="Name"
                         onFocus={(e) => e.target.select()}
                         value={renaming.draft}
-                        maxLength={47}
+                        maxLength={NAME_MAX}
                         onChange={(e) => setRenaming({ id: row.id, draft: e.target.value })}
                         onKeyDown={renameKey(row)}
                         className="-my-px -ml-[11px] block min-h-11 w-[calc(100%+11px)] border border-primary bg-background px-2.5 py-1 text-xl outline-none focus-visible:outline-none"
@@ -475,12 +479,11 @@ export default function FirmwarePage() {
             {!chosen.replace && !chosen.official && (
               <label className="flex max-w-[420px] flex-col gap-1.5">
                 <span className="text-sm text-muted-foreground">Name it</span>
-                <input
+                <Input
                   value={name}
                   placeholder={chosen.bundle ? defaultOpenXyName(chosen.bundle) : 'My build'}
-                  maxLength={47}
+                  maxLength={NAME_MAX}
                   onChange={(e) => setName(e.target.value)}
-                  className="min-h-11 border border-input bg-background px-3 py-2 text-lg outline-none focus:border-foreground"
                 />
               </label>
             )}
