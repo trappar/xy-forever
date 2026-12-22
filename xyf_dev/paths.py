@@ -173,13 +173,19 @@ def verified_build():
     own = verified(PRODUCT)
     if own and own.get('source_sha256') == source:
         return PRODUCT, None
-    found = []
+    # Fresh worktrees can share hundreds of builds. Read manifests newest first, stopping at the first match.
+    candidates = []
     for d in BUILDS.glob('*'):
+        if not IMAGE_NAME.fullmatch(d.name):
+            continue
+        try:
+            candidates.append(((d / 'verification.json').stat().st_mtime, d))
+        except OSError:  # missing, or another worktree is replacing this build
+            continue
+    for _, d in sorted(candidates, reverse=True):
         named = build_image(d)
         if named and named[1].get('source_sha256') == source:
-            found.append(((d / 'verification.json').stat().st_mtime, d.name, d))
-    if found:
-        return max(found)[2], None
+            return d, None
     if own:
         why = '%s is of other sources (changed since it was built)' % PRODUCT
     elif PRODUCT.exists():
