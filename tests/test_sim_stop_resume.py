@@ -46,7 +46,7 @@ def rows(folder='fixture', count=MEMBERS):
 
 @pytest.mark.sim
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
-class ImportStopResume(unittest.TestCase):
+class ImportStopResume(I.Driver, unittest.TestCase):
     """A pack import in the boot plan, stopped or cut in each of its phases."""
 
     setUp, content_listed = I.PackSetup.setUp, I.PackSetup.content_listed
@@ -55,7 +55,6 @@ class ImportStopResume(unittest.TestCase):
     change = I.PackSetup.change
     saved = I.PackSetup.saved
     save = I.PackSetup.save
-    held = I.PackSetup.held
 
     def enable(self, count):
         """Only the extraction tests need a pack large enough to cross a progress record."""
@@ -63,32 +62,11 @@ class ImportStopResume(unittest.TestCase):
         (self.inbox / 'test.tfw').write_bytes(I.signed(I.container(I.package(self.rows))))
         self.save('enable', 'test.tfw', ('test.tfw', None))
 
-    def key(self, k):
-        for pressed in (1, 0):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
-
-    def converge(self):
-        """menu.converge mode 1, as PLAY on the menu's first row."""
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), hang_deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
-
     def report(self):
         """menu.converge's report ({} while an import answers busy)."""
         code, f = device_jobs.converge(self.dev, 0)
         self.assertIn(code, (ids.S_OK, ids.S_BUSY))
         return f if code == ids.S_OK else {}
-
-    def until(self, cond, what):
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while not (got := cond()):
-            if time.monotonic() > hang_deadline:
-                tail = self.sim.log.read_text(errors='replace').splitlines()[-80:]
-                self.fail('%s\n%s' % (what, '\n'.join(tail)))
-            self.sim.advance(20)
-        return got
 
     def pack_step(self):
         """job.status of test.tfw's import step (its detail: the .tfw, then the folder): (linked: members linked to
@@ -137,7 +115,7 @@ class ImportStopResume(unittest.TestCase):
         """STOP past the first progress record: the plan stops, its record and the import's progress kept. The
         members extracted by then."""
         self.extracting(RECORDED + 10)
-        self.held(lambda: self.key(STOP))
+        self.held(lambda: self.press(STOP))
         self.sim.set('hold_clock', 0)
         self.sim.set('a_slow_ms', 0)
         f = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'stopped')
@@ -274,15 +252,13 @@ class ImportStopResume(unittest.TestCase):
         while (linked := self.held(self.linked)) < SMALL // 3:
             self.assertLess(time.monotonic(), hang_deadline, linked)
             self.sim.advance(100 if not linked else 20)  # a member is one request, 20 ms: 500 ms would link them all
-        self.held(lambda: self.key(STOP))
+        self.held(lambda: self.press(STOP))
         self.sim.set('hold_clock', 0)
         self.sim.set('a_slow_ms', 0)
         self.assertEqual(self.until(lambda: (r := self.report()).get('state') == 2 and r, 'stopped')['reason'], STOPPED)
         self.assertIn(self.blobs_linked(), range(SMALL // 3, SMALL + 1))  # some of the pack's SMALL + 1 files
         self.assertEqual(self.mark(), PLAN_RUNNING)
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
+        self.power_play()
         self.assertEqual(self.goes_on(), 0)
 
     @pytest.mark.gate  # 300 members: past a progress record
@@ -297,9 +273,7 @@ class ImportStopResume(unittest.TestCase):
         stopped_at = self.stop_in_the_extraction()
         self.assertTrue((self.root / 'content/dlc/first').exists())
         self.assertEqual(self.steps(), ['1/3 | Importing first', '2/3 | Importing a content pack'])
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
+        self.power_play()
         self.assertIn(self.goes_on(), (MEMBERS + 1 - stopped_at, MEMBERS + 2 - stopped_at))
         self.assertEqual(self.steps(), ['1/2 | Importing a content pack', '2/2 | Saving settings'])
         self.assertEqual(sorted(self.saved()[0].split(',')), ['first', 'fixture'])
@@ -373,9 +347,7 @@ class ImportStopResume(unittest.TestCase):
         self.assertTrue(retained)
         self.assertFalse(live)
         self.goes_on(tfw_left=True)
-        self.sim.control('power play')  # the next start's sweep: nothing left
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)  # the next start's sweep: nothing left
         self.until(lambda: not any((self.root / TMP).iterdir()), 'the sweep')
         self.failed_delete()
 

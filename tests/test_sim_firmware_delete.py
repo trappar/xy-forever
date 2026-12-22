@@ -5,14 +5,12 @@ config.json's desired.deleted), m4 again or the Changes row's m4 takes it away, 
 import hashlib
 import json
 import shutil
-import struct
-import time
 import unittest
 
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, dev_entry, menu_log
+from xy_forever import dev_entry, menu_log
 from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import xyf_host
@@ -41,41 +39,17 @@ class FirmwareDelete(I.PackSetup):
         self.blob.parent.mkdir(parents=True, exist_ok=True)
         self.blob.write_bytes(SVG)
 
-    def press(self, *keys):
-        for k in keys:
-            for pressed in (1, 0):
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
-
     def logged(self, text, sim_log=False):
         """The menu log's (or the simulator's) last line with text, once there is one more than seen (self.seen counts
         them): what follows text."""
-        deadline = time.monotonic() + bounds.WAIT_S
-        while True:
-            log = self.sim.log.read_text(errors='replace').splitlines() if sim_log else menu_log.live(self.dev)[3]
-            lines = [line for line in log if text in line]
-            if len(lines) > self.seen.get(text, 0):
-                self.seen[text] = len(lines)
-                return lines[-1].split(text, 1)[1]
-            self.assertLess(time.monotonic(), deadline, text)
-            self.sim.advance(100)
+        log = self.log if sim_log else lambda: menu_log.live(self.dev)[3]
+        lines = lambda: [line.split(text, 1)[1] for line in log() if text in line]
+        got = self.until(lambda: len(new := lines()) > self.seen.get(text, 0) and new, text, 100)
+        self.seen[text] = len(got)
+        return got[-1]
 
     def marked(self, want):
-        deadline = time.monotonic() + bounds.WAIT_S
-        while self.saved()[1] != want:
-            self.assertLess(time.monotonic(), deadline, (self.saved(), want))
-            self.sim.advance(100)
-
-    def home_row(self, name):
-        """Home's row name as row keys, from the rows the simulator last logged."""
-        deadline = time.monotonic() + bounds.WAIT_S
-        while True:
-            log = self.sim.log.read_text(errors='replace').splitlines()
-            shown = [line.split('] menu: rows ', 1)[1] for line in log if '] menu: rows ' in line]
-            names = shown[-1].split(' | ', 1)[0].split() if shown else []
-            if name in names:
-                return [KNOB1_BACK] * 5 + [KNOB1_ON] * names.index(name) + [KNOB1]
-            self.assertLess(time.monotonic(), deadline, (name, names))
-            self.sim.advance(100)
+        self.until(lambda: self.saved()[1] == want, 'the mark: %s' % want, 100)
 
     @pytest.mark.gate  # the menu driven key by key, then a boot
     def test_mark_undo_then_delete_at_boot(self):

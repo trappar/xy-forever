@@ -6,13 +6,12 @@ access."""
 
 import json
 import struct
-import time
 import unittest
 
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, native_json
+from xy_forever import native_json
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
 from xyf_dev import sim
@@ -25,16 +24,9 @@ TURN = 56  # diag.key: 56 + 2 (n - 1) turns knob n one row back, the next key fo
 @pytest.mark.sim
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class BootScreens(I.PackSetup):
-    def press(self, key):
-        for pressed in (1, 0):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', key, pressed))[0], ids.S_OK)
-
     def turn(self, knob, n):
         for _ in range(abs(n)):
             self.press(TURN + 2 * (knob - 1) + (n > 0))
-
-    def log(self):
-        return self.sim.log.read_text(errors='replace').splitlines()
 
     def frames(self, since):
         return [x.split('frame: ', 1)[1].split(' at ')[0] for x in self.log()[since:] if 'frame: ' in x]
@@ -43,10 +35,7 @@ class BootScreens(I.PackSetup):
         """m4 on home, then the device time moves until the OS runs: the frames drawn from the press on."""
         since = len(self.log())
         self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', M4, 1))[0], ids.S_OK)  # m4 boots on its press
-        deadline = time.monotonic() + bounds.WAIT_S
-        while set(map(self.sim.status().get, 'ab')) != {'os'}:
-            self.assertLess(time.monotonic(), deadline, '\n'.join(self.log()[since:][-80:]))
-            self.sim.advance(20)
+        self.os_runs()
         return self.frames(since)
 
     def seeded(self):

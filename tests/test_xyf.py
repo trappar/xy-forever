@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from sim_base import profile_for, stock
+from sim_base import UNAVAILABLE, profile_for, stock
 from test_ldr import header, image
 
 from xy_forever import (
@@ -38,7 +38,6 @@ from xy_forever.common import sha256_hex
 from xy_forever.ldr import parse_ldr
 from xyf_dev import sim
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 HELLO = 'XYF1;service=usb;role=b;proto=%s;version=0.1.0;image=00000000;mode=product'
 
 

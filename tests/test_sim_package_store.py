@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import pytest
+from sim_base import Driver
 from test_ldr import image
 
 from xy_forever import firmware_tfw, recovery, xyf_entry
@@ -60,7 +61,7 @@ class CountSession(S.Session):
 
 
 @unittest.skipIf(sim.available(), sim.available())
-class Packages(unittest.TestCase):
+class Packages(Driver, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-sim-package-')
@@ -72,8 +73,8 @@ class Packages(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp(dir=self.work))
         self.root = sim.seed(self.dir / 'yaffs2', image([(4, 0x1000, 2, 0, b'base')]))
         self.sim = sim.Simulator(self.root, self.dir / 'boot.bin', binary=self.build, log=self.dir / 'sim.log').start()
-        self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
-        self.assertEqual(self.dev.hello()[0], 0)
+        self.dev = None
+        self.dev = self.connect()
         self.addCleanup(self.close)
 
     def close(self):
@@ -81,14 +82,12 @@ class Packages(unittest.TestCase):
         self.sim.stop()
         shutil.rmtree(self.dir)
 
-    def reconnect(self):
-        self.dev.t.close()
-        until = time.monotonic() + 15
-        while not self.sim.status()['listening']:
-            self.assertLess(time.monotonic(), until)
-            self.sim.advance(20)
-        self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
-        self.assertEqual(self.dev.hello()[0], 0)
+    def connect(self):
+        if self.dev:
+            self.dev.t.close()
+        dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
+        self.assertEqual(dev.hello()[0], 0)
+        return dev
 
     @pytest.mark.sim
     def test_queue_firmware_and_skip_duplicate(self):
@@ -242,7 +241,4 @@ class Packages(unittest.TestCase):
                     self.assertEqual((self.root / 'xy-forever/state-a.json').read_bytes(), state)
                     with S.Session(self.dev) as session:
                         session.collect()
-                    until = time.monotonic() + 10
-                    while list((self.root / 'xy-forever/tmp').glob('pkg-v1-*')):
-                        self.assertLess(time.monotonic(), until)
-                        self.sim.advance(20)
+                    self.until(lambda: not list((self.root / 'xy-forever/tmp').glob('pkg-v1-*')), 'tmp/ swept')

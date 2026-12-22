@@ -60,12 +60,6 @@ class OfficialSetup(packs.PackSetup):
             self.sim.advance(50)
         self.fail('stock check never completed')
 
-    def restart(self):
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
-        self.sim.settle()
-
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class StockRecovery(OfficialSetup):
@@ -310,7 +304,7 @@ class LargeReads(OfficialSetup):
             self.assertEqual(job['phase'], 9)  # failed, and the menu answers
             self.assertEqual(self.sim.status()['cut_body'], 0)
             self.assertEqual(blob.read_bytes(), data)
-            self.restart()
+            self.menu_again(startup_ready=True)
             self.assertEqual(self.check(), (1, 1))
 
 
@@ -357,7 +351,7 @@ class Upgrade(OfficialSetup):
         self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list())
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
         self.assertFalse((self.recovery / 'checked').exists())
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.checks(), 0)
 
     @pytest.mark.gate  # the first menu, the next one, then a boot
@@ -366,7 +360,7 @@ class Upgrade(OfficialSetup):
         self.assertEqual(self.check_ended('checked'), 1)
         self.assertFalse((self.recovery / 'content.sha256').exists())
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.checks(), 0)
         self.assertEqual(self.screen(), [])  # no error: no line
         self.boot(shown=False)
@@ -385,12 +379,12 @@ class Upgrade(OfficialSetup):
         self.assertEqual(self.check_ended('retry'), 1)
         self.assertEqual(self.said(), ['error | 18 | the next start tries again'])
         self.assertEqual(self.screen(), adopt.UNSAVED[:1])
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.check_ended('checked'), 1)
         self.assertEqual(self.said(), ['error | 18 | not tried again'])
         self.assertEqual(self.screen(), adopt.UNSAVED)
         self.assertFalse((self.recovery / 'retry').exists())
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.checks(), 0)
         self.client_check_changes_nothing('checked')
 
@@ -410,7 +404,7 @@ class Upgrade(OfficialSetup):
         self.assertEqual(self.check_ended('retry'), 1)
         self.assertEqual(self.said(), ['error | 5 | the next start tries again'])
         (self.root / 'content/display/synth.svg').chmod(0o644)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.check_ended('content.sha256'), 1)
         self.assertFalse((self.recovery / 'retry').exists() or (self.recovery / 'checked').exists())
         self.assertEqual(self.screen(), adopt.UNSAVED[:1])
@@ -421,7 +415,7 @@ class Upgrade(OfficialSetup):
         self.assertEqual(self.check_ended('retry'), 1)
         self.client_check_changes_nothing('retry')
         (self.base / 'blobs').unlink()
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.check_ended('content.sha256'), 1)
         self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list())
         self.assertFalse((self.recovery / 'retry').exists() or (self.recovery / 'checked').exists())
@@ -432,7 +426,7 @@ class ArchiveSetup(packs.PackSetup):
     """An original 1.2.1 archive (synthetic: OS image, FACTORY) waits in the inbox beside a library entry opxy-121
     that is not the original."""
 
-    check, restart = OfficialSetup.check, OfficialSetup.restart
+    check = OfficialSetup.check
     image = GOOD_OS
     content_listed = False
 
@@ -471,9 +465,7 @@ class RecoveryImport(ArchiveSetup):
     def test_another_installed_version_can_supply_all_the_factory_assets(self):
         self.archive.unlink()
         (self.inbox / 'newer.tfw').write_bytes(firmware())
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         self.boot()
         # Remove both recovery records and the other image. Only the installed 1.2.6 list
         # and shared blobs can supply the factory set. The owner-edited live file stays put.
@@ -496,9 +488,7 @@ class RecoveryImport(ArchiveSetup):
     def test_wrong_explicit_archive_does_not_block_boot(self):
         wrong = firmware((1, 2, 6, 0))
         self.archive.write_bytes(wrong)
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         self.boot()
         self.assertFalse(self.archive.exists())
         self.assertEqual(self.failed(), {'recovery-121.tfw.failed': wrong})
@@ -526,13 +516,13 @@ class RecoveryImport(ArchiveSetup):
     @pytest.mark.gate  # two boots that cannot import it, then the same upload imported
     @pytest.mark.uses('host/sim/')
     def test_low_space_keeps_a_good_upload_for_the_next_start(self):
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.edited.chmod(0)
         self.boot(shown=False)  # the factory content cannot be saved, so nothing is imported yet
         self.assertFalse((self.base / 'content-official/managed.sha256').exists())
         self.assertTrue(self.archive.exists())
         self.edited.chmod(0o644)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.sim.set('statfs_block_bytes', 4096)
         self.sim.set('statfs_free_blocks', 8)
         self.sim.set('statfs_override', 1)
@@ -540,7 +530,7 @@ class RecoveryImport(ArchiveSetup):
         self.assertTrue(self.archive.exists())
         self.assertEqual(self.failed(), {})
         self.sim.set('statfs_override', 0)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertFalse(self.archive.exists())
         self.assertEqual(self.check(), (1, 1))
@@ -555,7 +545,7 @@ class RecoveryImport(ArchiveSetup):
         def add():
             if not added.exists():
                 added.write_bytes(archive)
-            self.restart()
+            self.menu_again(startup_ready=True)
             self.boot()
             self.assertFalse(added.exists())
             self.assertEqual((self.stock / 'os.ldr').read_bytes(), GOOD_OS)
@@ -599,14 +589,9 @@ class RecoveryImport(ArchiveSetup):
         (self.stock / 'content.sha256').write_bytes(adopt.official_list(FACTORY))
         record = self.stock / 'manifest.json'
         record.write_bytes(b'{')
-        self.restart()
-        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
-        for _ in range(200):
-            if record.read_bytes() != b'{':
-                break
-            self.sim.advance(50)
+        self.menu_again(startup_ready=True)
+        self.converge()
+        self.until(lambda: record.read_bytes() != b'{', 'the record mended', 50)
         self.assertEqual(json.loads(record.read_bytes())['kind'], 'official')
 
     @pytest.mark.gate  # one import stopped between the two renames, one resumed
@@ -614,7 +599,7 @@ class RecoveryImport(ArchiveSetup):
     def test_a_replacement_cut_after_the_old_entry_left_ends_at_the_next_start(self):
         self.archive.rename(self.inbox / 'opxy-121.tfw')
         self.stock.rename(self.base / 'tmp/pkg-v1-delete-7')
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), GOOD_OS)
         self.sim.until(lambda: not list((self.base / 'tmp').glob('pkg-v1-delete-*')), 'the cleanup', 60000)
@@ -629,7 +614,7 @@ class StockSpace(ArchiveSetup):
     def test_a_new_stock_entry_needs_room_for_both_copies_of_its_os(self):
         self.stock.rename(self.base / 'outside-library')
         self.archive.rename(self.inbox / 'opxy-121.tfw')
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.sim.set('statfs_block_bytes', 4096)
         self.sim.set('statfs_free_blocks', (3 << 19) // 4096)  # one and a half copies
         self.sim.set('statfs_override', 1)
@@ -637,7 +622,7 @@ class StockSpace(ArchiveSetup):
         self.assertFalse((self.recovery / 'os.ldr').exists())  # refused before any write
         self.assertFalse(self.stock.exists())
         self.sim.set('statfs_free_blocks', (3 << 20) // 4096)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()
         for file in (self.recovery / 'os.ldr', self.stock / 'os.ldr'):
             self.assertEqual(file.read_bytes(), self.image)

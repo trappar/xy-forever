@@ -16,20 +16,22 @@ from pathlib import Path
 
 import pytest
 import test_simulator as S
+from sim_base import OTP, UNAVAILABLE, Driver
 from test_sound_pack_archive import package
-from test_tfw import KEY, container
-from test_tfw_os import PUBLIC_KEY, signed
+from test_tfw import container
+from test_tfw_os import signed
 
 from xy_forever import bounds, device_jobs, menu_log, native_json
 from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import pack_change as packs
+from xyf_dev.host.xyf_host import KEYS
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock os.ldr absent')
 PREFIX = 'firmware/blackfin/content/'
-OTP = bytes((9, 56)) + PUBLIC_KEY + bytes((3, 16)) + KEY[:16] + bytes((4, 16)) + KEY[16:]  # the keys A and B read
 SAMPLE = b'RIFF' + bytes(range(128))
 CONFIG = 'xy-forever/config.json'
+KNOB1 = 10  # its push (menu key_knob1)
+KNOB1_BACK, KNOB1_ON = KEYS['knob1-'], KEYS['knob1+']  # knob 1 one row (injected only)
 BOOT_REQUESTS = 2000  # A's requests of a boot's plan and start besides the import's
 
 
@@ -40,13 +42,18 @@ ROWS = [
 ]
 
 
+def row(n):
+    """home's row n from the top, knob 1's push (the rows: home_row)."""
+    return [KNOB1_BACK] * 5 + [KNOB1_ON] * n + [KNOB1]
+
+
 def fixture():
     return signed(container(package(ROWS)))
 
 
 @pytest.mark.sim
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class PackSetup(unittest.TestCase):
+class PackSetup(Driver, unittest.TestCase):
     """A simulator with test.tfw in the inbox and the helpers to turn packs on and boot (no tests of its own)."""
 
     content_listed = True  # sim.seed's listed; False: the menu's start makes the list, from the test's own files
@@ -83,11 +90,7 @@ class PackSetup(unittest.TestCase):
     def change(self, action, name):
         """A pack change saved (packs.edit: config.set version 2), sent again while the device answers busy; its
         status."""
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := packs.edit(self.dev, action, name, timeout=0)[0]) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), hang_deadline)
-            self.sim.advance(20)
-        return code
+        return self.taken(lambda: packs.edit(self.dev, action, name, timeout=0)[0])
 
     def saved(self):
         """The saved pack inputs: (packs on, delete marks), from config.json's text view."""
@@ -101,10 +104,7 @@ class PackSetup(unittest.TestCase):
     def save(self, action, name, want):
         """A pack change saved, then config.json once written (its quiet moment)."""
         self.assertEqual(self.change(action, name), ids.S_OK)
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while self.saved() != want:
-            self.assertLess(time.monotonic(), hang_deadline, (self.saved(), want))
-            self.sim.advance(100)
+        self.sim.until(lambda: self.saved() == want, '%s, %s' % want, most=100)
 
     def listed(self, pack_id):
         """packs list's rows for pack_id."""
@@ -127,22 +127,26 @@ class PackSetup(unittest.TestCase):
         back = [(a, b) for a, b in itertools.pairwise(dots) if b < a]
         return 'back: %s in %s' % (back, dots) if back else 'the plan done, its dots never back'
 
-    def held(self, request):
-        """request() with the clock held: each read that finds no reply yet moves device time 1 ms (B needs it to
-        answer), so the reply comes at the same device time however slowly the host reads."""
-        port, read = self.dev.t, self.dev.t.read
+    def home_row(self, name):
+        """Home's row name as row's keys, from the rows the menu shows now (firmware, content, mods with mods on,
+        changes while there are some, settings)."""
+        names = lambda: (self.lines('] menu: rows ') or [''])[-1].split(' | ', 1)[0].split()
+        self.until(lambda: name in names(), 'the row ' + name, 100)
+        return row(names().index(name))
 
-        def stepped(timeout):
-            data = read(0)
-            if not data:
-                self.sim.advance(1)
-            return data
+    def pick_on_home(self, base, turn):
+        """Home's firmware row: knob 2 (turn) picks a base, saved once config.get says so."""
+        self.press(*[KNOB1_BACK] * 5, KEYS[turn])
+        self.until(lambda: (f := packs.saved(self.dev))[0] == 0 and f[1]['base'] == base, base + ' picked', 100)
 
-        port.read = stepped
-        try:
-            return request()
-        finally:
-            del port.read
+    def plan_ended(self):
+        """menu.converge's report once no plan runs."""
+
+        def ended():
+            code, f = self.held(lambda: device_jobs.converge(self.dev, device_jobs.REPORT))
+            return code == ids.S_OK and f['state'] != 1 and f
+
+        return self.until(ended, 'the end of the plan', 50)
 
     def boot(self, filed=None, shown=True, during=None):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
@@ -157,10 +161,7 @@ class PackSetup(unittest.TestCase):
         # the same way however slowly the host comes back.
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        while (code := self.held(lambda: device_jobs.converge(self.dev, 1)[0])) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), hang_deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
+        self.held(self.converge)
         if during:
             during()
         steps = []
@@ -186,10 +187,7 @@ class PackSetup(unittest.TestCase):
             self.sim.advance(20)
         self.sim.set('hold_clock', 0)
         self.assertEqual(self.dots(logged), 'the plan done, its dots never back')
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
-        self.sim.settle()  # the menu writes its log at its start (the old file removed, then the .part renamed)
+        self.menu_again()  # the menu writes its log at its start (the old file removed, then the .part renamed)
         plan, lines = [], self.plan_lines()
         starts = [i for i, line in enumerate(lines) if line.startswith('plan: steps | ')]  # this plan's from its first
         for line in lines[starts[-1] if starts else 0 :]:
@@ -204,30 +202,22 @@ class PackSetup(unittest.TestCase):
         """menu.converge mode 1, until the plan ends without booting: its reason (the menu stays). importing: called
         once job.status shows the import step (a fault armed for the import, not the plan's saves before it). Until
         then A answers only as the test moves the clock, so a slow host does not find the step already past."""
-        hang_deadline = time.monotonic() + bounds.WAIT_S
         if importing:
             for name in ('hold_clock', 'a_slow_ms'):
                 self.sim.set(name, 1)
                 self.addCleanup(self.sim.set, name, 0)
-        ask = self.held if importing else (lambda request: request())
-        while (code := ask(lambda: device_jobs.converge(self.dev, 1)[0])) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), hang_deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
-        if importing:
-            while not ask(lambda: device_jobs.job_status(self.dev))[1]['plan_label'].startswith('Importing '):
-                self.assertLess(time.monotonic(), hang_deadline)
-                self.sim.advance(1)
+            self.held(self.converge)
+            step = lambda: self.held(lambda: device_jobs.job_status(self.dev))[1]['plan_label']
+            self.until(lambda: step().startswith('Importing '), 'the import step', 1)
             importing()
             self.sim.set('a_slow_ms', 0)
             self.sim.set('hold_clock', 0)
-        while True:
-            code, f = device_jobs.converge(self.dev, 0)
-            if code == ids.S_OK and f['state'] not in (1,):
-                self.assertEqual(f['state'], 2, f)
-                return f['reason']
-            self.assertLess(time.monotonic(), hang_deadline, f)
-            self.sim.advance(50)
+        else:
+            self.converge()
+
+        f = self.plan_ended()
+        self.assertEqual(f['state'], 2, f)
+        return f['reason']
 
     def stopped_at(self):
         """The menu log's last import failure: (site, detail) as numbers (the step << 8 | the call, flags; the

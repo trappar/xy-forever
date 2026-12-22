@@ -9,14 +9,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from sim_base import CATALOG, OFFICIAL, UNAVAILABLE, Menu, official_text, stock
+from sim_base import CATALOG, OFFICIAL, UNAVAILABLE, Base, official_text, stock
 
 from xy_forever import package_store
 from xyf_dev.host import xyf_host as host
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class PackChanges(Menu, unittest.TestCase):
+class PackChanges(Base, unittest.TestCase):
     base = 'modbase'
 
     @classmethod

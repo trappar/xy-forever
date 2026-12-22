@@ -44,7 +44,7 @@ class ImportNow(held.Held):
     def begin(self):
         """The upload's import, slowed and seen running."""
         self.queued.write_bytes(held.archive(self.wanted))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.sim.set('a_slow_ms', 20)
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
 
@@ -87,9 +87,7 @@ class ImportNow(held.Held):
         """In the middle of a deleted pack's cleanup, which the import shares files with: those stay."""
         gone = self.deleted_pack()
         self.queued.write_bytes(held.archive(self.wanted))
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         self.sim.set('hold_after', 12)
         self.sim.until(lambda: self.sim.status()['hold_after'] < 0, 'the cleanup', 60000)
         self.sim.set('hold_after', 0)
@@ -125,9 +123,7 @@ class ImportNow(held.Held):
 
         def start():
             gone = self.deleted_pack()
-            self.sim.control('power play')
-            self.sim.wait_listening(30)
-            self.dev = self.connect(startup_ready=True)
+            self.power_play(startup_ready=True)
             self.sim.set('hold_clock', 1)
             self.addCleanup(self.sim.set, 'hold_clock', 0)
             return gone
@@ -193,9 +189,7 @@ class ImportNow(held.Held):
         self.sim.settle()
         self.queued.write_bytes(held.archive(self.wanted))
         gone = self.deleted_pack()
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
             self.sim.set(name, value)
         self.assertTrue(gone.exists())
@@ -222,9 +216,7 @@ class ImportNow(held.Held):
         gone = self.deleted_pack()
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 60000), ('statfs_override', 1):
             self.sim.set(name, value)
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         return gone
 
     @pytest.mark.uses('host/sim/')
@@ -305,9 +297,7 @@ class ImportNow(held.Held):
             return codes[-1]
 
         for folder in self.library, pack.parent, None:
-            self.sim.control('power play')
-            self.sim.wait_listening(30)
-            self.dev = self.connect(startup_ready=True)
+            self.power_play(startup_ready=True)
             if folder:
                 folder.chmod(0)
                 self.addCleanup(folder.chmod, 0o755)
@@ -332,9 +322,7 @@ class ImportNow(held.Held):
             if path.exists():
                 path.rename(aside)
             damage(path)
-            self.sim.control('power play')
-            self.sim.wait_listening(30)
-            self.dev = self.connect(startup_ready=True)
+            self.power_play(startup_ready=True)
             if path == self.library:
                 self.assertEqual(ask('firmware'), ids.S_STORAGE)
             for _ in range(15):
@@ -354,20 +342,22 @@ class ImportNow(held.Held):
             self.assertEqual(device_jobs.converge(self.dev, mode, name)[0], ids.S_BUSY)
         self.assertEqual(self.dev.call(ids.CONTINUE)[0], ids.S_BUSY)
         self.assertEqual(self.dev.call(ids.TFW_PLAN, bytes(4))[0], ids.S_BUSY)
-        self.key(resume.STOP)
+        self.press(resume.STOP)
         self.left('Stopped: the next start imports it.')
         self.boot()
         self.entry('opxy-126', self.wanted)
 
     def test_the_menu_a_lost_connection_and_other_uploads_do_not_stop_it(self):
         self.begin()
-        for k in range(10, 16):
-            self.key(k)
+        self.sim.set('hold_clock', 1)  # the import doesn't end first on a slow host
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        self.held(lambda: self.press(*range(10, 16)))
         self.dev.t.close()  # the cable
-        self.dev = self.connect()
-        self.sim.set('a_slow_ms', 2)
+        self.dev = self.connect(hello=False)
+        self.assertEqual(self.held(self.dev.hello)[0], ids.S_OK)
         sound = b'a sound pack' * 1000
-        self.assertEqual(self.dev.list_dir('/yaffs2/xy-forever/inbox')[0], ids.S_BUSY)
+        self.assertEqual(self.held(lambda: self.dev.list_dir('/yaffs2/xy-forever/inbox'))[0], ids.S_BUSY)
+        self.sim.set('hold_clock', 0)
         self.sim.set('a_slow_ms', 0)
         # an upload waits for a job's end, as the website's
         self.assertEqual(host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str), 0)
@@ -394,7 +384,7 @@ class ImportNow(held.Held):
 
     def test_too_little_space_leaves_it(self):
         self.queued.write_bytes(held.archive(self.wanted))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
             self.sim.set(name, value)
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
@@ -426,7 +416,7 @@ class ImportNow(held.Held):
         (self.inbox / 'opxy-127.tfw').write_bytes(
             held.archive(self.wanted | {'samples/x.wav': b'x'}, ['samples/x.wav'], (1, 2, 7, 0))
         )
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.dev.set_startup('opxy-127'), ids.S_OK)
         self.kept((self.inbox / 'opxy-127.tfw').read_bytes(), 'opxy-127')
 
@@ -449,7 +439,7 @@ class ImportNow(held.Held):
         rows = [*packs.ROWS, (packs.PREFIX + 'dlc/fixture/samples/big.wav', bytes(800 << 10))]
         (self.inbox / 'test.tfw').write_bytes(packs.signed(packs.container(packs.package(rows))))
         self.queued.write_bytes(held.archive(self.wanted))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 100), ('statfs_override', 1):
             self.sim.set(name, value)
         self.save('enable', 'test.tfw', ('pack,test.tfw', None))
@@ -478,7 +468,7 @@ class ImportNow(held.Held):
         (self.inbox / 'opxy-127.tfw').write_bytes(held.archive(self.wanted, version=(1, 2, 7, 0)))
         (self.library / 'opxy-121').rename(self.base / 'outside-library')
         (self.inbox / 'opxy-121.tfw').write_bytes(held.archive(self.files, version=(1, 2, 1, 0)))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(self.ask('opxy-121'), ids.S_STATE)
         self.save('delete', 'mine.tfw', (self.saved()[0], 'mine.tfw'))
         self.save('delete', 'opxy-127', (self.saved()[0], 'mine.tfw,opxy-127'))
@@ -494,7 +484,7 @@ class ImportNow(held.Held):
         self.assertTrue((self.inbox / 'mine.tfw').exists())
         self.assertTrue((self.inbox / 'opxy-127.tfw').exists())
         (self.root / 'xy-forever/job.json').write_bytes(b'{}')  # a content change the menu could not finish
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.assertEqual(device_jobs.converge(self.dev, device_jobs.IMPORT, 'opxy-126')[0], ids.S_BUSY)
 
     def test_the_first_import_waits_for_a_start(self):

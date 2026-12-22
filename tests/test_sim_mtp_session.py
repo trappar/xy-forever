@@ -14,13 +14,13 @@ from pathlib import Path
 
 import pytest
 import test_mtp_responder as R
+from sim_base import UNAVAILABLE, Driver
 
 from xy_forever import bounds, mtp_read, usb_proto
 from xy_forever import usb_proto_ids as P
 from xyf_dev import paths, sim
 from xyf_dev.host import xyf_host as host
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 TUNNEL = 0x61
 PLAY, STOP, PLUS = 51, 52, 54
 PASS_BOUND_MS = 250  # one request per pass (sim timing)
@@ -77,7 +77,7 @@ class TunnelClient(R.Client):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class MtpSessionTests(unittest.TestCase):
+class MtpSessionTests(Driver, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         paths.SESSIONS.mkdir(parents=True, exist_ok=True)
@@ -109,19 +109,6 @@ class MtpSessionTests(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     # -- helpers
-    def log(self):
-        return (self.dir / 'log.txt').read_text(errors='replace') if (self.dir / 'log.txt').exists() else ''
-
-    def key(self, k):
-        for pressed in (1, 0):
-            self.assertEqual(self.dev.call(P.KEY, struct.pack('<II', k, pressed))[0], 0)
-
-    def wait_log(self, text, count=1, timeout=30.0):
-        deadline = time.monotonic() + timeout
-        while self.log().count(text) < count:
-            self.assertLess(time.monotonic(), deadline, 'never logged %r: %s' % (text, self.log()[-3000:]))
-            self.sim.advance(20)
-
     def enter(self, n=1):
         # 188: no MTP mode row (the product enters the session when the composite starts); the sim has no
         # composite, so diag.mtp op 0 enters it.
@@ -130,10 +117,7 @@ class MtpSessionTests(unittest.TestCase):
 
     def leave(self, n=1):
         self.assertEqual(self.c.tunnel(1)[0], P.S_OK)  # diag.mtp op 1
-        deadline = time.monotonic() + 60
-        while self.c.state()['busy']:
-            self.assertLess(time.monotonic(), deadline, 'the session never ended')
-            self.sim.advance(20)
+        self.until(lambda: not self.c.state()['busy'], "the session's end")
         self.assertEqual(self.c.state()['stage'], 4)
 
     def file_command(self):
@@ -196,7 +180,7 @@ class MtpSessionTests(unittest.TestCase):
         s = self.c.state()
         self.assertLess(s['longest_ms'], PASS_BOUND_MS, s)
         self.assertEqual(s['link'], 0)
-        self.assertIn('mtp screen: stage=1', self.log())
+        self.assertTrue(self.lines('mtp screen: stage=1'))
         self.leave()
         self.assertEqual(self.file_command(), P.S_OK)  # serial commands work again
 
@@ -366,10 +350,7 @@ class MtpSessionTests(unittest.TestCase):
         before = self.sim.status()['a_silenced']
         self.sim.set('a_silent', 1)
         self.c.out(self.c.command(0x1007, R.STORAGE, 0, xyf))  # a listing: B's next request is held
-        deadline = time.monotonic() + 30.0
-        while self.sim.status()['a_silenced'] == before:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(5)
+        self.until(lambda: self.sim.status()['a_silenced'] != before, 'the request held', 5)
         for _ in range(3):
             self.sim.advance(6000)  # past the request's bound
         self.sim.set('a_silent', 0)

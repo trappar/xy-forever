@@ -8,16 +8,13 @@ Needs clang++ and the private stock 1.2.1 images (skipped without them). No devi
 import hashlib
 import json
 import shutil
-import struct
-import time
 import unittest
 
 import pytest
 import test_sim_pack_import as I
-from test_sim_packs_at_boot import row
 from test_sim_stop_resume import FINISHED, MARK, PLAN_RUNNING
 
-from xy_forever import bounds, device_jobs, native_json
+from xy_forever import device_jobs, native_json
 from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import xyf_host
@@ -62,18 +59,10 @@ class PackTakeOver(I.PackSetup):
     def turn_off_on_the_content_page(self):
         """Home's Content row, the pack's row once read (on), its knob 2 pressed: off, saved in the off list."""
         (self.inbox / 'test.tfw').unlink()  # the pack alone on the page
-        for k in row(1):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not [x for x in self.sim.log.read_text(errors='replace').splitlines() if '] pack row: Theirs | 1 |' in x]:
-            self.assertLess(time.monotonic(), deadline, 'the row, on')
-            self.sim.advance(100)
-        for pressed in (1, 0):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', CLICK2, pressed))[0], ids.S_OK)
-        while self.off() != 'theirs':
-            self.assertLess(time.monotonic(), deadline, self.off())
-            self.sim.advance(100)
+        self.press(*I.row(1))
+        self.until(lambda: self.lines('] pack row: Theirs | 1 |'), 'the row, on', 100)
+        self.press(CLICK2)
+        self.until(lambda: self.off() == 'theirs', 'the off list saved', 100)
 
     def live_as_found(self, folder):
         """Every file of the pack at folder readable, with the bytes the updater left."""
@@ -116,19 +105,13 @@ class PackTakeOver(I.PackSetup):
         self.taken_over(self.root / 'xy-forever/packs/theirs')
         self.assertIsNone(self.off())  # ours now: the list governs it
         self.assertEqual(self.change('enable', 'theirs'), ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while 'theirs' not in (self.saved()[0] or '').split(','):
-            self.assertLess(time.monotonic(), deadline, self.saved())
-            self.sim.advance(100)
+        self.until(lambda: 'theirs' in (self.saved()[0] or '').split(','), 'the pack saved on', 100)
         self.assertEqual(self.boot(shown=False), [(1, 1, 'Turning on Theirs')])
         self.taken_over(self.theirs)
 
     def test_deleted_it_goes_as_it_is(self):
         self.assertEqual(self.change('delete', 'theirs'), ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while self.saved()[1] != 'theirs':
-            self.assertLess(time.monotonic(), deadline, self.saved())
-            self.sim.advance(100)
+        self.until(lambda: self.saved()[1] == 'theirs', 'the mark saved', 100)
         self.assertEqual(self.boot(), [(1, 2, 'Deleting Theirs'), (2, 2, 'Saving settings')])
         self.assertFalse(self.theirs.exists())
         self.assertFalse((self.root / 'xy-forever/pack-records/theirs').exists())
@@ -146,9 +129,7 @@ class PackTakeOver(I.PackSetup):
         self.live_as_found(self.theirs)
         self.assertFalse((self.root / 'xy-forever/pack-records/theirs').exists())
         self.sim.set('a_slow_ms', 0)
-        self.sim.control('power play')
-        self.until(lambda: self.sim.status()['listening'], 'the start')
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)
         self.until(lambda: self.finished(), 'the plan finished')
         self.until(lambda: device_jobs.converge(self.dev, 0)[1].get('state') == 0, 'the menu')
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
@@ -158,8 +139,7 @@ class PackTakeOver(I.PackSetup):
     def stop_in_the_take_over(self):
         self.converge()
         self.until(lambda: self.taking(), 'the take-over step')
-        for pressed in (1, 0):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed))[0], ids.S_OK)
+        self.press(STOP)
         self.until(lambda: device_jobs.converge(self.dev, 0)[1].get('state') == 2, 'the plan stopped')
         self.assertEqual(device_jobs.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start goes on from here.')
 
@@ -174,10 +154,7 @@ class PackTakeOver(I.PackSetup):
         name, the records, the scratch's sweep). At each cut every live file reads as found; the start after it (PLAY
         held) goes on and ends as an uninterrupted run would."""
         self.assertEqual(self.change('disable', 'theirs'), ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while self.off() != 'theirs':
-            self.assertLess(time.monotonic(), deadline, self.off())
-            self.sim.advance(100)
+        self.until(lambda: self.off() == 'theirs', 'the off list saved', 100)
         self.sim.settle()
         seed = self.root.parent / 'seed'
         shutil.copytree(self.root, seed, symlinks=True)
@@ -233,21 +210,11 @@ class PackTakeOver(I.PackSetup):
         """menu.converge mode 1, as PLAY on the menu's first row; cut_after: a power cut after that many storage
         operations from here."""
         self.sim.set('cut_after', cut_after)
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), hang_deadline)
-            self.sim.advance(10)
-        self.assertEqual(code, ids.S_OK)
+        super().converge()
 
     def finished(self):
         mark = self.root / MARK
         return mark.exists() and mark.read_text().startswith(FINISHED)
-
-    def until(self, cond, what):
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while not cond():
-            self.assertLess(time.monotonic(), hang_deadline, what)
-            self.sim.advance(10)
 
     def restore(self, seed):
         """The disk as saved (the off list, the pack as found), then a start holding PLAY: the menu."""
@@ -255,6 +222,4 @@ class PackTakeOver(I.PackSetup):
         shutil.rmtree(self.root)
         sim.copy_seed(seed, self.root)
         self.shared_inode = (self.root / 'xy-forever/blobs' / SHARED).stat().st_ino
-        self.sim.control('power play')
-        self.until(lambda: self.sim.status()['listening'], 'the start')
-        self.dev = self.connect(startup_ready=True)
+        self.power_play(startup_ready=True)

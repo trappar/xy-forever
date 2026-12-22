@@ -8,13 +8,13 @@ access."""
 
 import hashlib
 import struct
-import time
 import unittest
 
 import pytest
 import test_sim_pack_import as I
+from test_sim_pack_import import KNOB1, row
 
-from xy_forever import bounds, menu_log, native_json
+from xy_forever import menu_log, native_json
 from xy_forever import usb_proto as P
 from xy_forever.usb_proto import ids
 from xyf_dev.host import pack_change as packs
@@ -22,16 +22,7 @@ from xyf_dev.host import xyf_host
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
-PLAY, SHIFT, STOP, M1, M4, CLICK2 = (xyf_host.KEYS[k] for k in ('play', 'shift', 'stop', 'm1', 'm4', 'click2'))
-KNOB1 = 10  # its push (menu key_knob1)
-KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # knob 1 one row (injected only)
-
-
-def row(n):
-    """home's row n from the top, knob 1's push (the rows: home_row)."""
-    return [KNOB1_BACK] * 5 + [KNOB1_ON] * n + [KNOB1]
-
-
+M1, M4, CLICK2 = (xyf_host.KEYS[k] for k in ('m1', 'm4', 'click2'))
 MANIFEST = b'{"folder":"fixture","name":"Fixture Pack","version":"1.2.3","author":"Tester"}'
 
 
@@ -146,16 +137,7 @@ class PacksAtBoot(I.PackSetup):
         """A .tfw the host puts in the inbox after the menu read the packs, then turns on (config.set): the packs are
         read again, so Home's Changes count it (m4 then runs the plan; it booted the default without it)."""
 
-        def changes(text):
-            log = open(self.sim.log, errors='replace').read()
-            return 'menu: changes ' + text in log
-
-        def wait(text):
-            hang_deadline = time.monotonic() + bounds.WAIT_S
-            while not changes(text):
-                self.assertLess(time.monotonic(), hang_deadline, text)
-                self.sim.advance(50)
-
+        wait = lambda text: self.until(lambda: self.lines('menu: changes ' + text), text, 50)
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         wait('Changes: 1: test.tfw=on')  # the inbox read, test.tfw in it
         (self.inbox / 'late.tfw').write_bytes(self.data)
@@ -172,15 +154,10 @@ class PacksAtBoot(I.PackSetup):
         on = ['test.tfw']
         (self.inbox / 'old.tfw').write_bytes(self.data)  # a mark names a pack on the device (else it goes)
         self.assertEqual(packs.save(self.dev, on, ['old.tfw']), (ids.S_OK, ''))
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while self.saved() != ('test.tfw', 'old.tfw'):
-            self.assertLess(time.monotonic(), hang_deadline, self.saved())
-            self.sim.advance(100)
-        while packs.saved(self.dev)[1]['saving']:  # written; a device without mods has a selection to save too
-            self.assertLess(time.monotonic(), hang_deadline, packs.saved(self.dev)[1]['saving'])
-            self.sim.advance(100)
-        log = self.log_path.read_text(errors='replace').splitlines()
-        said = [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
+        self.until(lambda: self.saved() == ('test.tfw', 'old.tfw'), 'the change written', 100)
+        # written; a device without mods has a selection to save too
+        self.until(lambda: not packs.saved(self.dev)[1]['saving'], 'nothing left to save', 100)
+        said = [line.split(' at ')[0] for line in self.lines('menu: usb line: ')]
         self.assertIn('USB: saving changes', said)  # what config.set does: not the mods (XY Forever has none)
         self.assertFalse([line for line in said if 'mods' in line or 'Open-XY' in line], said)
         code, body = self.dev.call(ids.CONFIG_GET, struct.pack('<I', 1))  # version 1 still answers
@@ -223,71 +200,35 @@ class PacksAtBoot(I.PackSetup):
         self.sim.set('statfs_override', 1)
         free = 2048 * 1000000 // 1024
 
-        def log():
-            return self.sim.log.read_text(errors='replace').splitlines()
-
-        def home_row(name):
-            """Home's row name, from the rows the menu shows now (the simulator's 'menu: rows' line: firmware, content,
-            mods with mods on, changes while there are some, settings), as row's keys."""
-            deadline = time.monotonic() + bounds.WAIT_S
-            while True:
-                shown = [line.split('] menu: rows ', 1)[1] for line in log() if '] menu: rows ' in line]
-                names = shown[-1].split(' | ', 1)[0].split() if shown else []
-                if name in names:
-                    return row(names.index(name))
-                self.assertLess(time.monotonic(), deadline, (name, names))
-                self.sim.advance(100)
-
-        def key(k, pressed):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
-
-        def press(k, shift=False):
-            if shift:
-                key(SHIFT, 1)
-            key(k, 1)
-            key(k, 0)
-            if shift:
-                key(SHIFT, 0)
+        log, press, count = self.log, self.press, lambda text: len(self.lines(text))
 
         def page(want):
             """The page's last logged rows and line once they are want (a list of 'pack row: ...' / 'pack page: ...')."""
-            deadline = time.monotonic() + bounds.WAIT_S
-            while True:
+
+            def shown():
                 lines = [line.split('] ', 1)[1] for line in log() if '] pack ' in line]
                 last = max((i for i, line in enumerate(lines) if line.startswith('pack page:')), default=-1)
                 first = last
                 while first > 0 and lines[first - 1].startswith(('pack row:', 'pack result:')):
                     first -= 1
-                shown = lines[first : last + 1] if last >= 0 else []
-                if shown == want:
-                    return
-                self.assertLess(time.monotonic(), deadline, (shown, want))
-                self.sim.advance(100)
+                return lines[first : last + 1] if last >= 0 else []
+
+            self.until(lambda: shown() == want, want, 100)
 
         # home's content value, before the page was ever opened (it once stayed blank until then)
-        def home_content():
-            return [line.split('] menu: home content: ', 1)[1] for line in log() if '] menu: home content: ' in line]
-
-        def home_content_is(want):
-            deadline = time.monotonic() + bounds.WAIT_S
-            while home_content()[-1:] != [want]:
-                self.assertLess(time.monotonic(), deadline, home_content()[-3:])
-                self.sim.advance(100)
-
-        home_content_is('0 on')
+        changes = lambda want: self.until(lambda: self.lines('] menu: changes ')[-1:] == [want], want, 100)
+        saved = lambda want: self.until(lambda: self.saved() == want, want, 100)
+        home_content = lambda: self.lines('] menu: home content: ')[-1:]
+        self.until(lambda: home_content() == ['0 on'], '0 on', 100)
         # a file write: its end reads the library again, which starts the menu's state afresh; then the next passes
-        reads = sum('] menu: the library read again' in line for line in log())
+        reads = count('] menu: the library read again')
         self.assertEqual(self.dev.stage(b'x'), 0)
         path, digest = '/yaffs2/xy-forever/tmp/home.txt', hashlib.sha256(b'x').digest()
         self.assertEqual(self.dev.file_write(path, digest, 10.0)[0], 0)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while sum('] menu: the library read again' in line for line in log()) == reads:
-            self.assertLess(time.monotonic(), deadline, 'the library read')
-            self.sim.advance(100)
+        self.until(lambda: count('] menu: the library read again') > reads, 'the library read', 100)
         self.sim.advance(100)
-        self.assertEqual(home_content()[-1], '0 on')
-        for k in home_row('content'):
-            press(k)
+        self.assertEqual(home_content(), ['0 on'])
+        press(*self.home_row('content'))
         page(
             [
                 'pack row: Fixture Pack | 0 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
@@ -295,8 +236,8 @@ class PacksAtBoot(I.PackSetup):
             ]
         )
         self.assertIn('content: read | test.tfw', '\n'.join(menu_log.live(self.dev)[3]))
-        reading = sum('] pack page: reading' in line for line in log())
-        reads = sum('] menu: the library read again' in line for line in log())
+        reading = count('] pack page: reading')
+        reads = count('] menu: the library read again')
         press(CLICK2)  # on: saved by its .tfw name, imported at the next boot
         on_after = free - kib(unpacked) + kib(len(data))
         page(
@@ -305,15 +246,10 @@ class PacksAtBoot(I.PackSetup):
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (
-            self.saved() != ('test.tfw', None)
-            or sum('] menu: the library read again' in line for line in log()) == reads
-        ):
-            self.assertLess(time.monotonic(), hang_deadline, self.saved())
-            self.sim.advance(100)
+        saved(('test.tfw', None))
+        self.until(lambda: count('] menu: the library read again') > reads, 'the library read', 100)
         self.sim.advance(500)  # the packs read again after the save's write: the rows stay meanwhile
-        self.assertEqual(sum('] pack page: reading' in line for line in log()), reading)
+        self.assertEqual(count('] pack page: reading'), reading)
         press(KNOB1)
         page(
             [
@@ -323,51 +259,28 @@ class PacksAtBoot(I.PackSetup):
         )
         press(M1)
 
-        def changes(want):
-            """home's Changes row and the list, as last logged, once they are want."""
-            deadline = time.monotonic() + bounds.WAIT_S
-            while True:
-                got = [line.split('] menu: changes ', 1)[1] for line in log() if '] menu: changes ' in line]
-                if got and got[-1] == want:
-                    return
-                self.assertLess(time.monotonic(), deadline, (got[-1:], want))
-                self.sim.advance(100)
-
-        def saved(want):
-            deadline = time.monotonic() + bounds.WAIT_S
-            while self.saved() != want:
-                self.assertLess(time.monotonic(), deadline, self.saved())
-                self.sim.advance(100)
-
         # The Changes row (after Content) counts the pack turned on; m4's press on its row undoes it (no
         # hold, as on Content)
         press(M1)
         changes('Changes: 1: Fixture Pack=on')
-        for k in home_row('changes'):
-            press(k)
+        press(*self.home_row('changes'))
         press(M4)  # its first row undone
         changes('No changes:')
         saved(('', None))
         self.assertIn('] menu: undo change 0: Fixture Pack stays off.', '\n'.join(log()))
         # B7: too little disk to unpack it: m4 says why, nothing starts
         self.sim.set('statfs_free_blocks', 1)
-        for k in [M1] + home_row('content') + [CLICK2]:  # home, Content (read again), on again
-            press(k)
+        press(M1, *self.home_row('content'), CLICK2)  # home, Content (read again), on again
         saved(('test.tfw', None))
         changes('Changes: 1: Fixture Pack=on')
-        started = sum('] progress: ' in line for line in log())
-        for k in (M1, M4):  # m4: boot
-            press(k)
+        started = count('] progress: ')
+        press(M1, M4)  # m4: boot
         short = size(kib(unpacked) - 2)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while 'menu: line: Too little space for the packs: %s short.' % short not in '\n'.join(log()):
-            self.assertLess(time.monotonic(), deadline, 'refused')
-            self.sim.advance(100)
+        self.until(lambda: count('menu: line: Too little space for the packs: %s short.' % short), 'refused', 100)
         self.sim.settle()
-        self.assertEqual(sum('] progress: ' in line for line in log()), started)  # nothing started
+        self.assertEqual(count('] progress: '), started)  # nothing started
         self.sim.set('statfs_free_blocks', 1000000)
-        for k in home_row('content'):  # read again
-            press(k)
+        press(*self.home_row('content'))  # read again
         page(
             [
                 'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
@@ -391,14 +304,12 @@ class PacksAtBoot(I.PackSetup):
         # The delete's row; its undo keeps the pack (on, as it was before the mark)
         press(M1)
         changes('Changes: 1: Fixture Pack=delete')
-        for k in home_row('changes'):
-            press(k)
+        press(*self.home_row('changes'))
         press(M4)  # its first row undone: the mark goes, its on comes back
         changes('Changes: 1: Fixture Pack=on')
         saved(('test.tfw', None))
         # marked again: the next boot removes it (the plan's step), the mark and its on go with it
-        for k in [M1] + home_row('content'):
-            press(k)
+        press(M1, *self.home_row('content'))
         page([listed % 9, 'pack page: 1 rows, %s free, the list' % size(on_after)])
         press(M4)
         saved(('test.tfw', 'test.tfw'))
@@ -420,13 +331,7 @@ class PacksAtBoot(I.PackSetup):
             self.assertEqual([row['state'] for row in self.listed('fixture')], ['active'])
 
         def pick(base, turn, steps=((1, 1, 'Saving settings'),)):
-            for k in [KNOB1_BACK] * 5 + [xyf_host.KEYS[turn]]:  # home's firmware row: knob 2 picks a base
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
-            deadline = time.monotonic() + bounds.WAIT_S
-            while (f := packs.saved(self.dev))[0] or f[1]['base'] != base:
-                self.assertLess(time.monotonic(), deadline, f)
-                self.sim.advance(100)
+            self.pick_on_home(base, turn)
             self.assertEqual(self.boot(shown=False), list(steps))  # no pack step
 
         installed()
@@ -443,36 +348,22 @@ class PacksAtBoot(I.PackSetup):
         boot had written the applied record, and could not be undone); m4's press on it picks the firmware the last
         boot started again, saved, and the next boot starts that one as if nothing had changed: no plan step."""
 
-        def log():
-            return self.sim.log.read_text(errors='replace').splitlines()
-
-        def press(*keys):
-            for k in keys:
-                for pressed in (1, 0):
-                    self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
-
-        def until(got, want):
-            deadline = time.monotonic() + bounds.WAIT_S
-            while got() != want:
-                self.assertLess(time.monotonic(), deadline, (got(), want))
-                self.sim.advance(100)
-
-        def changes():
-            got = [line.split('] menu: changes ', 1)[1] for line in log() if '] menu: changes ' in line]
-            return got[-1] if got else None
+        press = self.press
+        until = lambda got, want: self.until(lambda: got() == want, want, 100)
+        changes = lambda: (self.lines('] menu: changes ') or [None])[-1]
 
         def saved():  # the saved base, once written and read back (None: busy)
             f = packs.saved(self.dev)[1]
             return f and (f['base'], f['record'], f['saving'])
 
         until(changes, 'No changes:')
-        press(*[KNOB1_BACK] * 5, xyf_host.KEYS['knob2+'])  # home's firmware row: knob 2 picks the next base
+        press(*row(0)[:-1], xyf_host.KEYS['knob2+'])  # home's firmware row: knob 2 picks the next base
         until(saved, ('opxy-121-stock', 1, 0))
         until(changes, 'Changes: 1: firmware=OP-XY 1.2.1 (stock copy) 1.2.1')
         press(*row(2), M4)  # the Changes row, its one row undone at once
         until(changes, 'No changes:')
         until(saved, (BASE, 1, 0))
-        after = '\n'.join(log()).split('] menu: undo change 0: ', 1)[1]
+        after = '\n'.join(self.log()).split('] menu: undo change 0: ', 1)[1]
         drawn = [line.split('] menu: changes ', 1)[1] for line in after.splitlines() if '] menu: changes ' in line]
         self.assertEqual(drawn, ['No changes:'])  # straight there: no "other changes" while the pick is saved
         self.assertEqual(self.boot(shown=False), [])  # the base the last boot started: nothing to do
@@ -491,14 +382,9 @@ class PacksAtBoot(I.PackSetup):
         )
         self.assertFalse(self.retained.exists() or self.records.exists())
         self.assertEqual(self.saved(), ('fixture', None))  # the name saved on is the pack's, never its file's
-        for k in row(1):  # home's Content row: the pack, on and not ours
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not (rows := [x for x in self.sim.log.read_text(errors='replace').splitlines() if '] pack row: ' in x]):
-            self.assertLess(time.monotonic(), deadline, 'the Content page')
-            self.sim.advance(100)
-        self.assertEqual(rows[-1].split('] pack row: ', 1)[1].split(' | ')[:2], ['fixture', '1'])
+        self.press(*row(1))  # home's Content row: the pack, on and not ours
+        shown = self.until(lambda: self.lines('] pack row: '), 'the Content page', 100)
+        self.assertEqual(shown[-1].split(' | ')[:2], ['fixture', '1'])
 
     def test_the_developers_three_packs_copied_into_the_inbox_show_once_each(self):
         """A hands-on pass in small: one pack imported and on (fixture), one folder in content/dlc
@@ -528,38 +414,23 @@ class PacksAtBoot(I.PackSetup):
 
         def rows_are(want):
             """The Content page opened, until its rows (as it last logged them, sorted) are want."""
-            for k in row(1):  # home's Content row
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
-            deadline = time.monotonic() + bounds.WAIT_S
-            while True:
-                lines = [x.split('] ', 1)[1] for x in self.sim.log.read_text(errors='replace').splitlines()]
-                pages = [i for i, x in enumerate(lines) if x.startswith('pack page: ')]
-                shown = []
-                if pages:
-                    first = pages[-1]
-                    while first > 0 and lines[first - 1].startswith('pack row: '):
-                        first -= 1
-                    shown = sorted(x.split(' | ')[0][len('pack row: ') :] for x in lines[first : pages[-1]])
-                if shown == want:
-                    return
-                self.assertLess(time.monotonic(), deadline, shown)
-                self.sim.advance(100)
+            self.press(*row(1))  # home's Content row
 
-        def inbox_is(want):
-            deadline = time.monotonic() + bounds.WAIT_S
-            while sorted(p.name for p in self.inbox.iterdir()) != want:
-                self.assertLess(time.monotonic(), deadline, sorted(p.name for p in self.inbox.iterdir()))
-                self.sim.advance(100)
+            def shown():
+                lines = [x.split('] ', 1)[1] for x in self.log()]
+                first = last = max((i for i, x in enumerate(lines) if x.startswith('pack page: ')), default=0)
+                while first > 0 and lines[first - 1].startswith('pack row: '):
+                    first -= 1
+                return sorted(x.split(' | ')[0][len('pack row: ') :] for x in lines[first:last])
 
+            self.until(lambda: shown() == want, want, 100)
+
+        inbox_is = lambda want: self.until(lambda: sorted(p.name for p in self.inbox.iterdir()) == want, want, 100)
         names = ['New', 'Theirs', 'fixture']  # (the fixture's manifest has no name)
         rows_are(names)
         inbox_is(['new.tfw'])  # the two duplicates removed, quietly
         self.assertEqual(self.change('disable', 'fixture'), ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while self.saved()[0] not in ('', None):
-            self.assertLess(time.monotonic(), deadline, self.saved())
-            self.sim.advance(100)
+        self.until(lambda: not self.saved()[0], 'fixture off', 100)
         self.assertEqual(self.boot(shown=False), [(1, 1, 'Turning off fixture')])  # no step for a duplicate
         self.assertEqual(self.boot(shown=False), [])  # the next boot: nothing left to do
         rows_are(names)
@@ -569,16 +440,11 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(listed, {'xy-forever/packs': ['fixture'], 'content/dlc': ['theirs']})  # nothing twice
         self.assertEqual(sorted(p.name for p in (self.root / 'xy-forever/pack-records').iterdir()), ['fixture'])
         (self.inbox / 'new.tfw').write_bytes(tfw('other', b'Other'))  # a copy over it: another pack, read anew
-        for k in [xyf_host.KEYS['m1']] * 2:  # back home
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        self.press(*[xyf_host.KEYS['m1']] * 2)  # back home
         rows_are(['Other', 'Theirs', 'fixture'])
         # Turned on, its import step is named as the page names it (its kept facts), not by its file
         self.assertEqual(self.change('enable', 'new.tfw'), ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while 'new.tfw' not in (self.saved()[0] or ''):
-            self.assertLess(time.monotonic(), deadline, self.saved())
-            self.sim.advance(100)
+        self.until(lambda: 'new.tfw' in (self.saved()[0] or ''), 'new.tfw on', 100)
         self.assertEqual(self.boot(shown=False)[0], (1, 2, 'Importing Other'))
 
     def test_a_pack_sent_again_under_another_name_turns_on_and_no_name_is_left_naming_nothing(self):
@@ -592,16 +458,10 @@ class PacksAtBoot(I.PackSetup):
         self.save('enable', 'gone.tfw', ('gone.tfw', None))
         (self.inbox / 'copy.tfw').write_bytes(self.data)
         self.assertEqual(self.change('enable', 'copy.tfw'), ids.S_OK)
-        for k in row(1):  # the Content page reads the packs: copy.tfw is fixture's
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (self.inbox / 'copy.tfw').exists() or self.saved() != ('gone.tfw,fixture', None):
-            self.assertLess(time.monotonic(), deadline, self.saved())
-            self.sim.advance(100)
-        for k in [xyf_host.KEYS['m1']] * 2:  # back home
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        self.press(*row(1))  # the Content page reads the packs: copy.tfw is fixture's
+        renamed = lambda: not (self.inbox / 'copy.tfw').exists() and self.saved() == ('gone.tfw,fixture', None)
+        self.until(renamed, "the pack's name saved on", 100)
+        self.press(*[xyf_host.KEYS['m1']] * 2)  # back home
         self.assertIn('Turning on fixture', [label for _, _, label in self.boot(shown=False)])
         self.assertEqual(self.saved(), ('fixture', None))
 
@@ -623,9 +483,7 @@ class PacksAtBoot(I.PackSetup):
 
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        while not logged('content: read'):  # test.tfw peeked: its facts are written next
-            self.assertLess(clock(), 10000)
-            self.sim.advance(10)
+        self.until(lambda: logged('content: read'), 'test.tfw peeked', 10)  # its facts are written next
         code, fields = self.held(lambda: packs.saved(self.dev))
         self.assertEqual(code, ids.S_OK)
         request = packs.save_request(fields, ['test.tfw'], [])
@@ -656,12 +514,6 @@ class PacksAtBoot(I.PackSetup):
             jobs = {x.split(' | ')[1] for x in lines if 'record write | /yaffs2/xy-forever/config.json' in x}
             return sum(1 for x in lines if ' | FAILED' in x and x.split(' | ')[1] in jobs)
 
-        def advance_until(done):
-            deadline = time.monotonic() + bounds.WAIT_S
-            while not done():
-                self.assertLess(time.monotonic(), deadline)
-                self.sim.advance(50)
-
         def save(on):
             code, fields = self.held(lambda: packs.saved(self.dev))
             self.assertEqual(code, ids.S_OK)
@@ -670,6 +522,7 @@ class PacksAtBoot(I.PackSetup):
 
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
+        advance_until = lambda done: self.until(done, 'the write', 50)
         self.sim.set('space', 0)
         save(['test.tfw'])
         advance_until(lambda: failed() == 1)
@@ -694,21 +547,10 @@ class PacksAtBoot(I.PackSetup):
         job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
         imports the pack and boots, with no other key. Its progress screen is the last frame before the OS."""
 
-        def log():
-            return self.sim.log.read_text(errors='replace').splitlines()
-
-        def press(k):
-            for pressed in (1, 0):
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
-
-        for k in row(1):  # home's Content row: the page, its .tfw row read
-            press(k)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not any('] pack row: ' in line for line in log()):
-            self.assertLess(time.monotonic(), deadline, 'the Content page')
-            self.sim.advance(100)
-        press(CLICK2)  # on: saved at the quiet moment
-        press(M1)  # home
+        log, press = self.log, self.press
+        press(*row(1))  # home's Content row: the page, its .tfw row read
+        self.until(lambda: self.lines('] pack row: '), 'the Content page', 100)
+        press(CLICK2, M1)  # on: saved at the quiet moment; home
         self.sim.set('a_slow_ms', 150)  # the save's write takes a while
 
         def writing():
@@ -716,19 +558,11 @@ class PacksAtBoot(I.PackSetup):
             started = [j[1] for j in jobs if j[2:4] == ['record write', '/yaffs2/xy-forever/config.json']]
             return started and not any(j[1] == started[-1] and j[2] == 'done' for j in jobs)
 
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not writing():
-            self.assertLess(time.monotonic(), deadline, menu_log.live(self.dev)[3][-8:])
-            self.sim.advance(20)
+        self.until(writing, 'the write')
         since = len(log())
         press(M4)  # boot
         self.sim.set('a_slow_ms', 0)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while set(map(self.sim.status().get, 'ab')) != {'os'}:
-            self.assertFalse([line for line in log() if 'Busy' in line])
-            if time.monotonic() > deadline:  # (the log read only now: the boot may have ended the connection already)
-                self.fail(menu_log.live(self.dev)[3][-8:])
-            self.sim.advance(50)
+        self.os_runs()
         self.assertFalse([line for line in log() if 'Busy' in line])
         # The frames drawn from the press to the OS (sim frame log): home while the save ends, then the plan's
         # progress screen, then the starting screen (the logo), nothing between them (no home)
@@ -736,10 +570,7 @@ class PacksAtBoot(I.PackSetup):
             [x.split('frame: ', 1)[1].split(' at ')[0] for x in log()[since:] if 'frame: ' in x],
             ['progress', 'starting'],
         )
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
-        self.sim.settle()  # the menu writes its log at its start
+        self.menu_again()
         self.assertEqual(
             self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a content pack']
         )
@@ -761,17 +592,11 @@ class PacksAtBoot(I.PackSetup):
             self.assertEqual(packs.edit(self.dev, 'enable', '%s.tfw' % name, timeout=0)[0], ids.S_OK, name)
         self.sim.set('hold_clock', 1)  # the plan runs only as the test advances it
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        for pressed in (1, 0):
-            self.assertEqual(self.held(lambda: self.dev.call(ids.KEY, struct.pack('<II', M4, pressed)))[0], ids.S_OK)
+        self.held(lambda: self.press(M4))
         self.assertEqual(self.held(lambda: packs.edit(self.dev, 'disable', 'one.tfw', timeout=0))[0], ids.S_BOOTING)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while set(map(self.sim.status().get, 'ab')) != {'os'}:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
+        self.os_runs()
         self.sim.set('hold_clock', 0)
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
+        self.menu_again()
         self.assertEqual(
             sorted(p.name for p in (self.root / 'content/dlc').iterdir() if p.name in names), sorted(names)
         )
@@ -782,16 +607,10 @@ class PacksAtBoot(I.PackSetup):
         on home does: a pack turned on is imported before the OS starts, never left for a later boot."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.assertEqual(self.dev.call(ids.CONTINUE, b'')[0], ids.S_OK)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while set(map(self.sim.status().get, 'ab')) != {'os'}:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
+        self.os_runs()
         self.assertTrue(self.live.exists())
         self.assertFalse((self.inbox / 'test.tfw').exists())
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
-        self.sim.settle()
+        self.menu_again()
         self.assertIn('plan: step | 1/2 | Importing a content pack', self.plan_lines())
         self.assertEqual(self.saved(), ('fixture', None))
 
@@ -801,12 +620,7 @@ class PacksAtBoot(I.PackSetup):
         import test_mtp_responder as R
         import test_sim_mtp_session as T
 
-        def unmarked():
-            deadline = time.monotonic() + bounds.WAIT_S
-            while self.saved()[1]:
-                self.assertLess(time.monotonic(), deadline, self.saved())
-                self.sim.advance(100)
-
+        unmarked = lambda: self.until(lambda: not self.saved()[1], 'the mark gone', 100)
         self.save('delete', 'test.tfw', (None, 'test.tfw'))
         c = T.TunnelClient(self.dev, self.sim)
         self.assertEqual(c.tunnel(0)[0], ids.S_OK)  # the MTP session (the composite's, on the device)
@@ -817,25 +631,13 @@ class PacksAtBoot(I.PackSetup):
         unmarked()
         self.save('delete', 'test.tfw', (None, 'test.tfw'))
         (self.inbox / 'test.tfw').unlink()
-        for k in row(1):  # the Content page reads the packs
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        self.press(*row(1))  # the Content page reads the packs
         unmarked()
 
     def space(self):
         """The blobs' bytes (the space a pack's import takes and its delete frees)."""
         blobs = self.root / 'xy-forever/blobs'
         return sum(p.stat().st_size for p in blobs.iterdir()) if blobs.exists() else 0
-
-    # PackImport's own tests run in their file
-    test_import_retains_one_tree_then_forgets_it = None
-    test_corrupt_source_never_publishes = None
-    test_failed_member_write_reports_its_site_and_removes_scratch = None
-    test_blob_already_there_and_a_stale_link_name = None
-    test_preflight_refuses_insufficient_space_before_writes = None
-    test_seed_cut_leaves_no_partial_pack_and_retry_recovers = None
-    test_failed_member_open_reports_bs_log = None
-    test_requests_per_mib_of_members_stay_bounded = None
 
 
 if __name__ == '__main__':

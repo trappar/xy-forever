@@ -12,15 +12,13 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from sim_base import stock
+from sim_base import UNAVAILABLE, stock
 from test_ldr import image
 
 from xy_forever import dev_entry, open_xy_zip, package_records, xyf, xyf_entry
 from xy_forever.common import sha256_hex
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
-
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 
 
 def make_zip(members, compression=zipfile.ZIP_STORED):

@@ -29,7 +29,6 @@ class CatalogChanged(Switch, unittest.TestCase):
     base = 'modbase'
     setUpClass = classmethod(XD.DevEntry.setUpClass.__func__)
     wait_os = XD.DevEntry.wait_os
-    menu_again = XD.DevEntry.menu_again
 
     def plain(self):
         previous = self.sim.status()['power_ons']
@@ -38,8 +37,7 @@ class CatalogChanged(Switch, unittest.TestCase):
 
     def converges(self):
         """Each plain power-on's doubt that converged; the catalog's named in words."""
-        log = self.sim.log.read_text(errors='replace').splitlines()
-        lines = [line.split(CONVERGE, 1)[1] for line in log if CONVERGE in line]
+        lines = self.lines(CONVERGE)
         for line in lines:
             named = line.endswith(' (op1_factory.json changed)')
             self.assertEqual(bool(int(line.split()[0]) & CATALOG_CHANGED), named, line)

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import p224_reference as ecdsa
 import pytest
+from sim_base import UNAVAILABLE as SIM_UNAVAILABLE
 from source_text import usb_menu_text
 from test_tfw import KEY, container
 from test_tfw_os import BOOTLOADER, KEYS, OS, PUBLIC_KEY, SIGNING_KEY, Extractor, build_zip, package, signed, standard
@@ -186,7 +187,6 @@ class OfficialPackages(Extractor):
         self.assertEqual(self.run_check(path, keys=bytes([0]) + bytes(32))['reason'], 'decrypt')
 
 
-SIM_UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 DIR = '/yaffs2/xy-forever/packages/'
 
 

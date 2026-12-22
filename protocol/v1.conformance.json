@@ -917,7 +917,7 @@
        {"send": "menu.continue", "fields": {}, "expect": {"status": "ok", "alone": true}},
        {"disconnect": {}},
        {"sim": "power play"},
-       {"reconnect": {"hello": true}}
+       {"reconnect": {"hello": true, "ready": true}}
      ]},
     {"name": "service.hold/bad-request", "rules": ["lengths"], "effects": [], "real_device": true,
      "doc": "A value above 1 or a request that is not 4 bytes is bad_request and changes nothing.",
@@ -978,7 +978,7 @@
        {"send": "library.boot", "fields": {"id": "opxy-121-stock", "sha256": {"sha256": "alt_id"}}, "expect": {"status": "ok", "alone": true}},
        {"disconnect": {}},
        {"sim": "power play"},
-       {"reconnect": {"hello": true}}
+       {"reconnect": {"hello": true, "ready": true}}
      ]},
     {"name": "tfw.check/not-a-package", "effects": [], "real_device": false,
      "why_not": "tfw.check reads the device's OTP keys: a one-off device probe checked it there, conformance does not",

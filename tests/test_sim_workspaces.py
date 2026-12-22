@@ -7,7 +7,6 @@ is toggled off. No device access."""
 import json
 import struct
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,13 +15,13 @@ import pytest
 import test_sim_device_uninstall as U
 import test_sim_pack_import as I
 import test_simulator as S
+from sim_base import Driver
 
-from xy_forever import bounds, device_jobs, host_write, native_json
+from xy_forever import device_jobs, host_write, native_json
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
 from xyf_dev import sim
 from xyf_dev.host import library_add, xyf_host
-from xyf_dev.host import pack_change as packs
 
 MINE, OLD, BASE = 'mine', 'a-old', 'opxy-121'
 WS_STATE = 'xy-forever/workspace-state.json'
@@ -66,9 +65,9 @@ class FatHelpers:
 @pytest.mark.gate
 @pytest.mark.uses('host/sim/')
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
-class WorkspacesSim(FatHelpers, unittest.TestCase):
+class WorkspacesSim(FatHelpers, Driver, unittest.TestCase):
     connect = S.SimulatorTest.connect
-    wait = S.SimulatorTest.wait
+    change, saved, save = I.PackSetup.change, I.PackSetup.saved, I.PackSetup.save
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='xyf-workspaces-')
@@ -92,79 +91,21 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.fat_write(FAT_PROJECTS + '/workspace.xy', b'stock-xy-v1')
         self.fat_write(FAT_PROJECTS + '/workspace.oxy', b'stock-oxy-v1')
 
-    def tearDown(self):
-        if self.dev:
-            self.dev.t.close()
-            self.dev = None
-
-    def held(self, action):
-        self.sim.control('clock hold')
-        try:
-            return action()
-        finally:
-            self.sim.control('clock release')
-
-    def save(self, op, name, want):
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (code := packs.edit(self.dev, op, name, timeout=0)[0]) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(20)
-        self.assertEqual(code, ids.S_OK)
-        while True:
-            self.assertLess(time.monotonic(), deadline)
-            path = self.root / 'xy-forever/config.json'
-            if path.exists():
-                desired = native_json.config_read(path.read_bytes())['desired']
-                on = ','.join(desired['packs']) if 'packs' in desired else None
-                if (on, ','.join(desired.get('deleted', ())) or None) == want:
-                    return
-            self.sim.advance(100)
-
     def boot(self):
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (code := self.held(lambda: device_jobs.converge(self.dev, 1)[0])) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
-        self.wait_os()
-
-    def lines(self, prefix):
-        return [
-            line.split(prefix, 1)[1] for line in self.sim.log.read_text(errors='replace').splitlines() if prefix in line
-        ]
-
-    def wait_os(self):
-        deadline = time.monotonic() + bounds.WAIT_S
-        while set(map(self.sim.status().get, 'ab')) != {'os'}:
-            self.assertLess(time.monotonic(), deadline, self.sim.status())
-            self.sim.advance(20)
+        self.converge()
+        self.os_runs()
 
     def power_plain(self):
-        if self.dev:
-            self.dev.t.close()
-            self.dev = None
+        self.dev.t.close()
         self.sim.control('power plain')
-        self.wait_os()
-
-    def power_menu(self):
-        if self.dev:
-            self.dev.t.close()
-            self.dev = None
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.dev = self.connect()
-        self.sim.settle()
+        self.os_runs()
 
     def boot_once(self, entry, by_name=False):
-        deadline = time.monotonic() + bounds.WAIT_S
         send = (
             (lambda: self.dev.library_boot(entry)) if by_name else (lambda: device_jobs.converge(self.dev, 2, entry)[0])
         )
-        while (code := self.held(send)) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
-        self.wait_os()
+        self.assertEqual(self.taken(send), ids.S_OK)
+        self.os_runs()
 
     def test_adopt_swap_boot_once_menu_continue_and_fast_path(self):
         # First-time adoption on plain power-on: preserves live /fat32/projects/workspace.{xy,oxy} in place.
@@ -178,7 +119,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), doubts_before)
 
         # Verify live files preserved on /fat32, then Boot Once (menu.converge mode 2) to a user firmware: swaps.
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
         self.boot_once(MINE)
@@ -186,7 +127,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.assertEqual((state['state'], state['entry']), ('active', MINE))
 
         # Inspect /fat32 and create only workspace.xy (no .oxy) for MINE, then plain power-on -> doubt_workspace.
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(f'{FAT_WS}/{BASE}/workspace.xy'), b'stock-xy-v1')
         self.assertEqual(self.fat_read(f'{FAT_WS}/{BASE}/workspace.oxy'), b'stock-oxy-v1')
         self.assertIsNone(self.fat_read(FAT_PROJECTS + '/workspace.xy'))
@@ -199,7 +140,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.assertEqual(len(doubts), doubts_before + 1)
         self.assertEqual(int(doubts[-1]) & 512, 512)
 
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
         self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.xy'), b'mine-xy-only')
@@ -207,14 +148,13 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
 
         # library.boot (by name) to MINE, then open menu and press m4 (continue_boot) -> promotes to converge & swaps back.
         self.boot_once(MINE, by_name=True)
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'mine-xy-only')
-        for pressed in (1, 0):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', M4, pressed))[0], ids.S_OK)
-        self.wait_os()
+        self.press(M4)
+        self.os_runs()
         state = json.loads((self.root / WS_STATE).read_bytes())
         self.assertEqual((state['state'], state['entry']), ('active', BASE))
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
 
@@ -226,21 +166,13 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
 
         def key(name, *pressed):
             for p in pressed:
-                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', xyf_host.KEYS[name], p))[0], ids.S_OK)
-
-        def until(cond, what):
-            deadline = time.monotonic() + bounds.WAIT_S
-            while not cond():
-                self.assertLess(time.monotonic(), deadline, what)
-                self.sim.advance(20)
+                self.key(xyf_host.KEYS[name], p)
 
         def label(want):
-            until(
-                lambda: self.lines('frame: home shift ')[-1:] == [want], (want, self.lines('frame: home shift ')[-3:])
-            )
+            self.until(lambda: self.lines('frame: home shift ')[-1:] == [want], want)
 
         def changes(want):
-            until(lambda: self.lines('menu: changes ')[-1][: len(want)] == want, self.lines('menu: changes ')[-2:])
+            self.until(lambda: self.lines('menu: changes ')[-1].startswith(want), want)
 
         def apply(let_go):
             ended = len(self.lines('menu: plan ended, the menu stays'))
@@ -249,7 +181,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
             key('m4', 1, 0)
             if let_go:
                 key('shift', 0)
-            until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'the plan')
+            self.until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'the plan')
             label('up' if let_go else 'held')
             changes('No changes:')
             self.sim.settle()
@@ -261,7 +193,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
 
         (self.root / WS_STATE).write_bytes(ws_record(state='active', entry=BASE))
         self.boot_once(MINE)
-        self.power_menu()
+        self.menu_again()
         key('shift', 1)  # the workspace alone: no Changes row
         label('held, m4 apply')
         self.assertEqual(self.lines('menu: changes ')[-1][:11], 'No changes:')
@@ -295,12 +227,12 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         key('shift', 0)
         self.sim.settle()
         key('m4', 1)
-        self.wait_os()
+        self.os_runs()
         self.power_plain()
         self.assertEqual(self.lines('menu: boots the default ')[-1], MINE)
         self.assertEqual(len(self.lines('progress: job=')), plans)
         self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), doubts)
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'mine')
 
     def test_power_cut_recovery_parking_restoring_and_newer_schema(self):
@@ -308,7 +240,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.power_plain()
 
         # Case A: interrupted mid-parking (from=MINE, to=BASE): .xy already parked, .oxy still live.
-        self.power_menu()
+        self.menu_again()
         self.fat_write(f'{FAT_WS}/{MINE}/workspace.xy', b'mine-xy')
         self.fat_unlink(FAT_PROJECTS + '/workspace.xy')
         self.fat_write(FAT_PROJECTS + '/workspace.oxy', b'mine-oxy')
@@ -318,7 +250,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.power_plain()
         self.assertEqual(json.loads((self.root / WS_STATE).read_bytes())['state'], 'active')
 
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'base-xy')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'base-oxy')
         self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.xy'), b'mine-xy')
@@ -331,7 +263,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.power_plain()
         self.assertEqual(json.loads((self.root / WS_STATE).read_bytes())['entry'], BASE)
 
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'base-xy')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'base-oxy-2')
 
@@ -346,7 +278,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         (self.root / WS_STATE).write_bytes(ws_record(state='restoring', **{'from': BASE, 'to': MINE}))
         self.power_plain()
 
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'base-xy-3')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'base-oxy-3')
         self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.xy'), b'mine-xy-partial')
@@ -378,20 +310,20 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.power_plain()
         self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), doubts_before)
         self.assertEqual(json.loads((self.root / WS_STATE).read_bytes())['entry'], MINE)
-        self.power_menu()
+        self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
 
     def test_delete_library_entry_removes_parked_workspace(self):
         self.power_plain()
         # Seed parked workspaces on /fat32 for OLD (deleted on-device) and MINE (deleted via host library-remove).
-        self.power_menu()
+        self.menu_again()
         for entry_id in (OLD, MINE):
             self.fat_write(f'{FAT_WS}/{entry_id}/workspace.xy', entry_id.encode())
         # On-device delete of OLD via delete mark + boot.
         self.save('delete', OLD, (None, OLD))
         self.boot()
         self.assertFalse((self.root / 'xy-forever/firmware' / OLD).exists())
-        self.power_menu()
+        self.menu_again()
         self.assertIsNone(self.fat_list(f'{FAT_WS}/{OLD}'))
         # Host library-remove of MINE removes its parked workspace on /fat32 too.
         args = SimpleNamespace(command='library-remove', id=MINE)
@@ -416,22 +348,15 @@ class WorkspacesUninstall(FatHelpers, U.UninstallBase):
         code, payload = self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))
         self.assertEqual(code, ids.S_OK)
         job_id = struct.unpack('<I', payload[:4])[0]
-        deadline = time.monotonic() + bounds.WAIT_S
-        while True:
+
+        def ended():
             st, body = self.dev.call(ids.JOB_STATUS, struct.pack('<I', job_id))
-            if st == ids.S_OK and struct.unpack('<I', body[4:8])[0] in (8, 9):
-                self.assertEqual(struct.unpack('<I', body[4:8])[0], 8, body)
-                break
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
+            return st == ids.S_OK and (phase := struct.unpack('<I', body[4:8])[0]) in (8, 9) and phase
+
+        self.assertEqual(self.until(ended, 'the uninstall', 50), 8)
         self.assertFalse((self.root / 'xy-forever').exists())
         # Re-enter menu on the same simulator (during un_done, file commands return S_BUSY) to inspect /fat32.
-        self.dev.t.close()
-        self.dev = None
-        self.sim.control('power play')
-        self.sim.wait_listening(30.0)
-        self.connect()
-        self.sim.settle()
+        self.menu_again()
         # The first start's settings save (a config job, deferred to idle) answers file commands S_BUSY while it runs.
         self.assertEqual(
             self.unbusy(self.dev.read_file, FAT_PROJECTS + '/workspace.xy'), (ids.S_OK, b'stock-parked-xy')
@@ -442,11 +367,7 @@ class WorkspacesUninstall(FatHelpers, U.UninstallBase):
         self.assertEqual(self.unbusy(self.dev.list_dir, '/fat32/xy-forever')[0], ids.S_NOT_FOUND)
 
     def unbusy(self, call, path):
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (reply := call(path))[0] == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
-        return reply
+        return self.until(lambda: (reply := call(path))[0] != ids.S_BUSY and reply, path, 50)
 
 
 if __name__ == '__main__':

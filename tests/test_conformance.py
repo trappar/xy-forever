@@ -19,6 +19,7 @@ from unittest import mock
 
 import conformance as script  # (scripts/device/conformance.py)
 import pytest
+from sim_base import UNAVAILABLE
 
 from xy_forever import transport
 from xy_forever import usb_proto as P
@@ -27,7 +28,6 @@ from xyf_dev import paths, sim
 from xyf_dev.device_guard import UNSAFE_TOKEN, device_guard
 from xyf_dev.host import xyf_host as host
 
-UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 AREA = '/yaffs2/xy-forever/log/conformance/'
 
 

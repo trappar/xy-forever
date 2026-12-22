@@ -148,11 +148,7 @@ class FirstStart(A.AdoptBase):
         content = self.content()
         if not again:
             return content
-        ons = self.sim.status()['power_ons']
-        self.sim.control('power play')
-        self.wait(lambda: self.sim.status()['power_ons'] > ons, 'the restart')
-        self.connect()
-        self.sim.settle()
+        self.menu_again()
         return content
 
     def default(self):
@@ -358,9 +354,7 @@ class FirstStart(A.AdoptBase):
         code, payload = self.dev.call(ids.RECOVERY, bytes(4))
         self.assertEqual(code, 0)
         self.assertEqual(struct.unpack('<5I', payload), (0, 1, 0, 1, 839))
-        self.sim.control('power play')
-        self.connect()
-        self.sim.settle()
+        self.menu_again()
         self.assertEqual(self.setup_record(), A.SETUP_DONE)
         self.assertEqual(self.lines('menu: save failed: '), [])
         self.assertEqual(self.dev.call(ids.RECOVERY, bytes(4))[0], 0)
@@ -475,11 +469,7 @@ class FirstStart(A.AdoptBase):
         was, now = (hashlib.sha256(r).hexdigest().encode() for r in (record, old))
         self.assertIn(was, files)
         (entry / 'files.sha256').write_bytes(files.replace(was, now))
-        ons = self.sim.status()['power_ons']
-        self.sim.control('power play')
-        self.wait(lambda: self.sim.status()['power_ons'] > ons, 'the restart')
-        self.connect()
-        self.sim.settle()
+        self.menu_again()
 
     @pytest.mark.gate
     def test_a_0_4_0_previous_os_still_boots_with_its_own_content(self):
@@ -639,11 +629,7 @@ class FirstStart(A.AdoptBase):
                 content = self.content()
                 want = {**{p: d for p, d in found.items() if p not in OPEN_XY}, 'op1_factory.json': CATALOG}
                 self.assertEqual(content, want if entry == STOCK else found)
-                ons = self.sim.status()['power_ons']
-                self.sim.control('power play')
-                self.wait(lambda: self.sim.status()['power_ons'] > ons, 'the menu again')
-                self.connect()
-                self.sim.settle()
+                self.menu_again()
                 self.assertEqual(self.default(), entry)
 
     def saved_base(self):

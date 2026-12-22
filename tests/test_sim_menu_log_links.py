@@ -4,8 +4,6 @@ menu passes, as slow storage does: a pack taken over, a firmware's content insta
 stock recovery copy.
 Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
-import struct
-import time
 import unittest
 
 import pytest
@@ -13,26 +11,20 @@ import test_sim_adopt
 import test_sim_content_switch
 import test_sim_pack_take_over
 from sim_base import STOP, UNAVAILABLE
-from test_sim_pack_import import PackSetup
 
-from xy_forever import bounds, device_jobs
 from xy_forever.usb_proto import ids
 
 PASSES = 60
 
 
 class Case:
-    held = PackSetup.held
-
     def writes(self):
         return self.sim.log.read_text(errors='replace').count('menu log: written in plan step')
 
     def writing(self):
         """The plan runs, the clock held, in its first step's log write."""
         self.sim.set('hold_clock', 1)
-        while (code := self.held(lambda: device_jobs.converge(self.dev, 1)[0])) == ids.S_BUSY:
-            self.sim.advance(10)
-        self.assertEqual(code, ids.S_OK)
+        self.held(self.converge)
         self.sim.until(self.writes, 'the write')
 
     def log_saved(self):
@@ -67,8 +59,7 @@ class APackTakenOver(Case, test_sim_pack_take_over.PackTakeOver):
         self.sim.set('a_slow_ms', 2)  # the log's write begins before the first link
         self.sim.set('log_open_passes', 1 << 30)  # it never closes by itself
         self.writing()
-        for pressed in (1, 0):
-            self.held(lambda pressed=pressed: self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed)))
+        self.held(lambda: self.press(STOP))
         log = self.root / 'xy-forever/log/menu.txt'
         self.sim.until(lambda: log.exists() and 'Stopped' in log.read_text(), 'the plan stopped and logged')
 
@@ -80,11 +71,7 @@ class AFirmwaresContentInstalled(Case, test_sim_content_switch.SyntheticSwitch):
         entry = self.build('alpha')
         self.assertEqual(self.dev.set_startup(entry), ids.S_OK)
         self.sim.set('log_open_passes', PASSES)
-        deadline = time.monotonic() + bounds.WAIT_S
-        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
-            self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(50)
-        self.assertEqual(code, ids.S_OK)
+        self.converge()
         self.sim.until(lambda: self.sim.status()['b'] == 'os', 'the OS', 5000)
         self.assertEqual(test_sim_content_switch.content(self.root), self.expected(entry))
         self.log_saved()

@@ -15,22 +15,19 @@ images (skipped without them). No device access."""
 import contextlib
 import hashlib
 import shutil
-import struct
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from pathlib import Path
 
 import pytest
 import sim_disks
-import test_sim_pack_import
 from sim_base import CATALOG, INSERTS, LIB, OFFICIAL, UNAVAILABLE, Base, profile_for, stock
 from test_sim_stop_resume import PLAN_RUNNING
 from test_xyf import assemble
 
-from xy_forever import bounds, dev_entry, menu_log, native_json, package_store
+from xy_forever import dev_entry, menu_log, native_json, package_store
 from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
@@ -93,10 +90,6 @@ class Switch(Base):
         cls.official = content(cls.seeded)
         cls.official_text = text
 
-    def reconnect(self):
-        self.dev.t.close()
-        self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
-
     def build(self, name):
         """Library entry name: an Open-XY build with content of its own (BUILDS[name]), pushed as `xyf dev` pushes
         one, its content not installed."""
@@ -132,10 +125,10 @@ class Switch(Base):
         found = self.catalog()
         return found['items'][found['default']]['id'] if found['default'] < len(found['items']) else None
 
-    def switch(self, entry, timeout=bounds.WAIT_S):
+    def switch(self, entry):
         """config.startup with prepare; for a started switch, its job.status until the end (and the window closed)."""
         code = self.dev.set_startup(entry, prepare=True)
-        return code, (self.finished(0, timeout) if code == ids.S_STARTED else None)
+        return code, (self.finished(0) if code == ids.S_STARTED else None)
 
     def switched(self, entry, official=False, installed=False):
         """A switch to entry that succeeds (installed: its content may be in already, then no switch runs)."""
@@ -159,11 +152,15 @@ class Switch(Base):
 
     def menu_lines(self):
         """Home's status line, each time the menu set it (the simulator's "menu: line:", as key_ui's status)."""
-        log = self.sim.log.read_text(errors='replace').splitlines()
-        return [line.split('] menu: line: ', 1)[1] for line in log if '] menu: line: ' in line]
+        return self.lines('] menu: line: ')
 
     def usable(self):
         return {i['id']: (i['usable'], i['content_missing']) for i in self.catalog()['items']}
+
+    def replayed(self):
+        """The menu finished what the journal holds, a host greeting it all along."""
+        journal = self.root / 'xy-forever/job.json', self.root / 'xy-forever/job.json.old'
+        self.until(lambda: self.dev.hello() and not any(p.exists() for p in journal), 'automatic replay')
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -323,21 +320,10 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         read = [native_json.parse_state_slot(p.read_bytes()) for p in self.root.glob('xy-forever/state-*.json')]
         return max((slot['seq'], slot['default']) for slot in read if slot)[1]
 
-    def until(self, cond, what, ms=10):
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while not cond():
-            self.assertLess(time.monotonic(), hang_deadline, what)
-            self.sim.advance(ms)
-
     def plan(self):
         """menu.converge mode 1, as PLAY on the menu's first row (an early cut may take its answer)."""
         with contextlib.suppress(OSError):
             self.until(lambda: MS.converge(self.dev, 1)[0] == 0, 'the plan started')
-
-    def started(self):
-        self.sim.wait_listening(30.0)
-        self.reconnect()
-        self.assertEqual(self.dev.hello()[0], 0)
 
     def plan_done(self, entry):
         mark = self.root / 'xy-forever/converged.json'
@@ -353,13 +339,11 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         before = self.sim.status()['rw_mounts']
         self.sim.set('hold_clock', 1)
         self.plan()
-        self.sim.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'the OS')
+        self.os_runs()
         status = self.sim.status()
         self.assertEqual((status['rw_mounts'] - before, status['rw_open']), (4, 0))
         self.assertEqual(content(self.root), self.expected(a))
         self.assertFalse((self.root / 'xy-forever/job.json').exists())
-
-    held = test_sim_pack_import.PackSetup.held
 
     @pytest.mark.gate  # a boot plan with both a content switch and a default change
     @pytest.mark.uses('host/sim/')
@@ -376,9 +360,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
                 self.plan()
                 if fault == 'stop':
                     self.until(lambda: self.state() in ('switching', 'installed'), 'the switch', 1)
-                    for pressed in (1, 0):
-                        press = struct.pack('<II', host.KEYS['stop'], pressed)
-                        self.held(lambda press=press: self.dev.call(P.KEY, press))
+                    self.held(lambda: self.press(host.KEYS['stop']))
                 self.until(lambda: (report() or {'state': 1})['state'] != 1, 'the plan ended')
                 self.assertEqual(report()['state'], 2 if fault == 'fail' else 0)
                 self.sim.advance(1000)  # the close takes part of it; A alone would close an idle window after 10 s
@@ -428,7 +410,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             self.sim.stop()
             sim_disks.restore(self.root, disk)
             self.sim.start()
-            self.started()
+            self.reconnect()
             if not ended():
                 self.plan()
                 self.until(ended, 'the plan ended')
@@ -477,9 +459,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         (pack / 'manifest.json').write_bytes(PACK)
         edit = lambda action, name: self.until(lambda: packs.edit(self.dev, action, name, timeout=0)[0] == 0, action)
         for change in ('disable', 'enable'):  # turned off, the pack is taken over
-            self.sim.control('power play')
-            self.started()
-            self.sim.settle()
+            self.menu_again()
             edit(change, 'mine')
             if change == 'disable':
                 self.until(lambda: self.config_base() is not None, 'the change written')
@@ -493,9 +473,6 @@ class SyntheticSwitch(Switch, unittest.TestCase):
 
     def wishes(self):
         return native_json.config_read((self.root / 'xy-forever/config.json').read_bytes())['desired']
-
-    def os_runs(self):
-        self.sim.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'the OS', 60000)
 
     # -- faults at every rename of a switch (official -> A) ------------------------------------------------
     def renames(self, entry):
@@ -523,12 +500,11 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         elif kind == 2:
             cuts = self.sim.status()['cuts']
             self.assertEqual(self.dev.set_startup(entry, prepare=True), ids.S_STARTED)
-            self.wait_sim(lambda s: s['cuts'] == cuts + 1 and s['listening'], 'power cut and restart')
+            self.until(lambda: self.sim.status()['cuts'] == cuts + 1, 'the power cut')
             self.reconnect()
-            self.assertEqual(self.dev.hello()[0], 0)
         else:
             self.assertEqual(self.dev.set_startup(entry, prepare=True), ids.S_STARTED)
-            self.wait_sim(lambda s: s['a_silent'] == 1, 'A silent at the rename')
+            self.until(lambda: self.sim.status()['a_silent'] == 1, 'A silent at the rename')
             reply = {}
             thread = threading.Thread(target=lambda: reply.setdefault('r', MS.job_status(self.dev, 0)), daemon=True)
             thread.start()
@@ -540,22 +516,16 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             thread.join(10.0)
             code, f = reply['r']
             while code == 0 and f['phase'] < MS.DONE:
-                self.sim.advance(50)
+                self.sim.advance(50)  # before the request: with A silent, only this moves the clock for B
                 code, f = MS.job_status(self.dev, 0)
             self.assertEqual((code, MS.PHASES[f['phase']], MS.ERRORS[f['error']]), (0, 'failed', 'link'), f)
             self.assertEqual(self.dev.call(P.STATUS, timeout=5.0)[0], 0)  # B answers
             self.sim.set('a_silent', 0)
             self.sim.control('power play')  # a power cycle holding PLAY
-            self.sim.wait_listening(30.0)
             self.reconnect()
-            self.assertEqual(self.dev.hello()[0], 0)
         if kind in (2, 3):
             # The menu replays durable intent itself. Wait for its window close before inspecting files.
-            until = time.monotonic() + 30
-            while (self.root / 'xy-forever/job.json').exists() or (self.root / 'xy-forever/job.json.old').exists():
-                self.assertLess(time.monotonic(), until, 'automatic replay')
-                self.dev.hello()
-                self.sim.advance(10)
+            self.replayed()
             self.assertEqual(MS.served(self.dev, out=lambda _: None), 0)
         self.assertEqual(self.sim.status()['rw_open'], 0)
         state = self.state()
@@ -582,15 +552,6 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             self.sim.set('rename_fault', total + 1)
             self.switched(a)
             self.sim.set('rename_fault', 0)
-
-    def wait_sim(self, test, what, timeout=30.0):
-        deadline = time.monotonic() + timeout
-        while True:
-            status = self.sim.status()
-            if test(status):
-                return status
-            self.assertLess(time.monotonic(), deadline, what)
-            self.sim.advance(50)
 
     @pytest.mark.gate  # a simulator sweep
     @pytest.mark.uses('host/sim/')

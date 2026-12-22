@@ -478,9 +478,9 @@ class Simulator:
         """A's answer to an injected request: {done, result (signed), error (errno), body (bytes)}."""
         return self.control('injected %d' % tag)
 
-    def until(self, predicate, what='simulator state', limit_ms=60000):
-        """predicate()'s value once true, the clock moved on between tries (advance 1 ms, doubling to 1 s): no
-        host time waited. AssertionError past limit_ms of device time."""
+    def until(self, predicate, what='simulator state', limit_ms=60000, most=1000):
+        """predicate()'s value once true, the clock moved on between tries (advance 1 ms, doubling to `most` ms: a small
+        one for a phase soon over): no host time waited. AssertionError past limit_ms of device time."""
         spent, step = 0, 1
         while True:
             value = predicate()
@@ -489,7 +489,7 @@ class Simulator:
             if spent >= limit_ms:
                 raise AssertionError('%s not reached within %d ms of device time: %s' % (what, limit_ms, self.status()))
             self.advance(step)
-            spent, step = spent + step, min(step * 2, 1000)
+            spent, step = spent + step, min(step * 2, most)
 
     def ask_a(self, cls, op, argument=0, argument2=0, body=b'', timeout=3.0):
         """inject() and wait for A's answer: (result, errno), or None if A did not answer within timeout s of

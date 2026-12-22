@@ -20,7 +20,6 @@ from test_sound_pack_archive import package
 from test_tfw import container
 from test_tfw_os import GOOD_OS, GOOD_VERSION, OS, VERSION
 
-from xy_forever import device_jobs
 from xy_forever.usb_proto import ids
 
 
@@ -49,7 +48,6 @@ def archive(files, damaged=(), version=(1, 2, 6, 0), others=()):
 @pytest.mark.sim
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class Held(OfficialSetup):
-    restart_menu = imports.FirmwareInbox.restart_menu
     events = imports.FirmwareInbox.events
 
     def setUp(self):
@@ -77,7 +75,7 @@ class Held(OfficialSetup):
 
     def add(self, data):
         (self.inbox / 'new.tfw').write_bytes(data)
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
 
     def entry(self, name, files):
@@ -148,7 +146,7 @@ class Held(OfficialSetup):
         self.assertFalse((self.library / 'opxy-127').exists())
         self.assertEqual(blob.read_bytes(), b'damaged')
         self.assertTrue((self.inbox / 'new.tfw').exists())
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.entry('opxy-127', newer)
 
@@ -160,7 +158,7 @@ class Held(OfficialSetup):
             self.assertEqual(self.sim.control('hardlink content/%s xy-forever/blobs/%s' % (path, name)), {'ok': True})
             (self.root / 'content' / path).chmod(0o444)
         (self.inbox / 'new.tfw').write_bytes(archive(self.files))
-        self.restart_menu()
+        self.menu_again(startup_ready=True)
         self.boot(shown=False)  # no step ran
         self.assertIn('Factory content not saved: | firmware uploads stay queued', self.events())
         self.assertTrue((self.inbox / 'new.tfw').exists())
@@ -203,7 +201,7 @@ class SameSizeEdit(ArchiveSetup):
 
     def add(self, name):
         self.archive.rename(self.inbox / name)
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()
         self.assertEqual(self.failed(), {})
         self.assertFalse((self.inbox / name).exists())
@@ -230,15 +228,15 @@ class SameSizeEdit(ArchiveSetup):
         # also through a switch each way and the clean-up after a delete. A file already there stays.
         self.kept_aside()
         (self.inbox / 'newer.tfw').write_bytes(imports.firmware())
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.boot()
         for name in 'opxy-126', 'opxy-121':
-            self.restart()
+            self.menu_again(startup_ready=True)
             self.assertEqual(self.pick(name), ids.S_OK)
             self.written(name)
             self.boot()
             self.kept_aside()
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
         self.boot()
         self.assertFalse((self.base / 'firmware/opxy-126').exists())
@@ -254,12 +252,11 @@ class SameSizeEdit(ArchiveSetup):
                 if gone:
                     self.stock.rename(self.base / 'outside-library')
                 self.archive.rename(self.inbox / 'opxy-121.tfw')
-                self.restart()
+                self.menu_again(startup_ready=True)
                 cuts = self.sim.status()['cuts']
                 self.sim.set('hold_clock', 1)
                 self.addCleanup(self.sim.set, 'hold_clock', 0)
-                while self.held(lambda: device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
-                    self.sim.advance(50)
+                self.held(self.converge)
                 now = (lambda: (self.aside / 'hat.wav').exists()) if gone else (lambda: not self.stock.exists())
                 step = 50  # well before it, then one storage operation of A at a time
                 while not now():
@@ -272,7 +269,7 @@ class SameSizeEdit(ArchiveSetup):
                 self.sim.set('hold_after', 0)
                 self.sim.until(lambda: self.sim.status()['cuts'] > cuts, 'the cut', 10000)
                 self.sim.set('cut_after', 0)
-                self.restart()
+                self.menu_again(startup_ready=True)
                 # After a cut the progress dots can start over once: not checked here.
                 # The menu's start goes on with the cut plan by itself; the boot after it finds nothing left to do.
                 self.sim.until(lambda: not (self.inbox / 'opxy-121.tfw').exists(), 'the import', 30000)
@@ -323,7 +320,7 @@ class SameSizeEdit(ArchiveSetup):
 
         self.stock.rename(self.base / 'outside-library')
         self.archive.rename(self.inbox / 'opxy-121.tfw')
-        self.restart()
+        self.menu_again(startup_ready=True)
         self.sim.set('a_slow_ms', 1)
         self.boot(during=ask)
         self.assertEqual(set(answered), {ids.S_OK})
