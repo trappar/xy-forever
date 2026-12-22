@@ -8,10 +8,13 @@
 #include "../../native/hash.hpp"
 #include "../../native/text.hpp"
 // The content switch (docs/storage/state.md "Content state"), run by processor B as a job: makes
-// /yaffs2/content/ match a target library entry. step() sends at most one file request per call (B's menu
-// loop calls it in slices; usb_menu_job_slot.hpp's ContentIo is one bounded file-client request per call). Io:
+// /yaffs2/content/ match a target library entry. step() sends at most one file request per call, and
+// read_hash's next read ahead (B's menu loop calls it in slices; usb_menu_job_slot.hpp's ContentIo is one bounded
+// file-client request per call). Io:
 //   int open(const char* path, bool write)       fd >= 0; -2 no such file; else -1 (write: create/truncate)
 //   int read(int fd, uint8_t* out, uint32_t n)    bytes (n <= chunk), 0 at the end, < 0 failed
+//   int read_hash(int fd, Sha256& sha, uint8_t* out, uint32_t room)   the next bytes of a file read only this way,
+//                                                 hashed, and copied to out (0: not); as read, more than room: not
 //   int write(int fd, const uint8_t* in, uint32_t n)
 //   int close(int fd)                             0 ok
 //   int unlink(const char* path)                  0 removed, 1 not there, < 0 failed

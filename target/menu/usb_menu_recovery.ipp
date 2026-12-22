@@ -36,7 +36,10 @@ void recovery_command(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_recovery, seq, p, sizeof(p));
 }
 
-// One chunk per step, including large samples. Never infer integrity from an inode or a name.
+// Every stock file is read and hashed, so the check gets longer slices than a switch: a pass still ends within
+// about 100 ms with the menu's own turns and frame.
+const U32 recovery_slice_ms = 40;
+// One piece per step, including large samples. Never infer integrity from an inode or a name.
 static U32 recovery_hash(xc::Job& j, ContentIo& io) {
     if (!j.sub) {
         j.fd = io.open(j.path, false);
@@ -46,8 +49,8 @@ static U32 recovery_hash(xc::Job& j, ContentIo& io) {
         j.sub = 1;
         return xc::x_more;
     }
-    const int n = io.read(j.fd, j.buffer, sizeof(j.buffer));
-    if (n > 0 && n <= int(sizeof(j.buffer)) && j.sha.update(j.buffer, U32(n))) return xc::x_more;
+    const int n = io.read_hash(j.fd, j.sha);
+    if (n > 0) return xc::x_more;
     const int closed = io.close(j.fd);
     j.sub = 0;
     j.fd = -1;

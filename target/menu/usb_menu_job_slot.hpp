@@ -14,6 +14,11 @@ struct ContentIo {
     static bool writable(const char* p);
     int open(const char* p, bool write);
     int read(int fd, uint8_t* out, U32 n);
+    // The next bytes of a file read only this way, hashed (and copied to out: more than room is returned, not
+    // copied): their count, 0 at the end, -1 failed. A reads ahead into file_client's stream buffer meanwhile, also
+    // across menu passes, and close() takes the read still out. While a job runs, MTP's operations wait before they
+    // use that buffer (mtp_prepare); a pack import's source owns it, so there the reads go one by one.
+    int read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out = 0, U32 room = 0);
     int write(int fd, const uint8_t* data, U32 n);
     int close(int fd);
     int unlink(const char* p);

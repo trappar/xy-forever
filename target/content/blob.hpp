@@ -81,12 +81,8 @@ template<class Io> int advance(Copy& c, Io& io) {
         c.stage = 1;
         return 0;
     case 1:
-        n = io.read(c.input, c.buffer, sizeof(c.buffer));
-        if (n < 0 || n > int(sizeof(c.buffer))) return -1;
-        if (n) {
-            c.hash.update(c.buffer, uint32_t(n));
-            return 0;
-        }
+        n = io.read_hash(c.input, c.hash);
+        if (n) return n < 0 ? -1 : 0;
         c.stage = matches(c) ? 2u : 15u;
         return 0;
     case 2:
@@ -145,12 +141,8 @@ template<class Io> int advance(Copy& c, Io& io) {
         c.stage = 11;
         return 0;
     case 11:
-        n = io.read(c.input, c.buffer, sizeof(c.buffer));
-        if (n < 0 || n > int(sizeof(c.buffer))) return -1;
-        if (n) {
-            c.hash.update(c.buffer, uint32_t(n));
-            return 0;
-        }
+        n = io.read_hash(c.input, c.hash);
+        if (n) return n < 0 ? -1 : 0;
         c.stage = matches(c) ? 12u : 15u;
         return 0;
     case 12:

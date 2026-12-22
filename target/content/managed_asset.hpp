@@ -118,9 +118,8 @@ template<class Io> static Result step(Asset& a, Io& io) {
         a.stage = read_check;
         return more;
     case read_check: {
-        const int n = io.read(c.input, c.buffer, sizeof(c.buffer));
-        if (n < 0 || n > int(sizeof(c.buffer))) return storage;
-        if (n) return c.hash.update(c.buffer, uint32_t(n)) ? more : damaged;
+        const int n = io.read_hash(c.input, c.hash);
+        if (n) return n < 0 ? storage : more;
         a.stage = close_check;
         return more;
     }

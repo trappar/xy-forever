@@ -19,12 +19,21 @@ from xy_forever.usb_proto import ids
 
 
 class OfficialSetup(packs.PackSetup):
-    """OP-XY 1.2.1 in the library and its (synthetic) factory files in content/."""
+    """OP-XY 1.2.1 in the library and its (synthetic) factory files in content/, two of them read in several pieces."""
+
+    files = {
+        **adopt.OFFICIAL,
+        'samples/even.wav': bytes(reversed(range(256))) * 64,  # two whole 8 KiB reads
+        'samples/long.wav': bytes(range(256)) * 80 + b'end',
+    }
 
     def setUp(self):
-        env = patch.dict(os.environ, {adopt.ENV: adopt.official_env(adopt.OFFICIAL)})
-        env.start()
-        self.addCleanup(env.stop)
+        for change in (
+            patch.dict(adopt.OFFICIAL, self.files),
+            patch.dict(os.environ, {adopt.ENV: adopt.official_env(self.files)}),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
         super().setUp()
         self.sim.settle()
 
@@ -59,6 +68,26 @@ class OfficialSetup(packs.PackSetup):
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class StockRecovery(OfficialSetup):
+    @pytest.mark.gate  # two checks of the image and factory set in one simulator session
+    @pytest.mark.uses('host/sim/')
+    def test_every_byte_of_a_large_file_is_checked_in_few_requests(self):
+        self.assertEqual(self.check(), (1, 1))
+        before = self.sim.status()['to_a']
+        self.assertEqual(self.check(), (1, 1))
+        # A read per 8 KiB, and a few requests per file and candidate (1 KiB reads: over 2,300 for the OS alone).
+        size = len(self.os.read_bytes()) + sum(map(len, self.files.values()))
+        self.assertLess(self.sim.status()['to_a'] - before, size // 8192 + 100)
+        data = self.files['samples/long.wav']
+        blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+        kept = blob.stat()
+        blob.chmod(0o644)
+        with blob.open('r+b') as file:
+            file.seek(8192)
+            file.write(bytes([data[8192] ^ 1]))
+        blob.chmod(0o444)
+        os.utime(blob, ns=(kept.st_atime_ns, kept.st_mtime_ns))
+        self.assertEqual(self.check(), (1, 0))
+
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
     @pytest.mark.uses('host/sim/')
     def test_verify_each_source(self):

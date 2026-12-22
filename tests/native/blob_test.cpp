@@ -37,6 +37,12 @@ struct Io {
         h.at += count;
         return int(count);
     }
+    int read_hash(int fd, xyf_core::hash::Sha256& sha) {
+        uint8_t piece[1024];
+        const int n = read(fd, piece, sizeof(piece));
+        if (n > 0) sha.update(piece, uint32_t(n));
+        return n;
+    }
     int write(int fd, const uint8_t* data, uint32_t n) {
         files[handles.at(fd).path].append(reinterpret_cast<const char*>(data), n);
         return int(n);

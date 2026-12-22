@@ -118,6 +118,13 @@ struct FakeIo {
         h.pos += k;
         return int(k);
     }
+    int read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out = 0, uint32_t room = 0) {
+        uint8_t piece[1024];
+        const int n = read(fd, piece, sizeof(piece));
+        if (n <= 0 || (out && uint32_t(n) > room)) return n;
+        if (out) memcpy(out, piece, size_t(n));
+        return sha.update(piece, uint32_t(n)) ? n : -1;
+    }
     int write(int fd, const uint8_t* in, uint32_t n) {
         if (!request() || !open_.count(fd)) return -1;
         t.files[open_[fd].path].append(reinterpret_cast<const char*>(in), n);
