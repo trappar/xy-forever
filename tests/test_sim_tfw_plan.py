@@ -36,7 +36,7 @@ class Parts(held.Held):
         said = []
         firmware_tfw.add_firmware(self.dev, data or self.package, out=said.append)
         self.sim.settle()
-        return said[0]
+        return said[-1]
 
     def start(self):
         self.restart_menu()
@@ -66,8 +66,7 @@ class Parts(held.Held):
         self.start()
         self.assertFalse((self.library / 'opxy-126').exists())
         self.assertRegex(self.events(), r'file set aside \| opxy-126.tfw \| %d\n' % ids.S_IMAGE)
-        self.send()
-        self.start()
+        self.assertIn('ready', self.send())  # imported at once: the start above saved the factory files
         self.entry('opxy-126', self.wanted)
 
     def test_a_staging_cut_short_ends_by_itself(self):

@@ -183,9 +183,17 @@ export async function setStartup(
 export async function sequenceReport(
   client: Client,
   options: CallOptions = {},
-): Promise<{ readonly state: 'idle' | 'running' | 'stopped' | 'booting'; readonly reason: string }> {
+): Promise<{
+  readonly state: 'idle' | 'running' | 'stopped' | 'booting';
+  readonly reason: string;
+  readonly job: number;
+}> {
   const fields = { version: 1, mode: 0, id: '' };
   const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
   const r = await client.call('menu.converge', { ...fields, sha256: await sha256(body) }, options);
-  return { state: (['idle', 'running', 'stopped', 'booting'] as const)[r.state] ?? 'idle', reason: r.reason };
+  return {
+    state: (['idle', 'running', 'stopped', 'booting'] as const)[r.state] ?? 'idle',
+    reason: r.reason,
+    job: r.job,
+  };
 }

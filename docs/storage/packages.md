@@ -87,19 +87,20 @@ containing `bootloader` (case ignored), the companion images `*.cyacd` and
 
 Copy a kind-1 [firmware archive](../hardware/tfw.md) to `inbox/`, whole or as the tools do, in
 parts ([`tfw.plan`](../protocol/cmd-library.md)). The catalog reads the version at offset 8. A
-pending entry is selectable at once.
-IDs: `opxy-121`; with a multi-digit part or a build, `opxy-1-1-33-1`. Inbox filenames follow the pack rules (63 bytes).
-16 can wait besides 24 packs. The library holds 16 entries.
+pending entry is selectable.
+IDs: `opxy-121`; with a multi-digit part or build, `opxy-1-1-33-1`. Inbox filenames follow the pack rules (63 bytes).
+16 can wait besides 24 packs. The library holds 16.
 
-At boot the device imports every pending firmware, selected or not. It compares the version
+The tools then import it at once ([`menu.converge`](../protocol/cmd-boot.md) mode 4). A boot
+imports every pending one. The import compares the version
 with the inner header, checks the ZIP directory and the OS loader layout, and unpacks the OS and
 each content file it does not hold: CRC-32, then read back by SHA-256. No signature check.
-Bootloader and companion images are ignored. The entry gets the OS and metadata.
+Bootloader and companion images are ignored.
 
 A held file is a sealed blob (mode 0444, right size) that a content list names and whose SHA-256
 and CRC-32 `official_marks.hpp` pairs, else whose bytes have that CRC. 1.2.1's are hashed too.
 
-STOP or a power cut leaves the upload for retry, which skips the blobs it holds. It removes the upload only after publishing the folder or confirming
+STOP or a power cut leaves the upload for retry, which skips the blobs it holds. The upload goes only once the folder is published or
 an existing OS and content list match; importing an installed firmware again also stores its missing blobs.
 
 A failed import does not stop the plan: the log names the file and status, and the OP-XY starts. An archive that

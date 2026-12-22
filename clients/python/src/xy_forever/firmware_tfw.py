@@ -5,7 +5,17 @@ import re
 import struct
 from dataclasses import dataclass
 
-from . import dev_entry, host_write, native_json, package_records, package_store, recovery, tfw_parts
+from . import (
+    dev_entry,
+    device_jobs,
+    host_write,
+    native_json,
+    package_records,
+    package_store,
+    recovery,
+    tfw_parts,
+    transport,
+)
 from . import usb_proto as P
 from .common import Refused, sha256_hex
 
@@ -122,6 +132,46 @@ def _queue(store, entry, data, parts, progress):
     return 'queued'
 
 
+# job.status's code of an import whose file is wrong (target/boot/mods_save.ipp unusable)
+UNUSABLE = (P.ids.S_IMAGE, P.ids.S_CRC, P.ids.S_SHA, P.ids.S_REFUSED, P.ids.S_BAD_REQUEST)
+
+
+def _waiting(dev, entry):
+    """The path of entry's upload if it is still in the inbox: the OP-XY sets one it can never import aside, but not the
+    startup firmware's own."""
+    code, listed = device_jobs.patient(dev, lambda: dev.list_dir(INBOX))
+    package_store.check(code, 'list ' + INBOX)
+    for kind, size, raw in listed:
+        if not kind and size >= 0x45 and raw.lower().endswith(b'.tfw'):
+            path = INBOX + '/' + raw.decode()
+            code, head = dev.read_file(path, 0, HEAD)
+            if not code and _preview(head) == entry:
+                return path
+    return None
+
+
+def _unpack(dev, ident):
+    """Import a queued firmware at the menu. Return (ready, the OP-XY's reason when it tried and stopped, whether the
+    file can never be imported)."""
+    code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, device_jobs.IMPORT, ident))
+    if code:
+        return False, '', False  # the next start's: 1.2.1, the first import, or the OP-XY is busy
+    for _ in range(2400):
+        code, report = device_jobs.converge(dev, device_jobs.REPORT)
+        if not code and report['state'] == device_jobs.ENDED:
+            never = False
+            if report['job']:  # the import's own: a startup choice's save may have run since
+                code, job = device_jobs.job_status(dev, report['job'])
+                never = not code and job['code'] in UNUSABLE
+            return False, report['reason'].rstrip('.') or 'it did not finish', never
+        if not code and not report['state']:
+            return True, '', False
+        if code not in (0, P.ids.S_BUSY):
+            return False, device_jobs.plain(code), False
+        transport.pause(dev.t, 0.25)
+    return False, 'it did not finish', False
+
+
 def add_firmware(dev, data, *, startup=False, out=print, progress=None):
     """Queue a complete .tfw and optionally save the startup pick. Return the firmware's library identity."""
     entry = firmware(data)
@@ -131,10 +181,20 @@ def add_firmware(dev, data, *, startup=False, out=print, progress=None):
     parts = tfw_parts.reduced(dev, data)
     with package_store.Session(dev, sweep=False) as store:
         outcome = _queue(store, entry, data, parts, progress)
-    out(
-        f'{entry.name} ({entry.id}): {outcome}.'
-        + (' The OP-XY unpacks it at the next start.' if 'queued' in outcome else '')
-    )
+    queued = 'queued' in outcome
+    if queued and int(info.proto[2:]) >= 54:
+        out(f'{entry.name}: unpacking.')
+        ready, why, never = _unpack(dev, entry.id)
+        if ready:
+            outcome, queued = 'ready', False
+        elif never:
+            path = _waiting(dev, entry)
+            raise Refused(
+                f'{entry.name} was not added. {why}.' + (f' To add it again, remove {path} first.' if path else '')
+            )
+        elif why:
+            outcome += f' ({why})'
+    out(f'{entry.name} ({entry.id}): {outcome}.' + (' The OP-XY unpacks it at the next start.' if queued else ''))
     if startup:
         code = dev.set_startup(entry.id)
         if code:
