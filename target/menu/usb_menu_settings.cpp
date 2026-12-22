@@ -143,17 +143,17 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
                  !h.finish(d) || !sha_equal(d.bytes, payload + end + 1))
             code = P::s_sha;
     }
-    if (code == P::s_ok && P::get32(payload + 4)) {
+    const U32 mode = code == P::s_ok ? P::get32(payload + 4) : 0u; // before the settle too
+    if (mode) {
         if (!menu_link::usb_link_up()) code = P::s_link;
         else if (page_busy()) code = P::s_busy;
         else {
             char named[xyf::store::max_id + 1] = {};
             frame_id(named, id, end - 8); // before the settle (usb_menu_files.cpp frame_id)
-            if (P::get32(payload + 4) >= 2) settle_writes(); // A's window closed, the catalog fetched again
-            code = P::get32(payload + 4) == 4 ?
-                       xy_forever::mods_io::import_request(named) :
-                       xy_forever::mods_io::converge_request(P::get32(payload + 4), named, true);
-            if (code == P::s_ok && P::get32(payload + 4) == 3) package_closed = 0;
+            if (mode >= 2) settle_writes(); // A's window closed, the catalog fetched again
+            code = mode == 4 ? xy_forever::mods_io::import_request(named) :
+                               xy_forever::mods_io::converge_request(mode, named, true);
+            if (code == P::s_ok && mode == 3) package_closed = 0;
         }
     }
     result.last_status = code;
