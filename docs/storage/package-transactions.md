@@ -57,6 +57,9 @@ and links during switching ([content state](content-state.md)).
 `.tfw` sound packs use the same verified blobs. The importer decrypts it, checks the destination
 and space, and extracts into a private folder. B writes each file into a new
 read-only file A creates (`managed_blob_link` create, put), hashing what it sends: no copy, no read-back.
+Create never writes through a link at the file's name, dangling ones included (1.2.1 listing, not tried on a device):
+stock's open (`889fbbe4`) refuses an existing target for `O_EXCL` (`889fbc4e`); a missing one makes it look up the
+folder of the name itself (`889fbf04`), where the creator finds the link and makes nothing (`88a019b6`).
 One request (`adopt`) makes it the blob by a rename and links the tree's name to it. An existing blob is read back,
 then linked. After a cut between the rename and the link, the resumed import links it.
 The records live in `xy-forever/pack-records/ID/`: `xyf-pack.json` with the header's (unchecked) ciphertext digest, its source `.tfw` and unpacked size, and

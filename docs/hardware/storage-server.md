@@ -49,6 +49,11 @@ hiding deeper ancestry, a failed parent stat or a missing mount root refuses the
 the six-folder creation cap: existing deep files remain deletable when ancestry fits that bound.
 The extra stats have not been timed on hardware.
 
+**Files A creates or stores through `managed_blob_link`** (create and adopt) skip that walk when A has shown the same thing
+with fewer lookups (`outside_inbox`): in the same request, every folder from `/yaffs2` down to the file is a real folder
+and not a link, the path runs through `xy-forever/`, and `/yaffs2/upgrade` is absent or a real folder. If any of that
+fails, the walk decides. The marker, the inbox itself and the file are still compared by identity.
+
 **Final links:** stat follows a final link but exposes no parent, and a writable open follows it (stock open
 `889fbbe4`: lookup `889fa2be`, then FollowLink `889fa134`). For writable opens only, A's
 `final_link_reaches_inbox` (the one caller of the admitted lookup `find(relative, path, depth, equivalent, &parent,
