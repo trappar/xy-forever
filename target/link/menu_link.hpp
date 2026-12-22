@@ -2,11 +2,10 @@
 #define XYF_MENU_LINK_HPP
 #include <stdint.h>
 #include "link/peer_services.hpp"
-// The USB service's command link (processor b, boot model v3): every USB command
+// The USB service's command link (processor b): every USB command
 // item goes to a as one tagged command on the file boot's link session
-// (one link session per boot; xyf_boot link_*). The held session that ran
-// before file boot, and with it the separate USB service session of older builds,
-// is gone. Result keeps its layout: STATUS and the census still carry it.
+// (one link session per boot; xyf_boot link_*). Nothing writes Result but its magic:
+// STATUS and the census still carry its layout.
 namespace xy_forever { namespace menu_link {
 static const uint32_t magic = 0x314b4c4du;           // "MLK1"
 struct Result {

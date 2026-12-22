@@ -4,8 +4,8 @@
 #include "platform/clock.hpp"
 #include "platform/copy.hpp"
 #include "usb/usb_proto.hpp"
-// The responder's FileOps over B's timed file client (mtp_session.hpp). One request per call (list:
-// one file.list page, which is opendir + readdirs + stats + closedir, as the serial file.list's page).
+// The responder's FileOps over B's timed file client (mtp_session.hpp). One request per call; a
+// folder is opened once and listed in A's pages (list_more).
 // A request past its bound (link) or a lost link sets link: every later call answers f_link at once.
 namespace xy_forever { namespace mtp_session {
 namespace C = file_client;

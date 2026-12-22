@@ -6,9 +6,9 @@ namespace xyf_core { namespace hash {
 class Sha256;
 }}
 // Processor B's file client (docs/architecture/link.md): B's own requests to
-// A's file engine, each one ending within a time limit. It replaced B's 12 stock posix client
-// calls, which submit through 889f869e -> 889f7b12 and spin on the request's done byte with no
-// limit (a silent A froze B for good; the builder now forbids both entries).
+// A's file engine, each one ending within a time limit. Never the stock posix client calls: they submit
+// through 889f869e -> 889f7b12 and spin on the request's done byte with no limit, so a silent A would
+// freeze B for good (the builder forbids both entries).
 //
 // One request = one stock request builder on the boot session's single request slot
 // (peer_services Stock121PeerSession::request_slot), submitted as 889f7b12 does but polled from
@@ -99,7 +99,7 @@ Reply unmount();
 // 1 since a request changed what A's library scan reads (firmware/, inbox/, config.json), until B
 // asks for the list again (usb_menu_files.cpp settle_end). Every request that names a path passes it.
 extern volatile uint32_t library_touched;
-// Op 9 without waiting in it (the window close at the mod job's end; yaffs's
+// Op 9 without waiting in it (a write window's close; yaffs's
 // checkpoint took 0.3 s to about 17 s on the device), so B's loop keeps answering USB meanwhile.
 // unmount_start: sent (done), or why not (busy, lost). unmount_poll, once per pass of B's loop: busy
 // while A has not answered within the bound (change_ms); then done (A's value), link (past the bound;
@@ -252,7 +252,7 @@ uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& cr
 // reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
 uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                         xyf_core::hash::Sha256* sha);
-// read_crc_ahead's reads on a file the caller opened and closes (file.hash: crc 0, SHA-256 only). probe: the reads
+// read_crc_ahead's reads on a file it opened and closes. probe: the reads
 // stopped past size, not at EOF (finish_read's 1-byte probe due before the close). mounted not stale on entry
 // (after mount_ready); a request that failed or went unanswered leaves it stale (A may still answer): no close then.
 uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256* sha, bool& probe,
