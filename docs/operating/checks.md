@@ -59,7 +59,7 @@ refused): the product build into
 `clients/ts` and `web` when they differ from the merge base with `origin/main` (or with `--js`), then one
 pytest run of every tier but the sweeps. A missing or stale `node_modules` (a fresh worktree) gets
 `pnpm install` first; `mise run build` does the same. A slow step or run is reported against check.py's
-wall figures, never failed. Step output goes to a log in `../private/xy-forever/sessions/<date>-check/`. A
+wall figures, never failed; a step that prints nothing for 120 s is ended as hung. CI's suite step has 120 s in all. Step output goes to a log in `../private/xy-forever/sessions/<date>-check/`. A
 passing run writes the receipt `../private/xy-forever/checks/<tree>.json` (`git rev-parse HEAD^{tree}`): a
 cache, so a rerun on the same tree stops at once (`--force` reruns); `--confirm [REF]` prints what it records.
 
