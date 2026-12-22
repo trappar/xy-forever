@@ -53,6 +53,7 @@ class ImportStopResume(unittest.TestCase):
     change = I.PackSetup.change
     saved = I.PackSetup.saved
     save = I.PackSetup.save
+    held = I.PackSetup.held
 
     def setUp(self):
         self.sim_setup()
@@ -106,10 +107,14 @@ class ImportStopResume(unittest.TestCase):
         return self.pack_step()[1]
 
     def extracting(self, at_least):
-        """Waits (A slowed: each member about 30 ms of device time) until at_least members are extracted."""
+        """The plan started, and at_least members extracted (A slowed: each about 30 ms of device time). The clock is
+        held from before the start, and stays so: the import goes no further than the test's advances, however slow
+        the host."""
         self.sim.set('a_slow_ms', 20)
+        self.sim.set('hold_clock', 1)
+        self.held(self.converge)
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (n := self.extracted()) < at_least:
+        while (n := self.held(self.extracted)) < at_least:
             self.assertLess(time.monotonic(), hang_deadline, n)
             self.sim.advance(max(20, (at_least - n) * 25))
         self.assertLess(n, len(self.rows) - 1)
@@ -118,6 +123,11 @@ class ImportStopResume(unittest.TestCase):
     def linked(self):
         """Members the running import linked to their blobs (job.status done)."""
         return self.pack_step()[0]
+
+    def blobs_linked(self):
+        """The pack's files on the disk that are their blob and a link to it, wherever the pack's folder is."""
+        blobs = {self.root / 'xy-forever/blobs' / hashlib.sha256(d).hexdigest() for n, d in self.rows if '/dlc/' in n}
+        return sum(blob.exists() and blob.stat().st_nlink == 2 for blob in blobs)
 
     def mark(self):
         path = self.root / MARK
@@ -129,9 +139,9 @@ class ImportStopResume(unittest.TestCase):
     def stop_in_the_extraction(self):
         """STOP past the first progress record: the plan stops, its record and the import's progress kept. The
         members extracted by then."""
-        self.converge()
         self.extracting(RECORDED + 10)
-        self.key(STOP)
+        self.held(lambda: self.key(STOP))
+        self.sim.set('hold_clock', 0)
         self.sim.set('a_slow_ms', 0)
         f = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'stopped')
         self.assertEqual(f['reason'], STOPPED)
@@ -146,16 +156,16 @@ class ImportStopResume(unittest.TestCase):
 
     def cut(self, armed, at_least=1):
         """A power cut armed by armed() once at_least members are extracted; the start after it holds PLAY (the
-        simulator's). Returns the disk at the cut (resumable names, records, retained, live). The clock is held until
-        then: the restarted plan goes on by itself and would clear them if the host were slow to look."""
-        self.converge()
+        simulator's). Returns the disk at the cut (resumable names, records, retained, live; self.linked_at_cut:
+        blobs_linked). Until then the clock is held and A slow, so nothing gets past its next request to A but by the
+        test's advances: the restarted plan goes on by itself and would clear them if the host were slow to look."""
         self.extracting(at_least)
         cuts = self.sim.status()['cuts']
-        self.sim.set('hold_clock', 1)  # device time moves by the test's advances alone
         armed()
-        self.sim.set('a_slow_ms', 0)
         self.until(lambda: self.sim.status()['cuts'] == cuts + 1, 'the cut')
         at_cut = self.resumable(), self.records.exists(), self.retained.exists(), self.live.exists()
+        self.linked_at_cut = self.blobs_linked()
+        self.sim.set('a_slow_ms', 0)
         self.sim.set('hold_clock', 0)
         self.until(lambda: self.sim.status()['listening'], 'the restart')
         self.dev = self.connect(startup_ready=True)
@@ -201,16 +211,18 @@ class ImportStopResume(unittest.TestCase):
     def test_stop_in_the_blob_phase_then_a_start_holding_play_goes_on(self):
         """STOP while members become blobs: the next start extracts nothing again, links the rest."""
         self.small()
-        self.converge()
         self.sim.set('a_slow_ms', 20)
+        self.sim.set('hold_clock', 1)  # as in extracting
+        self.held(self.converge)
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (linked := self.linked()) < SMALL // 3:
+        while (linked := self.held(self.linked)) < SMALL // 3:
             self.assertLess(time.monotonic(), hang_deadline, linked)
             self.sim.advance(100 if not linked else 20)  # a member is one request, 20 ms: 500 ms would link them all
-        self.key(STOP)
+        self.held(lambda: self.key(STOP))
+        self.sim.set('hold_clock', 0)
         self.sim.set('a_slow_ms', 0)
         self.assertEqual(self.until(lambda: (r := self.report()).get('state') == 2 and r, 'stopped')['reason'], STOPPED)
-        self.assertLess(self.linked(), SMALL + 1)
+        self.assertIn(self.blobs_linked(), range(SMALL // 3, SMALL + 1))  # some of the pack's SMALL + 1 files
         self.assertEqual(self.mark(), PLAN_RUNNING)
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
@@ -257,11 +269,8 @@ class ImportStopResume(unittest.TestCase):
     def test_a_cut_after_a_members_link_goes_on(self):
         """The other half of that request: the member's link is made, its answer never comes."""
         self.small()
-        (staging, *_), *_ = self.cut(
-            lambda: (self.sim.set('link_fault_kind', 2), self.sim.set('link_fault', BLOB_RENAMES // 2 + 1))
-        )
-        linked = [p for p in (self.root / TMP / staging).rglob('*') if p.is_file() and p.stat().st_nlink == 2]
-        self.assertEqual(len(linked), BLOB_RENAMES // 2 + 1)
+        self.cut(lambda: (self.sim.set('link_fault_kind', 2), self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)))
+        self.assertEqual(self.linked_at_cut, BLOB_RENAMES // 2 + 1)
         self.assertEqual(self.goes_on(), 0)
 
     def test_a_refused_link_stops_the_import_and_the_next_one_works(self):
