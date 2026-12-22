@@ -116,7 +116,6 @@ const char* const roots[storages] = {"/yaffs2", "/fat32"};
 const char* const descriptions[storages] = {"system", "user"};
 const char* const volumes[storages] = {"yaffs2", "fat32"};
 const U32 storage_ids[storages] = {system_storage, user_storage};
-const bool user_read_only = false;
 const U16 operations[] = {op_get_device_info,
                           op_open_session,
                           op_close_session,
@@ -164,18 +163,13 @@ const U32 no_params[3] = {0, 0, 0};
 }
 
 bool writable(const char* path) {
-    if (prefix(path, "/fat32/")) return path[7] && !user_read_only;
+    if (prefix(path, "/fat32/")) return path[7] != 0;
     if (!prefix(path, "/yaffs2/") || !path[8]) return false;
     const char* name = path + 8;
     U32 n = 0;
     while (name[n] && name[n] != '/') ++n;
-    auto named = [name, n](const char* word) {                    // ASCII case ignored
-        U32 i = 0;
-        while (i != n && word[i] && (name[i] | (name[i] >= 'A' && name[i] <= 'Z' ? 0x20 : 0)) == word[i]) ++i;
-        return i == n && !word[i];
-    };
-    if (named("upgrade")) return false;                             // the stock updater's inbox and below
-    return name[n] || !named("bootloader.dev");                    // the marker itself
+    if (text::same_ignoring_case(name, n, "upgrade")) return false; // the stock updater's inbox and below
+    return name[n] || !text::same_ignoring_case(name, n, "bootloader.dev"); // the marker itself
 }
 
 bool hidden(const char* folder, const char* name, U32 kind) {
@@ -285,7 +279,7 @@ U32 Responder::receive(const Byte* data, U32 count_in) {
         count_in > buffer_bytes)
         return 0;
     if (phase == p_idle) {
-        if (count_in >= 12 && get16(data + 4) == t_data) {        // a data phase nobody asked for: drop all of it
+        if (count_in >= 12 && get16(data + 4) == t_data) { // a data phase nobody asked for: drop all of it
             const U32 total = get32(data);
             data_total = total > 12 ? total - 12 : 0;
             data_got = count_in - 12 < data_total ? count_in - 12 : data_total;
@@ -301,11 +295,11 @@ U32 Responder::receive(const Byte* data, U32 count_in) {
         return count_in;
     }
     // p_data
-    if (code == op_send_object && in_len >= piece) return 0;     // a whole piece: written first
+    if (code == op_send_object && in_len >= piece) return 0; // a whole piece: written first
     U32 head = 0;
     if (!data_seen) {
         if (count_in < 12 || get16(data + 4) != t_data || get16(data + 6) != code || get32(data) < 12) {
-            respond(r_general_error);                            // not the data phase: end the transaction
+            respond(r_general_error); // not the data phase: end the transaction
             return count_in;
         }
         data_total = get32(data) - 12;
@@ -330,7 +324,7 @@ U32 Responder::receive(const Byte* data, U32 count_in) {
     if (data_got == data_total) {
         phase = code ? p_work : p_idle;
         stage = code == op_send_object ? stage : 0;
-        return count_in;                                         // what follows the last byte: dropped
+        return count_in; // what follows the last byte: dropped
     }
     return head + n;
 }
@@ -347,7 +341,7 @@ void Responder::command(const Byte* data, U32 count_in) {
     }
     nparams = (count_in - 12) / 4;
     for (U32 i = 0; i != 5; ++i) params[i] = i < nparams ? get32(data + 12 + 4 * i) : 0;
-    if (++clock == 0xffffu) {                                    // stamps keep their order, the clock restarts
+    if (++clock == 0xffffu) { // stamps keep their order, the clock restarts
         for (U32 i = 0; i != max_handles; ++i)
             objects[i].stamp = objects[i].stamp > 0x8000u ? objects[i].stamp - 0x8000u : 0;
         clock = 0x7fffu;
@@ -394,7 +388,7 @@ bool Responder::store_of(U32 id) {
 bool Responder::path_of(U32 handle, char* destination) const {
     U32 chain[32], depth = 0;
     for (U32 h = handle; h; h = objects[h - 1].parent) {
-        if (depth == 32 || h > max_handles || !objects[h - 1].used) return false;   // valid(h), inline
+        if (depth == 32 || h > max_handles || !objects[h - 1].used) return false; // valid(h), inline
         chain[depth++] = h;
     }
     U32 n = 0;
@@ -426,14 +420,14 @@ U32 Responder::add(U32 parent, const char* name, U32 kind, U32 size) {
     if (!h) {
         const U32 n = length(name);
         if (n > max_name) return 0;
-        for (;;) {                                               // a free slot and room for the name
+        for (;;) { // a free slot and room for the name
             for (U32 i = 0; i != max_handles && !h; ++i)
                 if (!objects[i].used) h = i + 1;
             if (h && names_live + n <= name_pool) break;
             if (!evict()) return 0;
             h = 0;
         }
-        if (names_used + n > name_pool) {                        // the gaps closed, with room to spare (fewer moves)
+        if (names_used + n > name_pool) { // the gaps closed, with room to spare (fewer moves)
             while (names_live + n + name_pool / 8 > name_pool && evict()) {}
             compact();
         }
@@ -464,7 +458,7 @@ void Responder::let_go(U32 slot) {
 
 void Responder::forget(U32 handle) {
     let_go(handle - 1);
-    for (bool changed = true; changed;) {                       // children of a forgotten folder
+    for (bool changed = true; changed;) { // children of a forgotten folder
         changed = false;
         for (U32 i = 0; i != max_handles; ++i)
             if (objects[i].used && objects[i].parent && !objects[objects[i].parent - 1].used) {
@@ -492,7 +486,7 @@ bool Responder::evict() {
 }
 
 void Responder::compact() {
-    U32 at = 0, from = 0;                                        // the next name: the lowest name_at >= from
+    U32 at = 0, from = 0; // the next name: the lowest name_at >= from
     for (;;) {
         U32 next = 0;
         for (U32 i = 0; i != max_handles; ++i)
@@ -528,13 +522,13 @@ void Responder::start() {
         phase = p_data;
         data_total = data_got = data_seen = in_len = 0;
     }
-    bool known = code == op_get_object_prop_list;                // answered, not listed (mtp_responder.hpp)
+    bool known = code == op_get_object_prop_list; // answered, not listed (mtp_responder.hpp)
     for (U32 i = 0; i != sizeof(operations) / sizeof(operations[0]); ++i) known |= operations[i] == code;
     if (!known) {
         respond(r_not_supported);
         return;
     }
-    if (refusal && code != op_get_device_info) {                 // refuse()
+    if (refusal && code != op_get_device_info) { // refuse()
         if (session) {
             session = 0;
             clear_objects();
@@ -548,10 +542,10 @@ void Responder::start() {
         else respond(r_session_not_open);
         return;
     }
-    if (code == op_get_object_info && cached_info()) return;     // speed: no file call, no prepare
+    if (code == op_get_object_info && cached_info()) return; // speed: no file call, no prepare
     if (uses_files(code) && ops.prepare) {
         const U32 refusal = ops.prepare(ops.context);
-        if (refusal == r_hold) {                                 // asked again at the next step
+        if (refusal == r_hold) { // asked again at the next step
             phase = p_held;
             return;
         }
@@ -572,7 +566,7 @@ void Responder::start() {
         w.array16(operations, sizeof(operations) / sizeof(operations[0]));
         w.array16(0, 0);
         w.array16(properties, 1);
-        w.array16(0, 0);  // events, device properties, capture formats
+        w.array16(0, 0); // events, device properties, capture formats
         w.array16(formats, 2);
         w.str("XY Forever");
         w.str("OP-XY");
@@ -607,10 +601,10 @@ void Responder::start() {
         if (code == op_get_device_prop_desc) {
             w.u16(prop_friendly_name);
             w.u16(0xffff);
-            w.p[w.n++] = 0;  // string, get only
+            w.p[w.n++] = 0; // string, get only
             w.str(friendly_name);
             w.str(friendly_name);
-            w.p[w.n++] = 0;  // default, current, no form
+            w.p[w.n++] = 0; // default, current, no form
         } else w.str(friendly_name);
         begin_data(w.n);
         end_data(w.n);
@@ -671,11 +665,11 @@ void Responder::start() {
         Writer w = {out + out_len + 12, 0};
         w.u16(params[0]);
         w.u16(type);
-        w.p[w.n++] = params[0] == p_object_file_name ? 1 : 0;   // get/set
+        w.p[w.n++] = params[0] == p_object_file_name ? 1 : 0; // get/set
         const U32 zeros = type == d_u16 ? 2 : type == d_u32 ? 4 : type == d_u64 ? 8 : type == d_u128 ? 16 : 1;
-        for (U32 i = 0; i != zeros; ++i) w.p[w.n++] = 0;          // the default: 0 or the empty string
+        for (U32 i = 0; i != zeros; ++i) w.p[w.n++] = 0; // the default: 0 or the empty string
         w.u32(0);
-        w.p[w.n++] = 0;                                 // group, no form
+        w.p[w.n++] = 0; // group, no form
         begin_data(w.n);
         end_data(w.n);
         respond(r_ok);
@@ -701,7 +695,7 @@ void Responder::start() {
         respond(r_ok);
         return;
     }
-    case op_get_object_prop_list: {                              // one object, depth 0
+    case op_get_object_prop_list: { // one object, depth 0
         if (params[0] == 0 || params[0] == 0xffffffffu || params[4]) {
             respond(r_specification_by_depth_unsupported);
             return;
@@ -740,7 +734,7 @@ void Responder::start() {
         respond(r_ok);
         return;
     }
-    default:  // SendObjectInfo, SendObject, SetObjectPropValue: p_data
+    default: // SendObjectInfo, SendObject, SetObjectPropValue: p_data
         return;
     }
 }
@@ -765,7 +759,7 @@ U32 Responder::prop_value(Byte* p, U32 handle, U32 prop) {
     case p_name: w.str(name); break;
     case p_date_modified: w.str(fixed_date); break;
     case p_parent_object: w.u32(outside(o.parent)); break;
-    case p_puoid: {  // the handle and an FNV-1a hash of the path
+    case p_puoid: { // the handle and an FNV-1a hash of the path
         U32 hash = 0x811c9dc5u;
         for (const char* c = where; *c; ++c) hash = (hash ^ Byte(*c)) * 0x01000193u;
         w.u32(outside(handle));
@@ -821,7 +815,7 @@ void Responder::object_info(U32 handle, const char* where) {
 bool Responder::rename_object(U32 handle, const char* name) {
     const U32 n = length(name);
     Object& o = objects[handle - 1];
-    if (o.name_at + o.name_len == names_used) names_used = o.name_at;   // the old name was the pool's last
+    if (o.name_at + o.name_len == names_used) names_used = o.name_at; // the old name was the pool's last
     if (n <= max_name && names_used + n > name_pool && names_live + n <= name_pool) compact();
     if (n > max_name || names_used + n > name_pool) {
         forget(handle);
@@ -849,7 +843,7 @@ bool Responder::step() {
             return true;
         }
         if (code == op_send_object && pending_handle && pending_new) forget(pending_handle);
-        if (ops.log) ops.log(ops.context, code, params, nparams, 0, 4);   // 4: cancelled
+        if (ops.log) ops.log(ops.context, code, params, nparams, 0, 4); // 4: cancelled
         phase = p_idle;
         stage = 0;
         opened = 0;
@@ -863,7 +857,7 @@ bool Responder::step() {
         cancelling = 0;
         return true;
     }
-    if (phase == p_held) {                                       // prepare again: the operation starts, or waits on
+    if (phase == p_held) { // prepare again: the operation starts, or waits on
         start();
         return phase != p_held;
     }
@@ -872,16 +866,16 @@ bool Responder::step() {
 }
 
 bool Responder::stream() {
-    if (out_pos) {                                                // compact the staged IN bytes
+    if (out_pos) { // compact the staged IN bytes
         for (U32 i = out_pos; i != out_len; ++i) out[i - out_pos] = out[i];
         out_len -= out_pos;
         out_pos = 0;
     }
     U32 want = left < piece ? left : piece;
     const U32 room = buffer_bytes - out_len;
-    if (room < want) {                                           // wait for the host to take bytes
+    if (room < want) { // wait for the host to take bytes
         if (room < (want < chunk ? want : chunk)) return false;
-        want = room;                                             // a larger piece fills the room
+        want = room; // a larger piece fills the room
     }
     if (!failed) {
         const int r = ops.read(ops.context, fd, out + out_len, want);
@@ -889,7 +883,7 @@ bool Responder::stream() {
         else want = U32(r);
     }
     if (failed)
-        for (U32 i = 0; i != want; ++i) out[out_len + i] = 0;  // keep the promised length
+        for (U32 i = 0; i != want; ++i) out[out_len + i] = 0; // keep the promised length
     out_len += want;
     left -= want;
     return true;
@@ -906,7 +900,7 @@ bool Responder::work() {
         Writer w = {out + out_len + 12, 0};
         w.u16(3);
         w.u16(2);
-        w.u16(store && user_read_only ? 1 : 0); // fixed RAM, generic hierarchical, read-write (1: read-only)
+        w.u16(0); // fixed RAM, generic hierarchical, read-write
         w.u32(tl);
         w.u32(th);
         w.u32(fl);
@@ -1013,7 +1007,7 @@ bool Responder::work() {
             stage = 3;
             return true;
         case 3:
-            if (left && ops.ahead) ops.ahead(ops.context, fd, left);   // A reads while USB sends
+            if (left && ops.ahead) ops.ahead(ops.context, fd, left); // A reads while USB sends
             begin_data(left);
             stage = 4;
             return true;
@@ -1031,7 +1025,7 @@ bool Responder::work() {
         }
     case op_delete_object: return delete_object();
     case op_send_object_info: {
-        if (stage == 1) {                                         // mkdir for a folder
+        if (stage == 1) { // mkdir for a folder
             const int r = ops.mkdir(ops.context, path);
             if (r < 0 && r != f_exists) {
                 respond(r == f_refused ? U16(r_access_denied) : U16(error_code(r)));
@@ -1084,20 +1078,20 @@ bool Responder::work() {
             stage = 1;
             return true;
         }
-        pending_new = !find(target, name);                       // a failed upload keeps an old file
+        pending_new = !find(target, name); // a failed upload keeps an old file
         const U32 h = add(target, name, 0, size);
         if (!h) {
             respond(r_store_full);
             return true;
         }
-        objects[h - 1].fresh = 0;                                 // fresh once SendObject wrote it
+        objects[h - 1].fresh = 0; // fresh once SendObject wrote it
         pending_handle = h;
         pending_size = size;
         respond(r_ok, 3, storage_ids[store], outside(target), outside(h));
         return true;
     }
-    case op_set_object_prop_value: {                             // ObjectFileName, a rename
-        char* to = entries[1].name;                               // the new path (max_path <= max_name + 2)
+    case op_set_object_prop_value: { // ObjectFileName, a rename
+        char* to = entries[1].name; // the new path (max_path <= max_name + 2)
         if (stage == 1) {
             const int r = ops.rename(ops.context, path, to);
             if (r < 0) {
@@ -1137,7 +1131,7 @@ bool Responder::work() {
             return true;
         }
         U32 cut = length(path);
-        while (cut && path[cut - 1] != '/') --cut;                // path[0..cut) ends with '/'
+        while (cut && path[cut - 1] != '/') --cut; // path[0..cut) ends with '/'
         const U32 k = length(name);
         if (cut + k >= max_path) {
             respond(r_invalid_object_prop_value);
@@ -1150,15 +1144,15 @@ bool Responder::work() {
         if (!path[same] && !to[same]) {
             respond(r_ok);
             return true;
-        }   // the same name
+        } // the same name
         if (!writable(to)) {
             respond(r_access_denied);
             return true;
         }
-        stage = 1;                                                // A refuses an existing name (EEXIST)
+        stage = 1; // A refuses an existing name (EEXIST)
         return true;
     }
-    case op_send_object: return send_object();                  // mtp_responder_send.ipp
+    case op_send_object: return send_object(); // mtp_responder_send.ipp
     default: respond(r_general_error); return true;
     }
 }
@@ -1194,7 +1188,7 @@ bool Responder::delete_object() {
             return true;
         }
     } else if (stage == 2) {
-        if (skip == count) {                                      // the page done: the folder's next one
+        if (skip == count) { // the page done: the folder's next one
             stage = 1;
             return true;
         }
@@ -1204,13 +1198,13 @@ bool Responder::delete_object() {
         else {
             path[n] = '/';
             for (U32 i = 0; i <= k; ++i) path[n + 1 + i] = e.name[i];
-            if (e.kind == 1) {                                    // down into it; this page is listed again later
+            if (e.kind == 1) { // down into it; this page is listed again later
                 stage = 1;
                 return true;
             }
             r = ops.unlink(ops.context, path);
             path[n] = 0;
-            if (r >= 0) ++result;                                 // listed but not found: fails too (no loop)
+            if (r >= 0) ++result; // listed but not found: fails too (no loop)
         }
     } else {
         r = ops.rmdir(ops.context, path);
@@ -1221,19 +1215,19 @@ bool Responder::delete_object() {
                 respond(r_ok);
                 return true;
             }
-            while (n && path[n] != '/') --n;                      // back up to the folder holding it
+            while (n && path[n] != '/') --n; // back up to the folder holding it
             path[n] = 0;
             stage = 1;
             return true;
         }
     }
     if (r >= 0) return true;
-    if (r == f_not_found && n == offset && !result) {             // the folder itself is gone
+    if (r == f_not_found && n == offset && !result) { // the folder itself is gone
         forget(target);
         respond(r_invalid_object_handle);
         return true;
     }
-    for (U32 i = 0; i != max_handles; ++i)                        // what was inside may be gone: listed again
+    for (U32 i = 0; i != max_handles; ++i) // what was inside may be gone: listed again
         if (objects[i].used && objects[i].parent == target) forget(i + 1);
     respond(result || n != offset || r == f_not_empty ? U16(r_partial_deletion) :
             r == f_refused                            ? U16(r_object_write_protected) :
