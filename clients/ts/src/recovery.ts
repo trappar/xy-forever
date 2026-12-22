@@ -5,7 +5,7 @@ import { hex, sha256 } from './client.ts';
 import type { Client, TransferOptions } from './client.ts';
 import type { FileSender } from './aside.ts';
 import { STOCK_ARCHIVE_SHA256, sendFirmwareFile } from './firmware.ts';
-import { INBOX } from './firmware-tfw.ts';
+import { INBOX, inboxFiles } from './firmware-tfw.ts';
 import { follow, JobError } from './library.ts';
 import type { FollowOptions } from './library.ts';
 import { STOCK_SHA256 } from './open-xy-zip.ts';
@@ -13,6 +13,7 @@ import { XYF_ROOT } from './paths.ts';
 import { TYPE } from './v1.ts';
 
 const RECOVERY = `${XYF_ROOT}/recovery`;
+const UPLOAD = 'recovery-121.tfw';
 
 export interface RecoveryStatus {
   readonly os: boolean;
@@ -46,7 +47,8 @@ export async function checkRecovery(
 }
 
 /** Accept only the exact original OS or complete archive. The archive is imported at the next
- * start, even when 1.2.1 is already in the library. Neither changes startup or the previous OS. */
+ * start, even when 1.2.1 is already in the library; one queued already is not sent again. Neither changes startup or
+ * the previous OS. */
 export async function supplyRecovery(
   client: Client,
   data: Uint8Array,
@@ -58,7 +60,21 @@ export async function supplyRecovery(
     throw new Error('Choose the original OP-XY 1.2.1 .tfw or a verified OS 1.2.1 .ldr backup. Nothing was sent.');
   const { sender, ...transfer } = options;
   if (hash === STOCK_ARCHIVE_SHA256) {
-    await sendFirmwareFile(client, `${INBOX}/recovery-121.tfw`, data, transfer, sender);
+    const { onProgress: _progress, onCheck, ...call } = transfer;
+    const queued = (await inboxFiles(client, call)).find((f) => f.name.toLowerCase() === UPLOAD);
+    if (queued) {
+      onCheck?.();
+      if (
+        queued.kind !== 'file' ||
+        queued.size !== data.length ||
+        hex(await client.fileSha256(`${INBOX}/${queued.name}`, data.length, call)) !== hash
+      )
+        throw new Error(
+          `A different ${queued.name} is queued. To replace it, remove it from system/xy-forever/inbox in Files, then add this file again. Nothing was sent.`,
+        );
+      return { queued: true as const };
+    }
+    await sendFirmwareFile(client, `${INBOX}/${UPLOAD}`, data, transfer, sender);
     return { queued: true as const };
   }
   await sendFirmwareFile(client, `${RECOVERY}/backup.ldr`, data, transfer);

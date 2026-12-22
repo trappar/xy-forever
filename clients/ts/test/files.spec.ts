@@ -33,10 +33,11 @@ import {
 } from '../src/node.ts';
 import type { FileSender } from '../src/aside.ts';
 import type { FirmwareStage } from '../src/firmware.ts';
-import { firmwareFiles, replaceable } from '../src/firmware.ts';
+import { STOCK_ARCHIVE_SHA256, firmwareFiles, replaceable } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
 import { firmwareName, libraryBases, makeDefault } from '../src/library.ts';
+import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -849,6 +850,40 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         .toEqual([]);
     } finally {
       rmSync(host(inbox), { recursive: true, force: true });
+    }
+  });
+
+  test('the recovery .tfw sent again while it waits in the inbox is queued, nothing sent; another file there is named', async () => {
+    const archive = new Uint8Array(512).fill(7); // it and its stored copy hash as the original 1.2.1 .tfw does
+    const original = Uint8Array.from(Buffer.from(STOCK_ARCHIVE_SHA256, 'hex'));
+    const own = Buffer.from(await sha256(archive));
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const hashes = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm, bytes) => {
+      const hash = await digest(algorithm, bytes);
+      return own.equals(new Uint8Array(hash)) ? original.buffer : hash;
+    });
+    const fileSha256 = client.fileSha256.bind(client);
+    const stored = vi.spyOn(client, 'fileSha256').mockImplementation(async (...asked) => {
+      const hash = await fileSha256(...asked);
+      return own.equals(hash) ? original : hash;
+    });
+    const send = vi.fn<FileSender['send']>(async (path, bytes) => seed(path, bytes));
+    const queued = '/yaffs2/xy-forever/inbox/recovery-121.tfw';
+    try {
+      expect(await supplyRecovery(client, archive, { sender: { send } })).toEqual({ queued: true });
+      expect(await supplyRecovery(client, archive, { sender: { send } })).toEqual({ queued: true });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(new Uint8Array(readFileSync(host(queued)))).toEqual(archive);
+      for (const other of [archive.map((byte) => byte + 1), archive.slice(1)]) {
+        seed(queued, other);
+        await expect(supplyRecovery(client, archive, { sender: { send } })).rejects.toThrow(/different recovery-121/);
+        expect(new Uint8Array(readFileSync(host(queued)))).toEqual(other);
+      }
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      hashes.mockRestore();
+      stored.mockRestore();
+      rmSync(dirname(host(queued)), { recursive: true, force: true });
     }
   });
 
