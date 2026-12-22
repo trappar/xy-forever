@@ -176,7 +176,7 @@ bool pack_import_close(PackImportJob& j) {
     const bool collected = pack_import_collect(j);
     if (!j.writing) return collected;
     j.writing = false;
-    return !j.io.lost() && j.io.copy_blob_piece() == 1 && collected; // else op 9 closes it (close_engine)
+    return !j.io.lost() && j.io.close_blob() == 0 && collected; // else op 9 closes it (close_engine)
 }
 
 void pack_import_end(PackImportJob& j, U32 code) {

@@ -309,12 +309,12 @@ class Onboarding(AdoptBase):
         saving = [f for f in frames if f[0] == 4]
         self.assertEqual({f[4] for f in saving}, {'Saving stock recovery files'})
         start = saving[0][1]
-        self.assertLess(start, 60)  # its own part, from its start
+        self.assertLess(start, 95)  # its own part, from its start
         self.assertGreater(next(f[1] for f in frames if f[0] == 5), 390)  # and most of the bar
         counted = {(done, lit) for _, lit, done, size, _ in saving if size == total}
         self.assertGreater(len(counted), 3)
         for done, lit in counted:
-            self.assertAlmostEqual(lit, start + 400 * 222_000 / 255_800 * done / total, delta=2)
+            self.assertAlmostEqual(lit, start + 400 * 108_000 / 141_800 * done / total, delta=2)
 
     @pytest.mark.gate  # setup now runs a second, full stock verification job
     @pytest.mark.uses('host/sim/')

@@ -240,12 +240,13 @@ uint32_t replace(const char* from, const char* to, uint32_t& error, volatile uin
 // Streamed writes (file.write_*), FILE_WRITE's steps: open_write = op 8 when needed, mkdir -p below
 // /yaffs2/, open "wb" (fd); write_more = piece_max writes (written counts on); close_write; read_crc = open
 // read-only, read to EOF (at most size + 3 KiB) with CRC-32, close. mounted as write_file.
-Reply stage_blob_link(const char* temporary, const uint8_t* hash, bool seal);
-Reply copy_blob_piece();
-// a new sealed file below the scratch folder that B writes itself (put_blob, then copy_blob_piece closes it);
-// put_blob_start's answer (left out: left_poll): value a status, error the bytes A wrote.
+Reply stage_blob_link(const char* temporary, const uint8_t* hash);
+// a new sealed file below the scratch folder that B writes itself (put_blob, then close_blob: error 1, closed);
+// a put's answer (put_blob_start's left out: left_poll): value a status, error the bytes A wrote.
 Reply create_blob(const char* path);
+Reply put_blob(const uint8_t* data, uint32_t count);
 Reply put_blob_start(const uint8_t* data, uint32_t count);
+Reply close_blob();
 uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why = 0); // why: detail
 uint32_t make_folders(const char* path, volatile uint32_t& mounted); // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);

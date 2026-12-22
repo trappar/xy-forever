@@ -467,13 +467,10 @@ __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession
     return true;
 }
 
-int managed_blob_in XYF_DATA = -1;
 int managed_blob_out XYF_DATA = -1;
-U32 managed_blob_left XYF_DATA = 0;
-bool managed_blob_active() { return managed_blob_in >= 0 || managed_blob_out >= 0; }
+bool managed_blob_active() { return managed_blob_out >= 0; }
 bool close_managed_blob(cold_storage::Stock121ReadOnlySession& storage) {
     if (managed_blob_out >= 0 && !storage.direct_close(managed_blob_out)) managed_blob_out = -1;
-    if (managed_blob_in >= 0 && !storage.direct_close(managed_blob_in)) managed_blob_in = -1;
     return !managed_blob_active();
 }
 

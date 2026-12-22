@@ -27,8 +27,11 @@ struct ContentIo {
     int rename(const char* from, const char* to, bool over = false);
     // File metadata from the existing stat RPC. Return 1 for an absent name.
     int stat_asset(const char* path, xyf::managed_asset::File& file);
-    int stage_blob_link(const char* temporary, const uint8_t* hash, bool seal = false);
-    int copy_blob_piece();
+    int stage_blob_link(const char* temporary, const uint8_t* hash);
+    // A new sealed file below the scratch folder, one at a time, written by B: opened, its next bytes, closed (0 done).
+    int create_blob(const char* path);
+    int put_blob(const uint8_t* data, U32 n);
+    int close_blob();
     int publish_blob_link(const char* from, const char* to);
     // op1_factory.json with another tool's additions dropped, in place (the content switch checks the
     // SHA-256): its new length, 0 when it cannot be put back.

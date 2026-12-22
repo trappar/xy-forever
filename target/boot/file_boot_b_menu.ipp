@@ -215,7 +215,7 @@ bool role1_menu_boot(U32& bytes) {
     // failed choice returns to the menu with a message. Only a checked image boots.
     U32 boot_item = 0;
     if (!b_lost && !r.menu.play) {
-        usb_menu::progress("Checking the startup firmware...", "");
+        usb_menu::progress("Checking storage and the startup firmware...", "");
         const U32 reason = b_check(session, xyf_boot::item_check_default);
         // Menu at power-on (A read settings.json with the check): always opens the menu; PLAY held (the
         // default, and anything else) boots the checked default.

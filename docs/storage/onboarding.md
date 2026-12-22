@@ -19,7 +19,7 @@ log names (`setup: step | i/6 | label`):
 3. "Reading content": the content found ([content-set.md](content-set.md#what-the-first-start-keeps)), its own
    step so its MiB count has its own bar.
 4. "Saving stock recovery files": the [stock recovery](stock-recovery.md) check, which saves OS 1.2.1 and its
-   factory files (almost four minutes, most of the setup). Missing files do not prevent setup from finishing.
+   factory files (almost two minutes, most of the setup). Missing files do not prevent setup from finishing.
 5. "Reading content packs": the content packs on the device (the boot plan's pack scan).
 6. "Saving settings": `config.json` with the default as its base (read back from the record, never a
    constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu

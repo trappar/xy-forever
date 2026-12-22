@@ -424,22 +424,24 @@ const uint8_t* stream(uint32_t at, uint32_t count) {
     if (at <= stream_capacity && count <= stream_capacity - at) cache_lines(stream_buffer + at, count, true);
     return XYF_PTR(const uint8_t*, stream_buffer + at);
 }
-Reply stage_blob_link(const char* temporary, const uint8_t* hash, bool seal) {
+Reply stage_blob_link(const char* temporary, const uint8_t* hash) {
     namespace ml = managed_blob_link;
     char frame[ml::frame_bytes];
-    if (!ml::encode(temporary, hash, frame, seal)) return outcome(refused);
-    const uint32_t op = seal ? ml::seal : ml::stage;
-    return path_request(temporary, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | op, 0, frame, change_ms);
+    if (!ml::encode(temporary, hash, frame)) return outcome(refused);
+    return path_request(temporary, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::stage, 0, frame,
+                        change_ms);
 }
-Reply copy_blob_piece() {
+Reply close_blob() {
     namespace ml = managed_blob_link;
-    return path_request("/yaffs2", file_engine::op_stat, 0x21, ml::version << 24 | ml::tag | ml::copy, 0, 0, change_ms);
+    return path_request("/yaffs2", file_engine::op_stat, 0x21, ml::version << 24 | ml::tag | ml::close, 0, 0,
+                        change_ms);
 }
 Reply create_blob(const char* path) {
     namespace ml = managed_blob_link;
     if (!ml::scratch_path(path)) return outcome(refused);
     return path_request(path, file_engine::op_write, 0x21, ml::version << 24 | ml::tag | ml::create, 0, 0, change_ms);
 }
+Reply put_blob(const uint8_t* data, uint32_t count) { return write(int(managed_blob_link::put_handle), data, count); }
 Reply put_blob_start(const uint8_t* data, uint32_t count) {
     return write_start(int(managed_blob_link::put_handle), data, count);
 }

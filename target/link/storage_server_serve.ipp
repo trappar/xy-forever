@@ -8,8 +8,8 @@ void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
     if (managed_link_query(context, request, session)) return;
     // While B writes create's file it still reads its source: reads and seeks pass, as anything else waits.
     const bool source =
-        managed_writing() && ((word(request) == file_engine::read_class && byte(request + 5) == 0x2au) ||
-                              (word(request) == partition_class && byte(request + 5) == 0x2cu));
+        managed_blob_active() && ((word(request) == file_engine::read_class && byte(request + 5) == 0x2au) ||
+                                  (word(request) == partition_class && byte(request + 5) == 0x2cu));
     if (managed_blob_active() && !source && (word(request) != partition_class || byte(request + 5) != 9) &&
         !peer_services::boot_request(word(request), byte(request + 5), word(request + 8), word(request + 0x18))) {
         storage_busy_reply(request, session);
