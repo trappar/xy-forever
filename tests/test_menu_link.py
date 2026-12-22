@@ -96,7 +96,7 @@ class MenuLinkTest(unittest.TestCase):
     def test_usb_commands_ride_the_file_boot_session(self):
         self.assertIn('bool tick() { return xyf_boot::tick(); }', SOURCE)
         self.assertIn('bool usb_command_value(uint32_t value) { return xyf_boot::link_value(value); }', SOURCE)
-        for banned in ('freeze(', 'start_receiving', 'admit(', 'hold(', 'begin('):
+        for banned in ('freeze', 'admit(', 'begin('):
             self.assertNotIn(banned, SOURCE)
 
     def test_session_end_always_closes(self):
@@ -114,7 +114,7 @@ class MenuLinkTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r'0x[0-9a-f]{8}u', observe)), {'0x11b000c0u'})
         self.assertIn('first[i] != second[i]', observe)  # torn DMA reads rejected
         poll = SESSION[SESSION.index('Result Stock121PeerSession::poll(U32 now) {') :]
-        idle = poll[poll.index('if ((hold_ || watch_) && !role() && !agreed_) {') :]
+        idle = poll[poll.index('if (!role() && !agreed_) {') :]
         idle = idle[: idle.index('\n    }\n')]
         # observe, then a served storage request (remote read) counts as activity, then the idle check.
         order = [
@@ -127,7 +127,7 @@ class MenuLinkTest(unittest.TestCase):
         ]
         self.assertEqual(order, sorted(order))
         self.assertIn(
-            'if (hold_ && role() && !diagnostic_.link_initialized && diagnostic_.elapsed_ms >= handshake_ms_)\n'
+            'if (role() && !diagnostic_.link_initialized && diagnostic_.elapsed_ms >= handshake_ms_)\n'
             '        return fail(Result::timeout);',
             poll,
         )

@@ -187,16 +187,16 @@ class XyfBootTest(unittest.TestCase):
     def test_staged_session_rules(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
         # Role0: a restored blob returns the server to waiting; the session stays held.
-        self.assertIn('if (staged_ && blob_ && server_.phase() == xyf_core::peer::Phase::release) {', poll)
+        self.assertIn('if (blob_ && server_.phase() == xyf_core::peer::Phase::release) {', poll)
         self.assertIn(
             'server_.begin();\n                    frozen_size_ = 0;\n                    blob_ = false;\n                    ++blobs_;',
             poll,
         )
         # Role0: a release without a restored image agrees on embedded (never a commit).
-        self.assertIn('if (declined() || (staged_ && server_.phase() != xyf_core::peer::Phase::release)) {', poll)
+        self.assertIn('if (declined() || server_.phase() != xyf_core::peer::Phase::release) {', poll)
         # Role0: close waits until the caller unmounted (storage nests inside the session).
         self.assertLess(
-            poll.index('if (staged_ && !role() && defer_close_) return Result::waiting;'),
+            poll.index('if (!role() && defer_close_) return Result::waiting;'),
             poll.index('checked = check_drained(diagnostic_.after);\n    if (checked == Result::waiting)'),
         )
         # Role1: a blob is admitted by its own CRC/SHA and ends after restore (no release 7).
@@ -213,7 +213,7 @@ class XyfBootTest(unittest.TestCase):
             if 'void Stock121PeerSession::refuse() {\n' in SESSION
             else SESSION[SESSION.index('void Stock121PeerSession::refuse()') :][:120]
         )
-        self.assertIn('staged_ && !role() && !agreed_', refuse)
+        self.assertIn('!role() && !agreed_', refuse)
         self.assertIn('Result freeze_blob(const Byte* data, U32 size);', SESSION_H)
 
     def test_owner_flow_unmounts_before_freezing_and_refuses_on_any_failure(self):
@@ -274,8 +274,8 @@ class XyfBootTest(unittest.TestCase):
 
     def test_storage_processor_takes_commands_before_any_other_request_use(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
-        take = poll.index('if (staged_ && !agreed_ && !pending_) {')
-        block = poll[take : poll.index('if (handshake_only_ && !agreed_) {', take)]
+        take = poll.index('if (!agreed_ && !pending_) {')
+        block = poll[take : poll.index('if (!agreed_ && byte(primary_)) {', take)]
         # Exact pool slot, the stock select request type, no flags, tagged argument; then the stock take.
         for text in (
             'request_pool_slot(driver_, request)',
@@ -284,7 +284,7 @@ class XyfBootTest(unittest.TestCase):
             'command_request(byte(request + 5), word(request + 8), word(request + 0x18))',
             'word(primary_ + 4) = 0;\n                pending_ = request;',
             'const U32 value = word(request + 8);\n                last_activity_ = now;',
-            '++commands_seen_;\n                last_command_ = last_argument_ = value;',
+            '++commands_seen_;\n                last_command_ = value;',
             'respond(command_ack(value));',
             'return Result::waiting;',
         ):
@@ -292,9 +292,9 @@ class XyfBootTest(unittest.TestCase):
         # F1: b's bootloader (b restarted alone) is held before any command or request use.
         follow = poll.index('boot_request(word(queued), byte(queued + 5), word(queued + 8), word(queued + 0x18))')
         self.assertLess(follow, take)
-        self.assertLess(poll.index('if (peer_restart_ && staged_ && !agreed_) return Result::waiting;'), take)
+        self.assertLess(poll.index('if (peer_restart_ && !agreed_) return Result::waiting;'), take)
         # Before the RPC hook (a command must never reach the storage server) and the image protocol.
-        self.assertLess(take, poll.index('if (!agreed_ && staged_ && rpc_ && serve_'))
+        self.assertLess(take, poll.index('if (!agreed_ && rpc_ && serve_'))
         self.assertLess(take, poll.index('pending_ = queued;'))
         # One command per poll: the caller handles it before the next poll can take another.
         owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
@@ -302,7 +302,7 @@ class XyfBootTest(unittest.TestCase):
         self.assertLess(loop.index('status = session.poll(now());'), loop.index('handled = session.commands_seen();'))
         # b: the answer must be a's own (never the transfer client's result handling).
         ask = body(SESSION, 'Result Stock121PeerSession::ask(U32 value) {')
-        self.assertIn('!staged_ || !role() || !link_ready() || active_ || agreed_ || declined_ || transferring_', ask)
+        self.assertIn('!role() || !link_ready() || active_ || agreed_ || declined_ || transferring_', ask)
         self.assertIn('expected_echo_ = command_ack(value);\n    asking_ = true;\n    return submit(request);', ask)
         done = poll[poll.index('if (asking_) {') :]
         self.assertLess(

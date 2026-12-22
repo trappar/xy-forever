@@ -155,10 +155,9 @@ class FileBootTest(unittest.TestCase):
             poll,
         )
         # Release after a refusal is agreement on the embedded image.
-        # (Staged menu boot: a release without a restored image also agrees on embedded.)
+        # (A release without a restored image also agrees on embedded.)
         self.assertIn(
-            'if (declined() || (staged_ && server_.phase() != xyf_core::peer::Phase::release)) {\n'
-            '                agreed_ = true;',
+            'if (declined() || server_.phase() != xyf_core::peer::Phase::release) {\n                agreed_ = true;',
             poll,
         )
         committed = body(SESSION, 'bool Stock121PeerSession::committed() const {')

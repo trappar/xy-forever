@@ -112,12 +112,10 @@ Result check_drained(const Snapshot& s) {
 Stock121PeerSession::Stock121PeerSession(Diagnostic& d)
     : diagnostic_(d), scratch_(0), scratch_capacity_(0), driver_(0), primary_(0), timeout_(0), pending_(0),
       expected_bytes_(0), frozen_size_(0), opened_(false), guarded_(false), active_(false), failed_(false),
-      agreed_(false), transferring_(false), handshake_only_(false), hold_(false), decline_(false), declined_(false),
-      committed_(false), watch_(false), staged_(false), blob_(false), blob_done_(false), defer_close_(false), blobs_(0),
-      idle_ms_(0), handshake_ms_(0), last_activity_(0), expected_echo_(0), echoes_(0), activity_(0), commands_seen_(0),
-      last_command_(0), last_argument_(0), max_gap_(0), serve_(0), serve_context_(0), served_(0),
-      served_activity_(false), rpc_(false), asking_(false), filing_(false), identity_ms_(0), peer_restart_(false),
-      peer_request_(0), peer_ms_(0) {
+      agreed_(false), transferring_(false), declined_(false), committed_(false), blob_(false), blob_done_(false),
+      defer_close_(true), blobs_(0), idle_ms_(0), handshake_ms_(0), last_activity_(0), expected_echo_(0), echoes_(0),
+      commands_seen_(0), last_command_(0), serve_(0), serve_context_(0), served_activity_(false), rpc_(false),
+      asking_(false), filing_(false), identity_ms_(0), peer_restart_(false), peer_request_(0), peer_ms_(0) {
     for (U32 i = 0; i < 3; ++i) header_[i] = 0;
     volatile Byte* bytes = reinterpret_cast<volatile Byte*>(&d);
     for (U32 i = 0; i < sizeof(d); ++i) bytes[i] = 0;
@@ -139,34 +137,23 @@ U32 Stock121PeerSession::image_size() const { return role() ? client_.image_size
 bool Stock121PeerSession::safe_to_handoff() const {
     return agreed_ && !failed_ && !opened_ && !guarded_ && diagnostic_.stage == Stage::closed;
 }
-void Stock121PeerSession::handshake_only() {
-    if (!opened_ && !guarded_) handshake_only_ = true;
-}
-void Stock121PeerSession::hold(U32 idle_ms, U32 handshake_ms) {
-    if (opened_ || guarded_ || !idle_ms || !handshake_ms) return;
-    handshake_only_ = hold_ = true;
-    idle_ms_ = idle_ms;
-    handshake_ms_ = handshake_ms;
-}
 void Stock121PeerSession::serve(Serve handler, void* context) {
-    if (opened_ || guarded_ || !hold_) return;
+    if (opened_ || guarded_) return;
     serve_ = handler;
     serve_context_ = context;
 }
-U32 Stock121PeerSession::served() const { return served_; }
 void Stock121PeerSession::stage(U32 idle_ms, U32 handshake_ms) {
     if (opened_ || guarded_ || !idle_ms || !handshake_ms) return;
-    staged_ = hold_ = defer_close_ = true;
     idle_ms_ = idle_ms;
     handshake_ms_ = handshake_ms;
 }
 bool Stock121PeerSession::agreed() const { return agreed_; }
 void Stock121PeerSession::allow_close() { defer_close_ = false; }
 void Stock121PeerSession::refuse() {
-    if (staged_ && !role() && !agreed_) declined_ = true;
+    if (!role() && !agreed_) declined_ = true;
 }
 void Stock121PeerSession::touch(U32 now) {
-    if (staged_ && !role()) last_activity_ = now;
+    if (!role()) last_activity_ = now;
 }
 void Stock121PeerSession::follow(U32 request) {
     if (!peer_restart_) {
@@ -181,8 +168,7 @@ bool Stock121PeerSession::follow_now(U32 now) const {
 bool Stock121PeerSession::blob_done() const { return blob_done_; }
 U32 Stock121PeerSession::blobs() const { return blobs_; }
 Result Stock121PeerSession::freeze_blob(const Byte* data, U32 size) {
-    if (!staged_ || role() || !opened_ || failed_ || agreed_ || declined_ ||
-        server_.phase() != xyf_core::peer::Phase::waiting)
+    if (role() || !opened_ || failed_ || agreed_ || declined_ || server_.phase() != xyf_core::peer::Phase::waiting)
         return Result::unavailable;
     xyf_core::hash::Digest digest;
     const Result frozen = freeze_image(data, size, xyf::crc::update(0, data, size), digest);
@@ -190,8 +176,7 @@ Result Stock121PeerSession::freeze_blob(const Byte* data, U32 size) {
     return frozen;
 }
 Result Stock121PeerSession::transfer(Byte* destination, U32 capacity, bool blob) {
-    if (!staged_ || !role() || !link_ready() || active_ || transferring_ || agreed_ || declined_)
-        return Result::unavailable;
+    if (!role() || !link_ready() || active_ || transferring_ || agreed_ || declined_) return Result::unavailable;
 #if defined(__bfin__) || defined(XYF_SIM)
     const U32 first = XYF_ADDR(U32, scratch_), second = XYF_ADDR(U32, destination);
     if (!dma_buffer_range(second, capacity) || (first < second + capacity && second < first + 65536))
@@ -203,44 +188,14 @@ Result Stock121PeerSession::transfer(Byte* destination, U32 capacity, bool blob)
     transferring_ = true;
     return Result::waiting;
 }
-void Stock121PeerSession::decline() {
-    if (!opened_ && !guarded_ && !handshake_only_) decline_ = true;
-}
-void Stock121PeerSession::watch(U32 idle_ms) {
-    if (!opened_ && !guarded_ && idle_ms) {
-        watch_ = true;
-        idle_ms_ = idle_ms;
-    }
-}
-bool Stock121PeerSession::declined() const { return decline_ || declined_; }
+bool Stock121PeerSession::declined() const { return declined_; }
 bool Stock121PeerSession::busy() const { return active_; }
 U32 Stock121PeerSession::echoes() const { return echoes_; }
-U32 Stock121PeerSession::activity() const { return activity_; }
 U32 Stock121PeerSession::commands_seen() const { return commands_seen_; }
 U32 Stock121PeerSession::last_command() const { return last_command_; }
-U32 Stock121PeerSession::last_argument() const { return last_argument_; }
-U32 Stock121PeerSession::max_gap() const { return max_gap_; }
 bool Stock121PeerSession::link_ready() const { return opened_ && !failed_ && diagnostic_.link_initialized == 1; }
-Result Stock121PeerSession::start_receiving() {
-    if (!role() || !link_ready() || active_ || transferring_) return Result::unavailable;
-    transferring_ = true;
-    return Result::ok;
-}
-Result Stock121PeerSession::freeze(const Byte* image, U32 size, const xyf_core::hash::Digest& admitted) {
-    if (!opened_ || failed_ || role() || agreed_ || handshake_only_ || decline_) return Result::unavailable;
-#if defined(__bfin__) || defined(XYF_SIM)
-    const U32 begin = XYF_ADDR(U32, image), scratch = XYF_ADDR(U32, scratch_);
-    if (!size || size > xyf_core::peer::maximum_image || !owned_buffer_range(begin, size) ||
-        (begin < scratch + 65536 && scratch < begin + size))
-        return fail(Result::bounds);
-#endif
-    if (server_.freeze(image, size, admitted) != xyf_core::peer::Status::ok) return fail(Result::identity);
-    frozen_size_ = size;
-    diagnostic_.stage = Stage::serving;
-    return Result::ok;
-}
 Result Stock121PeerSession::freeze_image(const Byte* image, U32 size, U32 crc, xyf_core::hash::Digest& digest) {
-    if (!opened_ || failed_ || role() || agreed_ || handshake_only_ || decline_) return Result::unavailable;
+    if (!opened_ || failed_ || role() || agreed_) return Result::unavailable;
 #if defined(__bfin__) || defined(XYF_SIM)
     const U32 begin = XYF_ADDR(U32, image), scratch = XYF_ADDR(U32, scratch_);
     if (!size || size > xyf_core::peer::maximum_image || !owned_buffer_range(begin, size) ||
@@ -270,8 +225,6 @@ volatile Byte& byte(U32 address) { return *XYF_PTR(volatile Byte*, address); }
 // of line: never inside a loop's body.
 __attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(address); }
 volatile U32 owner = 0xffffffffu; // initialized data; the cold link has no CRT.
-volatile U32 stale_deferred_node XYF_DATA = 0;     // first (cold entry)
-volatile U32 stale_deferred_latest XYF_DATA = 0;     // latest (e.g. after release 7)
 bool identity() {
     // Never L1 instruction SRAM (0x11a00000..0x11a0c000): cold core data
     // loads there stalled the boot. Mutable data inside stock code
@@ -425,11 +378,8 @@ bool Stock121PeerSession::capture_state(Snapshot& s) {
     s.deferred_head = s.role ? word(s.driver + 0xb4) : 0;
     s.deferred_tail = s.role ? word(s.driver + 0xb8) : 0;
     if (s.role && s.deferred_head && s.deferred_head == s.deferred_tail && !s.active_request &&
-        ram(s.deferred_head, 0x10) && !word(s.deferred_head + 0xc) && !byte(s.driver + 0x28)) {
-        if (!stale_deferred_node) stale_deferred_node = s.deferred_head;
-        stale_deferred_latest = s.deferred_head;
-        s.deferred_head = s.deferred_tail = 0;
-    }
+        ram(s.deferred_head, 0x10) && !word(s.deferred_head + 0xc) && !byte(s.driver + 0x28))
+        s.deferred_head = s.deferred_tail = 0; // a stale node at cold entry (head == tail, no next): not open work
     s.tx_pending = byte(s.driver + 0x28);
     s.rx_pending = byte(s.driver + 0x29);
     s.direction = word(s.driver + 0x38);
@@ -514,23 +464,19 @@ void Stock121PeerSession::observe(U32 now) {
     }
     if (!stable || !changed) return;
     for (U32 i = 0; i < 3; ++i) header_[i] = first[i];
-    const U32 gap = now - last_activity_;
-    if (gap > max_gap_) max_gap_ = gap;
     last_activity_ = now;
-    ++activity_;
     if ((first[0] & 0xffu) == 10u) {
-        last_argument_ = first[1];
         if ((first[1] >> 16) == command_tag) {
             ++commands_seen_;
             last_command_ = first[1];
-        } else if (first[1] == handshake_value && staged_ && commands_seen_ && !peer_restart_) {
+        } else if (first[1] == handshake_value && commands_seen_ && !peer_restart_) {
             peer_restart_ = true;
             peer_ms_ = now;
         }   // B bootloader seen
     }
 }
 Result Stock121PeerSession::command(U32 value) {
-    if (!hold_ || !role() || !link_ready() || active_ || agreed_ || transferring_) return Result::unavailable;
+    if (!role() || !link_ready() || active_ || agreed_ || transferring_) return Result::unavailable;
     for (U32 i = 0; i < 12; ++i) request_[i] = 0;
     stock<0x889f4e82u, void>(request_, 10, value);
     expected_echo_ = ~value;
@@ -541,7 +487,7 @@ Result Stock121PeerSession::command(U32 value) {
     return Result::waiting;
 }
 Result Stock121PeerSession::ask(U32 value) {
-    if (!staged_ || !role() || !link_ready() || active_ || agreed_ || declined_ || transferring_ ||
+    if (!role() || !link_ready() || active_ || agreed_ || declined_ || transferring_ ||
         !command_request(0x18, value, 0))
         return Result::unavailable;
     const xyf_core::peer::Request request = {0x18, value, 0};
@@ -553,19 +499,13 @@ bool Stock121PeerSession::answering() const {
     if (!opened_ || role()) return false;
     return word(driver_ + 0x30) || word(driver_ + 0x1c4) || word(driver_ + 0x1c8) || byte(driver_ + 0x28);
 }
-Result Stock121PeerSession::release() {
-    if (!hold_ || !role() || !link_ready() || active_ || agreed_) return Result::unavailable;
-    xyf_core::peer::Request release = {7, 0, 0};
-    return submit(release);
-}
 U32* Stock121PeerSession::request_slot() {
-    if (!staged_ || !role() || !link_ready() || active_ || agreed_ || declined_ || transferring_) return 0;
+    if (!role() || !link_ready() || active_ || agreed_ || declined_ || transferring_) return 0;
     for (U32 i = 0; i < 12; ++i) request_[i] = 0;
     return request_;
 }
 Result Stock121PeerSession::send_request(U32 operation) {
-    if (!staged_ || !role() || !link_ready() || active_ || agreed_ || declined_ || transferring_)
-        return Result::unavailable;
+    if (!role() || !link_ready() || active_ || agreed_ || declined_ || transferring_) return Result::unavailable;
     diagnostic_.last_operation = operation;
     ++diagnostic_.requests;
     *(reinterpret_cast<volatile Byte*>(request_) + 4) = 0;                  // as 889f7b12, before the submit
@@ -615,9 +555,9 @@ Result Stock121PeerSession::poll(U32 now) {
     if (failed_ || !opened_ || owner != XYF_ADDR(U32, this) || !logs_muted()) return fail(Result::lifecycle);
     diagnostic_.elapsed_ms = now - diagnostic_.started_ms;
     if (timeout_ != no_cap && diagnostic_.elapsed_ms >= timeout_) return fail(Result::timeout);
-    if (hold_ && role() && !diagnostic_.link_initialized && diagnostic_.elapsed_ms >= handshake_ms_)
+    if (role() && !diagnostic_.link_initialized && diagnostic_.elapsed_ms >= handshake_ms_)
         return fail(Result::timeout);
-    if ((hold_ || watch_) && !role() && !agreed_) {
+    if (!role() && !agreed_) {
         observe(now);
         if (served_activity_) {
             served_activity_ = false;
@@ -639,7 +579,7 @@ Result Stock121PeerSession::poll(U32 now) {
         if (diagnostic_.after.protocol_state == 1) diagnostic_.link_initialized = 1;
         // b restarted alone. Never answer its bootloader: hold its first boot
         // request unanswered (a's bootloader answers it after a restarts) and serve nothing else.
-        if (staged_ && !agreed_ && !pending_ && queued && request_pool_slot(driver_, queued) &&
+        if (!agreed_ && !pending_ && queued && request_pool_slot(driver_, queued) &&
             !*XYF_PTR(volatile unsigned short*, queued + 0x1c) &&
             boot_request(word(queued), byte(queued + 5), word(queued + 8), word(queued + 0x18)) &&
             (peer_restart_ || (!rpc_ && !blob_ && !declined() && server_.phase() == xyf_core::peer::Phase::waiting))) {
@@ -651,11 +591,11 @@ Result Stock121PeerSession::poll(U32 now) {
             if (!peer_request_) peer_request_ = queued;
             return Result::waiting;
         }
-        if (peer_restart_ && staged_ && !agreed_) return Result::waiting;
-        // Staged: a command from role1 (see ask()). Taken before any other use of the
+        if (peer_restart_ && !agreed_) return Result::waiting;
+        // A command from role1 (see ask()). Taken before any other use of the
         // pending request and answered here; the caller acts on commands_seen() before
         // its next poll, so commands and requests are handled in the order role1 sent them.
-        if (staged_ && !agreed_ && !pending_) {
+        if (!agreed_ && !pending_) {
             const U32 request = queued;
             if (request && request_pool_slot(driver_, request) && word(request) == 0x11907694u &&
                 !*XYF_PTR(volatile unsigned short*, request + 0x1c) &&
@@ -665,28 +605,13 @@ Result Stock121PeerSession::poll(U32 now) {
                 const U32 value = word(request + 8);
                 last_activity_ = now;
                 ++commands_seen_;
-                last_command_ = last_argument_ = value;
+                last_command_ = value;
                 respond(command_ack(value));
                 return Result::waiting;
             }
         }
-        if (handshake_only_ && !agreed_) {
-            if (const U32 request = queued) {
-                if (!serve_) return fail(Result::protocol);            // no storage requests
-                if (!request_pool_slot(driver_, request)) return fail(Result::protocol);
-                word(primary_ + 4) = 0;
-                ++served_;
-                served_activity_ = true;   // as stock 889f65c2: take, clear, run
-                serve_(serve_context_, request, *this);
-                return Result::waiting;
-            }
-            if (!byte(primary_)) return Result::waiting;
-            if (!diagnostic_.link_initialized) return fail(Result::protocol);
-            agreed_ = true;
-            diagnostic_.stage = Stage::draining;
-        }
         if (!agreed_ && byte(primary_)) {
-            if (declined() || (staged_ && server_.phase() != xyf_core::peer::Phase::release)) {
+            if (declined() || server_.phase() != xyf_core::peer::Phase::release) {
                 agreed_ = true;
                 diagnostic_.stage = Stage::draining;               // both boot embedded
             } else {
@@ -699,14 +624,12 @@ Result Stock121PeerSession::poll(U32 now) {
                 diagnostic_.stage = Stage::draining;
             }
         }
-        // RPC mode in a staged session: storage requests to the serve hook while no
+        // RPC mode: storage requests to the serve hook while no
         // image or blob is frozen (never while a transfer is pending or running).
-        if (!agreed_ && staged_ && rpc_ && serve_ && !blob_ && !pending_ &&
-            server_.phase() == xyf_core::peer::Phase::waiting) {
+        if (!agreed_ && rpc_ && serve_ && !blob_ && !pending_ && server_.phase() == xyf_core::peer::Phase::waiting) {
             if (const U32 request = queued) {
                 if (!request_pool_slot(driver_, request)) return fail(Result::protocol);
                 word(primary_ + 4) = 0;
-                ++served_;
                 served_activity_ = true;   // as stock 889f65c2: take, clear, run
                 serve_(serve_context_, request, *this);
                 return Result::waiting;
@@ -753,7 +676,7 @@ Result Stock121PeerSession::poll(U32 now) {
                 ++diagnostic_.responses;
                 stock<0x889f6508u, void>(driver_, pending_);
                 pending_ = 0;
-                if (staged_ && blob_ && server_.phase() == xyf_core::peer::Phase::release) {
+                if (blob_ && server_.phase() == xyf_core::peer::Phase::release) {
                     // Blob restored: the session stays held; the server waits for
                     // the next freeze (the boot image).
                     server_.begin();
@@ -787,16 +710,6 @@ Result Stock121PeerSession::poll(U32 now) {
                 if (result != 0xedcba987u) return fail(Result::protocol);
                 diagnostic_.link_initialized = 1;
                 diagnostic_.stage = Stage::receiving;
-            } else if (handshake_only_) {
-                ++diagnostic_.responses;
-                if (hold_ && diagnostic_.last_operation == 10) {
-                    if (result != expected_echo_) return fail(Result::protocol);
-                    ++echoes_;
-                } else if (diagnostic_.last_operation != 7 || result) return fail(Result::protocol);
-                else {
-                    agreed_ = true;
-                    diagnostic_.stage = Stage::draining;
-                }
             } else {
                 ++diagnostic_.responses;
                 if (filing_) {
@@ -808,13 +721,9 @@ Result Stock121PeerSession::poll(U32 now) {
                     asking_ = false;
                     if (result != expected_echo_) return fail(Result::protocol);    // role0's own answer (ask)
                     ++echoes_;
-                } else if (staged_ && diagnostic_.last_operation == 10) {
+                } else if (diagnostic_.last_operation == 10) {
                     if (result != expected_echo_) return fail(Result::protocol);    // held command echo
                     ++echoes_;
-                } else if (staged_ && !transferring_ && !declined_ && diagnostic_.last_operation == 7) {
-                    if (result) return fail(Result::protocol);
-                    agreed_ = true;
-                    diagnostic_.stage = Stage::draining;             // release without image: embedded
                 } else if (declined_) {
                     if (diagnostic_.last_operation != 7 || result) return fail(Result::protocol);
                     agreed_ = true;
@@ -829,20 +738,14 @@ Result Stock121PeerSession::poll(U32 now) {
                 else if (client_.ready()) committed_ = true;                     // release 7 answered 0
             }
         }
-        if (handshake_only_) {
-            if (!agreed_) {
-                if (active_ || !diagnostic_.link_initialized || hold_) return Result::waiting;
-                xyf_core::peer::Request release = {7, 0, 0};
-                return submit(release);
-            }
-        } else if (declined_) {
+        if (declined_) {
             if (!agreed_) {
                 if (active_) return Result::waiting;
                 xyf_core::peer::Request release = {7, 0, 0};
                 return submit(release);
             }
         } else {
-            if (staged_ && blob_) {
+            if (blob_) {
                 if (client_.phase() == xyf_core::peer::Phase::admit &&
                     client_.admit(client_.digest()) != xyf_core::peer::Status::ok)
                     return fail(Result::identity);
@@ -871,7 +774,7 @@ Result Stock121PeerSession::poll(U32 now) {
             }
         }
     }
-    if (staged_ && !role() && defer_close_) return Result::waiting;            // caller unmounts first
+    if (!role() && defer_close_) return Result::waiting;            // caller unmounts first
     checked = check_drained(diagnostic_.after);
     if (checked == Result::waiting) return Result::waiting;
     if (checked != Result::ok) return fail(checked);
@@ -909,13 +812,9 @@ bool Stock121PeerSession::committed() const {
     return !role() && frozen_size_ && !declined() && primary_ && server_.phase() == xyf_core::peer::Phase::release &&
            byte(primary_) == 1;
 }
-U32 Stock121PeerSession::stale_deferred() { return stale_deferred_node; }
-U32 Stock121PeerSession::stale_deferred_last() { return stale_deferred_latest; }
 #else
 bool Stock121PeerSession::capture(Snapshot&) { return false; }
 bool Stock121PeerSession::capture_state(Snapshot&) { return false; }
-U32 Stock121PeerSession::stale_deferred() { return 0; }
-U32 Stock121PeerSession::stale_deferred_last() { return 0; }
 Result Stock121PeerSession::begin(services::Phase, Byte*, U32, Byte*, U32, U32, U32) {
     return fail(Result::unavailable);
 }
@@ -927,7 +826,6 @@ bool Stock121PeerSession::committed() const { return committed_; }
 Result Stock121PeerSession::command(U32) { return Result::unavailable; }
 Result Stock121PeerSession::ask(U32) { return Result::unavailable; }
 bool Stock121PeerSession::answering() const { return false; }
-Result Stock121PeerSession::release() { return Result::unavailable; }
 U32* Stock121PeerSession::request_slot() { return 0; }
 Result Stock121PeerSession::send_request(U32) { return Result::unavailable; }
 Result Stock121PeerSession::poll(U32) { return fail(Result::unavailable); }
