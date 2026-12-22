@@ -7,11 +7,11 @@ uint32_t ch_due XYF_DATA = 1, ch_units XYF_DATA = 0; // the list: compute it now
 const char* change_titles[xch::max_rows] XYF_DATA = {}; // the menu's rows (menu_state)
 const char* change_values[xch::max_rows] XYF_DATA = {};
 const char* change_keeps[xch::max_rows] XYF_DATA = {};
-// The pack steps the saved pack inputs plan against the packs on the device (as the boot plan's pack_scan_step, without
-// its renames: a name saved by its .tfw still finds the pack it was imported to).
-void saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan) {
+// The Changes list and the boot plan use the same saved packs. The boot plan also passes the firmware
+// deletions and resumes interrupted deletes. True if the record has marks or an off list to clear afterwards.
+bool saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan, uint32_t firmware = 0, bool resume = false) {
     plan.count = 0;
-    if (a.overflow) return;
+    if (a.overflow) return false;
     uint32_t on_n = 0, marks_n = 0;
     const char* on = pack_on_list(on_n);
     if (!on) { // nothing saved yet: the packs stay as they are
@@ -28,7 +28,8 @@ void saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan) {
     const char* marks = pack_value("deleted", marks_n);
     uint32_t off_n = 0;
     const char* off = pack_value("off", off_n);
-    xpk::plan(on, on_n, marks, marks_n, a, plan, off, off_n);
+    xpk::plan(on, on_n, marks, marks_n, a, plan, off, off_n, firmware, marks_n && resume);
+    return marks_n || off_n;
 }
 // The base the last boot started (the Firmware page's "running"; the Changes row's undo picks it again): the
 // library default when it is a base. 0: not known.

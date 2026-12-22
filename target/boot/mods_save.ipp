@@ -462,19 +462,6 @@ uint32_t pack_scan_step() {
             at = e + 1;
         }
     }
-    const char* on = pack_on_list(on_n);
-    if (!on) { // nothing saved yet: the packs stay as they are (the enabled ones on)
-        xg::Out o = {pack_next, pack_next + pack_view_bytes - 1, true};
-        for (uint32_t k = 0; k != pk_actual.count; ++k)
-            if (pk_actual.packs[k].kind == xpk::k_enabled) {
-                if (o.at != pack_next) xg::put(o, ",");
-                xg::put(o, pk_actual.packs[k].id);
-            }
-        *o.at = 0;
-        on = pack_next;
-        on_n = o.ok ? uint32_t(o.at - pack_next) : 0u;
-    }
-    const char* marks = pack_value("deleted", marks_n);
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     static_assert(xyf::catalog::max_entries <= xpk::max_firmware, "a delete mark for every firmware fits");
     uint32_t firmware = 0; // the firmwares marked for deletion (library rows): steps of the same plan, no packs
@@ -501,9 +488,7 @@ uint32_t pack_scan_step() {
         }
         if (code != s_ok) return fail("Can't delete the last remaining firmware!");
     }
-    uint32_t off_n = 0;
-    const char* off = pack_value("off", off_n);
-    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware, marks_n && sv.why == why_resume);
+    const bool clear_lists = saved_pack_plan(pk_actual, pk_plan, firmware, sv.why == why_resume);
     // Removing a pending firmware discards its inbox file. For a duplicate marked for deletion,
     // discard the upload too so the same plan cannot reinstall the entry it just removed.
     for (uint32_t i = 0; i != pk_actual.firmware_count; ++i) {
@@ -547,7 +532,7 @@ uint32_t pack_scan_step() {
             sv.ops |= xc::op_switch;
             sv.next = sv_switch;
         }
-    bool record = pack_dirty || marks_n != 0 || off_n != 0; // (off= goes at the end)
+    bool record = pack_dirty || clear_lists;
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || (pk_plan.steps[k].op == xpk::op_import && !xpk::is_inbox(pk_plan.steps[k])) ||
                  pk_plan.steps[k].op == xpk::op_delete; // (a firmware's import changes no setting)
