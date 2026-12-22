@@ -240,6 +240,13 @@ std::map<uint32_t, Injected> injected;
 uint32_t inject_count = 0;
 uint64_t board_start_us = 0;
 int64_t reset_ms[2] = {-1, -1}; // device clock (ms) of the last resets
+// [U] bootloader start times: A's (a_boot_ms, 300) comes first after a REBOOT's 100 ms stagger (REBOOTs
+// work on the device) and outlasts B's 250 ms keepalive interval (else B loses the link).
+const int32_t b_boot_ms = 400;
+// a REBOOT's A-then-B stagger (100 ms on the device, plus host scheduling here) must fall
+// inside the window, every lone restart (B notices a lost A after 1 s or more) outside it. The device
+// boundary lies between 0.15 s and 1.4 s [U]; 400 ms sits in that range.
+const int32_t boot_a_window_ms = 400;
 uint64_t board_us() { return shared->clock_ns.load() / 1000u; } // the device clock: host/sim/clock.cpp
 int64_t board_ms() { return int64_t(shared->clock_ns.load() / 1000000u); }
 
@@ -275,7 +282,7 @@ void link_up(int which, bool power_on) {
         std::vector<uint8_t> body;
     };
     std::vector<Held> carried;
-    if (which == 0 && !power_on && shared->a_redeliver.load())
+    if (which == 0 && !power_on)
         for (auto& o : shared->outstanding)
             if (o.tag.load()) {
                 const uint8_t* at = shared->ring[0].data + o.at.load() % Ring::bytes;
@@ -336,13 +343,13 @@ void resetting(int which) {
     if (which == 0) shared->b_gate = 1;
     else {
         shared->b_waits_a = 0;
-        shared->b_gate = reset_ms[0] >= 0 && board_ms() - reset_ms[0] <= shared->boot_a_window_ms.load() ? 1 : 0;
+        shared->b_gate = reset_ms[0] >= 0 && board_ms() - reset_ms[0] <= boot_a_window_ms ? 1 : 0;
         log("board: B resets %lld ms after A's last reset: its bootloader %s",
             (long long)(reset_ms[0] >= 0 ? board_ms() - reset_ms[0] : -1),
             shared->b_gate.load() ? "finds A fresh" : "will find A running");
     }
     // On the board clock (host/sim/clock.cpp), so a test can pass the start time unwaited.
-    p.restart_at = board_us() + uint64_t(which ? shared->b_boot_ms.load() : shared->a_boot_ms.load()) * 1000u;
+    p.restart_at = board_us() + uint64_t(which ? b_boot_ms : shared->a_boot_ms.load()) * 1000u;
     reset_ms[which] = board_ms();
     if (which == 1) shared->b_listening = 0;
     if (which == 0) clear_delayed();
@@ -510,20 +517,17 @@ int otp_fields() {
 bool load_otp() {
     uint8_t head[2];
     while (fread(head, 1, 2, stdin) == 2) {
-        const bool a = (head[0] & 0x80u) != 0;
-        const uint8_t selector = head[0] & 0x7fu;
+        const uint8_t selector = head[0];
         if (selector >= 16 || !head[1] || head[1] > 64 ||
-            fread(a ? shared->a_otp_field[selector] : shared->otp_field[selector], 1, head[1], stdin) != head[1])
+            fread(shared->otp_field[selector], 1, head[1], stdin) != head[1])
             return false;
-        (a ? shared->a_otp_length : shared->otp_length)[selector] = head[1];
+        shared->otp_length[selector] = head[1];
     }
     return true;
 }
 void wipe_otp() {
     volatile uint8_t* p = &shared->otp_field[0][0];
     for (size_t i = 0; i != sizeof(shared->otp_field); ++i) p[i] = 0;
-    p = &shared->a_otp_field[0][0];
-    for (size_t i = 0; i != sizeof(shared->a_otp_field); ++i) p[i] = 0;
 }
 #include "runtime_status.ipp"
 #include "control.ipp"
@@ -545,7 +549,7 @@ int usage() {
     fprintf(
         stderr,
         "usage: xyf_sim --root DIR --bootpart FILE --stock MEMORY [--port 7341] [--control 7342 | --control-fd FD]\n"
-        "               [--capacity BYTES] [--plain] [--otp-stdin] [--otp-initialized] [--ask] [--idle-wall]\n"
+        "               [--capacity BYTES] [--plain] [--otp-stdin] [--ask] [--idle-wall]\n"
         "               [--deadline-s S] [--set FAULT=VALUE ...]\n");
     return 2;
 }
@@ -568,15 +572,7 @@ int main(int argc, char** argv) {
     shared->space = -1;
     shared->capacity = 0x400000u;
     shared->port = 7341;
-    // [U] bootloader start times: A's comes first after a REBOOT's 100 ms stagger (REBOOTs
-    // work on the device) and outlasts B's 250 ms keepalive interval (else B loses the link).
     shared->a_boot_ms = 300;
-    shared->b_boot_ms = 400;
-    shared->a_redeliver = 1;
-    // a REBOOT's A-then-B stagger (100 ms on the device, plus host scheduling here) must fall
-    // inside the window, every lone restart (B notices a lost A after 1 s or more) outside it. The device
-    // boundary lies between 0.15 s and 1.4 s [U]; 400 ms sits in that range.
-    shared->boot_a_window_ms = 400;
     shared->b_sent_ms = -1;
     board_start_us = now_us();
     int control_port = 7342, control_listener = -1; // the usage's defaults: two fixed ports, each its own
@@ -592,14 +588,6 @@ int main(int argc, char** argv) {
         }
         if (a == "--otp-stdin") {
             otp = true;
-            continue;
-        }
-        if (a == "--a-otp-initialized") {
-            shared->a_otp_preinit = 1;
-            continue;
-        }
-        if (a == "--otp-initialized") {
-            shared->otp_preinit = 1;
             continue;
         }
         if (a == "--ask") {

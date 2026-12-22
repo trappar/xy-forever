@@ -207,10 +207,10 @@ uint32_t construct(uint32_t name) {
 }
 // The folders of unlinked and deleted objects (+0xdbc, +0xdc0): empty.
 const uint32_t empty_folders = 0x8aa5a000u;
-void mount_time(bool read_only_mount) {
-    std::atomic<int32_t>& slow = read_only_mount ? shared->mount_ms : shared->rw_mount_ms; // and read-write
+void rw_mount_time() {
+    std::atomic<int32_t>& slow = shared->rw_mount_ms;
     if (const int32_t ms = slow.load()) { // ends early once the fault is cleared
-        log("fault: the %s mount takes %d ms", read_only_mount ? "read-only" : "read-write", ms);
+        log("fault: the read-write mount takes %d ms", ms);
         for (const uint64_t end = device_cycles() + uint64_t(ms) * 400000u; device_cycles() < end && slow.load();)
             idle_pause(end);
     }
@@ -220,7 +220,7 @@ void mount_time(bool read_only_mount) {
 int busy() {
     if (any_open() || (read_only() && shared->fail_mount.load() > 0)) return 1;
     if (read_only()) {
-        mount_time(false);
+        rw_mount_time();
         ++shared->rw_mounts;
     }
     return 0;
@@ -233,7 +233,7 @@ int mount(uint32_t device, int read_only_mount) {
         log("fault: yaffs mount failed");
         return fail(5);
     }
-    mount_time(read_only_mount != 0);
+    if (!read_only_mount) rw_mount_time();
     if (read_only_mount && shared->needs_repair.load()) { // the scan wants to repair (erase)
         const uint32_t gate = r32(device + 0x88);
         if (gate >= 0xc0000000u) function<int()>(gate)();      // a deny gate: called as the media would
@@ -386,11 +386,9 @@ void stock_log(const char* text) {
 }
 // The writer's key from the OTP (88a06a0c), its header and IV where the 1.2.1 image keeps them, the boot_fault hook.
 bool boot_key(uint8_t* key) {
-    const uint8_t* lengths = role ? shared->otp_length : shared->a_otp_length;
-    const uint8_t (*fields)[64] = role ? shared->otp_field : shared->a_otp_field;
-    if (lengths[3] != 16 || lengths[4] != 16) return false;
-    memcpy(key, fields[3], 16);
-    memcpy(key + 16, fields[4], 16);
+    if (!role || shared->otp_length[3] != 16 || shared->otp_length[4] != 16) return false;
+    memcpy(key, shared->otp_field[3], 16);
+    memcpy(key + 16, shared->otp_field[4], 16);
     return true;
 }
 void boot_header(const uint8_t* header) {
@@ -497,10 +495,6 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
         return 0;
     case 0x889f562eu:
     case 0x889f5e38u: { // master / slave close
-        if (role && shared->b_close_stuck.exchange(0)) {
-            log("fault: B's master close did not take");
-            return 0;
-        }
         if (role) b_link_closed();
         const uint32_t d = u(0), spi = r32(d + 8);
         const uint32_t ids[2][4] = {{0x2e, 0x2c, 0x2d, 0x2f}, {0x26, 0x24, 0x25, 0x27}};
@@ -534,10 +528,6 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     // 889f7b12, an unbounded wait) is no longer called: on B these end the processor.
     case 0x889f3b50u: // posix open
         if (role) crash("B called the stock posix open (B uses its own timed file client)");
-        if (shared->fail_open.load() > 0 && --shared->fail_open == 0) {
-            log("fault: A's posix open failed");
-            return uint64_t(int64_t(fail(5)));
-        }
         return uint64_t(int64_t(posix_open(s(1), u(2))));
     case 0x889f3516u: // posix stat
         if (role) crash("B called the stock posix stat (B uses its own timed file client)");
@@ -629,8 +619,6 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x88a344a8u: return 1;
     // Each processor's boot ROM (target/platform/otp_keys.cpp), with independent fields/state.
     case 0x04000054u:
-        if (role) ++shared->otp_inits;
-        else ++shared->a_otp_inits;
         rom_otp_failure();
         rom_otp_initialised = true;
         return 0;

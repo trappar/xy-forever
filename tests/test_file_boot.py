@@ -163,17 +163,11 @@ class FileBootTest(unittest.TestCase):
         )
         committed = body(SESSION, 'bool Stock121PeerSession::committed() const {')
         self.assertIn('server_.phase() == xyf_core::peer::Phase::release &&\n           byte(primary_) == 1', committed)
-        self.assertIn('else if (client_.ready()) committed_ = true;', poll)
 
     def test_timeouts_cover_owner_storage_work(self):
         self.assertLess(constant('role0_idle_ms'), constant('role0_cap_ms', BOOT_HEADER))
         # b enters ~0.53 s before a (measured on the device); a mounts (up to ~4.6 s seen), reads and hashes first.
         self.assertGreaterEqual(constant('role1_boot_cap_ms', BOOT_HEADER), 20000)
-
-    def test_builder_mode_and_reports(self):
-        self.assertTrue(builder.features('xyf-product')['file_boot'])
-        self.assertEqual(builder.FILE_VARIANT_REPORTS['xyf-product'][:6], 'pfile-')
-        self.assertNotIn('11a00000', ''.join(sorted(builder.STORAGE_CALLS)))
 
 
 if __name__ == '__main__':

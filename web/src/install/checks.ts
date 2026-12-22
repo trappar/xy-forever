@@ -1,5 +1,5 @@
 // Install from the web app: the pure checks, in plain words. No DOM, no device: unit tested in
-// test/install.test.ts. The stock pins equal pins/stock.json (tests/test_web.py checks that).
+// test/install.test.ts, which also checks that the stock pins equal pins/stock.json.
 
 import { STOCK_SHA256, XYF_ROOT, hex, sha256 } from 'xy-forever';
 import { bytesText } from '@/lib/size.ts';
