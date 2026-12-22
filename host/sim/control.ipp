@@ -6,7 +6,8 @@ std::string command(const std::string& line, bool& quit, int client) {
     if (n >= 1 && !strcmp(verb, "status")) return status_json();
     if (n >= 1 && !strcmp(verb, "quit")) {
         quit = true;
-        return "{\"ok\": true}";
+        quit_client = client;
+        return "";                                        // answered once both processors have ended (main())
     }
     if (n >= 1 && !strcmp(verb, "power")) { // power [play|plain|fast]: fast is plain with SDRAM kept
         const bool fast = n >= 2 && !strcmp(name, "fast");

@@ -247,6 +247,11 @@ def otp_fields(keys=None, public_key_file=None):
 DEADLINE_EXIT = 124  # xyf_sim's exit status at its deadline (host/sim/runtime.cpp exit_deadline)
 
 
+# The work of the simulators stopped so far, for the test budgets (tests/conftest.py): the instructions of their
+# processes and those processes' CPU time (macOS; a simulator that did not stop when asked is in neither).
+WORK = {'instructions': 0, 'cpu_s': 0.0}
+
+
 class DeadlinePassed(TimeoutError):
     """The simulator stopped on its own at its deadline (xyf_sim --deadline-s)."""
 
@@ -522,13 +527,17 @@ class Simulator:
 
     def stop(self):
         if self.process:
+            processors = None  # the instructions of every processor process of its life
             try:
-                self.control('quit', timeout=2.0)
+                processors = self.control('quit', timeout=2.0).get('instructions')
                 self.process.wait(timeout=5.0)
             except Exception:
                 pass
             procgroup.kill_group(self.process, grace=1.0)  # whatever is left of its group: SIGKILL
             self._close_control()
+            if processors and self.process.instructions:
+                WORK['instructions'] += processors + self.process.instructions
+                WORK['cpu_s'] += self.process.cpu_s
             self.process = None
             if self.port and self.control_port:
                 from xy_forever import transport  # setup doctor imports sim before pyserial is installed

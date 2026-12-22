@@ -15,6 +15,8 @@ import subprocess
 import threading
 import time
 
+from xyf_dev import instructions
+
 GRACE = 3.0  # s between SIGTERM and SIGKILL
 
 
@@ -28,19 +30,28 @@ class Spawned:
 
     def __init__(self, pid, stdin):
         self.pid, self.stdin, self.returncode = pid, stdin, None
+        self.cpu_s, self.instructions = (
+            0.0,
+            None,
+        )  # its whole life's, once ended (with the children it waited for; alone)
+
+    def _reap(self, options=0):
+        if os.waitid(os.P_PID, self.pid, os.WEXITED | os.WNOWAIT | options):  # ended: still there to be counted
+            self.instructions = instructions.retired(self.pid)
+            _, status, used = os.wait4(self.pid, 0)
+            self.cpu_s = used.ru_utime + used.ru_stime
+            self.returncode = os.waitstatus_to_exitcode(status)
 
     def poll(self):
         if self.returncode is None:
-            pid, status = os.waitpid(self.pid, os.WNOHANG)
-            if pid:
-                self.returncode = os.waitstatus_to_exitcode(status)
+            self._reap(os.WNOHANG)
         return self.returncode
 
     def wait(self, timeout=None):
         """Its exit code once it ends; subprocess.TimeoutExpired past timeout s (polled, as Popen.wait polls)."""
         if timeout is None:
             if self.returncode is None:
-                self.returncode = os.waitstatus_to_exitcode(os.waitpid(self.pid, 0)[1])
+                self._reap()
             return self.returncode
         deadline, delay = time.monotonic() + timeout, 0.0005
         while self.poll() is None:
