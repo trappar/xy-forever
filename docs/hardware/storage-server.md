@@ -21,7 +21,7 @@ for up to 1 KiB of ready entries (name, kind, size) instead of one readdir and o
 `storage_server_list.ipp`: `yaffs_readdir` returns the folder's own `yaffs_DIR` (dirent at its start) and moves on; the object
 of the next entry is at `+0x214`, its type at `+0x64`, a file's length or a hardlink's file at `+0x68`. The read itself
 loads lazily mounted details (`88a0142e` -> `88a00f26`), and a delete moves an open folder on (`889fb350`). It works on
-the read-only mount and with the write window open; when A can't serve a page B asks name by name.
+the read-only mount and with the write window open.
 
 There is no rename and no format request. A's slave interrupt answers the link handshake
 (ops 1 and 10) by itself in every mode, so a B that restarts alone talks to the old A.
