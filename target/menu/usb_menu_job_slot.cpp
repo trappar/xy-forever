@@ -750,7 +750,7 @@ static __attribute__((noinline)) void collect_due() {
     if (!a_serving() || xy_forever::usb_menu::plan_running() || (cleanup_due && cleanup_blocked()))
         return cleanup_put_off();
     xyf::blob::collect_begin(slot().garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
-                             xyf::blob::index_bytes);
+                             xyf::blob::index_bytes, true);
     blob_collecting = 1;
 }
 void boot_sweep_turn() {

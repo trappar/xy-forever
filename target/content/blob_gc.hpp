@@ -26,13 +26,16 @@ struct Collect {
     uint32_t area, dir, found, more; // dir: the blob folder while it is read (0: none); found: hashes kept after refs
     uint32_t before, digits; // the references before this entry's; the hash being read from the content record
     bool overlay, pruned; // any entry retains the 1.2.1 layer; foreground live alias check done
-    bool live; // an entry without content of its own (a custom firmware) boots with the files as they are
+    bool live; // the installed files' blobs stay: asked for, or an entry without content of its own boots with them
     int fd;
 };
-static inline void collect_begin(Collect& g, uint8_t* workspace, uint32_t bytes) {
+// live: the installed files' blobs stay whatever the entries name: a switch removes only a file that still is its blob
+// (content_steps.ipp). Not for a plan's collection, which removes those files itself (prune.hpp).
+static inline void collect_begin(Collect& g, uint8_t* workspace, uint32_t bytes, bool live = false) {
     g.stage = g.entry_skip = g.which = g.removed = g.cursor = g.sorting = 0;
     g.area = g.dir = g.found = g.more = 0;
-    g.overlay = g.pruned = g.live = false;
+    g.overlay = g.pruned = false;
+    g.live = live;
     g.before = g.digits = 0;
     g.fd = -1;
     g.refs.data = workspace;
@@ -104,7 +107,7 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         g.before = g.refs.count;
         g.stage = 1;
         return 0;
-    case 14: // the live set stays reachable for such an entry: the content record's hashes, else the migrated base's
+    case 14: // the live set stays reachable: the content record's hashes, else the migrated base's
         g.fd = io.open(content::record_path, false);
         if (g.fd < 0 && (g.fd != -2 || io.absent(content::record_path) != 1)) return -1;
         g.before = g.refs.count;

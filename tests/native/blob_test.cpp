@@ -156,10 +156,10 @@ static int copy(Io& io, int stop = -1) {
     FAIL("no end");
     return -1;
 }
-static int collect(Io& io, int stop = -1) {
+static int collect(Io& io, int stop = -1, bool live = false) {
     b::Collect g;
     std::vector<uint8_t> workspace(4096);
-    b::collect_begin(g, workspace.data(), uint32_t(workspace.size()));
+    b::collect_begin(g, workspace.data(), uint32_t(workspace.size()), live);
     for (int step = 0; step != 10000; ++step) {
         if (step == stop) return step;
         int result = b::collect_step(g, io);
@@ -286,6 +286,8 @@ TEST_CASE("the live factory set stays while a firmware without content of its ow
     CHECK_FALSE(installed.files.count(blob("base")));
     CHECK_FALSE(installed.files.count(blob("gone")));
     installed.files.erase(mine);
+    REQUIRE(collect(installed, -1, true) >= 0); // the idle menu's: a switch away still needs the blob
+    CHECK(installed.files.count(blob("live")));
     REQUIRE(collect(installed) >= 0);
     CHECK_FALSE(installed.files.count(blob("live")));
 }
