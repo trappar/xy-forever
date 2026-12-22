@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { crc32 } from 'node:zlib';
 import { test } from 'vitest';
 import * as v1 from '../src/v1.ts';
+import { loadCases } from './conformance.ts';
 
 type Codec = {
   encodeRequest(values?: unknown): Uint8Array;
@@ -130,6 +131,9 @@ for (const vector of v1.STREAMS) {
     );
   });
 }
+
+// loadCases throws on a case that conformance.ts or the codecs do not understand.
+test('the conformance runner reads every case', () => assert.ok(loadCases()['cases']));
 
 test('hello', () => {
   const product = v1.GOLDEN.find((g) => g.message === 'hello' && g.direction === 'reply');
