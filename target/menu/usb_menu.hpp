@@ -228,6 +228,7 @@ XYF_SHARED_CONST uint8_t official_catalog_sha256[32] = {
     0x36, 0xd1, 0x44, 0x44, 0xdc, 0xc1, 0x2c, 0xac, 0x8f, 0x33, 0x78, 0x4c, 0x4d, 0x0e, 0x96, 0x07,
     0x9c, 0xfa, 0x0b, 0x50, 0x42, 0xac, 0x9e, 0xdf, 0xe3, 0x1d, 0x34, 0xcc, 0x9b, 0x30, 0x3f, 0xf0};
 XYF_SHARED_CONST char official_version[] = "1.2.1+0\n";
+static const uint32_t official_files_bytes = 125790852; // those 839 files' sizes, summed
 // Image acceptance before anything is written. INSTALL: the XY Forever cold
 // descriptor must be present (unchanged). UNINSTALL: size and SHA-256 (of the
 // staged, PUT_END-verified image) must equal the stock constants exactly; no

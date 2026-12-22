@@ -339,10 +339,11 @@ def product_previews(lib, fb, out=None):
         (1, b'Checking the OS', (1 * MIB, 2_700_000, 1, 1), 'first-start-1.png'),
         (2, b'Adding firmware to the library', (2 * MIB, 2_700_000, 1, 5), 'first-start-2.png'),
         (3, b'Reading content', (52 * MIB, 125_791_215, 1, 1), 'first-start-3.png'),
-        (4, b'Reading content packs', (0, 0, 0, 0), 'first-start-4.png'),
+        (4, b'Saving stock recovery files', (52 * MIB, 128_490_852, 1, 1), 'first-start-4.png'),
+        (5, b'Reading content packs', (0, 0, 0, 0), 'first-start-5.png'),
     ):
         lib.mods_progress_title(title)
-        lib.mods_plan(step, 5)
+        lib.mods_plan(step, 6)
         lib.mods_setup_weights(step)  # each step's share its expected time's
         lib.mods_count(done, total, mb, phase)
         lib.mods_counted(0)
@@ -350,10 +351,10 @@ def product_previews(lib, fb, out=None):
         mods_save(name)
     lib.mods_saving(2, 0, 1)
     lib.mods_progress_title(b'Saving settings')
-    lib.mods_plan(5, 5)
-    lib.mods_setup_weights(5)
+    lib.mods_plan(6, 6)
+    lib.mods_setup_weights(6)
     lib.mods_progress(6000)
-    mods_save('first-start-5.png')
+    mods_save('first-start-6.png')
     # The full-screen states: starting the OS, the question, a fault no menu follows, the USB service's lines, B's
     # crash, the screen saver.
     lib.ui_render_starting(fb, b'OP-XY 1.2.1', b'')

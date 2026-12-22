@@ -590,7 +590,7 @@ test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follo
   );
   const bar = step(page, 3).getByRole('status');
   await untilPage(page, 'step 2 on the page', async () =>
-    /Adding firmware to the library.*step 2 of 5/.test((await bar.textContent()) ?? ''),
+    /Adding firmware to the library.*step 2 of 6/.test((await bar.textContent()) ?? ''),
   );
   await stepIs(page, 3, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
@@ -633,7 +633,7 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '3'); // jumped ahead from the first step
-  await expect(step(page, 3).getByRole('status')).toContainText(/of 5/);
+  await expect(step(page, 3).getByRole('status')).toContainText(/of 6/);
   await control(sim.control, 'set a_slow_ms 0');
   await doneThenHandedOff(page, sim);
   adopted(sim);

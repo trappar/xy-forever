@@ -78,6 +78,7 @@ class StockRecovery(OfficialSetup):
         size = len(self.os.read_bytes()) + sum(map(len, self.files.values()))
         checked = self.sim.status()['to_a'] - before
         self.assertLess(checked, size // 8192 + 100)
+        self.assertGreater(device_jobs.job_status(self.dev)[1]['steps'], size // 8192)  # a waiting host sees it work
         data = self.files['samples/long.wav']
         blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
         # A missing blob is copied from the live file in 8 KiB reads and 4 KiB writes (at 1 KiB: 33 requests more).

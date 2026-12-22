@@ -165,7 +165,14 @@ const char* ui_status = " ";
 bool usb_seen = false, usb_hollow = false, mtp_hollow = false;
 const char* image_logged = 0;
 uint32_t where_logged = 0;
-Shown status_line;
+Shown status_line, bar_shown;
+// A progress screen's frame: the plan's step, the dots lit and the count, as draw_progress takes them.
+void log_bar_frame(const xyf::mods::Progress& r) {
+    char line[160];
+    snprintf(line, sizeof(line), "bar shown: step=%u dots=%u done=%u total=%u title=%s", r.plan_now, plan_dots(r),
+             r.job_done, r.job_total, r.title ? r.title : "");
+    bar_shown.log(line);
+}
 void present() {
     xyf::screen::Facts f = screen_facts();
     f.starting = ui_screen == 2;
@@ -175,6 +182,7 @@ void present() {
     if (kind != drawn) xyf_sim::log("frame: %s at %u ms", xyf::screen::names[kind], device_ms());
     drawn = kind;
     if (kind == xyf::screen::saver) ++saver_frames;
+    if (kind == xyf::screen::progress) log_bar_frame(xy_forever::mods_io::progress_now());
     namespace U = xy_forever::usb_menu;
     const uint32_t marks = U::host_marks(); // as key_ui's draw_screen: the marks, the lines, the question
     const bool seen = U::host_seen(), hollow = (marks & 4u) != 0, mtp = (marks & 8u) != 0;

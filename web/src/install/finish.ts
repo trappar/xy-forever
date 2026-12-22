@@ -45,7 +45,7 @@ export type Setup =
   | { readonly kind: 'installed'; readonly firstStart: string | null }
   | { readonly kind: 'adopting'; readonly done: number; readonly total: number }
   /** The first start's setup in the menu: its step of steps (job.status plan_step, plan_steps, plan_label), and
-   * the adoption's bytes while it copies (done of total; 0 of 0 otherwise). */
+   * how far the step's running job is (done of total; 0 of 0: not known). */
   | {
       readonly kind: 'onboarding';
       readonly step: number;
@@ -221,14 +221,13 @@ export async function installState(client: Client, release: ReleasePin): Promise
   )
     return { kind: 'refused', verdict: NO_OS };
   if (job && job.planSteps > 0) {
-    const copying = (job.detail === ADOPT_DETAIL || job.detail === PREVIOUS_DETAIL) && !job.final;
     return {
       kind: 'onboarding',
       step: job.planStep,
       steps: job.planSteps,
       label: job.planLabel,
-      done: copying ? job.done : 0,
-      total: copying ? job.total : 0,
+      done: job.final ? 0 : job.done,
+      total: job.final ? 0 : job.total,
     };
   }
   // an older XY Forever, before the setup in the menu: the adoption, then it boots the OS

@@ -13,7 +13,7 @@ static U32 recovery_start(bool menu) {
     auto& c = cslot();
     c.verify_stock = true;
     xc::note(c.job, "Checking stock OS");
-    c.job.total = xo::path_count;
+    c.job.total = stock_bytes() + official_bytes(); // done, total: bytes (the files are very uneven)
     c.job.list.capacity = 3 * xc::text_capacity; // OS read uses list + record + plan, all idle
     return P::s_ok;
 }
@@ -46,11 +46,15 @@ static U32 recovery_hash(xc::Job& j, ContentIo& io) {
         if (j.fd == -2) return xc::x_missing;
         if (j.fd < 0) return xc::x_failed;
         j.sha.reset();
+        j.offset = 0;
         j.sub = 1;
         return xc::x_more;
     }
     const int n = io.read_hash(j.fd, j.sha);
-    if (n > 0) return xc::x_more;
+    if (n > 0) {
+        j.offset += U32(n);
+        return xc::x_more;
+    }
     const int closed = io.close(j.fd);
     j.sub = 0;
     j.fd = -1;
@@ -152,7 +156,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             ++j.candidate;
             return;
         }
-        j.total = j.official_count;
+        j.done = stock_bytes(); // the OS is over, found or not
         xc::note(j, "Checking factory files");
         j.leg = asset_scan;
         return;
@@ -206,7 +210,8 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             const auto stat = file_client::stat(j.path, record);
             if (stat.outcome || stat.value) return xc::fail(j, xc::e_read, 0, j.path);
             if ((P::get32(record + 8) & 0777u) == 0444u) {
-                j.done = ++j.index;
+                ++j.index;
+                j.done += j.offset;
                 return;
             }
         } else {
@@ -231,6 +236,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     if ((!j.source || a.bound ? io.unlink(a.alias) : io.publish_blob_link(a.alias, j.path)) < 0)
         return xc::fail(j, xc::e_rename, 0, j.path);
     j.source = 0;
-    j.done = ++j.index;
+    ++j.index;
+    j.done += j.offset; // the verified source's bytes
     j.leg = asset_scan;
 }

@@ -28,6 +28,7 @@ import type { MidiAccess } from '@/install/installer.ts';
 import { channelOf, fetchCanary, fetchRelease, pinned, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { downloadBlob } from '@/lib/download.ts';
+import { SETUP_MS, barFraction } from '@/lib/job-bar.ts';
 
 /** A connection to XY Forever; close releases it (a no-op for the app's own). */
 export interface Lease {
@@ -164,6 +165,7 @@ export function installFlow(deps: InstallDeps) {
     found = false,
     handed = false;
   let setup: SetupView | null = null;
+  let setupBar = 0; // the setup's whole bar so far
   let work: Work | null = null;
   let devMenu: View['devMenu'] = null;
   let problem: Problem | null = null;
@@ -288,16 +290,16 @@ export function installFlow(deps: InstallDeps) {
     if ((copied || failingSince !== null) && !handed) void detect();
   }, LOOK_MS);
 
-  /** The setup as the page shows it. */
+  /** The setup as the page shows it: one bar for all its steps, which never goes back. An older XY Forever's setup has
+   * other steps: each its own bar. */
   function setupView(state: Setup): SetupView {
-    if (state.kind === 'onboarding')
-      return {
-        step: state.step,
-        steps: state.steps,
-        label: state.label,
-        fraction: state.total > 0 ? state.done / state.total : null,
-        note: '',
-      };
+    if (state.kind === 'onboarding') {
+      const { step, steps, label, done, total } = state;
+      let fraction = total > 0 ? done / total : null;
+      if (steps === SETUP_MS.length)
+        fraction = setupBar = Math.max(setupBar, barFraction(SETUP_MS, step - 1, done, total));
+      return { step, steps, label, fraction, note: '' };
+    }
     const label = state.kind === 'adopting' ? 'Adding firmware to the library' : 'About to add firmware to the library';
     const fraction = state.kind === 'adopting' && state.total > 0 ? state.done / state.total : null;
     return { step: 0, steps: 0, label, fraction, note: '' };
@@ -517,6 +519,7 @@ export function installFlow(deps: InstallDeps) {
     copied = verifiedStock = downloaded = leftTransfer = found = false;
     chose = false;
     setup = null;
+    setupBar = 0;
     problem = null;
     devMenu = null;
     work = null;

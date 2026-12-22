@@ -1,6 +1,6 @@
 """In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY, as the first start's
 setup (onboarding). The library has no official firmware, so the menu opens, PLAY held or not, and the setup runs
-there with USB up, each step in job.status (step i of 5, its label) and the menu log: its record
+there with USB up, each step in job.status (step i of 6, its label) and the menu log: its record
 (xy-forever/onboarding.json) says it is running; the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/
 os.ldr) is hashed (the exact stock 1.2.1 image, else it writes nothing), copied into tmp/, read back, given manifest.json
 and files.sha256 (as `uv run xyf-host library-add` and a package publish), renamed in as library entry opxy-121 and made
@@ -19,6 +19,7 @@ import time
 import unittest
 import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from sim_base import CATALOG, UNAVAILABLE, mark_text
@@ -48,11 +49,12 @@ SETUP_DONE = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'}
 SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/boot/converge.hpp setup_path)
 KNOB1_FORWARD = 57  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1)
 STEPS = [  # the menu log's lines (the parts joined with " | ")
-    'setup: step | 1/5 | Checking the OS',
-    'setup: step | 2/5 | Adding firmware to the library',
-    'setup: step | 3/5 | Reading content',
-    'setup: step | 4/5 | Reading content packs',
-    'setup: step | 5/5 | Saving settings',
+    'setup: step | 1/6 | Checking the OS',
+    'setup: step | 2/6 | Adding firmware to the library',
+    'setup: step | 3/6 | Reading content',
+    'setup: step | 4/6 | Saving stock recovery files',
+    'setup: step | 5/6 | Reading content packs',
+    'setup: step | 6/6 | Saving settings',
 ]
 OFFICIAL = {  # the simulator's official content (XYF_SIM_OFFICIAL_CONTENT: test_sim_content_set)
     'op1_factory.json': CATALOG,
@@ -159,6 +161,12 @@ class AdoptBase(unittest.TestCase):
         while not cond():
             self.assertLess(time.monotonic(), deadline, what)
             self.sim.advance(20)
+
+    def bar_frames(self):
+        """The progress screen's frames, as they changed: (step, dots lit, done, total, title)."""
+        for line in self.lines('bar shown: '):
+            head, _, title = line.partition(' title=')
+            yield (*(int(f.partition('=')[2]) for f in head.split(' ')), title)
 
     def in_os(self):
         s = self.sim.status()
@@ -289,15 +297,36 @@ class Onboarding(AdoptBase):
         self.assertFalse(self.in_os())
         self.assertEqual(self.lines('menu: save failed: '), [])
 
+    def bar_moves_on(self, total):
+        """The dots never went back, and the stock recovery copy (step 4) lit its part of them by its bytes done."""
+        frames = [f for f in self.bar_frames() if f[0]]
+        dots = [f[1] for f in frames]
+        self.assertEqual(dots, sorted(dots))
+        saving = [f for f in frames if f[0] == 4]
+        self.assertEqual({f[4] for f in saving}, {'Saving stock recovery files'})
+        start = saving[0][1]
+        self.assertLess(start, 60)  # its own part, from its start
+        self.assertGreater(next(f[1] for f in frames if f[0] == 5), 390)  # and most of the bar
+        counted = {(done, lit) for _, lit, done, size, _ in saving if size == total}
+        self.assertGreater(len(counted), 3)
+        for done, lit in counted:
+            self.assertAlmostEqual(lit, start + 400 * 222_000 / 255_800 * done / total, delta=2)
+
     @pytest.mark.gate  # setup now runs a second, full stock verification job
     @pytest.mark.uses('host/sim/')
     def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
         """Kept: every fresh install starts this way, PLAY held or not. With Ask before USB control on (the default),
         the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
-        the next connection is asked as before."""
+        the next connection is asked as before. The screen's bar never goes back, and the stock recovery copy moves it
+        by its bytes, within its own step."""
+        large = {'samples/%d.wav' % i: bytes([i]) * 0x80000 for i in range(4)}
+        size = sum(map(len, {**OFFICIAL, **large}.values()))
+        self.enterContext(patch.dict(OFFICIAL, large))
+        self.enterContext(patch.dict(os.environ, {ENV: official_env(OFFICIAL), 'XYF_SIM_OFFICIAL_BYTES': str(size)}))
         self.start(play=False, seed=seeder({}), ask=True)
         self.connect()  # the installing computer, there from the start
         self.set_up()  # job.status and the reads answered at once
+        self.bar_moves_on(len(self.image) + size)
         self.assertIn("boot: the menu: the first start's setup is due", self.menu_log())
         self.assertEqual(self.lines('trust: asks'), [])
         self.assertEqual(self.lines('trust: the first start: allowed'), [''])

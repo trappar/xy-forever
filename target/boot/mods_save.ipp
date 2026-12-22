@@ -155,11 +155,11 @@ void plan_step(const char* label, uint32_t ms, bool titled = false) {
     run.counted = 1; // every plan step counts
     run.plan_now = sv.step_now;
     run.plan_steps = sv.plan_steps;
+    run.bar = 0;
     if (titled) {
         run.step_now = sv.step_now;
         run.steps = sv.plan_steps;
         run.job = 0x30000u + (sv.serial << 8) + sv.step_now;
-        run.bar = 0;
     }
     char n[24];
     xg::Out o = {n, n + sizeof(n) - 1, true};
@@ -171,11 +171,12 @@ void plan_step(const char* label, uint32_t ms, bool titled = false) {
 }
 // the setup's step i of setup_steps begins (once each; a resumed setup passes the done ones at once): job.status,
 // the menu log and the progress screen's title say which.
-static const uint32_t setup_steps = 5;
+using xyf::step_times::setup_steps;
 void setup_step(uint32_t i, const char* label) {
     if (sv.why != why_adopt || sv.setup_at >= i) return;
     sv.setup_at = i;
     usb_menu::plan_progress(i, setup_steps, label);
+    run.job_done = run.job_total = run.bar = 0; // the last step's are not this one's
     run.title = label; // (an adoption's job keeps its MiB count and passes: check() ends them)
     run.plan_now = i;
     run.plan_steps = setup_steps;
@@ -310,8 +311,9 @@ uint32_t check() {
             usb_menu::job_view(v);
             sv.job = v.id;
             sv.stage = sv_recovery;
+            setup_step(4, "Saving stock recovery files");
             run.job_done = run.job_total = 0;
-            run.counted = 1;
+            run.counted = run.mb = 1; // its bytes
             return 1;
         }
     }
@@ -372,7 +374,7 @@ uint32_t check() {
     // nothing differs: it boots (the fingerprint written if it differs). The pack steps first, in every case.
     sv.next = !sv.ops ? sv_mark : sv_switch;
     sv.stage = sv_pack_scan;
-    setup_step(4, "Reading content packs");
+    setup_step(5, "Reading content packs");
     return 1;
 }
 // the packs on the device and the pack steps the saved inputs need (pack_plan.hpp); then the plan's size.
@@ -608,7 +610,7 @@ uint32_t pack_step() {
             run.job = 0x10000u + sv.serial;
         }
         sv.stage = sv.next;
-        setup_step(5, "Saving settings");
+        setup_step(6, "Saving settings");
         return 1;
     }
     if (run.cancel) return stopped();
@@ -892,7 +894,7 @@ void reading_screen(bool on) { // a new job number: the screen drawn whole
     run.reading = on ? 1u : 0u;
     run.title = on ? "Reading OP-XY 1.2.1 content" : build_title;
     run.job = (on ? 0x20000u : 0x10000u) + sv.serial;
-    run.bar = 0;
+    if (!run.plan_total) run.bar = 0; // the setup's bar never goes back
 }
 uint32_t content_setting() {
     usb_menu::JobView v;

@@ -182,22 +182,28 @@ class Progress(unittest.TestCase):
             self.assertAlmostEqual(got, 400 * measured / 93.9, delta=20)
 
     def test_the_first_start_steps_share_the_dots_by_their_expected_time(self):
-        """The first start's 5 steps: reading the content (about 36 s) takes most of the grid, reading the packs
-        (0.2 s) almost none."""
+        """The first start's 6 steps: saving the stock recovery files (222 s measured) takes most of the grid, reading
+        the content (28 s) about a tenth, reading the packs (0.1 s) nothing; the bar never goes back."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
         lib.mods_saving(0, 0, 0)
         starts = []
-        for step in range(1, 6):
-            lib.mods_plan(step, 5)
+        for step in range(1, 7):
+            lib.mods_plan(step, 6)
             lib.mods_setup_weights(step)
-            lib.mods_count(0, 100, 0, 0)
-            lib.mods_progress(1000 * step)
-            lib.mods_draw(fb)
-            starts.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400)))
+            for done in (0, 50, 100):
+                lib.mods_count(done, 100, 0, 0)
+                lib.mods_progress(1000 * step)
+                lib.mods_draw(fb)
+                lit = sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400))
+                starts.append(lit)
         self.assertEqual(starts, sorted(starts))
-        self.assertGreater(starts[3] - starts[2], 300)  # reading the content
-        self.assertLess(starts[4] - starts[3], 3)  # reading the packs
+        content, half, recovery, packs, saving = starts[6], starts[10], starts[9], starts[12], starts[15]
+        self.assertAlmostEqual(recovery - content, 400 * 28 / 256, delta=2)
+        self.assertAlmostEqual(packs - recovery, 400 * 222 / 256, delta=2)
+        self.assertAlmostEqual(half - recovery, 200 * 222 / 256, delta=2)  # its own progress, in proportion
+        self.assertLess(saving - packs, 2)
+        self.assertEqual(starts[-1], 400)
 
     def test_the_uninstall_screen_counts_each_step(self):
         """The uninstall's progress screen: each step's own bar, by its count (the OS file's bytes, the content's
@@ -253,7 +259,7 @@ class Progress(unittest.TestCase):
         lib = self.lib
         lib.mods_reset()
         lib.mods_saving(0, 0, 0)
-        lib.mods_plan(3, 5)
+        lib.mods_plan(3, 6)
         for done, total, text in (
             (0, 2_700_000, b'0.0 of 2.6 MiB'),
             (1 << 20, 2_700_000, b'1.0 of 2.6 MiB'),
@@ -272,7 +278,7 @@ class Progress(unittest.TestCase):
         lib = self.lib
         lib.mods_reset()
         lib.mods_saving(0, 0, 0)
-        lib.mods_plan(2, 5)
+        lib.mods_plan(2, 6)
         lib.mods_passes(1 << 5 | 1 << 6)
         bars = []
         for phase in (5, 6):

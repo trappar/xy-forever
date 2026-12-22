@@ -7,7 +7,7 @@ stock recovery: `recovery/content.sha256` is absent. If that check ends without 
 it leaves the folder `recovery/checked` and the menu never repeats it by itself.
 The owner can repeat the check with **m3** on Firmware or a client using
 [`boot.recovery`](../protocol/cmd-boot-write.md#0x23-bootrecovery). Normal startup skips the scan.
-The device runs the check in the content job slot and reports progress through `job.status`.
+The device runs the check in the content job slot and reports its progress in bytes through `job.status`.
 A client's request answers `busy` until setup or the boot plan has ended.
 The last result lives in RAM for this boot and external file changes invalidate it.
 
