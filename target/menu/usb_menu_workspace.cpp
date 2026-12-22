@@ -16,14 +16,7 @@ enum WorkspaceStep : U32 {
     ws_read = 0,
     ws_probe_fat,
     ws_enter_write,
-    ws_write_open,
-    ws_write_data,
-    ws_write_close,
-    ws_write_stat,
-    ws_write_unlink_old,
-    ws_write_away,
-    ws_write_in,
-    ws_write_drop,
+    ws_write,
     ws_park_dirs,
     ws_park_file,
     ws_restore_dir,
@@ -109,9 +102,9 @@ U32 workspace_begin(const char* target, bool only_if_exists) {
     if (code != P::s_ok) return code;
     WorkspaceSlot& w = wslot();
     w.io.link = 0;
-    w.fd = -1;
+    w.put.step = 0;
     w.step = ws_read;
-    w.at = w.length = w.error = w.code = w.had = w.which = 0;
+    w.length = w.error = w.code = w.which = 0;
     w.only_if_exists = only_if_exists ? 1u : 0u;
     w.write_next = ws_close;
     xw::copy_id(w.target, target);
@@ -214,47 +207,16 @@ static void workspace_step(WorkspaceSlot& w) {
     case ws_enter_write: {
         const U32 code = enter_writes();
         if (code != P::s_ok) return workspace_finish_now(w, code == P::s_link ? xc::e_link : xc::e_write, code);
-        w.at = 0;
-        w.step = w.length ? ws_write_open : w.write_next;
+        w.step = w.length ? ws_write : w.write_next;
         return;
     }
-    case ws_write_open:
-        w.at = 0;
-        w.fd = w.io.open(xw::state_part, true);
-        if (w.fd >= 0) w.step = ws_write_data;
-        break;
-    case ws_write_data: {
-        const U32 want = w.length - w.at < file_client::chunk ? w.length - w.at : file_client::chunk;
-        const int put = w.io.write(w.fd, reinterpret_cast<const uint8_t*>(w.text + w.at), want);
-        if (put > 0 && U32(put) <= want) {
-            w.at += U32(put);
-            if (w.at == w.length) w.step = ws_write_close;
-        }
+    case ws_write: {
+        const int r =
+            xyf::records::replace(w.put, w.io, xw::state_path, reinterpret_cast<const uint8_t*>(w.text), w.length);
+        if (r == xyf::records::replace_more) return;
+        if (r > 0) w.step = w.write_next;
         break;
     }
-    case ws_write_close:
-        if (!w.io.close(w.fd)) w.step = ws_write_stat;
-        w.fd = -1;
-        break;
-    case ws_write_stat: {
-        const int st = ws_stat_present(w.io, xw::state_path);
-        if (st < 0) break;
-        w.had = st == 0 ? 1u : 0u;
-        w.step = w.had ? ws_write_unlink_old : ws_write_in;
-        break;
-    }
-    case ws_write_unlink_old:
-        if (w.io.unlink(xw::state_old) >= 0) w.step = ws_write_away;
-        break;
-    case ws_write_away:
-        if (!w.io.rename(xw::state_path, xw::state_old)) w.step = ws_write_in;
-        break;
-    case ws_write_in:
-        if (!w.io.rename(xw::state_part, xw::state_path)) w.step = w.had ? ws_write_drop : w.write_next;
-        break;
-    case ws_write_drop:
-        if (w.io.unlink(xw::state_old) >= 0) w.step = w.write_next;
-        break;
     case ws_park_dirs: {
         char dir[file_engine::max_path];
         if (xw::parked_dir(dir, sizeof(dir), w.from) && !ws_mkdir(w.io, xw::fat_root) &&
@@ -269,7 +231,7 @@ static void workspace_step(WorkspaceSlot& w) {
             w.length = xw::format_phase(w.text, sizeof(w.text), true, w.from, w.to);
             if (w.length) {
                 w.write_next = ws_restore_dir;
-                w.step = ws_write_open;
+                w.step = ws_write;
             }
             break;
         }
@@ -299,7 +261,7 @@ static void workspace_step(WorkspaceSlot& w) {
             w.length = xw::format_active(w.text, sizeof(w.text), w.to);
             if (w.length) {
                 w.write_next = ws_close;
-                w.step = ws_write_open;
+                w.step = ws_write;
             }
             break;
         }
@@ -326,8 +288,6 @@ static void workspace_step(WorkspaceSlot& w) {
     default: return;
     }
     if (w.step == failed) {
-        if (w.fd >= 0 && !w.io.lost()) w.io.close(w.fd);
-        w.fd = -1;
         w.error = w.io.lost() ? xc::e_link : xc::e_write;
         w.code = w.io.lost() ? P::s_link : P::s_storage;
         if (writes_due) settle_quiet = 1;

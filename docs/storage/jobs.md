@@ -14,9 +14,9 @@ zeroes and allowed only for an entry without a generation. A missing or empty ma
 Every field, valid entry ids and 64 hex digits per identity are required; the file is below 512 bytes.
 A newer schema version or malformed record stays unchanged and the menu explains why it cannot replay it.
 
-Publication writes `job.json.part`, reads it back, then renames it in. Replacement moves the old
-record to `job.json.old` first; when `job.json` is absent, `job.json.old` is authoritative. A `.part` alone
-is disposable and never requests recovery. A cut before initial publication leaves the old content.
+Publication and replacement are one rename of a read-back upload
+([replacement](native-json/device-records.md#replacement)). When `job.json` is absent, a `job.json.old` (a cut in
+0.5.0) is authoritative. A cut before initial publication leaves the old content.
 The content engine keeps its existing switching record, verified copies and catalog-last order.
 
 Only the menu/USB service loop reads and replays intent. It validates the recorded source identity,
@@ -30,7 +30,7 @@ content change. A cut during replay or undo replays that direction again. A boot
 `default` false: it never writes the default, and one left at a later start replays back to `previous` and ends. Unrelated defaults cannot
 replace unresolved intent. Neither `job.cancel` nor a new repair command is used for content jobs.
 
-The journal remains through default commit and is removed only after success (`job.json.old`, `.part`,
+The journal remains through default commit and is removed only after success (`job.json.old`, a `.part` 0.5.0 left,
 then `job.json`, so cleanup cannot resurrect older intent). The menu's converge sequence (m4;
 [state.md](state.md#saved-configuration)) retains intent
 through its configuration/default commit: a switch is always followed by the record and the default. If

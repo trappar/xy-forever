@@ -40,14 +40,13 @@ What `/yaffs2/content/` holds (`content-state.json`) and how a content switch ch
 ### Saved configuration
 
 [`config.json`](native-json/schemas.md#configuration-configjson) stores the desired
-inputs: the base and the content packs. Readers take `config.json`, else `config.json.old`. An
+inputs: the base and the content packs. Readers take `config.json`, else the `config.json.old` a cut in 0.5.0 left. An
 unreadable or unsupported selected record stops convergence and saving.
 
 A pick on the Firmware page or a pack change saves at a quiet moment. The USB `config.set` and
 `config.startup` commands save the same inputs. A write that fails is tried again at the next quiet moment, three
 writes in all; then `config.get` reports it failed until the next change or a boot writes it (settings.json the same:
-`settings.get`). The writer stages `config.json.part`, moves any current record to `config.json.old`, then publishes
-the part. A cut between renames leaves the backup authoritative.
+`settings.get`). One rename [replaces the record](native-json/device-records.md#replacement).
 
 Continue converges to the saved inputs (`target/boot/converge.hpp`, run by `mods_save.ipp`). The device
 switches content if it differs. After the switch it publishes the record and commits the default via

@@ -231,7 +231,7 @@ uint32_t setup_store(bool done) {
     if (!done) trust_first = 1;
     U32 n = 0;
     while (text[n]) ++n;
-    return config_begin(text, n, "", cv::setup_path, cv::setup_old, cv::setup_part);
+    return config_begin(text, n, "", cv::setup_path);
 }
 void setup_end() { setup_stage = 1; }
 bool setup_ending() { return setup_stage != 0; }
@@ -263,7 +263,7 @@ void setup_finish() {
 uint32_t settings_store() {
     char text[xs::max_text];
     const U32 n = xs::format(text, sizeof(text), settings_record);
-    const U32 code = config_begin(text, n, "", xs::path, xs::old_path, xs::part_path);
+    const U32 code = config_begin(text, n, "", xs::path);
     if (code == P::s_ok) settings_written = settings_record;
     return code;
 }

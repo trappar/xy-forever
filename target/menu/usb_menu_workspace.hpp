@@ -8,8 +8,8 @@
 namespace usb_service {
 struct WorkspaceSlot {
     ContentIo io;
-    int fd;
-    U32 id, step, at, length, error, code, had, which, only_if_exists, write_next;
+    xyf::records::Replace put;
+    U32 id, step, length, error, code, which, only_if_exists, write_next;
     U32 started_ms, ended_ms;
     char target[xw::id_bytes], from[xw::id_bytes], to[xw::id_bytes];
     char text[xw::max_text + 1];

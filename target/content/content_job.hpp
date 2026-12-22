@@ -3,6 +3,7 @@
 #include "content/content.hpp"
 #include "records/store.hpp"
 #include "content/blob.hpp"
+#include "records/replace.hpp"
 #include "records/package_record.hpp"
 #include "content/managed_asset.hpp"
 #include "../../native/hash.hpp"
@@ -107,7 +108,6 @@ struct Job {
     bool replace_all;                                    // after a stock restore: no writable file is the owner's
     uint32_t overlay_bytes;
     bool mods;                                           // the target is an assembled mod set
-    bool record_on_disk;                                 // the record file exists (store renames it to .old)
     uint32_t stage, leg, sub, error, code, done, total, steps, peak;
     uint32_t compared, read, written, removed, bytes;    // timing log: target files compared, live files read,
                                                          // files written (catalog too), removed; bytes written
@@ -123,6 +123,7 @@ struct Job {
     uint8_t target_catalog[64];                          // hex SHA-256 of the catalog the target installs
     uint8_t live[32];                     // SHA-256 of the catalog matched (official state; file holds its bytes)
     int fd;
+    records::Replace put;                                // the file `store` writes
     uint32_t offset, index, cursor;
     xyf_core::hash::Sha256 sha;
     xyf_core::hash::Digest digest;

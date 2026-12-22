@@ -234,10 +234,10 @@ class RanDeleted(I.PackSetup):
 
     def test_a_cut_before_its_delete_keeps_its_mark(self):
         """The power cut once the settings are saved, before A's delete: the record kept A's mark, so the power-on's
-        plan deletes it. The cut comes right after the plan's eighth rename, whatever the host's pace: the four the
-        content's facts are put with, the record's two (config.json kept as config.json.old, the new one in its
-        place), the save-time log's, then workspace-state.json's, the last of the step (A's delete renames next)."""
-        self.marked(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', 8)))
+        plan deletes it. The cut comes right after the plan's seventh rename, whatever the host's pace: the four the
+        content's facts are put with, the record's, the save-time log's, then workspace-state.json's, the last of the
+        step (A's delete renames next)."""
+        self.marked(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', 7)))
         self.until(lambda: self.sim.status()['cuts'], 'the cut', 10)
         self.dev.t.close()
         self.sim.set('hold_clock', 0)

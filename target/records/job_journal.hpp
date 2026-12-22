@@ -1,16 +1,16 @@
 #ifndef XYF_JOB_JOURNAL_HPP
 #define XYF_JOB_JOURNAL_HPP
 #include "records/store.hpp"
+#include "records/replace.hpp"
 #include "../../native/shared_const.hpp"
 #include "records/package_record.hpp"
 #include "../../native/hash.hpp"
 #include "../../native/text.hpp"
-// Durable intent for a content job: a JSON record (schema xy-forever.job), published by rename only after read-back.
-// A .old is authoritative when job.json is absent. .part is never authoritative.
+// Durable intent for a content job: a JSON record (schema xy-forever.job), replaced in one rename after its read-back.
+// A .old (a cut in 0.5.0, which moved the record there first) is authoritative when job.json is absent.
 namespace xyf { namespace journal {
 XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/job.json";
 XYF_SHARED_CONST char old[] = "/yaffs2/xy-forever/job.json.old";
-XYF_SHARED_CONST char part[] = "/yaffs2/xy-forever/job.json.part";
 static const uint32_t capacity = 640;
 struct Identity {
     uint8_t info[32], list[32];
@@ -151,15 +151,16 @@ template<class Io> int source_step(Source& s, Io& io) {
     }
     return 1;
 }
-// Small-file reader/writer for intent. A complete read-back precedes every publication rename.
+// Small-file reader/writer for intent.
 struct File {
-    uint32_t stage, n, at, had;
+    uint32_t stage, n, had;
     int fd;
+    records::Replace put;
     char text[capacity];
     uint8_t buffer[capacity];
 };
 static inline void begin(File& f) {
-    f.stage = f.n = f.at = f.had = 0;
+    f.stage = f.n = f.had = f.put.step = 0;
     f.fd = -1;
 }
 template<class Io> int read_step(File& f, Io& io) {
@@ -195,77 +196,8 @@ template<class Io> int read_step(File& f, Io& io) {
     return c ? -1 : 1;
 }
 template<class Io> int write_step(File& f, Io& io) {
-    switch (f.stage) {
-    case 0:
-        f.fd = io.open(part, true);
-        if (f.fd < 0) return -1;
-        f.at = 0;
-        f.stage = 1;
-        return 0;
-    case 1: {
-        const int n = io.write(f.fd, reinterpret_cast<const uint8_t*>(f.text + f.at), f.n - f.at);
-        if (n <= 0 || uint32_t(n) > f.n - f.at) return -1;
-        f.at += uint32_t(n);
-        if (f.at == f.n) f.stage = 2;
-        return 0;
-    }
-    case 2:
-        if (io.close(f.fd)) return -1;
-        f.fd = -1;
-        f.stage = 3;
-        return 0;
-    case 3:
-        f.fd = io.open(part, false);
-        if (f.fd < 0) return -1;
-        f.at = 0;
-        f.stage = 4;
-        return 0;
-    case 4: {
-        const int n = io.read(f.fd, f.buffer, capacity);
-        if (n < 0 || uint32_t(n) > f.n - f.at) return -1;
-        if (!n) {
-            if (f.at != f.n) return -1;
-            f.stage = 5;
-            return 0;
-        }
-        for (int i = 0; i != n; ++i)
-            if (f.buffer[i] != uint8_t(f.text[f.at + i])) return -1;
-        f.at += uint32_t(n);
-        return 0;
-    }
-    case 5:
-        if (io.close(f.fd)) return -1;
-        f.fd = -1;
-        f.stage = 6;
-        return 0;
-    case 6:
-        f.fd = io.open(path, false);
-        if (f.fd == -2) {
-            f.stage = 9;
-            return 0;
-        }
-        if (f.fd < 0) return -1;
-        f.stage = 7;
-        return 0;
-    case 7:
-        if (io.close(f.fd)) return -1;
-        f.fd = -1;
-        f.stage = 8;
-        return 0;
-    case 8:
-        if (io.unlink(old) < 0) return -1;
-        f.stage = 11;
-        return 0;
-    case 11:
-        if (io.rename(path, old) < 0) return -1;
-        f.stage = 9;
-        return 0;
-    case 9:
-        if (io.rename(part, path) < 0) return -1;
-        f.stage = 10;
-        return 0;
-    default: return io.unlink(old) < 0 ? -1 : 1;
-    }
+    const int r = records::replace(f.put, io, path, reinterpret_cast<const uint8_t*>(f.text), f.n, f.buffer, capacity);
+    return r < 0 ? -1 : r;
 }
 }}
 #endif

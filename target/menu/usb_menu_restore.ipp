@@ -103,7 +103,7 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
             xyf::blob::scratch_name(j.part, j.plan.length);
             if (io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, 0, j.part);
         }
-        if (xc::store(j, io, xc::record_path, j.plan.data, j.plan.length, true) == xc::x_done) {
+        if (xc::store(j, io, xc::record_path, j.plan.data, j.plan.length) == xc::x_done) {
             if (switching) { // before the first file
                 const int fd = io.open(xc::restored, true);
                 if (fd < 0 || io.close(fd)) return xc::fail(j, xc::e_write, 0, xc::restored);

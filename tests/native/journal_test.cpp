@@ -55,9 +55,10 @@ struct Io {
         tick();
         return files.erase(p) ? 0 : 1;
     }
-    int rename(const char* from, const char* to) {
+    int mkdir(const char*) { return -1; }
+    int publish_blob_link(const char* from, const char* to) {
         tick();
-        if (!files.count(from) || files.count(to)) return -1;
+        if (!files.count(from)) return -1;
         files[to] = files[from];
         files.erase(from);
         return 0;

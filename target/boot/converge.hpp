@@ -62,7 +62,6 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // as found) are never checked; a read that fails is no doubt.
 XYF_SHARED_CONST char mark_path[] = "/yaffs2/xy-forever/converged.json";
 XYF_SHARED_CONST char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
-XYF_SHARED_CONST char mark_part[] = "/yaffs2/xy-forever/converged.json.part";
 XYF_SHARED_CONST char mark_schema[] = "xy-forever.converged";
 static const uint32_t mark_max = 224;
 enum Doubt : uint32_t {
@@ -78,12 +77,11 @@ enum Doubt : uint32_t {
     doubt_firmware = 1024
 };
 // the first start's setup (onboarding). Its first write is setup_path with state "running"; its last, after
-// power_on is in settings.json, state "done". Written by the config job as config.json is (.part, .old: a cut leaves the
-// old text or the new one, and a reader takes .old when the file is absent). Absent: the setup never started.
+// power_on is in settings.json, state "done". Written by the config job as config.json is (a cut leaves the
+// old text or the new one; a reader takes 0.5.0's .old when the file is absent). Absent: the setup never started.
 // Only XY Forever writes it: its readers compare the exact bytes.
 XYF_SHARED_CONST char setup_path[] = "/yaffs2/xy-forever/onboarding.json";
 XYF_SHARED_CONST char setup_old[] = "/yaffs2/xy-forever/onboarding.json.old";
-XYF_SHARED_CONST char setup_part[] = "/yaffs2/xy-forever/onboarding.json.part";
 XYF_SHARED_CONST char setup_running_text[] =
     "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"running\"}\n",
                       setup_done_text[] =

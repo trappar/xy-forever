@@ -9,16 +9,16 @@
 // switch (content_job.hpp). Functions are static: an inline (weak) function is a register call on Blackfin,
 // which the builder's call audit rejects.
 //
-// The record, /yaffs2/xy-forever/content-state.json (schema xy-forever.content-state), written as .part and renamed
-// over. Its layout is the format (the switch writes it; A reads its head by the exact bytes, B its files line by line):
+// The record, /yaffs2/xy-forever/content-state.json (schema xy-forever.content-state), written under tmp/ and
+// renamed over it. Its layout is the format (the switch writes it; A reads its head by the exact bytes, B its files line by line):
 //   {"schema":"xy-forever.content-state","schema_version":1,"state":"<state>"<id>,"files":[    the head, one line
 //   ["<path>","<64 hex>"],                         one line per file XY Forever installed in /yaffs2/content/
 //   ["<path>"]                                     (relative to it, any order; the SHA-256 written, or none)
 //   ]}
 // state "official" (also: no record at all); "installed" with ,"entry":"<id>": content/ matches library entry <id>
 // (an assembled mod set); "switching" with ,"target":"<id>": a switch started and has not finished: nothing boots.
-// A's engine never renames onto an existing file, so the record is replaced in steps: record -> .old,
-// .part -> record, .old removed. Only a .old (a cut between) reads as switching, never as official.
+// Replaced in one rename (records/replace.hpp). 0.5.0 moved the old record to .old first: only a .old (a cut there)
+// reads as switching, never as official.
 namespace xyf { namespace content {
 // what the first start found: {"differs":true|false}, whether OS 1.2.1's content as found differs from official
 // (a file changed or missing: its list is not the official one; schema xy-forever.found).
@@ -28,7 +28,8 @@ XYF_SHARED_CONST char found_note[] = "/yaffs2/xy-forever/found.json";
 XYF_SHARED_CONST char previous_entry[] = "previous";
 XYF_SHARED_CONST char found_schema[] = "xy-forever.found";
 XYF_SHARED_CONST char record_path[] = "/yaffs2/xy-forever/content-state.json";
-XYF_SHARED_CONST char record_old[] = "/yaffs2/xy-forever/content-state.json.old"; // the record while it is replaced
+XYF_SHARED_CONST char record_old[] =
+    "/yaffs2/xy-forever/content-state.json.old"; // 0.5.0's, while it replaced the record
 XYF_SHARED_CONST char head_text[] = "{\"schema\":\"xy-forever.content-state\",\"schema_version\":1,\"state\":\"";
 XYF_SHARED_CONST char files_text[] = "\",\"files\":[\n";
 XYF_SHARED_CONST char saved_folder[] = "/yaffs2/xy-forever/content-official";
@@ -121,9 +122,9 @@ static inline bool matches(const State& s, const char* id, bool mod_set) {
 // ---- the path rule: every path the content switch writes, renames onto, removes or makes
 enum class Use : uint32_t {
     blob,            // verified raw SHA-256 cache and its scratch folder
-    record,          // the record (or its .part)
-    saved,           // the saved official catalog and list (or their .part), their folder
-    catalog,         // /yaffs2/content/op1_factory.json (or its .part)
+    record,          // the record (or 0.5.0's .old)
+    saved,           // the saved official catalog and list, their folder
+    catalog,         // /yaffs2/content/op1_factory.json
     install,         // a file of the target entry's files.sha256 (or its .part)
     make_folder,     // a folder for an install path
     remove_file,     // a file the record says XY Forever installed (or its .part)
@@ -190,12 +191,11 @@ static inline bool allowed(Use use, const char* path, bool official) {
             if (!((name[n] >= '0' && name[n] <= '9') || (name[n] >= 'a' && name[n] <= 'f'))) return false;
         return n == 64 && !name[n];
     }
-    if (use == Use::record) return with_part(path, record_path) || same(path, record_old);
-    if (use == Use::saved)
-        return same(path, saved_folder) || with_part(path, saved_list) || with_part(path, saved_catalog);
+    if (use == Use::record) return same(path, record_path) || same(path, record_old);
+    if (use == Use::saved) return same(path, saved_folder) || same(path, saved_list) || same(path, saved_catalog);
     if (!prefix(path, root) || !path[root_bytes]) return false;
     const char* rel = path + root_bytes;
-    if (use == Use::catalog) return with_part(rel, catalog);
+    if (use == Use::catalog) return same(rel, catalog);
     if (with_part(rel, catalog)) return false;
     const bool dlc =
         (rel[0] | 0x20) == 'd' && (rel[1] | 0x20) == 'l' && (rel[2] | 0x20) == 'c' && (!rel[3] || rel[3] == '/');
