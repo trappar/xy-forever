@@ -331,6 +331,17 @@ describe('calls', () => {
     await expect(client.stage(new Uint8Array(5001))).rejects.toMatchObject({ code: 'too_large' });
     expect(dev.sent.length).toBe(sent);
   });
+
+  test('a cancelled staging is ended on the OP-XY', async () => {
+    const stop = new AbortController();
+    const dev = new FakeDevice((f, d) => {
+      if (f.type === v1.TYPE['stage.data']) stop.abort();
+      else d.reply(f, f.type === v1.TYPE['stage.end'] ? v1.STATUS.state : 0);
+    });
+    const client = await connected(dev);
+    await expect(client.stage(new Uint8Array(9000), { signal: stop.signal })).rejects.toThrow();
+    expect(dev.types().at(-1)).toBe(v1.TYPE['stage.end']);
+  });
 });
 
 describe('lost and split replies', () => {

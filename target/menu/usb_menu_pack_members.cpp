@@ -318,7 +318,7 @@ static void pack_import_step(PackImportJob& j) {
         if (closing) return;
         if (mounted == file_client::mounted_stale && !pack_import_error) pack_import_error = P::s_link;
         pack_import_phase = pack_import_error ? pack_failed : pack_done;
-        if (j.peek) {
+        if (j.peek && !j.plan) {
             pack_peek.status = pack_import_error;
             pack_peek.done = 1;
         }

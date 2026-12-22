@@ -202,7 +202,7 @@
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["bad_request", "too_large"],
-      "doc": "Starts a new staging and forgets any earlier one, also when it is refused (a `stage.data` after a refused `stage.begin` is `state`). Staging holds one image in processor B's RAM for `file.write_staged`, `boot.install` or `boot.uninstall`; it does not survive a restart. A size of 0 is also `too_large`."
+      "doc": "Starts a new staging and forgets any earlier one, also when it is refused (a `stage.data` after a refused `stage.begin` is `state`). Staging holds one image in processor B's RAM for `file.write_staged`, `boot.install` or `boot.uninstall`; it does not survive a restart, and an unfinished one is forgotten after 30 s without data (since 1.52) or at `stage.end`. Until then other work answers `busy`. A size of 0 is also `too_large`."
     },
     {
       "type": "0x11", "name": "stage.data", "symbol": "put_data", "class": "product", "since": "1.0", "switch": null,

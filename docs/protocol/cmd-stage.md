@@ -6,8 +6,8 @@ Part of the [XY Forever serial protocol 1.52](../PROTOCOL.md).
 ### 0x10 `stage.begin`
 
 Announce an image to stage in RAM. Starts a new staging and forgets any earlier one, also when it is refused (a `stage.data` after a refused `stage.begin` is
-`state`). Staging holds one image in processor B's RAM for `file.write_staged`, `boot.install` or `boot.uninstall`; it does not survive a restart. A size of 0
-is also `too_large`.
+`state`). Staging holds one image in processor B's RAM for `file.write_staged`, `boot.install` or `boot.uninstall`; it does not survive a restart, and an
+unfinished one is forgotten after 30 s without data (since 1.52) or at `stage.end`. Until then other work answers `busy`. A size of 0 is also `too_large`.
 
 | Request field (40 bytes) | Type | Meaning |
 |---|---|---|

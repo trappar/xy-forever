@@ -621,7 +621,13 @@ export class Client {
     }
     const staged: Staged = { size: data.length, crc32: v1.crc32(data), sha256: await sha256(data) };
     await this.waited('stage.begin', staged, options);
-    await sendPieces(this, 'stage.data', data, options); // MAX_DATA pieces, hello pipe of them in flight
+    try {
+      await sendPieces(this, 'stage.data', data, options); // MAX_DATA pieces, hello pipe of them in flight
+    } catch (error) {
+      // Cancelled: an unfinished staging holds the OP-XY's other work, so end it (its answer is `state`).
+      if (options.signal?.aborted) await this.call('stage.end', undefined, { timeoutMs: 2_000 }).catch(() => {});
+      throw error;
+    }
     await this.call('stage.end', undefined, options);
     return staged;
   }

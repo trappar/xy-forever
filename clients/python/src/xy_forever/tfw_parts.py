@@ -37,7 +37,8 @@ def reduced(dev, data):
     """data as a package in parts, or None: send all of it (an older OP-XY, or one that made no plan)."""
     if len(data) < 4 * (HEAD + TAIL) or not dev.hello_info.answers(P.ids.TFW_PLAN):
         return None
-    if dev.stage(join(data, [(0, HEAD), (len(data) - TAIL, TAIL)])):
+    probe = join(data, [(0, HEAD), (len(data) - TAIL, TAIL)])
+    if device_jobs.patient(dev, lambda: (dev.stage(probe),))[0]:
         return None
     ask = lambda mode: device_jobs.patient(dev, lambda: dev.call(P.ids.TFW_PLAN, struct.pack('<I', mode)))
     code, _ = ask(1)

@@ -11,7 +11,7 @@ import test_sim_firmware_held as held
 import test_sim_pack_import as packs
 from test_sim_stock_recovery import OfficialSetup
 
-from xy_forever import firmware_tfw, tfw_parts
+from xy_forever import firmware_tfw, host_write, package_store, tfw_parts
 from xy_forever.usb_proto import ids
 
 HUGE = 'samples/huge.wav'
@@ -69,6 +69,27 @@ class Parts(held.Held):
         self.send()
         self.start()
         self.entry('opxy-126', self.wanted)
+
+    def test_a_staging_cut_short_ends_by_itself(self):
+        self.assertEqual(self.dev.call(ids.PUT_BEGIN, host_write.Upload(self.package).header)[0], ids.S_OK)
+        self.assertEqual(self.dev.call(ids.PUT_DATA, bytes(1000))[0], ids.S_OK)
+        begin = struct.pack('<II', 1, 0) + bytes(32)
+        self.sim.advance(20_000)
+        self.assertEqual(self.dev.call(ids.PACKAGE_SESSION, begin)[0], ids.S_BUSY)
+        self.sim.advance(11_000)
+        self.assertEqual(self.dev.call(ids.PUT_DATA, struct.pack('<I', 996) + b'late')[0], ids.S_STATE)
+        pack = self.inbox / 'test.tfw'
+        self.assertEqual(host_write.put(self.dev, b'a sound pack', '/yaffs2/xy-forever/inbox/test.tfw', say=str), 0)
+        self.assertEqual(pack.read_bytes(), b'a sound pack')
+        with package_store.Session(self.dev, sweep=False):
+            pass
+
+    def test_a_busy_moment_does_not_send_it_whole(self):
+        answers = iter([ids.S_BUSY])
+        stage = self.dev.stage
+        with patch.object(self.dev, 'stage', lambda data: next(answers, None) or stage(data)):
+            self.send()
+        self.assertLess(self.queued.stat().st_size, 30_000)
 
     def test_a_package_it_cannot_plan_is_sent_whole(self):
         damaged = bytearray(self.package)
