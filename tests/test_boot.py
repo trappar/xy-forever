@@ -235,8 +235,9 @@ class XyfBootTest(unittest.TestCase):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
         take = poll.index('if (staged_ && !agreed_ && !pending_) {')
         block = poll[take : poll.index('if (handshake_only_ && !agreed_) {', take)]
-        # The stock select request type, no flags; a command is activity.
+        # In the pool's slot, the stock select request type, no flags; a command is activity.
         for text in (
+            'request_pool_slot(driver_, request)',
             'word(request) == 0x11907694u',
             '!*XYF_PTR(volatile unsigned short*, request + 0x1c)',
             'last_activity_ = now;',
