@@ -239,7 +239,7 @@ Reply create_blob(const char* path);
 Reply put_blob(const uint8_t* data, uint32_t count);
 Reply put_blob_start(const uint8_t* data, uint32_t count);
 Reply close_blob();
-uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why = 0); // why: detail
+uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted);
 uint32_t make_folders(const char* path, volatile uint32_t& mounted); // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);
 uint32_t close_write(int fd, volatile uint32_t& mounted);
