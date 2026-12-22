@@ -5,12 +5,12 @@ Part of the [XY Forever serial protocol 1.56](../PROTOCOL.md).
 
 ### 0x1d `file.hash`
 
-Hash a stored file on the device: its size and SHA-256. Reads the file to its end on the device, over the same storage requests `file.read` uses (8 KiB pieces,
-A reading the next while B hashes these), and hashes it, so a tool can check a stored file without reading it back over USB (a package's staged files before it
-is published). Paths and refusals as `file.read`'s. The menu runs on while it hashes (frames, keys), an MTP operation that comes meanwhile runs first (the hash
-waits for it), and the reply comes at the end; requests that come meanwhile are answered first, as the rule `busy` says (each one's `while_busy`). Any size;
-older builds answer `too_large` past 64 MiB (read the file back instead) and hold the other requests until the reply. Changes nothing. The host waits 60 s plus
-1 s per 20000 bytes it expects.
+Hash a stored file on the device: its size and SHA-256. Reads the file to its end on the device, over the same storage requests `file.read` uses (up to 32 KiB
+per request, A reading the next while B hashes these), and hashes it, so a tool can check a stored file without reading it back over USB (a package's staged
+files before it is published). Paths and refusals as `file.read`'s. The menu runs on while it hashes (frames, keys), an MTP operation that comes meanwhile runs
+first (the hash waits for it), and the reply comes at the end; requests that come meanwhile are answered first, as the rule `busy` says (each one's
+`while_busy`). Any size; older builds answer `too_large` past 64 MiB (read the file back instead) and hold the other requests until the reply. Changes nothing.
+The host waits 60 s plus 1 s per 20000 bytes it expects.
 
 | Request field (10 to 240 bytes) | Type | Meaning |
 |---|---|---|

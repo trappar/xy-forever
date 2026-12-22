@@ -330,7 +330,7 @@ class MtpSessionTests(unittest.TestCase):
         the upload failed with General_Error.)"""
         self.enter()
         self.opened()
-        data = random.Random(9).randbytes(1 << 20)  # 128 reads, each 10 ms late on A: past the upload
+        data = random.Random(9).randbytes(1 << 20)  # 32 reads, each 10 ms late on A: past the upload
         (self.root / 'xy-forever/tmp/hashed.bin').write_bytes(data)
         caught, feed = [], self.dev.parser.feed
 

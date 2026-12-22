@@ -201,16 +201,37 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(self.local(TARGET).read_bytes(), data)
 
     @pytest.mark.sim
+    def test_upload_checks_use_one_read_per_32_kib(self):
+        """The website's Checking step: write_end on serial, file.hash after MTP. Count requests to A
+        separately from the upload. Both checks must cover the short final read too."""
+        dev = self.connect(startup_ready=True)
+        data = os.urandom((1 << 20) + 17)
+        self.assertEqual(self.begin(dev, TARGET, data), 0)
+        for at in range(0, len(data), 4096):
+            self.assertEqual(dev.call(P.WRITE_DATA, struct.pack('<I', at) + data[at : at + 4096])[0], 0)
+        before = self.sim.status()['to_a']
+        code, reply = dev.call(P.WRITE_END, timeout=bounds.WAIT_S)
+        written = self.sim.status()['to_a']
+        self.assertEqual((code, reply[:8]), (0, struct.pack('<II', len(data), zlib.crc32(data))))
+        code, reply = dev.call(P.HASH_FILE, TARGET.encode() + b'\0', timeout=bounds.WAIT_S)
+        hashed = self.sim.status()['to_a']
+        self.assertEqual((code, reply), (0, struct.pack('<I', len(data)) + hashlib.sha256(data).digest()))
+        # 33 reads plus EOF, and room for open, close, rename and the mount.
+        requests = written - before, hashed - written
+        print('upload checks: requests to A', requests)
+        self.assertLessEqual(max(requests), 34 + 26, requests)
+
+    @pytest.mark.sim
     def test_a_failed_or_wrong_read_back_is_refused_and_the_old_file_stays(self):
         """file.write_end reads the file back in halves, A reading the next while B hashes this one. A read that
         fails (EIO) or brings a wrong byte, in a half read while B hashed the one before, still fails the write: the old
         file kept, the upload removed, the next write going through."""
         dev = self.connect(startup_ready=True)
         old = self.old()
-        data = bytes(range(256)) * 80  # 20 KiB: read back in 8 KiB halves (A's 4 KiB bodies: 2, 2, 1)
+        data = os.urandom(68 * 1024)  # two 32 KiB reads and one 4 KiB body
         for kind, code in ((1, P.S_STORAGE), (2, P.S_CRC)):
             self.sim.set('read_fault_kind', kind)
-            self.sim.set('read_fault', 3)  # the second half's first body
+            self.sim.set('read_fault', 9)  # the second half's first body
             got, written, _, _, _ = host_write.write_stream(dev, TARGET, data)
             self.assertEqual((got, written), (code, len(data)), kind)
             self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (old, []), kind)
@@ -247,7 +268,7 @@ class StreamWriteTest(unittest.TestCase):
         changes it, and the next hash is right again."""
         dev = self.connect(startup_ready=True)
         path = '/yaffs2/xy-forever/tmp/hash/staged.bin'
-        data = bytes(range(256)) * 80 + b'end'  # 20 KiB and 3 bytes: 8 KiB halves (A's 4 KiB bodies: 2, 2, 2)
+        data = os.urandom(68 * 1024 + 3)  # two 32 KiB reads and a short tail
         self.local(path).parent.mkdir(parents=True, exist_ok=True)
         self.local(path).write_bytes(data)
 
@@ -257,12 +278,12 @@ class StreamWriteTest(unittest.TestCase):
 
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
         self.sim.set('read_fault_kind', 1)
-        self.sim.set('read_fault', 3)  # the second half's first body
+        self.sim.set('read_fault', 9)  # the second half's first body
         self.assertEqual(hashed(), (P.S_STORAGE, None))
         self.sim.set('read_fault_kind', 2)
-        self.sim.set('read_fault', 3)
+        self.sim.set('read_fault', 9)
         wrong = bytearray(data)
-        wrong[8192] ^= 1
+        wrong[32768] ^= 1
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(wrong).digest())))
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
 
@@ -293,7 +314,7 @@ class StreamWriteTest(unittest.TestCase):
         meanwhile are answered before it: those that read RAM only (hello, diag.status, screen.read) as always, every
         other one busy (a second file.hash, file.read). The hash is still the whole file's, and the service goes on."""
         dev = self.connect(startup_ready=True)
-        data = bytes(range(256)) * 1200  # 300 KiB: 38 reads, each 5 ms late on A (a_slow_ms): many passes
+        data = bytes(range(256)) * 1200  # 300 KiB: 10 reads, each 5 ms late on A (a_slow_ms): many passes
         path = self.staged(data)
         self.sim.set('a_slow_ms', 5)
         hashed = (P.HASH_FILE, path.encode() + b'\0')
@@ -324,7 +345,7 @@ class StreamWriteTest(unittest.TestCase):
         path = self.staged(data)
         self.sim.set('a_slow_ms', 5)
         self.sim.set('read_fault_kind', 1)
-        self.sim.set('read_fault', 41)  # the 21st 8 KiB read's first body: past the first slice
+        self.sim.set('read_fault', 41)  # the 6th 32 KiB read's first body: past the first slice
         replies, _ = self.raw_calls(
             dev, [(P.HASH_FILE, path.encode() + b'\0'), (P.LIST_DIR, b'/yaffs2/\0' + b'\0' * 4)]
         )
