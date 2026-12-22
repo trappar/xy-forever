@@ -109,7 +109,7 @@ struct Kept {
     int fd = -1;
     dev_t device = 0;
     ino_t file = 0;
-} kept[32];
+} kept[64];
 unsigned kept_next = 0;
 int take_kept(const struct stat& st) {
     for (Kept& k : kept)
@@ -127,7 +127,7 @@ void keep(int fd) {
         close(fd);
         return;
     }
-    Kept& k = kept[kept_next++ % 32];
+    Kept& k = kept[kept_next++ % 64];
     if (k.fd >= 0) close(k.fd);
     k = {fd, st.st_dev, st.st_ino};
 }

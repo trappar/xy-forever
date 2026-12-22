@@ -188,9 +188,9 @@ def settings_text(**fields):
 from .sim_fresh import STOCK_UPGRADE, seed_fresh  # noqa: E402,F401
 
 
-def copy_seed(seeded, root):
+def copy_seed(seeded, root, copy=shutil.copy2):
     """A test's own copy of a seed (seed()) at root: on macOS an APFS clone of the tree (clonefile: copy-on-write, no
-    bytes copied), else a plain copy."""
+    bytes copied), else each file by copy."""
     root = Path(root)
     root.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == 'darwin':
@@ -199,7 +199,7 @@ def copy_seed(seeded, root):
         clonefile = ctypes.CDLL(None, use_errno=True).clonefile
         if clonefile(os.fsencode(seeded), os.fsencode(root), 0) == 0:
             return root
-    shutil.copytree(seeded, root)
+    shutil.copytree(seeded, root, copy_function=copy)
     return root
 
 

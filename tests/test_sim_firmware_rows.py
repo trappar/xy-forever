@@ -4,9 +4,12 @@ one, and knob 2 on home's firmware row steps through every entry to the last, al
 again. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import os
+import shutil
 import struct
+import tempfile
 import time
 import unittest
+from pathlib import Path
 
 import pytest
 import test_sim_firmware_delete as F
@@ -28,16 +31,31 @@ KNOB2 = xyf_host.KEYS['click2']  # its push
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class FullLibrary(I.PackSetup):
     def seeded(self):
-        """The seed's two stock entries, then copies of the same image (linked: no copy written) to 16."""
+        """The seed's two stock entries, then copies of the same image to 16: made once for the class (linked: no copy
+        written), each test gets its own copy."""
         firmware = self.root / 'xy-forever/firmware'
-        image = firmware / 'opxy-121/os.ldr'
-        data = image.read_bytes()
+        if not self.full.exists():
+            self.fill(firmware)
+            firmware.rename(self.full)
+        else:
+            shutil.rmtree(firmware)
+        sim.copy_seed(self.full, firmware, copy=os.link)
+        self.ids = sorted(p.name for p in firmware.iterdir())
+
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory(prefix='xyf-rows-')
+        cls.addClassCleanup(folder.cleanup)
+        cls.full = Path(folder.name) / 'firmware'
+
+    def fill(self, firmware):
+        image, manifest = firmware / 'opxy-121/os.ldr', (firmware / 'opxy-121/manifest.json').read_bytes()
+        self.assertEqual(manifest.count(b'"OP-XY 1.2.1"'), 1)
         for n in range(LIBRARY - 2):
             folder = firmware / ('row-%02d' % n)
             folder.mkdir()
             os.link(image, folder / 'os.ldr')
-            (folder / 'manifest.json').write_bytes(sim.manifest_document(data, 'Row %02d' % n, '1.2.1'))
-        self.ids = sorted(p.name for p in firmware.iterdir())
+            (folder / 'manifest.json').write_bytes(manifest.replace(b'"OP-XY 1.2.1"', b'"Row %02d"' % n))
 
     press = F.FirmwareDelete.press
     logged = F.FirmwareDelete.logged
