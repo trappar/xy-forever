@@ -15,10 +15,10 @@ HEAP_BASE, HEAP_BYTES = 0x8C0D0380, 0x1400000
 REPORTER, CARRY, END = 0x8D4CE380, 0x8D4CF380, 0x8D4D0380
 HOOK = 0x8D506A02
 MODULE = 0x8AB00000
-# Wide product layout (target/boot/cold_layout.hpp; build 171): a 512 KiB code window
-# 0x8ab00000..0x8ab80000, then the 16 KiB stack to 0x8ab84000. The whole reservation lies in
+# Wide product layout (target/boot/cold_layout.hpp): a 544 KiB code window
+# 0x8ab00000..0x8ab88000, then the 16 KiB stack to 0x8ab8c000. The whole reservation lies in
 # FREE_GAP (check_memory_map). Every mode uses it.
-WIDE_STACK, WIDE_STACK_END = 0x8AB80000, 0x8AB84000
+WIDE_STACK, WIDE_STACK_END = 0x8AB88000, 0x8AB8C000
 PROBE_PROTECTED = tuple(r for r in PROTECTED if r != (0x8A000000, 0x8A810000)) + (
     (0x8A000000, 0x8A800000),
     (MODULE, WIDE_STACK_END),

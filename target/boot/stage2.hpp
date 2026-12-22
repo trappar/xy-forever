@@ -13,7 +13,7 @@ static const uint32_t magic = 0x32535958u;                 // "XYS2"
 // usb_menu passes it): 0.1.0 = 0x100. ABIs 1 and 2 (the retired offline demos) are refused.
 static const uint32_t abi_service = 3, abi = abi_service;
 // Load window (FINDINGS-stage2.md): in the 1 MiB-aligned region
-// that holds the executing cold module (product: 0x8ab00000..0x8ab84000, module
+// that holds the executing cold module (product: 0x8ab00000..0x8ab8c000, module
 // + stack), above the stack top with a 48 KiB gap. Never loaded by the outer LDR
 // or the stock bootloader, outside the retained heap arena (..0x8aa65bf4), and
 // clear of the RAM-boot source (0x8a000000..0x8a800000), the embedded OS source

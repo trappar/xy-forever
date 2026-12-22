@@ -17,7 +17,7 @@ inline void* host(uint32_t address) {
 uint32_t device(uintptr_t pointer);           // inverse of host()
 void cycles(uint32_t& low, uint32_t& high);    // CYCLES/CYCLES2 at 400 MHz from the host clock
 uint32_t stack_pointer();                     // a fixed address in the emulated module stack
-const uint32_t module_end = 0x8ab80000u;      // the linked module's end (__end), where the stack paint starts
+const uint32_t module_end = 0x8ab88000u;      // the linked module's end (__end), where the stack paint starts
 uint64_t stock_call(uint32_t address, const uint64_t* args, unsigned count);
 void log(const char* format, ...) __attribute__((format(printf, 1, 2))); // hw.hpp XYF_SIM_LOG (host/sim/runtime.cpp)
 

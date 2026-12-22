@@ -118,7 +118,7 @@ void attach_sdram(int fd) {
     map_region(regions[sdram], fd);
 }
 
-uint32_t stack_pointer() { return 0x8ab80200u; } // module stack (WIDE layout: WIDE_STACK + 0x200), below XYF_STACK_END
+uint32_t stack_pointer() { return 0x8ab88200u; } // module stack (WIDE layout: WIDE_STACK + 0x200), below XYF_STACK_END
 
 // From here on it hears nothing, and the clock waits until the board has seen it end.
 void processor_ends() {

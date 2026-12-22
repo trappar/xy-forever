@@ -56,7 +56,7 @@ PROTECTED = (
     (0x88A346A6, 0x88A3481C),
     (0x88A34AEC, 0x88A34D6C),
     (0x8A000000, 0x8A800000),
-    (0x8AB00000, 0x8AB84000),
+    (0x8AB00000, 0x8AB8C000),
     (0x8B000000, 0x8B800000),
 )
 OPEN_XY, OTHER, UNKNOWN = 'Open-XY build on 1.2.1', 'not Open-XY', "can't tell"  # which()

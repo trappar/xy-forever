@@ -57,7 +57,7 @@ export const PROTECTED: readonly Range[] = [
   [0x88a346a6, 0x88a3481c],
   [0x88a34aec, 0x88a34d6c],
   [0x8a000000, 0x8a800000],
-  [0x8ab00000, 0x8ab84000],
+  [0x8ab00000, 0x8ab8c000],
   [0x8b000000, 0x8b800000],
 ];
 /** The names `xyf dev --persist` gives its slots (dev_entry.slot_name): never a new firmware's. */
