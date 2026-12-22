@@ -18,7 +18,7 @@ wheel.packages = ["src/xyf_hosttest"]
 [tool.uv]
 # `uv sync` (and so `uv run`) rebuilds the package when any of these change: the C++ it compiles.
 cache-keys = [
-  { file = "pyproject.toml" }, { file = "CMakeLists.txt" }, { file = "bind/*" },
+  { file = "pyproject.toml" }, { file = "CMakeLists.txt" }, { file = "bind/*" }, { file = "ccache.cmake" },
   { file = "../native/**/*" }, { file = "../target/**/*" }, { file = "../tests/native/**/*" },
   { file = "sim/*" }, { file = "test/*" }, { file = "tools/*" }, { file = "../third_party/**/*" },
   # The simulator's source lists, defines and trace fixture (sim/generate.py).

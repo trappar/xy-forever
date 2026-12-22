@@ -10,6 +10,7 @@ project(xyf_hosttest LANGUAGES C CXX)
 
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(WARN -Wall -Wextra -Werror)
+include(${CMAKE_CURRENT_SOURCE_DIR}/ccache.cmake)
 find_package(Python 3.14 COMPONENTS Interpreter Development.Module REQUIRED)
 find_package(nanobind CONFIG REQUIRED)
 
@@ -114,6 +115,8 @@ target_compile_options(firmware_sanitized PRIVATE ${WARN} ${SANITIZE})
 target_include_directories(firmware_sanitized PRIVATE ${ROOT}/native ${ROOT}/target)
 
 file(GLOB DOCTEST_CASES CONFIGURE_DEPENDS ${ROOT}/tests/native/*_test.cpp)
+set_source_files_properties(${ROOT}/tests/native/json_test.cpp PROPERTIES
+                            COMPILE_DEFINITIONS XYF_NATIVE_JSON="${ROOT}/tests/native-json.json")
 add_executable(doctest ${CMAKE_CURRENT_SOURCE_DIR}/bind/doctest_main.cpp ${DOCTEST_CASES}
                $<TARGET_OBJECTS:firmware_sanitized>)
 set_target_properties(doctest PROPERTIES CXX_STANDARD 17)

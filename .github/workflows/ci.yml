@@ -94,10 +94,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CC: clang # the host C++ build (host/) with clang, as on a Mac, through ccache
+      CC: clang # the host C++ build (host/) with clang, as on a Mac; ccache (mise.toml, host/ccache.cmake)
       CXX: clang++
-      CMAKE_C_COMPILER_LAUNCHER: ccache
-      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,15 +103,6 @@ jobs:
       - uses: ./.github/actions/mise
         with:
           toolchain: 'true'
-      - name: Unpack Ubuntu's ccache without a system install
-        run: |
-          # Keep the same ccache version as main so its object cache stays usable.
-          mkdir "$RUNNER_TEMP/ccache"
-          cd "$RUNNER_TEMP/ccache"
-          apt-get download ccache libhiredis1.1.0
-          for deb in *.deb; do dpkg-deb -x "$deb" .; done
-          echo "$PWD/usr/bin" >> "$GITHUB_PATH"
-          echo "LD_LIBRARY_PATH=$PWD/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
       - name: ccache (the host C++ build's objects)
         uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:

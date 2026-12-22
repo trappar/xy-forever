@@ -2,6 +2,52 @@
 
 lockfile_version = 4
 
+[[tools.ccache]]
+version = "4.14.4"
+backend = "github:ccache/ccache"
+specifiers = ["4.14.4"]
+
+[tools.ccache."platforms.linux-arm64"]
+checksum = "sha256:c39dee23d2c9f65d1cfff62d44d93511d7f618978b4b436da806b137fe9799b4"
+checksum_source = "mise-versions"
+url = "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-linux-aarch64-glibc.tar.xz"
+url_api = "https://api.github.com/repos/ccache/ccache/releases/assets/814298587"
+
+[tools.ccache."platforms.linux-arm64-musl"]
+checksum = "sha256:d8b20d0a43eba8c22b83c6a22ab5f752493f9daf510fc5c1439231ec622b36fb"
+checksum_source = "mise-versions"
+url = "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-linux-aarch64-musl-static.tar.xz"
+url_api = "https://api.github.com/repos/ccache/ccache/releases/assets/814298633"
+
+[tools.ccache."platforms.linux-x64"]
+checksum = "sha256:dbc51b98cf6813a9c46b410d1859a010043a20e161f762e483079f87af6f34ba"
+checksum_source = "mise-versions"
+url = "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-linux-x86_64-glibc.tar.xz"
+url_api = "https://api.github.com/repos/ccache/ccache/releases/assets/814298803"
+
+[tools.ccache."platforms.linux-x64-musl"]
+checksum = "sha256:fd8e69ccb112308b60e4d2af96dab4f862f92118d115a10510bd6bfd8f52285b"
+checksum_source = "mise-versions"
+url = "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-linux-x86_64-musl-static.tar.xz"
+url_api = "https://api.github.com/repos/ccache/ccache/releases/assets/814298813"
+
+[tools.ccache."platforms.macos-arm64"]
+checksum = "sha256:de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
+url = "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz"
+url_api = "https://api.github.com/repos/ccache/ccache/releases/assets/814298585"
+
+[tools.ccache."platforms.macos-x64"]
+checksum = "sha256:de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
+checksum_source = "mise-versions"
+url = "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz"
+url_api = "https://api.github.com/repos/ccache/ccache/releases/assets/814298585"
+
+[tools.ccache."platforms.windows-x64"]
+checksum = "sha256:e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e"
+checksum_source = "mise-versions"
+url = "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip"
+url_api = "https://api.github.com/repos/ccache/ccache/releases/assets/814298862"
+
 [[tools.gh]]
 version = "2.105.0"
 backend = "aqua:cli/cli"

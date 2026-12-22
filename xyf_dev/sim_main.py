@@ -1,6 +1,7 @@
 """uv run -m xyf_dev.sim: the device simulator in the foreground, for a host tool or the web app
 (xyf_dev/sim.py has the simulator itself)."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -86,13 +87,14 @@ def main(argv=None):
         seed_fresh(root, args.fresh) if args.fresh else seed(root)
     out = build(
         version=args.version,
-        hello=PRE_V1_HELLO if args.pre_v1 else None,
         mode='xyf-crash-trigger'
         if args.crash_trigger
         else 'xyf-uninstall-rehearsal'
         if args.uninstall_rehearsal
         else 'xyf-product',
     )
+    if args.pre_v1:
+        os.environ['XYF_SIM_HELLO'] = PRE_V1_HELLO
     otp = None if args.no_otp else otp_fields()
     print('OTP: %s' % ('the private keys' if otp else 'answers nothing (tfw.check: reason no_otp)'), file=sys.stderr)
     sim = Simulator(
