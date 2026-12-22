@@ -1,6 +1,7 @@
 // MTP responder core (see mtp_responder.hpp). Freestanding: no heap, no libc calls.
 #include "mtp_responder.hpp"
 #include "text.hpp"
+#include "../target/platform/copy.hpp"
 
 namespace xyf_core { namespace mtp {
 namespace {
@@ -14,10 +15,8 @@ void put32(Byte* p, U32 v) {
     put16(p, v);
     put16(p + 2, v >> 16);
 }
-void copy(Byte* out, const Byte* in, U32 n) {
-    for (U32 i = 0; i != n; ++i) out[i] = in[i];
-}
 using text::length;
+using xyf::bytes::copy;
 // a * b as two words (no 64-bit library call on the target).
 void mul64(U32 a, U32 b, U32& hi, U32& lo) {
     const U32 al = a & 0xffff, ah = a >> 16, bl = b & 0xffff, bh = b >> 16;

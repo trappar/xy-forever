@@ -257,7 +257,7 @@ Reply query(const char* path, U32 op, uint8_t* out, U32 bytes) {
     const Reply r = send(*session, op, bound_ms(op, 0));
     if (r.outcome == done) {
         cache_lines(data_buffer, bytes, true);
-        for (U32 i = 0; i != bytes; ++i) out[i] = data()[i];
+        xyf::bytes::copy(out, data(), bytes);
     }
     return r;
 }
@@ -347,8 +347,7 @@ Reply read(int fd, uint8_t* out, uint32_t count) {
     const Reply r = s.outcome ? s : await_answer(*session, bound_ms(0x2a, 0));
     if (r.outcome == done && r.value > 0) {
         cache_lines(data_buffer, count, true);
-        const U32 n = U32(r.value) < count ? U32(r.value) : count;
-        for (U32 i = 0; i != n; ++i) out[i] = data()[i];
+        xyf::bytes::copy(out, data(), U32(r.value) < count ? U32(r.value) : count);
     }
     return r;
 }
@@ -358,9 +357,7 @@ Reply write_out(Stock121PeerSession*& session, int fd, const uint8_t* bytes, uin
     Reply why;
     U32* request = claim(session, why, 0x2bu);
     if (!request) return why;
-    if (!(reinterpret_cast<uintptr_t>(bytes) & 3u)) xyf::bytes::copy(data(), bytes, count);
-    else
-        for (U32 i = 0; i != count; ++i) data()[i] = bytes[i];
+    xyf::bytes::copy(data(), bytes, count);
     stock<0x889f8c10u, void>(request, 0x2bu, U32(fd), U32(count), data(), U32(count));   // write class (flushes)
     return submit(*session, 0x2b);
 }
@@ -427,8 +424,7 @@ static Reply folder_request(uint32_t folder, U32 asked, U32 bytes) {
 }
 Reply readdir(uint32_t folder, uint8_t* entry) {
     const Reply r = folder_request(folder, 0, entry_bytes);
-    if (r.outcome == done)
-        for (U32 i = 0; i != entry_bytes; ++i) entry[i] = data()[i];
+    if (r.outcome == done) xyf::bytes::copy(entry, data(), entry_bytes);
     return r;
 }
 
@@ -557,7 +553,7 @@ uint32_t folder_page(uint32_t folder, const char* path, uint32_t skip, bool last
     if (r.value <= 0 || !(value & fe::list_page_ok) || n > room || entries > fe::list_count_max)
         return xyf::usbp::s_storage;
     more = !(value & fe::list_ended);
-    for (U32 i = 0; i != n; ++i) out[i] = data()[i];
+    xyf::bytes::copy(out, data(), n);
     for (U32 at = 0; count != entries; ++count) {
         if (at + 6 > n || at + 6 + out[at + 5] > n) return xyf::usbp::s_storage;
         uint8_t* const e = out + at;
