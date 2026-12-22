@@ -199,6 +199,14 @@ class FastSerialTest(unittest.TestCase):
             figures[path] = write_ms, write_msgs, read_ms, read_msgs
             stream = ids.READ_STREAM in kinds
             self.assertEqual((stream, ids.READ_FILE in kinds), (path == 'new', path == 'old'))
+            if path == 'new':
+                # The website's Checking step: write_end on serial, file.hash after MTP. Allow one
+                # request per 32 KiB plus EOF and fixed work (mount, open, close, rename, menu traffic).
+                checks = SIZE // 32768 + 2 + 40
+                self.assertLessEqual(write_msgs, kinds.count(ids.WRITE_DATA) + checks)
+                (code, reply), _, requests = self.measured(lambda: dev.call(ids.HASH_FILE, TARGET.encode() + b'\0'))
+                self.assertEqual((code, reply), (0, struct.pack('<I', SIZE) + hashlib.sha256(data).digest()))
+                self.assertLessEqual(requests, checks)
             dev.t.close()
         new, old = figures['new'], figures['old']
         print(
@@ -208,7 +216,7 @@ class FastSerialTest(unittest.TestCase):
         # A read: one request to A per 4 KiB, not six per 1 KiB. Its device time is printed, not compared: while the
         # simulator waits on a busy host's next request its clock steps on, so a loaded run reads slower.
         self.assertLess(new[3] * 10, old[3])
-        self.assertLess(new[1] * 2, old[1])  # a write (with its read-back): 4 KiB storage writes and reads
+        self.assertLess(new[1] * 2, old[1])  # a write (with its read-back): 4 KiB storage writes, 32 KiB reads
 
     @pytest.mark.sim
     def test_the_stock_serial_fallback_and_older_hosts_keep_1_kib_one_at_a_time(self):

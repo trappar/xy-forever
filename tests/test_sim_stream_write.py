@@ -201,27 +201,6 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(self.local(TARGET).read_bytes(), data)
 
     @pytest.mark.sim
-    def test_upload_checks_use_one_read_per_32_kib(self):
-        """The website's Checking step: write_end on serial, file.hash after MTP. Count requests to A
-        separately from the upload. Both checks must cover the short final read too."""
-        dev = self.connect(startup_ready=True)
-        data = os.urandom((1 << 20) + 17)
-        self.assertEqual(self.begin(dev, TARGET, data), 0)
-        for at in range(0, len(data), 4096):
-            self.assertEqual(dev.call(P.WRITE_DATA, struct.pack('<I', at) + data[at : at + 4096])[0], 0)
-        before = self.sim.status()['to_a']
-        code, reply = dev.call(P.WRITE_END, timeout=bounds.WAIT_S)
-        written = self.sim.status()['to_a']
-        self.assertEqual((code, reply[:8]), (0, struct.pack('<II', len(data), zlib.crc32(data))))
-        code, reply = dev.call(P.HASH_FILE, TARGET.encode() + b'\0', timeout=bounds.WAIT_S)
-        hashed = self.sim.status()['to_a']
-        self.assertEqual((code, reply), (0, struct.pack('<I', len(data)) + hashlib.sha256(data).digest()))
-        # 33 reads plus EOF, and room for open, close, rename and the mount.
-        requests = written - before, hashed - written
-        print('upload checks: requests to A', requests)
-        self.assertLessEqual(max(requests), 34 + 26, requests)
-
-    @pytest.mark.sim
     def test_a_failed_or_wrong_read_back_is_refused_and_the_old_file_stays(self):
         """file.write_end reads the file back in halves, A reading the next while B hashes this one. A read that
         fails (EIO) or brings a wrong byte, in a half read while B hashed the one before, still fails the write: the old
