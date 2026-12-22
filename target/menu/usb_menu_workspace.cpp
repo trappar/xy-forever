@@ -365,23 +365,11 @@ void workspace_view(JobView& v) {
 
 void workspace_status(uint8_t seq, U32 want) {
     const WorkspaceSlot& w = wslot();
-    uint8_t* p = files;
-    const U32 code = want && want != w.id ? P::s_not_found : P::s_ok;
-    P::put32(p, code);
-    if (code != P::s_ok) {
-        result.last_status = code;
-        send(P::t_job_status, seq, p, 4);
-        return;
-    }
     const U32 phase = w.step != ws_ended ? 0u : w.error ? U32(xc::phase_failed) : U32(xc::phase_done);
     const U32 values[11] = {
         w.id, phase, w.step, ws_ended, w.error, w.code, (w.step == ws_ended ? w.ended_ms : now()) - w.started_ms,
         0,    0,     0,      0};
-    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
-    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
-    for (U32 i = 0; i != 31 && w.target[i]; ++i) p[48 + i] = uint8_t(w.target[i]);
-    result.last_status = code;
-    job_status_send(seq, p);
+    job_status_reply(seq, want, values, w.target);
 }
 
 // Whether id is currently the active (or mid-park/restore) workspace in workspace-state.json.

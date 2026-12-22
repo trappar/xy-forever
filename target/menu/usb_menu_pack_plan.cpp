@@ -421,14 +421,6 @@ void pack_job_pump() {
 // done and total: the import's files; steps: the members an import extracted this run; detail: the pack.
 void pack_job_status(uint8_t seq, U32 want) {
     PackJob& j = pack_job;
-    uint8_t* p = files;
-    const U32 code = want && want != j.id ? P::s_not_found : P::s_ok;
-    P::put32(p, code);
-    if (code != P::s_ok) {
-        result.last_status = code;
-        send(P::t_job_status, seq, p, 4);
-        return;
-    }
     const bool ended = j.stage == pj_ended;
     const bool importing = j.stage == pj_import;
     const U32 values[11] = {j.id,
@@ -442,11 +434,6 @@ void pack_job_status(uint8_t seq, U32 want) {
                             0,
                             0,
                             0};
-    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
-    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
-    const char* detail = j.folder[0] ? j.folder : j.name;
-    for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
-    result.last_status = code;
-    job_status_send(seq, p);
+    job_status_reply(seq, want, values, j.folder[0] ? j.folder : j.name);
 }
 }

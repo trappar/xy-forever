@@ -109,6 +109,7 @@ extern U32 plan_step_now;
 extern U32 plan_steps_now;
 extern char plan_label_now[32];
 void job_status_send(uint8_t seq, uint8_t* p);
+void job_status_reply(uint8_t seq, U32 want, const U32 (&values)[11], const char* detail);
 static inline JobSlot& slot() { return *XYF_PTR(JobSlot*, XYF_JOB_REGION_BEGIN); }
 extern volatile U32 blob_collecting;
 extern volatile U32 package_active;

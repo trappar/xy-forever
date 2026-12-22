@@ -260,6 +260,16 @@ volatile U32 job_usb XYF_DATA = 0; // the job was started over USB
 U32 plan_step_now XYF_DATA = 0;
 U32 plan_steps_now XYF_DATA = 0;
 char plan_label_now[32] XYF_DATA = {};
+// A job.status reply of a job (values[0]: its id) for the id asked (want, 0: any): not_found, or the values and detail.
+void job_status_reply(uint8_t seq, U32 want, const U32 (&values)[11], const char* detail) {
+    if (want && want != values[0]) return (void)status_only(P::t_job_status, seq, P::s_not_found);
+    uint8_t* const p = files;
+    P::put32(p, result.last_status = P::s_ok);
+    for (U32 i = 0; i != 11; ++i) P::put32(p + 4 + 4 * i, values[i]);
+    for (U32 i = 0; i != 32; ++i) p[48 + i] = 0;
+    for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
+    job_status_send(seq, p);
+}
 // A job.status reply's 80 bytes at p (the status, 11 words, detail), then the plan's 40: sent.
 void job_status_send(uint8_t seq, uint8_t* p) {
     P::put32(p + 80, plan_step_now);
