@@ -14,7 +14,7 @@ static const uint32_t magic = 0x32535958u;                 // "XYS2"
 static const uint32_t abi_service = 3, abi = abi_service;
 // Load window (FINDINGS-stage2.md): in the 1 MiB-aligned region
 // that holds the executing cold module (product: 0x8ab00000..0x8ab8c000, module
-// + stack), above the stack top with a 48 KiB gap. Never loaded by the outer LDR
+// + stack), above the stack top with a 16 KiB gap. Never loaded by the outer LDR
 // or the stock bootloader, outside the retained heap arena (..0x8aa65bf4), and
 // clear of the RAM-boot source (0x8a000000..0x8a800000), the embedded OS source
 // (0x8b000000..0x8b800000, the fallback in test builds), the session scratch
