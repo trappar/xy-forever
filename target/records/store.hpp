@@ -1,21 +1,14 @@
 #ifndef XYF_STORE_HPP
 #define XYF_STORE_HPP
 #include <stdint.h>
-// Entry ids and the key=value text views the native JSON adapters render for the existing semantic readers
-// (docs/storage/native-json.md); no file on the device is key=value. External Open-XY formats never enter the firmware.
+// Entry ids and the records of the state and manifest files (docs/storage/native-json.md). External Open-XY formats never enter the firmware.
 // Freestanding: no libc, no allocation, every loop bounded by its input.
 namespace xyf { namespace store {
-static const uint32_t max_text = 4096, max_key = 31, max_value = 127;
+static const uint32_t max_text = 4096;
 static const uint32_t max_id = 31;
 
 // Library entry identifiers: [a-z0-9_-]{1,31}.
 bool valid_id(const char* id);
-
-typedef void (*Visit)(void* context, const char* key, const char* value);
-// Calls visit(key, value) for each well-formed line; skips comments, blank and
-// malformed lines (bad key, missing '=', key/value too long). Returns the
-// number of pairs visited, or -1 if length > max_text.
-int parse_key_values(const char* text, uint32_t length, Visit visit, void* context);
 
 struct State {
     char default_id[max_id + 1], once[max_id + 1];

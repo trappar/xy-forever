@@ -11,7 +11,6 @@ volatile U32 b_dev_once XYF_DATA = 0;   // the choice came from choose_dev
 volatile U32 b_patience_ms XYF_DATA = 0;
 volatile U32 b_keepalives XYF_DATA = 0;
 volatile U32 b_catalog_ok XYF_DATA = 0;
-#define XYF_A_STORAGE_WORD a_storage_word
 // B's catalog request in flight while the menu runs (0 none, 1 asked, 2 the blob), since when,
 // the echo count before it, and when A's last answer said its mount failed (0: it did not).
 volatile U32 b_fetching XYF_DATA = 0;

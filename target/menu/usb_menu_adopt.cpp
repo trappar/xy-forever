@@ -122,7 +122,6 @@ void cs_begin(AdoptSlot& a) {
     w.pool_n = 1;
     w.folder_up[0] = w.folder_n[0] = w.folder_gone[0] = 0;
     w.folder_ref[w.folders++] = 0;
-    w.list.reset();
     a.bytes = a.total = a.differ = 0;
     a.step = cs_state;
 }

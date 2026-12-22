@@ -14,8 +14,8 @@
 //    verify CRC + SHA-256 + the same admission, then restore and release.
 //  - Agreement: each processor boots the file only if it COMMITTED (role 0:
 //    release 7 arrived after a completed transfer and restore; role 1: the
-//    release reply after restore was zero). Otherwise both boot the embedded
-//    payload (test scaffolding). a's last refusal point is restore, because
+//    release reply after restore was zero). Otherwise neither boots and b says
+//    why (xy_forever_no_image). a's last refusal point is restore, because
 //    the stock slave ISR acknowledges release 7 by itself.
 //  - After commit the staged image is copied to the RAM-boot source
 //    0x8a000000; cold.cpp re-admits it (CRC + LDR policy) before RAM boot.
@@ -47,7 +47,6 @@ enum Reason : uint32_t {
     reason_entry = 6,
     reason_report_slot = 7,
     reason_census_slot = 8,
-    reason_heap = 9,
     reason_unmount = 10,
     reason_not_run = 11,
     reason_no_library = 12,
@@ -55,7 +54,7 @@ enum Reason : uint32_t {
     reason_content = 14,
     reason_content_repair = 15   // its content is not installed / a switch is unfinished
 };
-// Library boot: a picks the image from the XY Forever library (cold_library).
+// Library boot: a picks the image from the XY Forever library.
 struct LibraryInfo {
     uint32_t error, choice, count, skipped;            // choice: 0 menu, 1 once, 2 default
     uint32_t index, expected_bytes, expected_crc, flags; // flags: 1 has_bytes, 2 has_crc, 4 matched
@@ -82,9 +81,8 @@ struct Result {
 static const uint32_t library_bytes = sizeof(LibraryInfo);
 static const uint32_t menu_bytes = sizeof(xyf_boot::MenuInfo);
 static const uint32_t timing_bytes = sizeof(xyf_boot::TimingInfo) + sizeof(xyf_boot::TimingDetail);
-static const uint32_t stage2_bytes = 0;
 static_assert(sizeof(Result) == 36 * 4 + sizeof(cold_storage::Diagnostic) + sizeof(peer_services::Diagnostic) +
-                                    library_bytes + menu_bytes + timing_bytes + stage2_bytes,
+                                    library_bytes + menu_bytes + timing_bytes,
               "Result layout");
 extern Result result;
 void discard_prepared(); // A: revoke normal CHECK/BOOT lease before developer staging

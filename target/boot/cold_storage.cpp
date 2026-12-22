@@ -32,8 +32,8 @@ Result check_fresh_active(const Snapshot& before, const Snapshot& after) {
     return controller_ready(after);
 }
 Stock121ReadOnlySession::Stock121ReadOnlySession(Diagnostic& diagnostic)
-    : diagnostic_(diagnostic), device_(0), guarded_(false), activated_(false), mounted_(false), attempted_(false),
-      fresh_(false), built_(false), mismatch_(0xffffffffu), mount_status_(0), direct_ok_(false) {
+    : diagnostic_(diagnostic), device_(0), guarded_(false), mounted_(false), attempted_(false), fresh_(false),
+      built_(false), mismatch_(0xffffffffu), mount_status_(0), direct_ok_(false) {
     volatile services::Byte* bytes = reinterpret_cast<volatile services::Byte*>(&diagnostic_);
     for (U32 i = 0; i != sizeof(Diagnostic); ++i) bytes[i] = 0;
     diagnostic_.magic = 0x53444358u;
@@ -49,9 +49,7 @@ Result Stock121ReadOnlySession::fail(Result result) {
     diagnostic_.result = result;
     return result;
 }
-bool Stock121ReadOnlySession::safe_to_handoff() const {
-    return !guarded_ && !activated_ && !mounted_ && !diagnostic_.handles;
-}
+bool Stock121ReadOnlySession::safe_to_handoff() const { return !guarded_ && !mounted_ && !diagnostic_.handles; }
 #if defined(__bfin__) || defined(XYF_SIM)
 namespace {
 template<class F> xyf::hw::Fn<F> call(U32 address) { return XYF_FN(F, address); }
@@ -330,7 +328,7 @@ bool read_only_in_place(U32 device) {
 U32 mount_changes() { return mounts; }
 Result Stock121ReadOnlySession::begin_fresh(services::Phase phase) {
     if (phase != services::Phase::cold_after_teardown) return fail(Result::unavailable);
-    if (attempted_ || guarded_ || activated_ || mounted_ || owner != 0xffffffffu) return fail(Result::busy);
+    if (attempted_ || guarded_ || mounted_ || owner != 0xffffffffu) return fail(Result::busy);
     attempted_ = fresh_ = true;
     if (!identity() || !capture_state(diagnostic_.before)) return fail(Result::identity);
     direct_ok_ = direct_identity();
@@ -345,8 +343,8 @@ Result Stock121ReadOnlySession::begin_fresh(services::Phase phase) {
 // a read-only mount that failed (its cleanup ok: unmounted, the stock callbacks back) is tried
 // again on the device begin_fresh constructed (it stays registered), with the same checks and gates.
 Result Stock121ReadOnlySession::retry_fresh() {
-    if (!fresh_ || !built_ || diagnostic_.stage != Stage::failed || guarded_ || activated_ || mounted_ ||
-        diagnostic_.handles || owner != 0xffffffffu || word(device_ + 0xe4))
+    if (!fresh_ || !built_ || diagnostic_.stage != Stage::failed || guarded_ || mounted_ || diagnostic_.handles ||
+        owner != 0xffffffffu || word(device_ + 0xe4))
         return Result::busy;
     U32 found = 0;
     if (!identity() || !capture_state(diagnostic_.before)) return fail(Result::identity);
@@ -398,27 +396,14 @@ Result Stock121ReadOnlySession::mount_guarded() {
     return Result::ok;
 }
 bool Stock121ReadOnlySession::ready() const {
-    // Every session is fresh (begin_fresh is the only way in). The second return below and
-    // the activated_ branches in end() belong to the removed non-fresh session and never
-    // run; they stay because removing them changes the candidate (docs/architecture/build.md, "Build modes").
-    if (fresh_)
-        return diagnostic_.stage == Stage::mounted && diagnostic_.result == Result::ok && guarded_ && mounted_ &&
-               !activated_ && owner == XYF_ADDR(U32, this) && !denied && word(device_ + 0xe4) == 1 &&
-               word(device_ + 0xe8) == 1 && byte(0x11907ab4u) == 1 && byte(0x8807cac4u) == 0 &&
-               media_guarded(device_) && logs_muted() && irq_ready() && word(0x88073000u) == 0x11b00200u &&
-               word(0x11b0029cu) == diagnostic_.before.references && word(0x11b00298u) == 0x88072d8cu &&
-               byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
-               !word(0x11b002acu);
-    return diagnostic_.stage == Stage::mounted && diagnostic_.result == Result::ok && guarded_ && activated_ &&
-           mounted_ && owner == XYF_ADDR(U32, this) && !denied && word(device_ + 0xe4) == 1 &&
-           word(device_ + 0xe8) == 1 && byte(0x11907ab4u) == 1 && byte(0x8807cac4u) == 0 && media_guarded(device_) &&
-           logs_muted() && irq_ready() && word(0x88073000u) == 0x11b00200u &&
-           word(0x11b0029cu) == diagnostic_.before.references + 1 && word(0x11b00298u) == 0x88072d8cu &&
-           byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
-           !word(0x11b002acu);
+    // Every session is fresh: begin_fresh is the only way in.
+    return fresh_ && diagnostic_.stage == Stage::mounted && diagnostic_.result == Result::ok && guarded_ && mounted_ &&
+           owner == XYF_ADDR(U32, this) && !denied && word(device_ + 0xe4) == 1 && word(device_ + 0xe8) == 1 &&
+           byte(0x11907ab4u) == 1 && byte(0x8807cac4u) == 0 && media_guarded(device_) && logs_muted() && irq_ready() &&
+           word(0x88073000u) == 0x11b00200u && word(0x11b0029cu) == diagnostic_.before.references &&
+           word(0x11b00298u) == 0x88072d8cu && byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) &&
+           !word(0x11b002a4u) && !word(0x11b002a8u) && !word(0x11b002acu);
 }
-// Only in the XY Forever modes that offer "set default" (--xyf-boot, --xyf-usb):
-// every other image keeps the builder's ban on yaffs_write.
 Result Stock121ReadOnlySession::write_state_slot(const char* path, const services::Byte* data, U32 count,
                                                  services::Byte* readback, U32& step) {
     step = 0;
@@ -575,7 +560,7 @@ Result Stock121ReadOnlySession::reopen_read_only() {
 Result Stock121ReadOnlySession::repair_fresh(U32& step) {
     step = 0;
     if (!fresh_ || !built_ || diagnostic_.stage != Stage::failed || diagnostic_.result != Result::write_attempt ||
-        guarded_ || activated_ || mounted_ || diagnostic_.handles || owner != 0xffffffffu || word(device_ + 0xe4))
+        guarded_ || mounted_ || diagnostic_.handles || owner != 0xffffffffu || word(device_ + 0xe4))
         return Result::busy;
     step = 1;
     U32 found = 0;
@@ -622,17 +607,12 @@ Result Stock121ReadOnlySession::repair_fresh(U32& step) {
 Result Stock121ReadOnlySession::end() {
     if (diagnostic_.handles) return fail(Result::open_handles);
     if (guarded_ && !media_guarded(device_)) return fail(Result::device);
-    if (activated_ && !irq_ready()) return fail(Result::irq);
     if (mounted_) {
         // Keep every write gate installed through flush/checkpoint/deinit.
         ++mounts;
         const int result = call<int(U32, const char*, int)>(0x889fb02cu)(device_, "/yaffs2", 0);
         if (result || word(device_ + 0xe4)) return fail(Result::unmount);
         mounted_ = false;
-    }
-    if (activated_) {
-        if (call<int()>(0x88a344a8u)() != 1) return fail(Result::shutdown);
-        activated_ = false;
     }
     if (guarded_) {
         diagnostic_.denied_writes = denied;

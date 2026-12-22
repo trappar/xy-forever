@@ -93,7 +93,7 @@ class FileBootTest(unittest.TestCase):
         self.assertEqual((staging + size, scratch + scratch_size <= staging), (0x8C000000, True))
         for lo, hi in (
             (0x88A65BF8, 0x8AA65BF4),
-            (0x8AB00000, 0x8AB10000),
+            (0x8AB00000, 0x8AB8C000),
             (0x8B000000, 0x8B800000),
             (0x8C000000, 0x8C03C000),
         ):
@@ -167,7 +167,7 @@ class FileBootTest(unittest.TestCase):
     def test_timeouts_cover_owner_storage_work(self):
         self.assertLess(constant('role0_idle_ms'), constant('role0_cap_ms', BOOT_HEADER))
         # b enters ~0.53 s before a (measured on the device); a mounts (up to ~4.6 s seen), reads and hashes first.
-        self.assertGreaterEqual(constant('role1_boot_cap_ms', BOOT_HEADER), 20000)
+        self.assertGreaterEqual(constant('boot_transfer_ms', BOOT_HEADER), 20000)
 
 
 if __name__ == '__main__':

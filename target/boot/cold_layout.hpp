@@ -1,8 +1,7 @@
 #ifndef XYF_COLD_LAYOUT_HPP
 #define XYF_COLD_LAYOUT_HPP
-// Cold module + stack reservation (xyf_build.py layout()). The wide product layout,
-// every build mode's, specifies -DXYF_STACK_END=0x8ab8c000u: a 544 KiB code window to 0x8ab88000, stack to
-// 0x8ab8c000, below the stage-2 window (0x8ab90000). The whole range lies above
+// Cold module + stack reservation (xyf_build.py layout()), the same in every build
+// mode: a 544 KiB code window to 0x8ab88000, stack to 0x8ab8c000, below the stage-2 window (0x8ab90000). The whole range lies above
 // the stock allocator arena and below A's job region, where no stock reference,
 // stock allocation or outer LDR load exists (xyf_build.py check_memory_map;
 // docs/architecture/boot.md, "Memory map").
@@ -19,12 +18,8 @@
 // B's read-ahead buffer (link/file_client.hpp stream_buffer), above it; nothing on A.
 #define XYF_READ_BUFFER_BEGIN 0x8ac10000u
 #define XYF_READ_BUFFER_END 0x8ac20000u
-#ifndef XYF_STACK_END
-#define XYF_STACK_END 0x8ab10000u
-#elif XYF_STACK_END == 0x8ab8c000u
-// The stack watermark (file_boot, key_ui) paints from the module end, but in the
-// wide layout no lower than 32 KiB below the stack top (the stack and 16 KiB
-// under it, about what earlier builds painted), so a large code window costs no time.
+#define XYF_STACK_END 0x8ab8c000u
+// The stack watermark (file_boot, key_ui) paints from the module end, but no lower
+// than 32 KiB below the stack top (the stack and 16 KiB under it, about what earlier builds painted), so a large code window costs no time.
 #define XYF_STACK_PAINT_FLOOR (XYF_STACK_END - 0x8000u)
-#endif
 #endif

@@ -142,7 +142,6 @@ STORAGE_CALLS = {
     '889fb928',
     '889fbfe6',
     '889fbffc',
-    '88a344a8',
     '889fa848',
     '88a0145e',
 }
@@ -699,6 +698,10 @@ def check_memory_map():
             for k in ('BEGIN', 'END')
         )
 
+    require(
+        '#define XYF_STACK_END %#xu\n' % WIDE_STACK_END in header,
+        'cold_layout.hpp stack end differs from the memory map',
+    )
     require(declared('JOB_REGION') == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
     placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER)
     for name, own in (('BLOB_TABLE', BLOB_TABLE), ('READ_BUFFER', READ_BUFFER)):
@@ -1190,7 +1193,7 @@ def build(out, stock, boot, mode):
     reporter, inner, fixture = build_reporter(jobs, stock, plan)
     compile_module(jobs, plan)
     compile_descriptor(jobs, inner if plan.embedded else b'', fixture)
-    assemble_entry(jobs, plan)
+    jobs.assembly('entry', SOURCE / 'target/boot/storage_probe_entry.s')
     module_objects = module_object_names(plan)
     jobs.link('module', MODULE, plan.stack, 'xy_forever_cold_entry', module_objects)
     module, _ = verify_elf(out, 'module', MODULE, plan.stack)
@@ -1215,7 +1218,6 @@ def start_jobs(out, compiler, tools, plan):
     """The core objects compiled, and the runner for the rest with the mode's compiler flags."""
     commands = []
     flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory', 'trace_slot', 'trace_slot_zero'))
-    flags = [*flags, '-DXYF_STACK_END=%#xu' % plan.stack_end]
     if plan.mode in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
     if plan.mode in A_STAGE_IN:
@@ -1327,7 +1329,7 @@ def compile_module(jobs, plan):
         cpp('stage2', SOURCE / 'target/boot/stage2.cpp')
         jobs.assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
     if plan.file_boot:
-        for name in ('library', 'state', 'cold_library', 'manifest', 'package_record'):
+        for name in ('library', 'state', 'manifest', 'package_record'):
             cpp(name, target_file(SOURCE, name + '.cpp'))
         for name in JSON_MODULES:
             cpp(name, SOURCE / ('native/' + name + '.cpp'))
@@ -1381,20 +1383,6 @@ def compile_descriptor(jobs, payload, fixture):
     jobs.cpp('descriptor', descriptor)
 
 
-def assemble_entry(jobs, plan):
-    """The cold entry, its stack top from the mode's layout."""
-    entry_source = (SOURCE / 'target/boot/storage_probe_entry.s').read_text()
-    require('    P0.H = 0x8ab1;\n    P0.L = 0;\n' in entry_source, 'Cold entry stack setup changed')
-    entry_path = jobs.out / 'storage_probe_entry.s'  # stack top from the mode's layout
-    entry_path.write_text(
-        entry_source.replace(
-            '    P0.H = 0x8ab1;\n    P0.L = 0;\n',
-            '    P0.H = %#x;\n    P0.L = %d;\n' % (plan.stack_end >> 16, plan.stack_end & 0xFFFF),
-        )
-    )
-    jobs.assembly('entry', entry_path)
-
-
 def module_object_names(plan):
     """The objects linked into the cold module, each once (combined modes share objects)."""
     names = (
@@ -1427,7 +1415,7 @@ def module_object_names(plan):
         + (('fat_volume',) if plan.mtp else ())
         + (USB_MENU_MODULES + ('file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
         + (('stage2', 'stage2_enter') if plan.stage2_service else ())
-        + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
+        + (('library', 'state', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
         + ('crc32', 'crc32_blackfin')
         + plan.links
         + ('peer_services', 'peer_boot', 'hash', 'packet_engine', 'inflate', 'inflate_blackfin')

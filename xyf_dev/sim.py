@@ -51,7 +51,6 @@ def product_defines(version=None, mode='xyf-product', switches=None):
     switches = set(switches)
     flags = [
         '-DXYF_SIM=1',
-        '-DXYF_STACK_END=%#xu' % xyf_build.WIDE_STACK_END,
         '-DXYF_CENSUS_BASE=%#xu' % (xyf_build.REPORTER - xyf_build.CENSUS_BYTES),
         '-DXYF_CENSUS_BYTES=%#xu' % xyf_build.CENSUS_BYTES,
         '-DXYF_VERSION="%s"' % (version or release.VERSION),
