@@ -26,10 +26,10 @@ std::string link_text(const std::string& where) {
             return "/yaffs2" + alias.substr(host_root.size());
     return alias;
 }
+uint32_t object_type(const struct stat& st) { return S_ISLNK(st.st_mode) ? 2u : S_ISDIR(st.st_mode) ? 3u : 1u; }
 uint32_t object_type(const std::string& where) {
     struct stat st;
-    if (lstat(where.c_str(), &st)) return 0;
-    return S_ISLNK(st.st_mode) ? 2u : S_ISDIR(st.st_mode) ? 3u : 1u;
+    return lstat(where.c_str(), &st) ? 0 : object_type(st);
 }
 std::string parent_of(const std::string& where) {
     if (where == shared->root) return std::string();
@@ -179,15 +179,17 @@ int object_stat(uint32_t at, uint32_t* out) { // 889fa848; the request's path mu
 }
 uint32_t object_at(const std::string& where) {
     if (where.empty()) return 0;
-    if (where == blobs_path() && object_type(where) == 3) return blobs_folder();
-    if (parent_of(where) == blobs_path() && object_type(where)) {
+    struct stat st;
+    const uint32_t type = lstat(where.c_str(), &st) ? 0 : object_type(st);
+    const std::string file = type && st.st_nlink > 1 ? hardlink_of(where) : std::string();
+    if (where == blobs_path() && type == 3) return blobs_folder();
+    if (parent_of(where) == blobs_path() && type) {
         blobs_folder();
-        const auto file = blob_objects.files.find(where.substr(where.rfind('/') + 1));
-        if (file != blob_objects.files.end()) {
-            struct stat mode;
-            if (!lstat(where.c_str(), &mode)) w32(file->second + 0x34, mode.st_mode);
-            w32(file->second + 0x64, hardlink_of(where).empty() ? object_type(where) : 4u);
-            return file->second;
+        const auto blob = blob_objects.files.find(where.substr(where.rfind('/') + 1));
+        if (blob != blob_objects.files.end()) {
+            w32(blob->second + 0x34, st.st_mode);
+            w32(blob->second + 0x64, file.empty() ? type : 4u);
+            return blob->second;
         }
     }
     uint32_t i = 0;
@@ -199,11 +201,9 @@ uint32_t object_at(const std::string& where) {
     const uint32_t at = objects_base + i * object_bytes;
     memset(host(at), 0, object_bytes);
     w32(at + 0x1c, object_at(parent_of(where)));
-    w32(at + 0x64, object_type(where));
-    struct stat mode;
-    if (!lstat(where.c_str(), &mode)) w32(at + 0x34, mode.st_mode);
+    w32(at + 0x64, type);
+    if (type) w32(at + 0x34, st.st_mode);
     w32(at + 8, yaffs_device);
-    const std::string file = hardlink_of(where);
     if (!file.empty()) { // type 4, its equivalent object
         w32(at + 0x64, 4);
         w32(at + 0x68, object_at(file));

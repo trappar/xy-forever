@@ -14,6 +14,7 @@ cycle counter, cache and stack pointer from the board), and a hosted source's de
 memory, so every CRC identity check runs against the real bytes.
 """
 
+import atexit
 import json
 import os
 import shutil
@@ -202,12 +203,26 @@ def copy_seed(seeded, root):
     return root
 
 
-def seed(root, image=None):
+def seed(root, image=None, listed=True):
     """A typical library: opxy-121 (the default) and opxy-121-stock, both the stock 1.2.1
     os.ldr (a plain official image), and state-a.json naming the default; content/ with a stand-in
-    op1_factory.json. Returns root."""
+    op1_factory.json. listed: with OP-XY 1.2.1's content list, as after the menu's first start; without it each start
+    makes it first (test_sim_startup.py: PreparedDisk). Returns root."""
     root = Path(root)
-    image = image if image is not None else STOCK_OS.read_bytes()
+    if image is None and not root.exists():  # one made for all of this process's
+        key = 'listed' if listed else 'plain'
+        if key not in _seeds:
+            folder = tempfile.mkdtemp(prefix='xyf-seed-')
+            atexit.register(shutil.rmtree, folder, ignore_errors=True)
+            _seeds[key] = _write_seed(Path(folder) / 'yaffs2', STOCK_OS.read_bytes(), listed)
+        return copy_seed(_seeds[key], root)
+    return _write_seed(root, STOCK_OS.read_bytes() if image is None else image, listed)
+
+
+_seeds = {}  # seed()'s, by kind
+
+
+def _write_seed(root, image, listed):
     base = root / 'xy-forever'
     for entry, name in (('opxy-121', 'OP-XY 1.2.1'), ('opxy-121-stock', 'OP-XY 1.2.1 (stock copy)')):
         folder = base / 'firmware' / entry
@@ -221,7 +236,17 @@ def seed(root, image=None):
     (root / 'firmware.version').write_text('1.2.1\n')
     content = root / 'content'  # the OS's content folder (writable), a stand-in catalog
     content.mkdir(exist_ok=True)
-    (content / 'op1_factory.json').write_text('{"xyf_sim": "stand-in op1_factory.json"}\n')
+    catalog = b'{"xyf_sim": "stand-in op1_factory.json"}\n'
+    (content / 'op1_factory.json').write_bytes(catalog)
+    if listed:
+        lines = '%s  op1_factory.json\n' % sha256_hex(catalog)
+        official = base / 'content-official'
+        official.mkdir(exist_ok=True)
+        (official / 'op1_factory.json').write_bytes(catalog)
+        for folder in (official, base / 'firmware/opxy-121'):
+            (folder / 'content.sha256').write_text(lines)
+        (base / 'firmware/opxy-121/firmware.version').write_text('1.2.1+0\n')
+        (base / 'tmp').mkdir(exist_ok=True)
     return root
 
 

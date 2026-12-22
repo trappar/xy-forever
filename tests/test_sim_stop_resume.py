@@ -47,7 +47,7 @@ def rows(folder='fixture', count=MEMBERS):
 class ImportStopResume(unittest.TestCase):
     """A pack import in the boot plan, stopped or cut in each of its phases."""
 
-    sim_setup = I.PackSetup.setUp
+    sim_setup, content_listed = I.PackSetup.setUp, I.PackSetup.content_listed
     connect = I.PackSetup.connect
     wait = I.PackSetup.wait
     change = I.PackSetup.change

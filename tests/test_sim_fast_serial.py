@@ -124,7 +124,6 @@ class FastSerialTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-fast-serial-')
         cls.out = sim.build()
-        cls.seeded = sim.seed(Path(cls.tmp.name) / 'seed')
         cls.runs = 0
 
     @classmethod
@@ -134,7 +133,7 @@ class FastSerialTest(unittest.TestCase):
     def start(self, stock_serial=False):
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
+        sim.seed(self.dir / 'yaffs2')
         machine = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
         )

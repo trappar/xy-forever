@@ -75,18 +75,19 @@ class SimulatorTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-sim-')
         cls.out = sim.build()  # the default variant `uv sync` built
-        cls.seeded = sim.seed(Path(cls.tmp.name) / 'seed')
         cls.runs = 0
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def setUp(self, **options):
-        """options: sim.Simulator's (ask, faults) for this run."""
+    def setUp(self, settings=None, **options):
+        """settings: another settings.json before the start; options: sim.Simulator's (ask, faults) for this run."""
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
+        sim.seed(self.dir / 'yaffs2')
+        if settings is not None:
+            (self.dir / 'yaffs2/xy-forever/settings.json').write_bytes(settings)
         self.sim = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt', **options
         ).start()

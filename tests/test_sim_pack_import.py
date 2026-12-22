@@ -49,6 +49,8 @@ def fixture():
 class PackSetup(unittest.TestCase):
     """A simulator with test.tfw in the inbox and the helpers to turn packs on and boot (no tests of its own)."""
 
+    content_listed = True  # sim.seed's listed; False: the menu's start makes the list, from the test's own files
+
     connect = S.SimulatorTest.connect
     wait = S.SimulatorTest.wait
 
@@ -56,7 +58,7 @@ class PackSetup(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix='xyf-pack-import-')
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name)
-        self.root = sim.seed(path / 'yaffs2')
+        self.root = sim.seed(path / 'yaffs2', listed=self.content_listed)
         self.inbox = self.root / 'xy-forever/inbox'
         self.inbox.mkdir(exist_ok=True)
         self.data = fixture()
