@@ -30,7 +30,7 @@ bool differs(const uint8_t* back, const uint8_t* want, uint32_t bytes, const cha
         if (back[i] == want[i]) continue;
         char text[96];
         snprintf(text, sizeof(text), line, at + i, back[i], want[i]);
-        stock_log(text);
+        if (*line) stock_log(text);
         any = true;
     }
     return any;
@@ -81,7 +81,7 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
         if (header[13]) aes.batch(chain, chunk, n * 512); // mutates padding too, once before write retries
         if (boot_fault(2)) chunk[n * 512 / 2] ^= 1;
         if (boot_fault(6)) chunk[n * 512 / 2 + 4] ^= 1;
-        const uint32_t bad = boot_fault(4) ? sectors / 2 : boot_fault(8) ? sectors - 1 : sectors;
+        const uint32_t bad = boot_fault(4) ? sectors / 2 : boot_fault(8) || boot_fault(12) ? sectors - 1 : sectors;
         const bool here = s <= bad && bad < s + n;
         uint8_t& byte = here ? image[bad * 512 + 9] : chunk[0];
         byte ^= here;
@@ -94,13 +94,17 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
         const uint32_t bytes = size - s * 512 < 512 ? size - s * 512 : 512;
         // 88a06f22 resets R7 per sector: only the LAST sector's mismatch survives.
         // In particular the aligned-size extra sector compares no bytes and clears it.
-        mismatch = differs(back, image + s * 512, bytes, " verify failed at %u. 0x%02x != 0x%02x", s * 512);
+        mismatch = differs(back, image + s * 512, bytes, boot_fault(12) ? "" : " verify failed at %u. 0x%02x != 0x%02x",
+                           s * 512);
     }
     if (!mismatch) {
         if (!boot_fault(3)) stock_log("finally, write sector 0");
-        header[8] ^= boot_fault(10);
-        while (boot_write(0, header, 1)) {}
-        header[8] ^= boot_fault(10);
+        uint8_t kept[512];
+        memcpy(kept, header, 512);
+        kept[8] ^= boot_fault(10);
+        if (boot_fault(13)) kept[0] = 2;
+        if (boot_fault(14)) kept[13] ^= 1;
+        while (boot_write(0, kept, 1)) {}
         while (boot_read(0, back, 1)) {}
         back[8] ^= boot_fault(11);
         mismatch = differs(back, header, 512, "  verify failed at %u. 0x%02x != 0x%02x", 0);

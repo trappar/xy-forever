@@ -29,6 +29,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). USB and the forbidden t
   (`11802920`), reads the new partition back, decrypts it in code and compares its CRC-32 with the sent image's. On a
   mismatch it never returns to the writer: it selects partition 0 and restarts, with the version before still active.
   The same at the writer's first "verify failed at" for the body (`88a0719e`): after a mismatch it still erases the
-  other partition (`88a070fc`). For sector 0 (`88a07178`) the new header is on the flash already, and the reader takes
-  partition 1 whenever its active byte is set: no restart then; the install fails and can be repeated.
-  Should the line not come, the check runs on the staging afterwards, and the install fails.
+  other partition (`88a070fc`).
+- **No whole version left:** an install can still fail past that point (a wrong sector 0, `88a07178`, or a log line that
+  never came: then the check runs on the staging afterwards). The writer's result doesn't tell, so XY Forever reads which
+  partition the reader would take before and after it, and `verify` accepts only that one, with version 3 and byte 13 as
+  the writer meant them. When neither the version before nor the new one is whole (`boot_whole` 0), the menu, which runs
+  from RAM, refuses every restart and OS start, its own refusal above included, until an install or uninstall checks.

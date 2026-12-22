@@ -217,21 +217,32 @@ U32 validate_image(U32 size, bool uninstall, const uint8_t* previous) {
     return P::s_ok;
 }
 
+// The partition the stock reader opens at the next start: 1 while its active byte is set, else 2, and it never tries
+// the other (88a072d4, 88a07480). Left selected, its sector 0 in the read-back buffer. 0: none, or it can't be read.
+U32 boot_partition() {
+    uint8_t* const back = XYF_PTR(uint8_t*, readback_buffer);
+    for (U32 p = 1; p <= 2; ++p) {
+        for (U32 tries = 0;; ++tries) {
+            cache_lines(readback_buffer, 512, true);
+            if (select_partition(p) == 0 && read_sector0(0, back) == 0) break;
+            if (tries == 2) return 0;
+        }
+        cache_lines(readback_buffer, 512, true);
+        if (back[12]) return p;
+    }
+    return 0;
+}
+
 // Read the freshly written boot partition back and compare every byte.
 U32 verify(U32 size, U32 crc) {
     uint8_t* back = XYF_PTR(uint8_t*, readback_buffer);
-    U32 active = 0;
-    for (U32 p = 1; p <= 2 && !active; ++p) {
-        if (select_partition(p) != 0) continue;
-        cache_lines(readback_buffer, 512, true);
-        if (read_sector0(0, back) == 0) {
-            cache_lines(readback_buffer, 512, true);
-            if (header_matches(back, size, crc)) active = p;
-        }
-    }
+    // The reader opens other versions differently, and byte 13 says if it decrypts: both as the writer meant them.
+    const U32 first = boot_partition();
+    const U32 active =
+        first && header_matches(back, size, crc) && back[13] == XYF_PTR(const uint8_t*, writer_header)[13] ? first : 0;
     result.verify_partition = active;
     U32 code = P::s_install;
-    if (active && select_partition(active) == 0) {
+    if (active) {
         code = P::s_ok;
         const U32 sectors = (size >> 9) + 1; // as the stock reader 88a07240
         for (U32 s = 0; s < sectors && code == P::s_ok; s += readback_sectors) {

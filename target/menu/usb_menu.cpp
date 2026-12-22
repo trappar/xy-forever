@@ -27,7 +27,7 @@ bool accept_image(bool uninstall, bool descriptor, uint32_t size, const uint8_t*
 }
 
 bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {
-    return xyf::usbp::get32(sector) >= 2 && xyf::usbp::get32(sector + 4) == size &&
+    return xyf::usbp::get32(sector) == 3 && xyf::usbp::get32(sector + 4) == size &&
            xyf::usbp::get32(sector + 8) == crc && sector[12] != 0 && sector[13] <= 1;
 }
 

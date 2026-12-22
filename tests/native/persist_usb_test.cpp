@@ -79,6 +79,7 @@ struct JobView {
 };
 void job_view(JobView& v) { v = {42, 2}; }
 void plan_progress(U32, U32, const char*) {}
+bool must_install() { return false; }
 bool page_claim() { return page_busy(); }
 U32 page_serving() { return s_ok; }
 U32 page_mount() { return 0; }

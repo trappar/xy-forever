@@ -11,7 +11,9 @@
 #include "menu/usb_menu_mtp_session.hpp"
 #include "menu/usb_menu_settings.hpp"
 #include "menu/usb_menu_uninstall.hpp"
+#include "menu/usb_menu_install.hpp"
 namespace xy_forever { namespace usb_menu {
+bool must_install() { return !boot_whole; }
 U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
     const U32 code = check_id ? uninstall_begin(false, check_id) : U32(P::s_refused);

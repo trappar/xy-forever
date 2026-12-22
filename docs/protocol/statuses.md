@@ -7,15 +7,16 @@ Part of the [XY Forever serial protocol 1.52](../PROTOCOL.md).
 
 Every reply starts with one. A tool shows a code it does not know by number and treats it as a failure. Besides the errors listed under each command, these can
 come to any command, as the status alone (whatever its `on_error` says): `state`, to any command but `hello`: the device has not answered a `hello` since it
-started; nothing was done. `unsupported`, to any command but `hello`: this build does not answer the type (it is not in `cmds`). `busy`, to any command but
-`hello`: the OP-XY is busy: every command whose `while_busy` does not answer gets it (the rule `busy`; 1.48: one rule for every kind of work, `service.hold`
-included, `settings.get` and `menu.converge`'s report answered); `job.status` says which job. `waiting`, to any command but `hello`: 1.23: the device asks
-(`trust`); send it again. `declined`, to any command but `hello`: 1.23: not allowed until unplugged or restarted. `serial_off`, to any command but `hello`:
-1.25: USB mode is MTP (`serial`); answered at once. `booting`, to any command but `hello`, `diag.status`, `diag.menu_log`, `screen.read`, `job.status`,
-`job.cancel`, `settings.get`: 1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, for every command whose
-`while_busy` does not answer (the rule `busy`; 1.48: `menu.converge` answers only its report; the test-only diagnostics answer too) (an untrusted one gets it
-for all); MTP answers `Device_Busy`. `not_ready`, to any command but `hello`: 1.47: the settings are not read yet, before any other check but `state`,
-`serial_off` and `booting`; answered at once, nothing asked: send it again.
+started; nothing was done. Also for `device.reboot`, `menu.continue`, `library.boot` and `menu.converge`: an install failed after the version before was gone,
+and only another install (or uninstall) that checks allows a restart. `unsupported`, to any command but `hello`: this build does not answer the type (it is not
+in `cmds`). `busy`, to any command but `hello`: the OP-XY is busy: every command whose `while_busy` does not answer gets it (the rule `busy`; 1.48: one rule for
+every kind of work, `service.hold` included, `settings.get` and `menu.converge`'s report answered); `job.status` says which job. `waiting`, to any command but
+`hello`: 1.23: the device asks (`trust`); send it again. `declined`, to any command but `hello`: 1.23: not allowed until unplugged or restarted. `serial_off`,
+to any command but `hello`: 1.25: USB mode is MTP (`serial`); answered at once. `booting`, to any command but `hello`, `diag.status`, `diag.menu_log`,
+`screen.read`, `job.status`, `job.cancel`, `settings.get`: 1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, for
+every command whose `while_busy` does not answer (the rule `busy`; 1.48: `menu.converge` answers only its report; the test-only diagnostics answer too) (an
+untrusted one gets it for all); MTP answers `Device_Busy`. `not_ready`, to any command but `hello`: 1.47: the settings are not read yet, before any other check
+but `state`, `serial_off` and `booting`; answered at once, nothing asked: send it again.
 
 | Code | Name | Since | Meaning |
 |---|---|---|---|

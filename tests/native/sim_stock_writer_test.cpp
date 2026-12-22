@@ -360,7 +360,7 @@ TEST_CASE("B's look at the new partition before the writer commits it") {
             REQUIRE(looked == (kind != 8));
             if (kind == 8) continue;
             REQUIRE(bool(writer_header_area[13]) == encrypted);
-            REQUIRE(matches == (kind != 5 && kind != 7));
+            REQUIRE(matches == (kind != 5 && kind != 7 && kind != 9));
             REQUIRE(opens == (kind == 0 || (kind == 1 && !encrypted)));
             if (kind) continue;
             selected = 2; // as while the writer runs
@@ -374,6 +374,22 @@ TEST_CASE("B's look at the new partition before the writer commits it") {
     otp_written = true;
     fault = 0;
     at_commit = nullptr;
+}
+
+TEST_CASE("B's read-back of sector 0: only as the stock reader opens what the writer wrote") {
+    namespace P = xyf::usbp;
+    uint32_t written = 0;
+    REQUIRE(install(1, true, no_fault, 0, written) == P::s_ok);
+    uint32_t header[3];
+    memcpy(header, media[1].data(), 12);
+    const auto look = [&] { return b_install::verify(header[1], header[2]); };
+    REQUIRE(look() == P::s_ok);
+    SUBCASE("another version") { media[1][0] = 2; }
+    SUBCASE("byte 13 says it is plain") { media[1][13] ^= 1; }
+    SUBCASE("the other partition is still active: the reader takes that one") { media[0][12] = 1; }
+    SUBCASE("neither is active") { media[1][12] = 0; }
+    REQUIRE(look() == P::s_install);
+    REQUIRE((b_install::result.verify_partition == 0 && selected == 0));
 }
 
 TEST_CASE("both roles match the stock failure and commit paths") {
@@ -397,16 +413,14 @@ TEST_CASE("B's install read-back: a failed select or media call at every one") {
         installed(P::s_ok, written, old_active);
         const int32_t selects = all_selects, in_writer = writer_selects;
         const int calls = io_calls, writer_calls = writer_io;
-        REQUIRE((in_writer == int32_t(target) + 2 && selects == in_writer + int32_t(target) + 2 && writer_calls > 4));
+        REQUIRE((in_writer == int32_t(target) + 2 && selects == in_writer + int32_t(target) + 1 && writer_calls > 4));
         for (int32_t k = 1; k <= selects; ++k) { // a select that switches the partition, then fails
             CAPTURE(k);
             const b_install::U32 code = install(r, old_active, k, 0, written);
             installed(code, written, old_active);
             if (k == 1) REQUIRE(code == P::s_install); // the writer's first: it writes nothing
             else if (k <= in_writer) REQUIRE(code == P::s_ok); // the writer selects again
-            if (k == in_writer + int32_t(target) + 1) // reselecting the partition it found
-                REQUIRE((code == P::s_install && b_install::result.verify_partition == target &&
-                         b_install::result.verify_sectors == 0));
+            else REQUIRE(code == P::s_ok); // so does the read-back
         }
         for (int k = 1; k <= calls; ++k) { // a failed media read, write or trim
             CAPTURE(k);

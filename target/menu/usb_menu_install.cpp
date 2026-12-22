@@ -237,7 +237,9 @@ void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
 // before (docs/hardware/boot-partition.md). So when it logs that sector 0 comes next, the new partition is read back and decrypted
 // here, in code, and its CRC-32 compared with the sent image's.
 static U32 install_reply XYF_DATA = 0;   // the request a refusal answers: type << 8 | seq (0: a job's install)
-static U32 install_checked XYF_DATA = 0; // this install's image was looked at before its sector 0
+// The new image before its sector 0: 0 not looked at (the writer's line never came), 1 wrong, 2 it opens.
+static U32 install_checked XYF_DATA = 0;
+U32 boot_whole XYF_DATA = 1;
 // The even words are one AES-256-CBC stream over the whole image, the odd ones plain (11a02170 with a stride of 2).
 // chain: the cipher block before these words, then their last one.
 void open_words(const xyf_core::crypto::Aes256& aes, uint32_t* chain, uint32_t* words, U32 count) {
@@ -286,7 +288,8 @@ bool image_opens(U32 size, U32 crc, bool written) {
     return running == crc;
 }
 // From the writer's log hook. Returning would let it write sector 0 or, after a mismatch of its own, erase the other
-// partition all the same: a refusal restarts instead, with the version that ran before whole and active.
+// partition all the same: a refusal restarts instead, with the version that ran before whole and active. Without such a
+// version (boot_whole) the writer goes on and write_staged says that it failed.
 static void install_refuse() {
     unhook_logs();
     for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
@@ -304,14 +307,12 @@ static void install_refuse() {
 }
 
 void install_commit() {
-    install_checked = 1;
-    if (!image_opens(put_expected, result.put_crc, true)) install_refuse();
+    install_checked = image_opens(put_expected, result.put_crc, true) ? 2 : 1;
+    if (install_checked == 1 && boot_whole) install_refuse();
 }
-// Sector 0's own mismatch comes after it was written. The stock reader takes partition 1 whenever its active byte is
-// set and never tries the other (88a072d4, 88a07480), so the version before might not start: no restart here.
-// write_staged looks again when the writer is done, and the menu, still running, can install again.
+// Sector 0's own mismatch comes after it was written: too late for the version before, write_staged looks again.
 void install_mismatch() {
-    if (!install_checked) install_refuse();
+    if (!install_checked && boot_whole) install_refuse();
 }
 
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
@@ -348,6 +349,8 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         progress_total = (put_expected >> 9) + 1;   // the sectors the writer writes and verify reads (88a07240)
         install_progress(1, 0, progress_total);
         install_checked = 0;
+        const U32 before = boot_partition(); // what the next start opens: did the writer change that?
+        const U32 before_crc = xyf::crc::update(0, XYF_PTR(const uint8_t*, readback_buffer), 512);
         hook_logs();
         result.install_written = write_boot(staged, put_expected);
         unhook_logs();                              // before any session step (verify ticks)
@@ -355,22 +358,25 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         // The writer may have encrypted the staging in place: never write it again.
         result.put_ok = 0;
         beacon(step_writer_done, result.install_written);
-        // Past its commit it returns 0 for a mismatch in sector 0, and a failed first select returns the raw error, with
-        // nothing written. Reported as written: the version before is gone.
-        const bool committed = install_checked || result.install_written == put_expected;
-        result.install_written = committed ? put_expected : 0;
-        code = committed ? verify(put_expected, result.put_crc) : P::s_install;
-        // The line before sector 0 never came: too late to keep the version before, not to say so.
-        if (code == P::s_ok && !install_checked && !image_opens(put_expected, result.put_crc, false))
-            code = P::s_install;
-        // A failed writer stops before its own select 0 (verify ends with one): back to the
-        // user partition here, or a's engine refuses all storage until a restarts.
-        if (!committed)
-            for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
+        // Its result doesn't tell what is left: a failed first select returns the raw error with nothing written, and
+        // after a mismatch it returns 0 with the version before gone. The flash does.
+        code = P::s_install;
+        const U32 after = boot_partition();
+        if (!before || after != before ||
+            xyf::crc::update(0, XYF_PTR(const uint8_t*, readback_buffer), 512) != before_crc) {
+            code = verify(put_expected, result.put_crc);
+            if (code == P::s_ok && install_checked != 2 && !image_opens(put_expected, result.put_crc, false))
+                code = P::s_install;
+            boot_whole = code == P::s_ok;
+        }
+        // Written, with an error: no whole version is left, and the host says so.
+        result.install_written = code == P::s_ok || !boot_whole ? put_expected : 0;
+        // Back to the user partition, or a's engine refuses all storage until a restarts.
+        for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
         say(code == P::s_ok ? "Install finished and verified." : "Install FAILED.",
             code == P::s_ok ? "Restart to use it." :
-            committed       ? "Do not turn off. Install again." :
-                              "Use the dev menu to recover if needed.");
+            boot_whole      ? "The version installed before stays." :
+                              "Do not turn off. Install again.");
         put_expected = 0;
         beacon(step_verify_done, code | result.verify_partition << 8 | result.verify_mismatch << 16);
     }

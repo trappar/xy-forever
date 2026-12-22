@@ -416,6 +416,22 @@ class PreviousUninstall(UninstallBase):
         self.boots_previous()
 
     @pytest.mark.gate
+    def test_a_boot_image_that_fails_too_late_keeps_the_menu_until_the_uninstall_works(self):
+        """No whole version is left (3, then 1 on top of it): no restart. Uninstalling again repairs it."""
+        boots = self.sim.status()['b_boots']
+        for fault in (3, 1):
+            self.sim.set('boot_fault', fault)
+            self.restore()
+            self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed check')
+            self.assertEqual(self.dev.call(ids.REBOOT, struct.pack('<I', 2))[0], ids.S_STATE)
+        self.sim.set('boot_fault', 0)
+        self.assertEqual(self.sim.status()['b_boots'], boots)
+        self.assertTrue((self.root / 'xy-forever/firmware').is_dir())
+        self.restore()
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+        self.wait(lambda: self.sim.status()['b_boots'] > boots, 'its restart')
+
+    @pytest.mark.gate
     def test_a_failed_restore_says_to_finish_or_undo_it(self):
         self.fault(7, kind=1)  # the second stock file
         self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed restore')

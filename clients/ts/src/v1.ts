@@ -125,7 +125,7 @@ export function statusName(code: number): string {
 }
 /** Statuses any command but those excepted can get, as the status alone. */
 export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly except: readonly CommandName[]; readonly doc: string }[] = [
-  { status: "state", except: ["hello"], doc: "the device has not answered a `hello` since it started; nothing was done" },
+  { status: "state", except: ["hello"], doc: "the device has not answered a `hello` since it started; nothing was done. Also for `device.reboot`, `menu.continue`, `library.boot` and `menu.converge`: an install failed after the version before was gone, and only another install (or uninstall) that checks allows a restart" },
   { status: "unsupported", except: ["hello"], doc: "this build does not answer the type (it is not in `cmds`)" },
   { status: "busy", except: ["hello"], doc: "the OP-XY is busy: every command whose `while_busy` does not answer gets it (the rule `busy`; 1.48: one rule for every kind of work, `service.hold` included, `settings.get` and `menu.converge`'s report answered); `job.status` says which job" },
   { status: "waiting", except: ["hello"], doc: "1.23: the device asks (`trust`); send it again" },
