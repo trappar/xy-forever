@@ -13,6 +13,8 @@ XYF_SHARED_CONST char upload[] = "recovery-121.tfw";
 XYF_SHARED_CONST char edited[] = "/yaffs2/xy-forever/edited-121";
 // A folder left by a check that ended without the complete list: the menu then never repeats it by itself.
 XYF_SHARED_CONST char checked[] = "/yaffs2/xy-forever/recovery/checked";
+// A folder left by a check that a read or write error ended: the next start tries once more, then leaves `checked`.
+XYF_SHARED_CONST char retry[] = "/yaffs2/xy-forever/recovery/retry";
 // A list without a pack manifest. Firmware versions that predate boot.recovery still trace
 // every pack-records/*/xyf-pack-v1.sha256 and so retain the exact same sealed blobs.
 XYF_SHARED_CONST char pin_dir[] = "/yaffs2/xy-forever/pack-records/.stock-recovery";

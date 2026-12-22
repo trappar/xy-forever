@@ -12,6 +12,7 @@ static U32 recovery_start(bool menu) {
     recovery_checked = recovery_os = recovery_content = 0;
     auto& c = cslot();
     c.verify_stock = true;
+    c.unreadable = false;
     xc::note(c.job, "Checking stock OS");
     c.job.total = stock_bytes() + official_bytes(); // done, total: bytes (the files are very uneven)
     c.job.list.capacity = 3 * xc::text_capacity; // OS read uses list + record + plan, all idle
@@ -217,6 +218,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         }
         j.source = good ? 0 : 1;
         cslot().bad_blob = !good && r != xc::x_missing;
+        cslot().unreadable = false;
         j.leg = asset_begin;
         return;
     }
@@ -247,6 +249,8 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     if (result != xyf::managed_asset::ready) {
         // A source that is missing, cannot be read or has other bytes: the next one. Nothing but scratch was written.
         const bool next = result == xyf::managed_asset::source || a.stage == xyf::managed_asset::stat_kept;
+        if (a.stage == xyf::managed_asset::open_source || a.stage == xyf::managed_asset::copy_read)
+            cslot().unreadable = true; // the retry's reason (recovery_mark), if no other source has it
         xyf::managed_asset::abandon(a, io);
         if (next && !io.lost()) {
             ++j.source;

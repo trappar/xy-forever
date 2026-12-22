@@ -72,6 +72,17 @@ The full unmount and mount still run when the volume has no checkpoint (`+0xec`)
 deleted objects (`+0xdbc`, `+0xdc0`; a read-write mount empties them, `88a00c90`) are not empty, or when a handle is open
 (`889faffa`). The first change drops the checkpoint (`88a0500a`), so a power cut leaves what it left before.
 
+## yaffs's garbage collection
+
+A write first collects a block when few are erased. After a very large delete that made a write about 3 ms slower
+(2 MB: 1.97 s, not 0.46 s) until the leftovers are gone: at most about 900 writes, 3-7 s in all, once.
+
+`889ff1be(device, background)` is the collector, `+0x14c` the erased blocks, `+0xd90` its misses in a row. In the
+background it looks for a block with at most `(misses + 2) * 2` pages in use (`889ff196`; at least 4, at most 8 of 16)
+and searches at most 100 blocks per call (`889ff1b4`), of 4,608: a call that collects nothing does not mean there is
+nothing to collect. Collecting ahead while the menu is idle was tried and dropped: a few misses ended it early, and it
+only moves work that ends by itself.
+
 ## A install staging
 
 The [RAM-only A staging transport](a-install-staging.md) uses existing owned

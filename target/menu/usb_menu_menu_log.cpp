@@ -89,8 +89,8 @@ void menu_log_load() {
 // piece at a time, closed, read back whole against its CRC-32; the old file removed, the .part renamed onto it.
 // a plan's write takes them in steps (menu_log_steps, at most menu_log_step_ms a pass), so the menu loop runs and
 // the progress screen draws meanwhile; it rides the plan job's window, whose holder keeps every other a_serving away.
-// The jobs wait for its end (menu_log_saving, home_pump): A refuses a link to a blob while B holds any file open. The
-// write waits only for the link (a keepalive goes out after a slow request) and is dropped when the link is lost.
+// The jobs wait for its end (menu_log_saving, home_pump): A refuses a link to a blob while B holds any file open. A
+// keepalive still out (a slow request) is no reason to stop: the next request waits for its answer.
 // Wherever a write ended, its .part may be the only copy (menu.txt already removed): the next one publishes it first.
 // A write whose handles went (an op 8 or 9 since its last step: file_client::mount_epoch; the plan's job ended, which
 // closes its window) is dropped: the next write starts again. The menu's own writes (quiet, before a boot) run whole:
@@ -188,7 +188,7 @@ U32 menu_log_steps(bool whole = false) {
         }
         case mw_close:
 #if defined(XYF_SIM)
-            if (!whole && ::xyf_sim::log_kept_open()) return code;
+            if (!whole && menu_link::usb_link_up() && ::xyf_sim::log_kept_open()) return code;
 #endif
             code = fc::close_write(w.fd, mounted);
             w.fd = -1;
@@ -284,9 +284,6 @@ void menu_log_turn() {
     if (!plan_steps_now) menu_log_plan_step = 0;
     MenuLogWrite& w = menu_log_writing;
     if (w.step != mw_idle) { // a plan's write, its next steps
-        if (!writes_due || !job_running() || !menu_link::usb_link_up())
-            return menu_log_drop(); // the plan's job (its window) or A gone: the jobs wait for no lost write
-        if (!menu_link::usb_idle()) return; // a keepalive on its way: the next pass
         if (menu_log_steps() == P::s_ok) menu_log_plan_step = plan_step_now;
         return;
     }

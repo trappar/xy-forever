@@ -260,6 +260,12 @@ class Upgrade(OfficialSetup):
         (self.root / packs.CONFIG).write_bytes(native_json.config_document({'base': 'opxy-121'}))
         if 'cannot_succeed' in self.id():
             (self.root / 'content/display/synth.svg').unlink()
+        if 'cannot_be_read' in self.id():
+            unread = self.root / 'content/display/synth.svg'
+            unread.chmod(0)
+            self.addCleanup(unread.chmod, 0o644)
+        if 'error' in self.id():
+            (self.base / 'blobs').write_bytes(b'')  # no blob can be saved
 
     def check_ended(self, name):
         """This start's checks, once one left this file or folder in recovery/."""
@@ -292,7 +298,64 @@ class Upgrade(OfficialSetup):
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
         self.restart()
         self.assertEqual(self.checks(), 0)
+        self.assertEqual(self.screen(), [])  # no error: no line
         self.boot(shown=False)
+
+    def screen(self):
+        """Home's status lines about the copy, every start."""
+        log = self.sim.log.read_text(errors='replace').splitlines()
+        return [x.split('] menu: line: ', 1)[1] for x in log if '] menu: line: Recovery files' in x]
+
+    def said(self):
+        return [x.split(' | ', 1)[1] for x in menu_log.live(self.dev)[3] if 'stock recovery files not saved' in x]
+
+    @pytest.mark.gate  # two starts with the check, one without
+    @pytest.mark.uses('host/sim/')
+    def test_an_error_is_tried_once_more_then_never_again(self):
+        self.assertEqual(self.check_ended('retry'), 1)
+        self.assertEqual(self.said(), ['error | 18 | the next start tries again'])
+        self.assertEqual(self.screen(), adopt.UNSAVED[:1])
+        self.restart()
+        self.assertEqual(self.check_ended('checked'), 1)
+        self.assertEqual(self.said(), ['error | 18 | not tried again'])
+        self.assertEqual(self.screen(), adopt.UNSAVED)
+        self.assertFalse((self.recovery / 'retry').exists())
+        self.restart()
+        self.assertEqual(self.checks(), 0)
+        self.client_check_changes_nothing('checked')
+
+    def client_check_changes_nothing(self, mark):
+        """A client's check that an error ends (boot.recovery): the same mark, no line, no promise in the log."""
+        marks = lambda: [name for name in ('retry', 'checked') if (self.recovery / name).exists()]
+        screen, said = self.screen(), self.said()
+        self.assertEqual((marks(), self.dev.call(ids.RECOVERY, struct.pack('<I', 1))[0]), ([mark], 0))
+        self.sim.until(lambda: self.said() != said, 'the check ended')
+        self.sim.settle()
+        self.assertEqual((marks(), self.screen()), ([mark], screen))
+        self.assertEqual(self.said(), [*said, 'error | 18'])
+
+    @pytest.mark.gate  # two starts with the check
+    @pytest.mark.uses('host/sim/')
+    def test_a_factory_file_that_cannot_be_read_is_tried_once_more(self):
+        self.assertEqual(self.check_ended('retry'), 1)
+        self.assertEqual(self.said(), ['error | 5 | the next start tries again'])
+        (self.root / 'content/display/synth.svg').chmod(0o644)
+        self.restart()
+        self.assertEqual(self.check_ended('content.sha256'), 1)
+        self.assertFalse((self.recovery / 'retry').exists() or (self.recovery / 'checked').exists())
+        self.assertEqual(self.screen(), adopt.UNSAVED[:1])
+
+    @pytest.mark.gate  # two starts with the check
+    @pytest.mark.uses('host/sim/')
+    def test_an_error_gone_at_the_next_start_leaves_the_copy(self):
+        self.assertEqual(self.check_ended('retry'), 1)
+        self.client_check_changes_nothing('retry')
+        (self.base / 'blobs').unlink()
+        self.restart()
+        self.assertEqual(self.check_ended('content.sha256'), 1)
+        self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list())
+        self.assertFalse((self.recovery / 'retry').exists() or (self.recovery / 'checked').exists())
+        self.assertEqual(self.screen(), adopt.UNSAVED[:1])
 
 
 class ArchiveSetup(packs.PackSetup):

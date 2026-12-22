@@ -66,6 +66,10 @@ KEPT = {'user/mine.json': b'{"mine": 1}', 'dlc/pack/sound.wav': b'pack'}  # the 
 EMPTY = 'projects/empty'  # a folder that was empty: never removed
 
 
+# The status line of a stock recovery copy an error ended: the first time, the second.
+UNSAVED = ['Recovery files not saved. Next start tries again.', 'Recovery files not saved: storage error.']
+
+
 def seeder(extras, catalog=CATALOG):
     def seed(root):
         for path, data in {**OFFICIAL, **KEPT, **extras, 'op1_factory.json': catalog}.items():
@@ -338,6 +342,22 @@ class Onboarding(AdoptBase):
         self.connect()
         code, _ = self.dev.once(P.ids.JOB_STATUS, struct.pack('<I', 0))
         self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_WAITING, ['']))
+
+    @pytest.mark.gate  # the setup, then a start with the check
+    @pytest.mark.uses('host/sim/')
+    def test_a_setup_that_cannot_save_the_recovery_files_says_so_when_it_ends(self):
+        def seed(root):
+            seeder({})(root)
+            (root / 'xy-forever').mkdir(exist_ok=True)
+            (root / 'xy-forever/blobs').write_bytes(b'')  # no blob can be saved
+
+        self.start(play=False, seed=seed)
+        self.connect()
+        self.finished()
+        self.wait(lambda: self.lines('menu: line: ')[-1:] == UNSAVED[:1], 'the line, last')
+        self.sim.control('power play')
+        self.wait(lambda: self.lines('menu: line: ')[-1:] == UNSAVED[1:], 'the second line, last')
+        self.assertEqual([x for x in self.lines('menu: line: ') if 'Recovery' in x], UNSAVED)
 
     @pytest.mark.gate  # the sweep cuts the setup everywhere
     def test_a_power_cut_mid_setup_resumes_at_the_next_start(self):

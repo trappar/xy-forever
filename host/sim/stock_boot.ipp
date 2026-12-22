@@ -91,7 +91,7 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
         if (boot_fault(6)) chunk[n * 512 / 2 + 4] ^= 1;
         const uint32_t bad = boot_fault(4) ? sectors / 2 : boot_fault(8) || boot_fault(12) ? sectors - 1 : sectors;
         const bool here = s <= bad && bad < s + n;
-        uint8_t& byte = here ? image[bad * 512 + 9] : chunk[0];
+        uint8_t& byte = here ? image[bad * 512] : chunk[0]; // the first: the last sector may hold only a few
         byte ^= here;
         while (boot_write(1 + s, chunk, n)) {}
         byte ^= here;

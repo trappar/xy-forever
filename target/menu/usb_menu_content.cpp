@@ -187,6 +187,35 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
 #include "menu/usb_menu_recovery.ipp"
 #include "menu/usb_menu_restore.ipp"
 static void intent_pump(ContentSlot& c);
+// A check ended, in its window: complete, or the folder that says whether the next start repeats it. Only the menu's
+// own check leaves one: a client's (boot.recovery) neither uses up the next start's try nor promises one.
+const char* recovery_line XYF_DATA = 0;
+static void recovery_mark(ContentSlot& c) {
+    if (c.io.lost()) return;
+    const U32 error = c.job.error ? c.job.error : c.unreadable ? U32(xc::e_read) : 0u;
+    if (!recovery_content) {
+        bool again = false;
+        if (c.menu) {
+            xyf::managed_asset::File found;
+            c.io.mkdir(sr::directory);
+            const bool first = error && c.io.stat_asset(sr::retry, found) == 1;
+            again = (first && !c.io.mkdir(sr::retry)) || c.io.mkdir(sr::checked); // no mark fits: again too
+        }
+        char code[12];
+        code[decimal_text(code, error)] = 0;
+        xy_forever::usb_menu::menu_log_event(
+            "stock recovery files not saved:", error ? "error" : "a factory file is missing or changed",
+            error ? code : "",
+            !c.menu ? "" :
+            again   ? "the next start tries again" :
+                      "not tried again");
+        if (error && c.menu)
+            recovery_line = again ? "Recovery files not saved. Next start tries again." :
+                                    "Recovery files not saved: storage error.";
+        if (again || !c.menu) return;
+    }
+    c.io.rmdir(sr::retry);
+}
 void content_pump() {
     ContentSlot& c = cslot();
     const U32 start = now();
@@ -234,9 +263,7 @@ void content_pump() {
         if (ph >= xc::phase_done) { // op 9: A rescans, B fetches the catalog
             c.stage = cs_closing;
             // A check for an uninstall, or a stopped one, is not the upgrade's one check.
-            if (c.verify_stock && !c.check_space && c.job.error != xc::e_cancelled && !recovery_content &&
-                !c.io.lost() && !c.io.mkdir(sr::directory))
-                c.io.mkdir(sr::checked);
+            if (c.verify_stock && !c.check_space && c.job.error != xc::e_cancelled) recovery_mark(c);
             save_times.compared = c.job.compared;
             save_times.read = c.job.read;
             save_times.written = c.job.written;

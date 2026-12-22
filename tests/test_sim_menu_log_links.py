@@ -4,6 +4,7 @@ menu passes, as slow storage does: a pack taken over, a firmware's content insta
 stock recovery copy.
 Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
+import struct
 import time
 import unittest
 
@@ -11,7 +12,7 @@ import pytest
 import test_sim_adopt
 import test_sim_content_switch
 import test_sim_pack_take_over
-from sim_base import UNAVAILABLE
+from sim_base import STOP, UNAVAILABLE
 from test_sim_pack_import import PackSetup
 
 from xy_forever import bounds, device_jobs
@@ -59,6 +60,17 @@ class APackTakenOver(Case, test_sim_pack_take_over.PackTakeOver):
         log = self.root / 'xy-forever/log/menu.txt'
         self.sim.until(lambda: log.exists() and 'plan: step | 1/3' in log.read_text(), 'the log written', 20000)
         self.assertEqual(self.writes(), 1)
+
+    def test_stop_ends_the_write(self):
+        """STOP with the log's file open: the plan ends, and the log is written after it."""
+        self.save('disable', 'theirs', (None, None))
+        self.sim.set('a_slow_ms', 2)  # the log's write begins before the first link
+        self.sim.set('log_open_passes', 1 << 30)  # it never closes by itself
+        self.writing()
+        for pressed in (1, 0):
+            self.held(lambda pressed=pressed: self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed)))
+        log = self.root / 'xy-forever/log/menu.txt'
+        self.sim.until(lambda: log.exists() and 'Stopped' in log.read_text(), 'the plan stopped and logged')
 
 
 @pytest.mark.sim

@@ -3,8 +3,11 @@
 Part of [content state](content-state.md).
 
 Setup checks local recovery sources. So does the first menu after an upgrade from a build without
-stock recovery: `recovery/content.sha256` is absent. If that check ends without the complete list,
-it leaves the folder `recovery/checked` and the menu never repeats it by itself. An uninstall's check never leaves it.
+stock recovery: `recovery/content.sha256` is absent. If a factory file is missing or changed, that check leaves the
+folder `recovery/checked` and the menu never repeats it by itself. If one could not be read or saved, it leaves
+`recovery/retry` and the next start tries once more, then leaves `recovery/checked` too. After an
+error the menu's status line says so once, when the setup or the first menu's checks end. The menu log always says
+why. An uninstall's or a client's check leaves neither folder.
 The menu's [Uninstall page](uninstall.md) runs the check too, and a client can repeat it with
 [`boot.recovery`](../protocol/cmd-boot-write.md#0x23-bootrecovery). Normal startup skips the scan.
 The device runs the check in the content job slot and reports its progress in bytes through `job.status`.
@@ -12,7 +15,7 @@ A client's request answers `busy` until setup or the boot plan has ended.
 The last result lives in RAM for this boot and external file changes invalidate it.
 
 The two checks are independent. A candidate that cannot be read counts as missing and the next one is
-tried. Only a lost storage link ends the check.
+tried. A lost storage link or an error saving a file ends the check.
 
 - An image must match both the stock 1.2.1 size and SHA-256. The device checks the preserved
   image, an owner-supplied backup, the installed stock entry, upgrade, root, previous OS and
