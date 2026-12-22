@@ -145,7 +145,7 @@ class FullLibrary(I.PackSetup):
         self.sim.advance(5000)
         self.sim.settle()
         self.assertEqual(self.lines('menu: boots the default '), [])
-        self.assertEqual(len(self.lines('frame: progress')), 1)  # the simulator's start
+        self.assertEqual(self.lines('frame: progress'), [])
         self.assertEqual((self.startup(), self.lines('frame: home firmware ')[-1]), (startup, startup))
 
     def test_quick_clicks_each_count(self):
