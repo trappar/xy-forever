@@ -42,6 +42,10 @@ const char* const uninstall_sources[] = {xyf::stock_recovery::os, "/yaffs2/xy-fo
 const char* const check_ids[] = {xa::previous_id, xa::upgrade_id};
 bool uninstall_active() { return uninstall_job.step != un_idle && uninstall_job.step != un_failed; }
 bool uninstall_owned() { return uninstall_active() || (uninstall_job.step == un_failed && job_kind == uninstall_kind); }
+void uninstall_check_close(U32 id) {
+    if (id == uninstall_job.id && uninstall_job.preview && uninstall_active()) uninstall_job.closed = true;
+}
+bool uninstall_check_closed() { return uninstall_job.closed && uninstall_job.preview && uninstall_active(); }
 static void uninstall_stage(UninstallStep next, const char* detail) {
     uninstall_job.step = next;
     uninstall_job.detail = detail;
@@ -83,7 +87,7 @@ U32 uninstall_begin(bool preview, U32 token) {
     u.id = ++job_counter;
     u.started = now();
     u.preview = preview;
-    u.complete = false;
+    u.complete = u.closed = false;
     u.token = token;
     if (preview) {
         choice.job = u.id;
@@ -125,7 +129,8 @@ void restore_command(uint8_t seq, const uint8_t* payload, U32 length) {
 // Legacy clients confirm without a preview. Continue the page's in-flight check as
 // their uninstall job, without interrupting a recovery write.
 bool uninstall_check_yield(const uint8_t* payload, U32 length) {
-    return length == 4 && P::get32(payload) == 1 && uninstall_active() && uninstall_job.preview;
+    return length == 4 && P::get32(payload) == 1 && uninstall_active() && uninstall_job.preview &&
+           !uninstall_job.closed;
 }
 void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = P::s_bad_request;
@@ -334,6 +339,8 @@ static const char* uninstall_workspace_id(const UninstallJob& u) {
     return "opxy-121";
 }
 static void uninstall_step(UninstallJob& u) {
+    if (uninstall_check_closed() && (u.step != un_checking || job_state != job_busy))
+        return uninstall_fail(P::s_cancelled, "Check stopped");
     switch (u.step) {
     case un_root:
     case un_tmp: return uninstall_list(u);

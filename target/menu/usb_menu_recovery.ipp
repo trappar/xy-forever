@@ -93,6 +93,11 @@ static bool recovery_live_path(xc::Job& j, ContentIo& io) {
 
 static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_save, pin_check, pin_save, list_save };
+    if (uninstall_check_closed() &&
+        (j.leg == os_scan || j.leg == list_scan || j.leg == asset_scan || j.leg == pin_check)) { // only reads
+        xc::abandon(j, io);
+        return xc::fail(j, xc::e_cancelled, P::s_cancelled, "Check stopped");
+    }
     if (j.leg == os_scan) {
         const char* const paths[] = {sr::os,     sr::backup,       "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
                                      xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};

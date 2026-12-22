@@ -49,6 +49,7 @@ struct UninstallJob {
     U32 from, differs; // the copy read (uninstall_sources); a stock copy was there and not stock 1.2.1
     U32 bytes;         // the image restored: its bytes and SHA-256, stock (OS 1.2.1) or the previous entry
     bool stock, preview, complete, live_stock, live_previous;
+    bool closed; // the Uninstall page, whose check this is, was left
     U32 token;
     uint8_t sha[32];
     // the OS it restores as the Firmware page names it ("OP-XY 1.2.1", "Open-XY 0.0.8"), and the line on
@@ -71,6 +72,8 @@ bool uninstall_active();
 bool uninstall_owned();
 U32 uninstall_begin(bool preview, U32 token);
 U32 uninstall_choice(U32 id);
+void uninstall_check_close(U32 id); // the page left: its check id ends at the next safe step, nothing else does
+bool uninstall_check_closed();
 void restore_command(uint8_t seq, const uint8_t* payload, U32 length);
 bool uninstall_check_yield(const uint8_t* payload, U32 length);
 void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length);

@@ -378,6 +378,45 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual(self.job()[1]['job'], struct.unpack_from('<I', payload)[0])
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
 
+    @pytest.mark.gate
+    def test_leaving_the_uninstall_page_ends_its_check(self):
+        self.sim.set('a_slow_ms', 300)
+        self.uninstall_page()
+        self.wait(lambda: self.job()[1]['detail'].startswith('Checking'), 'the check')
+        job = self.job()[1]['job']
+        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.sim.set('a_slow_ms', 0)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'the check stopped')
+        self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
+        # Free again: the page checks from the start when it opens.
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'a new check')
+
+    @pytest.mark.gate
+    def test_leaving_the_page_never_ends_a_clients_check_or_uninstall(self):
+        for start in (self.client_check, self.client_uninstall):
+            with self.subTest(start.__name__):
+                start()
+
+    def client_check(self):
+        self.sim.set('a_slow_ms', 300)
+        self.assertEqual(self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', 1))[0], ids.S_OK)
+        self.uninstall_page()
+        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.sim.set('a_slow_ms', 0)
+        self.wait(lambda: self.dev.call(ids.RESTORE_STATUS, bytes(4))[0] == ids.S_OK, 'the check')
+        _, payload = self.dev.call(ids.RESTORE_STATUS, bytes(4))
+        self.assertEqual(struct.unpack_from('<5I', payload), (0, 1, 1, 1, 1))
+
+    def client_uninstall(self):
+        self.sim.set('a_slow_ms', 300)
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.wait(lambda: self.dev.call(ids.RESTORE_STATUS, bytes(4))[0] == ids.S_BUSY, "the page's check")
+        self.start_job()
+        self.press(M1)
+        self.sim.set('a_slow_ms', 0)
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+
     def boot_in_a_save(self):
         """Settings' first page: its value changed (knob 3's push), m1 home, m4 while the change is written."""
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))

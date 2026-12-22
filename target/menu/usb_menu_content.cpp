@@ -10,6 +10,7 @@
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_pack_list.hpp"
 #include "menu/usb_menu_pack_import.hpp"
+#include "menu/usb_menu_uninstall.hpp"
 namespace usb_service {
 // ---- The content switch (content_job.hpp) as the job slot's second kind (job_kind 1) ----------
 // config.startup with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
@@ -91,7 +92,9 @@ static void content_say(ContentSlot& c, bool force) {
     const U32 t = now(), ph = content_phase(c);
     if (c.stage == cs_ended) {
         if (c.verify_stock) {
-            say(recovery_checked ? "Stock recovery checked." : "Stock check failed.",
+            say(recovery_checked               ? "Stock recovery checked." :
+                c.job.error == xc::e_cancelled ? "Stock check stopped." :
+                                                 "Stock check failed.",
                 recovery_os ? "OS verified" : "No verified OS",
                 recovery_content ? "Factory verified" : "Factory incomplete");
             content_text(c, " ");

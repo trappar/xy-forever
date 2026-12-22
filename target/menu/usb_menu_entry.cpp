@@ -20,7 +20,10 @@ const char* menu_uninstall() {
                                "Check restore files again.";
 }
 uint32_t uninstall_check(bool shown) {
-    if (!shown) return check_id = 0;
+    if (!shown) {
+        if (check_id) uninstall_check_close(check_id);
+        return check_id = 0;
+    }
     if (check_id) {
         const U32 state = uninstall_choice(check_id);
         return state ? state : 7u; // a web check replaced it: reopen to check again
