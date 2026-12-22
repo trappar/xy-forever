@@ -179,7 +179,6 @@ void progress(const char* a, const char* b) { say(a, b); }
 void rpc_reset(uint32_t item) { // a left RPC mode (a transfer item was sent)
     read_enabled = 0;
     file_client::rpc_left(); // the next file request asks A back first
-    file_client::log_note(file_client::log_transfer, item); // diagnostic: B's log
 }
 void stack_watch(uint32_t painted_begin) { stack_paint_begin = painted_begin; }
 bool home_active() { return home != 0; }

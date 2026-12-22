@@ -142,17 +142,6 @@ Reply unlink_start(const char* path);
 Reply open(const char* path, uint32_t flags);
 Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max
 Reply write(int fd, const uint8_t* data, uint32_t count);           // count <= piece_max
-// diagnostic: B's own log of its last log_entries requests to A, kept without A: every request this client
-// sends (or could not send) and the USB service's command items. An entry is 4 words: op | outcome << 8 | flags << 12
-// | (argument & 0xffff) << 16 (outcome log_pending until its caller saw one), B's clock when it left (ms), A's value,
-// A's errno & 0xffff | the ms to its outcome << 16 (0xffff: longer). log_copy: the entries, oldest first; their count.
-static const uint32_t log_entries = 32, log_pending = 0xf;
-enum LogFlag : uint32_t { log_left = 1, log_kept = 2, log_late = 4, log_unsent = 8 };
-enum LogOp : uint32_t { log_mark = 0xa0, log_command = 0xc0, log_transfer = 0xc1 };
-uint32_t log_add(uint32_t op, uint32_t argument);
-void log_end(uint32_t entry, uint32_t outcome, int32_t value, uint32_t error, uint32_t flags = 0);
-void log_note(uint32_t op, uint32_t argument);
-uint32_t log_copy(uint32_t* out);
 Reply seek(int fd, int offset);                                     // SEEK_SET
 Reply close(int fd);
 Reply mkdir(const char* path);
@@ -222,6 +211,7 @@ void release(volatile uint32_t& mounted); // op 9 when mounted
 uint32_t mount_epoch();
 // Counts every request A answered: moves while storage work advances, stands still when it does not.
 uint32_t answered();
+void count_answer();                         // one more (menu_link: a command item, which goes past this client)
 // B's op-8 state ready for raw requests (the mod job's file calls): a stale mount closed first (op 9),
 // then op 8 when not mounted. s_ok, else the status (link, storage).
 uint32_t mount_ready(volatile uint32_t& mounted);
