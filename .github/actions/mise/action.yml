@@ -7,6 +7,9 @@ inputs:
   toolchain:
     description: Start pulling the pinned build image while mise installs
     default: 'false'
+  chrome:
+    description: Start the runner's Chrome once while mise installs (its first start reads it from a cold disk)
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -16,6 +19,12 @@ runs:
       run: |
         # Best effort. The container launcher still checks the image and pulls on a miss.
         docker pull --quiet "$(jq -er .image pins/toolchains.json)" > "$RUNNER_TEMP/pull.log" 2>&1 &
+    - name: Warm Chrome
+      if: inputs.chrome == 'true'
+      shell: bash
+      run: |
+        # Best effort. A fresh runner's first start takes about 14 s; the browser steps would wait on it.
+        timeout 60 google-chrome --headless=new --dump-dom about:blank > /dev/null 2>&1 &
     - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
         version: 2026.11.12

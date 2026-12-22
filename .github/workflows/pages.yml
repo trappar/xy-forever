@@ -80,6 +80,8 @@ jobs:
           persist-credentials: false
       - id: firmware
         uses: ./.github/actions/build-firmware
+        with:
+          chrome: 'true'
       - name: Build and check the site with Cloudflare Pages
         uses: ./.github/actions/pages-check
         with:
