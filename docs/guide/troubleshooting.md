@@ -10,6 +10,8 @@ and says why.
 
 ## The menu says something needs repair
 
+- **"… has a missing or damaged file. Add its .tfw again."** Add the same firmware `.tfw` on the website's Firmware
+  page (or with `xyf add`), then boot (m4). It puts back what is missing. Your settings, packs and projects stay.
 - **"Installing content failed: Boot again repairs it."** Boot again (m4); the same install repairs it.
 - **"content needs repair"** after a power cut while content was changing: boot again (m4) to finish. If it says
   "Source missing: m4 undoes …", m4 puts that file back. **"An earlier content change is not finished."** means

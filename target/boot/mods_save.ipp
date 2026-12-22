@@ -58,6 +58,8 @@ struct Save {
     uint32_t late, held;
     // the deleted packs' cleanup in this sequence: 1 before the packs are read again (space for them), 2 done
     uint32_t freed;
+    uint32_t followed; // the switch is in the plan only for the startup firmware's own upload
+    uint32_t unrepaired; // the target's upload that stays queued: why its import failed (a status)
     char late_id[32];
     // the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
@@ -578,6 +580,7 @@ uint32_t pack_scan_step() {
          sv.why != why_once && !sv.waiting && xg::same(sv.base, adopt_id) && i != pk_actual.firmware_count; ++i)
         if (xg::same(pk_actual.firmware[i].source, adopt_id) &&
             !xg::same(pk_actual.firmware[i].id, xyf::stock_recovery::upload)) {
+            if (!(sv.ops & xc::op_switch)) sv.followed = 1;
             sv.ops |= xc::op_switch;
             sv.next = sv_switch;
         }
@@ -739,11 +742,12 @@ bool unusable(uint32_t status) {
     return status == P::s_image || status == P::s_crc || status == P::s_sha || status == P::s_refused ||
            status == P::s_bad_request;
 }
-// A firmware upload's import failed (status). The startup's stops the plan; any other is passed over, so one bad file
-// never keeps the OP-XY from starting. A file that can never import is set aside (NAME.tfw.failed), so no later start
-// checks it again; after a storage or space failure it stays queued for the next start. The startup's own upload stays
-// queued while nothing else of it is in the library. A stock recovery upload only supplies originals: it stops nothing
-// while its firmware is installed. At the menu (why_import) the same, and the import ends there. ~0u: the plan fails;
+// A firmware upload's import failed (status). The startup's stops the plan, unless it is installed: then it starts as it
+// did before. Any other is passed over, so one bad file never keeps the OP-XY from starting. A file that can never import
+// is set aside (NAME.tfw.failed), so no later start checks it again; after a storage or space failure it stays queued
+// for the next start. The startup's own upload stays queued while nothing else of it is in the library. A stock recovery
+// upload only supplies originals: it stops nothing while its firmware is installed. At the menu (why_import) the same,
+// and the import ends there. ~0u: the plan fails;
 // else pack_running's return.
 uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     namespace P = xyf::usbp;
@@ -752,10 +756,10 @@ uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     const xpk::Pack& upload = pk_actual.firmware[step.pack - xpk::inbox_first];
     const uint32_t row = index_of(upload.source);
     const char* const pick = sv.why == why_import ? config_startup() : sv.target;
-    const bool only = pick && xg::same(upload.source, pick) && row != ~0u &&
-                      (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
-    const bool startup =
-        only || (xg::same(upload.source, sv.target) && !xg::same(upload.id, xyf::stock_recovery::upload));
+    const bool pending = row != ~0u && (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
+    const bool only = pick && xg::same(upload.source, pick) && pending;
+    const bool startup = only || (xg::same(upload.source, sv.target) && (pending || !is_base(row)) &&
+                                  !xg::same(upload.id, xyf::stock_recovery::upload));
     const bool bad = unusable(status);
     const uint32_t aside = bad && !only ? usb_menu::firmware_set_aside(upload.id) : uint32_t(P::s_state);
     if (aside == P::s_busy) return moved(false);
@@ -764,6 +768,12 @@ uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     usb_menu::menu_log_event(
         aside == s_ok ? "Firmware import failed, file set aside" : "Firmware import failed, file kept", upload.id, d);
     if (startup) return ~0u;
+    if (aside != s_ok && xg::same(upload.source, sv.target)) sv.unrepaired = status;
+    if (sv.followed && xg::same(upload.source, sv.base)) { // nothing took its place: no switch follows
+        sv.ops &= ~uint32_t(xc::op_switch);
+        sv.followed = 0;
+        --sv.plan_steps;
+    }
     run.job_done = run.job_total = 1; // its dots lit whole
     moved(false);
     ++sv.pack_at;
@@ -1311,6 +1321,22 @@ uint32_t converge_follow() {
         }
         if (v.id == sv.job && v.error == 15 && v.status == 5) // content_job.hpp r_catalog: again cannot
             return fail("Installing content failed: another tool changed op1_factory.json.");
+        if (v.id == sv.job && v.error == 15 && v.status == 6) { // r_stored: an Open-XY build's are OP-XY 1.2.1's
+            const uint32_t row = index_of(sv.target);
+            char name[32];
+            const bool own = row != ~0u && xyf_boot::catalog()->items[row].kind == xyf::store::kind_official;
+            const char* const of =
+                own ? xyf::menu::firmware_name(name, sizeof(name), xyf_boot::catalog()->items[row]) : "OP-XY 1.2.1";
+            if (sv.unrepaired) { // its .tfw is there: as pack_running says it
+                char d[16] = " (";
+                m::decimal(d + 2, sv.unrepaired);
+                uint32_t n = 0;
+                while (d[n]) ++n;
+                copy(d + n, ").", sizeof(d) - n);
+                return fail("Failed: Importing ", of, d);
+            }
+            return fail(of, " has a missing or damaged file. Add its .tfw again.");
+        }
         return fail("Installing content failed: ", again(), " again repairs it.");
     }
     case sv_record: // the record, then the default (the config job)

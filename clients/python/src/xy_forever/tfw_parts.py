@@ -33,24 +33,29 @@ def fits(data, parts):
     return bool(parts) and parts[0][0] == 0 and parts[0][1] >= HEAD and sum(size for _, size in parts) < len(data) // 2
 
 
-def reduced(dev, data):
-    """data as a package in parts, or None: send all of it (an older OP-XY, or one that made no plan)."""
+def planned(dev, data):
+    """(damaged, parts). damaged: this firmware is in the library and misses stored files, or has damaged ones; False:
+    it is there and has them all; None: it is not, or this OP-XY cannot tell. parts: data as a package in parts, or None:
+    send all of it (an older OP-XY, or one that made no plan)."""
     if len(data) < 4 * (HEAD + TAIL) or not dev.hello_info.answers(P.ids.TFW_PLAN):
-        return None
+        return None, None
     probe = join(data, [(0, HEAD), (len(data) - TAIL, TAIL)])
     if device_jobs.patient(dev, lambda: (dev.stage(probe),))[0]:
-        return None
+        return None, None
     ask = lambda mode: device_jobs.patient(dev, lambda: dev.call(P.ids.TFW_PLAN, struct.pack('<I', mode)))
-    code, _ = ask(1)
+    installed = not ask(2)[0]
+    code = 0 if installed else ask(1)[0]
     if not code:
         code, body = ask(0)
     if code or len(body) < 8:
-        return None
+        return None, None
     package, count = struct.unpack_from('<II', body)
     if package != len(data) or len(body) != 8 + 8 * count:
-        return None
+        return None, None
+    if installed and not count:
+        return False, None
     parts = list(struct.iter_unpack('<II', body[8:]))
-    return join(data, parts) if fits(data, parts) else None
+    return installed or None, join(data, parts) if fits(data, parts) else None
 
 
 def stored(dev, path, size, data):

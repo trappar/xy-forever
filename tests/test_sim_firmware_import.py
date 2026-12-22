@@ -85,11 +85,13 @@ class FirmwareInbox(packs.PackSetup):
         (self.library / 'mine/os.ldr').write_bytes(GOOD_OS)
         (self.library / 'mine/manifest.json').write_bytes(firmware_document('Mine', '60358afdaa9b', 'custom', GOOD_OS))
         self.restart_menu()
-        self.assertEqual(self.stopped(), 'Failed: Importing OP-XY 1.2.6 (%d).' % ids.S_SHA)
+        self.boot()  # installed: it starts as it did before
+        self.assertIn('Firmware import failed, file set aside | renamed.tfw | %d\n' % ids.S_SHA, self.events())
         self.assertFalse(self.file.exists())
         self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
         self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
 
+        self.restart_menu()
         self.assertEqual(self.pick('mine'), ids.S_OK)
         self.written('mine')
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))

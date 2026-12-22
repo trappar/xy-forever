@@ -438,6 +438,7 @@ static void pack_import_step(PackImportJob& j) {
         code = j.firmware.id[0] ? firmware_record(j) : pack_import_record(j);
         if (j.installed) { // a firmware's duplicate: nothing to publish
             if (!code) code = firmware_baseline(j);
+            code = firmware_repaired(j, code);
             if (!code && !(code = pack_progress_remove(j))) {
                 if (j.io.rmdir(j.staging)) code = P::s_storage;
                 else j.created = false;
@@ -450,6 +451,7 @@ static void pack_import_step(PackImportJob& j) {
     case ps_publish:
         if (j.firmware.id[0]) {
             if (j.repair) {
+                if ((code = firmware_repaired(j, code))) break;
                 if (j.io.rmdir(j.staging)) code = P::s_storage;
                 else j.created = false;
                 // a cut can have left an intact entry with the previous baseline
@@ -461,6 +463,7 @@ static void pack_import_step(PackImportJob& j) {
                 if (!code && ((j.replace && firmware_retire(j)) || j.io.rename(j.staging, j.target)))
                     code = P::s_storage;
                 if (!code) j.created = false;
+                if (!code) code = firmware_repaired(j, code);
             }
         } else code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;
@@ -473,6 +476,7 @@ static void pack_import_step(PackImportJob& j) {
     default: return;
     }
     if (code) {
+        if (was == ps_extract || was == ps_record) code = firmware_repaired(j, code);
         pack_fail(U32(was) << 8, pack_import_member_index(j), code);
         pack_import_end(j, code);
     }

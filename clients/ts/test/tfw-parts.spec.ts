@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Client } from '../src/client.ts';
 import { XyfError } from '../src/errors.ts';
-import { joinParts, reducedTfw, storedParts } from '../src/tfw-parts.ts';
+import { joinParts, reducedTfw, repairTfw, storedParts } from '../src/tfw-parts.ts';
 import type { Part } from '../src/tfw-parts.ts';
 import { crc32 } from '../src/v1.ts';
 
@@ -56,6 +56,19 @@ describe('a firmware .tfw in parts', () => {
     await no(() => {
       throw new XyfError('image', 'refused', { command: 'tfw.plan', status: 1 });
     });
+  });
+
+  it('brings back what an installed firmware misses, and nothing when it has all or the OP-XY cannot tell', async () => {
+    const no = { package: data.length, count: 0, parts: new Uint8Array() };
+    expect(await repairTfw(device(() => no).client, data, {})).toBeNull();
+    const some = { package: data.length, count: 3, parts: table(parts) };
+    expect(await repairTfw(device(() => some).client, data, {})).toEqual(joinParts(data, parts));
+    const most = { package: data.length, count: 1, parts: table([[0, data.length - 16]]) };
+    expect(await repairTfw(device(() => most).client, data, {})).toBe(data);
+    const older = device(() => {
+      throw new XyfError('bad_request', 'no mode 2', { command: 'tfw.plan', status: 2 });
+    });
+    expect(await repairTfw(older.client, data, {})).toBeNull();
   });
 
   it('knows a queued file as this package, in parts', async () => {

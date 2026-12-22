@@ -53,7 +53,17 @@ function partsOf(table: Uint8Array, data: Uint8Array): Part[] | null {
 }
 
 /** data as a package in parts, or null: send all of it (an older OP-XY, or one that made no plan). */
-export async function reducedTfw(client: Client, data: Uint8Array, options: CallOptions): Promise<Uint8Array | null> {
+export const reducedTfw = async (client: Client, data: Uint8Array, options: CallOptions): Promise<Uint8Array | null> =>
+  (await planTfw(client, data, 1, options))?.sent ?? null;
+
+/** What brings back the missing or damaged stored files of data's firmware, which is in the library: data in parts, or
+ * all of it. Null: nothing is missing, or this OP-XY can't tell (before protocol 1.56). */
+export async function repairTfw(client: Client, data: Uint8Array, options: CallOptions): Promise<Uint8Array | null> {
+  const plan = await planTfw(client, data, 2, options);
+  return plan?.count ? (plan.sent ?? data) : null;
+}
+
+async function planTfw(client: Client, data: Uint8Array, mode: 1 | 2, options: CallOptions) {
   if (data.length < 4 * (HEAD + TAIL) || !client.info.hello.answers(TYPE['tfw.plan'])) return null;
   try {
     const probe: Part[] = [
@@ -61,24 +71,24 @@ export async function reducedTfw(client: Client, data: Uint8Array, options: Call
       [data.length - TAIL, TAIL],
     ];
     await client.stage(joinParts(data, probe), options);
-    await retryBusy(client, () => client.call('tfw.plan', { mode: 1 }, options), options);
+    await retryBusy(client, () => client.call('tfw.plan', { mode }, options), options);
     const plan = await planned(client, options);
     if (plan.package !== data.length || plan.parts.length !== 8 * plan.count) return null;
     const parts = partsOf(plan.parts, data);
-    return parts && joinParts(data, parts);
+    return { count: plan.count, sent: parts && joinParts(data, parts) };
   } catch (error) {
     if (isXyfError(error) && error.status !== null) return null; // the OP-XY's own refusal
     throw error;
   }
 }
 
-/** The plan, once made: `busy` until then. */
+/** The plan, once made: `busy` until then (mode 2 can read every stored file first). */
 async function planned(client: Client, options: CallOptions) {
   for (let waited = 0; ; waited += 50) {
     try {
       return await client.call('tfw.plan', { mode: 0 }, options);
     } catch (error) {
-      if (!isXyfError(error, 'busy') || waited >= 30_000) throw error;
+      if (!isXyfError(error, 'busy') || waited >= 60_000) throw error;
       await client.pause(50, options.signal);
     }
   }

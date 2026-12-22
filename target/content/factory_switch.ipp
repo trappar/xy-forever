@@ -83,7 +83,9 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
     if (!j.leg) {
         ++j.compared;
         managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
-        if (io.stat_asset(j.path, a.kept) != 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+        const int r = io.stat_asset(j.path, a.kept);
+        if (r > 0) return fail(j, e_content, r_stored, j.path);
+        if (r) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
         j.leg = 8;
         return;
     }
@@ -112,13 +114,15 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         return;
     }
     if (j.leg == 10) {
-        if (io.stage_blob_link(a.alias, hex) != 0) return fail(j, io.lost() ? e_link : e_write, 0, a.alias);
+        const int r = io.stage_blob_link(a.alias, hex);
+        if (r > 0) return fail(j, e_content, r_stored, a.alias);
+        if (r) return fail(j, io.lost() ? e_link : e_write, 0, a.alias);
         j.leg = 11;
         return;
     }
     if (j.leg == 11) {
         j.fd = io.open(a.alias, false);
-        if (j.fd < 0) return fail(j, io.lost() ? e_link : e_open, 0, a.alias);
+        if (j.fd < 0) return fail(j, io.lost() ? e_link : e_content, r_stored, a.alias);
         j.sha.reset();
         j.leg = 12;
         return;
@@ -127,15 +131,15 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         const int n = io.read_hash(j.fd, j.sha);
         if (n < 0) {
             abandon(j, io);
-            return fail(j, io.lost() ? e_link : e_read, 0, a.alias);
+            return fail(j, io.lost() ? e_link : e_content, r_stored, a.alias);
         }
         if (!n) j.leg = 13;
         return;
     }
     const int closed = io.close(j.fd);
     j.fd = -1;
-    if (closed || !j.sha.finish(j.digest) || !hash_equal(hex, j.digest.bytes))
-        return fail(j, io.lost() ? e_link : e_verify, 0, a.alias);
+    if (closed || !j.sha.finish(j.digest)) return fail(j, io.lost() ? e_link : e_verify, 0, a.alias);
+    if (!hash_equal(hex, j.digest.bytes)) return fail(j, e_content, r_stored, a.alias);
     a.bound = true;
     j.cursor = 0;
     j.leg = 4;

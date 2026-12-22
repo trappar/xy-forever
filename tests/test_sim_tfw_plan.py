@@ -1,6 +1,7 @@
 """An official firmware's .tfw is sent in parts: the OP-XY names the bytes it needs (tfw.plan), and imports the parts as
 it does the whole package."""
 
+import contextlib
 import random
 import struct
 import unittest
@@ -8,18 +9,27 @@ from unittest.mock import patch
 
 import pytest
 import test_sim_firmware_held as held
+import test_sim_firmware_import as imports
 import test_sim_pack_import as packs
-from test_sim_stock_recovery import OfficialSetup
+from test_sim_stock_recovery import ArchiveSetup, OfficialSetup
 
-from xy_forever import firmware_tfw, host_write, package_store, tfw_parts
+from xy_forever import device_jobs, firmware_tfw, host_write, package_store, tfw_parts
 from xy_forever.usb_proto import ids
 
 HUGE = 'samples/huge.wav'
 
 
+def custom_entry(library):
+    (library / 'mine').mkdir()
+    (library / 'mine/os.ldr').write_bytes(held.GOOD_OS)
+    document = imports.firmware_document('Mine', '60358afdaa9b', 'custom', held.GOOD_OS)
+    (library / 'mine/manifest.json').write_bytes(document)
+
+
 @pytest.mark.sim
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class Parts(held.Held):
+    pick, written, failed = imports.FirmwareInbox.pick, imports.FirmwareInbox.written, ArchiveSetup.failed
     files = {**OfficialSetup.files, HUGE: random.Random(1).randbytes(60_000)}
 
     def setUp(self):
@@ -69,6 +79,257 @@ class Parts(held.Held):
         self.assertIn('ready', self.send())  # imported at once: the start above saved the factory files
         self.entry('opxy-126', self.wanted)
 
+    def damage(self, path, data=None):
+        """A stored file gone, or with these bytes."""
+        blob = self.blob(self.wanted[path])
+        blob.unlink()
+        if data is not None:
+            blob.write_bytes(data)
+            blob.chmod(0o444)
+
+    def spoil(self, path, data=b'short'):
+        """A stored file with these bytes under both its names, as storage damages it."""
+        blob, live = self.blob(self.wanted[path]), self.root / 'content' / path
+        self.assertTrue(live.samefile(blob))
+        blob.chmod(0o644)
+        blob.write_bytes(data)
+        blob.chmod(0o444)
+
+    def linked(self, *paths):
+        for path in paths:
+            blob, live = self.blob(self.wanted[path]), self.root / 'content' / path
+            self.assertEqual((live.read_bytes(), live.samefile(blob)), (self.wanted[path], True), path)
+
+    def running(self):
+        """1.2.6 installed and started, the menu again."""
+        self.send()
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        self.start()
+        self.restart_menu()
+
+    @pytest.mark.gate  # a start for each cut
+    @pytest.mark.uses('host/sim/')
+    def test_added_again_an_installed_firmware_gets_its_stored_files_back(self):
+        self.send()
+        self.assertEqual(self.pick('opxy-121'), ids.S_OK)
+        self.written('opxy-121')
+        self.start()
+        mine = self.root / 'content/user.wav'
+        mine.write_bytes(b'mine')
+        config = (self.base / 'config.json').read_bytes()
+        self.assertIn('already installed', self.send())
+        self.assertFalse(self.queued.exists())
+        self.damage('samples/new.wav')
+        self.spoil('samples/even.wav')  # 1.2.1, the startup firmware, has it too
+        self.assertIn('missing or damaged files. The next start repairs it.', self.send())
+        self.assertLess(self.queued.stat().st_size, 30_000)
+        self.assertIn('already queued', self.send())
+        # Cut after one more write at each start: the next one goes on, and the upload stays until all is back.
+        for writes in range(1, 40):
+            self.restart_menu()
+            cuts = self.sim.status()['cuts']
+            self.sim.set('cut_after', writes)
+            with contextlib.suppress(OSError):
+                while device_jobs.converge(self.dev, 1)[0] == ids.S_BUSY:
+                    self.sim.advance(50)
+            ended = lambda: (status := self.sim.status())['cuts'] != cuts or status['a'] == 'os'
+            self.sim.until(ended, 'the cut or the OS', 60000)
+            self.sim.set('cut_after', 0)
+            if self.sim.status()['cuts'] == cuts:
+                break
+            live = self.root / 'content/samples/even.wav'
+            whole = live.read_bytes() == self.wanted['samples/even.wav'] and all(
+                self.blob(data).exists() and self.blob(data).read_bytes() == data for data in self.wanted.values()
+            )
+            self.assertTrue(whole or self.queued.exists(), writes)
+        self.assertGreater(writes, 3)
+        self.restart_menu()
+        self.entry('opxy-126', self.wanted)
+        self.linked('samples/even.wav')
+        self.assertEqual(self.failed(), {})
+        self.assertEqual((mine.read_bytes(), (self.base / 'config.json').read_bytes()), (b'mine', config))
+        self.assertIn('already installed', self.send())
+
+    @pytest.mark.gate  # several starts
+    @pytest.mark.uses('host/sim/')
+    def test_a_start_that_fails_on_a_stored_file_says_what_helps(self):
+        self.send()
+        self.start()
+        self.restart_menu()
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        why = 'OP-XY 1.2.6 has a missing or damaged file. Add its .tfw again.'
+        path = 'samples/even.wav'  # one with an official mark: nothing else reads it
+        new = self.wanted[path]
+        for damage in bytes(len(new)), None:  # of the right size: only its bytes tell
+            with self.subTest(damage=damage and len(damage)):
+                self.damage(path, damage)
+                if damage:  # no start has failed on it yet: the quick look does not see it
+                    self.assertIn('already installed', self.send())
+                self.assertEqual(self.stopped(), why)
+                self.assertIn('repairs it', self.send())
+                self.start()
+                self.entry('opxy-126', self.wanted)
+                self.assertEqual((self.root / 'content' / path).read_bytes(), new)
+                (self.root / 'content' / path).unlink()
+                (self.base / 'content-state.json').unlink()  # so the next start puts the files in place again
+                self.restart_menu()
+        # Its .tfw is there already, but not the space for it.
+        self.damage(path)
+        self.assertIn('repairs it', self.send())
+        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
+            self.sim.set(name, value)
+        self.assertEqual(self.stopped(), 'Failed: Importing OP-XY 1.2.6 (%d).' % ids.S_TOO_LARGE)
+        self.sim.set('statfs_override', 0)
+        # One that is no use is set aside, so adding it again is what helps.
+        self.queued.write_bytes(held.archive(self.wanted, damaged=[path]))
+        self.assertEqual(self.stopped(), why)
+        self.assertEqual(list(self.failed()), ['opxy-126.tfw.failed'])
+        self.blob(new).write_bytes(new)
+        self.blob(new).chmod(0o644)  # not one the OP-XY links
+        self.assertEqual(self.stopped(), why)
+        self.blob(new).chmod(0o444)
+        self.sim.set('read_fault_kind', 1)
+        self.sim.set('read_fault', 1)
+        self.assertEqual(self.stopped(), why)
+
+    @pytest.mark.gate  # several starts
+    @pytest.mark.uses('host/sim/')
+    def test_the_running_firmware_s_damaged_file_is_replaced_in_place_too(self):
+        """Cut short under both its names. An owner's file stays, and a live one whose stored file was fine. The idle
+        menu cleans up a deleted pack between the upload and the start. Also: a menu that cannot look sends nothing."""
+        self.running()
+        self.spoil('samples/new.wav')
+        self.blob(self.wanted['samples/even.wav']).unlink()
+        mine, other = (self.root / 'content/samples' / name for name in ('even.wav', 'huge.wav'))
+        for live, mode in (mine, 0o644), (other, 0o444):
+            live.unlink()
+            live.write_bytes(b'mine')
+            live.chmod(mode)
+        gone, lost = self.base / 'tmp/pkg-v1-delete-7', self.blob(b'lost')
+        gone.mkdir(parents=True)
+        lost.write_bytes(b'lost')
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        with patch.object(self.dev, 'call', self.before_repairs(self.dev.call)):
+            self.assertIn('already installed', self.send())
+        self.assertIn('repairs it', self.send())
+        parts = self.queued.read_bytes()
+        self.assertTrue(gone.exists())
+        self.sim.until(lambda: not gone.exists(), 'the cleanup', 60000)
+        self.assertFalse(lost.exists())
+        self.assertEqual(self.queued.read_bytes(), parts)
+        self.start()
+        self.entry('opxy-126', self.wanted)
+        self.linked('samples/new.wav')
+        self.assertEqual((mine.read_bytes(), other.read_bytes()), (b'mine', b'mine'))
+
+    @pytest.mark.gate  # three starts
+    @pytest.mark.uses('host/sim/')
+    def test_a_custom_firmware_s_files_are_left_alone(self):
+        """No list says whose files are live: the content record is gone, or its switch did not finish."""
+        self.running()
+        custom_entry(self.library)
+        self.restart_menu()
+        self.assertEqual(self.pick('mine'), ids.S_OK)
+        self.written('mine')
+        self.start()
+        record, path = self.base / 'content-state.json', 'samples/even.wav'
+        text, live = record.read_text(), self.root / 'content' / path
+        for left in text.replace('"installed"', '"switching"'), None:
+            with self.subTest(record=left and 'switching'):
+                self.restart_menu()
+                record.unlink()
+                if left:
+                    record.write_text(left)
+                live.unlink()
+                live.write_bytes(b'its own')
+                live.chmod(0o444)
+                self.damage(path)
+                self.assertIn('repairs it', self.send())
+                self.start()
+                self.entry('opxy-126', self.wanted)
+                self.assertEqual(live.read_bytes(), b'its own')
+
+    @pytest.mark.gate  # four starts
+    @pytest.mark.uses('host/sim/')
+    def test_a_repair_that_fails_leaves_the_running_firmware_starting(self):
+        self.running()
+        self.spoil('samples/new.wav')
+        self.assertIn('repairs it', self.send())
+        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
+            self.sim.set(name, value)
+        self.start()  # the OS starts
+        self.assertIn('Firmware import failed, file kept | opxy-126.tfw | %d\n' % ids.S_TOO_LARGE, self.events())
+        self.assertTrue(self.queued.exists())
+        self.sim.set('statfs_override', 0)
+        self.start()
+        self.linked('samples/new.wav')
+        # What came back before a file the .tfw cannot give goes live; the other stays as it was.
+        self.restart_menu()
+        self.spoil('samples/even.wav')
+        self.spoil('samples/new.wav')
+        self.queued.write_bytes(held.archive(self.wanted, damaged=['samples/new.wav']))
+        self.start()
+        self.assertEqual(list(self.failed()), ['opxy-126.tfw.failed'])
+        self.linked('samples/even.wav')
+        self.assertEqual((self.root / 'content/samples/new.wav').read_bytes(), b'short')
+
+    @pytest.mark.gate  # a start and nine looks
+    @pytest.mark.uses('host/sim/')
+    def test_nothing_is_sent_that_the_import_would_refuse(self):
+        self.running()
+        image, new = self.library / 'opxy-126/os.ldr', self.blob(self.wanted['samples/new.wav'])
+        other = {**self.wanted, 'samples/even.wav': bytes(len(self.wanted['samples/even.wav']))}
+        longer = {**self.wanted, 'samples/even.wav': b'longer' + self.wanted['samples/even.wav']}
+        good, kept = image.read_bytes(), new.read_bytes()
+        # Its content is installed: a stored file with other bytes of its size is not looked for.
+        self.spoil('samples/new.wav', bytes(len(kept)))
+        self.assertIn('already installed', self.send())
+        # After a content switch that did not finish, it is; also when a cut left only the record's .old.
+        record = self.base / 'content-state.json'
+        record.rename(record.with_name(record.name + '.old'))
+        self.assertIn('repairs it', self.send())
+        record.with_name(record.name + '.old').rename(record)
+        self.queued.unlink()
+        self.damage('samples/new.wav')
+        for what, package in ('files', held.archive(other)), ('sizes', held.archive(longer)), ('image', self.package):
+            with self.subTest(what):
+                if what == 'image':
+                    image.write_bytes(good[:-1] + bytes([good[-1] ^ 1]))
+                self.assertIn('already installed', self.send(package))
+                self.assertFalse(self.queued.exists())
+        image.write_bytes(good)
+        self.assertIn('repairs it', self.send())
+        self.queued.unlink()
+        # An entry of that name which is not an official firmware is not looked at.
+        manifest = self.library / 'opxy-126/manifest.json'
+        manifest.write_text(manifest.read_text().replace('"official"', '"custom"'))
+        self.restart_menu()
+        self.assertEqual(self.dev.stage(self.package), 0)
+        self.assertEqual(self.dev.call(ids.TFW_PLAN, struct.pack('<I', 2))[0], ids.S_NOT_FOUND)
+
+    @staticmethod
+    def before_repairs(call):
+        """A menu whose tfw.plan does not know mode 2."""
+
+        def answer(command, payload=b'', **options):
+            if command == ids.TFW_PLAN and payload == struct.pack('<I', 2):
+                payload = struct.pack('<I', 3)
+            return call(command, payload, **options)
+
+        return answer
+
+    def test_a_list_that_does_not_name_every_file_changes_nothing(self):
+        self.send()
+        self.start()
+        listing = self.library / 'opxy-126/content.sha256'
+        listing.write_bytes(b''.join(listing.read_bytes().splitlines(True)[:-1]))
+        self.assertIn('already installed', self.send())
+        self.assertFalse(self.queued.exists())
+
     def test_a_staging_cut_short_ends_by_itself(self):
         self.assertEqual(self.dev.call(ids.PUT_BEGIN, host_write.Upload(self.package).header)[0], ids.S_OK)
         self.assertEqual(self.dev.call(ids.PUT_DATA, bytes(1000))[0], ids.S_OK)
@@ -98,6 +359,86 @@ class Parts(held.Held):
         stock = held.archive(self.wanted, version=(1, 2, 1, 0))
         self.assertEqual(self.dev.stage(stock), 0)
         self.assertEqual(self.dev.call(ids.TFW_PLAN, struct.pack('<I', 1))[0], ids.S_UNSUPPORTED)
+
+
+@pytest.mark.sim
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class Original(ArchiveSetup):
+    def installed(self, *others):
+        """The original 1.2.1 installed: its package, how it is added again, and the stored file it then lost."""
+        rest = [('firmware/other.bin', random.Random(2).randbytes(20_000))]  # not a factory file
+        package = bytes(imports.firmware((1, 2, 1, 0), self.image, rest))
+        self.archive.unlink()
+        for name, data in ('opxy-121.tfw', package), *others:
+            (self.inbox / name).write_bytes(data)
+        self.restart()
+        self.boot()
+        for change in (
+            patch.object(tfw_parts, 'TAIL', 1024),
+            patch.object(firmware_tfw.recovery, 'ARCHIVE_SHA256', held.sha256(package)),
+            patch.object(firmware_tfw.dev_entry, 'STOCK_SHA256', held.sha256(self.image)),
+            patch.object(firmware_tfw.dev_entry, 'STOCK_BYTES', len(self.image)),
+            patch.object(
+                firmware_tfw.recovery, 'LIST_SHA256', held.sha256((self.stock / 'content.sha256').read_bytes())
+            ),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+        self.said = []
+        add = lambda: firmware_tfw.add_firmware(self.dev, package, out=self.said.append)
+        return package, add, self.base / 'blobs' / held.sha256(packs.SAMPLE)
+
+    def test_the_original_121_brings_back_its_stored_files_whole(self):
+        package, add, blob = self.installed()
+        blob.unlink()
+        add()
+        self.assertEqual((self.inbox / 'opxy-121.tfw').read_bytes(), package)
+        self.sim.settle()
+        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
+            self.sim.set(name, value)
+        self.restart()
+        self.boot()  # too little space: it starts as it did before, with nothing switched
+        self.assertFalse(blob.exists())
+        self.sim.set('statfs_override', 0)
+        self.restart()
+        self.boot()
+        self.assertEqual(blob.read_bytes(), packs.SAMPLE)
+        add()
+        self.assertEqual(
+            self.said,
+            [
+                'OP-XY 1.2.1 (opxy-121): missing or damaged files. The next start repairs it.',
+                'OP-XY 1.2.1 (opxy-121): already installed.',
+            ],
+        )
+        self.assertEqual(self.failed(), {})
+
+    @pytest.mark.gate  # four starts
+    @pytest.mark.uses('host/sim/')
+    def test_the_original_121_repairs_the_live_files_when_another_firmware_starts(self):
+        """A custom one, for which 1.2.1's files stay live, then 1.2.6, which has the same file."""
+        _, add, blob = self.installed(('opxy-126.tfw', bytes(imports.firmware())))
+        custom_entry(self.stock.parent)
+        self.restart()
+        live = self.root / 'content/samples/hat2.wav'
+        for startup in 'mine', 'opxy-126':
+            with self.subTest(startup):
+                self.assertEqual(imports.FirmwareInbox.pick(self, startup), ids.S_OK)
+                imports.FirmwareInbox.written(self, startup)
+                if startup != 'mine':
+                    self.boot()
+                    self.restart()
+                self.assertTrue(live.samefile(blob))
+                blob.chmod(0o644)
+                blob.write_bytes(b'short')
+                blob.chmod(0o444)
+                add()
+                self.sim.settle()
+                self.restart()
+                self.boot()
+                self.restart()
+                self.assertEqual((live.read_bytes(), live.samefile(blob)), (packs.SAMPLE, True))
+                self.assertEqual(self.failed(), {})
 
 
 for name in [n for n in dir(held.Held) if n.startswith('test_')]:

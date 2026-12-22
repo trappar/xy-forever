@@ -1,21 +1,44 @@
 // Part of usb_menu_pack_members.cpp. tfw.plan: which bytes of a firmware .tfw this OP-XY needs, from the package's head
 // and tail staged in RAM as a package in parts (content/tfw_parts.hpp). It runs as the import's admission does and writes
 // nothing. The host then puts only those parts in the inbox, and the import takes them as it does a whole package.
+// Mode 2 asks it of a firmware in the library: the parts that bring back its lost or damaged stored files, or none.
 namespace parts = xyf::tfw_parts;
 static U32 plan_code XYF_DATA = P::s_state, plan_count XYF_DATA = 0, plan_package XYF_DATA = 0;
 const U32 plan_reply_head = 12;
 
-static U32 firmware_plan_start() {
+// The last content switch did not finish: a stored file with wrong bytes stops it, and only a read tells.
+static bool plan_switch_unfinished(PackImportJob& j) {
+    uint32_t bytes = 0;
+    if (!file_client::read_file(xc::record_path, 0, false, firmware_buffer(), firmware_buffer_bytes, bytes, mounted)) {
+        xc::State state;
+        xc::parse(firmware_buffer(), bytes, state);
+        return state.kind == xc::switching;
+    }
+    xyf::managed_asset::File old;
+    return !j.io.stat_asset(xc::record_old, old);
+}
+
+static bool plan_in_library(const char* id) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    for (U32 i = 0; c && i != c->count; ++i)
+        if (xt::same(c->items[i].id, id))
+            return c->items[i].kind == xyf::store::kind_official && !(c->items[i].flags & xyf::catalog::flag_pending);
+    return false;
+}
+
+static U32 firmware_plan_start(bool installed) {
     if (!result.put_ok || !result.put_received) return P::s_state;
     xyf::firmware_inbox::Preview firmware;
     if (!xyf::firmware_inbox::preview(staged, result.put_received, firmware)) return P::s_image;
     // 1.2.1's own import repairs from the archive, whatever is held.
-    if (xt::same(firmware.id, "opxy-121")) return P::s_unsupported;
+    if (installed && !plan_in_library(firmware.id)) return P::s_not_found;
+    if (!installed && xt::same(firmware.id, "opxy-121")) return P::s_unsupported;
     const U32 code = pack_import_free();
     if (code) return code;
     auto& j = *new (XYF_PTR(void*, pack_import_work)) PackImportJob;
     j.firmware = firmware;
     j.peek = j.plan = true;
+    j.installed = installed;
     j.step = ps_plan;
     plan_code = P::s_state;
     pack_import_begun();
@@ -32,12 +55,18 @@ static U32 firmware_plan(PackImportJob& j) {
         zip::open_index({reader.context, reader.size, reader.read}, sp::limits(), j.entries, 4096, j.archive, &j.work);
     if (opened != zip::Status::ok) return pack_import_status(opened);
     U32 version;
-    if ((code = firmware_layout(j, version)) || (code = firmware_held(j))) return code;
+    if ((code = firmware_layout(j, version))) return code;
+    j.hashed = j.installed && plan_switch_unfinished(j);
+    if ((code = firmware_held(j))) return code;
     // A member's bytes: its local header to the next member's, each end on a cipher block, and the block before.
     auto& out = *new (firmware_buffer()) parts::Parts;
     out.count = 0;
     out.package = j.source.package_bytes();
     const U32 zip_at = j.source.zip_offset();
+    result.put_ok = 0; // the staging is the answer's now: nothing installs it
+    plan_count = 0;
+    plan_package = out.package;
+    if (j.installed && (j.refs == j.layout.files || (code = firmware_same(j)))) return code; // nothing is missing
     U32 from = 0, to = zip_at; // the header and the name block; then each needed member; then the directory
     for (U32 at = 0;;) {
         if (from != to) parts::add(out, from, to);
@@ -61,8 +90,6 @@ static U32 firmware_plan(PackImportJob& j) {
         }
     }
     plan_count = out.count;
-    plan_package = out.package;
-    result.put_ok = 0; // the staging is the answer's now: nothing installs it
     for (U32 i = 0; i != out.count; ++i)
         for (U32 k = 0; k != 4; ++k) {
             staged[i * parts::part_bytes + k] = uint8_t(out.part[i].at >> (8 * k));
@@ -72,8 +99,8 @@ static U32 firmware_plan(PackImportJob& j) {
 }
 
 void tfw_plan(uint8_t seq, const uint8_t* payload, U32 length) {
-    const U32 mode = length == 4 ? P::get32(payload) : 2u;
-    U32 code = mode > 1 ? U32(P::s_bad_request) : mode ? firmware_plan_start() : plan_code;
+    const U32 mode = length == 4 ? P::get32(payload) : 3u;
+    U32 code = mode > 2 ? U32(P::s_bad_request) : mode ? firmware_plan_start(mode == 2) : plan_code;
     if (!mode) plan_code = P::s_state; // read once: another staging may follow
     if (code) return (void)status_only(P::t_tfw_plan, seq, code);
     P::put32(files, P::s_ok);

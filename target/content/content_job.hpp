@@ -64,7 +64,8 @@ enum Refusal : uint32_t {                                // job.status `code` wi
     r_official_file = 2,  // the target would replace an official file
     r_no_saved = 3,       // not the official state, and no saved official list
     r_no_catalog = 4,     // the target lists no content/op1_factory.json
-    r_catalog = 5         // official state, a catalog another tool changed and no official one to put back
+    r_catalog = 5,        // official state, a catalog another tool changed and no official one to put back
+    r_stored = 6          // a stored factory file is missing or bad: only its firmware's .tfw brings it back
 };
 enum Stage : uint32_t {
     st_info = 0,

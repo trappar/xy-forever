@@ -100,7 +100,9 @@ class PacksAtBoot(I.PackSetup):
         for name in '1', '2-records':  # of deletes before an earlier start
             (self.root / f'xy-forever/tmp/pkg-v1-delete-{name}').mkdir(parents=True)
         filed = set()
+        self.sim.set('a_slow_ms', 1)  # A works only as the test moves the clock: a slow host sees the short step too
         self.assertEqual(self.boot(filed), [(1, 2, 'Deleting fixture'), (2, 2, 'Saving settings')])
+        self.sim.set('a_slow_ms', 0)
         self.assertIn((2, 2, 'Saving settings'), filed)
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
         left = lambda: list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*'))

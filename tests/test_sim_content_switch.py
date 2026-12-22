@@ -30,7 +30,7 @@ from sim_base import CATALOG, INSERTS, LIB, OFFICIAL, UNAVAILABLE, Base, profile
 from test_sim_stop_resume import PLAN_RUNNING
 from test_xyf import assemble
 
-from xy_forever import bounds, dev_entry, native_json, package_store
+from xy_forever import bounds, dev_entry, menu_log, native_json, package_store
 from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
@@ -273,6 +273,33 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         kept.write_bytes(data)
         self.switched(a)
         self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444))
+
+    def test_a_factory_file_an_open_xy_build_needs_is_named_as_121_s(self):
+        for data in {path.read_bytes() for path in (self.root / 'content').rglob('*') if path.is_file()}:
+            blob = self.blob(data)
+            blob.parent.mkdir(exist_ok=True)
+            blob.write_bytes(data)
+            blob.chmod(0o444)
+        saved = self.root / SAVED
+        saved.mkdir(exist_ok=True)
+        for name in 'managed.sha256', 'content.sha256':
+            (saved / name).write_text(self.official_text)
+        (saved / 'op1_factory.json').write_bytes(CATALOG)
+        a = self.build('alpha')
+        path = next(p for p in OFFICIAL if p != 'op1_factory.json')
+        self.blob(path.encode()).unlink()
+        f = self.switch(a)[1]
+        self.assertEqual((MS.ERRORS[f['error']], f['code']), ('content', 6), f)
+        self.assertIn('A file is missing or damaged. Add its .tfw again.', '\n'.join(menu_log.live(self.dev)[3]))
+        self.assertEqual(self.dev.set_startup(a), 0)
+        self.until(lambda: self.config_base() == a, 'the pick written')
+        self.sim.settle()
+        self.plan()
+        self.until(lambda: MS.converge(self.dev, 0)[1]['state'] == MS.ENDED, 'the plan ended')
+        self.assertEqual(
+            MS.converge(self.dev, 0)[1]['reason'],
+            'OP-XY 1.2.1 has a missing or damaged file. Add its .tfw again.',
+        )
 
     # -- the boot plan of a picked startup firmware (content, record, default, journal, workspace, fingerprint) --
     def picked(self):
