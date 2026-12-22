@@ -428,17 +428,9 @@ void job_cancel(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
     const U32 want = length == 4 ? P::get32(payload) : 0;
-    if (length == 4 && job_kind) { // a switch is repaired, not cancelled
-        const U32 running_id = job_kind == 3 ? aslot().id : job_kind == 4 ? wslot().id : cslot().id;
-        const U32 code = want && want != running_id ? P::s_not_found : P::s_state;
-        uint8_t p[8];
-        P::put32(p, code);
-        P::put32(p + 4, 0);
-        result.last_status = code;
-        send(P::t_job_cancel, seq, p, 8);
-        return;
-    }
-    const U32 code = length != 4 ? P::s_bad_request : P::s_not_found;
+    JobView v;
+    job_view(v);
+    const U32 code = length != 4 ? P::s_bad_request : !job_kind || (want && want != v.id) ? P::s_not_found : P::s_state;
     uint8_t p[8];
     P::put32(p, code);
     P::put32(p + 4, 0);
