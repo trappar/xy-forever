@@ -109,8 +109,18 @@ class FirmwareDelete(I.PackSetup):
         self.marked(None)
         self.press(M1, *self.home_row('firmware'), *at, M4)
         FirmwareDelete.marked(self, SLOT)
-        # the next boot deletes it (its files counted), frees its space and clears the mark
+        # a step that fails stops the plan: it says so, closes the write window, and the mark stays
+        self.sim.set('rename_fault_kind', 1)
+        self.sim.set('rename_fault', 2)  # past the plan's mark: the firmware's folder into tmp/
+        self.assertEqual(self.stopped(), 'Failed: Deleting Development A (%d).' % ids.S_STORAGE)
+        self.sim.settle()
+        self.assertEqual((self.sim.status()['rw_open'], self.saved()[1]), (0, SLOT))
+        # the next boot deletes it (its files counted), frees its space and clears the mark: in one write window (its own
+        # close would cost each step 0.16 s), so on a full disk config.json is written with the space just freed
+        self.sim.set('space', 0)
+        windows = self.sim.status()['rw_mounts']
         steps = self.boot()
+        self.assertEqual(self.sim.status()['rw_mounts'] - windows, 3)  # and the menu log's, before and after the OS
         self.assertEqual(steps, [(1, 3, 'Deleting Development A'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
         self.assertIn('plan: done | Deleting Development A | %d' % self.files, self.plan_lines())
         self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())

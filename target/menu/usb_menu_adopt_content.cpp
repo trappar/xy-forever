@@ -244,7 +244,7 @@ void cs_place(AdoptSlot& a, xyf::content::Use& use) {
 void cs_next(AdoptSlot& a) {
     if (a.plan_at == a.plan_n) {
         a.step = ad_closing;
-        settle_begin(); // op 9: A rescans, B fetches the catalog
+        settle_job(); // op 9: A rescans, B fetches the catalog (the setup's last jobs share a window)
         return;
     }
     a.sub = a.plan[a.plan_at++];

@@ -334,6 +334,8 @@ class Onboarding(AdoptBase):
         self.start(play=False, seed=seeder({}), ask=True)
         self.connect()  # the installing computer, there from the start
         self.set_up()  # job.status and the reads answered at once
+        # The menu log, the setup's record, the OS, A's own for the default; then all the rest in one, up to "done".
+        self.assertEqual((self.sim.status()['rw_mounts'], self.sim.status()['rw_open']), (5, 0))
         self.bar_moves_on(len(self.image) + size)
         self.assertIn("boot: the menu: the first start's setup is due", self.menu_log())
         self.assertEqual(self.lines('trust: asks'), [])
