@@ -292,7 +292,7 @@ describe('the live checklist', () => {
     again.device.entry = true;
     again.answer();
     events.dispatchEvent(new Event('connect'));
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(0);
     expect(again.handed).toEqual([[false, BOOTS_121]]);
   });
 });

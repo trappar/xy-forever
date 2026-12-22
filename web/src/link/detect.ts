@@ -10,8 +10,9 @@ import { useConnection } from '@/link/connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from '@/link/device.ts';
 import { navigatePath, router } from '@/app/routing.ts';
 
-/** After a port appears, the looks: it may answer only after a moment. */
-const AFTER_PORT_MS = [500, 2000, 5000];
+/** After a port appears, the looks: at once (a look says hello until XY Forever answers, about 0.2 s after its port),
+ * then again for one that takes longer. */
+const AFTER_PORT_MS = [0, 500, 2000, 5000];
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -72,10 +73,12 @@ export function useDeviceDiscovery(): void {
  * the stop. */
 export function watchForDevice(serial: EventTarget | null | undefined): () => void {
   let live = true;
+  let looking = false;
   const timers: ReturnType<typeof setTimeout>[] = [];
   const look = async (): Promise<void> => {
-    if (!live) return;
-    const found = await findDevice();
+    if (!live || looking) return; // (a look under way sees the port too)
+    looking = true;
+    const found = await findDevice().finally(() => (looking = false));
     if (!found) return;
     if (live && !useConnection.getState().client) take(found);
     else await found.close().catch(() => {});

@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DirEntry } from 'xy-forever';
 import type { KeyboardEvent } from 'react';
+import { progressPercent } from '@/components/ui/progress.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { ChevronRight } from '@/components/icons.tsx';
 import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
@@ -130,7 +131,13 @@ export default function FilesPage() {
         foundPacksChanged(target);
         try {
           await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
-            onProgress: (done, total) => setProgress(total ? done / total : null),
+            onProgress: (done, total) => {
+              const next = total ? done / total : null;
+              // rendered again for a whole percent, not for each 4 KiB piece
+              setProgress((now) =>
+                typeof now === 'number' && progressPercent(now) === progressPercent(next) ? now : next,
+              );
+            },
             onCheck: () => {
               setChecking(f.name);
               setProgress(null); // the OP-XY reads it back: no measure
