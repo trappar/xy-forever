@@ -28,8 +28,7 @@ drives the app in the system Chrome, headless, never a downloaded browser:
   stall help and every refusal and guidance branch against fake te-boot MIDI and a fake dev-menu MTP device,
   `test/fake-devices.ts`, on the platform under test; `e2e/serial-reads.e2e.ts`: 3,000 file reads over the client's Web Serial transport; `e2e/install-sim.e2e.ts`: the install against the simulator, a stock OP-XY just
   after the write, through the client's fake Web Serial port, `clients/ts/test/fake-serial.ts`: the page follows
-  the first start's setup step by step, the question is answered with PLAY on the simulated OP-XY, and the page
-  hands over), Web Serial and WebUSB
+  the first start's setup step by step and hands over), Web Serial and WebUSB
   off. `bounds` (`e2e/hang-bound.e2e.ts`, only in `mise run web-e2e-bounds`: a check of the rig, so CI runs it when
   the rig's files change): a nested run of a planted hung page (`e2e/planted-hang.ts`) must fail, naming that test,
   within its bound.
