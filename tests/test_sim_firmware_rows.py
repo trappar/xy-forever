@@ -79,6 +79,7 @@ class FullLibrary(I.PackSetup):
             self.assertEqual(verb, 'stays', said)
         return entry
 
+    @pytest.mark.gate  # some 100 key presses
     def test_every_entry_reached_marked_picked_and_stepped_to(self):
         self.seen = {}
         self.assertEqual(len(self.ids), LIBRARY)
