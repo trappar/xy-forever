@@ -377,13 +377,8 @@ static U32 firmware_member(PackImportJob& j) {
     const auto r = file_client::stat(path, record);
     if (r.outcome || (r.value && r.error != file_client::enoent)) return P::s_storage;
     if (!r.value && (P::get32(record + 8) & 0xf000u) != 0x8000u) return P::s_refused;
-    bool replace = r.value || (P::get32(record + 8) & 0777u) != 0444u;
-    if (!replace) {
-        code = firmware_verify(j, path, e.size, hash);
-        if (code == P::s_cancelled || j.io.lost()) return code;
-        replace = code != P::s_ok; // damaged: the archive has the right bytes
-    }
-    if (replace) {
+    // Damaged or not readable: replaced too, the archive has the right bytes. (A STOP or a lost link ends the copy.)
+    if (r.value || (P::get32(record + 8) & 0777u) != 0444u || firmware_verify(j, path, e.size, hash)) {
         if ((code = firmware_space(j, e.size))) return code;
         if (!join(j.partial, j.staging, "/asset.part")) return P::s_refused;
         if (j.io.unlink(j.partial) < 0) return P::s_storage;
@@ -410,6 +405,8 @@ static U32 firmware_member(PackImportJob& j) {
         if (code) return code;
         code = firmware_written(j, j.partial, e.size, hash);
         if (code) return code;
+        // The old one first: A's rename refuses an existing name. If the rename then fails, or at a cut, the blob is
+        // missing until the import runs again; the upload stays for that.
         if ((!r.value && j.io.unlink(path) < 0) || j.io.rename(j.partial, path)) return P::s_storage;
         j.partial[0] = 0;
     }

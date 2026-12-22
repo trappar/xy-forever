@@ -183,7 +183,8 @@ struct Shared {
     std::atomic<int32_t> rename_fault, rename_fault_kind;
     // set read_fault N, read_fault_kind K: the Nth read of a file in xy-forever/tmp/ (an upload, a package's
     // staged file) on A from now fails with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's
-    // read-back, file.hash.
+    // read-back, file.hash. K 3: as 1, of a stored file (xy-forever/blobs/); K 4: as 2, of a stored file's copy
+    // (asset.part).
     std::atomic<int32_t> read_fault, read_fault_kind;
     // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails
     std::atomic<int32_t> fail_list;

@@ -109,6 +109,34 @@ class Held(OfficialSetup):
         self.add(archive(later, damaged=[LARGE, 'samples/new.wav'], version=(1, 2, 7, 0)))
         self.entry('opxy-127', later)
 
+    def test_an_unreadable_file_is_replaced_and_a_wrong_copy_is_not_stored(self):
+        self.hold()
+        new = b'new' * 99
+        wanted = {**self.files, 'samples/new.wav': new}
+        blob = self.blob(new)  # in no list, so read only when its member's turn comes
+        blob.write_bytes(new)
+        blob.chmod(0o444)
+        before = blob.stat().st_ino
+        self.sim.set('read_fault_kind', 3)
+        self.sim.set('read_fault', 1)
+        self.add(archive(wanted))
+        self.entry('opxy-126', wanted)
+        self.assertNotEqual(blob.stat().st_ino, before)
+        # The copy reads back wrong: the import ends, the stored file stays as it was, and the next start imports.
+        newer = {**wanted, 'samples/newer.wav': b'newer' * 99}
+        blob = self.blob(newer['samples/newer.wav'])
+        blob.write_bytes(b'damaged')
+        blob.chmod(0o444)
+        self.sim.set('read_fault_kind', 4)
+        self.sim.set('read_fault', 1)
+        self.add(archive(newer, version=(1, 2, 7, 0)))
+        self.assertFalse((self.library / 'opxy-127').exists())
+        self.assertEqual(blob.read_bytes(), b'damaged')
+        self.assertTrue((self.inbox / 'new.tfw').exists())
+        self.restart_menu()
+        self.boot()
+        self.entry('opxy-127', newer)
+
     def test_a_hardlinked_blob_name_is_refused(self):
         """A blob name that is a hardlink of the live file, as no build leaves it: A links only to a blob that is a file
         itself, so the factory files are not saved and the archive waits."""
