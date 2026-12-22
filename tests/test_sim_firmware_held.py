@@ -33,10 +33,11 @@ def sha256(data):
 LARGE = 'samples/long.wav'
 
 
-def archive(files, damaged=(), version=(1, 2, 6, 0)):
-    """A firmware .tfw of these factory files; the damaged ones' packed bytes are wrong (the directory is not)."""
+def archive(files, damaged=(), version=(1, 2, 6, 0), others=()):
+    """A firmware .tfw of these factory files; the damaged ones' packed bytes are wrong (the directory is not). others:
+    rows outside the factory folder."""
     names = {packs.PREFIX + path: data for path, data in files.items()}
-    plain = bytearray(package([(OS, GOOD_OS), (VERSION, GOOD_VERSION), *names.items()]))
+    plain = bytearray(package([(OS, GOOD_OS), (VERSION, GOOD_VERSION), *others, *names.items()]))
     for path in damaged:
         name = (packs.PREFIX + path).encode()
         plain[plain.index(name) + len(name)] ^= 0xFF
@@ -108,7 +109,8 @@ class Held(OfficialSetup):
         wanted = {**self.files, 'presets/synth/init.json': b'{"synth": 2}', 'samples/new.wav': b'new'}
         alike = {'samples/aed.wav': b'one', 'samples/gbh.wav': b'two'}  # the same firmware_name_key
         wanted.update(alike)
-        self.add(archive(wanted, damaged=[LARGE, 'op1_factory.json']))
+        short = [('firmware/', b''), ('a.txt', b'not a factory file')]  # shorter than the factory folder's name
+        self.add(archive(wanted, damaged=[LARGE, 'op1_factory.json'], others=short))
         self.entry('opxy-126', wanted)
         self.assertTrue(saved.samefile(catalog))
         self.assertTrue((self.root / 'content/op1_factory.json').samefile(catalog))
