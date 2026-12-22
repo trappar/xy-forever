@@ -77,6 +77,7 @@ Switching between entries with equal intact content makes zero changes under `/y
 
 When deleting a firmware, the foreground collector sorts all remaining references before removing
 unreferenced live aliases and their blobs. It matches device, inode and size, so an independent user
-replacement stays in place. An absent
+replacement stays in place. While an entry without a content list remains (a custom firmware starts with the files
+as they are), the live set counts as referenced: the content record's hashes, else the 1.2.1 baseline's. An absent
 startup leaves the menu open until a new selection. A verified OS and restorable content are still
 required for uninstall.

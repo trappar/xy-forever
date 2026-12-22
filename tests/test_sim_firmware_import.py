@@ -15,6 +15,7 @@ from test_tfw_os import BOOTLOADER, GOOD_OS, GOOD_VERSION, OS, VERSION
 
 from xy_forever import device_jobs
 from xy_forever.usb_proto import ids
+from xy_forever.xyf_entry import firmware_document
 from xyf_dev import sim
 
 FACTORY = {'op1_factory.json': b'{}', 'samples/hat.wav': packs.SAMPLE, 'samples/hat2.wav': packs.SAMPLE}
@@ -219,11 +220,31 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue(live.samefile(blob))
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
         (self.root / resume.MARK).write_text(resume.PLAN_RUNNING)
+        for entry in ('opxy-121', 'opxy-121-stock'):  # each has a set of its own: none needs the live files
+            own = '%s  samples/own.wav\n' % hashlib.sha256(b'own').hexdigest()
+            (self.library / entry / 'content.sha256').write_text(own)
         self.entry.rename(self.root / resume.TMP / 'pkg-v1-delete-test')
         self.restart_menu()
         self.until(lambda: not blob.exists(), 'orphaned blob removed')
         self.assertFalse(live.exists())
         self.assertFalse((self.root / 'content/op1_factory.json').exists())
+
+    def test_deleting_the_managed_firmware_leaves_a_custom_startup_its_content(self):
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        self.boot()
+        image = sim.STOCK_OS.read_bytes()
+        (self.library / 'mine').mkdir()
+        (self.library / 'mine/os.ldr').write_bytes(image)
+        (self.library / 'mine/manifest.json').write_bytes(firmware_document('Mine', '60358afdaa9b', 'custom', image))
+        self.restart_menu()
+        self.assertEqual(self.pick('mine'), ids.S_OK)
+        self.written('mine')
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
+        self.boot()
+        self.assertFalse(self.entry.exists())
+        for name, data in FACTORY.items():
+            self.assertEqual((self.root / 'content' / name).read_bytes(), data)
 
     def test_delete_pending_without_import(self):
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
