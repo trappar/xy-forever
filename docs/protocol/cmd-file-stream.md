@@ -17,7 +17,7 @@ over).
 | `path` | cstr UTF-8, 10..240 B | the file to create or replace, as for `file.write_staged`; missing folders are created |
 | `size` | u32 | the file's size in bytes (0 allowed) |
 | `crc` | u32 | CRC-32 of the whole file |
-| `sha256` | bytes[32] | SHA-256 of the whole file: the confirmation `file.write_end` checks before the target changes (since 1.40 against the file read back) |
+| `sha256` | bytes[32] | SHA-256 of the whole file: the confirmation `file.write_end` checks before the target changes (against the received bytes, whose CRC-32 the file read back must match) |
 
 Reply: the status only.
 

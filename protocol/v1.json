@@ -342,7 +342,7 @@
         {"name": "path", "type": "cstr", "encoding": "utf-8", "min_bytes": 10, "max_bytes": 240, "doc": "the file to create or replace, as for `file.write_staged`; missing folders are created"},
         {"name": "size", "type": "u32", "doc": "the file's size in bytes (0 allowed)"},
         {"name": "crc", "type": "u32", "doc": "CRC-32 of the whole file"},
-        {"name": "sha256", "type": "bytes[32]", "doc": "SHA-256 of the whole file: the confirmation `file.write_end` checks before the target changes (since 1.40 against the file read back)"}
+        {"name": "sha256", "type": "bytes[32]", "doc": "SHA-256 of the whole file: the confirmation `file.write_end` checks before the target changes (against the received bytes, whose CRC-32 the file read back must match)"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["bad_request", "refused", "busy", "link", "storage"],
