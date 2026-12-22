@@ -344,16 +344,18 @@ void pack_job_pump() {
         if (j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
         return;
     }
-    case pj_tree: { // the trees removed: a step per pass
+    case pj_tree: { // the trees removed: a slice per pass
         if (j.moved == 2) {
             settle_job();
             return pack_job_end(0, 0);
         }
         if (closing) return;
-        uint8_t page[one_entry];
-        const U32 t = tree_step(j.tree, page, false, &j.removed);
-        if (t == tree_failed) return pack_job_end(pack_error, P::s_storage);
-        if (t == tree_done && ++j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
+        const U32 start = now();
+        do { // slot().page: only the sweep uses it too, never while a job runs
+            const U32 t = tree_step(j.tree, slot().page, false, &j.removed, read_range_max);
+            if (t == tree_failed) return pack_job_end(pack_error, P::s_storage);
+            if (t == tree_done && ++j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
+        } while (j.moved != 2 && now() - start < job_slice_ms);
         return;
     }
     case pj_take: {
