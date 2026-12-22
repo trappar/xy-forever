@@ -37,7 +37,7 @@ integrity checks.
 
 Identity: `"schema":"xy-forever.config","schema_version":1`.
 
-`desired` is an object with `base`, the library entry the next boot starts (empty when the startup was deleted without a replacement).
+`desired` is an object with `base`, the library entry the next boot starts (empty when none is chosen: the startup was deleted without a replacement, or setup found no OS).
 
 Content packs, both optional: `desired.packs` is an array of the pack
 names turned on, one choice for every base (a pack folder, or an inbox

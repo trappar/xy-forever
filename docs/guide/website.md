@@ -65,7 +65,8 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
 
 - **Add a firmware:** drop or choose a file.
   - An **OP-XY firmware `.tfw`** appears as **queued**, with the version from the file. You can add more than one.
-    Adding a version leaves your startup choice alone. To try it on the next start, pick it under **Startup** now.
+    Adding a version leaves your startup choice alone (an OP-XY with no firmware starts the first you add). To try it
+    on the next start, pick it under **Startup** now.
     The OP-XY checks and unpacks queued versions at that start and deletes each upload after a successful install.
     If a version is already installed or queued, the page says so.
     If an installed version has lost or damaged files, adding its `.tfw` again repairs it at the next start.

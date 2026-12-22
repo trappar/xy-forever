@@ -183,6 +183,12 @@ uint32_t pump() {
     }
     if (settling()) settle();
     XYF_LAP_AT(lap_mods_rest, 1);
+    // the library's first firmware saved as picked, once installed (an upload: the plan that unpacks it saves it)
+    if (sv.looked && sv.stage == sv_idle && !startup_next[0]) {
+        const uint32_t first = first_firmware();
+        if (first != ~0u && !(xyf_boot::catalog()->items[first].flags & xyf::catalog::flag_pending))
+            startup_pick(first);
+    }
     if (sv.stage == sv_idle) packs_pick(false); // a pack change, saved once quiet
     if (sv.looked && sv.stage == sv_idle && usb_menu::cleanup_asked(false) && !usb_menu::page_claim() &&
         usb_menu::page_serving() == s_ok && usb_menu::cleanup_asked(true)) {
