@@ -14,6 +14,10 @@
 #include "platform/crc32.hpp"
 #define XYF_FAT_MKFS 1                                 // the sim's /fat32 image (stock_fat.ipp)
 #include "../../native/fat_volume.hpp"
+#include <array>
+#include <filesystem>
+#include <fstream>
+#include <map>
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
@@ -385,8 +389,43 @@ void stock_log(const char* text) {
 #include "stock_executors.ipp" // A's stock request executors
 }
 
+// The disk as a power cut now would leave it, added to the file ROOT.disks when it differs from the last one
+// (tests/sim_disks.py reads it): one file, since making a tree of files for each took most of a test's time.
+static void keep_disk() {
+    namespace fs = std::filesystem;
+    using Facts = std::array<uint64_t, 4>; // mode, inode, size, time of the last write (ns)
+    static std::map<std::string, Facts> last;
+    std::map<std::string, Facts> now;
+    const fs::path root = shared->root;
+    for (const fs::directory_entry& e : fs::recursive_directory_iterator(root)) {
+        struct stat s;
+        if (lstat(e.path().c_str(), &s)) continue;
+#if defined(__APPLE__)
+        const timespec at = s.st_mtimespec;
+#else
+        const timespec at = s.st_mtim;
+#endif
+        Facts facts = {s.st_mode};
+        if (!S_ISDIR(s.st_mode))
+            facts = {s.st_mode, s.st_ino, uint64_t(s.st_size),
+                     uint64_t(at.tv_sec) * 1000000000u + uint64_t(at.tv_nsec)};
+        now[e.path().lexically_relative(root).string()] = facts;
+    }
+    if (now == last) return;
+    std::ofstream out(std::string(shared->root) + ".disks", std::ios::binary | std::ios::app);
+    out << now.size() << '\n';
+    for (const auto& [name, facts] : now) {
+        const auto before = last.find(name);
+        const bool data = !S_ISDIR(facts[0]) && (before == last.end() || before->second != facts);
+        out << name << '\t' << facts[0] << '\t' << facts[1] << '\t' << facts[2] << '\t' << data << '\n';
+        if (data && facts[2]) out << std::ifstream(root / name, std::ios::binary).rdbuf();
+    }
+    last = now;
+}
+
 void storage_op_done() {
     ++shared->storage_ops;
+    if (shared->keep_disks) keep_disk();
     const int32_t left = shared->cut_after;
     if (left > 0 && (shared->cut_after = left - 1) == 0) {
         log("fault: power cut armed: cutting after this storage operation");

@@ -23,6 +23,7 @@ void attach_sdram(int fd);
 // Shared state between the board and both processors (anonymous shared mapping).
 struct Shared {
     std::atomic<int32_t> a_silent, a_slow_ms, drop_request, drop_body, cable_pull, cut_after, fail_write;
+    std::atomic<int32_t> keep_disks; // each storage operation's disk is recorded (stock.cpp keep_disk)
     std::atomic<int32_t> cut_off; // the power stays off after a cut, until `power` (a test reads the disk)
     std::atomic<int32_t> fail_mount; // the Nth yaffs mount from now fails (EIO)
     std::atomic<int32_t> stall_replies; // no reply leaves B while set (an IN urb never completes)

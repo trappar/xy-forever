@@ -149,6 +149,36 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(self.entry.exists())
         self.assertEqual(self.file.read_bytes(), firmware())
 
+    def test_a_switch_links_every_factory_file_to_its_blob_again(self):
+        """Kept: a factory file is left alone only while its live name and its blob are one file. From 1.2.6 to 1.1.33+1,
+        which has the same samples: one renamed over another (still read-only), one damaged and one whose blob was lost,
+        both blobs written anew by an import since. Each live name is its blob again."""
+        names = ('kick', 'snare', 'damaged', 'lost')
+        extra = [(packs.PREFIX + 'samples/%s.wav' % n, n.encode() * 9) for n in names]
+        self.file.write_bytes(firmware(extra=extra))
+        (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1), extra=extra))
+        live = lambda n: self.root / 'content/samples' / (n + '.wav')
+        blob = lambda n: self.root / 'xy-forever/blobs' / hashlib.sha256(n.encode() * 9).hexdigest()
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        self.boot()
+        live('kick').rename(live('old'))
+        live('snare').rename(live('kick'))
+        live('damaged').chmod(0o644)
+        live('damaged').write_bytes(b'other' * 9)
+        live('damaged').chmod(0o444)
+        for name in ('damaged', 'lost'):
+            blob(name).unlink()
+            blob(name).write_bytes(name.encode() * 9)
+            blob(name).chmod(0o444)
+        self.assertEqual(self.pick('opxy-1-1-33-1'), ids.S_OK)
+        self.written('opxy-1-1-33-1')
+        self.boot()
+        for name in names:
+            with self.subTest(name):
+                self.assertEqual(live(name).read_bytes(), name.encode() * 9)
+                self.assertTrue(live(name).samefile(blob(name)))
+
     def events(self):
         return (self.root / 'xy-forever/log/menu.txt').read_text()
 

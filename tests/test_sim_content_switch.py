@@ -24,7 +24,9 @@ import unittest
 from pathlib import Path
 
 import pytest
+import sim_disks
 from sim_base import CATALOG, INSERTS, LIB, OFFICIAL, UNAVAILABLE, Base, profile_for, stock
+from test_sim_stop_resume import PLAN_RUNNING
 from test_xyf import assemble
 
 from xy_forever import bounds, dev_entry, native_json, package_store
@@ -32,10 +34,14 @@ from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever.common import sha256_hex
+from xyf_dev.host import pack_change as packs
 from xyf_dev.host import xyf_host as host
 
+CONFIG = 'xy-forever/config.json'
 RECORD = 'xy-forever/content-state.json'
+MARK = 'xy-forever/converged.json'
 SAVED = 'xy-forever/content-official'
+PACK = b'{"folder":"mine"}'
 STRAY = {'dlc/pack.bin': b'a dlc pack', 'stray.txt': b'not ours'}
 PLAY, PLUS, SHIFT = 51, 54, 55
 
@@ -274,6 +280,8 @@ class SyntheticSwitch(Switch, unittest.TestCase):
 
     def config_base(self):
         path = self.root / 'xy-forever/config.json'
+        if not path.exists():  # between the two renames of its replacement
+            path = path.with_name('config.json.old')
         return native_json.config_read(path.read_bytes())['desired']['base'] if path.exists() else None
 
     def slot_default(self):
@@ -341,51 +349,105 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), self.expected(a))
 
     @pytest.mark.sweep  # a serial chain of simulator restarts
-    def test_a_startup_change_cut_after_each_odd_operation(self):
-        self.cut_after_each(1)
-
-    @pytest.mark.sweep  # as above
-    def test_a_startup_change_cut_after_each_even_operation(self):
-        self.cut_after_each(2)
-
-    def cut_after_each(self, first):
-        """A power cut after every second storage operation of the plan, by its number from first on. On the disk at
-        each cut: the new default only once config.json has it and its content is installed, the journal gone only once
-        it is the default, the fingerprint only after both. Then the next plan ends the change."""
-        a, seed = self.picked()
-        mark = self.root / 'xy-forever/converged.json'
+    def test_a_power_cut_anywhere_in_a_whole_plan(self):
+        """One plan with every kind of step: a pack on, alpha's content installed, the settings, the default, the
+        workspace, gamma (which ran) deleted, the fingerprint, on to the menu log's last line. On the disk each storage
+        operation leaves: the default's image is there; gamma is touched only once alpha is the default, that only once
+        config.json has it and its content is installed (a switch begun has its journal); the fingerprint only after it.
+        From each such disk, and from one whose new state slot is cut short, the next plan ends it all. (A pack's
+        take-over has its own such test: test_sim_pack_take_over.py.)"""
+        a, ran = self.whole_plan()
+        after = self.expected(a)
+        after[0]['dlc/mine/manifest.json'] = PACK
+        after[1].add('dlc/mine')
+        before = (self.root / MARK).read_bytes()
+        whole = self.under(sim_disks.read(self.root), LIB + '/' + ran)
+        self.sim.set('keep_disks', 1)
+        self.plan()
+        self.os_runs()
+        self.sim.set('keep_disks', 0)
+        disks, moved = {}, []
+        for at, disk in enumerate(sim_disks.kept(self.root)):
+            text = lambda name, disk=disk: disk.get(name, (0, 0, None))[2]
+            default, state = self.newest_slot(disk)[1], (native_json.content_state_head(text(RECORD) or b'') or {})
+            ended = text(MARK) not in (None, PLAN_RUNNING.encode(), before)
+            self.assertIn('%s/%s/os.ldr' % (LIB, default), disk, at)
+            if default == ran:
+                self.assertEqual((self.under(disk, LIB + '/' + ran), ended), (whole, False), at)
+                if state.get('state') == 'switching':
+                    self.assertTrue(any(name.startswith('xy-forever/job.json') for name in disk), at)
+            else:  # config.json.old: between the two renames of a replacement
+                config = native_json.config_read(text(CONFIG) or text(CONFIG + '.old'))['desired']['base']
+                self.assertEqual((default, config, state.get('state')), (a, a, 'installed'), at)
+                moved.append(disk)
+            disks[self.found(disk)] = disk
+        self.assertGreater(at, 90)  # every step was in it
+        slot = self.newest_slot(moved[0])[2]
+        mode, inode, body = moved[0][slot]
+        short = {**moved[0], slot: (mode, inode, body[: len(body) // 2])}
+        self.assertEqual(self.newest_slot(short)[1], ran)
         self.sim.set('cut_off', 1)
-        for at in range(first, 1000, 2):
-            self.sim.set('cut_after', 0)
+        mark = self.root / MARK  # the plan's last write but the menu log's
+        ended = lambda: mark.exists() and mark.read_bytes() not in (PLAN_RUNNING.encode(), before)
+        for at, disk in enumerate((*disks.values(), short)):
             self.sim.control('cut')
-            shutil.rmtree(self.root)
-            shutil.copytree(seed, self.root, symlinks=True)
+            sim_disks.restore(self.root, disk)
             self.sim.control('power play')
             self.started()
-            self.sim.settle()  # its own menu log write is in
-            self.mark_before = mark.read_bytes() if mark.exists() else None
-            cuts = self.sim.status()['cuts']
-            self.sim.set('cut_after', at)
-            self.plan()
-            self.until(lambda: self.sim.status()['cuts'] > cuts or self.plan_done(a), 'the cut or the end')
-            cut = self.sim.status()['cuts'] > cuts
-            if not cut:
-                break
-            moved = self.slot_default() == a
-            if moved:
-                self.assertEqual((self.config_base(), self.state()), (a, 'installed'))
-            elif self.state():  # the switch began (none before it)
-                self.assertTrue(any((self.root / 'xy-forever').glob('job.json*')), 'the journal')
-            if mark.exists() and mark.read_bytes() != self.mark_before:
-                self.assertTrue(moved)
-            self.sim.control('power play')
-            self.started()
-            self.mark_before = None
-            if not self.plan_done(a):
+            if not ended():
                 self.plan()
-                self.until(lambda: self.plan_done(a), 'the change ended')
-            self.assertEqual(content(self.root), self.expected(a), at)
-        self.assertGreater(at, 40)  # every step was cut
+                self.until(ended, 'the plan ended')
+            self.assertEqual(content(self.root), after, at)
+            self.assertFalse((self.root / LIB / ran).exists(), at)
+            self.assertEqual(self.slot_default(), a, at)
+            wishes = self.wishes()
+            self.assertEqual((wishes['base'], wishes['packs'], wishes.get('deleted', [])), (a, ['mine'], []), at)
+
+    def under(self, disk, folder):
+        return {name: (mode, body) for name, (mode, _, body) in disk.items() if name.startswith(folder + '/')}
+
+    def newest_slot(self, disk):
+        """The newest state slot that reads whole: (sequence, default, name)."""
+        slots = [(native_json.parse_state_slot(f[2]), n) for n, f in disk.items() if n.startswith('xy-forever/state-')]
+        return max((slot['seq'], slot['default'], name) for slot, name in slots if slot)
+
+    def found(self, disk):
+        """What the next start goes by on a disk: every name, its mode, bytes and links, but the logs and unfinished
+        files (NAME.part, tmp/put-*: never read, only removed or written anew)."""
+        first, facts = {}, []
+        for n, (name, (mode, inode, body)) in enumerate(sorted(disk.items())):
+            if '/log/' not in name and not name.endswith('.part') and '/tmp/put-' not in name:
+                facts.append((name, mode, hash(body), first.setdefault(inode, n)))
+        return tuple(facts)
+
+    def whole_plan(self):
+        """The plan's changes saved: gamma ran and is marked for deletion, alpha is picked, a pack is turned on."""
+        a, ran = self.build('alpha'), self.build('gamma')
+        self.switched(ran)
+        pack = self.root / 'content/dlc/mine'
+        pack.mkdir(parents=True)
+        (pack / 'manifest.json').write_bytes(PACK)
+        edit = lambda action, name: self.until(lambda: packs.edit(self.dev, action, name, timeout=0)[0] == 0, action)
+        for change in ('disable', 'enable'):  # turned off, the pack is taken over
+            self.sim.control('power play')
+            self.started()
+            self.sim.settle()
+            edit(change, 'mine')
+            if change == 'disable':
+                self.until(lambda: self.config_base() is not None, 'the change written')
+                self.plan()
+                self.os_runs()
+        edit('delete', ran)
+        self.until(lambda: self.dev.set_startup(a) == 0, 'the pick')
+        self.until(lambda: self.config_base() == a and self.wishes()['deleted'] == [ran], 'the changes written')
+        self.sim.settle()
+        return a, ran
+
+    def wishes(self):
+        return native_json.config_read((self.root / 'xy-forever/config.json').read_bytes())['desired']
+
+    def os_runs(self):
+        self.sim.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'the OS', 60000)
 
     # -- faults at every rename of a switch (official -> A) ------------------------------------------------
     def renames(self, entry):
