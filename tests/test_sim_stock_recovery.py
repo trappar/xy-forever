@@ -14,12 +14,13 @@ import test_sim_pack_import as packs
 from test_ldr import image
 from test_sim_firmware_import import FACTORY, GOOD_OS, firmware
 
-from xy_forever import device_jobs
+from xy_forever import device_jobs, menu_log, native_json
 from xy_forever.usb_proto import ids
 
 
-@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
-class StockRecovery(packs.PackSetup):
+class OfficialSetup(packs.PackSetup):
+    """OP-XY 1.2.1 in the library and its (synthetic) factory files in content/."""
+
     def setUp(self):
         env = patch.dict(os.environ, {adopt.ENV: adopt.official_env(adopt.OFFICIAL)})
         env.start()
@@ -49,6 +50,15 @@ class StockRecovery(packs.PackSetup):
             self.sim.advance(50)
         self.fail('stock check never completed')
 
+    def restart(self):
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        self.sim.settle()
+
+
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class StockRecovery(OfficialSetup):
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
     @pytest.mark.uses('host/sim/')
     def test_verify_each_source(self):
@@ -107,11 +117,62 @@ class StockRecovery(packs.PackSetup):
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), original)
 
 
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class Upgrade(OfficialSetup):
+    """An OP-XY set up before stock recovery existed: saved settings, a content list and the saved official
+    copy, no recovery folder."""
+
+    def seeded(self):
+        super().seeded()
+        shutil.rmtree(self.recovery)
+        saved = self.base / 'content-official'
+        saved.mkdir(exist_ok=True)
+        (saved / 'op1_factory.json').write_bytes((self.root / 'content/op1_factory.json').read_bytes())
+        for file in (self.os.parent / 'content.sha256', saved / 'content.sha256', saved / 'managed.sha256'):
+            file.write_bytes(adopt.official_list())
+        (self.root / packs.CONFIG).write_bytes(native_json.config_document({'base': 'opxy-121'}))
+        if 'cannot_succeed' in self.id():
+            (self.root / 'content/display/synth.svg').unlink()
+
+    def check_ended(self, name):
+        """This start's checks, once one left this file or folder in recovery/."""
+        for _ in range(200):
+            if (self.recovery / name).exists():
+                self.sim.settle()
+                return self.checks()
+            self.sim.advance(50)
+        self.fail('no check at the first menu')
+
+    def checks(self):
+        """The stock checks this start ran, from the menu log."""
+        return len([x for x in menu_log.live(self.dev)[3] if '| stock recovery' in x])
+
+    @pytest.mark.gate  # the first menu, then the next one
+    @pytest.mark.uses('host/sim/')
+    def test_the_first_menu_keeps_the_originals_once(self):
+        self.assertEqual(self.check_ended('content.sha256'), 1)
+        self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list())
+        self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
+        self.assertFalse((self.recovery / 'checked').exists())
+        self.restart()
+        self.assertEqual(self.checks(), 0)
+
+    @pytest.mark.gate  # the first menu, the next one, then a boot
+    @pytest.mark.uses('host/sim/')
+    def test_a_check_that_cannot_succeed_never_repeats_or_stops_a_boot(self):
+        self.assertEqual(self.check_ended('checked'), 1)
+        self.assertFalse((self.recovery / 'content.sha256').exists())
+        self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
+        self.restart()
+        self.assertEqual(self.checks(), 0)
+        self.boot(shown=False)
+
+
 class ArchiveSetup(packs.PackSetup):
     """An original 1.2.1 archive (synthetic: OS image, FACTORY) waits in the inbox beside a library entry opxy-121
     that is not the original."""
 
-    check = StockRecovery.check
+    check, restart = OfficialSetup.check, OfficialSetup.restart
     image = GOOD_OS
 
     def setUp(self):
@@ -137,12 +198,6 @@ class ArchiveSetup(packs.PackSetup):
         self.edited = self.root / 'content/samples/hat.wav'
         self.edited.parent.mkdir(exist_ok=True)
         self.edited.write_bytes(b'owner edit')
-
-    def restart(self):
-        self.sim.control('power play')
-        self.sim.wait_listening(30)
-        self.dev = self.connect(startup_ready=True)
-        self.sim.settle()
 
     def rejected(self):
         return [file.read_bytes() for file in self.recovery.glob('rejected-*.tfw')]

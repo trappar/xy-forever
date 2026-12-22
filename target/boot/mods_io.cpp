@@ -5,6 +5,7 @@
 #include "ui/step_times.hpp" // the steps' expected times
 #include "boot/boot.hpp"
 #include "records/store.hpp"
+#include "content/stock_recovery.hpp"
 #include "link/file_client.hpp"
 #include "link/file_engine.hpp"
 #include "menu/usb_menu.hpp"
@@ -136,7 +137,8 @@ uint32_t pump() {
                 usb_menu::menu_log_event("plan: unfinished:", "it goes on");
                 converge_begin(why_resume);
                 redraw = 1;
-            } else if (base && ((rec.state == xg::none && c->default_index >= c->count) || cset_due(base))) {
+            } else if (base && ((rec.state == xg::none && c->default_index >= c->count) || cset_due(base) ||
+                                recovery_due(base))) {
                 converge_begin(why_tidy);
                 redraw = 1;
             }

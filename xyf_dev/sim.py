@@ -217,6 +217,7 @@ def seed(root, image=None):
         (folder / 'os.ldr').write_bytes(image)
         (folder / 'manifest.json').write_bytes(manifest_document(image, name, '1.2.1'))
     (base / 'log').mkdir(exist_ok=True)
+    (base / 'recovery/checked').mkdir(parents=True, exist_ok=True)  # the menu's one stock check after an upgrade: done
     (base / 'state-a.json').write_bytes(slot_text('opxy-121', 1))
     (base / 'settings.json').write_bytes(settings_text(confirm=False))  # the Settings file: tests run unattended
     (root / 'firmware.version').write_text('1.2.1\n')

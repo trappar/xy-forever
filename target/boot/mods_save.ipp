@@ -231,6 +231,13 @@ bool cset_due(const char* base) {
     if (present(io.path)) return usb_menu::official_copy_due();
     return io.why == s_ok && usb_menu::content_set_check(base, why) == s_ok && !why;
 }
+// An OP-XY set up before stock recovery existed: its originals are checked and kept once, when the menu first opens.
+bool recovery_due(const char* base) {
+    namespace sr = xyf::stock_recovery;
+    return !sv.verified && rec.state == xg::present && !pack_marked(base) && !cset_due(base) &&
+           !usb_menu::content_unfinished() && !present(sr::list) && io.why == s_ok && !present(sr::checked) &&
+           io.why == s_ok;
+}
 // the first start's setup is due: its record (setup_path, else its .old: a cut mid-replace) says it is
 // running, or there is no record and no base.
 bool setup_due() {
@@ -291,9 +298,10 @@ uint32_t check() {
         run.counted = 1;
         return 1;
     }
-    // Setup and upgrades hash local sources once, never on a routine power-on. A missing
+    // Setup and the first menu after an upgrade hash local sources once, never on a routine power-on. A missing
     // or unreadable recovery source must not prevent setup or access to an empty library.
-    if (!sv.verified && (sv.why == why_adopt || (sv.why == why_tidy && have && sv.cset))) {
+    if (!sv.verified &&
+        (sv.why == why_adopt || (sv.why == why_tidy && base && have && (sv.cset || recovery_due(base))))) {
         const uint32_t status = usb_menu::check_recovery();
         if (status == xyf::usbp::s_busy) return moved(false);
         sv.verified = 1;
