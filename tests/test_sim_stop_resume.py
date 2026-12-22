@@ -318,6 +318,7 @@ class ImportStopResume(unittest.TestCase):
         self.cut(lambda: self.sim.set('cut_after', 3), RECORDED + 5)
         self.assertEqual(self.goes_on(), ENTRIES - RECORDED)  # from the record's member on (an archive index)
 
+    @pytest.mark.gate  # cuts during both import and replacement, two restarts
     def test_a_cut_in_the_blob_phase_goes_on(self):
         self.small()
         # the cut right after a member's file became its blob, before its link: the resume links it

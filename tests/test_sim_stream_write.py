@@ -207,10 +207,10 @@ class StreamWriteTest(unittest.TestCase):
         file kept, the upload removed, the next write going through."""
         dev = self.connect(startup_ready=True)
         old = self.old()
-        data = bytes(range(256)) * 80  # 20 KiB: read back in 8 KiB halves (A's 4 KiB bodies: 2, 2, 1)
+        data = os.urandom(68 * 1024)  # two 32 KiB reads and one 4 KiB body
         for kind, code in ((1, P.S_STORAGE), (2, P.S_CRC)):
             self.sim.set('read_fault_kind', kind)
-            self.sim.set('read_fault', 3)  # the second half's first body
+            self.sim.set('read_fault', 9)  # the second half's first body
             got, written, _, _, _ = host_write.write_stream(dev, TARGET, data)
             self.assertEqual((got, written), (code, len(data)), kind)
             self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (old, []), kind)
@@ -247,7 +247,7 @@ class StreamWriteTest(unittest.TestCase):
         changes it, and the next hash is right again."""
         dev = self.connect(startup_ready=True)
         path = '/yaffs2/xy-forever/tmp/hash/staged.bin'
-        data = bytes(range(256)) * 80 + b'end'  # 20 KiB and 3 bytes: 8 KiB halves (A's 4 KiB bodies: 2, 2, 2)
+        data = os.urandom(68 * 1024 + 3)  # two 32 KiB reads and a short tail
         self.local(path).parent.mkdir(parents=True, exist_ok=True)
         self.local(path).write_bytes(data)
 
@@ -257,12 +257,12 @@ class StreamWriteTest(unittest.TestCase):
 
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
         self.sim.set('read_fault_kind', 1)
-        self.sim.set('read_fault', 3)  # the second half's first body
+        self.sim.set('read_fault', 9)  # the second half's first body
         self.assertEqual(hashed(), (P.S_STORAGE, None))
         self.sim.set('read_fault_kind', 2)
-        self.sim.set('read_fault', 3)
+        self.sim.set('read_fault', 9)
         wrong = bytearray(data)
-        wrong[8192] ^= 1
+        wrong[32768] ^= 1
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(wrong).digest())))
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
 
@@ -293,7 +293,7 @@ class StreamWriteTest(unittest.TestCase):
         meanwhile are answered before it: those that read RAM only (hello, diag.status, screen.read) as always, every
         other one busy (a second file.hash, file.read). The hash is still the whole file's, and the service goes on."""
         dev = self.connect(startup_ready=True)
-        data = bytes(range(256)) * 1200  # 300 KiB: 38 reads, each 5 ms late on A (a_slow_ms): many passes
+        data = bytes(range(256)) * 1200  # 300 KiB: 10 reads, each 5 ms late on A (a_slow_ms): many passes
         path = self.staged(data)
         self.sim.set('a_slow_ms', 5)
         hashed = (P.HASH_FILE, path.encode() + b'\0')
@@ -324,7 +324,7 @@ class StreamWriteTest(unittest.TestCase):
         path = self.staged(data)
         self.sim.set('a_slow_ms', 5)
         self.sim.set('read_fault_kind', 1)
-        self.sim.set('read_fault', 41)  # the 21st 8 KiB read's first body: past the first slice
+        self.sim.set('read_fault', 41)  # the 6th 32 KiB read's first body: past the first slice
         replies, _ = self.raw_calls(
             dev, [(P.HASH_FILE, path.encode() + b'\0'), (P.LIST_DIR, b'/yaffs2/\0' + b'\0' * 4)]
         )

@@ -3,8 +3,9 @@
 // at once as the OP-XY's own Content page saves it, and the next start carries it out; a pack sent here goes into the
 // inbox, on, and is imported at the next start; one the OP-XY has already, its own check removes (sentPack says so).
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { MAX_PACKS, packMarked, packOn, packRefusal, packsFullText, sendPack, sentPack } from 'xy-forever';
+import { MAX_PACKS, TFW_HEAD, packMarked, packOn, packRefusal, packsFullText, sendPack, sentPack } from 'xy-forever';
 import type { ContentPack, PackChange } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import {
@@ -35,17 +36,11 @@ export default function ContentPage() {
   // what the panel says: the bytes going out, then (no measure) the OP-XY reading the stored file back to check it
   const { sending, sendingAt, sent } = useSending();
   const [refused, setRefused] = useState<{ file: string; why: string } | null>(null);
-  const [done, setDone] = useState('');
 
-  const change = (pack: ContentPack, to: PackChange): void => {
-    setDone('');
-    savePack(pack, to);
-  };
   const send = useAction(async (file: File) => {
-    setDone('');
     setRefused(null);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const why = packRefusal(bytes.subarray(0, 0x200));
+    const why = packRefusal(bytes.subarray(0, TFW_HEAD));
     if (why) {
       setRefused({ file: file.name, why: why[0]!.toUpperCase() + why.slice(1) });
       return;
@@ -62,16 +57,7 @@ export default function ContentPage() {
         onProgress: (n) => progress(n / bytes.length),
         onCheck: () => progress(null),
       });
-      // its own check (still Checking): sent already, so a failure here leaves the usual line
-      const made = await sentPack(client, bytes, file.name, data?.packs ?? []).catch((error: unknown) => {
-        if (linkLost(client, error, '')) throw error;
-        return { outcome: 'unknown' } as const;
-      });
-      setDone(
-        made.outcome === 'already'
-          ? `${file.name} is ${made.name ? `${made.name}, ` : 'a sound pack '}on your OP-XY already.`
-          : `${file.name} is on your OP-XY: it is imported the next time your OP-XY starts.`,
-      );
+      return { name: file.name, head: bytes.slice(0, TFW_HEAD), size: bytes.length, packs: data?.packs ?? [] };
     } catch (error) {
       const lost = linkLost(client, error, `sending ${file.name}`);
       if (lost) throw lost; // the notice: Manage leads Home without a connection
@@ -81,6 +67,37 @@ export default function ContentPage() {
       if (client.connected) await reread('packs', 'space');
     }
   });
+  const change = (pack: ContentPack, to: PackChange): void => {
+    send.reset();
+    savePack(pack, to);
+  };
+
+  // The stored file is verified and its switch saved. The menu can take another 20 s to identify
+  // a duplicate. Let the owner keep working while it does. A new upload or leaving cancels the reads.
+  const upload = send.data;
+  const { data: made } = useQuery({
+    queryKey: ['sent-pack', upload?.name, send.submittedAt],
+    enabled: !!upload,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      if (!upload) return null;
+      const client = device();
+      const result = await sentPack(client, upload, upload.name, upload.packs, { signal }).catch((error: unknown) => {
+        const lost = linkLost(client, error, `checking ${upload.name}`);
+        if (lost) throw lost;
+        return { outcome: 'unknown' } as const;
+      });
+      if (!signal.aborted && result.outcome !== 'unknown') void reread('packs', 'space');
+      return result;
+    },
+  });
+  const done = !upload
+    ? ''
+    : made?.outcome === 'already'
+      ? `${upload.name} is ${made.name ? `${made.name}, ` : 'a sound pack '}on your OP-XY already.`
+      : made?.outcome === 'new'
+        ? `${upload.name} is on your OP-XY: it is imported the next time your OP-XY starts.`
+        : `${upload.name} was uploaded and verified.`;
   const usb = useUsbGrant();
   const working = send.isPending;
   const foundSizes = useFoundSizes(data?.packs ?? [], !working);
@@ -149,7 +166,11 @@ export default function ContentPage() {
                         {pack.name}
                       </span>
                       {pack.where === 'inbox' && (
-                        <span className="ml-3 text-sm text-muted-foreground">imported at the next start</span>
+                        <span className="ml-3 text-sm text-muted-foreground">
+                          {upload?.name === pack.id && made?.outcome !== 'new'
+                            ? 'in the inbox'
+                            : 'imported at the next start'}
+                        </span>
                       )}
                     </th>
                     <td className="py-2.5 text-muted-foreground tabular-nums">

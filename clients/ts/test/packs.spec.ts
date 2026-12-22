@@ -132,6 +132,13 @@ test("a pack sent: the OP-XY's check read in turn, a copy of a pack it has (gone
     3,
   ]);
   expect(await sent([{ files: [], facts: [] }])).toEqual([{ outcome: 'already', name: '' }, 1]); // gone unread
+  // The page keeps only the header. Match the size of the whole upload, even with a stale fact for that id.
+  const size = data.length + 9000;
+  const { client } = device([{ files: ['copy.tfw'], facts: [fact('miike'), { ...fact('snaps'), size }] }]);
+  expect(await sentPack(client, { head: data, size }, 'copy.tfw', packs)).toEqual({
+    outcome: 'already',
+    name: 'snaps',
+  });
   // a new pack; one the OP-XY can't read (the next start's import says why)
   expect(await sent([unread, { files: ['copy.tfw'], facts: [fact('miike')] }])).toEqual([{ outcome: 'new' }, 2]);
   expect(await sent([{ files: ['copy.tfw'], facts: [fact('')] }])).toEqual([{ outcome: 'new' }, 1]);

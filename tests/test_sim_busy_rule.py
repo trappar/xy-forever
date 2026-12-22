@@ -70,7 +70,7 @@ class FileStates(unittest.TestCase):
         path = '/yaffs2/xy-forever/tmp/hash/big.bin'
         local = self.dir / 'yaffs2' / path[len('/yaffs2/') :]
         local.parent.mkdir(parents=True, exist_ok=True)
-        local.write_bytes(bytes(range(256)) * 4096)  # 1 MiB: 128 reads, each 50 ms late on A
+        local.write_bytes(bytes(range(256)) * 4096)  # 1 MiB: 32 reads, each 50 ms late on A
         self.sim.set('a_slow_ms', 50)
         self.held()
         self.dev.seq += 1

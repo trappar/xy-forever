@@ -3,13 +3,22 @@ import { toast } from 'sonner';
 
 export type NoticeKind = 'error' | 'busy' | 'info';
 
+// Reuse the id for updates only while the notice is live. Dismissal removes it after an animation,
+// which would also remove an error that arrived under the same id while the busy notice was leaving.
+let current: string | number | undefined;
+
 export function notice(text: string, kind: NoticeKind = 'info'): void {
   if (!text) {
-    toast.dismiss('notice');
+    if (current !== undefined) toast.dismiss(current);
+    current = undefined;
     return;
   }
-  const options = { id: 'notice', testId: 'notice', duration: kind === 'info' ? 6000 : Infinity };
-  if (kind === 'error') toast.error(text, options);
-  else if (kind === 'busy') toast.loading(text, options);
-  else toast(text, options);
+  const options = {
+    ...(current === undefined ? {} : { id: current }),
+    testId: 'notice',
+    duration: kind === 'info' ? 6000 : Infinity,
+  };
+  if (kind === 'error') current = toast.error(text, options);
+  else if (kind === 'busy') current = toast.loading(text, options);
+  else current = toast(text, options);
 }

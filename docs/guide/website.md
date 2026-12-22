@@ -90,7 +90,8 @@ Use **Firmware** for OS files and **Content** for sound packs. Both end in `.tfw
 Your sound packs, on or off, with their sizes. Packs are shared by every firmware.
 
 - **Add a pack:** drop or choose its `.tfw` file. It is sent to the OP-XY and unpacked at its next start. A pack
-  the OP-XY has already is not added twice: the page says so.
+  the OP-XY has already is not added twice. Once the upload is verified, you can add another pack while the
+  OP-XY checks for duplicates.
 - **Faster uploads:** on a Mac, choose **Allow faster uploads** once and files go over the OP-XY's file transfer
   connection, about four times faster. Adding or replacing a firmware asks for the same permission.
 - **On / off:** turning a pack off keeps it on the OP-XY, ready to turn back on.

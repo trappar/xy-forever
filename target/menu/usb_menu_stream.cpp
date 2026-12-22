@@ -205,7 +205,7 @@ void write_end(uint8_t seq) {
         }
         if (code == P::s_ok && stream_running != stream_crc) code = P::s_crc;
         uint32_t total = 0;
-        // A reads the next 8 KiB while B checks these (read_crc_ahead), when the read-ahead buffer is free (no
+        // A reads the next 32 KiB while B checks these (read_crc_ahead), when the read-ahead buffer is free (no
         // MTP operation in flight: a package session's write may run beside one); else 4 KiB reads into the reply
         // buffer (free until the reply), one after another.
         if (code == P::s_ok && !mtp_busy() && !file_client::left_out())
@@ -250,7 +250,7 @@ void write_end(uint8_t seq) {
 // A job of the menu loop's, so a file of any size is hashed with the menu running: the request opens the file, and
 // each pass (hash_turn) reads and hashes for hash_slice_ms, then the loop goes on (frames, keys, MTP, the serial
 // requests: those that read RAM only answer, every other one busy, home_receive). The reply goes out at the end.
-// The reads: as write_end's read-back's (read_ahead), A reads the next 8 KiB into the read-ahead buffer's other half
+// The reads: as write_end's read-back's (read_ahead), A reads the next 32 KiB into the read-ahead buffer's other half
 // while B hashes these. A's read stays out across the rest of the pass (hash_out), so A reads while the loop runs: while
 // it is left out, nothing else can take the buffer (read_start and write_start answer busy) and every other request
 // collects it first and keeps its answer for this job. Before an MTP operation runs, mtp_pump has the job take that
@@ -289,10 +289,10 @@ void hash_suspend() {
     namespace fc = file_client;
     if (!hash_active || hash_fd < 0) return;
     if (hash_out) {
-        const U32 at = hash_half * fc::stream_piece;
+        const U32 at = hash_half * fc::stream_max;
         const fc::Reply r = hash_take();
         if (r.outcome) return hash_end(fc::status(r.outcome), false);
-        if (r.value < 0 || U32(r.value) > fc::stream_piece) return hash_end(P::s_storage, false);
+        if (r.value < 0 || U32(r.value) > fc::stream_max) return hash_end(P::s_storage, false);
         const U32 n = U32(r.value);
         if (!n) return hash_end(P::s_ok, false); // EOF
         hash_sha().update(fc::stream(at, n), n); // its lines invalidated
@@ -351,7 +351,7 @@ void hash_turn() {
     if (hash_out || (ahead && !fc::left_out())) {
         for (;;) {
             if (!hash_out) {
-                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_piece, fc::stream_piece); // op 0x2a
+                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_max, fc::stream_max); // op 0x2a
                 if (s.outcome) {
                     if (s.outcome == fc::link) mounted = fc::mounted_stale;
                     code = fc::status(s.outcome);
@@ -364,18 +364,18 @@ void hash_turn() {
                 code = fc::status(r.outcome);
                 break;
             }
-            if (r.value < 0 || U32(r.value) > fc::stream_piece) {
+            if (r.value < 0 || U32(r.value) > fc::stream_max) {
                 code = P::s_storage;
                 break;
             }
-            const U32 n = U32(r.value), at = hash_half * fc::stream_piece;
+            const U32 n = U32(r.value), at = hash_half * fc::stream_max;
             if (!n) {
                 done = true; // EOF
                 break;
             }
             hash_half ^= 1u;
-            if (ahead && hash_size <= hash_max) { // A reads on while B hashes these (and while the loop runs)
-                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_piece, fc::stream_piece);
+            if (ahead && hash_size <= hash_max - n) { // A reads on while B hashes these (and while the loop runs)
+                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_max, fc::stream_max);
                 if (s.outcome == fc::link) mounted = fc::mounted_stale;
                 if (s.outcome) code = fc::status(s.outcome);
                 else hash_out = 1;
