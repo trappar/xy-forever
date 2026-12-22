@@ -416,6 +416,7 @@ uint32_t import_request(const char* id) {
     if (ready != s_ok) return ready;
     if (!present(xyf::content::managed_list)) return io.why == s_ok ? uint32_t(xyf::usbp::s_state) : io.why;
     converge_begin(why_import);
+    sv.job = 0; // its import's once started (converge_report)
     copy(sv.target, id, sizeof(sv.target));
     return s_ok;
 }
@@ -424,7 +425,7 @@ void converge_report(ConvergeView& v) {
     usb_menu::JobView j;
     usb_menu::job_view(j);
     v.state = sv.stage == sv_boot && !stays() ? 3u : converging() ? 1u : sv.failed ? 2u : 0u;
-    v.job = j.state ? j.id : 0u;
+    v.job = sv.why == why_import && v.state ? sv.job : j.state ? j.id : 0u;
     v.reason = v.state == 2 ? sv.reason : "";
 }
 

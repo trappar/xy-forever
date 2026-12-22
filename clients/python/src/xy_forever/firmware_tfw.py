@@ -153,16 +153,16 @@ def _waiting(dev, entry):
 def _unpack(dev, ident):
     """Import a queued firmware at the menu. Return (ready, the OP-XY's reason when it tried and stopped, whether the
     file can never be imported)."""
-    _, last = device_jobs.job_status(dev)
     code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, device_jobs.IMPORT, ident))
     if code:
         return False, '', False  # the next start's: 1.2.1, the first import, or the OP-XY is busy
     for _ in range(2400):
         code, report = device_jobs.converge(dev, device_jobs.REPORT)
         if not code and report['state'] == device_jobs.ENDED:
-            code, job = device_jobs.job_status(dev)
-            ran = not code and (last is None or job['job'] != last['job'])  # not one from before
-            never = ran and job['code'] in UNUSABLE
+            never = False
+            if report['job']:  # the import's own: a startup choice's save may have run since
+                code, job = device_jobs.job_status(dev, report['job'])
+                never = not code and job['code'] in UNUSABLE
             return False, report['reason'].rstrip('.') or 'it did not finish', never
         if not code and not report['state']:
             return True, '', False

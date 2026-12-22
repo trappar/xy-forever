@@ -26,12 +26,21 @@ function device(
     pause: async () => {},
     listDir: async () => inbox.map((name) => ({ name, kind: 'file', size: HEAD.length })),
     readRange: async () => HEAD,
-    call: async (name: string, fields: { mode: number }) => {
+    call: async (name: string, fields: { mode: number; job: number }) => {
       if (name === 'job.status')
-        return { job: modes.length, phase: 4, done: 3, total: 4, error: 0, code, detail: new Uint8Array(1) };
+        // 7: the import; the latest is a startup choice's save
+        return {
+          job: fields.job || 8,
+          phase: 4,
+          done: 3,
+          total: 4,
+          error: 0,
+          code: fields.job === 7 ? code : 0,
+          detail: new Uint8Array(1),
+        };
       modes.push(fields.mode);
       if (fields.mode && refused) throw new XyfError(refused, 'no', { command: 'menu.converge', status: 3 });
-      return fields.mode ? {} : { reason: '', ...left.shift()! };
+      return fields.mode ? {} : { reason: '', job: 7, ...left.shift()! };
     },
   } as unknown as Client;
   return { client, modes };

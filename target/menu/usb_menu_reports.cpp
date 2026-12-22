@@ -392,7 +392,8 @@ void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
     const U32 want = length == 4 ? P::get32(payload) : 0;
-    if (length == 4 && pack_job_latest()) return pack_job_status(seq, want); // a boot plan's pack step
+    // a boot plan's pack step; by its id also once a later job (a startup choice's save) ran
+    if (length == 4 && (pack_job_latest() || (want && want == pack_job.id))) return pack_job_status(seq, want);
     if (length == 4 && uninstall_owned()) return uninstall_status(seq, want);
     if (length == 4 && job_kind == 2) return config_status(seq, want);
     if (length == 4 && job_kind == 3) return adopt_status(seq, want);

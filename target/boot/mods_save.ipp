@@ -645,6 +645,11 @@ uint32_t pack_step() {
         m::decimal(d, code);
         return fail("Failed: ", pk_label, d[0] ? " could not start." : "");
     }
+    if (sv.why == why_import) {
+        usb_menu::PackJobView v;
+        usb_menu::pack_job_view(v);
+        sv.job = v.id;
+    }
     plan_step(pk_label, pk_ms[sv.pack_at], true);
     run.job_phase = run.job_done = run.job_total = 0;
     run.counted = 1; // its files (an import's: "0 of ..." until it knows them)

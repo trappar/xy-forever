@@ -2,6 +2,7 @@
 stops it leaves the upload for the next start."""
 
 import unittest
+from unittest import mock
 
 import pytest
 import test_sim_adopt as adopt
@@ -131,7 +132,19 @@ class ImportNow(held.Held):
 
     def test_a_damaged_upload_is_set_aside_and_a_good_one_follows(self):
         bad = held.archive(self.wanted, damaged=['samples/new00.wav'])
-        with self.assertRaisesRegex(Refused, 'OP-XY 1.2.6 was not added. Failed: the .tfw is not usable.'):
+        converge = device_jobs.converge
+
+        def saved_since(dev, mode, *rest):  # a startup choice's save runs before the client asks why
+            code, report = converge(dev, mode, *rest)
+            if not mode and report and report['state'] == device_jobs.ENDED:
+                self.assertEqual(dev.set_startup('opxy-121'), ids.S_OK)
+                self.until(lambda: (device_jobs.job_status(dev)[1] or {}).get('job', 0) > report['job'], 'saved')
+            return code, report
+
+        with (
+            mock.patch.object(device_jobs, 'converge', saved_since),
+            self.assertRaisesRegex(Refused, 'OP-XY 1.2.6 was not added. Failed: the .tfw is not usable.'),
+        ):
             firmware_tfw.add_firmware(self.dev, bad, startup=True, out=str)
         self.sim.settle()
         self.assertFalse(self.queued.exists())

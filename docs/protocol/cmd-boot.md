@@ -68,7 +68,7 @@ no image or an invalid base, or (mode 2) an entry marked for deletion; `link`, p
 |---|---|---|
 | `version` | u32 | reply format: 1 |
 | `state` | u32 | 0 = idle: no sequence runs (the last one, if any, booted or ended with a note); 1 = running on the menu's progress screen; 2 = the last sequence ended without booting: `reason`; 3 = booting: the menu closes on its next pass and USB goes away. The converge sequence (a plain power-on's too) |
-| `job` | u32 | the job running now, or the last one (0: none this boot): follow it with `job.status` |
+| `job` | u32 | the job running now, or the last one (0: none this boot): follow it with `job.status`. While state is 1 or 2 for mode 4: the import's job (0: not started), which `job.status` still answers by this id after a later job |
 | `reason` | text ASCII, 0..80 B | with state 2: why, as the menu's status line says it; else empty |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `sha`, `busy`, `link`, `not_found`, `state`. The reply never gains fields (it ends in

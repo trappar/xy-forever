@@ -1229,7 +1229,7 @@
         "fields": [
           {"name": "version", "type": "u32", "doc": "reply format: 1"},
           {"name": "state", "type": "u32", "range": [0, 3], "values": {"0": "idle: no sequence runs (the last one, if any, booted or ended with a note)", "1": "running on the menu's progress screen", "2": "the last sequence ended without booting: `reason`", "3": "booting: the menu closes on its next pass and USB goes away"}, "doc": "the converge sequence (a plain power-on's too)"},
-          {"name": "job", "type": "u32", "doc": "the job running now, or the last one (0: none this boot): follow it with `job.status`"},
+          {"name": "job", "type": "u32", "doc": "the job running now, or the last one (0: none this boot): follow it with `job.status`. While state is 1 or 2 for mode 4: the import's job (0: not started), which `job.status` still answers by this id after a later job"},
           {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with state 2: why, as the menu's status line says it; else empty"}
         ],
         "on_error": "status",

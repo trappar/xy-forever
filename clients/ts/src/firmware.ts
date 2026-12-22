@@ -549,7 +549,6 @@ export async function importQueuedFirmware(
   const fields = { version: 1, mode: 4, id };
   const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
   const request = { ...fields, sha256: await sha256(body) };
-  const last = await jobStatus(client, 0, call).catch(() => null);
   try {
     await afterJob(client, () => retryBusy(client, () => client.call('menu.converge', request, call), call), call);
   } catch (error) {
@@ -559,13 +558,13 @@ export async function importQueuedFirmware(
   for (;;) {
     await client.pause(250, call.signal);
     try {
-      const { state, reason } = await sequenceReport(client, call);
+      const { state, reason, job } = await sequenceReport(client, call);
       if (state === 'idle') return { ready: true, queued: false, reason: '' };
       if (state !== 'running') {
         const why = reason || 'It did not finish.';
-        const failed = await jobStatus(client, 0, call).catch(() => null);
-        if (!failed || failed.job === last?.job || !UNUSABLE.has(statusName(failed.code)))
-          return { ready: false, queued: true, reason: why };
+        // the import's own job: a startup choice's save may have run since
+        const failed = job ? await jobStatus(client, job, call).catch(() => null) : null;
+        if (!failed || !UNUSABLE.has(statusName(failed.code))) return { ready: false, queued: true, reason: why };
         const left = await retryBusy(client, () => pendingFirmware(client, call), call);
         const file = left.find((e) => e.id === id)?.source;
         return { ready: false, queued: false, reason: why, ...(file === undefined ? {} : { remove: file }) };
