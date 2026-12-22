@@ -238,12 +238,6 @@ def build_parser():
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('wait')
     sub.add_parser('status')
-    rehearsal = sub.add_parser(
-        'dev-a-rehearsal', help='RAM-only B-to-A transfer and admission (lab build: --xyf-frames); writes nothing'
-    )
-    rehearsal.add_argument('input', help='verified XY Forever build directory, or stock os.ldr with --uninstall')
-    rehearsal.add_argument('--uninstall', action='store_true')
-    rehearsal.add_argument('--deadline-ms', type=int, default=120000)
     host_read.configure(sub)
     host_probe.configure(sub)
     pack_change.configure(sub)
@@ -429,19 +423,6 @@ def cmd_status(args, session):
     print(hello.describe())
     code, body = dev.call(P.STATUS)
     print(json.dumps(decode_status(body), indent=2))
-    return code
-
-
-def cmd_a_rehearsal(args, session):
-    from xyf_dev.host import a_rehearsal
-
-    if not 1 <= args.deadline_ms <= 120000:
-        print('refused: --deadline-ms must be 1..120000')
-        return 2
-    data, _ = (load_stock if args.uninstall else load_build)(args.input)
-    dev, _ = session.connect()
-    code, state = a_rehearsal.run(dev, data, args.uninstall, args.deadline_ms, stage_progress)
-    print(json.dumps(state, indent=2))
     return code
 
 
@@ -857,7 +838,6 @@ def cmd_hold(args, session):
 COMMANDS = {
     'wait': cmd_wait,
     'status': cmd_status,
-    'dev-a-rehearsal': cmd_a_rehearsal,
     'read': cmd_read,
     'inputs': cmd_probe,
     'frames': cmd_probe,

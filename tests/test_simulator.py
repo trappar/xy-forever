@@ -22,7 +22,7 @@ from xy_forever import bounds
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
-from xyf_dev.build import release, xyf_build
+from xyf_dev.build import release
 from xyf_dev.host import census
 from xyf_dev.host import xyf_host as host
 
@@ -153,12 +153,12 @@ class SimulatorTest(unittest.TestCase):
                     release.VERSION,
                     None,
                     'product',  # an empty boot partition
-                    xyf_build.usb_switches('xyf-product'),
+                    (),
                     confirm=0,
                 ),
             ),
         )  # sim.seed
-        self.assertEqual(P.Hello(text).cmds, P.answered(xyf_build.usb_switches('xyf-product')))
+        self.assertEqual(P.Hello(text).cmds, P.answered(()))
         dev.hello_info = None  # xyf_host refuses types missing from cmds
         self.assertEqual(dev.call(0x5F, b''), (ids.S_UNSUPPORTED, b''))  # not in cmds: status only
         self.assertEqual(self.sim.status()['b_boots'], 1)

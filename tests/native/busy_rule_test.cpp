@@ -12,10 +12,9 @@ using U32 = uint32_t;
 namespace P = xyf::usbp;
 U32 ticks, package_active, package_ms, package_file, recovery_pending, closing, writes_due, mounted, collecting;
 U32 hash_active, pack_import_active, pack_taking;
-bool rehearsing, job, uninstalling, saving_startup, mtp, kept_out, link_busy, content_left;
+bool job, uninstalling, saving_startup, mtp, kept_out, link_busy, content_left;
 U32 now() { return ticks; }
 void stop_idle_gc() { collecting = 0; }
-bool rehearsal_active() { return rehearsing; }
 bool job_running() { return job || collecting; }
 bool uninstall_active() { return uninstalling; }
 bool startup_busy() { return saving_startup; }
@@ -37,7 +36,7 @@ bool usb_idle() { return !link_busy; }
 void idle() {
     package_active = recovery_pending = closing = writes_due = mounted = collecting = 0;
     hash_active = pack_import_active = pack_taking = 0;
-    rehearsing = job = uninstalling = saving_startup = mtp = kept_out = link_busy = content_left = false;
+    job = uninstalling = saving_startup = mtp = kept_out = link_busy = content_left = false;
 }
 // The request types the busy rule is asked about: every one but those answered whatever the OP-XY is busy with.
 std::vector<U32> refused_types() {
@@ -73,7 +72,6 @@ TEST_CASE("busy rule: every busy state refuses every request the rule asks about
         {"a job", [] { job = true; }, true},
         {"the write window closing", [] { closing = 1; }, true},
         {"an MTP operation", [] { mtp = true; }, true},
-        {"the A-stage rehearsal", [] { rehearsing = true; }, false},
         {"the Content page's change left out on A", [] { content_left = true; }, true},
     };
     for (const State& s : states) {
@@ -89,16 +87,12 @@ TEST_CASE("busy rule: every busy state refuses every request the rule asks about
     idle();
     recovery_pending = 1; // and before the start-up check
     for (U32 t : refused_types()) CHECK_FALSE(busy_refuses(t, true));
-    // Requests the rule never asks about: menu.converge's report and the rehearsal's status and stop.
+    // Requests the rule never asks about: menu.converge's report.
     uint8_t converge[8] = {1, 0, 0, 0, 0, 0, 0, 0};
     CHECK(P::answers_while_busy(P::t_menu_converge, converge, sizeof(converge)));
     converge[4] = 1;
     CHECK_FALSE(P::answers_while_busy(P::t_menu_converge, converge, sizeof(converge)));
     CHECK_FALSE(P::answers_while_busy(P::t_menu_converge, converge, 4));
-    uint8_t rehearsal[8] = {1, 0, 0, 0, 2, 0, 0, 0};
-    CHECK(P::answers_while_busy(P::t_a_rehearsal, rehearsal, sizeof(rehearsal)));
-    rehearsal[4] = 0;
-    CHECK_FALSE(P::answers_while_busy(P::t_a_rehearsal, rehearsal, sizeof(rehearsal)));
 }
 
 TEST_CASE("busy rule: what is saved later: settings.set, config.set, config.startup without prepare") {

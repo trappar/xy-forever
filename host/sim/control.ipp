@@ -161,7 +161,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cut_body", &shared->cut_body},
                       {"boot_a_window_ms", &shared->boot_a_window_ms},
                       {"b_close_stuck", &shared->b_close_stuck},
-                      {"a_stage_corrupt", &shared->a_stage_corrupt},
                       {"unmount_ms", &shared->unmount_ms},
                       {"mount_ms", &shared->mount_ms},
                       {"rw_mount_ms", &shared->rw_mount_ms},

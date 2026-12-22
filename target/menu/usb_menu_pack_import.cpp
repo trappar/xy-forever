@@ -112,8 +112,7 @@ void pack_import_begun() {
 // Whether an import, a peek or a plan can begin now.
 U32 pack_import_free() {
     stop_idle_gc();
-    if (rehearsal_active() || job_running() || recovery_pending || closing || file_client::left_out() ||
-        uploading() XYF_OR_MTP_BUSY)
+    if (job_running() || recovery_pending || closing || file_client::left_out() || uploading() XYF_OR_MTP_BUSY)
         return P::s_busy;
     if (writes_due) {
         settle_begin();

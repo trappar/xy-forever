@@ -64,7 +64,6 @@ enum Type : uint8_t {
     t_package_list = 0x49,                      // package.list (product)
     t_state_get = 0x4a,                         // state.get (product)
     t_storage_space = 0x4b,                     // storage.space (product)
-    t_a_rehearsal = 0x4c,                       // dev.a_rehearsal (dev, test only), only with XYF_A_STAGE
     t_config_get = 0x4d,                        // config.get (product)
     t_config_set = 0x4e,                        // config.set (product)
     t_log = 0x50,                               // event log, sent as 0xd0 (t_log | t_reply), seq 0
@@ -91,8 +90,6 @@ inline bool answers_while_busy(uint32_t type, const uint8_t* payload, uint32_t l
     case t_job_cancel:
     case t_settings_get:
         return true;
-    case t_a_rehearsal: // operation 1 or 2
-        return length >= 8 && (while_busy_u32(payload, 4) == 1u || while_busy_u32(payload, 4) == 2u);
     case t_menu_converge: // mode 0
         return length >= 8 && (while_busy_u32(payload, 4) == 0u);
     default:
@@ -170,17 +167,12 @@ enum Status : uint32_t {
 // XYF_USBP_CMDS: the cmds bitmap, most significant hex digit first; a digit that a build switch
 // changes is one #if block keyed by the switches of its commands (as home_pump's dispatch).
 // XYF_STAGE2_LOADED: never defined by a build; the device sets those bits at run time.
-#if defined(XYF_A_STAGE)
-#define XYF_USBP_CMDS_4C "7"
-#else
-#define XYF_USBP_CMDS_4C "6"
-#endif
 #if defined(XYF_STAGE2_LOADED)
 #define XYF_USBP_CMDS_40 "e"
 #else
 #define XYF_USBP_CMDS_40 "a"
 #endif
-#define XYF_USBP_CMDS "000000200000" XYF_USBP_CMDS_4C "ee" XYF_USBP_CMDS_40 "03f7001f7fff003e"
+#define XYF_USBP_CMDS "0000002000006ee" XYF_USBP_CMDS_40 "03f7001f7fff003e"
 #define XYF_USBP_HELLO_DEV ";dev=1"
 #define XYF_USBP_HELLO_TEXT \
     "XYF1;service=usb;role=b;proto=1.56;install=stock-88a06a7e;version=" \

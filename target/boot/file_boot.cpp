@@ -508,10 +508,6 @@ static_assert(xyf_boot::role0_cap_ms == peer_services::no_cap && xyf_boot::role1
 #include "file_boot_b_menu.ipp" // B: checks, catalog, stage 2 load, role1_menu_boot
 }
 
-namespace xy_forever { namespace file_boot {
-void discard_prepared() { a_prepared = 0xffffffffu; }
-}}
-
 #include "file_boot_b_api.ipp" // B: the xyf_boot functions
 
 extern "C" void xy_forever_file_boot() {

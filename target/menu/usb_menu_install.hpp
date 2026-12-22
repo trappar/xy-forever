@@ -4,22 +4,6 @@
 #include "menu/usb_menu_internal.hpp"
 #include "menu/usb_menu_transport.hpp"
 namespace usb_service {
-#if defined(XYF_A_STAGE)
-struct Rehearsal {
-    U32 active, step, pending, cancel, code, token, size, done, kind, crc, started, deadline, word;
-    uint32_t expected_ack;
-    uint8_t sha[32], observed[32];
-};
-extern Rehearsal rehearsal;
-static inline bool rehearsal_active() { return rehearsal.active != 0; }
-#endif
-void rehearsal_pump();
-#if defined(XYF_A_STAGE)
-__attribute__((noinline)) void rehearsal_command(uint8_t seq, const uint8_t* p, U32 length);
-#endif
-#if !(defined(XYF_A_STAGE))
-static inline bool rehearsal_active() { return false; }
-#endif
 void tfw_check(uint8_t seq, const uint8_t* payload, U32 length);
 U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous = nullptr);
 // A whole version that starts is on the flash: the one this menu started from, until an install that replaced it did not

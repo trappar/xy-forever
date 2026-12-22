@@ -87,7 +87,6 @@ static_assert(sizeof(Result) == 36 * 4 + sizeof(cold_storage::Diagnostic) + size
                                     library_bytes + menu_bytes + timing_bytes + stage2_bytes,
               "Result layout");
 extern Result result;
-void discard_prepared(); // A: revoke normal CHECK/BOOT lease before developer staging
 }}
 // Pre-copy hook (both roles). Sets the storage-image handoff variables only
 // after a commit; always returns.

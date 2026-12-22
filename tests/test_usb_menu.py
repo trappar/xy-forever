@@ -606,9 +606,7 @@ class HostToolTest(unittest.TestCase):
         with mock.patch.object(self.host.Session, 'connect', side_effect=AssertionError('connected')):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(self.host.main(['key', 'nope']), 2)
-                self.assertEqual(self.host.main(['dev-a-rehearsal', 'unread', '--deadline-ms', '0']), 2)
         self.assertIn('refused: unknown key', out.getvalue())
-        self.assertIn('refused: --deadline-ms', out.getvalue())
 
     def test_put_file_sends_the_bytes_it_planned(self):
         sent = []

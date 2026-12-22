@@ -113,11 +113,6 @@ def image_name(candidate_sha256):
     return candidate_sha256[:8]
 
 
-def usb_switches(mode):
-    """Build switches the USB service of a mode is compiled with that the protocol spec names."""
-    return {'XYF_A_STAGE'} if mode in A_STAGE_IN else set()
-
-
 def features(mode):
     """Feature switches of a build mode."""
     product = mode in PRODUCT_MODES
@@ -301,11 +296,6 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE,)
-# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/menu/usb_menu_install.cpp and A's
-# storage_server_a_stage.ipp) is a lab diagnostic: XYF_A_STAGE, in the simulator's frames variant. No device build has
-# it: it doesn't fit beside the frame log. A lab build with it names its mode here; the verifier refuses it in every other.
-A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
-A_STAGE_IN = ()
 # The uninstall rehearsal (target/menu/usb_menu_uninstall.cpp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
@@ -920,10 +910,6 @@ def verify(out, stock, boot):
     require(has('fallback_restart') == (mode_name == MTP_USB_MODE), 'MTP USB trial linked outside ' + MTP_USB_MODE)
     require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
     require(
-        has('rehearsal_command') == (mode_name in A_STAGE_IN),
-        'A staging rehearsal linked outside ' + (', '.join(A_STAGE_IN) or 'the simulator'),
-    )
-    require(
         has('uninstall_rehearsal') == (mode_name in REHEARSAL_IN),
         'Uninstall rehearsal linked outside ' + ', '.join(REHEARSAL_IN),
     )
@@ -1029,7 +1015,7 @@ def verify(out, stock, boot):
         check_usb_spans(boot)
         require(USB_CALLS <= targets, 'USB service lacks its stock calls: ' + ', '.join(sorted(USB_CALLS - targets)))
         name = mode_name[len('xyf-') :]
-        hello = usb_proto.hello_text(release.VERSION, None, name, usb_switches(mode_name)).encode('ascii')
+        hello = usb_proto.hello_text(release.VERSION, None, name, ()).encode('ascii')
         require(
             len(hello) <= usb_proto.ids.MAX_HELLO and module.count(hello + b'\0') == 1,
             'USB service hello text differs from the protocol spec',
@@ -1232,8 +1218,6 @@ def start_jobs(out, compiler, tools, plan):
     flags = [*flags, '-DXYF_STACK_END=%#xu' % plan.stack_end]
     if plan.mode in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
-    if plan.mode in A_STAGE_IN:
-        flags = [*flags, *A_STAGE_DEFINES]
     if plan.mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
     return Jobs(out, compiler, tools, commands, flags, GC_MODULES if plan.kind in GC_MODES else ())

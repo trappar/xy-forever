@@ -269,7 +269,7 @@ void menu_log_jobs() {
         menu_log_add(false, "job", id, text, failed && job_kind == 1 ? cslot().job.detail : "");
     }
 }
-// Every home_pump pass (outside a boot probe and a rehearsal): the jobs' lines, then a load or write once quiet.
+// Every home_pump pass (outside a boot probe): the jobs' lines, then a load or write once quiet.
 // Whether the menu is quiet for its own write (as a host's file.write_staged would be accepted: storage_held: no job,
 // recovery scan, probe or window close), with nothing held across passes.
 bool menu_log_quiet() {

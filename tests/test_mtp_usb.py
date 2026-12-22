@@ -85,7 +85,6 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertIn(self.B.MTP_USB_MODE, self.B.MODES)
         self.assertNotIn(self.B.MTP_USB_MODE, self.B.PRODUCT_MODES)
         self.assertEqual(self.B.product_kind(self.B.MTP_USB_MODE), 'xyf-product')
-        self.assertEqual(self.B.usb_switches(self.B.MTP_USB_MODE), self.B.usb_switches('xyf-product'))  # device_pass
 
     def test_test_build_admits_kicks_with_its_spans(self):
         from xyf_dev.paths import STOCK_121

@@ -23,7 +23,6 @@ from xyf_dev.host import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 STAGE1 = xyf_build.release.code()  # this stage 1's release (XYF_VERSION_CODE)
-SWITCHES = xyf_build.usb_switches('xyf-product')
 IMAGE = bytes(range(256)) * 2  # not run here: the host build of stage 2 is
 CHECK_MAGIC, CHECK_SIZE, CHECK_STAGE1, CHECK_SHA = 2, 1, 9, 11  # xyf::stage2::Check
 
@@ -79,9 +78,7 @@ class Stage2ServiceTest(unittest.TestCase):
         self.start(data)
         dev = self.connect()
         code, text = dev.hello()
-        self.assertEqual(
-            (code, text), (0, P.hello_text(xyf_build.release.VERSION, None, 'product', SWITCHES, confirm=0))
-        )
+        self.assertEqual((code, text), (0, P.hello_text(xyf_build.release.VERSION, None, 'product', (), confirm=0)))
         self.assertEqual(self.info(dev), (ids.S_UNSUPPORTED, b''))
         record = self.record(dev)
         self.assertEqual(record['status'], status, record)
@@ -100,7 +97,7 @@ class Stage2ServiceTest(unittest.TestCase):
         dev = self.connect()
         code, text = dev.hello()
         self.assertEqual(
-            (code, text), (0, P.hello_text(xyf_build.release.VERSION, None, 'product', SWITCHES, stage2=7, confirm=0))
+            (code, text), (0, P.hello_text(xyf_build.release.VERSION, None, 'product', (), stage2=7, confirm=0))
         )
         self.assertTrue(P.Hello(text).answers(ids.STAGE2_INFO) and text.endswith(';stage2=7'))
         turns = []

@@ -322,8 +322,8 @@ bool job_running() { return job_running_not_gc() || blob_collecting; }
 
 using xy_forever::usb_menu::content_holds;
 // Whether the storage is held for a request the busy rule refuses (busy_refuses): a job, the write window closing
-// after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight, the A-stage
-// rehearsal, the Content page's own change left out on A (content_holds: its write window opened, a duplicate .tfw
+// after one, the start-up check for an interrupted job (recovery_pending), an MTP operation in flight,
+// the Content page's own change left out on A (content_holds: its write window opened, a duplicate .tfw
 // removed; A may answer it later than another request's claim waits, which would answer link). The idle collection
 // gives way instead. Two holders let their own requests through: a package session, those marked in_package
 // (protocol/v1.json), and the start-up check, before anything runs, the reads and (nothing written, the link idle) the
@@ -335,24 +335,24 @@ bool storage_held(U32 type) {
         package_file = 1;
         return false;
     }
-    if (recovery_pending && !rehearsal_active() && !job_running() && !closing XYF_AND_NOT_MTP_ONLY) {
+    if (recovery_pending && !job_running() && !closing XYF_AND_NOT_MTP_ONLY) {
         if (type == P::t_read_file || type == P::t_hash_file || type == P::t_read_stream || type == P::t_list_dir)
             return false;
         if (!writes_due && mounted != file_client::mounted_stale && !file_client::left_out() && menu_link::usb_idle() &&
             (type == P::t_reboot || type == P::t_continue || type == P::t_library_boot))
             return false;
     }
-    return rehearsal_active() || job_running() || recovery_pending || closing || content_holds() XYF_OR_MTP_ONLY;
+    return job_running() || recovery_pending || closing || content_holds() XYF_OR_MTP_ONLY;
 }
 // The busy rule (protocol/v1.json, rule busy): a request whose while_busy does not answer answers busy while any work
 // holds the device: a file.hash, an uninstall, a pack import or take-over (their file work serves USB from inside), a
 // startup firmware being saved, or the storage held (storage_held). One saved later (later: it changes only what is
-// saved at the next quiet moment, a setting or a pick) waits only for the first three and the A-stage rehearsal.
+// saved at the next quiet moment, a setting or a pick) waits only for the first three.
 bool busy_refuses(U32 type, bool later) {
     if (hash_active || uninstall_active() || pack_import_active || pack_taking) return true;
     if (!later) return startup_busy() || storage_held(type);
     stop_idle_gc(); // the idle collection gives way, as to any change
-    return rehearsal_active();
+    return false;
 }
 // String helpers (no library calls).
 bool join(char* out, const char* a, const char* b, const char* c) {

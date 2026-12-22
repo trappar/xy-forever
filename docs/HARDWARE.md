@@ -18,7 +18,6 @@ raw listing: Ghidra's decompiler C is unreliable for parallel instructions and i
 - [The stock OS over USB MIDI](hardware/os-midi.md): SysEx framings, te-serial types, engine numbers, delivery, remote-mode key presses, what the device confirmed
 - [Stock contracts](hardware/stock-contracts.md): restart order, B's fetch and request calls, WDOG0, the dev-menu marker, upgrade resume
 - [Write bodies and concurrency](hardware/write-concurrency.md): shared buffers and stock write serialization
-- [A install staging rehearsal](hardware/a-install-staging.md): RAM transfer, ownership and no-write admission
 - [The stock OS's log](hardware/os-log.md): the OS's logger, its per-start file in `/yaffs2/logs`, what a restart keeps
 - [Firmware packages](hardware/tfw.md): the `.tfw` format, keys, signatures, package contents, companion hazards
 - [OTP and the package check](hardware/otp.md): the OTP boot-ROM table, XY Forever's reader, `tfw.check`, the pack import's reader

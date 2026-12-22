@@ -18,7 +18,6 @@ class ModeTest(unittest.TestCase):
         self.assertIn(mode, B.MODES)
         self.assertNotIn(mode, B.PRODUCT_MODES)
         self.assertEqual(B.product_kind(mode), 'xyf-product')  # the product plus diag.crash
-        self.assertEqual(B.usb_switches(mode), B.usb_switches('xyf-product'))
         self.assertIn(mode, B.MTP_USB_MODES)  # the product's composite too
         self.assertIn(mode, host.USB_MODES)
         self.assertEqual(B.CRASH_TRIGGER_DEFINES, ('-DXYF_CRASH_TRIGGER=1',))

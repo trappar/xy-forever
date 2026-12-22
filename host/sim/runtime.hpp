@@ -84,7 +84,6 @@ struct Shared {
     // yaffs's own record across restarts and power cuts: a read-write mount not yet unmounted (no
     // checkpoint written), and the mounts that found one (on the device: a full scan, a slow boot).
     std::atomic<int32_t> rw_open, unclean_mounts;
-    std::atomic<int32_t> mount_calls, raw_boot_changes, stage_executor_hits, a_stage_corrupt;
     std::atomic<int32_t> object_stats; // stats A answered from a blob's object (its table of blobs)
     std::atomic<int32_t> rw_mounts; // read-write mounts since the simulator started (window opens)
     // Test hook (control "swap PATH"): the next path or query executor on A finds PATH in the stock

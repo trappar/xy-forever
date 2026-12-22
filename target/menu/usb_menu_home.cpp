@@ -267,38 +267,34 @@ uint32_t home_pump() {
 #endif
     if (!pack_import_active && !uninstall_active()) stage2_turn();
     XYF_LAP(lap_stage2);
-    rehearsal_pump();
-    XYF_LAP(lap_rehearsal);
-    if (!rehearsal_active()) {
-        if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
-            pack_import_pump();
-            XYF_LAP(lap_pack_import);
-            pack_job_pump(); // a boot plan's pack step
-            XYF_LAP(lap_pack_job);
-            recovery_turn();
-            report_turn();
-            package_turn();
-            XYF_LAP(lap_turns);
-            job_pump(); // a slice of the running job
-            XYF_LAP(lap_job);
-            if (uninstall_turn()) home_reboot(uninstall_restart);
-            XYF_LAP(lap_uninstall);
-        }
-        boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
-        XYF_LAP(lap_sweep);
-        stream_turn(); // a streamed write left without data
-        read_stream_turn(); // a read stream left without requests
-        hash_turn(); // a file.hash's reads, a slice per pass
-        list_turn(); // a listing left without its next page
-        XYF_LAP(lap_streams);
-        settle_turn(); // a window close still out
-        XYF_LAP(lap_settle);
-        menu_log_turn(); // jobs' lines; the log's file read or written once quiet
-        XYF_LAP(lap_menu_log);
-        if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
-            settle_writes();
-        XYF_LAP(lap_close);
+    if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
+        pack_import_pump();
+        XYF_LAP(lap_pack_import);
+        pack_job_pump(); // a boot plan's pack step
+        XYF_LAP(lap_pack_job);
+        recovery_turn();
+        report_turn();
+        package_turn();
+        XYF_LAP(lap_turns);
+        job_pump(); // a slice of the running job
+        XYF_LAP(lap_job);
+        if (uninstall_turn()) home_reboot(uninstall_restart);
+        XYF_LAP(lap_uninstall);
     }
+    boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
+    XYF_LAP(lap_sweep);
+    stream_turn(); // a streamed write left without data
+    read_stream_turn(); // a read stream left without requests
+    hash_turn(); // a file.hash's reads, a slice per pass
+    list_turn(); // a listing left without its next page
+    XYF_LAP(lap_streams);
+    settle_turn(); // a window close still out
+    XYF_LAP(lap_settle);
+    menu_log_turn(); // jobs' lines; the log's file read or written once quiet
+    XYF_LAP(lap_menu_log);
+    if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
+        settle_writes();
+    XYF_LAP(lap_close);
 #if defined(XYF_MTP_USB)
     composite_turn(); // the driver's pass, the HELLO bound (fallback restart)
 #endif
@@ -456,9 +452,6 @@ static const Command commands[] = {
     {P::t_uninstall_start, uninstall_command},
     {P::t_recovery, recovery_command},
     {P::t_restore_status, restore_command},
-#if defined(XYF_A_STAGE)
-    {P::t_a_rehearsal, rehearsal_command},
-#endif
     {t_mtp_tunnel, mtp_tunnel}, // the test transport
     {P::t_package_session, package_session},
     {P::t_package_list, package_list},

@@ -1538,8 +1538,7 @@ def filler(n):
 
 def build_identity(build_dir):
     """(image, release version, mode, cmds bitmap) the HELLO of this build must show: its manifest (image: the
-    first 8 hex digits of its candidate's SHA-256), and the bitmap the spec gives for its mode (xyf_build.usb_switches,
-    as --verify checks it)."""
+    first 8 hex digits of its candidate's SHA-256), and the bitmap the spec gives (as --verify checks it)."""
     manifest = json.loads((Path(build_dir) / 'manifest.json').read_text())
     if manifest.get('schema') != xyf_build.MANIFEST_SCHEMA:
         raise ValueError(
@@ -1549,7 +1548,7 @@ def build_identity(build_dir):
         xyf_build.image_name(manifest['candidate_sha256']),
         manifest['version'],
         manifest['mode'],
-        P.answered(xyf_build.usb_switches(manifest['mode'])),
+        P.answered(()),
     )
 
 

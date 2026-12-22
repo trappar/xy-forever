@@ -37,9 +37,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         r.menu.last_command = command;
         a_command(session, storage, mounted, lib, catalog_bytes, command, bytes, crc);
     }
-#if defined(XYF_A_STAGE)
-    storage_server::discard_install_stage(); // session end, including failed/unmounted storage
-#endif
     if (mounted) {
         a_close_files(storage);
         r.storage_end = U32(storage.end());
@@ -63,9 +60,6 @@ bool a_mount_scan(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySe
     r.timing.valid |= xyf_boot::timing_mount;
     const U32 scan_start = now();
     const bool mounted = r.storage_begin == U32(cold_storage::Result::ok);
-    // the server shares this mount. Also when it failed (op 8 answers a failure
-    // until a retry mounts; never a second begin_fresh of its own).
-    storage_server::adopt();
     a_note_mount(storage, r.storage_begin, now() - mount_start);
     const bool ready = mounted && storage.direct_ready();
     if (ready) {
@@ -131,11 +125,6 @@ void a_command(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySessi
                xyf::library::Library& lib, U32& catalog_bytes, U32 command, U32& bytes, U32& crc) {
     Result& r = result;
     const U32 item = (command >> 8) & 0xffu;
-#if defined(XYF_A_STAGE)
-    // A staging can never become a normal BOOT/default prepared image. Every new
-    // command revokes its ownership before any rescan, default plan or engine use.
-    if (storage_server::discard_install_stage()) return; // refuse this competing command, too
-#endif
     if (a_file_access(session, storage, mounted, lib, catalog_bytes, item)) return;
     // b reboots (target chosen by b's marker).
     if (item == storage_server::reboot_item) {
