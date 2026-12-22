@@ -125,7 +125,7 @@ class Uninstalling(UninstallBase):
     def test_uninstall(self):
         self.sim.set('a_slow_ms', 50)
         self.sim.set('hold_clock', 1)  # (tearDown stops the simulator)
-        self.start_job()
+        I.PackSetup.held(self, self.start_job)
         statuses = B.probe(self.sim, self.dev)
         dump('uninstall', statuses)
         self.assertEqual(B.refused(statuses), B.expected(self.dev))
@@ -176,4 +176,5 @@ class ContentPageStates(I.PackSetup):
             if left == 'the duplicate removed':  # (last: its own write follows, a mount of its own)
                 self.assertEqual(B.answer(self.sim, self.dev, ids.CONFIG_SET, kept), ids.S_OK, left)
             self.sim.set('rw_mount_ms', 0)
+            self.sim.advance(1)  # A sees it before the next round sets it again, else this mount never ends
         self.until(lambda: not tfw.exists())

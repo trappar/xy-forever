@@ -1170,22 +1170,40 @@ class InTheSimulatorTest(unittest.TestCase):
             asked = []
 
             def in_os():
-                status = simulator.status()
-                return status['a'] == status['b'] == 'os'
+                # Until asked, the OS's port is there on the first look: the device's boot runs on the simulator's clock,
+                # and a look before its end would add xyf menu's "looking for" line at the host's pace.
+                def there():
+                    status = simulator.status()
+                    return status['a'] == status['b'] == 'os'
+
+                return there() if asked else simulator.until(there, 'the OS')
 
             def request(log, last=True):
                 if not in_os():
                     return False
                 asked.append(1)
+                simulator.set('hold_clock', 0)
                 return simulator.control('os greet')['ok'] and simulator.control('os reboot')['ok']
 
             dev = device_client.Device(transport.TcpPort(simulator.address), on_log=None)
             self.assertEqual(dev.hello()[0], 0)
             simulator.settle()  # the menu at rest, as a host finds it
-            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 9, 1))[0], 0)  # m4: the boot starts
-            dev.t.close()
+            read = transport.TcpPort.read
+
+            def stepped(port, timeout):  # the clock held: the boot goes on only as the host looks
+                data = read(port, 0)
+                if not data:
+                    simulator.advance(1)
+                return data
+
             lines, args = [], SimpleNamespace(wait=20.0, verbose=False)
-            with mock.patch.object(device_client, 'SIM', simulator.address):
+            with (
+                mock.patch.object(device_client, 'SIM', simulator.address),
+                mock.patch.object(transport.TcpPort, 'read', stepped),
+            ):
+                simulator.set('hold_clock', 1)
+                self.assertEqual(dev.call(P.KEY, struct.pack('<II', 9, 1))[0], 0)  # m4: the boot starts
+                dev.t.close()
                 self.assertEqual(xyf.menu(args, lines.append, request=request, os_port=in_os), 0, lines)
             self.assertEqual(
                 lines,

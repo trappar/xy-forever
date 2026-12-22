@@ -50,8 +50,9 @@ own and which are hardlinks, through renames and deletions as yaffs does; a link
 `advance MS` moves device time ahead, so a device time-out (A's idle window, a held window) passes unwaited
 (`Simulator.advance`: in the board's idle steps, answered once there and idle again); `settle` answers once the
 clock stands still (`Simulator.settle`); `jump MS` moves it at once whatever runs (a slow pass,
-`Simulator.jump`). `set hold_clock 1`: only `advance`, `jump` and board events move it, not B's waits or work (a test
-that acts while B waits on device time: the wait never ends at the host's pace).
+`Simulator.jump`). `set hold_clock 1`: only `advance` and `jump` move it, not B's waits or work, nor a board event
+(`a_slow_ms`, a reset's delay): a test that acts while B waits on device time or on a slow A, so that the wait never
+ends at the host's pace.
 
 ## Keys
 

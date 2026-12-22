@@ -123,7 +123,8 @@ class ContentSet(Menu, CS.Switch, unittest.TestCase):
             self.lines('menu: line gone: ')[0],
         )
         self.assertTrue(gone, self.lines('menu: line gone: '))
-        self.assertEqual(int(gone[1]) - int(gone[2]), 5000)
+        # ... at the first menu pass from then on: a pass at work (a read of A's, say) ends first, some ms later
+        self.assertIn(int(gone[1]) - int(gone[2]), range(5000, 5100))
         self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
         self.assertEqual(self.entry('firmware.version'), b'1.2.1+0\n')
         self.assertFalse((self.root / 'xy-forever/tmp' / ('cset-' + self.base)).exists())
