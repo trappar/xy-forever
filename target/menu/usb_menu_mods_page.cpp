@@ -223,7 +223,7 @@ bool pack_records_left(const char* id) {
 void input_seen() { input_ms = now() | 1u; }
 bool cleanup_defers() {
     U32 kib;
-    return !journal_kept() && !import_paused() && system_free(kib) && kib >= cleanup_reserve_kib;
+    return !journal_kept() && !import_paused() && !system_free(kib) && kib >= cleanup_reserve_kib;
 }
 bool cleanup_pending() { return cleanup_can(); }
 bool cleanup_asked(bool take) { // not between two files of an MTP copy: the idle menu works meanwhile

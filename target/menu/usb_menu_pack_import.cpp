@@ -280,16 +280,10 @@ U32 pack_import_admit(PackImportJob& j) {
         j.installed = true;
         return P::s_state;
     }
-    uint8_t space[file_client::space_bytes];
-    const auto r = file_client::statfs("/yaffs2", space);
-    if (r.outcome) return file_client::status(r.outcome);
-    if (r.value) return P::s_storage;
-    const U32 block = P::get32(space), blocks = P::get32(space + 8);
-    if (!block) return P::s_storage;
+    U32 kib, room;
+    if (const U32 code = system_free(kib, &room)) return code;
     const U32 wanted = j.layout.bytes + j.layout.largest + (j.layout.files + 8u) * 8192u;
-    U32 hi = 0, lo = 0;
-    storage_space_product(block, blocks, hi, lo);
-    if (!hi && lo < wanted) return P::s_too_large;
+    if (room < wanted) return P::s_too_large;
     return j.source.close(true);
 }
 

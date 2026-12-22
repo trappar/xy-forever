@@ -174,7 +174,7 @@ bool cleanup_can();
 U32 gone_path(char* out);
 bool cleanup_blocked();
 bool cleanup_works();
-bool system_free(U32& kib);
+U32 system_free(U32& kib, U32* bytes = 0);
 void deleted_sweep_begin(U32* files = 0);
 U32 deleted_sweep_step(); // a TreeStep
 extern xl::Times save_times;

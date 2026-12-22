@@ -91,7 +91,7 @@ bool content_scan(xmenu::State& s) {
         c.folders[i] = c.rows[i].folder;
     }
     content_carry(c.lists[c.front ^ 1u], actual);
-    c.free_known = system_free(c.free_kib); // the free disk now (storage.space's figure)
+    c.free_known = !system_free(c.free_kib); // the free disk now (storage.space's figure)
     return true;
 }
 // An imported pack's facts: its manifest (what teenage engineering's sound packs carry) and its record.

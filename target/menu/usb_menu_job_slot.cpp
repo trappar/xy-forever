@@ -607,14 +607,16 @@ bool cleanup_blocked() {
         if (kind == 1 && !gone_folder(name)) return true;
     return n < 0;
 }
-bool system_free(U32& kib) {
+U32 system_free(U32& kib, U32* bytes) {
     uint8_t space[file_client::space_bytes];
     const auto r = file_client::statfs("/yaffs2", space);
-    if (r.outcome || r.value || !P::get32(space)) return false;
+    if (r.outcome) return file_client::status(r.outcome);
+    if (r.value || !P::get32(space)) return P::s_storage;
     U32 hi = 0, lo = 0;
     storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
     kib = hi >= 0x400u ? 0xffffffffu : (lo >> 10) | (hi << 22);
-    return true;
+    if (bytes) *bytes = hi ? 0xffffffffu : lo;
+    return P::s_ok;
 }
 // leftover tmp/ folders (swept_folder) and tmp/put-* files (a cut cable, a power cut, a cleanup
 // that failed) are removed when the USB service starts. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
@@ -731,7 +733,7 @@ static bool quiet_for(U32 ms) {
 static __attribute__((noinline)) void cleanup_space() {
     U32 kib;
     if (!cleanup_free || !quiet_for(cleanup_quiet_ms) || !a_serving() || file_client::mount_ready(mounted) != P::s_ok ||
-        !system_free(kib))
+        system_free(kib))
         return;
     cleanup_free = 0;
     if (!cleanup_ask && kib < cleanup_reserve_kib && cleanup_can()) cleanup_ask = 1;

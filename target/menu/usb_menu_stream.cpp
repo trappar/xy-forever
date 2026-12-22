@@ -86,7 +86,7 @@ void stream_settle() {
 // A file that does not fit until the deleted packs are cleaned up: that runs first, on the screen.
 static bool upload_waits(const char* path, U32 bytes) {
     U32 kib;
-    if (!cleanup_due || file_engine::volume(path) == file_engine::volume_fat || !system_free(kib) ||
+    if (!cleanup_due || file_engine::volume(path) == file_engine::volume_fat || system_free(kib) ||
         kib >= (bytes >> 10) + 1024u || !cleanup_can())
         return false;
     cleanup_ask = 2;

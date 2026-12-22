@@ -75,12 +75,9 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     if (j.leg == space && j.index == j.official_count) {
-        uint8_t stats[file_client::space_bytes];
-        const auto r = file_client::statfs("/yaffs2", stats);
-        if (r.outcome || r.value || !P::get32(stats)) return xc::fail(j, xc::e_read, 0, "Free space");
-        U32 hi, lo;
-        storage_space_product(P::get32(stats), P::get32(stats + 8), hi, lo);
-        restore_short = hi || lo >= j.bytes ? 0u : j.bytes - lo;
+        U32 kib, room;
+        if (system_free(kib, &room)) return xc::fail(j, xc::e_read, 0, "Free space");
+        restore_short = room >= j.bytes ? 0u : j.bytes - room;
         if (cslot().check_space) {
             j.stage = xc::st_done;
             return;

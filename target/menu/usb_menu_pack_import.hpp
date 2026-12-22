@@ -46,7 +46,6 @@ enum PackSite : U32 {
 };
 U32 pack_fail(U32 site, U32 detail, U32 code);
 void pack_import_usb_turn();
-void storage_space_product(U32 block, U32 blocks, U32& hi, U32& lo);
 bool pack_import_checkpoint(void*);
 struct PackImportJob {
     tf::Source source;
