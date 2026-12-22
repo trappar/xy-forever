@@ -389,22 +389,23 @@ const SENT_READS = 40;
  * menu reads the pack's folder from it (each unread .tfw in the inbox in turn, a second or so each) and keeps it in
  * inbox-packs.json (usb_menu_pack_list.cpp content_peeked); a copy of a pack on the OP-XY already (the same folder) it
  * then removes from the inbox (usb_menu_pack_list_save.cpp content_drop). Read until either shows: the copy gone, or
- * its folder known.
+ * its folder known. For a background check, keep just the first TFW_HEAD bytes and the full file size.
  */
 export async function sentPack(
   client: Client,
-  data: Uint8Array,
+  data: Uint8Array | { head: Uint8Array; size: number },
   fileName: string,
   packs: readonly ContentPack[],
   options: CallOptions = {},
 ): Promise<SentPack> {
-  const identity = tfwIdentity(data.subarray(0, TFW_HEAD));
+  const { head, size } = 'head' in data ? data : { head: data.subarray(0, TFW_HEAD), size: data.length };
+  const identity = tfwIdentity(head);
   const installed = (folder: string) => packs.find((p) => p.where !== 'inbox' && p.id === folder);
   for (let read = 0; read < SENT_READS; read++) {
     if (read) await client.pause(SENT_PAUSE_MS, options.signal);
     const inbox = await list(client, INBOX, options);
     const facts = await inboxFacts(client, options);
-    const fact = facts.find((f) => f.id === identity && f.size === data.length);
+    const fact = facts.find((f) => f.id === identity && f.size === size);
     if (!inbox.some((e) => e.name === fileName)) {
       const folder = fact?.folder ?? '';
       return { outcome: 'already', name: installed(folder)?.name ?? (fact?.name || folder) };

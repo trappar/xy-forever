@@ -1114,11 +1114,19 @@ test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no 
     return data;
   };
   mkdirSync(inbox, { recursive: true });
-  for (let n = 1; n < v1.MAX_PACKS; n++) writeFileSync(join(inbox, `p${n}.tfw`), tfw(n));
+  for (let n = 1; n < v1.MAX_PACKS - 1; n++) writeFileSync(join(inbox, `p${n}.tfw`), tfw(n));
   const page = await newPage();
   try {
     await page.goto(appUrl(`manage/content/?sim=${simPort}`));
     await expect(page.getByTestId('drop-zone')).toBeVisible({ timeout: 20_000 });
+    // Before the menu has identified this pack, the verified upload frees the page for another.
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({ name: 'next.tfw', mimeType: '', buffer: tfw(98) });
+    await expect(page.getByTestId('content-status')).toHaveText('next.tfw was uploaded and verified.');
+    await expect(page.getByTestId('drop-zone')).toBeVisible();
+    expect(readFileSync(join(inbox, 'next.tfw'))).toEqual(tfw(98));
     await page
       .locator('input[type=file]')
       .first()
