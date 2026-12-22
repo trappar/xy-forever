@@ -123,10 +123,28 @@ class StockWriterIntegration(unittest.TestCase):
                     self.assertEqual(kept.count('restart: install refused'), refused)
         log = (self.dir / 'log.txt').read_text(errors='replace')
         self.assertEqual(log.count('resets with boot partition'), 1)  # the power cut's; a refusal selects 0 first
+
+    @pytest.mark.sim
+    def test_a_failure_past_the_commit_can_be_repaired_by_another_install(self):
+        """Kept: once the version before is gone the menu doesn't restart, tells host and owner to install again, and
+        takes that install. When nothing was written it says neither."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        media = self.dir / 'bootpart.bin'
+        media.write_bytes(plain_slot(b'the version before' * 1000))
+        dev = self.connect(startup_ready=True)
+        said = lambda: dev.menu_log()[5]
+        self.assertEqual(dev.stage(data), 0)  # the writer's first select fails: nothing written
+        self.sim.set('fail_select', 1)
+        before = media.read_bytes()
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, 0))
+        self.assertEqual(media.read_bytes(), before)
+        self.assertNotIn('Install again.', said())
+        self.sim.advance(30000 + 100)  # the log leaves out a first line it said shortly before
         # Without the writer's line there is no moment to stop it: the host is told, at least.
         self.assertEqual(dev.stage(data), 0)
         self.sim.set('boot_fault', 3)
         self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, len(data)))
+        self.assertIn('Do not turn off. Install again.', said())
         # The same for a wrong sector 0: the version before might not start, so no restart, and the next install repairs
         # it. Only its first read wrong: the image is good.
         for fault, code in ((10, ids.S_INSTALL), (11, 0)):

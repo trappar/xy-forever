@@ -469,6 +469,11 @@ def cmd_content(args, session):
     return host_inventory.content_status(dev)
 
 
+def written_unchecked(code, written, size):
+    """The whole image written, then its check failed: no other version is left. An early refusal wrote 0."""
+    return code == P.ids.S_INSTALL and written == size
+
+
 def cmd_install(args, session):
     data, notes = load_build(args.build)
     print('\n'.join(notes))
@@ -489,6 +494,8 @@ def cmd_install(args, session):
         % (P.status_name(code), written, partition, sectors)
     )
     print(progress_summary(dev.progress))
+    if written_unchecked(code, written, len(data)):
+        print("Don't restart the OP-XY. Run the install again.")
     return code
 
 

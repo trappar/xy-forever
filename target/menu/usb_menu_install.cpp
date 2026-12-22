@@ -368,7 +368,9 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         if (!committed)
             for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
         say(code == P::s_ok ? "Install finished and verified." : "Install FAILED.",
-            code == P::s_ok ? "Restart to use it." : "Use the dev menu to recover if needed.");
+            code == P::s_ok ? "Restart to use it." :
+            committed       ? "Do not turn off. Install again." :
+                              "Use the dev menu to recover if needed.");
         put_expected = 0;
         beacon(step_verify_done, code | result.verify_partition << 8 | result.verify_mismatch << 16);
     }
