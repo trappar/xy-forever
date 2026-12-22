@@ -42,6 +42,9 @@ each listed file that the original list lacks or has with other bytes is copied 
 - Live in `content/`: an ordinary writable file in the same place. Every switch leaves it alone, and
   the factory file returns after the owner deletes it.
 - Not live (another firmware's file has its place), or the catalog, which always follows the firmware:
-  `xy-forever/edited-121/<path>`.
+  `xy-forever/edited-121/<path>`, or `<path>.2` when that has another file.
+
+With no 1.2.1 entry to replace, those files can also be what an earlier release shipped. All of them then
+go to `edited-121/`, and 1.2.1 starts with its own.
 
 A writable file the owner put there after adoption was never in the list and is not touched.
