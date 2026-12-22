@@ -14,6 +14,7 @@ void peek(uint8_t seq, const uint8_t* payload, U32 length);
 void put_begin(uint8_t seq, const uint8_t* payload, U32 length);
 void put_data(uint8_t seq, const uint8_t* payload, U32 length);
 bool sha_equal(const uint8_t* a, const uint8_t* b);
+bool sha_is(const uint8_t* data, U32 n, const uint8_t* want);
 const xyf::catalog::Item* catalog_item(const char* id);
 void put_end(uint8_t seq);
 U32 validate_image(U32 size, bool uninstall, const uint8_t* previous = nullptr);

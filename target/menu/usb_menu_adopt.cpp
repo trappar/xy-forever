@@ -81,9 +81,7 @@ bool catalog_put_back(ContentSetWork& w) {
     if (w.catalog_n > xo::catalog_max) return false;
     for (U32 i = 0; i != w.catalog_n; ++i) w.restored[i] = w.catalog[i]; // the bytes as found stay
     const U32 n = restore_catalog(w.restored, w.catalog_n);
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    if (!n || !h.update(w.restored, n) || !h.finish(d) || !sha_equal(d.bytes, official_digest(true))) return false;
+    if (!n || !sha_is(w.restored, n, official_digest(true))) return false;
     w.restored_n = n;
     return true;
 }

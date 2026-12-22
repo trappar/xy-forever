@@ -186,6 +186,12 @@ bool sha_equal(const uint8_t* a, const uint8_t* b) {
     for (U32 i = 0; i != 32; ++i) d |= a[i] ^ b[i];
     return !d;
 }
+// want is the SHA-256 of data's n bytes (a request's confirmation).
+bool sha_is(const uint8_t* data, U32 n, const uint8_t* want) {
+    xyf_core::hash::Sha256 h;
+    xyf_core::hash::Digest d;
+    return h.update(data, n) && h.finish(d) && sha_equal(d.bytes, want);
+}
 
 void put_end(uint8_t seq) {
     U32 code = P::s_ok;
@@ -476,10 +482,8 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
     const char* const sent = reinterpret_cast<const char*>(payload);
     char id[xyf::store::max_id + 1] = {};
     U32 code = P::s_ok, chosen = 0;
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
     if (n + 1 + 32 != length || n > xyf::store::max_id || !xyf::store::valid_id(sent)) code = P::s_bad_request;
-    else if (!h.update(payload, n) || !h.finish(d) || !sha_equal(d.bytes, payload + n + 1)) code = P::s_sha;
+    else if (!sha_is(payload, n, payload + n + 1)) code = P::s_sha;
     else if (!menu_link::usb_link_up()) code = P::s_link;
     if (code == P::s_ok) {
         frame_id(id, sent, n); // before the settle

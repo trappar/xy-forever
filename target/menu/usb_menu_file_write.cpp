@@ -33,10 +33,19 @@ static U32 confirmed_path(const uint8_t* payload, U32 length, bool& confirmed) {
     while (n < length && payload[n]) ++n;
     confirmed = false;
     if (n + 1 + 32 != length || n + 1 > storage_server::max_path) return 0;
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    confirmed = h.update(payload, n) && h.finish(d) && sha_equal(d.bytes, payload + n + 1);
+    confirmed = sha_is(payload, n, payload + n + 1);
     return n;
+}
+// Source NUL + target NUL + 32-byte confirmation (the SHA-256 of source, NUL, target): the target, 0 when the request
+// is not that.
+static const char* confirmed_paths(const uint8_t* payload, U32 length, bool& confirmed) {
+    U32 a = 0, b;
+    while (a < length && payload[a]) ++a;
+    for (b = a + 1; b < length && payload[b]; ++b) {}
+    if (a >= length || b + 1 + 32 != length || a + 1 > storage_server::max_path || b - a > storage_server::max_path)
+        return 0;
+    confirmed = sha_is(payload, b, payload + b + 1);
+    return reinterpret_cast<const char*>(payload) + a + 1;
 }
 // FILE_DELETE / FILE_RMDIR / FILE_MKDIR: the path in the write area and through the engine's
 // policy (refused; valid_change_path, as FILE_WRITE), its
@@ -65,24 +74,18 @@ void file_change(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length) 
     result.last_status = code;
     send(type, seq, p, 8);
 }
-// FILE_RENAME: source NUL + target NUL + 32-byte confirmation (the SHA-256 of source, NUL,
-// target). Both paths in the write area and the pair through the engine's policy (refused; nothing
+// FILE_RENAME: source NUL + target NUL + confirmation (confirmed_paths). Both paths in the write area and the pair through the engine's policy (refused; nothing
 // sent), its confirmation (sha), then A renames in its write window (writes_due, as FILE_DELETE). The
 // target must not exist (state). Reply: u32 status, u32 A's error number.
 void file_rename(uint8_t seq, const uint8_t* payload, U32 length) {
-    U32 a = 0, b;
-    while (a < length && payload[a]) ++a;
-    for (b = a + 1; b < length && payload[b]; ++b) {}
+    bool confirmed;
     const char* from = reinterpret_cast<const char*>(payload);
-    const char* to = from + a + 1;
+    const char* to = confirmed_paths(payload, length, confirmed);
     uint32_t error = 0;
     U32 code = P::s_ok;
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    if (a >= length || b + 1 + 32 != length || a + 1 > storage_server::max_path || b - a > storage_server::max_path)
-        code = P::s_bad_request;
+    if (!to) code = P::s_bad_request;
     else if (!storage_server::valid_rename(from, to)) code = P::s_refused;
-    else if (!h.update(payload, b) || !h.finish(d) || !sha_equal(d.bytes, payload + b + 1)) code = P::s_sha;
+    else if (!confirmed) code = P::s_sha;
     else if ((code = enter_writes()) == P::s_ok) {
         code = file_client::rename(from, to, error, mounted);
         writes_ms = now();
@@ -93,28 +96,23 @@ void file_rename(uint8_t seq, const uint8_t* payload, U32 length) {
     result.last_status = code;
     send(P::t_rename_file, seq, p, 8);
 }
-// FILE_COPY: source NUL + target NUL + 32-byte confirmation (as FILE_RENAME). B copies through
+// FILE_COPY: source NUL + target NUL + confirmation (confirmed_paths). B copies through
 // its staging buffer with requests the device has proven, no new stock call: the target and its folder
 // checked (stat, as file.list), the source read whole (as READ_FILE and stage 2's load; a staged PUT is
 // discarded), then FILE_WRITE's write and read-back in A's write window (writes_due). After a failed
 // write the target is removed (unlink, as FILE_DELETE). Reply: u32 status, u32 bytes read, u32 A's error
 // number, u32 partial (1: a partial target may remain).
 void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
-    U32 a = 0, b;
-    while (a < length && payload[a]) ++a;
-    for (b = a + 1; b < length && payload[b]; ++b) {}
+    bool confirmed;
     const char* from = reinterpret_cast<const char*>(payload);
-    const char* to = from + a + 1;
+    const char* to = confirmed_paths(payload, length, confirmed);
     uint32_t error = 0, bytes = 0, written = 0, back = 0, partial = 0;
     U32 code = P::s_ok;
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    if (a >= length || b + 1 + 32 != length || a + 1 > storage_server::max_path || b - a > storage_server::max_path)
-        code = P::s_bad_request;
+    if (!to) code = P::s_bad_request;
     else if (!storage_server::valid_path(from) || !storage_server::valid_write_path(to) ||
              file_engine::decide_engine(file_engine::op_read, from) != file_engine::allow)
         code = P::s_refused;
-    else if (!h.update(payload, b) || !h.finish(d) || !sha_equal(d.bytes, payload + b + 1)) code = P::s_sha;
+    else if (!confirmed) code = P::s_sha;
     else if (!a_serving()) code = P::s_link;
     else if ((code = file_client::copy_target(to, error, mounted)) == P::s_ok) {
         sweep_yield_to(to);
