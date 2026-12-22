@@ -86,6 +86,9 @@ public:
     int direct_read(int fd, services::Byte* out, U32 count);
     int direct_close(int fd);
     U32 direct_opendir(const char* path);              // 0 on failure
+    // A folder read, also with the write window open: the function the stock readdir executor ends in, on the same
+    // open folder, which yaffs moves on past an entry deleted meanwhile.
+    bool folder_ready() const;
     const services::Byte* direct_readdir(U32 dir);     // yaffs_dirent or 0
     int direct_closedir(U32 dir);
     int direct_error() const;

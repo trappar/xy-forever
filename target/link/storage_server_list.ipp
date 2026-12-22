@@ -1,8 +1,8 @@
 // Part of storage_server.cpp, included there at this point: not compiled alone.
 // A page of a folder in one answer (file_engine::list_page): the names with their kind and size, where B used to
 // send a readdir and a stat by path for each. /yaffs2: the session's own folder read (cold_storage direct_readdir:
-// yaffs_readdir, which the stock readdir executor also ends in), so only while that session is ready (read-only; with
-// the write window open B asks entry by entry). /fat32: our volume.
+// yaffs_readdir, which the stock readdir executor also ends in), while that session is ready or its
+// write window is open (folder_ready). /fat32: our volume.
 // The folder (1.2.1 listing): a yaffs_DIR keeps the object its next read returns at +0x214 (889fb544). That read
 // loads the object's details, and a hardlink's file's (88a0142e -> 88a00f26), before it returns; a stat would find the
 // same object. yaffs_obj: type +0x64 (1 file, 2 link, 3 folder, 4 hardlink), +0x68 a file's length (88a01c22, what
@@ -34,7 +34,7 @@ void serve_list(U32 request, U32 dir, U32 asked, cold_storage::Stock121ReadOnlyS
     namespace fe = file_engine;
     const int fat = dir_slot(dir);
     const U32 room = asked >> fe::list_room_shift & 0x7ffu;
-    if (room > fe::list_bytes || (fat < 0 && !storage.direct_ready()))
+    if (room > fe::list_bytes || (fat < 0 && !storage.folder_ready()))
         return refuse_folder(request, session, room > fe::list_bytes ? error_access : fe::list_unserved);
     uint8_t* const out = XYF_PTR(uint8_t*, XYF_ADDR(U32, folder_body));
     U32 skip = asked & fe::list_skip_max, count = 0, bytes = 0, ended = 0;
