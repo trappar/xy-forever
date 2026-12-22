@@ -84,7 +84,7 @@ Status Server::process(const Request& req, Byte* out, U32 capacity, U32& produce
         put(out + 8, crc_);
         out[12] = 1;
         for (U32 i = 0; i < 8; ++i) out[16 + i] = extension[i];
-        put(out + 24, 1); // then the digest: zero
+        put(out + 24, 1); // then 32 zero bytes
         produced = sector_bytes;
         metadata_read_ = true;
         phase_ = Phase::data;
@@ -110,13 +110,12 @@ Status Server::process(const Request& req, Byte* out, U32 capacity, U32& produce
     return Status::protocol;
 }
 Client::Client()
-    : destination_(0), capacity_(0), size_(0), crc_(0), sectors_(0), next_sector_(1), running_(0xffffffffu), digest_(),
+    : destination_(0), capacity_(0), size_(0), crc_(0), sectors_(0), next_sector_(1), running_(0xffffffffu),
       phase_(Phase::stopped) {}
 void Client::stop() { phase_ = Phase::stopped; }
 bool Client::ready() const { return phase_ == Phase::ready; }
 Phase Client::phase() const { return phase_; }
 U32 Client::image_size() const { return size_; }
-const hash::Digest& Client::digest() const { return digest_; }
 U32 Client::crc() const { return crc_; }
 Status Client::initialize(Byte* destination, U32 capacity) {
     stop();
@@ -183,7 +182,7 @@ Status Client::accept(U32 result, const Byte* bytes, U32 count) {
             stop();
             return Status::capacity;
         }
-        for (U32 i = 60; i < sector_bytes; ++i)
+        for (U32 i = 28; i < sector_bytes; ++i)
             if (bytes[i]) {
                 stop();
                 return Status::protocol;
@@ -192,7 +191,6 @@ Status Client::accept(U32 result, const Byte* bytes, U32 count) {
         sectors_ = sectors;
         crc_ = get(bytes + 8);
         running_ = 0xffffffffu;
-        for (U32 i = 0; i < 32; ++i) digest_.bytes[i] = bytes[28 + i];
         phase_ = Phase::data;
         return Status::ok;
     }
@@ -225,12 +223,8 @@ Status Client::accept(U32 result, const Byte* bytes, U32 count) {
     stop();
     return Status::protocol;
 }
-Status Client::admit(const hash::Digest& admitted) {
+Status Client::admit() {
     if (phase_ != Phase::admit) return Status::stopped;
-    if (!hash::equal(admitted, digest_)) {
-        stop();
-        return Status::identity;
-    }
     phase_ = Phase::restore;
     return Status::ok;
 }

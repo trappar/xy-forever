@@ -360,7 +360,7 @@ bool content_rows(xmenu::State& s) {
     }
     if (count != s.pack_count || !s.pack_ready) changed = true;
     s.pack_count = count;
-    s.pack_ready = true; // read (a library read, menu::start, clears it: home's value comes back with the rows)
+    s.pack_ready = true;
     if (s.pack_selected >= count) s.pack_selected = count ? count - 1 : 0;
     s.pack_names = c.names;
     s.pack_flags = c.flags;

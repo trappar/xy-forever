@@ -52,8 +52,7 @@ bool valid_path(const char* path) {
 
 static_assert(max_path == file_engine::max_path && path_buffer == file_engine::path_buffer &&
                   partition_class == file_engine::partition_class && path_class == file_engine::path_class &&
-                  read_class == file_engine::read_class && sector_class == file_engine::sector_class &&
-                  write_class == file_engine::write_class,
+                  sector_class == file_engine::sector_class && write_class == file_engine::write_class,
               "the engine decides on the server's request shapes");
 
 // The write rule (since 1.13): the USB write area is all of /yaffs2; decide_engine refuses

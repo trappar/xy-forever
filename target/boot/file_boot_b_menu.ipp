@@ -308,12 +308,8 @@ bool role1_menu_boot(U32& bytes) {
                     r.admit_reason = admit(XYF_PTR(Byte*, staging), r.received_bytes);
                     d.b_policy_ms = now() - r.admit_ms;
                     if (r.admit_reason != reason_ok) break; // not admitted: never release
-                    const xyf_core::hash::Digest& received = session.received_digest();
-                    for (U32 i = 0; i != 8; ++i)
-                        r.digest[i] = received.bytes[4 * i] | U32(received.bytes[4 * i + 1]) << 8 |
-                                      U32(received.bytes[4 * i + 2]) << 16 | U32(received.bytes[4 * i + 3]) << 24;
                     const U32 hash_start = now();
-                    if (session.admit(received) != SessionResult::ok) break;
+                    if (session.admit() != SessionResult::ok) break;
                     admitted_at = now();
                     d.b_admit_hash_ms = admitted_at - hash_start;
                     r.timing.b_admit_ms = admitted_at - r.admit_ms;

@@ -52,7 +52,6 @@ static const uint32_t max_columns = 4;
 struct Frame {
     const char* title;            // 0: the logo (home, with its taller header)
     const char* detail;           // right-aligned in the header (0: none); detail_bad: in accent
-    uint32_t meter_used, meter_total; // a budget's meter left of the detail (total 0: none; over it: accent)
     bool detail_bad, shift;       // shift: SHIFT is held (the mark; the labels are its)
     const Column* columns;
     uint32_t column_count;

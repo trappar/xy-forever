@@ -166,7 +166,7 @@ function deviceInfo(hello: v1.Hello): DeviceInfo {
       `the device speaks protocol ${hello.proto}; this client speaks 1.x: update this app`,
     );
   }
-  if (hello.preV1) {
+  if (hello.cmds === null) {
     throw new XyfError(
       'update_required',
       `this OP-XY runs an old XY Forever (protocol ${hello.proto}): update XY Forever to use this app`,

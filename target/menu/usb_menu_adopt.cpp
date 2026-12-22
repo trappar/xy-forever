@@ -89,12 +89,7 @@ bool catalog_put_back(ContentSetWork& w) {
 const xyf::catalog::Item* official_121(const char* id, bool& found) {
     const xyf::catalog::Item* item = catalog_item(id);
     found = item != 0;
-    if (!item || item->kind != xyf::store::kind_official) return 0;
-    const char* v = item->version;
-    return v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' &&
-                   (!v[5] || v[5] == '+' || v[5] == ' ') ?
-               item :
-               0;
+    return item && item->kind == xyf::store::kind_official && xyf::store::is_121(item->version) ? item : 0;
 }
 // The content's listing from the start: the root ("") its first folder.
 void cs_begin(AdoptSlot& a) {
