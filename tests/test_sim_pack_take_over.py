@@ -104,6 +104,11 @@ class PackTakeOver(I.PackSetup):
 
     def test_turned_off_it_is_taken_over_then_off_and_on_again_as_ours(self):
         self.turn_off_on_the_content_page()
+        leftover = self.root / 'xy-forever/tmp/pkg-take/old'  # a cut take-over's, more names than one
+        leftover.mkdir(parents=True)
+        for i in range(12):
+            (leftover / f'{i}').touch()
+        self.sim.set('a_slow_ms', 5)  # one a pass
         self.assertEqual(
             self.boot(), [(1, 3, 'Taking over Theirs'), (2, 3, 'Turning off Theirs'), (3, 3, 'Saving settings')]
         )

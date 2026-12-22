@@ -672,7 +672,6 @@ static void uninstall_step(UninstallJob& u) {
                     if (st.value == 0) {
                         join(u.tree.path, xw::parked_root, "");
                         u.tree.root = xt::length(xw::parked_root);
-                        u.tree.left = 0;
                         u.at = 1;
                         return;
                     }
@@ -696,7 +695,6 @@ static void uninstall_step(UninstallJob& u) {
         }
         join(u.tree.path, xa::root, "");
         u.tree.root = xt::length(xa::root);
-        u.tree.left = 0;
         walk_begin(u.walk, xa::root);
         u.removed = 0;
         if (u.manager) {

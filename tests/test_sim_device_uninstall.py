@@ -316,7 +316,15 @@ class ManagedUninstall(UninstallBase):
     def test_uninstall_checks_the_migrated_set_after_switching_back(self):
         self.switch_away(SOURCE_BUILT)
         self.start_job()
-        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'managed stock restore')
+        manager = self.root / 'xy-forever'
+        self.sim.set('a_slow_ms', 5)
+
+        def removed():  # its folders are emptied while a host reads the screen: the reply is written over their names
+            if manager.exists() and not (manager / 'blobs').exists():
+                self.dev.call(ids.SCREEN, bytes(4))
+            return not manager.exists()
+
+        self.wait(removed, 'managed stock restore')
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
         self.assertFalse((self.root / 'content/stray.svg').exists())
         expected = {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK, 'display/synth.svg': b'owner edit'}

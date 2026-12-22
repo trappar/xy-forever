@@ -84,7 +84,7 @@ enum JobState : U32 { job_none = 0, job_busy, job_ended };
 struct Tree {
     char path[file_engine::max_path];
     U32 root;
-    U32 at, left; // the page's next entry, and how many are left
+    U32 at, left; // a kept page's next entry, and how many are left
     U32 single;   // the next page of one entry: back from a folder, the next is likely one too
 };
 struct Sweep {
@@ -143,7 +143,7 @@ const U32 one_entry = 6 + file_client::max_name;
 enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
 bool tree_begin(Tree& t, const char* folder);
 U32 tree_change(U32 op, const char* path);
-U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0, U32 room = one_entry);
+U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0, U32 kept = 0);
 // a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
 // page of entries per call, into a folder as it is met; skip[d]: the entries of depth d's folder seen. tree_more,
 // tree_done, or tree_failed (deeper than walk_depth, a path too long, a list refused).

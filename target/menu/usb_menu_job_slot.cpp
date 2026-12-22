@@ -385,8 +385,9 @@ bool tree_begin(Tree& t, const char* folder) {
     t.left = t.single = 0;
     return true;
 }
-// One step, depth first, the root last: a page of entries (room; the caller keeps it between steps), then one's unlink, the empty folder's rmdir or
-// nothing (a folder: into it). At most one change per call; only paths under tmp/.
+// One step, depth first, the root last: the next entry's unlink, the empty folder's rmdir or nothing (a folder: into
+// it). At most one change per call; only paths under tmp/. kept: page's size, if nothing else writes to it until the
+// tree is gone: read full, its entries used up over the next steps. 0: only this call's, one entry of it used.
 U32 tree_change(U32 op, const char* path) {
     uint32_t error = 0;
     U32 code = enter_writes();
@@ -398,11 +399,13 @@ U32 tree_change(U32 op, const char* path) {
     writes_ms = now();
     return code;
 }
-U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 room) { // files: one more per file unlinked
+U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 kept) { // files: one more per file unlinked
     U32 n = xt::length(t.path);
+    if (!kept) t.left = 0;
     if (!t.left) {
         uint32_t count = 0, more = 0, bytes = 0;
-        if (file_client::list(t.path, 0, page, t.single ? one_entry : room, count, more, bytes, mounted) != P::s_ok)
+        if (file_client::list(t.path, 0, page, kept && !t.single ? kept : one_entry, count, more, bytes, mounted) !=
+            P::s_ok)
             return tree_failed;
         t.at = 0;
         t.left = count;
