@@ -133,7 +133,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     }
     if (j.leg == os_save) {
         if (!j.sub && io.mkdir(sr::directory)) return xc::fail(j, xc::e_write, 0, sr::directory);
-        if (xc::store(j, io, sr::os, j.list.data, j.list.length, true) == xc::x_done) {
+        if (xc::store(j, io, sr::os, j.list.data, j.list.length) == xc::x_done) {
             recovery_os = 1;
             j.leg = list_scan;
         }
@@ -183,7 +183,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         const bool pin = j.leg == pin_save;
         if (!j.sub && (io.mkdir(sr::directory) || io.mkdir(xyf::blob::pack_records) || io.mkdir(sr::pin_dir)))
             return xc::fail(j, xc::e_write, 0, sr::directory);
-        if (xc::store(j, io, pin ? sr::pin : sr::list, j.official.data, j.official.length, true) == xc::x_done) {
+        if (xc::store(j, io, pin ? sr::pin : sr::list, j.official.data, j.official.length) == xc::x_done) {
             if (pin && j.candidate) j.leg = list_save;
             else {
                 recovery_content = 1;

@@ -476,7 +476,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
     def renames(self, entry):
         """Renames from official with a sealed cache and no saved content state."""
         assets = sum(p != 'op1_factory.json' for p in content(self.root / LIB / entry)[0])
-        return assets + 7
+        return assets + 6
 
     def fresh_official(self):
         """Back to the official state with nothing saved (each case starts the same)."""

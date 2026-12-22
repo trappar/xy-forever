@@ -4,6 +4,7 @@
 #include "../../native/shared_const.hpp"
 #include "../../native/hash.hpp"
 #include "../../native/text.hpp"
+#include "records/replace.hpp"
 // Raw content-addressed files: their name is the SHA-256 of their complete bytes.
 // One bounded IO per step; publication only after the source and read-back hashes agree.
 namespace xyf { namespace blob {
@@ -34,14 +35,7 @@ static inline bool path(char* out, const char* a, const char* b) {
     out[n] = 0;
     return true;
 }
-static inline void scratch_name(char* out, uint32_t size) {
-    static const char prefix[] = "/yaffs2/xy-forever/tmp/put-";
-    uint32_t n = 0;
-    for (; prefix[n]; ++n) out[n] = prefix[n];
-    xyf_core::text::hex32(out + n, size);
-    static const char tail[] = "-b10bcace";
-    for (uint32_t i = 0; i != sizeof(tail); ++i) out[n + 8 + i] = tail[i];
-}
+using records::scratch_name;
 static inline bool begin(Copy& c, const char* source, const char* temporary, const uint8_t* expected) {
     c.stage = 0;
     c.input = c.output = -1;

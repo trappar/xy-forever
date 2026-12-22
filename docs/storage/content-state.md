@@ -8,7 +8,7 @@ Part of the [XY Forever storage layout](../STORAGE.md). The state slots and save
 `/yaffs2/content/` is the OS's content; an Open-XY firmware halts without its files, and a catalog naming machines
 the firmware lacks breaks the OS's menus, so it must match the booted entry.
 `content-state.json` (schema `xy-forever.content-state`, its exact line layout in
-[device records](native-json/device-records.md#exact-layouts); read by A's library scan, head line only; written by B as `.part` and renamed):
+[device records](native-json/device-records.md#exact-layouts); read by A's library scan, head line only; [replaced](native-json/device-records.md#replacement) by B):
 
 | Head | Meaning |
 |---|---|
@@ -21,9 +21,8 @@ the firmware lacks breaks the OS's menus, so it must match the booted entry.
 Then `files`, one line per file XY Forever installed (relative to `/yaffs2/content/`, any order): `["<path>"]`; in an
 installed record each is `["<path>","<SHA-256 hex>"]`, the bytes installed. Managed records put the catalog last. A switch compares the filesystem identities of the
 live file and the prepared blob. It links an independent live copy even when it has the expected bytes.
-Replaying an interrupted switch uses the same checks. A's engine renames onto an existing file only from an upload (`tmp/put-*`),
-so B replaces the record as record -> `content-state.json.old`, `.part` ->
-record, `.old` removed; only a `.old` (a cut between) reads as switching, never as official. Legacy stock entries are usable in the official
+Replaying an interrupted switch uses the same checks. Only a `content-state.json.old` (a cut in 0.5.0, which moved the
+record there first) reads as switching, never as official; the next switch removes it. Legacy stock entries are usable in the official
 state or when installed for their id, an entry with its own content only when the record is installed for it; a firmware the owner added (kind `custom`,
 [package files](packages.md)) in any state: nothing is switched for it.
 

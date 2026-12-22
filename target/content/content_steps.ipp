@@ -50,7 +50,6 @@ template<class Io> static void record_step(Job& j, Io& io) {
         j.state.entry[0] = 0;
     } else parse(j.record.data, j.record.length, j.state);
     if (r == x_done && j.leg) j.state.kind = switching;     // only the .old: needs repair
-    j.record_on_disk = r == x_done && !j.leg;
     j.leg = 0;
     if (!index_record(j)) {
         fail(j, e_size, 0, record_path);
@@ -291,15 +290,18 @@ template<class Io> static void mark_step(Job& j, Io& io) {
         j.leg = 1;
         return;
     }
+    if (j.leg == 2) { // what a cut in 0.5.0's replacement left: read only while there is no record
+        if (io.unlink(record_old) < 0) return fail(j, io.lost() ? e_link : e_write, 0, record_old);
+        j.stage = st_remove;
+        j.index = 0;
+        j.leg = 0;
+        return;
+    }
     if (!allowed(Use::record, record_path, false)) {
         fail(j, e_path, 0, record_path);
         return;
     }
-    if (store(j, io, record_path, j.plan.data, j.plan.length) == x_done) {
-        j.stage = st_remove;
-        j.index = 0;
-        j.leg = 0;
-    }
+    if (store(j, io, record_path, j.plan.data, j.plan.length) == x_done) j.leg = 2;
 }
 
 // st_remove, legs 0 and 1: a previous file the target does not carry, then its .part.

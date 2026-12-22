@@ -387,17 +387,17 @@ static bool only_allowed_writes(const FakeIo& io) {
 
 static void path_rule() {
     REQUIRE((allowed(Use::record, record_path, false) &&
-             allowed(Use::record, "/yaffs2/xy-forever/content-state.json.part", false)));
+             !allowed(Use::record, "/yaffs2/xy-forever/content-state.json.part", false)));
     REQUIRE((!allowed(Use::record, "/yaffs2/xy-forever/state-a.json", false) &&
              !allowed(Use::record, "/yaffs2/xy-forever/content-state.json.x", false)));
     REQUIRE((allowed(Use::record, record_old, false) &&
              !allowed(Use::record, "/yaffs2/xy-forever/content-state.json.old.part", false)));
     REQUIRE((allowed(Use::saved, saved_folder, false) && allowed(Use::saved, saved_list, false) &&
-             allowed(Use::saved, "/yaffs2/xy-forever/content-official/op1_factory.json.part", false)));
+             !allowed(Use::saved, "/yaffs2/xy-forever/content-official/op1_factory.json.part", false)));
     REQUIRE((!allowed(Use::saved, "/yaffs2/xy-forever/content-official/other", false) &&
              !allowed(Use::saved, record_path, false)));
     REQUIRE((allowed(Use::catalog, "/yaffs2/content/op1_factory.json", false) &&
-             allowed(Use::catalog, "/yaffs2/content/op1_factory.json.part", false)));
+             !allowed(Use::catalog, "/yaffs2/content/op1_factory.json.part", false)));
     REQUIRE((!allowed(Use::catalog, "/yaffs2/content/op1.json", false) &&
              !allowed(Use::install, "/yaffs2/content/op1_factory.json", false)));
     REQUIRE((!allowed(Use::remove_file, "/yaffs2/content/op1_factory.json", false) &&
@@ -512,10 +512,8 @@ static void faults(const char* from, const char* to) {
             io.open_.clear();
             REQUIRE(run(io, to) == st_done);
             Tree want = expected(base, to);
-            for (auto& f : io.t.files) // a cut's .part may stay (overwritten next time)
-                if (!want.files.count(f.first) && f.first.size() > 5 &&
-                    !f.first.compare(f.first.size() - 5, 5, ".part"))
-                    want.files[f.first] = f.second;
+            for (auto& f : io.t.files) // a cut's upload may stay (the next start removes it)
+                if (f.first.find("/tmp/put-") != f.first.npos) want.files[f.first] = f.second;
             REQUIRE(same_tree(io.t, want,
                               kind == 0 ? "repair after a fault" :
                               kind == 1 ? "repair after a cut" :
@@ -607,15 +605,18 @@ static void by_difference() {
         const bool asset =
             opened.find("/content/") != std::string::npos && opened.find("op1_factory.json") == std::string::npos;
         REQUIRE(!asset);
-        REQUIRE(opened.find("/tmp/put-") == std::string::npos); // no staged alias was read back
+        // no staged alias was read back (the record's own upload is)
+        REQUIRE((opened.find("/tmp/put-") == std::string::npos || opened.find("-b10bcace") != std::string::npos));
     }
     REQUIRE((!count_of(io.reads, C + "display/alpha.svg") && !io.t.files.count(C + "aux_presets/alpha/x")));
     REQUIRE(io.t.files.at(C + "op1_factory.json") == removed.at("op1_factory.json"));
+    io.t.files[record_old] = "0.5.0's"; // left by a cut there: gone after the next switch
     io.written.clear();
     io.reads.clear();
     REQUIRE((run(io, "mods-d") == st_done && content_writes(io, {"aux_presets/alpha/x", "presets/gamma/1.preset"})));
     REQUIRE(
         (job.written == 3 && job.removed == 0 && job.read == 0 && io.t.files.at(C + "presets/gamma/1.preset") == "g1"));
+    REQUIRE(!io.t.files.count(record_old));
     // A host replacement changes the file object, so the switch repairs the alias.
     io.t.files[C + "display/alpha.svg"] = "<svg changed/>";
     io.t.objects.erase(C + "display/alpha.svg");
@@ -798,7 +799,6 @@ static void outside_catalog() {
         REQUIRE(run(io, target) == st_done);
         REQUIRE(io.t == expected(seed(), strcmp(target, "mods-a") ? "official" : "mods-a"));
         REQUIRE(!count_of(io.written, saved_catalog));
-        REQUIRE(!count_of(io.written, std::string(saved_catalog) + ".part"));
     }
     // A saved copy another tool changed too: no list names it: as without one.
     io.t = expected(seed(), "official");
@@ -971,7 +971,7 @@ TEST_CASE("factory content: one changed asset, one addition and one removal surv
     CHECK(io.t.object(C + catalog) == io.t.object(std::string(xyf::blob::root) + "/" + hex(changed.at(catalog))));
     FakeIo damaged;
     damaged.t = before;
-    damaged.unreadable = "/xy-forever/tmp/"; // a stored file's link there
+    damaged.unreadable = "/xy-forever/tmp/put-00000008-"; // the new icon's staged link
     REQUIRE(run(damaged, "older") == st_failed);
     CHECK((job.error == e_content && job.code == r_stored));
     for (long n = 1; n <= io.requests; ++n) {

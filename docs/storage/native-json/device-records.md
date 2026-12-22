@@ -47,6 +47,18 @@ no valid head and reads as switching.
 
 ## Replacement
 
-Every record but the state slots is replaced as `config.json` is: `<name>.json.part` is written,
+The content switch's record and saved lists are written to `tmp/put-<size>-<tag>`, read back, then renamed over the old
+file in one request (`target/records/replace.hpp`; A checks the size first). A power cut leaves the old file or the new one:
+
+- The rename (`88a01afa`) first writes the upload's object header with its new name, folder and the old file's id as
+  the one it replaces (`+0x1f8`), garbage collection held (`+0xd80`). Before that header is stored the old file is
+  untouched; a scan that finds it (`88a05306`, `88a00be6`) drops the old file, whatever its own headers say.
+- Then the old file's own removal, then a header without the id. The upload was closed, so stored, before all of it.
+- A header is one 4 KiB write: the name, folder and id are in its first sector, the tag that makes it count in its
+  last, zero until written. The first change of a window drops the checkpoint, so the next mount does scan.
+- The old file must have no other name: its hard links go with it when the cut falls before its own removal. No
+  record has one; a blob with wrong bytes is unlinked first (`managed_asset.hpp`).
+
+The other records (`config.json` and those written like it): `<name>.json.part` is written,
 the current file moves to `<name>.json.old`, the part is renamed in, the old file is removed. A cut
-leaves the old record or the new one; a reader takes `<name>.json`, else `<name>.json.old`.
+leaves the old record or the new one. A reader takes `<name>.json`, else `<name>.json.old`.

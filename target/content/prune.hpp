@@ -59,7 +59,7 @@ template<class Io> static int prune_step(Job& j, blob::Collect& g, Io& io) {
         return 0;
     }
     if (j.leg == 6) {
-        const uint32_t r = store(j, io, record_path, j.official.data, j.official.length, true);
+        const uint32_t r = store(j, io, record_path, j.official.data, j.official.length);
         if (r == x_failed) return -1;
         if (r == x_done) j.leg = 0; // reload both lists and their indexes
         return 0;
