@@ -234,7 +234,7 @@ void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
 // ---- The encrypted image, before it counts ------------------------------------------------------------------------
 // The stock writer encrypts the staging in place, then compares the flash with that, as verify() does: neither notices
 // a wrong key, the writer's own comparison counts only its last sector, and its last steps retire the version that ran
-// before (docs/hardware/usb.md). So when it logs that sector 0 comes next, the new partition is read back and decrypted
+// before (docs/hardware/boot-partition.md). So when it logs that sector 0 comes next, the new partition is read back and decrypted
 // here, in code, and its CRC-32 compared with the sent image's.
 static U32 install_reply XYF_DATA = 0;   // the request a refusal answers: type << 8 | seq (0: a job's install)
 static U32 install_checked XYF_DATA = 0; // this install's image was looked at before its sector 0
