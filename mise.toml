@@ -91,7 +91,7 @@ usage = 'arg "[args]..." help="pytest arguments (-m fast: one tier)" var=#true'
 run = 'uv run pytest -n auto --dist worksteal -m "not sweep" --durations=25 {% for a in usage.args %}{{ a | quote }} {% endfor %}'
 
 [tasks.check]
-description = "PR gate: build, verify (cached), lint, the TS suites when web/ or clients/ts changed, every tier but the sweeps (about 40 s, the tests 21 s of it; 50 s with the TS suites)"
+description = "PR gate: build, verify (cached), lint, the TS suites when web/ or clients/ts changed, every tier but the sweeps (about 40 s, the tests 21 s of it; 50 s with the TS suites), the browser tests when what they run on changed (25 s more)"
 usage = 'arg "[args]..." help="check.py flags (--js, --force, --confirm [REF])" var=#true'
 run = 'uv run --quiet scripts/dev/check.py {% for a in usage.args %}{{ a | quote }} {% endfor %}'
 
@@ -197,7 +197,7 @@ pnpm install --frozen-lockfile --reporter=silent && cd clients/ts && uv run node
 cd ../../web && node_modules/.bin/vitest {{ sel }} --passWithNoTests"""
 
 [tasks.web-e2e]
-description = "Web app e2e tests (Chrome, simulator): CI runs them when web/ changes"
+description = "Web app e2e tests (Chrome, simulator): the check runs them when the web app, the simulator or the menu's install changed; CI when web/ changes, without the stock files"
 dir = "web"
 run = "uv run pnpm run test:e2e"   # uv: syncs the project venv the simulator specs run
 
