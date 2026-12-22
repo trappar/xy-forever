@@ -44,7 +44,7 @@ def table(tree, root):
     for (code, n), symbol in tree.items():
         if n <= root:
             for at in range(code, 1 << root, 1 << n):
-                out[at] = symbol << 4 | n
+                out[at] = symbol << 6 | 64 - n
         else:
             first = code & (1 << root) - 1
             second[first] = max(second.get(first, 0), n - root)
@@ -55,13 +55,13 @@ def table(tree, root):
         if n > root:
             entry = out[code & (1 << root) - 1]
             for at in range(code >> root, 1 << (entry & 7), 1 << (n - root)):
-                out[(entry >> 3 & 0xFFF) + at] = symbol << 4 | n
+                out[(entry >> 3 & 0xFFF) + at] = symbol << 6 | 64 - n
     return struct.pack('<%dH' % len(out), *out)
 
 
 class Inflate:
     def __init__(self, cpu, entry, data, size, skew=0):
-        self.input = INPUT + skew  # even: run() takes halfwords
+        self.input = INPUT + skew
         self.cpu, self.entry, self.data, self.size = cpu, entry, data, size
         self.stream, self.at, self.out = int.from_bytes(data, 'little'), 0, bytearray()
         self.by_assembly = 0
@@ -109,7 +109,7 @@ class Inflate:
 
     def fast(self):
         """One call of the assembly from here: its `next`, or None when too little input is left for one."""
-        first = (self.at >> 3 & ~1) + 2  # the next halfword, with the bits before it buffered
+        first = (self.at + 7) // 8  # the next whole byte, with the bits before it buffered
         chunk, at, count = self.data[first : first + 512], len(self.out) & 32767, first * 8 - self.at
         if len(chunk) < 12:
             return None
@@ -121,11 +121,13 @@ class Inflate:
         self.cpu.reads = [self.cpu.constants, (RUN, RUN + 44), (self.input, self.input + len(chunk)), *self.tables]
         self.cpu.reads.append((WINDOW, WINDOW + 32768))
         self.cpu.writes = [(RUN, RUN + 44), (WINDOW + at, end)]
+        self.cpu.unaligned = (self.input, self.input + len(chunk))
         self.cpu.call(self.entry, RUN)
         value, count, _, came, _, out, *_, following = struct.unpack('<11I', mem[RUN : RUN + 44])
         assert self.input <= came <= self.input + len(chunk) and out <= end
+        count &= 31
         before, self.at = self.at, (first + came - self.input) * 8 - count
-        assert value == self.stream >> self.at & (1 << count) - 1
+        assert (value ^ self.stream >> self.at) & (1 << count) - 1 == 0
         self.out += mem[WINDOW + at : out]
         self.by_assembly += out - WINDOW - at
         return following if following or self.at != before else None
@@ -260,7 +262,7 @@ class BlackfinAssemblyTests(unittest.TestCase):
                 del data[rng.randrange(min(100, len(data) - 1), len(data)) :]
             with self.subTest(case):
                 wanted, plain, status = reference.run('raw', bytes(data), [str(len(raw))])
-                code, out, error = self.inflate(bytes(data), len(raw), 2 * rng.randrange(8)).outcome()
+                code, out, error = self.inflate(bytes(data), len(raw), rng.randrange(16)).outcome()
                 self.assertEqual((code, error), (wanted, status.decode().strip()))
                 if not code:
                     self.assertEqual(out, plain)

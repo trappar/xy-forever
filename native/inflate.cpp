@@ -8,7 +8,7 @@ namespace {
 // the root tables' bits (Huffman::table): the longest code is 15 bits, so a second table needs at most
 // 15 - root bits, which fit an entry's three (the code-length code's longest is 7).
 const U32 literal_root = 10, distance_root = 8, code_root = 7;
-// the input run() needs buffered to start a symbol: its worst case, and what it reads ahead
+// The input run() needs buffered to start a symbol: four refills each read four bytes and move at most three on.
 const U32 fast_input = 12;
 struct Bits {
     const Reader& reader;
@@ -54,15 +54,6 @@ struct Bits {
         value |= static_cast<U32>(workspace.input[cursor++]) << count;
         ++consumed;
         count += 8;
-        return true;
-    }
-    // an odd cursor made even: a buffered byte put back, or else one more loaded
-    bool even() {
-        if (count < 8) return load();
-        count -= 8;
-        workspace.input[--cursor] = static_cast<Byte>(value >> count);
-        value &= (1u << count) - 1u;
-        --consumed;
         return true;
     }
     bool take(U32 n, U32& result) {
@@ -143,7 +134,7 @@ bool build(Huffman& tree, const Byte* lengths, U32 symbols, bool allow_empty, bo
         }
         const U32 top = 1u << (length - 1);
         for (U32 left = tree.count[length]; left; --left) {
-            const unsigned short entry = static_cast<unsigned short>(*symbol++ << 4 | length);
+            const unsigned short entry = static_cast<unsigned short>(*symbol++ << 6 | (64u - length));
             if (length <= root) table[index] = entry;
             else {
                 if ((index & (root_size - 1u)) != shared) { // the first and shortest of the codes that share it
@@ -192,9 +183,9 @@ bool symbol(Bits& bits, const Huffman& tree, U32& result) {
     if (!bits.fill(15)) return false;
     const U32 entry = look_up(tree, bits.value, bits.count);
     if (entry) { // a code in one or two look-ups
-        bits.value >>= entry & 15u;
-        bits.count -= entry & 15u;
-        result = entry >> 4;
+        bits.value >>= 64u - (entry & 63u);
+        bits.count -= 64u - (entry & 63u);
+        result = entry >> 6;
         return true;
     }
     U32 code = 0;
@@ -353,7 +344,7 @@ bool match(Bits& bits, Output& output, const InflateWorkspace& workspace, U32 le
 // room. Run's state, in and out of run() (inflate_blackfin.s knows its layout).
 struct Run {
     U32 value, count, history; // history: the bytes produced before window[0]
-    const Byte *in, *in_last; // in: halfword aligned
+    const Byte *in, *in_last; // in_last: the last place a symbol may start at
     Byte *out, *end; // end: the window's last byte, or the member's end
     Byte* window;
     const unsigned short *literals, *distances;
@@ -367,11 +358,12 @@ extern "C" void xyf_inflate_run(Run* r); // inflate_blackfin.s
 namespace {
 inline void run(Run& r) { xyf_inflate_run(&r); }
 #else
-void refill16(Run& r) {
-    if (r.count >= 16) return;
-    r.value |= (static_cast<U32>(r.in[0]) | static_cast<U32>(r.in[1]) << 8) << r.count;
-    r.in += 2;
-    r.count += 16;
+void refill(Run& r) {                                      // 24 bits or more
+    const U32 next = static_cast<U32>(r.in[0]) | static_cast<U32>(r.in[1]) << 8 | static_cast<U32>(r.in[2]) << 16 |
+                     static_cast<U32>(r.in[3]) << 24;
+    r.value |= next << r.count;
+    r.in += (31 - r.count) >> 3;
+    r.count |= 24;
 }
 U32 take(Run& r, U32 n) {
     const U32 result = r.value & ((1u << n) - 1u);
@@ -387,11 +379,11 @@ U32 entry(const Run& r, const unsigned short* table, U32 root) {
 // one symbol; false: r.next says why not
 bool step(Run& r) {
     r.next = Run::careful;
-    refill16(r);
+    refill(r);
     U32 found = entry(r, r.literals, literal_root);
-    if (found == table_none || (found >> 4 < 256 && r.out == r.end)) return false;
-    take(r, found & 15u);
-    const U32 symbol = found >> 4;
+    if (found == table_none || (found >> 6 < 256 && r.out == r.end)) return false;
+    take(r, 64u - (found & 63u));
+    const U32 symbol = found >> 6;
     if (symbol < 256) {
         *r.out++ = static_cast<Byte>(symbol);
         return true;
@@ -401,14 +393,13 @@ bool step(Run& r) {
         return false;
     }
     if (symbol > 285) return false;
-    refill16(r);
     const U32 length = length_base[symbol - 257] + take(r, length_extra[symbol - 257]);
-    refill16(r);
+    refill(r);
     found = entry(r, r.distances, distance_root);
-    if (found == table_none || found >> 4 > 29) return false;
-    take(r, found & 15u);
-    refill16(r);
-    const U32 shift = distance_extra[found >> 4], distance = distance_base(found >> 4, shift) + take(r, shift);
+    if (found == table_none || found >> 6 > 29) return false;
+    take(r, 64u - (found & 63u));
+    refill(r);
+    const U32 shift = distance_extra[found >> 6], distance = distance_base(found >> 6, shift) + take(r, shift);
     const U32 at = static_cast<U32>(r.out - r.window);
     if (length > static_cast<U32>(r.end - r.out) || distance > r.history + at) return false;
     if (distance > at && length > distance - at) return false; // it wraps around the window's end
@@ -437,12 +428,11 @@ int fast(Bits& bits, Output& output, InflateWorkspace& workspace) {
     r.literals = workspace.literal.table;
     r.distances = workspace.distance.table;
     for (;;) {
-        if (bits.buffered - bits.cursor <= fast_input) { // <=: one byte may go to the alignment
+        if (bits.buffered - bits.cursor < fast_input) {
             if (bits.consumed + (bits.buffered - bits.cursor) == bits.size) return 0; // the input's end
             if (!bits.refill()) return -1;
-            if (bits.buffered - bits.cursor <= fast_input) return 0;
+            if (bits.buffered - bits.cursor < fast_input) return 0;
         }
-        if ((bits.cursor & 1u) && !bits.even()) return -1;
         // Leave the last byte of each piece to Output::byte so a match crossing it flushes exactly once.
         const U32 at = output.produced & 32767u, room = output.expected - output.produced;
         r.value = bits.value;
@@ -455,8 +445,8 @@ int fast(Bits& bits, Output& output, InflateWorkspace& workspace) {
         r.end = workspace.window + (room < last - at ? at + room : last);
         run(r);
         const U32 taken = static_cast<U32>(r.in - (workspace.input + bits.cursor));
-        bits.value = r.value;
-        bits.count = r.count;
+        bits.count = r.count & 31u;                        // the assembly leaves more above
+        bits.value = r.value & ((1u << bits.count) - 1u);
         bits.cursor += taken;
         bits.consumed += taken;
         output.produced += static_cast<U32>(r.out - (workspace.window + at));

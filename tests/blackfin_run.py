@@ -42,9 +42,10 @@ class Blackfin:
         self.steps = 0
         self.mem = bytearray(memory)
         self.reads, self.writes = [], []  # the caller's (first, end) ranges; the stack comes on top
+        self.unaligned = (0, 0)  # the one range words are loaded from at any address
 
     def check(self, at, size, ranges):
-        if at % size:
+        if at % size and not self.unaligned[0] <= at < self.unaligned[1]:
             raise AssertionError('%d bytes at %#x: not aligned' % (size, at))
         for first, end in (*ranges, (STACK - 256, STACK + 32)):
             if first <= at and at + size <= end:
@@ -164,6 +165,8 @@ class Blackfin:
             return put('CC', lambda r: int(compare(order(a(r) & M), order(b(r) & M))))
         # memory
         size = {'': 4, 'W': 2, 'B': 1}
+        if m := re.fullmatch(r'\[--SP\] = (%s)' % REG, t):
+            return lambda r: [lambda at=r['SP'] - 4, value=r[m[1]]: (self.store(at, 4, value), r.__setitem__('SP', at))]
         if m := re.fullmatch(r'(%s) = (W|B|)\s*\[(.*)\](?: \((Z|X)\))?' % REG, t):
             name, n, (base, offset, after), extend = m[1], size[m[2]], address(m[3]), m[4]
 
@@ -199,16 +202,16 @@ class Blackfin:
             return put(m[1], extract)
         if m := re.fullmatch(r'(R\d) = (R\d)\.([BL]) \(Z\)', t):
             return put(m[1], lambda r: r[m[2]] & (0xFF if m[3] == 'B' else 0xFFFF))
-        if m := re.fullmatch(r'(R\d) = LSHIFT (R\d) BY (R\d)\.L', t):  # left only: 0..31
-            return put(m[1], lambda r: r[m[2]] << (r[m[3]] & 31))
+        if m := re.fullmatch(r'(R\d) = LSHIFT (R\d) BY (R\d)\.L', t):  # the low six bits, signed: right if negative
+            return put(m[1], lambda r: r[m[2]] << n if (n := r[m[3]] & 63) < 32 else r[m[2]] >> 64 - n)
         if m := re.fullmatch(r'(R\d) = MIN\s*\((R\d), (R\d)\)', t):
             return put(m[1], lambda r: min(signed(r[m[2]]), signed(r[m[3]])))
         if m := re.fullmatch(r'BITSET\s*\((R\d), (0x[0-9a-f]+)\)', t):
             return put(m[1], lambda r: r[m[1]] | 1 << int(m[2], 16))
         if m := re.fullmatch(r'CC = BITTST\s*\((R\d), (0x[0-9a-f]+)\)', t):
             return put('CC', lambda r: r[m[1]] >> int(m[2], 16) & 1)
-        if m := re.fullmatch(r'(R\d) = -(R\d)', t):
-            return put(m[1], lambda r: -r[m[2]])
+        if m := re.fullmatch(r'(R\d) = ?([-~]) ?(R\d)', t):
+            return put(m[1], lambda r: -r[m[3]] if m[2] == '-' else ~r[m[3]])
         if m := re.fullmatch(r'(%s) = (P\d|FP) \+ \((P\d|FP) << (0x[12])\)' % REG, t):
             n = int(m[4], 16)
             return put(m[1], lambda r: r[m[2]] + (r[m[3]] << n))

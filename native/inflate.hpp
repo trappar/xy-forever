@@ -42,7 +42,7 @@ struct Extraction {
     U32 produced, crc32, consumed;
 };
 // table: every code in one or two look-ups. The next root input bits (deflate's bit order) index the root
-// table. An entry is symbol << 4 | length, or for a longer code table_link | start << 3 | bits: a second table at
+// table. An entry is symbol << 6 | (64 - length), or for a longer code table_link | start << 3 | bits: a second table at
 // start, indexed by the bits input bits after those. table_none: no code there (an unused code, or no room left for
 // its second table), decoded bit by bit from the canonical tables, as is a code the input ends inside.
 static const U32 table_entries = 1536, table_link = 0x8000u, table_none = table_link;
