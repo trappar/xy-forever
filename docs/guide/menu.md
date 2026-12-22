@@ -38,8 +38,6 @@ power-on. A firmware marked for deletion says **delete**; one that can't start i
 
 - **Knob 1** moves through the list; its push picks the selected firmware as the startup firmware.
 - **Knob 2** picks too, turned or pushed. On Home, knob 2 on the firmware row steps through them.
-- **m3** checks stock recovery. It reports whether the OP-XY found the original OS and all the
-  factory files. You can keep using XY Forever if either is missing.
 - **m4** marks the selected firmware for deletion; the next boot deletes it and frees its space. m4 again keeps it.
   On builds with stock recovery, the installed OP-XY 1.2.1 entry stays available for recovery.
   Pick a new startup firmware if you delete the current one. Otherwise the OP-XY opens the menu on startup.

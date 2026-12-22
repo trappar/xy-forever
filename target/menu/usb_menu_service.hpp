@@ -149,7 +149,6 @@ const char* content_undo();
 uint32_t content_switch(const char* id);
 uint32_t factory_adopt();
 uint32_t check_recovery();
-const char* recovery_note();
 // content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
 uint32_t content_switch_once(const char* id);

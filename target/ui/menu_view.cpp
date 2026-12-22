@@ -383,8 +383,7 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Column columns[2];
     ui::Frame f; // field by field: no memset in the cold build
     page_of(f, columns, names, values, n, s.base_selected, "firmware", "no firmware yet", s, chrome);
-    f.labels[2] = "stock";
-    f.line = s.base_note ? s.base_note : s.recovery_note;
+    f.line = s.base_note;
     if (!n) f.foot = copy_tfw;
     const uint32_t at = s.base_selected < n ? rows[s.base_selected] : 32u;
     f.labels[3] = at == 32u ? "" : s.base_marks >> at & 1u ? "undo" : s.base_deletable >> at & 1u ? "delete" : "";

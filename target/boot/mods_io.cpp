@@ -235,9 +235,6 @@ bool menu_state(xyf::menu::State& a) {
         }
         home_moved =
             firmware != a.firmware || marks != a.home_marks || doomed != a.base_marks || deletable != a.base_deletable;
-        const char* recovery = usb_menu::recovery_note();
-        home_moved = home_moved || a.recovery_note != recovery;
-        a.recovery_note = recovery;
         a.base_marks = doomed;
         a.base_deletable = deletable;
         a.firmware = firmware;
