@@ -188,7 +188,7 @@ class Parts(held.Held):
         self.assertEqual(self.stopped(), why)
         self.blob(new).chmod(0o444)
         self.sim.set('read_fault_kind', 1)
-        self.sim.set('read_fault', 3)  # after the record's own two
+        self.sim.set('read_fault', 5)  # after the journal's own two and the record's
         self.assertEqual(self.stopped(), why)
 
     @pytest.mark.gate  # several starts

@@ -223,7 +223,7 @@ static U32 journal_cleanup(ContentIo& io, U32& cleaning, U32& code) {
         return tree_more;
     }
     // The .old must disappear before the authoritative journal, so a cut cannot resurrect old intent.
-    const char* const paths[3] = {xj::old, xj::part, xj::path};
+    const char* const paths[3] = {xj::old, "/yaffs2/xy-forever/job.json.part", xj::path}; // .part: 0.5.0's
     if (io.unlink(paths[cleaning - 1]) < 0) {
         settle_begin();
         return tree_failed;
