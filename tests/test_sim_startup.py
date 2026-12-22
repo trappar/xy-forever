@@ -120,6 +120,11 @@ class Startup(I.PackSetup):
         self.assertEqual(report['state'], 0, report)
         self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
         self.assertEqual(json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'], '')
+        ended = lambda: self.lines('menu: plan ended, the menu stays: ')
+        before = len(ended())
+        self.press(F.M4)
+        self.until(lambda: len(ended()) > before, 'm4 with no startup firmware', 100)
+        self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
         self.assertEqual(self.pick(STOCK), ids.S_OK)
         self.written(STOCK)
 
