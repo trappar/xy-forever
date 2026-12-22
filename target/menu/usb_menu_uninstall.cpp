@@ -403,6 +403,23 @@ static const char* uninstall_workspace_id(const UninstallJob& u) {
     if (!u.stock) return check_ids[u.from - uninstall_previous];
     return !catalog_item("opxy-121") && catalog_item("opxy-121-stock") ? "opxy-121-stock" : "opxy-121";
 }
+// /yaffs2/firmware.version as the stock updater left it: OS 1.2.1's, or that of upgrade/'s OS when it is the one restored.
+static bool uninstall_version(UninstallJob& u) {
+    namespace cv = xyf::converge;
+    char text[cv::os_version_max], line[cv::os_version_max];
+    const xyf::catalog::Item* item = u.from == uninstall_upgrade ? catalog_item(check_ids[1]) : nullptr;
+    cv::os_version(text, item ? item->kind : 0u, item ? item->version : "1.2.1");
+    if (!xy_forever::usb_menu::os_version_due(text)) return true;
+    if (enter_writes() != P::s_ok) return false;
+    const U32 n = cv::os_version_line(text, line);
+    xyf::records::Replace put;
+    put.step = 0;
+    int r = xyf::records::replace_more;
+    for (U32 k = 0; k != 16 && r == xyf::records::replace_more; ++k)
+        r = xyf::records::replace(put, u.io, cv::os_version_path, reinterpret_cast<const uint8_t*>(line), n, files,
+                                  file_client::piece_max);
+    return r == xyf::records::replace_done;
+}
 static void uninstall_step(UninstallJob& u) {
     if (uninstall_check_closed() && (u.step != un_checking || job_state != job_busy))
         return uninstall_fail(P::s_cancelled, "Check stopped");
@@ -598,6 +615,7 @@ static void uninstall_step(UninstallJob& u) {
         u.step = un_close;
         return;
     case un_close:
+        if (!uninstall_version(u)) return uninstall_fail(P::s_storage, "Can't restore firmware.version");
         // Close the filesystem before entering install mode. Keep the library until read-back.
         settle_begin();
         put_hash().reset();

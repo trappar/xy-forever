@@ -15,7 +15,7 @@ A record that does not parse, names another schema or a newer `schema_version` i
 | `state-a.json`, `state-b.json` | `xy-forever.state` | `default`, `once`, `stage2`, `stage2_previous` (absent when empty), `stage2_tries`, `seq` (integers), then `crc32` | that slot is ignored |
 | `job.json` | `xy-forever.job` | `target`, `previous`, `default` and `undo` (bools), `target_info`, `target_list`, `previous_info`, `previous_list` (64 hex) | refused, kept on disk ([jobs](../jobs.md)) |
 | `content-state.json` | `xy-forever.content-state` | `state` (`official`/`installed`/`switching`/`removed`), `entry` or `target`, `files` | switching: needs repair |
-| `converged.json` | `xy-forever.converged` | `inputs` (64 hex), `default`; or `plan`: `running`/`failed`/`once` | no match: converge |
+| `converged.json` | `xy-forever.converged` | `inputs` (64 hex), `default`, `os_version`; or `plan`: `running`/`failed`/`once` | no match: converge |
 | `onboarding.json` | `xy-forever.onboarding` | `state`: `running`/`done` | not running |
 | `found.json` | `xy-forever.found` | `differs` (boolean) | nothing shown |
 | `inbox-packs.json` | `xy-forever.inbox-packs` | `packs`: one object per `.tfw` in `inbox/`: `id` (the first 16 hex of the ciphertext SHA-256 its header declares), `size` (the `.tfw`'s bytes), `folder`, `name`, `version`, `author` (its manifest's), `bytes` (unpacked; 0: it cannot be read) | none kept: each `.tfw` is read again |

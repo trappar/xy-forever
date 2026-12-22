@@ -95,6 +95,7 @@ def persist():
             'namespace xy_forever { namespace mods_io {',
             function(mods, 'void copy(char* out,'),
             function(mods, 'uint32_t index_of(const char* id) {'),
+            function(mods, 'const char* version_text(uint32_t i, char'),
             function(mods, 'bool is_base(uint32_t i) {'),
             function(config, 'bool startup_applied('),
             function(mods, 'uint32_t job_begin(uint32_t stage) {'),

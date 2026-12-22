@@ -174,6 +174,21 @@ uint32_t config_store(const char* text, uint32_t length, const char* default_id)
 uint32_t mark_store(const char* text, uint32_t length) {
     return config_begin(text, length, "", xyf::converge::mark_path);
 }
+bool os_version_due(const char* text) {
+    char line[xyf::converge::os_version_max];
+    uint8_t there[sizeof(line)];
+    uint32_t got = 0;
+    const U32 n = xyf::converge::os_version_line(text, line);
+    const U32 code =
+        file_client::read_file(xyf::converge::os_version_path, 0, false, there, sizeof(there), got, mounted);
+    return code != P::s_link && code != P::s_busy &&
+           !(code == P::s_ok && xyf::converge::mark_same(line, n, there, got));
+}
+uint32_t os_version_store(const char* text) {
+    char line[xyf::converge::os_version_max];
+    const U32 n = xyf::converge::os_version_line(text, line);
+    return config_begin(line, n, "", xyf::converge::os_version_path);
+}
 bool plan_running() {
     namespace cv = xyf::converge;
     uint8_t text[sizeof(cv::plan_running_text)];

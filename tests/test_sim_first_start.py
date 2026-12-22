@@ -586,6 +586,7 @@ class FirstStart(A.AdoptBase):
         self.assertEqual((self.root / 'os.ldr').read_bytes(), image)
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(image), zlib.crc32(image)))
+        self.assertEqual((self.root / 'firmware.version').read_bytes(), b'1.2.5+0\n')
         self.assertEqual(self.content(), found)
         lines = lambda: [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
         self.wait(lambda: 'Restarting into OP-XY 1.2.5' in lines(), 'its last line')

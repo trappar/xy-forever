@@ -5,8 +5,8 @@ Part of [boot architecture](../boot.md).
 ### Converge at power-on
 
 Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/boot/converge.hpp`): the
-SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration) and the default it
-converged to. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
+SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration), the default it
+converged to and the version the OS shows for it. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
 at once, writing nothing. B opens the menu on the progress screen if the fingerprint differs or is missing, a
 journal or unfinished switch exists, or the default or its content is missing. It also does when another tool
 changed `content/op1_factory.json` (`doubt_catalog`: A reads it, about 8 KB, and hashes it): its SHA-256 differs
@@ -26,7 +26,7 @@ that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). Th
 Over USB, `menu.converge` starts the same sequence: mode 1 as m4 on Home (`menu.continue` runs it too), mode 2 a library
 entry booted once with its own content (the stock base's content set first when it has none; the
 content pack steps, as every boot runs them (content is global; the pack lists saved with the default as it is); its
-content switch, then the boot: no record, default or fingerprint written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
+content switch, then the boot: no record or default written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
 
 SHIFT + m4 on Home (`why_apply_stay`) runs the sequence m4 runs, fingerprint included, and ends in the menu. Home comes
 back once the record and the packs are read again (`settle`), so the next boot finds nothing to do. It is offered
@@ -42,6 +42,14 @@ convergence swaps `/fat32/projects/workspace.{xy,oxy}` with `/fat32/xy-forever/w
 `rename` for every boot target (including Boot Once and `custom`-kind firmwares), skipping gracefully if
 `/fat32` is absent or unmountable; `Action::continue_boot` in the menu promotes to converge when the active
 workspace does not match the default.
+
+**The version the OS shows** (`converge.hpp` `os_version`): every OS reads `/yaffs2/firmware.version` at its start and shows
+it on its boot screen, in its log and as its MTP device version. Nothing else uses it: the bootloader only writes it, after
+an official update, and compares its own records of the versions. So the last step before a boot (`mods_save.ipp`
+`version_step`) replaces it when it differs: the entry's own version; `1.2.1+0` for Open-XY, which shows its own label;
+`0.0.0+0`, what the OS shows without the file, for an entry with no version. A boot once that changes it first replaces
+the fingerprint with `plan`: `once`, so the next plain power-on puts the default's back. A write that fails never stops a
+boot. Uninstall leaves it as the restored OS's own package has it.
 
 Code: `target/menu/usb_menu_home.cpp` (`home_*`), `file_boot.cpp` and `key_ui.cpp`,
 `storage_server.cpp`, `peer_services.cpp` (RPC mode), `menu_link.cpp`. Home, reads, dry runs, reboots,

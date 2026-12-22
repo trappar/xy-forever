@@ -61,7 +61,7 @@ What XY Forever's code guarantees; changing one is a design change.
   `managed_blob_link` create and adopt, `outside_inbox` may replace the walk in `reaches_protected`; without
   proof the walk decides) ([how](hardware/storage-server.md#protected-inbox-paths)), by the MTP responder (`xyf_core::mtp::writable`:
   ProtectionStatus 1, refusals) and early in the clients (`xyf_host.in_write_area`, `clients/ts inWriteArea`).
-  Own jobs are narrower (content: `storage_server::own_area`, never `user/`). Content jobs write only
+  Own jobs are narrower (`storage_server::own_area`: never `user/`; `firmware.version`). Content jobs write only
   listed paths, never `dlc/` or `user/`. A factory switch removes a previous asset only when its live
   name still aliases the recorded blob. Collection applies the same check to unreferenced aliases, including
   the factory catalog. See [content state](storage/content-state.md).

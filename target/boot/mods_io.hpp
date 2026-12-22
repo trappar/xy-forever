@@ -86,6 +86,7 @@ bool saving_startup();
 bool unsaved();
 // workspaces enabled and workspace-state.json does not match the default entry: continue_boot converges.
 bool workspace_mismatch();
+bool version_mismatch(); // firmware.version is not the default's (one small read)
 // State::workspace_due while SHIFT is held on home: one small read when SHIFT goes down, and again after a plan. True when
 // it changed.
 bool workspace_view(xyf::menu::State& app);

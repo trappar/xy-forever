@@ -229,6 +229,7 @@ class ManagedUninstall(UninstallBase):
         edited.write_bytes(b'later owner edit')
         shutil.rmtree(manager / 'firmware/opxy-121')
         (self.root / sim.STOCK_UPGRADE).unlink()
+        (self.root / 'firmware.version').write_bytes(b'1.2.6+0\n')
         os, content, target, token, name = self.preview()
         self.assertEqual((os, content, target, name), (1, 1, 1, 'OP-XY 1.2.1'))
         self.assertTrue(token)
@@ -246,6 +247,7 @@ class ManagedUninstall(UninstallBase):
         self.wait(lambda: not manager.exists(), 'verified recovery')
         self.bar_moves_on(sum(map(len, {**OFFICIAL, 'op1_factory.json': STOCK}.values())))
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.assertEqual((self.root / 'firmware.version').read_bytes(), b'1.2.1+0\n')
         self.assertFalse((self.root / 'content/stray.svg').exists())
         for path, data in {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK}.items():
             live = self.root / 'content' / path

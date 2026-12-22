@@ -253,9 +253,10 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
         return pass_next;
     }
     // the key found nothing pending, then home_pump took a change over USB before the
-    // action runs here, or the active workspace does not match the default: converge first
+    // action runs here, or the active workspace or firmware.version does not match the default: converge first
     if (action == uint32_t(Action::continue_boot) &&
-        (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch()))
+        (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch() ||
+         xy_forever::mods_io::version_mismatch()))
         action = uint32_t(Action::apply);
     const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::apply) ||
                        action == uint32_t(Action::apply_stay); // or its plan alone: held back the same

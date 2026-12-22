@@ -103,7 +103,7 @@ static const uint32_t write_open_flags = 0x8301u;   // 0803c928 for "wb": table[
 uint32_t write_root(const char* path);
 // XY Forever's own content job keeps the old, narrower area: under "/yaffs2/xy-forever/" or
 // "/yaffs2/content/" with a non-empty rest, no name holding "bootloader" (ASCII case ignored), never user/.
-// The root's length (19 or 16), else 0.
+// And /yaffs2/firmware.version alone (converge.hpp os_version). The root's length (19, 16 or 8), else 0.
 uint32_t own_area(const char* path);
 // Narrow allowlist for workspace swapping: permits only /fat32/projects (mkdir),
 // /fat32/projects/workspace.{xy,oxy}, /fat32/xy-forever (mkdir/rmdir), /fat32/xy-forever/workspaces (mkdir/rmdir),

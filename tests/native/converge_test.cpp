@@ -112,29 +112,56 @@ void mark() {
     uint8_t digest[32];
     for (uint32_t i = 0; i != 32; ++i) digest[i] = uint8_t(i * 9 + 1);
     char text[xc::mark_max];
-    const uint32_t n = xc::mark_text(text, sizeof(text), digest, "open-xy");
+    const uint32_t n = xc::mark_text(text, sizeof(text), digest, "open-xy", "1.2.1+0");
     char want[xc::mark_max];
     int w = snprintf(want, sizeof(want), "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"inputs\":\"");
     for (uint32_t i = 0; i != 32; ++i) w += snprintf(want + w, sizeof(want) - uint32_t(w), "%02x", digest[i]);
-    w += snprintf(want + w, sizeof(want) - uint32_t(w), "\",\"default\":\"open-xy\"}\n");
+    w += snprintf(want + w, sizeof(want) - uint32_t(w), "\",\"default\":\"open-xy\",\"os_version\":\"1.2.1+0\"}\n");
     CHECK((n == uint32_t(w) && memcmp(text, want, n) == 0));
     const uint8_t* same = reinterpret_cast<const uint8_t*>(want);
     CHECK(xc::mark_same(text, n, same, n));
     CHECK((!xc::mark_same(text, n, same, n - 1) && !xc::mark_same(text, 0, same, 0)));
     char other[xc::mark_max];
-    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "op-1.2.1"), same, n));
+    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "op-1.2.1", "1.2.1+0"), same, n));
     digest[31] ^= 1;
-    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "open-xy"), same, n));
+    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "open-xy", "1.2.1+0"), same, n));
     char changed[sizeof(want)];
     memcpy(changed, want, n);
     changed[0] = 'F';
     CHECK(!xc::mark_same(text, n, reinterpret_cast<const uint8_t*>(changed), n));
-    CHECK(xc::mark_text(other, 40, digest, "open-xy") == 0);
-    CHECK(xc::mark_text(other, sizeof(other), digest, "") == n - 7); // no default: "default":"" alone
+    CHECK(xc::mark_text(other, 40, digest, "open-xy", "1.2.1+0") == 0);
+    CHECK(xc::mark_text(other, sizeof(other), digest, "", "1.2.1+0") == n - 7); // no default: "default":"" alone
     char longest[32];
     memset(longest, 'x', sizeof(longest) - 1);
     longest[sizeof(longest) - 1] = 0;
-    CHECK(xc::mark_text(other, sizeof(other), digest, longest) != 0); // the longest id still fits
+    CHECK(xc::mark_text(other, sizeof(other), digest, longest, "1000.0.23+0") !=
+          0); // the longest id and version still fit
+}
+// firmware.version's text for an entry (os_version).
+void os_versions() {
+    const struct {
+        uint32_t kind;
+        const char *version, *want;
+    } rows[] = {{xyf::store::kind_official, "1.2.5", "1.2.5+0"},
+                {xyf::store::kind_official, "1.1.33+1", "1.1.33+1"},
+                {xyf::store::kind_unverified, "1.2.6", "1.2.6+0"},
+                {xyf::store::kind_open_xy, "0.0.9", "1.2.1+0"},
+                {xyf::store::kind_custom, "", "0.0.0+0"},
+                {xyf::store::kind_custom, "3f2a9c10", "0.0.0+0"},
+                {xyf::store::kind_custom, "1.2", "0.0.0+0"},
+                {xyf::store::kind_custom, "1.2.", "0.0.0+0"},
+                {xyf::store::kind_custom, "1..2.3", "0.0.0+0"},
+                {xyf::store::kind_custom, "1.2.3.4", "0.0.0+0"},
+                {xyf::store::kind_custom, "1.2.3+", "0.0.0+0"},
+                {xyf::store::kind_custom, "1.2.3+4+5", "0.0.0+0"},
+                {xyf::store::kind_custom, "1000.0.23", "1000.0.23+0"},
+                {xyf::store::kind_custom, "1000.0.234", "0.0.0+0"},
+                {xyf::store::kind_custom, "1000.0.23+01", "0.0.0+0"}};
+    for (const auto& row : rows) {
+        char out[xc::os_version_max];
+        xc::os_version(out, row.kind, row.version);
+        CHECK_MESSAGE(strcmp(out, row.want) == 0, row.version << ": " << out);
+    }
 }
 } // namespace
 
@@ -172,3 +199,4 @@ TEST_CASE("converge: persistent development image, interrupted save, trial and r
 
 TEST_CASE("converge: every combination, planned again, gives nothing") { every(); }
 TEST_CASE("converge: the fingerprint") { mark(); }
+TEST_CASE("converge: the version the OS shows") { os_versions(); }

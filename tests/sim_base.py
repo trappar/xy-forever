@@ -128,11 +128,11 @@ def tree(folder):
     )
 
 
-def mark_text(root, default):
-    """The fingerprint of the first present configuration record and the default it converged to."""
+def mark_text(root, default, os_version='1.2.1+0'):
+    """The fingerprint of the first present configuration record and the default (its OS version) it converged to."""
     paths = (root / name for name in (CONFIG, CONFIG_OLD))
     record = next((p.read_bytes() for p in paths if p.exists()), b'')
-    fields = {'inputs': hashlib.sha256(record).hexdigest(), 'default': default}
+    fields = {'inputs': hashlib.sha256(record).hexdigest(), 'default': default, 'os_version': os_version}
     return native_json.record(native_json.CONVERGED_SCHEMA, fields).decode()
 
 
