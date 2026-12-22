@@ -54,7 +54,7 @@ struct Huffman {
 // reader storage or sink storage and cannot be shared by concurrent calls.
 struct InflateWorkspace {
     Byte window[32768];
-    Byte input[512] __attribute__((aligned(4)));
+    Byte input[2048] __attribute__((aligned(4)));
     Byte lengths[320];
     Huffman literal, distance, code;
 };

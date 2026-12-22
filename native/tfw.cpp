@@ -229,15 +229,21 @@ bool Archive::raw_read(U32 offset, Byte* destination, U32 count) {
     }
     chain_at_ = not_read;                                  // until these are read
     while (count) {
-        const U32 amount = count + skip > sizeof(cipher) ? sizeof(cipher) : (count + skip + 15) & ~15u;
-        // whole blocks for an aligned destination are read and decrypted in it
-        const bool direct = !skip && amount <= count && (reinterpret_cast<uintptr_t>(destination) & 3u) == 0;
+        // Batch whole blocks in an aligned destination. Keep the scratch buffer and the
+        // reads between cancellation checks small even for a longer run of blocks.
+        const bool direct = !skip && count >= 16 && (reinterpret_cast<uintptr_t>(destination) & 3u) == 0;
+        const U32 amount = direct                        ? (count > 2048 ? 2048 : count & ~15u) :
+                           count + skip > sizeof(cipher) ? sizeof(cipher) :
+                                                           (count + skip + 15) & ~15u;
         Byte* const data = direct ? destination : cipher;
         if (amount > header_.ciphertext_size - block) return false;
         for (U32 tries = 0;; ++tries) {                    // a second time only if the packet engine gave up
-            if (tries == 2 || !checkpoint(work_) ||
-                !input::read(source_, header_.ciphertext_offset + block, data, amount))
-                return false;
+            if (tries == 2) return false;
+            for (U32 at = 0; at < amount; at += sizeof(cipher)) {
+                const U32 n = amount - at < sizeof(cipher) ? amount - at : sizeof(cipher);
+                if (!checkpoint(work_) || !input::read(source_, header_.ciphertext_offset + block + at, data + at, n))
+                    return false;
+            }
             if (aes_.decrypt_cbc(chain_, data, amount / 16)) break;
         }
         const U32 whole = amount - skip, given = whole < count ? whole : count;
