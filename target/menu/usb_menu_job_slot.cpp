@@ -33,7 +33,7 @@ int ContentIo::open(const char* p, bool write) {
     return r.value >= 0 ? r.value : !write && r.error == file_client::enoent ? -2 : -1;
 }
 int ContentIo::read(int fd, uint8_t* out, U32 n) {
-    if (link || fd < 0 || !n || n > file_client::chunk) return -1;
+    if (link || fd < 0 || !n || n > file_client::piece_max) return -1;
     const file_client::Reply r = file_client::read(fd, out, n);
     if (r.outcome) return fail(r);
     return r.value < 0 || U32(r.value) > n ? -1 : r.value;
@@ -382,10 +382,12 @@ static bool tmp_ok(const char* path) {
 bool tree_begin(Tree& t, const char* folder) {
     if (!tmp_ok(folder) || !join(t.path, folder, "")) return false;
     t.root = xt::length(t.path);
+    t.left = t.single = 0;
     return true;
 }
-// One step, depth first, the root last: a page of one entry, then its unlink, the empty folder's rmdir or
-// nothing (a folder: into it). At most one change per call; only paths under tmp/.
+// One step, depth first, the root last: the next entry's unlink, the empty folder's rmdir or nothing (a folder: into
+// it). At most one change per call; only paths under tmp/. kept: page's size, if nothing else writes to it until the
+// tree is gone: read full, its entries used up over the next steps. 0: only this call's, one entry of it used.
 U32 tree_change(U32 op, const char* path) {
     uint32_t error = 0;
     U32 code = enter_writes();
@@ -397,28 +399,43 @@ U32 tree_change(U32 op, const char* path) {
     writes_ms = now();
     return code;
 }
-U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files) { // files: one more per file unlinked
-    uint32_t count = 0, more = 0, bytes = 0;
-    if (file_client::list(t.path, 0, page, one_entry, count, more, bytes, mounted) != P::s_ok) return tree_failed;
+U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 kept) { // files: one more per file unlinked
     U32 n = xt::length(t.path);
-    if (!count) {
+    if (!kept) t.left = 0;
+    if (!t.left) {
+        uint32_t count = 0, more = 0, bytes = 0;
+        if (file_client::list(t.path, 0, page, kept && !t.single ? kept : one_entry, count, more, bytes, mounted) !=
+            P::s_ok)
+            return tree_failed;
+        t.at = 0;
+        t.left = count;
+    }
+    if (!t.left) {
         if (tree_change(0x27u, t.path) != P::s_ok) return tree_failed; // rmdir
         if (n == t.root) return tree_done;
         while (n > t.root && t.path[n] != '/') --n;
         t.path[n] = 0;
+        t.single = 1;
         return tree_more;
     }
-    const U32 name = page[5];
+    const uint8_t* const entry = page + t.at;
+    const U32 name = entry[5];
     if (!name || n + 1 + name + 1 > file_engine::max_path) return tree_failed;
     t.path[n] = '/';
-    for (U32 i = 0; i != name; ++i) t.path[n + 1 + i] = char(page[6 + i]);
+    for (U32 i = 0; i != name; ++i) t.path[n + 1 + i] = char(entry[6 + i]);
     t.path[n + 1 + name] = 0;
     if (uninstall) {
         if ((!inside(t.path, "/yaffs2/xy-forever") && !inside(t.path, "/fat32/xy-forever/workspaces")) ||
             !storage_server::valid_write_path(t.path))
             return tree_failed;
     } else if (!tmp_ok(t.path)) return tree_failed;
-    if (page[0] == 1) return tree_more; // a folder: into it
+    t.single = 0;
+    if (entry[0] == 1) { // a folder: into it
+        t.left = 0;
+        return tree_more;
+    }
+    t.at += 6 + name;
+    --t.left;
     const U32 code = tree_change(0x25u, t.path); // unlink
     t.path[n] = 0;
     if (code == P::s_ok && files) ++*files;
@@ -483,7 +500,7 @@ static bool swept_folder(const char* name) {
 static bool sweep_step(Sweep& w, uint8_t* page) {
     if (++w.calls > sweep_cap) return false;
     if (w.removing) {
-        const U32 t = tree_step(w.tree, page);
+        const U32 t = tree_step(w.tree, page, false, 0, read_range_max);
         if (t == tree_done) w.removing = 0;
         return t != tree_failed;
     }
