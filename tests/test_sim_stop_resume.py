@@ -29,6 +29,8 @@ ENTRIES = MEMBERS + 2  # the archive's members: the samples, the manifest and th
 SMALL = 20  # a pack for the phases after the extraction (no progress record needed)
 BLOB_RENAMES = SMALL + 1  # its blob phase: each member's file into its blob (its link is made in the same request)
 
+PLAN_RENAMES = 2  # before a plan's first step: its record
+
 
 def rows(folder='fixture', count=MEMBERS):
     out = [
@@ -154,6 +156,65 @@ class ImportStopResume(unittest.TestCase):
         self.assertTrue((self.inbox / 'test.tfw').exists())
         return stopped_at
 
+    def cut_plan(self, rename, disk, want):
+        """A plan, the power cut after its rename-th rename (disk() is want then); the next start finishes it."""
+        cuts = self.sim.status()['cuts']
+        self.sim.set('hold_clock', 1)
+        self.sim.set('rename_fault_kind', 2)
+        self.sim.set('rename_fault', rename)
+        self.held(self.converge)
+        self.until(lambda: self.sim.status()['cuts'] == cuts + 1, 'the cut')
+        self.assertEqual(disk(), want)
+        self.sim.set('hold_clock', 0)
+        self.until(lambda: self.sim.status()['listening'], 'the restart')
+        self.dev = self.connect(startup_ready=True)
+        self.until(lambda: (self.mark() or '').startswith(FINISHED), 'the plan finished')
+
+    def cut_replacement(self):
+        """The imported pack marked for deletion and its .tfw put in again, turned on: the power cut once the new copy
+        is in and its .tfw gone, before the marks are cleared. The next start keeps the new copy."""
+        tfw = self.inbox / 'test.tfw'
+        self.save('delete', 'fixture', ('fixture', 'fixture'))
+        tfw.write_bytes(I.signed(I.container(I.package(self.rows))))
+        self.save('enable', 'test.tfw', ('fixture,test.tfw', 'fixture'))
+        # the delete's two, the import's blobs, its records, its pack, its link; then the settings
+        self.cut_plan(
+            PLAN_RENAMES + 2 + BLOB_RENAMES + 3 + 1, lambda: (self.live.exists(), tfw.exists()), (True, False)
+        )
+        self.imported()
+
+    def cut_delete(self):
+        """The imported pack deleted, the power cut after its folder's rename, before its records': the next start ends
+        the delete, and nothing keeps the pack's files."""
+        self.save('delete', 'fixture', ('fixture', 'fixture'))
+        blobs = self.root / 'xy-forever/blobs'
+        own = {line.split()[0] for line in (self.records / 'xyf-pack-v1.sha256').read_text().splitlines()}
+        self.assertLessEqual(own, {p.name for p in blobs.iterdir()})
+        self.cut_plan(PLAN_RENAMES + 1, lambda: (self.live.exists(), self.records.exists()), (False, True))
+        self.assertFalse(self.records.exists())
+        self.assertFalse(own & {p.name for p in blobs.iterdir()})
+        self.assertIsNone(self.saved()[1])
+        # its folder in tmp/, for the next start's sweep
+        self.assertEqual([name[:14] for name in self.leftovers()], ['pkg-v1-delete-'])
+
+    def failed_delete(self):
+        """The imported pack deleted, its records' rename refused: the mark stays, and PLAY again ends the delete."""
+        self.save('delete', 'fixture', ('fixture', 'fixture'))
+        self.sim.set('rename_fault_kind', 1)
+        self.sim.set('rename_fault', PLAN_RENAMES + 2)
+        self.held(self.converge)
+        self.assertIn(
+            'Deleting', self.until(lambda: (r := self.report()).get('state') == 2 and r, 'the failure')['reason']
+        )
+        self.assertEqual((self.live.exists(), self.records.exists()), (False, True))
+        self.sim.advance(3000)  # the packs read again
+        self.sim.settle()
+        self.assertEqual(self.saved()[1], 'fixture')
+        self.held(self.converge)
+        self.until(lambda: self.sim.status()['b'] == 'os', 'the OS')
+        self.assertFalse(self.records.exists())
+        self.assertIsNone(self.saved()[1])
+
     def cut(self, armed, at_least=1):
         """A power cut armed by armed() once at_least members are extracted; the start after it holds PLAY (the
         simulator's). Returns the disk at the cut (resumable names, records, retained, live; self.linked_at_cut:
@@ -265,6 +326,7 @@ class ImportStopResume(unittest.TestCase):
         )
         self.assertEqual(records, [staging + '.p0'])  # its record at the extraction's end
         self.assertEqual(self.goes_on(), 0)  # nothing extracted again
+        self.cut_replacement()
 
     def test_a_cut_after_a_members_link_goes_on(self):
         """The other half of that request: the member's link is made, its answer never comes."""
@@ -292,7 +354,8 @@ class ImportStopResume(unittest.TestCase):
         self.imported()
 
     def test_a_cut_between_the_records_and_the_pack_goes_on(self):
-        """Publishing: the records' rename, then the pack's; a cut after the first redoes the records alone."""
+        """Publishing: the records' rename, then the pack's; a cut after the first redoes the records alone. Then the
+        pack deleted, cut between the same two."""
         self.small()
         _, records, retained, _ = self.cut(
             lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 1))
@@ -300,6 +363,7 @@ class ImportStopResume(unittest.TestCase):
         self.assertTrue(records)
         self.assertFalse(retained)
         self.assertEqual(self.goes_on(), 0)
+        self.cut_delete()
 
     @pytest.mark.gate  # two restarts
     def test_a_cut_after_the_import_goes_on_with_the_next_step(self):
@@ -315,6 +379,7 @@ class ImportStopResume(unittest.TestCase):
         self.sim.wait_listening(30.0)
         self.dev = self.connect(startup_ready=True)
         self.until(lambda: not any((self.root / TMP).iterdir()), 'the sweep')
+        self.failed_delete()
 
 
 if __name__ == '__main__':

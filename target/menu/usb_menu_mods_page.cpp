@@ -224,6 +224,11 @@ uint32_t pack_files(const xyf::packs::Pack& p) {
     if (file_client::mount_ready(mounted) != P::s_ok) return 0;
     return pack_record_read(p.id, source, runs, 0, &files) ? files : 0u;
 }
+bool pack_records_left(const char* id) {
+    char source[xyf::packs::name_bytes];
+    uint8_t runs = 0;
+    return file_client::mount_ready(mounted) == P::s_ok && pack_record_read(id, source, runs);
+}
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     namespace xpk = xyf::packs;
     out[0] = 0;

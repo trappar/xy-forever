@@ -19,7 +19,8 @@ namespace usb_service {
 // - link, unlink: the folder moved between xy-forever/packs/ and content/dlc/ (pack_import_toggle).
 // - delete: an archive's .tfw unlinked; a pack's folder, then its records, renamed into tmp/pkg-v1-delete-<n>
 //   (each rename is atomic: a cut leaves the pack whole, or gone with its scratch for the startup sweep), then those
-//   trees removed. The records last: until they go, the pack's blobs stay reachable.
+//   trees removed. The records last: until they go, the pack's blobs stay reachable. A cut or a failure between the
+//   two renames leaves the records: the next plan finds them by the delete mark (pack_records_left).
 // - delete of a firmware (k_library: a library entry marked on the Firmware page): its files counted (the step's
 //   count), then its folder renamed into tmp/pkg-v1-delete-<n> and removed as a pack's. Never OP-XY 1.2.1 or the default.
 // - collect: the blob collector (blob_gc.hpp) run to its end in the foreground, in slices of job_slice_ms: the
