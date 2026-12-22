@@ -1,11 +1,16 @@
 // Part of usb_menu_content.cpp. A complete stock uninstall needs ordinary files again.
 // Keep every recovery blob until the boot writer has verified its partition. Each new
 // inode goes through a private scratch name and a second hash before atomic publication.
+// The previous OS's own files can be live only: they move into its folder first (st_keep), under a journal that
+// names it both ways. Until the restore ends, a cut or failure leads back to that OS with its content.
 U32 restore_begin() {
     if (journal_present || recovery_pending || recovery_offer) return P::s_busy;
     const U32 code = content_start(xa::stock_id, true, false, false);
     if (code) return code;
-    cslot().restore_stock = true;
+    auto& c = cslot();
+    c.restore_stock = true;
+    c.once = 1; // that journal sets no default, and ends with this job
+    c.job.stage = xc::st_record;
     return P::s_ok;
 }
 
@@ -36,6 +41,26 @@ static bool restore_parents(xc::Job& j, ContentIo& io, bool create) {
 
 static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     enum : U32 { list, space, mark, prepare, copy, finish };
+    if (j.stage == xc::st_record) {
+        xc::record_step(j, io);
+        if (j.stage == xc::st_managed) j.stage = xc::st_info;
+        return;
+    }
+    if (j.stage == xc::st_keep) return xc::keep_step(j, io);
+    if (j.stage == xc::st_mark) {
+        j.stage = xc::st_info;
+        j.managed = false;
+        j.leg = mark;
+        return;
+    }
+    if (j.stage == xc::st_remove) { // what is left of the kept files: their empty folders
+        xc::remove_step(j, io);
+        if (j.stage != xc::st_copy) return;
+        j.stage = xc::st_info;
+        j.leg = prepare;
+        j.done = 0;
+        return;
+    }
     if (j.leg == list) {
         const U32 result = xc::load(j, io, sr::list, j.official, j.official.capacity);
         if (result == xc::x_more || result == xc::x_failed) return;
@@ -60,6 +85,11 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         j.leg = mark;
         j.index = 0;
         j.folder[0] = 0;
+        if (j.state.kind == xc::installed && xt::same(j.state.entry, xa::previous_id) &&
+            (!xyf_boot::catalog() || catalog_index(xa::previous_id) != ~0u)) {
+            j.managed = true; // a managed record lists the factory files too: those are not kept
+            j.stage = xc::st_keep;
+        } else j.record_count = 0;
         return;
     }
     if (j.leg == mark || j.leg == finish) {
@@ -70,8 +100,8 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
             if (io.unlink(j.part) < 0) return xc::fail(j, xc::e_write, 0, j.part);
         }
         if (xc::store(j, io, xc::record_path, j.plan.data, j.plan.length, true) == xc::x_done) {
-            if (switching) j.leg = prepare;
-            else j.stage = xc::st_done;
+            j.stage = switching ? xc::st_remove : xc::st_done;
+            j.leg = 0;
         }
         return;
     }

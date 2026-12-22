@@ -551,7 +551,8 @@ static void intent_pump(ContentSlot& c) {
             c.stage = cs_switch;
             return;
         }
-        xj::copy(c.intent.target, c.job.target);
+        // a stock restore's only way back is the OS whose files it is about to move
+        xj::copy(c.intent.target, c.restore_stock ? c.job.state.entry : c.job.target);
         const char* previous = c.job.state.kind == xc::installed ? c.job.state.entry :
                                c.job.state.kind == xc::official && c.job.candidate < c.job.candidate_count ?
                                                                    c.job.candidates[c.job.candidate] :

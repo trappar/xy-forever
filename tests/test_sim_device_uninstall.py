@@ -12,12 +12,13 @@ from unittest.mock import patch
 import pytest
 import test_sim_startup as startup
 from conftest import verified_build
-from sim_base import UNAVAILABLE
+from sim_base import UNAVAILABLE, profile_for, stock
 from test_sim_adopt import KEPT, OFFICIAL, AdoptBase, seeder
 from test_sim_content_set import ENV, official_env
 from test_sim_firmware_import import FACTORY, firmware
 from test_sim_pack_import import OTP
 from test_sim_stock_writer import represented
+from test_xyf import assemble
 from test_xyf_stage2_service import stage2_file
 
 from xy_forever import device_jobs, native_json
@@ -62,12 +63,13 @@ class UninstallBase(AdoptBase):
     """A simulator after the first start (official content, OS 1.2.1 in the library), the uninstall's helpers."""
 
     otp = None
+    seed = staticmethod(seeder({}, STOCK))
 
     def setUp(self):
         super().setUp()
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
         self.enterContext(patch.dict(os.environ, {ENV: official}))
-        self.start(seed=seeder({}, STOCK), otp=self.otp)
+        self.start(seed=self.seed, otp=self.otp)
         self.wait(lambda: self.lines('setup: ended'), 'first start')
         record = self.root / 'xy-forever/onboarding.json'
         self.wait(
@@ -227,6 +229,98 @@ class ManagedUninstall(UninstallBase):
         self.assertTrue((self.root / 'xy-forever/firmware/opxy-121/os.ldr').exists())
         raw = self.dir / 'bootpart.bin'
         self.assertFalse(raw.exists() and any(raw.read_bytes()[:512]))
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class PreviousUninstall(UninstallBase):
+    """The previous OS's content is installed, its own files only in content/ (as the first start leaves them), when
+    the complete stock set is restored."""
+
+    OWN = {'display/fm2op.svg': b'<svg/>', 'presets/fm2op/init.json': b'{}', 'aux_presets/cv/one.json': b'{}'}
+
+    def seed(self, root):
+        seeder(self.OWN, STOCK)(root)
+        image = assemble(stock(), profile_for(stock()), (b'OPEN 0.0.6-1.2.1\0' + bytes(12288))[:12288])
+        (root / 'previous-os.ldr').write_bytes(image)
+
+    def own(self):
+        return {path for path in self.OWN if (self.root / 'content' / path).is_file()}
+
+    def state(self):
+        return native_json.content_state_head((self.root / 'xy-forever/content-state.json').read_bytes())
+
+    def boots_previous(self):
+        """A plain power-on: whatever was cut is put back, then the previous OS starts with its own files."""
+        self.dev.t.close()
+        self.dev = None
+        self.sim.control('power plain')
+        self.wait(self.in_os, 'the previous OS')
+        self.assertEqual((self.state()['state'], self.state().get('entry')), ('installed', 'previous'))
+        for path, data in {**OFFICIAL, **self.OWN, 'op1_factory.json': STOCK}.items():
+            self.assertEqual((self.root / 'content' / path).read_bytes(), data, path)
+        self.assertFalse((self.root / 'xy-forever/job.json').exists())
+
+    def restore(self):
+        os, content, target, token, _ = self.preview()
+        self.assertEqual((os, content, target), (1, 1, 1))
+        self.start_job(token)
+
+    @pytest.mark.gate
+    def test_a_finished_uninstall_leaves_only_stock_files(self):
+        self.assertEqual(self.own(), set(self.OWN))
+        self.restore()
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        content = self.root / 'content'
+        files = {p.relative_to(content).as_posix(): p.read_bytes() for p in content.rglob('*') if p.is_file()}
+        self.assertEqual(files, {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK})
+        self.assertFalse((content / 'presets/fm2op').exists())
+
+    @pytest.mark.gate
+    def test_a_failure_before_the_boot_write_keeps_the_previous_os(self):
+        self.restore()
+        self.wait(lambda: self.lines('menu: usb line: Verifying OP-XY 1.2.1'), 'the private upload')
+        self.sim.set('fail_unmount', 1)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
+        raw = self.dir / 'bootpart.bin'
+        self.assertFalse(raw.exists() and any(raw.read_bytes()[:512]))
+        self.assertEqual((self.state()['state'], self.own()), ('official', set()))
+        self.sim.set('fail_unmount', 0)
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.quiet()
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.ONCE, 'previous')[0], ids.S_OK)
+        self.wait(self.in_os, 'the previous OS')
+        self.assertEqual(self.own(), set(self.OWN))
+
+    @pytest.mark.gate
+    def test_a_cut_while_the_files_move_goes_back_to_the_previous_os(self):
+        self.cut(3)
+        self.assertEqual((self.state()['state'], len(self.own())), ('installed', 1))
+        self.boots_previous()
+
+    @pytest.mark.sweep
+    def test_a_cut_anywhere_in_the_restore_goes_back_to_the_previous_os(self):
+        for at in (4, 5, 7, 10):
+            with self.subTest(cut=at):
+                if at > 4:
+                    self.tearDown()
+                    self.setUp()
+                self.cut(at)
+                self.boots_previous()
+
+    def fault(self, at, kind):
+        """The restore's renames: 1 the journal, 2 to 4 the previous OS's files, 5 the marker, 6 to 9 the stock files,
+        10 the state."""
+        self.restore()
+        self.wait(lambda: self.job()[1]['detail'].startswith('Restoring'), 'the restore')
+        self.sim.set('rename_fault_kind', kind)
+        self.sim.set('rename_fault', at)
+
+    def cut(self, at):
+        self.fault(at, kind=2)
+        self.wait(lambda: self.sim.status()['cuts'] == 1, 'the power cut')
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
