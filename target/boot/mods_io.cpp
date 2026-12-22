@@ -382,7 +382,7 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
     if (passes) *passes = sv.stage == sv_boot; // a note (a failure stays)
     if (sv.stage != sv_boot) return sv.reason;
     if (sv.why == why_apply_stay && !(sv.stay && run.cancel)) return ""; // the changes are gone from home
-    if (sv.stay) return "Stopped after the changes.";
+    if (sv.stay) return sv.reason[0] && !run.cancel ? sv.reason : "Stopped after the changes.";
     if (sv.why == why_resume) return "Stopped changes applied.";
     if (sv.why == why_persist || sv.why == why_import || sv.why == why_free)
         return ""; // nothing to confirm (the host says it)
