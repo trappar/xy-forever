@@ -234,7 +234,22 @@ const xpk::Actual* content_packs(const char* const*& names) {
     names = content.by_pack;
     return content.scanned && !content.failed ? &shown_packs() : nullptr;
 }
-const char* disk_refusal() { return content.scanned && content.refusal[0] ? content.refusal : nullptr; }
+const char* disk_refusal(bool now) {
+    return content.scanned && content.refusal[0] && (now || !cleanup_due) ? content.refusal : nullptr;
+}
+bool disk_short() {
+    ContentPage& c = content;
+    U32 kib;
+    if (!c.scanned || !c.short_kib) return false;
+    if (file_client::mount_ready(mounted) == P::s_ok && system_free(kib) && kib > c.free_kib) {
+        const U32 more = kib - c.free_kib;
+        c.free_kib = kib;
+        c.short_kib = c.short_kib > more ? c.short_kib - more : 0u;
+        c.refusal[0] = 0;
+        if (c.short_kib) short_text(c.short_kib);
+    }
+    return c.short_kib != 0;
+}
 void content_stale() { content.stale = true; }
 void inbox_put(const char* path) {
     U32 n = 0;

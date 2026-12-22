@@ -595,9 +595,8 @@ static U32 firmware_keep_edits(PackImportJob& j) {
 // The replaced entry's folder leaves the library under a deleted entry's name: a later start removes it. After a cut
 // here, the archive still in the inbox imports as new.
 static int firmware_retire(PackImportJob& j) {
-    char stamp[12], old[file_engine::max_path];
-    stamp[decimal_text(stamp, now())] = 0;
-    return join(old, job_tmp, "/pkg-v1-delete-", stamp) ? j.io.rename(j.target, old) : -1;
+    char old[file_engine::max_path];
+    return gone_path(old) ? -1 : j.io.rename(j.target, old);
 }
 
 // Open-XY uses the installed 1.2.1 factory set, including after its original entry was

@@ -8,6 +8,7 @@ from unittest import mock
 import pytest
 import test_sim_adopt as adopt
 import test_sim_firmware_held as held
+import test_sim_mtp_session as mtp
 import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
 
@@ -79,18 +80,156 @@ class ImportNow(held.Held):
         self.assertEqual(self.ask('opxy-127'), ids.S_NOT_FOUND)
 
     def test_asked_while_storage_is_open_it_stays_in_the_menu(self):
-        for i in range(8):
-            self.blob(b'unused %d' % i).write_bytes(b'')
+        """In the middle of a deleted pack's cleanup, which the import shares files with: those stay."""
+        gone = self.deleted_pack()
         self.queued.write_bytes(held.archive(self.wanted))
-        self.restart_menu()
-        self.sim.set('hold_after', 2)  # within the idle menu's removal of those
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        self.sim.set('hold_after', 12)
         self.sim.until(lambda: self.sim.status()['hold_after'] < 0, 'the cleanup', 60000)
         self.sim.set('hold_after', 0)
         self.assertEqual(self.sim.status()['rw_open'], 1)
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
         self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.assertTrue(gone.exists())
+        self.sim.until(lambda: not gone.exists(), 'the rest of the cleanup', 60000)
+        self.imported()
+        self.assertFalse([i for i in range(8) if self.blob(b'unused %d' % i).exists()])
+
+    def deleted_pack(self):
+        """A pack as its delete leaves it: its folder in tmp/, its files stored. The upload brings some of them."""
+        gone = self.base / 'tmp/pkg-v1-delete-7'
+        gone.mkdir(parents=True)
+        for data in {*self.wanted.values(), *(b'unused %d' % i for i in range(8))} - {*self.files.values()}:
+            if not self.blob(data).exists():
+                self.blob(data).write_bytes(data)
+                self.blob(data).chmod(0o444)
+            (gone / self.blob(data).name).hardlink_to(self.blob(data))
+        return gone
+
+    @pytest.mark.gate  # three starts
+    @pytest.mark.uses('host/sim/')
+    def test_a_deleted_packs_space_is_freed_before_anything_is_too_large(self):
+        """Its cleanup runs first, on the screen, for an upload, an import and a plan."""
+        blocks = lambda n: self.sim.set('statfs_free_blocks', n)
+        self.sim.set('statfs_block_bytes', 4096)
+        blocks(100000)
+        self.sim.set('statfs_override', 1)
+
+        def start():
+            gone = self.deleted_pack()
+            self.sim.control('power play')
+            self.sim.wait_listening(30)
+            self.dev = self.connect(startup_ready=True)
+            self.sim.set('hold_clock', 1)
+            self.addCleanup(self.sim.set, 'hold_clock', 0)
+            return gone
+
+        def frees(gone, ended):
+            shown = lambda: self.sim.log.read_text(errors='replace').count('title=Freeing space')
+            before = shown()
+
+            def step():
+                if not gone.exists():
+                    blocks(100000)
+                return self.held(ended)
+
+            self.until(step, 'ended')
+            self.assertGreater(shown(), before)
+            self.assertFalse(gone.exists())
+            self.sim.set('hold_clock', 0)
+
+        gone, sound = start(), b'a sound pack' * 1000
+        blocks(100)
+        put = lambda: host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str)
+        self.assertEqual(self.held(put), ids.S_BUSY)
+        frees(gone, lambda: put() == 0)
+        self.assertEqual((self.inbox / 'other.tfw').read_bytes(), sound)
+        (self.inbox / 'other.tfw').unlink()
+
+        self.queued.write_bytes(held.archive(self.wanted))
+        gone = start()
+        blocks(1)
+        self.assertEqual(self.held(lambda: self.ask('opxy-126')), ids.S_OK)
+        frees(gone, lambda: self.report().get('state') == 0)
         self.sim.settle()
         self.imported()
+
+        rows = [*packs.ROWS, (packs.PREFIX + 'dlc/fixture/samples/big.wav', bytes(800 << 10))]
+        (self.inbox / 'test.tfw').write_bytes(packs.signed(packs.container(packs.package(rows))))
+        gone = start()
+        for k in range(12):  # its size and the space read; the requests hold the idle cleanup back
+            if k == 2:
+                blocks(100)
+                self.assertEqual(self.held(lambda: self.change('enable', 'test.tfw')), ids.S_OK)
+            self.sim.advance(500)
+            self.held(self.dev.hello)
+        self.assertTrue(gone.exists())
+        self.assertEqual(
+            self.held(lambda: device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, 1)))[0], 0
+        )
+        frees(gone, lambda: self.sim.status()['a'] == 'os')
+        self.assertTrue((self.root / 'content/dlc/fixture/samples/big.wav').exists())
+
+    def freeing(self):
+        return self.sim.log.read_text(errors='replace').count('title=Freeing space')
+
+    def put_small(self):
+        return host_write.put(self.dev, b'x' * 99, '/yaffs2/xy-forever/inbox/other.tfw', say=str)
+
+    def start_low(self):
+        """A start with a deleted pack left and less free space than the cleanup keeps."""
+        gone = self.deleted_pack()
+        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 60000), ('statfs_override', 1):
+            self.sim.set(name, value)
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        return gone
+
+    @pytest.mark.uses('host/sim/')
+    def test_the_cleanup_on_the_screen_waits_for_a_gap_in_a_copy(self):
+        gone = self.start_low()
+        for _ in range(5):
+            self.dev.list_dir('/yaffs2/xy-forever/inbox')
+            self.sim.advance(500)
+        self.assertEqual((self.freeing(), gone.exists()), (0, True))
+        computer = mtp.TunnelClient(self.dev, self.sim)
+        self.assertEqual(computer.tunnel(0)[0], ids.S_OK)
+        self.assertEqual(computer.transaction(0x1002, 1)[0], mtp.R.OK)
+        computer.named()
+        self.sim.advance(3000)
+        self.assertEqual(self.freeing(), 0)
+        self.assertIn('xy-forever', computer.named())
+        self.sim.until(lambda: not gone.exists(), 'the cleanup', 60000)
+
+    @pytest.mark.uses('host/sim/')
+    def test_nothing_waits_for_a_cleanup_that_a_content_journal_holds_back(self):
+        (self.root / 'xy-forever/job.json').write_bytes(b'{}')
+        gone = self.start_low()
+        self.sim.set('statfs_free_blocks', 1)
+        self.assertEqual(self.put_small(), 0)
+        self.sim.advance(3000)
+        self.assertEqual((self.freeing(), gone.exists()), (0, True))
+
+    @pytest.mark.uses('host/sim/')
+    def test_a_failed_cleanup_is_tried_again_after_a_pause(self):
+        """An upload does not wait for it meanwhile."""
+        gone = self.start_low()
+        kept = self.blob(self.wanted['samples/even.wav'])
+        self.library.chmod(0)
+        self.addCleanup(self.library.chmod, 0o755)
+        failed = lambda: self.sim.log.read_text(errors='replace').count('save failed: Failed: Freeing space')
+        self.sim.until(failed, 'its failure', 60000)
+        self.sim.set('statfs_free_blocks', 1)
+        self.assertEqual(self.put_small(), 0)
+        for _ in range(20):
+            self.sim.advance(1000)
+        self.assertEqual((failed(), gone.exists(), kept.exists()), (1, True, True))
+        self.library.chmod(0o755)
+        self.sim.until(lambda: not gone.exists(), 'the next try', 90000)
+        self.assertTrue(kept.exists())
 
     @pytest.mark.uses('host/sim/')
     def test_the_cleanup_frees_nothing_while_it_cannot_read_what_is_used(self):

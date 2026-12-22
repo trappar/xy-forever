@@ -83,6 +83,15 @@ void stream_settle() {
     stream_abandon();
 }
 
+// A file that does not fit until the deleted packs are cleaned up: that runs first, on the screen.
+static bool upload_waits(const char* path, U32 bytes) {
+    U32 kib;
+    if (!cleanup_due || file_engine::volume(path) == file_engine::volume_fat || !system_free(kib) ||
+        kib >= (bytes >> 10) + 1024u || !cleanup_can())
+        return false;
+    cleanup_ask = 2;
+    return true;
+}
 // FILE_WRITE_BEGIN: path NUL + u32 size + u32 crc + 32-byte SHA-256. Reply: u32 status.
 void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
     stream_abandon();
@@ -94,6 +103,7 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = P::s_ok;
     if (n + 1 + 40 != length || n + 1 > storage_server::max_path) code = P::s_bad_request;
     else if (!storage_server::valid_write_path(path)) code = P::s_refused;
+    else if (upload_waits(path, P::get32(payload + n + 1))) code = P::s_busy; // (the host asks again)
     else if ((code = enter_writes()) == P::s_ok) {
         storage_used = 1;
         stream_size = P::get32(payload + n + 1);

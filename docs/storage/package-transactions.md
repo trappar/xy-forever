@@ -17,9 +17,10 @@ Standalone stage-2 files use the existing verified `tmp/put-*` upload and atomic
 A plain sound pack is already staged in `xy-forever/inbox/<id>/`. Install checks its manifest, every
 folder and the final path, then renames it to the unoccupied `content/dlc/<id>/`. Both pack roots have
 the same depth. Removal checks the same tree, renames it into `xy-forever/tmp/pkg-v1-*/`, then cleans up.
-A cut before the rename keeps the whole source in place. A cut after removal leaves only disposable scratch.
-The existing startup sweep takes at most 600 steps per pass, so a large interrupted cleanup can span several passes.
-A serial change takes the package session; a menu change holds the storage job exclusion throughout.
+A cut before the rename keeps the whole source in place. A cut after removal leaves only scratch.
+The startup sweep takes at most 600 steps: a large interrupted cleanup can span several starts
+([a deleted pack's](deleted-packs.md) doesn't).
+A serial change takes the package session; a menu change holds the storage job exclusion.
 
 Host transactions use `package.session` (protocol 1.19, session ABI 1): an owner token excludes the
 startup sweep, MTP, other jobs and boots while the ordinary file RPCs stage/check/commit. It adds no
@@ -70,7 +71,7 @@ Packs put in `content/dlc/` some other way: [pack take-over](pack-take-over.md).
 
 Host changes collect in-session. Native publication schedules idle collection. An unresolved
 `job.json` or `job.json.old` suspends all blob deletion until [replay or undo](jobs.md) completes. It holds the job
-exclusion while collecting all kept references, then deletes only unreferenced hash names. The native
+exclusion while collecting all kept references, then deletes only unreferenced hash names. The
 collector streams each list once, reuses 4 MiB of completed-job workspace for at most 131,072 hashes
 (16 entries × two 4,096-line lists), sorts in bounded heap steps and binary-searches blob names.
 It leaves the job's status and MTP's reserved slot intact. A malformed, newer or oversized list/index

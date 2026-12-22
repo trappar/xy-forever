@@ -59,6 +59,7 @@ uint32_t menu_pause_us() {
     if (job_running_not_gc()) return 0u;
     if (hash_active) return 0u; // a file.hash's slices too
     if (pack_job_running() || pack_import_active) return 0u; // (the Content page's peek too)
+    if (cleanup_works()) return serial_pause_us;
     return 5000u;
 }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }

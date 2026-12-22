@@ -79,6 +79,7 @@ const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
 const U32 job_work_end = menu_log_area;
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
 extern const char job_tmp[];
+bool resumable(const char* name, bool folder);
 const U32 uninstall_kind = 5;
 void uninstall_view(JobView& view);
 enum JobState : U32 { job_none = 0, job_busy, job_ended };
@@ -92,6 +93,7 @@ struct Tree {
 struct Sweep {
     Tree tree;
     U32 removing, skip, calls;
+    U32* gone; // only the deleted packs' folders (deleted_sweep_begin), their files counted here; 0: the leftovers
     U32 resumable; // the boot plan's resumable work (sweep_step): 1 keep it; 2 it kept some; 3 ask when met
     char keep[file_engine::max_path];
 };
@@ -161,6 +163,22 @@ extern volatile U32 boot_sweep;
 void sweep_yield();
 void sweep_yield_to(const char* path);
 void boot_sweep_turn();
+// The deleted packs' cleanup: a plan's delete leaves the folder in tmp/ (cleanup_later), the idle menu does the rest.
+// cleanup_ask: do it now, on the screen (mods_io, why_free); 2: an upload waits for it. While it is due the system storage keeps
+// cleanup_reserve_kib free, more than the largest .tfw, so an upload always fits; else it is asked for.
+const U32 cleanup_reserve_kib = (xyf_core::tfw::max_package_bytes >> 10) + (32u << 10);
+extern volatile U32 cleanup_due;
+extern volatile U32 cleanup_ask;
+extern volatile U32 input_ms, mtp_files_ms;
+void cleanup_later();
+void cleanup_fail(); // again after a pause
+bool cleanup_can();
+U32 gone_path(char* out);
+bool cleanup_blocked();
+bool cleanup_works();
+bool system_free(U32& kib);
+void deleted_sweep_begin(U32* files = 0);
+U32 deleted_sweep_step(); // a TreeStep
 extern xl::Times save_times;
 extern volatile U32 save_active;
 void save_lap(U32 part);

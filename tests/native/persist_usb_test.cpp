@@ -92,7 +92,7 @@ U32 mark_store(const char* text, U32 n) {
 }
 namespace xy_forever { namespace mods_io {
 enum { sv_idle, sv_check, sv_marking, sv_boot, sv_failed };
-enum { why_apply, why_adopt, why_tidy, why_resume, why_persist, why_import };
+enum { why_apply, why_adopt, why_tidy, why_resume, why_persist, why_import, why_free };
 struct {
     U32 stage, why, stay, failed, ask, job;
     char target[32], reason[80];
