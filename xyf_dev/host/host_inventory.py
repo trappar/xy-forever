@@ -1,11 +1,11 @@
 """Read-only directory listings and live content comparison for xyf_host.py."""
 
-import hashlib
 import json
 import struct
 import sys
 import time
 
+from xy_forever import host_write
 from xy_forever import usb_proto as P
 from xyf_dev import content_manifest, paths
 
@@ -74,35 +74,20 @@ def content_entries(dev, parent=''):
 
 
 def read_inventory(dev):
-    """Hash ranged reads, checking the listed size. Keep special entries visible without following them."""
+    """{path: (SHA-256, listed size)}, hashed on the device, and the special entries, never followed."""
     files, special = {}, []
     last_progress = time.monotonic()
     for rel, kind, size in content_entries(dev):
         if kind != 0:
             special.append(rel)
             continue
-        full = '/yaffs2/content/' + rel
-        digest, offset = hashlib.sha256(), 0
-        while True:
-            code, block = dev.read_file(full, offset)
-            if code:
-                raise OSError('read %s at %d: %s' % (full, offset, P.status_name(code)))
-            offset += len(block)
-            if offset > size or len(block) > P.ids.MAX_READ:
-                raise ValueError('read exceeds listed size or range for %s' % full)
-            digest.update(block)
-            if time.monotonic() - last_progress >= 30:
-                print(
-                    'Read %d files. Reading %s (%d/%d bytes).' % (len(files), rel, offset, size),
-                    file=sys.stderr,
-                    flush=True,
-                )
-                last_progress = time.monotonic()
-            if len(block) < P.ids.MAX_READ:
-                break
-        if offset != size:
-            raise ValueError('%s listed %d bytes, read %d' % (full, size, offset))
-        files[rel] = (digest.hexdigest(), size)
+        if time.monotonic() - last_progress >= 30:
+            print('Read %d files. Reading %s (%d bytes).' % (len(files), rel, size), file=sys.stderr, flush=True)
+            last_progress = time.monotonic()
+        code, digest = host_write.stored_sha256(dev, '/yaffs2/content/' + rel, size)
+        if code:
+            raise OSError('read %s: %s' % (rel, P.status_name(code)))
+        files[rel] = (digest.hex(), size)
     return files, sorted(special)
 
 

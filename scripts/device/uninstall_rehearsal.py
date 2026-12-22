@@ -170,9 +170,7 @@ class Rehearsal:
     def put_back_settings(self):
         if self.settings is None:
             return
-        code = store.unless_busy(
-            self.dev, lambda: (host_write.put(self.dev, self.settings, SETTINGS, say=lambda _: None),)
-        )[0]
+        code = host_write.put(self.dev, self.settings, SETTINGS, say=lambda _: None)
         if code:
             raise Failed('settings.json not written back: %s' % P.status_name(code))
 

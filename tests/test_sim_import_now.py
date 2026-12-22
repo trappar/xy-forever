@@ -12,7 +12,7 @@ import test_sim_mtp_session as mtp
 import test_sim_pack_import as packs
 import test_sim_stop_resume as resume
 
-from xy_forever import device_jobs, firmware_tfw, host_write
+from xy_forever import device_jobs, firmware_tfw, host_write, transport
 from xy_forever.common import Refused
 from xy_forever.usb_proto import ids
 
@@ -52,7 +52,7 @@ class ImportNow(held.Held):
         self.assertFalse((self.library / 'opxy-126').exists())
 
     def ask(self, name):
-        return device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, device_jobs.IMPORT, name))[0]
+        return transport.unless_busy(self.dev, lambda: device_jobs.converge(self.dev, device_jobs.IMPORT, name))[0]
 
     def left(self, reason):
         """The menu says why, the upload waits, and the next start imports it."""
@@ -143,7 +143,6 @@ class ImportNow(held.Held):
         gone, sound = start(), b'a sound pack' * 1000
         blocks(100)
         put = lambda: host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str)
-        self.assertEqual(self.held(put), ids.S_BUSY)
         frees(gone, lambda: put() == 0)
         self.assertEqual((self.inbox / 'other.tfw').read_bytes(), sound)
         (self.inbox / 'other.tfw').unlink()
@@ -167,7 +166,7 @@ class ImportNow(held.Held):
             self.held(self.dev.hello)
         self.assertTrue(gone.exists())
         self.assertEqual(
-            self.held(lambda: device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, 1)))[0], 0
+            self.held(lambda: transport.unless_busy(self.dev, lambda: device_jobs.converge(self.dev, 1)))[0], 0
         )
         frees(gone, lambda: self.sim.status()['a'] == 'os')
         self.assertTrue((self.root / 'content/dlc/fixture/samples/big.wav').exists())
@@ -307,10 +306,10 @@ class ImportNow(held.Held):
         self.dev = self.connect()
         self.sim.set('a_slow_ms', 2)
         sound = b'a sound pack' * 1000
-        put = lambda: (host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str),)
-        self.assertEqual(put()[0], ids.S_BUSY)
+        self.assertEqual(self.dev.list_dir('/yaffs2/xy-forever/inbox')[0], ids.S_BUSY)
         self.sim.set('a_slow_ms', 0)
-        self.assertEqual(device_jobs.patient(self.dev, put)[0], 0)  # the website waits for a job's end too
+        # an upload waits for a job's end, as the website's
+        self.assertEqual(host_write.put(self.dev, sound, '/yaffs2/xy-forever/inbox/other.tfw', say=str), 0)
         self.assertEqual((self.inbox / 'other.tfw').read_bytes(), sound)
         self.until(lambda: self.report().get('state') == 0, 'ended')
         self.imported()
@@ -394,7 +393,7 @@ class ImportNow(held.Held):
             self.sim.set(name, value)
         self.save('enable', 'test.tfw', ('pack,test.tfw', None))
         self.sim.advance(5000)  # its size read
-        self.assertEqual(device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, 1))[0], ids.S_OK)
+        self.assertEqual(transport.unless_busy(self.dev, lambda: device_jobs.converge(self.dev, 1))[0], ids.S_OK)
         ended = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'refused')
         self.assertRegex(ended['reason'], '^Too little space for the packs')
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)

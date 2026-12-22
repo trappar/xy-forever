@@ -207,8 +207,9 @@ def write(dev, args, files, out=print):
                         if source.is_file():
                             sources[rel] = source.read_bytes()
                     session.retain(read_files_sha256(body[LIST]), sources, factory=True)
-                session.publish(base.rstrip('/'), body)
-            removed = session.collect()
+                _, removed = session.replace(base.rstrip('/'), body)
+            if getattr(args, 'command', 'library-add') != 'library-add':
+                removed = session.collect()
         out(
             '%s%s: ok%s'
             % (

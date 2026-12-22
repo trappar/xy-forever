@@ -5,8 +5,8 @@ one file, a package in parts (docs/protocol/cmd-library.md, tfw.plan), which the
 import struct
 import zlib
 
-from . import device_jobs
 from . import usb_proto as P
+from .transport import unless_busy
 
 MAGIC = 0x54505958
 END = 16
@@ -40,9 +40,9 @@ def planned(dev, data):
     if len(data) < 4 * (HEAD + TAIL) or not dev.hello_info.answers(P.ids.TFW_PLAN):
         return None, None
     probe = join(data, [(0, HEAD), (len(data) - TAIL, TAIL)])
-    if device_jobs.patient(dev, lambda: (dev.stage(probe),))[0]:
+    if unless_busy(dev, lambda: (dev.stage(probe),))[0]:
         return None, None
-    ask = lambda mode: device_jobs.patient(dev, lambda: dev.call(P.ids.TFW_PLAN, struct.pack('<I', mode)))
+    ask = lambda mode: unless_busy(dev, lambda: dev.call(P.ids.TFW_PLAN, struct.pack('<I', mode)))
     installed = not ask(2)[0]
     code = 0 if installed else ask(1)[0]
     if not code:

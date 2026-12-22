@@ -67,6 +67,15 @@ class UploadTests(unittest.TestCase):
         dev.call = mock.Mock(side_effect=[(0, b''), (0, struct.pack('<I', 1)), (0, end)])
         self.assertEqual(host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None), (1, False))
 
+    def test_a_busy_start_and_a_lost_end_reply_are_asked_again(self):
+        data = b'x'
+        dev = xyf_host.Device(mock.Mock())
+        end = struct.pack('<III', 1, zlib.crc32(data), 0) + hashlib.sha256(data).digest()
+        busy, sent = (P.ids.S_BUSY, b''), (0, struct.pack('<I', 1))
+        dev.call = mock.Mock(side_effect=[busy, (0, b''), sent, TimeoutError(), busy, (0, end)])
+        self.assertEqual(host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None), (0, True))
+        self.assertEqual(dev.t.pause.call_count, 2)
+
     def test_stage_rejects_bad_counts_before_progress_or_end(self):
         dev = xyf_host.Device(None)
         progress = mock.Mock()
@@ -258,7 +267,7 @@ class AskAgainTests(unittest.TestCase):
                 mock.patch.dict(os.environ, XYF_ASK_LIMIT_S='30'),
                 self.assertRaisesRegex(TimeoutError, 'XYF_ASK_LIMIT_S'),
             ):
-                dev.read_stream('/yaffs2/x')
+                dev.read_all('/yaffs2/x')
         self.assertEqual(len(asked), 1)
         self.assertLess(port.now, 32)
 
@@ -267,7 +276,7 @@ class AskAgainTests(unittest.TestCase):
         dev = xyf_host.Device(port)
         dev.hello_info = mock.Mock(pipe=2, pre_v1=False)
         with mock.patch.object(device_client.time, 'monotonic', lambda: port.now):
-            code, body = dev.read_stream('/yaffs2/x')
+            code, body = dev.read_all('/yaffs2/x')
         self.assertEqual((code, body), (0, b'/yaffs2/x\0' + struct.pack('<II', 0, P.ids.MAX_DATA)))
 
 
@@ -304,7 +313,7 @@ class HostWriteTests(unittest.TestCase):
     def test_stream_probes_for_eof_after_a_full_first_piece(self):
         data = bytes(P.ids.MAX_DATA)
         dev = xyf_host.Device(None)
-        dev.hello_info = mock.Mock(pipe=2)
+        dev.hello_info = mock.Mock(pipe=2, pre_v1=False)
         dev.call = mock.Mock(return_value=(0, data))
 
         def pipeline(kind, payloads, depth, timeout):
@@ -313,7 +322,7 @@ class HostWriteTests(unittest.TestCase):
                 yield 0, b''
 
         dev.pipeline = pipeline
-        self.assertEqual(dev.read_stream('/yaffs2/x', limit=len(data)), (0, data))
+        self.assertEqual(dev.read_all('/yaffs2/x', limit=len(data)), (0, data))
 
     def test_stream_and_ranges_report_progress_from_the_first_piece(self):
         data = b'x' * P.ids.MAX_READ + b'end'

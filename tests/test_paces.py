@@ -83,22 +83,6 @@ class WindowTest(unittest.TestCase):
             job['phase'] = paces.device_jobs.DONE
             p.preflight()
 
-    def test_a_write_is_sent_again_while_the_device_answers_busy(self):
-        """A plan's record written just after an import found its write window closing (busy)."""
-        answers = [paces.P.ids.S_BUSY, paces.P.ids.S_BUSY, 0]
-        p = paces.Paces(None, out=lambda _: None)
-        p.dev = types.SimpleNamespace()
-        with (
-            unittest.mock.patch.object(paces.host_write, 'put', lambda *a, **k: answers.pop(0)),
-            unittest.mock.patch.object(paces.store, 'pause', lambda *a: None),
-        ):
-            p.write('/yaffs2/x', b'x')
-        self.assertEqual(answers, [])
-        answers[:] = [paces.P.ids.S_STORAGE]
-        with unittest.mock.patch.object(paces.host_write, 'put', lambda *a, **k: answers.pop(0)):
-            with self.assertRaisesRegex(paces.Failed, 'storage'):
-                p.write('/yaffs2/x', b'x')
-
     def test_records_match_the_device(self):
         converge = (ROOT / 'target/boot/converge.hpp').read_text()
         for path, text in ((paces.PLAN_RECORD, paces.PLAN_RUNNING), (paces.SETUP_RECORD, paces.SETUP_RUNNING)):

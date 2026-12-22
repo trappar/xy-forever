@@ -230,4 +230,4 @@ class PrepareBusyTest(unittest.TestCase):
         dev.call = call
         self.assertEqual(dev.set_startup('opxy-121', prepare=True), 0)
         self.assertEqual(sent, [(P.ids.STARTUP, struct.pack('<II', 1, 1) + b'opxy-121\0')] * 3)
-        self.assertEqual(Port.waited, 0.5)
+        self.assertEqual(Port.waited, 0.1)
