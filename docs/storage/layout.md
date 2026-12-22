@@ -13,7 +13,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   firmware/<id>/manifest.json   its description
   firmware/<id>/files.sha256, content.sha256 + firmware.version   optional lists
   firmware/<id>/content/<path>   an entry's own content (the previous OS's, moved here by its first switch away)
-  log/                      device reports, prod-a.bin / prod-b.bin, pfile-a.bin / pfile-b.bin
+  log/                      the menu's log (menu.txt), save-times.txt
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
   inbox/                    MTP drop folder for sound packs and firmware .tfw files
   inbox-packs.json          what each sound pack in inbox/ holds, as the Content page read it: kept, so each is read once
@@ -56,11 +56,6 @@ Changes by hand (MTP, serial file commands; protocol 1.13; all of `/fat32` too: 
 `bootloader.dev` and `upgrade/` (the stock updater's inbox), both readable, never changed, renamed or
 deleted, nothing written into or renamed onto either. Details and XY Forever's own narrower rules:
 [SAFETY.md](../SAFETY.md).
-
-The reporter never creates `log/` (create it over USB first). Report names carry no build: the next
-boot of any build overwrites them. B's USB service block inside says which release version and image
-wrote it (`uv run -m xyf_dev.host.census`: `usb_service.build`; the image only when the menu ran that boot).
-Older builds wrote `prod-NNN-{a,b}.bin`.
 
 `<id>`: 1–31 characters, lowercase letters, digits, `-` and `_`; also the folder name.
 

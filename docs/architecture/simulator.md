@@ -13,7 +13,7 @@ framing of its own). Code reaches the device only after it passes here.
   `XYF_DATA`. A hosted source's device part is `#if defined(__bfin__) || defined(XYF_SIM)`:
   `usb_menu`, `usb_proto`, `storage_server`, `menu_link`, `file_boot` (both roles), `peer_services` (incl.
   `poll`), `cold_storage`, `retained_lookup`, `cold_heap`, the library/catalog/state modules, `native/` ldr, hash,
-  peer_boot, trace_slot. Each processor is a process; the stock 1.2.1 image (private) is in its memory, so every
+  peer_boot. Each processor is a process; the stock 1.2.1 image (private) is in its memory, so every
   identity CRC checks real bytes; SDRAM survives a processor reset.
 - **Stood in for** (`host/sim/`): the stock calls (USB CDC = the TCP port, open only while USB is on, so a restart
   drops the client and the port comes back; the SPI link = a ring in shared memory per processor (by way of the board while a link fault is set), A's stock ISR answers generic ops and

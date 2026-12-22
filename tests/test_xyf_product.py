@@ -27,7 +27,6 @@ class ProductLayoutTest(unittest.TestCase):
         self.assertEqual(end - stack, 0x4000)  # same 16 KiB stack, above the code
         self.assertEqual(builder.STAGE2_WINDOW, (0x8AB90000, 0x8AC00000))
         self.assertLessEqual(end, builder.STAGE2_WINDOW[0])  # below the (dormant) window, no overlap
-        self.assertIn((builder.MODULE, builder.WIDE_STACK_END), builder.PROBE_PROTECTED)
 
     def test_memory_map_audit(self):
         builder.check_memory_map()  # the real layout passes
@@ -73,7 +72,6 @@ class FrameLogSwitchTest(unittest.TestCase):
         self.assertNotIn(builder.FRAMES_MODE, builder.PRODUCT_MODES)
         self.assertEqual(builder.product_kind(builder.FRAMES_MODE), 'xyf-product')
         self.assertIn(builder.FRAMES_MODE, builder.MODES)
-        self.assertIn(builder.FRAMES_MODE, builder.FILE_VARIANT_REPORTS)
         for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_menu_home.cpp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
 
@@ -110,7 +108,7 @@ class HostInstallTest(unittest.TestCase):
 
 
 class PlainImageTest(unittest.TestCase):
-    """Plain official os.ldr images (no report slot) boot from the library."""
+    """Official os.ldr images boot from the library."""
 
     def test_official_images_pass_the_product_policy(self):
         from xy_forever.ldr import parse_ldr, validate_memory
@@ -166,15 +164,15 @@ class NoEmbeddedOsTest(unittest.TestCase):
 
     def test_outer_stream_has_no_payload(self):
         from xyf_dev.build import outer
+        from xyf_dev.build.build_formats import header
 
         module = bytes(range(256)) * 4
-        candidate = outer.package(module, None, 0x8AB00000)
-        checks = outer.verify_outer(candidate, module, None, 0x8AB00000)
+        candidate = outer.package(module, 0x8AB00000)
+        checks = outer.verify_outer(candidate, module, 0x8AB00000)
         self.assertEqual(checks['records'], 4)
-        self.assertFalse(checks['embedded_os'])
         with self.assertRaises(ValueError):  # a payload-carrying stream is not this layout
-            outer.verify_outer(outer.package(module, b'x' * 64, 0x8AB00000), module, None, 0x8AB00000)
-        self.assertEqual(builder.NO_EMBEDDED_MODES, ('xyf-product',))
+            body = candidate[16:-16] + header(4, 0x8B000000, 64, 0) + b'x' * 64 + candidate[-16:]
+            outer.verify_outer(header(0x5004, 0x11A00000, 0, len(body)) + body, module, 0x8AB00000)
 
 
 if __name__ == '__main__':

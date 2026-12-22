@@ -44,8 +44,6 @@ NATIVE_SOURCES = (
     'ldr',
     'hash',
     'json',
-    'trace_slot',
-    'trace_slot_zero',
     'peer_boot',
     'inflate',
     'tfw_check',

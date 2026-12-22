@@ -9,7 +9,6 @@ state: this is not suitable for measuring a menu with no host attached.
 import argparse
 import hashlib
 import json
-import re
 import sys
 import time
 from datetime import UTC, datetime
@@ -18,18 +17,6 @@ from pathlib import Path
 from xy_forever import usb_proto as P
 from xyf_dev import paths as xyf_paths
 from xyf_dev.host import xyf_host as host
-
-
-def plan(state=False, reports=()):
-    paths = list(host.SLOTS) if state else []
-    for report in reports:
-        # A report's name (xyf_build.py MODES: prod, pfile, ...), or an old build's three-digit number (prod-NNN).
-        if re.fullmatch(r'[0-9]{3}', report):
-            report = 'prod-' + report
-        elif not re.fullmatch(r'[a-z0-9]{1,16}', report):
-            raise ValueError("report: a report name (prod, pfile) or an old build's three digits")
-        paths.extend(f'/yaffs2/xy-forever/log/{report}-{role}.bin' for role in ('a', 'b'))
-    return paths
 
 
 def capture(out, paths, timeout, connect=host.connect):
@@ -82,7 +69,7 @@ def capture(out, paths, timeout, connect=host.connect):
             }
             manifest['reads'].append(record)
             if code == P.STATUS_NAMES.index('not_found') and not data:
-                continue  # A missing report is evidence, not a successful OS boot.
+                continue  # a slot not written yet
             if code:
                 if data:
                     save(Path(remote).name + '.partial', data)
@@ -107,16 +94,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', required=True, type=Path, help='new private reports directory')
     parser.add_argument('--state', action='store_true', help='read both boot-state slots')
-    parser.add_argument(
-        '--report', action='append', default=[], help="read NAME-a/b.bin (prod, pfile; an old build's NNN: prod-NNN)"
-    )
     parser.add_argument('--timeout', type=float, default=30.0, help='HELLO wait in seconds')
     parser.add_argument('--capture', action='store_true', help='connect to the device now')
     args = parser.parse_args(argv)
     if not 0 < args.timeout <= 3600:
         parser.error('timeout must be > 0 and <= 3600 seconds')
     try:
-        paths = plan(args.state, args.report)
+        paths = list(host.SLOTS) if args.state else []
         if not args.capture:
             print(
                 json.dumps(

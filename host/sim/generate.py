@@ -2,7 +2,6 @@
 
 usage:
   generate.py sim-lists ROOT OUT.cmake        the simulator's source names (xyf_dev/sim_sources.py), as CMake lists
-  generate.py sim-generated ROOT OUT          the simulator's generated include (xyf_dev/sim.py write_generated)
   generate.py sim-defines ROOT VARIANT OUT.cmake  a simulator variant's defines (sim.VARIANTS name, or JSON options)
 Every output is written only when its content changes: ninja then recompiles only what an edit touched.
 """
@@ -37,8 +36,6 @@ def main(argv):
             XYF_SIM_VARIANTS=tuple(sim.VARIANTS),
         )
         write(argv[2], ''.join('set(%s %s)\n' % (name, ';'.join(values)) for name, values in lists.items()))
-    elif command == 'sim-generated':
-        sim.write_generated(argv[2], write)
     elif command == 'sim-defines':
         variant = argv[2]
         options = json.loads(variant) if variant.startswith('{') else sim.VARIANTS[variant]

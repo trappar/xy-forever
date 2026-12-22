@@ -85,4 +85,3 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8b000000..0x8b800000` | B's mod job: 64 KiB state, then the work region (6.3 MiB peak); MTP session state (33 KiB, sim only) | `cold_layout.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
 | `0x8c000000..0x8c03c000` | B's framebuffer | |
-| `0x8d3be380..0x8d4d0380` | census, reporter, carry slot (inside the OS image's heap) | |

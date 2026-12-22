@@ -37,9 +37,9 @@ class CaptureSessionTests(unittest.TestCase):
         live.assert_not_called()
         self.assertFalse(self.out.exists())
 
-    def test_read_only_commands_and_missing_report_are_recorded(self):
+    def test_read_only_commands_and_a_missing_file_are_recorded(self):
         self.device.read_all.side_effect = [(0, b'default=stock\n'), (8, b'')]
-        paths = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/log/prod-069-a.bin']
+        paths = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json']
         manifest = self.run_capture(paths)
         self.device.call.assert_called_once_with(capture.P.STATUS)
         self.assertEqual(self.device.read_all.call_count, 2)
@@ -71,20 +71,6 @@ class CaptureSessionTests(unittest.TestCase):
             self.run_capture(['unused'])
         self.device.read_all.assert_not_called()
         self.device.t.close.assert_called_once()
-
-    def test_report_names_cannot_escape_read_scope(self):
-        with self.assertRaises(ValueError):
-            capture.plan(reports=['../keys'])
-        self.assertEqual(len(capture.plan(True, ['069'])), 4)
-        self.assertEqual(
-            capture.plan(reports=['prod', '069']),
-            [
-                '/yaffs2/xy-forever/log/prod-a.bin',
-                '/yaffs2/xy-forever/log/prod-b.bin',
-                '/yaffs2/xy-forever/log/prod-069-a.bin',
-                '/yaffs2/xy-forever/log/prod-069-b.bin',
-            ],
-        )
 
 
 if __name__ == '__main__':

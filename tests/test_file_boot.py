@@ -122,12 +122,10 @@ class FileBootTest(unittest.TestCase):
         self.assertIn('xy_forever_file_boot();', COLD)
 
     def test_same_admission_on_both_processors_before_agreement(self):
-        admit = body(SOURCE, 'U32 admit(Byte* image, U32 bytes) {')
+        admit = body(SOURCE, 'U32 admit(const Byte* image, U32 bytes) {')
         for check in (
             'xyf_core::inspect(',
             'summary.entry != 0x11a00000u',
-            'trace_slot::replace(',
-            'trace_slot::locate_zero(',
         ):
             self.assertIn(check, admit)
         # a (role 0): an image is admitted before it is hashed and frozen for b (in a_prepare: CHECK before BOOT).
@@ -170,9 +168,8 @@ class FileBootTest(unittest.TestCase):
         # b enters ~0.53 s before a (measured on the device); a mounts (up to ~4.6 s seen), reads and hashes first.
         self.assertGreaterEqual(constant('role1_boot_cap_ms', BOOT_HEADER), 20000)
 
-    def test_builder_mode_and_reports(self):
+    def test_builder_mode(self):
         self.assertTrue(builder.features('xyf-product')['file_boot'])
-        self.assertEqual(builder.FILE_VARIANT_REPORTS['xyf-product'][:6], 'pfile-')
         self.assertNotIn('11a00000', ''.join(sorted(builder.STORAGE_CALLS)))
 
 

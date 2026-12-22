@@ -39,16 +39,11 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 
 ## Reports
 
-- **Report files:** each processor writes one report after the OS mounts storage.
-  Files are `/yaffs2/xy-forever/log/prod-{a,b}.bin` (`pfile-` from a library image); the
-  next boot overwrites them. Inside, B's USB service block names the release version and image
-  (as HELLO `version=` and `image=`) that wrote them; older builds wrote `prod-NNN-{a,b}.bin`.
-- **Fetch:** `uv run xyf-host read PATH --all --out FILE`, or dev MTP (below).
-- **Decode:** `uv run -m xyf_dev.host.census FILE.bin`.
-- **Evidence capture:** `scripts/device/capture_session.py --out DIR --state --report prod`
-  prints a plan; add `--capture` to run it (HELLO, STATUS and the chosen reads only;
+- **Evidence capture:** `scripts/device/capture_session.py --out DIR --state`
+  prints a plan; add `--capture` to run it (HELLO, STATUS and the boot-state slots only;
   HELLO marks a host as present, so not for host-free menu tests).
-- **Storage:** keep fetched reports in `../private/xy-forever/reports/<test>/`.
+- **Fetch a file:** `uv run xyf-host read PATH --all --out FILE`, or dev MTP (below).
+- **Storage:** keep captures in `../private/xy-forever/reports/<test>/`.
 
 ## Dev menu
 
@@ -64,9 +59,8 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 Copying `/os.ldr` alone installs nothing; the Track 5 step does. For a stock OP-XY the web app's Install page
 (`web/README.md`) leads an owner through these steps as one checklist (the dev menu assumed on; Web MIDI
 switches it on only when asked); the first power-on after Track 5 then opens the XY Forever menu and sets up there,
-adopting the stock 1.2.1 entry (`docs/storage/jobs.md`). Reports can be
-fetched through dev MTP without the USB service. To do that, create the destination
-folder on the Mac first and copy the report folder (see Reports). `/logs` survives
+adopting the stock 1.2.1 entry (`docs/storage/jobs.md`). Files such as
+`/yaffs2/xy-forever/log/menu.txt` can be fetched through dev MTP without the USB service. `/logs` survives
 an OS reinstall, so crash logs can be fetched from it.
 
 ## Working with the person at the device

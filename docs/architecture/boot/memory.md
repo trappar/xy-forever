@@ -5,7 +5,7 @@ Part of [boot architecture](../boot.md).
 Table and owners: [hardware/boot.md](../../hardware/boot.md#memory-map-product). The module (code window `0x8ab00000..0x8ab88000`), its stack
 (`..0x8ab8c000`), the dormant stage-2 window (`0x8ab90000..0x8ac00000`), A's table of blobs (`0x8ac00000..0x8ac08000`) and B's read-ahead buffer (`0x8ac10000..0x8ac20000`) lie in `0x8aa65bf4..0x8b000000`, above the stock allocator arena and below B's mod
 job region; `xyf_build.py` `check_memory_map` (build and `--verify`) fails the build if either layout leaves that gap or touches the boot source, job region,
-staging, framebuffer or report slots.
+staging or framebuffer.
 
 - **Free at power-on:** outside every static bootloader segment and the arena (both build-checked); the 1.2.1 bootloader's disassembly loads no immediate in
   `0x8a000000..0x8c000000` but its stream buffer `0x8a000000`, and its initialized data holds no aligned pointer into `0x8ab00000..0x8ac00000` (one byte-table

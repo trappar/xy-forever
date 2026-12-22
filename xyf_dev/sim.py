@@ -52,8 +52,6 @@ def product_defines(version=None, mode='xyf-product', switches=None):
     flags = [
         '-DXYF_SIM=1',
         '-DXYF_STACK_END=%#xu' % xyf_build.WIDE_STACK_END,
-        '-DXYF_CENSUS_BASE=%#xu' % (xyf_build.REPORTER - xyf_build.CENSUS_BYTES),
-        '-DXYF_CENSUS_BYTES=%#xu' % xyf_build.CENSUS_BYTES,
         '-DXYF_VERSION="%s"' % (version or release.VERSION),
         '-DXYF_VERSION_CODE=%#xu' % release.code(version or release.VERSION),
         '-DXYF_BUILD_MODE="%s"' % mode[len('xyf-') :],
@@ -151,14 +149,6 @@ def stock_mem():
         stock_image(partial)
         os.replace(partial, out)  # whole, never half-written: parallel tests start simulators at once
     return out
-
-
-def write_generated(out, write):
-    """The simulator's generated include (host/sim/generate.py, at build time): gen/trace_expected.inc, the trace
-    fixture. write(path, bytes) writes one file."""
-    from xyf_dev.build.probe_report import report_only_fixture
-
-    write(Path(out) / 'gen/trace_expected.inc', ','.join(str(b) for b in report_only_fixture()) + '\n')
 
 
 def slot_text(default, seq):
