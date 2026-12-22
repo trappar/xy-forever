@@ -7,16 +7,12 @@
 #include "platform/hw.hpp"
 #include "platform/smmr.hpp"
 #if defined(XYF_SIM)
-#include <stdlib.h>                     // getenv: the simulator's official content digests
+#include <stdlib.h>                     // getenv: the simulator's official content digests and hello text
 #endif
 #include "records/state_write.hpp"
 #include "content/workspace.hpp"
 #include "ui/usb_pulse.hpp"
 #include "menu/usb_menu.hpp"
-#if defined(XYF_SIM_HELLO_TEXT)         // a simulator variant's own hello text (a pre-v1 device: xyf_dev/sim.py)
-#undef XYF_USBP_HELLO_TEXT
-#define XYF_USBP_HELLO_TEXT XYF_SIM_HELLO_TEXT
-#endif
 #include "spans/usb_spans.hpp"
 #include "boot/file_boot.hpp"
 #include "ui/key_ui.hpp"

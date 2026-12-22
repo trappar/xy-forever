@@ -200,17 +200,25 @@ class PackSetup(unittest.TestCase):
 
     def stopped(self, importing=None):
         """menu.converge mode 1, until the plan ends without booting: its reason (the menu stays). importing: called
-        once job.status shows the import step (a fault armed for the import, not the plan's saves before it)."""
+        once job.status shows the import step (a fault armed for the import, not the plan's saves before it). Until
+        then A answers only as the test moves the clock, so a slow host does not find the step already past."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
+        if importing:
+            for name in ('hold_clock', 'a_slow_ms'):
+                self.sim.set(name, 1)
+                self.addCleanup(self.sim.set, name, 0)
+        ask = self.held if importing else (lambda request: request())
+        while (code := ask(lambda: device_jobs.converge(self.dev, 1)[0])) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
-        while importing and not device_jobs.job_status(self.dev)[1]['plan_label'].startswith('Importing '):
-            self.assertLess(time.monotonic(), hang_deadline)
-            self.sim.advance(5)
         if importing:
+            while not ask(lambda: device_jobs.job_status(self.dev))[1]['plan_label'].startswith('Importing '):
+                self.assertLess(time.monotonic(), hang_deadline)
+                self.sim.advance(1)
             importing()
+            self.sim.set('a_slow_ms', 0)
+            self.sim.set('hold_clock', 0)
         while True:
             code, f = device_jobs.converge(self.dev, 0)
             if code == ids.S_OK and f['state'] not in (1,):

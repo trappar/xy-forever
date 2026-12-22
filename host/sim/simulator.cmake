@@ -7,7 +7,8 @@ set(SIMGEN ${CMAKE_BINARY_DIR}/sim-gen)
 execute_process(COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-lists ${ROOT} ${CMAKE_BINARY_DIR}/sim-lists.cmake
                 COMMAND_ERROR_IS_FATAL ANY)
 include(${CMAKE_BINARY_DIR}/sim-lists.cmake)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim_sources.py)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim_sources.py
+             ${ROOT}/xyf_dev/sim.py ${ROOT}/xyf_dev/build/release.py ${ROOT}/xyf_dev/build/xyf_build.py)
 
 # The trace fixture host/sim/devices.cpp includes (gen/trace_expected.inc).
 set(SIM_GENERATED ${SIMGEN}/gen/trace_expected.inc)
@@ -31,17 +32,18 @@ set_target_properties(sim_native PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF)
 target_compile_options(sim_native PRIVATE ${SIM_FLAGS})
 
 # xyf_simulator(TARGET VARIANT): the simulator built with generate.py sim-defines VARIANT (a sim.VARIANTS name or
-# product_defines() options as JSON), every device and simulator source with them.
+# product_defines() options as JSON), every device and simulator source with them. The defines are -D options,
+# not an included header: a source they do not change preprocesses alike in every variant, so ccache compiles it once.
 function(xyf_simulator target variant)
-  set(defines ${CMAKE_BINARY_DIR}/${target}-defines.h)
-  add_custom_command(OUTPUT ${defines}
-    COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-defines ${ROOT} ${variant} ${defines}
-    DEPENDS ${GENERATE} ${ROOT}/xyf_dev/sim.py ${ROOT}/xyf_dev/build/release.py ${ROOT}/xyf_dev/build/xyf_build.py
-    VERBATIM)
-  add_executable(${target} ${SIM_TARGET_CPP} ${SIM_HOST_CPP} ${defines} $<TARGET_OBJECTS:sim_native>)
+  set(defines ${CMAKE_BINARY_DIR}/${target}-defines.cmake)
+  execute_process(COMMAND ${Python_EXECUTABLE} ${GENERATE} sim-defines ${ROOT} ${variant} ${defines}
+                  COMMAND_ERROR_IS_FATAL ANY)
+  include(${defines})
+  add_executable(${target} ${SIM_TARGET_CPP} ${SIM_HOST_CPP} $<TARGET_OBJECTS:sim_native>)
   add_dependencies(${target} sim_generated)
   set_target_properties(${target} PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF)
-  target_compile_options(${target} PRIVATE ${SIM_FLAGS} "SHELL:-include ${defines}")
+  target_compile_options(${target} PRIVATE ${SIM_FLAGS})
+  target_compile_definitions(${target} PRIVATE ${XYF_SIM_DEFINES})
   target_include_directories(${target} PRIVATE ${ROOT}/target ${SIMGEN}/gen)
   target_link_options(${target} PRIVATE -pthread)
 endfunction()

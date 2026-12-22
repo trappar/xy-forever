@@ -24,8 +24,7 @@ void read(const char* raw, unsigned length, bool config) {
 
 // The "source" strings of the fixture file (JSON string escapes decoded; \u only below 0x80, as the file uses).
 std::vector<std::string> fixture_sources() {
-    std::string path = __FILE__;
-    path = path.substr(0, path.rfind('/')) + "/../native-json.json";
+    const std::string path = XYF_NATIVE_JSON; // host/CMakeLists.txt: __FILE__ is relative under ccache
     std::string text;
     if (FILE* f = std::fopen(path.c_str(), "rb")) {
         char chunk[4096];

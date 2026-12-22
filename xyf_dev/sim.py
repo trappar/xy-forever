@@ -40,9 +40,9 @@ STOCK_OS = paths.STOCK_121 / 'os.ldr'
 STATE = paths.SESSIONS / 'simulator'  # default storage folder, boot partition and build cache
 
 
-def product_defines(version=None, mode='xyf-product', switches=None, hello=None):
+def product_defines(version=None, mode='xyf-product', switches=None):
     """The product build's defines (xyf_build.py build()), the hello release version (another one: version)
-    and mode, and optionally other usb build switches or a whole hello text (a pre-v1 device, say)."""
+    and mode, and optionally other usb build switches."""
     from xyf_dev.build import release, xyf_build
 
     switches = set(xyf_build.usb_switches(mode) if switches is None else switches)
@@ -60,8 +60,6 @@ def product_defines(version=None, mode='xyf-product', switches=None, hello=None)
         flags += xyf_build.CRASH_TRIGGER_DEFINES
     if mode == xyf_build.REHEARSAL_MODE:  # the uninstall rehearsal
         flags += xyf_build.REHEARSAL_DEFINES
-    if hello is not None:
-        flags.append('-DXYF_SIM_HELLO_TEXT="%s"' % hello)
     return flags
 
 
@@ -108,12 +106,12 @@ def available():
     return None
 
 
-PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'  # builds 153 and earlier (--pre-v1)
+# --pre-v1: what builds 153 and earlier answer to hello (the simulator takes it from XYF_SIM_HELLO)
+PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 # The variants `uv sync` builds (host/CMakeLists.txt): name -> product_defines() options. Another one (--version,
 # --crash-trigger) is built on first use (build()).
 VARIANTS = {
     'default': {},
-    'pre-v1': {'hello': PRE_V1_HELLO},
     'uninstall-rehearsal': {'mode': 'xyf-uninstall-rehearsal'},
     'frames': {'mode': 'xyf-frames'},  # the lab build's USB commands (XYF_A_STAGE: #8's A staging rehearsal)
 }

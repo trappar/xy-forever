@@ -2,6 +2,8 @@
 
 All host C++ is one CMake build, `host/` (scikit-build-core, ninja); `uv sync` builds it in `build/hosttest` and
 rebuilds only what an edit touched (`uv run` syncs first; `host/pyproject.toml` lists the files that count).
+Objects go through ccache (`mise.toml`; `host/ccache.cmake`), so a fresh worktree or a simulator variant compiles
+only what no other build has.
 
 - **The extension:** one nanobind module, `xyf_hosttest.module(NAME)`, a submodule per `host/bind/NAME.cpp`.
 - **The doctest binary:** the C++ unit tests in `tests/native/`, sanitized, run as one gate-tier test by

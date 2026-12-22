@@ -249,15 +249,21 @@ static_assert(sizeof(XYF_USBP_HELLO_TEXT) - 1 <= P::max_hello, "hello text above
 static constexpr bool ends_with(const char* text, U32 n, const char* end, U32 m) {
     return m <= n && (!m || (text[n - 1] == end[m - 1] && ends_with(text, n - 1, end, m - 1)));
 }
-#if !defined(XYF_SIM_HELLO_TEXT) // a simulator variant's own text
 static_assert(ends_with(XYF_USBP_HELLO_TEXT, sizeof(XYF_USBP_HELLO_TEXT) - 1, ";stage2=0", 9),
               "hello text must end in the stage2 key");
-#endif
 
 static U32 hello_text(uint8_t* p, U32 n, U32 room);
 void hello(uint8_t seq) {
     uint8_t p[4 + P::max_hello];
     P::put32(p, P::s_ok);
+#if defined(XYF_SIM) // the simulator may answer another device's text (a pre-v1 one: xyf_dev/sim.py)
+    if (const char* other = getenv("XYF_SIM_HELLO")) {
+        U32 size = 0;
+        while (other[size] && size != P::max_hello) p[4 + size] = other[size], ++size;
+        send(P::t_hello, seq, p, 4 + size);
+        return;
+    }
+#endif
     U32 n = hello_text(p, 4, sizeof(p));
     n = stage2_hello(p, n, sizeof(p));
     send(P::t_hello, seq, p, n);
