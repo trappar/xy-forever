@@ -48,7 +48,7 @@ Notes; the milestone it plainly belongs to (none is fine for a loose end). Label
 `gh api -X POST repos/{owner}/{repo}/issues/<N>/dependencies/blocked_by -F issue_id=<needed issue id>`.
 Findings made while working an item are fixed in its branch and listed in its PR body; a new issue only when
 the fix would take over the PR. `thread` is for findings with no related open work. PR titles are plain.
-Dropping requirements, changing the [shape](../goals/roadmap.md), or relaxing safety rules needs the maintainer.
+Dropping requirements, changing the [shape](../goals/decisions.md#shape-and-stock-code), or relaxing safety rules needs the maintainer.
 Prefer work that reaches a device test soonest: byte matches and simulation cannot prove a device loads a build.
 
 ## Where things go
