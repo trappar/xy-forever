@@ -2,7 +2,8 @@
 
 pytest (tests/xyf_bounds.py): a test that sleeps past its bound is reported as HUNG: <test id> with every
 thread's traceback, its xdist worker's whole process group ends (the child the test started with it), and
-the run fails naming the test. scripts/dev/check.py: a step past its bound fails, named. The simulator (sim.py): a
+the run fails naming the test. scripts/dev/check.py: a step that prints nothing for its bound fails, named;
+one that keeps printing goes on, and a test stuck beside others that end is still ended by its own bound. The simulator (sim.py): a
 control line to a stalled board times out without putting later replies out of step, and the board's own
 deadline exit is named (DeadlinePassed).
 """
@@ -16,10 +17,12 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
-from xyf_dev import sim
+from xyf_dev import procgroup, sim
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -123,18 +126,67 @@ class RunnerBoundsTest(unittest.TestCase):
 
 @pytest.mark.gate
 class CheckStepBoundTest(unittest.TestCase):
-    def test_a_step_past_its_bound_fails_named(self):
+    def run_step(self, tmp, cmd, silent, env=None):
+        """check.py's own run of one step: (its result, the log, seconds)."""
         spec = importlib.util.spec_from_file_location('check_script', ROOT / 'scripts/dev/check.py')
         check = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(check)
+        log = Path(tmp) / 'log.txt'
+        start = time.monotonic()
+        results, _ = check.run_steps([check.step('stalls', [sys.executable, *cmd], tmp, env, timeout=silent)], log)
+        return results[0], log.read_text(), time.monotonic() - start
+
+    def test_a_silent_step_fails_named(self):
         with tempfile.TemporaryDirectory(prefix='xyf-hang-') as tmp:
-            log = Path(tmp) / 'log.txt'
-            step = check.step('stalls', [sys.executable, '-c', 'import time; time.sleep(300)'], tmp, timeout=0.3)
-            start = time.monotonic()
-            results, _ = check.run_steps([step], log)
-            self.assertLess(time.monotonic() - start, 0.3 + SLACK)
-            self.assertEqual((results[0]['result'], results[0]['exit']), ('fail', 124))
-            self.assertIn('HUNG: stalls ran past its 0.3 s bound', log.read_text())
+            result, log, seconds = self.run_step(
+                tmp, ['-c', "print('begun', flush=True); import time; time.sleep(300)"], 0.5
+            )
+        self.assertLess(seconds, 0.5 + SLACK)
+        self.assertEqual((result['result'], result['exit']), ('fail', 124))
+        self.assertIn('HUNG: stalls printed nothing for 0.5 s', log)
+
+    def test_a_step_that_prints_has_the_whole_bound_again(self):
+        """Each wait for output is given the whole bound, never what the ones before left of it: a step may take any
+        time while it prints. (Read from the waits, so nothing here is timed.)"""
+        waits, select = [], procgroup.select.select
+
+        def waited(read, write, error, seconds):
+            waits.append(seconds)
+            return select(read, write, error)
+
+        with (
+            tempfile.TemporaryDirectory(prefix='xyf-hang-') as tmp,
+            mock.patch.object(procgroup, 'select', SimpleNamespace(select=waited)),
+        ):
+            result, log, _ = self.run_step(tmp, ['-c', "print('one', flush=True); print('two')"], 7)
+        self.assertEqual(result['result'], 'pass')
+        self.assertIn('one\ntwo\n', log)
+        self.assertGreaterEqual(len(waits), 2)  # the output, its end
+        self.assertEqual(set(waits), {7})
+
+    @pytest.mark.uses('tests/xyf_bounds.py')
+    def test_a_test_stuck_beside_others_that_end_is_ended_by_its_own_bound(self):
+        """Two workers: one stuck, the other's tests end one after another, so the step is never silent for its bound;
+        the stuck test's own bound ends it, named, and the step fails."""
+        planted = """import pathlib, time, pytest
+@pytest.mark.timeout(0.5)
+def test_stuck():
+    pathlib.Path('stuck').touch()
+    time.sleep(300)
+@pytest.mark.parametrize('n', range(6))
+def test_ends(n):
+    while not pathlib.Path('stuck').exists(): time.sleep(0.01)
+    time.sleep(0.1)
+"""
+        with tempfile.TemporaryDirectory(prefix='xyf-hang-') as tmp:
+            (Path(tmp) / 'test_planted.py').write_text(planted)
+            (Path(tmp) / 'pytest.ini').write_text('[pytest]\n')
+            cmd = ['-m', 'pytest', '-p', 'xyf_bounds', '-p', 'no:cacheprovider', '-n', '2']
+            result, log, _ = self.run_step(tmp, cmd, 60, {'PYTHONPATH': str(ROOT / 'tests')})
+        self.assertEqual((result['result'], result['exit']), ('fail', 1), log)
+        self.assertIn('HUNG: test_planted.py::test_stuck ran past its 0.5 s bound', log)
+        self.assertNotIn('printed nothing', log)
+        self.assertRegex(log, '1 failed, 6 passed')
 
 
 @unittest.skipIf(sim.available(), sim.available())

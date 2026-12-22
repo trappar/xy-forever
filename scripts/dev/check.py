@@ -19,7 +19,9 @@ The steps, in order, stopping at the first failure:
 First, when node_modules is missing or older than pnpm-lock.yaml (a fresh worktree), `pnpm install --frozen-lockfile`
 (Turborepo and the type checks need it).
 Wall time: a step over STEP_WALL_S or the whole over TOTAL_WALL_S is reported, never failed (a busy machine
-stretches wall time; the suite's CPU budgets are what fail). Each step's hard bound is STEP_S.
+stretches wall time; the suite's budgets are what fail). A step that prints nothing for STEP_S is ended as hung: a
+suite prints as each test ends. One stuck test beside others that go on is ended by its own bound (tests/xyf_bounds.py).
+A step that took over STEP_S in all gets a WARNING; CI's suite step fails past the same time.
 Step output goes to a log under <private>/xy-forever/sessions/<date>-check/; a short summary is printed.
 
 The receipt is a cache keyed on the tree: a run on a clean tree (`git status --porcelain` empty) where every
@@ -52,7 +54,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 VERSION = 1  # receipt format; a reader refuses a newer one
 CHECKS = paths.XYF / 'checks'  # receipts: <tree>.json (passed), <tree>.failed.json
-STEP_S = 120  # seconds: a step past it ends with its process group
+STEP_S = 120  # seconds: a step that prints nothing for this long ends with its process group
 STEP_WALL_S = 15  # seconds: a step over it is reported (see the docstring)
 TOTAL_WALL_S = 30
 PYTEST = ('-m', 'pytest', '-n', 'auto', '--dist', 'worksteal')
@@ -105,8 +107,8 @@ def changed(root, *folders):
 
 
 def step(name, cmd, cwd, env=None, parse=None, timeout=STEP_S):
-    """One check: a command, run in cwd with env added and ended (its whole process group) past timeout
-    seconds; parse(exit status, output) -> (passed, facts)."""
+    """One check: a command, run in cwd with env added and ended (its whole process group) once it printed nothing
+    for timeout seconds; parse(exit status, output) -> (passed, facts)."""
     return dict(name=name, cmd=[str(c) for c in cmd], cwd=Path(cwd), env=env or {}, parse=parse, timeout=timeout)
 
 
@@ -203,6 +205,12 @@ def over_wall(results):
         for r in results
         if r['seconds'] > STEP_WALL_S
     ]
+    lines += [
+        'WARNING: %s took %.0f s, over %d s: a busy machine, or tests that wait (CI fails its suite past %d s)'
+        % (r['name'], r['seconds'], STEP_S, STEP_S)
+        for r in results
+        if r['seconds'] > STEP_S
+    ]
     total = sum(r['seconds'] for r in results)
     return lines + (['the check took %.1f s: over %d s' % (total, TOTAL_WALL_S)] if total > TOTAL_WALL_S else [])
 
@@ -217,22 +225,12 @@ def run_steps(steps, log):
             f.flush()
             start = time.monotonic()
             try:
-                proc = procgroup.run(
-                    s['cmd'],
-                    cwd=s['cwd'],
-                    env=dict(os.environ, **s['env']),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    errors='replace',
-                    timeout=s['timeout'],
+                status, text = procgroup.run_printing(
+                    s['cmd'], s['timeout'], cwd=s['cwd'], env=dict(os.environ, **s['env'])
                 )
-                status, text = proc.returncode, proc.stdout
-            except subprocess.TimeoutExpired as e:
-                status, text = (
-                    124,
-                    (e.output or '') + '\nHUNG: %s ran past its %g s bound: ended\n' % (s['name'], s['timeout']),
-                )
+                if status is None:
+                    status = 124
+                    text += '\nHUNG: %s printed nothing for %g s: ended\n' % (s['name'], s['timeout'])
             except OSError as e:
                 status, text = 127, str(e)
             f.write(text)
