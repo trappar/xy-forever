@@ -605,6 +605,35 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(client.link.dropped).toBeGreaterThanOrEqual(2 * held);
   });
 
+  test('a silent read ends when it did with one last request: the short retries, 3 s and the timeout', async () => {
+    const dev = new FileDevice();
+    const answer = dev.answer.bind(dev);
+    dev.answer = (f) => (f.type === STREAM ? undefined : answer(f));
+    const client = await connected(dev);
+    vi.useFakeTimers();
+    const run = await within(18_390, client.readFile('/yaffs2/a'));
+    expect(run.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await run.outcome).toMatchObject({ code: 'timeout' });
+    expect(dev.count(STREAM)).toBeLessThan(10);
+  });
+
+  test('one reply that takes 14 s: the reply to an earlier copy counts, no other needed', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    const reply = dev.reply.bind(dev);
+    let lone = 0;
+    dev.reply = (f, status, fields) => {
+      if (f.type === STREAM && le(f.payload, f.payload.length - 4) === v1.MAX_READ && lone++ < 9)
+        return lone === 1 ? reply(f, status, fields, 14_000) : undefined;
+      reply(f, status, fields, lone ? 0 : 200); // the first 4 KiB request's comes too late as well
+    };
+    vi.useFakeTimers();
+    const run = await within(15_000, client.readFile('/yaffs2/a'));
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toEqual(FILE);
+  });
+
   test.each(['file.write_data', 'stage.data'] as const)(
     '%s: a long silence, then late and doubled replies: the piece asked again until one comes, the file whole',
     async (name) => {
@@ -624,7 +653,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
       expect([run.settled, progress]).toEqual([false, []]);
       expect(held).toBeGreaterThan(4 + 1 + 4); // those in flight, the resend, four alone
       late.free();
-      await vi.advanceTimersByTimeAsync(1100);
+      await vi.advanceTimersByTimeAsync(2100);
       expect(await run.outcome).not.toBeInstanceOf(Error);
       expect(dev.written).toEqual(FILE);
       expect(progress[0]).toBe(4 * v1.MAX_DATA); // what the device had already

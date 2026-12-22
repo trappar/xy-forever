@@ -10,6 +10,9 @@ import type { Frame } from './v1.ts';
 export interface RequestOptions {
   timeoutMs: number;
   signal?: AbortSignal | undefined;
+  /** The wait after copy n (from 0) before the request is sent again, for one that may run twice; undefined: no more.
+   * A reply to any copy answers it, all within timeoutMs. */
+  again?: ((copy: number) => number | undefined) | undefined;
   /** A fixed seq (conformance cases); otherwise the next of 1..255. */
   seq?: number | undefined;
 }
@@ -19,7 +22,8 @@ export type Trace = (direction: '<' | '>', data: Frame | Uint8Array) => void;
 
 interface Pending {
   type: number;
-  seq: number;
+  /** Of each copy sent. */
+  seqs: number[];
   resolve(payload: Uint8Array): void;
   reject(error: Error): void;
 }
@@ -92,12 +96,12 @@ export class Link {
   /** One request; resolves with the reply payload (status first), whatever the status. */
   request(type: number, payload: Uint8Array, options: RequestOptions): Promise<Uint8Array> {
     return this.serial(options.signal, async () => {
-      const seq = options.seq ?? this.nextSeq();
+      const seqs: number[] = [];
       const { signal, timeoutMs } = options;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let onAbort: (() => void) | undefined;
       const reply = new Promise<Uint8Array>((resolve, reject) => {
-        this.pending = { type, seq, resolve, reject };
+        this.pending = { type, seqs, resolve, reject };
         timer = setTimeout(() => {
           this.parser.reset(); // a late reply then cannot complete a frame
           reject(new XyfError('timeout', `no reply to request 0x${type.toString(16)} within ${timeoutMs} ms`));
@@ -110,8 +114,24 @@ export class Link {
       });
       reply.catch(() => undefined); // settled below, or abandoned when send fails
       try {
-        await this.send(encodeFrame(type, seq, payload));
-        return await reply;
+        for (let copy = 0; ; copy++) {
+          const seq = options.seq ?? this.nextSeq();
+          seqs.push(seq);
+          await this.send(encodeFrame(type, seq, payload));
+          const wait = options.again?.(copy);
+          if (wait === undefined) return await reply;
+          // A late reply to an older request shows the device at work through its queue: another copy would only make
+          // that longer, so the wait starts again.
+          for (let late = -1; late !== this.dropped;) {
+            late = this.dropped;
+            let next: ReturnType<typeof setTimeout> | undefined;
+            const over = new Promise<null>((resolve) => (next = setTimeout(() => resolve(null), wait)));
+            const got = await Promise.race([reply, over]).finally(() => clearTimeout(next));
+            if (got) return got;
+          }
+          this.parser.reset(); // a cut frame then cannot swallow the next reply
+          await this.transport.pause?.(wait); // the simulator's clock; real time has passed
+        }
       } finally {
         clearTimeout(timer);
         if (onAbort) signal?.removeEventListener('abort', onAbort);
@@ -302,7 +322,7 @@ export class Link {
     for (const f of this.parser.feed(bytes)) {
       this.trace?.('<', f);
       const p = this.pending;
-      if (p && f.type === (p.type | REPLY) && f.seq === p.seq) {
+      if (p && f.type === (p.type | REPLY) && p.seqs.includes(f.seq)) {
         this.pending = null;
         if (f.payload.length < 4) p.reject(new XyfError('protocol', 'a reply without a status'));
         else p.resolve(f.payload);

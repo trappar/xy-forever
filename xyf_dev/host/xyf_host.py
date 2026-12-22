@@ -392,8 +392,8 @@ class Session:
             raise Stop(2)
         if self.wait_busy:
             call = dev.call
-            dev.call = lambda kind, payload=b'', timeout=5.0: package_store.unless_busy(
-                dev, lambda: call(kind, payload, timeout), every=0.1
+            dev.call = lambda kind, payload=b'', timeout=5.0, **copies: package_store.unless_busy(
+                dev, lambda: call(kind, payload, timeout, **copies), every=0.1
             )
         return dev, hello
 
