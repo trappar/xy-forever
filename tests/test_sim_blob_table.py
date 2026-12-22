@@ -10,6 +10,7 @@ import pytest
 import test_simulator as S
 
 QUERY_CLASS, STAT = 0x11907388, 0x22
+ADOPT = 0x014D4205  # managed_blob_link.hpp: version, tag, adopt
 RENAME_FROM, RENAME_TO = 0x52464E52, 0x4F544E52  # file_engine.hpp
 BLOBS, LOG = '/yaffs2/xy-forever/blobs/', '/yaffs2/xy-forever/log/'
 FOUND, MISSING = (0, 0), (-1, 2)
@@ -64,8 +65,10 @@ class BlobStats(unittest.TestCase):
         every = names(16)
         for name in every:
             (folder / name).write_bytes(name.encode())
-        for made in 'upgrade', 'xy-forever/log':
-            (self.dir / 'yaffs2' / made).mkdir(exist_ok=True)
+        for made in 'upgrade', 'xy-forever/log', 'xy-forever/tmp/pkg-1':
+            (self.dir / 'yaffs2' / made).mkdir(parents=True, exist_ok=True)
+        (self.dir / 'yaffs2/xy-forever/tmp/pkg-1/m').write_bytes(b'member')
+        (self.dir / 'yaffs2/xy-forever/tmp/pkg-1/m').chmod(0o444)
         (self.dir / 'yaffs2/xy-forever/log/link').symlink_to('../../upgrade/x.tfw')
         self.connect(startup_ready=True)
         self.write_entry()
@@ -82,6 +85,13 @@ class BlobStats(unittest.TestCase):
         fd, error = self.a_request(S.PATH_CLASS, 0x29, 0x8301, path=BLOBS + last)  # added again, in freed memory
         self.assertGreaterEqual(fd, 0, error)
         self.assertEqual(self.a_request(S.PARTITION_CLASS, 0x2D, fd), (0, 0))
+        self.assertEqual(self.look(every), full)
+
+        # An import's file becomes a blob, and gets its link, in one request that is none of the engine's.
+        frame = '/yaffs2/xy-forever/tmp/pkg-1/m\x01' + '1' * 64
+        self.assertEqual(self.a_request(S.PATH_CLASS, 0x21, ADOPT, path=frame), (0, 0))
+        every.append('1' * 64)
+        full += 1
         self.assertEqual(self.look(every), full)
 
         # A refused change mounts blobs/ again and is not itself a change: only the count of mounts drops the table.

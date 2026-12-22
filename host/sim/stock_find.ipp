@@ -10,7 +10,7 @@
 // +0x68 its file's object (hardlink_of); one a test made itself looks like a file. Records live
 // for one request: the table restarts at each stock executor call (stock.cpp), after A's checks for that request.
 const uint32_t objects_base = 0x8aaa0000u, object_bytes = 0x200u, object_text = 0x70u;
-const uint32_t objects_max = (0x8aad0000u - objects_base) / object_bytes;
+const uint32_t objects_max = (0x8aaf0000u - objects_base) / object_bytes;
 std::vector<std::string> object_paths;
 
 std::string link_text(const std::string& where) {
@@ -38,7 +38,7 @@ std::string parent_of(const std::string& where) {
 // blobs/ and its files are kept as yaffs keeps them, for A's table of blobs: from A's first lookup of the folder until the
 // next mount one record each, in the folder's list (+0x68, each entry at its object's +0x20: next, back), a new
 // file's first. A deleted file's record is the next one used. Each mount puts them elsewhere.
-const uint32_t blobs_base = 0x8aad0000u, blobs_end = 0x8ab00000u, blob_object_bytes = 0x70u;
+const uint32_t blobs_base = 0x8aaf0000u, blobs_end = 0x8ab00000u, blob_object_bytes = 0x70u;
 struct BlobObjects {
     uint32_t folder = 0, used = 0, mounts = 0;
     timespec read = {0, 0}; // the host folder's change time as it was last read
@@ -92,6 +92,16 @@ timespec blobs_time() { // the host folder's last change
 #else
     return st.st_mtim;
 #endif
+}
+// Before object_paths restarts: a blob that A renamed into the folder (rename_found) gets a record of its own.
+void keep_blob_objects() {
+    std::vector<std::string> moved;
+    for (const auto& file : blob_objects.files)
+        if (file.second < blobs_base) moved.push_back(file.first);
+    for (const std::string& name : moved) {
+        drop_blob_object(blob_objects.files.find(name));
+        add_blob_object(name, blobs_path() + "/" + name);
+    }
 }
 // A changed what this path names (stock_files.ipp): its record goes or comes as yaffs's does.
 void blob_changed(const std::string& where) {
@@ -280,7 +290,8 @@ int rename_found(const char* from, const char* to) {
     const auto blob = blob_objects.files.find(name);
     for (size_t i = 0; i != object_paths.size(); ++i)
         if (object_paths[i] == b) {
-            if (parent_of(b) == blobs_path() && blob != blob_objects.files.end()) { // into blobs/: in its list, as it is
+            if (parent_of(b) == blobs_path() &&
+                blob != blob_objects.files.end()) { // into blobs/: in its list, as it is
                 drop_blob_object(blob);
                 add_blob_object(name, b, objects_base + uint32_t(i) * object_bytes);
             }

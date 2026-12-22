@@ -206,7 +206,7 @@ class ImportStopResume(unittest.TestCase):
         hang_deadline = time.monotonic() + bounds.WAIT_S
         while (linked := self.linked()) < SMALL // 3:
             self.assertLess(time.monotonic(), hang_deadline, linked)
-            self.sim.advance(500 if not linked else 20)
+            self.sim.advance(100 if not linked else 20)  # a member is one request, 20 ms: 500 ms would link them all
         self.key(STOP)
         self.sim.set('a_slow_ms', 0)
         self.assertEqual(self.until(lambda: (r := self.report()).get('state') == 2 and r, 'stopped')['reason'], STOPPED)

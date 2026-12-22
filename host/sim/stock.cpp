@@ -595,6 +595,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889f6dcau:
     case 0x889f6b7cu:
     case 0x889f72e4u:
+        keep_blob_objects();
         object_paths.clear();
         executor(address, u(0));
         return 0; // lookup objects live for one request
