@@ -362,7 +362,10 @@ class SimulatorTest(Driver, unittest.TestCase):
         ):
             self.assertEqual(self.a_request(cls, op, argument, path=path), (-1, EACCES), hex(op))  # not exposed
         self.assertEqual(self.a_request(PARTITION_CLASS, 0x2D, 77), (-1, EBADF))  # a handle a never opened
-        self.assertEqual(self.a_request(SECTOR_CLASS, 0x2F, 0x1234), (-1, EBADF))  # readdir: refused
+        for page, size in ((0, 0x10C), (0x80000000, 1024)):  # readdir: refused, its body sent (without one B freezes)
+            tag = self.sim.inject(SECTOR_CLASS, 0x2F, 0x1234, page)
+            answer = self.sim.until(lambda: self.sim.injected(tag)['done'] and self.sim.injected(tag), "A's answer")
+            self.assertEqual((answer['result'], answer['error'], answer['body']), (-1, EBADF, size))
         self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
         # ...and everything else allowed: a new file in content/, XY Forever's own files deleted, folders.
         fd, error = self.a_request(PATH_CLASS, 0x29, 0x8301, path='/yaffs2/content/projects-new.bin')

@@ -525,7 +525,7 @@ TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and st
     s.workspace_due = false;
     s.pending = true;
     REQUIRE((shift_m4(s) == Action::apply_stay && press(s, m4) == Action::apply));
-    // refused as a boot is: no room, storage not there, no firmware
+    // refused as a boot is: no room, storage not there (no firmware: A refuses m4's boot, "not in the library")
     s.refusal_disk = "Too little space for the packs: 2 KiB short.";
     REQUIRE((shift_m4(s) == Action::redraw && s.note == s.refusal_disk));
     s.refusal_disk = 0;
