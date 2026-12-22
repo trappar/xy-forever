@@ -273,14 +273,6 @@ static U32 hello_text(uint8_t* p, U32 n, U32 room);
 void hello(uint8_t seq) {
     uint8_t p[4 + P::max_hello];
     P::put32(p, P::s_ok);
-#if defined(XYF_SIM) // the simulator may answer another device's text (a pre-v1 one: xyf_dev/sim.py)
-    if (const char* other = getenv("XYF_SIM_HELLO")) {
-        U32 size = 0;
-        while (other[size] && size != P::max_hello) p[4 + size] = other[size], ++size;
-        send(P::t_hello, seq, p, 4 + size);
-        return;
-    }
-#endif
     U32 n = hello_text(p, 4, sizeof(p));
     n = stage2_hello(p, n, sizeof(p));
     send(P::t_hello, seq, p, n);

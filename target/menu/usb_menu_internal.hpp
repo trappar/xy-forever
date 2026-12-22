@@ -7,7 +7,7 @@
 #include "platform/hw.hpp"
 #include "platform/smmr.hpp"
 #if defined(XYF_SIM)
-#include <stdlib.h>                     // getenv: the simulator's official content digests and hello text
+#include <stdlib.h>                     // getenv: the simulator's official content digests
 #endif
 #include "records/state_write.hpp"
 #include "content/workspace.hpp"
