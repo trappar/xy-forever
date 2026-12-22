@@ -1,6 +1,6 @@
-"""Faster serial transfers (protocol 1.33) in the simulator: file.read_stream keeps a file open between pieces, and with
-hello pipe=4 the hosts send max_data pieces with several requests in flight (file.read_stream, file.write_data). Older
-devices (no file.read_stream, pipe=1 on the stock serial fallback) keep the 1 KiB path. A damaged, cut short or aborted
+"""Fast serial transfers in the simulator: file.read_stream keeps a file open between pieces, and with
+hello pipe=4 the hosts send max_data pieces with several requests in flight (file.read_stream, file.write_data). The
+stock serial fallback (pipe=1) keeps 1 KiB pieces, one at a time. A damaged, cut short or aborted
 transfer never passes as whole, and a lost reply's request is sent again. Needs clang++ and the private stock 1.2.1
 images (skipped without them). No device access."""
 
@@ -24,12 +24,6 @@ ids = P.ids
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 TARGET = '/yaffs2/user/fast/image.bin'
 SIZE = 2_373_336  # the stock os.ldr's size: what xyf stock-os and xyf dev move
-
-
-def old_client(dev):
-    """The host as before 1.33: no file.read_stream, one request at a time."""
-    dev.hello_info.cmds &= ~(1 << ids.READ_STREAM)
-    dev.hello_info.keys.pop('pipe')
 
 
 class CutReplies:
@@ -176,52 +170,34 @@ class FastSerialTest(unittest.TestCase):
         dev.t.write = spy
         return kinds
 
-    @pytest.mark.gate  # the 1.32 path's 2.3 MB (about 14000 requests to A): the sim tier has no room
-    def test_a_2_3_mb_image_moves_with_a_fraction_of_the_link_traffic(self):
-        """Kept: the throughput measure: a 2.3 MB image written and read back whole, both ways, the new path
-        (max_data pieces, pipe in flight, the file kept open) against the 1.32 path on the same device; device time and
-        B's requests to A, which the simulator counts (it has no USB timing: the device's own figures are measured on
-        it)."""
+    @pytest.mark.gate  # 2.3 MB both ways
+    def test_a_2_3_mb_image_moves_with_little_link_traffic(self):
+        """Kept: the throughput measure: a 2.3 MB image written and read back whole (max_data pieces, pipe in flight, the
+        file kept open): B's requests to A, which the simulator counts (it has no USB timing: the device's own figures
+        are measured on it)."""
         self.start()
         data = hashlib.shake_256(b'xyf').digest(SIZE)
-        figures = {}
-        for path in ('new', 'old'):
-            dev = self.connect()
-            if path == 'old':
-                old_client(dev)
-            self.assertEqual(dev.hello_info.pipe, ids.MAX_PIPE if path == 'new' else 1)
-            kinds = self.sent(dev)
-            code, write_ms, write_msgs = self.measured(lambda: host_write.put(dev, data, TARGET, say=lambda _: None))
-            self.assertEqual(code, 0)
-            (code, back), read_ms, read_msgs = self.measured(lambda: dev.read_all(TARGET, limit=SIZE + 8192))
-            self.assertEqual((code, back == data), (0, True))
-            self.assertEqual(self.local(TARGET).read_bytes(), data)
-            figures[path] = write_ms, write_msgs, read_ms, read_msgs
-            stream = ids.READ_STREAM in kinds
-            self.assertEqual((stream, ids.READ_FILE in kinds), (path == 'new', path == 'old'))
-            if path == 'new':
-                # The website's Checking step: write_end on serial, file.hash after MTP. Allow one
-                # request per 32 KiB plus EOF and fixed work (mount, open, close, rename, menu traffic).
-                checks = SIZE // 32768 + 2 + 40
-                self.assertLessEqual(write_msgs, kinds.count(ids.WRITE_DATA) + checks)
-                (code, reply), _, requests = self.measured(lambda: dev.call(ids.HASH_FILE, TARGET.encode() + b'\0'))
-                self.assertEqual((code, reply), (0, struct.pack('<I', SIZE) + hashlib.sha256(data).digest()))
-                self.assertLessEqual(requests, checks)
-            dev.t.close()
-        new, old = figures['new'], figures['old']
-        print(
-            '2.3 MB (device ms, link messages): write %s, read %s; 1.32 path: write %s, read %s'
-            % (new[:2], new[2:], old[:2], old[2:])
-        )
-        # A read: one request to A per 4 KiB, not six per 1 KiB. Its device time is printed, not compared: while the
-        # simulator waits on a busy host's next request its clock steps on, so a loaded run reads slower.
-        self.assertLess(new[3] * 10, old[3])
-        self.assertLess(new[1] * 2, old[1])  # a write (with its read-back): 4 KiB storage writes, 32 KiB reads
+        dev = self.connect()
+        self.assertEqual(dev.hello_info.pipe, ids.MAX_PIPE)
+        kinds = self.sent(dev)
+        code, _, writes = self.measured(lambda: host_write.put(dev, data, TARGET, say=lambda _: None))
+        self.assertEqual(code, 0)
+        (code, back), _, reads = self.measured(lambda: dev.read_all(TARGET, limit=SIZE + 8192))
+        self.assertEqual((code, back == data), (0, True))
+        self.assertEqual(self.local(TARGET).read_bytes(), data)
+        self.assertLessEqual(reads, SIZE // ids.MAX_DATA + 2 + 40)  # a request per piece plus EOF and fixed work
+        # The website's Checking step: write_end on serial, file.hash after MTP. Allow one request per 32 KiB plus EOF
+        # and fixed work (mount, open, close, rename, menu traffic).
+        checks = SIZE // 32768 + 2 + 40
+        self.assertLessEqual(writes, kinds.count(ids.WRITE_DATA) + checks)
+        (code, reply), _, requests = self.measured(lambda: dev.call(ids.HASH_FILE, TARGET.encode() + b'\0'))
+        self.assertEqual((code, reply), (0, struct.pack('<I', SIZE) + hashlib.sha256(data).digest()))
+        self.assertLessEqual(requests, checks)
 
     @pytest.mark.sim
-    def test_the_stock_serial_fallback_and_older_hosts_keep_1_kib_one_at_a_time(self):
+    def test_the_stock_serial_fallback_keeps_1_kib_one_at_a_time(self):
         """Kept: compatibility: on the stock serial fallback the device says pipe=1 and refuses a 4 KiB piece; the
-        hosts then read and write 1 KiB pieces, one at a time, as an older host does with any device."""
+        hosts then read and write 1 KiB pieces, one at a time."""
         self.start(stock_serial=True)
         dev = self.connect()
         self.assertEqual(dev.hello_info.pipe, 1)
@@ -403,13 +379,11 @@ class FastSerialTest(unittest.TestCase):
         self.sim.set('hold_clock', 1)
         try:
             dev.t = CutRequests(dev.t, ids.WRITE_DATA, {2: 12, 15: 20, 65: 8})
-            code, hashed = host_write.put_checked(
-                dev, data, TARGET, progress=lambda d, _: progress.append(d), say=lambda _: None
-            )
+            code = host_write.put(dev, data, TARGET, progress=lambda d, _: progress.append(d), say=lambda _: None)
         finally:
             dev.t = dev.t.port
             self.sim.set('hold_clock', 0)
-        self.assertEqual((code, hashed), (0, True))
+        self.assertEqual(code, 0)
         self.assertEqual(self.local(TARGET).read_bytes(), data)
         self.assertEqual(self.uploads(), [])
         self.assertEqual(progress[-1], len(data))
@@ -424,7 +398,7 @@ class FastSerialTest(unittest.TestCase):
         try:
             dev.t = CutRequests(dev.t, ids.WRITE_DATA, dict.fromkeys(range(1, 40), 32))
             with mock.patch.object(host_write, 'timeout_of', return_value=0.5), self.assertRaises(TimeoutError):
-                host_write.put_checked(dev, replacement, TARGET, say=lambda _: None)
+                host_write.put(dev, replacement, TARGET, say=lambda _: None)
         finally:
             dev.t = dev.t.port
             self.sim.set('hold_clock', 0)

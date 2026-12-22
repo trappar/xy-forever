@@ -47,7 +47,7 @@ class HostInventoryTest(unittest.TestCase):
                     ''.join('%s  %s\n' % (hashlib.sha256(data).hexdigest(), rel) for rel, data in sorted(files.items()))
                 )
             with (
-                patch.object(xyf_host, 'connect', return_value=(dev, 'fake', 'XYF1;proto=1.21')),
+                patch.object(xyf_host, 'connect', return_value=(dev, 'fake', 'XYF1;proto=1.48')),
                 contextlib.redirect_stdout(io.StringIO()) as out,
                 contextlib.redirect_stderr(io.StringIO()),
             ):

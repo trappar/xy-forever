@@ -87,35 +87,39 @@ def hello_text(version, image, mode, switches, stage2=0, confirm=1, trust='none'
     return ';'.join(items)
 
 
+# The oldest protocol the tools manage a device on: XY Forever 0.5.0's. Raised only together with a release that speaks
+# it, as clients/ts OLDEST_PROTOCOL (the website updates an OP-XY to that release).
+OLDEST_PROTOCOL = (1, 48)
+
+
 class Hello:
-    """A hello reply's text. A device without `cmds` is pre-v1 (XY Forever build 153 and earlier):
-    it speaks 1.0 and is assumed to answer every 1.0 command."""
+    """A hello reply's text."""
 
     def __init__(self, text):
         self.text = text
         self.keys = dict(item.split('=', 1) for item in text.split(';') if '=' in item)
-        self.proto = self.keys.get('proto', '1')  # missing keys: a pre-v1 device
+        self.proto = self.keys.get('proto', '1')
         self.major = self.proto.split('.')[0]
         cmds = self.keys.get('cmds', '')
-        self.cmds = int(cmds, 16) if len(cmds) == 32 and all(c in '0123456789abcdef' for c in cmds) else None
+        self.cmds = int(cmds, 16) if len(cmds) == 32 and all(c in '0123456789abcdef' for c in cmds) else 0
 
     @property
-    def pre_v1(self):
-        return self.cmds is None
+    def outdated(self):
+        """Whether the protocol is before OLDEST_PROTOCOL: XY Forever has to be updated first."""
+        parts = self.proto.split('.')
+        return not all(p.isdecimal() for p in parts) or tuple(map(int, parts))[:2] < OLDEST_PROTOCOL
 
     def answers(self, kind):
-        return self.pre_v1 or bool(self.cmds >> kind & 1)
+        return bool(self.cmds >> kind & 1)
 
     @property
     def pipe(self):
-        """Requests a tool may keep in flight for file.read_stream and file.write_data (1.33 `pipe`; 1 before), and
+        """Requests a tool may keep in flight for file.read_stream and file.write_data (`pipe`), and
         with more than 1 their pieces take max_data bytes."""
         value = self.keys.get('pipe', '1')
         return min(int(value), ids.MAX_PIPE) if value.isdigit() and int(value) > 0 else 1
 
     def describe(self):
-        if self.pre_v1:
-            return 'protocol %s: pre-v1 device (XY Forever build 153 or earlier; no command list)' % self.proto
         return 'protocol %s, version %s, image %s (%s)' % (
             self.proto,
             self.keys.get('version', '?'),

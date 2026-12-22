@@ -19,7 +19,7 @@
 
 Every command that talks to the OP-XY waits for its XY Forever menu (saying once how to get there; dev and menu first
 ask the OS to restart into it over USB MIDI, midi_menu.py), then checks the
-protocol its HELLO names against the one xyf needs (NEED): a mismatch stops with one line naming both and the
+protocol its HELLO names against the one xyf needs (OLDEST_PROTOCOL): a mismatch stops with one line naming both and the
 update. Exit codes: 0 done (dev: the build booted), 1 failed, 2 refused, 130 stopped (Ctrl-C).
 """
 
@@ -38,9 +38,6 @@ from xy_forever.common import Refused
 from .common import sha256_hex
 
 MAJOR = 1  # every later 1.x answers what an earlier one did
-# The oldest protocol xyf works with, for every command: the first public release's. Raised only together with a
-# release that speaks it (the website updates an OP-XY to that release).
-NEED = (1, 45)
 SITE = 'https://xy-forever.trappar.com'
 UPDATE_FIRMWARE = (
     'Update XY Forever at %s (Connect device, then Update on the Device page)' % SITE
@@ -79,21 +76,16 @@ def version():
 
 
 def speaks():
-    return '%d.%d or a later %d.x' % (NEED[0], NEED[1], MAJOR)
+    return '%d.%d or a later %d.x' % (*P.OLDEST_PROTOCOL, MAJOR)
 
 
-def protocol_problem(text):
-    """None when the protocol the HELLO text names is NEED or a later 1.x, else the line."""
-    proto = P.Hello(text).proto
-    try:
-        parts = [int(p) for p in proto.split('.')]
-    except ValueError:
-        parts = [0]
-    found = tuple((parts + [0])[:2])
-    if found[0] == MAJOR and found >= NEED:
+def protocol_problem(text, tool='xyf'):
+    """None when the protocol the HELLO text names is P.OLDEST_PROTOCOL or a later 1.x, else the line."""
+    hello = P.Hello(text)
+    if not hello.outdated and hello.major == str(MAJOR):
         return None
-    line = 'the OP-XY speaks XY Forever protocol %s; xyf needs %s. ' % (proto, speaks())
-    return line + (UPDATE_XYF if found[0] > MAJOR else UPDATE_FIRMWARE)
+    line = 'the OP-XY speaks XY Forever protocol %s; %s needs %s. ' % (hello.proto, tool, speaks())
+    return line + (UPDATE_FIRMWARE if hello.outdated else UPDATE_XYF)
 
 
 def checked_connect(timeout, log=None, waiting=None):
@@ -238,7 +230,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
             if getattr(args, 'persist', False):
                 dev_persist.check_target(port)
             try:
-                device_jobs.ready(dev, text)
+                device_jobs.ready(dev)
                 break
             except device_jobs.Booting:  # a boot runs: followed, then the menu reached from its OS as usual
                 if stayed:  # the boot said it ended, and the menu still says it boots: its line was the last
@@ -681,7 +673,7 @@ def newest_os_log(read, out=print, every=False, dev_run=None):
 
 def menu_tail(dev, read, out=print, every=False):
     """The XY Forever menu's log: the last TAIL lines kept on the OP-XY (every: all), then this boot's lines
-    not written there yet, from RAM (protocol 1.34)."""
+    not written there yet, from RAM."""
     _, data = read.get(menu_log.PATH, (None, b''))
     kept = data.decode('utf-8', 'replace').rstrip('\n').splitlines()
     shown = kept if every else kept[-TAIL:]
@@ -699,8 +691,6 @@ def menu_tail(dev, read, out=print, every=False):
         out('No XY Forever menu log on the OP-XY yet (%s).' % menu_log.PATH)
     for line in shown:
         out('  ' + line)
-    if not menu_log.answers(dev):
-        return
     code, *_, durable, _ = dev.menu_log(0)
     code, _, _, lines = menu_log.live(dev, durable) if not code else (code, 0, 0, [])
     if lines:

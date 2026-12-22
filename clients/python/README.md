@@ -112,6 +112,6 @@ again.
 
 ## Compatibility
 
-Every command needs XY Forever 0.5.0 (protocol 1.45) or later; on an older one it asks you to update XY
+Every command needs XY Forever 0.5.0 (protocol 1.48) or later; on an older one it asks you to update XY
 Forever from the website first. `xyf --version` names the protocol version. The package has separate versions. Use `pip install xy-forever` for a release or
 `pip install --pre xy-forever` for a development build.

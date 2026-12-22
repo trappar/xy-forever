@@ -1,4 +1,4 @@
-"""Streamed, replace-safe file writes over XY Forever's serial protocol (1.18: file.write_begin, file.write_data,
+"""Streamed, replace-safe file writes over XY Forever's serial protocol (file.write_begin, file.write_data,
 file.write_end; #4). The bytes go straight to a temporary file on the device; the device checks them, reads the file
 back and renames it onto the target in one step, so a cut cable or a power cut leaves the old file or the new one.
 No size limit from the staging buffer. Used by xyf-host put and the tests."""
@@ -164,8 +164,8 @@ class Upload:
 
 def write_stream(dev, path, data, progress=None):
     """(status, written, readback_crc, error, readback_sha256) of one streamed write; progress(done, total) after each
-    piece. readback_sha256 (1.40): the SHA-256 of the bytes as the device received them, which it checked
-    against the one sent and whose CRC-32 the file read back matched; None from an earlier device."""
+    piece. readback_sha256: the SHA-256 of the bytes as the device received them, which it checked against the one
+    sent and whose CRC-32 the file read back matched; None when the reply has none (a failed write)."""
     return Upload(data).write_stream(dev, path, progress)
 
 
@@ -186,21 +186,16 @@ def holds(dev, path, data):
     return code, not code and sha == hashlib.sha256(data).digest()
 
 
-def put_checked(dev, data, remote, progress=None, say=print):
-    """(status, hashed): write data to remote (streamed, then renamed onto it), status 0 only when written and read
-    back exactly; hashed: that read-back gave the data's SHA-256 too, so the stored file needs no file.hash."""
+def put(dev, data, remote, progress=None, say=print):
+    """The status of writing data to remote (streamed, then renamed onto it): 0 only when the reply shows it written and
+    read back exactly, its SHA-256 included, so the stored file needs no file.hash."""
     upload = Upload(data)
     code, written, back, error, sha = upload.write_stream(dev, remote, progress)
     say(
         'put-file %s: %s, written %d/%d, read-back CRC %08x (expected %08x)%s'
         % (remote, P.status_name(code), written, len(data), back, upload.crc, ', error %d' % error if error else '')
     )
-    if code == 0 and (written != len(data) or back != upload.crc or (sha is not None and sha != upload.sha)):
+    if code == 0 and (written != len(data) or back != upload.crc or sha != upload.sha):
         say('NOT verified')
-        return 1, False
-    return code, code == 0 and sha is not None
-
-
-def put(dev, data, remote, progress=None, say=print):
-    """put_checked's status alone."""
-    return put_checked(dev, data, remote, progress, say)[0]
+        return 1
+    return code

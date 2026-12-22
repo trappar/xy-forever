@@ -533,16 +533,16 @@ export class FrameParser {
 // ---- hello -------------------------------------------------------------------------------------
 
 /**
- * A hello reply's text. A device without a valid `cmds` is pre-v1 (XY Forever build 153 and
- * earlier): it speaks 1.0 and is taken to answer every 1.0 command.
+ * A hello reply's text. A device without a valid `cmds` (`preV1`: a build before the first release) answers nothing
+ * a client sends: XY Forever has to be updated.
  */
 export class Hello {
   readonly text: string;
   readonly keys: Readonly<Record<string, string>>;
-  /** Protocol version, `MAJOR.MINOR` (`1` on a pre-v1 device). */
+  /** Protocol version, `MAJOR.MINOR` (`1` without one). */
   readonly proto: string;
   readonly major: string;
-  /** The `cmds` bitmap (bit t set: type t answered), null on a pre-v1 device. */
+  /** The `cmds` bitmap (bit t set: type t answered), null without a valid one. */
   readonly cmds: bigint | null;
 
   constructor(text: string) {
@@ -565,11 +565,11 @@ export class Hello {
 
   /** Whether this build answers request type `type`. */
   answers(type: number): boolean {
-    return this.cmds === null || ((this.cmds >> BigInt(type)) & BigInt(1)) === BigInt(1);
+    return this.cmds !== null && ((this.cmds >> BigInt(type)) & BigInt(1)) === BigInt(1);
   }
 
   /**
-   * Requests a tool may keep in flight for file.read_stream and file.write_data (1.33 `pipe`; 1 before), and with
+   * Requests a tool may keep in flight for file.read_stream and file.write_data (`pipe`), and with
    * more than 1 their pieces take MAX_DATA bytes.
    */
   get pipe(): number {
@@ -2114,9 +2114,6 @@ export const GOLDEN: readonly GoldenFrame[] = [
   { name: "hello, answered", message: "hello", direction: "reply", seq: 1, status: "ok",
     fields: {"info": "XYF1;service=usb;role=b;proto=1.56;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
     hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35363b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3046725c31" },
-  { name: "hello, answered by a pre-v1 device", message: "hello", direction: "reply", seq: 1, status: "ok",
-    fields: {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"},
-    hex: "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5" },
   { name: "read 1024 bytes from offset 0", message: "file.read", direction: "request", seq: 2, status: null,
     fields: {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024},
     hex: "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6" },

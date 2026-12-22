@@ -102,7 +102,7 @@ class StreamWriteTest(unittest.TestCase):
         code, written, back, _, sha = host_write.write_stream(dev, TARGET, data)
         self.assertEqual((code, written, back), (0, len(data), zlib.crc32(data) & 0xFFFFFFFF))
         self.assertEqual(sha, hashlib.sha256(data).digest())
-        self.assertEqual(host_write.put_checked(dev, data[::-1], TARGET, say=lambda _: None), (0, True))
+        self.assertEqual(host_write.put(dev, data[::-1], TARGET, say=lambda _: None), 0)
         self.assertEqual(self.local(TARGET).read_bytes(), data[::-1])
 
     @pytest.mark.sim

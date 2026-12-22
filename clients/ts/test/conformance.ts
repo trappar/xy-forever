@@ -2,7 +2,6 @@
 // codecs (src/v1.ts) through the call layer's link (src/link.ts) and TCP transport (src/tcp.ts)
 // against the device simulator. Same data and meaning as the Python
 // runner (xyf_dev/conformance.py, scripts/device/conformance.py); validation and coverage live there.
-// test/pre-v1.spec.ts runs its pre-v1 cases under Vitest; this file also runs alone under Node.
 //
 //   node test/conformance.ts --check                  interpret every case (no simulator)
 //   node test/conformance.ts --sim 127.0.0.1:7341,7342   run every case against a running simulator
@@ -59,13 +58,13 @@ const EXPECTS: Record<string, string[]> = {
 const KEYS: Record<string, [string[], string[]]> = {
   case: [
     ['name', 'doc', 'effects', 'real_device', 'steps'],
-    ['rules', 'variant', 'needs', 'why_not', 'given'],
+    ['rules', 'needs', 'why_not', 'given'],
   ],
   given: [[], ['boot', 'hello', 'files', 'faults']],
   file: [['path', 'data'], []],
   repeat: [['var', 'from', 'to', 'step'], []],
   expect: [[], ['status', 'alone', 'fields', 'hello', 'save', 'events', 'replies', 'none_within_ms']],
-  hello: [[], ['prefix', 'keys', 'lacks', 'answers', 'pre_v1']],
+  hello: [[], ['prefix', 'keys', 'lacks', 'answers']],
   reply: [['type', 'seq'], ['status']],
   reconnect: [[], ['hello', 'ready']],
   disconnect: [[], []],
@@ -587,10 +586,6 @@ class Runner {
     this.ctx = new Context(data, fixtures, false);
   }
 
-  get preV1(): boolean {
-    return !/^[0-9a-f]{32}$/.test(helloKeys(this.helloText ?? '')['cmds'] ?? '');
-  }
-
   /** A link to the device. While its port is not back (a restart), the simulator's clock moves on (control advance,
    * doubling steps) between tries, up to waitMs of device time: no host time waited. */
   async open(hello = true, waitMs = this.timing['back_ms'] as number, ready = false): Promise<CaseLink> {
@@ -607,18 +602,14 @@ class Runner {
           });
         if (ready) {
           try {
-            await waitStartupReady(
-              this.helloText!,
-              async (remaining) => {
-                const reply = await link.request(
-                  v1.TYPE['storage.space'],
-                  v1.encodeStorageSpaceRequest({ version: 1 }),
-                  remaining,
-                );
-                return v1.decodeStorageSpaceReply(reply.payload).status;
-              },
-              this.capMs,
-            );
+            await waitStartupReady(async (remaining) => {
+              const reply = await link.request(
+                v1.TYPE['storage.space'],
+                v1.encodeStorageSpaceRequest({ version: 1 }),
+                remaining,
+              );
+              return v1.decodeStorageSpaceReply(reply.payload).status;
+            }, this.capMs);
           } catch (error) {
             await link.close();
             throw error instanceof Fail ? error : new Fail((error as Error).message);
@@ -663,9 +654,6 @@ class Runner {
   }
 
   whySkip(c: Obj): string | null {
-    const variant = (c['variant'] as string | undefined) ?? 'v1';
-    if (variant !== (this.preV1 ? 'pre_v1' : 'v1'))
-      return `needs a ${variant} device; this one is ${this.preV1 ? 'pre-v1' : 'v1'}`;
     for (const need of (c['needs'] ?? []) as string[]) {
       if (need.startsWith('fixture:') && !(need.slice(8) in this.fixtures))
         return `needs fixture ${need.slice(8)} (--fixture ${need.slice(8)}=PATH)`;
@@ -925,9 +913,8 @@ class Runner {
     for (const key of (h['lacks'] ?? []) as string[])
       if (key in keys) throw new Fail(`hello has key ${key}, expected none`);
     const hello = v1.parseHello(text);
-    if ('pre_v1' in h && hello.preV1 !== h['pre_v1']) throw new Fail(`hello is ${hello.preV1 ? 'pre-v1' : 'v1'}`);
     for (const name of (h['answers'] ?? []) as string[]) {
-      if (hello.preV1 || !hello.answers(v1.TYPE[name as v1.CommandName])) throw new Fail(`cmds does not list ${name}`);
+      if (!hello.answers(v1.TYPE[name as v1.CommandName])) throw new Fail(`cmds does not list ${name}`);
     }
   }
 
@@ -971,7 +958,7 @@ export interface Row {
 }
 
 /** The cases of a conformance file, checked by interpret() first (throws CaseError on bad data). */
-export function loadCases(
+function loadCases(
   path: string | URL = new URL('../../../protocol/v1.conformance.json', HERE),
   fixtures: Record<string, string> = {},
 ): Obj {
@@ -990,7 +977,7 @@ export interface Endpoints {
 }
 
 /** Runs every case (matching only) against the simulator; null when it does not answer. */
-export async function runCases(
+async function runCases(
   data: Obj,
   sim: Endpoints,
   fixtures: Record<string, string>,

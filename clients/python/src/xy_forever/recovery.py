@@ -17,7 +17,7 @@ OS = package_store.ROOT + '/recovery/os.ldr'
 
 def supported(dev):
     peer = getattr(dev, 'hello_info', None)
-    return peer is not None and not peer.pre_v1 and peer.answers(P.ids.RECOVERY)
+    return peer is not None and peer.answers(P.ids.RECOVERY)
 
 
 def source(data):
@@ -59,7 +59,7 @@ def run(dev, data=None, out=print, detail=print):
     if data is not None:
         path = source(data)
         with package_store.Session(dev, sweep=False):
-            code, _ = host_write.put_checked(dev, data, path, say=detail)
+            code = host_write.put(dev, data, path, say=detail)
             package_store.check(code, 'upload ' + path)
         if path == ARCHIVE:
             out('Recovery file queued. Restart the OP-XY to unpack it, then check again.')

@@ -195,7 +195,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
 
         def fake_connect(*_args, **_kwargs):
             dev = SimpleNamespace(t=mock.Mock())
-            return dev, 'sim', 'XYF1;service=usb;role=b;proto=1.45;version=0.1.0;image=00000000;mode=product'
+            return dev, 'sim', 'XYF1;service=usb;role=b;proto=1.48;version=0.1.0;image=00000000;mode=product'
 
         def fake_run(_dev, files, _out, _detail, content_first=False):
             captured['files'] = files

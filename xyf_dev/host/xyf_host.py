@@ -16,8 +16,8 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host put-file LOCAL /yaffs2/xy-forever/PATH --yes-write   processor a writes it
   uv run xyf-host ls /yaffs2/xy-forever [--json]   list a folder: type, size, name
   uv run xyf-host get /yaffs2/PATH LOCAL       copy a file to the computer (any size; size and ranges checked)
-  uv run xyf-host put LOCAL /yaffs2/xy-forever/PATH   copy a file to the OP-XY (up to the staging limit,
-                                               its SHA-256 checked, on the device from 1.32; --no-verify skips it)
+  uv run xyf-host put LOCAL /yaffs2/xy-forever/PATH   copy a file to the OP-XY (any size; its SHA-256
+                                               checked on the device)
   uv run xyf-host rm /yaffs2/PATH              delete a file (or an empty folder with --dir)
   uv run xyf-host mkdir /yaffs2/PATH           create a folder (its parent must exist)
   uv run xyf-host rmdir /yaffs2/PATH           remove an empty folder (as rm --dir)
@@ -54,8 +54,8 @@ device then writes only through the stock commit-last A/B writer and reads the
 partition back. Default is a dry run.
 
 Protocol (docs/PROTOCOL.md): the HELLO reply's `cmds` lists the commands the device
-answers; the tool refuses to send any other. A device without `cmds` (pre-v1, build
-153 and earlier) is assumed to answer every 1.0 command.
+answers; the tool refuses to send any other. An XY Forever before 0.5.0 (protocol 1.48)
+has to be updated first: only wait, status, install, uninstall and reboot work with it.
 """
 
 import argparse
@@ -69,7 +69,17 @@ import time
 import zlib
 from pathlib import Path
 
-from xy_forever import depth, device_client, device_jobs, host_trust, host_write, menu_log, package_store, transport
+from xy_forever import (
+    depth,
+    device_client,
+    device_jobs,
+    host_trust,
+    host_write,
+    menu_log,
+    package_store,
+    transport,
+    xyf,
+)
 from xy_forever import usb_proto as P
 from xy_forever.device_client import (  # noqa: F401 (re-exported: scripts and tests use host.Device, host.connect, ...)
     COPY_RATE,
@@ -174,14 +184,9 @@ def _connect(timeout, ports):
 
 
 def put(dev, data, remote):
-    """Write data to remote, streamed and renamed onto it (1.18, clients/python/src/xy_forever/host_write.py); 0 only when written and
+    """Write data to remote, streamed and renamed onto it (clients/python/src/xy_forever/host_write.py); 0 only when written and
     read back exactly."""
     return host_write.put(dev, data, remote, sent_progress)
-
-
-def put_checked(dev, data, remote):
-    """put's (status, hashed): hashed, its read-back gave the data's SHA-256 too (1.40, host_write.put_checked)."""
-    return host_write.put_checked(dev, data, remote, sent_progress)
 
 
 def main(argv=None):
@@ -218,7 +223,7 @@ def _run(argv, ports):
         sim_address(args.sim)
         device_client.SIM = args.sim
     try:
-        return COMMANDS[args.command](args, Session(args.timeout, ports, args.command in WAIT_BUSY))
+        return COMMANDS[args.command](args, Session(args.timeout, ports, args.command))
     except Stop as stop:
         return stop.code
 
@@ -285,12 +290,6 @@ def build_parser():
     putp = sub.add_parser('put', help='copy a file onto the OP-XY (streamed into tmp/, checked, renamed onto it)')
     putp.add_argument('local', type=Path)
     putp.add_argument('remote')
-    putp.add_argument(
-        '--no-verify',
-        action='store_true',
-        help="skip the stored file's SHA-256 check (hashed on the device from 1.32, else a read-back over USB; "
-        'the device still compares the CRC-32 it reads back)',
-    )
     rmp = sub.add_parser('rm', help='delete a device file (--dir: an empty folder)')
     rmp.add_argument('path')
     rmp.add_argument('--dir', action='store_true')
@@ -367,11 +366,15 @@ WAIT_BUSY = frozenset(
 )
 
 
+# What an XY Forever before usb_proto.OLDEST_PROTOCOL still takes: its update, and the ways back to stock.
+OUTDATED_TOO = frozenset(('wait', 'status', 'install', 'uninstall', 'reboot'))
+
+
 class Session:
     """A command's way to the device: it connects once its own checks pass, and reconnects after a reboot."""
 
-    def __init__(self, timeout, ports, wait_busy=False):
-        self.timeout, self.ports, self.wait_busy = timeout, ports, wait_busy
+    def __init__(self, timeout, ports, command):
+        self.timeout, self.ports, self.command = timeout, ports, command
 
     def connect(self):
         """Connect and check HELLO's protocol: (device, hello), or Stop(2)."""
@@ -384,7 +387,10 @@ class Session:
                 % hello.proto
             )
             raise Stop(2)
-        if self.wait_busy:
+        if hello.outdated and self.command not in OUTDATED_TOO:
+            print('refused: %s' % xyf.protocol_problem(text, 'xyf-host'))
+            raise Stop(2)
+        if self.command in WAIT_BUSY:
             call = dev.call
             dev.call = lambda kind, payload=b'', timeout=5.0, **copies: package_store.unless_busy(
                 dev, lambda: call(kind, payload, timeout, **copies), every=0.1
@@ -928,29 +934,17 @@ def files_command(dev, args):
         return 0
     data = args.local.read_bytes()  # put
     start = time.monotonic()
-    code, hashed = put_checked(dev, data, args.remote)
+    code = put(dev, data, args.remote)
     if code:
         return code
     seconds = time.monotonic() - start
-    if not args.no_verify and not hashed:  # a 1.40 write's read-back hashed it already
-        code, same = host_write.holds(dev, args.remote, data)
-        if code:  # the check did not run: not a difference
-            print(
-                'put %s: written, CRC-32 read-back matched; SHA-256 not checked: %s'
-                % (args.remote, P.status_name(code))
-            )
-            return code
-        if not same:
-            print('put %s: NOT verified: SHA-256 differs' % args.remote)
-            return 1
     print(
-        'put %s: %d B in %.2f s (%.1f KiB/s)%s'
+        'put %s: %d B in %.2f s (%.1f KiB/s); stored SHA-256 identical'
         % (
             args.remote,
             len(data),
             seconds,
             len(data) / 1024.0 / max(seconds, 1e-6),
-            '; stored SHA-256 identical' if hashed or not args.no_verify else '',
         )
     )
     return 0

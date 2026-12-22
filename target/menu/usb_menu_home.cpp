@@ -281,7 +281,7 @@ uint32_t home_pump() {
         if (uninstall_turn()) home_reboot(uninstall_restart);
         XYF_LAP(lap_uninstall);
     }
-    boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
+    boot_sweep_turn(); // leftover tmp/ folders, a step per pass
     XYF_LAP(lap_sweep);
     stream_turn(); // a streamed write left without data
     read_stream_turn(); // a read stream left without requests

@@ -1,8 +1,7 @@
 """Opt-in clean-startup fixtures and the conformance runner's connection setup.
 
 HELLO establishes the protocol session, not completion of background recovery. Only tests
-that require clean startup call this barrier, before their measured requests. Older peers
-without storage.space keep their original exchanges. Split from conformance.py (source budget).
+that require clean startup call this barrier, before their measured requests. Split from conformance.py (source budget).
 """
 
 import struct
@@ -56,7 +55,7 @@ class ConformanceConnection:
                     return struct.unpack_from('<I', body)[0]
 
                 try:
-                    wait_startup_ready(self.hello_text, probe, self.reply_cap)
+                    wait_startup_ready(probe, self.reply_cap)
                 except BaseException as error:
                     link.close()
                     if isinstance(error, StartupNotReady):

@@ -38,12 +38,12 @@ KEYS = {  # object kind -> (required, optional)
         set(),
     ),
     'timing': ({'gone_ms', 'back_ms', 'silence_ms'}, set()),
-    'case': ({'name', 'doc', 'effects', 'real_device', 'steps'}, {'rules', 'variant', 'needs', 'why_not', 'given'}),
+    'case': ({'name', 'doc', 'effects', 'real_device', 'steps'}, {'rules', 'needs', 'why_not', 'given'}),
     'given': (set(), {'boot', 'hello', 'files', 'faults'}),
     'file': ({'path', 'data'}, set()),
     'repeat': ({'var', 'from', 'to', 'step'}, set()),
     'expect': (set(), {'status', 'alone', 'fields', 'hello', 'save', 'events', 'replies', 'none_within_ms'}),
-    'hello': (set(), {'prefix', 'keys', 'lacks', 'answers', 'pre_v1'}),
+    'hello': (set(), {'prefix', 'keys', 'lacks', 'answers'}),
     'reply': ({'type', 'seq'}, {'status'}),
     'reconnect': (set(), {'hello', 'ready'}),
     'disconnect': (set(), set()),
@@ -733,8 +733,6 @@ def check_case(spec, data, case, ctx):
     where = case['name']
     if not isinstance(case['doc'], str) or not case['doc']:
         raise CaseError('doc must be text')
-    if case.get('variant', 'v1') not in ('v1', 'pre_v1'):
-        raise CaseError('variant is v1 or pre_v1')
     for rule in case.get('rules', []):
         if rule not in spec.rules:
             raise CaseError('unknown rule %r' % rule)
@@ -1045,17 +1043,10 @@ class Runner(ConformanceConnection):
             pause(self.target, 0.2)
         return None
 
-    @property
-    def pre_v1(self):
-        keys = dict(i.split('=', 1) for i in (self.hello_text or '').split(';') if '=' in i)
-        return not re.fullmatch(r'[0-9a-f]{32}', keys.get('cmds', ''))
-
     # -- cases -------------------------------------------------------------------------------
     def why_skip(self, case):
         if self.real and not case['real_device']:
             return 'not on a real device: %s' % case['why_not']
-        if case.get('variant', 'v1') != ('pre_v1' if self.pre_v1 else 'v1'):
-            return 'needs a %s device; this one is %s' % (case.get('variant', 'v1'), 'pre-v1' if self.pre_v1 else 'v1')
         for need in case.get('needs', []):
             if need in ('sim_control', 'sim_library') and not self.sim_control:
                 return 'needs the simulator (%s)' % need
@@ -1292,12 +1283,11 @@ class Runner(ConformanceConnection):
         for key in h.get('lacks', []):
             if key in keys:
                 raise Fail('hello has key %s, expected none' % key)
-        cmds = keys.get('cmds', '')
-        pre_v1 = not re.fullmatch(r'[0-9a-f]{32}', cmds)
-        if 'pre_v1' in h and pre_v1 != h['pre_v1']:
-            raise Fail('hello is %s, expected %s' % ('pre-v1' if pre_v1 else 'v1', 'pre-v1' if h['pre_v1'] else 'v1'))
+        from xy_forever import usb_proto as P
+
+        hello = P.Hello(text)
         for name in h.get('answers', []):
-            if pre_v1 or not int(cmds, 16) >> self.spec.type_of(name) & 1:
+            if not hello.answers(self.spec.type_of(name)):
                 raise Fail('cmds does not list %s' % name)
 
     def match(self, actual, expected, what):

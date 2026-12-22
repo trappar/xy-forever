@@ -58,7 +58,6 @@
     {"name": "one_outstanding", "text": "One request at a time: send a request, then wait for its reply (or the command's timeout) before sending the next. The device handles requests one by one and its receive buffer is small. One exception (1.33): when `hello` says `pipe` is above 1, a tool may keep up to `pipe` `file.read_stream`, `file.write_data` or `stage.data` requests in flight, all of one transfer (the next sent before the earlier replies came); the device answers them in order. A reply that is missing while a later one arrived was lost on the way: the tool sends that request again (all three answer a resend)."},
     {"name": "hello_first", "text": "Send `hello` first. Until the device has answered a `hello` since it started, it answers every other request with status `state` and does nothing."},
     {"name": "unsupported_types", "text": "A request type this build does not answer gets status `unsupported`. The `cmds` key of the `hello` reply lists the types a build answers; tools send no others and tell the user to update XY Forever instead. A command with an optional build switch is missing from a build without it; a command whose switch is not optional is in every build that has this service (the firmware does not build without it)."},
-    {"name": "pre_v1", "text": "Devices that send `proto=1` and no `cmds` speak 1.0 without the `hello` keys added in 1.1: tools treat every 1.0 command as answered (one the build lacks gets status 2) and expect no status above 13."},
     {"name": "stale_replies", "text": "Tools drop frames whose seq or type does not match the request they wait for, and reset their frame parser after a timeout: a late reply to an earlier request is then ignored."},
     {"name": "link_lost", "text": "After a `link` error, later file commands return `link` at once while the outstanding request remains unresolved. B never resets itself to recover a lost link; a power cycle restores the processors together."},
     {"name": "events", "text": "Events are frames the device sends on its own, with seq 0 and a type of 0x80 or above that is not a reply to the request outstanding. Today there are two, `log` (0xD0) and `progress` (0xD1, since 1.37). Tools accept events at any time, also while waiting for a reply, and ignore types they do not know."},
@@ -119,7 +118,7 @@
         {"name": "info", "type": "text", "encoding": "ascii", "min_bytes": 1, "max_bytes": 256, "doc": "ASCII, `XYF1` and then `key=value` items, separated by `;`; no NUL; at most `max_hello` bytes. The keys are listed below; tools ignore keys they do not know."}
       ]},
       "errors": [],
-      "doc": "Answers in every state. While searching for the device, a tool may send `hello` every 0.1 s on the open port until a reply with status ok arrives. The reply tells the tool what the device supports: the protocol version, the release version and image it runs, the limits and the commands it answers. 1.1 added the keys from `mode` on (and `build`, replaced in 1.15 by `version` and `image`); a device without `cmds` is a pre-v1 device (see the rules)."
+      "doc": "Answers in every state. While searching for the device, a tool may send `hello` every 0.1 s on the open port until a reply with status ok arrives. The reply tells the tool what the device supports: the protocol version, the release version and image it runs, the limits and the commands it answers. 1.1 added the keys from `mode` on (and `build`, replaced in 1.15 by `version` and `image`); a device without `cmds` runs a build before the first release: tools ask to update it."
     },
     {
       "type": "0x02", "name": "diag.status", "symbol": "status", "class": "dev", "since": "1.0", "switch": null,
@@ -1166,7 +1165,7 @@
     "keys": [
       {"name": "service", "since": "1.0", "value": "usb", "doc": "the service that answers"},
       {"name": "role", "since": "1.0", "value": "b", "doc": "the processor that answers"},
-      {"name": "proto", "since": "1.0", "source": "version", "doc": "protocol version `MAJOR.MINOR` (pre-v1 devices: `1`)"},
+      {"name": "proto", "since": "1.0", "source": "version", "doc": "protocol version `MAJOR.MINOR`"},
       {"name": "install", "since": "1.0", "value": "stock-88a06a7e", "doc": "the boot-partition writer `boot.install` uses (the stock bootloader's own, at 0x88a06a7e)"},
       {"name": "version", "since": "1.15", "source": "release", "max_bytes": 11, "doc": "XY Forever release version `MAJOR.MINOR.PATCH` (`0.1.0` the first); builds between two releases carry the same one"},
       {"name": "image", "since": "1.15", "source": "image", "doc": "the os.ldr this boot runs: the first 8 lowercase hex digits of its SHA-256, which name its build (`builds/<image>/`). The device hashes the image the stock bootloader read from the boot partition, however it was installed (`boot.install` or the dev menu), once per boot, before its first `hello` reply; `unknown` when no XY Forever image is there to hash"},
@@ -1188,8 +1187,6 @@
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1.56;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35363b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3046725c31"},
-    {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
      "fields": {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024}, "hex": "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6"},
     {"name": "file.read, file not found", "message": "file.read", "direction": "reply", "seq": 2, "status": "not_found",

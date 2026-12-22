@@ -526,11 +526,11 @@ bool resumable(const char* name, bool folder) {
         if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f'))) return false;
     return folder || (name[22] == '.' && name[23] == 'p' && (name[24] == '0' || name[24] == '1'));
 }
-// A folder of tmp/ whose work is over once the sweep runs: job-* (an older version's build), pkg-*, mtp-* (an older
-// website's upload), rename-* (a website's rename of a firmware: its copy).
+// A folder of tmp/ whose work is over once the sweep runs: pkg-*, mtp-* (a firmware upload the website cut short when
+// 0.5.0 was current, which 0.5.0 leaves), rename-* (a website's rename of a firmware: its copy).
 static bool swept_folder(const char* name) {
-    static const char* const heads[4] = {"job-", "pkg-", "mtp-", "rename-"};
-    for (U32 k = 0; k != 4; ++k) {
+    static const char* const heads[3] = {"pkg-", "mtp-", "rename-"};
+    for (U32 k = 0; k != 3; ++k) {
         U32 i = 0;
         while (heads[k][i] && name[i] == heads[k][i]) ++i;
         if (!heads[k][i] && name[i]) return true;

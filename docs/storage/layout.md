@@ -21,7 +21,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes, files), xyf-pack-v1.sha256
   tmp/pkg-v1-<token>/       host package transaction; -old: detached old package, both swept
   tmp/pkg-mtp-<hex>/        a website upload (MTP) until its check and rename into inbox/ or firmware/; swept
-  tmp/mtp-<hex>/            the same from an older website; swept
+  tmp/mtp-<hex>/            the same from the website of 0.5.0's time, which 0.5.0 never sweeps; swept
   tmp/rename-<hex>/         a firmware the website renames, copied until its rename into firmware/; swept
   tmp/pkg-r-<hex>/, .p0 .p1 the boot plan's pack import staging and progress records (kept for the resume while converged.json says plan running)
   tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (jobs.md); swept by the next one

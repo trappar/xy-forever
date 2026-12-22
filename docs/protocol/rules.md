@@ -15,8 +15,6 @@ Part of the [XY Forever serial protocol 1.56](../PROTOCOL.md).
 - A request type this build does not answer gets status `unsupported`. The `cmds` key of the `hello` reply lists the types a build answers; tools send no others
   and tell the user to update XY Forever instead. A command with an optional build switch is missing from a build without it; a command whose switch is not
   optional is in every build that has this service (the firmware does not build without it).
-- Devices that send `proto=1` and no `cmds` speak 1.0 without the `hello` keys added in 1.1: tools treat every 1.0 command as answered (one the build lacks gets
-  status 2) and expect no status above 13.
 - Tools drop frames whose seq or type does not match the request they wait for, and reset their frame parser after a timeout: a late reply to an earlier request
   is then ignored.
 - After a `link` error, later file commands return `link` at once while the outstanding request remains unresolved. B never resets itself to recover a lost

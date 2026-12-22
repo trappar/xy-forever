@@ -139,6 +139,16 @@ describe('connect', () => {
     expect((await connected(new FakeDevice(() => undefined, newer))).info.outdated).toBe(false);
   });
 
+  test('the released 0.5.0 is managed, by its own hello', async () => {
+    const released =
+      'XYF1;service=usb;role=b;proto=1.48;install=stock-88a06a7e;version=0.5.0;image=4c654de4;mode=product;payload=4160;' +
+      'read=1024;stage=7340032;cmds=0000002000006eea01f700077fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0'; // leak-ok: the command bitmap
+    expect((await connected(new FakeDevice(() => undefined, released))).info).toMatchObject({
+      version: '0.5.0',
+      outdated: false,
+    });
+  });
+
   test('a device without a command list (pre-v1): update XY Forever', async () => {
     const dev = new FakeDevice(() => undefined, PRE_V1_HELLO);
     const error = await connected(dev).catch((e: unknown) => e);

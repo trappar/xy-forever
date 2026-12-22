@@ -167,7 +167,7 @@ class DevEntry(Switch, unittest.TestCase):
         # Select the retained stock image again by id, using the same saved-base operation.
         with package_store.Session(self.dev, sweep=False) as session:
             self.assertEqual(dev_persist.default(session), saved)
-            leftover = self.root / 'xy-forever/tmp/job-old'  # removed after the session: storage is open for writing
+            leftover = self.root / 'xy-forever/tmp/pkg-old'  # removed after the session: storage is open for writing
             leftover.mkdir()
             for name in 'abc':
                 (leftover / name).touch()

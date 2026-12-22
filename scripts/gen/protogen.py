@@ -1777,16 +1777,16 @@ export class FrameParser {
 // ---- hello -------------------------------------------------------------------------------------
 
 /**
- * A hello reply's text. A device without a valid `cmds` is pre-v1 (XY Forever build 153 and
- * earlier): it speaks 1.0 and is taken to answer every 1.0 command.
+ * A hello reply's text. A device without a valid `cmds` (`preV1`: a build before the first release) answers nothing
+ * a client sends: XY Forever has to be updated.
  */
 export class Hello {
   readonly text: string;
   readonly keys: Readonly<Record<string, string>>;
-  /** Protocol version, `MAJOR.MINOR` (`1` on a pre-v1 device). */
+  /** Protocol version, `MAJOR.MINOR` (`1` without one). */
   readonly proto: string;
   readonly major: string;
-  /** The `cmds` bitmap (bit t set: type t answered), null on a pre-v1 device. */
+  /** The `cmds` bitmap (bit t set: type t answered), null without a valid one. */
   readonly cmds: bigint | null;
 
   constructor(text: string) {
@@ -1809,11 +1809,11 @@ export class Hello {
 
   /** Whether this build answers request type `type`. */
   answers(type: number): boolean {
-    return this.cmds === null || ((this.cmds >> BigInt(type)) & BigInt(1)) === BigInt(1);
+    return this.cmds !== null && ((this.cmds >> BigInt(type)) & BigInt(1)) === BigInt(1);
   }
 
   /**
-   * Requests a tool may keep in flight for file.read_stream and file.write_data (1.33 `pipe`; 1 before), and with
+   * Requests a tool may keep in flight for file.read_stream and file.write_data (`pipe`), and with
    * more than 1 their pieces take MAX_DATA bytes.
    */
   get pipe(): number {

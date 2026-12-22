@@ -12,8 +12,7 @@ nothing; `--sim` runs it against the simulator. There is no guard step anywhere 
 The session stage always runs: hold on. Default stages: read, protocol, boot (dry run, restart, keys), writes, mtp;
 `--install BUILD_DIR` adds the install. `--stages` picks stages.
 
-- **Protocol** (after read and install, before any restart): records the HELLO; on a
-  pre-v1 device every step is SKIP "pre-v1 device". On v1:
+- **Protocol** (after read and install, before any restart): records the HELLO (protocol 1.48 or a later 1.x);
   after `--install`, `image=` (the first 8 hex digits of its candidate's SHA-256), `version=` and `cmds`
   must match that build (shows which build runs); `unsupported`, `refused`, `bad_request`, CONTINUE mode 2 `link`, with requests
   that change nothing (a staging is never complete; `stage.end` discards it); HELLO

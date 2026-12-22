@@ -3,7 +3,7 @@ the simulator's TCP endpoint), the request and reply calls (Device) and the wait
 (xyf_host.py) and the developer package's `xyf` (xyf.py) both use it, so its imports must ship with that package.
 
 Protocol (docs/PROTOCOL.md): the HELLO reply's `cmds` lists the commands the device answers; Device refuses to send
-any other. A device without `cmds` (pre-v1, build 153 and earlier) is assumed to answer every 1.0 command.
+any other.
 """
 
 import errno
@@ -24,7 +24,7 @@ from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
 
 # The stock CDC receive ring holds 0x800 bytes and the device drains it
 # 256 bytes per poll; a 4 KiB PUT_DATA frame overflowed it (no reply). One
-# 1 KiB frame (+ 20 bytes framing) is in flight at a time, unless hello says pipe= above 1 (1.33).
+# 1 KiB frame (+ 20 bytes framing) is in flight at a time, unless hello says pipe= above 1.
 PUT_CHUNK = P.ids.PUT_CHUNK
 READ_RANGE = P.ids.MAX_READ  # 4 KiB replies hung B on the stock serial (seen on the device).
 RESEND_S = 3.0  # Device.pipeline: the last request in flight is sent once more when its reply has not come in this
@@ -241,16 +241,9 @@ class Device:
 
     def read_into(self, path, consume, limit=16 << 20, progress=None):
         """Pass each successful piece to consume and return the final status. A short piece ends the file."""
-        info = self.hello_info
-        if info is not None and not info.pre_v1 and info.answers(P.ids.READ_STREAM):
-            piece = P.ids.MAX_DATA if self.hello_info.pipe > 1 else READ_RANGE
-            replies = self._stream_replies(path, piece, limit)
-        else:
-            piece = READ_RANGE
-            replies = (self.read_file(path, at) for at in range(0, limit, piece))
-
+        piece = P.ids.MAX_DATA if self.hello_info.pipe > 1 else READ_RANGE
         done = 0
-        with closing(replies):
+        with closing(self._stream_replies(path, piece, limit)) as replies:
             for code, body in replies:
                 if code:
                     return code

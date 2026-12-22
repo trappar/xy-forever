@@ -1,16 +1,13 @@
 """A put's SHA-256 check of a file over file.hash's limit (too_large) is no mismatch: the host reads it back and
 hashes it, or says plainly it could not check."""
 
-import argparse
 import contextlib
 import hashlib
 import io
 import os
 import struct
-import tempfile
 import unittest
 import zlib
-from pathlib import Path
 from unittest import mock
 
 from xy_forever import device_client, host_write, package_store, transport
@@ -21,24 +18,26 @@ TOO_LARGE = P.ids.S_TOO_LARGE
 
 
 class Dev(xyf_host.Device):
-    """A device in memory: file.hash answers hash_status (the file's SHA-256 when 0); file.read gives what is stored."""
+    """A device in memory: file.hash answers hash_status (the file's SHA-256 when 0); file.read_stream gives what is stored."""
 
     def __init__(self, stored, hash_status=TOO_LARGE, read_status=0):
         super().__init__(None)
         self.stored, self.hash_status, self.read_status = stored, hash_status, read_status
-        self.hello_info = mock.Mock(pre_v1=False)
-        self.hello_info.answers = lambda command: command == P.ids.HASH_FILE
+        self.hello_info = mock.Mock(pipe=1)
         self.reads = 0
 
-    def call(self, command, payload=b'', timeout=None):
+    def call(self, command, payload=b'', timeout=None, again=None):
+        if command == P.ids.READ_STREAM:
+            self.reads += 1
+            offset, length = struct.unpack('<II', payload[-8:])
+            return self.read_status, self.stored[offset : offset + length]
         assert command == P.ids.HASH_FILE
         if self.hash_status:
             return self.hash_status, b''
         return 0, len(self.stored).to_bytes(4, 'little') + hashlib.sha256(self.stored).digest()
 
-    def read_file(self, path, offset):
-        self.reads += 1
-        return self.read_status, self.stored[offset : offset + P.ids.MAX_READ]
+    def pipeline(self, kind, payloads, depth, timeout):
+        return (self.call(kind, payload) for payload in payloads)
 
 
 class UploadTests(unittest.TestCase):
@@ -54,18 +53,19 @@ class UploadTests(unittest.TestCase):
             mock.patch.object(hashlib, 'sha256', wraps=hashlib.sha256) as digest,
             mock.patch.object(zlib, 'crc32', wraps=zlib.crc32) as checksum,
         ):
-            result = host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None)
-        self.assertEqual(result, (0, True))
+            result = host_write.put(dev, data, '/yaffs2/x', say=lambda _: None)
+        self.assertEqual(result, 0)
         digest.assert_called_once_with(data)
         checksum.assert_called_once_with(data)
         self.assertEqual(dev.call.call_args_list[0].args[1], b'/yaffs2/x\0' + header)
 
-    def test_matching_crc_does_not_excuse_a_wrong_readback_hash(self):
+    def test_matching_crc_does_not_excuse_a_wrong_or_missing_readback_hash(self):
         data = b'x'
-        dev = xyf_host.Device(None)
-        end = struct.pack('<III', 1, zlib.crc32(data), 0) + bytes(32)
-        dev.call = mock.Mock(side_effect=[(0, b''), (0, struct.pack('<I', 1)), (0, end)])
-        self.assertEqual(host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None), (1, False))
+        for sha in (bytes(32), b''):
+            dev = xyf_host.Device(None)
+            end = struct.pack('<III', 1, zlib.crc32(data), 0) + sha
+            dev.call = mock.Mock(side_effect=[(0, b''), (0, struct.pack('<I', 1)), (0, end)])
+            self.assertEqual(host_write.put(dev, data, '/yaffs2/x', say=lambda _: None), 1)
 
     def test_a_busy_start_and_a_lost_end_reply_are_asked_again(self):
         data = b'x'
@@ -73,7 +73,7 @@ class UploadTests(unittest.TestCase):
         end = struct.pack('<III', 1, zlib.crc32(data), 0) + hashlib.sha256(data).digest()
         busy, sent = (P.ids.S_BUSY, b''), (0, struct.pack('<I', 1))
         dev.call = mock.Mock(side_effect=[busy, (0, b''), sent, TimeoutError(), busy, (0, end)])
-        self.assertEqual(host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None), (0, True))
+        self.assertEqual(host_write.put(dev, data, '/yaffs2/x', say=lambda _: None), 0)
         self.assertEqual(dev.t.pause.call_count, 2)
 
     def test_stage_rejects_bad_counts_before_progress_or_end(self):
@@ -260,7 +260,7 @@ class AskAgainTests(unittest.TestCase):
         waiting = struct.pack('<I', P.ids.S_WAITING)
         with mock.patch.object(port, 'write', lambda data: port.answer(data, waiting)):
             dev, asked = xyf_host.Device(port), []
-            dev.on_ask, dev.hello_info = asked.append, mock.Mock(pipe=2, pre_v1=False)
+            dev.on_ask, dev.hello_info = asked.append, mock.Mock(pipe=2)
             port.pause = lambda seconds: setattr(port, 'now', port.now + seconds)
             with (
                 mock.patch.object(device_client.time, 'monotonic', lambda: port.now),
@@ -274,7 +274,7 @@ class AskAgainTests(unittest.TestCase):
     def test_a_reads_first_request_is_sent_again(self):
         port = LossyPort(lambda n: [] if n < 3 else [3, 1, 2])
         dev = xyf_host.Device(port)
-        dev.hello_info = mock.Mock(pipe=2, pre_v1=False)
+        dev.hello_info = mock.Mock(pipe=2)
         with mock.patch.object(device_client.time, 'monotonic', lambda: port.now):
             code, body = dev.read_all('/yaffs2/x')
         self.assertEqual((code, body), (0, b'/yaffs2/x\0' + struct.pack('<II', 0, P.ids.MAX_DATA)))
@@ -295,7 +295,7 @@ class HostWriteTests(unittest.TestCase):
     def test_read_back_hashes_each_stream_piece_and_discards_a_partial_digest(self):
         first = b'a' * P.ids.MAX_DATA
         dev = xyf_host.Device(None)
-        dev.hello_info = mock.Mock(pipe=2, pre_v1=False)
+        dev.hello_info = mock.Mock(pipe=2)
         for code in (0, P.ids.S_STORAGE):
             with self.subTest(code=code):
                 dev.call = mock.Mock(side_effect=[(TOO_LARGE, b''), (0, first)])
@@ -313,7 +313,7 @@ class HostWriteTests(unittest.TestCase):
     def test_stream_probes_for_eof_after_a_full_first_piece(self):
         data = bytes(P.ids.MAX_DATA)
         dev = xyf_host.Device(None)
-        dev.hello_info = mock.Mock(pipe=2, pre_v1=False)
+        dev.hello_info = mock.Mock(pipe=2)
         dev.call = mock.Mock(return_value=(0, data))
 
         def pipeline(kind, payloads, depth, timeout):
@@ -324,18 +324,10 @@ class HostWriteTests(unittest.TestCase):
         dev.pipeline = pipeline
         self.assertEqual(dev.read_all('/yaffs2/x', limit=len(data)), (0, data))
 
-    def test_stream_and_ranges_report_progress_from_the_first_piece(self):
-        data = b'x' * P.ids.MAX_READ + b'end'
-        for stream in (False, True):
-            with self.subTest(stream=stream):
-                dev = Dev(data)
-                dev.hello_info = mock.Mock(pipe=1, pre_v1=False)
-                dev.hello_info.answers.return_value = stream
-                dev.call = mock.Mock(return_value=(0, data[:-3]))
-                dev.pipeline = mock.Mock(return_value=iter([(0, b'end')]))
-                progress = []
-                self.assertEqual(dev.read_all('/yaffs2/x', progress=progress.append), (0, data))
-                self.assertEqual(progress, [P.ids.MAX_READ, len(data)])
+    def test_a_read_reports_progress_from_the_first_piece(self):
+        data, progress = b'x' * P.ids.MAX_READ + b'end', []
+        self.assertEqual(Dev(data).read_all('/yaffs2/x', progress=progress.append), (0, data))
+        self.assertEqual(progress, [P.ids.MAX_READ, len(data)])
 
     def test_a_file_over_the_hash_limit_is_read_back_and_hashed(self):
         data = b'a large file'
@@ -350,45 +342,6 @@ class HostWriteTests(unittest.TestCase):
         dev = Dev(data, hash_status=0)
         self.assertEqual(host_write.holds(dev, '/yaffs2/x', data), (0, True))
         self.assertEqual(dev.reads, 0)
-
-    def put(self, dev, data, hashed=False):
-        """xyf-host put of data; hashed: the write's own read-back gave its SHA-256 (1.40)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            local = Path(tmp) / 'file'
-            local.write_bytes(data)
-            args = argparse.Namespace(command='put', local=local, remote='/yaffs2/xy-forever/x', no_verify=False)
-            out = io.StringIO()
-            with mock.patch.object(xyf_host, 'put_checked', return_value=(0, hashed)), contextlib.redirect_stdout(out):
-                code = xyf_host.files_command(dev, args)
-        return code, out.getvalue()
-
-    def test_put_hashed_by_its_read_back_is_not_hashed_again(self):
-        """A 1.40 write's read-back gave the SHA-256: no file.hash, no read-back over USB."""
-        data = b'x' * 100
-        dev = Dev(b'never asked')
-        dev.call = mock.Mock(side_effect=AssertionError('file.hash sent'))
-        code, out = self.put(dev, data, hashed=True)
-        self.assertEqual(code, 0, out)
-        self.assertIn('stored SHA-256 identical', out)
-        self.assertEqual(dev.reads, 0)
-
-    def test_put_of_a_large_file_reports_identical(self):
-        data = b'x' * 100
-        code, out = self.put(Dev(data), data)
-        self.assertEqual(code, 0, out)
-        self.assertIn('stored SHA-256 identical', out)
-
-    def test_put_never_reports_a_mismatch_for_a_check_that_could_not_run(self):
-        data = b'x' * 100
-        code, out = self.put(Dev(data, read_status=TOO_LARGE), data)
-        self.assertEqual(code, TOO_LARGE, out)
-        self.assertNotIn('differs', out)
-        self.assertIn('SHA-256 not checked: too_large', out)
-
-    def test_put_reports_a_real_mismatch(self):
-        code, out = self.put(Dev(b'y' * 100), b'x' * 100)
-        self.assertEqual(code, 1, out)
-        self.assertIn('SHA-256 differs', out)
 
 
 class WriteAreaTests(unittest.TestCase):

@@ -102,8 +102,6 @@ def available():
     return None
 
 
-# --pre-v1: what builds 153 and earlier answer to hello (the simulator takes it from XYF_SIM_HELLO)
-PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
 # The variants `uv sync` builds (host/CMakeLists.txt): name -> product_defines() options. Another one (--version,
 # --crash-trigger) is built on first use (build()).
 VARIANTS = {
@@ -438,7 +436,7 @@ class Simulator:
                     self.advance(10, timeout=min(left, bounds.WAIT_S))
             return code
 
-        wait_startup_ready(dev.hello_info.text, probe)
+        wait_startup_ready(probe)
 
     def advance(self, ms, *, timeout=bounds.WAIT_S):
         """Moves device time ms ahead (both processors' cycle counters and the board's clock) in the simulator's own

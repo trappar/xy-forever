@@ -1,6 +1,6 @@
 """The XY Forever menu's log (target/records/menu_log.hpp): what the menu showed and did, kept on the OP-XY in PATH
 (the last 16 KiB of lines, `b<boot> <seconds>.<ms> <text>`, written at the start, at quiet moments and before a boot into a firmware) and in
-RAM for the running boot (diag.menu_log, protocol 1.34). `xyf-host menu-log` and `xyf logs` read it."""
+RAM for the running boot (diag.menu_log). `xyf-host menu-log` and `xyf logs` read it."""
 
 import time
 
@@ -8,12 +8,6 @@ from xy_forever import usb_proto as P
 
 PATH = '/yaffs2/xy-forever/log/menu.txt'
 FOLLOW_S = 1.0  # how often --follow asks
-
-
-def answers(dev):
-    """Whether the device's HELLO lists diag.menu_log."""
-    info = dev.hello_info
-    return info is not None and not info.pre_v1 and info.answers(P.ids.MENU_LOG)
 
 
 def live(dev, start=0):

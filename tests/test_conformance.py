@@ -1,8 +1,8 @@
 """The conformance suite: protocol/v1.conformance.json validates against the spec and
 every case is interpretable; the validator refuses bad data; the device guard refuses what could
 change a real device beyond the test area; scripts/device/conformance.py runs every case against the
-simulator (and the pre-v1 variant), and prints one NEED line when nothing answers. The TypeScript
-runner of the same file (clients/ts/test/conformance.ts) runs its pre-v1 cases in the client's own suite.
+simulator, and prints one NEED line when nothing answers. The TypeScript
+runner of the same file is clients/ts/test/conformance.ts.
 No device access: every run uses --sim."""
 
 import contextlib
@@ -347,7 +347,7 @@ class SimulatorRunTest(unittest.TestCase):
 
     def run_cases(self, pattern):
         """The cases whose name matches pattern, against a fresh simulator: every one passes, but a case a simulator
-        cannot run (a fixture it lacks, a pre-v1 device) skips."""
+        cannot run (a fixture it lacks) skips."""
         names = sorted(case['name'] for case in data()['cases'] if re.match(pattern, case['name']))
         with tempfile.TemporaryDirectory(prefix='xyf-conf-') as tmp, self.simulator(tmp) as running:
             code, out, summary = run_script(['--sim', running.address, '--keep', '--only', pattern])
