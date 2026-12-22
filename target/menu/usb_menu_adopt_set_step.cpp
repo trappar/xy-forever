@@ -116,7 +116,7 @@ static void content_list(AdoptSlot& a) {
     if (!w.files && a.copy == us::adopt_content) return adopt_fail(a, xc::e_sha256, P::s_refused);
     a.step = cs_open;
 }
-// cs_open: the set's next file opened, its first half asked.
+// cs_open: the set's next file opened.
 static void content_open(AdoptSlot& a) {
     save_lap(xl::p_cset_open);
     ContentSetWork& w = cwork();
@@ -132,9 +132,6 @@ static void content_open(AdoptSlot& a) {
     }
     if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
     a.sha.reset();
-    a.half = 0;
-    if (!content_ask(a))
-        return adopt_fail(a, a.io.link ? xc::e_link : xc::e_read, a.io.link ? P::s_link : P::s_storage);
     a.step = cs_read;
 }
 // The set's file read whole: closed, its line in the list.
@@ -150,38 +147,33 @@ static void content_read_whole(AdoptSlot& a, ContentSetWork& w, const char* rel,
     ++w.file_at;
     a.step = cs_open;
 }
-// cs_read: one half read (A read it while B hashed the one before); the next asked, this one hashed.
+// cs_read: its next bytes hashed; at its end, its line.
 static void content_read(AdoptSlot& a) {
     save_lap(xl::p_cset_read);
-    a.ahead = 0;
-    const file_client::Reply r = file_client::left_poll(true);
-    if (link_lost(a, r)) return;
-    if (r.value < 0 || U32(r.value) > xa::half_bytes) return adopt_fail(a, xc::e_read, P::s_storage);
-    const U32 n = U32(r.value);
-    const uint8_t* data = file_client::stream(a.half * xa::half_bytes, n);
-    a.half ^= 1u;
-    if (n == xa::half_bytes && !content_ask(a)) // a whole half: more may follow (short only at the end)
-        return adopt_fail(a, a.io.link ? xc::e_link : xc::e_read, a.io.link ? P::s_link : P::s_storage);
+    const uint8_t* bytes;
+    const U32 n = adopt_read(a, xc::e_read, bytes);
+    if (n == ~0u) return;
     save_lap(xl::p_cset_sha);
-    a.sha.update(data, n);
+    a.sha.update(bytes, n);
     a.bytes += n;
     ContentSetWork& w = cwork();
     const char* rel = w.pool + w.file_ref[w.file_at];
     const bool catalog = xt::same(rel, xyf::content::catalog);
     if (catalog && w.catalog_n + n <= xo::catalog_max) // kept, to put back when it is not official
-        for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = data[i];
+        for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = bytes[i];
     else if (catalog) w.catalog_n = xo::catalog_max + 1;
-    if (n == xa::half_bytes) return;
+    if (n) return;
     content_read_whole(a, w, rel, catalog);
 }
 // cs_catalog: op1_factory.json, one piece: the official one, or put back, or nothing is written.
 static void catalog_piece(AdoptSlot& a) {
     ContentSetWork& w = cwork();
-    const U32 n = adopt_read(a, xc::e_read);
+    const uint8_t* bytes;
+    const U32 n = adopt_read(a, xc::e_read, bytes);
     if (n == ~0u) return;
     if (n) {
         if (w.catalog_n + n <= xo::catalog_max)
-            for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = a.piece[i];
+            for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = bytes[i];
         else w.catalog_n = xo::catalog_max + 1;
         return;
     }
@@ -222,7 +214,8 @@ static void keep_compare(AdoptSlot& a, ContentSetWork& w) {
 static void keep_piece(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     if (a.in < 0) return keep_open(a);
-    const U32 n = adopt_read(a, xc::e_read);
+    const uint8_t* bytes;
+    const U32 n = adopt_read(a, xc::e_read, bytes);
     if (n == ~0u) return;
     uint8_t* const to = a.leg ? w.catalog : reinterpret_cast<uint8_t*>(w.text);
     U32& got = a.leg ? w.catalog_n : w.text_n;
@@ -230,7 +223,7 @@ static void keep_piece(AdoptSlot& a) {
     if (n) {
         if (got + n > room) got = room + 1; // too large: nothing is copied
         else
-            for (U32 i = 0; i != n; ++i) to[got++] = a.piece[i];
+            for (U32 i = 0; i != n; ++i) to[got++] = bytes[i];
         return;
     }
     if (close_in(a) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
@@ -289,7 +282,7 @@ static void open_output(AdoptSlot& a) {
 static void write_chunk(AdoptSlot& a) {
     const CsOut o = cs_out(a);
     if (a.at != o.n) {
-        const U32 n = o.n - a.at > file_client::chunk ? file_client::chunk : o.n - a.at;
+        const U32 n = o.n - a.at > file_client::piece_max ? file_client::piece_max : o.n - a.at;
         if (a.io.write(a.out, o.data + a.at, n) != int(n)) return adopt_fail(a, xc::e_write, P::s_storage);
         a.at += n;
         return;
@@ -304,10 +297,11 @@ static void write_chunk(AdoptSlot& a) {
 // cs_back: read back: its length and SHA-256 the expected ones.
 static void read_back_output(AdoptSlot& a) {
     const CsOut o = cs_out(a);
-    const U32 n = adopt_read(a, xc::e_verify);
+    const uint8_t* bytes;
+    const U32 n = adopt_read(a, xc::e_verify, bytes);
     if (n == ~0u) return;
     if (n) {
-        a.sha.update(a.piece, n);
+        a.sha.update(bytes, n);
         a.at += n;
         if (a.at > o.n) return adopt_fail(a, xc::e_verify, P::s_storage);
         return;

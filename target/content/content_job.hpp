@@ -40,7 +40,7 @@
 // Older entries establish their association with a sealed blob during first adoption. The staged alias
 // and pending state let the same steps resume after a cut.
 namespace xyf { namespace content {
-static const uint32_t chunk = 1024, max_files = 4096, max_candidates = 16;
+static const uint32_t chunk = 4096, max_files = 4096, max_candidates = 16;
 static const uint32_t text_capacity = 0x100000u;        // each list, the record and the plan
 static const uint32_t work_needed = 4 * text_capacity + 3 * max_files * 12 + 0x100000u;
 enum Error : uint32_t {                                  // job.status `error` values

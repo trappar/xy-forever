@@ -17,11 +17,11 @@
 #include "platform/copy.hpp"
 namespace usb_service {
 // ContentIo (usb_menu_job_slot.hpp): the storage reads and writes every job uses.
-// read_hash's file: the half A's next answer is for, a read left out.
+// read_on's file.
 static struct {
     int fd;
-    U32 half, out;
-} ahead XYF_DATA = {-1, 0, 0};
+    file_client::ReadAhead reads;
+} ahead XYF_DATA = {-1, {0, 0, 0, 0, 0}};
 int ContentIo::fail(const file_client::Reply& r) {
     if (r.outcome == file_client::link) mounted = file_client::mounted_stale;
     if (r.outcome != file_client::refused) link = 1; // nothing more is sent
@@ -32,6 +32,7 @@ int ContentIo::open(const char* p, bool write) {
     if (link || !storage_server::valid_path(p) || (write && !writable(p))) return -1;
     const file_client::Reply r = file_client::open(p, write ? storage_server::write_open_flags : 0u);
     if (r.outcome) return fail(r);
+    if (r.value == ahead.fd) ahead.fd = -1; // (never closed here: op 9 did)
     return r.value >= 0 ? r.value : !write && r.error == file_client::enoent ? -2 : -1;
 }
 int ContentIo::read(int fd, uint8_t* out, U32 n) {
@@ -43,50 +44,26 @@ int ContentIo::read(int fd, uint8_t* out, U32 n) {
 static_assert(sizeof(xyf::blob::Copy::spare) >= file_client::piece_max &&
                   xyf::blob::write_piece <= file_client::piece_max,
               "a copy's spare buffer takes a single read, and it sends whole pieces");
-// The file's next bytes, at most half (one size for the whole file) or a single read into spare.
-static int read_next(ContentIo& io, int fd, U32 half, uint8_t* spare, const uint8_t*& bytes) {
+int ContentIo::read_on(int fd, const uint8_t*& bytes, uint8_t* spare, U32 most) {
     namespace fc = file_client;
-    if (io.link || fd < 0) return -1;
+    if (link || fd < 0) return -1;
     if (fd != ahead.fd) {
         ahead.fd = fd;
-        ahead.half = ahead.out = 0;
+        if (pack_import_active) ahead.reads.begin(fc::import_piece, fc::import_base);
+        else ahead.reads.begin(most);
     }
-    if (!ahead.out && (pack_import_active || fc::left_out())) {
-        const fc::Reply r = fc::read(fd, spare, fc::piece_max);
-        if (r.outcome) return io.fail(r);
-        bytes = spare;
-        return r.value < 0 || U32(r.value) > fc::piece_max ? -1 : r.value;
-    }
-    if (!ahead.out) {
-        const fc::Reply s = fc::read_start(fd, ahead.half * half, half);
-        if (s.outcome) return io.fail(s);
-    }
-    ahead.out = 0;
-    const fc::Reply r = fc::left_poll(true); // bounded (op 0x2a's bound)
-    if (r.outcome) return io.fail(r);
-    if (r.value < 0 || U32(r.value) > half) return -1;
-    const U32 at = ahead.half * half;
-    ahead.half ^= 1u;
-    if (r.value) { // A reads on, to a 0-byte end, while B hashes these
-        const fc::Reply s = fc::read_start(fd, ahead.half * half, half);
-        if (s.outcome) return io.fail(s);
-        ahead.out = 1;
-    }
-    bytes = fc::stream(at, U32(r.value)); // its lines invalidated
-    return r.value;
+    const fc::Reply r = ahead.reads.next(fd, true, bytes, spare);
+    return r.outcome ? fail(r) : r.value;
 }
 int ContentIo::read_keep(int fd, xyf_core::hash::Sha256& sha, uint8_t* spare, const uint8_t*& bytes) {
-    const int n = read_next(*this, fd, file_client::stream_max, spare, bytes);
+    const int n = read_on(fd, bytes, spare);
     return n >= 0 && sha.update(bytes, U32(n)) ? n : -1;
 }
 int ContentIo::read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out, U32 room) {
     const uint8_t* bytes;
-    uint8_t* const spare = files + 64; // the reply buffer: free within the pass
-    if (!out) return read_keep(fd, sha, spare, bytes);
-    const int n = read_next(*this, fd, file_client::stream_piece, spare, bytes);
-    if (n < 0 || U32(n) > room) return n;
-    xyf::bytes::copy(out, bytes, U32(n));
-    return sha.update(bytes, U32(n)) ? n : -1;
+    const int n = read_on(fd, bytes, 0, out ? file_client::stream_piece : file_client::stream_max);
+    if (out && n > 0 && U32(n) <= room) xyf::bytes::copy(out, bytes, U32(n));
+    return n >= 0 && sha.update(bytes, U32(n)) ? n : -1;
 }
 int ContentIo::write(int fd, const uint8_t* data, U32 n) {
     if (link || fd < 0 || !n || n > file_client::piece_max) return -1;
@@ -97,11 +74,8 @@ int ContentIo::write(int fd, const uint8_t* data, U32 n) {
 int ContentIo::close(int fd) {
     if (fd >= 0 && fd == ahead.fd) {
         ahead.fd = -1;
-        if (ahead.out) { // its answer first
-            ahead.out = 0;
-            const file_client::Reply r = file_client::left_poll(true);
-            if (r.outcome) return fail(r);
-        }
+        const file_client::Reply r = ahead.reads.drop(); // its answer first
+        if (r.outcome) return fail(r);
     }
     if (link || fd < 0) return -1;
     const file_client::Reply r = file_client::close(fd);

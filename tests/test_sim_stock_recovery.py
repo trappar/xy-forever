@@ -68,11 +68,11 @@ class StockRecovery(OfficialSetup):
         self.assertEqual(self.check(), (1, 1))
         before = self.sim.status()['to_a']
         self.assertEqual(self.check(), (1, 1))
-        # A read per 8 KiB, and a few requests per file and candidate (1 KiB reads: over 2,300 for the OS alone).
+        # At most a read per 8 KiB, and a few requests per file and candidate (1 KiB reads: over 2,300 for the OS alone).
         size = len(self.os.read_bytes()) + sum(map(len, self.files.values()))
         checked = self.sim.status()['to_a'] - before
         self.assertLess(checked, size // 8192 + 100)
-        self.assertGreater(device_jobs.job_status(self.dev)[1]['steps'], size // 8192)  # a waiting host sees it work
+        self.assertGreater(device_jobs.job_status(self.dev)[1]['steps'], size // READ)  # a waiting host sees it work
         data = self.files['samples/long.wav']
         blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
         # A missing blob is copied from the live file in 8 KiB reads and 4 KiB writes (at 1 KiB: 33 requests more).
@@ -261,7 +261,7 @@ class LargeReads(OfficialSetup):
         self.assertEqual(self.check(), (1, 1))  # the blobs, now all made
         data = self.files[self.LONG]
         blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
-        for body in range(1, len(data) // BODY + 3):  # each one, and the empty read at the end
+        for body in range(1, len(data) // BODY + 2):  # each one
             before, faults = blob.stat().st_ino, self.faults()
             self.sim.set('read_fault_kind', 3)
             self.sim.set('read_fault', body)

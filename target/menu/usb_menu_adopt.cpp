@@ -121,7 +121,7 @@ U32 adopt_begin(const char* id, U32 mode) {
     join(a.folder, xa::tmp, "/adopt-", a.target);
     a.io.link = 0;
     a.in = a.out = -1;
-    a.at = a.error = a.code = a.bytes = a.crc = a.sub = a.debris = a.half = a.ahead = a.removed = a.restored = 0;
+    a.at = a.error = a.code = a.bytes = a.crc = a.sub = a.debris = a.removed = a.restored = 0;
     a.image_bytes = a.mark_xyf = a.mark_open = a.label_n = a.label_on = a.kept_at = a.stock = a.record = 0;
     a.live = a.differ = a.plan_n = a.plan_at = a.from = a.differs = a.keep = 0;
     a.version[0] = 0;
@@ -145,14 +145,10 @@ U32 adopt_begin(const char* id, U32 mode) {
     return P::s_ok;
 }
 void adopt_fail(AdoptSlot& a, U32 error, U32 code) {
-    if (a.ahead) { // the read left out: its answer first (bounded), then the file can close
-        a.ahead = 0;
-        if (file_client::left_poll(true).outcome) a.io.link = 1;
-    }
-    a.error = a.io.lost() ? U32(xc::e_link) : error;
-    a.code = a.io.lost() ? U32(P::s_link) : code;
     if (a.in >= 0) a.io.close(a.in);
     if (a.out >= 0) a.io.close(a.out);
+    a.error = a.io.lost() ? U32(xc::e_link) : error;
+    a.code = a.io.lost() ? U32(P::s_link) : code;
     a.in = a.out = -1;
     a.step = ad_closing;
     settle_begin(); // only when a write was due

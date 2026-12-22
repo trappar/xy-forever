@@ -113,7 +113,7 @@ template<class Io> int source_step(Source& s, Io& io) {
     }
     if (s.stage == 1) {
         const uint32_t limit = s.which ? 0x100000u : xyf_core::json::document_bytes;
-        const uint32_t room = limit - s.bytes, want = room < 1024 ? room : 1024;
+        const uint32_t room = limit - s.bytes, want = room < 4096 ? room : 4096;
         uint8_t extra;
         uint8_t* out = s.which ? s.buffer : s.buffer + s.bytes;
         const int n = io.read(s.fd, want ? out : &extra, want ? want : 1);

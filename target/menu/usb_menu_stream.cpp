@@ -203,13 +203,9 @@ void write_end(uint8_t seq) {
         }
         if (code == P::s_ok && stream_running != stream_crc) code = P::s_crc;
         uint32_t total = 0;
-        // A reads the next 32 KiB while B checks these (read_crc_ahead), when the read-ahead buffer is free (no
-        // MTP operation in flight: a package session's write may run beside one); else 4 KiB reads into the reply
-        // buffer (free until the reply), one after another.
-        if (code == P::s_ok && !mtp_busy() && !file_client::left_out())
-            code = file_client::read_crc_ahead(stream_tmp, stream_size, total, stream_back, mounted, 0);
-        else if (code == P::s_ok)
-            code = file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, files + 64);
+        // Read ahead when the buffer is free (no MTP operation in flight: a package session's write may run beside one).
+        if (code == P::s_ok)
+            code = file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, !mtp_busy());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_running)) code = P::s_crc;
         if (code == P::s_ok) { // the received bytes against write_begin's SHA-256
             if (!stream_hash().finish(digest)) code = P::s_sha;
@@ -248,13 +244,11 @@ void write_end(uint8_t seq) {
 // A job of the menu loop's, so a file of any size is hashed with the menu running: the request opens the file, and
 // each pass (hash_turn) reads and hashes for hash_slice_ms, then the loop goes on (frames, keys, MTP, the serial
 // requests: those that read RAM only answer, every other one busy, home_receive). The reply goes out at the end.
-// The reads: as write_end's read-back's (read_ahead), A reads the next 32 KiB into the read-ahead buffer's other half
-// while B hashes these. A's read stays out across the rest of the pass (hash_out), so A reads while the loop runs: while
-// it is left out, nothing else can take the buffer (read_start and write_start answer busy) and every other request
-// collects it first and keeps its answer for this job. Before an MTP operation runs, mtp_pump has the job take that
-// answer and close its file (hash_suspend), and while one is in flight the job waits, as serial file requests do then
-// (storage_held); then it opens the file again where it stopped. With another owner's request left out
-// and no MTP operation, 4 KiB reads, one by one. The open handle is used only while no op 8 or op 9 went out since the open
+// The reads: file_client's ReadAhead, so A reads the next 32 KiB while B hashes these and while the loop runs. A read left
+// out keeps the buffer (read_start and write_start answer busy), and every other request collects it first and keeps its
+// answer for this job. Before an MTP operation runs, mtp_pump has the job let go of its file (hash_suspend), and while one
+// is in flight the job waits, as serial file requests do then (storage_held); then it opens the file again where it
+// stopped. The open handle is used only while no op 8 or op 9 went out since the open
 // (file_client::mount_epoch, as file.read_stream's); the menu loop's own file work waits meanwhile (transfer_held).
 // Its size counts in 32 bits: too_large past hash_max.
 static const U32 hash_max = 0xffff0000u, hash_slice_ms = 20;
@@ -264,37 +258,22 @@ static int hash_fd XYF_DATA = -1;
 static U32 hash_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 static uint32_t hash_size XYF_DATA = 0; // the bytes hashed so far
 static char hash_path[file_engine::max_path] XYF_DATA = {0};
-static U32 hash_out XYF_DATA = 0; // a read left out on A, into the half hash_half
-static U32 hash_half XYF_DATA = 0;
+static file_client::ReadAhead hash_reads XYF_DATA = {0, 0, 0, 0, 0};
 static U32 hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 static xyf_core::hash::Sha256& hash_sha() { return *reinterpret_cast<xyf_core::hash::Sha256*>(hash_storage); }
 
-// A's answer to the read left out (busy: none left; mounted stale past its bound, as file.read's).
-static file_client::Reply hash_take() {
-    namespace fc = file_client;
-    if (!hash_out) return fc::Reply{fc::busy, 0, 0};
-    hash_out = 0;
-    const fc::Reply r = fc::left_poll(true); // bounded (op 0x2a's bound)
-    if (r.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
-    return r;
-}
 // an MTP operation is about to run (mtp_pump): the job lets go of its file, so the operation has A, the file
 // client and the read-ahead buffer to itself (A opens its read-write window only with nothing of B's open). The read
-// left out is taken and hashed, then the file closed (finish_read's probe: not at EOF); hash_turn opens it again at
-// hash_size once no MTP operation is in flight.
+// left out is dropped and the file closed (finish_read's probe: not at EOF); hash_turn opens it again at hash_size once
+// no MTP operation is in flight.
 static void hash_end(U32 code, bool probe);
 void hash_suspend() {
     namespace fc = file_client;
     if (!hash_active || hash_fd < 0) return;
-    if (hash_out) {
-        const U32 at = hash_half * fc::stream_max;
-        const fc::Reply r = hash_take();
-        if (r.outcome) return hash_end(fc::status(r.outcome), false);
-        if (r.value < 0 || U32(r.value) > fc::stream_max) return hash_end(P::s_storage, false);
-        const U32 n = U32(r.value);
-        if (!n) return hash_end(P::s_ok, false); // EOF
-        hash_sha().update(fc::stream(at, n), n); // its lines invalidated
-        hash_size += n;
+    const fc::Reply r = hash_reads.drop();
+    if (r.outcome) {
+        if (r.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
+        return hash_end(fc::status(r.outcome), false);
     }
     if (mounted == 1 && fc::mount_epoch() == hash_epoch) fc::finish_read(fc::Open{hash_fd, true}, mounted);
     hash_fd = -1;
@@ -302,7 +281,7 @@ void hash_suspend() {
 // The reply, and the file closed (probe: the reads stopped before EOF) while its handle is still A's.
 static void hash_end(U32 code, bool probe) {
     namespace fc = file_client;
-    hash_take(); // a read still out: its answer no longer matters
+    if (hash_reads.drop().outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
     hash_active = 0;
     if (hash_fd >= 0 && mounted == 1 && fc::mount_epoch() == hash_epoch)
         fc::finish_read(fc::Open{hash_fd, probe}, mounted);
@@ -323,9 +302,8 @@ static void hash_end(U32 code, bool probe) {
 // One pass of the menu loop's: the job's reads and hashing for hash_slice_ms. done: the end of the file.
 void hash_turn() {
     namespace fc = file_client;
-    if (!hash_active) return;
+    if (!hash_active || mtp_busy()) return;
     if (hash_fd < 0) { // let go for an MTP operation (hash_suspend): opened again at hash_size once it ended
-        if (mtp_busy()) return;
         U32 code = fc::mount_ready(mounted);
         if (code != P::s_ok) return hash_end(code, false);
         const fc::Reply o = fc::open(hash_path, 0); // op 0x29, O_RDONLY
@@ -333,7 +311,7 @@ void hash_turn() {
         if (o.outcome || o.value < 0) return hash_end(o.outcome ? fc::status(o.outcome) : U32(P::s_storage), false);
         hash_fd = o.value;
         hash_epoch = fc::mount_epoch();
-        hash_half = 0;
+        hash_reads.begin();
         if (hash_size > 0x7fffffffu) return hash_end(P::s_too_large, true); // (lseek's offset: an int)
         const fc::Reply k = fc::seek(hash_fd, int(hash_size)); // op 0x2c, SEEK_SET
         if (k.outcome == fc::link) mounted = fc::mounted_stale;
@@ -343,65 +321,17 @@ void hash_turn() {
     if (mounted != 1 || fc::mount_epoch() != hash_epoch) // the handle is gone (op 9): A closed the file
         return hash_end(mounted == fc::mounted_stale ? U32(P::s_link) : U32(P::s_storage), false);
     const U32 start = now();
-    U32 code = P::s_ok;
-    bool done = false;
-    const bool ahead = !mtp_busy();
-    if (hash_out || (ahead && !fc::left_out())) {
-        for (;;) {
-            if (!hash_out) {
-                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_max, fc::stream_max); // op 0x2a
-                if (s.outcome) {
-                    if (s.outcome == fc::link) mounted = fc::mounted_stale;
-                    code = fc::status(s.outcome);
-                    break;
-                }
-                hash_out = 1;
-            }
-            const fc::Reply r = hash_take();
-            if (r.outcome) {
-                code = fc::status(r.outcome);
-                break;
-            }
-            if (r.value < 0 || U32(r.value) > fc::stream_max) {
-                code = P::s_storage;
-                break;
-            }
-            const U32 n = U32(r.value), at = hash_half * fc::stream_max;
-            if (!n) {
-                done = true; // EOF
-                break;
-            }
-            hash_half ^= 1u;
-            if (ahead && hash_size <= hash_max - n) { // A reads on while B hashes these (and while the loop runs)
-                const fc::Reply s = fc::read_start(hash_fd, hash_half * fc::stream_max, fc::stream_max);
-                if (s.outcome == fc::link) mounted = fc::mounted_stale;
-                if (s.outcome) code = fc::status(s.outcome);
-                else hash_out = 1;
-            }
-            hash_sha().update(fc::stream(at, n), n); // its lines invalidated
-            hash_size += n;
-            if (code != P::s_ok || !hash_out || now() - start >= hash_slice_ms) break;
-        }
-    }
-    if (code == P::s_ok && !done && !hash_out && ahead && hash_size <= hash_max && now() - start < hash_slice_ms) {
-        uint8_t* const piece = files + 64; // the reply buffer: free within the pass
-        while (code == P::s_ok && hash_size <= hash_max && now() - start < hash_slice_ms) {
-            const fc::Reply g = fc::read(hash_fd, piece, fc::piece_max); // op 0x2a
-            if (g.outcome) {
-                if (g.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
-                code = fc::status(g.outcome);
-            } else if (g.value < 0 || U32(g.value) > fc::piece_max) code = P::s_storage;
-            else if (!g.value) {
-                done = true; // EOF
-                break;
-            } else {
-                hash_sha().update(piece, U32(g.value));
-                hash_size += U32(g.value);
-            }
-        }
-    }
-    const bool large = code == P::s_ok && !done && hash_size > hash_max;
-    if (code != P::s_ok || done || large) hash_end(large ? U32(P::s_too_large) : code, large);
+    do {
+        const uint8_t* bytes;
+        const fc::Reply r = hash_reads.next(hash_fd, true, bytes);
+        if (r.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
+        if (r.outcome || r.value < 0) return hash_end(r.outcome ? fc::status(r.outcome) : U32(P::s_storage), false);
+        const U32 n = U32(r.value);
+        if (n > hash_max - hash_size) return hash_end(P::s_too_large, true);
+        hash_sha().update(bytes, n);
+        hash_size += n;
+        if (hash_reads.ended) return hash_end(P::s_ok, false);
+    } while (now() - start < hash_slice_ms);
 }
 
 void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -426,8 +356,7 @@ void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
             hash_fd = o.value;
             hash_epoch = fc::mount_epoch();
             hash_size = 0;
-            hash_out = 0;
-            hash_half = 0;
+            hash_reads.begin();
             hash_sha().reset();
             return hash_turn(); // the first slice now; the reply once the reads reach the end
         }

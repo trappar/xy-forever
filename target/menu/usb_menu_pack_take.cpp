@@ -112,6 +112,7 @@ static U32 take_lost(TakeJob& t, const file_client::Reply& r) {
     t.io.fail(r);
     return P::s_link;
 }
+static U32 take_failed(const TakeJob& t) { return t.io.lost() ? P::s_link : P::s_storage; }
 // The file's whole path (live name) into path.
 static bool take_path(const TakeJob& t, U32 file, char* path) { return join(path, t.live, "/", t.text + t.at[file]); }
 // The frames and the USB while a large file is read or copied (as the import's checkpoint).
@@ -129,19 +130,16 @@ static U32 take_read(TakeJob& t, int fd, bool copy) {
     t.hash.reset();
     U32 total = 0, last = now();
     for (;;) {
-        const file_client::Reply r = file_client::read(fd, t.piece, sizeof(t.piece));
-        if (r.outcome) return take_lost(t, r);
-        if (r.value < 0 || U32(r.value) > sizeof(t.piece)) return P::s_storage;
-        if (!r.value) break;
-        const U32 n = U32(r.value);
-        total += n;
-        if (!t.hash.update(t.piece, n)) return P::s_sha;
-        if (copy) {
-            const auto sent = file_client::put_blob_start(t.piece, n);
-            if (sent.outcome) return take_lost(t, sent);
-            const auto wrote = file_client::left_poll(true);
-            if (wrote.outcome) return take_lost(t, wrote);
-            if (wrote.value != P::s_ok || wrote.error != n) return P::s_storage;
+        const uint8_t* bytes;
+        const int n = t.io.read_keep(fd, t.hash, t.piece, bytes);
+        if (n < 0) return take_failed(t);
+        if (!n) break;
+        total += U32(n);
+        for (U32 at = 0; copy && at != U32(n);) {
+            const U32 k = U32(n) - at < ml::piece_bytes ? U32(n) - at : ml::piece_bytes;
+            if (t.io.put_blob(bytes + at, k)) return take_failed(t);
+            at += k;
+            take_turn(last);
         }
         take_turn(last);
     }
@@ -169,11 +167,10 @@ static U32 take_file(TakeJob& t) {
         return P::s_ok;
     }
     case tf_hash: { // sealed: hashed; its blob's own inode: done
-        const file_client::Reply o = file_client::open(path, 0);
-        if (o.outcome) return take_lost(t, o);
-        if (o.value < 0) return P::s_storage;
-        const U32 code = take_read(t, int(o.value), false);
-        if (t.io.close(int(o.value)) && !code) return P::s_storage;
+        const int fd = t.io.open(path, false);
+        if (fd < 0) return take_failed(t);
+        const U32 code = take_read(t, fd, false);
+        if (t.io.close(fd) && !code) return P::s_storage;
         if (code) return code;
         for (U32 i = 0; i != 32; ++i) t.sha[t.file][i] = t.digest[i];
         t.hashed = true;
@@ -190,10 +187,8 @@ static U32 take_file(TakeJob& t) {
         return P::s_ok;
     }
     case tf_copy: { // into a new sealed file (the live file open first: A takes only its reads meanwhile)
-        const file_client::Reply o = file_client::open(path, 0);
-        if (o.outcome) return take_lost(t, o);
-        if (o.value < 0) return P::s_storage;
-        const int fd = int(o.value);
+        const int fd = t.io.open(path, false);
+        if (fd < 0) return take_failed(t);
         auto opened = file_client::create_blob(t.sealed);
         if (!opened.outcome && opened.value == P::s_storage && t.io.unlink(t.sealed) == 0)
             opened = file_client::create_blob(t.sealed); // one left by a cut
@@ -250,13 +245,12 @@ static U32 take_file(TakeJob& t) {
         t.step = tf_blob;
         return P::s_ok;
     case tf_verify: { // a blob that was there: read back before it is used
-        const file_client::Reply o = file_client::open(t.partial, 0);
-        if (o.outcome) return take_lost(t, o);
-        if (o.value < 0) return P::s_storage;
+        const int fd = t.io.open(t.partial, false);
+        if (fd < 0) return take_failed(t);
         uint8_t want[32];
         for (U32 i = 0; i != 32; ++i) want[i] = t.sha[t.file][i];
-        const U32 code = take_read(t, int(o.value), false);
-        if (t.io.close(int(o.value)) && !code) return P::s_storage;
+        const U32 code = take_read(t, fd, false);
+        if (t.io.close(fd) && !code) return P::s_storage;
         if (code) return code;
         for (U32 i = 0; i != 32; ++i)
             if (want[i] != t.digest[i]) return P::s_sha;

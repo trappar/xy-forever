@@ -72,11 +72,12 @@ static void image_hashed(AdoptSlot& a, const AdoptKind& k, const xyf_core::hash:
 // ad_hash: one piece hashed (the previous os.ldr's marks found).
 static void hash_piece(AdoptSlot& a) {
     const AdoptKind k = adopt_kind(a);
-    const U32 n = adopt_read(a, xc::e_read);
+    const uint8_t* bytes;
+    const U32 n = adopt_read(a, xc::e_read, bytes);
     if (n == ~0u) return;
-    a.sha.update(a.piece, n);
-    a.crc = xyf::crc::update(a.crc, a.piece, n);
-    if (k.previous || k.upgrade) adopt_scan(a, a.piece, n);
+    a.sha.update(bytes, n);
+    a.crc = xyf::crc::update(a.crc, bytes, n);
+    if (k.previous || k.upgrade) adopt_scan(a, bytes, n);
     a.bytes += n;
     if (a.bytes > (k.previous || k.upgrade ? xa::max_image : stock_bytes()))
         return k.previous || k.upgrade ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next(a, true);
@@ -95,13 +96,16 @@ static void drop_previous(AdoptSlot& a) {
 }
 // ad_copy: one piece copied (a kept file's hashed too: its line).
 static void copy_piece(AdoptSlot& a) {
-    const U32 n = adopt_read(a, xc::e_read);
+    const uint8_t* bytes;
+    const U32 n = adopt_read(a, xc::e_read, bytes);
     if (n == ~0u) return;
     if (n) {
-        const file_client::Reply w = a.out < 0 ? file_client::Reply() : file_client::write(a.out, a.piece, n);
-        if (link_lost(a, w)) return;
-        if (a.out >= 0 && w.value != int(n)) return adopt_fail(a, xc::e_write, P::s_storage);
-        if (a.leg) a.sha.update(a.piece, n);
+        for (U32 at = 0; a.out >= 0 && at != n;) {
+            const U32 k = n - at < file_client::piece_max ? n - at : file_client::piece_max;
+            if (a.io.write(a.out, bytes + at, k) != int(k)) return adopt_fail(a, xc::e_write, P::s_storage);
+            at += k;
+        }
+        if (a.leg) a.sha.update(bytes, n);
         a.bytes += n;
         if (!a.leg && a.bytes > a.image_bytes) return adopt_fail(a, xc::e_verify, P::s_sha);
         return;
@@ -116,10 +120,11 @@ static void copy_piece(AdoptSlot& a) {
 }
 // ad_back: read back: the bytes copied.
 static void read_back(AdoptSlot& a) {
-    const U32 n = adopt_read(a, xc::e_verify);
+    const uint8_t* bytes;
+    const U32 n = adopt_read(a, xc::e_verify, bytes);
     if (n == ~0u) return;
     if (n) {
-        a.sha.update(a.piece, n);
+        a.sha.update(bytes, n);
         a.at += n;
         if (a.at > a.bytes) return adopt_fail(a, xc::e_verify, P::s_storage);
         return;

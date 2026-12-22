@@ -95,10 +95,6 @@ XYF_SHARED_CONST char live_catalog[] = "/yaffs2/content/op1_factory.json";
 // content: at most kept_max files beside op1_factory.json, manifest.json and os.ldr.
 const U32 max_files = 4096, max_folders = 1024, max_rel = 160, pool_bytes = 0x40000u, text_bytes = 0x100000u;
 const U32 kept_max = max_files - 3, max_image = 0x1000000u;
-// each file read in halves of file_client's read-ahead buffer (as the pack import): one left out while
-// B hashes the other.
-const U32 half_bytes = file_client::stream_max;
-static_assert(2 * half_bytes <= file_client::stream_capacity, "two halves");
 }
 enum AdoptStep : U32 {
     ad_find = 0,
@@ -153,8 +149,7 @@ enum CsOutput : U32 {
 struct AdoptSlot {
     ContentIo io;
     int in, out;
-    U32 id, step, at, error, code, started_ms, ended_ms, hash, crc, bytes, copy, sub, text_n, debris, total, half,
-        ahead;
+    U32 id, step, at, error, code, started_ms, ended_ms, hash, crc, bytes, copy, sub, text_n, debris, total;
     U32 removed, restored; // what the uninstall's check did (files removed; 1: op1_factory.json put back)
     // the image the hash pass found (its copy is read back against it); its marks (the XY Forever path matched so
     // far, Open-XY's label: "OPEN " matched so far, then its text); the previous entry's next kept file; the content

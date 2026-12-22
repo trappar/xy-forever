@@ -37,7 +37,7 @@ static U32 stored_image(const char* id) {
     if (!xyf::package_record::info(reinterpret_cast<const char*>(r.buffer), got, r.record, info) ||
         !join(r.path, xc::firmware, id, "/os.ldr"))
         return P::s_not_found;
-    code = file_client::read_crc_ahead(r.path, info.bytes, got, crc, mounted, 0);
+    code = file_client::read_crc(r.path, info.bytes, got, crc, mounted, true);
     if (code != P::s_ok) return code;
     return crc == info.crc32 ? P::s_ok : P::s_crc;
 }
@@ -176,7 +176,7 @@ static void report_step() {
     if (r.stage == 6) {
         const U32 cap = xyf_core::json::document_bytes;
         uint8_t extra;
-        const U32 want = cap - r.n < 1024 ? cap - r.n : 1024;
+        const U32 want = cap - r.n < file_client::piece_max ? cap - r.n : file_client::piece_max;
         const int n = r.io.read(r.fd, want ? r.buffer + r.n : &extra, want ? want : 1);
         if (n < 0 || uint32_t(n) > want) {
             report_end(r.io.lost() ? P::s_link : P::s_too_large);
@@ -245,8 +245,9 @@ static void report_step() {
         return;
     }
     if (r.stage == 5) {
-        const int n = r.io.read(r.fd, r.buffer, 1024);
-        if (n < 0 || n > 1024) {
+        const uint8_t* bytes;
+        const int n = r.io.read_keep(r.fd, r.sha, r.buffer, bytes);
+        if (n < 0) {
             report_end(r.io.lost() ? P::s_link : P::s_storage);
             return;
         }
@@ -256,8 +257,7 @@ static void report_step() {
                 return;
             }
             r.bytes += uint32_t(n);
-            r.sha.update(r.buffer, uint32_t(n));
-            for (int i = 0; i != n && r.prefix_n < sizeof(r.prefix); ++i) r.prefix[r.prefix_n++] = r.buffer[i];
+            for (int i = 0; i != n && r.prefix_n < sizeof(r.prefix); ++i) r.prefix[r.prefix_n++] = bytes[i];
             return;
         }
         r.stage = 8;

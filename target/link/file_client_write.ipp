@@ -66,71 +66,28 @@ uint32_t close_write(int fd, volatile uint32_t& mounted) {
 }
 
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                  uint8_t* buffer, xyf_core::hash::Sha256* sha) {
+                  bool ahead) {
     total = 0;
     crc = 0;
-    Reply o = open(path, 0);                                             // op 0x29, read-only
+    const Reply o = open(path, 0);                                       // op 0x29, read-only
     if (o.outcome) return failed(o, mounted);
     if (o.value < 0) return xyf::usbp::s_not_found;
+    ReadAhead file;
+    file.begin();
     U32 code = xyf::usbp::s_ok;
-    uint8_t chunk_bytes[chunk];
-    uint8_t* const into = buffer ? buffer : chunk_bytes;
-    const U32 piece = buffer ? piece_max : chunk;
-    for (U32 guard = 0; guard != (size >> 10) + 4; ++guard) {
-        const Reply g = read(o.value, into, piece);                      // op 0x2a
-        if (g.outcome) return failed(g, mounted);
-        if (g.value < 0) {
+    while (!file.ended && total <= size) {
+        const uint8_t* bytes;
+        const Reply r = file.next(o.value, ahead, bytes);                // op 0x2a
+        if (r.outcome) return failed(r, mounted);                        // (A may still answer it: no close)
+        if (r.value < 0) {
             code = xyf::usbp::s_storage;
             break;
         }
-        if (!g.value) break;
-        crc = xyf::crc::update(crc, into, U32(g.value));
-        if (sha) sha->update(into, U32(g.value));
-        total += U32(g.value);
+        crc = xyf::crc::update(crc, bytes, U32(r.value));
+        total += U32(r.value);
     }
-    const Reply cl = close(o.value);
-    if (cl.outcome) return failed(cl, mounted);
-    return code;
-}
-
-uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256* sha, bool& probe,
-                    volatile uint32_t& mounted) {
-    total = 0;
-    probe = false;
-    U32 half = 0;
-    const U32 reads = size / stream_max + 2; // the full halves, a short one, the 0-byte end
-    Reply r = read_start(fd, 0, stream_max); // op 0x2a, left out
-    for (U32 k = 1;; ++k) {
-        if (r.outcome) return failed(r, mounted); // (not sent, or A's answer late: op 9 next)
-        r = left_poll(true); // bounded (op 0x2a's bound)
-        if (r.outcome) return failed(r, mounted);
-        if (r.value < 0 || U32(r.value) > stream_max) return xyf::usbp::s_storage;
-        const U32 n = U32(r.value), at = half * stream_max;
-        if (!n) return xyf::usbp::s_ok; // EOF
-        half ^= 1u;
-        if (k != reads) r = read_start(fd, half * stream_max, stream_max); // A reads on while B hashes these
-        const uint8_t* bytes = stream(at, n); // its lines invalidated
-        if (crc) *crc = xyf::crc::update(*crc, bytes, n);
-        if (sha) sha->update(bytes, n);
-        total += n;
-        if (k == reads) { // past size: total says so
-            probe = true;
-            return xyf::usbp::s_ok;
-        }
-    }
-}
-
-uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                        xyf_core::hash::Sha256* sha) {
-    total = 0;
-    crc = 0;
-    const Reply o = open(path, 0); // op 0x29, read-only
-    if (o.outcome) return failed(o, mounted);
-    if (o.value < 0) return xyf::usbp::s_not_found;
-    bool probe;
-    const U32 code = read_ahead(o.value, size, total, &crc, sha, probe, mounted);
-    if (mounted == mounted_stale) return code; // a request failed or is still out: no close
-    const Reply cl = close(o.value);
+    const Reply d = file.drop();
+    const Reply cl = d.outcome ? d : close(o.value);
     if (cl.outcome) return failed(cl, mounted);
     return code;
 }

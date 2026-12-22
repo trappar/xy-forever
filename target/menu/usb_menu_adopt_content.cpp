@@ -171,16 +171,6 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
     }
     ++w.folder_at;
 }
-// The next half of file a.in asked into half a.half, left out (read_start); false: not sent (a.io.link: the link).
-bool content_ask(AdoptSlot& a) {
-    const file_client::Reply r = file_client::read_start(a.in, a.half * xa::half_bytes, xa::half_bytes);
-    if (r.outcome) {
-        a.io.fail(r);
-        return false;
-    }
-    a.ahead = 1;
-    return true;
-}
 // One line of the list ("<hex>  <prefix><path>\n") for rel, whose SHA-256 is d, appended to text (n bytes).
 bool content_line(char* text, U32& n, const char* prefix, const char* rel, const uint8_t* d) {
     const U32 p = xt::length(prefix), r = xt::length(rel);
@@ -270,19 +260,12 @@ bool kept_path(AdoptSlot& a, bool copy) {
     const char* rel = cwork().pool + cwork().extra_ref[a.kept_at];
     return copy ? join(a.path, a.folder, "/content/", rel) : content_path(a.path, rel);
 }
-// One piece of a.in into a.piece: its length, or ~0u after a failure (the job ended; error: a bad answer's).
-U32 adopt_read(AdoptSlot& a, U32 error) {
-    const file_client::Reply r = file_client::read(a.in, a.piece, file_client::piece_max);
-    if (r.outcome) {
-        a.io.fail(r);
-        adopt_fail(a, xc::e_link, P::s_link);
-        return ~0u;
-    }
-    if (r.value < 0 || U32(r.value) > file_client::piece_max) {
-        adopt_fail(a, error, P::s_storage);
-        return ~0u;
-    }
-    return U32(r.value);
+// The next bytes of a.in, at bytes: their count, or ~0u after a failure (the job ended; error: a bad answer's).
+U32 adopt_read(AdoptSlot& a, U32 error, const uint8_t*& bytes) {
+    const int n = a.io.read_on(a.in, bytes, a.piece);
+    if (n >= 0) return U32(n);
+    adopt_fail(a, error, P::s_storage);
+    return ~0u;
 }
 // upgrade/'s os.ldr hashed as stock 1.2.1 in this boot (by the OS 1.2.1 entry's adoption).
 // Nothing writes in upgrade/ while XY Forever runs (SAFETY.md: the engine refuses it on both processors, MTP too), so the

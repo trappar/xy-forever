@@ -14,13 +14,16 @@ struct ContentIo {
     static bool writable(const char* p);
     int open(const char* p, bool write);
     int read(int fd, uint8_t* out, U32 n);
-    // The next bytes of a file read only this way, hashed (and copied to out: more than room is returned, not
-    // copied): their count, 0 at the end, -1 failed. A reads ahead into file_client's stream buffer meanwhile, also
-    // across menu passes, and close() takes the read still out. While a job runs, MTP's operations wait before they
-    // use that buffer (mtp_prepare); a pack import's source owns it, so there the reads go one by one.
+    // The next bytes of a file read only this way, at bytes: their count, 0 at the end, -1 failed. A reads ahead into
+    // file_client's stream buffer meanwhile, also across menu passes, and close() takes the read still out. The bytes
+    // stay until the file's next read or close, as nobody else reads into that buffer while a job runs (mtp_prepare holds
+    // MTP's operations); read singly, while another's request is out, only with a spare (piece_max bytes). Beside a pack
+    // import's source the buffer is the part the source leaves free.
+    int read_on(int fd, const uint8_t*& bytes, uint8_t* spare = 0, U32 most = file_client::stream_max);
+    // The same, hashed (and copied to out: more than room is returned, not copied). With out in 8 KiB pieces: with
+    // 32 KiB ones, a USB answer took 0.9 s in both first stock checks timed after a start.
     int read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out = 0, U32 room = 0);
-    // The same for a copy: bytes is their place, in that buffer or in spare (piece_max bytes). They stay until the
-    // file's next read or close: the read ahead is out till then, so nobody else can start one into the buffer.
+    // The same for a copy, whose bytes stay.
     int read_keep(int fd, xyf_core::hash::Sha256& sha, uint8_t* spare, const uint8_t*& bytes);
     int write(int fd, const uint8_t* data, U32 n);
     int close(int fd);

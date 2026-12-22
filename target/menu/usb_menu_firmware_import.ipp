@@ -45,35 +45,27 @@ static U32 firmware_extract(PackImportJob& j, U32 index, uint8_t* hex) {
     return P::s_ok;
 }
 
-// s_ok, s_sha (another size or other bytes), or why the file could not be read.
-static U32 firmware_verify(PackImportJob& j, const char* path, U32 size, const uint8_t* expected) {
+// path read whole: s_ok, s_sha (another size, or not expected's bytes), or why it could not be read. crc: its CRC-32.
+// expected 0: only that. The source's own read is collected first, so A can read ahead here.
+static U32 firmware_verify(PackImportJob& j, const char* path, U32 size, const uint8_t* expected, U32* crc = nullptr) {
+    j.source.settle(); // (a failed one fails the source's next read)
     const int fd = j.io.open(path, false);
     if (fd < 0) return P::s_storage;
     j.hash.reset();
-    U32 bytes = 0, code = P::s_storage;
+    U32 total = 0, code = P::s_ok;
+    if (crc) *crc = 0;
     for (;;) {
-        if (!pack_import_checkpoint(&j)) {
-            code = P::s_cancelled;
-            break;
-        }
-        const auto r = file_client::read(fd, j.pending, sizeof(j.pending));
-        if (r.outcome) {
-            j.io.fail(r);
-            break;
-        }
-        if (r.value < 0) break;
-        if (U32(r.value) > size - bytes) {
-            code = P::s_sha;
-            break;
-        }
-        if (!r.value) {
-            pack_hash::Digest d;
-            code = bytes == size && j.hash.finish(d) && xc::hash_equal(expected, d.bytes) ? P::s_ok : P::s_sha;
-            break;
-        }
-        if (!j.hash.update(j.pending, U32(r.value))) break;
-        bytes += U32(r.value);
+        const uint8_t* bytes;
+        const int n = pack_import_checkpoint(&j) ? j.io.read_on(fd, bytes) : -2;
+        if (n < 0) code = n == -2 ? P::s_cancelled : P::s_storage;
+        else if (U32(n) > size - total || (!n && total != size)) code = P::s_sha;
+        if (code || !n) break;
+        if (expected && !j.hash.update(bytes, U32(n))) code = P::s_storage;
+        if (crc) *crc = xyf::crc::update(*crc, bytes, U32(n));
+        total += U32(n);
     }
+    pack_hash::Digest d;
+    if (!code && expected && (!j.hash.finish(d) || !xc::hash_equal(expected, d.bytes))) code = P::s_sha;
     return j.io.close(fd) ? U32(P::s_storage) : code;
 }
 
@@ -258,24 +250,6 @@ U32 firmware_window(PackImportJob& j) {
     return firmware_retain(j, path, firmware_buffer(), os.size, j.os_hash);
 }
 
-// The CRC-32 of a held blob's bytes, read back.
-static U32 firmware_blob_crc(PackImportJob& j, const char* path, U32& crc) {
-    const int fd = j.io.open(path, false);
-    if (fd < 0) return P::s_storage;
-    U32 code = P::s_ok;
-    for (crc = 0; !code;) {
-        const auto r = file_client::read(fd, j.pending, sizeof(j.pending));
-        if (r.outcome) j.io.fail(r);
-        if (r.outcome || r.value < 0) code = P::s_storage;
-        else if (!r.value) break;
-        else {
-            crc = xyf::crc::update(crc, j.pending, U32(r.value));
-            if (!pack_import_checkpoint(&j)) code = P::s_cancelled;
-        }
-    }
-    return j.io.close(fd) ? U32(P::s_storage) : code;
-}
-
 // A name's value in j.name_keys, by which a list's line finds its member: the names decide, never the value alone.
 template<class C> static uint16_t firmware_name_key(const C* name, U32 size) {
     U32 key = size;
@@ -327,9 +301,10 @@ static U32 firmware_match(PackImportJob& j, U32 bytes) {
         U32 code = P::s_ok, crc = e.crc32;
         // An installed firmware's file whose bytes were sent is suspected.
         const bool installed = j.installed && !j.plan, suspected = installed && j.source.sent(zip_at + e.local_offset);
-        if (j.stock || j.hashed || suspected) code = firmware_verify(j, path, e.size, hash);
-        if (!code && !(j.installed && j.plan) && !official_file(e.name + j.layout.relative_at, hash, crc))
-            code = firmware_blob_crc(j, path, crc);
+        const bool rehash = j.stock || j.hashed || suspected;
+        const bool unmarked = !(j.installed && j.plan) && !official_file(e.name + j.layout.relative_at, hash, crc);
+        if (rehash || unmarked)
+            code = firmware_verify(j, path, e.size, rehash ? hash : nullptr, unmarked ? &crc : nullptr);
         if (code == P::s_cancelled || j.io.lost()) return code;
         if (code || crc != e.crc32) continue; // unpacked
         for (U32 i = 0; i != 64; ++i) j.references[j.refs][i] = hash[i];
@@ -354,13 +329,13 @@ __attribute__((noinline)) static U32 firmware_same(PackImportJob& j) {
     char path[file_engine::max_path];
     if (!join(path, firmware_root, "/", j.firmware.id) || !join(path, path, "/os.ldr")) return P::s_refused;
     U32 crc = 0;
-    U32 code = firmware_blob_crc(j, path, crc);
+    U32 code = firmware_verify(j, path, j.entries[j.os_index].size, nullptr, &crc);
     if (code || crc != j.entries[j.os_index].crc32) return code ? code : U32(P::s_sha);
     for (U32 i = 0; i != j.refs; ++i) {
         const auto& e = j.entries[j.ref_members[i]];
         if (official_file(e.name + j.layout.relative_at, j.references[i], e.crc32)) continue;
         firmware_blob_path(j, i, path);
-        if ((code = firmware_blob_crc(j, path, crc))) return code;
+        if ((code = firmware_verify(j, path, e.size, nullptr, &crc))) return code;
         if (crc != e.crc32) return P::s_sha;
     }
     return P::s_ok;
