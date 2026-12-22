@@ -79,6 +79,7 @@ const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
 const U32 job_work_end = menu_log_area;
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
 extern const char job_tmp[];
+bool resumable(const char* name, bool folder);
 const U32 uninstall_kind = 5;
 void uninstall_view(JobView& view);
 enum JobState : U32 { job_none = 0, job_busy, job_ended };

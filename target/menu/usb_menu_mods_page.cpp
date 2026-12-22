@@ -229,6 +229,15 @@ bool pack_records_left(const char* id) {
     uint8_t runs = 0;
     return file_client::mount_ready(mounted) == P::s_ok && pack_record_read(id, source, runs);
 }
+bool import_paused() {
+    ContentIo io;
+    io.link = 0;
+    char name[file_client::max_name + 1];
+    uint32_t kind = 0;
+    for (U32 i = 0; io.list_one(job_tmp, i, name, kind) > 0; ++i)
+        if (kind == 1 && resumable(name, true)) return true;
+    return false;
+}
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     namespace xpk = xyf::packs;
     out[0] = 0;

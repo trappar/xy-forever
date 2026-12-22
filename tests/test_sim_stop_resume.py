@@ -170,17 +170,17 @@ class ImportStopResume(unittest.TestCase):
         self.dev = self.connect(startup_ready=True)
         self.until(lambda: (self.mark() or '').startswith(FINISHED), 'the plan finished')
 
-    def cut_replacement(self):
+    def cut_replacement(self, blobs=False):
         """The imported pack marked for deletion and its .tfw put in again, turned on: the power cut once the new copy
-        is in and its .tfw gone, before the marks are cleared. The next start keeps the new copy."""
+        is in and its .tfw gone, before the marks are cleared; or (blobs) in its blob phase, a member's file its blob,
+        not linked back. The next start keeps the new copy."""
         tfw = self.inbox / 'test.tfw'
         self.save('delete', 'fixture', ('fixture', 'fixture'))
         tfw.write_bytes(I.signed(I.container(I.package(self.rows))))
         self.save('enable', 'test.tfw', ('fixture,test.tfw', 'fixture'))
         # the delete's two, the import's blobs, its records, its pack, its link; then the settings
-        self.cut_plan(
-            PLAN_RENAMES + 2 + BLOB_RENAMES + 3 + 1, lambda: (self.live.exists(), tfw.exists()), (True, False)
-        )
+        rename = PLAN_RENAMES + 2 + (BLOB_RENAMES // 2 if blobs else BLOB_RENAMES + 3) + 1
+        self.cut_plan(rename, lambda: (self.live.exists(), tfw.exists()), (not blobs, blobs))
         self.imported()
 
     def cut_delete(self):
@@ -379,6 +379,7 @@ class ImportStopResume(unittest.TestCase):
         self.sim.wait_listening(30.0)
         self.dev = self.connect(startup_ready=True)
         self.until(lambda: not any((self.root / TMP).iterdir()), 'the sweep')
+        self.cut_replacement(blobs=True)
         self.failed_delete()
 
 

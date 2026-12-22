@@ -484,7 +484,7 @@ U32 walk_step(Walk& w, uint8_t* page, U32 room) {
 }
 // the boot plan's resumable work in tmp/: an import's staging pkg-r-<16 hex> (usb_menu_pack_import.cpp), a
 // folder; the import's progress records pkg-r-<16 hex>.p0 and .p1, files.
-static bool resumable(const char* name, bool folder) {
+bool resumable(const char* name, bool folder) {
     U32 n = 0;
     while (name[n]) ++n;
     if (n != (folder ? 22u : 25u) || name[3] != '-' || name[4] != 'r' || name[5] != '-') return false;

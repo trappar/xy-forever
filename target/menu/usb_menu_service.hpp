@@ -245,6 +245,8 @@ uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
 // Whether pack id's records are there (asked when its folder is gone: its delete was cut or failed and is not over).
 bool pack_records_left(const char* id);
+// Whether tmp/ holds an import that a STOP or a cut left to be resumed.
+bool import_paused();
 // Whether a write is still closing, after which the menu lists the library again.
 bool library_settling();
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);

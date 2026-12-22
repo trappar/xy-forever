@@ -530,6 +530,15 @@ uint32_t pack_scan_step() {
         if (base_doomed(row)) xpk::add(pk_plan, xpk::op_delete, xpk::inbox_first + i);
         else if (!sv.waiting) xpk::add(pk_plan, xpk::op_import, xpk::inbox_first + i);
     }
+    // Freeing space again after a cut, the deletes done: a member's blob an import left without its link back would go
+    // too. That import began after the space was freed, so it ends first.
+    bool deletes = false;
+    for (uint32_t k = 0; k != pk_plan.count; ++k) deletes = deletes || pk_plan.steps[k].op == xpk::op_delete;
+    if (sv.why == why_resume && !deletes && pk_plan.count && pk_plan.steps[0].op == xpk::op_collect &&
+        usb_menu::import_paused()) {
+        for (uint32_t k = 1; k != pk_plan.count; ++k) pk_plan.steps[k - 1] = pk_plan.steps[k];
+        pk_plan.steps[pk_plan.count - 1] = {xpk::op_collect, 0, 0};
+    }
     if (late != ~0u) { // the default's delete, then a collect (its blobs), run after the switch: the plan's last steps
         const uint32_t row = xpk::max_packs + late;
         uint32_t n = 0, freed = 0;
