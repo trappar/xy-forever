@@ -54,16 +54,16 @@ class Progress(unittest.TestCase):
         first = list(fb)
         self.assertEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), TONE_ACCENT)  # dot 100: the position
         lib.mods_progress(1200)  # the same blink phase
-        lib.mods_update(fb)
+        self.assertFalse(lib.mods_update(fb))
         self.assertEqual(first, list(fb))  # nothing new: nothing drawn
         lib.mods_progress(1700)  # the other phase: only the dot at the position
-        lib.mods_update(fb)
+        self.assertTrue(lib.mods_update(fb))
         self.assertEqual(moved(first), {p for p in dot(100) if self.pixel(*p) != 0})
         self.assertNotEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), TONE_ACCENT)
         blinked = list(fb)
         lib.mods_saving(1, 200, 400)
         lib.mods_progress(1800)
-        lib.mods_update(fb)
+        self.assertTrue(lib.mods_update(fb))
         self.assertEqual(self.pixel(23 + 2, 44 + 5 * 11 + 2), TONE_ACCENT)  # dot 200: lit when it moves
         count = lambda x, y: x >= 320 and 165 <= y <= 185
         changed = set().union(*(dot(i) for i in range(100, 201)))

@@ -83,7 +83,7 @@ void draw_dot(uint16_t* fb, uint32_t i, Color c) {
 Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
     return i < at ? ui::tone::fg : i > at ? ui::tone::dark : blink ? ui::tone::dim_accent : ui::tone::accent;
 }
-void progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
+bool progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
     Texts x;
     texts(p, x);
     const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u) |
@@ -94,6 +94,8 @@ void progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, 
     const uint32_t at = ui::scale(uint32_t(dots), plan_bar(p), bar_full);
     if (!f.drawn || f.job != p.job || f.title != head || f.done != at) f.moved = p.ms; // lit when it moves, then blinks
     const uint32_t blink = p.ms > f.moved ? ((p.ms - f.moved) >> 9) & 1u : 0u; // about every 0.5 s
+    if (f.drawn && f.job == p.job && f.title == head && f.done == at && f.blink == blink && f.step == detail)
+        return false;
     if (!f.drawn || f.job != p.job || f.title != head) {
         ui::Frame frame; // field by field: no memset in the cold build
         frame.title = x.title;
@@ -151,6 +153,7 @@ void progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, 
         ui::font::draw(fb, end, count_y, x.count + split, ui::font::small, ui::tone::label, black);
         f.step = detail;
     }
+    return true;
 }
 }
 
@@ -173,7 +176,7 @@ const char* count_text(const Progress& p, char* out, uint32_t bytes) {
     return out;
 }
 
-void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {
-    progress_screen(fb, progress, chrome, frame);
+bool draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {
+    return progress_screen(fb, progress, chrome, frame);
 }
 }}

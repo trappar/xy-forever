@@ -88,7 +88,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         draw_lines(fb, service_title, lines, 4, service_foot, &chrome);
     } else if (kind == xs::progress) {                // the progress screen, from the home menu
         const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false, false}; // no USB mark in a boot
-        xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame); // as of now
+        if (!xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame) && !where_shown)
+            flush_to = 0;
         return;
     } else {
         const char* status = ui_status;
@@ -155,6 +156,11 @@ void present() {
     flush_from = 0;
     flush_to = framebuffer_bytes;
     draw_screen(reinterpret_cast<uint16_t*>(word(framebuffer)), kind); // full repaint (a saver frame: its boxes)
+    if (kind == xyf::screen::progress && !flush_to) { // unchanged count, dots and text, no wait label
+        presented_at = cycles_div1024(); // check again at the normal frame rate
+        presenting = 0;
+        return;
+    }
     where_draw(reinterpret_cast<uint16_t*>(word(framebuffer)));    // a long wait's code (key_ui_where.ipp)
     flush_framebuffer(word(framebuffer), flush_from, flush_to);
     const uint32_t drawn = cycles_div1024();
