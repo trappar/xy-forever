@@ -778,7 +778,9 @@ class SimulatorTest(unittest.TestCase):
         )
 
     def call_while_advancing(self, dev, kind, payload, ms, timeout=8.0):
-        """dev.call in a thread while the device clocks jump ms ahead (B waits on A's reply)."""
+        """dev.call in a thread while the device clocks jump ms ahead (B waits on A's reply). Only these advances move
+        the clock (hold_clock): B's wait would run it on until this thread looks, seconds of device time later on a busy
+        host, and ms on top of that can pass A's 10 s idle window (it halts, and never answers)."""
         reply = {}
 
         def run():
@@ -788,6 +790,7 @@ class SimulatorTest(unittest.TestCase):
                 reply['error'] = e
 
         before = self.sim.status()
+        self.sim.set('hold_clock', 1)
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
         # The jump counts only once B waits on the request the fault keeps unanswered: the fault took
@@ -803,6 +806,7 @@ class SimulatorTest(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, 'B never waited on the request: %s' % now)
             self.sim.advance(5)
         self.sim.advance(ms)
+        self.sim.set('hold_clock', 0)
         thread.join(timeout + 1.0)
         self.assertIn('r', reply, reply.get('error'))
         return reply['r']
