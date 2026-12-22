@@ -105,8 +105,6 @@ class Held(OfficialSetup):
             listing.unlink()
         self.add(archive(self.files))
         self.entry('opxy-126', self.files)
-        self.add(archive(self.files, version=(1, 2, 7, 0)))
-        self.entry('opxy-127', self.files)
 
     def test_a_damaged_file_that_is_needed_is_refused(self):
         self.add(archive({**self.files, 'samples/new.wav': b'new' * 99}, damaged=['samples/new.wav']))
