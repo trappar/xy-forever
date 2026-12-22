@@ -18,7 +18,7 @@ while the first is in use. Simply adding another pending write on B can therefor
 data still in use on A. Keep one write request outstanding until independent body ownership
 or the complete serialization contract is established. The simulator serializes A's body
 placement until its current request answers (`host/sim/link.cpp: a_service`); it cannot prove
-the stock interrupt's backpressure.
+the stock interrupt's backpressure. It stops B with an error at a second write sent before the first is answered.
 
 The stock OS's two 16 KiB MTP upload buffers overlap USB receive with one writer task;
 they do **not** mean two simultaneous storage requests. The writer (`8d5c112c`) calls

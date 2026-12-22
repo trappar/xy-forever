@@ -297,13 +297,11 @@ class RanDeleted(I.PackSetup):
 
     def again(self, seed):
         """The disk as seed, from a power-on holding PLAY."""
-        self.sim.set('cut_after', 0)
-        self.sim.set('cut_off', 1)
         self.dev.t.close()
-        self.sim.control('cut')
+        self.sim.stop()
         shutil.rmtree(self.root)
         shutil.copytree(seed, self.root, symlinks=True)
-        self.sim.control('power play')
+        self.sim.start()
         self.menu()
 
     def menu(self):

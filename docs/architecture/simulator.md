@@ -16,7 +16,7 @@ framing of its own). Code reaches the device only after it passes here.
   peer_boot, trace_slot. Each processor is a process; the stock 1.2.1 image (private) is in its memory, so every
   identity CRC checks real bytes; SDRAM survives a processor reset.
 - **Stood in for** (`host/sim/`): the stock calls (USB CDC = the TCP port, open only while USB is on, so a restart
-  drops the client and the port comes back; the SPI link = a board relay, A's stock ISR answers generic ops and
+  drops the client and the port comes back; the SPI link = a ring in shared memory per processor (by way of the board while a link fault is set), A's stock ISR answers generic ops and
   queues class requests in the pool slot; the stock request builders B's client uses; A's executors; yaffs = a
   host folder with read-only/read-write mounts and media gates; the boot partition = a file, two slots, header
   last, the other erased even on verify failure; model encryption below), the retained cold state, `cold.cpp` (its policy is extracted; an OS
@@ -26,7 +26,7 @@ framing of its own). Code reaches the device only after it passes here.
   `key_ui_menu.ipp`, hosted; `XYF_SIM_LOG` adds their log lines). The log names each screen key_ui draws
   ("frame: progress at N ms", by `screen.hpp`), where it presents.
 - **Device time** (`host/sim/clock.cpp`, every run: tests, `uv run -m xyf_dev.sim`, the web app, `conformance.py
-  --sim`): a clock only the simulator moves, never host time. The board steps it (1 ms after activity, doubling
+  --sim`): a clock only the simulator moves, never host time. The last processor to be idle (or the board) steps it (1 ms after activity, doubling
   up to 10 ms, 100 ms with B at rest, never past a known event: a reset delay, a delayed link message, a fault's delay, a held key's
   repeat) only while both processors are idle (no link message in flight, each main thread in a wait or polling the clock with nothing
   done) and something is due: an `advance`, a board event, B waiting on device time away from its menu loop's
@@ -35,7 +35,7 @@ framing of its own). Code reaches the device only after it passes here.
   to rest). Otherwise it stands still and every process blocks with no CPU: an idle device's own timers
   (keepalives, a deferred save, an idle window's close, a frame's idle reset) wait for an `advance`, which is how
   a host's pause reaches the device (host tools pause with `transport.sim_pause`, tests with `Simulator.advance`,
-  `until`, `settle`: until nothing is done). A relayed message and a busy processor's clock reads add their
+  `until`, `settle`: until nothing is done). A link message and a busy processor's clock reads add their
   own time, so no device time-out depends on host load (host/sim/clock.cpp has the rule). `uv run -m xyf_dev.sim`
   (`mise run sim`, a web page's `?sim=PORT`, a script) passes the binary `--idle-wall`: where the clock would stand
   still it follows the wall instead, so a person sees the device's own timers fire (a deferred save is written). Tests

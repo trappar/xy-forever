@@ -15,7 +15,7 @@ U32 session_enter();
 void mtp_pump();
 #if defined(XYF_MTP_USB)
 bool mtp_live();
-bool h_deliver(const uint8_t* data, uint32_t n);
+uint32_t h_deliver(const uint8_t* data, uint32_t n);
 uint32_t h_pending();
 uint32_t h_length();
 uint32_t h_take(uint8_t* out, uint32_t n);

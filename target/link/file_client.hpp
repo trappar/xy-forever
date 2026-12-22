@@ -36,8 +36,8 @@ static const uint32_t record_bytes = 0x34, space_bytes = 0x0c, entry_bytes = 0x1
 static const uint32_t mounted_stale = 2, emfile = 24;                 // read_file; A's errno EMFILE
 // b session scratch (DMA-able): the path (240 bytes with the NUL) and one request or reply body. The body
 // buffer holds piece_max, the stock client's own piece (its fflush 889f6f54 writes at most 0x1000 per 0x2b; A's
-// read executor streams 0x1000 per body), in the free 4 KiB below log_frame (usb_menu.hpp: rx_chunk ends at
-// 0x8b80c800); read and write take up to piece_max, every other caller still moves chunk.
+// read executor streams 0x1000 per body), in the free 4 KiB below log_frame (usb_menu.hpp); read and write
+// take up to piece_max, every other caller still moves chunk.
 static const uint32_t path_buffer = 0x8b80f000u, data_buffer = 0x8b80d000u, data_capacity = 0x1000u;
 static const uint32_t piece_max = data_capacity;
 static_assert(data_capacity >= chunk && data_capacity >= entry_bytes, "one body fits the client's buffer");
@@ -255,14 +255,14 @@ uint32_t close_write(int fd, volatile uint32_t& mounted);
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                   uint8_t* buffer = 0, xyf_core::hash::Sha256* sha = 0);
 // read_crc in stream_max reads left out into the read-ahead buffer's two halves (read_start), so A reads the next
-// half while B takes the CRC-32 and SHA-256 of this one. Every byte to EOF, as read_crc's (at most size / stream_max + 2
+// half while B takes this one's CRC-32 (and SHA-256, given sha). Every byte to EOF, as read_crc's (at most size / stream_max + 2
 // reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
 uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                        xyf_core::hash::Sha256& sha);
+                        xyf_core::hash::Sha256* sha);
 // read_crc_ahead's reads on a file the caller opened and closes (file.hash: crc 0, SHA-256 only). probe: the reads
 // stopped past size, not at EOF (finish_read's 1-byte probe due before the close). mounted not stale on entry
 // (after mount_ready); a request that failed or went unanswered leaves it stale (A may still answer): no close then.
-uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256& sha, bool& probe,
+uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256* sha, bool& probe,
                     volatile uint32_t& mounted);
 // COPY, the checks before B reads the source: op 8 when needed, then a stat of the target (as
 // file.list's; found: s_state, error eexist) and of its folder (missing: s_not_found, error enoent).

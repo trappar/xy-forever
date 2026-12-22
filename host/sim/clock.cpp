@@ -1,7 +1,8 @@
 // The device clock: both processors' cycle counters and the board's clock (reset delays, bootloader
 // start times, delayed link messages, fault delays). Device time is Shared::clock_ns, and only the simulator
 // moves it: the host's clock never does, so a run is limited only by the host's compute, never paced to it.
-//  - The board steps it only while both processors are idle: no link message in flight either way, and each
+//  - The last processor to be idle steps it (clock_turn(); or the board, after an event of its own), only while both
+//    are: no link message in flight either way, and each
 //    main thread either waits in idle_pause() (B's stock request, a bootloader's wait, the menu loop's pause,
 //    a fault's delay) or has read the clock idle_reads times running with nothing done in between (the
 //    device's polling loops).
@@ -27,7 +28,7 @@
 //  - A step goes no further than the next known event (a processor's bounded wait's end too); it is 1 ms after
 //    any activity and doubles while nothing happens, up to max_step (max_rest_step with B at rest; the device's
 //    own timers are not known events, but for a held key's next repeat: they fire within that).
-//  - It also moves by a relayed link message's transfer time (link_ns + link_byte_ns per byte) and, while a
+//  - It also moves by a link message's transfer time (link_ns + link_byte_ns per byte) and, while a
 //    processor is busy (just after activity), by read_ns per clock read, so work takes device time.
 // A processor that is busy (computing, or waiting for the other) stops the clock: its slowness on a busy
 // host never reaches the device's time-outs, and a test's outcome does not depend on host load.
@@ -36,6 +37,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
 #include <time.h>
@@ -60,39 +62,34 @@ uint32_t usb_conn = 0;
 bool usb_ready = false, next_ready = false; // next_ready: a new host's connection seen on the listener
 uint32_t usb_news = 0; // usb_check()s that found news (cdc_wait: one seen inside block())
 
-void wake(int which) {
-    const char b = 1;
-    if (write(shared->wake[which][1], &b, 1) < 0) {}
-}
-void drain_wake(int which) {
-    char b[64];
-    while (read(shared->wake[which][0], b, sizeof(b)) == ssize_t(sizeof(b))) {}
-}
 bool main_thread() {
     static pthread_t main = pthread_self(); // the first caller: the processor's main thread
     return pthread_equal(main, pthread_self());
 }
 bool in_flight() {
     for (int k = 0; k != 2; ++k)
-        if (shared->inflight[k].load() || shared->outflight[k].load()) return true;
+        if (shared->ring[k].head.load() != shared->ring[k].tail.load() || shared->outflight[k].load()) return true;
     return false;
 }
-// The board steps only with no message in flight; while one is, whoever takes it last wakes the board
-// (its own loop for outflight, link_taken() for inflight), so an idle processor need not.
+bool idle(int which) { // it said so at its last work and the clock's last step (one that ended is, too)
+    return !shared->ring[which].up.load() || (shared->idle_work[which].load() == shared->work[which].load() &&
+                                              shared->idle_steps[which].load() == shared->steps.load());
+}
+enum class Turn { busy, stepped, board, still }; // clock_turn()'s
+Turn clock_turn();
 bool menu_pause = false; // B: inside cdc_wait (at rest there: its menu loop; elsewhere: a hang)
-void publish(uint32_t work, uint32_t steps, uint64_t until, bool rest) {
-    // A whose slave is open now, with a request its link thread holds (it came before the open): not idle. The link
-    // thread hands it over (kick: work), so the board never steps B's wait on it while A would answer.
-    if (role == 0 && a_held.load() && (r32(0x20057004u) & 0x2000u)) {
-        wake(3);
-        return;
-    }
+// The main thread is idle. Whichever processor is the last to be runs the clock on (true: a step came, it looks again
+// at once); the board only wakes for what is its own (an event of its, an advance or settle to answer).
+bool publish(uint32_t work, uint32_t steps, uint64_t until, bool rest) {
     // A idle is at rest (its loop); B only where it says so: 1 its menu loop's pause, 2 a hang (it never answers).
     shared->idle_rest[role] = role == 0 ? 1 : !rest ? 0 : menu_pause ? 1 : 2;
     shared->idle_until[role] = until;
     shared->idle_steps[role] = steps;
     shared->idle_work[role] = work;
-    if (!in_flight()) wake(2);
+    if (in_flight() || !idle(1 - role)) return false;
+    const Turn turn = clock_turn();
+    if (turn == Turn::board) wake(2);
+    return turn == Turn::stepped;
 }
 // B: USB bytes or a connection that arrived since the main thread last looked count as activity, once
 // (B may leave them unread for a while: that is no reason to stop the clock). next: a new host connects
@@ -132,16 +129,23 @@ bool usb_check(bool readable, bool next = false) {
 }
 // Until a step, work, new USB data or (B) room for a reply the host had not read yet: no time limit.
 void block() {
-    if (role == 0 && a_held.load()) wake(3); // the slave may be open now: the link thread looks again
-    pollfd p[4] = {{shared->wake[role][0], POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLOUT, 0}, {-1, POLLIN, 0}};
-    if (role == 1) {
-        if (usb_check(false)) return;
-        if (usb_fd >= 0 && !usb_ready) p[1].fd = usb_fd;
-        if (shared->usb_held.load()) p[2].fd = cdc_fd();
-        if (!next_ready) p[3].fd = cdc_next_fd();
+    if (role == 0) { // its pipe alone: one call
+        char b[64];
+        if (may_sleep(0) && read(shared->wake[0][0], b, sizeof(b)) < 0) {}
+        awake(0, false);
+        return;
+    }
+    pollfd p[4] = {{shared->wake[1][0], POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLOUT, 0}, {-1, POLLIN, 0}};
+    if (usb_check(false)) return;
+    if (usb_fd >= 0 && !usb_ready) p[1].fd = usb_fd;
+    if (shared->usb_held.load()) p[2].fd = cdc_fd();
+    if (!next_ready) p[3].fd = cdc_next_fd();
+    if (!may_sleep(1)) {
+        awake(1, false);
+        return;
     }
     while (::poll(p, 4, -1) < 0 && errno == EINTR) {}
-    if (p[0].revents) drain_wake(role);
+    awake(1, p[0].revents != 0);
     if (p[1].revents) usb_check(true);
     if (p[2].revents) ++shared->work[1];
     if (p[3].revents) usb_check(false, true);
@@ -176,7 +180,7 @@ void cycles(uint32_t& low, uint32_t& high) {
         if (spin < idle_reads) {
             if (++spin == idle_reads) {
                 charging = false;
-                publish(work, steps, 0, false);
+                if (role == 0 || !usb_check(false)) publish(work, steps, 0, false);
             } else if (charging) shared->clock_ns += read_ns;
         } else block();
     }
@@ -185,20 +189,31 @@ void cycles(uint32_t& low, uint32_t& high) {
     high = uint32_t(c >> 32);
 }
 
-void kick(int which, bool link) { // the main thread and (link) the link thread look again
+void wake(int which) {
+    shared->news[which] = 1;
+    if (!shared->sleeping[which].exchange(0)) return; // it runs: it looks at news before it sleeps
+    const char b = 1;
+    if (write(shared->wake[which][1], &b, 1) < 0) {}
+}
+bool may_sleep(int which) {
+    shared->sleeping[which] = 1;
+    return !shared->news[which].load();
+}
+void awake(int which, bool readable) {
+    shared->sleeping[which] = 0;
+    shared->news[which] = 0;
+    char b[64];
+    if (readable && read(shared->wake[which][0], b, sizeof(b)) < 0) {}
+}
+void kick(int which) {
     ++shared->work[which];
     wake(which);
-    if (link) wake(3 + which);
 }
 void active() { ++shared->work[role]; }
-void link_taken() {
-    // The main thread already idle at the work this message brought: the board is waiting for this.
-    if (--shared->inflight[role] == 0 && shared->idle_work[role].load() == shared->work[role].load() && !in_flight())
-        wake(2);
-}
 void idle_pause(uint64_t bound, bool rest) {
-    publish(shared->work[role].load(), shared->steps.load(), bound ? to_ns(bound) : 0, rest);
-    block();
+    if (link_poll()) return; // something came: the wait looks again
+    if (role == 1 && usb_check(false)) return;
+    if (!publish(shared->work[role].load(), shared->steps.load(), bound ? to_ns(bound) : 0, rest)) block();
 }
 void cdc_wait(int ms, uint64_t event) { // B's menu loop pause, woken by USB data
     const int fd = cdc_fd();
@@ -232,40 +247,100 @@ struct Advance {
 };
 std::vector<Advance> advances; // control "advance" lines not answered yet
 std::vector<int> settles; // control "settle" lines not answered yet
-uint64_t step_ns = min_step, quiet_ns = 0; // quiet_ns: device time stepped since the last work
-uint64_t outside_ns = 0; // clock_ns at the last news from outside (outside_any: there was one)
 bool idle_wall = false, wall_idle = false; // --idle-wall; wall_idle: following the host's clock since wall_base
 uint64_t wall_base = 0; // host ns less device ns while following
-bool outside_any = false;
-uint32_t stepped_work = 0, seen_outside = 0;
-bool hung = false;
-bool quiescent(const bool running[2]) {
-    for (int k = 0; k != 2; ++k)
-        if (shared->inflight[k] || shared->outflight[k]) return false;
-    const uint32_t steps = shared->steps.load();
-    for (int k = 0; k != 2; ++k) {
-        if (!running[k]) continue;
-        if (shared->idle_work[k].load() != shared->work[k].load()) return false;
-        if (shared->idle_steps[k].load() != steps) return false; // not yet seen the last step (woken by it)
+bool quiescent() { return !in_flight() && idle(0) && idle(1) && !shared->ended[0].load() && !shared->ended[1].load(); }
+struct Turns { // one clock_turn() at a time; the board frees a killed processor's (board_reset_flight)
+    Turns() {
+        for (uint32_t none = 0; !shared->turn.compare_exchange_weak(none, role < 0 ? 3u : uint32_t(role) + 1u);
+             none = 0)
+            sched_yield();
     }
-    return true;
+    ~Turns() { shared->turn = 0; }
+};
+void move_clock(uint64_t ns) {
+    shared->clock_ns += ns;
+    ++shared->steps;
+    for (int k = 0; k != 2; ++k)
+        if (k != role) wake(k); // the processor that takes the turn looks again itself
+}
+// One step of the clock, or why not: a processor is not idle (busy), the board has something to do first (board), or
+// nothing is due and it stands still (still).
+Turn clock_turn() {
+    Turns one;
+    if (!quiescent()) return Turn::busy;
+    Shared::Clock& c = shared->clock;
+    const uint64_t now = shared->clock_ns.load();
+    // set hold_clock 1: nothing the device waits on or works at runs the clock, a board event (a slow A's reply) neither,
+    // only advance and jump: a test that acts while B waits, so that B's wait never ends at the host's pace.
+    const bool hold = shared->hold_clock.load() != 0;
+    const uint64_t advance = shared->advance_due.load(), event = shared->board_due.load();
+    if ((advance && advance <= now) || (event && event <= now)) return Turn::board;
+    uint64_t bound = advance && (!event || advance < event) ? advance : event;
+    const uint64_t due = hold ? advance : bound; // the nearest time something is due
+    // bound: a step goes no further: also a processor's wait's end
+    for (int k = 0; k != 2; ++k) {
+        const uint64_t until = shared->ring[k].up.load() ? shared->idle_until[k].load() : 0;
+        if (until > now && (!bound || until < bound)) bound = until;
+    }
+    c.bound = bound;
+    const uint32_t outside = shared->outside.load();
+    if (outside != c.seen_outside) {
+        c.seen_outside = outside;
+        c.outside_ns = now;
+        c.outside_any = true;
+    }
+    const uint32_t work = shared->work[0].load() + shared->work[1].load();
+    const bool worked = work != c.stepped_work;
+    if (worked) {
+        c.quiet_ns = 0;
+        c.hung = false;
+    }
+    // Waited on: B waiting on device time away from rest (a delay, a time-out, a slice), or at rest on A for a host
+    // request it read (a request it sent A since: not a frame it has not read whole), unless a host that does not
+    // read holds its reply up. Up to quiet_limit with nothing done: then nothing will be (a hung processor),
+    // and the clock stands still until something comes.
+    const int32_t rest = shared->idle_rest[1].load();
+    const bool held = hold || shared->usb_held.load() != 0;
+    const int32_t asked_a = shared->ring[1].up.load() && rest == 1 && !held ? shared->usb_asked.load() : 0;
+    const bool waited = shared->ring[1].up.load() && !held && (!rest || asked_a == 2);
+    if (waited && !worked && c.quiet_ns >= quiet_limit && !c.hung) {
+        c.hung = true;
+        log("the clock: %llu s of device time with nothing done while B waits: the clock stands still",
+            (unsigned long long)(quiet_limit / 1000000000u));
+    }
+    // Work with B at rest (its menu loop's passes, a job's slices) runs the clock while B owes a host request its
+    // answer (B read host bytes and wrote none since; not in a hang), else only up to rest_limit past the last news
+    // from outside: a device that polls on its own (a pass that asks A something every time) would otherwise never
+    // come to rest. A host that waits for more moves the clock on (advance: its pause). A request B has not read
+    // whole (a frame split across host writes) is no work: B's idle frame time-out waits for the rest as on the device.
+    const bool asked = asked_a != 0;
+    const bool working = worked && !hold && (waited || asked || (c.outside_any && now - c.outside_ns < rest_limit));
+    if (!due && !working && (!waited || c.hung)) // nothing is due: the clock stands still
+        return shared->board_asked.load() && role >= 0 ? Turn::board : Turn::still;
+    uint64_t step = worked ? min_step : c.step_ns;
+    if (bound && bound - now < step) step = bound - now;
+    const uint64_t most = rest ? max_rest_step : max_step;
+    c.step_ns = worked ? 2 * min_step : (c.step_ns * 2 < most ? c.step_ns * 2 : most);
+    c.quiet_ns += step;
+    c.stepped_work = work;
+    move_clock(step);
+    return Turn::stepped;
 }
 }
-void board_link_cost(uint32_t bytes) { shared->clock_ns += link_ns + link_byte_ns * bytes; }
+void link_cost(uint32_t bytes) { shared->clock_ns += link_ns + link_byte_ns * bytes; }
 void board_reset_flight(int which) {
-    shared->inflight[which] = 0;
+    uint32_t owner = uint32_t(which) + 1u;
+    shared->turn.compare_exchange_strong(owner, 0);
+    link_dropped(which);
     shared->outflight[which] = 0;
+    shared->news[which] = shared->sleeping[which] = 0;
     if (which == 1) {
         shared->usb_held = 0;
         shared->usb_asked = 0;
     } // B's held reply went with it, and the request
 }
-void board_jump(int64_t ms) {
-    shared->clock_ns += uint64_t(ms) * 1000000u;
-    ++shared->steps;
-    wake(0);
-    wake(1);
-}
+void board_jump(int64_t ms) { move_clock(uint64_t(ms) * 1000000u); }
 void board_advance(int client, int64_t ms) {
     advances.push_back({client, shared->clock_ns.load() + uint64_t(ms) * 1000000u});
 }
@@ -279,93 +354,43 @@ void board_forget(int client) {
         if (settles[i] == client) settles.erase(settles.begin() + long(i));
         else ++i;
 }
-int board_clock(const bool running[2], uint64_t deadline_ns, bool woken) {
-    if (woken) drain_wake(2);
-    if (!quiescent(running)) return -1; // a processor wakes the board when idle
-    const uint64_t now = shared->clock_ns.load();
-    uint64_t due = 0; // the nearest time something is due
-    for (size_t i = 0; i < advances.size();) {
-        if (advances[i].until <= now) {
-            if (write(advances[i].client, "{\"ok\": true}\n", 13) < 0) {}
-            advances.erase(advances.begin() + long(i));
-        } else {
-            if (!due || advances[i].until < due) due = advances[i].until;
-            ++i;
-        }
+int board_clock() {
+    shared->board_asked = idle_wall || !settles.empty();
+    const bool holds = shared->hold_after.load() < 0; // A stands still after a storage operation: no advance gets there
+    if (holds || quiescent()) {
+        const uint64_t now = shared->clock_ns.load();
+        for (size_t i = 0; i < advances.size();)
+            if (holds || advances[i].until <= now) {
+                if (write(advances[i].client, "{\"ok\": true}\n", 13) < 0) {}
+                advances.erase(advances.begin() + long(i));
+            } else ++i;
     }
-    // set hold_clock 1: nothing the device waits on or works at runs the clock, a board event (a slow A's reply) neither,
-    // only advance and jump: a test that acts while B waits, so that B's wait never ends at the host's pace.
-    const bool hold = shared->hold_clock.load() != 0;
-    const bool event = deadline_ns > now && (!due || deadline_ns < due);
-    if (event && !hold) due = deadline_ns;
-    uint64_t bound = event ? deadline_ns : due; // a step goes no further: also a processor's wait's end
-    for (int k = 0; k != 2; ++k) {
-        const uint64_t until = running[k] ? shared->idle_until[k].load() : 0;
-        if (until > now && (!bound || until < bound)) bound = until;
+    uint64_t next = 0;
+    for (const Advance& a : advances)
+        if (!next || a.until < next) next = a.until;
+    shared->advance_due = next;
+    const Turn turn = clock_turn();
+    const bool up = shared->ring[0].up.load() || shared->ring[1].up.load();
+    if (turn == Turn::stepped) {
+        wall_idle = false;
+        return up ? -1 : 0; // a running processor goes on from here
     }
-    const uint32_t outside = shared->outside.load();
-    if (outside != seen_outside) {
-        seen_outside = outside;
-        outside_ns = now;
-        outside_any = true;
+    if (turn == Turn::board) return 0; // reached since: once more
+    if (turn != Turn::still) return -1; // the last processor to be idle takes the next turn
+    for (int client : settles)
+        if (write(client, "{\"ok\": true}\n", 13) < 0) {}
+    settles.clear();
+    if (!idle_wall) return -1;
+    // --idle-wall: the next step (to max_rest_step or a processor's wait's end) once the host's clock is there.
+    const uint64_t now = shared->clock_ns.load(), bound = shared->clock.bound, wall = now_us() * 1000u;
+    if (!wall_idle) {
+        wall_idle = true;
+        wall_base = wall - now;
     }
-    const uint32_t work = shared->work[0].load() + shared->work[1].load();
-    const bool worked = work != stepped_work;
-    if (worked) {
-        quiet_ns = 0;
-        hung = false;
-    }
-    // Waited on: B waiting on device time away from rest (a delay, a time-out, a slice), or at rest on A for a host
-    // request it read (a request it sent A since: not a frame it has not read whole), unless a host that does not
-    // read holds its reply up. Up to quiet_limit with nothing done: then nothing will be (a hung processor),
-    // and the clock stands still until something comes.
-    const int32_t rest = shared->idle_rest[1].load();
-    const bool held = hold || shared->usb_held.load() != 0;
-    const int32_t asked_a = running[1] && rest == 1 && !held ? shared->usb_asked.load() : 0;
-    const bool waited = running[1] && !held && (!rest || asked_a == 2);
-    if (waited && !worked && quiet_ns >= quiet_limit && !hung) {
-        hung = true;
-        log("board: %llu s of device time with nothing done while B waits: the clock stands still",
-            (unsigned long long)(quiet_limit / 1000000000u));
-    }
-    // Work with B at rest (its menu loop's passes, a job's slices) runs the clock while B owes a host request its
-    // answer (B read host bytes and wrote none since; not in a hang), else only up to rest_limit past the last news
-    // from outside: a device that polls on its own (a pass that asks A something every time) would otherwise never
-    // come to rest. A host that waits for more moves the clock on (advance: its pause). A request B has not read
-    // whole (a frame split across host writes) is no work: B's idle frame time-out waits for the rest as on the device.
-    const bool asked = asked_a != 0;
-    const bool working = worked && !hold && (waited || asked || (outside_any && now - outside_ns < rest_limit));
-    if (!due && !working && (!waited || hung)) { // nothing is due: the clock stands still
-        for (int client : settles)
-            if (write(client, "{\"ok\": true}\n", 13) < 0) {}
-        settles.clear();
-        if (!idle_wall) return -1;
-        // --idle-wall: the next step (to max_rest_step or a processor's wait's end) once the host's clock is there.
-        const uint64_t wall = now_us() * 1000u;
-        if (!wall_idle) {
-            wall_idle = true;
-            wall_base = wall - now;
-        }
-        const uint64_t to = bound && bound - now < max_rest_step ? bound : now + max_rest_step;
-        if (wall - wall_base < to) return int((to - (wall - wall_base)) / 1000000u) + 1;
-        stepped_work = work;
-        shared->clock_ns += to - now;
-        ++shared->steps;
-        wake(0);
-        wake(1);
-        return running[0] || running[1] ? -1 : 0;
-    }
-    wall_idle = false;
-    uint64_t step = worked ? min_step : step_ns;
-    if (bound && bound - now < step) step = bound - now;
-    const uint64_t most = rest ? max_rest_step : max_step;
-    step_ns = worked ? 2 * min_step : (step_ns * 2 < most ? step_ns * 2 : most);
-    quiet_ns += step;
-    stepped_work = work;
-    shared->clock_ns += step;
-    ++shared->steps;
-    wake(0);
-    wake(1);
-    return running[0] || running[1] ? -1 : 0; // a running processor wakes the board when idle
+    const uint64_t to = bound && bound - now < max_rest_step ? bound : now + max_rest_step;
+    if (wall - wall_base < to) return int((to - (wall - wall_base)) / 1000000u) + 1;
+    shared->clock.stepped_work = shared->work[0].load() + shared->work[1].load();
+    move_clock(to - now);
+    return up ? -1 : 0;
 }
 }

@@ -48,7 +48,9 @@ uint32_t longest_ms();
 // plan leaves the record (stopped(): the next start goes on); STOP in a step that goes on to the end (installing
 // content, saving) ends the plan there, then converge_note, no boot. A failure
 // replaces the record (plan_failed_text): a failing plan does not run again by itself.
-enum Why : uint32_t { why_apply = 0, why_power_on, why_adopt, why_once, why_tidy, why_resume, why_persist };
+// why_import: one firmware's upload (sv.target) unpacked now, as the next start would; it ends in converge_note. No
+// plan record: after a STOP, a cut or a failure the upload is still in the inbox, and the next start imports it.
+enum Why : uint32_t { why_apply = 0, why_power_on, why_adopt, why_once, why_tidy, why_resume, why_persist, why_import };
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits)
@@ -81,7 +83,7 @@ uint32_t converge_once(const char* id, bool content);
 uint32_t converge_entry();
 // usb_menu's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
 // mode 2: converge_once(id, content: false for library.boot, whose entry has its content), mode 3: save the base and
-// stay for USB readback): s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
+// stay for USB readback), mode 4 (import_request): why_import: s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
 // serving; converge_once's statuses. converge_report: state (0 idle, 1 running, 2 it ended without booting: reason,
 // 3 booting: the menu closes on its next pass), job (the job running now, or the last: job.status), reason.
 struct ConvergeView {
@@ -89,6 +91,7 @@ struct ConvergeView {
     const char* reason;
 };
 uint32_t converge_request(uint32_t mode, const char* id, bool content);
+uint32_t import_request(const char* id);
 void converge_report(ConvergeView& v);
 // usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
 // s_busy while the sequence runs or a job holds the storage; else the read's status): record (1: saved), base, and

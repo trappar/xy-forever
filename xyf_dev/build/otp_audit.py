@@ -50,7 +50,8 @@ def function_bodies(listing):
 
 
 def overwritten_half(lines, index, reference):
-    """A first-half annotation is stale if the other half is overwritten before any use."""
+    """A first-half annotation is stale if the other half is overwritten before any use. Never for FP, which LINK and
+    UNLINK use and set unnamed: its annotations all count."""
     code = lines[index].split('/*', 1)[0]
     half = HALF.search(code.lower())
     if reference.search(code) or not half:
@@ -68,7 +69,8 @@ def overwritten_half(lines, index, reference):
 
 
 HALF = re.compile(r'\b([pr][0-7])\.([hl]) = (?:0x)?([0-9a-f]+);')
-ASSIGN = re.compile(r'\b([pr][0-7])(?:\.[hl])? =')
+LOADED = re.compile(r'\b([pr][0-7]|fp)\.([hl]) = (?:0x)?([0-9a-f]+);')
+ASSIGN = re.compile(r'\b([pr][0-7]|fp)(?:\.[hl])? =')
 
 
 def loaded_values(lines):
@@ -82,7 +84,7 @@ def loaded_values(lines):
         if re.search(r'\b(?:jump|call|rts|rti)\b', code):
             halves = {}  # halves pair up only in straight-line code
             continue
-        half = HALF.search(code)
+        half = LOADED.search(code)
         if half:
             reg, which, value = half.group(1), half.group(2), int(half.group(3), 16)
             known = halves.setdefault(reg, {})

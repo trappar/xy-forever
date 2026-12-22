@@ -239,17 +239,22 @@ void leave(bool marked = false);
 uint32_t serial_available();
 uint32_t serial_read(uint8_t* out, uint32_t n);
 int serial_write(const uint8_t* data, uint32_t n);
+// serial_write in two steps, for a frame built in place: claim gives the urb's buffer of n bytes (0: as serial_write's
+// -1), submit sends it (n: the claim's; -1: it did not leave, claim again). Nothing else of the driver between the two.
+uint8_t* serial_claim(uint32_t n);
+int serial_submit(uint32_t n);
 bool session_open(); // an MTP session is open
 // The MTP interface's handler (usb_menu: the responder through mtp_session). With one set, every
 // bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped),
 // except a test command (sink, source, loopback) that arrives while idle() (the driver serves it, as with no handler);
-// deliver false = not now: the urb stays held (the host gets NAKs) and the rest is offered next pass. IN: the
+// deliver returns the bytes taken (the rest is offered again), 0 = not now: the urb stays held (the host gets NAKs)
+// and the rest is offered next pass. IN: the
 // driver takes the handler's bytes container by container (length: the container at the head, 0 = none yet),
 // in urbs of whole 512-byte packets except a container's last, ZLP when the container is a multiple of 512.
 // cancel(reset): Cancel (false), Device Reset, bus reset or a new configuration (true). status: Get Device
 // Status's code. All from the main loop (pump) except status (the interrupt).
 struct Handler {
-    bool (*deliver)(const uint8_t* data, uint32_t n);
+    uint32_t (*deliver)(const uint8_t* data, uint32_t n);
     uint32_t (*pending)();
     uint32_t (*length)();
     uint32_t (*take)(uint8_t* out, uint32_t n);
@@ -260,6 +265,9 @@ struct Handler {
 enum : uint32_t { kHandlerPiece = 4096 };
 void set_handler(const Handler* handler);
 uint32_t pump(); // one bounded main-loop pass; returns urbs handled
+// The handler gave up on a host that stopped part of the way: what that host had sent, a part full buffer included,
+// never reaches the next command. Main loop.
+void drop_received();
 State state();
 const Stats& stats();
 const Driver* driver();

@@ -14,15 +14,12 @@
 #include "platform/crc32.hpp"
 #define XYF_FAT_MKFS 1                                 // the sim's /fat32 image (stock_fat.ipp)
 #include "../../native/fat_volume.hpp"
-#include <array>
-#include <filesystem>
-#include <fstream>
-#include <map>
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <map>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -316,7 +313,6 @@ void register_provider(uintptr_t object, uint32_t name) {
         w32(end + 4, name);
         w32(0x8803f6c0u, end + 8);
         w32(0x8803f6c4u, end + 8);
-        if (!strcmp(static_cast<const char*>(host(name)), "/fat32")) fat_format();
         return;
     }
     w32(table, device(object));
@@ -389,49 +385,19 @@ void stock_log(const char* text) {
 #include "stock_executors.ipp" // A's stock request executors
 }
 
-// The disk as a power cut now would leave it, added to the file ROOT.disks when it differs from the last one
-// (tests/sim_disks.py reads it): one file, since making a tree of files for each took most of a test's time.
-static void keep_disk() {
-    namespace fs = std::filesystem;
-    using Facts = std::array<uint64_t, 4>; // mode, inode, size, time of the last write (ns)
-    static std::map<std::string, Facts> last;
-    std::map<std::string, Facts> now;
-    const fs::path root = shared->root;
-    for (const fs::directory_entry& e : fs::recursive_directory_iterator(root)) {
-        struct stat s;
-        if (lstat(e.path().c_str(), &s)) continue;
-#if defined(__APPLE__)
-        const timespec at = s.st_mtimespec;
-#else
-        const timespec at = s.st_mtim;
-#endif
-        Facts facts = {s.st_mode};
-        if (!S_ISDIR(s.st_mode))
-            facts = {s.st_mode, s.st_ino, uint64_t(s.st_size),
-                     uint64_t(at.tv_sec) * 1000000000u + uint64_t(at.tv_nsec)};
-        now[e.path().lexically_relative(root).string()] = facts;
-    }
-    if (now == last) return;
-    std::ofstream out(std::string(shared->root) + ".disks", std::ios::binary | std::ios::app);
-    out << now.size() << '\n';
-    for (const auto& [name, facts] : now) {
-        const auto before = last.find(name);
-        const bool data = !S_ISDIR(facts[0]) && (before == last.end() || before->second != facts);
-        out << name << '\t' << facts[0] << '\t' << facts[1] << '\t' << facts[2] << '\t' << data << '\n';
-        if (data && facts[2]) out << std::ifstream(root / name, std::ios::binary).rdbuf();
-    }
-    last = now;
-}
-
 void storage_op_done() {
     ++shared->storage_ops;
-    if (shared->keep_disks) keep_disk();
     const int32_t left = shared->cut_after;
     if (left > 0 && (shared->cut_after = left - 1) == 0) {
         log("fault: power cut armed: cutting after this storage operation");
         Message m = {message_magic, k_event, 0, 0, e_cut, 0, 0, 0, 0, 0, 0};
-        send_message(link_fd, m, 0);
+        send_message(m, 0);
         for (;;) idle_pause(0, true); // the board cuts the power
+    }
+    const int32_t hold = shared->hold_after;
+    if (hold > 0 && (shared->hold_after = hold > 1 ? hold - 1 : -1) < 0) {
+        wake(2); // an advance is answered now
+        while (shared->hold_after < 0) usleep(200); // not idle: the clock stands still too
     }
 }
 #include "stock_otp.ipp"
@@ -462,6 +428,13 @@ void a_boot_request(uint32_t request) {
 
 uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // (usb_menu_entry.cpp usb_connection)
 uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // --ask (usb_menu_entry.cpp confirm_on)
+// log_open_passes N: the menu log's file, written during a plan's job, stays open N more menu passes (a slow write).
+bool log_kept_open() {
+    static int32_t passes = 0;
+    if (passes++ < shared->log_open_passes.load()) return true;
+    passes = 0;
+    return false;
+}
 uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     (void)count;
     host_poll();

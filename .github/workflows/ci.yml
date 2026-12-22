@@ -123,6 +123,7 @@ jobs:
           wait "$image"
           wait "$js"
       - name: The suite, every tier but the sweeps (CPU budgets enforced, wall time reported)
+        timeout-minutes: 2 # check.py's STEP_S: tests that wait without using CPU (about 13 s today)
         env:
           UV_NO_SYNC: '1'
           XYF_PRIVATE: ${{ runner.temp }}/private # empty: every test that needs private files skips

@@ -12,20 +12,22 @@ struct Pulse {
     uint32_t work, hollow, progress, turned_ms, moved_ms;
 };
 // The mark now: hollow or not. work: a host's write is open; progress: a count that moves as it advances.
+// Solid at once when the work ends. Work that starts within turn_ms of the last turn turns it only then: files that
+// follow each other closely turned it twice each, two frames a file.
 static inline bool step(Pulse& p, bool work, uint32_t progress, uint32_t now) {
+    const bool due = !p.turned_ms || now - p.turned_ms >= turn_ms;
     if (!work) {
+        if (p.hollow) p.turned_ms = now;
         p.work = p.hollow = 0;
-        return false;
-    }
-    if (!p.work || progress != p.progress) {
+    } else if (p.work ? progress != p.progress : due) {
+        p.work = 1;
         p.progress = progress;
         p.moved_ms = now;
-        if (!p.work || now - p.turned_ms >= turn_ms) {
+        if (due) {
             p.hollow ^= 1u;
             p.turned_ms = now;
         }
-        p.work = 1;
-    } else if (now - p.moved_ms >= stall_ms) p.hollow = 1;
+    } else if (p.work && now - p.moved_ms >= stall_ms) p.hollow = 1;
     return p.hollow != 0;
 }
 }}

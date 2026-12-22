@@ -268,18 +268,20 @@ uint32_t home_pump() {
     rehearsal_pump();
     XYF_LAP(lap_rehearsal);
     if (!rehearsal_active()) {
-        pack_import_pump();
-        XYF_LAP(lap_pack_import);
-        pack_job_pump(); // a boot plan's pack step
-        XYF_LAP(lap_pack_job);
-        recovery_turn();
-        report_turn();
-        package_turn();
-        XYF_LAP(lap_turns);
-        job_pump(); // a slice of the running job
-        XYF_LAP(lap_job);
-        if (uninstall_turn()) home_reboot(uninstall_restart);
-        XYF_LAP(lap_uninstall);
+        if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
+            pack_import_pump();
+            XYF_LAP(lap_pack_import);
+            pack_job_pump(); // a boot plan's pack step
+            XYF_LAP(lap_pack_job);
+            recovery_turn();
+            report_turn();
+            package_turn();
+            XYF_LAP(lap_turns);
+            job_pump(); // a slice of the running job
+            XYF_LAP(lap_job);
+            if (uninstall_turn()) home_reboot(uninstall_restart);
+            XYF_LAP(lap_uninstall);
+        }
         boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
         XYF_LAP(lap_sweep);
         stream_turn(); // a streamed write left without data
@@ -307,9 +309,9 @@ uint32_t home_pump() {
     XYF_LAP(lap_trust);
     return home_receive();
 }
-// A pass takes up to rx_chunks_per_pass reads of what the receive ring already holds (it never waits for more): a 4 KiB
-// request (pipe=) whole, and the requests a tool sent ahead of their replies, each answered in this pass.
-const U32 rx_chunks_per_pass = 4;
+// A pass takes up to rx_chunks_per_pass steps (rx_step_bytes each) of what the receive ring already holds (it never waits for
+// more): a 4 KiB request (pipe=) whole, and the requests a tool sent ahead of their replies, each answered in this pass.
+const U32 rx_chunks_per_pass = 4, rx_step_bytes = 0x1000;
 // a serial burst. While transfer requests come (serial_traffic) the pass goes on taking them past
 // rx_chunks_per_pass, as mtp_burst around MTP traffic: on our composite the driver's pass between reads (mu::pump),
 // since the serial OUT urbs held while the 8 KiB receive ring was full go back to the host only there, so a pass took
@@ -512,7 +514,7 @@ static const Command* command(uint8_t type) {
 static U32 home_receive_chunk() {
     Result& r = result;
     const U32 avail = cdc_available();
-    if (!avail) {
+    if (!avail && (!parser.have || P::room(parser))) { // (none: what a damaged frame left is looked at first)
         // A partial frame followed by idle_reset_ms of silence (nothing left in the receive
         // ring) is dropped, so it cannot swallow the start of the next request.
         if (parser.have && now() - rx_quiet_from > P::idle_reset_ms) {
@@ -522,16 +524,20 @@ static U32 home_receive_chunk() {
         }
         return 0;
     }
-    uint8_t* const chunk = XYF_PTR(uint8_t*, rx_chunk);
-    const U32 got = cdc_read(chunk, avail < rx_chunk_bytes ? avail : rx_chunk_bytes);
     ++r.rx_events;
-    r.rx_bytes += got;
-    XYF_LAP(lap_receive);
 #if defined(XYF_MTP_USB)
-    if (got) composite_byte(); // mark 10 once
+    if (avail) composite_byte(); // mark 10 once
 #endif
-    for (U32 i = 0; i != got; ++i) {
-        if (!P::feed(parser, chunk[i])) continue;
+    // Straight from the receive ring into the frame, as many bytes as it still lacks.
+    for (U32 left = avail < rx_step_bytes ? avail : rx_step_bytes;;) {
+        const U32 room = P::room(parser), most = room < left ? room : left;
+        const U32 got = most ? cdc_read(parser.buffer + parser.have, most) : 0;
+        if (room && !got) break;
+        left -= got;
+        r.rx_bytes += got;
+        const bool whole = P::filled(parser, got);
+        XYF_LAP(lap_receive);
+        if (!whole) continue;
         const uint8_t type = P::frame_type(parser), seq = P::frame_seq(parser);
         const uint8_t* payload = P::frame_payload(parser);
         const U32 length = P::frame_length(parser);

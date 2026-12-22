@@ -7,6 +7,7 @@ import ast
 import copy
 import ctypes as C
 import itertools
+import random
 import re
 import struct
 import subprocess
@@ -172,6 +173,26 @@ class GoldenFramesTest(unittest.TestCase):
             if f[0] in g['fields']
         }
         return kind, fields, prefix, values
+
+    def test_masked_replies(self):
+        """file.read_stream's masked data (1.53): the device's masking and this client's reading of it agree for every
+        length and content, and no byte sent is 0xFF."""
+        quiet = b''.join(struct.pack('<h', i * 7 % 64 - 32) for i in range(2048))
+        contents = [b'\xff' * 4096, bytes(4096), quiet, random.Random(1).randbytes(4096), bytes(range(256))[::-1] * 16]
+        # 251 values above 0 and 0 itself: only one mask or two are left
+        contents.append((bytes(range(5, 256)) + b'\0') * 17)
+        lengths = [*range(601), 1007, 1008, 1009, 1012, 1013, 2016, 2017, 4095, 4096]
+        out = C.create_string_buffer(4096 + 20)
+        for data in contents:
+            for n in lengths:
+                size = self.lib.proto_mask(data[:n], n, out, n & 1)
+                sent = out.raw[:size]
+                self.assertEqual(len(sent), n + (n + 1007) // 1008 * 4)
+                self.assertNotIn(0xFF, sent)
+                self.assertEqual(P.unmask(sent), data[:n])
+        for n in (1, 4, 1013, 1016):
+            with self.assertRaises(ValueError):
+                P.unmask(bytes(n))
 
     def test_golden_frames_round_trip(self):
         s = spec()

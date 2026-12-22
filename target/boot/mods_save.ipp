@@ -136,6 +136,7 @@ const char* prefix() { return "Failed: "; }
 // STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
 // the next start goes on from there (PLAY on the first row does it now). Before the plan began: nothing changed.
 uint32_t stopped() {
+    if (sv.why == why_import) return fail("Stopped: the next start imports it.");
     if (!sv.marked) return fail("Stopped: nothing changed.");
     sv.stopping = 1;
     return fail("Stopped: the next start goes on from here.");
@@ -393,13 +394,27 @@ const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
     own.source[0] = 0;
     return own;
 }
+// why_import: a plan of one step, the target's upload.
+uint32_t import_scan() {
+    pk_plan.count = 0;
+    for (uint32_t i = 0; i != pk_actual.firmware_count && !pk_plan.count; ++i)
+        if (xg::same(pk_actual.firmware[i].source, sv.target)) xpk::add(pk_plan, xpk::op_import, xpk::inbox_first + i);
+    if (!pk_plan.count) return fail(prefix(), "the upload is gone.");
+    xpk::Pack own;
+    plan_ms = pk_ms[0] = xyf::step_times::pack_step_time(xyf::step_times::w_import, true,
+                                                         usb_menu::pack_bytes(step_pack(pk_plan.steps[0], own)), 0, 0);
+    sv.plan_steps = sv.shown = 1;
+    sv.step_now = sv.pack_at = 0;
+    sv.stage = sv_pack_step;
+    return 1;
+}
 uint32_t pack_scan_step() {
     if (run.cancel) return stopped();
     if (usb_menu::page_claim()) return moved(false);
     // refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
     // sizes). Nothing has started: the menu says why. A resumed plan is not refused: its partial import already
-    // holds some of the space it needs.
-    if (sv.why != why_resume)
+    // holds some of the space it needs. Nor is one firmware's import: no pack is unpacked, and it checks its own space.
+    if (sv.why != why_resume && sv.why != why_import)
         if (const char* why = usb_menu::disk_refusal()) return fail(why);
     const uint32_t code = usb_menu::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
@@ -408,6 +423,7 @@ uint32_t pack_scan_step() {
         m::decimal(d, code);
         return fail("Failed: the content packs could not be read (", d, ").");
     }
+    if (sv.why == why_import) return import_scan();
     if (pk_actual.overflow) return fail(prefix(), "too many content packs.");
     if (sv.why == why_persist) {
         // Packs are shared across all bases. Never acknowledge a pending change without applying it.
@@ -476,6 +492,15 @@ uint32_t pack_scan_step() {
             if (i == c->default_index && moving) late = i;
             firmware |= 1u << i;
         }
+    if (firmware) { // a delete needs a firmware that stays and starts: its image read (an import to come may fail)
+        uint32_t code = xyf::usbp::s_not_found;
+        for (uint32_t i = 0; i != c->count && code != s_ok; ++i) {
+            if (firmware >> i & 1u) continue;
+            code = usb_menu::image_check(c->items[i].id);
+            if (code == xyf::usbp::s_busy) return moved(false);
+        }
+        if (code != s_ok) return fail("Can't delete the last remaining firmware!");
+    }
     uint32_t off_n = 0;
     const char* off = pack_value("off", off_n);
     xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware, marks_n && sv.why == why_resume);
@@ -596,6 +621,10 @@ uint32_t pack_step() {
         // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim)
         if (pk_plan.count && usb_menu::page_claim()) return moved(false);
         if (pk_plan.count && usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
+        if (sv.why == why_import) {
+            sv.stage = sv_boot; // stays()
+            return 1;
+        }
         uint32_t marks = 0;
         pack_value("deleted", marks);
         if (marks) pack_clear_marks(); // every marked pack (and firmware) is gone now
@@ -629,29 +658,41 @@ uint32_t pack_step() {
         m::decimal(d, code);
         return fail("Failed: ", pk_label, d[0] ? " could not start." : "");
     }
+    if (sv.why == why_import) {
+        usb_menu::PackJobView v;
+        usb_menu::pack_job_view(v);
+        sv.job = v.id;
+    }
     plan_step(pk_label, pk_ms[sv.pack_at], true);
     run.job_phase = run.job_done = run.job_total = 0;
     run.counted = 1; // its files (an import's: "0 of ..." until it knows them)
     sv.stage = sv_pack_running;
     return 1;
 }
+// An import's status that says the file itself is wrong: it never imports.
+bool unusable(uint32_t status) {
+    namespace P = xyf::usbp;
+    return status == P::s_image || status == P::s_crc || status == P::s_sha || status == P::s_refused ||
+           status == P::s_bad_request;
+}
 // A firmware upload's import failed (status). The startup's stops the plan; any other is passed over, so one bad file
 // never keeps the OP-XY from starting. A file that can never import is set aside (NAME.tfw.failed), so no later start
 // checks it again; after a storage or space failure it stays queued for the next start. The startup's own upload stays
 // queued while nothing else of it is in the library. A stock recovery upload only supplies originals: it stops nothing
-// while its firmware is installed. ~0u: the plan fails; else pack_running's return.
+// while its firmware is installed. At the menu (why_import) the same, and the import ends there. ~0u: the plan fails;
+// else pack_running's return.
 uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     namespace P = xyf::usbp;
     if (step.op != xpk::op_import || !xpk::is_inbox(step) || status == P::s_cancelled || status == P::s_link)
         return ~0u;
     const xpk::Pack& upload = pk_actual.firmware[step.pack - xpk::inbox_first];
     const uint32_t row = index_of(upload.source);
-    const bool only = xg::same(upload.source, sv.target) && row != ~0u &&
+    const char* const pick = sv.why == why_import ? config_startup() : sv.target;
+    const bool only = pick && xg::same(upload.source, pick) && row != ~0u &&
                       (xyf_boot::catalog()->items[row].flags & xyf::catalog::flag_pending);
     const bool startup =
         only || (xg::same(upload.source, sv.target) && !xg::same(upload.id, xyf::stock_recovery::upload));
-    const bool bad = status == P::s_image || status == P::s_crc || status == P::s_sha || status == P::s_refused ||
-                     status == P::s_bad_request;
+    const bool bad = unusable(status);
     const uint32_t aside = bad && !only ? usb_menu::firmware_set_aside(upload.id) : uint32_t(P::s_state);
     if (aside == P::s_busy) return moved(false);
     char d[12];
@@ -679,6 +720,10 @@ uint32_t pack_running() {
     if (v.error) {
         const uint32_t passed = firmware_failed(pk_plan.steps[sv.pack_at], v.status);
         if (passed != ~0u) return passed;
+        if (sv.why == why_import) // the host says it as it is (the menu log has the status)
+            return fail(prefix(), v.status == xyf::usbp::s_too_large ? "not enough space." :
+                                  unusable(v.status)                 ? "the .tfw is not usable." :
+                                                                       "the import did not finish.");
         char d[12];
         m::decimal(d, v.status);
         xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
@@ -1041,6 +1086,10 @@ uint32_t converge_follow() {
         if (run.cancel) return stopped();
         if (usb_menu::page_claim()) return moved(false);
         if (usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
+        if (sv.why == why_import) {
+            sv.stage = sv_pack_scan;
+            return 1;
+        }
         const uint32_t packs = packs_pick(true); // a change not written yet first: the plan is of what is saved
         if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
         return packs ? moved(false) : check();

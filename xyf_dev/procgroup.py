@@ -10,6 +10,7 @@ cleanup then ends its group (kill_group).
 """
 
 import os
+import select
 import signal
 import subprocess
 import threading
@@ -177,6 +178,26 @@ def run(argv, timeout=None, input=None, capture_output=False, **kwargs):
     finally:
         kill_group(process)  # anything the command left running in its group
     return subprocess.CompletedProcess(argv, process.returncode, out, err)
+
+
+def run_printing(argv, silent, **kwargs):
+    """run() for a command judged by its progress, not its time: (exit status, its stdout and stderr as text), or the
+    status None once it printed nothing for silent s (its group ended). However long it takes, it goes on while it
+    prints."""
+    process = popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
+    threading.Thread(target=lambda: (process.wait(), kill_group(process)), name='group-end', daemon=True).start()
+    out, status = [], None
+    try:
+        with process.stdout as pipe:
+            while select.select([pipe], [], [], silent)[0]:
+                data = os.read(pipe.fileno(), 65536)
+                if not data:
+                    status = process.wait()
+                    break
+                out.append(data)
+    finally:
+        kill_group(process)
+    return status, b''.join(out).decode(errors='replace')
 
 
 def _when_parent_gone(act, poll):

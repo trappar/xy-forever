@@ -5,6 +5,7 @@
 import { depthRefusal, foldersBelow } from './depth.ts';
 import { XyfError, isXyfError, statusError } from './errors.ts';
 import { Link } from './link.ts';
+import { MASKED_SINCE, unmask } from './mask.ts';
 import type { Trace } from './link.ts';
 import type { Opener, Transport } from './transport.ts';
 import { XYF_ROOT } from './paths.ts';
@@ -33,6 +34,8 @@ export interface CallOptions {
   /** Per request; default: the command's timeout from the spec. */
   timeoutMs?: number | undefined;
   signal?: AbortSignal | undefined;
+  /** RequestOptions.again (link.ts): only for a request that may run twice. */
+  again?: ((copy: number) => number | undefined) | undefined;
 }
 export interface TransferOptions extends CallOptions {
   /** After each chunk: bytes done, and the total when known. */
@@ -286,6 +289,12 @@ const HASH_BUSY_MS = 1_000;
 // pieces after a short wait. Bound the retries without progress, even on a silent port.
 const READ_RETRY_MS = 100;
 const READ_RESUMES = 4;
+// After those the request is still sent again, in twice the time each, until the timeout is over: after a pause longer
+// than the retries, the replies owed come in one burst, and Web Serial can lose the end of that too. A reply to any
+// copy counts, so a slow one is not asked for in vain.
+const READ_AGAIN_MS = 1_000;
+const readAgain = (copy: number): number =>
+  copy < READ_RESUMES - 1 ? READ_RETRY_MS : READ_AGAIN_MS * 2 ** (copy - READ_RESUMES + 1);
 
 /** Sends one command after the cmds check; resolves with its ok fields, or throws XyfError. */
 export async function invoke(
@@ -350,6 +359,7 @@ async function requestOnce(
   options: CallOptions,
 ): Promise<Uint8Array> {
   const timeoutMs = options.timeoutMs ?? command.timeoutMs;
+  if (options.again) return link.request(command.type, payload, { ...options, timeoutMs });
   if (RESENT.has(command.name) && timeoutMs > RESEND_MS) {
     try {
       return await link.request(command.type, payload, { timeoutMs: RESEND_MS, signal: options.signal });
@@ -470,7 +480,8 @@ export class Client {
 
   /** One ranged read: up to length (at most info.limits.read) bytes from offset; fewer at the end. */
   async readRange(path: string, offset: number, length: number, options: CallOptions = {}): Promise<Uint8Array> {
-    return (await this.fileCall('file.read', { path, offset, length }, path, options)).data;
+    if (!this.masked) return (await this.fileCall('file.read', { path, offset, length }, path, options)).data;
+    return unmask((await this.fileCall('file.read_stream', { path, offset, length, masked: 1 }, path, options)).data);
   }
 
   /**
@@ -491,18 +502,28 @@ export class Client {
     }
   }
 
+  /** Whether file bytes can come without a 0xFF (mask.ts); older devices send them as they are. */
+  private get masked(): boolean {
+    const { hello, proto } = this.infoNow;
+    return hello.answers(v1.COMMANDS['file.read_stream'].type) && number(proto.split('.')[1], 0) >= MASKED_SINCE;
+  }
+
   private async readStream(path: string, options: TransferOptions): Promise<Uint8Array> {
     const depth = this.infoNow.hello.pipe;
     const command = v1.COMMANDS['file.read_stream'];
     const codec = v1.codecs['file.read_stream'];
+    const masked = this.masked;
+    const ask = (offset: number) => ({ path, offset, length: step, ...(masked && { masked: 1 }) });
     const parts: Uint8Array[] = [];
     let done = 0;
     let step = depth > 1 ? v1.MAX_DATA : this.infoNow.limits.read;
     const timeout = options.timeoutMs ?? command.timeoutMs;
     const wait = Math.min(READ_RETRY_MS, timeout);
-    const maxResumes = timeout > wait ? READ_RESUMES : 0;
-    let stalled = 0;
-    const accept = (data: Uint8Array): boolean => {
+    // The short retries, then as long as a request of its own waits (requestOnce: RESEND_MS, then the timeout).
+    const patience = (READ_RESUMES - 1) * wait + (timeout > RESEND_MS ? RESEND_MS : 0) + timeout;
+    let stalled = false;
+    const accept = (reply: Uint8Array): boolean => {
+      const data = masked ? unmask(reply) : reply;
       parts.push(data);
       done += data.length;
       options.onProgress?.(done, null);
@@ -512,11 +533,11 @@ export class Client {
       try {
         // Read one piece alone first (including the trust prompt). After a timeout, discard
         // pending replies and start at the first unconfirmed byte, with new sequence numbers.
-        const first = await this.fileCall('file.read_stream', { path, offset: done, length: step }, path, {
-          timeoutMs: stalled === maxResumes ? timeout : wait,
+        const first = await this.fileCall('file.read_stream', ask(done), path, {
+          ...(stalled ? { timeoutMs: patience, again: readAgain } : { timeoutMs: wait }),
           signal: options.signal,
         });
-        stalled = 0;
+        stalled = false;
         if (!accept(first.data)) break;
         let next = done;
         await this.link.pipeline(command.type, {
@@ -525,7 +546,7 @@ export class Client {
           resendMs: wait,
           signal: options.signal,
           next: () => {
-            const payload = codec.encodeRequest({ path, offset: next, length: step });
+            const payload = codec.encodeRequest(ask(next));
             next += step;
             return payload;
           },
@@ -537,10 +558,8 @@ export class Client {
         });
         break;
       } catch (error) {
-        if (!isXyfError(error, 'timeout') || stalled === maxResumes) {
-          throw plainFileError(error, path);
-        }
-        stalled++;
+        if (!isXyfError(error, 'timeout') || stalled || timeout <= wait) throw plainFileError(error, path);
+        stalled = true;
         step = Math.min(step, v1.MAX_READ);
       }
     }

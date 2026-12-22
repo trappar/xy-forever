@@ -206,21 +206,32 @@ static void reply_outcome(bool out, U32 started) {
     if (lasted > r.reply_outage_max_ms) r.reply_outage_max_ms = lasted;
     r.reply_out_ms = 0;
 }
-bool send(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length) {
-    const U32 n = P::encode(uint8_t(type | P::t_reply), seq, payload, length, tx, P::max_frame);
-    if (!n) return false;
+// One attempt to put the reply's next bytes out: the whole frame, built in the urb itself, on our composite (one IN urb
+// a reply, so it is copied once), else what is left of tx in the stock serial's writes. The frame bytes that left
+// (at: those already out, n: the frame's), -1: not now.
+static int send_some(uint8_t type, uint8_t seq, const uint8_t* head, U32 first, const uint8_t* rest, U32 count, U32 at,
+                     U32 n) {
+#if defined(XYF_MTP_USB)
+    if (composite_on && !at) {
+        uint8_t* const to = xyf::mtp_usb::serial_claim(n);
+        if (!to) return -1;
+        P::encode_after(type, seq, head, first, rest, count, to, n);
+        return xyf::mtp_usb::serial_submit(n);
+    }
+#endif
+    if (!at) P::encode_after(type, seq, head, first, rest, count, tx, P::max_frame);
+    return cdc_write(tx + at, n - at < 512u ? n - at : 512u);
+}
+// The reply whose payload is head's first bytes, then rest's (a file's piece where it was read).
+bool send_after(uint8_t type, uint8_t seq, const uint8_t* head, U32 first, const uint8_t* rest, U32 count) {
+    if (first + count > P::max_payload) return false;
+    const U32 n = P::header_bytes + first + count + P::trailer_bytes;
     const U32 began = now();
     for (U32 at = 0; at < n;) {
-#if defined(XYF_MTP_USB)
-        const U32 most = write_chunk();
-#else
-        const U32 most = 512u;
-#endif
-        const U32 chunk = n - at < most ? n - at : most;
         const key_ui::Where where(xyf::where::usb_reply);
         const U32 start = now();
         int wrote = -1;
-        while ((wrote = cdc_write(tx + at, chunk)) < 0) {
+        while ((wrote = send_some(uint8_t(type | P::t_reply), seq, head, first, rest, count, at, n)) < 0) {
             tick();
             where.wait();
             if (now() - start > 500u) {
@@ -229,11 +240,14 @@ bool send(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length) {
                 return false;
             }
         }
-        at += U32(wrote) ? U32(wrote) : chunk;
+        at += U32(wrote) ? U32(wrote) : (n - at < 512u ? n - at : 512u);
     }
     ++result.replies;
     reply_outcome(true, began);
     return true;
+}
+bool send(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length) {
+    return send_after(type, seq, 0, 0, payload, length);
 }
 bool status_only(uint8_t type, uint8_t seq, U32 status) {
     uint8_t p[4];

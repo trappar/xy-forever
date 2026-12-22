@@ -1,7 +1,8 @@
 // Part of stock.cpp, included inside its anonymous namespace.
 // ---- yaffs: the host folder standing in for /yaffs2 (A) ------------------------------------
 struct Handle {
-    bool used = false, directory = false, written = false, library = false, tmp = false; // tmp: read_fault's
+    bool used = false, directory = false, written = false, library = false;
+    int place = 0; // read_fault's: 1 in tmp/, 3 in blobs/, 4 a stored file's copy (asset.part)
     int fd = -1;
     int watch = -1; // its index in XYF_SIM_WATCH_READS (-1: not watched)
     DIR* dir = 0;
@@ -125,7 +126,11 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
             handles[i].fd = fd;
             handles[i].written = create || truncate;
             handles[i].watch = watched(path);
-            handles[i].tmp = path && strstr(path, "/xy-forever/tmp/");
+            handles[i].place = !path                              ? 0 :
+                               strstr(path, "/asset.part")        ? 4 :
+                               strstr(path, "/xy-forever/tmp/")   ? 1 :
+                               strstr(path, "/xy-forever/blobs/") ? 3 :
+                                                                    0;
             if (create || truncate) storage_op_done();
             return int(i);
         }
@@ -135,8 +140,9 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
 int read_file(int h, uint8_t* out, uint32_t count) {
     if (handle_of(h) < 0 || handles[h].directory) return fail(9);
     const int32_t k = shared->read_fault, kind = shared->read_fault_kind;   // fault hook
-    const bool hit = handles[h].tmp && k > 0 && (shared->read_fault = k - 1) == 0;
-    if (hit && kind == 1) {
+    const int place = handles[h].place, wanted = kind < 3 ? 1 : kind;
+    const bool hit = (place == wanted || (place == 4 && wanted == 1)) && k > 0 && (shared->read_fault = k - 1) == 0;
+    if (hit && (kind & 1)) {
         log("fault: read failed");
         return fail(5);
     }
@@ -152,6 +158,14 @@ int write_file(int h, const uint8_t* data, uint32_t count) {
     if (handle_of(h) < 0 || handles[h].directory) return fail(9);
     int error = 0;
     if (!media(error) || write_fault(count, error)) return fail(error);
+    const int32_t flip = shared->write_flip; // fault hook
+    std::vector<uint8_t> flipped;
+    if (flip > 0 && (shared->write_flip = flip - 1) == 0 && count) {
+        log("fault: write corrupted");
+        flipped.assign(data, data + count);
+        flipped[0] ^= 1u;
+        data = flipped.data();
+    }
     const ssize_t n = write(handles[h].fd, data, count);
     if (n < 0) return fail(errno);
     handles[h].written = true;
@@ -177,19 +191,38 @@ int seek_file(int h, int offset, int whence) {
 // root, a line each) in an extended attribute: the file's own first, then its hardlinks, newest first. Its own name gone,
 // yaffs gives the file the newest hardlink's (yaffs_unlink_obj). A link a test made has none.
 const char* const names_key = "user.xyf.names";
-std::vector<std::string> file_names(const std::string& where) {
-    struct stat file, st;
-    if (lstat(where.c_str(), &file) || file.st_nlink < 2) return {}; // one name: its own
+// The attribute as last read, by inode: a lookup asks for it several times an operation. Only keep_names() writes it (and
+// forgets it here); a file the test replaced has another inode or change time.
+struct NamesRead {
+    int64_t s, ns; // the file's change time then
+    std::string text;
+};
+std::map<ino_t, NamesRead> names_read;
+std::string names_text(const std::string& where, const struct stat& file) {
+#if defined(__APPLE__)
+    const timespec changed = file.st_ctimespec;
+#else
+    const timespec changed = file.st_ctim;
+#endif
+    const auto known = names_read.find(file.st_ino);
+    if (known != names_read.end() && known->second.s == changed.tv_sec && known->second.ns == changed.tv_nsec)
+        return known->second.text;
     char text[8192];
 #if defined(__APPLE__)
     const ssize_t n = getxattr(where.c_str(), names_key, text, sizeof(text), 0, XATTR_NOFOLLOW);
 #else
     const ssize_t n = lgetxattr(where.c_str(), names_key, text, sizeof(text));
 #endif
+    return (names_read[file.st_ino] = {changed.tv_sec, changed.tv_nsec, std::string(text, n > 0 ? size_t(n) : 0)}).text;
+}
+std::vector<std::string> file_names(const std::string& where) {
+    struct stat file, st;
+    if (lstat(where.c_str(), &file) || file.st_nlink < 2) return {}; // one name: its own
+    const std::string text = names_text(where, file);
     std::vector<std::string> names;
-    for (ssize_t at = 0, end; at < n; at = end + 1) {
-        for (end = at; end != n && text[end] != '\n';) ++end;
-        const std::string name = shared->root + ("/" + std::string(text + at, size_t(end - at)));
+    for (size_t at = 0, end; at < text.size(); at = end + 1) {
+        end = std::min(text.find('\n', at), text.size());
+        const std::string name = shared->root + ("/" + text.substr(at, end - at));
         if (!lstat(name.c_str(), &st) && st.st_dev == file.st_dev && st.st_ino == file.st_ino)
             names.push_back(name); // (one the test took away itself no longer counts)
     }
@@ -208,6 +241,7 @@ void keep_names(const std::vector<std::string>& names) {
 #else
     const int r = lsetxattr(where, names_key, text.data(), text.size(), 0);
 #endif
+    names_read.erase(st.st_ino);
     if (r || chmod(where, st.st_mode & 07777)) crash("a linked file's names not kept");
 }
 void drop_name(std::vector<std::string>& names, const std::string& where) {

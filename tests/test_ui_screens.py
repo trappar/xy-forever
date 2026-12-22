@@ -43,8 +43,8 @@ class UiScreensTest(unittest.TestCase):
         OUTLINE, DARK = 0xDEDB, 0x39C7
         ROW = 23
 
-        def px(x, y):
-            return self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
+        def columns():  # the screen's pixels as [x][y]: whole columns read at once
+            return [list(self.fb[c * P.STRIDE : c * P.STRIDE + P.HEIGHT]) for c in reversed(range(P.WIDTH))]
 
         def start():
             self.lib.flow_start(1)
@@ -64,20 +64,21 @@ class UiScreensTest(unittest.TestCase):
         for index in range(4):
             for push in (False, True):  # the home rows, then each row's page (its first row under the header rule)
                 home_row(index, push)
-                xs = [x for x in range(P.WIDTH) if any(px(x, y) == OUTLINE for y in range(P.HEIGHT))]
+                px = columns()
+                xs = [x for x, column in enumerate(px) if OUTLINE in column]
                 if not xs:
                     continue
                 shown += 1
                 left, right = min(xs), max(xs)
-                top = min(y for y in range(P.HEIGHT) if px(left, y) == OUTLINE)
+                top = px[left].index(OUTLINE)
                 bottom = top + ROW - 1
-                self.assertEqual([px(left, y) == OUTLINE for y in range(top, bottom + 1)], [True] * ROW)
-                self.assertEqual(px(left, bottom + 1), 0)
-                self.assertTrue(all(px(x, top) == OUTLINE and px(x, bottom) == OUTLINE for x in range(left, right + 1)))
-                self.assertEqual([px(x, top - 1) for x in range(left, right + 1)], [0] * (right - left + 1))
+                self.assertEqual(px[left][top : bottom + 1], [OUTLINE] * ROW)
+                self.assertEqual(px[left][bottom + 1], 0)
+                self.assertTrue(all(column[top] == column[bottom] == OUTLINE for column in px[left : right + 1]))
+                self.assertEqual([column[top - 1] for column in px[left : right + 1]], [0] * (right - left + 1))
                 if push:  # a page's first row: the header rule is above that black line
-                    self.assertNotEqual(px(left, top - 2), 0)
-                ink = [y for y in range(top + 1, bottom) if any(px(x, y) for x in range(left + 1, right))]
+                    self.assertNotEqual(px[left][top - 2], 0)
+                ink = [y for y in range(top + 1, bottom) if any(column[y] for column in px[left + 1 : right])]
                 self.assertEqual(min(ink) - top - 1, 4)  # the tallest letters: 4 px under the top edge
                 if not push and index < 2:  # (changes, settings have a g: their tail reaches the bottom edge)
                     self.assertEqual(bottom - max(ink) - 1, 4)  # the baseline: the same 4 px above the bottom edge
@@ -87,9 +88,8 @@ class UiScreensTest(unittest.TestCase):
         self.lib.flow_turn(1, 3)
         self.lib.flow_key(P.KNOB1)
         self.lib.flow_draw(self.fb, b'')
-        fills = [(x, y) for x in range(P.WIDTH) for y in range(P.HEIGHT) if px(x, y) == DARK]
-        ys = sorted({y for _, y in fills})
-        self.assertTrue(fills)
+        ys = sorted({y for column in columns() if DARK in column for y, pixel in enumerate(column) if pixel == DARK})
+        self.assertTrue(ys)
         self.assertEqual(ys[-1] - ys[0] + 1, ROW)
 
     def lit_box(self, x0, x1, y0, y1, color=None):

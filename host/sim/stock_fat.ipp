@@ -3,7 +3,7 @@
 // A registers its own provider for "/fat32" (target/link/storage_server_fat.ipp); the stock posix layer then calls its
 // methods for every /fat32 path and handle. Here the same: the executors' posix steps call the registered
 // provider's vtable. Its eMMC sector calls reach a sparse image of the /fat32 region (<bootpart>.fat32), made at
-// the first registration as the device's: an MBR, one FAT32 partition, /projects/workspace.xy.
+// its first use as the device's: an MBR, one FAT32 partition, /projects/workspace.xy.
 const uint32_t fat_fd_base = max_handles;               // A's handles for /fat32 files (yaffs's: below)
 const uint32_t fat_first = 0xcf8000u, fat_end = 0x1cf8000u;   // native/fat_region.hpp
 std::vector<uint32_t> fat_folders;                       // the provider's folder handles in use
@@ -17,12 +17,22 @@ int fat_image() {                                        // opened once per proc
     }
     return fd;
 }
+bool fat_formatting = false;                             // fat_format() runs; fat_bytes: the image it made
+off_t fat_bytes = 0;
 // The bootloader's eMMC calls (88a08558 / 88a08574 read, 88a08566 / 88a08582 write): 0 done.
 int fat_sectors(bool write, uint32_t sector, uint8_t* data, uint32_t count) {
     if (sector < fat_first || sector >= fat_end || count > fat_end - sector || !count || count > 128)
         crash("A's eMMC %s outside /fat32: sector %08x, %u sectors", write ? "write" : "read", sector, count);
     if (reinterpret_cast<uintptr_t>(data) & 31u) crash("A's eMMC buffer is not 32-byte aligned");
     const off_t at = off_t(sector - fat_first) * 512;
+    // The format's empty tables (2 MB of zeros past the image's end): no data written, only its size (fat_format).
+    static const uint8_t zeros[128 * 512] = {};
+    if (write && fat_formatting) {
+        const off_t end = at + off_t(count) * 512;
+        const bool skip = at >= fat_bytes && !memcmp(data, zeros, count * 512u);
+        if (end > fat_bytes) fat_bytes = end;
+        if (skip) return 0;
+    }
     const ssize_t n = write ? pwrite(fat_image(), data, count * 512u, at) : pread(fat_image(), data, count * 512u, at);
     if (!write && n >= 0 && size_t(n) < count * 512u) memset(data + n, 0, count * 512u - size_t(n));   // sparse end
     return n < 0 ? 1 : 0;
@@ -34,6 +44,7 @@ bool fat_io_write(void*, uint32_t sector, const uint8_t* data, uint32_t count) {
 void fat_format() {                                      // a new image only
     struct stat st;
     if (fstat(fat_image(), &st) || st.st_size) return;
+    fat_formatting = true;
     namespace F = xyf_core::fat;
     const F::SectorIo io = {nullptr, fat_io, fat_io_write};
     F::attach(io);
@@ -43,10 +54,17 @@ void fat_format() {                                      // a new image only
     const int f = F::open("/fat32/projects/workspace.xy", F::o_write | F::o_create | F::o_truncate);
     if (f < 0 || F::write(f, "song", 4) != 4 || F::close(f)) crash("fat image: no workspace.xy");
     F::detach();
+    fat_formatting = false;
+    if (ftruncate(fat_image(), fat_bytes)) crash("fat image: %s", strerror(errno));
     log("fat image: formatted (an MBR, FAT32, /projects/workspace.xy)");
 }
 // The registered "/fat32" provider object (a device address), 0 when none.
 uint32_t fat_object() {
+    static bool made = false;
+    if (!made) {
+        made = true;
+        fat_format();
+    }
     for (uint32_t e = r32(0x8803f6bcu); e && e < r32(0x8803f6c0u); e += 8)
         if (r32(e + 4) != 0x119073acu && !strcmp(static_cast<const char*>(host(r32(e + 4))), "/fat32")) return r32(e);
     return 0;

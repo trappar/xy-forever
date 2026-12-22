@@ -13,7 +13,7 @@
 //
 // Transport: what the session needs from a USB bulk pair. The real driver (branch fan-mtpusb) implements it;
 // the simulator's test transport is the dev command diag.mtp (0x61, usb_menu), which tunnels containers.
-//   deliver(transfer)   one bulk-OUT transfer (<= buffer_bytes); false: not now (the transport keeps it)
+//   deliver(transfer)   one bulk-OUT transfer (<= buffer_bytes) -> bytes taken; 0: not now (the transport keeps it)
 //   fetch(out, room)    bulk-IN bytes; zlp is set when this fetch ended an IN phase (one container) whose
 //                       length is a multiple of packet bytes: the transport then sends a zero-length packet
 //   cancel()            the class request Cancel (may come from an interrupt)

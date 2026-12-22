@@ -4,7 +4,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
 import { checkWaitMs, parseSlot } from '../src/client.ts';
-import type { Transport, TransportSink } from '../src/index.ts';
+import { macTty, mask } from './tty.ts';
+import type { CallOptions, Transport, TransportSink } from '../src/index.ts';
 import * as v1 from '../src/v1.ts';
 
 const PRODUCT_HELLO = v1.GOLDEN.find((g) => g.message === 'hello' && g.direction === 'reply')!.fields['info'] as string;
@@ -92,6 +93,10 @@ class FakeDevice implements Transport {
 async function connected(dev: FakeDevice): Promise<Client> {
   return Client.connect(async () => dev, { timeoutMs: 1000 });
 }
+
+/** One file.read, the plain request of its own these tests need (readRange asks for a masked file.read_stream). */
+const read = async (client: Client, path: string, offset: number, length: number, options: CallOptions = {}) =>
+  (await client.call('file.read', { path, offset, length }, options)).data;
 
 // Time-outs and pauses run on Vitest's fake clock where a test turns it on: no test waits for wall time.
 afterEach(() => {
@@ -185,7 +190,7 @@ describe('calls', () => {
     ['unknown_status', 99],
   ] as const)('status %s becomes a typed error', async (code, status) => {
     const client = await connected(new FakeDevice((f, dev) => dev.reply(f, status)));
-    await expect(client.readRange('/yaffs2/a', 0, 16)).rejects.toMatchObject({ code, status, command: 'file.read' });
+    await expect(read(client, '/yaffs2/a', 0, 16)).rejects.toMatchObject({ code, status, command: 'file.read' });
   });
 
   test('an error reply keeps its on_error fields', async () => {
@@ -200,11 +205,11 @@ describe('calls', () => {
     const dev = new FakeDevice((f, d) => d.reply(f, 0, Uint8Array.of(n++), n === 1 ? 300 : 0));
     const client = await connected(dev);
     vi.useFakeTimers();
-    const run = await within(100, client.readRange('/yaffs2/a', 0, 1, { timeoutMs: 100 }));
+    const run = await within(100, read(client, '/yaffs2/a', 0, 1, { timeoutMs: 100 }));
     expect(run.settled).toBe(true);
     expect(await run.outcome).toMatchObject({ code: 'timeout' });
     await vi.advanceTimersByTimeAsync(200); // the late reply arrives now
-    const next = await within(0, client.readRange('/yaffs2/a', 0, 1));
+    const next = await within(0, read(client, '/yaffs2/a', 0, 1));
     expect(await next.outcome).toEqual(Uint8Array.of(1));
     expect(client.link.dropped).toBe(1);
   });
@@ -212,13 +217,13 @@ describe('calls', () => {
   test('one request at a time', async () => {
     const dev = new FakeDevice((f, d) => d.reply(f, 0, Uint8Array.of(f.seq), 20));
     const client = await connected(dev);
-    const reads = await Promise.all([0, 1, 2, 3].map((i) => client.readRange('/yaffs2/a', i, 1)));
+    const reads = await Promise.all([0, 1, 2, 3].map((i) => read(client, '/yaffs2/a', i, 1)));
     expect(reads.map((r) => r.length)).toEqual([1, 1, 1, 1]);
     expect(dev.mostOutstanding).toBe(1);
   });
 
   test('cancel: in flight, before sending, and between chunks', async () => {
-    const dev = new FakeDevice((f, d) => d.reply(f, 0, new Uint8Array(v1.MAX_DATA), 50)); // a whole read_stream piece
+    const dev = new FakeDevice((f, d) => d.reply(f, 0, mask(new Uint8Array(v1.MAX_DATA)), 50)); // a whole read_stream piece
     const client = await connected(dev);
     const inFlight = new AbortController();
     setTimeout(() => inFlight.abort(), 10);
@@ -372,7 +377,7 @@ describe('lost and split replies', () => {
       dev.max = max;
       for (let i = 0; i < 40; i++) {
         const before = dev.sent.length;
-        const got = await client.readRange('/yaffs2/a', 0, 1024);
+        const got = await read(client, '/yaffs2/a', 0, 1024);
         expect(got).toEqual(data(dev.sent[before]!.seq));
       }
     }
@@ -384,7 +389,7 @@ describe('lost and split replies', () => {
     const client = await connected(dev);
     dev.cuts.set(2, 90); // hello was the first reply: the first read's reply loses its last 90 bytes
     vi.useFakeTimers();
-    const run = await within(RESEND_MS + 10, client.readRange('/yaffs2/a', 0, 1024));
+    const run = await within(RESEND_MS + 10, read(client, '/yaffs2/a', 0, 1024));
     expect(run.settled).toBe(true);
     expect(await run.outcome).toEqual(data(dev.sent.at(-1)!.seq));
     expect(dev.types().filter((t) => t === v1.TYPE['file.read'])).toHaveLength(2);
@@ -411,6 +416,10 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
   const le = (b: Uint8Array, at: number): number => new DataView(b.buffer, b.byteOffset).getUint32(at, true);
   /** A device that streams FILE (file.read_stream, file.read) and takes a streamed write into written. */
   class FileDevice extends FakeDevice {
+    file: Uint8Array = FILE;
+    /** Chrome on a Mac: what the tty drops of each reply. */
+    tty = false;
+    dropped = 0;
     written = new Uint8Array(0);
     received = 0;
     cuts = new Map<number, number>(); // reply number (hello is 1) -> bytes lost at its end
@@ -431,9 +440,11 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     answer(f: v1.Frame): void {
       const p = f.payload;
       if (f.type === v1.TYPE['file.read_stream'] || f.type === v1.TYPE['file.read']) {
-        const offset = le(p, p.length - 8),
-          length = le(p, p.length - 4);
-        this.reply(f, 0, FILE.subarray(offset, offset + length));
+        const numbers = p.indexOf(0) + 1; // path NUL, offset, length and (1.53) masked
+        const offset = le(p, numbers),
+          length = le(p, numbers + 4);
+        const data = this.file.subarray(offset, offset + length);
+        this.reply(f, 0, p.length === numbers + 12 && le(p, numbers + 8) === 1 ? mask(data) : data);
       } else if (f.type === v1.TYPE['file.write_begin'] || f.type === v1.TYPE['stage.begin']) {
         this.written = new Uint8Array(le(p, f.type === v1.TYPE['stage.begin'] ? 0 : p.length - 40));
         this.received = 0;
@@ -455,7 +466,10 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     }
     override push(bytes: Uint8Array): void {
       const cut = this.cuts.get(++this.n) ?? 0;
-      super.push(bytes.subarray(0, bytes.length - cut));
+      const sent = bytes.subarray(0, bytes.length - cut);
+      const got = this.tty ? macTty(sent) : sent;
+      this.dropped += sent.length - got.length;
+      super.push(got);
     }
     count(type: number): number {
       return this.sent.filter((f) => f.type === type).length;
@@ -469,10 +483,37 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(client.info.hello.pipe).toBe(v1.MAX_PIPE);
     expect(await client.readFile('/yaffs2/a')).toEqual(FILE);
     expect(dev.mostOutstanding).toBe(v1.MAX_PIPE);
-    expect(dev.sent.filter((f) => f.type === STREAM).every((f) => le(f.payload, f.payload.length - 4) === 4096)).toBe(
-      true,
-    );
+    expect(
+      dev.sent.filter((f) => f.type === STREAM).every((f) => v1.decodeFileReadStreamRequest(f.payload).length === 4096),
+    ).toBe(true);
     expect(dev.count(v1.TYPE['file.read'])).toBe(0);
+  });
+
+  test.each([
+    ['all 0xFF', () => 0xff, 'timeout'],
+    ['all 0x00', () => 0, 'whole'],
+    ['quiet audio', (i: number) => (i & 1 ? (i % 7 < 3 ? 0xff : 0) : (i * 37) & 63), 'timeout'],
+    ['every value', (i: number) => (i * 31 + (i >> 8) * 17) & 0xff, 'asked again'],
+  ])('Chrome on a Mac, %s: masked replies (1.53) arrive whole; without: %3$s', async (_, byte, before) => {
+    const file = Uint8Array.from({ length: 5 * v1.MAX_DATA + 1234 }, (_, i) => byte(i));
+    const dev = new FileDevice();
+    dev.file = file;
+    dev.tty = true;
+    expect(await (await connected(dev)).readFile('/yaffs2/a')).toEqual(file);
+    expect([dev.dropped, dev.count(STREAM)]).toEqual([0, 6 + 3]);
+    expect(await (await connected(dev)).readRange('/yaffs2/a', 100, 1024)).toEqual(file.subarray(100, 1124));
+    expect([dev.dropped, dev.count(v1.TYPE['file.read'])]).toEqual([0, 0]);
+    const old = new FileDevice(PRODUCT_HELLO.replace(`proto=${v1.VERSION}`, 'proto=1.52'));
+    old.file = file;
+    const client = await connected(old);
+    expect(await client.readFile('/yaffs2/a')).toEqual(file); // an older device is asked as before
+    expect(old.sent.at(-1)!.payload.length).toBe('/yaffs2/a'.length + 9);
+    old.tty = true;
+    vi.useFakeTimers();
+    const run = await within(60_000, client.readFile('/yaffs2/a', { timeoutMs: 500 }));
+    if (before === 'timeout') expect(await run.outcome).toMatchObject({ code: 'timeout' });
+    else expect(await run.outcome).toEqual(file);
+    expect(old.dropped > 0).toBe(before !== 'whole');
   });
 
   test('a build without file.read_stream: file.read in max_read ranges; pipe=1: read_stream pieces of max_read, one at a time', async () => {
@@ -557,6 +598,111 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(await run.outcome).toMatchObject({ code: 'timeout' });
     expect(dev.sent.filter((f) => f.type === STREAM)).toHaveLength(5);
   });
+
+  test('a pause longer than every short retry, then a burst that loses its last reply: asked again, the file whole', async () => {
+    // What was missing arrives at once when the pause ends, and Web Serial can lose the end of such a burst: the reply
+    // to the last attempt, which then waited out its whole timeout for nothing.
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    vi.useFakeTimers();
+    const held: Uint8Array[] = [];
+    const push = dev.push.bind(dev);
+    dev.push = (bytes) => void held.push(bytes);
+    const run = await within(450, client.readFile('/yaffs2/a'));
+    expect(held).toHaveLength(5); // the first request and its four retries
+    dev.push = push;
+    held.forEach((bytes, i) => push(i === 4 ? bytes.subarray(0, 1020) : bytes));
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(dev.sent.filter((f) => f.type === STREAM).length).toBeGreaterThan(5);
+    expect(await run.outcome).toEqual(FILE);
+  });
+
+  /** Keeps back the replies of type until free(); they come then, twice, right after the next reply of that type. */
+  function lateReplies(dev: FileDevice, type: number): { held: Uint8Array[]; free: () => void } {
+    const held: Uint8Array[] = [];
+    let silent = true;
+    const push = dev.push.bind(dev);
+    dev.push = (bytes) => {
+      if (new v1.FrameParser().feed(bytes)[0]?.type !== (type | v1.REPLY)) return push(bytes);
+      if (silent) return void held.push(bytes);
+      push(bytes);
+      for (const late of [...held, ...held]) push(late);
+      held.length = 0;
+    };
+    return { held, free: () => (silent = false) };
+  }
+
+  test('late and doubled replies to requests asked again since: dropped, no byte twice or out of order', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    const late = lateReplies(dev, STREAM);
+    vi.useFakeTimers();
+    const run = await within(450, client.readFile('/yaffs2/a'));
+    const held = late.held.length;
+    expect(held).toBe(5);
+    late.free();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await run.outcome).toEqual(FILE);
+    expect(client.link.dropped).toBeGreaterThanOrEqual(2 * held);
+  });
+
+  test('a silent read ends when it did with one last request: the short retries, 3 s and the timeout', async () => {
+    const dev = new FileDevice();
+    const answer = dev.answer.bind(dev);
+    dev.answer = (f) => (f.type === STREAM ? undefined : answer(f));
+    const client = await connected(dev);
+    vi.useFakeTimers();
+    const run = await within(18_390, client.readFile('/yaffs2/a'));
+    expect(run.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await run.outcome).toMatchObject({ code: 'timeout' });
+    expect(dev.count(STREAM)).toBeLessThan(10);
+  });
+
+  test('one reply that takes 14 s: the reply to an earlier copy counts, no other needed', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    const reply = dev.reply.bind(dev);
+    let lone = 0;
+    dev.reply = (f, status, fields) => {
+      if (f.type === STREAM && le(f.payload, f.payload.length - 4) === v1.MAX_READ && lone++ < 9)
+        return lone === 1 ? reply(f, status, fields, 14_000) : undefined;
+      reply(f, status, fields, lone ? 0 : 200); // the first 4 KiB request's comes too late as well
+    };
+    vi.useFakeTimers();
+    const run = await within(15_000, client.readFile('/yaffs2/a'));
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toEqual(FILE);
+  });
+
+  test.each(['file.write_data', 'stage.data'] as const)(
+    '%s: a long silence, then late and doubled replies: the piece asked again until one comes, the file whole',
+    async (name) => {
+      const dev = new FileDevice();
+      const client = await connected(dev);
+      const late = lateReplies(dev, v1.TYPE[name]);
+      const progress: number[] = [];
+      const onProgress = (done: number): void => void progress.push(done);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const stage = name === 'stage.data';
+      const work: Promise<unknown> = stage
+        ? client.stage(FILE, { onProgress })
+        : client.writeFile('/yaffs2/b', FILE, { onProgress });
+      await begun(dev, v1.TYPE[stage ? 'stage.begin' : 'file.write_begin']);
+      const run = await within(3000, work); // past the short retries and one longer one, all without a reply
+      const held = late.held.length;
+      expect([run.settled, progress]).toEqual([false, []]);
+      expect(held).toBeGreaterThan(4 + 1 + 4); // those in flight, the resend, four alone
+      late.free();
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(await run.outcome).not.toBeInstanceOf(Error);
+      expect(dev.written).toEqual(FILE);
+      expect(progress[0]).toBe(4 * v1.MAX_DATA); // what the device had already
+      expect(progress.at(-1)).toBe(FILE.length);
+      expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
+      expect(client.link.dropped).toBeGreaterThanOrEqual(2 * held);
+    },
+  );
 
   test('cancelling a resumed read stops further attempts', async () => {
     const dev = new FakeDevice();

@@ -131,6 +131,23 @@ def encode(kind, seq, payload=b''):
     return head + struct.pack('<I', zlib.crc32(head) & 0xFFFFFFFF)
 
 
+MASK_BLOCK = 252
+
+
+def unmask(data):
+    """The file bytes of a masked file.read_stream reply (1.53): one mask for each MASK_BLOCK of them, padded to a
+    multiple of 4, then the bytes, each XOR its block's mask."""
+    masks = (len(data) + 4 * MASK_BLOCK + 3) // (4 * MASK_BLOCK + 4) * 4
+    body = data[masks:]
+    if masks and len(body) <= (masks - 4) * MASK_BLOCK:
+        raise ValueError('a masked reply of %d bytes' % len(data))
+    out = bytearray()
+    for i, at in enumerate(range(0, len(body), MASK_BLOCK)):
+        block, mask = body[at : at + MASK_BLOCK], data[i]
+        out += block.translate(bytes(b ^ mask for b in range(256))) if mask else block
+    return bytes(out)
+
+
 INTS = {'u8': '<B', 'u16': '<H', 'u32': '<I'}
 
 

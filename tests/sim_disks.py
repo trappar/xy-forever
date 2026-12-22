@@ -1,30 +1,22 @@
-"""The simulator's record of a disk after each storage operation (control `set keep_disks 1`; host/sim/stock.cpp
-keep_disk), and a disk put back from it: the power cuts of a whole plan from one run of it."""
+"""A simulator's disk read whole after a storage operation (control `set hold_after`), and put back later: the power cuts
+of a whole plan from one run of it."""
 
 import os
 import stat
 
 
-def kept(root):
-    """The disks that differ, in order: each {name: (mode, inode, bytes)}, a folder's bytes None."""
-    last = {}
-    with root.with_name(root.name + '.disks').open('rb') as f:
-        while count := f.readline():
-            disk = {}
-            for _ in range(int(count)):
-                name, mode, inode, size, data = f.readline().decode().rstrip('\n').split('\t')
-                body = None if stat.S_ISDIR(int(mode)) else f.read(int(size)) if data == '1' else last[name][2]
-                disk[name] = (int(mode), int(inode), body)
-            yield disk
-            last = disk
-
-
 def read(root):
-    """A folder as such a disk."""
+    """The folder: {name: (mode, inode, bytes)}, a folder's bytes None."""
     disk = {}
-    for path in root.rglob('*'):
-        s = path.lstat()
-        disk[str(path.relative_to(root))] = (s.st_mode, s.st_ino, None if path.is_dir() else path.read_bytes())
+    for folder, folders, files in os.walk(root):
+        for name in folders + files:
+            path = os.path.join(folder, name)
+            s = os.lstat(path)
+            body = None
+            if not stat.S_ISDIR(s.st_mode):
+                with open(path, 'rb', buffering=0) as f:
+                    body = f.read()
+            disk[os.path.relpath(path, root)] = (s.st_mode, s.st_ino, body)
     return disk
 
 

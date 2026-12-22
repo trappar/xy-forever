@@ -121,7 +121,7 @@ class SettingsOverUsb(unittest.TestCase):
     def test_a_change_is_saved_before_a_boot_over_usb(self):
         """A change still waiting for its quiet moment is saved before a boot that USB starts (menu.continue), as
         before PLAY's: settings.json has it once the OS runs."""
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)
         self.assertEqual(ds.change(dev, 'saver', '10'), 3)
         self.assertEqual(ds.read(dev)[1]['saving'], 1)  # not written yet
         self.assertEqual(dev.call(P.ids.CONTINUE, b'')[0], P.ids.S_OK)

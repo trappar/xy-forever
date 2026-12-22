@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 import sim_disks
+import test_sim_pack_import
 from sim_base import CATALOG, INSERTS, LIB, OFFICIAL, UNAVAILABLE, Base, profile_for, stock
 from test_sim_stop_resume import PLAN_RUNNING
 from test_xyf import assemble
@@ -324,13 +325,15 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), self.expected(a))
         self.assertFalse((self.root / 'xy-forever/job.json').exists())
 
+    held = test_sim_pack_import.PackSetup.held
+
     @pytest.mark.sim
     def test_a_startup_change_stopped_or_failed_closes_its_window(self):
         """Kept: the plan's shared write window never outlives the plan. STOP (the change goes on to its end, the menu
         stays) and a failed write both leave it closed, and the next plan ends the change."""
         a, _ = self.picked()
         self.mark_before = None
-        report = lambda: MS.converge(self.dev, 0)[1]
+        report = lambda: self.held(lambda: MS.converge(self.dev, 0)[1])
         for fault in ('fail', 'stop'):
             with self.subTest(fault=fault):
                 self.sim.set('fail_write', 3 if fault == 'fail' else 0)
@@ -339,9 +342,11 @@ class SyntheticSwitch(Switch, unittest.TestCase):
                 if fault == 'stop':
                     self.until(lambda: self.state() in ('switching', 'installed'), 'the switch', 1)
                     for pressed in (1, 0):
-                        self.dev.call(P.KEY, struct.pack('<II', host.KEYS['stop'], pressed))
+                        press = struct.pack('<II', host.KEYS['stop'], pressed)
+                        self.held(lambda press=press: self.dev.call(P.KEY, press))
                 self.until(lambda: (report() or {'state': 1})['state'] != 1, 'the plan ended')
                 self.assertEqual(report()['state'], 2 if fault == 'fail' else 0)
+                self.sim.advance(1000)  # the close takes part of it; A alone would close an idle window after 10 s
                 self.assertEqual(self.sim.status()['rw_open'], 0)
                 self.assertEqual(self.plan_done(a), fault == 'stop')
                 self.sim.set('fail_write', 0)
@@ -362,12 +367,8 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         after[1].add('dlc/mine')
         before = (self.root / MARK).read_bytes()
         whole = self.under(sim_disks.read(self.root), LIB + '/' + ran)
-        self.sim.set('keep_disks', 1)
-        self.plan()
-        self.os_runs()
-        self.sim.set('keep_disks', 0)
         disks, moved = {}, []
-        for at, disk in enumerate(sim_disks.kept(self.root)):
+        for at, disk in enumerate(self.held_disks()):
             text = lambda name, disk=disk: disk.get(name, (0, 0, None))[2]
             default, state = self.newest_slot(disk)[1], (native_json.content_state_head(text(RECORD) or b'') or {})
             ended = text(MARK) not in (None, PLAN_RUNNING.encode(), before)
@@ -386,13 +387,12 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         mode, inode, body = moved[0][slot]
         short = {**moved[0], slot: (mode, inode, body[: len(body) // 2])}
         self.assertEqual(self.newest_slot(short)[1], ran)
-        self.sim.set('cut_off', 1)
         mark = self.root / MARK  # the plan's last write but the menu log's
         ended = lambda: mark.exists() and mark.read_bytes() not in (PLAN_RUNNING.encode(), before)
         for at, disk in enumerate((*disks.values(), short)):
-            self.sim.control('cut')
+            self.sim.stop()
             sim_disks.restore(self.root, disk)
-            self.sim.control('power play')
+            self.sim.start()
             self.started()
             if not ended():
                 self.plan()
@@ -402,6 +402,19 @@ class SyntheticSwitch(Switch, unittest.TestCase):
             self.assertEqual(self.slot_default(), a, at)
             wishes = self.wishes()
             self.assertEqual((wishes['base'], wishes['packs'], wishes.get('deleted', [])), (a, ['mine'], []), at)
+
+    def held_disks(self):
+        """The plan run once, on to the OS: the disk as each storage operation leaves it."""
+        self.sim.set('hold_after', 1)
+        self.plan()
+        while True:
+            held = lambda: self.sim.status()['hold_after'] < 0
+            runs = lambda: set(map(self.sim.status().get, 'ab')) == {'os'}
+            self.sim.until(lambda: held() or runs(), 'a storage operation or the OS', 60000)
+            if not held():
+                return self.sim.set('hold_after', 0)
+            yield sim_disks.read(self.root)
+            self.sim.set('hold_after', 1)
 
     def under(self, disk, folder):
         return {name: (mode, body) for name, (mode, _, body) in disk.items() if name.startswith(folder + '/')}

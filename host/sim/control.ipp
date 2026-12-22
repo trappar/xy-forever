@@ -29,7 +29,8 @@ std::string command(const std::string& line, bool& quit, int client) {
         return "";
     }   // answered at rest: host/sim/clock.cpp
     if (n >= 1 && !strcmp(verb, "cut")) {                 // power cut now, then power on (PLAY)
-        power_cut();
+        ++shared->cuts;
+        power_cycle(true, "power cut");
         return "{\"ok\": true}";
     }
     if (n >= 1 && !strcmp(verb, "inject")) { // inject CLASS OP ARG0 ARG2 [BODY-HEX] (hex; class 0: generic)
@@ -59,7 +60,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                      uint32_t(body.size())};
         injected[m.tag] = {false, 0, 0, 0};
         log("inject: class %08x op %02x arg %08x (%zu body bytes)", cls, op, a0, body.size());
-        forward(0, m, body);
+        deliver(0, m, body.data());
         char text[64];
         snprintf(text, sizeof(text), "{\"ok\": true, \"tag\": %u}", m.tag & ~inject_bit);
         return text;
@@ -131,8 +132,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cable_pull", &shared->cable_pull},
                       {"stall_replies", &shared->stall_replies},
                       {"cut_after", &shared->cut_after},
-                      {"cut_off", &shared->cut_off},
-                      {"keep_disks", &shared->keep_disks},
+                      {"hold_after", &shared->hold_after},
                       {"fail_write", &shared->fail_write},
                       {"vanish_marker", &shared->vanish_marker},
                       {"a_otp_fail", &shared->a_otp_fail},
@@ -167,11 +167,13 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"rename_fault", &shared->rename_fault},
                       {"read_fault", &shared->read_fault},
                       {"read_fault_kind", &shared->read_fault_kind},
+                      {"write_flip", &shared->write_flip},
                       {"fail_list", &shared->fail_list},
                       {"fail_dlc_list", &shared->fail_dlc_list},
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"knob_per_pass", &shared->knob_per_pass},
                       {"knob_wrap", &shared->knob_wrap},
+                      {"log_open_passes", &shared->log_open_passes},
                       {"ask", &shared->ask}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {
