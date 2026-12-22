@@ -58,4 +58,4 @@ ends at the host's pace.
 
 ## Keys
 
-`knob ID DELTA [COUNT]`, `knob_raw HEX [COUNT]`, `knob_jump N` (after the frames sent before it), `realkey K P`.
+`knob ID DELTA [COUNT]`, `realkey K P`.

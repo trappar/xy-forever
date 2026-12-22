@@ -213,6 +213,31 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color b
 }
 }
 
+namespace {
+// Label i (m1-m4) under the screen.
+void label_at(uint16_t* fb, uint32_t i, const char* label, Color color) {
+    const int w = font::width(label, font::body);
+    int x = label_x[i] - (w >> 1);
+    if (x < 6) x = 6;
+    if (x > frame_w - 6 - w) x = frame_w - 6 - w;
+    font::draw(fb, x, 210, label, font::body, color, black);
+}
+}
+
+void blank_frame(Frame& f, const char* title, const Chrome* chrome) { // field by field: no memset in the cold build
+    f.title = title;
+    f.detail = 0;
+    f.meter_used = f.meter_total = 0;
+    f.detail_bad = f.shift = false;
+    f.columns = 0;
+    f.column_count = 0;
+    f.empty = f.line = f.foot = 0;
+    for (uint32_t i = 0; i != 4; ++i) f.labels[i] = "";
+    f.lit = 0;
+    f.chrome = chrome;
+    f.list_keep = 0;
+}
+
 uint32_t frame_rows(const Frame& f) { return f.title ? 7u : 6u; }
 
 void draw_frame(uint16_t* fb, const Frame& f) {
@@ -276,13 +301,7 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         font::draw(fb, 8, 184, plain(said, sizeof(said), f.foot), font::small, tone::dim, black, x1 - 12);
     // The labels under the screen's m1-m4.
     for (uint32_t i = 0; i != 4; ++i) {
-        const char* t = f.labels[i];
-        if (!t || !*t) continue;
-        const int w = font::width(t, font::body);
-        int lx = label_x[i] - (w >> 1);
-        if (lx < 6) lx = 6;
-        if (lx > frame_w - 6 - w) lx = frame_w - 6 - w;
-        font::draw(fb, lx, 210, t, font::body, f.lit >> i & 1u ? tone::fg : tone::label, black);
+        if (f.labels[i] && *f.labels[i]) label_at(fb, i, f.labels[i], f.lit >> i & 1u ? tone::fg : tone::label);
     }
 }
 
@@ -301,14 +320,6 @@ void centred_tiny(uint16_t* fb, int y, const char* line) {
     const int w = font::width(s, font::tiny);
     font::draw(fb, w > x1 - 20 ? 10 : (frame_w - w) >> 1, y, s, font::tiny, tone::ro, black, x1 - 20);
 }
-// Label i (m1-m4) under the screen, white.
-void label_at(uint16_t* fb, uint32_t i, const char* label) {
-    const int lw = font::width(label, font::body);
-    int lx = label_x[i] - (lw >> 1);
-    if (lx < 6) lx = 6;
-    if (lx > frame_w - 6 - lw) lx = frame_w - 6 - lw;
-    font::draw(fb, lx, 210, label, font::body, tone::fg, black);
-}
 }
 
 void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps) {
@@ -320,7 +331,7 @@ void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* lab
     }
     centred_tiny(fb, 164, sub);
     fill(fb, 0, 192, frame_w, 24, black);
-    label_at(fb, 3, label);
+    label_at(fb, 3, label, tone::fg);
 }
 
 void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2, const char* no, const char* yes) {
@@ -328,8 +339,8 @@ void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2
     band_title(fb, title, 0);
     centred_tiny(fb, 136, sub);
     centred_tiny(fb, 152, sub2);
-    label_at(fb, 0, no);
-    label_at(fb, 3, yes);
+    label_at(fb, 0, no, tone::fg);
+    label_at(fb, 3, yes, tone::fg);
 }
 
 const char* lower_first(char* out, uint32_t bytes, const char* s) {
@@ -355,20 +366,10 @@ const char* plain(char* out, uint32_t bytes, const char* s) {
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
                 const Chrome* chrome, const char* back) {
     char head[40];
-    Frame f; // field by field: no memset in the cold build
-    f.title = lower_first(head, sizeof(head), title);
-    f.detail = 0;
-    f.meter_used = f.meter_total = 0;
-    f.detail_bad = f.shift = false;
-    f.columns = 0;
-    f.column_count = 0;
-    f.empty = f.line = 0;
+    Frame f;
+    blank_frame(f, lower_first(head, sizeof(head), title), chrome);
     f.foot = foot;
-    f.labels[0] = back ? back : "";
-    f.labels[1] = f.labels[2] = f.labels[3] = "";
-    f.lit = 0;
-    f.chrome = chrome;
-    f.list_keep = 0;
+    if (back) f.labels[0] = back;
     draw_frame(fb, f);
     int row = 0;
     for (uint32_t i = 0; i != count && row != 7; ++i) { // empty lines take no row

@@ -201,21 +201,11 @@ struct Shared {
     std::atomic<int32_t> write_flip;
     // set fail_dlc_list 1: A's opendir of content/dlc fails with EMFILE (B: storage) while set (a pack's admission)
     std::atomic<int32_t> fail_dlc_list;
-    std::atomic<uint32_t> package_gc; // B: idle collector state, for deterministic foreground/preemption tests
-    // Test hooks (control "knob ID DELTA [COUNT]", "knob_raw HEX [COUNT]", "knob_jump N"): PSoC frames for
-    // B's stock receive queue, as the stock UART handler stores them. B's menu loop takes them where the stock
-    // poll runs (host/sim/key_ui.cpp): each into slot write % 128, the write index advanced, then the read index
-    // set to it (the poll pops them; type 0x45 is dropped). set knob_per_pass N: at most N frames per pass (0
-    // all); set knob_wrap 1: the indexes wrap at 128 (else they count on); knob_jump: both indexes step by N
-    // once every frame sent before it is in the queue (knob_jump_at: the mailbox position it applies at)
-    // (frames lost or a restart).
-    struct KnobFrame {
-        uint8_t length, bytes[47];
-    };
-    static const uint32_t knob_frames = 512;
-    KnobFrame knob_frame[knob_frames];
-    std::atomic<uint32_t> knob_head, knob_tail, knob_jump_at;
-    std::atomic<int32_t> knob_jump, knob_per_pass, knob_wrap;
+    // Test hook (control "knob ID DELTA [COUNT]"): PSoC frames for B's stock receive queue, as the stock UART handler
+    // stores them. B's menu loop takes them where the stock poll runs (host/sim/key_ui.cpp knob_deliver).
+    static const uint32_t knob_frames = 512, knob_frame_bytes = 7;
+    uint8_t knob_frame[knob_frames][knob_frame_bytes];
+    std::atomic<uint32_t> knob_head, knob_tail;
     // Test hook (control "realkey K P"): key events from the PSoC (not the host's KEY command), key | P << 8;
     // B's menu loop takes them where the stock poll runs.
     static const uint32_t real_keys = 64;
@@ -292,7 +282,7 @@ void board_advance(int client, int64_t ms); // control "advance MS": answered on
 void board_settle(int client); // control "settle": answered once the clock stands still
 void board_idle_wall(); // --idle-wall: idle device time follows the host's (interactive only)
 void board_forget(int client);
-std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob*, realkey
+std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob, realkey
 void link_cost(uint32_t bytes); // a link message's transfer time
 void board_reset_flight(int which); // processor which stopped: its link messages are gone
 void host_start(); // processor start: this thread is main

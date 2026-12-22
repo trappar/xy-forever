@@ -18,7 +18,7 @@ volatile uint32_t redraw_owed XYF_DATA = 0; // a wait drew for a key (job_frame)
 volatile uint32_t link_ms XYF_DATA = 0;
 volatile uint32_t last_key_ms XYF_DATA = 0;
 // XY Forever menu (menu.hpp): keys go to the state machine; the loop runs
-// the action it returns. No catalog yet (built-in copy only).
+// the action it returns.
 xyf::menu::State app XYF_DATA = {};
 volatile uint32_t app_action XYF_DATA = 0;
 uint32_t boot_waits XYF_DATA = 0; // a boot's action waiting for a save to be written

@@ -85,7 +85,6 @@ enum Lap : uint32_t {
     lap_keys,
     lap_image,
     lap_stage2,
-    lap_rehearsal,
     lap_pack_import,
     lap_pack_job,
     lap_turns,
@@ -130,7 +129,6 @@ void crash_disarm();
 // clears it) and calls wait() in its loop: past where::paint_ms while the menu has the screen, that paints the
 // code in the top-right corner once (the menu's present, never from an interrupt); the end of a painted wait
 // redraws without it. A nested wait puts the outer code back; the outer one counts again from there.
-// Built with the USB service (the product builds); the narrow offline modes have no room (a Where does nothing).
 uint32_t where_enter(uint32_t code);     // returns the word before (for where_leave)
 void where_wait();
 // a menu pass's keys and frame from inside a wait (where_wait) or a job's own long work (the pack import's
@@ -163,7 +161,7 @@ bool fault_screen(const char* a, const char* b);
 void inject_key(uint32_t key, uint32_t pressed);
 // The loop's own code only, never inside a wait: the clicks shown and not in effect yet (take_picks) take effect.
 void take_clicks();
-void refresh_catalog();                 // return to the main menu and redraw the current default
+void refresh_catalog(); // the library was read again: the new catalog, the page shown kept (menu rescan)
 // A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when
 // the USB mark or the activity line changed (before a long request such as INSTALL runs).
 void host_view();

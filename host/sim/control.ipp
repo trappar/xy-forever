@@ -108,7 +108,7 @@ std::string command(const std::string& line, bool& quit, int client) {
         shared->swap_armed = 1;
         return "{\"ok\": true}";
     }
-    if (n >= 2 && !strncmp(verb, "knob", 4)) return input_command(line, verb); // host/sim/key_ui.cpp
+    if (n >= 2 && !strcmp(verb, "knob")) return input_command(line, verb); // host/sim/key_ui.cpp
     if (n >= 2 && !strcmp(verb, "realkey")) return input_command(line, verb);
     if (n == 2 && !strcmp(verb, "injected")) { // injected TAG: A's answer, if any
         auto it = injected.find(inject_bit | uint32_t(strtoul(name, 0, 10)));
@@ -161,8 +161,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"write_flip", &shared->write_flip},
                       {"fail_dlc_list", &shared->fail_dlc_list},
                       {"rename_fault_kind", &shared->rename_fault_kind},
-                      {"knob_per_pass", &shared->knob_per_pass},
-                      {"knob_wrap", &shared->knob_wrap},
                       {"log_open_passes", &shared->log_open_passes},
                       {"ask", &shared->ask}};
         for (auto& f : fields)

@@ -8,12 +8,12 @@ std::string status_json() {
     char text[2304], clock[640];
     snprintf(
         clock, sizeof(clock),
-        "\"held\": %d, \"steps\": %u, \"work\": [%u, %u], \"idle\": [%d, %d], \"pids\": [%d, %d], \"pid\": %d, \"package_gc\": %u, \"watched_reads\": [%u, %u, %u, %u]",
+        "\"held\": %d, \"steps\": %u, \"work\": [%u, %u], \"idle\": [%d, %d], \"pids\": [%d, %d], \"pid\": %d, \"watched_reads\": [%u, %u, %u, %u]",
         shared->usb_held.load(), shared->steps.load(), shared->work[0].load(), shared->work[1].load(),
         shared->idle_work[0] == shared->work[0] && shared->idle_steps[0] == shared->steps,
         shared->idle_work[1] == shared->work[1] && shared->idle_steps[1] == shared->steps, procs[0].pid, procs[1].pid,
-        getpid(), shared->package_gc.load(), shared->watched_reads[0].load(), shared->watched_reads[1].load(),
-        shared->watched_reads[2].load(), shared->watched_reads[3].load());
+        getpid(), shared->watched_reads[0].load(), shared->watched_reads[1].load(), shared->watched_reads[2].load(),
+        shared->watched_reads[3].load());
     snprintf(
         text, sizeof(text),
         "{\"a\": \"%s\", \"b\": \"%s\", \"a_boots\": %d, \"b_boots\": %d, \"power_ons\": %d, \"listening\": %d, "

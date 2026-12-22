@@ -16,7 +16,7 @@ enum Pass { pass_on = 0, pass_next, pass_leave };
 void menu_begin(Result& r, Menu& m) {
     last_key_ms = r.link_ms;
     set_leaving(false); // (a choice that could not boot comes back here)
-    xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
+    xyf::menu::start(app, xy_forever::xyf_boot::catalog());
     app.storage = xy_forever::xyf_boot::storage_view(); // the first row waits for the library
     if (const char* note = xy_forever::usb_menu::start_note()) { // the first start after an install
         m.status = note;
@@ -113,7 +113,7 @@ void storage_step(Result& r) {
 void jobs_step(Menu& m) {
     if (const uint32_t redraw = xy_forever::mods_io::pump()) // the progress screen
         if (xy_forever::mods_io::converging()) {
-            XYF_SIM_ONLY(redraw == 1 ? log_progress() : log_bar());
+            XYF_SIM_ONLY(redraw == 1 ? log_progress() : void());
             dirty = 1;
         }
     if (xy_forever::mods_io::menu_state(app)) dirty = 1; // pending, the first row
@@ -431,7 +431,7 @@ void inject_key(uint32_t key, uint32_t pressed) {
 void take_clicks() { take_picks(); }
 void refresh_catalog() {
     XYF_SIM_LOG("menu: the library read again");
-    xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // the data, never the home row or the page shown
+    xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // the data, never the page shown
     // home's values (the startup firmware, pending, the marks) back at once: a key later in this pass (the host's,
     // after a write's window close) reads them, and knob 2 stepped from no firmware to the top row
     xy_forever::mods_io::menu_state(app);

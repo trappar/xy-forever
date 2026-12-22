@@ -68,6 +68,8 @@ struct Frame {
 static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 23, frame_rows_end = 190;
 // The rows a list shows at once (7 on home, under its logo, 8 on a page).
 uint32_t frame_rows(const Frame& f);
+// f with its title and chrome and nothing else: the caller sets what its page shows, then draw_frame.
+void blank_frame(Frame& f, const char* title, const Chrome* chrome);
 void draw_frame(uint16_t* fb, const Frame& f);
 // holding m4 (the guide's undo or uninstall prompt) over the page drawn: the page dimmed, a dark band with the title filling
 // from the left (done of steps), an orange x, the line under it (sub) and m4's label.

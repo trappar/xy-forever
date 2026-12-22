@@ -2,7 +2,6 @@
 #include "platform/hw.hpp"
 #include "ui/frame.hpp"
 #include "ui/pages.hpp"
-#include "ui/pages.hpp"
 #include "records/settings.hpp"
 #include "records/store.hpp"
 namespace xyf { namespace menu {
@@ -52,20 +51,12 @@ __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Ce
         c[i].selected = selected;
         c[i].list = !i;
     }
-    f.title = title;
-    f.detail = 0;
-    f.detail_bad = false;
-    f.meter_used = f.meter_total = 0;
+    ui::blank_frame(f, title, chrome);
     f.shift = s.shift_held;
     f.columns = c;
     f.column_count = 2;
     f.empty = empty;
-    f.line = f.foot = 0;
     f.labels[0] = "back";
-    f.labels[1] = f.labels[2] = f.labels[3] = "";
-    f.lit = 0;
-    f.chrome = chrome;
-    f.list_keep = 0;
 }
 // home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
 // changes, the changes count; m4 boots, SHIFT + m4 applies the changes.
@@ -87,13 +78,8 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
         if (down) continue;
         switch (row) {
         case item_firmware:
-            if (s.no_firmware) {
-                values[i].text = "none";
-                values[i].flags = ui::cell_accent;
-            } else {
-                if (const catalog::Item* f = next_startup(s))
-                    values[i].text = firmware_name(firmware, sizeof(firmware), *f);
-            }
+            if (const catalog::Item* f = next_startup(s))
+                values[i].text = firmware_name(firmware, sizeof(firmware), *f);
             break;
         case item_content:
             if (s.pack_ready && s.pack_flags) {
@@ -110,17 +96,16 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
         }
     }
     ui::Column columns[2];
-    ui::Frame f; // field by field: no memset in the cold build
+    ui::Frame f;
     page_of(f, columns, names, values, n, home_index(s, rows, n), 0, 0, s, chrome); // (title 0: the logo)
-    f.detail = s.no_firmware ? "no firmware to boot" : storage_detail(s.storage);
-    f.detail_bad = s.no_firmware || s.storage == storage_unavailable;
+    f.detail = storage_detail(s.storage);
+    f.detail_bad = s.storage == storage_unavailable;
     const char* note = main_note(s);
     f.line = s.note ? s.note : status && *status ? status : note;
-    f.foot = s.no_firmware ? copy_tfw : s.storage == storage_unavailable ? hint_unavailable : 0;
-    const bool can = !s.no_firmware && !down;
+    f.foot = s.storage == storage_unavailable ? hint_unavailable : 0;
     f.labels[0] = "";
-    if (s.shift_held) f.labels[3] = can && applies(s) ? "apply" : "";
-    else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : "boot";
+    if (s.shift_held) f.labels[3] = !down && applies(s) ? "apply" : "";
+    else f.labels[3] = down ? "" : s.undo_offer ? "undo" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);
     if (f.detail &&
@@ -139,8 +124,8 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char firmware[64];
     ui::Column columns[3];
     uint32_t c = 0;
-    ui::Frame f; // field by field: no memset in the cold build
-    f.foot = 0;
+    ui::Frame f;
+    ui::blank_frame(f, 0, chrome);
     if (s.screen == Screen::setting) { // the setting's values, the one in effect selected
         const uint32_t now = setting_value(s, row), count = settings::option_counts[row];
         for (uint32_t i = 0; i != count; ++i) {
@@ -196,20 +181,12 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         c += 2;
         f.title = s.screen == Screen::settings ? "settings" : settings::section_names[section];
     }
-    f.detail = 0;
-    f.detail_bad = false;
-    f.meter_used = f.meter_total = 0;
     f.shift = s.shift_held;
     f.columns = columns;
     f.column_count = c;
     f.empty = "checking";
     f.line = s.settings_note;
     f.labels[0] = "back";
-    f.labels[1] = f.labels[2] = "";
-    f.labels[3] = "";
-    f.lit = 0;
-    f.chrome = chrome;
-    f.list_keep = 0;
     ui::draw_frame(fb, f);
 }
 // Holding m4 (hold): the band over the page drawn, its title and "keep holding" under it (what it does is on the
@@ -249,7 +226,7 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                                       ui::cell_dim;
     }
     ui::Column columns[2];
-    ui::Frame f; // field by field: no memset in the cold build
+    ui::Frame f;
     page_of(f, columns, names, values, count, page ? s.pack_fact : s.pack_selected,
             page ? s.pack_names[s.pack_selected] : "content", s.pack_ready ? "no content packs yet" : "reading", s,
             chrome);
@@ -282,7 +259,7 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     }
     const bool undo = at < count && s.change_keeps && s.change_keeps[at];
     ui::Column columns[2];
-    ui::Frame f; // field by field: no memset in the cold build
+    ui::Frame f;
     page_of(f, columns, names, values, count, at, "changes", "nothing to change", s, chrome);
     f.line = s.changes_note;
     f.foot = !count ? "boot starts the OP-XY at once." : 0;
@@ -338,7 +315,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         names[i].flags = values[i].flags = names[i].count = values[i].count = 0;
     }
     ui::Column columns[2];
-    ui::Frame f; // field by field: no memset in the cold build
+    ui::Frame f;
     page_of(f, columns, names, values, 6, 6, "uninstall", "", s, chrome); // (no row selected)
     f.line = s.settings_note     ? s.settings_note :
              s.uninstall_os == 2 ? "hold m4 to discard factory edits" :
@@ -379,7 +356,7 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         values[i].flags = marked ? ui::cell_accent : ready ? 0u : ui::cell_dim;
     }
     ui::Column columns[2];
-    ui::Frame f; // field by field: no memset in the cold build
+    ui::Frame f;
     page_of(f, columns, names, values, n, s.base_selected, "firmware", "no firmware yet", s, chrome);
     f.line = s.base_note;
     if (!n) f.foot = copy_tfw;
@@ -393,8 +370,7 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 const char* uninstall_restores(char* out, uint32_t bytes, const State& s) { return restores_text(out, bytes, s); }
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     switch (s.screen) {
-    case Screen::main:
-    case Screen::home_empty: draw_home(fb, s, status, chrome); return;
+    case Screen::main: draw_home(fb, s, status, chrome); return;
     case Screen::settings:
     case Screen::section:
     case Screen::setting: draw_settings(fb, s, chrome); return;
@@ -403,7 +379,6 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     case Screen::content: draw_content(fb, s, chrome); return;
     case Screen::changes: draw_changes(fb, s, chrome); return;
     case Screen::firmware: draw_firmware(fb, s, chrome); return;
-    case Screen::info: return; // the offline modes' About
     }
 }
 }}

@@ -61,7 +61,7 @@ TEST_CASE("saver: a screen that stays or any work holds it off and ends it; off 
     CHECK(!saver::pass(s, 200 * minute, 0, false));
     CHECK(!s.on);
     menu::State m;
-    menu::start(m, nullptr, true);
+    menu::start(m, nullptr);
     CHECK((!saver::holds(m, false) && saver::holds(m, true))); // the trust question
     m.storage = menu::storage_unavailable;
     CHECK(saver::holds(m, false));

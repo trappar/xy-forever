@@ -146,7 +146,7 @@ void initialize() {
     REQUIRE(library::scan_direct(storage, lib, scan_data, sizeof(scan_data)) == library::Error::ok);
     catalog_bytes = catalog::encode(lib, catalog_data, sizeof(catalog_data));
     REQUIRE(xyf_boot::refresh_catalog());
-    menu::start(app, xyf_boot::catalog(), true);
+    menu::start(app, xyf_boot::catalog());
 }
 void change(const char* id) { reply = prepare_now(id, U32(strlen(id))); }
 void expect_default(const char* id) {

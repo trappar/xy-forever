@@ -149,8 +149,8 @@ void bind_screens(nb::module_ m) {
 nb::object text_or_empty(const char* s);
 
 void bind_flow(nb::module_ m) {
-    // mode: 0 = built-in copy only, 1 = library + built-in, 2 = nothing bootable.
-    m.def("flow_start", [](unsigned mode) {
+    // library: 1 the sample library, 0 none read yet.
+    m.def("flow_start", [](unsigned library) {
         std::memset(&cat, 0, sizeof(cat));
         cat.count = 4;
         cat.default_index = 1;
@@ -164,7 +164,7 @@ void bind_flow(nb::module_ m) {
             cat.items[i].flags = flags[i];
         }
         cat.items[0].machines = 6;
-        menu::start(flow_state, mode == 1 ? &cat : 0, mode != 2);
+        menu::start(flow_state, library ? &cat : 0);
     });
     // The public site's sample library, in Firmware page order. Every entry can boot on its own.
     m.def("flow_example_library", [] {
@@ -176,7 +176,7 @@ void bind_flow(nb::module_ m) {
                    {"open-xy", "Open-XY", "0.0.8", store::kind_open_xy, catalog::flag_usable, 0},
                    {"custom", "Custom firmware", "", store::kind_custom, catalog::flag_usable, 0},
                }};
-        menu::start(flow_state, &cat, true);
+        menu::start(flow_state, &cat);
     });
     m.def("flow_key", [](unsigned key) {
         const unsigned a = unsigned(menu::key(flow_state, key, true));
