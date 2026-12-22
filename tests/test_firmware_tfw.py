@@ -73,7 +73,7 @@ class FirmwareTfw(unittest.TestCase):
                 patch.object(firmware_tfw, 'sha256_hex', return_value=archive),
                 patch.object(firmware_tfw.host_write, 'put_checked', return_value=(0, True)) as put,
             ):
-                outcome = firmware_tfw._queue(store, entry, bytes(data), None)
+                outcome = firmware_tfw._queue(store, entry, bytes(data), None, None)
             self.assertEqual(put.called, outcome == 'queued')
             return outcome
 

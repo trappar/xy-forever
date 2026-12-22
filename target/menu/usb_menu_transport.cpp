@@ -43,6 +43,7 @@ volatile U32 rx_quiet_from XYF_DATA = 0; // now() when input last ended
 
 // PUT state.
 volatile U32 put_expected XYF_DATA = 0;
+volatile U32 put_ms XYF_DATA = 0;
 uint8_t put_sha[32] XYF_DATA = {0};
 // Raw storage: a global with a constructor would need dynamic init (none in
 // the cold link). put_begin() calls reset() before any use.

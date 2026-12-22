@@ -98,8 +98,14 @@ void pack_peek_take(PackImportJob& j) {
     pk::manifest_text(text, j.manifest.bytes, "author", pack_peek.author, sizeof(pack_peek.author));
     pack_peek.bytes = j.layout.bytes;
 }
-U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
-    if (!pack_import_name(name)) return P::s_bad_request;
+void pack_import_begun() {
+    pack_import_active = 1;
+    pack_import_phase = pack_opening;
+    pack_import_done = pack_import_total = pack_import_error = pack_import_site = pack_import_detail = 0;
+    pack_import_members = 0;
+}
+// Whether an import, a peek or a plan can begin now.
+U32 pack_import_free() {
     stop_idle_gc();
     if (rehearsal_active() || job_running() || recovery_pending || closing || file_client::left_out() ||
         uploading() XYF_OR_MTP_BUSY)
@@ -109,7 +115,11 @@ U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
         return P::s_busy;
     }
     if (!a_serving()) return P::s_link;
-    const U32 ready = file_client::mount_ready(mounted);
+    return file_client::mount_ready(mounted);
+}
+U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
+    if (!pack_import_name(name)) return P::s_bad_request;
+    const U32 ready = pack_import_free();
     if (ready) return ready;
     auto& j = *new (XYF_PTR(void*, pack_import_work)) PackImportJob;
     char path[file_engine::max_path];
@@ -137,10 +147,7 @@ U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
         pack_peek.folder[0] = 0;
         pack_peek.status = pack_peek.done = 0;
     }
-    pack_import_active = 1;
-    pack_import_phase = pack_opening;
-    pack_import_done = pack_import_total = pack_import_error = pack_import_site = pack_import_detail = 0;
-    pack_import_members = 0;
+    pack_import_begun();
     return P::s_ok;
 }
 
@@ -203,7 +210,7 @@ void pack_import_end(PackImportJob& j, U32 code) {
     j.step = ps_close;
 }
 
-static U32 pack_import_status(zip::Status status) {
+U32 pack_import_status(zip::Status status) {
     return status == zip::Status::ok        ? P::s_ok :
            status == zip::Status::cancelled ? P::s_cancelled :
            status == zip::Status::checksum  ? P::s_crc :
@@ -227,7 +234,7 @@ XYF_ADMIT_LOOP U32 pack_import_list(PackImportJob& j, bool& listed) {
 
 static U32 unread(const ContentIo& io) { return io.lost() ? P::s_link : P::s_storage; } // pack_kind's -1
 U32 pack_import_admit(PackImportJob& j) {
-    U32 code = j.source.open(&j.work);
+    U32 code = j.source.open(&j.work, j.firmware.id[0] != 0);
     if (code) return code;
     const auto reader = j.source.reader();
     const zip::Reader zip_reader = {reader.context, reader.size, reader.read};
@@ -424,7 +431,7 @@ U32 pack_import_window(PackImportJob& j) {
     pack_import_total = j.layout.files;
     pack_import_done = 0;
     if (j.firmware.id[0] && ((code = firmware_window(j)) || (code = firmware_held(j)))) return code;
-    code = j.source.open(&j.work);
+    code = j.source.open(&j.work, j.firmware.id[0] != 0);
     if (code) return code;
     file_client::log_note(file_client::log_mark, 1); // B's log: the source opened
     const auto reader = j.source.reader();

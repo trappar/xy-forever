@@ -52,6 +52,7 @@ uint8_t* const staged = XYF_PTR(uint8_t*, image);
 extern P::Parser parser;
 extern volatile U32 rx_quiet_from;
 extern volatile U32 put_expected;
+extern volatile U32 put_ms; // now() at the last stage.begin or stage.data
 extern uint8_t put_sha[32];
 extern U32 put_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4];
 static inline xyf_core::hash::Sha256& put_hash() {

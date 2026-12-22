@@ -3,6 +3,7 @@ file.write_end; #4). The bytes go straight to a temporary file on the device; th
 back and renames it onto the target in one step, so a cut cable or a power cut leaves the old file or the new one.
 No size limit from the staging buffer. Used by xyf-host put and the tests."""
 
+import contextlib
 import hashlib
 import struct
 import zlib
@@ -122,7 +123,12 @@ class Upload:
         code, _ = dev.call(P.PUT_BEGIN, self.header, timeout=timeout_of(P.PUT_BEGIN))
         if code:
             return code
-        code, _ = send_chunks(dev, P.PUT_DATA, self.data, progress)
+        try:
+            code, _ = send_chunks(dev, P.PUT_DATA, self.data, progress)
+        except KeyboardInterrupt:  # an unfinished staging holds the OP-XY's other work: end it
+            with contextlib.suppress(Exception):
+                dev.call(P.PUT_END, timeout=2.0)
+            raise
         if code:
             return code
         code, _ = dev.call(P.PUT_END, timeout=timeout_of(P.PUT_END))

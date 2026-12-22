@@ -6,6 +6,7 @@ namespace usb_service {
 bool pack_path_before(const char* a, const char* b);
 U32 pack_import_count();
 void pack_import_pump();
+void tfw_plan(uint8_t seq, const uint8_t* payload, U32 length);
 U32 pack_import_toggle(const char* name, bool enable);
 }
 #endif

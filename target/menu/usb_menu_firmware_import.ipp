@@ -132,19 +132,13 @@ static U32 firmware_stock_intact(PackImportJob& j, U32 os_bytes, bool& intact) {
     return P::s_ok;
 }
 
-U32 firmware_admit(PackImportJob& j) {
-    for (U32 i = 0; i != 4; ++i)
-        if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
-    const int folder = pack_kind(j.io, "/yaffs2/xy-forever", "firmware");
-    if (folder != 1 && folder != -2) return P::s_storage;
-    if (!join(j.target, firmware_root, "/", j.firmware.id)) return P::s_refused;
-    const int existing = folder == 1 ? pack_kind(j.io, firmware_root, j.firmware.id) : -2;
-    if (existing != 1 && existing != -2) return P::s_storage;
+// The members an import reads, from the ZIP directory: the OS, its version and the factory files.
+static U32 firmware_layout(PackImportJob& j, U32& version) {
     j.layout.relative_at = sizeof(factory_prefix) - 1;
     j.layout.files = j.layout.bytes = 0;
     bool catalog = false;
     j.os_index = ~0u;
-    U32 version = ~0u;
+    version = ~0u;
     for (U32 i = 0; i < j.archive.count; ++i) {
         const auto& e = j.entries[i];
         if (e.directory) continue;
@@ -167,7 +161,21 @@ U32 firmware_admit(PackImportJob& j) {
     }
     if (!catalog || j.os_index == ~0u || version == ~0u || !j.entries[version].size || j.entries[version].size > 128)
         return P::s_image;
-    U32 code = firmware_extract(j, version, j.os_hash);
+    return P::s_ok;
+}
+
+U32 firmware_admit(PackImportJob& j) {
+    for (U32 i = 0; i != 4; ++i)
+        if (j.source.version().field[i] != j.firmware.fields[i]) return P::s_image;
+    const int folder = pack_kind(j.io, "/yaffs2/xy-forever", "firmware");
+    if (folder != 1 && folder != -2) return P::s_storage;
+    if (!join(j.target, firmware_root, "/", j.firmware.id)) return P::s_refused;
+    const int existing = folder == 1 ? pack_kind(j.io, firmware_root, j.firmware.id) : -2;
+    if (existing != 1 && existing != -2) return P::s_storage;
+    U32 version;
+    U32 code = firmware_layout(j, version);
+    if (code) return code;
+    code = firmware_extract(j, version, j.os_hash);
     if (code) return code;
     const auto& os = j.entries[j.os_index];
     if (os.size > firmware_buffer_bytes || os.size < 32) return P::s_image;
@@ -337,6 +345,9 @@ U32 firmware_held(PackImportJob& j) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const U32 count = own + (c ? c->count : 0u);
     for (U32 i = 0; i != count && j.refs != j.layout.files; ++i) {
+        // A plan is for the next start: only the recovery copy's blobs are sure to be there then (the baseline's
+        // without one). Another firmware's go when it is deleted.
+        if (j.plan && i && (j.refs || i >= own)) break;
         char path[file_engine::max_path];
         if (!join(path, i < own ? lists[i] : firmware_root, i < own ? "" : "/", i < own ? "" : c->items[i - own].id) ||
             (i >= own && !join(path, path, "/content.sha256")))

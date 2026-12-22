@@ -139,6 +139,7 @@ void put_begin(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     } // any size
     put_expected = size;
+    put_ms = now();
     result.put_size = size;
     result.put_crc = P::get32(payload + 4);
     for (U32 i = 0; i != 32; ++i) put_sha[i] = payload[8 + i];
@@ -152,6 +153,7 @@ void put_data(uint8_t seq, const uint8_t* payload, U32 length) {
         status_only(P::t_put_data, seq, P::s_state);
         return;
     }
+    put_ms = now();
     const U32 offset = P::get32(payload), n = length - 4;
     // A resend of bytes already received unchanged (the host's retry after a lost reply) is
     // ok with the count unchanged; it neither stores nor hashes them again.

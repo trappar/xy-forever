@@ -1,0 +1,73 @@
+"""Only the bytes of an official firmware .tfw that this OP-XY needs (tfw.plan, protocol 1.52). The package is encrypted,
+so the OP-XY itself reads its directory, from the head and the tail, and names the parts. They are put in the inbox as
+one file, a package in parts (docs/protocol/cmd-library.md, tfw.plan), which the OP-XY imports as it does a whole one."""
+
+import struct
+import zlib
+
+from . import device_jobs
+from . import usb_proto as P
+
+MAGIC = 0x54505958
+END = 16
+HEAD = 0x480
+TAIL = 128 << 10  # the official packages' ZIP directory is about 82 KB
+
+
+def join(data, parts):
+    """The package in parts: the (offset, bytes) ranges of data, their table, and the end."""
+    table = b''.join(struct.pack('<II', *part) for part in parts)
+    end = struct.pack('<III', MAGIC, len(parts), len(data))
+    return (
+        b''.join(data[at : at + size] for at, size in parts) + table + end + struct.pack('<I', zlib.crc32(table + end))
+    )
+
+
+def fits(data, parts):
+    """The parts are in order, start with the head, stay inside data and leave most of it out."""
+    at = 0
+    for offset, size in parts:
+        if not size or offset < at or offset + size > len(data):
+            return False
+        at = offset + size
+    return bool(parts) and parts[0][0] == 0 and parts[0][1] >= HEAD and sum(size for _, size in parts) < len(data) // 2
+
+
+def reduced(dev, data):
+    """data as a package in parts, or None: send all of it (an older OP-XY, or one that made no plan)."""
+    if len(data) < 4 * (HEAD + TAIL) or not dev.hello_info.answers(P.ids.TFW_PLAN):
+        return None
+    probe = join(data, [(0, HEAD), (len(data) - TAIL, TAIL)])
+    if device_jobs.patient(dev, lambda: (dev.stage(probe),))[0]:
+        return None
+    ask = lambda mode: device_jobs.patient(dev, lambda: dev.call(P.ids.TFW_PLAN, struct.pack('<I', mode)))
+    code, _ = ask(1)
+    if not code:
+        code, body = ask(0)
+    if code or len(body) < 8:
+        return None
+    package, count = struct.unpack_from('<II', body)
+    if package != len(data) or len(body) != 8 + 8 * count:
+        return None
+    parts = list(struct.iter_unpack('<II', body[8:]))
+    return join(data, parts) if fits(data, parts) else None
+
+
+def stored(dev, path, size, data):
+    """The file at path (size bytes), if it is a package in parts of data: what it must hold, else None."""
+    if size < END:
+        return None
+    code, end = dev.read_file(path, size - END, END)
+    if code or len(end) != END:
+        return None
+    magic, count, package, _ = struct.unpack('<4I', end)
+    if magic != MAGIC or package != len(data) or not 0 < count <= 500 or size < END + 8 * count:
+        return None
+    table = b''
+    while len(table) < 8 * count:
+        code, piece = dev.read_file(path, size - END - 8 * count + len(table), min(1024, 8 * count - len(table)))
+        if code or not piece:
+            return None
+        table += piece
+    parts = list(struct.iter_unpack('<II', table))
+    return join(data, parts) if fits(data, parts) else None

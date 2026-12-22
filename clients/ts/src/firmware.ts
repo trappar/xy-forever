@@ -7,6 +7,7 @@
 // The rules are xyf's (clients/python/src/xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
+import { reducedTfw, storedParts } from './tfw-parts.ts';
 import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
 import { hex, sha256 } from './client.ts';
@@ -554,11 +555,21 @@ export async function addFirmwareTfw(
     if (!existing.pending) return { ...entry, outcome: 'installed' as const };
     transfer.onCheck?.();
     const path = `${INBOX}/${existing.source}`;
-    const [stored, expected] = await Promise.all([client.fileSha256(path, data.length, call), sha256(data)]);
+    const size = (await inboxFiles(client, call)).find((f) => f.name === existing.source)?.size ?? 0;
+    const parts = await storedParts(client, path, size, data, call);
+    const [stored, expected] = await Promise.all([
+      client.fileSha256(path, parts?.length ?? data.length, call),
+      sha256(parts ?? data),
+    ]);
     if (hex(stored) !== hex(expected))
       throw new Error(
         `A different file is queued for ${entry.name}. To replace it, remove ${existing.source} from system/xy-forever/inbox in Files, then add this file again.`,
       );
+    if (parts) {
+      // Sent again when this OP-XY needs other parts by now.
+      const now = (await reducedTfw(client, data, call)) ?? data;
+      if (hex(await sha256(now)) !== hex(expected)) await sendFirmwareFile(client, path, now, transfer, sender);
+    }
     return { ...entry, outcome: 'pending' as const };
   }
   if (!repair && bases.length >= LIBRARY_MAX) throw new Error('The firmware library is full. Delete a firmware first.');
@@ -573,7 +584,8 @@ export async function addFirmwareTfw(
   if (queued)
     throw new Error(`${file} is in use. Move it out of system/xy-forever/inbox in Files before adding ${entry.name}.`);
   const path = `${INBOX}/${file}`;
-  await sendFirmwareFile(client, path, data, transfer, sender);
+  const sent = repair ? data : ((await reducedTfw(client, data, call)) ?? data);
+  await sendFirmwareFile(client, path, sent, transfer, sender);
   return { ...entry, outcome: 'queued' as const };
 }
 

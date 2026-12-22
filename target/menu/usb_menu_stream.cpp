@@ -34,6 +34,7 @@ static char stream_target[file_engine::max_path] XYF_DATA = {0};
 static U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 static xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
+static const U32 stage_idle_ms = 30000; // a client gives a piece up after about 10 s (its resends, then its timeout)
 // the last piece's write left out on A (file_client::write_start: its bytes), so B takes the next piece from
 // USB while A writes, as MTP's writes. Collected (stream_collect) at the next piece, at write_end, before any
 // other request (home_receive_chunk) and at the end of home_receive: never left out past the serial requests.
@@ -67,7 +68,8 @@ static void stream_abandon() {
     writes_due = 1;
     writes_ms = now();
 }
-void stream_turn() { // the menu loop: a write left without data
+void stream_turn() { // the menu loop: a staging or a write left without data
+    if (put_expected && result.put_received != put_expected && now() - put_ms > stage_idle_ms) put_expected = 0;
     if (stream_open && now() - stream_ms > stream_idle_ms) stream_abandon();
 }
 // The left write's answer, before anything but the next piece: a failure ends the write (reported next, stream_failed).

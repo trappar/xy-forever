@@ -4,6 +4,7 @@
 #include "link/file_client.hpp"
 #include "link/file_engine.hpp"
 #include "../../native/tfw.hpp"
+#include "content/tfw_parts.hpp"
 
 namespace xy_forever { namespace tfw_import {
 enum class SourcePhase { idle, ready, open, failed, cancelled };
@@ -17,7 +18,10 @@ public:
     uint32_t begin(const char* inbox_path);
     // Opens the file read-only, checks its length, and opens the archive with the device's key
     // (tfw_device_check::open: no signature). Work must outlive all member reads.
-    uint32_t open(xyf_core::Work* work = nullptr);
+    // parts: a package sent in parts (tfw_parts.hpp) is taken too; a byte that was not sent fails the read.
+    uint32_t open(xyf_core::Work* work = nullptr, bool parts = false);
+    // The same from RAM (tfw.plan's staging), which must stay as it is until close().
+    uint32_t open_staged(const xyf_core::Byte* data, uint32_t bytes, xyf_core::Work* work);
     uint32_t close(bool reopen = false);
     // The header's ciphertext SHA-256, as declared (unchecked): the pack's record names it.
     const xyf_core::hash::Digest& identity() const { return digest_; }
@@ -25,6 +29,9 @@ public:
     xyf_core::input::Reader reader();
     const xyf_core::package::Version& version() const { return archive_.header().version; }
     const char* path() const { return path_; }
+    // The whole package's bytes, and where its (encrypted) ZIP begins: after the header and the name block.
+    uint32_t package_bytes() const { return parts_.count ? parts_.package : size_; }
+    uint32_t zip_offset() const { return archive_.header().ciphertext_offset + 256; }
     // the owner's request that was left out (file_client::write_start's kind), collected here so the source
     // could leave its own read out; the owner takes its answer here instead of from left_poll.
     bool owner_kept() const { return owner_kept_; }
@@ -46,6 +53,9 @@ private:
     Source(const Source&) = delete;
     Source& operator=(const Source&) = delete;
     uint32_t file_size(uint32_t& bytes) const;
+    uint32_t open_archive(xyf_core::Work* work, bool parts);
+    bool read_file(uint32_t offset, xyf_core::Byte* out, uint32_t count);
+    static bool file_at(void* context, xyf_core::U32 offset, xyf_core::Byte* out, xyf_core::U32 count);
     bool load(uint32_t offset);
     bool load_from(uint32_t offset);
     bool ask(uint32_t at, uint32_t bytes);
@@ -66,6 +76,9 @@ private:
     xyf_core::hash::Digest digest_;
     xyf_core::tfw::Archive archive_;
     xyf_core::Byte tail_[16];
+    const xyf_core::Byte* staged_; // open_staged's; else the file's
+    xyf_core::U32 part_;           // the part last read
+    xyf::tfw_parts::Parts parts_;
 };
 }}
 #endif
