@@ -14,13 +14,12 @@
 //   /fat32/xy-forever/workspaces/<id>/workspace.oxy
 //
 // State record stays on /yaffs2 so A's plain power-on check never mounts /fat32:
-//   /yaffs2/xy-forever/workspace-state.json (replaced atomically via .part -> .old -> live -> unlink .old;
-//   readers fall back to .old). Schema "xy-forever.workspace-state", schema_version 1.
+//   /yaffs2/xy-forever/workspace-state.json (replaced in one rename;
+//   readers fall back to the .old a cut in 0.5.0 left). Schema "xy-forever.workspace-state", schema_version 1.
 // A higher schema_version reads as st_newer: never overwritten and never blocks booting.
 namespace xyf { namespace workspace {
 XYF_SHARED_CONST char state_path[] = "/yaffs2/xy-forever/workspace-state.json";
 XYF_SHARED_CONST char state_old[] = "/yaffs2/xy-forever/workspace-state.json.old";
-XYF_SHARED_CONST char state_part[] = "/yaffs2/xy-forever/workspace-state.json.part";
 XYF_SHARED_CONST char fat_root[] = "/fat32/xy-forever";
 XYF_SHARED_CONST char parked_root[] = "/fat32/xy-forever/workspaces";
 XYF_SHARED_CONST char live_root[] = "/fat32/projects";
