@@ -3,7 +3,6 @@
 #include "platform/boot_services.hpp"
 #include "content/tfw_device_check.hpp"
 #include "usb/usb_proto.hpp"
-#include "platform/clock.hpp"
 #include "platform/copy.hpp"
 
 namespace xy_forever { namespace tfw_import {
@@ -25,8 +24,8 @@ bool inbox_path(const char* path) {
 
 Source::Source()
     : path_{}, size_(0), error_(0), position_(0), cached_at_(0), cached_bytes_(0), half_(0), ahead_at_(0),
-      ahead_bytes_(0), tail_at_(0), reads_(0), waited_(0), cached_(nullptr), phase_(SourcePhase::idle), ahead_(false),
-      ahead_ready_(false), owner_kept_(false), fd_(-1), owner_{}, digest_{}, tail_{}, staged_(nullptr), part_(0) {
+      ahead_bytes_(0), tail_at_(0), cached_(nullptr), phase_(SourcePhase::idle), ahead_(false), ahead_ready_(false),
+      owner_kept_(false), fd_(-1), owner_{}, digest_{}, tail_{}, staged_(nullptr), part_(0) {
     parts_.count = 0;
 }
 
@@ -164,7 +163,6 @@ bool Source::ask(uint32_t at, uint32_t bytes) {
         if (error_) return false;
         position_ = at;
     }
-    ++reads_;
     const auto r = file_client::read_start(fd_, (half_ ^ 1u) * half_bytes, bytes);
     error_ = r.outcome ? file_client::status(r.outcome) : 0;
     if (error_) return false;
@@ -177,13 +175,6 @@ bool Source::ask(uint32_t at, uint32_t bytes) {
 }
 
 bool Source::load(uint32_t offset) {
-    const uint64_t start = xyf::clock::cycles();
-    const bool ok = load_from(offset);
-    waited_ += xyf::clock::cycles() - start;
-    return ok;
-}
-
-bool Source::load_from(uint32_t offset) {
     deferred_ = false; // the next bytes are needed now, or this read jumps elsewhere
     const bool next = ahead_bytes_ && offset >= ahead_at_ && offset - ahead_at_ < ahead_bytes_;
     // Onward: this half follows the cached one, read ahead or (after a jump, when nothing was) read now.

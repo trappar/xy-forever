@@ -49,9 +49,6 @@ public:
     bool settle() { return finish_ahead(); }
     // Try a sequential read deferred while the owner's write was in flight.
     void prefetch();
-    // B's cycles spent waiting for A's reads (seek, read, the read-ahead's answer), and the reads asked.
-    uint64_t waited() const { return waited_; }
-    uint32_t reads() const { return reads_; }
     uint32_t size() const { return size_; }
     uint32_t error() const { return error_; }
     SourcePhase phase() const { return phase_; }
@@ -64,7 +61,6 @@ private:
     bool read_file(uint32_t offset, xyf_core::Byte* out, uint32_t count);
     static bool file_at(void* context, xyf_core::U32 offset, xyf_core::Byte* out, xyf_core::U32 count);
     bool load(uint32_t offset);
-    bool load_from(uint32_t offset);
     bool ask(uint32_t at, uint32_t bytes);
     bool finish_ahead();
     static bool read_at(void* context, xyf_core::U32 offset, xyf_core::Byte* out, xyf_core::U32 count);
@@ -73,8 +69,7 @@ private:
     // read-ahead: file_client's stream buffer in two halves. cached_ is the half being read (half_); while it
     // is, the next bytes (ahead_at_, ahead_bytes_) are asked into the other one (read_start, left out: ahead_).
     // tail_: the 16 bytes before cached_at_ (the half before), which the AES chaining reads again.
-    uint32_t half_, ahead_at_, ahead_bytes_, tail_at_, reads_;
-    uint64_t waited_;
+    uint32_t half_, ahead_at_, ahead_bytes_, tail_at_;
     const xyf_core::Byte* cached_;
     SourcePhase phase_;
     bool ahead_, ahead_ready_, owner_kept_, deferred_ = false;
