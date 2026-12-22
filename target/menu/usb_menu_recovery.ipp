@@ -209,20 +209,21 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         if (good) {
             xyf::managed_asset::File blob;
             if (io.stat_asset(j.path, blob)) return xc::fail(j, xc::e_read, 0, j.path);
-            if (blob.sealed) {
+            if (blob.blob) {
                 ++j.index;
                 j.done += j.offset;
                 return;
             }
         }
         j.source = good ? 0 : 1;
+        cslot().bad_blob = !good && r != xc::x_missing;
         j.leg = asset_begin;
         return;
     }
     if (j.leg == asset_begin) {
         // Made again from the first source with the right bytes: the unsealed blob, the live file, the saved catalog.
-        // The new file is sealed and read back before it takes the name, over a bad blob too: other live names of
-        // that one, even damaged, remain untouched.
+        // The new file is sealed and read back before it takes the name. Other live names of a bad blob, even
+        // damaged, remain untouched.
         if (j.source == sources) {
             j.stage = xc::st_done;
             return;
@@ -235,7 +236,8 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
             ++j.source;
             return;
         }
-        if (!xyf::managed_asset::begin(j.asset, j.path, hex, true)) return xc::fail(j, xc::e_write, 0, j.path);
+        if (!xyf::managed_asset::begin(j.asset, j.path, hex, true, cslot().bad_blob))
+            return xc::fail(j, xc::e_write, 0, j.path);
         j.leg = asset_save;
         return;
     }

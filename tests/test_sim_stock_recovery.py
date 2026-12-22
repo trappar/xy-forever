@@ -138,6 +138,31 @@ class StockRecovery(OfficialSetup):
         self.assertEqual(listing.read_bytes(), adopt.official_list())
         self.assertEqual(blob.read_bytes(), data)
 
+    @pytest.mark.gate  # two checks of the image and factory set in one simulator session
+    @pytest.mark.uses('host/sim/')
+    def test_a_bad_blob_is_made_again_from_the_live_file(self):
+        """Wrong bytes, the wrong size, writable, a mode links refuse: each is a sealed file with the right bytes again.
+        A good one stays the file it is."""
+        self.assertEqual(self.check(), (1, 1))
+        paths = sorted(self.files)
+        good, *bad = [self.base / 'blobs' / hashlib.sha256(self.files[p]).hexdigest() for p in paths]
+        kept = good.stat().st_ino
+        for number, (path, blob) in enumerate(zip(paths[1:], bad)):
+            data = self.files[path]
+            live = self.root / 'content' / path
+            live.unlink()  # the blob's other name
+            live.write_bytes(data)
+            blob.chmod(0o644)
+            if number % 4 < 2:
+                blob.write_bytes(bytes(len(data)) if number % 4 else data[:-1])
+            blob.chmod((0o444, 0o444, 0o644, 0o555)[number % 4])
+        self.assertGreaterEqual(len(bad), 4)
+        self.assertEqual(self.check(), (1, 1))
+        self.assertEqual(good.stat().st_ino, kept)
+        for path, blob in zip(paths[1:], bad):
+            self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (self.files[path], 0o444), path)
+            self.assertEqual((self.root / 'content' / path).read_bytes(), self.files[path])
+
     @pytest.mark.gate
     @pytest.mark.uses('host/sim/')
     def test_verified_backup_and_content_are_independent(self):

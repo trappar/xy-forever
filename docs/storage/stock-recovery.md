@@ -27,6 +27,8 @@ tried. Only a lost storage link ends the check.
 A missing blob is written once: B hashes the source while it writes a sealed scratch file, reads that file back,
 hashes it again and only then gives it the blob's name. A link to the blob then replaces the live file in one
 rename over it, so the live name is never missing.
+A blob with the wrong size or bytes is made again the same way, here and when the first import
+saves the factory files. One that is right is never replaced.
 
 Don't rename the live file to its blob name and link the live name back to save the copy. yaffs writes the two names
 one after the other, and a power cut between them leaves only the blob name. A new version could repair that at its

@@ -7,7 +7,8 @@
 // identify the same filesystem object. If that association is missing (legacy entry or replacement),
 // verify the bytes before admitting a new association. One scratch alias and one copy at most.
 // A blob that is not there (or not sealed) is made in one pass: B reads the source, hashes it and writes the sealed
-// file itself; its stored bytes are read back and hashed before it takes the blob's name.
+// file itself; its stored bytes are read back and hashed before it takes the blob's name. A blob of the wrong size or
+// bytes is made again so from the kept file; one that is right is never replaced.
 namespace xyf { namespace managed_asset {
 namespace ml = xy_forever::managed_blob_link;
 struct File {
@@ -54,18 +55,29 @@ struct Asset {
     bool verified, sealing, bound;
     bool replace;   // make the blob from the source even if its name is taken: a bad or unsealed one
     bool from_blob; // the source is the unsealed blob itself
+    bool bad;       // a blob with wrong bytes has the name: it goes just before the new one takes it
     bool writing;   // the sealed file is open on A
 };
 
-static inline bool begin(Asset& a, const char* kept, const uint8_t* hex, bool replace = false) {
+static inline bool begin(Asset& a, const char* kept, const uint8_t* hex, bool replace = false, bool bad = false) {
     a.hex = hex;
     a.replace = replace;
+    a.bad = bad;
     a.writing = a.from_blob = false;
     a.stage = stat_kept;
     a.verified = a.sealing = a.bound = false;
     a.copy.input = a.copy.output = -1;
     a.alias[0] = a.seal[0] = a.copy.temporary[0] = 0;
     return blob::path(a.copy.source, kept, "");
+}
+
+// The blob found has the wrong size or bytes: made again from the kept file, unless that is the same file.
+static inline Result remake(Asset& a) {
+    if (a.replace || a.verified || a.bound) return damaged;
+    a.replace = a.bad = true;
+    a.from_blob = false;
+    a.stage = clear_alias; // the alias is a link to the bad one
+    return more;
 }
 
 template<class Io> static Result step(Asset& a, Io& io) {
@@ -99,7 +111,7 @@ template<class Io> static Result step(Asset& a, Io& io) {
     }
     case stat_alias:
         if (io.stat_asset(a.alias, a.staged) != 0) return storage;
-        if (a.staged.size != a.kept.size) return damaged;
+        if (a.staged.size != a.kept.size) return remake(a);
         a.bound = same_file(a.kept, a.staged);
         if (a.bound || a.verified) return ready;
         a.stage = open_check;
@@ -143,7 +155,7 @@ template<class Io> static Result step(Asset& a, Io& io) {
         const int r = io.close(c.input);
         c.input = -1;
         if (r) return storage;
-        if (!blob::matches(c)) return source;
+        if (!blob::matches(c)) return a.from_blob ? remake(a) : source;
         a.sealing = true;
         a.stage = open_check;
         return more;
@@ -164,12 +176,15 @@ template<class Io> static Result step(Asset& a, Io& io) {
         const int r = io.close(c.input);
         c.input = -1;
         if (r) return storage;
-        if (!blob::matches(c)) return damaged;
+        if (!blob::matches(c)) return a.sealing ? damaged : remake(a);
         if (!a.sealing) return ready;
         a.stage = publish_seal;
         return more;
     }
     case publish_seal:
+        // Unlinked first, a bad blob's other live names keep their file. In a rename over it, yaffs loses them if the
+        // power is cut before its own unlink. A blob that was the source may be the only copy: renamed over.
+        if (a.bad && io.unlink(c.target) < 0) return storage;
         if (io.publish_blob_link(a.seal, c.target) < 0) return storage;
         a.verified = true;
         a.stage = stage_alias;
