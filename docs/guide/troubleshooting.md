@@ -51,8 +51,8 @@ hold **m4** until the band fills to confirm.
 - **Missing factory files** means the original OS is present but the files
   needed to switch back are gone. Choose **Device → Uninstall → Choose firmware file**
   on the website and [supply the original 1.2.1 `.tfw`](website.md#stock-recovery).
-  If the OP-XY rejects a damaged upload, you can remove the file starting with
-  `rejected-` in `xy-forever/recovery` and try again with a fresh copy.
+  A damaged upload stays in `xy-forever/inbox/` as `recovery-121.tfw.failed`.
+  Delete it and try again with a fresh copy.
 - **Check failed** comes with the reason, such as how much space to free or a
   firmware switch to finish or undo first. Open the page again to recheck.
 - **No OS found** means uninstall can’t proceed. You can keep using XY Forever
@@ -60,9 +60,10 @@ hold **m4** until the band fills to confirm.
 
 Back up anything you want to keep before uninstalling. You keep your projects,
 active sound packs and the workspace of the restored OS. You lose other
-firmware, parked workspaces, disabled packs and queued uploads. To back up the
-parked workspaces, copy `xy-forever/workspaces/` from user storage using Files
-on the website or MTP from the menu.
+firmware, parked workspaces, disabled packs, queued uploads and edited factory
+files kept in `xy-forever/edited-121/`. To back up the parked workspaces, copy
+`xy-forever/workspaces/` from user storage using Files on the website or MTP
+from the menu.
 
 Keep the OP-XY powered until it restarts. If power is lost before the new OS takes over, hold PLAY at
 power-on to return to XY Forever and retry. After the OS takes over, a power

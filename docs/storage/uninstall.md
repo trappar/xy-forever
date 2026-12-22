@@ -30,6 +30,12 @@ marker. The journal ends with the job, so a cut or failure before that puts the 
 content back at the next start; later, picking the previous OS installs its kept files as usual.
 Every other entry's live files have a kept copy or a blob already.
 
+The restored files are ordinary writable ones, as an owner's replacement is. The file
+`recovery/restored`, written before the first of them, tells the two apart: while it exists, the next
+switch (the replay after a cut, or another firmware after a failure) replaces every factory file and
+removes those its target does not carry. It then deletes the file. Edits not yet restored go too, as
+the owner confirmed.
+
 The verified recovery files stay available through the boot writer's read-back. After boot
 commit a cut can leave manager files behind even though the stock OS is bootable.
 

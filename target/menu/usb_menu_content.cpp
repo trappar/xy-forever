@@ -232,7 +232,9 @@ void content_pump() {
         } while (ph < xc::phase_done && now() - start < slice);
         if (ph >= xc::phase_done) { // op 9: A rescans, B fetches the catalog
             c.stage = cs_closing;
-            if (c.verify_stock && !recovery_content && !c.io.lost() && !c.io.mkdir(sr::directory))
+            // A check for an uninstall, or a stopped one, is not the upgrade's one check.
+            if (c.verify_stock && !c.check_space && c.job.error != xc::e_cancelled && !recovery_content &&
+                !c.io.lost() && !c.io.mkdir(sr::directory))
                 c.io.mkdir(sr::checked);
             save_times.compared = c.job.compared;
             save_times.read = c.job.read;

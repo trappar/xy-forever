@@ -36,6 +36,8 @@ XYF_SHARED_CONST char saved_list[] = "/yaffs2/xy-forever/content-official/conten
 XYF_SHARED_CONST char managed_list[] = "/yaffs2/xy-forever/content-official/managed.sha256";
 XYF_SHARED_CONST char original_list[] = "/yaffs2/xy-forever/firmware/opxy-121/content.sha256";
 XYF_SHARED_CONST char saved_catalog[] = "/yaffs2/xy-forever/content-official/op1_factory.json";
+// A stock restore began: its files are ordinary ones, as an owner's are, until the next switch has replaced them.
+XYF_SHARED_CONST char restored[] = "/yaffs2/xy-forever/recovery/restored";
 XYF_SHARED_CONST char root[] = "/yaffs2/content/";         // the OS's content folder
 XYF_SHARED_CONST char catalog[] = "op1_factory.json";       // relative to root
 static const uint32_t root_bytes = sizeof(root) - 1;

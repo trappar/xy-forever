@@ -100,6 +100,7 @@ struct Job {
     uint32_t source; // the catalog matched: 0 the live one, 1 the saved copy, 2 the live one put back
     uint32_t lined;  // a stock list with a catalog line was seen (none: no stock content set)
     bool original, managed, factory; // legacy 1.2.1 present, factory set migrated, target uses factory blobs
+    bool replace_all;                                    // after a stock restore: no writable file is the owner's
     uint32_t overlay_bytes;
     bool mods;                                           // the target is an assembled mod set
     bool record_on_disk;                                 // the record file exists (store renames it to .old)
