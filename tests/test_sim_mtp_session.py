@@ -243,11 +243,11 @@ class MtpSessionTests(unittest.TestCase):
         self.enter()
         self.opened()
         folder = self.c.named(self.folder('user'))['many']
-        before = self.c.state()['requests']
+        before = self.sim.status()['to_a']
         # MTP shows files and folders; a link is neither
         shown = {name for name, (kind, _) in want.items() if kind != 2}
         self.assertEqual(set(self.c.named(folder)), shown)
-        self.assertLess(self.c.state()['requests'] - before, 20)
+        self.assertLess(self.sim.status()['to_a'] - before, 20)
         self.leave()
         self.assertEqual(self.dev.change(P.MAKE_DIR, '/yaffs2/user/window')[0], P.S_OK)  # opens the write window
         listed()
