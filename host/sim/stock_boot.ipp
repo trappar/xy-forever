@@ -98,10 +98,10 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
                            s * 512);
     }
     if (!mismatch) {
-        if (!boot_fault(3)) stock_log("finally, write sector 0");
+        if (!boot_fault(3) && !boot_fault(15)) stock_log("finally, write sector 0");
         uint8_t kept[512];
         memcpy(kept, header, 512);
-        kept[8] ^= boot_fault(10);
+        kept[8] ^= boot_fault(10) || boot_fault(15);
         if (boot_fault(13)) kept[0] = 2;
         if (boot_fault(14)) kept[13] ^= 1;
         while (boot_write(0, kept, 1)) {}

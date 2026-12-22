@@ -404,12 +404,16 @@ class PreviousUninstall(UninstallBase):
     @pytest.mark.gate
     def test_a_boot_image_that_does_not_check_leaves_xy_forever_and_the_previous_os(self):
         """The restart from inside the stock writer (install_commit): as a power cut at that point."""
+        # an active version, as on every OP-XY (its image not looked at here)
+        old = (struct.pack('<3IB', 3, 16, zlib.crc32(bytes(16)), 1) + bytes(499)) + bytes(1024)
+        (self.dir / 'bootpart.bin').write_bytes(old)
         self.sim.set('boot_fault', 2)
         boots = self.sim.status()['b_boots']
         self.restore()
         self.wait(lambda: self.sim.status()['b_boots'] > boots and self.sim.status()['listening'], 'the restart')
         raw = (self.dir / 'bootpart.bin').read_bytes()
-        self.assertFalse(any(raw[:512]) or any(raw[0x400000 : 0x400000 + 512]))  # no sector 0 written
+        self.assertEqual(raw[: len(old)], old)
+        self.assertFalse(any(raw[0x400000 : 0x400000 + 512]))  # no sector 0 written
         self.sim.set('boot_fault', 0)
         kept = self.root / 'xy-forever/log/menu.txt'  # the menu writes it once it is idle
         self.wait(lambda: kept.is_file() and 'restart: install refused' in kept.read_text(), 'the reason in the log')
@@ -423,7 +427,11 @@ class PreviousUninstall(UninstallBase):
             self.sim.set('boot_fault', fault)
             self.restore()
             self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed check')
-            self.assertEqual(self.dev.call(ids.REBOOT, struct.pack('<I', 2))[0], ids.S_STATE)
+            job = self.job()[1]
+            self.assertEqual(
+                (job['code'], job['detail'][:29]), (ids.S_UNINSTALL_AGAIN, 'Do not turn off. Uninstall ag')
+            )
+            self.assertEqual(self.dev.once(ids.REBOOT, struct.pack('<I', 2))[0], ids.S_UNINSTALL_AGAIN)
         self.sim.set('boot_fault', 0)
         self.assertEqual(self.sim.status()['b_boots'], boots)
         self.assertTrue((self.root / 'xy-forever/firmware').is_dir())

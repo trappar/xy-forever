@@ -1,4 +1,4 @@
-"""xyf-host install: when it says to install again before any restart."""
+"""xyf-host install and uninstall: when they say to run them again before any restart."""
 
 import contextlib
 import io
@@ -11,7 +11,7 @@ from xyf_dev.host import xyf_host
 
 
 class HostInstall(unittest.TestCase):
-    def test_install_again_only_after_the_whole_image_was_written_and_its_check_failed(self):
+    def test_again_only_after_the_whole_image_was_written_and_its_check_failed(self):
         data = b'image' * 100
         cases = (
             (ids.S_INSTALL, len(data), True),
@@ -22,15 +22,18 @@ class HostInstall(unittest.TestCase):
         )
         for code, written, late in cases:
             with self.subTest(code=code, written=written):
-                dev = types.SimpleNamespace(
-                    stage=lambda *_: 0, install=lambda _, reply=(code, written, 0, 0): reply, progress=[]
-                )
+                answer = lambda _, reply=(code, written, 0, 0): reply
+                dev = types.SimpleNamespace(stage=lambda *_: 0, install=answer, uninstall=answer, progress=[])
                 session = types.SimpleNamespace(connect=lambda dev=dev: (dev, None))
                 out = io.StringIO()
                 with (
                     mock.patch.object(xyf_host, 'load_build', return_value=(data, [])),
+                    mock.patch.object(xyf_host, 'load_stock', return_value=(data, [])),
                     contextlib.redirect_stdout(out),
                 ):
                     args = types.SimpleNamespace(build='build', yes_install=True)
                     self.assertEqual(xyf_host.cmd_install(args, session), code)
+                    args = types.SimpleNamespace(stock_os_ldr='os.ldr', yes_uninstall=True)
+                    self.assertEqual(xyf_host.cmd_uninstall(args, session), code)
                 self.assertEqual("Don't restart the OP-XY. Run the install again." in out.getvalue(), late)
+                self.assertEqual("Don't restart the OP-XY. Run the uninstall again." in out.getvalue(), late)

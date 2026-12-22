@@ -382,7 +382,7 @@ bool setup_ended() {
 }
 
 uint32_t converge_request(uint32_t mode, const char* id, bool content) {
-    if (usb_menu::must_install()) return xyf::usbp::s_state;
+    if (const uint32_t again = usb_menu::must_repeat()) return again;
     if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
     if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
     if (mode == 1) {

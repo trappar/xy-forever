@@ -117,15 +117,14 @@ bool page_finishing();
 // One turn of scratch for the menu's record reader (config.json), after page_busy() clears.
 void* mods_metadata_work();
 static const uint32_t mods_metadata_bytes = 0x10000u;
-// No whole version is left on the flash (an install that replaced it did not check): no restart and no OS start, only
-// another install.
-bool must_install();
+// No whole version is left on the flash (an install or uninstall that replaced it did not check): no restart and no OS
+// start until one checks. 0: one is there; else the status that says which to repeat, and its line.
+uint32_t must_repeat();
+const char* again_text();
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write
 // window: this line instead of the action (null: none runs; injected keys see it too).
 inline const char* menu_busy() {
-    return must_install() ? "Do not turn off. Install again." :
-           page_claim()   ? "Busy: a build or content change is running." :
-                            nullptr;
+    return must_repeat() ? again_text() : page_claim() ? "Busy: a build or content change is running." : nullptr;
 }
 // b: the content switch (content_job.hpp), a job of B's menu loop. content_line: the menu's status line
 // while a switch runs and once it ended; 0 when unchanged (kind: line_progress while it runs, line_stays its end: blank

@@ -4,7 +4,9 @@ RETRY_S, with no time limit (the device has none), unless XYF_ASK_LIMIT_S is set
 sets 30 for the tests): then a TimeoutError after that long. After Don't allow every request answers `declined`:
 NotAllowed. With USB mode MTP, hello says serial=off (said once per hello) and every other request answers
 `serial_off`: SerialOff. Until the device has read its settings (a slow storage start or a repair) every request
-but hello answers `not_ready`: sent again the same way, said once (STARTING), under the same limit."""
+but hello answers `not_ready`: sent again the same way, said once (STARTING), under the same limit. After an install or
+uninstall that left no whole version, what would restart the OP-XY answers `install_again` or `uninstall_again`:
+DoNotTurnOff."""
 
 import os
 import sys
@@ -21,6 +23,11 @@ SERIAL_OFF = (
     'Serial is off on your OP-XY: its USB mode is MTP. On the OP-XY, set Settings > USB > USB mode to MTP + serial.'
 )
 STARTING = 'Waiting for the OP-XY to finish starting: it reads its settings first'
+# no whole version is on the flash: as the OP-XY says it
+AGAIN = {
+    ids.S_INSTALL_AGAIN: 'Do not turn off. Install again.',
+    ids.S_UNINSTALL_AGAIN: 'Do not turn off. Uninstall again.',
+}
 RETRY_S = 0.5
 
 
@@ -34,6 +41,14 @@ class SerialOff(NotAllowed):
     """USB mode MTP: serial is off until USB mode changes on the device (status serial_off)."""
 
     status = ids.S_SERIAL_OFF
+
+
+class DoNotTurnOff(NotAllowed):
+    """An install or uninstall failed with the version before gone: no restart until one checks."""
+
+    def __init__(self, status):
+        super().__init__(AGAIN[status])
+        self.status = status
 
 
 def say_ask(text=ASK):
@@ -52,6 +67,8 @@ def call(once, kind, on_ask=say_ask, sleep=time.sleep):
             raise NotAllowed(NOT_ALLOWED)
         if code == ids.S_SERIAL_OFF and kind != ids.HELLO:
             raise SerialOff(SERIAL_OFF)
+        if code in AGAIN:
+            raise DoNotTurnOff(code)
         if kind == ids.HELLO and code == ids.S_OK and b';serial=off' in body and on_ask:
             on_ask(SERIAL_OFF)
         if code not in (ids.S_WAITING, ids.S_NOT_READY) or kind == ids.HELLO:

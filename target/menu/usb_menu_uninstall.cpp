@@ -646,7 +646,9 @@ static void uninstall_step(UninstallJob& u) {
         const U32 code = write_staged(u.sha, 32, true, u.stock ? nullptr : u.sha);
         if (code || result.install_written != u.bytes || !result.verify_partition ||
             result.verify_sectors != u.bytes / 512 + 1)
-            return uninstall_fail(code ? code : U32(P::s_install), named(u, "", ": boot partition check failed"));
+            return must_repeat() ?
+                       uninstall_fail(must_repeat(), again_text()) :
+                       uninstall_fail(code ? code : U32(P::s_install), named(u, "", ": boot partition check failed"));
 #endif
         // The stock writer switches partitions; reopen the user filesystem afterwards.
         mounted = 0;

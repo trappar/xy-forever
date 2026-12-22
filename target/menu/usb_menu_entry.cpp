@@ -13,7 +13,12 @@
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_install.hpp"
 namespace xy_forever { namespace usb_menu {
-bool must_install() { return !boot_whole; }
+uint32_t must_repeat() {
+    return boot_whole ? 0u : uninstall_last ? U32(P::s_uninstall_again) : U32(P::s_install_again);
+}
+const char* again_text() {
+    return uninstall_last ? "Do not turn off. Uninstall again." : "Do not turn off. Install again.";
+}
 U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
     const U32 code = check_id ? uninstall_begin(false, check_id) : U32(P::s_refused);

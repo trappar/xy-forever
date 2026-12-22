@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.52",
+    "version": "1.53",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -95,10 +95,12 @@
     {"code": 20, "name": "waiting", "class": "policy", "since": "1.23", "doc": "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry"},
     {"code": 21, "name": "serial_off", "class": "policy", "since": "1.25", "doc": "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial"},
     {"code": 22, "name": "booting", "class": "policy", "since": "1.42", "doc": "the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken; nothing was done, and it will not be: answered at once. Show that the change was not made"},
-    {"code": 23, "name": "not_ready", "class": "policy", "since": "1.47", "doc": "the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control; nothing was done: send it again"}
+    {"code": 23, "name": "not_ready", "class": "policy", "since": "1.47", "doc": "the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control; nothing was done: send it again"},
+    {"code": 24, "name": "install_again", "class": "order", "since": "1.53", "doc": "no whole XY Forever or OS is on the flash: an install failed after the version before was gone. The menu runs on from memory and nothing may restart it. Show \"Do not turn off. Install again.\"; an install or uninstall that checks ends it"},
+    {"code": 25, "name": "uninstall_again", "class": "order", "since": "1.53", "doc": "as `install_again`, after an uninstall: \"Do not turn off. Uninstall again.\" (also that uninstall's `job.status` code)"}
   ],
   "common_errors": [
-    {"status": "state", "except": ["hello"], "doc": "the device has not answered a `hello` since it started; nothing was done. Also for `device.reboot`, `menu.continue`, `library.boot` and `menu.converge`: an install failed after the version before was gone, and only another install (or uninstall) that checks allows a restart"},
+    {"status": "state", "except": ["hello"], "doc": "the device has not answered a `hello` since it started; nothing was done"},
     {"status": "unsupported", "except": ["hello"], "doc": "this build does not answer the type (it is not in `cmds`)"},
     {"status": "busy", "except": ["hello"], "doc": "the OP-XY is busy: every command whose `while_busy` does not answer gets it (the rule `busy`; 1.48: one rule for every kind of work, `service.hold` included, `settings.get` and `menu.converge`'s report answered); `job.status` says which job"},
     {"status": "waiting", "except": ["hello"], "doc": "1.23: the device asks (`trust`); send it again"},
@@ -492,7 +494,7 @@
         {"name": "target", "type": "u32", "optional": true, "range": [0, 2], "values": {"0": "the XY Forever menu with USB", "1": "the startup firmware (OS)", "2": "the XY Forever menu with USB"}, "doc": "where the device goes; without it: 2"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
-      "errors": ["bad_request"],
+      "errors": ["bad_request", "install_again", "uninstall_again"],
       "doc": "The reply comes first; the device restarts about 50 ms later and the USB port goes away. Wait for the port to come back, then send `hello`. Targets 0 and 2 behave the same today. A target above 2 is `bad_request`; a payload that is neither empty nor 4 bytes counts as no target."
     },
     {
@@ -503,7 +505,7 @@
         {"name": "mode", "type": "u32", "optional": true, "range": [0, 1], "values": {"0": "boot the startup firmware", "1": "dry run: the whole boot path without starting the OS, then back to the menu"}, "doc": "without it: 0"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
-      "errors": ["busy", "link"],
+      "errors": ["busy", "link", "install_again", "uninstall_again"],
       "doc": "Mode 0 runs the saved plan first, as m4 on the menu does (`menu.converge` mode 1's sequence: the menu's progress screen when there is anything to apply; `menu.converge` mode 0 reports it); then the menu closes and USB goes away. `busy` while a sequence or a job runs, or a change is still being saved. Mode 1 restarts at once. Any other payload, or a mode above 1, is answered with `link` (not `bad_request`); so is a dry run processor A did not accept. Modes 2 and 3 (\"open the menu with USB\", outside boot model v3) are not part of v1: the menu is the home loop that answers this protocol, so a tool that is connected is already in the menu."
     },
     {
@@ -538,7 +540,7 @@
         {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of the id bytes, without the NUL"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
-      "errors": ["bad_request", "sha", "link", "not_found", "state", "no_content"],
+      "errors": ["bad_request", "sha", "link", "not_found", "state", "no_content", "install_again", "uninstall_again"],
       "doc": "After the ok reply the saved content pack changes are applied first, as on every boot (the menu's progress screen when there are any; `menu.converge` mode 0 reports it), then the menu closes, USB goes away and the entry boots once; the startup firmware and the state files do not change. `busy` while a change is still being saved. Errors boot nothing: an entry the menu does not list is `not_found`, one it lists without an `os.ldr` (not selectable there) or marked for deletion `state`, one whose content is not installed `no_content` (pick it as startup to install its content), a lost link `link`."
     },
     {
@@ -1234,7 +1236,7 @@
         "on_error": "status",
         "extensible": false
       },
-      "errors": ["bad_request", "unsupported", "sha", "busy", "link", "not_found", "state"],
+      "errors": ["bad_request", "unsupported", "sha", "busy", "link", "not_found", "state", "install_again", "uninstall_again"],
       "doc": "Modes 1 to 3 answer at once with the state after the start (1); the menu then runs the sequence on its progress screen and USB stays up, so `job.status` follows each job (a content switch, the record, the fingerprint) and mode 0 says how it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but installs its content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job makes it), and changes nothing saved: the next plain power-on finds the startup firmware's content missing and converges back to the saved inputs (xyf dev). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`, no image or an invalid base, or (mode 2) an entry marked for deletion; `link`, processor A does not serve."
     }
   ],
@@ -1288,7 +1290,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.52;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35323b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3069478b9a"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.53;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35333b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3092481a2b"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { XyfError, protocol } from 'xy-forever';
 import type { Client, RestoreChoice } from 'xy-forever';
-import { stockVisible, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
+import { NOT_CHECKED, stockVisible, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
 
 const status = (phase: number, detail: string, code = 0) => ({
   phase,
@@ -110,6 +110,10 @@ it("says a failure in the page's own words, with the OS when certain; else the d
   await expect(full.run()).rejects.toThrow(
     'Uninstall failed: Not enough free space. Free 62 MB for stock files, then choose Uninstall again.',
   );
+  const late = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
+  const again = protocol.STATUS.uninstall_again;
+  late.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Do not turn off. Uninstall agai', again));
+  await expect(late.run()).rejects.toThrow(NOT_CHECKED);
   const unknown = fixture();
   unknown.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Something new', 99));
   await expect(unknown.run()).rejects.toThrow('Uninstall failed: Something new.');

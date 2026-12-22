@@ -11,7 +11,7 @@ from conftest import verified_build
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from test_simulator import P, ids, sim
 
-from xy_forever import device_jobs
+from xy_forever import device_jobs, host_trust
 from xyf_dev.host import xyf_host
 
 KEY, IV = bytes(range(40, 72)), bytes(range(1, 17))  # made up: the simulated OTP's, host/sim/boot_crypto.hpp's
@@ -82,7 +82,7 @@ class StockWriterIntegration(unittest.TestCase):
     @pytest.mark.sim
     def test_a_wrongly_encrypted_image_never_becomes_the_active_one(self):
         """Kept: the stock writer and the read-back both compare ciphertext with ciphertext, so only this check sees a
-        wrong key (1); and the writer erases the old version even after a mismatch it saw (8). Before that: the version
+        wrong key (1); and the writer erases the old version even after a mismatch it saw (8), in sector 0 too (15). Before that: the version
         that ran stays active and whole, the host gets its answer, the menu comes back and its log says why. A power cut
         there leaves the same. Every other fault: the C++ test."""
         data = (verified_build(self) / 'candidate.ldr').read_bytes()
@@ -92,7 +92,7 @@ class StockWriterIntegration(unittest.TestCase):
             f.write(old)
         commit = (len(data) + 512 + 65535) // 65536 + (len(data) // 512 + 1 + 127) // 128 + 1
         refused = 0
-        for fault, cut in ((1, 0), (8, 0), (0, commit - 1), (0, 0)):
+        for fault, cut in ((1, 0), (8, 0), (15, 0), (0, commit - 1), (0, 0)):
             with self.subTest(fault=fault, cut=cut):
                 dev = self.connect(startup_ready=True)
                 boots = self.sim.status()['b_boots']
@@ -115,7 +115,7 @@ class StockWriterIntegration(unittest.TestCase):
                 dev.t.close()
                 self.restarted(boots)
                 raw = media.read_bytes()
-                self.assertEqual((raw[: len(old)], raw[SLOT + 12]), (old, 0))
+                self.assertEqual((raw[: len(old)], raw[SLOT + 12]), (old, int(fault == 15)))
                 self.assertEqual(self.sim.status()['partition'], 0)
                 if fault:
                     refused += 1
@@ -141,11 +141,11 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertIn('The version installed before stays.', said())
         self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)  # so a restart may go
 
-    def failures_without_a_version(self, faults):
+    def failures_without_a_version(self, faults, slot=0):
         """Each fault in turn, on what the one before left: never a restart, whatever asks for one; then the repair."""
         data = (verified_build(self) / 'candidate.ldr').read_bytes()
         media = self.dir / 'bootpart.bin'
-        media.write_bytes(plain_slot(b'the version before' * 1000))
+        media.write_bytes(bytes(slot) + plain_slot(b'the version before' * 1000))
         dev = self.connect(startup_ready=True)
         boots = self.sim.status()['b_boots']
         for fault in faults:
@@ -156,9 +156,12 @@ class StockWriterIntegration(unittest.TestCase):
                 self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, len(data)))
                 self.assertIn('Do not turn off. Install again.', dev.menu_log()[5])
                 for target in (1, 2):
-                    self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', target))[0], ids.S_STATE)
-        self.assertEqual(dev.call(P.CONTINUE)[0], ids.S_STATE)
-        self.assertEqual(device_jobs.converge(dev, device_jobs.SAVED)[0], ids.S_STATE)
+                    self.assertEqual(dev.once(P.REBOOT, struct.pack('<I', target))[0], ids.S_INSTALL_AGAIN)
+        with self.assertRaises(host_trust.DoNotTurnOff) as refused:
+            dev.call(P.CONTINUE)
+        self.assertEqual(str(refused.exception), 'Do not turn off. Install again.')
+        with self.assertRaises(host_trust.DoNotTurnOff):
+            device_jobs.converge(dev, device_jobs.SAVED)
         for pressed in (1, 0):  # m4: start
             self.assertEqual(dev.call(P.KEY, struct.pack('<II', xyf_host.KEYS['m4'], pressed))[0], 0)
         shown = 'menu: line: Do not turn off. Install again.'
@@ -180,8 +183,8 @@ class StockWriterIntegration(unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_wrong_sector_0_keeps_the_menu_until_an_install_checks(self):
-        """Kept: a wrong CRC (10), the check failing on top of it (1), another header version (13)."""
-        self.failures_without_a_version((10, 1, 13))
+        """Kept: a wrong CRC and no line before it (15; the new one in partition 1, which the reader takes), the check failing on top of it (1), another header version (13)."""
+        self.failures_without_a_version((15, 1, 13), slot=SLOT)
 
     @pytest.mark.sim
     def test_no_active_version_keeps_the_menu_until_an_install_checks(self):

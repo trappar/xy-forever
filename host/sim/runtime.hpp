@@ -187,7 +187,8 @@ struct Shared {
     // the middle, the staging not; 5, 7: the header has a wrong CRC or size; 8: as 4, in the
     // last sector; 9: the header's version is 2;
     // 10: the flash keeps a wrong byte in sector 0; 11: its first read-back has one, the flash not; 12: as 8, and the
-    // line that says so is never logged; 13, 14: as 10, in the header's version (2) or its byte 13.
+    // line that says so is never logged; 13, 14: as 10, in the header's version (2) or its byte 13;
+    // 15: as 10, and the line before the commit is never logged.
     std::atomic<int32_t> boot_fault;
     // set read_fault N, read_fault_kind K: the Nth read of a file in xy-forever/tmp/ (an upload, a package's
     // staged file) on A from now fails with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's

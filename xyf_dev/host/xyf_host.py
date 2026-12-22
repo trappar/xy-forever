@@ -523,6 +523,8 @@ def cmd_uninstall(args, session):
         'uninstall: %s, written %d, active partition %d, verified sectors %d'
         % (P.status_name(code), written, partition, sectors)
     )
+    if written_unchecked(code, written, len(data)):
+        print("Don't restart the OP-XY. Run the uninstall again.")
     if code == 0:
         print('Power-cycle the OP-XY: it now boots stock 1.2.1.')
     return code
