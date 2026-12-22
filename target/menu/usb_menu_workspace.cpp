@@ -216,9 +216,6 @@ static void workspace_step(WorkspaceSlot& w) {
     case ws_enter_write: {
         const U32 code = enter_writes();
         if (code != P::s_ok) return workspace_finish_now(w, code == P::s_link ? xc::e_link : xc::e_write, code);
-        storage_used = 1;
-        writes_due = 1;
-        writes_ms = now();
         w.at = 0;
         w.step = w.length ? ws_write_open : w.write_next;
         return;

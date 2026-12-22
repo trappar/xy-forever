@@ -587,8 +587,6 @@ static void uninstall_step(UninstallJob& u) {
         U32 code = enter_writes();
         if (!code) code = file_client::mount_ready(mounted);
         if (code) return uninstall_fail(code, "Can't open storage for writes");
-        storage_used = writes_due = 1;
-        writes_ms = now();
         if (file_client::make_folders(u.upload, mounted) != P::s_ok || u.io.unlink(u.upload) < 0 ||
             (u.fd = u.io.open(u.upload, true)) < 0)
             return uninstall_fail(P::s_storage, "Can't create temporary OS");

@@ -429,10 +429,7 @@ bool tree_begin(Tree& t, const char* folder) {
 U32 tree_change(U32 op, const char* path) {
     uint32_t error = 0;
     U32 code = enter_writes();
-    if (code == P::s_ok) {
-        storage_used = 1;
-        code = file_client::change(op, path, error, mounted);
-    }
+    if (code == P::s_ok) code = file_client::change(op, path, error, mounted);
     writes_due = 1;
     writes_ms = now();
     return code;

@@ -136,9 +136,6 @@ U32 menu_log_start(bool riding) {
         w.opened = false;
         return menu_log_written(code);
     }
-    storage_used = 1;
-    writes_due = 1;
-    writes_ms = now();
     w.to = mlg::end(l);
     w.n = mlg::assemble(l);
     w.crc = xyf::crc::update(0, reinterpret_cast<const uint8_t*>(l.out), w.n);

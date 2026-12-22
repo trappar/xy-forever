@@ -348,8 +348,6 @@ U32 take_pump(PackJob& j) {
     if (closing || file_client::left_out()) return P::s_busy;
     const U32 window = enter_writes();
     if (window) return window == P::s_busy ? P::s_busy : window;
-    writes_due = storage_used = 1;
-    writes_ms = now();
     const U32 start = now();
     U32 code = P::s_ok;
     do {

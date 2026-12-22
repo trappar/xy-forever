@@ -11,7 +11,8 @@ namespace usb_service {
 // its bound (stale) is closed first (op 9, which must reach a in RPC mode), then A's write entry. A
 // is asked whether it still runs XY Forever (a_serving: a fresh command item, also when an earlier one
 // latched read_enabled) BEFORE op 9 goes out, never after: after a lone restart A's bootloader would
-// take the op 9 (it has no path policy). Not serving: link, nothing sent.
+// take the op 9 (it has no path policy). Not serving: link, nothing sent. Entered, the window is marked for its
+// close (writes_due; settle_writes, settle_begin); a long write sets writes_ms again at its end.
 U32 enter_writes() {
     // A cannot remount read-write while the menu's background pack scan holds a directory.
     // Release it as prepare_now does. The next scan starts again from the top.
@@ -20,7 +21,10 @@ U32 enter_writes() {
         if (!a_serving()) return P::s_link;
         file_client::release(mounted);
     }
-    return menu_link::usb_command(storage_server::file_write_item) ? P::s_ok : P::s_link;
+    if (!menu_link::usb_command(storage_server::file_write_item)) return P::s_link;
+    writes_due = 1;
+    writes_ms = now();
+    return P::s_ok;
 }
 // Path NUL + 32-byte confirmation (the SHA-256 of the path bytes). The path's length (0: the
 // request does not match its path), else 0.
@@ -51,10 +55,8 @@ void file_change(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length) 
     else if (!storage_server::valid_change_path(path, policy)) code = P::s_refused;   // the write area
     else if (!confirmed) code = P::s_sha;
     else if ((code = enter_writes()) == P::s_ok) {
-        storage_used = 1;
         if (type == P::t_make_dir) sweep_yield_to(path);
         code = file_client::change(op, path, error, mounted);
-        writes_due = 1;
         writes_ms = now();
     }
     uint8_t p[8];
@@ -82,9 +84,7 @@ void file_rename(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (!storage_server::valid_rename(from, to)) code = P::s_refused;
     else if (!h.update(payload, b) || !h.finish(d) || !sha_equal(d.bytes, payload + b + 1)) code = P::s_sha;
     else if ((code = enter_writes()) == P::s_ok) {
-        storage_used = 1;
         code = file_client::rename(from, to, error, mounted);
-        writes_due = 1;
         writes_ms = now();
     }
     uint8_t p[8];
@@ -117,7 +117,6 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (!h.update(payload, b) || !h.finish(d) || !sha_equal(d.bytes, payload + b + 1)) code = P::s_sha;
     else if (!a_serving()) code = P::s_link;
     else if ((code = file_client::copy_target(to, error, mounted)) == P::s_ok) {
-        storage_used = 1;
         sweep_yield_to(to);
         put_expected = 0;
         result.put_ok = 0;                             // the staging holds the copy now
@@ -127,7 +126,6 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
             code =
                 file_client::write_file(to, staged, bytes, xyf::crc::update(0, staged, bytes), written, back, mounted);
             if (code != P::s_ok) partial = file_client::remove_partial(to, mounted);
-            writes_due = 1;
             writes_ms = now();
         }
         say(code == P::s_ok ? "File copied and verified." : "File copy FAILED.", to);
@@ -161,12 +159,10 @@ void file_write(uint8_t seq, const uint8_t* payload, U32 length) {
     // (op 9: A closes b's files and its window), after A proved it runs XY Forever (enter_writes).
     else if ((code = enter_writes()) != P::s_ok) {
     } else {
-        storage_used = 1;
         say("Writing a library file...", path, "Do not unplug or power off.");
         // Every request bounded. A's
         // window stays open for the next write; settle_writes closes it.
         code = file_client::write_file(path, staged, put_expected, result.put_crc, written, back, mounted);
-        writes_due = 1;
         writes_ms = now();
         say(code == P::s_ok ? "Library file written and verified." : "Library file write FAILED.", path);
     }

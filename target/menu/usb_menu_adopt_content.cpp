@@ -263,9 +263,6 @@ bool adopt_window(AdoptSlot& a) {
         adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
         return false;
     }
-    storage_used = 1;
-    writes_due = 1;
-    writes_ms = now();
     return true;
 }
 // the previous entry's kept file a.kept_at: content/<rel> (src) or tmp/adopt-ID/content/<rel>.

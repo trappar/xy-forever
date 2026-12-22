@@ -40,7 +40,7 @@ struct TestFs : FakeFs {
     }
 } storage;
 bool mounted = true;
-U32 a_prepared = 0, catalog_bytes = 0, storage_used = 0;
+U32 a_prepared = 0, catalog_bytes = 0;
 Byte scan_data[library::scratch_needed], catalog_data[catalog::max_bytes], readback[4097];
 state_write::Plan test_plan;
 library::Library lib;

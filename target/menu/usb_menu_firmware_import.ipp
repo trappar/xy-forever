@@ -19,8 +19,6 @@ U32 firmware_set_aside(const char* name) {
     if (closing || file_client::left_out()) return P::s_busy;
     const U32 code = enter_writes();
     if (code) return code;
-    writes_due = storage_used = 1;
-    writes_ms = now();
     ContentIo io = {};
     const bool ok = file_client::mount_ready(mounted) == P::s_ok && io.unlink(to) >= 0 && io.rename(from, to) == 0;
     settle_begin();

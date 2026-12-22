@@ -524,8 +524,6 @@ U32 pack_import_toggle(const char* name, bool enable) {
     if (to_kind != -2 && (to_kind != 1 || pack_kind(io, to_root, name) != -2)) return P::s_state;
     const U32 window = enter_writes();
     if (window) return window;
-    writes_due = storage_used = 1;
-    writes_ms = now();
     const bool ok = (to_kind != -2 || io.mkdir(to_root) == 0) && io.rename(from, to) == 0;
     settle_job();
     return ok ? P::s_ok : io.lost() ? P::s_link : P::s_storage;

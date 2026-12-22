@@ -424,7 +424,6 @@ U32 default_commit(U32 hash) {
     if (code == P::s_ok) {
         // a writes right after it answers the commit. One more command is the barrier:
         // a's loop answers it only once the write has returned (bounded).
-        storage_used = 1;
         menu_link::usb_patience(write_patience_ms);
         if (!menu_link::usb_command(storage_server::usb_mode_item)) code = P::s_link;
         menu_link::usb_patience(0);

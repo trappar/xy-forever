@@ -59,9 +59,6 @@ struct GarbageIo : ContentIo {
             if (code == P::s_link) link = 1;
             return -1;
         }
-        storage_used = 1;
-        writes_due = 1;
-        writes_ms = now();
         return 0;
     }
     int open(const char* p, bool write) { return write && prepare_write() ? -1 : ContentIo::open(p, write); }

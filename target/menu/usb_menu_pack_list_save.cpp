@@ -73,9 +73,6 @@ static U32 content_duplicate() {
 // A's write window entered for the facts' write or a removal (writes_due: closed after it).
 static bool content_writes() {
     if (file_client::mount_ready(mounted) != P::s_ok || enter_writes() != P::s_ok) return false;
-    storage_used = 1;
-    writes_due = 1;
-    writes_ms = now();
     return true;
 }
 // The removal's end: A's answer (r), the window closed (the inbox only: no catalog fetch), the rows read again.

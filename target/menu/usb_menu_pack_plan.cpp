@@ -324,8 +324,6 @@ void pack_job_pump() {
         const U32 window = enter_writes();
         if (window == P::s_busy) return;
         if (window) return pack_job_end(pack_error, window);
-        writes_due = storage_used = 1;
-        writes_ms = now();
         ContentIo io = {};
         const int tmp = pack_kind(io, "/yaffs2/xy-forever", "tmp");
         if (tmp == -2 && io.mkdir(job_tmp)) return pack_job_end(pack_error, P::s_storage);

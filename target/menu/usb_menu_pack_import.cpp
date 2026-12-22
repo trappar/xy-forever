@@ -416,8 +416,6 @@ U32 pack_import_window(PackImportJob& j) {
     if (was != -2 && was != 1) return was == -1 ? P::s_storage : P::s_state;
     U32 code = enter_writes();
     if (code) return code;
-    writes_due = storage_used = 1;
-    writes_ms = now();
     if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || (!j.firmware.id[0] && j.io.mkdir(kept_packs) < 0))
         return P::s_storage;
     if (was == 1) { // resumed: what its record says is done stays done
