@@ -21,8 +21,7 @@ class SettingsTests(unittest.TestCase):
         the simulator checked the rest until it shrank to a fast core.)"""
         composite = (ROOT / 'target/menu/usb_menu_composite.cpp').read_text()
         self.assertNotIn('settings()', composite)
-        self.assertIn('    const bool trial = true;\n#endif', composite)
-        self.assertIn('mu::begin(mu::stock_port())', composite)
+        self.assertIn('mu::begin(mu::stock_port(), mtp_handler)', composite)
         self.assertNotIn(
             'kConfigMtp', (ROOT / 'target/usb/mtp_usb.cpp').read_text()
         )  # the MTP-only configuration: gone

@@ -1,6 +1,6 @@
 #ifndef XYF_UNLISTED_OP_HPP
 #define XYF_UNLISTED_OP_HPP
-// The status a test-only dev command that protocol/v1.json does not list (diag.mtp 0x61, diag.mtp_usb 0x62)
+// The status the test-only dev command that protocol/v1.json does not list (diag.mtp 0x61)
 // answers to a request none of its ops takes (host test: tests/test_unlisted_op.py). No op, or an op above
 // its last one, answers as an unlisted type (unsupported: conformance case hello/unlisted-types); a known op
 // with a wrong length is bad_request.

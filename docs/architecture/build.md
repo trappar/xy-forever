@@ -57,7 +57,6 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 | `XYF_FRAME_LOG`, `XYF_A_STAGE` | `--xyf-frames`; the simulator's `frames` variant alone has `XYF_A_STAGE` | lab diagnostics, never the product (its verifier refuses them): the frame log, and the RAM-only A staging rehearsal (`dev.a_rehearsal`) |
 | `XYF_UNINSTALL_REHEARSAL` | `--xyf-uninstall-rehearsal` | the uninstall without its stock boot write |
 | `XYF_CRASH_TRIGGER` | `--xyf-crash-trigger` | `diag.crash`, a fault on purpose |
-| `XYF_MTP_USB_TRIAL` | `--xyf-mtp-usb` | the old MTP USB trial's flag file, marks and fallback |
 | `XYF_SIM` | the simulator | its stand-ins for the hardware |
 
 ## Source layout
