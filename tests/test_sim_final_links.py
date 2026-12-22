@@ -2,6 +2,7 @@
 caller of the stock lookup 889fa2be). Simulator only: host links stand for yaffs links (absolute ones by their host
 path), so yaffs hardlinks are not modelled here."""
 
+import hashlib
 import unittest
 
 import pytest
@@ -9,6 +10,7 @@ import test_simulator as S
 
 WRITE = 0x8301  # the stock "wb" open flags
 LOG = '/yaffs2/xy-forever/log/'
+LINK_REQUEST = 1 << 24 | 0x4D4200  # managed_blob_link: version, tag; its operation in the low byte
 
 
 @unittest.skipIf(S.UNAVAILABLE, S.UNAVAILABLE)
@@ -61,7 +63,8 @@ class FinalLinks(unittest.TestCase):
 
     @pytest.mark.sim
     def test_writable_opens_through_final_links_to_the_inbox_are_refused(self):
-        """Kept: Protected paths: writable opens through links to the inbox are refused."""
+        """Kept: Protected paths: writable opens through links to the inbox are refused, and so are an
+        import's files through folder links."""
         root = self.seed()
         for name in ('rel', 'abs', 'chain', 'chain-abs', 'missing', 'loop-a', 'long'):
             self.assertEqual(self.open_close(LOG + name), (-1, S.EACCES), name)
@@ -70,6 +73,7 @@ class FinalLinks(unittest.TestCase):
         fd, error = self.open_close(LOG + 'chain-abs', 0)  # reading through them: as before
         self.assertEqual(error, 0)
         self.assertGreaterEqual(fd, 0)
+        self.imports_files_stay_outside(root)
 
     @pytest.mark.sim
     def test_staged_write_through_a_final_link_is_refused(self):
@@ -81,6 +85,53 @@ class FinalLinks(unittest.TestCase):
         self.assertEqual((root / 'upgrade/sub/x.tfw').read_bytes(), b'unchanged')
         self.assertEqual(self.write(dev, b'new song', LOG + 'song')[0], 0)
         self.assertEqual((root / 'user/song.bin').read_bytes(), b'new song')
+
+    def managed(self, op, name, digest=''):
+        """managed_blob_link's create (3), close (2) and adopt (5) as B sends them: A's status."""
+        path = '/yaffs2/xy-forever/tmp/' + name
+        return self.a_request(S.PATH_CLASS, 0x21, LINK_REQUEST | op, path=path + ('\x01' + digest if digest else ''))[0]
+
+    def imports_files_stay_outside(self, root):
+        """A pack's file is not created in the inbox, or moved into blobs/, through a folder link on either side: ours
+        into the inbox, or the inbox into ours."""
+        ours = root / 'xy-forever'
+        for name in ('tmp/pkg-a/samples', 'blobs'):
+            (ours / name).mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(b'').hexdigest()
+        samples, upgrade = ours / 'tmp/pkg-a/samples', root / 'upgrade'
+
+        def unpack(name):
+            """A's answers to create, and to adopt of a closed file at that name (put there by the test if refused)."""
+            made = self.managed(3, name)
+            if made == 0:
+                self.assertEqual(self.managed(2, name), 0)
+            else:
+                (ours / 'tmp' / name).touch(0o444)
+            return made, self.managed(5, name, digest)
+
+        self.assertEqual(unpack('pkg-a/samples/a.wav'), (0, 0))
+        self.assertTrue((samples / 'a.wav').samefile(ours / 'blobs' / digest))
+        (ours / 'blobs' / digest).unlink()
+        # our folder leads into the inbox
+        samples.rename(ours / 'tmp/kept')
+        samples.symlink_to(upgrade / 'sub')
+        self.assertEqual(unpack('pkg-a/samples/b.wav'), (S.ids.S_REFUSED, S.ids.S_REFUSED))
+        self.assertEqual(
+            sorted(p.name for p in (upgrade / 'sub').iterdir()), ['b.wav', 'x.tfw']
+        )  # the test's own, not moved
+        samples.unlink()
+        (ours / 'tmp/kept').rename(samples)
+        # the inbox leads into ours: every folder on our path is a real one, and it is the inbox all the same
+        upgrade.rename(root / 'was')
+        for target in (samples, ours / 'blobs'):
+            upgrade.symlink_to(target)
+            made, adopted = unpack('pkg-a/samples/c.wav')
+            self.assertEqual(made, S.ids.S_REFUSED if target == samples else 0)
+            self.assertNotEqual(adopted, 0, target)
+            self.assertEqual(list((ours / 'blobs').iterdir()), [], target)
+            (samples / 'c.wav').unlink()
+            upgrade.unlink()
+        self.assertEqual(unpack('pkg-a/samples/d.wav'), (0, 0))  # no inbox
 
 
 if __name__ == '__main__':

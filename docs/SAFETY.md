@@ -57,8 +57,9 @@ What XY Forever's code guarantees; changing one is a design change.
   updater's inbox): nothing written, created, renamed into or deleted inside it, `upgrade` itself never
   removed or renamed, no folder renamed to it. Both stay readable; both names any ASCII case.
   Enforced by `file_engine::decide_engine` on B before sending and on A for every request, by A's
-  `reaches_protected` and `final_link_reaches_inbox` (writable opens)
-  ([how](hardware/storage-server.md#protected-inbox-paths)), by the MTP responder (`xyf_core::mtp::writable`:
+  `reaches_protected` and `final_link_reaches_inbox` (writable opens; for files A creates or stores through
+  `managed_blob_link` create and adopt, `outside_inbox` may replace the walk in `reaches_protected`; without
+  proof the walk decides) ([how](hardware/storage-server.md#protected-inbox-paths)), by the MTP responder (`xyf_core::mtp::writable`:
   ProtectionStatus 1, refusals) and early in the clients (`xyf_host.in_write_area`, `clients/ts inWriteArea`).
   Own jobs are narrower (content: `storage_server::own_area`, never `user/`). Content jobs write only
   listed paths, never `dlc/` or `user/`. A factory switch removes a previous asset only when its live

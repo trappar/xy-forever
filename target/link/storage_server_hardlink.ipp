@@ -88,19 +88,37 @@ __attribute__((noinline)) U32 folder_of(char* path, U32 device, char*& name) {
     return folder;
 }
 
+bool managed_device(U32& device) { // the mounted volume, open for writing
+    uint32_t retained = 0;
+    if (retained_lookup::stock121_yaffs_device(retained) != retained_lookup::Result::ok) return false;
+    device = retained;
+    return word(device + 0xe4u) == 1 && word(device + 0xe8u) == 0;
+}
+// path's folder (folder_of: every folder from /yaffs2 down to it looked up here as a real one, not a link; name: the
+// last name) lies outside the updater's inbox: path runs through xy-forever, and the inbox is absent or a real folder
+// of /yaffs2, not a link that may lead into ours. False proves nothing: the caller walks the parents.
+bool outside_inbox(char* path, U32 device, char*& name, U32& folder) {
+    folder = folder_of(path, device, name);
+    const char* const ours = "/yaffs2/xy-forever/";
+    for (U32 i = 0; ours[i]; ++i)
+        if (path[i] != ours[i]) return false;
+    U32 root = 0, inbox = 0;
+    return folder && managed_directory(0, "/yaffs2", device, root) && hardlink_lookup(root, "upgrade", device, inbox) &&
+           (!inbox || word(inbox + object_type) == type_folder);
+}
+
 // adopt: path (create's, closed) becomes the blob hash names, then a link to it. The file's object is found first and
 // stays the same one through the rename, so nothing looks for it in blobs/. A cut or an error between the two leaves
 // the blob without its member: the import's resume links it (pack_import_blob).
 U32 adopt_managed(char* path, const char* hash) {
-    uint32_t device = 0;
-    if (retained_lookup::stock121_yaffs_device(device) != retained_lookup::Result::ok || word(device + 0xe4u) != 1 ||
-        word(device + 0xe8u) != 0)
-        return HP::s_storage;
+    U32 device = 0;
+    if (!managed_device(device)) return HP::s_storage;
     char blob[max_path];
     ml::blob_path(blob, hash);
     char *name = 0, *blob_name = 0;
-    const U32 blobs = folder_of(blob, device, blob_name), folder = folder_of(path, device, name);
-    U32 source = 0, alias = 0;
+    U32 folder = 0, source = 0, alias = 0;
+    const U32 blobs = folder_of(blob, device, blob_name); // the same proof for blob: a fixed path through xy-forever
+    const bool outside = outside_inbox(path, device, name, folder) && blobs;
     if (!blobs || !folder) return HP::s_refused;
     if (!hardlink_lookup(folder, name, device, source)) return HP::s_refused;
     if (!source) return HP::s_not_found;
@@ -109,7 +127,7 @@ U32 adopt_managed(char* path, const char* hash) {
     for (U32 i = 0; i != max_path; ++i)
         if (!(rename_source[i] = path[i])) break;
     protect_reset(); // the marker and the inbox: asked anew, as serve_engine does
-    if (const U32 error = rename_now(blob, false)) return error == error_exist ? HP::s_state : HP::s_storage;
+    if (const U32 error = rename_now(blob, false, outside)) return error == error_exist ? HP::s_state : HP::s_storage;
     if (word(source + object_parent) != blobs || word(source + object_type) != yaffs_file) return HP::s_storage;
     const U32 created = hardlink_create_alias(folder, name, source);
     if (!created || !hardlink_lookup(folder, name, device, alias) || alias != created ||
@@ -120,9 +138,13 @@ U32 adopt_managed(char* path, const char* hash) {
 
 // create's file (a sealed file B writes itself): open without a source.
 U32 create_managed(cold_storage::Stock121ReadOnlySession& storage) {
-    if (!write_root(path_copy) || file_engine::decide_engine(file_engine::op_write, path_copy) != file_engine::allow ||
-        reaches_protected(path_copy))
+    if (!write_root(path_copy) || file_engine::decide_engine(file_engine::op_write, path_copy) != file_engine::allow)
         return HP::s_refused;
+    U32 device = 0, folder = 0;
+    char* name = 0;
+    protect_reset(); // the marker and the inbox: asked anew
+    const bool outside = managed_device(device) && outside_inbox(path_copy, device, name, folder);
+    if (reaches_protected(path_copy, marker_record[1], 0, outside)) return HP::s_refused;
     managed_blob_out = storage.managed_blob_create(path_copy);
     return managed_blob_out >= 0 ? HP::s_ok : HP::s_storage;
 }

@@ -640,11 +640,28 @@ class FileEngineWiringTest(unittest.TestCase):
         table = [(int(a, 16), int(n, 16)) for a, n in re.findall(r'\{(0x[0-9a-f]+)u, (0x[0-9a-f]+)u', spans)]
         for address in (0x889FA834, 0x889FA604, 0x88A01AFA):
             self.assertTrue(any(a <= address < a + n for a, n in table), hex(address))
-        now = self.body(self.server, 'U32 rename_now(char* to, bool over) {')
+        # only managed_blob_link's create and adopt skip the walk of the parents, once each, and only with
+        # outside_inbox's proof
+        self.assertIn('rename_now(path_copy, action == file_engine::run_rename_over);', self.server)
+        links = (ROOT / 'target/link/storage_server_hardlink.ipp').read_text()
+        code = re.sub(r'//.*', '', links)
+        for call, once in (
+            ('rename_now(', 'rename_now(blob, false, outside))'),
+            ('reaches_protected(', 'reaches_protected(path_copy, marker_record[1], 0, outside))'),
+        ):
+            self.assertEqual((code.count(call), code.count(once)), (1, 1), call)
+        self.assertEqual(
+            re.findall(r'\boutside = (.*);', code),
+            [
+                'outside_inbox(path, device, name, folder) && blobs',
+                'managed_device(device) && outside_inbox(path_copy, device, name, folder)',
+            ],
+        )
+        now = self.body(self.server, 'U32 rename_now(char* to, bool over, bool outside = false) {')
         order = [
             'if (!valid_rename(from, to)) return error_access;',
-            'if (reaches_protected(rename_source, marker_record[1], &source)) return error_access;',
-            'if (reaches_protected(to, marker_record[1], &target)) return error_access;',
+            'if (reaches_protected(rename_source, marker_record[1], &source, outside)) return error_access;',
+            'if (reaches_protected(to, marker_record[1], &target, outside)) return error_access;',
             'if (!source) return error_noent;',
             'file_engine::upload_size(from, size)',
             'source_size != size))',

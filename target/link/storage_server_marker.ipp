@@ -137,7 +137,9 @@ __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_r
 // The caller's full-path record is preserved (rename keeps its mode/size). Marker/inbox/root are cached only
 // within this request; no storage operation can run between its ancestry checks and its mutation.
 // A link directly to an inbox FILE: final_link_reaches_inbox (writable opens) resolves its target's parents.
-__attribute__((noinline)) bool reaches_protected(char* path, U32* record = marker_record[1], bool* found = 0) {
+// outside: this request has shown that the folder holding path lies outside the inbox (outside_inbox): no walk.
+__attribute__((noinline)) bool reaches_protected(char* path, U32* record = marker_record[1], bool* found = 0,
+                                                 bool outside = false) {
     // no /fat32 object is the marker or the inbox (yaffs objects). rename_now sends /fat32 pairs to fat_rename.
     if (file_engine::volume(path) == file_engine::volume_fat) return false;
     const bool marker = marker_exists(), inbox = inbox_exists();
@@ -145,7 +147,7 @@ __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marke
     if (found) *found = got;
     if (got && ((marker && same_record(record, marker_record[0])) || (inbox && same_record(record, marker_record[2]))))
         return true;
-    return inbox && directory_reaches_inbox(path, got ? record : nullptr);
+    return inbox && !outside && directory_reaches_inbox(path, got ? record : nullptr);
 }
 // file.rename on a, after rename_to passed decide_request (the pair's policy; the write window is
 // open): both paths in the write area again, the source must exist (ENOENT) and the target must not
@@ -157,16 +159,17 @@ __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marke
 // power cut deletes the old one; then the old one is unlinked (88a01696). Old or new, never neither.
 const U32 yaffs_error = 0x8806f940u;                                  // 889f998c / 889f9982
 const U32 error_noent = 2, error_io = 5, error_exist = 17, error_isdir = 21, error_inval = 22;
-U32 rename_now(char* to, bool over) {
+// outside: as reaches_protected's, for both names.
+U32 rename_now(char* to, bool over, bool outside = false) {
     const char* from = rename_source;
     uint32_t size = 0;
     if (!valid_rename(from, to)) return error_access;
     if (file_engine::volume(to) == file_engine::volume_fat) return fat_rename(from, to); // (never over: tmp/)
     // each path stat'ed once (its record's mode and size kept), the marker and the inbox once (reaches_protected).
     bool source = false, target = false;
-    if (reaches_protected(rename_source, marker_record[1], &source)) return error_access;
+    if (reaches_protected(rename_source, marker_record[1], &source, outside)) return error_access;
     const U32 source_mode = marker_record[1][2] & 0xf000u, source_size = marker_record[1][7];
-    if (reaches_protected(to, marker_record[1], &target)) return error_access;
+    if (reaches_protected(to, marker_record[1], &target, outside)) return error_access;
     if (!source) return error_noent;
     if (over && (!file_engine::upload_size(from, size) || source_mode != 0x8000u || source_size != size))
         return error_inval;
