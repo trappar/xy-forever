@@ -5,7 +5,7 @@
 // against 5 and 2.4 in code. The core feeds and drains it through its registers, as the stock bootloader does
 // (11a0292a and 11a02706 hash, 11a023a0 and 11a02288 decrypt): no DMA, no interrupt. native/hash.cpp and
 // native/aes.cpp call it and do the work in code when it refuses.
-//  - Off until start(), which only B's menu calls: A, never measured, works in code.
+//  - Only enabled for B's sound pack import. All other callers use the software path.
 //  - Each call loads all it needs and leaves the engine reset, its configuration 0 and its key registers cleared, as the
 //    stock routines expect it: each of theirs starts with a reset too. OP-XY OS 1.1.33 to 1.2.6 never touch it.
 //  - The stock boot partition writer loads its key once and logs between the pieces it encrypts, into our sink. So the
@@ -18,6 +18,8 @@ extern volatile uint32_t holds;
 // The engine answers one known SHA-256 and one known AES block rightly, then 4 KiB of each as the code does, the hash
 // from an aligned and an odd address: on. False: code only, until the next start. work: work_bytes to write over, word aligned.
 bool start(uint8_t* work);
+// End this import. The next one checks the hardware afresh.
+void release();
 // Off for good: only a new start of the processor ends it. An accepted install, before the stock writer runs.
 void stop();
 // Whole 64-byte blocks (count of them) into the working state, FIPS 180-4's words; the state only when it is done.
@@ -27,9 +29,10 @@ bool sha256(uint32_t* state, const uint8_t* blocks, uint32_t count);
 Result aes256_cbc(const uint32_t* key, const uint32_t* iv, uint32_t* data, uint32_t count);
 #else
 __attribute__((weak)) volatile uint32_t holds = 0; // the simulator's stock functions ask for it
-__attribute__((weak)) volatile uint32_t stopped = 0, started = 0;
+__attribute__((weak)) volatile uint32_t stopped = 0;
 __attribute__((weak)) volatile uint32_t lose = 0; // tests: the next calls of aes256_cbc are lost
-inline bool start(uint8_t*) { return started = 1; }
+inline bool start(uint8_t*) { return !stopped; }
+inline void release() {}
 inline void stop() { stopped = 1; }
 inline bool sha256(uint32_t*, const uint8_t*, uint32_t) { return false; }
 inline Result aes256_cbc(const uint32_t*, const uint32_t*, uint32_t* data, uint32_t count) {

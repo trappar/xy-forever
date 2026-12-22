@@ -136,7 +136,7 @@ bool decrypt(const U32* key, const U32* iv, U32* data, U32 words) {
         put(out_count, n * 4);
         out += n;
     }
-    good = good && finished() && !(get(ctl_stat) & 0xf0000u);
+    good = good && finished() && !(get(status) & 0x1e0u) && !(get(ctl_stat) & 0xf0000u);
     put(result_count, 1);
     for (U32 i = 0; i != 8; ++i) put(sa_key + 4 * i, 0);
     return good;
@@ -198,6 +198,9 @@ bool start(uint8_t* work) {
     if (wrong || !as_code(work)) engine = off;
     return engine == idle;
 }
+void release() {
+    if (engine == idle) engine = off;
+}
 void stop() { engine = ended; }
 bool sha256(U32* state, const uint8_t* blocks, U32 count) {
     if (!take()) return false;
@@ -217,7 +220,7 @@ bool sha256(U32* state, const uint8_t* blocks, U32 count) {
     return true;
 }
 Result aes256_cbc(const U32* key, const U32* iv, U32* data, U32 count) {
-    if (count * 16 > most || !take()) return Result::refused;
+    if (count > most / 16 || !take()) return Result::refused;
     const bool good = decrypt(key, iv, data, count * 4);
     reset();
     engine = good ? idle : off;

@@ -1,6 +1,5 @@
 // XY Forever USB service (usb_menu.hpp): the menu's log (its RAM and lines, its file, diag.menu_log, its job lines).
 #include "menu/usb_menu_menu_log.hpp"
-#include "platform/packet_engine.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_file_write.hpp"
@@ -65,8 +64,6 @@ void menu_log_begin() {
     mlg::carry(l); // a restart into the menu: the last boot's lines (no write on the restart's path)
     menu_log_on = 1;
     menu_log_add(false, "start: XY Forever", version_label(), "", "");
-    if (!xyf::packet_engine::start(XYF_PTR(uint8_t*, readback_buffer))) // nothing is staged yet
-        menu_log_add(false, "crypto: the packet engine failed its check: code only", "", "", "");
     if (l.loaded) menu_log_number("log: this is boot", l.boot, "(the last boot's lines carried over the restart)");
 }
 void menu_log_event(const char* a, const char* b, const char* c, const char* d) { menu_log_add(false, a, b, c, d); }

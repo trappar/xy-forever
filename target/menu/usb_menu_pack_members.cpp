@@ -55,9 +55,8 @@ static U32 pack_import_member(PackImportJob& j) {
     if (!closed)
         return pack_fail(U32(ps_extract) << 8 | site_close, (j.member - 1) << 16 | (j.io.lost() ? 0x8000u : 0u),
                          P::s_storage);
-    if (status !=
-        zip::Status::
-            ok) // a damaged member (its deflate stream, sizes) is the pack's fault; a failed write or read is not
+    // A damaged member belongs to the pack. A failed write or read is a storage error.
+    if (status != zip::Status::ok)
         return status == zip::Status::cancelled                         ? P::s_cancelled :
                status == zip::Status::checksum                          ? P::s_crc :
                status == zip::Status::sink || status == zip::Status::io ? P::s_storage :

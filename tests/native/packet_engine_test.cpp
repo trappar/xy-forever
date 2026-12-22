@@ -284,7 +284,6 @@ TEST_CASE("packet engine: a stop or an error in the middle never gives a result"
         else if (fault < 4) model.control_error = 0x10000u;
         else model.status_error = 0x20;
         if (aes) {
-            if (fault == 5) continue; // the stock code asks for these bits only after a hash
             std::vector<uint32_t> data(text.size() / 4);
             std::memcpy(data.data(), text.data(), text.size());
             CHECK(pe::aes256_cbc(words, words, data.data(), uint32_t(text.size() / 16)) == pe::Result::lost);
@@ -310,11 +309,25 @@ TEST_CASE_FIXTURE(Started, "packet engine: a long interrupt in a wait is not a s
     CHECK(pe::aes256_cbc(key, key, data, 1) == pe::Result::done);
 }
 
+TEST_CASE_FIXTURE(Started, "packet engine: off between imports and tested afresh for each") {
+    pe::release();
+    uint32_t state[8] = {}, data[4] = {};
+    const uint8_t block[64] = {};
+    const uint32_t writes = model.writes;
+    CHECK_FALSE(pe::sha256(state, block, 1));
+    CHECK(pe::aes256_cbc(state, state, data, 1) == pe::Result::refused);
+    CHECK(model.writes == writes);
+    model.wrong = true;
+    CHECK_FALSE(pe::start(reinterpret_cast<uint8_t*>(work_area)));
+    left_as_stock_expects();
+}
+
 TEST_CASE_FIXTURE(Started, "packet engine: stopped for an install, off for good") {
     uint32_t state[8] = {}, key[8] = {}, data[4] = {};
     const uint8_t block[64] = {};
     const uint32_t writes = model.writes;
     pe::stop();
+    pe::release();
     CHECK_FALSE(pe::start(reinterpret_cast<uint8_t*>(work_area)));
     CHECK_FALSE(pe::sha256(state, block, 1));
     CHECK(pe::aes256_cbc(key, key, data, 1) == pe::Result::refused);

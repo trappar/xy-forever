@@ -180,6 +180,7 @@ bool pack_import_close(PackImportJob& j) {
 }
 
 void pack_import_end(PackImportJob& j, U32 code) {
+    xyf::packet_engine::release();
     if (!pack_import_close(j) && !code) code = P::s_storage;
     if (j.fd >= 0 && j.io.close(j.fd) && !code) code = P::s_storage;
     j.fd = -1;
@@ -234,6 +235,10 @@ XYF_ADMIT_LOOP U32 pack_import_list(PackImportJob& j, bool& listed) {
 
 static U32 unread(const ContentIo& io) { return io.lost() ? P::s_link : P::s_storage; } // pack_kind's -1
 U32 pack_import_admit(PackImportJob& j) {
+    // This job owns the workspace through pack_import_end. Test before the window holds any history.
+    static_assert(sizeof(j.inflate.window) >= xyf::packet_engine::work_bytes, "packet engine self-test");
+    if (!j.peek && !j.firmware.id[0] && !xyf::packet_engine::start(j.inflate.window))
+        menu_log_event("pack: packet engine unavailable, using software");
     U32 code = j.source.open(&j.work, j.firmware.id[0] != 0);
     if (code) return code;
     const auto reader = j.source.reader();
