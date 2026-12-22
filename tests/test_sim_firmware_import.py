@@ -18,7 +18,6 @@ from test_tfw_os import BOOTLOADER, GOOD_OS, GOOD_VERSION, OS, VERSION
 from xy_forever import device_jobs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
-from xyf_dev import sim
 
 FACTORY = {'op1_factory.json': b'{}', 'samples/hat.wav': packs.SAMPLE, 'samples/hat2.wav': packs.SAMPLE}
 
@@ -46,6 +45,9 @@ class FirmwareInbox(packs.PackSetup):
         self.entry = self.library / 'opxy-126'
 
     def test_plain_import(self):
+        legacy = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
+        legacy.parent.mkdir(exist_ok=True)
+        legacy.write_bytes(packs.SAMPLE)  # writable: replaced with a sealed copy
         self.assertFalse(self.entry.exists())
         self.boot()
         self.assertFalse(self.file.exists())
@@ -60,10 +62,13 @@ class FirmwareInbox(packs.PackSetup):
         for path, data in sorted(FACTORY.items()):
             key = hashlib.sha256(data).hexdigest()
             refs.append(f'{key}  {path}\n')
-            self.assertEqual((self.root / 'xy-forever/blobs' / key).read_bytes(), data)
+            blob = self.root / 'xy-forever/blobs' / key
+            self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444))
         self.assertEqual((self.entry / 'content.sha256').read_text(), ''.join(refs))
 
-    def test_select_before_import(self):
+    def test_startup_firmware_then_a_refused_copy_then_a_custom_startup(self):
+        """One device, three starts: a pending firmware picked and started; another archive of it refused once, then
+        out of the way; the firmware deleted with a custom one as the startup, which keeps the live content."""
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
         self.written('opxy-126')
         self.assertFalse(self.entry.exists())
@@ -73,6 +78,25 @@ class FirmwareInbox(packs.PackSetup):
             live = self.root / 'content' / name
             self.assertEqual(live.read_bytes(), data)
             self.assertTrue(live.samefile(self.root / 'xy-forever/blobs' / hashlib.sha256(data).hexdigest()))
+
+        original = (self.entry / 'content.sha256').read_bytes()
+        self.file.write_bytes(firmware(extra=[(packs.PREFIX + 'samples/new.wav', b'new')]))
+        (self.library / 'mine').mkdir()
+        (self.library / 'mine/os.ldr').write_bytes(GOOD_OS)
+        (self.library / 'mine/manifest.json').write_bytes(firmware_document('Mine', '60358afdaa9b', 'custom', GOOD_OS))
+        self.restart_menu()
+        self.assertEqual(self.stopped(), 'Failed: Importing OP-XY 1.2.6 (%d).' % ids.S_SHA)
+        self.assertFalse(self.file.exists())
+        self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
+        self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
+
+        self.assertEqual(self.pick('mine'), ids.S_OK)
+        self.written('mine')
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
+        self.boot()
+        self.assertFalse(self.entry.exists())
+        for name, data in FACTORY.items():
+            self.assertEqual((self.root / 'content' / name).read_bytes(), data)
 
     def test_separate_pack_and_multiple_firmware_steps(self):
         (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1)))
@@ -93,88 +117,61 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue((self.live / 'samples/hand.wav').samefile(self.root / 'xy-forever/blobs' / key))
         self.assertEqual(self.saved(), ('fixture', None))
 
-    def set_aside(self):
-        """The upload the plan refused, passed over: it booted, the file waits as NAME.tfw.failed, the log says so."""
-        self.boot()
-        self.assertFalse(self.file.exists())
-        self.assertFalse(self.entry.exists())
-        self.assertIn('Firmware import failed, file set aside | %s' % self.file.name, self.events())
-        return self.inbox / (self.file.name + '.failed')
-
     def events(self):
         return (self.root / 'xy-forever/log/menu.txt').read_text()
 
-    def test_refuses_content_under_pack_and_user_roots(self):
-        for name in ('dlc/test/manifest.json', 'user/forbidden'):
-            data = firmware(extra=[(packs.PREFIX + name, b'no')])
-            self.file.write_bytes(data)
-            self.restart_menu()
-            self.assertEqual(self.set_aside().read_bytes(), data)
-            self.assertFalse((self.root / 'content' / name).exists())
-
-    def test_conflicting_outer_version_does_not_claim_another_release(self):
-        data = firmware()
-        struct.pack_into('<H', data, 0x114, 5)
-        self.file.write_bytes(data)
-        self.set_aside()
-
-    def test_writable_legacy_blob_replaced_with_sealed_copy(self):
-        path = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
-        path.parent.mkdir(exist_ok=True)
-        path.write_bytes(packs.SAMPLE)
-        self.boot()
-        self.assertEqual(path.stat().st_mode & 0o777, 0o444)
-        self.assertEqual(path.read_bytes(), packs.SAMPLE)
-
-    def test_importing_again_restores_a_missing_blob(self):
-        self.boot()
-        original = {p.name: (p.stat().st_ino, p.read_bytes()) for p in self.entry.iterdir()}
-        blob = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
-        blob.unlink()
-        self.file.write_bytes(firmware())
+    def test_refused_archives_are_passed_over(self):
+        """One start: each archive that can never import is set aside with its status, and the good one is imported."""
+        conflicting = firmware((1, 2, 7, 0))
+        struct.pack_into('<H', conflicting, 0x114, 5)  # the inner header names another version
+        bad = {
+            'pack.tfw': (
+                firmware((1, 2, 2, 0), extra=[(packs.PREFIX + 'dlc/test/manifest.json', b'no')]),
+                ids.S_REFUSED,
+            ),
+            'user.tfw': (firmware((1, 2, 3, 0), extra=[(packs.PREFIX + 'user/forbidden', b'no')]), ids.S_REFUSED),
+            'version.tfw': (conflicting, ids.S_IMAGE),
+            'os.tfw': (firmware((1, 2, 4, 0), image=b'bad image' * 100), ids.S_IMAGE),
+            'short.tfw': (firmware((1, 2, 5, 0))[:1000], ids.S_IMAGE),
+        }
+        before = {p.name for p in self.library.iterdir()}
+        for name, (data, _) in bad.items():
+            (self.inbox / name).write_bytes(data)
         self.restart_menu()
         self.boot()
-        self.assertEqual(blob.read_bytes(), packs.SAMPLE)
-        self.assertEqual(blob.stat().st_mode & 0o777, 0o444)
-        self.assertEqual({p.name: (p.stat().st_ino, p.read_bytes()) for p in self.entry.iterdir()}, original)
-        self.assertFalse(self.file.exists())
-        self.assertFalse(list((self.root / resume.TMP).glob('pkg-r-*')))
+        events = self.events()
+        for name, (data, status) in bad.items():
+            self.assertFalse((self.inbox / name).exists(), name)
+            self.assertEqual((self.inbox / (name + '.failed')).read_bytes(), data, name)
+            self.assertIn('Firmware import failed, file set aside | %s | %d\n' % (name, status), events)
+        self.assertEqual({p.name for p in self.library.iterdir()}, before | {'opxy-126'})
+        self.assertFalse((self.root / 'content/dlc/test').exists() or (self.root / 'content/user/forbidden').exists())
 
-    def test_same_os_different_content_keeps_both_the_installed_entry_and_upload(self):
-        self.boot()
-        original = (self.entry / 'content.sha256').read_bytes()
-        self.file.write_bytes(firmware(extra=[(packs.PREFIX + 'samples/new.wav', b'new')]))
-        self.restart_menu()
-        self.boot()
-        self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
-        self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
-
-    def test_low_space_leaves_archive_for_retry(self):
+    def test_low_space_keeps_the_archive_and_a_duplicate_restores_a_missing_blob(self):
+        again = firmware(extra=[(packs.PREFIX + 'samples/own.wav', b'only in 1.2.6')])
+        self.file.write_bytes(again)
         self.boot()  # migrate the original content first
-        self.entry = self.library / 'opxy-125'
-        self.file.write_bytes(firmware((1, 2, 5, 0)))
+        original = {p.name: (p.stat().st_ino, p.read_bytes()) for p in self.entry.iterdir()}
+        later = self.inbox / 'later.tfw'
+        later.write_bytes(firmware((1, 2, 5, 0)))
         self.restart_menu()
         self.sim.set('space', 100000)
         self.boot()
-        self.assertIn('Firmware import failed, file kept | renamed.tfw', self.events())
-        self.assertTrue(self.file.exists())
-        self.assertFalse(self.entry.exists())
+        self.assertIn('Firmware import failed, file kept | later.tfw | %d\n' % ids.S_TOO_LARGE, self.events())
+        self.assertTrue(later.exists())
+        self.assertFalse((self.library / 'opxy-125').exists())
+
         self.sim.set('space', -1)
-        self.boot()
-        self.assertTrue(self.entry.exists())
-        self.assertFalse(self.file.exists())
-
-    def test_corrupt_ldr(self):
-        self.file.write_bytes(firmware(image=b'bad image' * 100))
-        self.set_aside()
-
-    def test_a_cut_short_upload_is_passed_over_and_the_next_one_imported(self):
-        good = self.file.read_bytes()
-        self.file.write_bytes(good[:1000])
-        (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1)))
+        blob = self.root / 'xy-forever/blobs' / hashlib.sha256(b'only in 1.2.6').hexdigest()
+        blob.unlink()
+        self.file.write_bytes(again)
         self.restart_menu()
-        self.assertEqual(self.set_aside().read_bytes(), good[:1000])
-        self.assertTrue((self.library / 'opxy-1-1-33-1/os.ldr').is_file())
+        self.boot()
+        self.assertTrue((self.library / 'opxy-125').exists())
+        self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (b'only in 1.2.6', 0o444))
+        self.assertEqual({p.name: (p.stat().st_ino, p.read_bytes()) for p in self.entry.iterdir()}, original)
+        self.assertFalse(later.exists() or self.file.exists())
+        self.assertFalse(list((self.root / resume.TMP).glob('pkg-r-*')))
 
     def test_a_refused_startup_stops_the_plan_and_stays_queued(self):
         self.file.write_bytes(firmware(image=b'bad image' * 100))
@@ -182,15 +179,6 @@ class FirmwareInbox(packs.PackSetup):
         self.written('opxy-126')
         self.assertIn('Failed: Importing OP-XY 1.2.6', self.stopped())
         self.assertTrue(self.file.exists())
-
-    def test_original_archive_of_an_edited_startup_stops_once(self):
-        """The installed 1.2.1 set has the owner's own files: its original archive is refused, then out of the way."""
-        self.boot()
-        self.file.write_bytes(firmware((1, 2, 1, 0), image=sim.STOCK_OS.read_bytes()))
-        self.restart_menu()
-        self.assertIn('Failed: Importing a firmware', self.stopped())
-        self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
-        self.boot(shown=False)
 
     converge = resume.ImportStopResume.converge
     report = resume.ImportStopResume.report
@@ -230,23 +218,6 @@ class FirmwareInbox(packs.PackSetup):
         self.until(lambda: not blob.exists(), 'orphaned blob removed')
         self.assertFalse(live.exists())
         self.assertFalse((self.root / 'content/op1_factory.json').exists())
-
-    def test_deleting_the_managed_firmware_leaves_a_custom_startup_its_content(self):
-        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
-        self.written('opxy-126')
-        self.boot()
-        image = sim.STOCK_OS.read_bytes()
-        (self.library / 'mine').mkdir()
-        (self.library / 'mine/os.ldr').write_bytes(image)
-        (self.library / 'mine/manifest.json').write_bytes(firmware_document('Mine', '60358afdaa9b', 'custom', image))
-        self.restart_menu()
-        self.assertEqual(self.pick('mine'), ids.S_OK)
-        self.written('mine')
-        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
-        self.boot()
-        self.assertFalse(self.entry.exists())
-        for name, data in FACTORY.items():
-            self.assertEqual((self.root / 'content' / name).read_bytes(), data)
 
     def test_delete_pending_without_import(self):
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
