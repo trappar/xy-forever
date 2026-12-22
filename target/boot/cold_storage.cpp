@@ -280,10 +280,14 @@ bool write_identity() {
 }
 // One noinline wrapper per stock entry: each address load stays next to its
 // call, so the builder's straight-line call audit resolves every target.
+// Counted before each: what points into yaffs's memory ends with it (mount_changes).
+volatile U32 mounts XYF_DATA = 0;
 __attribute__((noinline)) int y_mount(U32 device, int read_only) {
+    ++mounts;
     return call<int(U32, const char*, int, int)>(0x889fae2eu)(device, "/yaffs2", read_only, 0);
 }
 __attribute__((noinline)) int y_unmount(U32 device) {
+    ++mounts;
     return call<int(U32, const char*, int)>(0x889fb02cu)(device, "/yaffs2", 0);
 }
 __attribute__((noinline)) int y_sync(U32 device) {
@@ -323,6 +327,7 @@ bool read_only_in_place(U32 device) {
 }
 }
 #include "cold_storage_direct_write.ipp"
+U32 mount_changes() { return mounts; }
 Result Stock121ReadOnlySession::begin_fresh(services::Phase phase) {
     if (phase != services::Phase::cold_after_teardown) return fail(Result::unavailable);
     if (attempted_ || guarded_ || activated_ || mounted_ || owner != 0xffffffffu) return fail(Result::busy);
@@ -373,6 +378,7 @@ Result Stock121ReadOnlySession::mount_guarded() {
         const Result cleanup = end();
         return fail(cleanup == Result::ok ? Result::device : cleanup);
     }
+    ++mounts;
     mount_status_ = call<int(U32, const char*, int, int)>(0x889fae2eu)(device_, "/yaffs2", 1, 0);
     mounted_ = word(device_ + 0xe4) != 0;
     capture_state(diagnostic_.after);
@@ -619,6 +625,7 @@ Result Stock121ReadOnlySession::end() {
     if (activated_ && !irq_ready()) return fail(Result::irq);
     if (mounted_) {
         // Keep every write gate installed through flush/checkpoint/deinit.
+        ++mounts;
         const int result = call<int(U32, const char*, int)>(0x889fb02cu)(device_, "/yaffs2", 0);
         if (result || word(device_ + 0xe4)) return fail(Result::unmount);
         mounted_ = false;

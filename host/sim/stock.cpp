@@ -177,6 +177,7 @@ void irq_unregister(uint32_t id) {
     w32(0x20004800u + id * 8, 0);
 }
 
+void blob_changed(const std::string& where); // stock_find.ipp
 #include "stock_files.ipp"
 #include "stock_find.ipp"                              // A's final-link guard: the yaffs lookup
 #include "stock_fat.ipp"                               // /fat32's provider and eMMC
@@ -250,6 +251,7 @@ int mount(uint32_t device, int read_only_mount) {
         shared->rw_open = 1;
         ++shared->rw_mounts;
     }
+    blobs_mounted();
     w32(device + 0xe4, 1);
     w32(device + 0xe8, read_only_mount ? 1 : 0);
     w32(device + 0xec, unclean ? 0 : 1);
@@ -300,6 +302,7 @@ int unmount(uint32_t device) {
     if (device != yaffs_device || !r32(device + 0xe4)) return fail(22);
     if (any_open()) return fail(16);
     if (!checkpoint(device)) return fail(5);
+    blobs_mounted();
     w32(device + 0xe4, 0); // read-write: the checkpoint is written here (no-op)
     return 0;
 }
@@ -553,6 +556,13 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889fa834u:                                   // yaffs rename
         if (role) crash("B called the yaffs rename (A's only)");
         return uint64_t(int64_t(rename_found(s(0), s(1))));
+    case 0x88a0145eu: // an object's name
+        if (role) crash("B called the yaffs name reader (A's only)");
+        object_name(u(0), static_cast<char*>(p(1)), u(2));
+        return 0;
+    case 0x889fa848u: // an object's stat record
+        if (role) crash("B called the yaffs object stat (A's only)");
+        return uint64_t(int64_t(object_stat(u(0), static_cast<uint32_t*>(p(1)))));
     case 0x889f285au: // posix close
         if (role) crash("B called the stock posix close (B uses its own timed file client)");
         return uint64_t(int64_t(fat_handle(int(u(0))) ? fat_close(int(u(0))) : close_file(int(u(0)))));

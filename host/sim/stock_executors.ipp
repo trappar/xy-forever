@@ -59,10 +59,7 @@ void executor(uint32_t address, uint32_t request) {
         const uint32_t bytes = op == 0x23 ? 0x0cu : op == 0x31 ? 8u : 0x34u;
         memset(host(a_out_buffer), 0, bytes);
         if (op == 0x22 && found) { // the stock yaffs stat record (889fa848)
-            w32(a_out_buffer + 4, uint32_t(st.st_ino));
-            w32(a_out_buffer + 8, uint32_t(st.st_mode));
-            w32(a_out_buffer + 0xc, uint32_t(st.st_nlink));
-            w32(a_out_buffer + 0x1c, S_ISDIR(st.st_mode) ? 0 : uint32_t(st.st_size));
+            stat_fields(st, static_cast<uint32_t*>(host(a_out_buffer)));
         }
         if (op == 0x31 && found) {
             struct statvfs fs = {};

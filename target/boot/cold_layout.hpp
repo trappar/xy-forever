@@ -13,6 +13,9 @@
 // loaded image out of it.
 #define XYF_JOB_REGION_BEGIN 0x8b000000u
 #define XYF_JOB_REGION_END 0x8b800000u
+// A's table of blobs (link/blob_table.hpp), in the free gap above the stage-2 window; nothing on B.
+#define XYF_BLOB_TABLE_BEGIN 0x8ac00000u
+#define XYF_BLOB_TABLE_END 0x8ac08000u
 #ifndef XYF_STACK_END
 #define XYF_STACK_END 0x8ab10000u
 #elif XYF_STACK_END == 0x8ab84000u

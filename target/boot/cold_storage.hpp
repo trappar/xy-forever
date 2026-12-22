@@ -63,6 +63,9 @@ Result check_fresh_active(const Snapshot& before, const Snapshot& after);
 // Bit i set: expected fresh-device field i differs (0 = exact stock shape).
 U32 fresh_shape_mismatch(U32 device);
 
+// Counts every mount and unmount of /yaffs2 asked for since the start.
+U32 mount_changes();
+
 class Stock121ReadOnlySession {
 public:
     explicit Stock121ReadOnlySession(Diagnostic& diagnostic);

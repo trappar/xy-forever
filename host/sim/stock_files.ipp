@@ -117,8 +117,10 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
     }
     const int flags =
         (write ? O_RDWR : O_RDONLY) | (create ? O_CREAT : 0) | (truncate ? O_TRUNC : 0) | (exclusive ? O_EXCL : 0);
+    const bool made = create && access(where.c_str(), F_OK) != 0;
     const int fd = open(where.c_str(), flags, mode);
     if (fd < 0) return fail(errno);
+    if (made) blob_changed(where);
     for (unsigned i = 0; i != max_handles; ++i)
         if (!handles[i].used) {
             handles[i] = Handle();
@@ -282,6 +284,7 @@ int path_op(uint32_t op, const char* path) {          // mkdir 0x26, unlink 0x25
     if (r) return fail(errno == ENOTEMPTY ? 93 : errno);
     drop_name(names, where);
     keep_names(names);
+    blob_changed(where);
     if (op != 0x26 && shared->vanish_marker.exchange(0)) {      // test hook: the marker goes with it
         unlink((std::string(shared->root) + "/bootloader.dev").c_str());
         log("fault: /yaffs2/bootloader.dev vanished with this operation");
@@ -328,6 +331,8 @@ int rename_object(const char* from, const char* to) {
         for (std::string& name : names)
             if (name == a) name = b;
         keep_names(names);
+        blob_changed(a);
+        blob_changed(b);
     }
     if (hit && kind == 3) {
         log("fault: A silent after this rename");

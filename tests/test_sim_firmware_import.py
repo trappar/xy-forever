@@ -154,8 +154,9 @@ class FirmwareInbox(packs.PackSetup):
     def test_a_switch_links_every_factory_file_to_its_blob_again(self):
         """Kept: a factory file is left alone only while its live name and its blob are one file. From 1.2.6 to 1.1.33+1,
         which has the same samples: one renamed over another (still read-only), one damaged and one whose blob was lost,
-        both blobs written anew by an import since. Each live name is its blob again."""
-        names = ('kick', 'snare', 'damaged', 'lost')
+        both blobs written anew by an import since. Each live name is its blob again. The row of unchanged files is looked
+        up in A's table of blobs, where the simulator accepts no other file than yaffs's own search finds."""
+        names = ('kick', 'snare', 'damaged', 'lost', *('same-%02d' % i for i in range(12)))
         extra = [(packs.PREFIX + 'samples/%s.wav' % n, n.encode() * 9) for n in names]
         self.file.write_bytes(firmware(extra=extra))
         (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1), extra=extra))
@@ -175,7 +176,9 @@ class FirmwareInbox(packs.PackSetup):
             blob(name).chmod(0o444)
         self.assertEqual(self.pick('opxy-1-1-33-1'), ids.S_OK)
         self.written('opxy-1-1-33-1')
+        before = self.sim.status()['object_stats']
         self.boot()
+        self.assertGreaterEqual(self.sim.status()['object_stats'] - before, 5)  # 12 in a row, asked for from the 8th
         for name in names:
             with self.subTest(name):
                 self.assertEqual(live(name).read_bytes(), name.encode() * 9)

@@ -79,7 +79,8 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8ab00000..0x8ab80000` | XY Forever code + data (512 KiB window) | linker `ASSERT`, `verify_elf` |
 | `0x8ab80000..0x8ab84000` | XY Forever stack (16 KiB; entry sets SP `0x8ab84000`) | entry audit (P0.H/P0.L) |
 | `0x8ab90000..0x8ac00000` | stage-2 window (dormant loader, B only) | `check_stage2_image` |
-| `0x8ac00000..0x8b000000` | unused | |
+| `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`); unused on B | `cold_layout.hpp`, `check_memory_map` |
+| `0x8ac08000..0x8b000000` | unused | |
 | `0x8b000000..0x8b800000` | B's mod job: 64 KiB state, then the work region (6.3 MiB peak); MTP session state (33 KiB, sim only) | `cold_layout.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
 | `0x8c000000..0x8c03c000` | B's framebuffer | |

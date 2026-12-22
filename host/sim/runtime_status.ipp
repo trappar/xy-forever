@@ -28,7 +28,7 @@ std::string status_json() {
         "\"a_bootloader\": %d, \"b_bootloader\": %d, \"clock_ms\": %lld, "
         "\"b_sent_ms\": %lld, \"a_reset_ms\": %lld, \"b_reset_ms\": %lld, \"outstanding\": %d, \"a_delayed\": %zu, \"port\": %d, "
         "\"odd_selects\": %d, \"b_queue\": %d, \"b_queued\": %d, \"cut_body\": %d, "
-        "\"boot_a_window_ms\": %d, \"b_waits_a\": %d, \"b_close_stuck\": %d, \"rw_mounts\": %d, "
+        "\"boot_a_window_ms\": %d, \"b_waits_a\": %d, \"b_close_stuck\": %d, \"rw_mounts\": %d, \"object_stats\": %d, "
         "\"stage2_opens\": %d, \"stage2_calls\": %d, \"a_silenced\": %d, \"a_clock_reads\": %u, \"b_clock_reads\": %u, \"needs_repair\": %d, %s}",
         procs[0].state.c_str(), procs[1].state.c_str(), procs[0].boots, procs[1].boots, power_ons,
         shared->b_listening.load(), shared->storage_ops.load(), shared->cuts.load(), shared->hold_after.load(),
@@ -41,7 +41,8 @@ std::string status_json() {
         (long long)reset_ms[0], (long long)reset_ms[1], outstanding_count(), to_a.size(), shared->port,
         shared->odd_selects.load(), shared->b_queue.load(), shared->b_queued.load(), shared->cut_body.load(),
         shared->boot_a_window_ms.load(), shared->b_waits_a.load(), shared->b_close_stuck.load(),
-        shared->rw_mounts.load(), shared->stage2_opens.load(), shared->stage2_calls.load(), shared->a_silenced.load(),
-        shared->clock_reads[0].load(), shared->clock_reads[1].load(), shared->needs_repair.load(), clock);
+        shared->rw_mounts.load(), shared->object_stats.load(), shared->stage2_opens.load(), shared->stage2_calls.load(),
+        shared->a_silenced.load(), shared->clock_reads[0].load(), shared->clock_reads[1].load(),
+        shared->needs_repair.load(), clock);
     return text;
 }

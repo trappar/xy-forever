@@ -10,7 +10,7 @@
 // +0x68 its file's object (hardlink_of); one a test made itself looks like a file. Records live
 // for one request: the table restarts at each stock executor call (stock.cpp), after A's checks for that request.
 const uint32_t objects_base = 0x8aaa0000u, object_bytes = 0x200u, object_text = 0x70u;
-const uint32_t objects_max = (0x8ab00000u - objects_base) / object_bytes;
+const uint32_t objects_max = (0x8aad0000u - objects_base) / object_bytes;
 std::vector<std::string> object_paths;
 
 std::string link_text(const std::string& where) {
@@ -35,8 +35,147 @@ std::string parent_of(const std::string& where) {
     if (where == shared->root) return std::string();
     return where.substr(0, where.rfind('/'));
 }
+// blobs/ and its files are kept as yaffs keeps them, for A's table of blobs: from A's first lookup of the folder until the
+// next mount one record each, in the folder's list (+0x68, each entry at its object's +0x20: next, back), a new
+// file's first. A deleted file's record is the next one used. Each mount puts them elsewhere.
+const uint32_t blobs_base = 0x8aad0000u, blobs_end = 0x8ab00000u, blob_object_bytes = 0x70u;
+struct BlobObjects {
+    uint32_t folder = 0, used = 0, mounts = 0;
+    timespec read = {0, 0}; // the host folder's change time as it was last read
+    std::map<std::string, uint32_t> files; // name -> record
+    std::vector<uint32_t> free;
+} blob_objects;
+uint32_t blob_sum(const std::string& name) {
+    uint32_t sum = 0;
+    for (size_t i = 0; i != name.size() && i != 126; ++i) sum += uint32_t(i + 1) * (uint8_t(name[i]) & 0x1fu);
+    return sum & 0xffffu;
+}
+uint32_t new_blob_object() {
+    if (!blob_objects.free.empty()) {
+        const uint32_t at = blob_objects.free.back();
+        blob_objects.free.pop_back();
+        return at;
+    }
+    const uint32_t at = blobs_base + (blob_objects.mounts % 7u + blob_objects.used++) * blob_object_bytes;
+    if (at + blob_object_bytes > blobs_end) crash("simulated blob objects exhausted");
+    return at;
+}
+std::string blobs_path() { return std::string(shared->root) + "/xy-forever/blobs"; }
+void drop_blob_object(std::map<std::string, uint32_t>::iterator file) {
+    const uint32_t at = file->second, next = r32(at + 0x20), back = r32(at + 0x24);
+    w32(back, next);
+    w32(next + 4, back);
+    memset(host(at), 0, blob_object_bytes);
+    if (at >= blobs_base) blob_objects.free.push_back(at); // else a record of object_paths (rename_found)
+    blob_objects.files.erase(file);
+}
+void add_blob_object(const std::string& name, const std::string& where, uint32_t at = 0) {
+    if (!at) at = new_blob_object();
+    blob_objects.files[name] = at;
+    const uint32_t folder = blob_objects.folder, head = folder + 0x68, next = r32(head);
+    memset(host(at), 0, blob_object_bytes);
+    w32(at + 4, blob_sum(name));
+    w32(at + 8, yaffs_device);
+    w32(at + 0x1c, folder);
+    w32(at + 0x20, next);
+    w32(at + 0x24, head);
+    w32(next + 4, at + 0x20);
+    w32(head, at + 0x20);
+    w32(at + 0x28, 1);
+    w32(at + 0x64, hardlink_of(where).empty() ? object_type(where) : 4u);
+}
+// A changed what this path names (stock_files.ipp): its record goes or comes as yaffs's does.
+void blob_changed(const std::string& where) {
+    if (!blob_objects.folder || parent_of(where) != blobs_path()) return;
+    const std::string name = where.substr(where.rfind('/') + 1);
+    const auto file = blob_objects.files.find(name);
+    if (file != blob_objects.files.end()) drop_blob_object(file);
+    if (object_type(where)) add_blob_object(name, where);
+}
+// Every record as the folder is: at A's lookup of the folder, once a test or A changed it.
+void blobs_read() {
+    struct stat st;
+    if (lstat(blobs_path().c_str(), &st)) return;
+#if defined(__APPLE__)
+    const timespec changed = st.st_mtimespec;
+#else
+    const timespec changed = st.st_mtim;
+#endif
+    if (changed.tv_sec == blob_objects.read.tv_sec && changed.tv_nsec == blob_objects.read.tv_nsec) return;
+    blob_objects.read = changed;
+    std::map<std::string, uint32_t> now;
+    if (DIR* d = opendir(blobs_path().c_str())) {
+        while (const dirent* e = readdir(d))
+            if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) now[e->d_name] = 0;
+        closedir(d);
+    }
+    for (auto file = blob_objects.files.begin(); file != blob_objects.files.end();) {
+        const auto at = file++;
+        if (!now.count(at->first)) drop_blob_object(at);
+    }
+    for (const auto& file : now)
+        if (!blob_objects.files.count(file.first)) add_blob_object(file.first, blobs_path() + "/" + file.first);
+}
+void blobs_mounted() { // a mount or an unmount: every object is gone
+    if (blob_objects.folder) memset(host(blobs_base), 0xa5, blobs_end - blobs_base);
+    const uint32_t mounts = blob_objects.mounts + 1;
+    blob_objects = BlobObjects();
+    blob_objects.mounts = mounts;
+}
+uint32_t object_at(const std::string& where);
+uint32_t blobs_folder() {
+    if (!blob_objects.folder) {
+        const uint32_t at = blob_objects.folder = new_blob_object();
+        memset(host(at), 0, blob_object_bytes);
+        w32(at + 0x68, at + 0x68);
+        w32(at + 0x6c, at + 0x68);
+    }
+    const uint32_t at = blob_objects.folder;
+    w32(at + 8, yaffs_device);
+    w32(at + 0x1c, object_at(parent_of(blobs_path())));
+    w32(at + 0x64, 3);
+    blobs_read();
+    return at;
+}
+// The name of a blob's record; anything else is no yaffs object any more.
+std::string blob_name(uint32_t at) {
+    for (const auto& file : blob_objects.files)
+        if (file.second == at) return file.first;
+    crash("A used an object that yaffs no longer has: %08x", at);
+}
+void object_name(uint32_t at, char* text, uint32_t room) { // 88a0145e
+    memset(text, 0, room);
+    snprintf(text, room, "%s", blob_name(at).c_str());
+}
+void stat_fields(const struct stat& st, uint32_t* out) { // the stock yaffs stat record (889fa848)
+    out[1] = uint32_t(st.st_ino);
+    out[2] = uint32_t(st.st_mode);
+    out[3] = uint32_t(st.st_nlink);
+    out[7] = S_ISDIR(st.st_mode) ? 0 : uint32_t(st.st_size);
+}
+int object_stat(uint32_t at, uint32_t* out) { // 889fa848; the request's path must name this very object
+    const std::string name = blob_name(at), asked = static_cast<const char*>(host(0x8803f6e0u));
+    if (asked != "/yaffs2/xy-forever/blobs/" + name) crash("A answers %s with blob %s", asked.c_str(), name.c_str());
+    struct stat st;
+    memset(out, 0, 0x34);
+    if (stat((blobs_path() + "/" + name).c_str(), &st)) return fail(errno);
+    stat_fields(st, out);
+    ++shared->object_stats;
+    return 0;
+}
 uint32_t object_at(const std::string& where) {
     if (where.empty()) return 0;
+    if (where == blobs_path() && object_type(where) == 3) return blobs_folder();
+    if (parent_of(where) == blobs_path() && object_type(where)) {
+        blobs_folder();
+        const auto file = blob_objects.files.find(where.substr(where.rfind('/') + 1));
+        if (file != blob_objects.files.end()) {
+            struct stat mode;
+            if (!lstat(where.c_str(), &mode)) w32(file->second + 0x34, mode.st_mode);
+            w32(file->second + 0x64, hardlink_of(where).empty() ? object_type(where) : 4u);
+            return file->second;
+        }
+    }
     uint32_t i = 0;
     while (i != object_paths.size() && object_paths[i] != where) ++i;
     if (i == object_paths.size()) {
@@ -64,6 +203,8 @@ uint32_t object_at(const std::string& where) {
     return at;
 }
 std::string object_path(uint32_t at) {
+    if (at && at == blob_objects.folder) return blobs_path();
+    if (at >= blobs_base && at < blobs_end) return blobs_path() + "/" + blob_name(at);
     const uint32_t i = (at - objects_base) / object_bytes;
     if (at < objects_base || i >= object_paths.size() || (at - objects_base) % object_bytes)
         crash("not a yaffs object");
@@ -131,8 +272,17 @@ int rename_found(const char* from, const char* to) {
         if (path == b) path = "(replaced)";
     for (std::string& path : object_paths)
         if (path == a) path = b;
-    for (const std::string& path : std::vector<std::string>(object_paths))
-        if (path == b) object_at(b);
+    const std::string name = b.substr(b.rfind('/') + 1);
+    const auto blob = blob_objects.files.find(name);
+    for (size_t i = 0; i != object_paths.size(); ++i)
+        if (object_paths[i] == b) {
+            if (parent_of(b) == blobs_path() && blob != blob_objects.files.end()) { // into blobs/: in its list, as it is
+                drop_blob_object(blob);
+                add_blob_object(name, b, objects_base + uint32_t(i) * object_bytes);
+            }
+            object_at(b);
+            break;
+        }
     return result;
 }
 
@@ -160,6 +310,7 @@ uint32_t create_managed_alias(uint32_t directory, const char* name, uint32_t sou
         return 0;
     }
     if (!media(error) || write_fault(0, error, false) || link(base.c_str(), alias.c_str())) return 0;
+    blob_changed(alias);
     add_name(base, alias);
     if (hit && shared->link_fault_kind == 2) shared->cut_after = 1; // the power cut right after it
     storage_op_done();
