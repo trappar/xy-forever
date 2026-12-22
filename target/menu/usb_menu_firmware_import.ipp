@@ -311,7 +311,7 @@ static U32 firmware_match(PackImportJob& j, U32 bytes) {
         if (!held) continue;
         U32 code = P::s_ok, crc = e.crc32;
         if (j.stock) code = firmware_verify(j, path, e.size, hash);
-        else if (!official_file(e.name + j.layout.relative_at, hash, crc)) code = firmware_blob_crc(j, path, crc);
+        if (!code && !official_file(e.name + j.layout.relative_at, hash, crc)) code = firmware_blob_crc(j, path, crc);
         if (code == P::s_cancelled || j.io.lost()) return code;
         if (code || crc != e.crc32) continue; // unpacked
         for (U32 i = 0; i != 64; ++i) j.references[j.refs][i] = hash[i];
@@ -328,7 +328,7 @@ static U32 firmware_match(PackImportJob& j, U32 bytes) {
 // firmware's) a file's path and SHA-256, whose blob must be held (managed_asset::held) with that size. That the two are
 // the same bytes: the file's official mark, else the blob's CRC-32, read back. The archive carries no stronger check of
 // a file than this CRC-32 (an unpacked one is checked by it too), and a file taken so is the blob hashed when it was
-// stored, never the archive's bytes. Importing 1.2.1 itself repairs: each blob is hashed instead. No list, or a file in
+// stored, never the archive's bytes. Importing 1.2.1 itself repairs: each blob is hashed too. No list, or a file in
 // none: unpacked.
 U32 firmware_held(PackImportJob& j) {
     for (U32 i = 0; i != j.archive.count; ++i) j.held[i] = false;

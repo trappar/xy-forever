@@ -96,7 +96,7 @@ each content file it does not hold: CRC-32, then read back by SHA-256. No signat
 Bootloader and companion images are ignored. The library folder gets the OS and metadata.
 
 A held file is a sealed blob (mode 0444, right size) that a content list names and whose SHA-256
-and CRC-32 `official_marks.hpp` pairs, else whose bytes have that CRC. 1.2.1's are all hashed.
+and CRC-32 `official_marks.hpp` pairs, else whose bytes have that CRC. 1.2.1's are hashed too.
 
 STOP or a power cut leaves the upload for retry, which skips the blobs it holds. It removes the upload only after publishing the folder or confirming
 an existing OS and content list match; importing an installed firmware again also stores its missing blobs.

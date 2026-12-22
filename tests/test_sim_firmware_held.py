@@ -12,7 +12,8 @@ import pytest
 import test_sim_adopt as adopt
 import test_sim_firmware_import as imports
 import test_sim_pack_import as packs
-from test_sim_stock_recovery import OfficialSetup
+from test_sim_firmware_import import FACTORY
+from test_sim_stock_recovery import ArchiveSetup, OfficialSetup
 from test_sound_pack_archive import package
 from test_tfw import container
 from test_tfw_os import GOOD_OS, GOOD_VERSION, OS, VERSION
@@ -111,3 +112,43 @@ class Held(OfficialSetup):
         self.assertFalse((self.library / 'opxy-126').exists())
         self.assertTrue((self.inbox / 'new.tfw.failed').exists())
         self.assertRegex(self.events(), r'file set aside \| new.tfw \| (%d|%d)\n' % (ids.S_CRC, ids.S_IMAGE))
+
+
+@pytest.mark.sim
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class SameSizeEdit(ArchiveSetup):
+    """The original 1.2.1 while the only content list names an owner's edit of the original's size: its blob is held
+    and intact, but it is not the archive's file."""
+
+    def seeded(self):
+        super().seeded()
+        self.edit = bytes(len(packs.SAMPLE))
+        self.edited.write_bytes(self.edit)
+
+    def add(self, name):
+        self.archive.rename(self.inbox / name)
+        self.restart()
+        self.boot()
+        self.assertEqual(self.failed(), {})
+        self.assertFalse((self.inbox / name).exists())
+        self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list(FACTORY))
+
+    def original(self):
+        for listing in self.stock / 'content.sha256', self.base / 'content-official/managed.sha256':
+            self.assertEqual(listing.read_bytes(), adopt.official_list(FACTORY))
+        self.assertEqual((self.stock / 'os.ldr').read_bytes(), GOOD_OS)
+
+    def test_a_new_entry_lists_the_original(self):
+        self.stock.rename(self.base / 'outside-library')
+        self.add('opxy-121.tfw')
+        self.original()
+
+    def test_a_changed_entry_is_replaced(self):
+        self.add('opxy-121.tfw')
+        self.assertEqual(self.edited.read_bytes(), self.edit)
+        self.original()
+
+    def test_a_recovery_upload_is_kept(self):
+        self.add('recovery-121.tfw')
+        self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)
+        self.assertEqual(self.edited.read_bytes(), self.edit)
