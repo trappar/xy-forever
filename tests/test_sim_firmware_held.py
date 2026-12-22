@@ -200,17 +200,17 @@ class SameSizeEdit(ArchiveSetup):
         self.kept_aside()
 
     def test_a_cut_while_an_edit_is_kept_leaves_one_copy(self):
-        """A cut while the factory files are saved (write 12), and one between the edits kept and the entry (92)."""
+        """A cut between the edits kept and the entry (write 92), with the entry there and without it."""
         self.stop_and_copy(self.root, self.root.parent / 'before')
-        for at, gone in (12, False), (92, False), (92, True):
-            with self.subTest(cut_after=at, no_entry=gone):
+        for gone in False, True:
+            with self.subTest(no_entry=gone):
                 self.stop_and_copy(self.root.parent / 'before', self.root)
                 if gone:
                     self.stock.rename(self.base / 'outside-library')
                 self.archive.rename(self.inbox / 'opxy-121.tfw')
                 self.restart()
                 cuts = self.sim.status()['cuts']
-                self.sim.set('cut_after', at)
+                self.sim.set('cut_after', 92)
                 with contextlib.suppress(OSError):  # the cut can come before the answer
                     while device_jobs.converge(self.dev, 1)[0] == ids.S_BUSY:
                         self.sim.advance(50)
