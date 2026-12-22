@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OLDEST_PROTOCOL, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import { FOUND_SCHEMA, RELEASE_FILTERS } from 'xy-forever/app';
+import { RELEASE_FILTERS } from 'xy-forever/app';
 import {
   HEADROOM,
   OFFICIAL_121_TFW,
@@ -22,12 +22,9 @@ import type { Verdict } from '@/install/checks.ts';
 import {
   ADOPT_DETAIL,
   ENTRY,
-  FOUND_FILE,
-  PREVIOUS,
   PREVIOUS_DETAIL,
   SETUP_FILE,
   SETUP_SCHEMA,
-  foundWords,
   installState,
   otherImage,
 } from '@/install/finish.ts';
@@ -329,8 +326,6 @@ class FakeClient {
   /** Other library entries (id -> manifest fields), as mods-a after a build. */
   others: Record<string, string> = {};
   defaultEntry: string | null = null;
-  /** xy-forever/found.json, or null: none. */
-  found: Uint8Array | null = null;
   /** xy-forever/onboarding.json's state, or null: none. */
   setup: string | null = null;
   /** menu.converge's report: 1 the sequence runs, 2 it stopped with this reason. */
@@ -387,14 +382,9 @@ class FakeClient {
     this.log.push(`read ${path}`);
     this.busy();
     if (path === SETUP_FILE && this.setup) return nativeRecord(SETUP_SCHEMA, { state: this.setup });
-    if (path !== FOUND_FILE || this.found === null)
-      throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
-    return this.found;
+    throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
   }
 }
-
-const found = (differs: boolean): Uint8Array => nativeRecord(FOUND_SCHEMA, { differs });
-const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts.";
 
 const INFO = `type=firmware\nname=OP-XY\nversion=1.2.1\nkind=official\nbytes=${STOCK_121.bytes}\ncrc32=${STOCK_121.crc32}\nsha256=${STOCK_121.sha256}\n`;
 
@@ -424,20 +414,20 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     });
     c.converge = { state: 0, reason: '' };
     c.setup = 'done'; // no OS found: the owner still reaches Device and Firmware
-    expect(await state(c)).toEqual({ kind: 'installed', firstStart: null });
+    expect(await state(c)).toEqual({ kind: 'installed' });
     c.info_txt = INFO;
     c.defaultEntry = ENTRY;
-    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
+    expect(await state(c)).toEqual({ kind: 'installed' });
   });
   it('installed once the stock entry is in the library and is the default, whatever image runs', async () => {
     const c = new FakeClient();
     c.info_txt = INFO;
     c.defaultEntry = ENTRY;
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' };
-    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
+    expect(await state(c)).toEqual({ kind: 'installed' });
     c.info = { ...c.info, image: 'ffffffff' };
     c.job = null;
-    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
+    expect(await state(c)).toEqual({ kind: 'installed' });
     expect(c.log.every((l) => l === 'job.status' || l.startsWith('entry') || l.startsWith('read'))).toBe(true); // reads only
   });
   it('installed when the default is another firmware: the stock entry there, the default another library entry (never a reflash)', async () => {
@@ -445,7 +435,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.info_txt = INFO;
     c.defaultEntry = 'open-xy';
     c.others = { 'open-xy': 'type=firmware\nname=Open-XY\n' };
-    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
+    expect(await state(c)).toEqual({ kind: 'installed' });
     c.defaultEntry = 'missing'; // a default naming no entry: not set up
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
   });
@@ -479,7 +469,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config', plan: [4, 4, 'Saving the base'] };
     expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 4, steps: 4, done: 0, total: 0 });
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' }; // ended: the plan done, the menu stays
-    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
+    expect(await state(c)).toEqual({ kind: 'installed' });
     c.job = {
       phase: 9,
       error: 16,
@@ -496,27 +486,6 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 2 });
     c.info_txt = null; // ... and no OS 1.2.1 either: the setup stopped, nothing boots
     expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'reinstall', title: 'No OS found' } });
-  });
-  it('what the first start kept and found, in words, once installed', async () => {
-    const c = new FakeClient();
-    c.info_txt = INFO;
-    c.others = { [PREVIOUS]: 'type=firmware\nname=Open-XY 0.0.6\n' };
-    c.defaultEntry = PREVIOUS;
-    c.found = found(true);
-    expect(await state(c)).toEqual({
-      kind: 'installed',
-      firstStart:
-        "Your previous OS, Open-XY 0.0.6, is kept as the startup firmware; OS 1.2.1 is one pick away on the Firmware page. OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.",
-    });
-    c.info_txt = null; // no OS 1.2.1 in upgrade/
-    c.found = null;
-    expect(await state(c)).toEqual({
-      kind: 'installed',
-      firstStart: 'Your previous OS, Open-XY 0.0.6, is kept as the startup firmware (no OS 1.2.1 in upgrade/).',
-    });
-    expect(foundWords(found(true))).toBe("OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.");
-    expect(foundWords(found(false))).toBeNull();
-    expect(foundWords(new TextEncoder().encode('differs=true\n'))).toBeNull(); // not a record
   });
   it("refused with the device's own words: an incomplete entry, any other failure (never a missing stock file)", async () => {
     const refused = async (error: number, code = 0, detail = ADOPT_DETAIL): Promise<Verdict> => {

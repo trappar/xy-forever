@@ -1,6 +1,6 @@
-"""What the unlisted dev commands diag.mtp (0x61) and diag.mtp_usb (0x62) answer to a request none of their ops
-takes (target/usb/unlisted_op.hpp): no op is an unlisted type, unsupported (on the device, 0x62 once answered
-bad_request and failed hello/unlisted-types). The status itself: tests/native/unlisted_op_test.cpp."""
+"""What the unlisted dev command diag.mtp (0x61) answers to a request none of its ops takes
+(target/usb/unlisted_op.hpp): no op is an unlisted type, unsupported (hello/unlisted-types).
+The status itself: tests/native/unlisted_op_test.cpp."""
 
 import re
 import unittest
@@ -19,20 +19,13 @@ def handler(name):
 
 
 class UnlistedOpTest(unittest.TestCase):
-    def test_both_handlers_answer_through_it(self):
-        # Each handler's last op is the highest op it takes; the fallback passes exactly that.
-        for name, call in (
-            (('usb_menu_mtp_session.cpp', 'mtp_tunnel'), 'code = xyf::unlisted_op::status(payload, length, %d);'),
-            (
-                ('usb_menu_composite.cpp', 'mtp_usb_command'),
-                'status_only(t_mtp_usb, seq, xyf::unlisted_op::status(payload, length, %d));',
-            ),
-        ):
-            body = handler(name)
-            last = max(int(n) for n in re.findall(r'\bop == (\d+) && length', body))
-            self.assertIn(call % last, body, name[1])
-            code = '\n'.join(line.split('//')[0] for line in body.splitlines())
-            self.assertNotIn('s_unsupported', code, name[1])
+    def test_the_handler_answers_through_it(self):
+        # The handler's last op is the highest op it takes; the fallback passes exactly that.
+        body = handler(('usb_menu_mtp_session.cpp', 'mtp_tunnel'))
+        last = max(int(n) for n in re.findall(r'\bop == (\d+) && length', body))
+        self.assertIn('code = xyf::unlisted_op::status(payload, length, %d);' % last, body)
+        code = '\n'.join(line.split('//')[0] for line in body.splitlines())
+        self.assertNotIn('s_unsupported', code)
         service = (ROOT / 'target/menu/usb_menu_internal.hpp').read_text()
         self.assertIn('\n#include "usb/unlisted_op.hpp"', service)
 

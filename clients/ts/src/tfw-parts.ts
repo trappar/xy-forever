@@ -2,7 +2,7 @@
 // encrypted, so the OP-XY itself reads its directory, from the head and the tail, and names the parts. They are put in
 // the inbox as one file, a package in parts (docs/protocol/cmd-library.md, tfw.plan), which the OP-XY imports as it
 // does a whole one.
-import { retryBusy } from './busy.ts';
+import { patient, retryBusy } from './busy.ts';
 import type { CallOptions, Client } from './client.ts';
 import { isXyfError } from './errors.ts';
 import { TYPE, crc32 } from './v1.ts';
@@ -83,16 +83,10 @@ async function planTfw(client: Client, data: Uint8Array, mode: 1 | 2, options: C
 }
 
 /** The plan, once made: `busy` until then (mode 2 can read every stored file first). */
-async function planned(client: Client, options: CallOptions) {
-  for (let waited = 0; ; waited += 50) {
-    try {
-      return await client.call('tfw.plan', { mode: 0 }, options);
-    } catch (error) {
-      if (!isXyfError(error, 'busy') || waited >= 60_000) throw error;
-      await client.pause(50, options.signal);
-    }
-  }
-}
+const planned = (client: Client, options: CallOptions) =>
+  patient(client, { readMs: 60_000, pollMs: 50, signal: options.signal }, () =>
+    client.call('tfw.plan', { mode: 0 }, options),
+  );
 
 /** The file at path (size bytes), if it is a package in parts of data: what it must hold, else null. */
 export async function storedParts(

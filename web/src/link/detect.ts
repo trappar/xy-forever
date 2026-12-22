@@ -6,20 +6,11 @@
 // none while a device call runs, or after the owner disconnected (until the next connection or a reload).
 import { useEffect } from 'react';
 import type { Client, SerialConnectOptions } from 'xy-forever';
-import { useConnection } from '@/link/connection.ts';
+import { AFTER_PORT_MS, useConnection } from '@/link/connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from '@/link/device.ts';
 import { navigatePath, router } from '@/app/routing.ts';
 
-/** After a port appears, the looks: at once (a look says hello until XY Forever answers, about 0.2 s after its port),
- * then again for one that takes longer. */
-const AFTER_PORT_MS = [0, 500, 2000, 5000];
-
 let last: Promise<unknown> = Promise.resolve();
-
-/** Makes what answered the app's connection: a connect, as the Connect click's. */
-function take(found: Client): void {
-  adopt(found);
-}
 
 /** XY Forever on a granted port (or the simulator), else null: none answers, the app holds a connection, a device call
  * runs, or the owner disconnected. */
@@ -40,7 +31,7 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
  * (installed), the Install page shows every step done and the "installed" dialog, whose Open Device leads on. */
 export function toManage(found: Client, installed: boolean): void {
-  if (useConnection.getState().client !== found) take(found);
+  if (useConnection.getState().client !== found) adopt(found);
   if (installed) useConnection.setState({ installed: true });
   else navigatePath('/manage');
 }
@@ -80,7 +71,7 @@ export function watchForDevice(serial: EventTarget | null | undefined): () => vo
     looking = true;
     const found = await findDevice().finally(() => (looking = false));
     if (!found) return;
-    if (live && !useConnection.getState().client) take(found);
+    if (live && !useConnection.getState().client) adopt(found);
     else await found.close().catch(() => {});
   };
   const appeared = (): void => {

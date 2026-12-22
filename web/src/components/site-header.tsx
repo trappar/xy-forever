@@ -96,7 +96,7 @@ function OpenButton() {
   );
 }
 
-const Dot = ({ className }: { className: string }) => (
+export const Dot = ({ className }: { className: string }) => (
   <span aria-hidden className={cn('size-2 shrink-0 rounded-full', className)} />
 );
 

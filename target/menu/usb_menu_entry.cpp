@@ -161,7 +161,7 @@ void menu_start_usb() {
     result.stock_callback = cdc_callback();
 #if defined(XYF_MTP_USB)
     usb_deferred = 1;
-    usb_deferred_ms = now(); // home_pump reads USB mode and the flag, then starts USB
+    usb_deferred_ms = now(); // home_pump starts USB in its first pass
 #else
     set_cdc_callback(0);
     usb_start();

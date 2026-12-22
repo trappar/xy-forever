@@ -152,7 +152,7 @@ export default function ContentPage() {
                         on={isOn}
                         changed={changed}
                         label={`${pack.name} on`}
-                        disabled={working || marked || inputs === null || (!isOn && full)}
+                        disabled={working || marked || (!isOn && full)}
                         onChange={(next) => change(pack, next ? 'on' : 'off')}
                       />
                     </td>
@@ -186,8 +186,7 @@ export default function ContentPage() {
                             onClick={() => change(pack, 'keep')}
                           />
                         ) : (
-                          !working &&
-                          inputs !== null && (
+                          !working && (
                             <IconButton
                               icon="remove"
                               tone="del"
@@ -203,9 +202,6 @@ export default function ContentPage() {
               })}
             </tbody>
           </table>
-        )}
-        {inputs === null && packs.length > 0 && (
-          <p className="-mt-4 m-0 text-muted-foreground">Update XY Forever to change content packs from here.</p>
         )}
         {pending && (
           <p className="-mt-4 m-0 text-muted-foreground">
@@ -260,7 +256,7 @@ export default function ContentPage() {
             label="Add a sound pack"
             accept=".tfw"
             onFile={(f) => send.mutate(f)}
-            disabled={working || inputs === null}
+            disabled={working}
             extra={
               usb.missing && (
                 <button type="button" onClick={usb.ask} className="text-sm text-muted-foreground underline">

@@ -1,5 +1,5 @@
-// Web Serial transport (Chrome, Edge, Opera on the desktop). Runs in Chrome against
-// the simulator through a fake navigator.serial (test/browser/); not yet against an OP-XY.
+// Web Serial transport (Chrome, Edge, Opera on the desktop). Its tests run it against the simulator through a fake
+// navigator.serial (test/fake-serial.ts).
 // Typed with the few parts of the Web Serial API it uses, so it needs no extra type package.
 import type { Opener, Transport, TransportSink } from './transport.ts';
 import { USB_FILTERS } from './v1.ts';

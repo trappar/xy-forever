@@ -2,10 +2,10 @@
 // (infoValues, listPaths), job.status (jobStatus, JobError) and makeDefault (setStartup with prepare), which installs
 // an entry's content first when it is not installed (the content switch, a job followed through job.status).
 import { firmwareInboxSupported, firmwarePreview, inboxFirmwareFile, inboxFiles, inboxHead } from './firmware-tfw.ts';
-import { afterJob, retryBusy } from './busy.ts';
+import { whenFree } from './busy.ts';
 import { setStartup } from './config.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
-import { XyfError, isXyfError } from './errors.ts';
+import { XyfError, isXyfError, orMissing } from './errors.ts';
 import { parseFileList } from './package-manifest.ts';
 import { LIBRARY_ROOT, TMP_ROOT } from './paths.ts';
 import { NATIVE_MANIFEST, packageValues, recordName } from './package-records.ts';
@@ -238,7 +238,7 @@ export async function makeDefault(client: Client, id: string, options: FollowOpt
   try {
     // a change just saved (a pack switch, a delete mark): the OP-XY writes it in a short job of its own, which this
     // waits out (busy until it ends)
-    await afterJob(client, () => retryBusy(client, () => setStartup(client, id, { prepare: true, timeoutMs: 75_000 })));
+    await whenFree(client, () => setStartup(client, id, { prepare: true, timeoutMs: 75_000 }));
     return { id, switched: false, status: null };
   } catch (error) {
     if (!isXyfError(error, 'started')) throw error;
@@ -294,13 +294,8 @@ export async function pendingFirmware(client: Client, options: CallOptions): Pro
  * XY Forever built on the device (`generation` in manifest.json) is left out.
  */
 export async function libraryBases(client: Client, options: CallOptions = {}): Promise<BaseEntry[]> {
-  let entries;
-  try {
-    entries = await client.listDir(LIBRARY_ROOT, options);
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return pendingFirmware(client, options);
-    throw error;
-  }
+  const entries = await orMissing(client.listDir(LIBRARY_ROOT, options), null);
+  if (!entries) return pendingFirmware(client, options);
   const out: BaseEntry[] = [];
   for (const e of entries.filter((x) => x.kind === 'folder').sort((a, b) => order(a.name, b.name))) {
     const files = await client.listDir(`${LIBRARY_ROOT}/${e.name}`, options);

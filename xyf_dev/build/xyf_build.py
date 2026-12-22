@@ -6,7 +6,7 @@
 
 Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-frames (the measuring build, the product plus the frame log);
 --xyf-uninstall-rehearsal (the product whose uninstall skips the stock boot write); the device
-tests --xyf-mtp-usb and --xyf-crash-trigger.
+test --xyf-crash-trigger.
 """
 
 import argparse
@@ -73,11 +73,6 @@ def layout(mode):
 # a report says both in its contents (the USB service block), not in its name.
 MODES = {
     'xyf-product': 'prod-#.bin',
-    # The MTP USB test build: 188: the product (which has the composite, XYF_MTP_USB) plus the old
-    # trial (XYF_MTP_USB_TRIAL: the flag file, progress marks, the result file, the 20 s no-HELLO fallback
-    # restart, diag.mtp_usb op 0). Builds and verifies as the product (product_kind) apart from its name,
-    # reports, hello mode and the trial.
-    'xyf-mtp-usb': 'mtpu-#.bin',
     # The crash trigger test build: the product plus diag.crash (XYF_CRASH_TRIGGER), a fault on purpose.
     'xyf-crash-trigger': 'crash-#.bin',
     # The measuring build: the product plus the frame log (FRAMES_MODE).
@@ -91,7 +86,6 @@ REPORT_DIR = '/yaffs2/xy-forever/log/'
 # Report name written by the file image (the library os.ldr); it shows which image a processor booted.
 FILE_VARIANT_REPORTS = {
     'xyf-product': 'pfile-#.bin',
-    'xyf-mtp-usb': 'fmtpu-#.bin',
     'xyf-crash-trigger': 'fcrash-#.bin',
     'xyf-frames': 'fframe-#.bin',
     'xyf-uninstall-rehearsal': 'funreh-#.bin',
@@ -100,7 +94,7 @@ FILE_VARIANT_REPORTS = {
 
 def product_kind(mode):
     """The mode whose feature sets a build mode uses: each device test build is the product plus its test."""
-    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, FRAMES_MODE, REHEARSAL_MODE) else mode
+    return 'xyf-product' if mode in (CRASH_TRIGGER_MODE, FRAMES_MODE, REHEARSAL_MODE) else mode
 
 
 def hello_defines(mode):
@@ -148,7 +142,6 @@ STORAGE_CALLS = {
     '889fb928',
     '889fbfe6',
     '889fbffc',
-    '88a344a8',
     '889fa848',
     '88a0145e',
 }
@@ -269,8 +262,7 @@ USB_L1_CALLS = {'11a03518'}  # the stock RCU reset
 # separately: 88a094aa (kick: finishes a sent transfer, takes the next from the queue) and 88a0ba08
 # (services reception for an endpoint), MTP only, first in a test build with one device test before
 # the normal build; changing this needs the developer's explicit yes (docs/SAFETY.md).
-# So: first in MTP_USB_MODE (the test build; 188: the product too); 88a0ba08 never for
-# endpoint 0 (mtp_usb_stock.cpp refuses every endpoint but our bulk OUT before the call).
+# 88a0ba08 never for endpoint 0 (mtp_usb_stock.cpp refuses every endpoint but our bulk OUT before the call).
 MTP_USB_CALLS = {'88a09d5c', '88a09d44', '88a092ee', '88a08f24', '88a08f08', '88a09418', '88a094fa'}
 MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
 # 188: the composite is the product. MTP_USB_CALLS and MTP_USB_KICK_CALLS (nine) plus start(0x200) (88a35044,
@@ -279,17 +271,13 @@ MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
 # only with the MTP spans verified plus the driver's own span set (target/spans/mtp_usb_spans.hpp: TX start
 # 88a0c0b0, reached via 88a08f24; endpoint setup 88a0c12e, reached via 88a094fa), both checked here against the stock image and on B at every boot before
 # the start (usb_menu probe_spans: a failed check starts the stock serial instead).
-# The MTP USB mode is in MODES as the device test build (product_kind: the product's feature sets).
-MTP_USB_MODE = 'xyf-mtp-usb'
 MTP_USB_MODES = (
     'xyf-product',
-    MTP_USB_MODE,
     'xyf-crash-trigger',
     'xyf-frames',
     'xyf-uninstall-rehearsal',
 )  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1',)
-MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
 # diag.crash (target/menu/usb_menu_entry.cpp, key_ui_crash.ipp) only in this test mode; never the product.
 CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     'xyf-crash-trigger',
@@ -330,14 +318,14 @@ def mtp_usb_ids():
     return int(m.group(1), 16), int(m.group(2), 16)
 
 
-# The composite's pair, the product and the test mode alike. Until 189-001: pid.codes' test pair 1209:0001
+# The composite's pair, every device build alike. Until 189-001: pid.codes' test pair 1209:0001
 # while the shipping pair was undecided. Since then: the stock pair 2367:0021 (teenage engineering's, as the
 # stock MTP and CDC drivers declare it; kept for good).
 MTP_USB_IDS = (0x2367, 0x0021)
 
 
 def check_mtp_usb(boot, mode, targets):
-    """Gate for the MTP USB driver's stock calls: the product and the test mode (kicks too), its ids, spans checked."""
+    """Gate for the MTP USB driver's stock calls: every device build (kicks too), its ids, spans checked."""
     used = targets & (MTP_USB_CALLS | MTP_USB_KICK_CALLS)
     if not used:
         return set()
@@ -512,7 +500,7 @@ def mtp_spans():
 
 
 def mtp_usb_spans():
-    """The MTP USB mode's own spans (target/spans/mtp_usb_spans.hpp): never read by a product build."""
+    """The MTP USB driver's own spans (target/spans/mtp_usb_spans.hpp)."""
     return parse_spans(target_source('mtp_usb_spans.hpp'), 2, 'MTP USB')
 
 
@@ -710,6 +698,10 @@ def check_memory_map():
             for k in ('BEGIN', 'END')
         )
 
+    require(
+        '#define XYF_STACK_END %#xu\n' % WIDE_STACK_END in header,
+        'cold_layout.hpp stack end differs from the memory map',
+    )
     require(declared('JOB_REGION') == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
     placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER)
     for name, own in (('BLOB_TABLE', BLOB_TABLE), ('READ_BUFFER', READ_BUFFER)):
@@ -914,10 +906,8 @@ def verify(out, stock, boot):
     # Direct calls between module functions (e.g. a stored callback) are internal.
     targets = {t for t in targets if not (re.fullmatch(r'[0-9a-f]{8}', t) and MODULE <= int(t, 16) < stack)}
     allowed_targets |= check_mtp_usb(boot, mode_name, targets)
-    # 188: the composite exactly in the product and the test mode, its kick calls present; the trial (the
-    # 20 s fallback restart) only in the test mode.
+    # 188: the composite in every device build, its kick calls present.
     require(has('mtp_usb') == (mode_name in MTP_USB_MODES), 'MTP USB driver linked outside ' + ', '.join(MTP_USB_MODES))
-    require(has('fallback_restart') == (mode_name == MTP_USB_MODE), 'MTP USB trial linked outside ' + MTP_USB_MODE)
     require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
     require(
         has('rehearsal_command') == (mode_name in A_STAGE_IN),
@@ -941,7 +931,6 @@ def verify(out, stock, boot):
             'usb_begin',
             'composite_turn',
             'probe_spans',
-            'mtp_usb_command',
             'mtp_usb5begin',
             'mtp_usb5leave',
             'serial_write',
@@ -1204,7 +1193,7 @@ def build(out, stock, boot, mode):
     reporter, inner, fixture = build_reporter(jobs, stock, plan)
     compile_module(jobs, plan)
     compile_descriptor(jobs, inner if plan.embedded else b'', fixture)
-    assemble_entry(jobs, plan)
+    jobs.assembly('entry', SOURCE / 'target/boot/storage_probe_entry.s')
     module_objects = module_object_names(plan)
     jobs.link('module', MODULE, plan.stack, 'xy_forever_cold_entry', module_objects)
     module, _ = verify_elf(out, 'module', MODULE, plan.stack)
@@ -1229,7 +1218,6 @@ def start_jobs(out, compiler, tools, plan):
     """The core objects compiled, and the runner for the rest with the mode's compiler flags."""
     commands = []
     flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory', 'trace_slot', 'trace_slot_zero'))
-    flags = [*flags, '-DXYF_STACK_END=%#xu' % plan.stack_end]
     if plan.mode in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
     if plan.mode in A_STAGE_IN:
@@ -1314,10 +1302,7 @@ def core_defines(name, plan):
     return (
         (tuple(census_defines()) if name in PROBE_MODULES else ())
         + (
-            hello_defines(plan.mode)
-            + USB_MENU_FLAGS
-            + (MTP_USB_DEFINES if plan.mtp_usb else ())
-            + (MTP_USB_TRIAL_DEFINES if plan.mode == MTP_USB_MODE else ())
+            hello_defines(plan.mode) + USB_MENU_FLAGS + (MTP_USB_DEFINES if plan.mtp_usb else ())
             if name in USB_MENU_MODULES
             else ()
         )
@@ -1344,7 +1329,7 @@ def compile_module(jobs, plan):
         cpp('stage2', SOURCE / 'target/boot/stage2.cpp')
         jobs.assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
     if plan.file_boot:
-        for name in ('library', 'state', 'cold_library', 'manifest', 'package_record'):
+        for name in ('library', 'state', 'manifest', 'package_record'):
             cpp(name, target_file(SOURCE, name + '.cpp'))
         for name in JSON_MODULES:
             cpp(name, SOURCE / ('native/' + name + '.cpp'))
@@ -1398,20 +1383,6 @@ def compile_descriptor(jobs, payload, fixture):
     jobs.cpp('descriptor', descriptor)
 
 
-def assemble_entry(jobs, plan):
-    """The cold entry, its stack top from the mode's layout."""
-    entry_source = (SOURCE / 'target/boot/storage_probe_entry.s').read_text()
-    require('    P0.H = 0x8ab1;\n    P0.L = 0;\n' in entry_source, 'Cold entry stack setup changed')
-    entry_path = jobs.out / 'storage_probe_entry.s'  # stack top from the mode's layout
-    entry_path.write_text(
-        entry_source.replace(
-            '    P0.H = 0x8ab1;\n    P0.L = 0;\n',
-            '    P0.H = %#x;\n    P0.L = %d;\n' % (plan.stack_end >> 16, plan.stack_end & 0xFFFF),
-        )
-    )
-    jobs.assembly('entry', entry_path)
-
-
 def module_object_names(plan):
     """The objects linked into the cold module, each once (combined modes share objects)."""
     names = (
@@ -1444,7 +1415,7 @@ def module_object_names(plan):
         + (('fat_volume',) if plan.mtp else ())
         + (USB_MENU_MODULES + ('file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
         + (('stage2', 'stage2_enter') if plan.stage2_service else ())
-        + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
+        + (('library', 'state', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
         + ('crc32', 'crc32_blackfin')
         + plan.links
         + ('peer_services', 'peer_boot', 'hash', 'packet_engine', 'inflate', 'inflate_blackfin')
@@ -1573,13 +1544,6 @@ def main():
         action='store_const',
         const=REHEARSAL_MODE,
         help='Uninstall rehearsal: the product whose uninstall skips the stock boot write; never the product',
-    )
-    modes.add_argument(
-        '--xyf-mtp-usb',
-        dest='mode',
-        action='store_const',
-        const='xyf-mtp-usb',
-        help='Device test: the product plus the MTP USB probe (diag.mtp_usb); never the product',
     )
     modes.add_argument(
         '--xyf-crash-trigger',

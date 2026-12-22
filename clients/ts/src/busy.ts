@@ -63,7 +63,7 @@ const JOB_STALL_MS = 90_000;
  * and sends again. For reads that can wait for the device: a job with no progress for JOB_STALL_MS, or any other
  * `busy`, is thrown.
  */
-export async function afterJob<T>(client: Client, send: () => Promise<T>, options: CallOptions = {}): Promise<T> {
+async function afterJob<T>(client: Client, send: () => Promise<T>, options: CallOptions = {}): Promise<T> {
   for (;;) {
     try {
       return await send();
@@ -89,5 +89,27 @@ async function jobEnd(client: Client, busy: XyfError, options: CallOptions): Pro
     } else if (still > JOB_STALL_MS) throw busy;
     await client.pause(pause, options.signal);
     still += pause;
+  }
+}
+
+/** Runs send, with a closing write window (retryBusy) and a job of the OP-XY's own (afterJob) waited out. */
+export function whenFree<T>(client: Client, send: () => Promise<T>, options: CallOptions = {}): Promise<T> {
+  return afterJob(client, () => retryBusy(client, send, options), options);
+}
+
+/** Runs send again every pollMs while it answers `busy`, whatever the cause, for up to readMs. */
+export async function patient<T>(
+  client: Client,
+  { readMs, pollMs, signal }: { readMs: number; pollMs: number; signal?: AbortSignal | undefined },
+  send: () => Promise<T>,
+): Promise<T> {
+  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
+  for (let waited = 0; ; waited += pollMs) {
+    try {
+      return await send();
+    } catch (error) {
+      if (!isXyfError(error, 'busy') || waited >= readMs) throw error;
+      await client.pause(pollMs, signal);
+    }
   }
 }

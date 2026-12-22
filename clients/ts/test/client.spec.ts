@@ -422,6 +422,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     dropped = 0;
     written = new Uint8Array(0);
     received = 0;
+    sha = new Uint8Array(0); // the one write_begin announced, which write_end answers
     cuts = new Map<number, number>(); // reply number (hello is 1) -> bytes lost at its end
     requestCuts = new Map<number, number>(); // request write number (hello is 1) -> bytes lost at its end
     private n = 0;
@@ -448,6 +449,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
       } else if (f.type === v1.TYPE['file.write_begin'] || f.type === v1.TYPE['stage.begin']) {
         this.written = new Uint8Array(le(p, f.type === v1.TYPE['stage.begin'] ? 0 : p.length - 40));
         this.received = 0;
+        this.sha = p.slice(-32);
         this.reply(f, 0);
       } else if (f.type === v1.TYPE['stage.end']) {
         this.reply(f, this.received === this.written.length ? 0 : v1.STATUS.state);
@@ -461,7 +463,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
         this.reply(f, 0, le32(this.received));
       } else if (f.type === v1.TYPE['file.write_end'])
         if (this.received !== this.written.length) this.reply(f, v1.STATUS.state, new Uint8Array(12));
-        else this.reply(f, 0, cat(le32(this.received), le32(v1.crc32(this.written)), le32(0)));
+        else this.reply(f, 0, cat(le32(this.received), le32(v1.crc32(this.written)), le32(0), this.sha));
       else this.reply(f, v1.STATUS.unsupported);
     }
     override push(bytes: Uint8Array): void {
@@ -516,10 +518,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(old.dropped > 0).toBe(before !== 'whole');
   });
 
-  test('a build without file.read_stream: file.read in max_read ranges; pipe=1: read_stream pieces of max_read, one at a time', async () => {
-    const old = new FileDevice(withoutCommand(PRODUCT_HELLO.replace(';pipe=4', ''), STREAM));
-    expect(await (await connected(old)).readFile('/yaffs2/a')).toEqual(FILE);
-    expect([old.count(STREAM), old.count(v1.TYPE['file.read']), old.mostOutstanding]).toEqual([0, 22, 1]);
+  test('pipe=1: read_stream pieces of max_read, one at a time', async () => {
     const fallback = new FileDevice(PRODUCT_HELLO.replace(';pipe=4', ';pipe=1'));
     const client = await connected(fallback);
     expect(await client.readFile('/yaffs2/a')).toEqual(FILE);
@@ -735,6 +734,21 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     await client.stage(FILE);
     expect(dev.written).toEqual(FILE);
     expect([dev.count(v1.TYPE['stage.data']), dev.mostOutstanding]).toEqual([6, v1.MAX_PIPE]);
+  });
+
+  test('a write_end reply without the SHA-256 is an error', async () => {
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev);
+    dev.answer = (f) => {
+      if (f.type === v1.TYPE['file.write_end']) dev.sha = new Uint8Array(0);
+      base(f);
+    };
+    const client = await connected(dev);
+    await expect(client.writeFile('/yaffs2/b', FILE)).rejects.toMatchObject({
+      code: 'sha',
+      command: 'file.write_end',
+      message: expect.stringMatching(/SHA-256 is missing$/),
+    });
   });
 
   test('a piece the device refuses stops the write: the error, no write_end', async () => {

@@ -1,8 +1,8 @@
 // An OS file and a complete set of factory files are independent recovery sources. The OP-XY
 // verifies and preserves both. No local firmware leaves the browser except over the device link.
-import { afterJob, retryBusy } from './busy.ts';
+import { whenFree } from './busy.ts';
 import { hex, sha256 } from './client.ts';
-import { isXyfError } from './errors.ts';
+import { isXyfError, orMissing } from './errors.ts';
 import type { Client, TransferOptions } from './client.ts';
 import type { FileSender } from './aside.ts';
 import { STOCK_ARCHIVE_SHA256, sendFirmwareFile } from './firmware.ts';
@@ -30,8 +30,7 @@ export async function checkRecovery(
   client: Client,
   options: FollowOptions & { refresh?: boolean } = {},
 ): Promise<RecoveryStatus> {
-  const request = (mode: number) =>
-    afterJob(client, () => retryBusy(client, () => client.call('boot.recovery', { mode })));
+  const request = (mode: number) => whenFree(client, () => client.call('boot.recovery', { mode }));
   let result = options.refresh ? await request(1) : await request(0);
   if (!options.refresh && !result.checked && !result.job) result = await request(1);
   if (result.job) {
@@ -119,7 +118,7 @@ export class RestoreUnavailable extends Error {
  * check or an unavailable OS must stop confirmation, never fall through to a tokenless start. */
 export async function previewRestore(client: Client): Promise<RestoreChoice | null> {
   if (!client.info.hello.answers(TYPE['boot.restore_status'])) return null;
-  let result = await afterJob(client, () => retryBusy(client, () => client.call('boot.restore_status', { mode: 1 })));
+  let result = await whenFree(client, () => client.call('boot.restore_status', { mode: 1 }));
   const { job } = result;
   // This check ends without an uninstall job. Only mode 0 holds the choice, even for "no OS".
   for (let waited = 0; result.job; waited += 250) {
@@ -133,10 +132,7 @@ export async function previewRestore(client: Client): Promise<RestoreChoice | nu
   }
   if (job && result.checked !== 1) {
     // The check could not finish: its job says why (space to free, a content switch to finish or undo).
-    const status = await jobStatus(client, job).catch((error: unknown) => {
-      if (isXyfError(error, 'not_found')) return null; // another job has run since
-      throw error;
-    });
+    const status = await orMissing(jobStatus(client, job), null); // null: another job has run since
     if (status?.phase === 'failed' && status.detail)
       throw new Error(`Uninstall can’t start: ${status.detail}. Then choose Uninstall again.`);
   }

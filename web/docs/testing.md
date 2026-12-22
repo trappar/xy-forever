@@ -48,8 +48,6 @@ drives the app in the system Chrome, headless, never a downloaded browser:
 - **Targeted runs.** `pnpm exec playwright test --project install`, `pnpm exec playwright test e2e/app.e2e.ts -g
   'offline'` (from `web/`).
 
-`tests/test_web.py` in the Python suite only checks that the web build output stays untracked.
-
 ## The app against the OP-XY
 
 `web/scripts/device-browser-test.ts` drives the app in Chrome with no human step: Connect, the Device page, list

@@ -81,41 +81,4 @@ bool decode(const uint8_t* data, uint32_t length, Catalog& out) {
     return true;
 }
 
-void describe(const Item& item, char* out, uint32_t capacity) {
-    if (!capacity) return;
-    const char* kind = item.kind == store::kind_official   ? "official" :
-                       item.kind == store::kind_open_xy    ? "open-xy" :
-                       item.kind == store::kind_unverified ? "unverified" :
-                       item.kind == store::kind_custom     ? "custom" :
-                                                             "";
-    uint32_t at = 0;
-    auto put = [&](const char* s) {
-        for (; *s && at + 1 < capacity; ++s) out[at++] = *s;
-    };
-    if (item.flags & flag_invalid_record) put("invalid manifest.json");
-    else if (item.flags & flag_pending) put("installs at next boot");
-    else if (item.flags & flag_content_missing) put("content not installed");
-    else if (!(item.flags & 1)) put("missing os.ldr");
-    else {
-        put(kind);
-        if (item.machines) {
-            char digits[6];
-            uint32_t v = item.machines, n = 0;
-            static const uint32_t powers[5] = {10000, 1000, 100, 10, 1};
-            for (uint32_t p = 0; p != 5; ++p) {
-                char d = '0';
-                while (v >= powers[p]) {
-                    v -= powers[p];
-                    ++d;
-                }
-                if (n || d != '0' || p == 4) digits[n++] = d;
-            }
-            digits[n] = 0;
-            if (*kind) put(", ");
-            put(digits);
-            put(item.machines == 1 ? " machine" : " machines");
-        }
-    }
-    out[at] = 0;
-}
 }}

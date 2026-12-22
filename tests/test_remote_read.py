@@ -1,4 +1,4 @@
-"""Remote read: B's READ_FILE path format, result layout, spans; no device execution.
+"""Remote read: B's READ_FILE path format, result layout; no device execution.
 (A's decisions: the file engine, tests/test_file_engine.py.)"""
 
 import re
@@ -15,8 +15,6 @@ from xyf_dev.build.xyf_build import (
     A_RENAME_CALLS,
     SERVER_CALLS,
     WRITE_ENTRIES,
-    peer_spans,
-    server_spans,
 )
 from xyf_dev.host.census import (
     REMOTE_READ_ACTIONS,
@@ -26,7 +24,6 @@ from xyf_dev.host.census import (
     STORAGE_DIAGNOSTIC_WORDS,
     remote_read,
 )
-from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -94,14 +91,7 @@ class RemoteReadTest(unittest.TestCase):
         self.assertEqual((out['b_fd'], out['b_bytes']), (3, 10))
         self.assertEqual(REMOTE_READ_BYTES, 4 * (24 + 8 + 16 + STORAGE_DIAGNOSTIC_WORDS))
 
-    def test_spans_cover_calls_and_avoid_l1_instruction(self):
-        spans = server_spans()
-        self.assertEqual(len(spans), 7)
-        for address, _length, _ in spans:
-            self.assertFalse(0x11A00000 <= address < 0x11A0C000)
-        covered = [(a, n) for a, n, _ in spans + peer_spans()]
-        for call in SERVER_CALLS | A_MARKER_CALLS | A_RENAME_CALLS | A_FIND_CALLS:
-            self.assertTrue(any(a <= int(call, 16) < a + n for a, n in covered), call)
+    def test_write_entries_are_never_called(self):
         # The stock read-write mount path and write entries are never called directly.
         self.assertFalse(
             {'%08x' % a for a in WRITE_ENTRIES} & (SERVER_CALLS | A_MARKER_CALLS | A_RENAME_CALLS | A_FIND_CALLS)
@@ -109,18 +99,6 @@ class RemoteReadTest(unittest.TestCase):
         source = ''.join(target_file(ROOT, n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
         for address in WRITE_ENTRIES:
             self.assertNotIn('0x%08x' % address, source.lower())
-
-    def test_spans_match_bootloader(self):
-        boot = STOCK_121 / 'bootloader.ldr'
-        if not boot.exists():
-            self.skipTest('private bootloader absent')
-        import zlib
-
-        from xyf_dev.build.build_formats import Firmware
-
-        firmware = Firmware(boot.read_bytes())
-        for address, length, crc in server_spans():
-            self.assertEqual(zlib.crc32(firmware.read(address, length)), crc, hex(address))
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
 // Part of stock.cpp, included inside its anonymous namespace.
 // ---- yaffs: the host folder standing in for /yaffs2 (A) ------------------------------------
 struct Handle {
-    bool used = false, directory = false, written = false, library = false;
+    bool used = false, directory = false, written = false;
     bool reads = false; // opened to read only: close_file() keeps its fd
     int place = 0; // read_fault's: 1 in tmp/, 3 in blobs/, 4 a stored file's copy (asset.part)
     int fd = -1;
@@ -446,8 +446,6 @@ uint32_t open_directory(const char* path) {
             handles[i].used = true;
             handles[i].directory = true;
             handles[i].dir = d;
-            const size_t n = strlen(path);
-            handles[i].library = n >= 20 && !strcmp(path + n - 20, "/xy-forever/firmware");
             handles[i].folder = where;
             look_ahead(int(i));
             return dir_handles + i * dir_bytes;
@@ -478,13 +476,8 @@ uint32_t next_entry(uint32_t handle) {                 // yaffs_dirent: type at 
 int close_directory(uint32_t handle) {
     const int i = directory_of(handle);
     if (i < 0) return fail(9);
-    const bool fault = handles[i].library && shared->fail_list;     // fault hook: A's library scan fails
     closedir(handles[i].dir);
     handles[i] = Handle();
-    if (fault) {
-        log("fault: library listing failed");
-        return fail(5);
-    }
     return 0;
 }
 bool any_open() {

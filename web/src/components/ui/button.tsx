@@ -11,9 +11,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: 'border-primary bg-primary text-base font-medium text-primary-foreground hover:bg-primary/90',
-        destructive: 'border-primary bg-primary text-base font-medium text-primary-foreground hover:bg-primary/90',
         outline: 'border-input bg-transparent text-foreground hover:border-foreground',
-        danger: 'border-input bg-transparent text-foreground hover:border-primary hover:text-primary',
         ghost: 'border-transparent bg-transparent text-muted-foreground hover:text-foreground',
         link: 'h-auto border-transparent bg-transparent p-0 text-foreground underline underline-offset-4 hover:text-primary',
       },

@@ -8,11 +8,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DirEntry } from 'xy-forever';
 import type { KeyboardEvent } from 'react';
-import { progressPercent } from '@/components/ui/progress.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { ChevronRight } from '@/components/icons.tsx';
 import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
 import { bytesText } from '@/lib/size.ts';
+import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '@/app/ask.tsx';
@@ -71,10 +71,7 @@ export default function FilesPage() {
   const cwd = folderOf(dir);
   /** The folders unfolded in place, by full path. */
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  /** The transfer under way: a fraction, null without a known total, undefined for none. */
-  const [progress, setProgress] = useState<number | null | undefined>(undefined);
-  /** The file the OP-XY reads back to check it after an upload (no measure meanwhile), as Content says it. */
-  const [checking, setChecking] = useState<string | null>(null);
+  const { sending, sendingAt, sent } = useSending();
   const { data: entries } = useQuery({
     queryKey: ['files', cwd],
     queryFn: () => list(cwd),
@@ -101,18 +98,15 @@ export default function FilesPage() {
     crumbs.splice(1, 0, { name: storage ? storage.name : at.slice(at.lastIndexOf('/') + 1), path: at });
   }
 
-  /** done of total bytes; rendered again for a whole percent, not for each 4 KiB piece. */
-  const progressAt = (done: number, total: number | null): void => {
-    const next = total ? done / total : null;
-    setProgress((now) => (typeof now === 'number' && progressPercent(now) === progressPercent(next) ? now : next));
-  };
+  const progressAt = (title: string, done: number, total: number | null): void =>
+    sendingAt(title, total ? done / total : null);
   const download = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
-    progressAt(0, e.size);
+    progressAt('Downloading', 0, e.size);
     try {
-      const data = await device().readFile(path, { onProgress: (done) => progressAt(done, e.size) });
+      const data = await device().readFile(path, { onProgress: (done) => progressAt('Downloading', done, e.size) });
       downloadBlob(new Blob([data as BlobPart]), e.name);
     } finally {
-      setProgress(undefined);
+      sent();
     }
   }, 'Downloading...');
   const upload = useAction(async (files: File[]) => {
@@ -120,12 +114,7 @@ export default function FilesPage() {
     const replaced = files.filter((f) => existing.has(f.name)).map((f) => f.name);
     if (
       replaced.length &&
-      !(await confirmAction(
-        'Replace files?',
-        `These are replaced on the OP-XY:\n${replaced.join('\n')}`,
-        'Replace',
-        true,
-      ))
+      !(await confirmAction('Replace files?', `These are replaced on the OP-XY:\n${replaced.join('\n')}`, 'Replace'))
     )
       return;
     const client = device();
@@ -133,23 +122,19 @@ export default function FilesPage() {
       for (const f of files) {
         const target = joinPath(cwd, f.name);
         refuse(changeRefusal(target));
-        setChecking(null);
         foundPacksChanged(target);
         try {
           await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
-            onProgress: progressAt,
-            onCheck: () => {
-              setChecking(f.name);
-              setProgress(null); // the OP-XY reads it back: no measure
-            },
+            onProgress: (done, total) => progressAt('Uploading', done, total),
+            onCheck: () => sendingAt(`Checking ${f.name}`, null), // the OP-XY reads it back: no measure
           });
+          sendingAt('Uploading', null); // until the next file's first bytes
         } catch (error) {
           throw linkLost(client, error, `uploading ${f.name}`) ?? error;
         }
       }
     } finally {
-      setProgress(undefined);
-      setChecking(null);
+      sent();
     }
     await refresh();
   }, 'Uploading...');
@@ -190,9 +175,7 @@ export default function FilesPage() {
   const remove = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
     if (e.kind === 'folder' && (await device().listDir(path)).length)
       throw new Error(`${e.name} is not empty: delete what it holds first.`);
-    if (
-      !(await confirmAction(`Delete ${e.name}?`, "It's removed from your OP-XY. This can't be undone.", 'Delete', true))
-    )
+    if (!(await confirmAction(`Delete ${e.name}?`, "It's removed from your OP-XY. This can't be undone.", 'Delete')))
       return;
     if (e.kind === 'folder') await device().removeDir(path);
     else await device().deleteFile(path);
@@ -246,12 +229,7 @@ export default function FilesPage() {
           </span>
         )}
       </div>
-      {progress !== undefined && (
-        <ProgressPanel
-          title={upload.isPending ? (checking === null ? 'Uploading' : `Checking ${checking}`) : 'Downloading'}
-          fraction={progress}
-        />
-      )}
+      {sending && <ProgressPanel title={sending.title} fraction={sending.fraction} />}
       <table className="t w-full">
         <thead>
           <tr>

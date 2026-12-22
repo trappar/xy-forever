@@ -63,13 +63,14 @@ BUDGETS = {
     'sim': (12.5, 1.0, 5.0),  # the simulator core; hard-killed at bounds.SIM_TEST_S
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
-# macOS: tier: (the instructions of all its tests, one test's). About 1.2x what they measured on a quiet machine: fast
-# 45e9, slowest 1.5; gate 535 (12 of it by CPU time), slowest 28; sim 84, slowest 1.7; sweep 75, slowest 24.
+# macOS: tier: (the instructions of all its tests, one test's). Leave about a quarter of each tier free for
+# additions. Allow for a fresh worktree searching shared builds and for the simulator tests that repeat class
+# setup in several workers. A single simulator test can reach 2.4 G depending on which worker takes it.
 INSTRUCTIONS = {
-    'fast': (57.5e9, 2e9),
-    'gate': (647e9, 38e9),
-    'sim': (101e9, 2.5e9),
-    'sweep': (95e9, 36e9),
+    'fast': (65e9, 2e9),
+    'gate': (800e9, 38e9),
+    'sim': (130e9, 3.25e9),
+    'sweep': (110e9, 36e9),
 }
 INSTRUCTIONS_PER_S = 6e9  # a CPU second of the sim and gate tiers' tests on the quiet reference machine
 COUNTED = instructions.retired(os.getpid()) is not None  # the budgets are on instructions here

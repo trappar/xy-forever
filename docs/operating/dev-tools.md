@@ -61,8 +61,8 @@ cache: a cached `mise run build` never starts the container.
   publishes it to `ghcr.io/trappar/xy-forever-toolchain` for linux/amd64 and linux/arm64, each checked against its
   tool hashes (a pull request that changes it publishes one named after its head commit; a registry layer cache,
   `:buildcache-amd64`/`-arm64`, keeps a small Dockerfile change quick); `pins/toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
-  xyf_dev.build.container pull`, or any command in it: `uv run -m xyf_dev.build.container run xyf-build --xyf-mtp-usb
-  --out build/mtp-usb`.
+  xyf_dev.build.container pull`, or any command in it: `uv run -m xyf_dev.build.container run xyf-build --xyf-crash-trigger
+  --out build/crash`.
 - **A toolchain change:** publish the new image (a pull request that changes the Dockerfile publishes it, named
   after its head commit), then pin its digest and tool hashes. The usual checks and device tests verify it.
 

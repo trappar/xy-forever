@@ -358,10 +358,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
         notice('');
       }
     }
-    if (
-      device() !== client ||
-      !(await confirmAction('Uninstall XY Forever?', uninstallWarning(choice), 'Uninstall', true))
-    )
+    if (device() !== client || !(await confirmAction('Uninstall XY Forever?', uninstallWarning(choice), 'Uninstall')))
       return;
     if (device() !== client) throw new Error('Your OP-XY connection changed. Choose Uninstall again to recheck.');
     useConnection.setState({ uninstalling: true });

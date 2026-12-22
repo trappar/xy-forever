@@ -37,23 +37,16 @@ export class TeBoot {
   private session: Session | null = null;
   private identity: Identity | null = null;
   private readonly access: MidiAccess;
-  private readonly onProgress: (text: string) => void;
-  constructor(access: MidiAccess, onProgress: (text: string) => void = () => {}) {
+  constructor(access: MidiAccess) {
     this.access = access;
-    this.onProgress = onProgress;
   }
 
   /** Connects (MIDI permission with SysEx), reads te-boot's identity and judges it. Changes nothing. */
   async check(): Promise<{ identity: Identity; verdict: Verdict }> {
     this.close();
-    const session = new Session(
-      this.access,
-      () => {
-        this.session = null;
-      },
-      2500,
-      { onProgress: this.onProgress },
-    );
+    const session = new Session(this.access, () => {
+      this.session = null;
+    });
     const identity = await session.connect();
     const verdict = bootVerdict(identity);
     if (verdict.kind === 'ok') {

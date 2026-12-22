@@ -1,5 +1,5 @@
 import type { CallOptions, Client } from './client.ts';
-import { isXyfError } from './errors.ts';
+import { orMissing } from './errors.ts';
 import { XYF_ROOT } from './paths.ts';
 import { DOCUMENT_BYTES, nativeConfigText } from './native-json.ts';
 
@@ -8,13 +8,8 @@ const names = ['config.json', 'config.json.old'] as const;
 
 /** The selected saved record as a bounded key/value view. A missing record returns null. */
 export async function readModsConfig(client: Client, options: CallOptions = {}): Promise<string | null> {
-  let entries;
-  try {
-    entries = await client.listDir(root, options);
-  } catch (error) {
-    if (isXyfError(error, 'not_found')) return null;
-    throw error;
-  }
+  const entries = await orMissing(client.listDir(root, options), null);
+  if (!entries) return null;
   const entry = names.find((name) => entries.some((item) => item.name === name));
   if (entry === undefined) return null;
   const limit = DOCUMENT_BYTES;

@@ -534,19 +534,20 @@ static bool swept_folder(const char* name) {
 }
 // The leftover sweep: tmp/'s entries one per call; a swept_folder (not keep) is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. The boot plan's
 // resumable work (resumable()) too, unless w.resumable asks to keep it (the startup sweep while the plan is unfinished:
-// plan_running, read when the first one is met). False: the sweep ended (nothing left, a failure, or sweep_cap calls).
+// plan_running, read when the first one is met). tree_done: nothing left, or sweep_cap calls.
 // w.gone (deleted_sweep): only the gone_folders, however many steps they take. The others leave those: they go after
 // their blobs (boot_sweep_turn), so the folder says until the end that there is something to clean up.
-static bool sweep_step(Sweep& w, uint8_t* page) {
-    if (!w.gone && ++w.calls > sweep_cap) return false;
+static U32 sweep_step(Sweep& w, uint8_t* page) {
+    if (!w.gone && ++w.calls > sweep_cap) return tree_done;
     if (w.removing) {
         const U32 t = tree_step(w.tree, page, false, w.gone, read_range_max);
-        if (t == tree_done) w.removing = 0;
-        return t != tree_failed;
+        if (t != tree_done) return t;
+        w.removing = 0;
+        return tree_more;
     }
     uint32_t count = 0, more = 0, bytes = 0;
-    if (file_client::list(job_tmp, w.skip, page, one_entry, count, more, bytes, mounted) != P::s_ok || !count)
-        return false;
+    if (file_client::list(job_tmp, w.skip, page, one_entry, count, more, bytes, mounted) != P::s_ok) return tree_failed;
+    if (!count) return tree_done;
     char path[file_engine::max_path], name[file_client::max_name + 1];
     const U32 n = page[5];
     for (U32 i = 0; i != n; ++i) name[i] = char(page[6 + i]);
@@ -556,7 +557,7 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
         if (gone && w.gone && join(path, job_tmp, "/", name) && tree_begin(w.tree, path)) w.removing = 1;
         else ++w.skip;
         if (gone && !cleanup_due) cleanup_later();
-        return true;
+        return tree_more;
     }
     const bool found = resumable(name, page[0] == 1);
     if (found && w.resumable == 3) w.resumable = xy_forever::usb_menu::plan_running() ? 1u : 0u; // (one read)
@@ -565,12 +566,13 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
     uint32_t size; // an upload's tmp file left behind; a progress record not kept
     if (page[0] == 0 && join(path, job_tmp, "/", name) &&
         (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
-        return tree_change(0x25u, path) == P::s_ok; // unlink (uploading(): never the open one)
+        return tree_change(0x25u, path) == P::s_ok ? tree_more :
+                                                     tree_failed; // unlink (uploading(): never the open one)
     if (page[0] == 1 && swept_folder(name) && !kept && join(path, job_tmp, "/", name) && !xt::same(path, w.keep) &&
         tree_begin(w.tree, path))
         w.removing = 1;
     else ++w.skip;
-    return true;
+    return tree_more;
 }
 static void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
     w.removing = w.skip = w.calls = 0;
@@ -586,12 +588,7 @@ void deleted_sweep_begin(U32* files) {
     w.resumable = kept;
     w.gone = files ? files : &uncounted;
 }
-U32 deleted_sweep_step() {
-    Sweep& w = slot().leftovers;
-    const bool inside_one = w.removing != 0;
-    if (sweep_step(w, slot().page)) return tree_more;
-    return inside_one ? tree_failed : tree_done;
-}
+U32 deleted_sweep_step() { return sweep_step(slot().leftovers, slot().page); }
 // Anything in tmp/ but the deleted packs' own folders: a paused import or a computer's staging, whose blobs no list
 // names yet. Unreadable: as if there were.
 bool cleanup_blocked() {
@@ -781,7 +778,7 @@ void boot_sweep_turn() {
         sweep_begin(s.leftovers, "", boot_sweep == 1); // kept while the plan is unfinished (plan_running)
         return;
     }
-    if (!sweep_step(s.leftovers, s.page)) {
+    if (sweep_step(s.leftovers, s.page) != tree_more) {
         boot_sweep = 3;
         gc_defer_ms = now();
     }

@@ -35,7 +35,7 @@ enum class Result {
     verify_failed,
     remount      // state slot write (XY Forever)
 };
-enum class Stage { idle, captured, guarded, activated, mounted, closed, failed };
+enum class Stage { idle, captured, guarded, mounted = 4, closed, failed };
 struct Diagnostic {
     U32 magic, version;
     Stage stage;
@@ -77,14 +77,12 @@ public:
     // after a begin_fresh whose read-only mount failed (cleanup ok), mount read-only again on
     // the same constructed device, gated as begin_fresh. busy when not in that state (nothing changes).
     Result retry_fresh();
-    U32 construct_mismatch() const { return mismatch_; }
     // Direct read-only YAFFS API for the fresh path. The stock stdio/directory
     // layer dispatches through a provider registry that only provider_mount
     // (a writable mount) populates; its generic readdir/closedir panic when a
     // handle has no provider. These calls need ready() and a separate CRC gate
     // over the eight entry points; a gate failure disables I/O only.
     bool direct_ready() const { return direct_ok_ && ready(); }
-    bool direct_gate() const { return direct_ok_; }
     int direct_open(const char* path);                 // O_RDONLY; fd or <0
     int direct_read(int fd, services::Byte* out, U32 count);
     int direct_close(int fd);
@@ -95,7 +93,6 @@ public:
     const services::Byte* direct_readdir(U32 dir);     // yaffs_dirent or 0
     int direct_closedir(U32 dir);
     int direct_error() const;
-    int mount_status() const { return mount_status_; }
     // XY Forever state slot write (the only write path; never on a normal boot).
     // Fresh session only, mounted read-only and ready(), no open handles.
     // path must be exactly /yaffs2/xy-forever/state-a.json or .../state-b.json,
@@ -148,7 +145,7 @@ private:
     Stock121ReadOnlySession& operator=(const Stock121ReadOnlySession&);
     Diagnostic& diagnostic_;
     U32 device_, saved_[5], saved_logs_[4];
-    bool guarded_, activated_, mounted_, attempted_, fresh_, built_;
+    bool guarded_, mounted_, attempted_, fresh_, built_;
     U32 mismatch_;
     int mount_status_;
     bool direct_ok_;

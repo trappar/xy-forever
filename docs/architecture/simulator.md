@@ -41,7 +41,7 @@ framing of its own). Code reaches the device only after it passes here.
   still it follows the wall instead, so a person sees the device's own timers fire (a deferred save is written). Tests
   never run that way: their launcher passes `--idle-still`, and device time moves only by `advance`, `until`, `settle`.
 - **Resets** (`host/sim/boot.cpp`): a stock reset always lands in the bootloader stand-in (no WDOG0 model). B's probes A
-  first: on only if A reset <= `boot_a_window_ms` (400; device 0.15-1.4 s) before B or later, else waits (`b_waits_a`).
+  first: on only if A reset <= 400 ms (`boot_a_window_ms`; device 0.15-1.4 s) before B or later, else waits (`b_waits_a`).
 - **Not hosted:** the menu's drawing and the stock key link, os.ldr itself, CDC ring and USB timing, NAND timing, real encryption,
   stage 2; yaffs is a (case-insensitive) host folder.
 - **Run:** `mise run sim` (`uv run -m xyf_dev.sim`; `SESSIONS/simulator/` in the private folder: seeded `yaffs2/`, `bootpart.bin`,

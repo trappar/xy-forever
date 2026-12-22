@@ -132,18 +132,9 @@ class MenuLinkTest(unittest.TestCase):
             poll,
         )
 
-    def test_key_ui_runs_in_file_boot_session_only(self):
-        # --xyf-mtp (removed) was the only mode whose menu used the menu-link session.
-        ui = (ROOT / 'target/ui/key_ui.cpp').read_text()
-        self.assertNotIn('menu_link', ui)
-        self.assertNotIn('KEY_UI_MENU_LINK', ui)
+    def test_texts_fit_a_console_line(self):
         for text in re.findall(r'"([^"]*)"', SOURCE):
             self.assertLess(len(text), 58, text)  # one console line (60 columns)
-
-    def test_no_pre_copy_hook(self):
-        # The earlier held session ran as a hook before file boot; v3 has only file boot's session.
-        self.assertNotIn('xy_forever_menu_link', (ROOT / 'target/boot/cold.cpp').read_text())
-        self.assertNotIn('xy_forever_menu_link', SOURCE)
 
 
 if __name__ == '__main__':

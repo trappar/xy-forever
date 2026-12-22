@@ -15,7 +15,6 @@ import { Usb } from '@/components/icons.tsx';
 import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
-import { cn } from '@/lib/utils.ts';
 import { AskDialog } from '@/app/ask.tsx';
 import { useConnection } from '@/link/connection.ts';
 import { RecoveryOffer } from '@/manage/recovery.tsx';
@@ -24,7 +23,7 @@ import { disconnect, useAction } from '@/link/device.ts';
 import { openManage } from '@/link/detect.ts';
 import { navigatePath } from '@/app/routing.ts';
 import { SiteFooter } from '@/components/site-footer.tsx';
-import { SiteHeader } from '@/components/site-header.tsx';
+import { Dot, SiteHeader } from '@/components/site-header.tsx';
 
 const PAGES = [
   ['/manage/', 'Device', 'manage/device'],
@@ -126,10 +125,6 @@ function Pages() {
     </nav>
   );
 }
-
-const Dot = ({ className }: { className: string }) => (
-  <span aria-hidden className={cn('size-2 shrink-0 rounded-full', className)} />
-);
 
 /** The OP-XY's status: its free space, and the link (working while a device action runs) with Disconnect. */
 function Status() {
