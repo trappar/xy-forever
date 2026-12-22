@@ -76,8 +76,8 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x88000000..0x88a63bf8` | stock bootloader image, data, BSS | static segments (`check_boot_reservations`) |
 | `0x88a65bf8..0x8aa65bf4` | stock allocator arena (yaffs device, caches) | allocator table `0x88a2a4d0` (build-checked) |
 | `0x8a000000..0x8a800000` (+64 KiB margin) | stock stream buffer: the boot loader reads `os.ldr` here (8 MiB cap, `88a34a12`); our boot copy (staging -> here, <= `staging_bytes` 0x7e0000 B) for the RAM loader `88a3477a` | listing; `cold.cpp` protected |
-| `0x8ab00000..0x8ab80000` | XY Forever code + data (512 KiB window) | linker `ASSERT`, `verify_elf` |
-| `0x8ab80000..0x8ab84000` | XY Forever stack (16 KiB; entry sets SP `0x8ab84000`) | entry audit (P0.H/P0.L) |
+| `0x8ab00000..0x8ab88000` | XY Forever code + data (544 KiB window) | linker `ASSERT`, `verify_elf` |
+| `0x8ab88000..0x8ab8c000` | XY Forever stack (16 KiB; entry sets SP `0x8ab8c000`) | entry audit (P0.H/P0.L) |
 | `0x8ab90000..0x8ac00000` | stage-2 window (dormant loader, B only) | `check_stage2_image` |
 | `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`); unused on B | `cold_layout.hpp`, `check_memory_map` |
 | `0x8ac10000..0x8ac20000` | B's read-ahead buffer (`link/file_client.hpp`); unused on A | `cold_layout.hpp`, `check_memory_map` |

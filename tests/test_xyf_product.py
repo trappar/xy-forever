@@ -12,7 +12,7 @@ class ProductLayoutTest(unittest.TestCase):
     def test_every_mode_is_the_wide_product(self):
         for mode in builder.MODES:
             self.assertEqual(builder.product_kind(mode), 'xyf-product', mode)  # each test build is the product's
-            self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB80000, 0x8AB84000), mode)
+            self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB88000, 0x8AB8C000), mode)
 
     def test_one_product_mode(self):
         # xyf-product-v2 (the earlier two-session flow) was removed.
@@ -21,9 +21,9 @@ class ProductLayoutTest(unittest.TestCase):
         for name in ('FILE_WRITE', 'USB_SET_DEFAULT'):
             self.assertIs(getattr(builder, name + '_MODES'), builder.PRODUCT_MODES, name)
 
-    def test_wide_layout_is_a_512k_window_then_the_stack_below_the_stage2_window(self):
+    def test_wide_layout_is_a_544k_window_then_the_stack_below_the_stage2_window(self):
         base, stack, end = builder.layout('xyf-product')
-        self.assertEqual(stack - base, 512 * 1024)  # the code window
+        self.assertEqual(stack - base, 544 * 1024)  # the code window
         self.assertEqual(end - stack, 0x4000)  # same 16 KiB stack, above the code
         self.assertEqual(builder.STAGE2_WINDOW, (0x8AB90000, 0x8AC00000))
         self.assertLessEqual(end, builder.STAGE2_WINDOW[0])  # below the (dormant) window, no overlap
@@ -35,10 +35,11 @@ class ProductLayoutTest(unittest.TestCase):
         bad = {'WIDE_STACK': 0x8AFFF000, 'WIDE_STACK_END': 0x8B003000}  # into A's job region
         for patch in (
             bad,
-            {'STAGE2_WINDOW': (0x8AB80000, 0x8AC00000)},  # over the stack
+            {'STAGE2_WINDOW': (0x8AB88000, 0x8AC00000)},  # over the stack
             {'STAGE2_WINDOW': (0x8AFE0000, 0x8B010000)},  # into the job region
             {'MODULE': 0x8AA00000},  # into the stock arena
-            {'WIDE_STACK_END': 0x8AB88000},  # not a 16 KiB stack
+            {'WIDE_STACK_END': 0x8AB90000},  # not a 16 KiB stack
+            {'WIDE_STACK': 0x8AB90000, 'WIDE_STACK_END': 0x8AB94000},  # a larger module: into the stage-2 window
             {'FILE_STAGING': (0x8B800000, 0x8CC00000)},
         ):  # boot copy reaches the module
             saved = {k: getattr(builder, k) for k in patch}

@@ -227,7 +227,7 @@ set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": {\"file\
 set(EXTRACT_SOURCES host/tools/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
                     native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp target/platform/crc32.cpp native/ldr.cpp
                     native/package_policy.cpp)
-set(PRODUCT -DXYF_STACK_END=0x8ab84000u)
+set(PRODUCT -DXYF_STACK_END=0x8ab8c000u)
 foreach(variant "" _sanitized)
   set(flags -O2)
   set(each)

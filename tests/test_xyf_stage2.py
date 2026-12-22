@@ -73,7 +73,7 @@ class Stage2Test(unittest.TestCase):
         self.assertEqual(self.accept(S.pack(image, END - len(image), END - len(image), 1, 'edge')), OK)
         # A header that claims an address below the window (packed by hand: pack() refuses it).
         good = bytearray(S.pack(image, BEGIN, BEGIN, 1, 'low'))
-        for load, expect in ((0x8B000000, WINDOW), (0x8AB10000, WINDOW), (0x8AB80000, WINDOW), (BEGIN - 4, WINDOW)):
+        for load, expect in ((0x8B000000, WINDOW), (0x8AB10000, WINDOW), (0x8AB88000, WINDOW), (BEGIN - 4, WINDOW)):
             struct.pack_into('<II', good, 16, load, load)
             struct.pack_into('<I', good, 92, zlib.crc32(bytes(good[:92])))
             self.assertEqual(self.check(bytes(good)), expect, hex(load))
@@ -91,7 +91,7 @@ class Stage2Test(unittest.TestCase):
         for lo, hi in (
             (0x88A65BF8, 0x8AA65BF4),
             (0x8A000000, 0x8A800000),
-            (0x8AB00000, 0x8AB84000),
+            (0x8AB00000, 0x8AB8C000),
             (0x8B000000, 0x8B800000),
             (0x8B800000, 0x8C000000),
             (0x8C000000, 0x8C03C000),
