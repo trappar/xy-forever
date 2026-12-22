@@ -476,6 +476,15 @@ uint32_t pack_scan_step() {
             if (i == c->default_index && moving) late = i;
             firmware |= 1u << i;
         }
+    if (firmware) { // a delete needs a firmware that stays and starts: its image read (an import to come may fail)
+        uint32_t code = xyf::usbp::s_not_found;
+        for (uint32_t i = 0; i != c->count && code != s_ok; ++i) {
+            if (firmware >> i & 1u) continue;
+            code = usb_menu::image_check(c->items[i].id);
+            if (code == xyf::usbp::s_busy) return moved(false);
+        }
+        if (code != s_ok) return fail("Can't delete the last remaining firmware!");
+    }
     uint32_t off_n = 0;
     const char* off = pack_value("off", off_n);
     xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware, marks_n && sv.why == why_resume);
