@@ -96,7 +96,8 @@ class Selector:
     """Controller side: stores the recorded files and, with --testmon, keeps tests whose files changed."""
 
     def __init__(self, config):
-        self.config, self.recorded = config, config.cache.get(KEY, {}) if config.cache else {}
+        self.cache = getattr(config, 'cache', None)  # missing with -p no:cacheprovider
+        self.config, self.recorded = config, self.cache.get(KEY, {}) if self.cache else {}
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_sessionstart(self, session):
@@ -119,8 +120,8 @@ class Selector:
                 self.recorded[report.nodeid] = value
 
     def pytest_sessionfinish(self, session):
-        if self.config.cache:
-            self.config.cache.set(KEY, self.recorded)
+        if self.cache:
+            self.cache.set(KEY, self.recorded)
 
 
 def register(config):
