@@ -136,12 +136,7 @@ class PackTakeOver(I.PackSetup):
         self.sim.set('a_slow_ms', 10)
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        self.converge()
-        self.until(lambda: self.taking(), 'the take-over step')
-        for pressed in (1, 0):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed))[0], ids.S_OK)
-        self.until(lambda: device_jobs.converge(self.dev, 0)[1].get('state') == 2, 'the plan stopped')
-        self.assertEqual(device_jobs.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start goes on from here.')
+        self.held(self.stop_in_the_take_over)
         self.live_as_found(self.theirs)
         self.assertFalse((self.root / 'xy-forever/pack-records/theirs').exists())
         self.sim.set('a_slow_ms', 0)
@@ -153,6 +148,14 @@ class PackTakeOver(I.PackSetup):
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
         self.taken_over(self.root / 'xy-forever/packs/theirs')
         self.assertIsNone(self.off())
+
+    def stop_in_the_take_over(self):
+        self.converge()
+        self.until(lambda: self.taking(), 'the take-over step')
+        for pressed in (1, 0):
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed))[0], ids.S_OK)
+        self.until(lambda: device_jobs.converge(self.dev, 0)[1].get('state') == 2, 'the plan stopped')
+        self.assertEqual(device_jobs.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start goes on from here.')
 
     def taking(self):
         code, f = device_jobs.job_status(self.dev)

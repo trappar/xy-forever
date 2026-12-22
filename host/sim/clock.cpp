@@ -293,8 +293,12 @@ int board_clock(const bool running[2], uint64_t deadline_ns, bool woken) {
             ++i;
         }
     }
-    if (deadline_ns > now && (!due || deadline_ns < due)) due = deadline_ns;
-    uint64_t bound = due; // a step goes no further: also a processor's wait's end
+    // set hold_clock 1: nothing the device waits on or works at runs the clock, a board event (a slow A's reply) neither,
+    // only advance and jump: a test that acts while B waits, so that B's wait never ends at the host's pace.
+    const bool hold = shared->hold_clock.load() != 0;
+    const bool event = deadline_ns > now && (!due || deadline_ns < due);
+    if (event && !hold) due = deadline_ns;
+    uint64_t bound = event ? deadline_ns : due; // a step goes no further: also a processor's wait's end
     for (int k = 0; k != 2; ++k) {
         const uint64_t until = running[k] ? shared->idle_until[k].load() : 0;
         if (until > now && (!bound || until < bound)) bound = until;
@@ -316,9 +320,7 @@ int board_clock(const bool running[2], uint64_t deadline_ns, bool woken) {
     // read holds its reply up. Up to quiet_limit with nothing done: then nothing will be (a hung processor),
     // and the clock stands still until something comes.
     const int32_t rest = shared->idle_rest[1].load();
-    // set hold_clock 1: nothing B waits on or works at runs the clock, only advance, jump and board events (a test
-    // that acts while B waits, so that B's wait never ends at the host's pace).
-    const bool hold = shared->hold_clock.load() != 0, held = hold || shared->usb_held.load() != 0;
+    const bool held = hold || shared->usb_held.load() != 0;
     const int32_t asked_a = running[1] && rest == 1 && !held ? shared->usb_asked.load() : 0;
     const bool waited = running[1] && !held && (!rest || asked_a == 2);
     if (waited && !worked && quiet_ns >= quiet_limit && !hung) {

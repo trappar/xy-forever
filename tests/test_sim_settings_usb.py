@@ -199,7 +199,9 @@ class SettingsOverUsb(unittest.TestCase):
             if code != P.ids.S_NOT_READY:
                 break
             self.sim.advance(50)
-        self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_OK, []))
+        # Answered: the start's first job, or none yet when the host comes before it starts.
+        self.assertIn(code, (P.ids.S_OK, P.ids.S_NOT_FOUND))
+        self.assertEqual(self.lines('trust: asks'), [])
 
     def lines(self, marker):
         log = (self.dir / 'log.txt').read_text(errors='replace')
