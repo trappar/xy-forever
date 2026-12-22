@@ -185,6 +185,8 @@ class XyfBootTest(unittest.TestCase):
     # The rules below are those no simulator or native test fails without.
     def test_staged_session_rules(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
+        # Role0: a release without a restored image agrees on embedded (never a commit).
+        self.assertIn('if (declined() || (staged_ && server_.phase() != xyf_core::peer::Phase::release)) {', poll)
         # Role0: close waits until the caller unmounted (storage nests inside the session).
         self.assertLess(
             poll.index('if (staged_ && !role() && defer_close_) return Result::waiting;'),
