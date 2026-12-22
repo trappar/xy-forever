@@ -218,6 +218,8 @@ class Session:
             raise StoreError('unsupported package destination')
         # Validate every final and temporary path before the first staged byte.
         scratch = self.scratch()
+        # A first setup that found no OS made no firmware/ for the rename to land in.
+        self.change(P.ids.MAKE_DIR, LIBRARY)
         for rel in files:
             if depth.refusal(scratch + '/' + rel) or depth.refusal(target + '/' + rel):
                 raise StoreError('package exceeds storage depth')

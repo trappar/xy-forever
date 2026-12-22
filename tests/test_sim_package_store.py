@@ -138,6 +138,15 @@ class Packages(Driver, unittest.TestCase):
             self.assertIn(hashlib.sha256(b'base').hexdigest(), session.references())
 
     @pytest.mark.sim
+    def test_the_first_package_of_a_library_without_its_folder(self):
+        library = self.root / 'xy-forever/firmware'  # as after a first setup that found no OS
+        shutil.rmtree(library)
+        files = package('first', {'a': b'base'})
+        with S.Session(self.dev) as session:
+            session.publish(S.LIBRARY + '/package-first', files)
+        self.assertEqual({p.name: p.read_bytes() for p in (library / 'package-first').iterdir()}, files)
+
+    @pytest.mark.sim
     def test_replace_an_entry_that_lost_its_content_list(self):
         target = S.LIBRARY + '/package-lost'
         entry = self.root / 'xy-forever/firmware/package-lost'

@@ -4,7 +4,7 @@
 // (it leaves the menu). Seeded and checked through the simulator's /yaffs2 folder
 // on the Mac. Runs in order (one client at a time).
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
 import {
@@ -429,6 +429,19 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(new TextDecoder().decode(await client.readFile(`${six}/f/old.txt`))).toBe('old'); // older: read and delete
     await client.deleteFile(`${six}/f/old.txt`);
     await client.removeDir(`${six}/f`);
+  });
+
+  test('the first firmware of a library without its folder (a first setup that found no OS)', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const library = host('/yaffs2/xy-forever/firmware');
+    renameSync(library, `${library}-aside`);
+    try {
+      const { id } = await addFirmware(client, stock, { name: 'First' });
+      expect(new Uint8Array(readFileSync(join(library, id, 'os.ldr')))).toEqual(stock);
+    } finally {
+      rmSync(library, { recursive: true, force: true });
+      renameSync(`${library}-aside`, library);
+    }
   });
 
   test('a custom firmware added under a name (kind custom), refused twice, then replaced in place', async () => {
