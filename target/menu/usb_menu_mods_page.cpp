@@ -196,7 +196,10 @@ void plan_progress(uint32_t step, uint32_t steps, const char* label) {
 uint32_t pack_scan(xyf::packs::Actual& a) { return ::pack_scan(a); }
 bool library_settling() { // the window closed first: that lists the library again
     if (writes_due) settle_begin();
-    return closing != 0;
+    if (closing) return true;
+    if (!file_client::library_touched || !a_serving()) return false; // else a close that could not list it
+    file_client::library_touched = 0;
+    return xyf_boot::refresh_catalog();
 }
 uint32_t pack_scan_now(xyf::packs::Actual& a) {
     U32 code = P::s_busy;

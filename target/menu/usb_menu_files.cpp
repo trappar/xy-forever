@@ -268,7 +268,7 @@ volatile U32 writes_ms XYF_DATA = 0;
 // 1 while an op 9 started by settle_begin is out (file commands answer busy: storage_held).
 volatile U32 closing XYF_DATA = 0;
 // the next close ends a settings.json save: no catalog fetch (the library is unchanged and the menu keeps its
-// row). Taken by that close's settle_end.
+// row, unless the window also changed the library: file_client::library_touched). Taken by that close's settle_end.
 U32 settle_quiet XYF_DATA = 0;
 // Every close from the confirmed job (including its content switch and tidy) must acknowledge
 // success. No close needed leaves this clear; stale close results from earlier work do not count.
@@ -317,7 +317,8 @@ static void settle_end(U32 v, bool catalog) {
     if (v == 3) ++s.b_windows;
     const bool quiet = settle_quiet != 0;
     settle_quiet = 0;
-    if (!catalog || quiet) return;
+    if (!catalog || (quiet && !file_client::library_touched)) return;
+    file_client::library_touched = 0;
     if (xyf_boot::refresh_catalog()) ++s.b_catalogs;
     key_ui::refresh_catalog();
 }
