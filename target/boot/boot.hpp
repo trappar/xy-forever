@@ -21,8 +21,8 @@ class Stock121PeerSession;
 //  - Commit and hand-off exactly as file boot (release after restore).
 //  - Set default (a saved startup pick): b sends the entry's id hash
 //    (xyf::state_write::item_set_default_by_id); a writes the next A/B state slot
-//    through Stock121ReadOnlySession::write_state_slot (the only write path),
-//    rescans and re-encodes the catalog, which b fetches again. Never on a normal boot.
+//    through Stock121ReadOnlySession::write_state_slot,
+//    rescans and re-encodes the catalog, which b fetches again. Never on a start with nothing to change.
 // key_ui hooks below run on b inside the menu loop.
 namespace xy_forever { namespace xyf_boot {
 static const uint32_t item_catalog = 0x10, item_boot_default = 0x11, item_boot_entry = 0x20;   // + index
