@@ -446,7 +446,7 @@
         {"name": "serial", "type": "bytes[16]", "doc": "unit USB serial, zero padded when unavailable; match it to the stock USB device after restart"}
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
-      "doc": "Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, that check ends and the uninstall starts (it checks again); any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A stale or unavailable token is refused. The device rechecks the selected source and stops before restoration if the confirmed destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
+      "doc": "Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, a request without a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A stale or unavailable token is refused. The device rechecks the selected source and stops before restoration if the confirmed destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
     },
     {
       "type": "0x23", "name": "boot.recovery", "symbol": "recovery", "class": "product", "since": "1.50", "switch": null,

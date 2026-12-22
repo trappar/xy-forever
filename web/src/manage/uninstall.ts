@@ -20,7 +20,7 @@ export async function stockVisible(serial: string, usb: Usb | undefined): Promis
   );
 }
 
-/** The copies the OP-XY may restore, in its order (target/menu/usb_menu_adopt.hpp check_sources): OS 1.2.1 from
+/** The copies an OP-XY that cannot preview its restore (before protocol 1.51) may restore, in its order: OS 1.2.1 from
  * upgrade/ (any os.ldr there counts: only its bytes say whether it is OS 1.2.1) or the library's OS 1.2.1 entry, then
  * the previous OS's entry, then the upgrade entry's. */
 const STOCK_COPIES = ['/yaffs2/upgrade/firmware/blackfin/bin', `${LIBRARY}/${STOCK_ID}`];

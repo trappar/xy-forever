@@ -273,9 +273,9 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual((self.root / 'xy-forever/recovery/os.ldr').read_bytes(), self.image)
 
     @pytest.mark.gate
-    def test_web_start_ends_the_uninstall_pages_check(self):
-        """The web's start while the device's Uninstall page runs its own check: the check ends and the uninstall
-        starts (it checks again). (Since the busy rule, the start answered busy and the web's Uninstall failed.)"""
+    def test_web_start_takes_over_the_uninstall_pages_check(self):
+        """The web's start while the device's Uninstall page runs its own check: that check goes on as the
+        uninstall. (Since the busy rule, the start answered busy and the web's Uninstall failed.)"""
         self.sim.set('a_slow_ms', 300)  # the page's check long enough to send the start in it
         self.uninstall_page()
         code, payload = self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))
