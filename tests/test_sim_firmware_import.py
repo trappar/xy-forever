@@ -149,6 +149,8 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(self.entry.exists())
         self.assertEqual(self.file.read_bytes(), firmware())
 
+    @pytest.mark.gate  # two firmware imports and a switch
+    @pytest.mark.uses('host/sim/')
     def test_a_switch_links_every_factory_file_to_its_blob_again(self):
         """Kept: a factory file is left alone only while its live name and its blob are one file. From 1.2.6 to 1.1.33+1,
         which has the same samples: one renamed over another (still read-only), one damaged and one whose blob was lost,
