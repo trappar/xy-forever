@@ -2,7 +2,7 @@
 import { patient } from './busy.ts';
 import type { Client, CallOptions, TransferOptions } from './client.ts';
 import { orMissing } from './errors.ts';
-import { TMP_ROOT, XYF_ROOT } from './paths.ts';
+import { LIBRARY_ROOT, TMP_ROOT, XYF_ROOT } from './paths.ts';
 import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
 const ROOT = XYF_ROOT,
   TMP = TMP_ROOT;
@@ -121,6 +121,8 @@ export class PackageSession {
     if (!/^[\x20-\x7e]{1,127}$/.test(name) || /[\\:]/.test(name) || /[. ]$/.test(name) || /bootloader/i.test(name))
       throw new Error('unsafe package name');
     const scratch = await this.scratch();
+    // A first setup that found no OS made no firmware/ for the rename to land in.
+    await this.mkdir(LIBRARY_ROOT);
     const sorted = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     // Each write checked the received bytes by SHA-256 and compared the file read back by CRC-32 (stream.ts), so
     // nothing is hashed again before the one publishing rename.
