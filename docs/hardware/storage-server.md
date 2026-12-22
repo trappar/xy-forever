@@ -54,6 +54,19 @@ or a span mismatch refuses. Unlink, rmdir and rename act on the link entry, so a
 Hardlinks resolve through `equivalent`. The content switch's managed links
 ([package transactions](../storage/package-transactions.md#content-retention-and-collection)) check six more stock dispatch tables on A (`managed_blob_link::creator_spans`) before calling the creator; the simulator models those links.
 
+## Read-only and read-write without a new mount
+
+A holds `/yaffs2` read-only and changes it in a read-write window. A mount reads the whole checkpoint back
+(160-200 ms), so the window changes the mounted volume in place, as upstream yaffs's remount does (`cold_storage.cpp`):
+
+- Open: only the read-only flag (`+0xe8`) and the media callbacks change.
+- Close: `889faf3c(device, path, 1)` flushes and saves the checkpoint, as unmount does first (`889fb096`, `889fb09c`);
+  then the flag and the deny gates.
+
+The full unmount and mount still run when the volume has no checkpoint (`+0xec`), when the folders of unlinked and
+deleted objects (`+0xdbc`, `+0xdc0`; a read-write mount empties them, `88a00c90`) are not empty, or when a handle is open
+(`889faffa`). The first change drops the checkpoint (`88a0500a`), so a power cut leaves what it left before.
+
 ## A install staging
 
 The [RAM-only A staging transport](a-install-staging.md) uses existing owned

@@ -272,7 +272,9 @@ bool write_identity() {
         {0x88a34522u, 0x28u, 0xcbc835c8u},  // media erase (dev +0x88)
         {0x88a34348u, 0x6u, 0xb7a27f39u},  // media mark-bad (dev +0x8c; stock self-loop)
         {0x88a0310cu, 0xb8u, 0x6d4ff08fu},  // tags marshall write (dev +0x9c after mount)
-        {0x88a030fau, 0x12u, 0xc80f666du}   // tags marshall mark-bad (dev +0xa8 after mount)
+        {0x88a030fau, 0x12u, 0xc80f666du},  // tags marshall mark-bad (dev +0xa8 after mount)
+        {0x889faf3cu, 0xaau, 0xe24dfb9bu},  // yaffs_sync (flush, checkpoint; the volume stays mounted)
+        {0x889faffau, 0x32u, 0x8158d19du}   // whether a handle is open on the device
     };
     return !xyf::spans::mismatch(spans);
 }
@@ -283,6 +285,37 @@ __attribute__((noinline)) int y_mount(U32 device, int read_only) {
 }
 __attribute__((noinline)) int y_unmount(U32 device) {
     return call<int(U32, const char*, int)>(0x889fb02cu)(device, "/yaffs2", 0);
+}
+__attribute__((noinline)) int y_sync(U32 device) {
+    return call<int(U32, const char*, int)>(0x889faf3cu)(device, "/yaffs2", 1);
+}
+__attribute__((noinline)) int y_busy(U32 device) { return call<int(U32)>(0x889faffau)(device); }
+// Between read-only and read-write without an unmount and a mount (each reads the whole checkpoint back, 160-200 ms):
+// yaffs's own remount (upstream yaffs_remount) only changes the flag, a read-only one after saving the checkpoint.
+// The checkpoint is what the next mount would read, so what is in memory already is what that mount would give.
+const U32 dev_mounted = 0xe4, dev_read_only = 0xe8, dev_checkpointed = 0xec, dev_unlinked = 0xdbc, dev_deleted = 0xdc0,
+          object_children = 0x68;
+// A read-write mount also deletes what these folders still hold (88a00c90, skipped read-only): then it is needed.
+bool nothing_left(U32 folder) { return folder && word(folder + object_children) == folder + object_children; }
+bool writable_in_place(U32 device, const U32 (&saved)[5]) {
+    if (word(device + dev_mounted) != 1 || word(device + dev_read_only) != 1 || !word(device + dev_checkpointed) ||
+        !nothing_left(word(device + dev_unlinked)) || !nothing_left(word(device + dev_deleted)) || y_busy(device))
+        return false;
+    const U32 tags[5] = {0, 0, 0, 0x88a0310cu, 0x88a030fau}; // what a mount puts in the empty slots
+    for (U32 i = 0; i != 5; ++i) word(device + slots[i]) = saved[i] ? saved[i] : tags[i];
+    word(device + dev_read_only) = 0;
+    XYF_SSYNC();
+    return true;
+}
+// What unmount does up to its checkpoint (889fb092..889fb0ac). False: nothing given up, unmount it as before.
+bool read_only_in_place(U32 device) {
+    if (word(device + dev_mounted) != 1 || y_busy(device) || y_sync(device) || !word(device + dev_checkpointed))
+        return false;
+    word(device + dev_read_only) = 1;
+    for (U32 i = 0; i != 5; ++i) word(device + slots[i]) = XYF_ADDR(U32, &deny_media_change);
+    XYF_SSYNC();
+    denied = 0;
+    return true;
 }
 }
 #include "cold_storage_direct_write.ipp"
@@ -387,16 +420,19 @@ Result Stock121ReadOnlySession::write_state_slot(const char* path, const service
     const U32 folder = direct_opendir("/yaffs2/xy-forever");
     if (!folder) return Result::write_refused;
     if (direct_closedir(folder)) return Result::write_refused;
-    step = 3;                                            // unmount read-only, gates still on
-    if (y_unmount(device_) || word(device_ + 0xe4)) return fail(Result::unmount);
-    mounted_ = false;
-    // Stock media callbacks for the write window only (+9c/+a8 are 0 and are
-    // filled by mount, exactly as the stock read-write mount does).
-    for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = saved_[i];
-    XYF_SSYNC();
-    step = 4;
+    step = 3;
     Result outcome = Result::ok;
-    const int rw = y_mount(device_, 0);
+    int rw = 0;
+    if (!writable_in_place(device_, saved_)) {           // unmount read-only, gates still on
+        if (y_unmount(device_) || word(device_ + 0xe4)) return fail(Result::unmount);
+        mounted_ = false;
+        // Stock media callbacks for the write window only (+9c/+a8 are 0 and are
+        // filled by mount, exactly as the stock read-write mount does).
+        for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = saved_[i];
+        XYF_SSYNC();
+        step = 4;
+        rw = y_mount(device_, 0);
+    }
     if (rw || word(device_ + 0xe4) != 1 || word(device_ + 0xe8) != 0) outcome = Result::mount;
     if (outcome == Result::ok) {
         step = 5;
@@ -426,7 +462,12 @@ Result Stock121ReadOnlySession::write_state_slot(const char* path, const service
             }
         }
     }
-    step = 8;                                            // unmount read-write (checkpoint)
+    step = 8;                                            // read-only again: the checkpoint
+    if (!rw && read_only_in_place(device_)) {
+        mounted_ = true;
+        step = 10;
+        return outcome;
+    }
     if (word(device_ + 0xe4) && (y_unmount(device_) || word(device_ + 0xe4))) {
         // Cannot leave a read-write mount behind: keep the stock callbacks, no
         // further storage use; the caller must not hand off (safe_to_handoff false).
@@ -456,7 +497,12 @@ Result Stock121ReadOnlySession::open_write_window(U32& step) {
     if (!fresh_ || !ready() || diagnostic_.handles) return Result::write_refused;
     step = 1;
     if (!identity() || !direct_identity() || !write_identity()) return Result::identity;
-    step = 2;                                            // unmount read-only, gates still on
+    step = 2;
+    if (writable_in_place(device_, saved_)) {
+        step = 4;
+        return Result::ok;
+    }
+    // Unmount read-only, gates still on.
     if (y_unmount(device_) || word(device_ + 0xe4)) return fail(Result::unmount);
     mounted_ = false;
     // Stock media callbacks (+9c/+a8 are 0 and are filled by mount, exactly
@@ -483,6 +529,7 @@ Result Stock121ReadOnlySession::open_write_window(U32& step) {
 }
 Result Stock121ReadOnlySession::close_write_window() {
     if (!fresh_ || media_guarded(device_)) return Result::lifecycle;       // window not open
+    if (read_only_in_place(device_)) return Result::ok;                    // still mounted: ready()
     if (word(device_ + 0xe4) && (y_unmount(device_) || word(device_ + 0xe4))) {
         diagnostic_.stage = Stage::failed;
         diagnostic_.result = Result::unmount;
@@ -495,6 +542,7 @@ Result Stock121ReadOnlySession::close_write_window() {
     return Result::ok;
 }
 Result Stock121ReadOnlySession::reopen_read_only() {
+    if (ready()) return Result::ok;                      // closed in place
     if (!fresh_ || !guarded_ || diagnostic_.stage == Stage::failed || diagnostic_.handles || mounted_ ||
         word(device_ + 0xe4) || !media_guarded(device_))
         return Result::lifecycle;

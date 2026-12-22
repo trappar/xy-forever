@@ -139,6 +139,8 @@ STORAGE_CALLS = {
     '889f963e',
     '889f9982',
     '889fae2e',
+    '889faf3c',
+    '889faffa',
     '889fb02c',
     '889fb50c',
     '889fb5e6',
@@ -471,7 +473,7 @@ def write_spans():
     text = target_source('cold_storage.cpp')
     return parse_spans(
         text[text.index('bool write_identity() {') : text.index('Result Stock121ReadOnlySession::begin_fresh(')],
-        8,
+        10,
         'Write',
     )
 
