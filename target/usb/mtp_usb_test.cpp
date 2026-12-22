@@ -1212,6 +1212,31 @@ void run() {
            stats().handler_in);
 }
 }
+// The host asks before the main loop's first pass after SET_CONFIGURATION (a menu start is busy for a second or more):
+// the packet completes in the stack's own urb and is answered like any other. What came before a new configuration
+// is dropped with the old one.
+static void first_request() {
+    std::vector<uint8_t> data, resp;
+    stack::boot();
+    REQUIRE(begin(stack::port));
+    enumerate();
+    const uint8_t hello[5] = {1, 2, 3, 4, 5};
+    const std::vector<uint8_t> first = container(1, op_get_device_info, 1, {}), next = container(1, 0x1002, 2, {1});
+    REQUIRE(stack::deliver(next.data(), uint32_t(next.size())) && stack::deliver(stack::ser_out, hello, 4));
+    stack::isr_event(6); // configured again: OpenSession and the four bytes above are the old configuration's
+    REQUIRE(stack::deliver(stack::ser_out, hello, 5));
+    REQUIRE(stack::deliver(first.data(), uint32_t(first.size())));
+    run_until_response(data, resp);
+    REQUIRE(get32(resp.data() + 8) == 1 && get16(resp.data() + 6) == rc_ok && data.size() > 40 && !session_open());
+    host_out(next);
+    run_until_response(data, resp);
+    REQUIRE(get32(resp.data() + 8) == 2 && get16(resp.data() + 6) == rc_ok);
+    uint8_t five[8] = {};
+    REQUIRE(serial_read(five, 8) == 5 && !memcmp(five, hello, 5));
+    REQUIRE(stats().urbs_dropped == 0);
+    leave();
+    REQUIRE(state() == State::off && stack::live.empty());
+}
 int main(int argc, char** argv) {
     if (argc > 1 && !strcmp(argv[1], "unmasked-free")) {
         unmasked_free();
@@ -1221,6 +1246,7 @@ int main(int argc, char** argv) {
     for (uint32_t n = 1; n != 16; ++n) REQUIRE(rx_service_allowed(n) == (n == 0xa || n == 8));
     session();
     session(); // begin and leave twice
+    first_request();
     marks();
     t2b::run();
     printf("%u checks passed\n", checks);

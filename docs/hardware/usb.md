@@ -60,6 +60,9 @@ USB timing and host enumeration still require device qualification.
   urbs are freed without callbacks; IN completes through `urb_sent` with status 2. Bus reset alone
   does not flush. Free only ring-held urbs; an urb from an old configuration must be freed, never
   recycled.
+- What arrived after the last configuration event belongs to the new configuration and is read; older urbs are
+  dropped. Serial bytes already copied out of their urbs stay, on purpose: an MTP program's bus reset must not drop a
+  command that was just sent over serial.
 - Suspend and disconnect both raise event `0xa`, whose flush (`88a08ab4`) also takes the endpoints away (each
   endpoint's address word and controller slot cleared). Resume (`0xc`) restores nothing, the host sends no
   SET_CONFIGURATION after it, and the stack ignores one for the configuration it holds (`88a09c30`); only a bus

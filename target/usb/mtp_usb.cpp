@@ -66,6 +66,8 @@ volatile uint32_t ring_head = 0, ring_tail = 0;         // head: interrupt, tail
 volatile uint32_t sent_count = 0;                   // urb_sent completions (interrupt)
 volatile uint32_t config_gen = 0;                   // event 6 bumps config_gen; 0xa / reset bump too
 volatile bool want_config = false, want_resume = false, cancel_flag = false, reset_flag = false;
+// Where the ring and the held list ended at the last such event: what came later belongs to the new configuration.
+volatile uint32_t ring_old = 0, held_old = 0;
 volatile uintptr_t g_dev = 0;
 // suspended: a 0xa came after a configuration (no bus reset since). A resume (0xc) then finds the stack without
 // endpoints: the 0xa took them down as a deconfigure does (88a08ab4 clears each endpoint's address, 88a0c398
@@ -148,6 +150,11 @@ uint32_t get32(const uint8_t* p) { return get16(p) | get16(p + 2) << 16; }
 uint8_t pattern(uint64_t i) { return uint8_t(i * 7u + (i >> 9)); }
 
 // ---- interrupt side ---------------------------------------------------------------------
+void new_generation() {
+    ++config_gen;
+    ring_old = ring_head;
+    held_old = held_head;
+}
 int on_event(uintptr_t dev, uint32_t code) {
     // deconfigure (0xa), stop (0xf) and every SET_CONFIGURATION (6/7) flush all endpoints
     // (88a08ab4 -> 88a095a8): queued/active OUT urbs freed by the stack, IN completed through urb_sent.
@@ -158,21 +165,21 @@ int on_event(uintptr_t dev, uint32_t code) {
     // A resume (0xc) after a suspend's 0xa brings no SET_CONFIGURATION: pump() has the stack raise one.
     if (code == 6 || code == 7) {
         g_dev = dev;
-        ++config_gen;
+        new_generation();
         want_config = true;
         want_resume = false;
         configured_bus = true;
         suspended = false;
         setup_seen = true;
     } else if (code == 0xa) {
-        ++config_gen;
+        new_generation();
         want_config = want_resume = false;
         suspended = configured_bus;
     } else if (code == 0xc && suspended && g_dev) {
         want_resume = true;
         suspended = false;
     } else if (code == 4) {
-        ++config_gen;
+        new_generation();
         want_config = want_resume = false;
         configured_bus = suspended = false;
         ++g_stats.resets_bus;
@@ -277,15 +284,17 @@ int on_recv_setup(Urb* ep0) {
 }
 
 // ---- main-loop side ---------------------------------------------------------------------
-void free_ours() {                       // urbs pump() still holds (taken from the ring, not requeued)
+// Urbs pump() still holds (taken from the ring, not requeued), up to these two ends. After a configuration that is
+// what came before it: a host's first request can come before our first pass (a menu start is busy for a
+// second or more), in the stack's own urb, and is read as a stranger's.
+void free_ours(uint32_t ring_end, uint32_t held_end) {
     // Masked throughout: the stock heap has no lock and the USB interrupt mallocs, and the
     // interrupt may push to the ring while we read ring_head. Longest masked section of the driver:
     // at most kRing (16) free_urb calls, each one buffer free and one urb free in the stock heap.
     const uint32_t m = g_port->mask();
-    for (uint32_t t = ring_tail; t != ring_head; ++t) g_port->free_urb(ring[t % kRing]);
-    ring_tail = ring_head;
-    for (uint32_t t = held_tail; t != held_head; ++t) g_port->free_urb(held[t % kHeld]);
-    held_tail = held_head;
+    // By the difference: a pass the event came into may have read past the end already.
+    for (; int32_t(ring_end - ring_tail) > 0; ring_tail = ring_tail + 1) g_port->free_urb(ring[ring_tail % kRing]);
+    for (; int32_t(held_end - held_tail) > 0; held_tail = held_tail + 1) g_port->free_urb(held[held_tail % kHeld]);
     if (serial_in_urb) {
         serial_stale = serial_in_urb;
         serial_in_urb = 0;
@@ -655,6 +664,7 @@ bool begin(const Port& port) {
     want_config = want_resume = cancel_flag = reset_flag = false;
     sring_head = sring_tail = 0;
     held_head = held_tail = 0;
+    ring_old = held_old = 0;
     serial_in_urb = serial_stale = 0;
     copy(line_coding, kLineCoding, 7);
     configured_bus = suspended = setup_seen = false;
@@ -682,7 +692,7 @@ void leave(bool) {
     const Port& port = *g_port;
     port.stop(kStopKeepTimer); // teardown through our driver; flags 0x200: no class unregister
     port.unregister_driver(&g_driver);
-    free_ours(); // the urbs we hold (taken from the ring, not requeued)
+    free_ours(ring_head, held_head); // everything: USB is stopped
     g_state = State::off;
     g_port = 0;
 }
@@ -745,6 +755,7 @@ uint32_t pump() {
                     ring_tail = ring_tail + 1;
                     requeue(u);
                 }
+            else ring_old = ring_head; // not configured yet: free_ours() below drops it
             rx_off = h_left = 0;
         }
     }
@@ -764,7 +775,7 @@ uint32_t pump() {
     if (config_gen != main_gen || want_config) {
         // Deconfigured or reconfigured: the stack forgot our queued urbs; free the held ones.
         if (g_state == State::configured) ++g_stats.deconfigures;
-        free_ours();
+        free_ours(ring_old, held_old);
         g_state = State::started;
         main_gen = config_gen;
         if (want_config) {
