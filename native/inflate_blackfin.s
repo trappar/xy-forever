@@ -5,9 +5,10 @@
 //     40 next (out): 0 the input is low, 1 the block's end, 2 a symbol for the careful decoder, nothing of it taken: one
 //     the tables leave out or that is an error, or one that meets the window's or the member's end.
 // So every error is found and named by the careful decoder alone.
-// A refill takes no branch (whether one is needed is a coin toss, and a wrong guess costs as much as a literal): the
-// next four bytes, at any address, go in above the bits there are, and in moves by the whole bytes that fitted. The
-// bits it reads twice are the same bits. After it R7 holds 24 or more, enough for two root literals.
+// A refill takes no branch (whether one is needed is a coin toss, and a wrong guess costs 4 to 8 cycles): the next
+// four bytes, at any address (half a cycle more when it is no multiple of 4), go in above the bits there are, and in moves by the
+// whole bytes that fitted. The bits it reads twice are the same bits. After it R7 holds 24 or more, enough for two
+// root literals.
 // A pointer register written from a data register stalls a use of it in the next four cycles: a literal is stored
 // while the next one's table entry is looked up.
 // R7: the next input bits; R6: how many, in its low six bits (what is above them is of no use to anybody). R2: the
