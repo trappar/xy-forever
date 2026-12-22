@@ -482,7 +482,16 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     // renamed: the manifest's name and files.sha256's line for it, published together; the image copied on the device
     await expect(renameFirmware(client, added.id, 'OP-XY 1.2.1')).rejects.toThrow(/already: choose another name/);
     await expect(renameFirmware(client, 'opxy-121', 'Mine')).rejects.toThrow(/Only a firmware added before/);
+    // what an older website's cut upload and a cut rename left: swept after a package session
+    const tmp = '/yaffs2/xy-forever/tmp';
+    for (const left of ['mtp-0123456789abcdef', 'rename-0123456789abcdef'])
+      for (let i = 0; i < 8; ++i) seed(`${tmp}/${left}/content/${i}`, 'x');
     await renameFirmware(client, added.id, 'My Renamed');
+    // its end starts the OP-XY's sweep, which never takes a folder made now (the next rename's copy) for a leftover
+    const running = `${tmp}/rename-fedcba9876543210`;
+    await client.makeDir(running);
+    for (let i = 0; i < 300; ++i) await client.listDir('/yaffs2'); // the sweep takes a step per turn
+    expect(existsSync(host(running))).toBe(true);
     const manifest = readFileSync(join(folder, 'manifest.json'));
     expect(JSON.parse(manifest.toString('utf8'))).toMatchObject({
       name: 'My Renamed',
@@ -497,6 +506,13 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect((await libraryBases(client)).find((b) => b.id === added.id)?.name).toBe('My Renamed');
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
     await renameFirmware(client, added.id, 'My Firmware'); // back, for the tests after
+    expect(new Uint8Array(readFileSync(join(folder, 'os.ldr')))).toEqual(newer);
+    await expect
+      .poll(async () => {
+        await client.listDir('/yaffs2');
+        return readdirSync(host(tmp)).filter((n) => /^(mtp|rename)-/.test(n));
+      })
+      .toEqual([]);
   });
 
   test('a prepared pick of a base also picks it to boot next, past a saved record, as the menu does', async () => {

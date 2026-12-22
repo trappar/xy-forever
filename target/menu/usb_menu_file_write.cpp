@@ -1,6 +1,7 @@
 // XY Forever USB service (usb_menu.hpp): FILE_DELETE/RMDIR/MKDIR/RENAME/COPY/WRITE, FILE_LIST, FILE_READ_STREAM.
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_transport.hpp"
+#include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_stream.hpp"
 namespace usb_service {
@@ -49,6 +50,7 @@ void file_change(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length) 
     else if (!confirmed) code = P::s_sha;
     else if ((code = enter_writes()) == P::s_ok) {
         storage_used = 1;
+        if (type == P::t_make_dir) sweep_yield_to(path);
         code = file_client::change(op, path, error, mounted);
         writes_due = 1;
         writes_ms = now();
@@ -114,6 +116,7 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (!a_serving()) code = P::s_link;
     else if ((code = file_client::copy_target(to, error, mounted)) == P::s_ok) {
         storage_used = 1;
+        sweep_yield_to(to);
         put_expected = 0;
         result.put_ok = 0;                             // the staging holds the copy now
         say("Copying a file...", to, "Do not unplug or power off.");

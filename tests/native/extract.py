@@ -103,6 +103,7 @@ def persist():
             line(usb, 'bool startup_busy() {'),
             function(usb, 'bool external_change_blocked() {'),
             function(usb, 'bool serial_change(U32 type) {'),
+            function(usb, 'void sweep_yield() {'),
             function(usb, 'uint32_t mtp_window() {'),
             function(usb, 'void frame_id(char* out,'),
             function(usb, 'void menu_converge(uint8_t seq,'),

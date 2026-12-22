@@ -29,6 +29,7 @@ volatile U32 mtp_pass_ms XYF_DATA = 0; // the composite's longest menu-loop pass
 volatile U32 mtp_on XYF_DATA = 0; // the session is enabled
 static uint32_t mtp_window() { // the first change: A's write window
     if (external_change_blocked()) return P::s_busy;
+    sweep_yield();
     U32 code = enter_writes();
     if (code == P::s_ok) {
         storage_used = 1;

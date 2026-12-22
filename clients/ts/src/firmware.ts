@@ -258,7 +258,8 @@ export async function renameFirmware(
     hex(await sha256(manifest)),
   );
   // The entry's other files copied on the device first (file.copy waits while a package session is open), beside the
-  // session's scratch folders so that its sweep leaves them; then, in the session, the two records and one rename.
+  // session's scratch folders so that its sweep leaves them (the OP-XY's own removes a tmp/rename-* cut short, and ends
+  // when the folder is made: usb_menu_job_slot.cpp sweep_yield); then, in the session, the two records and one rename.
   const staged = `${TMP_ROOT}/rename-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
   try {
     await client.makeDir(staged, options);

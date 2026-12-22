@@ -141,6 +141,8 @@ void walk_begin(Walk& w, const char* root);
 U32 walk_step(Walk& w, uint8_t* page, U32 room);
 extern volatile U32 gc_defer_ms;
 extern volatile U32 boot_sweep;
+void sweep_yield();
+void sweep_yield_to(const char* path);
 void boot_sweep_turn();
 extern xl::Times save_times;
 extern volatile U32 save_active;
