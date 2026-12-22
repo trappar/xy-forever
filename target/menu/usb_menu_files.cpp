@@ -337,7 +337,7 @@ void settle_writes(bool catalog) {
     }
     settle_end(v, catalog);
 }
-// The same close at the mod job's end without waiting in op 9: yaffs's
+// The same close at a job's end without waiting in op 9: yaffs's
 // checkpoint after megabytes took 0.3 s to about 17 s on the device, and B's loop answered no USB
 // meanwhile (not even HELLO). settle_turn, every pass, ends it once A answered or the bound passed (then
 // no catalog fetch: it would find the request still out and end the link; a late answer frees it).

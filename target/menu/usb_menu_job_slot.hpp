@@ -140,8 +140,7 @@ bool busy_refuses(U32 type, bool later);
 bool join(char* out, const char* a, const char* b, const char* c = "");
 U32 decimal_text(char* at, U32 v);
 // ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit
-const U32 one_entry = 6 + file_client::max_name;
-// calls per sweep
+const U32 one_entry = 6 + file_client::max_name; // a file.list page of one entry
 enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
 bool tree_begin(Tree& t, const char* folder);
 U32 tree_change(U32 op, const char* path);

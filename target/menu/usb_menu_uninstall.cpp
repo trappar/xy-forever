@@ -361,7 +361,6 @@ static __attribute__((noinline)) void uninstall_rehearsal() {
     ::xyf_sim::log("uninstall: rehearsal: the stock boot write skipped");
 #endif
 }
-#else // stock OS 1.2.1, from the boot partition just written
 #endif
 // the next copy (un_source), after one missing or not stock 1.2.1. None left: the uninstall fails, saying there
 // is no OS to restore (or that the stock copy there differs).

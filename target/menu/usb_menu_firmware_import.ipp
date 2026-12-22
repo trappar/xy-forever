@@ -1,5 +1,5 @@
-// Part of usb_menu_pack_members.cpp. Firmware uses the pack reader, job exclusion, progress records,
-// STOP and publication. Only os.ldr gets a library path; each factory member is a hash reference.
+// Part of usb_menu_pack_members.cpp. Firmware uses the pack reader, job exclusion, STOP and
+// publication. Only os.ldr gets a library path; each factory member is a hash reference.
 namespace sr = xyf::stock_recovery;
 static const char factory_prefix[] = "firmware/blackfin/content/";
 static const char firmware_root[] = "/yaffs2/xy-forever/firmware";

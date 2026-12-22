@@ -357,7 +357,7 @@ void adopt_view(JobView& v) {
     v.error = a.step == ad_ended ? a.error : 0u;
     v.status = a.code;
 }
-// JOB_STATUS of the adoption: as the mod job's fields (see above).
+// JOB_STATUS of the adoption.
 void adopt_status(uint8_t seq, U32 want) {
     const AdoptSlot& a = aslot();
     JobView v;

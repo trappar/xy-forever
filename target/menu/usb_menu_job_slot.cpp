@@ -242,10 +242,6 @@ int ContentIo::absent(const char* path) {
     if (code == P::s_link) link = 1;
     return code == P::s_not_found ? 1 : code == P::s_storage ? 0 : -1;
 }
-// The jobs' shared storage IO, each call one bounded file-client request.
-
-// The idle collector normally reads only; open the existing window just for a
-// proven-unreferenced blob's unlink, as tree_change does for scratch cleanup.
 
 static_assert(menu_log_area + menu_log_bytes == mtp_slot, "the menu log's slot, then the MTP session's");
 extern const char job_tmp[] = "/yaffs2/xy-forever/tmp";
@@ -396,7 +392,7 @@ static bool inside(const char* path, const char* folder) { // folder/... (folder
     for (; folder[i]; ++i)
         if (path[i] != folder[i]) return false;
     return path[i] == '/' && path[i + 1];
-} // a file.list page of one entry
+}
 const U32 sweep_cap = 600;
 static const char gone_head[] = "pkg-v1-delete-"; // a deleted pack's or firmware's folder in tmp/ (pj_move)
 static bool gone_folder(const char* name) {
@@ -433,9 +429,6 @@ bool tree_begin(Tree& t, const char* folder) {
     t.left = t.single = 0;
     return true;
 }
-// One step, depth first, the root last: the next entry's unlink, the empty folder's rmdir or nothing (a folder: into
-// it). At most one change per call; only paths under tmp/. kept: page's size, if nothing else writes to it until the
-// tree is gone: read full, its entries used up over the next steps. 0: only this call's, one entry of it used.
 U32 tree_change(U32 op, const char* path) {
     uint32_t error = 0;
     U32 code = enter_writes();
@@ -444,6 +437,9 @@ U32 tree_change(U32 op, const char* path) {
     writes_ms = now();
     return code;
 }
+// One step, depth first, the root last: the next entry's unlink, the empty folder's rmdir or nothing (a folder: into
+// it). At most one change per call; only paths under tmp/. kept: page's size, if nothing else writes to it until the
+// tree is gone: read full, its entries used up over the next steps. 0: only this call's, one entry of it used.
 U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 kept) { // files: one more per file unlinked
     U32 n = xt::length(t.path);
     if (!kept) t.left = 0;
@@ -797,7 +793,6 @@ void boot_sweep_turn() {
 xl::Times save_times XYF_DATA = {};
 volatile U32 save_active XYF_DATA = 0; // a menu Save holds save_times
 void save_lap(U32 part) { xl::lap(save_times, now(), part); }
-// after the content switch's slot
 
 void job_pump() {
     // The slot's job only (job_running() also covers the pack import).

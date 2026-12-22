@@ -13,9 +13,6 @@
 namespace usb_service {
 // B owns the file session until the pack is published or scratch cleanup ends.
 
-// The record: version=1, sha256= the header's ciphertext digest, then source= the .tfw it was imported from
-// and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs), then
-// bytes= its unpacked size (every member's), which the Content page's disk figure counts.
 volatile U32 pack_import_phase XYF_DATA = pack_idle;
 U32 pack_import_done XYF_DATA = 0;
 U32 pack_import_total XYF_DATA = 0;

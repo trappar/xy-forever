@@ -32,8 +32,6 @@ struct PackJob {
     };
 };
 extern PackJob pack_job;
-// a busy window (a close still out) is waited for this long
-
 static inline bool pack_job_latest() { return pack_job.id && pack_job.id == job_counter; }
 bool pack_job_running();
 void pack_job_end(U32 error, U32 code);

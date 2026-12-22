@@ -289,7 +289,7 @@ static U32 pack_import_member_index(const PackImportJob& j) { return j.member <<
 // the import's count, as the progress screen (its bar, percent and "X of Y") and job.status show it: its files,
 // each seven eighths done when extracted (its reference: a resumed import's too) and whole when linked (dc, 1 816
 // files: extracting took 345 s, linking 63 s; eighths: no division on B), so it rises from the first member to the
-// end with no pause at the total while linking runs. Before, it read 0 until linking began while the bar moved by time.
+// end with no pause at the total while linking runs.
 U32 pack_import_count() {
     if (!pack_import_active) return pack_import_done;
     const PackImportJob& j = import_job();
@@ -403,8 +403,8 @@ static void pack_import_step(PackImportJob& j) {
         j.step = ps_blobs;
         break;
     case ps_blobs: {
-        // One step is one request (a link, a rename, or a read of a blob that was there): steps for a slice per pass,
-        // as the mod job does, instead of one step per menu loop pass. USB and the menu still run between slices.
+        // One step is one request (a link, a rename, or a read of a blob that was there): steps for a slice per pass.
+        // USB and the menu still run between slices.
         const U32 start = now();
         do {
             if (j.member == j.archive.count) j.step = ps_record;
