@@ -262,9 +262,15 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual(blob.read_bytes(), packs.SAMPLE)
         self.assertEqual(self.check(), (1, 1))
 
-    @pytest.mark.gate  # a boot without room for it, then the same upload imported
+    @pytest.mark.gate  # two boots that cannot import it, then the same upload imported
     @pytest.mark.uses('host/sim/')
     def test_low_space_keeps_a_good_upload_for_the_next_start(self):
+        self.restart()
+        self.edited.chmod(0)
+        self.boot(shown=False)  # the factory content cannot be saved, so nothing is imported yet
+        self.assertFalse((self.base / 'content-official/managed.sha256').exists())
+        self.assertTrue(self.archive.exists())
+        self.edited.chmod(0o644)
         self.restart()
         self.sim.set('statfs_block_bytes', 4096)
         self.sim.set('statfs_free_blocks', 8)

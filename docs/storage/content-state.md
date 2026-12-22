@@ -58,7 +58,8 @@ again so edits made since setup survive. Missing files are omitted. With an over
 catalog comes from the saved official copy. The job verifies and seals each blob before replacing
 the live name with an alias to the same bytes. It publishes each updated list from verified scratch
 by atomic rename. The last one, `content-official/managed.sha256`, marks migration complete. A cut
-before this rename repeats the work safely.
+before this rename repeats the work safely. When it fails (a full OP-XY), the uploads stay queued and the OP-XY
+starts, unless its startup firmware is one of them.
 
 A firmware with `"kind":"official","content":"factory"` gets its complete list from
 `firmware/<id>/content.sha256`. Open-XY entries add their files to the migrated 1.2.1 baseline, with

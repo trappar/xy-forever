@@ -251,7 +251,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.why = why;
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
-    sv.verified = sv.migrated = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
+    sv.verified = sv.migrated = sv.waiting = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware

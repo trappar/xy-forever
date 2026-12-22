@@ -51,7 +51,7 @@ struct Save {
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
     uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
-    uint32_t migrated, verified;
+    uint32_t migrated, verified, waiting; // waiting: no factory set saved, so no firmware import in this plan
     uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
@@ -485,7 +485,8 @@ uint32_t pack_scan_step() {
             if (firmware) continue; // let the requested deletion run, then admit the overflow at next boot
             return fail("Firmware library full. Remove a firmware first.");
         }
-        xpk::add(pk_plan, base_doomed(row) ? xpk::op_delete : xpk::op_import, xpk::inbox_first + i);
+        if (base_doomed(row)) xpk::add(pk_plan, xpk::op_delete, xpk::inbox_first + i);
+        else if (!sv.waiting) xpk::add(pk_plan, xpk::op_import, xpk::inbox_first + i);
     }
     if (late != ~0u) { // the default's delete, then a collect (its blobs), run after the switch: the plan's last steps
         const uint32_t row = xpk::max_packs + late;
@@ -511,7 +512,8 @@ uint32_t pack_scan_step() {
         sv.late = 2;
     }
     // OP-XY 1.2.1 added again may take the place of a damaged or changed entry: its content follows when it starts.
-    for (uint32_t i = 0; sv.why != why_once && xg::same(sv.base, adopt_id) && i != pk_actual.firmware_count; ++i)
+    for (uint32_t i = 0;
+         sv.why != why_once && !sv.waiting && xg::same(sv.base, adopt_id) && i != pk_actual.firmware_count; ++i)
         if (xg::same(pk_actual.firmware[i].source, adopt_id) &&
             !xg::same(pk_actual.firmware[i].id, xyf::stock_recovery::upload)) {
             sv.ops |= xc::op_switch;
@@ -1050,7 +1052,14 @@ uint32_t converge_follow() {
             sv.stage = sv_check;
             return 1;
         }
-        if (v.id != sv.job || v.state != 2 || v.phase != 8) return fail("Could not save factory content.");
+        if (v.id != sv.job || v.state != 2 || v.phase != 8) { // the imports fail, as in firmware_failed
+            const char* base = config_startup();
+            const uint32_t startup = base ? index_of(base) : ~0u;
+            if (startup != ~0u && xyf_boot::catalog()->items[startup].flags & xyf::catalog::flag_pending)
+                return fail("Could not save factory content.");
+            usb_menu::menu_log_event("Factory content not saved:", "firmware uploads stay queued");
+            sv.waiting = 1;
+        }
         sv.migrated = 1;
         sv.stage = sv_check;
         run.title = "Applying changes";
