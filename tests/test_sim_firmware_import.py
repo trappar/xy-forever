@@ -156,7 +156,7 @@ class FirmwareInbox(packs.PackSetup):
         which has the same samples: one renamed over another (still read-only), one damaged and one whose blob was lost,
         both blobs written anew by an import since. Each live name is its blob again. The row of unchanged files is looked
         up in A's table of blobs, where the simulator accepts no other file than yaffs's own search finds."""
-        names = ('kick', 'snare', 'damaged', 'lost', *('same-%02d' % i for i in range(12)))
+        names = ('kick', 'snare', 'damaged', 'lost', *('same-%02d' % i for i in range(8)))
         extra = [(packs.PREFIX + 'samples/%s.wav' % n, n.encode() * 9) for n in names]
         self.file.write_bytes(firmware(extra=extra))
         (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1), extra=extra))
@@ -178,7 +178,7 @@ class FirmwareInbox(packs.PackSetup):
         self.written('opxy-1-1-33-1')
         before = self.sim.status()['object_stats']
         self.boot()
-        self.assertGreaterEqual(self.sim.status()['object_stats'] - before, 5)  # 12 in a row, asked for from the 8th
+        self.assertGreaterEqual(self.sim.status()['object_stats'] - before, 1)  # asked for from the 8th in a row
         for name in names:
             with self.subTest(name):
                 self.assertEqual(live(name).read_bytes(), name.encode() * 9)

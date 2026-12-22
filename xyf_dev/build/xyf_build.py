@@ -732,6 +732,7 @@ def check_boot_reservations(boot):
         for begin, end in (
             (MODULE, WIDE_STACK_END),
             STAGE2_WINDOW,
+            BLOB_TABLE,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
             (CARRY, END),

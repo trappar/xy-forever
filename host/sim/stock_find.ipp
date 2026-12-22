@@ -84,6 +84,15 @@ void add_blob_object(const std::string& name, const std::string& where, uint32_t
     w32(at + 0x28, 1);
     w32(at + 0x64, hardlink_of(where).empty() ? object_type(where) : 4u);
 }
+timespec blobs_time() { // the host folder's last change
+    struct stat st;
+    if (lstat(blobs_path().c_str(), &st)) return {0, 0};
+#if defined(__APPLE__)
+    return st.st_mtimespec;
+#else
+    return st.st_mtim;
+#endif
+}
 // A changed what this path names (stock_files.ipp): its record goes or comes as yaffs's does.
 void blob_changed(const std::string& where) {
     if (!blob_objects.folder || parent_of(where) != blobs_path()) return;
@@ -91,16 +100,11 @@ void blob_changed(const std::string& where) {
     const auto file = blob_objects.files.find(name);
     if (file != blob_objects.files.end()) drop_blob_object(file);
     if (object_type(where)) add_blob_object(name, where);
+    blob_objects.read = blobs_time(); // no need to read the folder for this one
 }
 // Every record as the folder is: at A's lookup of the folder, once a test or A changed it.
 void blobs_read() {
-    struct stat st;
-    if (lstat(blobs_path().c_str(), &st)) return;
-#if defined(__APPLE__)
-    const timespec changed = st.st_mtimespec;
-#else
-    const timespec changed = st.st_mtim;
-#endif
+    const timespec changed = blobs_time();
     if (changed.tv_sec == blob_objects.read.tv_sec && changed.tv_nsec == blob_objects.read.tv_nsec) return;
     blob_objects.read = changed;
     std::map<std::string, uint32_t> now;

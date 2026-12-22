@@ -117,6 +117,19 @@ TEST_CASE("blob table: a table kept over a change never answers with another fil
     bt::start(s, y, folder);
     CHECK(bt::find(s, y, sha(1).c_str()) == gone);
     CHECK(!bt::find(s, y, sha(3).c_str()));
+    y.put(kept + bt::object_kind, 3); // the same name, no file any more
+    CHECK(!bt::find(s, y, sha(4).c_str()));
+}
+
+TEST_CASE("blob table: an entry that is no object of the folder ends the list") {
+    Yaffs y(4);
+    const uint32_t deep = y.add(sha(1)), other = y.add(sha(2)), top = y.add(sha(3));
+    y.put(other + 0x1c, 0);
+    bt::State s = started(y);
+    CHECK(!bt::find(s, y, sha(1).c_str()));
+    CHECK(bt::find(s, y, sha(3).c_str()) == top);
+    CHECK(s.count == 1);
+    CHECK(deep == y.walk(sha(1))); // yaffs still has it
 }
 
 TEST_CASE("blob table: full, and a list without an end") {

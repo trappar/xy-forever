@@ -11,7 +11,7 @@ import test_simulator as S
 
 QUERY_CLASS, STAT = 0x11907388, 0x22
 RENAME_FROM, RENAME_TO = 0x52464E52, 0x4F544E52  # file_engine.hpp
-BLOBS = '/yaffs2/xy-forever/blobs/'
+BLOBS, LOG = '/yaffs2/xy-forever/blobs/', '/yaffs2/xy-forever/log/'
 FOUND, MISSING = (0, 0), (-1, 2)
 WORTH = 8  # stats in a row before A reads the folder (storage_server_blobs.ipp blobs_worth)
 
@@ -64,6 +64,9 @@ class BlobStats(unittest.TestCase):
         every = names(16)
         for name in every:
             (folder / name).write_bytes(name.encode())
+        for made in 'upgrade', 'xy-forever/log':
+            (self.dir / 'yaffs2' / made).mkdir(exist_ok=True)
+        (self.dir / 'yaffs2/xy-forever/log/link').symlink_to('../../upgrade/x.tfw')
         self.connect(startup_ready=True)
         self.write_entry()
         full = len(every) - (WORTH - 1)
@@ -81,10 +84,14 @@ class BlobStats(unittest.TestCase):
         self.assertEqual(self.a_request(S.PARTITION_CLASS, 0x2D, fd), (0, 0))
         self.assertEqual(self.look(every), full)
 
-        self.assertEqual(self.a_request(S.PARTITION_CLASS, 9), (3, 0))  # the window closed: the volume stays mounted
+        # A refused change mounts blobs/ again and is not itself a change: only the count of mounts drops the table.
+        self.assertEqual(self.a_request(S.PARTITION_CLASS, 9), (3, 0))
+        self.assertTrue(self.command(S.FILE_WRITE_ITEM))  # the write entry, its window not open yet
+        self.assertEqual(self.a_request(S.PARTITION_CLASS, 8), (0, 0))
+        self.assertEqual(self.look(every), full)
         mounts = self.sim.status()['rw_mounts']
-        self.sim.set('fail_mount', 2)  # the next window unmounts and mounts instead of a change in place
-        self.write_entry()
+        self.sim.set('fail_mount', 2)  # the window opens by an unmount and a mount instead of a change in place
+        self.assertEqual(self.a_request(S.PATH_CLASS, 0x29, 0x8301, path=LOG + 'link'), (-1, S.EACCES))
         self.sim.set('fail_mount', 0)
         self.assertGreater(self.sim.status()['rw_mounts'], mounts)
         self.assertEqual(self.look(every), full)
