@@ -119,7 +119,7 @@ void keep(Limits& to, const Limits& from) {
 }
 }
 
-Status list(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Listing& listing, bool whole,
+Status list(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Listing& listing, Check check,
             Work* work) {
     listing.index = listing.count = 0;
     if (!reader.read || !entries || !limits.entries || !limits.member_bytes || !limits.total_bytes ||
@@ -154,14 +154,14 @@ Status list(const Reader& reader, const Limits& limits, Entry* entries, U32 capa
     listing.cursor = listing.directory_offset = directory_offset;
     listing.count = count;
     listing.total = 0;
-    listing.whole = whole;
+    listing.check = check;
     return Status::ok;
 }
 Status list_next(Listing& listing, Work* work) {
     const Reader& reader = listing.reader;
     const Limits& limits = listing.limits;
     Entry* const entries = listing.entries;
-    const bool whole = listing.whole;
+    const bool names = listing.check != Check::directory;
     const U32 index = listing.index, offset = listing.offset;
     if (index == listing.count) return Status::argument;
     U32 cursor = listing.cursor, total = listing.total;
@@ -204,7 +204,7 @@ Status list_next(Listing& listing, Work* work) {
     const Status status = extras(reader, cursor + 46 + entry.name_size, extra_size, work);
     if (status != Status::ok) return status;
     entry.data_offset = entry.local_end = 0; // (locate's)
-    for (U32 previous = 0; whole && previous != index; ++previous) {
+    for (U32 previous = 0; names && previous != index; ++previous) {
         if ((previous & 31u) == 31u && !checkpoint(work)) return Status::cancelled;
         const Entry& other = entries[previous];
         U32 a = entry.name_size - (entry.directory ? 1 : 0), b = other.name_size - (other.directory ? 1 : 0);
@@ -223,7 +223,7 @@ Status list_next(Listing& listing, Work* work) {
 Status list_end(const Listing& listing, Archive& archive, Work* work) {
     const Reader& reader = listing.reader;
     Entry* const entries = listing.entries;
-    const bool whole = listing.whole;
+    const bool whole = listing.check == Check::whole;
     archive.entries = 0;
     archive.count = 0;
     archive.total_bytes = 0;
@@ -261,16 +261,24 @@ Status list_end(const Listing& listing, Archive& archive, Work* work) {
     return Status::ok;
 }
 
-Status open(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive, Work* work) {
+static Status open_checked(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive,
+                           Check check, Work* work) {
     archive.entries = 0;
     archive.count = 0;
     Listing listing;
     // The directory first, then (list_end) the local headers: a reader with a read-ahead cache (the pack import's)
     // reads each part in order instead of jumping between them for every entry.
-    Status status = list(reader, limits, entries, capacity, listing, true, work);
+    Status status = list(reader, limits, entries, capacity, listing, check, work);
     while (status == Status::ok && listing.index != listing.count) status = list_next(listing, work);
     if (status == Status::ok) status = list_end(listing, archive, work);
     return cancelled(work) ? Status::cancelled : status;
+}
+Status open(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive, Work* work) {
+    return open_checked(reader, limits, entries, capacity, archive, Check::whole, work);
+}
+Status open_index(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive,
+                  Work* work) {
+    return open_checked(reader, limits, entries, capacity, archive, Check::names, work);
 }
 Status locate(const Archive& archive, Entry& entry, Work* work) {
     if (entry.local_end) return Status::ok;

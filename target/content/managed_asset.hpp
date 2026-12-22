@@ -11,9 +11,18 @@ namespace ml = xy_forever::managed_blob_link;
 struct File {
     uint32_t device, inode, size;
     bool sealed; // no write bits: a blob, or a name linked to one
+    bool blob;   // mode exactly 0444, as a blob is stored
 };
 static inline bool same_file(const File& a, const File& b) {
     return a.inode && a.inode == b.inode && a.device == b.device && a.size == b.size;
+}
+// The one rule for "this blob is held" (path: blob_path of its SHA-256): a regular file of mode 0444 and its size. Every
+// writer hashes a blob's bytes before it gets that name, and seals it; the bytes are not read again here (the stock
+// recovery check does that). 1 held, 0 not, -1 unknown (the request failed).
+template<class Io> static int held(Io& io, const char* path, uint32_t size) {
+    File file;
+    const int absent = io.stat_asset(path, file);
+    return absent < 0 ? -1 : !absent && file.blob && file.size == size;
 }
 enum Result : int { more = 0, ready = 1, storage = -1, damaged = -2 };
 enum Stage : uint32_t {

@@ -235,13 +235,15 @@ U32 pack_import_admit(PackImportJob& j) {
     // manifest member alone: zip::open reads every member's local header too, 7 s for a 226 MB pack in one pass
     if (j.peek) {
         sp::admit_begin(j.admission);
-        return pack_import_status(zip::list(zip_reader, sp::limits(), j.entries, 4096, j.listing, false, &j.work));
+        return pack_import_status(
+            zip::list(zip_reader, sp::limits(), j.entries, 4096, j.listing, zip::Check::directory, &j.work));
+    }
+    if (j.firmware.id[0]) { // most of its files are held already: only those unpacked have their local header read
+        const auto opened = zip::open_index(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
+        if (opened != zip::Status::ok) return pack_import_status(opened);
+        return j.source.settle() ? firmware_admit(j) : U32(P::s_storage);
     }
     auto status = zip::open(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
-    if (status == zip::Status::ok && j.firmware.id[0]) {
-        if (!j.source.settle()) return P::s_storage;
-        return firmware_admit(j);
-    }
     if (status == zip::Status::ok) status = sp::admit(j.archive, j.inflate, j.manifest, j.layout, &j.work);
     if (status != zip::Status::ok) return pack_import_status(status);
     // installed only when a listing found the pack's folder: one that failed (-1) is storage (link: link), never
@@ -418,16 +420,16 @@ U32 pack_import_window(PackImportJob& j) {
         if (mkdir.value < 0) return P::s_storage;
     }
     j.created = true;
-    if (j.firmware.id[0] && (code = firmware_window(j))) return code;
+    pack_import_phase = pack_staging;
+    pack_import_total = j.layout.files;
+    pack_import_done = 0;
+    if (j.firmware.id[0] && ((code = firmware_window(j)) || (code = firmware_held(j)))) return code;
     code = j.source.open(&j.work);
     if (code) return code;
     file_client::log_note(file_client::log_mark, 1); // B's log: the source opened
     const auto reader = j.source.reader();
     j.plain = {reader.context, reader.size, reader.read};
     j.archive.reader = {&j, reader.size, pack_import_read};
-    pack_import_phase = pack_staging;
-    pack_import_total = j.layout.files;
-    pack_import_done = 0;
     return P::s_ok;
 }
 

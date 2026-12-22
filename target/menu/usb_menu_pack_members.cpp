@@ -342,7 +342,7 @@ static void pack_import_step(PackImportJob& j) {
     // a pause takes effect between two members (a member being extracted stops at its next checkpoint and is
     // extracted again at the resume), never inside one member's blob steps; the members done so far are recorded.
     if (j.cancelled && (!j.pause || j.step != ps_blobs || j.blob_step == pb_try)) {
-        if (j.pause && !j.installed && j.step == ps_extract && j.member != j.batch_from && !j.io.lost())
+        if (j.pause && !j.firmware.id[0] && j.step == ps_extract && j.member != j.batch_from && !j.io.lost())
             pack_progress_write(j);
         pack_import_end(j, P::s_cancelled);
         return;
@@ -378,7 +378,8 @@ static void pack_import_step(PackImportJob& j) {
             else if (!(code = j.firmware.id[0] ? firmware_member(j) :
                                                  pack_import_member(j))) { // the progress record at its points
                 j.batch_bytes += j.entries[j.member - 1].size;
-                if (!j.installed && (j.batch_bytes >= progress_bytes || j.member - j.batch_from >= progress_members))
+                if (!j.firmware.id[0] &&
+                    (j.batch_bytes >= progress_bytes || j.member - j.batch_from >= progress_members))
                     code = pack_progress_write(j);
             }
         } while (!code && j.step == ps_extract && now() - start < job_slice_ms && !j.cancelled);
@@ -386,7 +387,7 @@ static void pack_import_step(PackImportJob& j) {
             --j.member;
             code = P::s_ok;
         }
-        if (!code && !j.installed && j.step == ps_blob_begin && j.member != j.batch_from)
+        if (!code && !j.firmware.id[0] && j.step == ps_blob_begin && j.member != j.batch_from)
             code = pack_progress_write(j); // all of them
         j.source.settle();
         break;

@@ -142,6 +142,7 @@ int ContentIo::stat_asset(const char* path, xyf::managed_asset::File& file) {
     file.inode = P::get32(record + 4);
     file.size = P::get32(record + 28);
     file.sealed = !(P::get32(record + 8) & 0222u);
+    file.blob = (P::get32(record + 8) & 0777u) == 0444u;
     return 0;
 }
 int ContentIo::stage_blob_link(const char* temporary, const uint8_t* hash, bool seal) {

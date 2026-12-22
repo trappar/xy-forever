@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
     z::Status status = z::Status::ok;
     if (peek) {
         z::Listing listing;
-        status = z::list(input, limits, entries.data(), capacity, listing, false);
+        status = z::list(input, limits, entries.data(), capacity, listing, z::Check::directory);
         while (status == z::Status::ok && listing.index != listing.count) status = z::list_next(listing);
         if (status == z::Status::ok) status = z::list_end(listing, archive);
     } else status = z::open(input, limits, entries.data(), capacity, archive);

@@ -279,6 +279,7 @@ static inline const uint32_t* official_paths(U32& n) {
     return xo::path_hashes;
 }
 bool official_path(const char* rel);
+bool official_file(const char* rel, const uint8_t* sha_hex, U32 crc);
 __attribute__((noinline)) U32 restore_catalog(uint8_t* t, U32 n);
 bool catalog_put_back(ContentSetWork& w);
 const xyf::catalog::Item* official_121(const char* id, bool& found);
