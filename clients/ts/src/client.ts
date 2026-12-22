@@ -5,6 +5,7 @@
 import { depthRefusal, foldersBelow } from './depth.ts';
 import { XyfError, isXyfError, statusError } from './errors.ts';
 import { Link } from './link.ts';
+import { MASKED_SINCE, unmask } from './mask.ts';
 import type { Trace } from './link.ts';
 import type { Opener, Transport } from './transport.ts';
 import { XYF_ROOT } from './paths.ts';
@@ -479,7 +480,8 @@ export class Client {
 
   /** One ranged read: up to length (at most info.limits.read) bytes from offset; fewer at the end. */
   async readRange(path: string, offset: number, length: number, options: CallOptions = {}): Promise<Uint8Array> {
-    return (await this.fileCall('file.read', { path, offset, length }, path, options)).data;
+    if (!this.masked) return (await this.fileCall('file.read', { path, offset, length }, path, options)).data;
+    return unmask((await this.fileCall('file.read_stream', { path, offset, length, masked: 1 }, path, options)).data);
   }
 
   /**
@@ -500,10 +502,18 @@ export class Client {
     }
   }
 
+  /** Whether file bytes can come without a 0xFF (mask.ts); older devices send them as they are. */
+  private get masked(): boolean {
+    const { hello, proto } = this.infoNow;
+    return hello.answers(v1.COMMANDS['file.read_stream'].type) && number(proto.split('.')[1], 0) >= MASKED_SINCE;
+  }
+
   private async readStream(path: string, options: TransferOptions): Promise<Uint8Array> {
     const depth = this.infoNow.hello.pipe;
     const command = v1.COMMANDS['file.read_stream'];
     const codec = v1.codecs['file.read_stream'];
+    const masked = this.masked;
+    const ask = (offset: number) => ({ path, offset, length: step, ...(masked && { masked: 1 }) });
     const parts: Uint8Array[] = [];
     let done = 0;
     let step = depth > 1 ? v1.MAX_DATA : this.infoNow.limits.read;
@@ -512,7 +522,8 @@ export class Client {
     // The short retries, then as long as a request of its own waits (requestOnce: RESEND_MS, then the timeout).
     const patience = (READ_RESUMES - 1) * wait + (timeout > RESEND_MS ? RESEND_MS : 0) + timeout;
     let stalled = false;
-    const accept = (data: Uint8Array): boolean => {
+    const accept = (reply: Uint8Array): boolean => {
+      const data = masked ? unmask(reply) : reply;
       parts.push(data);
       done += data.length;
       options.onProgress?.(done, null);
@@ -522,7 +533,7 @@ export class Client {
       try {
         // Read one piece alone first (including the trust prompt). After a timeout, discard
         // pending replies and start at the first unconfirmed byte, with new sequence numbers.
-        const first = await this.fileCall('file.read_stream', { path, offset: done, length: step }, path, {
+        const first = await this.fileCall('file.read_stream', ask(done), path, {
           ...(stalled ? { timeoutMs: patience, again: readAgain } : { timeoutMs: wait }),
           signal: options.signal,
         });
@@ -535,7 +546,7 @@ export class Client {
           resendMs: wait,
           signal: options.signal,
           next: () => {
-            const payload = codec.encodeRequest({ path, offset: next, length: step });
+            const payload = codec.encodeRequest(ask(next));
             next += step;
             return payload;
           },

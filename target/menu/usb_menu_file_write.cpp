@@ -177,7 +177,8 @@ void file_write(uint8_t seq, const uint8_t* payload, U32 length) {
     result.last_status = code;
     send(P::t_file_write, seq, p, 12);
 }
-// FILE_READ_STREAM (protocol 1.33): path NUL + u32 offset + u32 length (1..stream_piece()). Reply: u32 status,
+// FILE_READ_STREAM (protocol 1.33): path NUL + u32 offset + u32 length (1..stream_piece()) [+ u32 masked, 1.53: the
+// bytes after their masks, P::mask]. Reply: u32 status,
 // then up to length bytes (fewer only at the end of the file). As a ranged file.read, but B keeps the file open on A
 // after the reply: the next request for the same path at the offset where this one ended reads on. A reads ahead: a
 // stream_max piece into one half of the read-ahead buffer (file_client.hpp) while B sends the other half's bytes, so the
@@ -319,10 +320,13 @@ void read_stream(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 path_bytes = 0;
     while (path_bytes != length && payload[path_bytes]) ++path_bytes;
     const char* path = reinterpret_cast<const char*>(payload);
-    const U32 offset = path_bytes + 9 == length ? P::get32(payload + path_bytes + 1) : 0;
-    const U32 want = path_bytes + 9 == length ? P::get32(payload + path_bytes + 5) : 0;
+    const U32 rest = length - path_bytes; // the NUL and the numbers
+    const bool sized = rest == 9 || rest == 13;
+    const U32 offset = sized ? P::get32(payload + path_bytes + 1) : 0;
+    const U32 want = sized ? P::get32(payload + path_bytes + 5) : 0;
+    const U32 masked = rest == 13 ? P::get32(payload + path_bytes + 9) : 0;
     U32 code = P::s_ok, bytes = 0;
-    if (path_bytes + 9 != length || path_bytes + 1 > storage_server::max_path || !want || want > stream_piece())
+    if (!sized || masked > 1 || path_bytes + 1 > storage_server::max_path || !want || want > stream_piece())
         code = P::s_bad_request;
     else if (rs_done && rs_same(path) && offset >= rs_at) {
         status_only(P::t_read_stream, seq, P::s_ok);                     // past the end it just read: nothing
@@ -363,9 +367,13 @@ void read_stream(uint8_t seq, const uint8_t* payload, U32 length) {
     }
     rs_at += bytes;
     rs_ms = now();
-    uint8_t status[4];
-    P::put32(status, code);
-    send_after(P::t_read_stream, seq, status, 4, piece, bytes);
+    uint8_t head[4 + P::max_masks]; // the status and the masks
+    P::put32(head, code);
+    if (masked) { // into the reply buffer: the read-ahead buffer is A's to write, never B's
+        P::mask(piece, bytes, head + 4, files + 4);
+        piece = files + 4;
+    }
+    send_after(P::t_read_stream, seq, head, 4 + (masked ? P::mask_bytes(bytes) : 0), piece, bytes);
     if (rs_eof && !rs_left) { // the close while the host takes the reply
         read_stream_end();
         rs_done = 1;

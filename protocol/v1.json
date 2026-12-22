@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.52",
+    "version": "1.53",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -392,16 +392,17 @@
       "type": "0x1e", "name": "file.read_stream", "symbol": "read_stream", "class": "product", "since": "1.33", "switch": null,
       "summary": "read the next piece of a file, kept open between pieces",
       "timeout_ms": 15000, "destructive": false, "while_busy": "busy", "in_package": true,
-      "request": {"size": [18, 248], "fields": [
+      "request": {"size": [18, 252], "optional_fields": "all_or_none", "fields": [
         {"name": "path", "type": "cstr", "encoding": "utf-8", "min_bytes": 10, "max_bytes": 240, "doc": "absolute path under `/yaffs2/` or `/fat32/`, NUL-terminated, as `file.read`'s"},
         {"name": "offset", "type": "u32", "doc": "first byte to read"},
-        {"name": "length", "type": "u32", "range": [1, 4096], "doc": "bytes to read: at most `max_data` (4096) when `hello` says `pipe` is above 1, else at most `max_read` (1024)"}
+        {"name": "length", "type": "u32", "range": [1, 4096], "doc": "bytes to read: at most `max_data` (4096) when `hello` says `pipe` is above 1, else at most `max_read` (1024)"},
+        {"name": "masked", "type": "u32", "optional": true, "range": [0, 1], "values": {"0": "the file's bytes as they are", "1": "masked: no byte of `data` is 0xFF"}, "doc": "how the reply carries the bytes (since 1.53); without it: 0"}
       ]},
-      "reply": {"size": [0, 4096], "extensible": false, "on_error": "status", "fields": [
-        {"name": "data", "type": "rest", "max_bytes": 4096, "doc": "up to `length` bytes, fewer only at the end of the file"}
+      "reply": {"size": [0, 4116], "extensible": false, "on_error": "status", "fields": [
+        {"name": "data", "type": "rest", "max_bytes": 4116, "doc": "up to `length` bytes, fewer only at the end of the file; with `masked` 1 the masks come first (below)"}
       ]},
       "errors": ["bad_request", "refused", "link", "storage", "not_found", "range"],
-      "doc": "As a ranged `file.read`, for whole files: the device keeps the file open after a reply, and a request for the same path at the offset where the last reply ended reads on from there (one storage request per piece, no open, seek or close). Any other request (path, offset or command), or no request for 1 s, closes it first; a resend of an earlier piece opens the file again. To read a file, ask `max_data` bytes (or `max_read` when `pipe` is 1) from offset 0 until a reply holds fewer, keeping up to `pipe` requests in flight. Reads only: the write window stays as it is."
+      "doc": "As a ranged `file.read`, for whole files: the device keeps the file open after a reply, and a request for the same path at the offset where the last reply ended reads on from there (one storage request per piece, no open, seek or close). Any other request (path, offset or command), or no request for 1 s, closes it first; a resend of an earlier piece opens the file again. To read a file, ask `max_data` bytes (or `max_read` when `pipe` is 1) from offset 0 until a reply holds fewer, keeping up to `pipe` requests in flight. Reads only: the write window stays as it is. `masked` 1 (since 1.53; an older device answers `bad_request`, so a tool sends it only to 1.53 and later): macOS stores each 0xFF twice while Chrome has the port open, in a queue of 1,024 bytes, and silently drops what no longer fits, so replies full of 0xFF bytes lost their ends. For n file bytes the data is then one mask byte for each 252 of them (the last block may be shorter), padded with zero bytes to a multiple of 4, then the n bytes, each XOR its block's mask. A mask is 0xFF XOR a value above 0 that the block does not hold (252 bytes leave some out), so neither the masks nor the bytes are 0xFF. The t bytes of data hold n = t - 4 * ceil(t / 1012) file bytes: 4,096 take 20 more."
     },
     {
       "type": "0x20", "name": "boot.install", "symbol": "install", "class": "product", "since": "1.0", "switch": null,
@@ -1288,13 +1289,17 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.52;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35323b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3069478b9a"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.53;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35333b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3092481a2b"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
      "fields": {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024}, "hex": "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6"},
     {"name": "file.read, file not found", "message": "file.read", "direction": "reply", "seq": 2, "status": "not_found",
      "fields": {}, "hex": "584683020400000008000000a085651d"},
+    {"name": "file.read_stream, masked", "message": "file.read_stream", "direction": "request", "seq": 5,
+     "fields": {"path": "/yaffs2/a", "offset": 4096, "length": 4096, "masked": 1}, "hex": "58461e05160000002f7961666673322f61000010000000100000010000004ec87b50"},
+    {"name": "file.read_stream, the bytes ff 00 01 ff masked with 01", "message": "file.read_stream", "direction": "reply", "seq": 5, "status": "ok",
+     "fields": {"data": "01000000fe0100fe"}, "hex": "58469e050c0000000000000001000000fe0100fe45e259ac"},
     {"name": "any request before hello is refused", "message": "stage.begin", "direction": "reply", "seq": 3, "status": "state",
      "fields": {}, "hex": "584690030400000003000000092c8611"},
     {"name": "screen.read at offset 1024", "message": "screen.read", "direction": "request", "seq": 4, "fields": {"offset": 1024},

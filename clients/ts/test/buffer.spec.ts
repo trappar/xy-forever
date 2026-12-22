@@ -82,6 +82,17 @@ describe.skipIf(!sim)(`the port's receive buffer${sim ? '' : ` (skipped: ${sims.
     expect(serial.xyfPorts.at(-1)!.dropped).toBe(0);
   });
 
+  test("a Mac's serial queue stores each 0xFF twice: a file of nothing else still arrives whole, nothing dropped", async () => {
+    const full = new Uint8Array(3000).fill(0xff);
+    await simWrite(sim!.root, PATH, full);
+    const serial = new FakeSerial(sim!.relay, { identity: stock, granted: true });
+    client = await connectWebSerial({ serial, filters: RELEASE_FILTERS, probeMs: 800 });
+    const live = serial.xyfPorts.at(-1)!;
+    live.tty = true;
+    expect(await client.readFile(PATH)).toEqual(full);
+    expect(live.ttyDropped).toBe(0);
+  });
+
   test("Chrome's default buffer (255 bytes) loses the reply: the same read over a port opened with defaults never answers", async () => {
     await simWrite(sim!.root, PATH, data);
     const serial = new FakeSerial(sim!.relay, { identity: stock, granted: true });

@@ -240,6 +240,15 @@ class FastSerialTest(unittest.TestCase):
         dev = self.connect()
         data = os.urandom(10 * ids.MAX_DATA + 99)
         self.assertEqual(host_write.put(dev, data, TARGET, say=lambda _: None), 0)
+        head = TARGET.encode() + b'\0'
+        quiet = b'\xff' * 50_000 + data  # masked replies (1.53): the same bytes, none of those sent 0xFF
+        self.assertEqual(host_write.put(dev, quiet, TARGET, say=lambda _: None), 0)
+        self.assertEqual(dev.read_stream(TARGET, masked=True), (0, quiet))
+        code, body = dev.call(ids.READ_STREAM, head + struct.pack('<III', 0, 4096, 1))
+        self.assertEqual((code, len(body), body.count(0xFF)), (0, 4116, 0))
+        for tail in (struct.pack('<III', 0, 4096, 2), bytes(10)):
+            self.assertEqual(dev.call(ids.READ_STREAM, head + tail)[0], ids.S_BAD_REQUEST)
+        self.assertEqual(host_write.put(dev, data, TARGET, say=lambda _: None), 0)
         kinds = self.sent(dev)
         dev.t = CutReplies(dev.t, ids.READ_STREAM, {2: 40, 7: 5})  # two pieces' replies cut short
         self.assertEqual(dev.read_all(TARGET), (0, data))

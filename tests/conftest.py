@@ -66,7 +66,7 @@ BUDGETS = {
 INSTRUCTIONS = {
     'fast': (55e9, 2e9),
     'gate': (500e9, 38e9),
-    'sim': (90e9, 2.5e9),
+    'sim': (92e9, 2.5e9),
     'sweep': (92e9, 28e9),
 }
 INSTRUCTIONS_PER_S = 6e9  # a CPU second of the sim and gate tiers' tests on the quiet reference machine

@@ -14,6 +14,8 @@
 //   from the device (a whole reply frame: the relay's messages are rejoined, as TCP may split one) fills it at once;
 //   what does not fit is lost
 //   silently (`dropped` counts it), so a port opened with Chrome's default never gets a 1 KiB file.read reply whole.
+// - tty (off unless a test sets it): macOS's queue between the port and Chrome, which stores each 0xFF twice and drops
+//   what no longer fits (tty.ts, macTty); `ttyDropped` counts it.
 // - A twin entry (options.twin): Chrome on a Mac lists one serial interface twice, by its cu. and tty. names, with
 //   the same USB ids. Alone it is the device; opened while the other entry is open too, both read the one byte
 //   stream, and each burst reaches only one of them (taking turns), as two readers of one tty do.
@@ -26,6 +28,7 @@
 // Not modelled: setSignals/getSignals (DTR), the 'connect' event's timing, read errors that leave
 // the port usable (break, framing, parity, overrun), exclusive opening against other programs.
 import { USB_FILTERS, protocol } from '../src/index.ts';
+import { macTty } from './tty.ts';
 
 export interface PortInfo {
   usbVendorId?: number;
@@ -63,6 +66,9 @@ export class FakePort extends EventTarget {
   isLost = false;
   /** Bytes lost because they did not fit in the port's buffer (bufferSize). */
   dropped = 0;
+  /** macOS's tty queue in the way (macTty), and the bytes it dropped. */
+  tty = false;
+  ttyDropped = 0;
   /** The seq of each request sent on this port's link whose reply has not come back. */
   readonly waiting = new Set<number>();
   private readonly sent = new protocol.FrameParser();
@@ -285,7 +291,9 @@ export class FakePort extends EventTarget {
   }
 
   /** Into the port's buffer: what does not fit in bufferSize (less what the reader has not taken yet) is lost. */
-  private accept(bytes: Uint8Array<ArrayBuffer>): void {
+  private accept(sent: Uint8Array<ArrayBuffer>): void {
+    const bytes = this.tty ? macTty(sent) : sent;
+    this.ttyDropped += sent.length - bytes.length;
     const room = Math.max(0, this.rc ? (this.rc.desiredSize ?? 0) : this.bufferSize - this.heldBytes);
     const kept = bytes.length > room ? bytes.slice(0, room) : bytes;
     this.dropped += bytes.length - kept.length;
