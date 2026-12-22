@@ -767,7 +767,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         data[12] = n;
         const sender: FileSender = {
           send: async (path, bytes) => {
-            expect(path).toMatch(/\.part$/);
+            expect(path).toMatch(/\/tmp\/pkg-/); // never in the inbox before its check
             const file = bytes.slice();
             if (n === 6) file[350] = 1; // damaged MTP upload must fall back to verified serial
             seed(path, file);
@@ -792,6 +792,43 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         expect((await configGet(client)).base).toBe(entry.id);
       }
       await setStartup(client, startup);
+    } finally {
+      rmSync(host(inbox), { recursive: true, force: true });
+    }
+  });
+
+  test('an upload cut before its check (the tab closed) is gone after the next one, never in the inbox', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const data = new Uint8Array(512);
+    data.set([0xba, 0xbe, 0xca, 0xfe]);
+    data.set([1, 0, 2, 0, 5], 8);
+    data.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+    const inbox = '/yaffs2/xy-forever/inbox';
+    /** Starts an upload whose file arrives whole, then nothing more is heard from the page. Resolves with its path. */
+    const cut = (upload: (sender: FileSender) => Promise<unknown>) =>
+      new Promise<string>((sent, failed) => {
+        const send: FileSender['send'] = (path, bytes) => {
+          seed(path, bytes);
+          sent(path);
+          return new Promise(() => {});
+        };
+        upload({ send }).catch(failed);
+      });
+    try {
+      const left = [
+        await cut((sender) => addFirmwareTfw(client, data, { sender })),
+        await cut((sender) => addFirmware(client, stock, { name: 'Cut' }, { sender })),
+      ];
+      expect(left.map((path) => existsSync(host(path)))).toEqual([true, true]);
+      const sender: FileSender = { send: async (path, bytes) => seed(path, bytes) };
+      expect((await addFirmwareTfw(client, data, { sender })).outcome).toBe('queued');
+      expect(readdirSync(host(inbox))).toEqual(['opxy-125.tfw']);
+      await expect
+        .poll(async () => {
+          await client.listDir('/yaffs2'); // the device's sweep takes a step per turn
+          return readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => !n.startsWith('pkg-v1-'));
+        })
+        .toEqual([]);
     } finally {
       rmSync(host(inbox), { recursive: true, force: true });
     }
@@ -872,7 +909,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const call = vi.spyOn(client, 'call');
     const serial = () =>
       call.mock.calls.filter(([n]) => n === 'file.write_begin').map(([, r]) => (r as { path: string }).path);
-    const aside = () => readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('mtp-'));
+    const aside = () => readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-'));
     let folder = '';
     try {
       const progress: number[] = [];

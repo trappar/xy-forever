@@ -64,9 +64,10 @@ every read and write after it waits out (the client's file commands: job.status 
 
 ## Faster uploads (MTP)
 
-On a Mac, a firmware's `os.ldr` and a `.tfw` pack go over the OP-XY's own MTP (WebUSB, its interface beside serial),
+On a Mac, a firmware's `os.ldr` or `.tfw` and a `.tfw` pack go over the OP-XY's own MTP (WebUSB, its interface beside serial),
 about four times serial's speed, when the browser may use the OP-XY over WebUSB (granted at install or here): the pack
-straight into the inbox, the image into `xy-forever/tmp/mtp-*/` and renamed into its package in the transaction. Each
+straight into the inbox, the firmware into `xy-forever/tmp/pkg-mtp-*/`, then renamed into place in a package session (one
+cut short is swept: [package transactions](../../docs/storage/package-transactions.md)). Each
 is checked over serial by `file.hash` first; a failed send or a different hash goes over serial instead, with the same
 progress (`clients/ts/src/aside.ts`, `web/src/link/fast-upload.ts`). Firmware's Add/Replace click asks for the permission
 (once a load); Content offers one link, "Allow faster uploads", until it is granted. Not on Windows (its own MTP driver

@@ -7,7 +7,7 @@
 // The rules are xyf's (clients/python/src/xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
-import { sendAside } from './aside.ts';
+import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
 import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
@@ -379,7 +379,7 @@ async function publishEntry(
     onProgress?.(sum, totalBytes);
     onStage?.({ kind: 'upload', done: sum, total: totalBytes });
   };
-  const aside = sender && `${TMP_ROOT}/mtp-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
+  const aside = sender && asideFolder();
   const moved =
     aside &&
     (await sendAside(client, sender, `${aside}/os.ldr`, osLdr, {
@@ -390,16 +390,10 @@ async function publishEntry(
       : undefined;
   if (moved) report('os.ldr', osLdr.length);
   else sentByFile.delete('os.ldr');
-  try {
-    await packageTransaction(client, call, (session) =>
-      session.publish(`${LIBRARY_ROOT}/${id}`, files, moved, (path, done) => report(path, done)),
-    );
-  } finally {
-    if (aside) {
-      if (moved) await client.deleteFile(`${aside}/os.ldr`, call).catch(() => {}); // still there if never moved in
-      await client.removeDir(aside, call).catch(() => {});
-    }
-  }
+  await packageTransaction(client, call, async (session) => {
+    await session.publish(`${LIBRARY_ROOT}/${id}`, files, moved, (path, done) => report(path, done));
+    if (aside) await client.removeDir(aside, call).catch(() => {}); // after a failure the OP-XY removes it
+  });
 }
 
 /**
@@ -543,15 +537,15 @@ export async function addFirmwareTfw(
     throw new Error(`${file} is in use. Move it out of system/xy-forever/inbox in Files before adding ${entry.name}.`);
   const path = `${INBOX}/${file}`;
   // MTP writes directly, so keep the upload out of the inbox scan until read-back succeeds.
-  const aside = sender && `${INBOX}/${hex(crypto.getRandomValues(new Uint8Array(8)))}.part`;
+  const aside = sender && asideFolder();
+  const moved = aside && (await sendAside(client, sender, `${aside}/${file}`, data, transfer));
   // Closing a package session refreshes the device catalog. The new id is selectable as soon as this returns.
-  if (aside && (await sendAside(client, sender, aside, data, transfer))) {
-    try {
-      await withFileSession(client, call, () => client.renamePath(aside, path, call));
-    } catch (error) {
-      await client.deleteFile(aside, call).catch(() => {});
-      throw error;
-    }
-  } else await withFileSession(client, call, () => client.writeFile(path, data, transfer));
+  await withFileSession(client, call, async (session) => {
+    if (moved) {
+      await session.mkdir(INBOX);
+      await client.renamePath(`${aside}/${file}`, path, call);
+    } else await client.writeFile(path, data, transfer);
+    if (aside) await client.removeDir(aside, call).catch(() => {}); // after a failure the OP-XY removes it
+  });
   return { ...entry, outcome: 'queued' as const };
 }

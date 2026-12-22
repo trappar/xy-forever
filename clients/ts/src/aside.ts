@@ -1,12 +1,18 @@
 // A file sent beside the serial service: the web app's MTP over WebUSB, about four times serial's speed on
 // a Mac. The serial service still checks it (file.hash) and does everything else; any failure falls back to serial.
-import { sha256 } from './client.ts';
+import { hex, sha256 } from './client.ts';
 import type { Client, TransferOptions } from './client.ts';
+import { TMP_ROOT } from './paths.ts';
 
 /** Sends one file to a /yaffs2 path some other way than serial (missing folders created); throws on any failure. */
 export interface FileSender {
   send(path: string, data: Uint8Array, onProgress?: (fraction: number) => void): Promise<void>;
 }
+
+/** A new folder for one upload until it is checked and moved into place. The OP-XY removes tmp/pkg-* folders when its
+ * menu starts and after each package session (usb_menu_job_slot.cpp sweep_step), so an interrupted upload never stays.
+ * Not pkg-v1-*: a package transaction clears those before it takes the upload. */
+export const asideFolder = (): string => `${TMP_ROOT}/pkg-mtp-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
 
 /**
  * data put at path by sender, then checked on the OP-XY by SHA-256. True: it is there, whole. False (the sender
