@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '@/app/ask.tsx';
 import { notice } from '@/app/notice.ts';
 import { useConnection } from '@/link/connection.ts';
-import { reread, useLibrary } from '@/manage/data.ts';
+import { reread, useLibrary, withoutReads } from '@/manage/data.ts';
 import { device, errorText, readText, useAction } from '@/link/device.ts';
 import { channelOf, pinned, releaseName, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
@@ -28,11 +28,11 @@ import { confirmStockBoot, uninstallWarning, uninstallXyf } from '@/manage/unins
 import { UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '@/manage/update.ts';
 import type { UpdateStep } from '@/manage/update.ts';
 
-async function loadDevice() {
+async function loadDevice({ signal }: { signal: AbortSignal }) {
   const c = device();
-  const info = await c.status();
-  const content = await readText(c, CONTENT_STATE);
-  const old = content === null && (await readText(c, CONTENT_STATE_OLD)) !== null;
+  const info = await c.status({ signal });
+  const content = await readText(c, CONTENT_STATE, signal);
+  const old = content === null && (await readText(c, CONTENT_STATE_OLD, signal)) !== null;
   return { info, content: contentText(content, old) };
 }
 
@@ -329,7 +329,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
   const checking = useIsFetching({ queryKey: ['recovery'] }) > 0;
   const [offer, setOffer] = useState<RestoreOffer | null>(null);
   const busy = useIsMutating() > 0;
-  const uninstall = useAction(async (resume: RestoreOffer | null) => {
+  const run = async (resume: RestoreOffer | null): Promise<void> => {
     const client = device();
     if (resume && resume.client !== client) return;
     let choice = resume?.choice ?? null;
@@ -384,7 +384,8 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
     }
     useConnection.setState({ client: null, installed: false, restoredOs });
     navigatePath('/install', { replace: true });
-  });
+  };
+  const uninstall = useAction((resume: RestoreOffer | null) => withoutReads(() => run(resume)));
   return (
     <>
       <Button

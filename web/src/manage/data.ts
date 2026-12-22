@@ -51,15 +51,14 @@ export interface Packs {
   readonly saved: SavedInputs;
 }
 
-export const usePacks = (enabled = true) =>
-  useQuery({
-    queryKey: ['packs'],
-    queryFn: async (): Promise<Packs> => {
-      const client = device();
-      return { ...(await readPacks(client)), saved: await configGet(client) };
-    },
-    enabled,
-  });
+export const packsRead = {
+  queryKey: ['packs'],
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Packs> => {
+    const client = device();
+    return { ...(await readPacks(client, { signal })), saved: await configGet(client, { signal }) };
+  },
+};
+export const usePacks = (enabled = true) => useQuery({ ...packsRead, enabled });
 
 /** How many packs are on, of how many (the sidebar's Content count, the Device page's line); undefined until read. */
 export function usePacksOn(enabled = true): { on: number; total: number } | undefined {
@@ -83,10 +82,10 @@ export const useLibrary = (enabled = true) =>
     queryKey: ['firmware'],
     enabled,
     // (a change just saved: the OP-XY writes it in a short job of its own, which each file command waits out)
-    queryFn: async (): Promise<Library> => {
+    queryFn: async ({ signal }): Promise<Library> => {
       const client = device();
-      const entries = (await libraryBases(client)).map((e) => ({ ...shownEntry(e), own: replaceable(e) }));
-      return { entries, saved: await configGet(client) };
+      const entries = (await libraryBases(client, { signal })).map((e) => ({ ...shownEntry(e), own: replaceable(e) }));
+      return { entries, saved: await configGet(client, { signal }) };
     },
   });
 
@@ -268,3 +267,20 @@ export function useDeviceCheck(connected: boolean): void {
 /** After a change: what the pages and the sidebar show, read again. */
 export const reread = (...keys: ('packs' | 'firmware' | 'space' | 'device')[]): Promise<void[]> =>
   Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+
+/**
+ * Runs work (the uninstall and its check) with no read beside it. Those jobs count no steps, so a read that waits for
+ * one gives up after 90 s (afterJob) with a false "busy" notice. The reads under way are stopped, and read again after
+ * work if the OP-XY is still connected; none starts meanwhile (checkDevice waits for the action).
+ */
+export async function withoutReads<T>(work: () => Promise<T>): Promise<T> {
+  const client = device();
+  const reading = queryClient.getQueryCache().findAll({ fetchStatus: 'fetching' });
+  await queryClient.cancelQueries();
+  try {
+    return await work();
+  } finally {
+    if (client.connected && useConnection.getState().client === client)
+      for (const { queryKey } of reading) void queryClient.invalidateQueries({ queryKey, exact: true });
+  }
+}
