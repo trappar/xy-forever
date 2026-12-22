@@ -1,6 +1,8 @@
 // Home's section pictures in the dot field's language: a grid of grey dots that a motif lights orange (or lifts
 // toward white for its still parts). Each motif is a function of a dot's place and the time, laid out once per size.
 
+import { DotPaint } from '@/lib/dot-paint.ts';
+
 const TAU = Math.PI * 2;
 
 /** A dot's light: [orange 0..1, white 0..1]. */
@@ -368,11 +370,14 @@ export class Motif {
   private h = 0;
   private dots: Dot[] = [];
   private shade: Shade = () => [0, 0];
+  private readonly paint: DotPaint;
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
     private readonly layout: Layout,
-  ) {}
+  ) {
+    this.paint = new DotPaint(ctx);
+  }
 
   resize(dpr: number): boolean {
     const el = this.ctx.canvas,
@@ -384,7 +389,10 @@ export class Motif {
     if (el.width !== width) el.width = width;
     if (el.height !== height) el.height = height;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (w === this.w && h === this.h) return true;
+    if (w === this.w && h === this.h) {
+      this.paint.clear(w, h);
+      return true;
+    }
     this.w = w;
     this.h = h;
     const s = 12; // All six pictures use the same pitch, even on narrow screens.
@@ -392,24 +400,20 @@ export class Motif {
     for (let y = s / 2; y < h; y += s)
       for (let x = s / 2; x < w; x += s) this.dots.push({ x, y, ph: Math.random() * TAU });
     this.shade = this.layout(w, h, s);
+    this.paint.layout(this.dots.length, s);
+    this.paint.clear(w, h);
     return true;
   }
 
   draw(T: number, moving: boolean): void {
-    const ctx = this.ctx;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, this.w, this.h);
-    for (const d of this.dots) {
+    for (const [i, d] of this.dots.entries()) {
       const [o, white] = this.shade(d.x, d.y, T);
       const g = 36 + (moving ? 8 * Math.sin(T * 0.0007 + d.ph) : 0),
         base = g + (225 - g) * white;
       const r = base + (255 - base) * o,
         gr = base + (165 - base) * o,
         b = base * (1 - o);
-      ctx.fillStyle = `rgb(${r | 0},${gr | 0},${b | 0})`;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, 1.5 + 1.4 * o + 0.3 * white, 0, TAU);
-      ctx.fill();
+      this.paint.dot(i, d.x, d.y, r, gr, b, 1.5 + 1.4 * o + 0.3 * white);
     }
   }
 }

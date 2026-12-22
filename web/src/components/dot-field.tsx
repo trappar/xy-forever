@@ -72,12 +72,14 @@ export function DotField({ quiet = null, hero }: { quiet?: HTMLElement | null; h
       changes.observe(quiet, { childList: true, subtree: true, characterData: true });
     }
     still.addEventListener('change', run);
+    canvas.addEventListener('contextrestored', run); // the browser dropped the canvas's content: drawn whole again
     return () => {
       cancelAnimationFrame(raf);
       visibility.disconnect();
       observer.disconnect();
       changes?.disconnect();
       still.removeEventListener('change', run);
+      canvas.removeEventListener('contextrestored', run);
     };
   }, [quiet, hero]);
   return <canvas ref={ref} aria-hidden className="absolute inset-0 block size-full" />;
