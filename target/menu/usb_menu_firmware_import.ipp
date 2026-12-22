@@ -380,8 +380,8 @@ static U32 firmware_member(PackImportJob& j) {
     bool replace = r.value || (P::get32(record + 8) & 0777u) != 0444u;
     if (!replace) {
         code = firmware_verify(j, path, e.size, hash);
-        if (code && (!j.stock || code == P::s_cancelled || j.io.lost())) return code;
-        replace = code != P::s_ok;
+        if (code == P::s_cancelled || j.io.lost()) return code;
+        replace = code != P::s_ok; // damaged: the archive has the right bytes
     }
     if (replace) {
         if ((code = firmware_space(j, e.size))) return code;

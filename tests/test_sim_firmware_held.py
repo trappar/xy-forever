@@ -98,7 +98,14 @@ class Held(OfficialSetup):
         self.add(archive(wanted, damaged=[LARGE, 'op1_factory.json']))
         self.entry('opxy-126', wanted)
         # A later release: the file only 1.2.6 brought is held too; one with its path and size but other bytes is not.
+        # Damaged stored files, one listed and cut short, one left over with other bytes, get the archive's.
         later = {**wanted, 'presets/synth/init.json': b'{"synth": 3}'}
+        for path, damage in ('samples/even.wav', b''), ('presets/synth/init.json', b'{"synth": 0}'):
+            blob = self.blob(later[path])
+            if blob.exists():
+                blob.chmod(0o644)
+            blob.write_bytes(damage)
+            blob.chmod(0o444)
         self.add(archive(later, damaged=[LARGE, 'samples/new.wav'], version=(1, 2, 7, 0)))
         self.entry('opxy-127', later)
 
