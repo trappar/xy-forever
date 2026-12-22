@@ -132,6 +132,10 @@ class AdoptBase(unittest.TestCase):
         sim.seed_fresh(self.root, stock, self.image)
         if seed:
             seed(self.root)
+        self.power_on(otp, play, faults={**({'a_slow_ms': slow_ms} if slow_ms else {}), **(faults or {})}, ask=ask)
+
+    def power_on(self, otp, play=True, faults=None, ask=False):
+        """A simulator on self.root as it is, connected when PLAY is held (faults with a_slow_ms: not settled)."""
         self.sim = sim.Simulator(
             self.root,
             self.dir / 'bootpart.bin',
@@ -139,9 +143,9 @@ class AdoptBase(unittest.TestCase):
             otp=otp,
             play=play,
             log=self.dir / 'log.txt',
-            faults={**({'a_slow_ms': slow_ms} if slow_ms else {}), **(faults or {})},
+            faults=faults,
             ask=ask,
-        ).start(settle=not slow_ms)
+        ).start(settle=not (faults or {}).get('a_slow_ms'))
         if play:
             self.connect()
 

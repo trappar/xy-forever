@@ -61,6 +61,21 @@ SOURCE_EXTRAS = {  # its seven files: an aux preset and its machines' screens
 }
 
 
+def copy_tree(source, target):
+    """source copied to target, its hard links (content files and their blobs) kept as links."""
+    copies = {}
+
+    def copy(path, to):
+        stat = os.stat(path)
+        if stat.st_ino in copies:
+            os.link(copies[stat.st_ino], to)
+        else:
+            shutil.copy2(path, to)
+            copies[stat.st_ino] = to
+
+    shutil.copytree(source, target, copy_function=copy)
+
+
 class UninstallBase(AdoptBase):
     """A simulator after the first start (official content, OS 1.2.1 in the library), the uninstall's helpers."""
 
@@ -71,6 +86,16 @@ class UninstallBase(AdoptBase):
         super().setUp()
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
         self.enterContext(patch.dict(os.environ, {ENV: official}))
+        kept = self.work / 'set-up'  # the class's OP-XY once its first start has run, as copy_seed copies it
+        if kept.exists():  # the first start (0.7 s) is run once a class, then copied
+            copy_tree(kept / 'yaffs2', self.root)
+            for name in ('bootpart.bin', 'log.txt'):  # (tests count the log's lines from the first start on)
+                if (kept / name).exists():
+                    shutil.copy(kept / name, self.dir / name)
+            self.power_on(self.otp)
+            self.sim.settle()  # its start-up work done, as a host finds it
+            self.quiet()
+            return
         self.start(seed=self.seed, otp=self.otp)
         self.wait(lambda: self.lines('setup: ended'), 'first start')
         record = self.root / 'xy-forever/onboarding.json'
@@ -82,6 +107,10 @@ class UninstallBase(AdoptBase):
             'the setup done',
         )
         self.quiet()
+        copy_tree(self.root, kept / 'yaffs2')
+        for name in ('bootpart.bin', 'log.txt'):
+            if (self.dir / name).exists():
+                shutil.copy(self.dir / name, kept / name)
 
     def preview(self):
         result = []
