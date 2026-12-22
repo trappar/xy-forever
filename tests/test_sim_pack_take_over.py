@@ -129,7 +129,7 @@ class PackTakeOver(I.PackSetup):
         while self.saved()[1] != 'theirs':
             self.assertLess(time.monotonic(), deadline, self.saved())
             self.sim.advance(100)
-        self.assertEqual(self.boot(), [(1, 3, 'Deleting Theirs'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Deleting Theirs'), (2, 2, 'Saving settings')])
         self.assertFalse(self.theirs.exists())
         self.assertFalse((self.root / 'xy-forever/pack-records/theirs').exists())
         self.assertFalse((self.root / 'xy-forever/packs/theirs').exists())

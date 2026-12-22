@@ -103,6 +103,7 @@ void on_key(uint32_t key, uint32_t pressed) {
     ++r.events;
     r.last_event = entry;
     last_key_ms = ms;
+    xy_forever::usb_menu::input_seen();
     xy_forever::knob_input::log_key(key, pressed != 0, key_injected != 0, ms); // the raw input log
     if (key == play_key) {
         if (!pressed) play_released = 1;
@@ -161,6 +162,7 @@ void turn_knobs(uint32_t now_ms) {
     const uint32_t frames = xy_forever::knob_input::result.frames;
     int32_t moves[4];
     xy_forever::knob_input::pass(now_ms, !job, moves);
+    if (xy_forever::knob_input::result.frames != frames) xy_forever::usb_menu::input_seen();
     if (xy_forever::knob_input::result.frames != frames && // a turn is activity; one that wakes moves nothing
         xyf::saver::input(saver, xyf::saver::none, true, xyf::clock::ms())) {
         XYF_SIM_ONLY(saver_key(xyf::saver::none));

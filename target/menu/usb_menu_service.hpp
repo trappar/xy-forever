@@ -245,6 +245,15 @@ uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
 // Whether pack id's records are there (asked when its folder is gone: its delete was cut or failed and is not over).
 bool pack_records_left(const char* id);
+// Whether tmp/ holds an import that a STOP or a cut left to be resumed.
+bool import_paused();
+// A deleted pack's cleanup left to the idle menu (usb_menu_job_slot.cpp). cleanup_defers: a delete may leave it (enough
+// space stays free); cleanup_pending: some is left and a plan's collect (its link set) can do it now; cleanup_asked
+// (take: once): the free space got low meanwhile. input_seen: a key or a knob, which goes before it.
+bool cleanup_defers();
+bool cleanup_pending();
+bool cleanup_asked(bool take);
+void input_seen();
 // Whether a write is still closing, after which the menu lists the library again.
 bool library_settling();
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
@@ -259,7 +268,8 @@ uint32_t pack_job_stop();
 // names: each one's name as the page shows it, by its index) and why the next boot's imports do not fit (0: they fit,
 // or the sizes are not known yet).
 const xyf::packs::Actual* content_packs(const char* const*& names);
-const char* disk_refusal();
+const char* disk_refusal(bool now = false); // (0 too while a deleted pack's cleanup is due, but for now: disk_short)
+bool disk_short(); // they do not fit in the space free now, read anew
 // Library entry id's os.ldr read once, to its end, against its manifest.json's CRC-32, as its start does: s_ok the same;
 // s_busy: ask again.
 uint32_t image_check(const char* id);

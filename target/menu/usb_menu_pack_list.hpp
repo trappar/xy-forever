@@ -32,7 +32,7 @@ struct ContentPage {
     const char* facts[xmenu::pack_facts_count];
     char size[16], disk[40], refusal[56];
     const char* by_pack[xpk::max_packs]; // rows[i].name by the scan's index (the changes list's names)
-    U32 free_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
+    U32 free_kib, short_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;
     uint8_t inbox;      // inbox-packs.json: 0 not read yet, 1 read (kept), 2 a fact to write, 3 its write runs
     uint8_t waiting;    // A's answer awaited (content_window): 1 its write window opened, 2 a removal
@@ -54,5 +54,6 @@ U32 inbox_store();
 bool content_read_tfw(U32 i);
 void content_peeked();
 bool content_rows(xmenu::State& s);
+void short_text(U32 short_kib);
 }}
 #endif

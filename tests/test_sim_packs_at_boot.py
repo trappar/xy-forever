@@ -92,17 +92,33 @@ class PacksAtBoot(I.PackSetup):
         self.save('enable', 'fixture', ('fixture', None))
         self.assertEqual(self.boot(), [(1, 1, 'Turning on fixture')])
         self.assertTrue(self.live.exists())
-        # deleted: a mark, then the folder, its records and its blobs go at the next boot (and blobs nothing keeps)
+        # deleted: a mark, then at the next boot its folder and records leave; the idle menu frees its blobs (and those
+        # nothing keeps) after that, however many, then the folder
         for i in range(2000):
             (blobs / hashlib.sha256(b'lost %d' % i).hexdigest()).write_bytes(b'x')
         self.save('delete', 'fixture', ('fixture', 'fixture'))  # its on kept until the plan deletes it
+        for name in '1', '2-records':  # of deletes before an earlier start
+            (self.root / f'xy-forever/tmp/pkg-v1-delete-{name}').mkdir(parents=True)
         filed = set()
-        self.assertEqual(
-            self.boot(filed), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')]
-        )
-        self.assertIn((2, 3, 'Freeing space'), filed)
+        self.assertEqual(self.boot(filed), [(1, 2, 'Deleting fixture'), (2, 2, 'Saving settings')])
+        self.assertIn((2, 2, 'Saving settings'), filed)
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
-        self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*')), [])
+        left = lambda: list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*'))
+        self.assertIn('pkg-v1-delete-3', [p.name for p in left()])
+        waiting = len(list(blobs.iterdir()))
+        for k in range(10):  # not while a key was just used
+            self.assertTrue(self.sim.control(f'realkey {M1} {(k + 1) % 2}').get('ok'))
+            self.sim.advance(300)
+        self.assertGreater(waiting, 2300)
+        self.assertEqual(len(list(blobs.iterdir())), waiting)
+        staged = self.root / 'xy-forever/tmp/staged'  # a computer's, which no list names yet
+        staged.mkdir()
+        self.dev.list_dir('/yaffs2/xy-forever/tmp')  # any storage request starts the cleanup over
+        for _ in range(20):
+            self.sim.advance(500)
+        self.assertEqual(len(list(blobs.iterdir())), waiting)
+        staged.rmdir()
+        self.sim.until(lambda: not left(), 'the cleanup', 60000)
         self.assertEqual(sorted(p.name for p in blobs.iterdir()), kept)
         self.assertEqual(self.saved(), ('', None))  # the mark cleared
         self.assertEqual(self.space(), before)

@@ -229,6 +229,27 @@ bool pack_records_left(const char* id) {
     uint8_t runs = 0;
     return file_client::mount_ready(mounted) == P::s_ok && pack_record_read(id, source, runs);
 }
+void input_seen() { input_ms = now() | 1u; }
+bool cleanup_defers() {
+    U32 kib;
+    return !journal_kept() && !import_paused() && system_free(kib) && kib >= cleanup_reserve_kib;
+}
+bool cleanup_pending() { return cleanup_can(); }
+bool cleanup_asked(bool take) { // not between two files of an MTP copy: the idle menu works meanwhile
+    const bool copying = mtp_files_ms && now() - mtp_files_ms < 5000u;
+    const bool asked = cleanup_due && (cleanup_ask == 2 || (cleanup_ask && !copying));
+    if (take) cleanup_ask = 0;
+    return asked;
+}
+bool import_paused() {
+    ContentIo io;
+    io.link = 0;
+    char name[file_client::max_name + 1];
+    uint32_t kind = 0;
+    for (U32 i = 0; io.list_one(job_tmp, i, name, kind) > 0; ++i)
+        if (kind == 1 && resumable(name, true)) return true;
+    return false;
+}
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     namespace xpk = xyf::packs;
     out[0] = 0;
@@ -255,8 +276,8 @@ void pack_job_view(PackJobView& v) {
         v.done = j.stage == pj_import ? pack_import_count() : v.total;
     } else if (j.op == xyf::packs::op_collect) {
         const xyf::blob::Collect& g = slot().garbage;
-        v.done = g.removed;
-        v.total = j.stage == pj_collect && g.stage == 8 ? g.removed - g.cursor + g.found : g.removed;
+        v.done = g.removed + j.removed;
+        v.total = (j.stage == pj_collect && g.stage == 8 ? g.removed - g.cursor + g.found : g.removed) + j.removed;
     } else {
         v.total = j.files;
         v.done = j.stage == pj_ended ? j.files : j.removed < j.files ? j.removed : j.files;
@@ -283,6 +304,12 @@ uint32_t pack_job_stop() {
         return P::s_ok;
     }
     if (j.stage == pj_tree) { // the folders are in tmp/ already: the startup sweep goes on with them
+        settle_begin();
+        pack_job_end(pack_error, P::s_cancelled);
+        return P::s_ok;
+    }
+    if (j.sweep && (j.stage == pj_collect || j.stage == pj_sweep)) cleanup_due = cleanup_ask = 0; // the next start's
+    if (j.stage == pj_sweep) {
         settle_begin();
         pack_job_end(pack_error, P::s_cancelled);
         return P::s_ok;

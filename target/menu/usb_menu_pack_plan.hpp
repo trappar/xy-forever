@@ -17,10 +17,12 @@ enum PackJobStage : U32 {
     pj_tree,
     pj_collect,
     pj_ended,
-    pj_take
+    pj_take,
+    pj_sweep
 };
 struct PackJob {
     U32 id, op, link, stage, enable, error, code, started_ms, ended_ms, moved;
+    U32 later, sweep; // a delete's renames alone; a collect that also removes the deleted packs' folders
     U32 files, removed; // the step's count: the pack's files (its record's; 1: unknown), the ones deleted
     char name[xpk::name_bytes], folder[xpk::name_bytes];
     char from[2][file_engine::max_path], to[2][file_engine::max_path];

@@ -48,9 +48,20 @@ uint32_t longest_ms();
 // plan leaves the record (stopped(): the next start goes on); STOP in a step that goes on to the end (installing
 // content, saving) ends the plan there, then converge_note, no boot. A failure
 // replaces the record (plan_failed_text): a failing plan does not run again by itself.
+// why_free: the deleted packs' cleanup done now, on the screen (the free space got low); it ends in converge_note.
 // why_import: one firmware's upload (sv.target) unpacked now, as the next start would; it ends in converge_note. No
 // plan record: after a STOP, a cut or a failure the upload is still in the inbox, and the next start imports it.
-enum Why : uint32_t { why_apply = 0, why_power_on, why_adopt, why_once, why_tidy, why_resume, why_persist, why_import };
+enum Why : uint32_t {
+    why_apply = 0,
+    why_power_on,
+    why_adopt,
+    why_once,
+    why_tidy,
+    why_resume,
+    why_persist,
+    why_import,
+    why_free
+};
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits)
@@ -141,6 +152,7 @@ uint32_t startup_check(const char* id);
 const char* base_mark(uint32_t index);
 // Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page shows it marked at once.
 bool pack_marked(const char* name);
+bool marks_wait(); // a delete mark is saved or about to be
 // A delete mark taken away (saved as pack_save does) where it no longer means the pack marked: pack_unmark, a file of
 // that name put in the inbox again (a new copy); pack_marks_tidy, every mark that names nothing in a (the packs read:
 // a PLAY boot skips the plan, so a mark stays while its file goes). Nothing while a sequence runs or the record is

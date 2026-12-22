@@ -13,6 +13,7 @@
 #include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_uninstall.hpp"
 #include "menu/usb_menu_pack_list.hpp"
+#include "menu/usb_menu_reports.hpp"
 namespace usb_service {
 // ContentIo (usb_menu_job_slot.hpp): the storage reads and writes every job uses.
 // read_hash's file: the half A's next answer is for, a read left out.
@@ -386,6 +387,32 @@ static bool inside(const char* path, const char* folder) { // folder/... (folder
     return path[i] == '/' && path[i + 1];
 } // a file.list page of one entry
 const U32 sweep_cap = 600;
+static const char gone_head[] = "pkg-v1-delete-"; // a deleted pack's or firmware's folder in tmp/ (pj_move)
+static bool gone_folder(const char* name) {
+    U32 i = 0;
+    while (gone_head[i] && name[i] == gone_head[i]) ++i;
+    return !gone_head[i];
+}
+// out: the first of these names that is free (they outlive a start), with "-records" after it too.
+U32 gone_path(char* out) {
+    const U32 ready = file_client::mount_ready(mounted);
+    if (ready) return ready;
+    for (U32 n = 1;; ++n) {
+        char digits[12], records[file_engine::max_path];
+        decimal_text(digits, n);
+        if (!join(out, job_tmp, "/", gone_head) || !join(out, out, digits) || !join(records, out, "-records"))
+            return P::s_bad_request;
+        bool taken = false;
+        for (U32 i = 0; i != 2 && !taken; ++i) {
+            uint8_t record[file_client::record_bytes];
+            const file_client::Reply r = file_client::stat(i ? records : out, record);
+            if (r.outcome) return P::s_link;
+            if (r.value && r.error != file_client::enoent) return P::s_storage;
+            taken = !r.value;
+        }
+        if (!taken) return P::s_ok;
+    }
+}
 static bool tmp_ok(const char* path) {
     return storage_server::valid_path(path) && inside(path, job_tmp) && storage_server::valid_write_path(path);
 }
@@ -484,7 +511,7 @@ U32 walk_step(Walk& w, uint8_t* page, U32 room) {
 }
 // the boot plan's resumable work in tmp/: an import's staging pkg-r-<16 hex> (usb_menu_pack_import.cpp), a
 // folder; the import's progress records pkg-r-<16 hex>.p0 and .p1, files.
-static bool resumable(const char* name, bool folder) {
+bool resumable(const char* name, bool folder) {
     U32 n = 0;
     while (name[n]) ++n;
     if (n != (folder ? 22u : 25u) || name[3] != '-' || name[4] != 'r' || name[5] != '-') return false;
@@ -507,10 +534,12 @@ static bool swept_folder(const char* name) {
 // The leftover sweep: tmp/'s entries one per call; a swept_folder (not keep) is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. The boot plan's
 // resumable work (resumable()) too, unless w.resumable asks to keep it (the startup sweep while the plan is unfinished:
 // plan_running, read when the first one is met). False: the sweep ended (nothing left, a failure, or sweep_cap calls).
+// w.gone (deleted_sweep): only the gone_folders, however many steps they take. The others leave those: they go after
+// their blobs (boot_sweep_turn), so the folder says until the end that there is something to clean up.
 static bool sweep_step(Sweep& w, uint8_t* page) {
-    if (++w.calls > sweep_cap) return false;
+    if (!w.gone && ++w.calls > sweep_cap) return false;
     if (w.removing) {
-        const U32 t = tree_step(w.tree, page, false, 0, read_range_max);
+        const U32 t = tree_step(w.tree, page, false, w.gone, read_range_max);
         if (t == tree_done) w.removing = 0;
         return t != tree_failed;
     }
@@ -521,6 +550,13 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
     const U32 n = page[5];
     for (U32 i = 0; i != n; ++i) name[i] = char(page[6 + i]);
     name[n] = 0;
+    const bool gone = page[0] == 1 && gone_folder(name);
+    if (gone || w.gone) {
+        if (gone && w.gone && join(path, job_tmp, "/", name) && tree_begin(w.tree, path)) w.removing = 1;
+        else ++w.skip;
+        if (gone && !cleanup_due) cleanup_later();
+        return true;
+    }
     const bool found = resumable(name, page[0] == 1);
     if (found && w.resumable == 3) w.resumable = xy_forever::usb_menu::plan_running() ? 1u : 0u; // (one read)
     const bool kept = found && w.resumable;
@@ -538,14 +574,70 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
 static void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
     w.removing = w.skip = w.calls = 0;
     w.resumable = resumable ? 3u : 0u;
+    w.gone = 0;
     join(w.keep, keep, "");
+}
+void deleted_sweep_begin(U32* files) {
+    static U32 uncounted XYF_DATA = 0;
+    Sweep& w = slot().leftovers;
+    const U32 kept = w.resumable; // the startup sweep's, asked before a later collection
+    sweep_begin(w, "");
+    w.resumable = kept;
+    w.gone = files ? files : &uncounted;
+}
+U32 deleted_sweep_step() {
+    Sweep& w = slot().leftovers;
+    const bool inside_one = w.removing != 0;
+    if (sweep_step(w, slot().page)) return tree_more;
+    return inside_one ? tree_failed : tree_done;
+}
+// Anything in tmp/ but the deleted packs' own folders: a paused import or a computer's staging, whose blobs no list
+// names yet. Unreadable: as if there were.
+bool cleanup_blocked() {
+    ContentIo io = {0};
+    char name[file_client::max_name + 1];
+    uint32_t kind = 0;
+    int n;
+    for (U32 i = 0; (n = io.list_one(job_tmp, i, name, kind)) > 0; ++i)
+        if (kind == 1 && !gone_folder(name)) return true;
+    return n < 0;
+}
+bool system_free(U32& kib) {
+    uint8_t space[file_client::space_bytes];
+    const auto r = file_client::statfs("/yaffs2", space);
+    if (r.outcome || r.value || !P::get32(space)) return false;
+    U32 hi = 0, lo = 0;
+    storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
+    kib = hi >= 0x400u ? 0xffffffffu : (lo >> 10) | (hi << 22);
+    return true;
 }
 // leftover tmp/ folders (swept_folder) and tmp/put-* files (a cut cable, a power cut, a cleanup
 // that failed) are removed when the USB service starts. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
 // menu pass while nothing else uses the files (no job, upload, window close or MTP operation); the job
 // slot's sweep and page are free then. A job that starts ends it. Bounded: sweep_cap calls, the first failure ends it.
 volatile U32 gc_defer_ms XYF_DATA = 0;
-volatile U32 boot_sweep XYF_DATA = 0; // 0 waiting, 1 running, 2 ended
+volatile U32 boot_sweep XYF_DATA =
+    0; // 0 waiting, 1 running, 2 ended, 3 the collection due, 4 the deleted packs' folders
+// A deleted pack's cleanup (docs/storage/deleted-packs.md): its folder waits in tmp/ (pj_move). While the menu
+// sits idle the blobs nothing refers to go first, then the folder. cleanup_rest: not before this is over (now() at the
+// last try that could not run, 0 none); cleanup_failed: that one failed, so nobody waits for the cleanup until the next
+// try; cleanup_free: free space to be looked at (after a transfer).
+volatile U32 cleanup_due XYF_DATA = 0;
+volatile U32 cleanup_ask XYF_DATA = 0;
+static U32 cleanup_rest XYF_DATA = 0, cleanup_failed XYF_DATA = 0, cleanup_free XYF_DATA = 0;
+volatile U32 input_ms XYF_DATA = 0; // the last key's or knob's now() | 1
+volatile U32 mtp_files_ms XYF_DATA = 0; // the last MTP operation's end, the same
+static const U32 cleanup_rest_ms = 30000, cleanup_quiet_ms = 1000, cleanup_slice_ms = 3;
+void cleanup_later() {
+    cleanup_due = cleanup_free = 1;
+    cleanup_rest = cleanup_failed = 0;
+}
+// A key, a knob or a request a moment ago: they come first.
+static bool cleanup_held() {
+    const U32 t = now();
+    return hash_active || !menu_link::usb_idle() || t - rx_quiet_from < 100u || (input_ms && t - input_ms < 500u);
+}
+bool cleanup_works() { return cleanup_due && (blob_collecting || boot_sweep == 4) && !cleanup_held(); }
 // A computer stages something of its own (MTP's first change, a file.mkdir or file.copy in tmp/): a sweep not over
 // ends here, so it never takes the new folder for a leftover. The next start or package session's end sweeps again.
 void sweep_yield() {
@@ -565,54 +657,124 @@ void stop_idle_gc() {
     boot_sweep = 3;
     gc_defer_ms = now();
 }
+// Ended, but deleted packs are left: again from the collection on (every list read anew), once nothing runs. Not while a
+// firmware's delete mark waits: its plan compares the blobs with the live files first.
+static void cleanup_again() {
+    if (!cleanup_due) return;
+    const bool transfer = uploading() XYF_OR_MTP_BUSY;
+    if (transfer) cleanup_free = 1;
+    if (transfer || (cleanup_rest && now() - cleanup_rest < cleanup_rest_ms) || job_running() || closing ||
+        xy_forever::mods_io::setup_or_plan() || xy_forever::mods_io::marks_wait())
+        return;
+    cleanup_failed = 0;
+    boot_sweep = 3;
+}
+static void cleanup_put_off() {
+    boot_sweep = 2;
+    cleanup_rest = now() | 1u;
+}
+void cleanup_fail() {
+    cleanup_ask = 0;
+    cleanup_failed = 1;
+    cleanup_put_off();
+}
+// Whether it can run now, on the screen too (a content journal suspends every blob deletion).
+bool cleanup_can() { return cleanup_due && !cleanup_failed && !cleanup_blocked() && !journal_kept(); }
+// The collection's next step; with a cleanup due a slice of them, then the folders.
+static __attribute__((noinline)) void collect_turn() {
+    if (job_running_not_gc() || uploading()) return stop_idle_gc(); // (each stops it before it starts)
+    if (cleanup_due && cleanup_held()) return;
+    xyf::blob::Collect& g = slot().garbage;
+    GarbageIo io;
+    io.link = 0;
+    const U32 start = now();
+    int done;
+    do done = xyf::blob::collect_step(g, io);
+    while (!done && cleanup_due && now() - start < cleanup_slice_ms);
+    if (!done) return;
+    xyf::blob::collect_close(g, io);
+    blob_collecting = 0;
+    boot_sweep = 2;
+    if (cleanup_due && done < 0) cleanup_fail();
+    else if (cleanup_due) {
+        deleted_sweep_begin();
+        boot_sweep = 4;
+        return;
+    }
+    settle_begin();
+}
+// A slice of the deleted packs' folders, their blobs gone.
+static __attribute__((noinline)) void folders_turn() {
+    const U32 start = now();
+    U32 t;
+    do t = deleted_sweep_step();
+    while (t == tree_more && now() - start < cleanup_slice_ms);
+    if (t == tree_more) return;
+    if (t == tree_failed) cleanup_fail();
+    else {
+        boot_sweep = 2;
+        cleanup_due = cleanup_ask = 0;
+        xy_forever::usb_menu::content_stale(); // the free space
+    }
+    settle_quiet = 1;
+    settle_begin();
+}
+static bool quiet_for(U32 ms) {
+    return menu_link::usb_idle() && now() - rx_quiet_from >= ms && now() - gc_defer_ms >= ms;
+}
+// The free space after a transfer: too little for the next upload, the cleanup is asked for now, on the screen.
+static __attribute__((noinline)) void cleanup_space() {
+    U32 kib;
+    if (!cleanup_free || !quiet_for(cleanup_quiet_ms) || !a_serving() || file_client::mount_ready(mounted) != P::s_ok ||
+        !system_free(kib))
+        return;
+    cleanup_free = 0;
+    if (!cleanup_ask && kib < cleanup_reserve_kib && cleanup_can()) cleanup_ask = 1;
+}
+static __attribute__((noinline)) void collect_due() {
+    // nor while the sweep kept resumable work: an import cut between its member's rename into the blob and
+    // the link back holds that blob alone
+    if (journal_present || slot().leftovers.resumable == 2) return cleanup_put_off();
+    if (!quiet_for(cleanup_due ? cleanup_quiet_ms : storage_server::window_settle_ms)) return;
+    if (writes_due) {
+        if (cleanup_due) settle_begin();
+        return;
+    }
+    // A cut after a firmware deletion leaves only its live aliases and blob names.
+    // The resumed plan needs both to compare their identities before pruning.
+    if (!a_serving() || xy_forever::usb_menu::plan_running() || (cleanup_due && cleanup_blocked()))
+        return cleanup_put_off();
+    xyf::blob::collect_begin(slot().garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
+                             xyf::blob::index_bytes);
+    blob_collecting = 1;
+}
 void boot_sweep_turn() {
-    if (boot_sweep == 2) return;
     if (mounted == file_client::mounted_stale) {
+        if (boot_sweep == 2) return;
         blob_collecting = 0;
         boot_sweep = 2;
         return;
     }
-    if (blob_collecting) {
-        JobSlot& s = slot();
-        GarbageIo io;
-        io.link = 0;
-        const int done = xyf::blob::collect_step(s.garbage, io);
-        if (done) {
-            xyf::blob::collect_close(s.garbage, io);
-            blob_collecting = 0;
-            boot_sweep = 2;
-            settle_begin();
-        }
-        return;
-    }
+    if (boot_sweep == 2) return cleanup_again();
+    if (blob_collecting) return collect_turn();
     if (job_running()) {
-        if (boot_sweep != 3) boot_sweep = 2;
+        if (boot_sweep < 3) boot_sweep = 2;
+        else if (boot_sweep == 4) boot_sweep = 3; // the lists may change: from the collection on
         return;
     }
-    if (closing || uploading() XYF_OR_MTP_BUSY) return;
+    if (closing) return;
+    if (uploading() XYF_OR_MTP_BUSY) {
+        cleanup_free = 1;
+        return;
+    }
     if (!boot_sweep && xyf_boot::storage_view() != xyf::menu::storage_ready) return;
-    JobSlot& s = slot();
-    if (boot_sweep == 3) {
-        // nor while the sweep kept resumable work: an import cut between its member's rename into the blob and
-        // the link back holds that blob alone
-        if (journal_present || s.leftovers.resumable == 2) {
-            boot_sweep = 2;
-            return;
-        }
-        if (writes_due || !menu_link::usb_idle() || now() - rx_quiet_from < storage_server::window_settle_ms ||
-            now() - gc_defer_ms < storage_server::window_settle_ms)
-            return;
-        // A cut after a firmware deletion leaves only its live aliases and blob names.
-        // The resumed plan needs both to compare their identities before pruning.
-        if (!a_serving() || xy_forever::usb_menu::plan_running()) {
-            boot_sweep = 2;
-            return;
-        }
-        xyf::blob::collect_begin(s.garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
-                                 xyf::blob::index_bytes);
-        blob_collecting = 1;
-        return;
+    if (boot_sweep >= 3 && cleanup_due) {
+        if (cleanup_held() || xy_forever::mods_io::setup_or_plan()) return;
+        cleanup_space();
     }
+    if (boot_sweep == 4) return folders_turn();
+    if (boot_sweep == 3) return collect_due();
+    JobSlot& s = slot();
     if (!boot_sweep) {
         boot_sweep = a_serving() ? 1u : 2u;
         sweep_begin(s.leftovers, "", boot_sweep == 1); // kept while the plan is unfinished (plan_running)

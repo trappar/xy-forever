@@ -25,6 +25,8 @@ namespace usb_service {
 //   count), then its folder renamed into tmp/pkg-v1-delete-<n> and removed as a pack's. Never OP-XY 1.2.1 or the default.
 // - collect: the blob collector (blob_gc.hpp) run to its end in the foreground, in slices of job_slice_ms: the
 //   deleted packs' space freed.
+// - link set on a pack's delete: only the renames; the idle menu does the rest (usb_menu_job_slot.cpp, cleanup_due).
+//   Set on a collect: that rest now, the blobs, then the folders.
 // - take: a pack in content/dlc without our records made ours in place (usb_menu_pack_take.cpp), before its
 //   unlink. A delete of such a pack deletes it as it is (its folder from content/dlc, no records).
 
@@ -176,7 +178,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     PackJob& j = pack_job;
     j.op = op;
     j.link = link;
-    j.error = j.code = j.moved = j.removed = 0;
+    j.error = j.code = j.moved = j.removed = j.later = j.sweep = 0;
     j.files = 1;
     xj::copy(j.name, p.id);
     xj::copy(j.folder, p.kind == xpk::k_archive || p.kind == xpk::k_firmware ? "" : p.id);
@@ -210,14 +212,10 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         pack_holding = 1;
     } else if (op == xpk::op_delete && p.kind == xpk::k_library) {
         if (!xyf::store::valid_id(p.id)) return P::s_bad_request;
-        const U32 ready = file_client::mount_ready(mounted);
-        if (ready) return ready;
         j.files = 0; // counted first (pj_count): "0 of ..." until then
-        char suffix[16];
-        suffix[decimal_text(suffix, now())] = 0;
-        if (!join(j.from[0], "/yaffs2/xy-forever/firmware", "/", p.id) ||
-            !join(j.to[0], job_tmp, "/pkg-v1-delete-", suffix))
-            return P::s_bad_request;
+        const U32 named = gone_path(j.to[0]);
+        if (named) return named;
+        if (!join(j.from[0], "/yaffs2/xy-forever/firmware", "/", p.id)) return P::s_bad_request;
         j.from[1][0] = j.to[1][0] = 0;
         // also remove this firmware's parked workspace folder on /fat32 if it is not the active workspace.
         // Kept with empty j.to[1] so pj_move erases it directly on /fat32 (no cross-volume rename to /yaffs2 tmp/).
@@ -233,11 +231,12 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         U32 files = 0;
         pack_record_read(p.id, source, runs, 0, &files);
         j.files = files + 2; // its files, then its records (the refs, the record)
-        char suffix[16];
-        suffix[decimal_text(suffix, now())] = 0;
+        j.later = link != 0;
+        if (j.later) j.files = 1; // its folder's rename
+        const U32 named = gone_path(j.to[0]);
+        if (named) return named;
         if (!join(j.from[0], p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) ||
-            !join(j.from[1], xyf::blob::pack_records, "/", p.id) ||
-            !join(j.to[0], job_tmp, "/pkg-v1-delete-", suffix) || !join(j.to[1], j.to[0], "-records"))
+            !join(j.from[1], xyf::blob::pack_records, "/", p.id) || !join(j.to[1], j.to[0], "-records"))
             return P::s_bad_request;
         j.stage = pj_move;
         pack_holding = 1;
@@ -252,6 +251,9 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
             return P::s_ok;
         }
         stop_idle_gc();
+        j.sweep = link && cleanup_due;
+        if (j.sweep && cleanup_blocked()) return P::s_state; // (asked only without a paused import)
+        if (j.sweep) boot_sweep = 2;
         xyf::blob::collect_begin(slot().garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
                                  xyf::blob::index_bytes);
         const U32 work = pack_import_work + sizeof(xc::Job);
@@ -345,6 +347,11 @@ void pack_job_pump() {
             }
             if (io.rename(j.from[j.moved], j.to[j.moved])) return pack_job_end(pack_error, P::s_storage);
         }
+        if (j.later) { // the idle menu removes them (boot_sweep_turn)
+            cleanup_later();
+            settle_job();
+            return pack_job_end(0, 0);
+        }
         j.moved = 0;
         j.stage = pj_tree;
         if (!j.to[0][0] || !tree_begin(j.tree, j.to[0])) j.moved = 1;
@@ -387,8 +394,27 @@ void pack_job_pump() {
         } while (!done && now() - start < job_slice_ms);
         if (!done) return;
         xyf::blob::collect_close(g, io);
+        if (done < 0 && j.sweep) cleanup_fail();
+        if (done > 0 && j.sweep) {
+            deleted_sweep_begin(&j.removed);
+            j.stage = pj_sweep;
+            return;
+        }
         settle_job();
         return pack_job_end(done < 0 ? pack_error : 0u, done < 0 ? U32(P::s_storage) : g.removed);
+    }
+    case pj_sweep: { // the deleted packs' folders (cleanup_due), as the idle menu's
+        if (closing) return;
+        const U32 start = now();
+        U32 t;
+        do t = deleted_sweep_step();
+        while (t == tree_more && now() - start < job_slice_ms);
+        if (t == tree_more) return;
+        if (t == tree_done) cleanup_due = cleanup_ask = 0;
+        else cleanup_fail();
+        settle_job();
+        return pack_job_end(t == tree_done ? 0u : pack_error,
+                            t == tree_done ? slot().garbage.removed : U32(P::s_storage));
     }
     default: return;
     }

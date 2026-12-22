@@ -166,6 +166,7 @@ void mtp_pump() {
     if (mtp_busy()) { // a file.hash lets go of its file first, a read stream is closed: the read-ahead buffer is MTP's
         hash_suspend();
         read_stream_forget();
+        mtp_files_ms = now() | 1u;
     }
     const U32 start = now();
     if (m.stage == ms::st_running) {

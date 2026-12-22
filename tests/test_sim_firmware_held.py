@@ -1,12 +1,10 @@
 """An official firmware's .tfw unpacks only what the OP-XY does not hold: its other files are matched by the ZIP
 directory (path, size, CRC-32) with the official list or another firmware's, and never read."""
 
-import contextlib
 import hashlib
 import os
 import shutil
 import struct
-import time
 import unittest
 import zlib
 from pathlib import Path
@@ -247,7 +245,8 @@ class SameSizeEdit(ArchiveSetup):
         self.kept_aside()
 
     def test_a_cut_while_an_edit_is_kept_leaves_one_copy(self):
-        """A cut between the edits kept and the entry (write 92), with the entry there and without it."""
+        """A cut between the edits kept and the new entry: right after the old one left the library, or without one
+        right after the last edit is kept."""
         self.stop_and_copy(self.root, self.root.parent / 'before')
         for gone in False, True:
             with self.subTest(no_entry=gone):
@@ -257,19 +256,28 @@ class SameSizeEdit(ArchiveSetup):
                 self.archive.rename(self.inbox / 'opxy-121.tfw')
                 self.restart()
                 cuts = self.sim.status()['cuts']
-                self.sim.set('cut_after', 92)
-                with contextlib.suppress(OSError):  # the cut can come before the answer
-                    while device_jobs.converge(self.dev, 1)[0] == ids.S_BUSY:
-                        self.sim.advance(50)
-                deadline = time.monotonic() + 10
-                while self.sim.status()['cuts'] == cuts:
-                    self.assertLess(time.monotonic(), deadline)
-                    self.sim.advance(20)
+                self.sim.set('hold_clock', 1)
+                self.addCleanup(self.sim.set, 'hold_clock', 0)
+                while self.held(lambda: device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
+                    self.sim.advance(50)
+                now = (lambda: (self.aside / 'hat.wav').exists()) if gone else (lambda: not self.stock.exists())
+                step = 50  # well before it, then one storage operation of A at a time
+                while not now():
+                    self.sim.set('hold_after', step)
+                    step = 1
+                    self.sim.set('hold_clock', 0)
+                    self.sim.until(lambda: self.sim.status()['hold_after'] < 0, 'the next operation', 10000)
+                self.assertTrue((self.inbox / 'opxy-121.tfw').exists() and not self.stock.exists())
+                self.sim.set('cut_after', 1)
+                self.sim.set('hold_after', 0)
+                self.sim.until(lambda: self.sim.status()['cuts'] > cuts, 'the cut', 10000)
                 self.sim.set('cut_after', 0)
                 self.restart()
                 # After a cut the progress dots can start over once: not checked here.
+                # The menu's start goes on with the cut plan by itself; the boot after it finds nothing left to do.
+                self.sim.until(lambda: not (self.inbox / 'opxy-121.tfw').exists(), 'the import', 30000)
                 with patch.object(self, 'dots', return_value='the plan done, its dots never back'):
-                    self.boot(shown=(self.inbox / 'opxy-121.tfw').exists())
+                    self.boot(shown=False)
                 self.original()
                 copies = {f.name for f in self.base.glob('edited-121/**/*') if f.is_file()}
                 self.assertEqual(copies, {'op1_factory.json', 'hat.wav'} if gone else {'op1_factory.json'})

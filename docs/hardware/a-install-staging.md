@@ -4,7 +4,8 @@ Part of [stock storage server requests](storage-server.md).
 
 ## RAM-only transport
 
-Lab build only (`XYF_A_STAGE`: `xyf-build --xyf-frames` and the simulator; the product's verifier refuses it).
+Lab only (`XYF_A_STAGE`): the simulator's `frames` variant. The verifier refuses it in every device build; to run it
+on an OP-XY again, add a build mode to `A_STAGE_IN` (`xyf_build.py`): beside the frame log it doesn't fit.
 `storage_server_a_stage.ipp` intercepts reserved handle `0x41535447` before
 probes, engine latching, mounts or stock FD handling, even for inactive or malformed requests.
 Known stock write-class framing (`0x2b`, existing bounded `write_start`/`left_poll`) carries a

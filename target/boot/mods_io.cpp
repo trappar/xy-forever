@@ -105,6 +105,11 @@ const char* base_entry() {
 #include "mods_usb.ipp"               // config.get, config.set
 }
 
+bool marks_wait() {
+    uint32_t n = 0;
+    pack_value("deleted", n);
+    return n != 0;
+}
 bool unsaved() { return ppick.written != ppick.flips || ppick.stage == 1; }
 bool workspace_mismatch() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -154,6 +159,11 @@ uint32_t pump() {
     }
     XYF_LAP_AT(lap_mods_rest, 1);
     if (sv.stage == sv_idle) packs_pick(false); // a pack change, saved once quiet
+    if (sv.looked && sv.stage == sv_idle && usb_menu::cleanup_asked(false) && !usb_menu::page_claim() &&
+        usb_menu::page_serving() == s_ok && usb_menu::cleanup_asked(true)) {
+        converge_begin(why_free);
+        redraw = 1;
+    }
     const uint32_t pass = xyf::clock::ms_from_units(cycles_div1024() - begin);
     if (pass > io.longest) io.longest = pass;
     return redraw;
@@ -250,7 +260,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.verified = sv.migrated = sv.waiting = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
-    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = 0;
+    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = sv.freed = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
     sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;
@@ -275,6 +285,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
               why == why_persist  ? "Saving startup firmware" :
               why == why_resume   ? "Finishing stopped changes" :
               why == why_import   ? "Importing firmware" :
+              why == why_free     ? "Freeing space" :
                                     "Applying changes";
     r.head = r.title;
     r.note[0] = 0;
@@ -290,7 +301,7 @@ bool saving_startup() { return sv.why == why_persist && converging(); }
 // in a step that went on to the end.
 bool stays() {
     return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.why == why_persist ||
-           sv.why == why_import || sv.stay;
+           sv.why == why_import || sv.why == why_free || sv.stay;
 }
 
 // entry id booted once with its own content: the content packs' steps, the switch (always: a rebuilt entry
@@ -345,7 +356,8 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
     if (sv.stage != sv_boot) return sv.reason;
     if (sv.stay) return "Stopped after the changes.";
     if (sv.why == why_resume) return "Stopped changes applied.";
-    if (sv.why == why_persist || sv.why == why_import) return ""; // nothing to confirm (the host says it)
+    if (sv.why == why_persist || sv.why == why_import || sv.why == why_free)
+        return ""; // nothing to confirm (the host says it)
     if (sv.why == why_adopt) { // what boots now, and where OS 1.2.1 is
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const uint32_t p = index_of(previous_id), s = index_of(adopt_id);

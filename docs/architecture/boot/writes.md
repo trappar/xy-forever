@@ -35,8 +35,7 @@ four:
 
 ### A admission rehearsal
 
-The lab build's test command `dev.a_rehearsal` (`XYF_A_STAGE`: `--xyf-frames` and the simulator, never the
-product) transfers the current verified USB staging input from
+The lab test command `dev.a_rehearsal` (`XYF_A_STAGE`: the simulator's `frames` variant, no device build) transfers the current verified USB staging input from
 B's `0x8b820000` into **A's separate RAM** at the same address. It never invokes a writer. The
 cooperative B pump leaves one bounded file-client request out per pass; USB, menu and status keep
 running while A is delayed. Shipping B install/uninstall keep their existing path.

@@ -617,7 +617,7 @@ class RecoveryImport(ArchiveSetup):
         self.restart()
         self.boot()
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), GOOD_OS)
-        self.assertEqual(list((self.base / 'tmp').glob('pkg-v1-delete-*')), [])
+        self.sim.until(lambda: not list((self.base / 'tmp').glob('pkg-v1-delete-*')), 'the cleanup', 60000)
 
 
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)

@@ -56,6 +56,8 @@ struct Save {
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
     uint32_t late, held;
+    // the deleted packs' cleanup in this sequence: 1 before the packs are read again (space for them), 2 done
+    uint32_t freed;
     char late_id[32];
     // the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
@@ -137,6 +139,7 @@ const char* prefix() { return "Failed: "; }
 // the next start goes on from there (PLAY on the first row does it now). Before the plan began: nothing changed.
 uint32_t stopped() {
     if (sv.why == why_import) return fail("Stopped: the next start imports it.");
+    if (sv.why == why_free) return fail("Stopped: the next start goes on from here.");
     if (!sv.marked) return fail("Stopped: nothing changed.");
     sv.stopping = 1;
     return fail("Stopped: the next start goes on from here.");
@@ -394,6 +397,19 @@ const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
     own.source[0] = 0;
     return own;
 }
+// The deleted packs' cleanup (usb_menu cleanup_pending), in the foreground: then the packs are read again (freed 1), or
+// the sequence ends (why_free).
+uint32_t free_first() {
+    sv.freed = 1;
+    pk_plan.count = 1;
+    pk_plan.steps[0] = {xpk::op_collect, 1, 0};
+    plan_ms = pk_ms[0] = xyf::step_times::pack_step_time(xyf::step_times::w_collect, false, 0, 0, 0);
+    sv.plan_steps = sv.shown = 1;
+    sv.step_now = sv.pack_at = 0;
+    pk_title = run.title;
+    sv.stage = sv_pack_step;
+    return 1;
+}
 // why_import: a plan of one step, the target's upload.
 uint32_t import_scan() {
     pk_plan.count = 0;
@@ -414,8 +430,12 @@ uint32_t pack_scan_step() {
     // refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
     // sizes). Nothing has started: the menu says why. A resumed plan is not refused: its partial import already
     // holds some of the space it needs. Nor is one firmware's import: no pack is unpacked, and it checks its own space.
-    if (sv.why != why_resume && sv.why != why_import)
-        if (const char* why = usb_menu::disk_refusal()) return fail(why);
+    // Not while deleted packs still hold some: that goes first.
+    if (sv.why == why_free) return free_first();
+    if (sv.why != why_resume && sv.why != why_import && usb_menu::disk_short()) {
+        if (!sv.freed && usb_menu::cleanup_pending()) return free_first();
+        if (const char* why = usb_menu::disk_refusal(true)) return fail(why);
+    }
     const uint32_t code = usb_menu::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) {
@@ -570,6 +590,22 @@ uint32_t pack_scan_step() {
         sv.ops |= xc::op_record;
         if (sv.next == sv_mark) sv.next = sv_switch; // the switch stage composes the record (no switch op: none)
     }
+    // Packs deleted and nothing imported or freed for a firmware: only their renames now; the idle menu does the rest.
+    bool deletes = false, later = !firmware && sv.why != why_resume;
+    for (uint32_t k = 0; k != pk_plan.count; ++k) {
+        deletes = deletes || pk_plan.steps[k].op == xpk::op_delete;
+        later = later && pk_plan.steps[k].op != xpk::op_import;
+    }
+    if (deletes && later && usb_menu::cleanup_defers()) {
+        uint32_t n = 0;
+        for (uint32_t k = 0; k != pk_plan.count; ++k) {
+            if (pk_plan.steps[k].op == xpk::op_collect) continue;
+            pk_plan.steps[n] = pk_plan.steps[k];
+            if (pk_plan.steps[n].op == xpk::op_delete) pk_plan.steps[n].link = 1;
+            ++n;
+        }
+        pk_plan.count = n;
+    }
     sv.plan_steps =
         pk_plan.count + sv.late + ((sv.ops & xc::op_switch) ? 1u : 0u) + ((sv.ops & xc::op_record) ? 1u : 0u);
     { // each step's expected time (step_times.hpp): its share of the dots
@@ -587,7 +623,7 @@ uint32_t pack_scan_step() {
                                s.op == xpk::op_take    ? st::w_take :
                                                          st::w_toggle;
             const bool firmware = pack.kind == xpk::k_library;
-            const uint32_t files = w == st::w_delete && !tfw && !firmware ? usb_menu::pack_files(pack) : 0u;
+            const uint32_t files = w == st::w_delete && !tfw && !firmware && !s.link ? usb_menu::pack_files(pack) : 0u;
             freed += files;
             const uint32_t ms =
                 firmware ?
@@ -639,8 +675,16 @@ uint32_t pack_step() {
         // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim)
         if (pk_plan.count && usb_menu::page_claim()) return moved(false);
         if (pk_plan.count && usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
-        if (sv.why == why_import) {
+        if (sv.why == why_import || sv.why == why_free) {
             sv.stage = sv_boot; // stays()
+            return 1;
+        }
+        if (sv.freed == 1) { // the packs again, with the space there is now
+            sv.freed = 2;
+            run.title = pk_title;
+            run.steps = run.step_now = run.counted = 0;
+            run.plan_before = run.plan_weight = run.plan_total = run.bar = 0;
+            sv.stage = sv_pack_scan;
             return 1;
         }
         uint32_t marks = 0;
@@ -737,6 +781,20 @@ uint32_t pack_running() {
         return moved(phase);
     }
     if (v.error && run.cancel && v.status == xyf::usbp::s_cancelled) return stopped();
+    if (v.error && v.status == xyf::usbp::s_too_large && !sv.freed && pk_plan.steps[sv.pack_at].op == xpk::op_import &&
+        pk_plan.count != xpk::max_steps &&
+        usb_menu::cleanup_pending()) { // deleted packs hold the space: their cleanup, then this import again
+        for (uint32_t k = pk_plan.count++; k != sv.pack_at; --k) {
+            pk_plan.steps[k] = pk_plan.steps[k - 1];
+            pk_ms[k] = pk_ms[k - 1];
+        }
+        pk_plan.steps[sv.pack_at] = {xpk::op_collect, 1, 0};
+        pk_ms[sv.pack_at] = xyf::step_times::collect_ms;
+        sv.plan_steps += 2;
+        sv.freed = 2;
+        sv.stage = sv_pack_step;
+        return 1;
+    }
     if (v.error) {
         const uint32_t passed = firmware_failed(pk_plan.steps[sv.pack_at], v.status);
         if (passed != ~0u) return passed;
@@ -1108,7 +1166,7 @@ uint32_t converge_follow() {
         if (run.cancel) return stopped();
         if (usb_menu::page_claim()) return moved(false);
         if (usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
-        if (sv.why == why_import) {
+        if (sv.why == why_import || sv.why == why_free) {
             sv.stage = sv_pack_scan;
             return 1;
         }

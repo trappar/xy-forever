@@ -91,14 +91,7 @@ bool content_scan(xmenu::State& s) {
         c.folders[i] = c.rows[i].folder;
     }
     content_carry(c.lists[c.front ^ 1u], actual);
-    uint8_t space[file_client::space_bytes]; // the free disk now (storage.space's figure)
-    const auto r = file_client::statfs("/yaffs2", space);
-    c.free_known = !r.outcome && !r.value && P::get32(space);
-    if (c.free_known) {
-        U32 hi = 0, lo = 0;
-        storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
-        c.free_kib = hi >= 0x400u ? 0xffffffffu : (lo >> 10) | (hi << 22);
-    }
+    c.free_known = system_free(c.free_kib); // the free disk now (storage.space's figure)
     return true;
 }
 // An imported pack's facts: its manifest (what teenage engineering's sound packs carry) and its record.
@@ -328,6 +321,17 @@ void content_peeked() {
     } else if (same) c.rows[c.peek_row].read = 2;
     menu_log_event("content: read", pack_peek.tfw, ok ? pack_peek.folder : "cannot");
 }
+// "Too little space for the packs: 120.0 MiB short."
+void short_text(U32 short_kib) {
+    ContentPage& c = content;
+    char size[16];
+    xpk::size_text(size, short_kib);
+    const char* const parts[3] = {"Too little space for the packs: ", size, " short."};
+    U32 at = 0;
+    for (U32 k = 0; k != 3; ++k)
+        for (const char* t = parts[k]; *t && at + 1 < sizeof(c.refusal); ++t) c.refusal[at++] = *t;
+    c.refusal[at] = 0;
+}
 // The rows as the menu shows them (every pass: a save shows at once), the selected pack's facts, the disk figure.
 bool content_rows(xmenu::State& s) {
     namespace mi = xy_forever::mods_io;
@@ -385,18 +389,12 @@ bool content_rows(xmenu::State& s) {
     char disk[sizeof(c.disk)]; // "2087.4 MiB free" (after the next boot)
     disk[0] = 0;
     c.refusal[0] = 0;
+    c.short_kib = 0;
     if (c.free_known) {
         const uint32_t short_kib = xpk::disk_short(c.free_kib, costs, n);
         xpk::size_text(disk, xpk::disk_after(c.free_kib, costs, n));
-        if (short_kib) { // "Too little space for the packs: 120.0 MiB short."
-            char size[16];
-            xpk::size_text(size, short_kib);
-            const char* const parts[3] = {"Too little space for the packs: ", size, " short."};
-            U32 at = 0;
-            for (U32 k = 0; k != 3; ++k)
-                for (const char* t = parts[k]; *t && at + 1 < sizeof(c.refusal); ++t) c.refusal[at++] = *t;
-            c.refusal[at] = 0;
-        }
+        c.short_kib = short_kib;
+        if (short_kib) short_text(short_kib);
         U32 at = xt::length(disk);
         for (const char* t = " free"; *t && at + 1 < sizeof(disk); ++t) disk[at++] = *t;
         disk[at] = 0;
