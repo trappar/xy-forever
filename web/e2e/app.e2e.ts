@@ -134,15 +134,20 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
       },
     });
   });
-  // the page's clock: the diagram's hold and steps take no real time (and the dot fields draw only when it moves)
-  await page.clock.install();
+  // the page's clock, stopped (installed alone it goes on in real time, the dot fields drawing every frame): the
+  // diagram's hold and steps take no real time, and the dot fields draw only when it moves
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
   /** Moves the page's clock on, a second at a time, until the diagram's attribute reaches value. */
   const until = (attribute: string, value: string) =>
     expect
-      .poll(async () => {
-        await page.clock.fastForward(1000);
-        return page.locator('.boot').getAttribute(attribute);
-      })
+      .poll(
+        async () => {
+          await page.clock.fastForward(1000);
+          return page.locator('.boot').getAttribute(attribute);
+        },
+        { intervals: [20] },
+      )
       .toBe(value);
   const play = (phase: string) => until('data-phase', phase);
   await page.goto(appUrl());
@@ -167,9 +172,13 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
     await expect(page.locator(`.branches .box.${id}`)).toHaveAttribute('data-lit', 'true');
     await expect(page.locator('.branches .box[data-lit]')).toHaveCount(1);
     // The last drop of the orange route lines up with the lit destination, including the two inside branches.
-    // The first box slides from centre on the CSS clock, independent of the page clock above.
+    // The first box slides from centre on the CSS clock, independent of the page clock above: to its end at once.
     await expect
       .poll(async () => {
+        await page.evaluate(() => {
+          for (const motion of document.getAnimations())
+            if (motion.effect?.getComputedTiming().endTime !== Infinity) motion.finish();
+        });
         const drop = await page.locator('.boot .route .v').boundingBox();
         const box = await page.locator('.branches .box[data-lit]').boundingBox();
         return drop!.x + drop!.width / 2 - (box!.x + box!.width / 2);
