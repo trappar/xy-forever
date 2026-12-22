@@ -5,7 +5,7 @@
 import { MutationCache, QueryCache, QueryClient, useMutation } from '@tanstack/react-query';
 import { Client, JobError, connectWebSerial, fileReason, isXyfError, webSerial } from 'xy-forever';
 import type { SerialConnectOptions } from 'xy-forever';
-import { ASK_TEXT, INSTALL_AGAIN_TEXT, SERIAL_OFF_TEXT, UNINSTALL_AGAIN_TEXT } from 'xy-forever/app';
+import { ASK_TEXT, INSTALL_AGAIN_TEXT, SERIAL_OFF_TEXT, UNINSTALL_AGAIN_TEXT, orMissing } from 'xy-forever/app';
 import { webSocketOpener } from 'xy-forever/dev';
 import { remember, useConnection } from '@/link/connection.ts';
 import { notice } from '@/app/notice.ts';
@@ -128,12 +128,8 @@ export async function disconnect(): Promise<void> {
 
 /** A text file on the device, or null when it is not there. */
 export async function readText(client: Client, path: string, signal?: AbortSignal): Promise<string | null> {
-  try {
-    return new TextDecoder().decode(await client.readFile(path, { signal }));
-  } catch (e) {
-    if (isXyfError(e, 'not_found')) return null;
-    throw e;
-  }
+  const data = await orMissing(client.readFile(path, { signal }), null);
+  return data && new TextDecoder().decode(data);
 }
 
 /** The Connect click's busy line: the sidebar says Connecting meanwhile. */

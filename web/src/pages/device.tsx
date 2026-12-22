@@ -18,7 +18,8 @@ import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '@/app/ask.tsx';
 import { notice } from '@/app/notice.ts';
 import { useConnection } from '@/link/connection.ts';
-import { foundPacksChanged, reread, useLibrary, withoutReads } from '@/manage/data.ts';
+import { foundPacksChanged, useLibrary, withoutReads } from '@/manage/data.ts';
+import { reread } from '@/manage/shown.ts';
 import { device, errorText, readText, useAction } from '@/link/device.ts';
 import { channelOf, fetchAhead, pinned, releaseName, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
@@ -243,7 +244,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
     // the restarted OP-XY's own answers: what the row offers next comes from its image, never from this action
     useConnection.setState({ outdated: running.outdated });
     foundPacksChanged();
-    await reread('device', 'firmware', 'packs', 'space');
+    await reread('device', 'firmware', 'packs', 'space', 'files');
     setResult(`${releaseName(release)} is running in the menu.`);
   });
   const offered = canary ? channelOf(canary) : null;

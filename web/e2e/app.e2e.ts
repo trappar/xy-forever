@@ -1102,6 +1102,50 @@ test('Files: an upload says Checking while the OP-XY reads the file back, as Con
   await page.close();
 });
 
+test('a change on the Files page shows on the others, and one made there on the Files page', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const made = ['content/dlc', 'xy-forever/inbox'].map((path) => join(simRoot, path));
+  for (const path of made) mkdirSync(path, { recursive: true });
+  const page = await newPage();
+  const packsOn = page.getByLabel(/^\d+ of \d+ packs on$/);
+  try {
+    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    await expect(page.getByTestId('drop-zone')).toContainText('No sound packs yet.', { timeout: 20_000 });
+    await nav(page, 'Files').click();
+    for (const name of ['system', 'content', 'dlc'])
+      await page.getByRole('button', { name: `${name}/`, exact: true }).click();
+    await page.getByRole('button', { name: 'New folder' }).click();
+    await page.getByRole('textbox', { name: 'New folder' }).fill('mine');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(packsOn).toHaveText('1/1');
+    await nav(page, 'Content').click();
+    await expect(page.locator('[data-pack=mine]')).toBeVisible();
+    await nav(page, 'Files').click();
+    for (const name of ['system', 'content', 'dlc'])
+      await page.getByRole('button', { name: `${name}/`, exact: true }).click();
+    await page.getByRole('button', { name: 'Delete mine' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(packsOn).toHaveText('0/0');
+    // the inbox listed, then a pack sent on the Content page
+    await page.getByRole('button', { name: 'system', exact: true }).click();
+    for (const name of ['xy-forever', 'inbox'])
+      await page.getByRole('button', { name: `${name}/`, exact: true }).click();
+    await expect(page.getByText('This folder is empty.')).toBeVisible();
+    await nav(page, 'Content').click();
+    const tfw = Buffer.alloc(400);
+    tfw.set([0xba, 0xbe, 0xca, 0xfe], 0);
+    tfw.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+    tfw[0x44] = 6; // a sound pack, not an OS update
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'new.tfw', mimeType: '', buffer: tfw });
+    await expect(page.locator('[data-pack="new.tfw"]')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('[data-path="/yaffs2/xy-forever/inbox/new.tfw"]')).toBeVisible();
+  } finally {
+    for (const path of made) rmSync(path, { recursive: true, force: true });
+    await page.close();
+  }
+});
+
 test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no more, one past it says what to do', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const inbox = join(simRoot, 'xy-forever/inbox');

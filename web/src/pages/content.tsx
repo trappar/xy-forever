@@ -23,8 +23,9 @@ import { OpXy } from '@/components/op-xy.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
-import { reread, savePack, stopFoundSizes, useFoundSizes, usePacks } from '@/manage/data.ts';
-import { device, linkLost, useAction } from '@/link/device.ts';
+import { savePack, stopFoundSizes, useFoundSizes, usePacks } from '@/manage/data.ts';
+import { reread } from '@/manage/shown.ts';
+import { device, errorText, linkLost, useAction } from '@/link/device.ts';
 import { uploadSender, useUsbGrant } from '@/link/fast-upload.ts';
 
 /** What runs now: a pack in content/dlc is on now; the rest are off until the next start imports or moves them. */
@@ -61,10 +62,10 @@ export default function ContentPage() {
     } catch (error) {
       const lost = linkLost(client, error, `sending ${file.name}`);
       if (lost) throw lost; // the notice: Manage leads Home without a connection
-      setRefused({ file: file.name, why: error instanceof Error ? error.message : String(error) });
+      setRefused({ file: file.name, why: errorText(error) });
     } finally {
       sent();
-      if (client.connected) await reread('packs', 'space');
+      if (client.connected) await reread('packs', 'space', 'files');
     }
   });
   const change = (pack: ContentPack, to: PackChange): void => {
@@ -87,7 +88,7 @@ export default function ContentPage() {
         if (lost) throw lost;
         return { outcome: 'unknown' } as const;
       });
-      if (!signal.aborted && result.outcome !== 'unknown') void reread('packs', 'space');
+      if (!signal.aborted && result.outcome !== 'unknown') void reread('packs', 'space', 'files');
       return result;
     },
   });
@@ -106,7 +107,7 @@ export default function ContentPage() {
     return (
       <>
         <PageTitle>Content</PageTitle>
-        <Reading query={packsQuery} what="the content packs" />
+        <Reading query={packsQuery} what="the sound packs" />
       </>
     );
   const { packs, held, saved } = data;
