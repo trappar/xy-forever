@@ -181,12 +181,12 @@ class StockWriterIntegration(unittest.TestCase):
         """Kept: the writer's line never came (3), then a wrong key at the check (1), a wrong byte the writer sees (8)."""
         self.failures_without_a_version((3, 1, 8))
 
-    @pytest.mark.sim
+    @pytest.mark.gate
     def test_a_wrong_sector_0_keeps_the_menu_until_an_install_checks(self):
         """Kept: a wrong CRC and no line before it (15; the new one in partition 1, which the reader takes), the check failing on top of it (1), another header version (13)."""
         self.failures_without_a_version((15, 1, 13), slot=SLOT)
 
-    @pytest.mark.sim
+    @pytest.mark.gate
     def test_no_active_version_keeps_the_menu_until_an_install_checks(self):
         """Kept: both partitions inactive (12), the check failing on top of it (1), a header that says plain (14)."""
         self.failures_without_a_version((12, 1, 14))
