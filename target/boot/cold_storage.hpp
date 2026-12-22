@@ -93,7 +93,7 @@ public:
     const services::Byte* direct_readdir(U32 dir);     // yaffs_dirent or 0
     int direct_closedir(U32 dir);
     int direct_error() const;
-    // XY Forever state slot write (the only write path; never on a normal boot).
+    // XY Forever state slot write (never on a start with nothing to change).
     // Fresh session only, mounted read-only and ready(), no open handles.
     // path must be exactly /yaffs2/xy-forever/state-a.json or .../state-b.json,
     // 0 < count <= 4096, and /yaffs2/xy-forever must already exist (mkdir is

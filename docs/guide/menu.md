@@ -28,8 +28,8 @@ One row per part of your setup, with its value: **firmware** (the startup firmwa
 **changes** (only while there are any) and **settings**. An orange dot after a row means the next boot changes
 something there.
 
-Nothing asks for confirmation: a change is saved at once, can be undone until the next boot and is carried out then.
-**m4** boots, applying any changes first. **SHIFT + m4** only applies them. Only uninstall asks you to hold m4.
+Nothing asks for confirmation: a change is saved at once and can be undone until it is applied.
+**m4** boots, applying any changes first; so does the next start. **SHIFT + m4** only applies them. Only uninstall asks you to hold m4.
 
 ## Firmware
 

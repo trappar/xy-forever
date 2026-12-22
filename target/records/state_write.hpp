@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "../../native/shared_const.hpp"
 #include "boot/library.hpp"
-// XY Forever "set default" (the only storage write; never on a normal boot).
+// XY Forever "set default": in the menu, or at a start that finishes a saved change; never on a start with nothing to do.
 // Pure planning and command decoding (host-tested); processor a performs the
 // write with cold_storage::Stock121ReadOnlySession::write_state_slot.
 //

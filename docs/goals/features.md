@@ -15,7 +15,8 @@ Part of [XY Forever goals](../GOALS.md).
    firmware file such as 1.2.5 updates the OS and the content (the companion chips: planned). XY Forever and the
    dev menu stay available.
 6. **Everything the stock bootloader does,** including installing content packs (new in 1.2.5).
-7. **Mods (planned),** as [a manager for Open-XY](decisions.md#open-xy-and-mods). Today the menu and the web app show no mods.
+7. **Mods (planned),** as [a manager for Open-XY](decisions.md#open-xy-and-mods). Today the menu and the web app show
+   no mods.
 8. **Update manager.** One place, the web app, to update everything:
    - XY Forever itself;
    - firmware (official and open-xy builds);

@@ -8,8 +8,8 @@ Part of [XY Forever goals](../GOALS.md).
   bootloader or boot manager: those terms stay with teenage engineering's stock bootloaders and the
   community's replacement-bootloader project, a different layer.
 - **Logo:** a simple XY Forever logo, drawn for the project.
-- **The real bootloader stays at 1.2.1 forever.** It is never modified or updated past 1.2.1, and the 1.2.5 bootloader, which has
-  no dev menu, is never installed. Uninstall restores a stock OS but keeps the 1.2.1 bootloader.
+- **The real bootloader stays at 1.2.1 forever.** It is never modified or updated past 1.2.1, and the 1.2.5
+  bootloader, which has no dev menu, is never installed. Uninstall restores a stock OS but keeps the 1.2.1 bootloader.
 - **No OS is embedded in XY Forever.** It boots firmware from a file every
   time.
 - **If the startup firmware can't boot, XY Forever opens its menu**,
@@ -76,15 +76,15 @@ Decided by the maintainer; changing it needs the maintainer.
 
 ## Content and packages
 
-- **Content:** XY Forever acts as a package manager for `content/`: it installs the
-  content folder for the firmware it boots, tracks what it installed and cleans up after itself; it may rewrite `content/`
-  when the startup firmware changes, replacing it as stock does (keeping packs). No backup
-  first: official content is re-creatable from the `.tfw`. Unknown files in `content/`
-  are left and reported; a full reinstall removes them. Unsigned content packs (plain
-  folders) may be installed.
+- **Content:** XY Forever acts as a package manager for `content/`: it installs the content folder for the firmware it
+  boots, tracks what it installed and cleans up after itself; it may rewrite `content/` when the startup firmware
+  changes, replacing it as stock does (keeping packs). No backup first: official content is re-creatable from the
+  `.tfw`. Unknown files in `content/` are left and reported; a full reinstall removes them. Unsigned content packs
+  (plain folders) may be installed.
 - **Packages:** after a trial of an entry with other content, the next plain power-on puts the startup firmware's
-  content back before it boots (with Menu at power-on set to Always, the menu opens and m4 does it). A `.tfw` is deleted after install. Stock's
-  `upgrade/` folder is never deleted automatically (showing its size and offering removal: not built).
+  content back before it boots (with Menu at power-on set to Always, the menu opens and m4 does it). A `.tfw` is
+  deleted after install. Stock's `upgrade/` folder is never deleted automatically (showing its size and offering
+  removal: not built).
 - **Per-firmware workspaces:** on by default (Settings → start-up → workspaces). When booting another
   library entry (startup change or Boot Once), XY Forever parks `/fat32/projects/workspace.{xy,oxy}` into
   `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
