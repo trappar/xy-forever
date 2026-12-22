@@ -43,10 +43,9 @@ separate disk index or new serialized container. Firmware references come from e
 `content.sha256` and the `content/` lines of its `files.sha256`. A shared hash has one stored copy.
 The store may also retain a live file; collection depends on kept references, not current installation.
 
-Host `library-add --content` hashes existing live factory files and uses a matching file directly.
-The saved official catalog can satisfy its own reference while another entry's content is installed. A matching live
-file replaces a redundant legacy cache copy when no entry or recorded pack needs its blob name.
-Other hashes use the existing cache entry or a verified upload from the supplied files.
+Host `library-add --content` stores every blob the entry's list names that the store lacks, from the supplied
+files, else from a matching live file or the saved official catalog. A blob stays when a live file has the same
+bytes: a firmware switch reads blobs alone.
 
 Native assembly and first adoption bind each kept asset to its sealed blob. A missing blob is copied
 through scratch and verified. A writable legacy blob is sealed in 4 KiB pieces and checked by SHA-256

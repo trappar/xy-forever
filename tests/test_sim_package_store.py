@@ -158,26 +158,25 @@ class Packages(unittest.TestCase):
         return reads
 
     @pytest.mark.sim
-    def test_factory_retention_reuses_live_files_without_reading_blobs(self):
-        sources = {'factory.bin': b'factory bytes', 'also-mod.bin': b'shared bytes', 'absent.bin': b'cached'}
+    def test_factory_retention_keeps_and_adds_blobs_whatever_is_live(self):
+        """A firmware switch reads blobs alone: one that matches a live file stays, a missing one is stored."""
+        sources = {'factory.bin': b'factory bytes', 'live-only.bin': b'live bytes', 'absent.bin': b'cached'}
         references = xyf_entry.read_files_sha256(S.list_text(sources))
         blobs = self.root / 'xy-forever/blobs'
         blobs.mkdir(exist_ok=True)
         (self.root / 'content').mkdir(exist_ok=True)
         for sha, rel in references:
-            (blobs / sha).write_bytes(sources[rel])
+            if rel != 'live-only.bin':
+                (blobs / sha).write_bytes(sources[rel])
             if rel != 'absent.bin':
                 (self.root / 'content' / rel).write_bytes(sources[rel])
-        mod = self.root / 'xy-forever/firmware/mods-retained'
-        mod.mkdir()
-        (mod / 'files.sha256').write_bytes(S.list_text({'content/shared.bin': sources['also-mod.bin']}))
 
         reads = self.track_reads()
         with S.Session(self.dev) as session:
-            session.retain(references, sources, factory=True)
+            session.retain(references, factory=True)
         self.assertFalse(any(path.startswith(S.BLOBS + '/') for path in reads), reads)
         for sha, rel in references:
-            self.assertEqual((blobs / sha).exists(), rel != 'factory.bin')
+            self.assertEqual((blobs / sha).read_bytes(), sources[rel])
             if rel != 'absent.bin':
                 self.assertEqual((self.root / 'content' / rel).read_bytes(), sources[rel])
 
