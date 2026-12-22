@@ -11,6 +11,9 @@ read-write mounts never unmounted; `to_a`/`to_b`, link messages relayed; `held`,
 `flight`: the clock's state; `pid`: the board's (`Simulator.start` moves to another port pair when the answer is
 not its own simulator's).
 
+`partition` opens the one active boot partition as the stock reader does and gives its `slot`, `size`, header `crc`
+and the image's `sha256`; neither the key nor the image leaves the simulator.
+
 ## Power, cable and resets
 
 `power [play|plain|fast]` (fast: plain with SDRAM kept, as a quick off and on may leave it), `cut`; `unplug` (the

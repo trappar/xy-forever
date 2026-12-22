@@ -296,16 +296,14 @@ const OWN_FILE = 'content/uninstall-probe.txt';
 const SAVED = 'xy-forever/content-official';
 const digestOf = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
-/** The simulator's writer models device encryption with an XOR. The active slot must contain every byte. */
-function expectActive(sim: SimInfo, expected: Uint8Array): void {
-  const raw = readFileSync(join(sim.root, '..', 'bootpart.bin'));
-  const partitions = [0, 0x400000].filter((p) => raw[p + 12]);
-  expect(partitions).toHaveLength(1);
-  const at = partitions[0]!;
-  expect(raw.readUInt32LE(at + 4)).toBe(expected.length);
-  expect(raw.readUInt32LE(at + 8)).toBe(wire.crc32(expected));
-  const plain = raw.subarray(at + 512, at + 512 + expected.length).map((byte, i) => byte ^ ((0xa5 + i * 29) & 255));
-  expect(digestOf(plain)).toBe(digestOf(expected));
+/** The one active slot, opened as the stock reader does (the simulator holds the key), must contain every byte. */
+async function expectActive(sim: SimInfo, expected: Uint8Array): Promise<void> {
+  expect(await control(sim.control, 'partition')).toMatchObject({
+    ok: true,
+    size: expected.length,
+    crc: wire.crc32(expected),
+    sha256: digestOf(expected),
+  });
 }
 
 /**
@@ -352,7 +350,7 @@ async function simulatedTrack5(sim: SimInfo, bytes: Uint8Array): Promise<void> {
   } finally {
     await c.close();
   }
-  expectActive(sim, bytes);
+  await expectActive(sim, bytes);
 }
 
 /** A device with another firmware's content installed and an owner's files. Inspect the web app's requests and the resulting media.
@@ -436,7 +434,8 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
             const command = wire.decodeBootUninstallStartRequest(frame.payload);
             expect(command.confirm).toBe(1);
             expect(command.token).toBeGreaterThan(0);
-            if (interrupted) await control(sim.control, 'set fail_select 1');
+            // the menu's own three looks at the partitions first, then the stock writer's first select fails
+            if (interrupted) await control(sim.control, 'set fail_select 4');
           }
           if (starts && serialVisible) {
             expect([
@@ -453,12 +452,12 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
         }
         return true;
       },
-      down(message) {
+      async down(message) {
         for (const frame of replies.feed(message)) {
           if (!starts || frame.type !== (wire.TYPE['job.status'] | wire.REPLY)) continue;
           const reply = wire.decodeJobStatusReply(frame.payload);
           if (reply.ok && reply.fields.phase === 8) {
-            expectActive(sim, stock);
+            await expectActive(sim, stock);
             expect(existsSync(file('xy-forever'))).toBe(false);
             expect(readFileSync(file('os.ldr')).equals(stock)).toBe(true);
             expect(readFileSync(file(CATALOG)).equals(catalog)).toBe(true);
@@ -587,7 +586,7 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
       timeout: 0,
     });
     expect(starts()).toBe(1);
-    expectActive(sim, candidate);
+    await expectActive(sim, candidate);
     expect(existsSync(file('xy-forever/firmware'))).toBe(true);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
   } finally {

@@ -77,6 +77,11 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(stock), zlib.crc32(stock)))
         self.assertEqual(raw[512 : 512 + (len(stock) & ~31)], encrypted(stock))
         self.assertEqual(raw[12:14], b'\x01\x01')
+        opened = self.sim.control('partition')  # as the stock reader opens it (web/e2e checks an install by it)
+        self.assertEqual(
+            (opened['slot'], opened['size'], opened['crc'], opened['sha256']),
+            (1, len(stock), zlib.crc32(stock), hashlib.sha256(stock).hexdigest()),
+        )
         self.assertEqual(dev.uninstall(hashlib.sha256(stock).digest())[0], ids.S_STATE)  # staging used up
 
     @pytest.mark.gate

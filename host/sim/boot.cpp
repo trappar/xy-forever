@@ -5,19 +5,24 @@
 // stock request wait), takes the link's interrupts (host/sim/link.cpp) and runs control "set a_stall_now MS" on A.
 #include "runtime.hpp"
 #include "boot_crypto.hpp"
+#include "../../native/hash.hpp"
 #include <pthread.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <string>
+#include <vector>
 
 namespace xyf_sim {
 namespace {
-void boot_open(uint32_t size) { // B's image at 0x8a000000, decrypted with the OTP's key as the stock reader does
-    if (shared->otp_length[3] != 16 || shared->otp_length[4] != 16) return;
+bool boot_open(uint8_t* image,
+               uint32_t size) { // an image as read, decrypted with the OTP's key as the stock reader does
+    if (shared->otp_length[3] != 16 || shared->otp_length[4] != 16) return false;
     uint8_t key[32];
     memcpy(key, shared->otp_field[3], 16);
     memcpy(key + 16, shared->otp_field[4], 16);
-    boot_decrypt(key, static_cast<uint8_t*>(host(0x8a000000u)), (size >> 9) * 512 + 512);
+    boot_decrypt(key, image, (size >> 9) * 512 + 512);
+    return true;
 }
 pthread_t main_thread;
 bool have_main = false;
@@ -80,7 +85,7 @@ uint32_t fetch() {
             at += n;
             left -= n;
         }
-    if (found && size <= 0x800000u && sector[13]) boot_open(size);
+    if (found && size <= 0x800000u && sector[13]) boot_open(static_cast<uint8_t*>(host(0x8a000000u)), size);
     while (select(0)) {}
     // The simulator's boot partition file is only the evidence of installs (it starts empty), and its
     // bytes are never run: an empty or invalid one counts as XY Forever read (the stock bootloader would
@@ -166,12 +171,44 @@ void power_on_image() {
         memcpy(&size, sector + 4, 4);
         if (size && size <= 0x800000u && size + 512u <= shared->capacity)
             if (pread(fd, host(0x8a000000u), (size >> 9) * 512 + 512, at + 512) >= ssize_t(size)) {
-                if (sector[13]) boot_open(size);
+                if (sector[13]) boot_open(static_cast<uint8_t*>(host(0x8a000000u)), size);
                 log("stock bootloader (B): image read at power-on (%u bytes)", size);
             }
         break;
     }
     close(fd);
+}
+
+// control "partition": the active boot partition's image as the stock reader opens it. The key and the image stay here.
+std::string partition_json() {
+    const int fd = open(shared->bootpart, O_RDONLY);
+    std::vector<uint8_t> image;
+    int active = 0, slot = 0;
+    uint32_t size = 0, crc = 0;
+    bool read = false;
+    for (int p = 0; fd >= 0 && p != 2; ++p) {
+        uint8_t sector[512];
+        const off_t at = off_t(p * uint64_t(shared->capacity));
+        if (pread(fd, sector, 512, at) != 512 || !sector[12] || ++active != 1) continue;
+        slot = p + 1;
+        memcpy(&size, sector + 4, 4);
+        memcpy(&crc, sector + 8, 4);
+        if (!size || size > 0x800000u || size + 512u > shared->capacity) continue;
+        image.resize((size >> 9) * 512 + 512);
+        read = pread(fd, image.data(), image.size(), at + 512) >= ssize_t(size) &&
+               (!sector[13] || boot_open(image.data(), size));
+    }
+    if (fd >= 0) close(fd);
+    if (active != 1 || !read) return "{\"ok\": false, \"error\": \"partition: not one active, readable image\"}";
+    xyf_core::hash::Sha256 sha;
+    xyf_core::hash::Digest digest;
+    if (!sha.update(image.data(), size) || !sha.finish(digest))
+        return "{\"ok\": false, \"error\": \"partition: hash\"}";
+    char hex[65], text[192];
+    for (int i = 0; i != 32; ++i) snprintf(hex + 2 * i, 3, "%02x", digest.bytes[i]);
+    snprintf(text, sizeof(text), "{\"ok\": true, \"slot\": %d, \"size\": %u, \"crc\": %u, \"sha256\": \"%s\"}", slot,
+             size, crc, hex);
+    return text;
 }
 
 void stock_bootloader() {
