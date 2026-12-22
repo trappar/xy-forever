@@ -1,5 +1,5 @@
-"""The suite under pytest: tiers, enforced CPU budgets, hard bounds (xyf_bounds.py), --testmon's C++ and
-script selection (xyf_select.py). The commands and the policy: docs/operating/checks.md.
+"""The suite under pytest: tiers, enforced CPU budgets, hard bounds (xyf_bounds.py), what --testmon
+cannot see (untraced). The commands and the policy: docs/operating/checks.md.
 
 Tiers, each a marker on a test (the closest marker wins): `gate`, `sim` (the simulator core: each kept
 test says why in its docstring) and `sweep` (simulator sweeps too long to share a run: `mise run test-sweeps`);
@@ -29,6 +29,7 @@ import os
 import shutil
 import statistics
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -42,7 +43,6 @@ except ImportError:  # Windows: the CPU time of child processes is not counted
 
 import pytest
 import xyf_bounds
-import xyf_select
 
 from xy_forever import bounds, no_device
 from xyf_dev import instructions, paths
@@ -82,6 +82,45 @@ PROBE_EVERY_S = 0.5  # the controller's probe while xdist workers run the tests 
 MAX_SCALE = 3.0  # CI's Linux runners probe at about 2x
 FAILURES = ROOT / 'build' / 'test-failures.log'  # every run's failures, appended (FailureLog)
 TRACING = 2.5  # --testmon: coverage tracing took 1.6x a test's CPU time (median), 2.2x at worst
+
+# The Python that builds the C++, or that a test runs as a subprocess: --testmon sees only what a test executes itself.
+UNTRACED = (
+    'host/',
+    'tests/native/',
+    'tests/conftest.py',
+    'tests/xyf_bounds.py',
+    'scripts/gen/',
+    'scripts/dev/xyf_dist.py',
+    'xyf_dev/sim_sources.py',
+)
+# What no change of reruns the suite: the Python testmon sees, documents, and the TypeScript Vitest selects itself.
+UNRELATED = ('docs/', 'web/', 'clients/ts/')
+
+
+def reruns_all(name):
+    """Whether a change to the file reruns every test under --testmon. Nearly all of the suite's time is in tests that
+    run or read the C++, so which of them a C++ file reaches is not worked out."""
+    return name.startswith(UNTRACED) or not (name.startswith(UNRELATED) or name.endswith(('.py', '.md')))
+
+
+def untraced():
+    """A digest of the reruns_all() files. It names testmon's environment: testmon keeps each one's results apart, so a
+    test counts as passed only with the files it passed with."""
+    listed = subprocess.run(
+        ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+    ).stdout
+    digest = hashlib.sha256()
+    for name in sorted(set(os.fsdecode(listed).split('\0')) - {''}):
+        if reruns_all(name) and (ROOT / name).is_file():  # a deleted file is still in the index
+            digest.update(os.fsencode(name) + b'\0' + hashlib.sha256((ROOT / name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def testmon_on(config):
+    return bool(config.getoption('testmon', False) or config.getoption('testmon_forceselect', False))
 
 
 def verified_build(test):
@@ -136,6 +175,8 @@ def own_temp_folder(config):
 
 
 def pytest_configure(config):  # a conftest's runs before pytest-timeout's, which reads the setting
+    if testmon_on(config) and not hasattr(config, 'workerinput'):
+        config.option.environment_expression = untraced()
     if config.getoption('timeout') is None:  # --timeout=N wins
         config.option.timeout = bounds.TEST_S  # past it, HUNG (xyf_bounds.py)
     config.addinivalue_line('markers', 'fast: the fast tier (every test not gate or sim)')
@@ -144,7 +185,6 @@ def pytest_configure(config):  # a conftest's runs before pytest-timeout's, whic
     config.addinivalue_line('markers', 'sweep: a long simulator sweep, in no shared run: mise run test-sweeps')
     config.addinivalue_line('markers', 'toolchain: runs Blackfin tools in the build container (conftest.blackfin)')
     config.pluginmanager.register(xyf_bounds, 'xyf-bounds')
-    xyf_select.register(config)
     config.pluginmanager.register(CpuClock(), 'xyf-cpu')
     if not hasattr(config, 'workerinput'):
         own_temp_folder(config)
@@ -158,8 +198,6 @@ def pytest_collection_modifyitems(items):
     for item in items:
         tier = tier_of(item)
         item.add_marker(tier)  # before -m filters (it selects by tier)
-        if tier in ('sim', 'sweep'):
-            item.add_marker(pytest.mark.uses('host/sim/'))
         item.user_properties.append(('xyf_tier', tier))
 
 
@@ -284,9 +322,7 @@ class Budgets:
         if self.mode not in ('on', 'off'):
             raise pytest.UsageError('XYF_BUDGETS=%s: on (the default) or off' % self.mode)
         self.fixed = float(os.environ['XYF_BUDGETS_SCALE']) if os.environ.get('XYF_BUDGETS_SCALE') else None
-        self.tracing = (
-            TRACING if config.getoption('testmon', False) or config.getoption('testmon_forceselect', False) else 1.0
-        )
+        self.tracing = TRACING if testmon_on(config) else 1.0
         self.probe = probe_s()  # before the workers start, and again after they end
         self.during, self.done = [], threading.Event()  # probes while xdist workers run the tests (sample)
         self.start, self.tests, self.lines, self.failed = time.monotonic(), {}, [], False

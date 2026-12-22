@@ -5,8 +5,6 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('mark_mask', ROOT / 'scripts/gen/mark_mask.py')
 M = importlib.util.module_from_spec(spec)
@@ -14,7 +12,6 @@ spec.loader.exec_module(M)
 
 
 class MarkMaskTest(unittest.TestCase):
-    @pytest.mark.uses('scripts/gen/mark_mask.py')
     def test_masks_are_current_and_fill_their_box(self):
         for name, (width, height, stroke) in M.MASKS.items():
             with self.subTest(name):

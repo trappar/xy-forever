@@ -8,7 +8,6 @@ import sys
 import unittest
 from pathlib import Path
 
-import pytest
 import python_imports as I
 import xyf_dist as D
 
@@ -21,7 +20,6 @@ THIRD_PARTY = {
 }
 
 
-@pytest.mark.uses('scripts/dev/xyf_dist.py')
 class ContentsTest(unittest.TestCase):
     def test_it_imports_only_itself_the_standard_library_and_its_dependencies(self):
         """Every import, a function's too: an installed xyf has nothing else."""

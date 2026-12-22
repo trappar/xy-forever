@@ -64,7 +64,6 @@ class OfficialSetup(packs.PackSetup):
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class StockRecovery(OfficialSetup):
     @pytest.mark.gate  # two checks of the image and factory set in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_every_byte_of_a_large_file_is_checked_in_few_requests(self):
         self.assertEqual(self.check(), (1, 1))
         before = self.sim.status()['to_a']
@@ -91,7 +90,6 @@ class StockRecovery(OfficialSetup):
         self.assertEqual(self.check(), (1, 0))
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_verify_each_source(self):
         self.assertEqual(self.check(), (1, 1))
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
@@ -104,7 +102,6 @@ class StockRecovery(OfficialSetup):
         self.assertEqual(self.check(), (1, 0))
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_never_replace_a_file_through_a_linked_parent(self):
         live = self.root / 'content/display'
         moved = self.root / 'content/user/display'
@@ -116,7 +113,6 @@ class StockRecovery(OfficialSetup):
         self.assertTrue(live.is_symlink())
 
     @pytest.mark.gate  # two checks of the image and factory set in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_an_unreadable_candidate_is_passed_over(self):
         self.assertEqual(self.check(), (1, 1))
         listing = self.recovery / 'content.sha256'
@@ -134,7 +130,6 @@ class StockRecovery(OfficialSetup):
         self.assertEqual(blob.read_bytes(), data)
 
     @pytest.mark.gate  # two checks of the image and factory set in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_a_bad_blob_is_made_again_from_the_live_file(self):
         """Wrong bytes, the wrong size, writable, a mode links refuse: each is a sealed file with the right bytes again.
         A good one stays the file it is."""
@@ -159,7 +154,6 @@ class StockRecovery(OfficialSetup):
             self.assertEqual((self.root / 'content' / path).read_bytes(), self.files[path])
 
     @pytest.mark.gate  # five checks of the image and factory set in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_a_copy_that_goes_wrong_never_replaces_a_stored_file(self):
         """A byte changed on its way to the card, or a failed rename: the check ends as failed, no scratch is left, and
         the next check makes the blob again. A blob with the right bytes may be the only copy, so it keeps its name."""
@@ -208,7 +202,6 @@ class StockRecovery(OfficialSetup):
         self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444))
 
     @pytest.mark.gate  # two checks of the image and factory set in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_the_saved_catalog_makes_a_missing_blob_again(self):
         """Open-XY adds to the live catalog: the saved official copy is then the only one with the right bytes."""
         self.assertEqual(self.check(), (1, 1))
@@ -225,7 +218,6 @@ class StockRecovery(OfficialSetup):
         self.assertEqual((blob.read_bytes(), live.read_bytes()), (data, b'{}'))
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_verified_backup_and_content_are_independent(self):
         self.assertEqual(self.check(), (1, 1))
         original = self.os.read_bytes()
@@ -264,7 +256,6 @@ class LargeReads(OfficialSetup):
         return self.sim.log.read_text(errors='replace').count('fault: read failed')
 
     @pytest.mark.gate  # one check of the factory set per body of a file
-    @pytest.mark.uses('host/sim/')
     def test_every_size_and_every_piece_counts(self):
         self.assertEqual(self.check(), (1, 1))
         self.assertEqual(self.check(), (1, 1))  # the blobs, now all made
@@ -288,7 +279,6 @@ class LargeReads(OfficialSetup):
                 self.assertEqual(self.check(), (1, 1 - bit), at)
 
     @pytest.mark.gate  # a lost link needs a restart each time
-    @pytest.mark.uses('host/sim/')
     def test_a_link_lost_within_a_read_ends_the_check(self):
         self.assertEqual(self.check(), (1, 1))
         data = self.files[self.LONG]
@@ -345,7 +335,6 @@ class Upgrade(OfficialSetup):
         return len([x for x in menu_log.live(self.dev)[3] if '| stock recovery' in x])
 
     @pytest.mark.gate  # the first menu, then the next one
-    @pytest.mark.uses('host/sim/')
     def test_the_first_menu_keeps_the_originals_once(self):
         self.assertEqual(self.check_ended('content.sha256'), 1)
         self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list())
@@ -355,7 +344,6 @@ class Upgrade(OfficialSetup):
         self.assertEqual(self.checks(), 0)
 
     @pytest.mark.gate  # the first menu, the next one, then a boot
-    @pytest.mark.uses('host/sim/')
     def test_a_check_that_cannot_succeed_never_repeats_or_stops_a_boot(self):
         self.assertEqual(self.check_ended('checked'), 1)
         self.assertFalse((self.recovery / 'content.sha256').exists())
@@ -374,7 +362,6 @@ class Upgrade(OfficialSetup):
         return [x.split(' | ', 1)[1] for x in menu_log.live(self.dev)[3] if 'stock recovery files not saved' in x]
 
     @pytest.mark.gate  # two starts with the check, one without
-    @pytest.mark.uses('host/sim/')
     def test_an_error_is_tried_once_more_then_never_again(self):
         self.assertEqual(self.check_ended('retry'), 1)
         self.assertEqual(self.said(), ['error | 18 | the next start tries again'])
@@ -399,7 +386,6 @@ class Upgrade(OfficialSetup):
         self.assertEqual(self.said(), [*said, 'error | 18'])
 
     @pytest.mark.gate  # two starts with the check
-    @pytest.mark.uses('host/sim/')
     def test_a_factory_file_that_cannot_be_read_is_tried_once_more(self):
         self.assertEqual(self.check_ended('retry'), 1)
         self.assertEqual(self.said(), ['error | 5 | the next start tries again'])
@@ -410,7 +396,6 @@ class Upgrade(OfficialSetup):
         self.assertEqual(self.screen(), adopt.UNSAVED[:1])
 
     @pytest.mark.gate  # two starts with the check
-    @pytest.mark.uses('host/sim/')
     def test_an_error_gone_at_the_next_start_leaves_the_copy(self):
         self.assertEqual(self.check_ended('retry'), 1)
         self.client_check_changes_nothing('retry')
@@ -461,7 +446,6 @@ class ArchiveSetup(packs.PackSetup):
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class RecoveryImport(ArchiveSetup):
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_another_installed_version_can_supply_all_the_factory_assets(self):
         self.archive.unlink()
         (self.inbox / 'newer.tfw').write_bytes(firmware())
@@ -484,7 +468,6 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual(unchanged, (listing.stat().st_ino, pin.stat().st_ino))
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_wrong_explicit_archive_does_not_block_boot(self):
         wrong = firmware((1, 2, 6, 0))
         self.archive.write_bytes(wrong)
@@ -496,7 +479,6 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
-    @pytest.mark.uses('host/sim/')
     def test_repair_preserves_owner_files_and_replaces_damaged_blob(self):
         blob = self.base / 'blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
         blob.parent.mkdir(exist_ok=True)
@@ -514,7 +496,6 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual(self.check(), (1, 1))
 
     @pytest.mark.gate  # two boots that cannot import it, then the same upload imported
-    @pytest.mark.uses('host/sim/')
     def test_low_space_keeps_a_good_upload_for_the_next_start(self):
         self.menu_again(startup_ready=True)
         self.edited.chmod(0)
@@ -536,7 +517,6 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual(self.check(), (1, 1))
 
     @pytest.mark.gate  # a changed list, then a damaged record, then nothing left to repair
-    @pytest.mark.uses('host/sim/')
     def test_adding_the_original_as_firmware_replaces_a_damaged_or_changed_entry(self):
         added = self.inbox / 'opxy-121.tfw'
         self.archive.rename(added)
@@ -581,7 +561,6 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual(baseline.read_bytes(), listing.read_bytes())
 
     @pytest.mark.gate  # a start whose only 1.2.1 has an unreadable record
-    @pytest.mark.uses('host/sim/')
     def test_adding_the_original_as_firmware_replaces_an_unreadable_record(self):
         self.archive.rename(self.inbox / 'opxy-121.tfw')
         shutil.rmtree(self.base / 'firmware/opxy-121-stock', ignore_errors=True)
@@ -595,7 +574,6 @@ class RecoveryImport(ArchiveSetup):
         self.assertEqual(json.loads(record.read_bytes())['kind'], 'official')
 
     @pytest.mark.gate  # one import stopped between the two renames, one resumed
-    @pytest.mark.uses('host/sim/')
     def test_a_replacement_cut_after_the_old_entry_left_ends_at_the_next_start(self):
         self.archive.rename(self.inbox / 'opxy-121.tfw')
         self.stock.rename(self.base / 'tmp/pkg-v1-delete-7')
@@ -610,7 +588,6 @@ class StockSpace(ArchiveSetup):
     image = image([(4, 0x11A00000, 4096, 0, bytes(4096)), (4, 0x80001000, 1 << 20, 0, bytes(1 << 20))], 0x11A00000)
 
     @pytest.mark.gate  # two starts
-    @pytest.mark.uses('host/sim/')
     def test_a_new_stock_entry_needs_room_for_both_copies_of_its_os(self):
         self.stock.rename(self.base / 'outside-library')
         self.archive.rename(self.inbox / 'opxy-121.tfw')

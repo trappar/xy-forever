@@ -109,7 +109,6 @@ class Parts(held.Held):
         self.menu_again(startup_ready=True)
 
     @pytest.mark.gate  # a start for each cut
-    @pytest.mark.uses('host/sim/')
     def test_added_again_an_installed_firmware_gets_its_stored_files_back(self):
         self.send()
         self.assertEqual(self.pick('opxy-121'), ids.S_OK)
@@ -151,7 +150,6 @@ class Parts(held.Held):
         self.assertIn('already installed', self.send())
 
     @pytest.mark.gate  # several starts
-    @pytest.mark.uses('host/sim/')
     def test_a_start_that_fails_on_a_stored_file_says_what_helps(self):
         self.send()
         self.start()
@@ -194,7 +192,6 @@ class Parts(held.Held):
         self.assertEqual(self.stopped(), why)
 
     @pytest.mark.gate  # several starts
-    @pytest.mark.uses('host/sim/')
     def test_the_running_firmware_s_damaged_file_is_replaced_in_place_too(self):
         """Cut short under both its names. An owner's file stays, and a live one whose stored file was fine. The idle
         menu cleans up a deleted pack between the upload and the start. Also: a menu that cannot look sends nothing."""
@@ -224,7 +221,6 @@ class Parts(held.Held):
         self.assertEqual((mine.read_bytes(), other.read_bytes()), (b'mine', b'mine'))
 
     @pytest.mark.gate  # three starts
-    @pytest.mark.uses('host/sim/')
     def test_a_custom_firmware_s_files_are_left_alone(self):
         """No list says whose files are live: the content record is gone, or its switch did not finish."""
         self.running()
@@ -251,7 +247,6 @@ class Parts(held.Held):
                 self.assertEqual(live.read_bytes(), b'its own')
 
     @pytest.mark.gate  # four starts
-    @pytest.mark.uses('host/sim/')
     def test_a_repair_that_fails_leaves_the_running_firmware_starting(self):
         self.running()
         self.spoil('samples/new.wav')
@@ -275,7 +270,6 @@ class Parts(held.Held):
         self.assertEqual((self.root / 'content/samples/new.wav').read_bytes(), b'short')
 
     @pytest.mark.gate  # a start and nine looks
-    @pytest.mark.uses('host/sim/')
     def test_nothing_is_sent_that_the_import_would_refuse(self):
         self.running()
         image, new = self.library / 'opxy-126/os.ldr', self.blob(self.wanted['samples/new.wav'])
@@ -411,7 +405,6 @@ class Original(ArchiveSetup):
         self.assertEqual(self.failed(), {})
 
     @pytest.mark.gate  # four starts
-    @pytest.mark.uses('host/sim/')
     def test_the_original_121_repairs_the_live_files_when_another_firmware_starts(self):
         """A custom one, for which 1.2.1's files stay live, then 1.2.6, which has the same file."""
         _, add, blob = self.installed(('opxy-126.tfw', bytes(imports.firmware())))

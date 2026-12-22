@@ -124,7 +124,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.sim.until(running, 'both processors in the OS')
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_persist_then_trial_then_plain_start_and_rollback(self):
         saved = dev_persist.BUILDS[0]
         lines = []
@@ -171,7 +170,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual((self.root / LIB / saved / 'os.ldr').read_bytes(), self.image)
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_persist_a_user_image_boots_as_given(self):
         """Mode 3 saves a user base; the save and every plain power-on after it leave content/ as it is: a changed file
         stays changed (the catalog too, never in doubt), and the content state record is not rewritten."""
@@ -202,7 +200,6 @@ class DevEntry(Switch, unittest.TestCase):
             (root / 'xy-forever/settings.json').write_bytes(self.ALWAYS)
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_persist_leaves_menu_at_power_on(self):
         """A save never changes settings: Menu at power-on set to Always stays Always, saved or not."""
         (slot, token, _), _ = dev_persist.stage(self.dev, self.image, BUILD, OPEN_XY)
@@ -214,7 +211,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(self.default(), slot)
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_saving_another_firmware_leaves_no_pending_undo(self):
         lines = []
         self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, OPEN_XY, lines.append), 0, lines)
@@ -232,7 +228,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(changes[-1], 'No changes:')
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_stage_replaced_before_save_is_refused(self):
         (slot, token, _), _ = dev_persist.stage(self.dev, self.image, BUILD, OPEN_XY)
         (other, latest, _), _ = dev_persist.stage(self.dev, self.stock, {}, USER)
@@ -247,7 +242,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), self.official)
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_interrupted_staging_keeps_the_selection(self):
         from unittest import mock
 
@@ -261,7 +255,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertFalse((self.root / LIB / dev_persist.BUILDS[0]).exists())
 
     @pytest.mark.gate  # a simulator chain: a push, a content switch, a boot, a second push
-    @pytest.mark.uses('host/sim/')
     def test_push_and_boot_once(self):
         slots = {p: (self.root / 'xy-forever' / p).read_bytes() for p in ('state-a.json',)}
         code, lines, details = self.xyf_dev(self.files)
@@ -280,7 +273,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertRegex(lines[0], r'open-xy, os\.ldr unchanged, 2 of 2 content files sent$')
 
     @pytest.mark.gate
-    @pytest.mark.uses('host/sim/')
     def test_a_push_looks_up_only_its_own_blobs(self):
         """A push never lists the blob store, which holds a sound pack's files too (1,759 of them took 52 s, twice a
         push). What the replaced entry alone referenced is still collected."""
@@ -305,7 +297,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertNotIn(package_store.BLOBS, listed)
 
     @pytest.mark.gate  # a simulator chain: a push, the boot once
-    @pytest.mark.uses('host/sim/')
     def test_a_user_image_boots_as_given(self):
         """Not an Open-XY build: no content set first, even when the stock base has none, and no content switch:
         the content an Open-XY build left stays."""
@@ -322,7 +313,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertFalse((self.root / SET / 'content.sha256').exists())
 
     @pytest.mark.gate  # a simulator chain: the content set, a switch, a boot; again without the content set
-    @pytest.mark.uses('host/sim/')
     def test_an_op_xy_without_a_content_set(self):
         self.no_content_set()
         code, lines, details = self.xyf_dev(self.files)
@@ -340,7 +330,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), self.official)
 
     @pytest.mark.gate  # a simulator chain: a boot once with content, then one without the content set
-    @pytest.mark.uses('host/sim/')
     def test_build_content_installed_and_no_content_set(self):
         self.assertEqual(self.xyf_dev(self.files)[0], 0)
         self.menu_again()
@@ -352,7 +341,6 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertFalse((self.root / SET / 'content.sha256').exists())
 
     @pytest.mark.gate  # a simulator chain: the content set as found, a switch, a boot
-    @pytest.mark.uses('host/sim/')
     def test_changed_content_boots_as_found(self):
         """A changed official file no longer refuses: the set records it as found and the boot keeps it."""
         self.no_content_set()

@@ -44,9 +44,9 @@ hardware and, rerun as the tests run, on a busy machine; `--testmon` by its trac
 simulator and Chrome processes it drives, counted on macOS in instructions, which a busy Mac does not raise
 (`clients/ts/test/cpu.ts`). Every test is also bounded, to end a hang,
 never a slow run (`clients/python/src/xy_forever/bounds.py`): past it the run prints HUNG with every thread's traceback and its
-worker's process group ends. `test-changed` adds to testmon's Python tracking the C++ each test used (a
-`host/` module, doctest file or program and its includes) and files it runs as a subprocess
-(`@pytest.mark.uses('scripts/device/x.py')`).
+worker's process group ends. testmon sees only the Python a test executes, so in `test-changed` a change to
+any other file (C++, assembly, build files, JSON, Python run only as a subprocess: `reruns_all()` in `tests/conftest.py`)
+reruns every test but the sweeps. Documents and TypeScript don't: the Python tests that read those run in the check.
 
 All host C++ (the tests', the host tools', the simulator's) is one CMake build: [host C++](host-build.md).
 

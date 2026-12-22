@@ -28,7 +28,6 @@ class Planted(unittest.TestCase):
 
 @pytest.mark.gate
 class BudgetsTest(unittest.TestCase):
-    @pytest.mark.uses('tests/conftest.py')
     def test_cpu_time_fails_waiting_does_not(self):
         with tempfile.TemporaryDirectory(prefix='xyf-budget-') as tmp:
             (Path(tmp) / 'test_planted.py').write_text(PLANTED)

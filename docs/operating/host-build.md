@@ -18,5 +18,4 @@ only what no other build has.
 - **Another simulator variant** (`--version`, `--crash-trigger`) is built on first use by CMake into `build/sim/`
   (`host/sim/`), incrementally, one folder per variant.
 
-`test-changed` selects a test again when the C++ it used changed: a module, doctest file or program reports its
-sources to `tests/xyf_select.py`, which follows their includes.
+`test-changed` reruns every test but the sweeps after any C++ change ([checks](checks.md#tiers-and-budgets)).

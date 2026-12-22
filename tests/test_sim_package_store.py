@@ -116,7 +116,6 @@ class Packages(Driver, unittest.TestCase):
         self.assertEqual((self.root / 'xy-forever/inbox/opxy-126.tfw').read_bytes()[-1], 0)
 
     @pytest.mark.gate  # full-size image upload and verified read-back
-    @pytest.mark.uses('host/sim/')
     @unittest.skipUnless(sim.STOCK_OS.is_file(), 'no private stock OS')
     def test_restore_verified_os_backup_independently(self):
         self.sim.settle()

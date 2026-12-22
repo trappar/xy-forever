@@ -57,7 +57,6 @@ class CatalogChanged(Switch, unittest.TestCase):
         return (self.root / 'content/op1_factory.json').read_bytes()
 
     @pytest.mark.gate  # a simulator chain: a save, two plain power-ons
-    @pytest.mark.uses('host/sim/')
     def test_an_open_xy_default_gets_its_catalog_back(self):
         lines = []
         self.assertEqual(dev_persist.run(self.dev, self.image, XD.BUILD, XD.OPEN_XY, lines.append), 0, lines)
@@ -79,7 +78,6 @@ class CatalogChanged(Switch, unittest.TestCase):
         return (saved / 'op1_factory.json').read_bytes(), (saved / 'content.sha256').read_bytes()
 
     @pytest.mark.gate  # a simulator chain: the menu, two plain power-ons, a save, a save back
-    @pytest.mark.uses('host/sim/')
     def test_the_stock_default_gets_the_official_catalog_back(self):
         """An older install (a content set, no saved copy): the menu's start saves the copy from the official state.
         Then a plain power-on puts it back over another tool's catalog, and the switch away keeps it as official."""
@@ -107,7 +105,6 @@ class CatalogChanged(Switch, unittest.TestCase):
         self.switched(self.base, official=True)  # the official content back, byte for byte
 
     @pytest.mark.gate  # a simulator chain: the menu, a plain power-on, two saves, a save back
-    @pytest.mark.uses('host/sim/')
     def test_another_tools_catalog_is_never_saved_as_official(self):
         """No saved copy and another tool's catalog: the menu saves none, the power-on boots as found, the switch away
         refuses. A damaged copy: the switch away puts Open-XY's additions back and saves that instead."""

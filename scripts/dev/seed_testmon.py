@@ -3,9 +3,10 @@
 
     uv run scripts/dev/seed_testmon.py
 
-Without data, the first `pytest --testmon` runs every test (about 30 s). testmon decides what to rerun from content
-fingerprints of the files each test used (never paths or timestamps), so data made at another commit is sound: a file
-that differs there makes its tests rerun. Does nothing when this checkout has data, or no worktree has any. The copy is
+Without data, the first `pytest --testmon` runs every test. testmon decides what to rerun from content (never paths or
+timestamps), so data made at another commit is sound: Python that differs there makes its tests rerun, and results count
+only for the same C++ and other files testmon does not see (tests/conftest.py untraced(): an environment each).
+Does nothing when this checkout has data, or no worktree has any. The copy is
 sqlite's own backup, a consistent snapshot even while another run writes.
 """
 
@@ -15,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = '.testmondata'
+KEPT = 20  # the newest environments copied, about 0.5 MB each
 
 
 def worktrees():
@@ -32,6 +34,11 @@ def main():
     src, dst = sqlite3.connect('file:%s?mode=ro' % source, uri=True), sqlite3.connect(ROOT / DATA)
     with dst:
         src.backup(dst)
+    dst.execute('PRAGMA foreign_keys = ON')  # an environment's results go with it
+    with dst:
+        dst.execute(
+            'DELETE FROM environment WHERE id NOT IN (SELECT id FROM environment ORDER BY id DESC LIMIT ?)', (KEPT,)
+        )
     print('testmon: seeded from %s' % source.parent)
     return 0
 
