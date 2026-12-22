@@ -1,5 +1,6 @@
 import { LIBRARY_ROOT as LIBRARY, STATUS, STOCK_ID, isXyfError, jobStatus, protocol } from 'xy-forever';
 import type { Client, RestoreChoice } from 'xy-forever';
+import { UNINSTALL_MS, barFraction, uninstallStage } from '@/lib/job-bar.ts';
 
 interface UsbDevice {
   vendorId: number;
@@ -128,6 +129,8 @@ export async function uninstallXyf(
   });
   if (!job) throw new Error('The OP-XY did not return an uninstall job.');
   const unit = new TextDecoder().decode(serial).replace(/\0+$/, '');
+  let stage = 0,
+    bar = 0; // of the whole uninstall, never back
   for (;;) {
     // The stock writer can occupy B during a poll. A suspended tab can miss its final status before reboot.
     const status = await jobStatus(client, job, { timeoutMs: 900_000 }).catch((error: unknown) => {
@@ -148,7 +151,9 @@ export async function uninstallXyf(
       const words = FAILURES[status.code]?.(os, status.detail) ?? (status.detail || status.error);
       throw new Error(`Uninstall ${status.phase}: ${words}.`);
     }
-    step(status.detail || 'Restoring your OS', status.total ? status.done / status.total : null);
+    stage = uninstallStage(stage, status.phase, status.detail);
+    bar = Math.max(bar, barFraction(UNINSTALL_MS, stage, status.done, status.total));
+    step(status.detail || 'Restoring your OS', bar);
     await client.pause(400);
   }
 }

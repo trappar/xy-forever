@@ -40,13 +40,31 @@ it('starts one device job, displays its progress and waits for stock boot confir
   const { call, step, run } = fixture();
   call
     .mockResolvedValueOnce(receipt)
-    .mockResolvedValueOnce(status(1, 'Reading official OS'))
+    .mockResolvedValueOnce(status(1, 'Checking stock recovery'))
     .mockResolvedValueOnce(status(8, 'Complete'));
   await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: null });
   expect(call.mock.calls.map(([name]) => name)).toEqual(['boot.uninstall_start', 'job.status', 'job.status']);
   expect(call.mock.calls[0]?.[1]).toEqual({ confirm: 1 });
   expect(call.mock.calls[1]?.[1]).toEqual({ job: 15 });
-  expect(step).toHaveBeenCalledWith('Reading official OS', 0.25);
+  expect(step).toHaveBeenCalledWith('Checking stock recovery', expect.closeTo((400 + 32_500 / 4) / 176_000, 5));
+});
+
+it("fills one bar over the whole job by each stage's time, never back", async () => {
+  const { call, step, run } = fixture();
+  call.mockResolvedValueOnce(receipt);
+  const at = (phase: number, detail: string, done: number, total: number) =>
+    call.mockResolvedValueOnce({ ...status(phase, detail), done, total });
+  at(1, 'Checking stock recovery', 1, 2);
+  at(1, 'Checking OP-XY 1.2.1', 0, 0);
+  at(4, 'Restoring OP-XY 1.2.1 content', 0, 0);
+  at(4, 'Restoring OP-XY 1.2.1 content', 1, 2);
+  at(4, 'Restoring OP-XY 1.2.1 content', 0, 0);
+  at(7, 'Removing XY Forever files', 0, 0);
+  call.mockResolvedValueOnce(status(8, 'Complete'));
+  await run();
+  const bar = step.mock.calls.slice(1, -1).map(([, fraction]) => fraction as number);
+  const share = (ms: number) => ms / 176_000;
+  expect(bar).toEqual([16_650, 32_900, 33_900, 85_100, 85_100, 146_000].map((ms) => expect.closeTo(share(ms), 5)));
 });
 
 it('names OS 1.2.1 from the library when no other OS could be restored', async () => {

@@ -2,7 +2,6 @@
 #include "ui/gfx.hpp"
 #include "ui/frame.hpp"
 #include "ui/pages.hpp"
-#include "ui/step_times.hpp"
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
@@ -176,32 +175,5 @@ const char* count_text(const Progress& p, char* out, uint32_t bytes) {
 
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {
     progress_screen(fb, progress, chrome, frame);
-}
-
-void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t steps, uint32_t part, uint32_t parts,
-                        uint32_t done, uint32_t total, uint32_t unit, uint32_t ms) {
-    using ui::scale;
-    if (p.plan_now != step) p.bar = 0; // each step's own bar
-    const uint32_t width = scale(bar_full, 1, parts);
-    const uint32_t bar = scale(bar_full, part, parts) + // a part with nothing to count: the bar holds
-                         (part >= parts || !total ? 0u : scale(width, done < total ? done : total, total));
-    if (bar > p.bar) p.bar = bar < bar_full ? bar : bar_full;
-    p.job = 0x30000u;
-    p.head = "uninstalling XY Forever";
-    p.title = line;
-    p.plan_now = step;
-    p.plan_steps = steps;
-    if (steps == 5) { // each step's share its expected time's
-        p.plan_before = step_times::before(step_times::uninstall_ms, step - 1, 5);
-        p.plan_weight = step_times::uninstall_ms[step - 1 < 5 ? step - 1 : 4];
-        p.plan_total = step_times::before(step_times::uninstall_ms, 5, 5);
-    }
-    p.steps = 1; // the label is the line
-    p.job_done = done;
-    p.job_total = unit ? total : 0;
-    p.counted = unit ? 1u : 0u;
-    p.mb = unit == 2 ? 1u : 0u;
-    p.fixed = 1;
-    p.ms = ms;
 }
 }}

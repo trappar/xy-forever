@@ -46,6 +46,7 @@ enum UninstallStep : U32 {
 struct UninstallJob {
     UninstallStep step;
     U32 id, started, ended, at, crc, code, skip;
+    U32 steps; // done so far (job.status), without a content job's it waits for
     U32 from, differs; // the copy read (uninstall_sources); a stock copy was there and not stock 1.2.1
     U32 bytes;         // the image restored: its bytes and SHA-256, stock (OS 1.2.1) or the previous entry
     bool stock, preview, complete, live_stock, live_previous;
@@ -77,6 +78,7 @@ bool uninstall_check_closed();
 void restore_command(uint8_t seq, const uint8_t* payload, U32 length);
 bool uninstall_check_yield(const uint8_t* payload, U32 length);
 void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length);
+U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit);
 void uninstall_view(JobView& v);
 void uninstall_status(uint8_t seq, U32 want);
 #if defined(XYF_UNINSTALL_REHEARSAL)

@@ -121,9 +121,10 @@ static void content_say(ContentSlot& c, bool force) {
         content_text(c, "Opening storage for writing...");
         return;
     }
-    U32 n = decimal_text(c.progress, c.verify_stock ? c.job.index : c.job.done); // files
+    const bool stock = c.verify_stock || c.restore_stock; // its job counts bytes
+    U32 n = decimal_text(c.progress, stock ? c.job.index : c.job.done); // files
     c.progress[n++] = '/';
-    decimal_text(c.progress + n, c.verify_stock ? U32(xo::path_count) : c.job.total);
+    decimal_text(c.progress + n, stock ? U32(xo::path_count) : c.job.total);
     if (c.verify_stock || c.check_space) {
         say("Checking stock recovery", c.job.detail, c.progress);
         content_text(c, "Checking stock ", c.progress);
@@ -224,7 +225,7 @@ void content_pump() {
                     c.verify_stock = false; // the list it verified, now for its size
                     c.restore_stock = true;
                     c.job.stage = xc::st_info;
-                    c.job.leg = c.job.index = c.job.done = 0;
+                    c.job.leg = c.job.index = 0;
                     c.job.folder[0] = 0;
                 }
                 ph = xc::phase(c.job);
@@ -309,7 +310,8 @@ void content_pump() {
     if (pass > c.longest_ms) c.longest_ms = pass;
 }
 
-// JOB_STATUS of a content switch (phase inputs / content / finish; done, total: files; a stock check's: bytes).
+// JOB_STATUS of a content switch (phase inputs / content / finish; done, total: files, but bytes for a stock
+// check or restore).
 void content_status(uint8_t seq, U32 want) {
     ContentSlot& c = cslot();
     uint8_t* p = files;

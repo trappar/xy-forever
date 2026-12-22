@@ -49,58 +49,8 @@ bool uninstall_key(uint32_t key, bool pressed) {
 const char* uninstall_message() {
     return !uninstall_job.preview && uninstall_owned() && !uninstall_job.dismissed ? uninstall_job.detail : nullptr;
 }
-uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total, uint32_t& unit) {
-    const auto& u = uninstall_job;
-    if (u.preview || !uninstall_active()) return 0;
-    const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
-                       u.step == un_hash_stage || u.step == un_flash;
-    done = bytes && u.step != un_flash ? u.at : 0; // (the boot partition's write: one call, its bytes known after it)
-    total = bytes && (u.stock || u.step != un_read) ? u.bytes : 0; // a previous image's size: known once read
-    unit = bytes ? 2u : 0u;
-    if (u.step == un_switching) { // the content restored: its files
-        const ContentSlot& c = cslot();
-        done = c.job.done;
-        total = c.job.total;
-        unit = 1;
-    } else if (u.step == un_tidying) { // the official content checked: its bytes
-        JobView v;
-        adopt_view(v);
-        done = v.done;
-        total = v.total;
-        unit = 2;
-    } else if (u.step == un_count || u.step == un_remove) { // XY Forever's files: listed, then removed
-        done = u.step == un_remove ? u.removed : 0;
-        total = u.step == un_remove ? u.walk.files : 0;
-        unit = 1;
-    }
-    part = 0;
-    parts = 1;
-    switch (u.step) {
-    case un_root:
-    case un_tmp:
-    case un_check:
-    case un_checking:
-    case un_source:
-    case un_read: return 1;
-    case un_restore:
-    case un_switching: parts = 2; return 2;
-    case un_tidy:
-    case un_tidying:
-    case un_workspace:
-    case un_workspacing: part = 1, parts = 2; return 2;
-    case un_root_check:
-    case un_root_read: parts = 3; return 3;
-    case un_make:
-    case un_copy: part = 1, parts = 3; return 3;
-    case un_back: part = 2, parts = 3; return 3;
-    case un_publish: part = parts = 3; return 3;
-    case un_close:
-    case un_hash_stage: parts = 2; return 4;
-    case un_flash: part = 1, parts = 2; return 4;
-    case un_count:
-    case un_remove: return 5;
-    default: part = 1; return 5; // the close, the restart
-    }
+uint32_t uninstall_progress(uint32_t& done, uint32_t& total, uint32_t& unit) {
+    return uninstall_job.preview || !uninstall_active() ? 0u : uninstall_at(done, total, unit);
 }
 uint32_t workspace_swap(const char* target) { return workspace_begin(target, false); }
 bool workspace_needs_swap(const char* id) { return ws_needs_swap(id); }

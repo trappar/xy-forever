@@ -9,6 +9,7 @@
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_workspace.hpp"
 #include "menu/usb_menu_adopt.hpp"
+#include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_mtp_session.hpp"
 #include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_recovery.hpp"
@@ -104,7 +105,7 @@ U32 uninstall_begin(bool preview, U32 token) {
         choice.checked = choice.token = choice.target = choice.os = choice.content = 0;
         choice.label[0] = 0;
     } else choice.job = choice.token = 0;
-    u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = 0;
+    u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = u.steps = 0;
     u.stock = true;
     u.stock_id = xa::stock_id;
     u.manager = u.root_image = u.content = u.dismissed = false;
@@ -162,6 +163,60 @@ void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; i < 16 && serial[i]; ++i) p[8 + i] = serial[i];
     send(P::t_uninstall_start, seq, p, sizeof(p));
 }
+// The running stage (1-based, step_times.hpp uninstall_ms) and how far it is: usb_menu_service.hpp uninstall_progress.
+U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
+    const auto& u = uninstall_job;
+    done = total = unit = 0;
+    const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
+                       u.step == un_hash_stage || u.step == un_flash;
+    if (bytes) {
+        done = u.step != un_flash ? u.at : 0; // (the boot partition's write: one call, its bytes known after it)
+        total = u.stock || u.step != un_read ? u.bytes : 0; // a previous image's size: known once read
+        unit = 2;
+    }
+    if (u.step == un_checking || u.step == un_switching) { // the recovery files checked, the content restored
+        const ContentSlot& c = cslot();
+        done = c.job.done;
+        total = c.job.total;
+        unit = c.verify_stock || c.restore_stock ? 2u : 1u; // (a switch: its files)
+    } else if (u.step == un_tidying) { // the official content checked
+        JobView v;
+        adopt_view(v);
+        done = v.done;
+        total = v.total;
+        unit = 2;
+    } else if (u.step == un_count || u.step == un_remove) { // XY Forever's files: listed, then removed
+        done = u.step == un_remove ? u.removed : 0;
+        total = u.step == un_remove ? u.walk.files : 0;
+        unit = 1;
+    } else if (u.step == un_publish || u.step == un_sync || u.step == un_done) done = total = 1; // the stage's end
+    switch (u.step) {
+    case un_checking: return 2;
+    case un_source:
+    case un_read: return 3;
+    case un_restore:
+    case un_switching: return 4;
+    case un_tidy:
+    case un_tidying: return 5;
+    case un_workspace:
+    case un_workspacing: return 6;
+    case un_root_check:
+    case un_root_read:
+    case un_make:
+    case un_copy: return 7;
+    case un_back:
+    case un_publish: return 8;
+    case un_close:
+    case un_hash_stage: return 9;
+    case un_flash: return 10;
+    case un_fat_remove:
+    case un_count:
+    case un_remove:
+    case un_sync:
+    case un_done: return 11;
+    default: return 1;
+    }
+}
 void uninstall_view(JobView& v) {
     const auto& u = uninstall_job;
     v.id = u.id;
@@ -170,15 +225,17 @@ void uninstall_view(JobView& v) {
               u.step < un_restore      ? xc::phase_inputs :
               u.step <= un_workspacing ? xc::phase_content :
                                          xc::phase_finish;
-    v.total = (u.step == un_read && u.stock) || u.step == un_copy || u.step == un_back ||
-                      (u.step == un_root_read || u.step == un_hash_stage) ?
-                  u.bytes :
-                  0;
-    v.done = v.total ? u.at : 0;
+    uint32_t unit;
+    uninstall_at(v.done, v.total, unit);
     v.error = u.code ? (u.code == P::s_link ? xc::e_link : xc::e_verify) : 0u;
     v.status = u.code;
     v.state = u.step == un_done || u.step == un_failed ? job_ended : job_busy;
     v.debris = v.commit = 0;
+}
+// It waits for a content job of its own, whose steps count as its (uninstall_turn adds them once that ends); or for any.
+static bool content_waited(const UninstallJob& u) { return u.step == un_checking || u.step == un_switching; }
+static bool job_waited(const UninstallJob& u) {
+    return content_waited(u) || u.step == un_tidying || u.step == un_workspacing;
 }
 void uninstall_status(uint8_t seq, U32 want) {
     const auto& u = uninstall_job;
@@ -189,7 +246,14 @@ void uninstall_status(uint8_t seq, U32 want) {
     JobView v;
     uninstall_view(v);
     uint8_t p[80] = {};
-    const U32 fields[] = {v.id, v.phase, v.done, v.total, v.error, v.status, (u.ended ? u.ended : now()) - u.started};
+    const U32 fields[] = {v.id,
+                          v.phase,
+                          v.done,
+                          v.total,
+                          v.error,
+                          v.status,
+                          (u.ended ? u.ended : now()) - u.started,
+                          u.steps + (content_waited(u) ? cslot().job.steps : 0u)};
     for (U32 i = 0; i < sizeof(fields) / sizeof(*fields); ++i) P::put32(p + 4 + 4 * i, fields[i]);
     for (U32 i = 0; i < 31 && u.detail[i]; ++i) p[48 + i] = u.detail[i];
     send(P::t_job_status, seq, p, sizeof(p));
@@ -683,10 +747,11 @@ bool uninstall_turn() {
     const U32 start = now();
     do {
         const auto previous = u.step;
+        const bool content = content_waited(u);
+        if (!job_waited(u)) ++u.steps; // (a wait is no progress of its own)
         uninstall_step(u);
-        if (previous != u.step || u.step == un_checking || u.step == un_switching || u.step == un_tidying ||
-            u.step == un_workspacing || closing)
-            break;
+        if (content && previous != u.step) u.steps += cslot().job.steps;
+        if (previous != u.step || job_waited(u) || closing) break;
     } while (now() - start < job_slice_ms);
     return false;
 }

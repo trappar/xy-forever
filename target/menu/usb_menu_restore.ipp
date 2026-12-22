@@ -4,6 +4,8 @@
 // The previous OS's own files can be live only: they move into its folder first (st_keep), under a journal that
 // names it both ways. Until the restore ends, a cut or failure leads back to that OS with its content.
 U32 restore_short XYF_DATA = 0;
+// Room for the root OS, directory entries and the content-state transaction, beside the files.
+const U32 restore_reserve = stock_os_bytes + (1u << 20);
 U32 restore_begin() {
     if (journal_present || recovery_pending || recovery_offer) return P::s_busy;
     const U32 code = content_start(xa::stock_id, true, false, false);
@@ -68,13 +70,11 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         if (result != xc::x_done || !sha_equal(j.digest.bytes, official_digest(false)) || !xc::index_official(j) ||
             !j.official_count || j.official_catalog == ~0u)
             return xc::fail(j, xc::e_verify, 0, sr::list);
-        j.total = j.official_count;
         j.leg = space;
-        // Root OS, directory entries and the content-state transaction.
-        j.bytes = stock_os_bytes + (1u << 20);
+        j.bytes = restore_reserve;
         return;
     }
-    if (j.leg == space && j.index == j.total) {
+    if (j.leg == space && j.index == j.official_count) {
         uint8_t stats[file_client::space_bytes];
         const auto r = file_client::statfs("/yaffs2", stats);
         if (r.outcome || r.value || !P::get32(stats)) return xc::fail(j, xc::e_read, 0, "Free space");
@@ -89,7 +89,8 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
         xyf::managed_asset::File old;
         if (io.stat_asset(xc::record_old, old) != 1) return xc::fail(j, xc::e_verify, 0, xc::record_old);
         j.leg = mark;
-        j.index = 0;
+        j.total = j.bytes - restore_reserve; // done, total: the files' bytes
+        j.index = j.done = 0;
         j.folder[0] = 0;
         if (j.state.kind == xc::installed && xt::same(j.state.entry, xa::previous_id) &&
             (!xyf_boot::catalog() || catalog_index(xa::previous_id) != ~0u)) {
@@ -124,8 +125,9 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
             io.unlink(c.temporary);
             return xc::fail(j, xc::e_verify, 0, j.path);
         }
-        j.done = ++j.index;
-        j.leg = j.index == j.total ? finish : prepare;
+        ++j.index;
+        j.done += j.offset;
+        j.leg = j.index == j.official_count ? finish : prepare;
         return;
     }
     const xc::Ref& f = j.official_refs[j.index];
@@ -148,5 +150,6 @@ static __attribute__((noinline)) void restore_tick(xc::Job& j, ContentIo& io) {
     if (!hex_digest(hex, expected) || io.unlink(j.part) < 0 ||
         !xyf::blob::begin_restore(c, j.key, j.part, j.path, expected))
         return xc::fail(j, xc::e_write, 0, j.path);
+    j.offset = file.size;
     j.leg = copy;
 }

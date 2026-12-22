@@ -55,5 +55,10 @@ uint32_t plan_bar(const Progress& progress);
 void plan_complete(Progress& progress);
 // Decimal text of v at out (no division); returns the digits written.
 uint32_t decimal(char* out, uint32_t v);
+// the uninstall's progress screen in this model (key_ui draws it): "uninstalling xy forever, step n of N", the
+// running stage's line, its count (done of total in unit: 2 bytes, in MiB; 1 files; 0 none shown), no stop. The bar is
+// the stage's (1-based, step_times.hpp uninstall_ms): done of total (none: it holds), never lower. ms: the frame's time.
+void uninstall_progress(Progress& p, const char* line, uint32_t stage, uint32_t done, uint32_t total, uint32_t unit,
+                        uint32_t ms);
 }}
 #endif

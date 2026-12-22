@@ -278,13 +278,10 @@ uint32_t uninstall_check(bool shown);
 const char* uninstall_check_note(); // why that preview failed (0: it did not)
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
-// the uninstall's progress screen while it runs (its end: uninstall_message alone): its step of uninstall_steps
-// (checking the official OS, restoring official content, restoring the root OS file, writing the boot partition,
-// removing XY Forever's files; 0: none runs), the step's part (part of parts done before the current one) and its
-// count, done of total (0: not known yet) in unit: 2 bytes (the OS file the part reads or writes, the content checked),
-// 1 files (the content restored, XY Forever's files removed), 0 none (a moment between: the bar holds).
-static const uint32_t uninstall_steps = 5;
-uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total, uint32_t& unit);
+// the uninstall's progress screen while it runs (its end: uninstall_message alone): its stage (1-based, in
+// step_times.hpp uninstall_ms's order; 0: none runs) and how far that is, done of total (0: not known yet) in unit:
+// 2 bytes, 1 files (a content switch's, XY Forever's files removed), 0 a moment with no count to show.
+uint32_t uninstall_progress(uint32_t& done, uint32_t& total, uint32_t& unit);
 bool settings_view(xyf::menu::State& state, const char*& line);
 // a change not saved yet, its write still waiting for its quiet moment: a boot asks for it now (settings_now: the
 // next menu pass starts it, as when the page is left) and waits for it (page_finishing), so it is part of that boot.

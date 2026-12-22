@@ -11,6 +11,11 @@ free for a complete restore, or an unfinished content switch. Leaving the page s
 started at the next read, never a client's check or an uninstall.
 A host from before 1.51 can still start the same checks and uninstall with its original request.
 
+The progress screen's bar covers the whole job. Each stage has a share by its measured time
+(`target/ui/step_times.hpp` `uninstall_ms`), filled by its bytes done, or by its files when XY
+Forever's are removed. `job.status` reports the running stage's count. The website divides its
+bar the same way (`web/src/lib/job-bar.ts`).
+
 With a complete recovery set, uninstall reads the verified 1.2.1 list even if the library entry
 is gone. It checks the free space for a second copy of every factory file, the root OS and a
 metadata reserve. It refuses a linked parent folder or an unfinished content journal. Each of

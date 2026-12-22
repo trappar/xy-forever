@@ -204,7 +204,18 @@ class ManagedUninstall(UninstallBase):
         self.assertEqual((os, content, target, name), (1, 1, 1, 'OP-XY 1.2.1'))
         self.assertTrue(token)
         self.start_job(token)
+        steps = []
+
+        def restored():
+            status = self.job()[1]
+            steps.append(status['steps'])
+            return status['phase'] == 7
+
+        self.wait(restored, 'the content restored')
+        self.assertEqual(steps, sorted(steps))  # a waiting host sees it work
+        self.assertGreater(steps[-1], len(self.image) // 8192)
         self.wait(lambda: not manager.exists(), 'verified recovery')
+        self.bar_moves_on(sum(map(len, {**OFFICIAL, 'op1_factory.json': STOCK}.values())))
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
         self.assertFalse((self.root / 'content/stray.svg').exists())
         for path, data in {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK}.items():
@@ -213,6 +224,20 @@ class ManagedUninstall(UninstallBase):
             if path not in KEPT:
                 self.assertEqual(live.stat().st_nlink, 1)
                 self.assertTrue(live.stat().st_mode & 0o200)
+
+    def bar_moves_on(self, content):
+        """The uninstall's dots never went back, each step has its own, and restoring the content (bytes) is most."""
+        frames = list(self.bar_frames())
+        first = max(i for i, f in enumerate(frames) if f[4] == 'Checking device files')
+        frames = frames[first:]
+        dots = [f[1] for f in frames]
+        self.assertEqual(dots, sorted(dots))
+        self.assertLess(dots[0], 2)
+        self.assertEqual({f[0] for f in frames}, {1, 2, 3, 4, 5})
+        restored = [f for f in frames if f[4] == 'Restoring OP-XY 1.2.1 content']
+        self.assertEqual({f[3] for f in restored} - {0}, {content})
+        self.assertGreater(restored[-1][1] - restored[0][1], 200)
+        self.assertLess(next(f[1] for f in frames if f[0] == 5), 340)  # removing the files: the rest of the bar
 
     def boots_newer(self, extras):
         """A plain power-on after an unfinished restore: the startup firmware with exactly its own files."""

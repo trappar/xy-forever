@@ -251,18 +251,19 @@ def product_previews(lib, fb, out=None):
     save('uninstall-hold.png')
     lib.flow_hold(M4, 0)
     lib.mods_reset()
-    for name, line, step, part, parts, done, total, unit in (
-        ('uninstall-1-check.png', b'Checking OP-XY 1.2.1', 1, 0, 1, 1 * MIB, 2_700_000, 2),
-        ('uninstall-2-content.png', b'Restoring OP-XY 1.2.1 content', 2, 0, 2, 120, 400, 1),
-        ('uninstall-2-check-content.png', b'Checking OP-XY 1.2.1 content', 2, 1, 2, 40 * MIB, 125_791_215, 2),
-        ('uninstall-3-restore.png', b'Restoring OP-XY 1.2.1', 3, 1, 3, 2 * MIB, 2_700_000, 2),
-        ('uninstall-3-publish.png', b'Publishing OP-XY 1.2.1', 3, 3, 3, 0, 0, 0),
-        ('uninstall-4-write.png', b'Installing OP-XY 1.2.1', 4, 1, 2, 0, 2_700_000, 2),
-        ('uninstall-5-list.png', b'Removing XY Forever files', 5, 0, 1, 0, 0, 1),
-        ('uninstall-5-remove.png', b'Removing XY Forever files', 5, 0, 1, 84, 212, 1),
-        ('uninstall-5-restart.png', b'Restarting into OP-XY 1.2.1', 5, 1, 1, 0, 0, 0),
+    for name, line, stage, done, total, unit in (
+        ('uninstall-1-files.png', b'Checking stock recovery', 2, 40 * MIB, 128_164_188, 2),
+        ('uninstall-1-check.png', b'Checking OP-XY 1.2.1', 3, 1 * MIB, 2_373_336, 2),
+        ('uninstall-2-content.png', b'Restoring OP-XY 1.2.1 content', 4, 52 * MIB, 125_790_852, 2),
+        ('uninstall-2-check-content.png', b'Checking OP-XY 1.2.1 content', 5, 40 * MIB, 125_790_852, 2),
+        ('uninstall-3-restore.png', b'Restoring OP-XY 1.2.1', 7, 2 * MIB, 2_373_336, 2),
+        ('uninstall-3-publish.png', b'Publishing OP-XY 1.2.1', 8, 1, 1, 0),
+        ('uninstall-4-write.png', b'Installing OP-XY 1.2.1', 10, 0, 2_373_336, 2),
+        ('uninstall-5-list.png', b'Removing XY Forever files', 11, 0, 0, 1),
+        ('uninstall-5-remove.png', b'Removing XY Forever files', 11, 84, 212, 1),
+        ('uninstall-5-restart.png', b'Restarting into OP-XY 1.2.1', 11, 1, 1, 0),
     ):
-        lib.mods_uninstall(line, step, part, parts, done, total, unit, 0)
+        lib.mods_uninstall(line, stage, done, total, unit, 0)
         mods_save(name)
     lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from OP-XY 1.2.1', b'back')
     keep('uninstall-failed.png')

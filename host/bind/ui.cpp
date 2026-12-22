@@ -414,11 +414,10 @@ void bind_mods(nb::module_ m) {
         char out[32];
         return nb::bytes(mods::count_text(run, out, sizeof(out)));
     });
-    // the uninstall's progress screen (key_ui draw_uninstall): its step of 5, part of parts, its count done of
-    // total in unit (2 bytes, 1 files, 0 none), the frame's ms
-    m.def("mods_uninstall", [](CStr line, unsigned step, unsigned part, unsigned parts, unsigned done, unsigned total,
-                               unsigned unit, unsigned ms) {
-        mods::uninstall_progress(run, kept(progress_title, line), step, 5, part, parts, done, total, unit, ms);
+    // the uninstall's progress screen (key_ui draw_uninstall): its stage (1-based), its count done of total in unit
+    // (2 bytes, 1 files, 0 none), the frame's ms
+    m.def("mods_uninstall", [](CStr line, unsigned stage, unsigned done, unsigned total, unsigned unit, unsigned ms) {
+        mods::uninstall_progress(run, kept(progress_title, line), stage, done, total, unit, ms);
         return unsigned(run.bar);
     });
     // a boot plan's sequence: stage 0 its plan's steps, 1 installing content (its files), 2 saving (its record)

@@ -41,8 +41,8 @@ bool usb_view_changed() {
 }
 // the uninstall's progress screen (mods_view.hpp uninstall_progress) runs.
 bool uninstall_runs() {
-    uint32_t part, parts, done, total, unit;
-    return xy_forever::usb_menu::uninstall_progress(part, parts, done, total, unit) != 0;
+    uint32_t done, total, unit;
+    return xy_forever::usb_menu::uninstall_progress(done, total, unit) != 0;
 }
 // the screen a frame shows (screen.hpp): leaving, set when the menu leaves for a boot (only the starting screen
 // from then on).
