@@ -102,7 +102,7 @@ struct Shared {
     // waits on its pipe (else nobody writes to it).
     std::atomic<int32_t> usb_held;
     std::atomic<uint32_t> outside;
-    std::atomic<int32_t> usb_asked; // B read host bytes and wrote none to the host since (2: then asked A)
+    std::atomic<int32_t> usb_asked; // B took a whole host request and wrote nothing to the host since (2: then asked A)
     std::atomic<uint64_t> clock_ns;
     std::atomic<uint32_t> steps, work[2], idle_work[2], idle_steps[2];
     std::atomic<uint64_t> idle_until[2];
@@ -275,6 +275,7 @@ void idle_pause(uint64_t bound, bool rest = false);
 void cdc_wait(int ms, uint64_t event = 0); // B's menu loop pause, woken by USB data (event: its next timer, cycles)
 int cdc_fd(); // B: the USB client's socket, else the listener's (-1: USB off)
 uint32_t cdc_connection(); // B: changes whenever cdc_fd() may name another socket
+bool cdc_request(); // B: it took a whole request from the host and has written nothing to it since
 int cdc_next_fd(); // B: the listener while a client is attached (a new host), else -1
 // Board: answers what the clock has reached and takes a turn of it (its own next event in board_due); returns how long the board may wait for events (ms; -1: until one comes).
 int board_clock();

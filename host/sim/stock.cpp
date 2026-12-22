@@ -41,6 +41,7 @@ template<class F> F* function(uint32_t address) { return reinterpret_cast<F*>(ho
 
 // ---- USB CDC endpoint (B): 127.0.0.1:port while the service has USB on ----------------------
 int listener = -1, client = -1;
+uint32_t replied_frames = 0;                             // requests B had taken when it last wrote to the host
 uint32_t connections = 0;                                // opens and closes: an fd number may come back
 void cdc_close_client(const char* why) {
     if (client < 0) return;
@@ -49,6 +50,7 @@ void cdc_close_client(const char* why) {
     ++connections;
     shared->usb_held = 0;
     shared->usb_asked = 0;         // host/sim/clock.cpp: no reply held up by that host, or owed it
+    replied_frames = xy_forever::usb_menu::result.frames;
     log("USB host %s", why);
 }
 void cdc_start() {
@@ -126,10 +128,7 @@ int cdc_read(uint8_t* out, uint32_t n) {
         cdc_close_client("closed the port");
         return 0;
     }
-    if (got > 0) {
-        xyf_sim::active();
-        shared->usb_asked = 1;
-    }
+    if (got > 0) xyf_sim::active();
     return got > 0 ? int(got) : 0;
 }
 int cdc_write(const uint8_t* data, uint32_t n) {
@@ -143,6 +142,7 @@ int cdc_write(const uint8_t* data, uint32_t n) {
         xyf_sim::active();
         shared->usb_held = 0;
         shared->usb_asked = 0;
+        replied_frames = xy_forever::usb_menu::result.frames;
     }
     if (sent < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK) {
@@ -425,6 +425,7 @@ bool hardlink_name(const char* file, const char* name) {
 int cdc_fd() { return client >= 0 ? client : listener; }
 int cdc_next_fd() { return client >= 0 ? listener : -1; }
 uint32_t cdc_connection() { return connections; }
+bool cdc_request() { return xy_forever::usb_menu::result.frames != replied_frames; }
 
 // A's stock bootloader (host/sim/boot.cpp) after a reset: it serves the boot-partition layer B's
 // bootloader uses through the same stock executors (select, sector reads). Other requests: the

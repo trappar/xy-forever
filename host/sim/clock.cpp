@@ -9,16 +9,17 @@
 //  - Even then, only while something is due: a control "advance MS" not yet answered (answered once the
 //    clock is there and both processors are idle again); a board event (a reset delay, a delayed link
 //    message); B waiting on device time away from rest (a delay, a time-out, a slice: anywhere but its menu
-//    loop's pause or a hang) or at rest on A for a host request it read and passed on, unless a host that does
+//    loop's pause or a hang) or at rest on A for a host request it took and passed on, unless a host that does
 //    not read holds B's reply up, for at most quiet_limit
 //    with nothing done; or work done since the last step (a link message, USB data, a control command, a menu
 //    pass that polled the clock). With B at rest, work counts only while B owes a host request its answer (it
-//    read host bytes and wrote none since: a reply that takes many passes) or for rest_limit past the last
+//    took a whole one and wrote nothing since: a reply that takes many passes) or for rest_limit past the last
 //    news (a power-on, USB data or a connection, a control command other than status, inject, injected, settle
 //    and advance): a device that polls on its own (a pass that asks A something every time) comes to rest, a job
-//    runs on only while a host looks or pauses, and a frame B has not read whole waits for its rest. A processor's bounded wait does not run the clock by itself (A's long mount behind
-//    B's menu). Otherwise device time stands still and every process blocks, with no CPU, until the host or a
-//    control command brings something: an idle device's own timers (keepalives, a deferred save, an idle
+//    runs on only while a host looks or pauses, and a frame cut short or damaged is owed nothing,
+//    whatever B asks A meanwhile (its keepalive). A processor's bounded wait does not run the clock by itself (A's
+//    long mount behind B's menu). Otherwise device time stands still and every process blocks, with no CPU, until the
+//    host or a control command brings something: an idle device's own timers (keepalives, a deferred save, an idle
 //    window's close, a frame's idle reset) wait for an advance, which is how a host's pause reaches the device
 //    (clients/python/src/xy_forever/transport.py sim_pause, Simulator.advance; Simulator.settle runs it until nothing is done).
 //  - --idle-wall (interactive runs: python -m xyf_dev.sim passes it unless --idle-still): where the clock
@@ -81,6 +82,7 @@ bool menu_pause = false; // B: inside cdc_wait (at rest there: its menu loop; el
 // The main thread is idle. Whichever processor is the last to be runs the clock on (true: a step came, it looks again
 // at once); the board only wakes for what is its own (an event of its, an advance or settle to answer).
 bool publish(uint32_t work, uint32_t steps, uint64_t until, bool rest) {
+    if (role == 1 && !shared->usb_asked.load() && cdc_request()) shared->usb_asked = 1;
     // A idle is at rest (its loop); B only where it says so: 1 its menu loop's pause, 2 a hang (it never answers).
     shared->idle_rest[role] = role == 0 ? 1 : !rest ? 0 : menu_pause ? 1 : 2;
     shared->idle_until[role] = until;
@@ -297,9 +299,9 @@ Turn clock_turn() {
         c.hung = false;
     }
     // Waited on: B waiting on device time away from rest (a delay, a time-out, a slice), or at rest on A for a host
-    // request it read (a request it sent A since: not a frame it has not read whole), unless a host that does not
-    // read holds its reply up. Up to quiet_limit with nothing done: then nothing will be (a hung processor),
-    // and the clock stands still until something comes.
+    // request it took (a request it sent A since: not a frame it has not read whole, or a damaged one), unless a host
+    // that does not read holds its reply up. Up to quiet_limit with nothing done: then nothing will be (a hung
+    // processor), and the clock stands still until something comes.
     const int32_t rest = shared->idle_rest[1].load();
     const bool held = hold || shared->usb_held.load() != 0;
     const int32_t asked_a = shared->ring[1].up.load() && rest == 1 && !held ? shared->usb_asked.load() : 0;
@@ -310,8 +312,8 @@ Turn clock_turn() {
             (unsigned long long)(quiet_limit / 1000000000u));
     }
     // Work with B at rest (its menu loop's passes, a job's slices) runs the clock while B owes a host request its
-    // answer (B read host bytes and wrote none since; not in a hang), else only up to rest_limit past the last news
-    // from outside: a device that polls on its own (a pass that asks A something every time) would otherwise never
+    // answer (B took a whole request and wrote nothing since; not in a hang), else only up to rest_limit past the last
+    // news from outside: a device that polls on its own (a pass that asks A something every time) would otherwise never
     // come to rest. A host that waits for more moves the clock on (advance: its pause). A request B has not read
     // whole (a frame split across host writes) is no work: B's idle frame time-out waits for the rest as on the device.
     const bool asked = asked_a != 0;
