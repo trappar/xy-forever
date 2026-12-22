@@ -366,6 +366,19 @@ class FirstStart(A.AdoptBase):
         self.assertEqual(self.dev.call(ids.RECOVERY, bytes(4))[0], 0)
 
     @pytest.mark.gate
+    def test_a_stock_check_from_a_computer_waits_until_the_setup_ended(self):
+        """boot.recovery 1 asked from the first moment on, over every gap between two setup jobs: busy until the
+        setup ended (it would take the job slot from the next step), then the check runs."""
+        self.start(seed=self.seed('open-xy'), slow_ms=5)
+        while (code := self.dev.call(ids.RECOVERY, struct.pack('<I', 1))[0]) == ids.S_BUSY:
+            self.assertEqual(self.lines('menu: save failed: '), [])
+            self.sim.advance(1 if self.lines('setup: due') else 5)
+        self.assertEqual(code, 0)
+        self.assertTrue(self.lines('setup: ended'))
+        self.finished()
+        self.assertEqual(self.library(), [STOCK, PREVIOUS])
+
+    @pytest.mark.gate
     def test_upgrade_os_missing_adopts_a_stock_root_os(self):
         """upgrade/firmware/blackfin/bin/os.ldr missing, the root os.ldr stock 1.2.1 (as an uninstall leaves it):
         the OS 1.2.1 entry is made from it, byte-exact, and is the default."""

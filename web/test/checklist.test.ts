@@ -148,6 +148,10 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
     expect(v()).toMatchObject({ found: true, current: 3 });
     expect(v().setup).toMatchObject({ step: 2, steps: 4, fraction: 1000 / STOCK_121.bytes, note: '' });
+    await vi.advanceTimersByTimeAsync(WAIT_START_MS);
+    device.plan = null; // a look between the last job and the record: the setup did start
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(v().problem).toBeNull();
     device.entry = true;
     device.plan = [4, 4, 'Saving the base'];
     await vi.advanceTimersByTimeAsync(POLL_MS);

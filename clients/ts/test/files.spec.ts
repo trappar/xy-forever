@@ -27,6 +27,7 @@ import {
   renameFirmware,
   savePackChange,
   sendPack,
+  sequenceReport,
   setStartup,
   sha256,
 } from '../src/node.ts';
@@ -538,6 +539,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const saved = (): string =>
       (JSON.parse(readFileSync(host('/yaffs2/xy-forever/config.json'), 'utf8')) as { desired: { base: string } })
         .desired.base;
+    expect(await sequenceReport(client)).toEqual({ state: 'idle', reason: '' });
     const before = (await configGet(client)).base;
     const state = await client.readState();
     const catalog = readFileSync(host('/yaffs2/content/op1_factory.json'));

@@ -310,7 +310,7 @@ export function installFlow(deps: InstallDeps) {
    */
   async function follow(lease: Lease): Promise<void> {
     let kept = false;
-    const started = Date.now();
+    let waitingSince = Date.now();
     try {
       for (;;) {
         let state: Setup;
@@ -336,7 +336,8 @@ export function installFlow(deps: InstallDeps) {
         }
         found = true;
         if (problem?.group !== 0 && problem?.group !== 3) problem = null;
-        if (state.kind === 'waiting' && Date.now() - started > WAIT_START_MS) {
+        if (state.kind !== 'waiting') waitingSince = Date.now(); // it runs, or did until just now
+        if (state.kind === 'waiting' && Date.now() - waitingSince > WAIT_START_MS) {
           if (state.other) stop(otherImage(lease.client.info.image, release!), 3);
           else
             problem = {

@@ -22,7 +22,8 @@ void recovery_command(uint8_t seq, const uint8_t* payload, U32 length) {
     if (length != 4 || P::get32(payload) > 1) return (void)status_only(P::t_recovery, seq, P::s_bad_request);
     const bool start = P::get32(payload) != 0;
     if (start) {
-        const U32 code = recovery_start(false);
+        // The setup's own check goes through recovery_begin.
+        const U32 code = xy_forever::mods_io::setup_or_plan() ? U32(P::s_busy) : recovery_start(false);
         if (code) return (void)status_only(P::t_recovery, seq, code);
     }
     uint8_t p[24];

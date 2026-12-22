@@ -281,6 +281,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     usb_menu::save_log_begin(); // the save-time log starts at the key
 }
 
+bool setup_or_plan() { return converging() || (!sv.looked && xyf_boot::catalog() && rec.state != xg::failed); }
 bool converging() { return sv.stage != sv_idle && sv.stage != sv_failed; }
 bool saving_startup() { return sv.why == why_persist && converging(); }
 

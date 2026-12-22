@@ -25,6 +25,8 @@ import {
   FOUND_FILE,
   PREVIOUS,
   PREVIOUS_DETAIL,
+  SETUP_FILE,
+  SETUP_SCHEMA,
   foundWords,
   installState,
   otherImage,
@@ -323,11 +325,16 @@ class FakeClient {
   defaultEntry: string | null = null;
   /** xy-forever/found.json, or null: none. */
   found: Uint8Array | null = null;
+  /** xy-forever/onboarding.json's state, or null: none. */
+  setup: string | null = null;
+  /** menu.converge's report: 1 the sequence runs, 2 it stopped with this reason. */
+  converge = { state: 0, reason: '' };
   info = { image: 'abcd1234', hello: { answers: () => false } };
   connected = true;
   log: string[] = [];
   async call(name: string): Promise<Record<string, unknown>> {
     this.log.push(name);
+    if (name === 'menu.converge') return { version: 1, job: 0, ...this.converge };
     if (name !== 'job.status') throw new Error(`unexpected ${name}`);
     if (!this.job) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
     const detail = new Uint8Array(32);
@@ -373,6 +380,7 @@ class FakeClient {
   async readFile(path: string): Promise<Uint8Array> {
     this.log.push(`read ${path}`);
     this.busy();
+    if (path === SETUP_FILE && this.setup) return nativeRecord(SETUP_SCHEMA, { state: this.setup });
     if (path !== FOUND_FILE || this.found === null)
       throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
     return this.found;
@@ -388,14 +396,32 @@ describe("XY Forever's own setup, read over Web Serial", () => {
   const state = async (c: FakeClient): Promise<unknown> =>
     installState(c as unknown as Client, { ...(await pinOf(IMAGE)), image: 'abcd1234' }).catch((e: unknown) => e);
 
-  it('allows an empty library on a recovery-capable device and waits through setup', async () => {
+  it('a recovery-capable OP-XY is installed only once its setup record says done, with or without a startup OS', async () => {
     const c = new FakeClient();
     c.info.hello.answers = () => true;
-    expect(await state(c)).toMatchObject({ kind: 'installed' });
+    expect(await state(c)).toEqual({ kind: 'waiting', other: false }); // the setup has not begun
+    c.setup = 'running';
+    c.converge = { state: 1, reason: '' };
+    expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+    c.info_txt = INFO; // a resumed setup: the default is there already
+    c.defaultEntry = ENTRY;
+    expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+    c.info_txt = c.defaultEntry = null;
     c.job = { phase: 9, done: 0, total: 0, error: 4, detail: PREVIOUS_DETAIL, plan: [2, 5, 'Adding firmware'] };
     expect(await state(c)).toMatchObject({ kind: 'onboarding' });
-    c.job.plan = [0, 0, ''];
-    expect(await state(c)).toMatchObject({ kind: 'installed' });
+    c.job.plan = [0, 0, '']; // between two steps, or stopped: the job alone does not tell
+    expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+    c.converge = { state: 2, reason: 'Failed: the content could not be read (4).' };
+    expect(await state(c)).toMatchObject({
+      kind: 'refused',
+      verdict: { detail: expect.stringContaining('"Failed: the content could not be read (4)."') },
+    });
+    c.converge = { state: 0, reason: '' };
+    c.setup = 'done'; // no OS found: the owner still reaches Device and Firmware
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: null });
+    c.info_txt = INFO;
+    c.defaultEntry = ENTRY;
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
   });
   it('installed once the stock entry is in the library and is the default, whatever image runs', async () => {
     const c = new FakeClient();

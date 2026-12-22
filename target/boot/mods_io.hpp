@@ -53,6 +53,9 @@ enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_bo
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits)
 bool converging();
+// converging, or this start has not decided yet whether the setup or a plan is due. A job a computer starts now
+// would take the job slot between two of their steps.
+bool setup_or_plan();
 // the progress screen shows (converging() is true): the plan is known and has work worth showing (a pack or
 // firmware step, installing content), or the sequence is a long one before its plan (the setup, a resume, a
 // content set). Converging without it, key_ui draws nothing (screen.hpp held): the screen stays as it was.

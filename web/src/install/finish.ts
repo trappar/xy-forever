@@ -19,6 +19,7 @@ import {
   jobStatus,
   parseRecord,
   recoverySupported,
+  sequenceReport,
 } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { FOUND_SCHEMA } from 'xy-forever/app';
@@ -35,6 +36,9 @@ export const PREVIOUS = 'previous';
 export const PREVIOUS_DETAIL = `adopt ${PREVIOUS}`;
 /** What the first start found ("differs": whether OS 1.2.1's content differs from official). */
 export const FOUND_FILE = `${XYF_ROOT}/found.json`;
+/** How far the setup got (the device's converge.hpp setup_path). */
+export const SETUP_FILE = `${XYF_ROOT}/onboarding.json`;
+export const SETUP_SCHEMA = 'xy-forever.onboarding';
 
 /** Where XY Forever's own setup stands. firstStart: what the first start kept and found, in words. */
 export type Setup =
@@ -100,6 +104,23 @@ function adoptVerdict(error: string, code: number, entry: string): Verdict {
     title: `${what} could not be added to the library`,
     detail: `Your OP-XY could not add ${entry === ENTRY ? what : 'your previous OS'} to its library (${error}). Switch it off and on to try again; if it fails again, report it on GitHub.`,
   };
+}
+
+/** The setup ended without its record "done" (menu.converge's reason): the next start runs it again. */
+const stoppedVerdict = (reason: string): Verdict => ({
+  kind: 'refuse',
+  title: 'The setup stopped',
+  detail: `Your OP-XY says: "${reason}" Switch it off and on to try again; if it fails again, report it on GitHub.`,
+});
+
+/** The setup's own record: 'running' from its first write, 'done' once it ended, null before it began. */
+async function setupRecord(client: Client): Promise<unknown> {
+  try {
+    return parseRecord(await client.readFile(SETUP_FILE), SETUP_SCHEMA)?.['state'];
+  } catch (error) {
+    if (isXyfError(error, 'not_found')) return null;
+    throw error;
+  }
 }
 
 /** found.json in words, or null when OS 1.2.1's content is official (or nothing was found). */
@@ -173,8 +194,9 @@ async function defaultListed(client: Client): Promise<boolean> {
 }
 
 /**
- * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the default names a library entry (OS
- * 1.2.1, the previous OS, or one with mods; any XY Forever) and no setup step runs. onboarding: the first start's setup
+ * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the setup's record says done (an XY
+ * Forever with stock recovery, whatever the library holds), or the default names a library entry (OS 1.2.1, the
+ * previous OS, or one with mods; any XY Forever) and no setup step runs. onboarding: the first start's setup
  * runs in the menu. adopting: the device's setup job runs (file
  * reads answer busy meanwhile). refused: it stopped, with the device's reason. waiting: the setup has not started
  * (yet). InstallStop: an opxy-121 entry holding other firmware.
@@ -190,11 +212,6 @@ export async function installState(client: Client, release: ReleasePin): Promise
     !expected(job.detail, job.error)
   )
     return { kind: 'refused', verdict: adoptVerdict(job.error, job.code, job.detail.slice('adopt '.length)) };
-  // A recovery-capable menu can run without any startup OS. Let the owner reach Device and
-  // Firmware even if the previous setup left no usable stock entry.
-  if (recoverySupported(client) && !job?.planSteps && (!job || job.final)) {
-    return { kind: 'installed', firstStart: null };
-  }
   // Older menus stopped if they could not find any OS.
   if (
     !recoverySupported(client) &&
@@ -217,6 +234,17 @@ export async function installState(client: Client, release: ReleasePin): Promise
   // an older XY Forever, before the setup in the menu: the adoption, then it boots the OS
   if (job?.detail === ADOPT_DETAIL && !job.final) return { kind: 'adopting', done: job.done, total: job.total };
   try {
+    if (recoverySupported(client)) {
+      const setup = await setupRecord(client);
+      // This menu runs without any startup OS: once the setup ended, the owner can reach Device and Firmware.
+      if (setup === 'done')
+        return { kind: 'installed', firstStart: (await defaultListed(client)) ? await firstStart(client) : null };
+      if (setup === 'running') {
+        const { state, reason } = await sequenceReport(client);
+        if (state === 'stopped') return { kind: 'refused', verdict: stoppedVerdict(reason) };
+        return state === 'running' ? { kind: 'adopting', done: 0, total: 0 } : { kind: 'waiting', other: false };
+      }
+    }
     await checkEntry(client);
     if (await defaultListed(client)) return { kind: 'installed', firstStart: await firstStart(client) };
   } catch (error) {
