@@ -185,6 +185,9 @@ void mtp_pump() {
             if (writes_due) writes_ms = now(); // A's window stays while operations run
             if (now() - m.progress_ms > mtp_stall_ms) {
                 m.responder.cancel();
+#if defined(XYF_MTP_USB)
+                xyf::mtp_usb::drop_received();
+#endif
                 ++m.stalls;
                 m.progress_ms = now();
             }

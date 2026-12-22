@@ -145,7 +145,10 @@ void raise(uint32_t code) { // 88a094fa: the stack's own handling, then the driv
         }
     }
     if (code == 6 || code == 7) reset_seen = false;
-    if (code == 4) reset_seen = true;
+    if (code == 4) { // the controller empties its FIFOs
+        reset_seen = true;
+        mtp_out.has_parked = ser_out.has_parked = false;
+    }
     // code 4 (bus reset, 88a08cbe): no flush; queued urbs stay with the stack until the next configure.
     // code 0xc (resume, 88a08cfc): one controller call that does nothing; the endpoints stay as they are.
     slot->ops->event(kDev, code);
@@ -377,6 +380,7 @@ static void pass() {
     const uint32_t us = uint32_t(cpu_us() - t0);
     if (us > longest_us) longest_us = us;
 }
+static bool host_dies; // the next transfer ends without its ZLP: the program sending it was killed
 static void host_out(const std::vector<uint8_t>& data) { // host bulk OUT transfer, NAKed while parked
     size_t off = 0;
     unsigned spins = 0;
@@ -393,7 +397,7 @@ static void host_out(const std::vector<uint8_t>& data) { // host bulk OUT transf
         off += n;
         if (n < kMaxPacket) break;
         if (off == data.size()) {
-            stack::deliver(0, 0);
+            if (!host_dies) stack::deliver(0, 0);
             break;
         } // ZLP after a 512-multiple
     }
@@ -1015,7 +1019,6 @@ int read(void*, int fd, xyf_core::Byte* out, U32 n) {
 int write(void*, int fd, const xyf_core::Byte* data, U32 n) {
     REQUIRE(fd == 4 && n <= M::default_piece);
     REQUIRE(up.size() % M::default_piece == 0); // whole pieces but the last, however the transfers are cut
-    REQUIRE(up.size() % M::default_piece == 0); // whole pieces but the last, whatever the header's 12 bytes shift
     up.insert(up.end(), data, data + n);
     return int(n);
 }
@@ -1086,11 +1089,9 @@ uint32_t handle_named(const std::vector<uint8_t>& handles, uint32_t tx, const ch
     }
     return 0;
 }
-// Announces up.bin with size bytes and sends the first sent of them, the container's header with them or in a
-// transfer of its own; a whole one is answered and read back. cut: transfers of so many bytes, the main loop idle in
-// between.
-void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, uint32_t& tx, uint32_t cut = 0) {
-    std::vector<uint8_t> data, resp, info(52, 0), body(size);
+// Announces up.bin with size bytes; the start of the data phase to send after SendObject, with sent of them.
+std::vector<uint8_t> announce(uint32_t tmp, uint32_t size, uint32_t sent, uint32_t& tx) {
+    std::vector<uint8_t> data, resp, info(52, 0);
     info[0] = 1;
     info[2] = 1;
     info[5] = 0x30;
@@ -1108,16 +1109,22 @@ void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, 
     host_out(phase);
     run_until_response(data, resp);
     REQUIRE(get16(resp.data() + 6) == 0x2001);
-    for (size_t i = 0; i != body.size(); ++i) body[i] = uint8_t(i * 7 + tx);
     up_exists = false;
+    phase = container(2, 0x100d, ++tx, {}, size);
+    for (uint32_t i = 0; i != sent; ++i) phase.push_back(uint8_t(i * 7 + tx));
+    return phase;
+}
+// Sends the first sent bytes of a file of size, the container's header with them or in a transfer of its own; a whole
+// one is answered and read back. cut: transfers of so many bytes, the main loop idle in between.
+void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, uint32_t& tx, uint32_t cut = 0) {
+    std::vector<uint8_t> data, resp, phase = announce(tmp, size, sent, tx);
+    const std::vector<uint8_t> body(phase.begin() + 12, phase.end());
     if (new_host) old_left = 12 + 12 + sent; // the command, the data's header, the data
-    phase = container(2, 0x100d, ++tx, {}, body.size());
     host_out(container(1, 0x100d, tx, {}));
     if (header_apart) {
-        host_out(phase);
-        phase.clear();
+        host_out({phase.begin(), phase.begin() + 12});
+        phase.erase(phase.begin(), phase.begin() + 12);
     }
-    phase.insert(phase.end(), body.begin(), body.begin() + sent);
     for (; cut && phase.size() > cut; phase.erase(phase.begin(), phase.begin() + cut)) {
         host_out({phase.begin(), phase.begin() + cut});
         for (int i = 0; i != 3; ++i) pass();
@@ -1126,6 +1133,93 @@ void upload_file(uint32_t tmp, uint32_t size, uint32_t sent, bool header_apart, 
     if (sent != size) return;
     run_until_response(data, resp);
     REQUIRE(get16(resp.data() + 6) == 0x2001 && get32(resp.data() + 8) == tx && up_exists && up == body);
+}
+void class_request(uint8_t code, uint8_t* reply = 0) {
+    Urb ep0 = Urb();
+    uint8_t buf[64] = {},
+            setup[8] = {uint8_t(reply ? 0xa1 : 0x21), code, 0, 0, kIfaceMtp, 0, uint8_t(reply ? 4 : 6), 0};
+    memcpy(ep0.setup, setup, 8);
+    ep0.buf = buf;
+    stack::slot->ops->recv_setup(&ep0);
+    if (reply) memcpy(reply, buf, 4);
+}
+uint32_t open_tmp(uint32_t& tx) { // a new host's first requests: every one answered, with its own transaction
+    std::vector<uint8_t> data, resp;
+    auto ask = [&](uint16_t code, std::vector<uint32_t> params) {
+        host_out(container(1, code, ++tx, params));
+        run_until_response(data, resp);
+        REQUIRE(get32(resp.data() + 8) == tx);
+        return get16(resp.data() + 6);
+    };
+    REQUIRE(ask(0x1001, {}) == 0x2001);
+    const uint32_t opened = ask(0x1002, {1});
+    REQUIRE(opened == 0x2001 || opened == 0x201e); // or open already
+    REQUIRE(ask(0x1007, {0x00010001u, 0, 0xffffffffu}) == 0x2001);
+    REQUIRE(ask(0x1007, {0x00010001u, 0, handle_named(data, ++tx, "xy-forever")}) == 0x2001);
+    return handle_named(data, ++tx, "tmp");
+}
+// A program that uploads is killed: the bytes it sent (the data's header with them) end in the middle of a driver
+// buffer, with no short packet. However the device learns that it is over, the next host's first request is answered,
+// and its upload arrives whole.
+enum class End { stall, cancel, reset, replug };
+void kill_upload(uint32_t tmp, uint32_t bytes, bool storage_waits, uint32_t& tx) {
+    const std::vector<uint8_t> phase = announce(tmp, 4u << 20, storage_waits ? 1u << 20 : bytes, tx);
+    host_out(container(1, 0x100d, tx, {}));
+    if (storage_waits) { // no step runs: the buffers fill up and the last packet waits in the controller
+        after_pump = 0;
+        for (size_t at = 0; !stack::mtp_out.has_parked; at += kMaxPacket) {
+            stack::deliver(&phase[at], kMaxPacket);
+            pass();
+        }
+        return;
+    }
+    host_dies = true;
+    host_out({phase.begin(), phase.begin() + bytes});
+    host_dies = false;
+    for (int i = 0; i != 8; ++i) {
+        pass();
+        stack::service_in();
+    }
+    auto& in = stack::host_in; // a short packet ended it: refused at once, by its own transaction
+    REQUIRE(in.empty() || (bytes % kMaxPacket && in.size() == 12 && get16(&in[6]) == 0x2002 && get32(&in[8]) == tx));
+    in.clear();
+}
+void ends(End end) {
+    uint8_t status[4] = {};
+    if (end == End::stall) { // the session's stall cancel
+        responder.cancel();
+        drop_received();
+    } else if (end == End::replug) { // the stack keeps its buffers past the reset, as on the device
+        stack::keep_past_reset = true;
+        stack::isr_event(4);
+        stack::isr_event(6);
+        stack::keep_past_reset = false;
+    } else {
+        class_request(end == End::cancel ? 0x64 : 0x66);
+        class_request(0x67, status);
+        REQUIRE(get16(status + 2) == 0x2019); // busy until the main loop has dropped it
+    }
+    after_pump = steps;
+    for (int i = 0; i != 8; ++i) pass();
+    class_request(0x67, status);
+    REQUIRE(get16(status + 2) == 0x2001 && !responder.busy());
+}
+void killed_senders(uint32_t& tx) {
+    const uint32_t waits = 0; // instead of a length: the storage waits
+    for (uint32_t bytes : {1u, 511u, 512u, 3584u, 16383u, 16384u, 16896u, 1052160u, waits})
+        for (End end : {End::stall, End::cancel, End::reset, End::replug})
+            for (int kills : {1, 2}) {
+                if (bytes > 1u << 20 && (end != End::stall || kills == 2)) continue; // as 16896, but slow
+                uint32_t tmp = open_tmp(tx);
+                for (int i = 0; i != kills; ++i) {
+                    if (i && end != End::stall && end != End::cancel) tmp = open_tmp(tx); // the session is gone
+                    kill_upload(tmp, bytes, bytes == waits, tx);
+                    ends(end);
+                }
+                tmp = open_tmp(tx);
+                REQUIRE(tmp && !up_exists);
+                upload_file(tmp, 20000, 20000, false, tx);
+            }
 }
 void run() {
     std::vector<uint8_t> data, resp;
@@ -1155,7 +1249,8 @@ void run() {
     host_out(container(1, 0x1007, 5, {0x00010001u, 0, xyf}));
     run_until_response(data, resp);
     const std::vector<uint8_t> listing = data;
-    const uint32_t file = handle_named(listing, 6, "big.bin"), tmp = handle_named(listing, 7, "tmp");
+    const uint32_t file = handle_named(listing, 6, "big.bin");
+    uint32_t tmp = handle_named(listing, 7, "tmp");
     REQUIRE(file && tmp);
     const uint32_t zlps = mtp_zlps;
     host_out(container(1, 0x1009, 8, {file}));
@@ -1179,7 +1274,10 @@ void run() {
                 Urb ep0 = Urb();
                 memcpy(ep0.setup, setup, 8);
                 stack::slot->ops->recv_setup(&ep0);
-            } else responder.cancel();
+            } else {
+                responder.cancel();
+                drop_received();
+            }
             for (int i = 0; i != 8; ++i) pass();
             REQUIRE(!responder.busy());
             host_out(container(1, 0x1001, ++tx, {}));
@@ -1187,6 +1285,8 @@ void run() {
             REQUIRE(get16(resp.data() + 6) == 0x2001 && get32(resp.data() + 8) == tx);
             upload_file(tmp, 20000 + sent, 20000 + sent, by_host, tx);
         }
+    killed_senders(tx);
+    tmp = open_tmp(tx); // the resets took the old handles
     REQUIRE(stats().handler_in >= 20000 && stats().urbs_dropped == 0);
     // An upload lacks its last 16 bytes when another host configures the device and sends a 16-byte command, all while
     // pump() is in the upload's last transfer: the command must not become the file's end.
