@@ -75,12 +75,42 @@ template<class Io> static bool factory_target(Job& j, Io& io) {
     return true;
 }
 
+// The record of a finished switch has this path with this SHA-256: the switch before linked it. Then one look at the
+// live name is enough: there and sealed, it is that link (an owner's own file is writable). Its blob is not looked up:
+// yaffs finds a name by walking its folder and, after a start, reads the details of every file it passes; the blob
+// folder holds thousands. Not when the entry installed is installed again, nor from a record left "switching".
+static inline bool unchanged(Job& j, const Ref& f) {
+    if (j.state.kind != installed || j.replace_all ||
+        !order(bytes(j.state.entry), length(j.state.entry), bytes(j.target), length(j.target)))
+        return false;
+    for (uint32_t i = 0; i != j.record_count; ++i) { // written in the lists' order: found where the last one was
+        if (++j.same_at >= j.record_count) j.same_at = 0;
+        const Ref& r = j.record_refs[j.same_at];
+        if (order(j.record.data + r.path, r.bytes, j.list.data + f.path, f.bytes)) continue;
+        return r.hash && !order(j.record.data + r.hash, 64, j.list.data + f.hash, 64);
+    }
+    return false;
+}
+
 // Unlike an overlay file, a factory asset has no other kept name. Compare its sealed blob
 // directly to the live inode. Equal files require no scratch link, rename, unlink or data IO.
 // If they differ, validate the staged link before replacing any live name of ours.
 template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex, const uint8_t* rel, uint32_t size) {
     auto& a = j.asset;
-    if (!j.leg) {
+    if (j.leg == 14) { // unchanged: the live name alone
+        join(j.path, root, rel, size);
+        managed_asset::File live;
+        const int r = io.stat_asset(j.path, live);
+        if (r < 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);
+        j.leg = 15; // missing, or writable: compared with its blob, as a changed one
+        if (r || !live.sealed) return;
+        ++j.compared;
+        ++j.index;
+        ++j.done;
+        j.leg = 0;
+        return;
+    }
+    if (!j.leg || j.leg == 15) {
         ++j.compared;
         managed_asset::ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
         if (io.stat_asset(j.path, a.kept) != 0) return fail(j, io.lost() ? e_link : e_open, 0, j.path);

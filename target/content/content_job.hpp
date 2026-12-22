@@ -115,6 +115,7 @@ struct Job {
     Ref* list_refs;
     Ref* record_refs;
     uint32_t official_count, list_count, record_count;
+    uint32_t same_at; // unchanged: the record's line found last
     uint32_t official_catalog;                           // the catalog line's hash in official.data, ~0: none
     uint8_t target_catalog[64];                          // hex SHA-256 of the catalog the target installs
     uint8_t live[32];                     // SHA-256 of the catalog matched (official state; file holds its bytes)

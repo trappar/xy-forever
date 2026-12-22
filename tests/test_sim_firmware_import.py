@@ -117,6 +117,31 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue((self.live / 'samples/hand.wav').samefile(self.root / 'xy-forever/blobs' / key))
         self.assertEqual(self.saved(), ('fixture', None))
 
+    def test_a_switch_looks_once_at_a_file_that_stays(self):
+        """Kept: from one finished factory set to another, a file with the same path and SHA-256 is looked at by its live
+        name alone, not in the blob folder (its blob gone meanwhile does not stop the switch). One the owner deleted is
+        back; the owner's own file stays."""
+        other = 'opxy-1-1-33-1'
+        extra = [(packs.PREFIX + 'samples/%s.wav' % name, name.encode()) for name in ('kept', 'gone', 'mine')]
+        self.file.write_bytes(firmware(extra=extra))
+        (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1), extra=extra))
+        live = self.root / 'content/samples'
+        for entry in ('opxy-126', other):
+            self.assertEqual(self.pick(entry), ids.S_OK)
+            self.written(entry)
+            if entry == other:
+                (self.root / 'xy-forever/blobs' / hashlib.sha256(b'kept').hexdigest()).unlink()
+                (live / 'gone.wav').unlink()
+                (live / 'mine.wav').unlink()
+                (live / 'mine.wav').write_bytes(b'my own')
+            self.boot()
+        state = json.loads((self.root / 'xy-forever/content-state.json').read_bytes())
+        self.assertEqual((state['state'], state['entry']), ('installed', other))
+        self.assertEqual(
+            [(live / (n + '.wav')).read_bytes() for n in ('kept', 'gone', 'mine')], [b'kept', b'gone', b'my own']
+        )
+        self.assertEqual((live / 'gone.wav').stat().st_mode & 0o777, 0o444)
+
     def events(self):
         return (self.root / 'xy-forever/log/menu.txt').read_text()
 

@@ -76,6 +76,8 @@ factory catalog alias their corresponding blobs. The catalog switches last, afte
 Installing an absent 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
 Repairing recovery with an intact 1.2.1 present preserves that entry and its baseline. A damaged or
 changed entry is [replaced](stock-recovery.md).
+From a finished switch, a file with the record's SHA-256 is looked at once, by its live name (`unchanged`): there and
+read-only, it is the link made before. Any other file is compared with its blob.
 Switching between entries with equal intact content makes zero changes under `/yaffs2/content/`.
 
 When deleting a firmware, the foreground collector sorts all remaining references before removing
