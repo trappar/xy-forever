@@ -132,6 +132,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cable_pull", &shared->cable_pull},
                       {"stall_replies", &shared->stall_replies},
                       {"cut_after", &shared->cut_after},
+                      {"hold_after", &shared->hold_after},
                       {"fail_write", &shared->fail_write},
                       {"vanish_marker", &shared->vanish_marker},
                       {"a_otp_fail", &shared->a_otp_fail},
@@ -169,11 +170,13 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"boot_fault", &shared->boot_fault},
                       {"read_fault", &shared->read_fault},
                       {"read_fault_kind", &shared->read_fault_kind},
+                      {"write_flip", &shared->write_flip},
                       {"fail_list", &shared->fail_list},
                       {"fail_dlc_list", &shared->fail_dlc_list},
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"knob_per_pass", &shared->knob_per_pass},
                       {"knob_wrap", &shared->knob_wrap},
+                      {"log_open_passes", &shared->log_open_passes},
                       {"ask", &shared->ask}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {

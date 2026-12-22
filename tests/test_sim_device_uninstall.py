@@ -732,7 +732,8 @@ class DeviceUninstall(UninstallBase):
 
     @pytest.mark.sweep
     def test_cuts_across_root_publication_boot_commit_and_cleanup(self):
-        """The device writer touches only the inactive slot until its commit. Check both complete images at each cut."""
+        """The device writer touches only the inactive slot until its commit. Check both complete images at each cut
+        point: one run, held after each storage operation in question (the disk as a cut there leaves it), then cut."""
         manager = (verified_build(self) / 'candidate.ldr').read_bytes()
         (self.root / 'os.ldr').write_bytes(manager)
         seed = self.dir / 'installed'
@@ -751,7 +752,7 @@ class DeviceUninstall(UninstallBase):
             self.dev.t.close()
             self.sim.stop()
             shutil.rmtree(self.root)
-            shutil.copytree(seed, self.root)
+            sim.copy_seed(seed, self.root)
             media.write_bytes(first_image)
             self.sim = sim.Simulator(self.root, media, binary=self.binary, log=self.dir / 'cut.log').start()
             self.connect()
@@ -771,12 +772,19 @@ class DeviceUninstall(UninstallBase):
         erases = (len(self.image) + 512 + 65535) // 65536
         bodies = (len(self.image) // 512 + 1 + 127) // 128
         commit = publish + erases + bodies + 1
-        for at in (1, pieces // 2, publish - 1, publish, commit - 1, commit, commit + 1, commit + 3):
+        points = (1, pieces // 2, publish - 1, publish, commit - 1, commit, commit + 1, commit + 3)
+        fresh_sim()
+        for done, at in zip((0, *points), points, strict=False):
             with self.subTest(cut=at):
-                fresh_sim()
-                self.sim.set('cut_after', at)
-                self.start_job()
-                self.wait(lambda: self.sim.status()['cuts'] == 1, 'simulated power loss')
+                if at == points[-1]:
+                    self.sim.set('cut_after', at - done)
+                    self.sim.set('hold_after', 0)
+                    self.wait(lambda: self.sim.status()['cuts'] == 1, 'simulated power loss')
+                else:
+                    self.sim.set('hold_after', at - done)
+                    if not done:
+                        self.start_job()
+                    self.wait(lambda: self.sim.status()['hold_after'] == -1, 'the storage operation')
                 raw = media.read_bytes()
                 # Which complete images can the real bootloader choose? It tests slot 1 first.
                 old = raw[12]

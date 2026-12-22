@@ -70,8 +70,12 @@ struct Shared {
     std::atomic<int64_t> space; // bytes yaffs may still write (< 0: unlimited)
     std::atomic<int32_t> statfs_override, statfs_block_bytes, statfs_free_blocks, statfs_fail;
     std::atomic<int32_t> storage_ops, play, cuts;
+    // Test hook (set hold_after N): A stands still right after its Nth storage operation from now, the disk as a power cut
+    // there leaves it (status hold_after: -1), until hold_after is set again (to the next N, or 0).
+    std::atomic<int32_t> hold_after;
     std::atomic<int32_t> b_listening; // the USB CDC endpoint is open (TCP port listening)
     std::atomic<uint32_t> usb_bus_resets; // control "unplug": the cable out and in (B closes its client)
+    std::atomic<int32_t> log_open_passes; // the menu log's file kept open over more passes (stock.cpp log_kept_open)
     std::atomic<int32_t> ask; // --ask: "Ask before USB control" as settings.json says (else it reads Off)
     // The chip's partition register as A's last stock select left it (0 user area: yaffs; 1, 2 boot
     // partitions), and the yaffs media changes made while a boot partition was selected (on the
@@ -196,8 +200,11 @@ struct Shared {
     std::atomic<int32_t> boot_fault;
     // set read_fault N, read_fault_kind K: the Nth read of a file in xy-forever/tmp/ (an upload, a package's
     // staged file) on A from now fails with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's
-    // read-back, file.hash.
+    // read-back, file.hash. K 3: as 1, of a stored file (xy-forever/blobs/); K 4: as 2, of a stored file's copy
+    // (asset.part).
     std::atomic<int32_t> read_fault, read_fault_kind;
+    // set write_flip N: the Nth data write on A from now stores its first byte flipped, and says it went well.
+    std::atomic<int32_t> write_flip;
     // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails
     std::atomic<int32_t> fail_list;
     // set fail_dlc_list 1: A's opendir of content/dlc fails with EMFILE (B: storage) while set (a pack's admission)

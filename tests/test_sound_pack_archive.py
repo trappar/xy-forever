@@ -12,7 +12,9 @@ def package(rows, *, comment=b'', method=zipfile.ZIP_DEFLATED):
     output = io.BytesIO()
     with zipfile.ZipFile(output, 'w', compression=method) as archive:
         for name, data in rows:
-            archive.writestr(name, data)
+            archive.writestr(
+                zipfile.ZipInfo(name), data, compress_type=method
+            )  # one date: the same bytes on every call
         archive.comment = comment
     return output.getvalue()
 

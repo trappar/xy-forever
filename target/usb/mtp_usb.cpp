@@ -2,15 +2,14 @@
 // stock callbacks only push urbs and counters into single-producer rings (serial OUT: bytes into a RAM
 // ring). Main-loop side: pump(), bounded per pass; serial_read / serial_write.
 #include "usb/mtp_usb.hpp"
+#include "platform/copy.hpp"
 #include "../../native/text.hpp"
 
 namespace xyf { namespace mtp_usb {
 namespace {
 
 void copy(void* to, const void* from, uint32_t n) {   // freestanding: no string.h
-    uint8_t* t = static_cast<uint8_t*>(to);
-    const uint8_t* f = static_cast<const uint8_t*>(from);
-    for (uint32_t i = 0; i != n; ++i) t[i] = f[i];
+    bytes::copy(static_cast<uint8_t*>(to), static_cast<const uint8_t*>(from), n);
 }
 using xyf_core::text::length;
 
@@ -66,6 +65,14 @@ volatile uint32_t ring_head = 0, ring_tail = 0;         // head: interrupt, tail
 volatile uint32_t sent_count = 0;                   // urb_sent completions (interrupt)
 volatile uint32_t config_gen = 0;                   // event 6 bumps config_gen; 0xa / reset bump too
 volatile bool want_config = false, want_resume = false, cancel_flag = false, reset_flag = false;
+// Where the ring and the held list ended at the last such event: what came later belongs to the new configuration.
+volatile uint32_t ring_old = 0, held_old = 0;
+// The buffer the stack was filling then and the bytes in it: the end of a transfer that is over (its sender died after
+// a whole packet: no short one completed the buffer). What the next host sends lands behind them; received() starts
+// there. Only the active urb can be part full, and always by whole packets.
+Endpoint* out_ep = 0;                               // the MTP bulk OUT endpoint (configure(); valid until the stop)
+const Urb* volatile part_urb = 0;
+volatile uint32_t part_bytes = 0;
 volatile uintptr_t g_dev = 0;
 // suspended: a 0xa came after a configuration (no bus reset since). A resume (0xc) then finds the stack without
 // endpoints: the 0xa took them down as a deconfigure does (88a08ab4 clears each endpoint's address, 88a0c398
@@ -79,7 +86,7 @@ volatile bool configured_bus = false, suspended = false, setup_seen = false;
 // and lets the stack re-queue it (return 1, as the stock CDC); with no room, or while any urb is held, it
 // holds the urb (return 0) in held[], in order: pump() copies it once there is room and recycles it (the
 // host meanwhile gets NAKs: flow control). IN: one urb in flight, recognised by its pointer in urb_sent.
-uint8_t serial_ring[kSerialRing] = {};
+uint8_t serial_ring[kSerialRing] __attribute__((aligned(32))) = {};
 volatile uint32_t sring_head = 0, sring_tail = 0;
 const uint32_t kHeld = 8;                           // > kSerialOutUrbs + the stack's own
 Urb* volatile held[kHeld] = {};
@@ -130,10 +137,11 @@ const uint8_t* src_data = 0;
 uint32_t src_len = 0, src_off = 0, in_inflight_seen = 0;
 bool in_inflight = false;
 uint32_t resp_code = 0, resp_param[2] = {}, resp_nparam = 0;
-// The handler (usb_menu's responder). rx_off: bytes of the ring's head urb already delivered; h_left:
+// The handler (usb_menu's responder). rx_off: bytes of the ring's head urb already delivered; rx_from: where its live
+// bytes start (after part_bytes); h_left:
 // bytes left of the IN container being sent (0: the next one starts).
 const Handler* g_handler = 0;
-uint32_t rx_off = 0, h_left = 0;
+uint32_t rx_off = 0, rx_from = 0, h_left = 0;
 
 void put16(uint8_t* p, uint32_t v) {
     p[0] = uint8_t(v);
@@ -148,6 +156,19 @@ uint32_t get32(const uint8_t* p) { return get16(p) | get16(p + 2) << 16; }
 uint8_t pattern(uint64_t i) { return uint8_t(i * 7u + (i >> 9)); }
 
 // ---- interrupt side ---------------------------------------------------------------------
+// What the stack's buffer holds now belongs to a transfer that is over. In the interrupt, or masked: the stack copies a
+// packet (88a0ba5e, a DMA it waits for) and then counts it in done (88a0ba66), all in its USB interrupt, so done is
+// what the buffer really holds.
+void note_part() {
+    part_urb = out_ep ? reinterpret_cast<const Urb*>(out_ep->active) : 0;
+    part_bytes = part_urb ? part_urb->done : 0;
+}
+void new_generation() { // after the stack's flush: part_bytes is 0 unless the stack kept its buffer
+    ++config_gen;
+    ring_old = ring_head;
+    note_part();
+    held_old = held_head;
+}
 int on_event(uintptr_t dev, uint32_t code) {
     // deconfigure (0xa), stop (0xf) and every SET_CONFIGURATION (6/7) flush all endpoints
     // (88a08ab4 -> 88a095a8): queued/active OUT urbs freed by the stack, IN completed through urb_sent.
@@ -158,21 +179,21 @@ int on_event(uintptr_t dev, uint32_t code) {
     // A resume (0xc) after a suspend's 0xa brings no SET_CONFIGURATION: pump() has the stack raise one.
     if (code == 6 || code == 7) {
         g_dev = dev;
-        ++config_gen;
+        new_generation();
         want_config = true;
         want_resume = false;
         configured_bus = true;
         suspended = false;
         setup_seen = true;
     } else if (code == 0xa) {
-        ++config_gen;
+        new_generation();
         want_config = want_resume = false;
         suspended = configured_bus;
     } else if (code == 0xc && suspended && g_dev) {
         want_resume = true;
         suspended = false;
     } else if (code == 4) {
-        ++config_gen;
+        new_generation();
         want_config = want_resume = false;
         configured_bus = suspended = false;
         ++g_stats.resets_bus;
@@ -187,9 +208,10 @@ int on_urb_sent(Urb* urb) {                                    // the stack free
 }
 uint32_t serial_room() { return kSerialRing - (sring_head - sring_tail); }
 void serial_copy_in(const Urb* u) {                            // interrupt, or main with the interrupt masked
-    uint32_t h = sring_head;
-    for (uint32_t i = 0; i != u->done; ++i, ++h) serial_ring[h % kSerialRing] = u->buf[i];
-    sring_head = h;
+    const uint32_t n = u->done, at = sring_head % kSerialRing, end = kSerialRing - at;
+    copy(serial_ring + at, u->buf, n < end ? n : end);
+    if (n > end) copy(serial_ring, u->buf + end, n - end);
+    sring_head = sring_head + n;
     g_stats.serial_rx += u->done;
 }
 // Ours: an OUT urb the current configure() allocated. The stock stack arms its own one-packet urb at every
@@ -197,7 +219,9 @@ void serial_copy_in(const Urb* u) {                            // interrupt, or 
 // both complete to us as ours do. Recycled, they stayed for good, more with every host's open (libmtp: a bus reset,
 // then SET_CONFIGURATION), until the ring overflowed and dropped one: an upload stalled 16 KiB short. A stranger's
 // data is taken in order as ours, then requeue() frees it (main loop; the heap is not the interrupt's).
+// After a configuration event the addresses below are old, and the heap may have given one to the stack's new urb.
 bool ours(const Urb* u) {
+    if (config_gen != main_gen) return false;
     for (uint32_t i = 0; i != n_out; ++i)
         if (out_urbs[i] == u) return true;
     for (uint32_t i = 0; i != kSerialOutUrbs; ++i)
@@ -268,7 +292,9 @@ int on_recv_setup(Urb* ep0) {
     case 0x66: reset_flag = true; return ep0_end(ep0);   // Device Reset
     case 0x67:                                                 // Get Device Status
         put16(ep0->buf, 4);
-        put16(ep0->buf + 2, g_handler && phase == Phase::command && src == Src::none ? uint32_t(g_handler->status()) :
+        put16(ep0->buf + 2, cancel_flag || reset_flag ? 0x2019u : // what comes before pump() has seen it is dropped
+                                g_handler && phase == Phase::command && src == Src::none ?
+                                                        uint32_t(g_handler->status()) :
                             (in_inflight && sent_count == in_inflight_seen) || phase != Phase::command ? 0x2019u :
                                                                                                          rc_ok);
         return ep0_reply(ep0, 4);
@@ -277,25 +303,28 @@ int on_recv_setup(Urb* ep0) {
 }
 
 // ---- main-loop side ---------------------------------------------------------------------
-void free_ours() {                       // urbs pump() still holds (taken from the ring, not requeued)
+// Urbs pump() still holds (taken from the ring, not requeued), up to these two ends. After a configuration that is
+// what came before it: a host's first request can come before our first pass (a menu start is busy for a
+// second or more), in the stack's own urb, and is read as a stranger's.
+void free_ours(uint32_t ring_end, uint32_t held_end) {
     // Masked throughout: the stock heap has no lock and the USB interrupt mallocs, and the
     // interrupt may push to the ring while we read ring_head. Longest masked section of the driver:
     // at most kRing (16) free_urb calls, each one buffer free and one urb free in the stock heap.
     const uint32_t m = g_port->mask();
-    for (uint32_t t = ring_tail; t != ring_head; ++t) g_port->free_urb(ring[t % kRing]);
-    ring_tail = ring_head;
-    for (uint32_t t = held_tail; t != held_head; ++t) g_port->free_urb(held[t % kHeld]);
-    held_tail = held_head;
+    // By the difference: a pass the event came into may have read past the end already.
+    for (; int32_t(ring_end - ring_tail) > 0; ring_tail = ring_tail + 1) g_port->free_urb(ring[ring_tail % kRing]);
+    for (; int32_t(held_end - held_tail) > 0; held_tail = held_tail + 1) g_port->free_urb(held[held_tail % kHeld]);
     if (serial_in_urb) {
         serial_stale = serial_in_urb;
         serial_in_urb = 0;
     }   // still the stack's (bus reset): not MTP's
     g_port->unmask(m);
     n_out = 0;
+    for (uint32_t i = 0; i != kSerialOutUrbs; ++i) serial_out[i] = 0;
     in_inflight = false;
     src = Src::none;
     phase = Phase::command;
-    rx_off = h_left = 0;
+    rx_off = rx_from = h_left = 0;
     if (g_handler) g_handler->cancel(true);            // the transfer is gone with the configuration
 }
 void requeue(Urb* urb) {                 // recycle (append to the stack's queue)
@@ -338,6 +367,7 @@ void configure() {
         g_port->unmask(mm);
         if (!u) break;
         out_urbs[n_out++] = u;
+        out_ep = reinterpret_cast<Endpoint*>(u->ep);
         requeue(u);
     }
     for (uint32_t i = 0; i != kSerialOutUrbs; ++i) {            // the serial's bulk OUT
@@ -499,38 +529,46 @@ bool test_command(const uint8_t* c, uint32_t len) {
 }
 // true: the urb is done (requeue it); false: the handler said not now (rx_off keeps the progress).
 bool received(Urb* u) {
-    const uint32_t len = u->done;
-    if (phase == Phase::data_out) {
-        data_out(u->buf, len);
+    const uint32_t m = g_port->mask(); // the interrupt sets both
+    if (u == part_urb) {
+        rx_from = rx_off = part_bytes;
+        part_urb = 0;
+    }
+    g_port->unmask(m);
+    const uint8_t* const live = u->buf + rx_from;
+    const uint32_t len = u->done - rx_from;
+    const bool first = rx_off == rx_from;                         // nothing of it delivered yet
+    if (phase == Phase::data_out || !g_handler) {
+        rx_off = rx_from = 0;
+        if (phase == Phase::data_out) data_out(live, len);
+        else if (len && phase == Phase::command) command(live, len); // a ZLP: ignored
         return true;
     }
-    if (!g_handler) {
-        if (len && phase == Phase::command) command(u->buf, len);
-        return true;
-    }  // a ZLP: ignored
-    if (!len) return true;                                        // a ZLP after a 512-multiple data phase
-    if (!rx_off && phase == Phase::command && src == Src::none && g_handler->idle() && test_command(u->buf, len)) {
-        command(u->buf, len);                                     // the driver's test operations (the sink)
+    const bool idle = first && len && g_handler->idle();
+    if (idle && phase == Phase::command && src == Src::none && test_command(live, len)) {
+        rx_off = rx_from = 0;
+        command(live, len);                                       // the driver's test operations (the sink)
         return true;
     }
-    if (!rx_off && g_handler->idle() && len >= 12 && get16(u->buf + 4) == 1) {   // a command: the MTP mark
+    if (idle && len >= 12 && get16(live + 4) == 1) {   // a command: the MTP mark
         ++g_stats.mtp_commands;
         if (!marked_command) {
             marked_command = true;
             mark(mark_first_command);
         }
     }
-    while (rx_off != len) {
-        uint32_t n = len - rx_off;
+    while (rx_off != u->done) { // not at all for a ZLP after a 512-multiple data phase
+        uint32_t n = u->done - rx_off;
         if (n > kHandlerPiece) n = kHandlerPiece;
-        if (!g_handler->deliver(u->buf + rx_off, n)) {
+        n = g_handler->deliver(u->buf + rx_off, n);
+        if (!n) {
             ++g_stats.handler_held;
             return false;
         }
         rx_off += n;
         g_stats.handler_in += n;
     }
-    rx_off = 0;
+    rx_off = rx_from = 0;
     return true;
 }
 // The handler's next IN piece: whole packets, or the rest of the container (ZLP when it is a multiple of 512).
@@ -654,6 +692,10 @@ bool begin(const Port& port) {
     want_config = want_resume = cancel_flag = reset_flag = false;
     sring_head = sring_tail = 0;
     held_head = held_tail = 0;
+    ring_old = held_old = 0;
+    out_ep = 0;
+    part_urb = 0;
+    part_bytes = 0;
     serial_in_urb = serial_stale = 0;
     copy(line_coding, kLineCoding, 7);
     configured_bus = suspended = setup_seen = false;
@@ -679,9 +721,10 @@ bool begin(const Port& port) {
 void leave(bool) {
     if (g_state == State::off) return;
     const Port& port = *g_port;
+    out_ep = 0; // the stack's, which it takes down now
     port.stop(kStopKeepTimer); // teardown through our driver; flags 0x200: no class unregister
     port.unregister_driver(&g_driver);
-    free_ours(); // the urbs we hold (taken from the ring, not requeued)
+    free_ours(ring_head, held_head); // everything: USB is stopped
     g_state = State::off;
     g_port = 0;
 }
@@ -690,29 +733,41 @@ uint32_t serial_available() { return sring_head - sring_tail; }
 uint32_t serial_read(uint8_t* out, uint32_t n) {
     const uint32_t have = sring_head - sring_tail;
     if (n > have) n = have;
-    uint32_t t = sring_tail;
-    for (uint32_t i = 0; i != n; ++i, ++t) out[i] = serial_ring[t % kSerialRing];
-    sring_tail = t;
+    const uint32_t at = sring_tail % kSerialRing, end = kSerialRing - at;
+    copy(out, serial_ring + at, n < end ? n : end);
+    if (n > end) copy(out + end, serial_ring, n - end);
+    sring_tail = sring_tail + n;
     return n;
 }
-int serial_write(const uint8_t* data, uint32_t n) {
+namespace {
+Urb* g_claimed = 0; // serial_claim's, not submitted yet (main loop)
+uint32_t claimed_gen = 0;
+}
+uint8_t* serial_claim(uint32_t n) {
     if (g_state != State::configured || serial_in_urb || n > kSerialInMax) {
         ++g_stats.serial_busy;
-        return -1;
+        return 0;
     }
     const uint32_t m = g_port->mask();
     Urb* u = g_port->alloc(g_dev, kSerialIn, n ? n : 1);
     g_port->unmask(m);
     if (!u) {
         ++g_stats.serial_busy;
-        return -1;
+        return 0;
     }
-    copy(u->buf, data, n);
+    g_claimed = u;
+    claimed_gen = config_gen;
+    return u->buf;
+}
+int serial_submit(uint32_t n) {
+    Urb* const u = g_claimed;
+    g_claimed = 0;
+    if (!u) return -1;
     u->wanted = n;
     u->zlp = n % kMaxPacket == 0 ? 1 : 0;
     const uint32_t mm = g_port->mask();
     serial_in_urb = u;
-    const int r = g_port->submit_in(u);
+    const int r = config_gen == claimed_gen ? g_port->submit_in(u) : -1; // (its endpoint went with the configuration)
     if (r) {
         serial_in_urb = 0;
         g_port->free_urb(u);
@@ -721,6 +776,12 @@ int serial_write(const uint8_t* data, uint32_t n) {
     if (r) return -1;
     g_stats.serial_tx += n;
     return int(n);
+}
+int serial_write(const uint8_t* data, uint32_t n) {
+    uint8_t* const to = serial_claim(n);
+    if (!to) return -1;
+    copy(to, data, n);
+    return serial_submit(n);
 }
 bool session_open() { return g_session_open; }
 
@@ -738,13 +799,7 @@ uint32_t pump() {
         phase = Phase::command;
         if (g_handler) { // what the ring holds belongs to the old transfer
             g_handler->cancel(reset);
-            if (g_state == State::configured)
-                while (ring_tail != ring_head) {
-                    Urb* u = ring[ring_tail % kRing];
-                    ring_tail = ring_tail + 1;
-                    requeue(u);
-                }
-            rx_off = h_left = 0;
+            drop_received();
         }
     }
     if (setup_seen && !marked_setup) {
@@ -763,7 +818,7 @@ uint32_t pump() {
     if (config_gen != main_gen || want_config) {
         // Deconfigured or reconfigured: the stack forgot our queued urbs; free the held ones.
         if (g_state == State::configured) ++g_stats.deconfigures;
-        free_ours();
+        free_ours(ring_old, held_old);
         g_state = State::started;
         main_gen = config_gen;
         if (want_config) {
@@ -790,6 +845,7 @@ uint32_t pump() {
     uint32_t urbs = 0, bytes = 0;
     while (urbs != kOutUrbs && ring_tail != ring_head) {
         Urb* u = ring[ring_tail % kRing];
+        if (config_gen != main_gen) break; // configured again meanwhile: it may be the new host's (next pass)
         if (!received(u)) break; // held for the handler
         bytes += u->done;
         ring_tail = ring_tail + 1;
@@ -803,10 +859,29 @@ uint32_t pump() {
     return urbs;
 }
 
+void drop_received() {
+    if (g_state == State::off) return;
+    rx_off = rx_from = h_left = 0;
+    for (;;) {
+        const uint32_t m = g_port->mask();
+        const bool newer =
+            g_state == State::configured && config_gen != main_gen; // the next pump() drops what is older
+        const bool empty = newer || g_state != State::configured || ring_tail == ring_head;
+        if (empty && !newer) {
+            if (g_state != State::configured) ring_old = ring_head; // pump()'s free_ours() drops it
+            note_part();
+        }
+        g_port->unmask(m);
+        if (empty) return;
+        Urb* u = ring[ring_tail % kRing];
+        ring_tail = ring_tail + 1;
+        requeue(u); // reads a packet that waited for a buffer: counted above, or in the ring
+    }
+}
 void set_sink_hook(SinkHook hook) { g_sink_hook = hook; }
 void set_handler(const Handler* handler) {
     g_handler = handler;
-    rx_off = h_left = 0;
+    rx_off = rx_from = h_left = 0;
 }
 void set_mark_hook(MarkHook hook) {
     g_mark_hook = hook;

@@ -253,6 +253,9 @@ uint32_t pack_job_stop();
 // or the sizes are not known yet).
 const xyf::packs::Actual* content_packs(const char* const*& names);
 const char* disk_refusal();
+// Library entry id's os.ldr read once, to its end, against its manifest.json's CRC-32, as its start does: s_ok the same;
+// s_busy: ask again.
+uint32_t image_check(const char* id);
 // The packs read again at the next chance (a host's config.set save may name a .tfw it put in the inbox after
 // the last reading; its change and Home's pending state follow once read).
 void content_stale();

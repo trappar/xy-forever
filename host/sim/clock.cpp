@@ -356,10 +356,11 @@ void board_forget(int client) {
 }
 int board_clock() {
     shared->board_asked = idle_wall || !settles.empty();
-    if (quiescent()) {
+    const bool holds = shared->hold_after.load() < 0; // A stands still after a storage operation: no advance gets there
+    if (holds || quiescent()) {
         const uint64_t now = shared->clock_ns.load();
         for (size_t i = 0; i < advances.size();)
-            if (advances[i].until <= now) {
+            if (holds || advances[i].until <= now) {
                 if (write(advances[i].client, "{\"ok\": true}\n", 13) < 0) {}
                 advances.erase(advances.begin() + long(i));
             } else ++i;

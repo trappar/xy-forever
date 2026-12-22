@@ -61,13 +61,13 @@ BUDGETS = {
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
 # macOS: tier: (the instructions of all its tests, one test's). About 1.1x what they measured (fast 1.2x), alike (2%) on a
-# quiet machine and beside a busy loop on every core: fast 46e9, slowest 1.5; gate 454 (70 of it other commands' CPU
-# time), slowest 34; sim 82, slowest 1.9; sweep 84, slowest 25.
+# quiet machine and beside a busy loop on every core: fast 46e9, slowest 1.5; gate 429 (70 of it other commands' CPU
+# time), slowest 29; sim 88, slowest 1.9; sweep 68, slowest 24. sim and sweep have more room, for new simulator tests.
 INSTRUCTIONS = {
     'fast': (55e9, 2e9),
     'gate': (500e9, 38e9),
-    'sim': (90e9, 2.5e9),
-    'sweep': (92e9, 28e9),
+    'sim': (100e9, 2.5e9),
+    'sweep': (95e9, 36e9),
 }
 INSTRUCTIONS_PER_S = 6e9  # a CPU second of the sim and gate tiers' tests on the quiet reference machine
 COUNTED = instructions.retired(os.getpid()) is not None  # the budgets are on instructions here

@@ -1,4 +1,5 @@
 // XY Forever USB service (usb_menu.hpp): READ_FILE, SCREEN, PEEK, PUT, a prepared pick, LIBRARY_BOOT.
+#include "platform/copy.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_menu_log.hpp"
@@ -170,14 +171,14 @@ void put_data(uint8_t seq, const uint8_t* payload, U32 length) {
         status_only(P::t_put_data, seq, P::s_range);
         return;
     }
-    for (U32 i = 0; i != n; ++i) staged[offset + i] = payload[4 + i];
-    put_running_crc = xyf::crc::update(put_running_crc, payload + 4, n);
-    put_hash().update(payload + 4, n);
+    xyf::bytes::copy(staged + offset, payload + 4, n);
     result.put_received = offset + n;
     uint8_t p[8];
     P::put32(p, P::s_ok);
     P::put32(p + 4, result.put_received);
     send(P::t_put_data, seq, p, 8);
+    put_running_crc = xyf::crc::update(put_running_crc, staged + offset, n); // while the host sends the next piece:
+    put_hash().update(staged + offset, n); // the staged bytes themselves, what an install writes
 }
 
 bool sha_equal(const uint8_t* a, const uint8_t* b) {

@@ -50,6 +50,9 @@ USB timing and host enumeration still require device qualification.
   urbs are freed without callbacks; IN completes through `urb_sent` with status 2. Bus reset alone
   does not flush. Free only ring-held urbs; an urb from an old configuration must be freed, never
   recycled.
+- What arrived after the last configuration event belongs to the new configuration and is read; older urbs are
+  dropped. Serial bytes already copied out of their urbs stay, on purpose: an MTP program's bus reset must not drop a
+  command that was just sent over serial.
 - Suspend and disconnect both raise event `0xa`, whose flush (`88a08ab4`) also takes the endpoints away (each
   endpoint's address word and controller slot cleared). Resume (`0xc`) restores nothing, the host sends no
   SET_CONFIGURATION after it, and the stack ignores one for the configuration it holds (`88a09c30`); only a bus
@@ -63,6 +66,9 @@ USB timing and host enumeration still require device qualification.
   heap call and ring ownership change. Submit IN `88a08f24`, recycle OUT `88a08f08`, allocate `88a092ee`,
   free `88a09418`, configuration event `88a094fa`; the builder scopes these calls and checks their CRC spans.
 - OUT buffers must be multiples of 512: a packet exceeding the remaining space is truncated.
+- A transfer that ends in whole packets without a zero-length one (its program was killed) leaves its bytes in the
+  active OUT urb, and the next command lands behind them. `done` counts them: the stack copies a packet, waiting for
+  its DMA, and then adds it, all in its interrupt (`88a0ba08`). Read masked, it says where the next command starts.
   Recycling only appends to the queue; a parked packet needs kick `88a094aa` and RX service `88a0ba08`.
   These interrupt-path calls need separate explicit approval; never service endpoint 0, and service
   only a parked bulk-OUT packet. Without the parked check, the call invents a ZLP completion.

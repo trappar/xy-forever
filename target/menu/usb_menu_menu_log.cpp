@@ -86,6 +86,9 @@ void menu_log_load() {
 // piece at a time, closed, read back whole against its CRC-32; the old file removed, the .part renamed onto it.
 // a plan's write takes them in steps (menu_log_steps, at most menu_log_step_ms a pass), so the menu loop runs and
 // the progress screen draws meanwhile; it rides the plan job's window, whose holder keeps every other a_serving away.
+// The jobs wait for its end (menu_log_saving, home_pump): A refuses a link to a blob while B holds any file open. The
+// write waits only for the link (a keepalive goes out after a slow request) and is dropped when the link is lost.
+// Wherever a write ended, its .part may be the only copy (menu.txt already removed): the next one publishes it first.
 // A write whose handles went (an op 8 or 9 since its last step: file_client::mount_epoch; the plan's job ended, which
 // closes its window) is dropped: the next write starts again. The menu's own writes (quiet, before a boot) run whole:
 // their window is their own, and the menu's other storage readers (a_serving's command item) would end it between
@@ -97,7 +100,8 @@ struct MenuLogWrite {
     bool opened;
 };
 MenuLogWrite menu_log_writing XYF_DATA = {mw_idle, 0, 0, 0, 0, 0, -1, false};
-const U32 menu_log_step_ms = 8;
+const U32 menu_log_step_ms = 28; // no job's slice in the same pass
+bool menu_log_saving() { return menu_log_writing.step != mw_idle; }
 U32 menu_log_written(U32 code) { // a write's end: its status
     mlg::Log& l = mlog();
     MenuLogWrite& w = menu_log_writing;
@@ -141,7 +145,7 @@ U32 menu_log_start(bool riding) {
     w.epoch = file_client::mount_epoch();
     return P::s_ok;
 }
-// Drops a write in progress (its .part stays: load() takes it only when menu.txt is missing; the next write replaces it).
+// Drops a write in progress (its .part stays: the next write, or load(), takes it when menu.txt is missing).
 void menu_log_drop() {
     MenuLogWrite& w = menu_log_writing;
     if (w.step == mw_idle) return;
@@ -168,6 +172,8 @@ U32 menu_log_steps(bool whole = false) {
         switch (w.step) {
         case mw_open:
             fc::change(0x26u, mlg::folder, error, mounted); // mkdir (it may exist)
+            code = fc::rename(mlg::part_path, mlg::path, error, mounted); // s_state: menu.txt is there
+            if (code != P::s_ok && code != P::s_state && code != P::s_not_found) break;
             code = fc::open_write(mlg::part_path, w.fd, mounted); // op 0x29 "wb"
             w.step = mw_write;
             break;
@@ -178,6 +184,9 @@ U32 menu_log_steps(bool whole = false) {
             break;
         }
         case mw_close:
+#if defined(XYF_SIM)
+            if (!whole && ::xyf_sim::log_kept_open()) return code;
+#endif
             code = fc::close_write(w.fd, mounted);
             w.fd = -1;
             w.step = mw_check;
@@ -272,10 +281,9 @@ void menu_log_turn() {
     if (!plan_steps_now) menu_log_plan_step = 0;
     MenuLogWrite& w = menu_log_writing;
     if (w.step != mw_idle) { // a plan's write, its next steps
-        if (!writes_due || !job_running()) return menu_log_drop(); // the plan's job ended: its window
-        if (closing || pack_import_active || file_client::left_out() || !menu_link::usb_idle() ||
-            uploading() XYF_OR_MTP_BUSY)
-            return; // not now (a step goes on when they end; a window's close drops it)
+        if (!writes_due || !job_running() || !menu_link::usb_link_up())
+            return menu_log_drop(); // the plan's job (its window) or A gone: the jobs wait for no lost write
+        if (!menu_link::usb_idle()) return; // a keepalive on its way: the next pass
         if (menu_log_steps() == P::s_ok) menu_log_plan_step = plan_step_now;
         return;
     }

@@ -4,6 +4,7 @@ target in one step. A cut cable, a full storage and a power cut leave the target
 temporary file goes away. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
+import os
 import struct
 import tempfile
 import time
@@ -94,8 +95,8 @@ class StreamWriteTest(unittest.TestCase):
     # -- the write ------------------------------------------------------------------------------
     @pytest.mark.sim
     def test_one_read_back_gives_the_crc_and_the_sha256(self):
-        """file.write_end reads the file back once for its CRC-32 and its SHA-256 (1.40): the reply carries the
-        SHA-256, so a checked write needs no file.hash after it."""
+        """file.write_end reads the file back once for its CRC-32; the reply carries that and the received bytes'
+        SHA-256 (1.40), so a checked write needs no file.hash after it."""
         dev = self.connect(startup_ready=True)
         data = bytes(range(256)) * 40
         code, written, back, _, sha = host_write.write_stream(dev, TARGET, data)
@@ -215,6 +216,29 @@ class StreamWriteTest(unittest.TestCase):
             self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (old, []), kind)
         self.assertEqual(host_write.write_stream(dev, TARGET, data)[0], 0)
         self.assertEqual(self.local(TARGET).read_bytes(), data)
+
+    @pytest.mark.sim
+    def test_a_byte_changed_on_the_way_to_storage_or_on_it_is_refused(self):
+        """Kept: file.write_end compares the stored file with the received bytes: one flipped between their receipt and
+        the storage, or on the storage before the end, is `crc`, whichever piece; the old file stays."""
+        dev = self.connect(startup_ready=True)
+        old, data = self.old(), os.urandom(3 * 4096 + 7)
+        for piece in (1, 2, 4):
+            self.sim.set('write_flip', piece)
+            code, written, back, _, _ = host_write.write_stream(dev, TARGET, data)
+            self.assertEqual((code, written), (P.S_CRC, len(data)), piece)
+            self.assertNotEqual(back, zlib.crc32(data))
+            self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (old, []), piece)
+        self.begin(dev, TARGET, data)
+        for at in range(0, len(data), 4096):
+            self.assertEqual(dev.call(P.WRITE_DATA, struct.pack('<I', at) + data[at : at + 4096])[0], 0)
+        self.assertEqual(dev.hello()[0], 0)  # the last piece's write collected
+        (name,) = self.uploads()
+        with (self.local('/yaffs2/xy-forever/tmp') / name).open('r+b') as f:
+            f.seek(5000)
+            f.write(bytes([data[5000] ^ 0x80]))
+        self.assertEqual(dev.call(P.WRITE_END, timeout=bounds.WAIT_S)[0], P.S_CRC)
+        self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (old, []))
 
     @pytest.mark.sim
     def test_file_hash_overlapped_reads_fail_or_hash_what_a_read(self):

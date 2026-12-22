@@ -40,7 +40,6 @@ static const uint32_t magic = 0x31425355u;          // "USB1"
 // b SDRAM (hold-mode b never uses its session scratch 0x8b800000..0x8b810000
 // except the remote-read tail): frame buffers, file buffer, read-back buffer.
 static const uint32_t rx_frame = 0x8b800000u, tx_frame = 0x8b802000u, file_buffer = 0x8b804000u;
-static const uint32_t rx_chunk = 0x8b80c000u, rx_chunk_bytes = 0x800u; // CDC reads (was 256 B on the stack)
 // a 4 KiB READ_FILE reply hung b (the 1.6 KB STATUS reply never
 // has); ranged reads return at most 1 KiB until that is understood.
 static const uint32_t read_range_max = 1024;

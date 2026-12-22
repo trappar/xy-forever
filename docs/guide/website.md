@@ -70,7 +70,7 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
     If a version is already installed or queued, the page says so.
     If your OP-XY 1.2.1 entry is damaged or changed, adding the original 1.2.1 `.tfw` here replaces it at the
     next start. Factory files you changed are kept: in place, or in `xy-forever/edited-121/` if another firmware
-    uses that place now.
+    uses that place now or the library had no 1.2.1.
   - An **Open-XY `.zip`** from the open-xy.com builder is added with its content and named from the build
     ([Open-XY](open-xy.md#install-a-new-open-xy-build)).
   - A bare **`os.ldr`** is added as a custom firmware: give it a name, read the warning, and it is sent. A custom

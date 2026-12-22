@@ -236,7 +236,7 @@ class SimulatorTest(unittest.TestCase):
     @pytest.mark.sim
     def test_continue_boots_the_default_and_plain_power_on_does_too(self):
         """Kept: Reset: continue and a plain power-on both boot the default entry."""
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)
         self.assertEqual(dev.call(P.CONTINUE)[0], 0)
         self.wait(lambda s: s['a'] == 'os' and s['b'] == 'os' and not s['listening'], what='both in the OS')
         self.sim.control('power plain')  # no PLAY: straight to the default
@@ -269,7 +269,7 @@ class SimulatorTest(unittest.TestCase):
         boots = self.sim.status()['b_boots']
         self.assertTrue(self.sim.control('os reboot')['ok'])
         self.restarted(boots)
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)  # menu.continue answers busy until the start's check for a job ended
         usb = host.decode_status(dev.call(P.STATUS)[1])['usb_service']
         self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))  # home on the marker
         self.assertEqual(usb['boot_marker'], dict(reason='0x401', greet='none'))
@@ -755,6 +755,19 @@ class SimulatorTest(unittest.TestCase):
         one is answered the link is idle, and a fault set now hits the next command, not that close."""
         self.assertEqual(dev.call(P.STATUS)[0], 0)
 
+    def assert_nothing_reaches_a(self, commands):
+        """commands() changes nothing in storage and sends A no request. A request of B's own (its keepalive every
+        250 ms, a look at the inbox) can fall between: then once more, as one the commands send comes every time."""
+        for _ in range(4):
+            before = self.sim.status()
+            commands()
+            after = self.sim.status()
+            for name in ('storage_ops', 'rw_mounts'):
+                self.assertEqual(after[name], before[name], name)
+            if after['to_a'] == before['to_a']:
+                return
+        self.fail('%d requests reached A, and some each time' % (after['to_a'] - before['to_a']))
+
     @staticmethod
     def fault_taken(before, now):
         """A one-shot fault fired, a request was held in B's driver or kept from a silent A."""
@@ -765,7 +778,9 @@ class SimulatorTest(unittest.TestCase):
         )
 
     def call_while_advancing(self, dev, kind, payload, ms, timeout=8.0):
-        """dev.call in a thread while the device clocks jump ms ahead (B waits on A's reply)."""
+        """dev.call in a thread while the device clocks jump ms ahead (B waits on A's reply). Only these advances move
+        the clock (hold_clock): B's wait would run it on until this thread looks, seconds of device time later on a busy
+        host, and ms on top of that can pass A's 10 s idle window (it halts, and never answers)."""
         reply = {}
 
         def run():
@@ -775,6 +790,7 @@ class SimulatorTest(unittest.TestCase):
                 reply['error'] = e
 
         before = self.sim.status()
+        self.sim.set('hold_clock', 1)
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
         # The jump counts only once B waits on the request the fault keeps unanswered: the fault took
@@ -790,6 +806,7 @@ class SimulatorTest(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, 'B never waited on the request: %s' % now)
             self.sim.advance(5)
         self.sim.advance(ms)
+        self.sim.set('hold_clock', 0)
         thread.join(timeout + 1.0)
         self.assertIn('r', reply, reply.get('error'))
         return reply['r']
@@ -1112,23 +1129,22 @@ class SimulatorTest(unittest.TestCase):
         (root / 'bootloader.dev').write_bytes(b'dev menu\n')
         dev = self.connect(startup_ready=True)
         self.settled(dev)  # next menu turn: deferred startup config read finished before counters
-        before = self.sim.status()
-        for path in MARKER_SPELLINGS + ROOT_SPELLINGS:
-            for kind in (P.DELETE_FILE, P.REMOVE_DIR):
-                self.assertEqual(dev.change(kind, path), (ids.S_REFUSED, 0), (path, kind))
-        for path in ('/fat320/x', '/yaffs2/../x', '/yaffs2/./bootloader.dev', '/YAFFS2/x', '/yaffs2/a\x01'):
-            for kind in (P.DELETE_FILE, P.REMOVE_DIR, P.MAKE_DIR):
-                self.assertEqual(dev.change(kind, path), (ids.S_REFUSED, 0), (path, kind))
-            self.assertEqual(dev.list_page(path)[0], ids.S_REFUSED, path)
-        self.assertEqual(dev.stage(b'not the marker'), 0)
-        self.assertEqual(
-            dev.file_write('/yaffs2/bootloader.dev', hashlib.sha256(b'not the marker').digest(), 10.0)[0], ids.S_REFUSED
-        )
-        after = self.sim.status()
-        self.assertEqual(
-            (after['to_a'], after['storage_ops'], after['rw_mounts']),
-            (before['to_a'], before['storage_ops'], before['rw_mounts']),
-        )
+
+        def refused():
+            for path in MARKER_SPELLINGS + ROOT_SPELLINGS:
+                for kind in (P.DELETE_FILE, P.REMOVE_DIR):
+                    self.assertEqual(dev.change(kind, path), (ids.S_REFUSED, 0), (path, kind))
+            for path in ('/fat320/x', '/yaffs2/../x', '/yaffs2/./bootloader.dev', '/YAFFS2/x', '/yaffs2/a\x01'):
+                for kind in (P.DELETE_FILE, P.REMOVE_DIR, P.MAKE_DIR):
+                    self.assertEqual(dev.change(kind, path), (ids.S_REFUSED, 0), (path, kind))
+                self.assertEqual(dev.list_page(path)[0], ids.S_REFUSED, path)
+            self.assertEqual(dev.stage(b'not the marker'), 0)
+            self.assertEqual(
+                dev.file_write('/yaffs2/bootloader.dev', hashlib.sha256(b'not the marker').digest(), 10.0)[0],
+                ids.S_REFUSED,
+            )
+
+        self.assert_nothing_reaches_a(refused)
         self.assertEqual((root / 'bootloader.dev').read_bytes(), b'dev menu\n')
         raw = b'/yaffs2/xy-forever/x\0'
         self.assertEqual(dev.call(P.DELETE_FILE, raw + bytes(32))[0], ids.S_SHA)  # the confirmation binds the path
@@ -1303,14 +1319,16 @@ class SimulatorTest(unittest.TestCase):
         (root / 'xy-forever/wt/s.txt').write_bytes(b's')
         dev = self.connect(startup_ready=True)
         self.settled(dev)  # next menu turn: deferred startup config read finished before counters
-        before = self.sim.status()
-        self.assertEqual(dev.change(P.MAKE_DIR, six + '/g'), (ids.S_REFUSED, 0))
-        self.assertEqual(dev.copy(W + 's.txt', six + '/e/s.txt')[0], ids.S_REFUSED)
-        self.assertEqual(dev.rename(W + 's.txt', six + '/e/s.txt'), (ids.S_REFUSED, 0))
-        self.assertEqual(dev.stage(b'abc'), 0)
-        code, _ = dev.call(P.FILE_WRITE, (six + '/e/w.txt').encode() + b'\0' + hashlib.sha256(b'abc').digest())
-        self.assertEqual(code, ids.S_REFUSED)
-        self.assertEqual(self.sim.status()['to_a'], before['to_a'])  # refused on B
+
+        def refused():
+            self.assertEqual(dev.change(P.MAKE_DIR, six + '/g'), (ids.S_REFUSED, 0))
+            self.assertEqual(dev.copy(W + 's.txt', six + '/e/s.txt')[0], ids.S_REFUSED)
+            self.assertEqual(dev.rename(W + 's.txt', six + '/e/s.txt'), (ids.S_REFUSED, 0))
+            self.assertEqual(dev.stage(b'abc'), 0)
+            code, _ = dev.call(P.FILE_WRITE, (six + '/e/w.txt').encode() + b'\0' + hashlib.sha256(b'abc').digest())
+            self.assertEqual(code, ids.S_REFUSED)
+
+        self.assert_nothing_reaches_a(refused)
         self.assertEqual(host.put(dev, b'abc', six + '/w.txt'), 0)  # at the limit
         self.assertEqual(dev.copy(W + 's.txt', six + '/c.txt')[0], 0)
         self.assertEqual(dev.change(P.MAKE_DIR, W + 'a/b/c/n'), (0, 0))

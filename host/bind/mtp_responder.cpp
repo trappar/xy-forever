@@ -197,9 +197,12 @@ void bind_mtp_responder(nb::module_ mod) {
         .def("receive",
              [](Bridge& b, nb::bytes transfer) {
                  const Byte* data = reinterpret_cast<const Byte*>(transfer.c_str());
+                 U32 at = 0;
                  for (unsigned spins = 0; spins < 1000000; ++spins) {
-                     if (b.responder->receive(data, static_cast<U32>(transfer.size()))) return true;
-                     if (!b.step()) break;
+                     const U32 took = b.responder->receive(data + at, static_cast<U32>(transfer.size()) - at);
+                     at += took;
+                     if (at == transfer.size()) return true;
+                     if (!took && !b.step()) break;
                  }
                  return false;
              })

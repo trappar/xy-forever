@@ -251,6 +251,27 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(live.exists())
         self.assertFalse((self.root / 'content/op1_factory.json').exists())
 
+    @pytest.mark.gate  # three restarts
+    def test_a_firmware_to_import_is_not_one_that_stays(self):
+        """No default, 1.2.6 picked but still to be imported, the stock copy marked. With 1.2.1's image gone nothing is
+        deleted (the import may fail); with it back the plan deletes the copy, imports and starts."""
+        for slot in (self.root / 'xy-forever').glob('state-*.json'):
+            slot.unlink()
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        self.save('delete', 'opxy-121-stock', (self.saved()[0], 'opxy-121-stock'))
+        image, aside = self.library / 'opxy-121/os.ldr', self.root.parent / 'aside'
+        image.rename(aside)
+        self.restart_menu()
+        self.assertEqual(self.stopped(), "Can't delete the last remaining firmware!")
+        self.assertTrue((self.library / 'opxy-121-stock/os.ldr').exists())
+        self.assertFalse(self.entry.exists())
+        aside.rename(image)
+        self.restart_menu()
+        self.boot()
+        self.assertFalse((self.library / 'opxy-121-stock').exists())
+        self.assertTrue((self.entry / 'os.ldr').exists())
+
     def test_delete_pending_without_import(self):
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
         self.boot()

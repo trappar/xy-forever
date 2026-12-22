@@ -80,6 +80,7 @@ void hook_logs();
 void unhook_logs();
 void beacon(U32 step, U32 value);
 bool send(uint8_t type, uint8_t seq, const uint8_t* payload, U32 length);
+bool send_after(uint8_t type, uint8_t seq, const uint8_t* head, U32 first, const uint8_t* rest, U32 count);
 bool status_only(uint8_t type, uint8_t seq, U32 status);
 U32 stage2_hello(uint8_t* p, U32 n, U32 room);
 void hello(uint8_t seq);

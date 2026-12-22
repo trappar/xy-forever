@@ -94,7 +94,14 @@ template<class Io> static void factory_adopt_step(Job& j, Io& io) {
         return;
     }
     const char* dest = cat && j.leg != 10 ? saved_catalog : path;
-    if ((a.bound && same(path, dest) ? io.unlink(a.alias) : io.publish_blob_link(a.alias, dest)) < 0)
+    bool there = a.bound && same(path, dest);
+    if (!same(path, dest)) { // the saved copy, there already after a cut: never one name renamed onto another of a file
+        managed_asset::File saved;
+        const int absent = io.stat_asset(dest, saved);
+        if (absent < 0) return fail(j, io.lost() ? e_link : e_open, 0, dest);
+        there = !absent && managed_asset::same_file(saved, a.staged);
+    }
+    if ((there ? io.unlink(a.alias) : io.publish_blob_link(a.alias, dest)) < 0)
         return fail(j, io.lost() ? e_link : e_rename, 0, dest);
     if (j.leg == 7 && cat && !a.bound && j.state.kind == official) {
         j.leg = 9;

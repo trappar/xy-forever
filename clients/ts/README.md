@@ -67,7 +67,10 @@ Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpac
 On protocol 1.49 or later, send an OP-XY firmware file with `await addFirmwareTfw(client, data)`, where
 `data` is a `Uint8Array`. The return value includes `id`, `name`, `version` and `outcome` (`queued`, or `pending`
 or `installed` if the version was already there). Pass `{ onProgress, onCheck }` as the third argument to follow
-the upload and read-back check. The OP-XY verifies and unpacks the firmware at the next start. Until then,
+the upload and read-back check. `await importQueuedFirmware(client, id)`
+then has the OP-XY verify and unpack it at the menu (protocol 1.54). If that answers `ready: false`, the next start
+does it, unless `queued` is false too: the file can never be
+imported. `remove` then names the file to delete from the inbox before adding another, if the OP-XY kept it. Until then,
 `libraryBases(client)` shows it with `pending: true`. To boot it on that start, call `await setStartup(client, id)`
 without `prepare`. Uploading alone leaves the startup choice unchanged.
 

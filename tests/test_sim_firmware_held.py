@@ -1,11 +1,15 @@
 """An official firmware's .tfw unpacks only what the OP-XY does not hold: its other files are matched by the ZIP
 directory (path, size, CRC-32) with the official list or another firmware's, and never read."""
 
+import contextlib
 import hashlib
 import os
+import shutil
 import struct
+import time
 import unittest
 import zlib
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -18,6 +22,7 @@ from test_sound_pack_archive import package
 from test_tfw import container
 from test_tfw_os import GOOD_OS, GOOD_VERSION, OS, VERSION
 
+from xy_forever import device_jobs
 from xy_forever.usb_proto import ids
 
 
@@ -98,9 +103,44 @@ class Held(OfficialSetup):
         self.add(archive(wanted, damaged=[LARGE, 'op1_factory.json']))
         self.entry('opxy-126', wanted)
         # A later release: the file only 1.2.6 brought is held too; one with its path and size but other bytes is not.
+        # Damaged stored files, one listed and cut short, one left over with other bytes, get the archive's.
         later = {**wanted, 'presets/synth/init.json': b'{"synth": 3}'}
+        for path, damage in ('samples/even.wav', b''), ('presets/synth/init.json', b'{"synth": 0}'):
+            blob = self.blob(later[path])
+            if blob.exists():
+                blob.chmod(0o644)
+            blob.write_bytes(damage)
+            blob.chmod(0o444)
         self.add(archive(later, damaged=[LARGE, 'samples/new.wav'], version=(1, 2, 7, 0)))
         self.entry('opxy-127', later)
+
+    def test_an_unreadable_file_is_replaced_and_a_wrong_copy_is_not_stored(self):
+        self.hold()
+        new = b'new' * 99
+        wanted = {**self.files, 'samples/new.wav': new}
+        blob = self.blob(new)  # in no list, so read only when its member's turn comes
+        blob.write_bytes(new)
+        blob.chmod(0o444)
+        before = blob.stat().st_ino
+        self.sim.set('read_fault_kind', 3)
+        self.sim.set('read_fault', 1)
+        self.add(archive(wanted))
+        self.entry('opxy-126', wanted)
+        self.assertNotEqual(blob.stat().st_ino, before)
+        # The copy reads back wrong: the import ends, the stored file stays as it was, and the next start imports.
+        newer = {**wanted, 'samples/newer.wav': b'newer' * 99}
+        blob = self.blob(newer['samples/newer.wav'])
+        blob.write_bytes(b'damaged')
+        blob.chmod(0o444)
+        self.sim.set('read_fault_kind', 4)
+        self.sim.set('read_fault', 1)
+        self.add(archive(newer, version=(1, 2, 7, 0)))
+        self.assertFalse((self.library / 'opxy-127').exists())
+        self.assertEqual(blob.read_bytes(), b'damaged')
+        self.assertTrue((self.inbox / 'new.tfw').exists())
+        self.restart_menu()
+        self.boot()
+        self.entry('opxy-127', newer)
 
     def test_a_hardlinked_blob_name_is_refused(self):
         """A blob name that is a hardlink of the live file, as no build leaves it: A links only to a blob that is a file
@@ -142,10 +182,14 @@ class SameSizeEdit(ArchiveSetup):
     """The original 1.2.1 while the only content list names an owner's edit of the original's size: its blob is held
     and intact, but it is not the archive's file."""
 
+    pick = imports.FirmwareInbox.pick
+    written = imports.FirmwareInbox.written
+
     def seeded(self):
         super().seeded()
         self.edit = bytes(len(packs.SAMPLE))
         self.edited.write_bytes(self.edit)
+        self.aside = self.base / 'edited-121/samples'
 
     def add(self, name):
         self.archive.rename(self.inbox / name)
@@ -155,6 +199,12 @@ class SameSizeEdit(ArchiveSetup):
         self.assertFalse((self.inbox / name).exists())
         self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list(FACTORY))
 
+    def kept_aside(self):
+        self.assertEqual(self.edited.read_bytes(), FACTORY['samples/hat.wav'])
+        self.assertEqual((self.aside / 'hat.wav').read_bytes(), b'there before')
+        self.assertEqual((self.aside / 'hat.wav.2').read_bytes(), self.edit)
+        self.assertEqual(len(list(self.aside.iterdir())), 2)
+
     def original(self):
         for listing in self.stock / 'content.sha256', self.base / 'content-official/managed.sha256':
             self.assertEqual(listing.read_bytes(), adopt.official_list(FACTORY))
@@ -162,8 +212,74 @@ class SameSizeEdit(ArchiveSetup):
 
     def test_a_new_entry_lists_the_original(self):
         self.stock.rename(self.base / 'outside-library')
+        self.aside.mkdir(parents=True)
+        (self.aside / 'hat.wav').write_bytes(b'there before')
         self.add('opxy-121.tfw')
         self.original()
+        # Nothing tells an owner's edit from an earlier release's file: 1.2.1 starts with its own, the other is aside,
+        # also through a switch each way and the clean-up after a delete. A file already there stays.
+        self.kept_aside()
+        (self.inbox / 'newer.tfw').write_bytes(imports.firmware())
+        self.restart()
+        self.boot()
+        for name in 'opxy-126', 'opxy-121':
+            self.restart()
+            self.assertEqual(self.pick(name), ids.S_OK)
+            self.written(name)
+            self.boot()
+            self.kept_aside()
+        self.restart()
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
+        self.boot()
+        self.assertFalse((self.base / 'firmware/opxy-126').exists())
+        self.kept_aside()
+
+    def test_a_cut_while_an_edit_is_kept_leaves_one_copy(self):
+        """A cut between the edits kept and the entry (write 92), with the entry there and without it."""
+        self.stop_and_copy(self.root, self.root.parent / 'before')
+        for gone in False, True:
+            with self.subTest(no_entry=gone):
+                self.stop_and_copy(self.root.parent / 'before', self.root)
+                if gone:
+                    self.stock.rename(self.base / 'outside-library')
+                self.archive.rename(self.inbox / 'opxy-121.tfw')
+                self.restart()
+                cuts = self.sim.status()['cuts']
+                self.sim.set('cut_after', 92)
+                with contextlib.suppress(OSError):  # the cut can come before the answer
+                    while device_jobs.converge(self.dev, 1)[0] == ids.S_BUSY:
+                        self.sim.advance(50)
+                deadline = time.monotonic() + 10
+                while self.sim.status()['cuts'] == cuts:
+                    self.assertLess(time.monotonic(), deadline)
+                    self.sim.advance(20)
+                self.sim.set('cut_after', 0)
+                self.restart()
+                # After a cut the progress dots can start over once: not checked here.
+                with patch.object(self, 'dots', return_value='the plan done, its dots never back'):
+                    self.boot(shown=(self.inbox / 'opxy-121.tfw').exists())
+                self.original()
+                copies = {f.name for f in self.base.glob('edited-121/**/*') if f.is_file()}
+                self.assertEqual(copies, {'op1_factory.json', 'hat.wav'} if gone else {'op1_factory.json'})
+                if gone:
+                    self.assertEqual(self.edited.read_bytes(), FACTORY['samples/hat.wav'])
+                else:
+                    self.assertEqual((self.edited.read_bytes(), self.edited.stat().st_nlink), (self.edit, 1))
+
+    def stop_and_copy(self, source, target):
+        """A copy that keeps two names of one file one file."""
+        shutil.rmtree(target, ignore_errors=True)
+        seen = {}
+        for folder, _, names in os.walk(source):
+            to = target / Path(folder).relative_to(source)
+            to.mkdir(parents=True)
+            for name in names:
+                file = Path(folder) / name
+                first = seen.setdefault(file.stat().st_ino, to / name)
+                if first == to / name:
+                    shutil.copy2(file, first)
+                else:
+                    os.link(first, to / name)
 
     def test_a_changed_entry_is_replaced(self):
         self.add('opxy-121.tfw')

@@ -239,20 +239,21 @@ class Device:
         code = self.read_into(path, data.extend, limit, progress)
         return code, bytes(data)
 
-    def read_stream(self, path, limit=16 << 20, progress=None):
-        """Read explicitly over file.read_stream (1.33)."""
+    def read_stream(self, path, limit=16 << 20, progress=None, masked=False):
+        """Read explicitly over file.read_stream (1.33). masked: ask for replies without a 0xFF byte (1.53), which Chrome
+        on a Mac needs; this client opens the port raw and loses nothing without."""
         data = bytearray()
-        code = self.read_into(path, data.extend, limit, progress, stream=True)
+        code = self.read_into(path, data.extend, limit, progress, stream=True, masked=masked)
         return code, bytes(data)
 
-    def read_into(self, path, consume, limit=16 << 20, progress=None, *, stream=None):
+    def read_into(self, path, consume, limit=16 << 20, progress=None, *, stream=None, masked=False):
         """Pass each successful piece to consume and return the final status. A short piece ends the file."""
         if stream is None:
             info = self.hello_info
             stream = info is not None and not info.pre_v1 and info.answers(P.ids.READ_STREAM)
         if stream:
             piece = P.ids.MAX_DATA if self.hello_info.pipe > 1 else READ_RANGE
-            replies = self._stream_replies(path, piece, limit)
+            replies = self._stream_replies(path, piece, limit, masked)
         else:
             piece = READ_RANGE
             replies = (self.read_file(path, at) for at in range(0, limit, piece))
@@ -262,6 +263,8 @@ class Device:
             for code, body in replies:
                 if code:
                     return code
+                if masked:
+                    body = P.unmask(body)
                 consume(body)
                 done += len(body)
                 if progress:
@@ -270,15 +273,16 @@ class Device:
                     return 0
         return P.ids.S_TOO_LARGE
 
-    def _stream_replies(self, path, piece, limit):
+    def _stream_replies(self, path, piece, limit, masked):
         # Only the first request can ask for confirmation. Start the pipeline if another piece is needed.
         head = path.encode() + b'\0'
         timeout = P.ids.COMMANDS[P.ids.READ_STREAM]['timeout_ms'] / 1000.0
-        request = head + struct.pack('<II', 0, piece)
+        tail = struct.pack('<I', 1) if masked else b''
+        request = head + struct.pack('<II', 0, piece) + tail
         yield self.call(P.ids.READ_STREAM, request, timeout=timeout, again=lambda copy: RESEND_S * 2**copy)
         # A full initial reply still needs its EOF probe even when the limit is one piece.
         stop = max(limit, piece + 1) if limit > 0 else limit
-        payloads = (head + struct.pack('<II', at, piece) for at in range(piece, stop, piece))
+        payloads = (head + struct.pack('<II', at, piece) + tail for at in range(piece, stop, piece))
         yield from self.pipeline(P.ids.READ_STREAM, payloads, self.hello_info.pipe, timeout)
 
     def stage(self, data, progress=None):

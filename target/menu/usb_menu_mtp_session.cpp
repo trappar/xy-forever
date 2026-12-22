@@ -165,7 +165,10 @@ static U32 session_leave() {
 void mtp_pump() {
     if (!mtp_on) return;
     ms::Session& m = mslot();
-    if (mtp_busy()) hash_suspend(); // a file.hash lets go of its file first
+    if (mtp_busy()) { // a file.hash lets go of its file first, a read stream is closed: the read-ahead buffer is MTP's
+        hash_suspend();
+        read_stream_forget();
+    }
     const U32 start = now();
     if (m.stage == ms::st_running) {
         if (job_running()) m.responder.invalidate(); // speed: the job changes files (cache)
@@ -182,6 +185,9 @@ void mtp_pump() {
             if (writes_due) writes_ms = now(); // A's window stays while operations run
             if (now() - m.progress_ms > mtp_stall_ms) {
                 m.responder.cancel();
+#if defined(XYF_MTP_USB)
+                xyf::mtp_usb::drop_received();
+#endif
                 ++m.stalls;
                 m.progress_ms = now();
             }
@@ -215,14 +221,15 @@ void mtp_pump() {
 #if defined(XYF_MTP_USB)
 // The composite's MTP interface (mtp_usb::Handler) over the session's responder.
 bool mtp_live() { return mtp_on && mslot().stage == ms::st_running; }
-bool h_deliver(const uint8_t* data, uint32_t n) {
+uint32_t h_deliver(const uint8_t* data, uint32_t n) {
     ms::Session& m = mslot();
     const bool command = mtp_live() && !m.responder.busy() && n >= 12 && data[4] == 1 && !data[5];
-    if (!mtp_live() || !m.responder.receive(data, n)) return false;
+    const U32 took = mtp_live() ? m.responder.receive(data, n) : 0u;
+    if (!took) return 0;
     if (command) m.command_ms = now(); // speed: the operation's start
-    m.bytes_in += n;
+    m.bytes_in += took;
     m.progress_ms = now();
-    return true;
+    return took;
 }
 uint32_t h_pending() { return mtp_live() ? mslot().responder.pending() : 0u; }
 uint32_t h_length() { return mtp_live() ? mslot().responder.staged_length() : 0u; }
@@ -259,8 +266,16 @@ void mtp_tunnel(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (op == 1 && length == 1) code = session_leave();
     else if (op == 2 && length > 1 && length - 1 <= mr::buffer_bytes) {
         if (!live) code = P::s_state;
-        else if (m.responder.receive(payload + 1, length - 1)) m.bytes_in += length - 1;
-        else code = P::s_busy;
+        else {
+            U32 took = m.responder.receive(payload + 1, length - 1);
+            if (!took) code = P::s_busy;
+            while (took && took != length - 1) { // a whole piece is written before the rest is taken
+                const U32 more = m.responder.receive(payload + 1 + took, length - 1 - took);
+                if (!more && !m.responder.step()) break;
+                took += more;
+            }
+            m.bytes_in += took;
+        }
     } else if (op == 3 && length == 5) {
         U32 room = P::get32(payload + 1);
         if (room > read_range_max - 8) room = read_range_max - 8;
