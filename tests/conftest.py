@@ -73,6 +73,8 @@ INSTRUCTIONS = {
 }
 INSTRUCTIONS_PER_S = 6e9  # a CPU second of the sim and gate tiers' tests on the quiet reference machine
 COUNTED = instructions.retired(os.getpid()) is not None  # the budgets are on instructions here
+if COUNTED:
+    instructions.count_commands()
 TIERS = tuple(BUDGETS)
 PROBE_S = 0.015  # probe_s() on the reference machine (Apple M5 Max): more scales the limits
 PROBE_EVERY_S = 0.5  # the controller's probe while xdist workers run the tests (Budgets.sample)
@@ -216,14 +218,16 @@ def cpu_s():
 
 
 def work():
-    """(instructions, CPU seconds) so far: where instructions are counted, those of this process and of the simulators
-    it stopped (sim.WORK), and the CPU time of the other child processes it has waited for; else 0 and cpu_s()."""
+    """(instructions, CPU seconds) so far: where instructions are counted, those of this process, of the commands it
+    waited for (instructions.COMMANDS) and of the simulators it stopped (sim.WORK), and the CPU time of what those
+    commands started themselves; else 0 and cpu_s()."""
     if not COUNTED:
         return 0, cpu_s()
     sims = getattr(sys.modules.get('xyf_dev.sim'), 'WORK', {'instructions': 0, 'cpu_s': 0.0})
     children = resource.getrusage(resource.RUSAGE_CHILDREN)
-    other = children.ru_utime + children.ru_stime - sims['cpu_s']
-    return instructions.retired(os.getpid()) + sims['instructions'], other
+    commands = instructions.COMMANDS
+    other = children.ru_utime + children.ru_stime - sims['cpu_s'] - commands['cpu_s']
+    return instructions.retired(os.getpid()) + sims['instructions'] + commands['instructions'], other
 
 
 def probe_once():
