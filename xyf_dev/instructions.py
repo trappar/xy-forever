@@ -65,25 +65,24 @@ def count_commands():
     before it is reaped. What a command started itself is not in it: the kernel keeps no such count."""
     poll, wait = subprocess.Popen._internal_poll, subprocess.Popen._try_wait
 
-    def count(child, options):
+    def running(child, options):  # and counts it once it is not: then, and only then, it may be reaped
         if child.returncode is None and not getattr(child, '_xyf_counted', False):
             try:
                 if not os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT | options):
-                    return  # still running
+                    return True
             except ChildProcessError:
-                return
+                return False
             child._xyf_counted, used = True, usage(child.pid)
             if used:
                 COMMANDS['instructions'] += used[0]
                 COMMANDS['cpu_s'] += used[1]
+        return False
 
     def _internal_poll(self, *args, **kwargs):
-        count(self, os.WNOHANG)
-        return poll(self, *args, **kwargs)
+        return None if running(self, os.WNOHANG) else poll(self, *args, **kwargs)
 
     def _try_wait(self, wait_flags):
-        count(self, wait_flags)
-        return wait(self, wait_flags)
+        return (0, 0) if running(self, wait_flags) else wait(self, wait_flags)  # as waitpid says it
 
     subprocess.Popen._internal_poll, subprocess.Popen._try_wait = _internal_poll, _try_wait
 
