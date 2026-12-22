@@ -58,7 +58,8 @@ again so edits made since setup survive. Missing files are omitted. With an over
 catalog comes from the saved official copy. The job verifies and seals each blob before replacing
 the live name with an alias to the same bytes. It publishes each updated list from verified scratch
 by atomic rename. The last one, `content-official/managed.sha256`, marks migration complete. A cut
-before this rename repeats the work safely.
+before this rename repeats the work safely. When it fails (a full OP-XY), the uploads stay queued and the OP-XY
+starts, unless its startup firmware is one of them.
 
 A firmware with `"kind":"official","content":"factory"` gets its complete list from
 `firmware/<id>/content.sha256`. Open-XY entries add their files to the migrated 1.2.1 baseline, with
@@ -72,7 +73,9 @@ names the recorded blob. Empty parent directories are removed. Equal aliases sta
 
 Each distinct factory `op1_factory.json` has one immutable blob. The saved baseline and live
 factory catalog alias their corresponding blobs. The catalog switches last, after its assets.
-Reinstalling 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
+Installing an absent 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
+Repairing recovery with an intact 1.2.1 present preserves that entry and its baseline. A damaged or
+changed entry is [replaced](stock-recovery.md).
 Switching between entries with equal intact content makes zero changes under `/yaffs2/content/`.
 
 When deleting a firmware, the foreground collector sorts all remaining references before removing
@@ -81,3 +84,5 @@ replacement stays in place. While an entry without a content list remains (a cus
 as they are), the live set counts as referenced: the content record's hashes, else the 1.2.1 baseline's. An absent
 startup leaves the menu open until a new selection. A verified OS and restorable content are still
 required for uninstall.
+
+See [stock recovery](stock-recovery.md) for independent verification of the OS and factory files.

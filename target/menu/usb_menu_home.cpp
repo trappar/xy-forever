@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): The home loop and its request dispatch.
 #include "menu/usb_menu_home.hpp"
+#include "menu/usb_menu_recovery.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_stage2.hpp"
 #include "menu/usb_menu_menu_log.hpp"
@@ -445,6 +446,7 @@ static const Command commands[] = {
     {t_crash, crash_command}, // a fault on purpose (test build only)
 #endif
     {P::t_uninstall_start, uninstall_command},
+    {P::t_recovery, recovery_command},
 #if defined(XYF_A_STAGE)
     {P::t_a_rehearsal, rehearsal_command},
 #endif
@@ -572,6 +574,8 @@ static U32 home_receive_chunk() {
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // asks, or not allowed
         else if (!answers && busy_for(type, gate, payload, length)) status_only(type, seq, P::s_busy);
         else if (c) {
+            if (serial_change(gate) && gate != P::t_config_set && gate != t_prepare)
+                recovery_checked = recovery_os = recovery_content = 0;
             if (serial_change(gate)) package_closed = 0; // a change after the window takes its save back
             c->run(seq, payload, length);
         } else if (stage2_command(type, seq, payload, length)) {

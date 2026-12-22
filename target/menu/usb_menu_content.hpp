@@ -29,6 +29,7 @@ struct ContentSlot {
     xj::Record intent;
     xj::Source source;
     xj::File intent_file;
+    bool verify_stock;
     U32 prepared, prepare_step, replay, cleaning;
 };
 const U32 content_slot_bytes = (sizeof(ContentSlot) + 63u) & ~63u;

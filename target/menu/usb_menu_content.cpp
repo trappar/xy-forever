@@ -1,18 +1,23 @@
 // XY Forever USB service (usb_menu.hpp): The content switch and config jobs; durable content intent (menu/service startup).
 #include "menu/usb_menu_content.hpp"
+#include "menu/usb_menu_recovery.hpp"
+#include "menu/usb_menu_adopt.hpp"
+#include "content/stock_recovery.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_pack_list.hpp"
+#include "menu/usb_menu_pack_import.hpp"
 namespace usb_service {
 // ---- The content switch (content_job.hpp) as the job slot's second kind (job_kind 1) ----------
 // config.startup with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
 // single-job rule (job_state; busy_refuses answers busy), job.status reports it, job.cancel answers state (a
 // switch is repaired by running it again, not undone). Its state follows the mod job's slot, its work region
-// after that. One file request per step, steps in slices of job_slice_ms. At the end B closes A's write window
-// (A rescans: the catalog shows the new state), then, after a success, writes the default (default_commit).
+// after that. One file request per step, steps in slices of job_slice_ms (a stock check: recovery_slice_ms). At the end
+// B closes A's write window (A rescans: the catalog shows the new state), then, after a success, writes the default
+// (default_commit).
 // Every write passed xyf::content::allowed (the job), the USB write area (ContentIo) and A's engine.
 
 xj::Record recovery_record XYF_DATA = {};
@@ -85,6 +90,13 @@ const char* entry_label(char* out, U32 bytes, const char* id, const char* fallba
 static void content_say(ContentSlot& c, bool force) {
     const U32 t = now(), ph = content_phase(c);
     if (c.stage == cs_ended) {
+        if (c.verify_stock) {
+            say(recovery_checked ? "Stock recovery checked." : "Stock check failed.",
+                recovery_os ? "OS verified" : "No verified OS",
+                recovery_content ? "Factory verified" : "Factory incomplete");
+            content_text(c, " ");
+            return;
+        }
         if (c.job.stage == xc::st_done) {
             // The log keeps the id; the screen's line goes blank: the menu shows the new startup firmware
             // itself, so a line saying so (by the entry's id) only stayed in the way.
@@ -106,9 +118,14 @@ static void content_say(ContentSlot& c, bool force) {
         content_text(c, "Opening storage for writing...");
         return;
     }
-    U32 n = decimal_text(c.progress, c.job.done);
+    U32 n = decimal_text(c.progress, c.verify_stock ? c.job.index : c.job.done); // files
     c.progress[n++] = '/';
-    decimal_text(c.progress + n, c.job.total);
+    decimal_text(c.progress + n, c.verify_stock ? U32(xo::path_count) : c.job.total);
+    if (c.verify_stock) {
+        say("Checking stock recovery", c.job.detail, c.progress);
+        content_text(c, "Checking stock ", c.progress);
+        return;
+    }
     say("Installing content...", c.job.target, c.progress, "Do not unplug or power off.");
     content_text(c, "Installing content ", c.progress);
 }
@@ -152,6 +169,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     c.menu = menu ? 1u : 0u;
     c.said_ms = 0;
     c.said_phase = ~0u;
+    c.verify_stock = false;
     c.write_default = write_default ? 1u : 0u;
     c.once = replay && !recovery_record.write_default ? 1u : 0u; // a boot once's journal ends at its replay
     if (save_active) save_lap(xl::p_switch);
@@ -162,6 +180,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     content_say(c, true);
     return P::s_ok;
 }
+#include "menu/usb_menu_recovery.ipp"
 static void intent_pump(ContentSlot& c);
 void content_pump() {
     ContentSlot& c = cslot();
@@ -183,6 +202,7 @@ void content_pump() {
         if (c.stage == cs_validate) return; // consume the opening owner before source IO
     }
     if (c.stage == cs_switch) {
+        const U32 slice = c.verify_stock ? recovery_slice_ms : job_slice_ms;
         U32 ph;
         do {
             if (!c.prepared &&
@@ -192,10 +212,16 @@ void content_pump() {
                 ph = xc::phase_inputs;
                 break;
             }
-            ph = xc::step(c.job, c.io);
-        } while (ph < xc::phase_done && now() - start < job_slice_ms);
+            if (c.verify_stock) {
+                ++c.job.steps;
+                recovery_tick(c.job, c.io);
+                ph = xc::phase(c.job);
+            } else ph = xc::step(c.job, c.io);
+        } while (ph < xc::phase_done && now() - start < slice);
         if (ph >= xc::phase_done) { // op 9: A rescans, B fetches the catalog
             c.stage = cs_closing;
+            if (c.verify_stock && !recovery_content && !c.io.lost() && !c.io.mkdir(sr::directory))
+                c.io.mkdir(sr::checked);
             save_times.compared = c.job.compared;
             save_times.read = c.job.read;
             save_times.written = c.job.written;
@@ -206,6 +232,7 @@ void content_pump() {
             settle_begin();
         } else content_say(c, false);
     } else if (c.stage == cs_closing && !closing) {
+        if (c.verify_stock) recovery_checked = c.job.stage == xc::st_done && !c.io.link;
         if (c.job.stage == xc::st_done && c.write_default) { // the default, only after a success
             const U32 code = default_commit(xyf::state_write::id_hash(c.job.target));
             if (code != P::s_ok) {
@@ -268,7 +295,7 @@ void content_pump() {
     if (pass > c.longest_ms) c.longest_ms = pass;
 }
 
-// JOB_STATUS of a content switch (phase inputs / content / finish; done, total: files).
+// JOB_STATUS of a content switch (phase inputs / content / finish; done, total: files; a stock check's: bytes).
 void content_status(uint8_t seq, U32 want) {
     ContentSlot& c = cslot();
     uint8_t* p = files;

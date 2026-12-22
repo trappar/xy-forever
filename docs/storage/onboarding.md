@@ -6,19 +6,22 @@ Part of [content jobs](jobs.md). The adoption it runs is described there; the co
 A first start is a fresh install: no OS in the library. A's check of the default then reports
 `doubt_onboard` (`converge.hpp`), and B opens the menu whatever Menu at power-on says; with PLAY held it opens
 anyway. Once the menu has read the library and the record, it runs the setup as the converge sequence (`why_adopt`,
-`mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 5, `plan_label`) and the menu
-log names (`setup: step | i/5 | label`):
+`mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 6, `plan_label`) and the menu
+log names (`setup: step | i/6 | label`):
 
 1. "Checking the OS": first `xy-forever/onboarding.json` (`state` `running`, written as `config.json` is), then the
    adoption below hashes the stock image.
 2. "Adding firmware to the library": the stock adoption (OP-XY 1.2.1 from `upgrade/`) and the previous OS's
    adoption. No stock `os.ldr`, or not OP-XY 1.2.1: no OP-XY 1.2.1 entry, and the setup goes on. The previous OS,
-   when there is one, is the default and the base; else OP-XY 1.2.1. Neither: the menu says "No OS found: put OP-XY
-   1.2.1 in upgrade/, then start again." and stops.
+   when there is one, becomes the default. Otherwise the device uses OP-XY 1.2.1 when present.
+   With neither OS, setup finishes with an empty startup choice and leaves the menu open.
+   The owner can add firmware later.
 3. "Reading content": the content found ([content-set.md](content-set.md#what-the-first-start-keeps)), its own
    step so its MiB count has its own bar.
-4. "Reading content packs": the content packs on the device (the boot plan's pack scan).
-5. "Saving settings": `config.json` with the default as its base (read back from the record, never a
+4. "Saving stock recovery files": the [stock recovery](stock-recovery.md) check, which saves OS 1.2.1 and its
+   factory files (almost four minutes, most of the setup). Missing files do not prevent setup from finishing.
+5. "Reading content packs": the content packs on the device (the boot plan's pack scan).
+6. "Saving settings": `config.json` with the default as its base (read back from the record, never a
    constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
    stays.
 

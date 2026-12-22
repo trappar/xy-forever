@@ -99,7 +99,7 @@ export class FakeUsb extends EventTarget {
   granted = false;
   closesChooser = false;
   readonly filters: unknown[] = [];
-  /** The names of the objects read (GetObject), in order: the page never reads the stock os.ldr. */
+  /** The names of the objects read (GetObject), in order. */
   readonly reads: string[] = [];
   private next = 1;
   constructor(files: Record<string, Uint8Array>, free: number) {

@@ -20,8 +20,9 @@ and says why.
 - **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
   added is renamed to end in `.tfw.failed`. Delete it and add the original file again. A file still named `.tfw` is
   tried again at the next start: free some space if the OP-XY is full.
-- **"No OS found"** on the first start: put teenage engineering's OS 1.2.1 update back in `upgrade/`, then start
-  again.
+- **No startup firmware** on the first start? Add firmware on the [Firmware page](website.md#firmware).
+  Use [stock recovery](website.md#stock-recovery) to provide missing originals for uninstall.
+  If an older build stops at “No OS found”, install a build with stock recovery.
 
 ## The website can't find the OP-XY
 
@@ -40,8 +41,8 @@ Either:
 - **On the OP-XY:** Settings → about → uninstall, then hold m4 until the band fills.
 - **On the website:** Device → **Uninstall** (on XY Forever 0.4.0 or older, update first, or use the menu).
 
-To restore OP-XY 1.2.1 after deleting it, [add its firmware `.tfw`](website.md#firmware) and restart before
-uninstalling. Without a verified copy, XY Forever tries the OS it kept from before your first install.
+Uninstall restores OP-XY 1.2.1, which XY Forever keeps in the library. If its OS or factory files are missing or
+damaged, [add your original 1.2.1 `.tfw`](website.md#stock-recovery) and restart before uninstalling. Without a verified copy, XY Forever tries the OS it kept from before your first install.
 If neither is available, uninstall stops.
 
 The OP-XY restores the OS and its content, removes XY Forever and its firmware library, and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with

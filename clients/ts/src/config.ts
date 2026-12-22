@@ -7,7 +7,7 @@ import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
 import { packInputs, packText } from './mods-config.ts';
 import type { PackInputs } from './mods-config.ts';
-import { encodeConfigSetRequest, encodeConfigSetV2Request } from './v1.ts';
+import { encodeConfigSetRequest, encodeConfigSetV2Request, encodeMenuConvergeRequest } from './v1.ts';
 
 /** config.get / config.set flags (bits 0 and 1 were Mod memory and safe mode until protocol 1.45). */
 export const CONFIG_FLAGS = { unverified: 4 } as const;
@@ -176,4 +176,16 @@ export async function setStartup(
       await client.pause(pollMs, call.signal);
     }
   }
+}
+
+/** How the menu's running or last sequence (the setup, a boot's plan) stands: menu.converge mode 0, which starts
+ * nothing. stopped: it ended early, with the menu's words. */
+export async function sequenceReport(
+  client: Client,
+  options: CallOptions = {},
+): Promise<{ readonly state: 'idle' | 'running' | 'stopped' | 'booting'; readonly reason: string }> {
+  const fields = { version: 1, mode: 0, id: '' };
+  const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
+  const r = await client.call('menu.converge', { ...fields, sha256: await sha256(body) }, options);
+  return { state: (['idle', 'running', 'stopped', 'booting'] as const)[r.state] ?? 'idle', reason: r.reason };
 }

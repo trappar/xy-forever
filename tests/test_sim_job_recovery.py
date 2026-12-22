@@ -61,7 +61,7 @@ class Recovery(Switch, unittest.TestCase):
         self.assertEqual(MS.served(self.dev, out=lambda _: None), 0)
         self.assertEqual(self.default(), target)
         self.assertEqual(content(self.root), self.expected(None if official else target))
-        self.assertEqual(self.sim.status()['rw_open'], 0)
+        self.wait(lambda: not self.sim.status()['rw_open'], 'the storage closed')  # just after the cleanup
 
     @pytest.mark.sim
     def test_startup_finishes_then_cleans_intent_and_keeps_usb(self):

@@ -5,6 +5,7 @@
 #include "ui/step_times.hpp" // the steps' expected times
 #include "boot/boot.hpp"
 #include "records/store.hpp"
+#include "content/stock_recovery.hpp"
 #include "link/file_client.hpp"
 #include "link/file_engine.hpp"
 #include "menu/usb_menu.hpp"
@@ -136,7 +137,8 @@ uint32_t pump() {
                 usb_menu::menu_log_event("plan: unfinished:", "it goes on");
                 converge_begin(why_resume);
                 redraw = 1;
-            } else if (base && ((rec.state == xg::none && c->default_index >= c->count) || cset_due(base))) {
+            } else if (base && ((rec.state == xg::none && c->default_index >= c->count) || cset_due(base) ||
+                                recovery_due(base))) {
                 converge_begin(why_tidy);
                 redraw = 1;
             }
@@ -233,6 +235,9 @@ bool menu_state(xyf::menu::State& a) {
         }
         home_moved =
             firmware != a.firmware || marks != a.home_marks || doomed != a.base_marks || deletable != a.base_deletable;
+        const char* recovery = usb_menu::recovery_note();
+        home_moved = home_moved || a.recovery_note != recovery;
+        a.recovery_note = recovery;
         a.base_marks = doomed;
         a.base_deletable = deletable;
         a.firmware = firmware;
@@ -246,7 +251,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.why = why;
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
-    sv.migrated = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
+    sv.verified = sv.migrated = sv.waiting = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
@@ -278,6 +283,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     usb_menu::save_log_begin(); // the save-time log starts at the key
 }
 
+bool setup_or_plan() { return converging() || (!sv.looked && xyf_boot::catalog() && rec.state != xg::failed); }
 bool converging() { return sv.stage != sv_idle && sv.stage != sv_failed; }
 bool saving_startup() { return sv.why == why_persist && converging(); }
 
@@ -335,7 +341,7 @@ uint32_t converge_state() {
 }
 
 const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line (converge_note): what it did
-    if (passes) *passes = sv.stage == sv_boot; // a note (a failure stays), but "No OS found" asks for one
+    if (passes) *passes = sv.stage == sv_boot; // a note (a failure stays)
     if (sv.stage != sv_boot) return sv.reason;
     if (sv.stay) return "Stopped after the changes.";
     if (sv.why == why_resume) return "Stopped changes applied.";
@@ -351,10 +357,7 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
             xg::put(o, "; ");
             xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 in upgrade/.");
         } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and is the startup firmware.");
-        else {
-            xg::put(o, "No OS found: put OP-XY 1.2.1 in upgrade/, then start again.");
-            if (passes) *passes = false;
-        }
+        else { xg::put(o, "Add firmware anytime. Stock recovery is optional."); }
         *o.at = 0;
         return sv.reason;
     }
@@ -538,6 +541,11 @@ bool pack_changing(uint32_t index) {
 }
 
 bool pack_marked(const char* name) {
+    // A mark written by an older build cannot remove the protected entry or unset startup.
+    if (xg::same(name, adopt_id)) {
+        const uint32_t stock = index_of(adopt_id);
+        if (stock != ~0u && base_kept(stock)) return false;
+    }
     uint32_t n = 0;
     const char* marks = pack_value("deleted", n);
     return n && xpk::listed(marks, n, name);

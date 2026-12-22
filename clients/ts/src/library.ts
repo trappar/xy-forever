@@ -193,7 +193,7 @@ export interface FollowOptions {
 }
 
 /** Polls job.status until job ends; done: its status, failed or cancelled: JobError. */
-async function follow(client: Client, job: number, options: FollowOptions): Promise<JobStatus> {
+export async function follow(client: Client, job: number, options: FollowOptions): Promise<JobStatus> {
   const stallMs = options.stallMs ?? 90_000;
   const pollMs = options.pollMs ?? 500;
   let steps = -1,

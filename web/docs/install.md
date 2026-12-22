@@ -31,7 +31,8 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    `previous` with the content as found, the default), reads the add-ons and saves the base, asking nothing
    (power-on stays PLAY held; the step and the installed notice say to hold PLAY for the menu, and the
    installing computer is not asked to be allowed). The page follows it over `job.status` (`plan_step` of
-   `plan_steps`, its label, the copy's bytes), shows the device's allow question if it asks, and once the setup ended and
+   `plan_steps`, its label, its job's `done` of `total`; one bar for all six steps, each its expected time's share, as on
+   the OP-XY's screen: `src/lib/job-bar.ts`), shows the device's allow question if it asks, and once the setup ended and
    the default is a library entry, hands the connection to the app: the page shows every step done and an "XY Forever is installed" notice
    (how to open the menu, and that it is connected now), whose **Open Device** leads to Manage's **Device** page, while the OP-XY stays in its menu (no second power cycle); nothing is removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
    Forever that never starts the setup is named.

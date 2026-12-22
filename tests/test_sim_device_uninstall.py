@@ -125,6 +125,9 @@ class ManagedUninstall(UninstallBase):
     def switch_away(self, catalog):
         # Changes since setup become part of the migrated 1.2.1 set.
         live = self.root / 'content'
+        # As an owner replacing a sealed factory file, detach the live name first.
+        (live / 'op1_factory.json').unlink()
+        (live / 'display/synth.svg').unlink()
         (live / 'op1_factory.json').write_bytes(catalog)
         (live / 'display/synth.svg').write_bytes(b'owner edit')
         inbox = self.root / 'xy-forever/inbox'
@@ -255,6 +258,7 @@ class DeviceUninstall(UninstallBase):
         for path, data in SOURCE_EXTRAS.items():
             (self.root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
             (self.root / 'content' / path).write_bytes(data)
+        (self.root / 'content/op1_factory.json').unlink()  # replace the sealed live alias
         (self.root / 'content/op1_factory.json').write_bytes(SOURCE_BUILT)
         (self.root / 'bootloader.dev').touch()
         folder = self.root / 'xy-forever/saved'

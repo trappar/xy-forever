@@ -36,10 +36,12 @@ const char* last_startup() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && is_base(c->default_index) ? c->items[c->default_index].id : 0;
 }
-// An owner can delete every firmware, including the last one. Deleting the selected
+// The installed stock entry is retained for recovery. Deleting another selected
 // startup without choosing a replacement leaves the OP-XY in the menu.
 const char* base_kept(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (c && i < c->count && xg::same(c->items[i].id, adopt_id) && !(c->items[i].flags & xyf::catalog::flag_pending))
+        return "OP-XY 1.2.1 is kept for recovery.";
     return !c || i >= c->count || !xyf::store::valid_id(c->items[i].id) ? "Can't be deleted." : 0;
 }
 // Library entry i is marked for deletion and the next boot deletes it.

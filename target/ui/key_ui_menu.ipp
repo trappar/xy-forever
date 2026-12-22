@@ -190,6 +190,10 @@ Pass action_effect(Result& r, Menu& m, uint32_t action, bool boots) {
         XYF_SIM_LOG("menu: base picked: %s", app.catalog->items[app.entry].id);
         return pass_next;
     }
+    if (action == uint32_t(Action::check_stock)) {
+        if (xy_forever::usb_menu::check_recovery()) app.base_note = "Stock check unavailable. Try again.";
+        return pass_next;
+    }
     if (action == uint32_t(Action::mark_base)) { // the Firmware page's m4: a delete mark, or its undo
         app.base_note = xy_forever::mods_io::base_mark(app.entry);
         XYF_SIM_LOG("menu: firmware mark: %s: note=%s", app.catalog->items[app.entry].id,

@@ -4,10 +4,11 @@
 // copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing
 // else is read from it). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
+import { Recovery } from '@/manage/recovery.tsx';
 import { startupName } from '@/manage/startup.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
@@ -52,45 +53,48 @@ export default function DevicePage() {
   // the content state only when something is wrong with it (a switch that did not finish, an unknown record)
   const repair = data && !/^(Official content|Content installed)/.test(data.content) ? data.content : null;
   return (
-    <div className="absolute inset-0 flex flex-col justify-end overflow-hidden px-[clamp(20px,5vw,64px)] pt-14 pb-6">
+    <div className="absolute inset-0 flex flex-col overflow-y-auto px-[clamp(20px,5vw,64px)] pt-14 pb-6">
       <DotField quiet={facts} />
       <PageTitle>Device</PageTitle>
-      {data && !work && !outdated && (
-        <div className="absolute top-6 right-8">
-          <UninstallButton onWork={setWork} />
-        </div>
-      )}
-      {info && (
-        <div id="device-facts" ref={setFacts} className="relative flex max-w-[960px] flex-col gap-7">
-          <div className="flex flex-col gap-4">
-            {outdated ? (
-              <p data-testid="outdated" className="m-0 max-w-[640px] text-xl">
-                This site needs a newer XY Forever than your OP-XY runs. Update it to manage your OP-XY here.
-              </p>
-            ) : (
-              <div data-testid="startup" className="flex flex-col gap-1">
-                <span className="text-muted-foreground">Startup</span>
-                <OneLine
-                  data-fact="boots"
-                  className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
-                  text={startupName(lib)}
-                />
-              </div>
-            )}
+      <div ref={setFacts} className="mt-auto">
+        {data && !work && !outdated && (
+          <div className="absolute top-6 right-8">
+            <UninstallButton onWork={setWork} />
           </div>
-          {repair && (
-            <p data-testid="content-state" role="status" className="m-0 text-primary">
-              {repair}
-            </p>
-          )}
-          <div className="min-h-[72px] border-t border-line pt-[22px]">
-            {work ? <WorkLine work={work} /> : null}
-            <div className={cn(work && 'hidden')}>
-              <UpdateRow info={info} onWork={setWork} />
+        )}
+        {info && (
+          <div id="device-facts" className="relative flex max-w-[960px] flex-col gap-5">
+            <div className="flex flex-col gap-4">
+              {outdated ? (
+                <p data-testid="outdated" className="m-0 max-w-[640px] text-xl">
+                  This site needs a newer XY Forever than your OP-XY runs. Update it to manage your OP-XY here.
+                </p>
+              ) : (
+                <div data-testid="startup" className="flex flex-col gap-1">
+                  <span className="text-muted-foreground">Startup</span>
+                  <OneLine
+                    data-fact="boots"
+                    className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
+                    text={startupName(lib)}
+                  />
+                </div>
+              )}
+            </div>
+            {repair && (
+              <p data-testid="content-state" role="status" className="m-0 text-primary">
+                {repair}
+              </p>
+            )}
+            {!outdated && !work && <Recovery />}
+            <div className="min-h-[64px] border-t border-line pt-4">
+              {work ? <WorkLine work={work} /> : null}
+              <div className={cn(work && 'hidden')}>
+                <UpdateRow info={info} onWork={setWork} />
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -320,6 +324,8 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
 }
 
 function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
+  // Both commands use the device's one job slot. Wait for stock verification to finish.
+  const checking = useIsFetching({ queryKey: ['recovery'] }) > 0;
   const uninstall = useAction(async () => {
     if (
       !(await confirmAction(
@@ -359,7 +365,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
     <Button
       variant="ghost"
       aria-label="Uninstall XY Forever"
-      disabled={uninstall.isPending}
+      disabled={uninstall.isPending || checking}
       onClick={() => uninstall.mutate()}
     >
       Uninstall

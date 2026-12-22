@@ -1,6 +1,7 @@
 #ifndef XYF_BLOB_GC_HPP
 #define XYF_BLOB_GC_HPP
 #include "content/blob.hpp"
+#include "content/stock_recovery.hpp"
 #include "content/content.hpp"
 #include "records/manifest.hpp"
 namespace xyf { namespace blob {
@@ -85,9 +86,10 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         n = io.list_one("/yaffs2/xy-forever/firmware", g.entry_skip, name, kind);
         if (n < 0) return -1;
         if (!n) {
-            g.area = 1;
+            g.area = 2;
             g.entry_skip = 0;
-            g.stage = g.live ? 14u : g.overlay ? 12u : 9u;
+            if (!path(g.path, stock_recovery::list, "")) return -1;
+            g.stage = 13;
             return 0;
         }
         ++g.entry_skip;
@@ -173,7 +175,10 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         g.stage = 4;
         return 0;
     case 4:
-        if (g.area) g.stage = 9;
+        if (g.area == 2) {
+            g.area = 1;
+            g.stage = g.live ? 14u : g.overlay ? 12u : 9u;
+        } else if (g.area) g.stage = 9;
         else if (!g.which) {
             g.which = 1;
             g.stage = 1;

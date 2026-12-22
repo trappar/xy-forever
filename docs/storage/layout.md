@@ -26,7 +26,13 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   tmp/pkg-r-<hex>/, .p0 .p1 the boot plan's pack import staging and progress records (kept for the resume while converged.json says plan running)
   tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (jobs.md); swept by the next one
   tmp/cset-<id>             a base's content.sha256 until its rename into firmware/<id>/ (content-set.md); replaced by the next
-  blobs/<sha256>            verified content referenced by firmware and imported sound packs (package-transactions.md)
+  recovery/os.ldr           verified OP-XY 1.2.1 OS image retained independently of the library
+  recovery/backup.ldr       optional owner-supplied OS image, checked before use
+  recovery/content.sha256   verified 1.2.1 factory file list pointing into blobs/
+  edited-121/<path>         an owner's edited factory files that a replaced OP-XY 1.2.1 listed (stock-recovery.md)
+  recovery/checked/         the menu's one check after an upgrade ended without that list (stock-recovery.md)
+  pack-records/.stock-recovery/xyf-pack-v1.sha256  compatibility copy of the recovery list for earlier collectors
+  blobs/<sha256>            verified content referenced by firmware, recovery and imported sound packs (package-transactions.md)
   tmp/put-<size>-<tag>      an upload (file.write_*, MTP SendObject) until A renames it onto its name (/yaffs2 targets only: /fat32 uploads go through a temporary name in their own folder, docs/hardware/fat32.md); swept (below)
   job.json, job.json.old     content intent; menu/service replay or previous-entry undo (jobs.md)
   content-state.json        what /yaffs2/content/ matches, and what XY Forever installed there (below)

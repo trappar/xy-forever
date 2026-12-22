@@ -11,9 +11,10 @@ XYF_SHARED_CONST char pack_refs[] = "xyf-pack-v1.sha256";
 // an imported pack's records (pack_refs and its identity record) live in pack_records/<pack id>/, outside the pack
 // folder the OS reads, and stay there whether the pack is retained or active.
 XYF_SHARED_CONST char pack_records[] = "/yaffs2/xy-forever/pack-records";
+static const uint32_t write_piece = 4096; // bytes per write request (file_client::piece_max)
 struct Copy {
     char source[240], temporary[240], target[240];
-    uint8_t expected[32], buffer[1024];
+    uint8_t expected[32], buffer[8192]; // one read_hash
     xyf_core::hash::Sha256 hash;
     uint32_t stage, count, written;
     int input, output;
@@ -52,6 +53,13 @@ static inline bool begin(Copy& c, const char* source, const char* temporary, con
     name[65] = 0;
     return path(c.source, source, "") && path(c.temporary, temporary, "") && path(c.target, root, name);
 }
+// Copy an immutable blob to a fresh, ordinary file. Skip the existing-blob probe.
+static inline bool begin_restore(Copy& c, const char* source, const char* scratch, const char* destination,
+                                 const uint8_t* expected) {
+    if (!begin(c, source, scratch, expected) || !path(c.target, destination, "")) return false;
+    c.stage = 4;
+    return true;
+}
 static inline bool matches(Copy& c) {
     xyf_core::hash::Digest d;
     if (!c.hash.finish(d)) return false;
@@ -59,8 +67,8 @@ static inline bool matches(Copy& c) {
     for (uint32_t i = 0; i != 32; ++i) diff |= d.bytes[i] ^ c.expected[i];
     return !diff;
 }
-// 0 more, 1 complete, -1 failed. A failed/cut copy leaves only scratch bytes.
-template<class Io> int step(Copy& c, Io& io) {
+// 0 more, 1 already present, 2 ready to publish, -1 failed. A failed/cut copy leaves only scratch bytes.
+template<class Io> int advance(Copy& c, Io& io) {
     int n;
     switch (c.stage) {
     case 0:
@@ -74,12 +82,8 @@ template<class Io> int step(Copy& c, Io& io) {
         c.stage = 1;
         return 0;
     case 1:
-        n = io.read(c.input, c.buffer, sizeof(c.buffer));
-        if (n < 0 || n > int(sizeof(c.buffer))) return -1;
-        if (n) {
-            c.hash.update(c.buffer, uint32_t(n));
-            return 0;
-        }
+        n = io.read_hash(c.input, c.hash);
+        if (n) return n < 0 ? -1 : 0;
         c.stage = matches(c) ? 2u : 15u;
         return 0;
     case 2:
@@ -102,23 +106,24 @@ template<class Io> int step(Copy& c, Io& io) {
         c.stage = 6;
         return 0;
     case 6:
-        n = io.read(c.input, c.buffer, sizeof(c.buffer));
+        n = io.read_hash(c.input, c.hash, c.buffer, sizeof(c.buffer));
         if (n < 0 || n > int(sizeof(c.buffer))) return -1;
         if (!n) {
             c.stage = matches(c) ? 8u : 15u;
             return 0;
         }
-        c.hash.update(c.buffer, uint32_t(n));
         c.count = uint32_t(n);
         c.written = 0;
         c.stage = 7;
         return 0;
-    case 7:
-        n = io.write(c.output, c.buffer + c.written, c.count - c.written);
-        if (n <= 0 || uint32_t(n) > c.count - c.written) return -1;
+    case 7: {
+        const uint32_t left = c.count - c.written, want = left < write_piece ? left : write_piece;
+        n = io.write(c.output, c.buffer + c.written, want);
+        if (n <= 0 || uint32_t(n) > want) return -1;
         c.written += uint32_t(n);
         if (c.written == c.count) c.stage = 6;
         return 0;
+    }
     case 8:
         n = io.close(c.input);
         c.input = -1;
@@ -138,12 +143,8 @@ template<class Io> int step(Copy& c, Io& io) {
         c.stage = 11;
         return 0;
     case 11:
-        n = io.read(c.input, c.buffer, sizeof(c.buffer));
-        if (n < 0 || n > int(sizeof(c.buffer))) return -1;
-        if (n) {
-            c.hash.update(c.buffer, uint32_t(n));
-            return 0;
-        }
+        n = io.read_hash(c.input, c.hash);
+        if (n) return n < 0 ? -1 : 0;
         c.stage = matches(c) ? 12u : 15u;
         return 0;
     case 12:
@@ -152,10 +153,15 @@ template<class Io> int step(Copy& c, Io& io) {
         if (n) return -1;
         c.stage = 13;
         return 0;
-    case 13: return io.rename(c.temporary, c.target) ? -1 : 1;
+    case 13: return 2;
     default: return -1;
     }
 }
+template<class Io> int step(Copy& c, Io& io) {
+    const int result = advance(c, io);
+    return result == 2 ? (io.rename(c.temporary, c.target) ? -1 : 1) : result;
+}
+// Also after a lost link: close then sends nothing, but takes the read still out.
 template<class Io> void abandon(Copy& c, Io& io) {
     if (c.input >= 0) io.close(c.input);
     if (c.output >= 0) io.close(c.output);

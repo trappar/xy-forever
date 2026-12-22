@@ -115,8 +115,8 @@ template<class Io> static void factory_asset(Job& j, Io& io, const uint8_t* hex,
         return;
     }
     if (j.leg == 12) {
-        const int n = io.read(j.fd, j.buffer, chunk);
-        if (n < 0 || n > int(chunk) || (n && !j.sha.update(j.buffer, uint32_t(n)))) {
+        const int n = io.read_hash(j.fd, j.sha);
+        if (n < 0) {
             abandon(j, io);
             return fail(j, io.lost() ? e_link : e_read, 0, a.alias);
         }

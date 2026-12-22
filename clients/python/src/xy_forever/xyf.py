@@ -1,5 +1,6 @@
 """xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (its page: clients/python/README.md).
 
+  xyf recovery [FILE]          check stock recovery or supply the original 1.2.1 .tfw or stock OS .ldr
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
   xyf add FILE.tfw [--startup]  queue an OP-XY firmware for the next start, optionally picking it for startup
   xyf add ZIP [--name NAME]    import an Open-XY builder .zip (from open-xy.com) into the OP-XY's firmware library,
@@ -307,7 +308,7 @@ def stock_target(out):
 
 def stock_os(args, out=print, connect=None):
     """Copies the library entry whose os.ldr is stock OS 1.2.1 (by SHA-256) to the target, checked; never prints it."""
-    from xy_forever import dev_entry
+    from xy_forever import dev_entry, recovery
 
     name, target = 'xyf stock-os', stock_target(args.out)
     try:
@@ -319,10 +320,13 @@ def stock_os(args, out=print, connect=None):
 
     def work(dev, detail):
         start = time.monotonic()
-        entry = dev_entry.stock_entries(dev)[0]
-        code, data = dev.read_all(
-            '%s/%s/os.ldr' % (dev_entry.package_store.LIBRARY, entry), limit=dev_entry.STOCK_BYTES
-        )
+        entry = 'recovery'
+        code, data = dev.read_all(recovery.OS, limit=dev_entry.STOCK_BYTES) if recovery.supported(dev) else (1, b'')
+        if code or sha256_hex(data) != dev_entry.STOCK_SHA256:
+            entry = dev_entry.stock_entries(dev)[0]
+            code, data = dev.read_all(
+                '%s/%s/os.ldr' % (dev_entry.package_store.LIBRARY, entry), limit=dev_entry.STOCK_BYTES
+            )
         if code or len(data) != dev_entry.STOCK_BYTES or sha256_hex(data) != dev_entry.STOCK_SHA256:
             out('%s: failed: %s/os.ldr did not read back as stock OS 1.2.1; run it again' % (name, entry))
             return 1
@@ -337,6 +341,24 @@ def stock_os(args, out=print, connect=None):
         return 0
 
     return session(name, args, work, out, connect or checked_connect)
+
+
+def stock_recovery(args, out=print, connect=None):
+    from xy_forever import recovery
+
+    try:
+        data = args.file.read_bytes() if args.file else None
+        if data is not None:
+            recovery.source(data)
+    except (Refused, OSError) as error:
+        out(f'xyf recovery: refused: {error}')
+        return 2
+
+    def work(dev, detail):
+        recovery.run(dev, data, out, detail)
+        return 0
+
+    return session('xyf recovery', args, work, out, connect or checked_connect)
 
 
 # -- xyf add --------------------------------------------------------------------------------------------
@@ -755,6 +777,8 @@ def parser():
         version='xyf %s (XY Forever protocol %s)' % (version(), speaks()),
     )
     sub = p.add_subparsers(dest='command', required=True, metavar='COMMAND')
+    r = sub.add_parser('recovery', help='check and preserve stock OS 1.2.1 and its factory files')
+    r.add_argument('file', nargs='?', type=Path, help='original 1.2.1 .tfw or verified OS-only .ldr backup')
     s = sub.add_parser(
         'stock-os',
         help="copy the stock OS 1.2.1 os.ldr from the OP-XY's library, for sdk.py build --stock-os",
@@ -834,7 +858,7 @@ def parser():
     st.add_argument(
         '--yes', action='store_true', help='needed for usb mtp_only, which turns serial off (no tool reaches the OP-XY)'
     )
-    for command in (s, a, d, lg, m, st):
+    for command in (s, a, d, lg, m, st, r):
         command.add_argument(
             '--wait', type=float, default=600.0, metavar='S', help='seconds to wait for the OP-XY (default 600)'
         )
@@ -848,7 +872,7 @@ def main(argv=None):
             stream.reconfigure(errors='replace', line_buffering=True)
     args = parser().parse_args(argv)
     commands = {'stock-os': stock_os, 'add': add_firmware_zip, 'dev': dev, 'logs': logs, 'menu': menu}
-    return dict(commands, settings=settings)[args.command](args)
+    return dict(commands, settings=settings, recovery=stock_recovery)[args.command](args)
 
 
 if __name__ == '__main__':

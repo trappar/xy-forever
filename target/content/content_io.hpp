@@ -20,9 +20,9 @@ template<class Io> static uint32_t load(Job& j, Io& io, const char* path, Text& 
         return x_more;
     }
     if (j.sub == 1) {
-        const uint32_t room = cap - t.length, want = room < chunk ? room : chunk;
-        const int got = io.read(j.fd, want ? t.data + t.length : j.buffer, want ? want : 1u);
-        if (got < 0 || uint32_t(got) > (want ? want : 1u) || (!want && got > 0)) {
+        const uint32_t room = cap - t.length;
+        const int got = io.read_hash(j.fd, j.sha, t.data + t.length, room);
+        if (got < 0 || uint32_t(got) > room) {
             const bool lost = io.lost();
             abandon(j, io);
             fail(j, lost ? e_link : got > 0 ? e_size : e_read, 0, path);
@@ -32,7 +32,6 @@ template<class Io> static uint32_t load(Job& j, Io& io, const char* path, Text& 
             j.sub = 2;
             return x_more;
         }
-        j.sha.update(t.data + t.length, uint32_t(got));
         t.length += uint32_t(got);
         return x_more;
     }

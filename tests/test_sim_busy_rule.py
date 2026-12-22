@@ -120,6 +120,8 @@ class PlanStates(I.PackSetup):
 @pytest.mark.sim
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class Uninstalling(UninstallBase):
+    @pytest.mark.gate  # full stock setup and recovery verification before the uninstall probe
+    @pytest.mark.uses('host/sim/')
     def test_uninstall(self):
         self.sim.set('a_slow_ms', 50)
         self.sim.set('hold_clock', 1)  # (tearDown stops the simulator)

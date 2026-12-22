@@ -14,7 +14,7 @@ import re
 import zlib
 from pathlib import Path
 
-from xy_forever import package_records, package_store
+from xy_forever import package_records, package_store, recovery
 from xy_forever.ldr import parse_ldr
 from xy_forever.xyf_entry import ID, ID_RULE, ListError, firmware_document, read_files_sha256
 from xyf_dev.content_manifest import LIST, VERSION, ContentError, list_text, read_version, scan
@@ -31,6 +31,9 @@ HOW = (
 
 
 def configure(sub):
+    stock = sub.add_parser('recovery', help='verify stock recovery and preserve the verified files on the OP-XY')
+    stock.add_argument('file', type=Path, nargs='?', help='original 1.2.1 .tfw or stock .ldr backup')
+    stock.add_argument('--yes-write', action='store_true')
     queue = sub.add_parser('library-import', help='queue a firmware .tfw for the next start')
     queue.add_argument('archive', type=Path)
     queue.add_argument('--yes-write', action='store_true')
@@ -186,6 +189,8 @@ def _remove_workspace(session, entry_id):
 def write(dev, args, files, out=print):
     """One host job over the device's existing single-job exclusion and file primitives."""
     try:
+        if getattr(args, 'command', '') == 'library-remove' and args.id == 'opxy-121' and recovery.supported(dev):
+            raise package_store.StoreError('OP-XY 1.2.1 is kept for stock recovery.')
         with package_store.Session(dev) as session:
             if getattr(args, 'command', 'library-add') == 'library-remove':
                 session.remove(LIBRARY.rstrip('/') + '/' + args.id)

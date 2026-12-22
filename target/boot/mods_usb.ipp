@@ -38,6 +38,13 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
     if (!xpk::inputs_ok(packs, n)) return xyf::usbp::s_bad_request;
     const uint32_t code = remote_set(flags, mods, reason);
     if (code != s_ok) return code;
+    uint32_t marks = 0;
+    const char* deleted = xg::value(packs, n, "deleted", marks);
+    const uint32_t stock = index_of(adopt_id);
+    if (deleted && xpk::listed(deleted, marks, adopt_id) && stock != ~0u && base_kept(stock)) {
+        reason = base_kept(stock);
+        return xyf::usbp::s_refused;
+    }
     const char* saved = config_startup();
     if (!xg::same(base, saved ? saved : "")) {
         reason = "Another base is saved now: read the saved inputs again.";

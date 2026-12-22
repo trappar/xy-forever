@@ -1,3 +1,4 @@
+#include "menu/usb_menu_recovery.hpp"
 // XY Forever USB service (usb_menu.hpp): The MTP session.
 #include "menu/usb_menu_mtp_session.hpp"
 #include "menu/usb_menu_transport.hpp"
@@ -30,6 +31,7 @@ volatile U32 mtp_on XYF_DATA = 0; // the session is enabled
 static uint32_t mtp_window() { // the first change: A's write window
     if (external_change_blocked()) return P::s_busy;
     sweep_yield();
+    recovery_checked = recovery_os = recovery_content = 0;
     U32 code = enter_writes();
     if (code == P::s_ok) {
         storage_used = 1;

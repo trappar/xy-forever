@@ -497,6 +497,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertFalse(any('--to os' in c for c in self.dev.calls))
         self.assertFalse(any(c.startswith(('guard', 'test-hang')) for c in self.dev.calls))  # no guard step anywhere
         self.assertFalse(self.dev.hold)
+        self.assertEqual(self.keepalive.stops, 1)
         self.assertEqual(self.keepalive.started, [self.folder])
 
     def build(self, image=IMAGE, name='build', version='0.1.0'):

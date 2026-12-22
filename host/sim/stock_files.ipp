@@ -106,7 +106,10 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
     if ((write || create || truncate) && !media(error)) return fail(error);
     if ((create || truncate) && write_fault(0, error, false)) return fail(error);
     struct stat st;
-    if (!stat(where.c_str(), &st) && S_ISDIR(st.st_mode)) return fail(21);
+    if (!stat(where.c_str(), &st)) {
+        if (S_ISDIR(st.st_mode)) return fail(21);
+        if (!(st.st_mode & 0777)) return fail(5); // a test's unreadable file (chmod 0), whoever runs the simulator
+    }
     const int flags =
         (write ? O_RDWR : O_RDONLY) | (create ? O_CREAT : 0) | (truncate ? O_TRUNC : 0) | (exclusive ? O_EXCL : 0);
     const int fd = open(where.c_str(), flags, mode);

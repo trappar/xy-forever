@@ -17,6 +17,7 @@ import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { AskDialog } from '@/app/ask.tsx';
 import { useConnection } from '@/link/connection.ts';
+import { Recovery } from '@/manage/recovery.tsx';
 import { useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
 import { disconnect, useAction } from '@/link/device.ts';
 import { openManage } from '@/link/detect.ts';
@@ -187,7 +188,11 @@ function InstalledDialog() {
   };
   return (
     <Dialog open={installed} onOpenChange={(open) => !open && close()}>
-      <DialogContent data-testid="installed" aria-describedby={undefined} className="gap-6 p-8 sm:max-w-[540px]">
+      <DialogContent
+        data-testid="installed"
+        aria-describedby={undefined}
+        className="max-h-[92dvh] gap-6 overflow-y-auto p-8 sm:max-w-[540px]"
+      >
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
           <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
@@ -196,9 +201,7 @@ function InstalledDialog() {
               <span className="block">
                 Hold PLAY while switching your <OpXy /> on to open the XY Forever menu.
               </span>
-              <span className="block text-muted-foreground">
-                Without it, your <OpXy /> starts as usual.
-              </span>
+              <span className="block text-muted-foreground">Without it, your chosen startup firmware runs.</span>
             </span>
           </li>
           <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
@@ -211,6 +214,7 @@ function InstalledDialog() {
             </span>
           </li>
         </ol>
+        <Recovery setup />
         <div className="flex justify-end">
           <Button variant="default" onClick={close}>
             Open Device

@@ -18,8 +18,11 @@ ticks each step as it sees it happen:
 
 1. **Open file transfer.** Hold COM while you power on, then press 3 (dev menu) and 2 (Mac) or 3 (Windows). If you
    don't see "3. dev menu", the page can switch it on for you.
-2. **Send XY Forever.** On a Mac the page copies it for you. On Windows you download `os.ldr` and drag it onto the
-   OP-XY in File Explorer; the page says exactly where.
+2. **Send XY Forever.** On a Mac the page checks the OS files, keeps a copy of your previous firmware and
+   verifies each copy. For manual file transfer, first save the top-level `os.ldr` and `previous-os.ldr` on
+   your computer if present. Rename the original `os.ldr` to `previous-os.ldr` on the OP-XY, moving an older
+   backup to your computer first if necessary. Keep a copy of `upgrade/firmware/blackfin/bin/os.ldr` too if
+   present. Leave `upgrade` untouched. Drag the downloaded `os.ldr` to the top level.
 3. **Write, then restart.** Press 2 to leave file transfer, 5 to write, then switch the OP-XY off and on.
 
 If a step takes a while, the page opens help for it by itself.
@@ -28,12 +31,17 @@ If a step takes a while, the page opens help for it by itself.
 
 The first start opens the XY Forever menu and sets itself up there, asking nothing:
 
-- your OP-XY's own OS 1.2.1 is added to the firmware library;
+- your OP-XY’s own OS 1.2.1 is added to the firmware library if available,
 - the OS you were running before, if it wasn't stock 1.2.1 (an Open-XY build, say), is kept with its content and
   stays the one that starts;
 - your sound packs are found and kept.
 
-When the setup ends the menu stays open, and the website shows "XY Forever is installed".
+When setup ends, the menu stays open and the website shows “XY Forever is installed”. If you have no firmware
+yet, use [Firmware](website.md#firmware) to add one and choose it for startup.
+
+On builds with [stock recovery](website.md#stock-recovery), setup also checks for OS 1.2.1 and its factory
+files. A complete original set needs no download. If anything is missing, you can add it now or later on
+**Device**. You can continue either way.
 
 From then on, a plain power-on starts your firmware as before. **Hold ▶ (PLAY) at power-on** to open the menu.
 

@@ -31,7 +31,7 @@ const INFO: Record<string, string> = { type: 'firmware', name: 'OP-XY', version:
 /** XY Forever as its setup leaves it: no job, the stock entry in the library and the default. */
 function installed(): Client {
   const fake = {
-    info: { version: '0.1.0', image: 'abcd1234', serial: 'X1' },
+    info: { version: '0.1.0', image: 'abcd1234', serial: 'X1', hello: { answers: () => false } },
     connected: true,
     onAsk: () => {},
     close: async () => {

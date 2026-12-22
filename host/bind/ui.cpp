@@ -387,12 +387,12 @@ void bind_mods(nb::module_ m) {
         const std::string n(name);
         return unsigned(n == "content" ? st::content_ms : n == "record" ? st::record_ms : 0u);
     });
-    // the first start's step i of 5 by its expected time (mods_save setup_step)
+    // the first start's step i of setup_steps by its expected time (mods_save setup_step)
     m.def("mods_setup_weights", [](unsigned i) {
         namespace st = xyf::step_times;
-        run.plan_before = st::before(st::setup_ms, i - 1, 5);
+        run.plan_before = st::before(st::setup_ms, i - 1, st::setup_steps);
         run.plan_weight = st::setup_ms[i - 1];
-        run.plan_total = st::before(st::setup_ms, 5, 5);
+        run.plan_total = st::before(st::setup_ms, st::setup_steps, st::setup_steps);
     });
     // a plan's step now of steps (mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
     // the running job's done of total (mb: bytes, as an adoption's; phase: its pass)

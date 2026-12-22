@@ -1,6 +1,6 @@
 // Install from the web app: every refusal and guidance branch, the release pin, te-boot over a fake Web MIDI,
 // the Mac copy over a fake WebUSB MTP device, and reading XY Forever's own setup over a fake client. The page never
-// reads the stock os.ldr: XY Forever adopts it on the device (e2e/install-sim.e2e.ts runs that against the simulator).
+// writes to upgrade/. It verifies a stock copy before deciding what to preserve.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { OLDEST_PROTOCOL, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever';
@@ -11,13 +11,9 @@ import {
   OFFICIAL_121_TFW,
   PREVIOUS_PATH,
   STOCK_121,
-  STOCK_KB,
-  STOCK_MISSING,
+  BACKUP_PATH,
   STOCK_PATH,
-  STOCK_WRONG,
   bootVerdict,
-  keepsPrevious,
-  keepsTop,
   needBytes,
   sha256Hex,
   spaceVerdict,
@@ -29,6 +25,8 @@ import {
   FOUND_FILE,
   PREVIOUS,
   PREVIOUS_DETAIL,
+  SETUP_FILE,
+  SETUP_SCHEMA,
   foundWords,
   installState,
   otherImage,
@@ -82,11 +80,6 @@ describe('te-boot identity', () => {
 });
 
 describe('the stock os.ldr and free storage', () => {
-  it('asks for an official 1.2.1 reinstall when the stock file is missing', () => {
-    expect(STOCK_MISSING.kind).toBe('reinstall');
-    expect(STOCK_MISSING.detail).toMatch(/factory reset/);
-    expect(STOCK_MISSING.detail).toMatch(/Reinstall teenage engineering's OS 1\.2\.1/);
-  });
   it('refuses low storage with both numbers', () => {
     expect(needBytes(300_000)).toBe(300_000 + STOCK_121.bytes + HEADROOM);
     const v = spaceVerdict(1_000_000, needBytes(300_000));
@@ -243,14 +236,14 @@ const OLDER_XYF = new TextEncoder().encode('older XY Forever: /yaffs2/xy-forever
 const OTHER_OS = new TextEncoder().encode('OPEN 0.0.6-1.2.1'); // Open-XY, say
 
 describe('the Mac copy over WebUSB MTP', () => {
-  it('checks that the stock file is there, copies os.ldr to the top level and reads it back; never reads the stock file', async () => {
+  it('checks the stock bytes, copies os.ldr to the top level and reads it back', async () => {
     const usb = new FakeUsb({ [STOCK_PATH]: STOCK, 'os.ldr': OLDER_XYF }, ROOMY);
     const steps: string[] = [];
     await copyOverMtp(usb, IMAGE, (text) => steps.push(text));
     expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
     expect(usb.find(STOCK_PATH)!.data).toBe(STOCK); // untouched (toEqual walks its 2.3 MB byte by byte)
     expect(usb.find(PREVIOUS_PATH)).toBeUndefined(); // an older XY Forever is not kept
-    expect(usb.reads).toEqual(['os.ldr', 'os.ldr']); // the one there, then our copy read back; the stock os.ldr never
+    expect(usb.reads).toEqual(['os.ldr', 'os.ldr', 'os.ldr']); // root, upgrade, new root
     expect(steps).toContain('Checking the copy...');
   });
   it('keeps another OS as previous-os.ldr (read back) before copying, even with no stock file', async () => {
@@ -265,34 +258,44 @@ describe('the Mac copy over WebUSB MTP', () => {
     await copyOverMtp(usb, OLDER_XYF);
     expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
   });
-  it('keeps neither stock 1.2.1 nor an XY Forever', async () => {
-    expect(await keepsPrevious(OTHER_OS)).toBe(true);
-    expect(await keepsPrevious(OLDER_XYF)).toBe(false);
-    expect(await keepsPrevious(new Uint8Array())).toBe(false);
-    expect(needBytes(100, 10)).toBe(100 + STOCK_121.bytes + 10 + HEADROOM); // previous-os.ldr, moved into its entry
+  it('continues without a verified stock OS, including a wrong file of the right size', async () => {
+    for (const files of [{}, { [STOCK_PATH]: STOCK.subarray(1) }, { [STOCK_PATH]: STOCK }]) {
+      const usb = new FakeUsb(files, ROOMY);
+      expect(await copyOverMtp(usb, IMAGE)).toBe(false);
+      expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
+    }
   });
-  it('keeps a stock 1.2.1 top-level OS when upgrade/ has none; never an XY Forever', () => {
-    expect(keepsTop('stock', null)).toBe(true);
-    expect(keepsTop('stock', STOCK_121.bytes - 1)).toBe(true);
-    expect(keepsTop('stock', STOCK_121.bytes)).toBe(false); // upgrade/'s copy becomes OS 1.2.1: no second copy
-    expect(keepsTop('other', STOCK_121.bytes)).toBe(true);
-    expect(keepsTop('xyf', null)).toBe(false);
-    expect(keepsTop('none', null)).toBe(false);
+  it('keeps the only stock copy and the previous OS even when upgrade holds a different OS of the same size', async () => {
+    const original = STOCK_121.sha256;
+    const digest = await sha256Hex(STOCK);
+    Object.assign(STOCK_121, { sha256: digest }); // use synthetic bytes for the stock pin
+    try {
+      for (const root of [STOCK, OTHER_OS]) {
+        const usb = new FakeUsb(
+          {
+            'os.ldr': root,
+            [PREVIOUS_PATH]: root === STOCK ? OTHER_OS : STOCK,
+            [STOCK_PATH]: new Uint8Array(STOCK.length),
+          },
+          ROOMY,
+        );
+        expect(await copyOverMtp(usb, IMAGE)).toBe(true);
+        expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
+        expect(await sha256Hex(usb.find(BACKUP_PATH)!.data)).toBe(digest);
+        expect(usb.reads.indexOf('backup.ldr')).toBeLessThan(usb.reads.lastIndexOf('os.ldr'));
+      }
+      const single = new FakeUsb({ 'os.ldr': STOCK }, ROOMY);
+      expect(await copyOverMtp(single, IMAGE)).toBe(true);
+      expect(await sha256Hex(single.find(PREVIOUS_PATH)!.data)).toBe(digest);
+    } finally {
+      Object.assign(STOCK_121, { sha256: original });
+    }
   });
-  it('stops on a missing stock file, with no other OS to keep, before anything is copied', async () => {
-    const usb = new FakeUsb({ 'content/op1_factory.json': new Uint8Array(3) }, ROOMY);
-    const stop = await copyOverMtp(usb, IMAGE).catch((e: unknown) => e);
-    expect((stop as InstallStop).verdict.kind).toBe('reinstall');
-    expect(usb.find('os.ldr')).toBeUndefined();
-  });
-  it('stops on a stock file of another size before anything is copied', async () => {
-    const usb = new FakeUsb({ [STOCK_PATH]: STOCK.subarray(1) }, ROOMY);
-    const stop = await copyOverMtp(usb, IMAGE).catch((e: unknown) => e);
-    expect((stop as InstallStop).verdict).toBe(STOCK_WRONG);
-    expect(STOCK_WRONG.detail).toContain('(2,318 KB)');
-    expect(STOCK_KB).toBe('2,318 KB');
-    expect(usb.find('os.ldr')).toBeUndefined();
-    expect(usb.reads).toEqual([]);
+  it('leaves conflicting custom OS copies alone', async () => {
+    const usb = new FakeUsb({ 'os.ldr': OTHER_OS, [PREVIOUS_PATH]: IMAGE }, ROOMY);
+    await expect(copyOverMtp(usb, OLDER_XYF)).rejects.toThrow(/Two different/);
+    expect(usb.find('os.ldr')!.data).toBe(OTHER_OS);
+    expect(usb.find(PREVIOUS_PATH)!.data).toBe(IMAGE);
   });
   it('stops on low storage', async () => {
     const usb = new FakeUsb({ [STOCK_PATH]: STOCK }, 2 * 1024 * 1024);
@@ -322,11 +325,16 @@ class FakeClient {
   defaultEntry: string | null = null;
   /** xy-forever/found.json, or null: none. */
   found: Uint8Array | null = null;
-  info = { image: 'abcd1234' };
+  /** xy-forever/onboarding.json's state, or null: none. */
+  setup: string | null = null;
+  /** menu.converge's report: 1 the sequence runs, 2 it stopped with this reason. */
+  converge = { state: 0, reason: '' };
+  info = { image: 'abcd1234', hello: { answers: () => false } };
   connected = true;
   log: string[] = [];
   async call(name: string): Promise<Record<string, unknown>> {
     this.log.push(name);
+    if (name === 'menu.converge') return { version: 1, job: 0, ...this.converge };
     if (name !== 'job.status') throw new Error(`unexpected ${name}`);
     if (!this.job) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
     const detail = new Uint8Array(32);
@@ -372,6 +380,7 @@ class FakeClient {
   async readFile(path: string): Promise<Uint8Array> {
     this.log.push(`read ${path}`);
     this.busy();
+    if (path === SETUP_FILE && this.setup) return nativeRecord(SETUP_SCHEMA, { state: this.setup });
     if (path !== FOUND_FILE || this.found === null)
       throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
     return this.found;
@@ -387,13 +396,40 @@ describe("XY Forever's own setup, read over Web Serial", () => {
   const state = async (c: FakeClient): Promise<unknown> =>
     installState(c as unknown as Client, { ...(await pinOf(IMAGE)), image: 'abcd1234' }).catch((e: unknown) => e);
 
+  it('a recovery-capable OP-XY is installed only once its setup record says done, with or without a startup OS', async () => {
+    const c = new FakeClient();
+    c.info.hello.answers = () => true;
+    expect(await state(c)).toEqual({ kind: 'waiting', other: false }); // the setup has not begun
+    c.setup = 'running';
+    c.converge = { state: 1, reason: '' };
+    expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+    c.info_txt = INFO; // a resumed setup: the default is there already
+    c.defaultEntry = ENTRY;
+    expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+    c.info_txt = c.defaultEntry = null;
+    c.job = { phase: 9, done: 0, total: 0, error: 4, detail: PREVIOUS_DETAIL, plan: [2, 5, 'Adding firmware'] };
+    expect(await state(c)).toMatchObject({ kind: 'onboarding' });
+    c.job.plan = [0, 0, '']; // between two steps, or stopped: the job alone does not tell
+    expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+    c.converge = { state: 2, reason: 'Failed: the content could not be read (4).' };
+    expect(await state(c)).toMatchObject({
+      kind: 'refused',
+      verdict: { detail: expect.stringContaining('"Failed: the content could not be read (4)."') },
+    });
+    c.converge = { state: 0, reason: '' };
+    c.setup = 'done'; // no OS found: the owner still reaches Device and Firmware
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: null });
+    c.info_txt = INFO;
+    c.defaultEntry = ENTRY;
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
+  });
   it('installed once the stock entry is in the library and is the default, whatever image runs', async () => {
     const c = new FakeClient();
     c.info_txt = INFO;
     c.defaultEntry = ENTRY;
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' };
     expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
-    c.info = { image: 'ffffffff' };
+    c.info = { ...c.info, image: 'ffffffff' };
     c.job = null;
     expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     expect(c.log.every((l) => l === 'job.status' || l.startsWith('entry') || l.startsWith('read'))).toBe(true); // reads only
@@ -507,7 +543,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
     c.info_txt = INFO; // the entry, not yet the default
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
-    c.info = { image: 'ffffffff' };
+    c.info = { ...c.info, image: 'ffffffff' };
     expect(await state(c)).toEqual({ kind: 'waiting', other: true });
     expect(otherImage('ffffffff', await pinOf(IMAGE)).title).toBe('Another XY Forever is running');
   });

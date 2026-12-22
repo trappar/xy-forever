@@ -148,6 +148,8 @@ const char* content_undo();
 // default_id unless it is that already ("" or 0: not changed).
 uint32_t content_switch(const char* id);
 uint32_t factory_adopt();
+uint32_t check_recovery();
+const char* recovery_note();
 // content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
 uint32_t content_switch_once(const char* id);
@@ -296,6 +298,7 @@ void settings_now();
 // opens at every start and the setup runs again. No question: power-on stays as settings.json says (absent:
 // PLAY held for the menu).
 void setup_end();
+bool setup_ending(); // that record is not seen written yet
 bool serial_off();
 bool mtp_off();
 // A key event (key_ui on_key; injected: the host's KEY command). While the trust question is open it takes every key

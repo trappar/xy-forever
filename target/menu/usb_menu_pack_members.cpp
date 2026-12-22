@@ -7,6 +7,9 @@
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_pack_import.hpp"
 #include "menu/usb_menu_install.hpp"
+#include "menu/usb_menu_adopt.hpp"
+#include "menu/usb_menu_recovery.hpp"
+#include "content/stock_recovery.hpp"
 namespace usb_service {
 static U32 pack_import_member(PackImportJob& j) {
     const auto& member = j.entries[j.member++];
@@ -423,10 +426,19 @@ static void pack_import_step(PackImportJob& j) {
         break;
     case ps_publish:
         if (j.firmware.id[0]) {
-            if (j.io.rename(j.staging, j.target)) code = P::s_storage;
-            else {
-                j.created = false;
-                code = firmware_baseline(j);
+            if (j.repair) {
+                if (j.io.rmdir(j.staging)) code = P::s_storage;
+                else j.created = false;
+                // a cut can have left an intact entry with the previous baseline
+                if (!code && !xt::same(j.source_name, sr::upload)) code = firmware_baseline(j);
+            } else {
+                if (j.replace) code = firmware_keep_edits(j);
+                if (!code && ((j.replace && firmware_retire(j)) || j.io.rename(j.staging, j.target)))
+                    code = P::s_storage;
+                if (!code) {
+                    j.created = false;
+                    code = firmware_baseline(j);
+                }
             }
         } else code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;

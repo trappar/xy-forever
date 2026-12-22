@@ -100,6 +100,14 @@ to it (`UPDATE_COMMANDS`:
 sent. A command the device's `hello` does not list (`cmds`: a build without it) throws `update_required` naming it,
 before anything is sent; so does a command a newer 1.x device retired (it leaves `cmds`).
 
+## Stock recovery
+
+If `recoverySupported(client)`, `await checkRecovery(client)` returns the verified OS and factory content status
+independently. Pass `{ refresh: true }` to check and preserve current files again. With the owner’s chosen bytes,
+`await supplyRecovery(client, data)` accepts the exact 1.2.1 archive (queued until restart) or OS-only backup
+(checked immediately). `await backupStockOs(client)` returns verified OS bytes. Retain the original archive for
+the factory files.
+
 ## Developing in this repository
 
 `clients/ts` is a pnpm workspace package; [XY Forever's web app](../../web/README.md) uses it as `workspace:*`, from

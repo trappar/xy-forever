@@ -5,6 +5,7 @@
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
+#include "menu/usb_menu_recovery.hpp"
 #include "menu/usb_menu_workspace.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_adopt_content.hpp"
@@ -92,6 +93,15 @@ const char* content_undo() {                                             // the 
                                "Content switch: could not start.";
 }
 uint32_t content_switch(const char* id) { return content_begin(id, true, false); }
+uint32_t check_recovery() { return recovery_begin(); }
+const char* recovery_note() {
+    if (job_kind == 1 && job_state == job_busy && cslot().verify_stock) return "Checking stock recovery...";
+    if (!recovery_checked) return "m3 checks optional stock recovery.";
+    if (recovery_os)
+        return recovery_content ? "Stock OS and factory files verified." : "Stock OS verified. Factory files missing.";
+    return recovery_content ? "Factory files verified. Stock OS missing." :
+                              "Optional stock OS and factory files missing.";
+}
 uint32_t factory_adopt() {
     if (content_unfinished()) return P::s_busy;
     const uint32_t code = content_begin("opxy-121", true, false);

@@ -32,20 +32,21 @@ vi.stubGlobal(
 /** XY Forever as the page reads it: job.status (the plan's step), the stock entry, the default. */
 class Device {
   plan: [number, number, string] | null = null;
+  running: [number, number] | null = null; // the step's job: done of total
   entry = false;
   image = PIN.image;
   connected = true;
   get info() {
-    return { image: this.image, version: '0.2.0' };
+    return { hello: { answers: () => false }, image: this.image, version: '0.2.0' };
   }
   async call(): Promise<Record<string, unknown>> {
     if (!this.plan) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
     const [step, steps, label] = this.plan;
     return {
       job: 1,
-      phase: step === 2 ? 5 : 8,
-      done: step === 2 ? 1000 : 0,
-      total: step === 2 ? STOCK_121.bytes : 0,
+      phase: this.running ? 1 : step === 2 ? 5 : 8,
+      done: this.running?.[0] ?? (step === 2 ? 1000 : 0),
+      total: this.running?.[1] ?? (step === 2 ? STOCK_121.bytes : 0),
       error: 0,
       code: 0,
       elapsed_ms: 0,
@@ -148,6 +149,10 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
     expect(v()).toMatchObject({ found: true, current: 3 });
     expect(v().setup).toMatchObject({ step: 2, steps: 4, fraction: 1000 / STOCK_121.bytes, note: '' });
+    await vi.advanceTimersByTimeAsync(WAIT_START_MS);
+    device.plan = null; // a look between the last job and the record: the setup did start
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(v().problem).toBeNull();
     device.entry = true;
     device.plan = [4, 4, 'Saving the base'];
     await vi.advanceTimersByTimeAsync(POLL_MS);
@@ -156,6 +161,26 @@ describe('the live checklist', () => {
     device.plan = null; // it ends on its own, asking nothing
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(handed).toEqual([[true, BOOTS_121]]); // Device, while the OP-XY stays in its menu
+  });
+
+  it("shows one bar for the setup's six steps, each its share of the time, which never goes back", async () => {
+    const { flow, device, v, answer } = setup();
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    const seen: number[] = [];
+    const at = async (step: number, done: number, total: number) => {
+      device.plan = [step, 6, 'a step'];
+      device.running = [done, total];
+      await vi.advanceTimersByTimeAsync(3000);
+      seen.push(v().setup!.fraction!);
+    };
+    answer();
+    await at(3, 50, 100);
+    await at(4, 0, 0); // its size not known yet
+    await at(4, 100, 200);
+    await at(4, 0, 100); // another job in the same step
+    await at(6, 0, 1);
+    expect(seen.map((f) => Math.round(f * 1000))).toEqual([69, 124, 558, 558, 992]);
   });
 
   it('a write stuck on "looking for /os.ldr", redone from the dev menu without file transfer: XY Forever answering still ticks and hands off', async () => {

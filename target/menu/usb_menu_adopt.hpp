@@ -256,6 +256,16 @@ static inline const uint8_t* official_digest(bool catalog) {
 #endif
     return catalog ? usb_menu::official_catalog_sha256 : usb_menu::official_list_sha256;
 }
+// All official files' bytes, for a job's progress. In the simulator, XYF_SIM_OFFICIAL_BYTES="<n>" replaces it.
+static inline U32 official_bytes() {
+#if defined(XYF_SIM)
+    const char* e = getenv("XYF_SIM_OFFICIAL_BYTES");
+    U32 n = 0;
+    for (; e && *e >= '0' && *e <= '9'; ++e) n = n * 10 + U32(*e - '0');
+    if (n) return n;
+#endif
+    return usb_menu::official_files_bytes;
+}
 #if defined(XYF_SIM)
 const char* sim_official();
 #endif

@@ -18,7 +18,8 @@ struct Io {
     std::map<std::string, std::string> files;
     std::map<int, Handle> handles;
     std::set<std::string> dirs;
-    int next = 0;
+    int next = 0, writes = 0, short_at = 0, full_at = 0; // the write that takes half, the one refused (1: the first)
+    bool damage = false;                                 // what is written lands wrong
     int open(const char* p, bool write) {
         if (!write && !files.count(p)) return -2;
         if (write) files[p] = "";
@@ -37,8 +38,20 @@ struct Io {
         h.at += count;
         return int(count);
     }
+    int read_hash(int fd, xyf_core::hash::Sha256& sha, uint8_t* out = 0, uint32_t room = 0) {
+        uint8_t piece[8192];
+        const int n = read(fd, piece, sizeof(piece));
+        if (n <= 0 || (out && uint32_t(n) > room)) return n;
+        if (out) memcpy(out, piece, size_t(n));
+        return sha.update(piece, uint32_t(n)) ? n : -1;
+    }
     int write(int fd, const uint8_t* data, uint32_t n) {
-        files[handles.at(fd).path].append(reinterpret_cast<const char*>(data), n);
+        REQUIRE(n <= b::write_piece);
+        if (++writes == full_at) return -1;
+        if (writes == short_at) n /= 2;
+        std::string& file = files[handles.at(fd).path];
+        file.append(reinterpret_cast<const char*>(data), n);
+        if (damage) file.back() ^= 1;
         return int(n);
     }
     int mkdir(const char* p) {
@@ -139,7 +152,7 @@ static int collect(Io& io, int stop = -1) {
 
 TEST_CASE("copy, gc, shared references and every cut") {
     Io seed;
-    seed.files["/source"] = std::string(2500, 'x');
+    for (int i = 0; i != 13000; ++i) seed.files["/source"] += char(i % 251); // two reads, 4 KiB writes, a short end
     Io completed = seed;
     const int copies = copy(completed);
     REQUIRE((copies > 10 && completed.files.at(blob(seed.files.at("/source"))) == seed.files.at("/source")));
@@ -151,6 +164,18 @@ TEST_CASE("copy, gc, shared references and every cut") {
                  io.files.at(blob(seed.files.at("/source"))) == seed.files.at("/source")));
         REQUIRE((copy(io) >= 0 && io.files.at(blob(seed.files.at("/source"))) == seed.files.at("/source")));
     }
+    REQUIRE(completed.writes == 4);
+    for (int at = 1; at <= completed.writes; ++at) {
+        Io io = seed;
+        io.short_at = at; // the rest goes in the next write
+        REQUIRE((copy(io) > 0 && io.files.at(blob(seed.files.at("/source"))) == seed.files.at("/source")));
+        io = seed;
+        io.full_at = at;
+        REQUIRE((copy(io) == -1 && !io.files.count(blob(seed.files.at("/source")))));
+    }
+    Io damaged = seed;
+    damaged.damage = true;
+    REQUIRE((copy(damaged) == -1 && !damaged.files.count(blob(seed.files.at("/source"))))); // the read-back's
     Io corrupt = seed;
     corrupt.files[blob(seed.files.at("/source"))] = "wrong";
     REQUIRE(copy(corrupt) == -1); // Never bless an existing blob just because its name matches.

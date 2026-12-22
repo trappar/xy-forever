@@ -139,3 +139,6 @@ class Paths(unittest.TestCase):
         self.assertEqual(native.path_hashes(), want)
         self.assertTrue(all(native.listed(p) for p in listed))
         self.assertFalse(native.listed('display/fm2op.svg'))
+        sizes = MANIFEST.with_name('content.sizes').read_text().splitlines()
+        size = re.search(r'official_files_bytes = (\d+)', HEADER.read_text()).group(1)
+        self.assertEqual(int(size), sum(int(line.split()[0]) for line in sizes))

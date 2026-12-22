@@ -17,10 +17,11 @@ import { CONTENT_STATE, CONTENT_STATE_OLD, LIBRARY_ROOT, TMP_ROOT } from './path
 import { infoValues, libraryBases, listPaths, makeDefault, pendingFirmware } from './library.ts';
 import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
+import { STOCK_SHA256 } from './open-xy-zip.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
-import { MAX_FIRMWARE, MAX_LIBRARY, crc32 } from './v1.ts';
+import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32 } from './v1.ts';
 import { isXyfError } from './errors.ts';
 
 /** The kind of a bare custom firmware entry added here. */
@@ -30,6 +31,10 @@ const OPEN_XY_KIND = 'open-xy';
 const OPEN_XY_CONTENT = 'open-xy';
 /** The original stock OS 1.2.1 library id. */
 export const STOCK_ID = 'opxy-121';
+/** SHA-256 of the whole original opxy_firmware_1_2_1.tfw, whatever its file name and outer header say. */
+export const STOCK_ARCHIVE_SHA256 = '23ef2b1ddd4e6aa1d7926d79f4c0b6df2583575959109d6f1293b5f92f787fbb';
+/** SHA-256 of OS 1.2.1's content.sha256 with every factory file as shipped (the device's official_list_sha256). */
+export const STOCK_LIST_SHA256 = '93cca07027e1f619fb00ed96475fd62b5ec0903663e4ae2c1b8c4a7e6cb548ff';
 /** The largest os.ldr a tool adds to the OP-XY's library (protocol constant `max_firmware`). */
 export const MAX_IMAGE = MAX_FIRMWARE;
 /** Library entries (protocol constant `max_library`): a new one is refused at this many. */
@@ -506,8 +511,25 @@ export async function addOpenXyFirmware(
   return { id, name, replaced: 'replace' in target, switched };
 }
 
+/** Whether the library's OP-XY 1.2.1 still holds the original OS and content list, hashed on the OP-XY. */
+async function stockIntact(client: Client, options: CallOptions): Promise<boolean> {
+  for (const [file, size, expected] of [
+    ['os.ldr', MAX_IMAGE, STOCK_SHA256],
+    ['content.sha256', 1 << 20, STOCK_LIST_SHA256],
+  ] as const) {
+    try {
+      if (hex(await client.fileSha256(`${LIBRARY_ROOT}/${STOCK_ID}/${file}`, size, options)) !== expected) return false;
+    } catch (error) {
+      if (isXyfError(error, 'not_found')) return false;
+      throw error;
+    }
+  }
+  return true;
+}
+
 /** Sends an OP-XY firmware .tfw for the next start, leaving the startup pick alone. An installed or queued
- * version is returned without writing. Call setStartup with the returned id to pick it for that start. */
+ * version is returned without writing, except that the original 1.2.1 .tfw is sent again when the OP-XY's 1.2.1 is
+ * damaged or changed: the next start replaces it. Call setStartup with the returned id to pick it for that start. */
 export async function addFirmwareTfw(
   client: Client,
   data: Uint8Array,
@@ -520,7 +542,14 @@ export async function addFirmwareTfw(
   const { onProgress: _progress, onCheck: _check, ...call } = transfer;
   const bases = await libraryBases(client, call);
   const existing = bases.find((e) => e.id === entry.id);
-  if (existing) {
+  // OP-XY 1.2.1 can't be deleted where it is kept for recovery, so its original .tfw replaces it instead.
+  const repair =
+    existing?.id === STOCK_ID &&
+    !existing.pending &&
+    client.info.hello.answers(TYPE['boot.recovery']) &&
+    hex(await sha256(data)) === STOCK_ARCHIVE_SHA256 &&
+    (existing.kind !== 'official' || !(await stockIntact(client, call)));
+  if (existing && !repair) {
     if (existing.kind !== 'official') throw new Error(`${entry.id} is in use. Remove it before adding ${entry.name}.`);
     if (!existing.pending) return { ...entry, outcome: 'installed' as const };
     transfer.onCheck?.();
@@ -532,21 +561,41 @@ export async function addFirmwareTfw(
       );
     return { ...entry, outcome: 'pending' as const };
   }
-  if (bases.length >= LIBRARY_MAX) throw new Error('The firmware library is full. Delete a firmware first.');
+  if (!repair && bases.length >= LIBRARY_MAX) throw new Error('The firmware library is full. Delete a firmware first.');
   const file = `${entry.id}.tfw`;
-  if ((await inboxFiles(client, call)).some((f) => f.name.toLowerCase() === file))
+  const queued = (await inboxFiles(client, call)).find((f) => f.name.toLowerCase() === file);
+  if (
+    repair &&
+    queued &&
+    hex(await client.fileSha256(`${INBOX}/${queued.name}`, data.length, call)) === STOCK_ARCHIVE_SHA256
+  )
+    return { ...entry, outcome: 'pending' as const };
+  if (queued)
     throw new Error(`${file} is in use. Move it out of system/xy-forever/inbox in Files before adding ${entry.name}.`);
   const path = `${INBOX}/${file}`;
+  await sendFirmwareFile(client, path, data, transfer, sender);
+  return { ...entry, outcome: 'queued' as const };
+}
+
+/** Publish a verified upload in a package session, so catalog refresh only sees the complete file. */
+export async function sendFirmwareFile(
+  client: Client,
+  path: string,
+  data: Uint8Array,
+  transfer: TransferOptions,
+  sender?: FileSender,
+) {
+  const { onProgress: _progress, onCheck: _check, ...call } = transfer;
   // MTP writes directly, so keep the upload out of the inbox scan until read-back succeeds.
-  const aside = sender && asideFolder();
-  const moved = aside && (await sendAside(client, sender, `${aside}/${file}`, data, transfer));
+  const folder = asideFolder();
+  const aside = `${folder}/upload.tfw`;
+  const moved = sender && (await sendAside(client, sender, aside, data, transfer));
   // Closing a package session refreshes the device catalog. The new id is selectable as soon as this returns.
   await withFileSession(client, call, async (session) => {
     if (moved) {
-      await session.mkdir(INBOX);
-      await client.renamePath(`${aside}/${file}`, path, call);
+      await session.mkdir(path.slice(0, path.lastIndexOf('/')));
+      await client.renamePath(aside, path, call);
     } else await client.writeFile(path, data, transfer);
-    if (aside) await client.removeDir(aside, call).catch(() => {}); // after a failure the OP-XY removes it
+    if (sender) await client.removeDir(folder, call).catch(() => {}); // after a failure the OP-XY removes it
   });
-  return { ...entry, outcome: 'queued' as const };
 }

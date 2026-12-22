@@ -118,6 +118,7 @@ void plan_complete(Progress& p) { p.complete = 1; }
 m::Progress run;
 }}
 #define XYF_OR_MTP_BUSY
+U32 recovery_checked, recovery_os, recovery_content;
 #include "persist.inc"
 #undef XYF_OR_MTP_BUSY
 

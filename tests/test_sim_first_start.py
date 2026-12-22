@@ -128,8 +128,8 @@ class FirstStart(A.AdoptBase):
                 out[rel] = ('link', os.readlink(path)) if os.path.islink(path) else open(path, 'rb').read()
         return out
 
-    def first_start(self, seed, stops=None, faults=None):
-        """The setup run to its end, or stopped with the line stops: the content as seeded (found)."""
+    def first_start(self, seed, faults=None):
+        """Run setup to the end and return the original content."""
         found = {}
 
         def seeded(root):
@@ -137,9 +137,6 @@ class FirstStart(A.AdoptBase):
             found.update(self.content())
 
         self.start(seed=seeded, faults=faults)
-        if stops:
-            self.wait(lambda: stops in self.lines('menu: save failed: '), stops)
-            return found
         self.finished()
         return found
 
@@ -270,7 +267,7 @@ class FirstStart(A.AdoptBase):
                 None,
                 False,
                 None,
-                'No OS found: put OP-XY 1.2.1 in upgrade/, then start again.',
+                'Add firmware anytime. Stock recovery is optional.',
             ),
         }
         upgrade_entry = {'upgrade os.ldr changed'}  # upgrade/'s OS, not OS 1.2.1 nor the previous one, kept too
@@ -283,22 +280,14 @@ class FirstStart(A.AdoptBase):
                 full = name.startswith('nearly full')  # room for the setup's own files, not for BIG again
                 os.environ['XYF_SIM_KEPT_MAX'] = str(bound)
                 try:
-                    found = self.first_start(
-                        seed, note if note.startswith('No OS') else None, {'space': ROOM} if full else None
-                    )
+                    found = self.first_start(seed, {'space': ROOM} if full else None)
                 finally:
                     del os.environ['XYF_SIM_KEPT_MAX']
-                stopped = note.startswith('No OS')  # nothing to boot: the setup stops there, the menu says why
-                self.assertEqual(self.lines('menu: save failed: '), [note] if stopped else [])
-                self.assertIn(note, self.lines('menu: save failed: ' if stopped else 'menu: line: '))  # its last line
-                # What the setup did goes passing_ms after it is drawn; a line to act on stays until a key
+                self.assertEqual(self.lines('menu: save failed: '), [], name)
+                self.assertIn(note, self.lines('menu: line: '))
                 self.sim.advance(5100)
                 gone = [line.split(' at ', 1)[0] for line in self.lines('menu: line gone: ')]
-                self.assertEqual(gone, [] if stopped else [note])
-                if stopped:
-                    self.key(6)  # m1: nothing on home, but a key
-                    self.wait(lambda: self.lines('menu: line gone: '), 'the key')
-                    self.assertEqual(self.lines('menu: line gone: ')[0].split(' at ', 1)[0], note + ' (a key)')
+                self.assertEqual(gone, [note])
                 log = (self.dir / 'log.txt').read_text(errors='replace').lower()
                 self.assertNotIn('not official', log)
                 self.assertNotIn('not the official', log)
@@ -359,6 +348,35 @@ class FirstStart(A.AdoptBase):
         self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))
         self.assertEqual(self.library(), [STOCK, PREVIOUS])
         self.assertEqual(self.sim.status()['watched_reads'][:3], [2 * len(self.image), len(self.image), 0])
+
+    @pytest.mark.gate
+    def test_no_os_setup_preserves_the_stock_files_and_stays_usable(self):
+        self.first_start(self.seed(upgrade=None))
+        self.assertEqual(self.library(), [])
+        self.assertEqual(self.lines('menu: save failed: '), [])
+        self.assertEqual((self.root / 'xy-forever/recovery/content.sha256').read_bytes(), A.official_list())
+        code, payload = self.dev.call(ids.RECOVERY, bytes(4))
+        self.assertEqual(code, 0)
+        self.assertEqual(struct.unpack('<5I', payload), (0, 1, 0, 1, 839))
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.assertEqual(self.setup_record(), A.SETUP_DONE)
+        self.assertEqual(self.lines('menu: save failed: '), [])
+        self.assertEqual(self.dev.call(ids.RECOVERY, bytes(4))[0], 0)
+
+    @pytest.mark.gate
+    def test_a_stock_check_from_a_computer_waits_until_the_setup_ended(self):
+        """boot.recovery 1 asked from the first moment on, over every gap between two setup jobs: busy until the
+        setup ended (it would take the job slot from the next step), then the check runs."""
+        self.start(seed=self.seed('open-xy'), slow_ms=5)
+        while (code := self.dev.call(ids.RECOVERY, struct.pack('<I', 1))[0]) == ids.S_BUSY:
+            self.assertEqual(self.lines('menu: save failed: '), [])
+            self.sim.advance(1 if self.lines('setup: due') else 5)
+        self.assertEqual(code, 0)
+        self.assertTrue(self.lines('setup: ended'))
+        self.finished()
+        self.assertEqual(self.library(), [STOCK, PREVIOUS])
 
     @pytest.mark.gate
     def test_upgrade_os_missing_adopts_a_stock_root_os(self):
@@ -571,7 +589,8 @@ class FirstStart(A.AdoptBase):
         for pressed in presses:
             self.assertEqual(self.dev.call(P.KEY, struct.pack('<II', code, pressed))[0], 0)
 
-    @pytest.mark.sim
+    @pytest.mark.gate  # setup now runs a second, full stock verification job
+    @pytest.mark.uses('host/sim/')
     def test_os_1_2_1_is_one_pick_away_on_the_firmware_page(self):
         """Kept: how an owner who had Open-XY goes back to OS 1.2.1, and to Open-XY again."""
         found = self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))

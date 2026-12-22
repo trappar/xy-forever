@@ -1,0 +1,89 @@
+// An OS file and a complete set of factory files are independent recovery sources. The OP-XY
+// verifies and preserves both. No local firmware leaves the browser except over the device link.
+import { afterJob, retryBusy } from './busy.ts';
+import { hex, sha256 } from './client.ts';
+import type { Client, TransferOptions } from './client.ts';
+import type { FileSender } from './aside.ts';
+import { STOCK_ARCHIVE_SHA256, sendFirmwareFile } from './firmware.ts';
+import { INBOX, inboxFiles } from './firmware-tfw.ts';
+import { follow, JobError } from './library.ts';
+import type { FollowOptions } from './library.ts';
+import { STOCK_SHA256 } from './open-xy-zip.ts';
+import { XYF_ROOT } from './paths.ts';
+import { TYPE } from './v1.ts';
+
+const RECOVERY = `${XYF_ROOT}/recovery`;
+const UPLOAD = 'recovery-121.tfw';
+
+export interface RecoveryStatus {
+  readonly os: boolean;
+  readonly content: boolean;
+  readonly total: number;
+}
+
+export const recoverySupported = (client: Client): boolean => client.info.hello.answers(TYPE['boot.recovery']);
+
+/** Read a completed check, running one if needed. refresh forces a new check and preserves verified
+ * files on the device. Neither a missing OS nor missing factory files are an error. */
+export async function checkRecovery(
+  client: Client,
+  options: FollowOptions & { refresh?: boolean } = {},
+): Promise<RecoveryStatus> {
+  const request = (mode: number) =>
+    afterJob(client, () => retryBusy(client, () => client.call('boot.recovery', { mode })));
+  let result = options.refresh ? await request(1) : await request(0);
+  if (!options.refresh && !result.checked && !result.job) result = await request(1);
+  if (result.job) {
+    try {
+      await follow(client, result.job, options);
+    } catch (error) {
+      if (!(error instanceof JobError)) throw error;
+      throw new Error(error.status.detail || 'The OP-XY could not check its recovery files.', { cause: error });
+    }
+    result = await request(0);
+  }
+  if (!result.checked) throw new Error('Recovery check unfinished. Check again on the Device page.');
+  return { os: result.os === 1, content: result.content === 1, total: result.total };
+}
+
+/** Accept only the exact original OS or complete archive. The archive is imported at the next
+ * start, even when 1.2.1 is already in the library; one queued already is not sent again. Neither changes startup or
+ * the previous OS. */
+export async function supplyRecovery(
+  client: Client,
+  data: Uint8Array,
+  options: TransferOptions & { sender?: FileSender | undefined } = {},
+) {
+  if (!recoverySupported(client)) throw new Error('Update XY Forever to add recovery files.');
+  const hash = hex(await sha256(data));
+  if (hash !== STOCK_ARCHIVE_SHA256 && hash !== STOCK_SHA256)
+    throw new Error('Choose the original OP-XY 1.2.1 .tfw or a verified OS 1.2.1 .ldr backup. Nothing was sent.');
+  const { sender, ...transfer } = options;
+  if (hash === STOCK_ARCHIVE_SHA256) {
+    const { onProgress: _progress, onCheck, ...call } = transfer;
+    const queued = (await inboxFiles(client, call)).find((f) => f.name.toLowerCase() === UPLOAD);
+    if (queued) {
+      onCheck?.();
+      if (
+        queued.kind !== 'file' ||
+        queued.size !== data.length ||
+        hex(await client.fileSha256(`${INBOX}/${queued.name}`, data.length, call)) !== hash
+      )
+        throw new Error(
+          `A different ${queued.name} is queued. To replace it, remove it from system/xy-forever/inbox in Files, then add this file again. Nothing was sent.`,
+        );
+      return { queued: true as const };
+    }
+    await sendFirmwareFile(client, `${INBOX}/${UPLOAD}`, data, transfer, sender);
+    return { queued: true as const };
+  }
+  await sendFirmwareFile(client, `${RECOVERY}/backup.ldr`, data, transfer);
+  return { queued: false as const, status: await checkRecovery(client, { refresh: true }) };
+}
+
+/** Read and recheck the preserved OS. This backup does not include the factory files. */
+export async function backupStockOs(client: Client, options: TransferOptions = {}): Promise<Uint8Array> {
+  const data = await client.readFile(`${RECOVERY}/os.ldr`, options);
+  if (hex(await sha256(data)) !== STOCK_SHA256) throw new Error('OS 1.2.1 did not verify. Check recovery again.');
+  return data;
+}

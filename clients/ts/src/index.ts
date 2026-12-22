@@ -58,6 +58,8 @@ export type {
   FirmwareTarget,
 } from './firmware.ts';
 export { firmwareInboxSupported, firmwareTfw } from './firmware-tfw.ts';
+export { backupStockOs, checkRecovery, recoverySupported, supplyRecovery } from './recovery.ts';
+export type { RecoveryStatus } from './recovery.ts';
 export { STOCK_SHA256, defaultOpenXyName, isZipData, parseOpenXyZip } from './open-xy-zip.ts';
 export type { OpenXyBundle } from './open-xy-zip.ts';
 export {
@@ -77,7 +79,7 @@ export {
   sentPack,
 } from './packs.ts';
 export type { ContentPack, PackChange, PackList, PackWhere, SentPack } from './packs.ts';
-export { CONFIG_FLAGS, configGet, configSend, configSet, setStartup } from './config.ts';
+export { CONFIG_FLAGS, configGet, configSend, configSet, sequenceReport, setStartup } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { SERIAL_OFF_VALUE, SETTINGS, settingsGet, settingsSet } from './settings.ts';
 export { freeSpace } from './space.ts';
