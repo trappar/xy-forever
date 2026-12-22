@@ -286,7 +286,7 @@ bool image_opens(U32 size, U32 crc, bool written) {
 static U32 before XYF_DATA = 0,
                   before_crc XYF_DATA = 0; // what the next start opened when this install began: its sector 0
 static U32 sector0_crc() { return xyf::crc::update(0, XYF_PTR(const uint8_t*, readback_buffer), 512); }
-// Whether the next start still opens that one. unread: a sector 0 can't be read. Leaves a partition selected.
+// Whether the next start still opens that one. unread: nobody knows (boot_unread). Leaves a partition selected.
 enum class Before { gone, stays, unread };
 static Before before_now() {
     if (before == boot_none) return Before::gone;

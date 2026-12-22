@@ -65,7 +65,8 @@ struct Shared {
     // restore) fails; the next path body reaches the stock path buffer whole (240 bytes, no NUL
     // added) instead of cut at 239 bytes; the next fail_write_open opens for writing that B sends to A answer EBADF.
     std::atomic<int32_t> fail_select, fail_unmount, fail_open, full_path, fail_write_open;
-    std::atomic<int32_t> fail_boot_read; // B's next N reads of a boot partition's sector 0 fail
+    std::atomic<int32_t> fail_boot_read, // B's next N reads of a boot partition's sector 0 fail
+        wrong_boot_read; // or come back wrong without an error: not active, each with another wrong byte
     std::atomic<int64_t> space; // bytes yaffs may still write (< 0: unlimited)
     std::atomic<int32_t> statfs_override, statfs_block_bytes, statfs_free_blocks, statfs_fail;
     std::atomic<int32_t> storage_ops, play, cuts;
@@ -190,7 +191,8 @@ struct Shared {
     // 10: the flash keeps a wrong byte in sector 0; 11: its first read-back has one, the flash not; 12: as 8, and the
     // line that says so is never logged; 13, 14: as 10, in the header's version (2) or its byte 13;
     // 15: as 10, and the line before the commit is never logged; 16: as 1, and from that line to the writer's end
-    // no sector 0 can be read; 17: the first reads of a sector 0 after the writer fail (fail_boot_read 10).
+    // no sector 0 can be read; 17: the first reads of a sector 0 after the writer fail (fail_boot_read 10); 18: as 1, and
+    // from that line on the next two reads of a sector 0 are wrong (wrong_boot_read 2).
     std::atomic<int32_t> boot_fault;
     // set read_fault N, read_fault_kind K: the Nth read of a file in xy-forever/tmp/ (an upload, a package's
     // staged file) on A from now fails with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's

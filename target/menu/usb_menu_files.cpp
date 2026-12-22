@@ -230,17 +230,34 @@ bool read_boot(U32 sector, U32 count) {
     return false;
 }
 
-// The partition the stock reader opens at the next start: 1 while its active byte is set, else 2, and it never tries
-// the other (88a072d4, 88a07480). Left selected, its sector 0 in the read-back buffer. boot_none: neither is active;
-// boot_unread: a sector 0 it depends on can't be read, so nobody knows.
-U32 boot_partition() {
+// One look for boot_partition(). seen: the CRC-32 of every sector 0 it read.
+U32 boot_look(U32& seen) {
+    const uint8_t* const back = XYF_PTR(const uint8_t*, readback_buffer);
+    seen = 0;
     for (U32 p = 1; p <= 2; ++p) {
         for (U32 tries = 0; select_partition(p) != 0; ++tries)
             if (tries == boot_tries) return boot_unread;
         if (!read_boot(0, 1)) return boot_unread;
-        if (XYF_PTR(const uint8_t*, readback_buffer)[12]) return p;
+        seen = xyf::crc::update(seen, back, 512);
+        if (back[12]) return p;
     }
     return boot_none;
+}
+// The partition the stock reader opens at the next start: 1 while its active byte is set, else 2, and it never tries
+// the other (88a072d4, 88a07480). Left selected, its sector 0 in the read-back buffer. boot_none: neither is active;
+// boot_unread: a sector 0 it depends on can't be read, or no three looks in a row were the same (a read can be wrong
+// without an error), so nobody knows.
+U32 boot_partition() {
+    U32 last = 0, same = 0;
+    for (U32 looks = 0; looks != boot_tries; ++looks) {
+        U32 seen;
+        const U32 p = boot_look(seen);
+        if (p == boot_unread) break;
+        same = same && seen == last ? same + 1 : 1;
+        last = seen;
+        if (same == 3) return p;
+    }
+    return boot_unread;
 }
 
 // Read the freshly written boot partition back and compare every byte.

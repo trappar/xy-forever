@@ -129,6 +129,7 @@ def install_verify():
         + 'const U32 boot_none = 0, boot_unread = 3;\n'
         + line(usb, 'const U32 boot_tries')
         + function(usb, 'bool read_boot(U32 sector, U32 count) {')
+        + function(usb, 'U32 boot_look(U32& seen) {')
         + function(usb, 'U32 boot_partition() {')
         + function(usb, 'U32 verify(U32 size, U32 crc) {')
         + ''.join(

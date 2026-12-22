@@ -149,6 +149,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"fail_open", &shared->fail_open},
                       {"fail_write_open", &shared->fail_write_open},
                       {"fail_boot_read", &shared->fail_boot_read},
+                      {"wrong_boot_read", &shared->wrong_boot_read},
                       {"full_path", &shared->full_path},
                       {"a_boot_ms", &shared->a_boot_ms},
                       {"b_boot_ms", &shared->b_boot_ms},

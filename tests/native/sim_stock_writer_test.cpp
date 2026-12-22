@@ -20,7 +20,7 @@ using xyf_sim::boot_iv;
 using xyf_sim::BootEncrypt;
 struct State {
     uint32_t capacity = 0x40000;
-    std::atomic<int32_t> partition{0}, fail_select{0}, fail_boot_read{0};
+    std::atomic<int32_t> partition{0}, fail_select{0}, fail_boot_read{0}, wrong_boot_read{0};
 } state, *shared = &state;
 uint32_t selected = 0, role = 0;
 const uint32_t erase_block = 0x10000, cls_partition = 1, cls_sector = 2, cls_write = 3;
@@ -106,7 +106,7 @@ uint32_t b_call(uint32_t cls, uint32_t op, uint32_t a0, uint32_t a1, uint32_t, c
 void reset(uint32_t r) {
     state.capacity = 0x40000;
     state.partition = 0;
-    state.fail_select = state.fail_boot_read = 0;
+    state.fail_select = state.fail_boot_read = state.wrong_boot_read = 0;
     selected = 0;
     role = r;
     for (auto& m : media) m.clear();
@@ -401,6 +401,15 @@ TEST_CASE("a sector 0 that can't be read is not an inactive one") {
     REQUIRE(b_install::boot_partition() == 2);
     shared->fail_boot_read = b_install::boot_tries; // partition 1's: it may be the active one
     REQUIRE(b_install::boot_partition() == b_install::boot_unread);
+    shared->fail_boot_read = 0;
+    media[0][12] = 1;
+    for (int wrong : {1, 2, 5}) { // read as inactive, without an error
+        shared->wrong_boot_read = wrong;
+        REQUIRE(b_install::boot_partition() == 1);
+        REQUIRE(!shared->wrong_boot_read);
+    }
+    shared->wrong_boot_read = 2 * b_install::boot_tries; // both partitions', never three alike
+    REQUIRE(b_install::boot_partition() == b_install::boot_unread);
 }
 
 TEST_CASE("both roles match the stock failure and commit paths") {
@@ -424,7 +433,8 @@ TEST_CASE("B's install read-back: a failed select or media call at every one") {
         installed(P::s_ok, written, old_active);
         const int32_t selects = all_selects, in_writer = writer_selects;
         const int calls = io_calls, writer_calls = writer_io;
-        REQUIRE((in_writer == int32_t(target) + 2 && selects == in_writer + int32_t(target) + 1 && writer_calls > 4));
+        REQUIRE(
+            (in_writer == int32_t(target) + 2 && selects == in_writer + 3 * int32_t(target) + 1 && writer_calls > 4));
         for (int32_t k = 1; k <= selects; ++k) { // a select that switches the partition, then fails
             CAPTURE(k);
             const b_install::U32 code = install(r, old_active, k, 0, written);

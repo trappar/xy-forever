@@ -134,7 +134,7 @@ class StockWriterIntegration(unittest.TestCase):
         dev = self.connect(startup_ready=True)
         said = lambda: dev.menu_log()[5]
         self.assertEqual(dev.stage(data), 0)
-        self.sim.set('fail_select', 2)  # the menu's own look before it, then the writer's first
+        self.sim.set('fail_select', 4)  # the menu's own three looks before it, then the writer's first
         before = media.read_bytes()
         self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, 0))
         self.assertEqual(media.read_bytes(), before)
@@ -177,6 +177,29 @@ class StockWriterIntegration(unittest.TestCase):
                 self.assertEqual(self.sim.status()['b_boots'], boots + 1)
                 self.sim.set('boot_fault', 0)
                 dev.t.close()
+
+    @pytest.mark.gate
+    def test_a_sector_0_read_wrong_without_an_error_never_loses_the_version_before(self):
+        """Kept: one such read took the version before for gone, and a wrong image was committed over it (18). Two of
+        them here, in either partition: at the refusal, and at the look before the writer."""
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        media = self.dir / 'bootpart.bin'
+        old = plain_slot(b'the version before' * 1000)
+        for slot in (0, SLOT):
+            for early, fault in ((0, 18), (2, 1)):
+                with self.subTest(slot=slot, early=early):
+                    media.write_bytes((bytes(slot) + old).ljust(2 * SLOT, b'\0'))
+                    dev = self.connect(startup_ready=True)
+                    boots = self.sim.status()['b_boots']
+                    self.assertEqual(dev.stage(data), 0)
+                    self.sim.set('wrong_boot_read', early)
+                    self.sim.set('boot_fault', fault)
+                    self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, 0))
+                    dev.t.close()
+                    self.restarted(boots)
+                    raw = media.read_bytes()
+                    self.assertEqual((raw[slot : slot + len(old)], raw[SLOT - slot + 12]), (old, 0))
+                    self.sim.set('boot_fault', 0)
 
     def failures_without_a_version(self, faults, slot=0):
         """Each fault in turn, on what the one before left: never a restart, whatever asks for one; then the repair."""
