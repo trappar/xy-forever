@@ -1,4 +1,4 @@
-// The doctest binary's main: tests/test_doctest.py runs it, every case in one run. A case that computes past CASE_S of
+// The doctest binary's main: tests/test_doctest.py runs it. A case that computes past CASE_S of
 // its own CPU time (a loop that never ends) stops the run, named, by itself: whoever started it may be gone.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"

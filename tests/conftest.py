@@ -7,9 +7,10 @@ every other test is `fast`. `mise run test` runs the fast tier (named tests: any
 `mise run test-all` every tier but `sweep`.
 
 Budgets: one test's, and the sum of a tier's tests'. On macOS they are on instructions retired (INSTRUCTIONS), by this
-process and the simulators a test stopped: a busy Mac stretches the CPU time of the same work by half and more (slower
-cores, contended caches: the sim tier's 15.5 s read 18-22 s, past what the probe below allows for), its instructions by
-2%. What else a test ran (a compiler, a nested run) counts by its CPU time, scaled as below, at INSTRUCTIONS_PER_S.
+process, the commands a test ran and the simulators it stopped: a busy Mac stretches the CPU time of the same work by
+half and more (slower cores, contended caches: the sim tier's 15.5 s read 18-22 s, past what the probe below allows
+for), its instructions by 2%. What those commands started themselves (a compiler's own steps, a nested run's commands)
+counts by its CPU time, scaled as below, at INSTRUCTIONS_PER_S: the kernel keeps no count of it.
 Elsewhere (CI's Linux) they are on CPU time (BUDGETS). A test's CPU time sums its setup,
 call and teardown: this process (every thread) and the child processes it waited for (a simulator it stopped,
 a binary it ran); the host C++ is built before the run (`uv sync`), never in a test. A busy machine stretches wall
@@ -62,17 +63,18 @@ BUDGETS = {
     'sim': (12.5, 1.0, 5.0),  # the simulator core; hard-killed at bounds.SIM_TEST_S
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
-# macOS: tier: (the instructions of all its tests, one test's). About 1.1x what they measured (fast 1.2x), alike (2%) on a
-# quiet machine and beside a busy loop on every core: fast 46e9, slowest 1.5; gate 429 (70 of it other commands' CPU
-# time), slowest 29; sim 88, slowest 1.9; sweep 68, slowest 24. sim and sweep have more room, for new simulator tests.
+# macOS: tier: (the instructions of all its tests, one test's). About 1.2x what they measured on a quiet machine: fast
+# 45e9, slowest 1.5; gate 535 (12 of it by CPU time), slowest 28; sim 84, slowest 1.7; sweep 75, slowest 24.
 INSTRUCTIONS = {
-    'fast': (55e9, 2e9),
-    'gate': (500e9, 38e9),
-    'sim': (100e9, 2.5e9),
+    'fast': (57.5e9, 2e9),
+    'gate': (647e9, 38e9),
+    'sim': (101e9, 2.5e9),
     'sweep': (95e9, 36e9),
 }
 INSTRUCTIONS_PER_S = 6e9  # a CPU second of the sim and gate tiers' tests on the quiet reference machine
 COUNTED = instructions.retired(os.getpid()) is not None  # the budgets are on instructions here
+if COUNTED:
+    instructions.count_commands()
 TIERS = tuple(BUDGETS)
 PROBE_S = 0.015  # probe_s() on the reference machine (Apple M5 Max): more scales the limits
 PROBE_EVERY_S = 0.5  # the controller's probe while xdist workers run the tests (Budgets.sample)
@@ -216,14 +218,16 @@ def cpu_s():
 
 
 def work():
-    """(instructions, CPU seconds) so far: where instructions are counted, those of this process and of the simulators
-    it stopped (sim.WORK), and the CPU time of the other child processes it has waited for; else 0 and cpu_s()."""
+    """(instructions, CPU seconds) so far: where instructions are counted, those of this process, of the commands it
+    waited for (instructions.COMMANDS) and of the simulators it stopped (sim.WORK), and the CPU time of what those
+    commands started themselves; else 0 and cpu_s()."""
     if not COUNTED:
         return 0, cpu_s()
     sims = getattr(sys.modules.get('xyf_dev.sim'), 'WORK', {'instructions': 0, 'cpu_s': 0.0})
     children = resource.getrusage(resource.RUSAGE_CHILDREN)
-    other = children.ru_utime + children.ru_stime - sims['cpu_s']
-    return instructions.retired(os.getpid()) + sims['instructions'], other
+    commands = instructions.COMMANDS
+    other = children.ru_utime + children.ru_stime - sims['cpu_s'] - commands['cpu_s']
+    return instructions.retired(os.getpid()) + sims['instructions'] + commands['instructions'], other
 
 
 def probe_once():

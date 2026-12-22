@@ -1,5 +1,6 @@
 """Instructions retired on macOS, for the test budgets: of process trees (clients/ts/test/cpu.ts) and of one process,
-running or ended and not yet reaped (retired(): tests/conftest.py, xyf_dev/procgroup.py).
+running or ended and not yet reaped (retired(): tests/conftest.py, xyf_dev/procgroup.py), and of every command this
+process runs through subprocess (count_commands(): tests/conftest.py).
 
 CPU time is no measure of a test's work on a busy Mac: there the same work runs on slower cores and in contended
 caches, and a test's processes took 2.4x the CPU time beside a CPU hog on every core for about the same instruction
@@ -11,10 +12,15 @@ and their descendants, never this process), "PID INSTRUCTIONS", then an empty li
 
 import ctypes
 import os
+import subprocess
 import sys
 
 RUSAGE_INFO_V4 = 4
 FIELDS_BEFORE = 29  # rusage_info_v4: uuid, then 29 uint64 fields before ri_instructions (<sys/resource.h>)
+
+
+class Timebase(ctypes.Structure):
+    _fields_ = [('numer', ctypes.c_uint32), ('denom', ctypes.c_uint32)]
 
 
 class RusageInfoV4(ctypes.Structure):
@@ -26,19 +32,59 @@ class RusageInfoV4(ctypes.Structure):
     ]
 
 
-_libproc = None
+_libproc, _tick_s = None, 0.0
 
 
 def retired(pid):
     """The instructions process pid has retired (every thread, user and kernel): running, or ended and not yet reaped
     (its whole life). None where the kernel does not count them (not macOS), or no such process."""
-    global _libproc
+    used = usage(pid)
+    return used and used[0]
+
+
+def usage(pid):
+    """(retired(pid), its own CPU seconds, its children's not in them), or None as retired()."""
+    global _libproc, _tick_s
     if sys.platform != 'darwin':
         return None
     if _libproc is None:
-        _libproc = ctypes.CDLL('/usr/lib/libproc.dylib')
+        _libproc, base = ctypes.CDLL('/usr/lib/libproc.dylib'), Timebase()
+        _libproc.mach_timebase_info(ctypes.byref(base))
+        _tick_s = base.numer / base.denom / 1e9
     info = RusageInfoV4()
-    return info.instructions if _libproc.proc_pid_rusage(pid, RUSAGE_INFO_V4, ctypes.byref(info)) == 0 else None
+    if _libproc.proc_pid_rusage(pid, RUSAGE_INFO_V4, ctypes.byref(info)):
+        return None
+    return info.instructions, (info.before[0] + info.before[1]) * _tick_s  # ri_user_time, ri_system_time
+
+
+COMMANDS = {'instructions': 0, 'cpu_s': 0.0}  # the ended commands' own so far, once count_commands() ran
+
+
+def count_commands():
+    """From now on every subprocess.Popen of this process adds what it used to COMMANDS, read once it has ended and
+    before it is reaped. What a command started itself is not in it: the kernel keeps no such count."""
+    poll, wait = subprocess.Popen._internal_poll, subprocess.Popen._try_wait
+
+    def running(child, options):  # and counts it once it is not: then, and only then, it may be reaped
+        if child.returncode is None and not getattr(child, '_xyf_counted', False):
+            try:
+                if not os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT | options):
+                    return True
+            except ChildProcessError:
+                return False
+            child._xyf_counted, used = True, usage(child.pid)
+            if used:
+                COMMANDS['instructions'] += used[0]
+                COMMANDS['cpu_s'] += used[1]
+        return False
+
+    def _internal_poll(self, *args, **kwargs):
+        return None if running(self, os.WNOHANG) else poll(self, *args, **kwargs)
+
+    def _try_wait(self, wait_flags):
+        return (0, 0) if running(self, wait_flags) else wait(self, wait_flags)  # as waitpid says it
+
+    subprocess.Popen._internal_poll, subprocess.Popen._try_wait = _internal_poll, _try_wait
 
 
 def main():
