@@ -25,14 +25,15 @@ const NEWER = 'settings.json is from a newer XY Forever: kept unchanged.';
 
 let leave = (): void => {};
 /** A connected OP-XY (confirm on, the rest the defaults); refuse: the settings whose settings.set
- * answers refused, as with a newer file. The settings are shown, as on the page (read again when asked). */
-async function connected(...refuse: number[]) {
+ * answers refused, as with a newer file; answer: what each settings.set waits for before it answers. The settings are shown, as on the page (read again when asked). */
+async function connected({ refuse = [], answer }: { refuse?: number[]; answer?: Promise<void> } = {}) {
   const values = { power_on: 0, usb: 0, confirm: 1, saver: 0, workspaces: 1 };
   const sets: number[][] = [];
   const call = vi.fn(async (name: string, request: { setting: number; value: number }) => {
     if (name === 'settings.get') return { version: 1, ...values, newer: 0, saving: 0 };
     if (name !== 'settings.set') throw new Error(name);
     sets.push([request.setting, request.value]);
+    await answer;
     if (refuse.includes(request.setting))
       throw new XyfError('refused', 'settings.set: refused', { status: 14, fields: { reason: NEWER } });
     values[(['power_on', 'usb', 'confirm', 'saver', 'workspaces'] as const)[request.setting]!] = request.value;
@@ -61,9 +62,11 @@ afterEach(() => {
 });
 
 it('a pick shows at once and is sent as the setting and its value', async () => {
-  const { sets } = await connected();
+  let release = (): void => {};
+  const { sets } = await connected({ answer: new Promise((done) => (release = done)) });
   void pickSetting('saver', 4);
-  await vi.waitFor(() => expect(shown()?.saver).toBe(4));
+  await vi.waitFor(() => expect(shown()?.saver).toBe(4)); // before the OP-XY answered
+  release();
   await settled();
   expect(sets).toEqual([[3, 4]]);
   expect(confirmAction).not.toHaveBeenCalled();
@@ -71,7 +74,7 @@ it('a pick shows at once and is sent as the setting and its value', async () => 
 });
 
 it('one the OP-XY refuses goes back, and the notice says why', async () => {
-  const { sets } = await connected(2);
+  const { sets } = await connected({ refuse: [2] });
   await pickSetting('confirm', 0);
   await vi.waitFor(() => expect(failures()).toEqual([NEWER]));
   expect(sets).toEqual([[2, 0]]);
@@ -79,7 +82,7 @@ it('one the OP-XY refuses goes back, and the notice says why', async () => {
 });
 
 it('one the OP-XY refuses leaves the picks made after it as they are', async () => {
-  const { sets } = await connected(2);
+  const { sets } = await connected({ refuse: [2] });
   void pickSetting('confirm', 0);
   void pickSetting('saver', 4); // made before the first is refused
   await vi.waitFor(() =>
