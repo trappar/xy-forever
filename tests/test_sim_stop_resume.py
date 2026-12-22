@@ -49,7 +49,7 @@ def rows(folder='fixture', count=MEMBERS):
 class ImportStopResume(unittest.TestCase):
     """A pack import in the boot plan, stopped or cut in each of its phases."""
 
-    sim_setup, content_listed = I.PackSetup.setUp, I.PackSetup.content_listed
+    setUp, content_listed = I.PackSetup.setUp, I.PackSetup.content_listed
     connect = I.PackSetup.connect
     wait = I.PackSetup.wait
     change = I.PackSetup.change
@@ -57,16 +57,11 @@ class ImportStopResume(unittest.TestCase):
     save = I.PackSetup.save
     held = I.PackSetup.held
 
-    def setUp(self):
-        self.sim_setup()
-        self.rows = rows()
+    def enable(self, count):
+        """Only the extraction tests need a pack large enough to cross a progress record."""
+        self.rows = rows(count=count)
         (self.inbox / 'test.tfw').write_bytes(I.signed(I.container(I.package(self.rows))))
         self.save('enable', 'test.tfw', ('test.tfw', None))
-
-    def small(self):
-        """The pack turned on is a small one (the phases after the extraction)."""
-        self.rows = rows(count=SMALL)
-        (self.inbox / 'test.tfw').write_bytes(I.signed(I.container(I.package(self.rows))))
 
     def key(self, k):
         for pressed in (1, 0):
@@ -271,7 +266,7 @@ class ImportStopResume(unittest.TestCase):
 
     def test_stop_in_the_blob_phase_then_a_start_holding_play_goes_on(self):
         """STOP while members become blobs: the next start extracts nothing again, links the rest."""
-        self.small()
+        self.enable(SMALL)
         self.sim.set('a_slow_ms', 20)
         self.sim.set('hold_clock', 1)  # as in extracting
         self.held(self.converge)
@@ -294,6 +289,7 @@ class ImportStopResume(unittest.TestCase):
     def test_stop_in_the_second_import_then_a_start_holding_play_goes_on_from_it(self):
         """STOP while the second pack's members are extracted. The next start (PLAY held) does not import the first
         pack again (a finished step) and extracts only the members after the STOP (the one it cut short again)."""
+        self.enable(MEMBERS)
         small = [(I.PREFIX + 'partial_upgrade', b''), (I.PREFIX + 'dlc/first/manifest.json', b'{"folder":"first"}')]
         (self.inbox / 'a.tfw').write_bytes(I.signed(I.container(I.package(small))))
         self.assertEqual(self.change('enable', 'a.tfw'), ids.S_OK)
@@ -315,12 +311,13 @@ class ImportStopResume(unittest.TestCase):
 
     @pytest.mark.gate  # 300 members: past a progress record
     def test_a_cut_in_the_extraction_goes_on_from_the_record(self):
+        self.enable(MEMBERS)
         self.cut(lambda: self.sim.set('cut_after', 3), RECORDED + 5)
         self.assertEqual(self.goes_on(), ENTRIES - RECORDED)  # from the record's member on (an archive index)
 
     @pytest.mark.gate  # cuts during both import and replacement, two restarts
     def test_a_cut_in_the_blob_phase_goes_on(self):
-        self.small()
+        self.enable(SMALL)
         # the cut right after a member's file became its blob, before its link: the resume links it
         (staging, *records), *_ = self.cut(
             lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES // 2 + 1))
@@ -331,7 +328,7 @@ class ImportStopResume(unittest.TestCase):
 
     def test_a_cut_after_a_members_link_goes_on(self):
         """The other half of that request: the member's link is made, its answer never comes."""
-        self.small()
+        self.enable(SMALL)
         self.cut(lambda: (self.sim.set('link_fault_kind', 2), self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)))
         self.assertEqual(self.linked_at_cut, BLOB_RENAMES // 2 + 1)
         self.assertEqual(self.goes_on(), 0)
@@ -339,7 +336,7 @@ class ImportStopResume(unittest.TestCase):
     def test_a_refused_link_stops_the_import_and_the_next_one_works(self):
         """A member's file is its blob already when its link is refused: the import fails, no pack; the blob is whole
         and the next import uses it."""
-        self.small()
+        self.enable(SMALL)
         self.converge()
         self.sim.set('link_fault_kind', 1)
         self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)
@@ -357,7 +354,7 @@ class ImportStopResume(unittest.TestCase):
     def test_a_cut_between_the_records_and_the_pack_goes_on(self):
         """Publishing: the records' rename, then the pack's; a cut after the first redoes the records alone. Then the
         pack deleted, cut between the same two."""
-        self.small()
+        self.enable(SMALL)
         _, records, retained, _ = self.cut(
             lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 1))
         )
@@ -369,7 +366,7 @@ class ImportStopResume(unittest.TestCase):
     @pytest.mark.gate  # two restarts
     def test_a_cut_after_the_import_goes_on_with_the_next_step(self):
         """Between steps: the pack published, its link and the .tfw's delete not done yet."""
-        self.small()
+        self.enable(SMALL)
         _, _, retained, live = self.cut(
             lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 2))
         )
