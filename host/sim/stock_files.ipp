@@ -280,6 +280,9 @@ int path_op(uint32_t op, const char* path) {          // mkdir 0x26, unlink 0x25
     if (op == 0x25) names = file_names(where);
     const int r = op == 0x26 ? mkdir(where.c_str(), 0755) : op == 0x25 ? unlink(where.c_str()) : rmdir(where.c_str());
     if (r) return fail(errno == ENOTEMPTY ? 93 : errno);
+    // Its last name gone, a file's space is free at once, in the same write window: 1.2.1's yaffs raises the free chunks
+    // (device + 0xd70) as it deletes (889fe27c, 889ff534), and its room check reads them (889fda7a).
+    if (op == 0x25 && shared->space.load() >= 0 && st.st_nlink == 1) shared->space += st.st_size;
     drop_name(names, where);
     keep_names(names);
     if (op != 0x26 && shared->vanish_marker.exchange(0)) {      // test hook: the marker goes with it

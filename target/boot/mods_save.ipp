@@ -601,6 +601,10 @@ void pack_heading(const xpk::Step& step) {
     const bool named = f != ~0u || (step.op != xpk::op_collect && usb_menu::pack_title(p, known, sizeof(known)));
     xpk::label(step, pk_actual, pk_label, named ? known : 0);
 }
+// The step deletes an upload, not a pack's folder or a firmware.
+bool in_inbox(const xpk::Step& s) {
+    return xpk::is_inbox(s) || (!xpk::is_firmware(s) && pk_actual.packs[s.pack].kind == xpk::k_archive);
+}
 uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
         // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim)
@@ -630,7 +634,9 @@ uint32_t pack_step() {
     }
     if (run.cancel) return stopped();
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
-    if (step.op != xpk::op_link && step.op != xpk::op_unlink && usb_menu::window_held()) { // it has its own window
+    const bool own_window =
+        step.op == xpk::op_import || step.op == xpk::op_take || (step.op == xpk::op_delete && in_inbox(step));
+    if (own_window && usb_menu::window_held()) {
         usb_menu::window_release();
         return moved(false);
     }
@@ -878,6 +884,10 @@ uint32_t found() {
     run.passes = 0; // the content: one pass (its total grows as it lists)
     return 1;
 }
+void finding_steps() { // its own step (its MiB count, its own bar); a resumed setup passes the copy's at once
+    setup_step(2, "Adding firmware to the library");
+    setup_step(3, "Reading content");
+}
 uint32_t finding() {
     usb_menu::JobView v;
     usb_menu::job_view(v);
@@ -890,13 +900,11 @@ uint32_t finding() {
         run.job_phase = v.phase;
         run.job_done = v.done;
         run.job_total = v.total;
-        if (phase) { // its own step (its MiB count, its own bar); a resumed setup passes the copy's at once
-            setup_step(2, "Adding firmware to the library");
-            setup_step(3, "Reading content");
-        }
+        if (phase) finding_steps();
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
+        finding_steps(); // done before a pass saw it run
         if (usb_menu::page_claim() || !xyf_boot::catalog()) return moved(false);
         sv.found = 2;
         sv.stage = sv_check;
@@ -1338,6 +1346,10 @@ uint32_t converge_follow() {
 // After every step: the plan's jobs share their write window (settle_job), closed before the boot, and at once when the
 // plan stops or fails.
 void window_follow() {
+    // The setup's too, from what it found to its record "done"; before that its jobs need A's new scan.
+    if (sv.why == why_adopt && sv.found && sv.stage != sv_failed &&
+        (sv.stage != sv_idle || sv.ask || usb_menu::setup_ending()))
+        return usb_menu::window_keep();
     switch (sv.stage) {
     case sv_plan_mark:
     case sv_plan_marking:

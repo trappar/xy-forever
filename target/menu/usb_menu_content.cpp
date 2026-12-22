@@ -410,6 +410,12 @@ U32 config_begin(const char* text, U32 length, const char* id, const char* path,
     if (save_active && xt::same(path, xg::path)) save_lap(xl::p_config); // a Save's record
     return P::s_ok;
 }
+// The job's default is the default already: A writes none.
+static bool default_already(const ConfigSlot& g) {
+    const xyf::catalog::Catalog* catalog = xyf_boot::catalog();
+    return catalog && catalog->default_index < catalog->count &&
+           xyf::state_write::id_hash(catalog->items[catalog->default_index].id) == g.hash;
+}
 static void config_step(ConfigSlot& g) {
     const U32 failed = g.step;
     switch (g.step) {
@@ -463,8 +469,9 @@ static void config_step(ConfigSlot& g) {
     }
     if (g.step == cg_closing) { // op 9: A rescans, B fetches the catalog (config.json)
         if (save_active && xt::same(g.path, xg::path)) save_log_write(!g.error && !g.io.link); // the Save's line
-        if (xt::same(g.path, xg::path)) return settle_begin(); // A writes the default after the close
-        if (writes_due) settle_quiet = 1; // settings.json, the plan's record: no catalog fetch
+        const bool config = xt::same(g.path, xg::path);
+        if (config && !default_already(g)) return settle_begin(); // A writes the default after the close
+        if (!config && writes_due) settle_quiet = 1; // settings.json, the plan's record: no catalog fetch
         settle_job();
     }
 }
@@ -512,10 +519,7 @@ void config_pump() {
         return;
     }
     if (g.step != cg_closing || closing) return;
-    const xyf::catalog::Catalog* catalog = xyf_boot::catalog();
-    const bool already = catalog && catalog->default_index < catalog->count &&
-                         xyf::state_write::id_hash(catalog->items[catalog->default_index].id) == g.hash;
-    if (!g.error && g.hash && !already) {
+    if (!g.error && g.hash && !default_already(g)) {
         const U32 code = default_commit(g.hash);
         if (code != P::s_ok) {
             g.error = code == P::s_link ? xc::e_link : xc::e_write;

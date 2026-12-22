@@ -346,7 +346,7 @@ void pack_job_pump() {
     }
     case pj_tree: { // the trees removed: a step per pass
         if (j.moved == 2) {
-            settle_begin();
+            settle_job();
             return pack_job_end(0, 0);
         }
         if (closing) return;
@@ -378,7 +378,7 @@ void pack_job_pump() {
         } while (!done && now() - start < job_slice_ms);
         if (!done) return;
         xyf::blob::collect_close(g, io);
-        settle_begin();
+        settle_job();
         return pack_job_end(done < 0 ? pack_error : 0u, done < 0 ? U32(P::s_storage) : g.removed);
     }
     default: return;
