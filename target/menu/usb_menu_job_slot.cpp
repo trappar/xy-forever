@@ -145,18 +145,31 @@ int ContentIo::stat_asset(const char* path, xyf::managed_asset::File& file) {
     file.blob = (P::get32(record + 8) & 0777u) == 0444u;
     return 0;
 }
-int ContentIo::stage_blob_link(const char* temporary, const uint8_t* hash, bool seal) {
+int ContentIo::stage_blob_link(const char* temporary, const uint8_t* hash) {
     if (link || !writable(temporary)) return -1;
-    const file_client::Reply r = file_client::stage_blob_link(temporary, hash, seal);
+    const file_client::Reply r = file_client::stage_blob_link(temporary, hash);
     if (r.outcome) return fail(r);
     if (r.value == P::s_not_found) return 1;
     if (r.value == P::s_state) return 2;
     return r.value == P::s_ok ? 0 : -1;
 }
-int ContentIo::copy_blob_piece() {
-    const file_client::Reply r = file_client::copy_blob_piece();
+int ContentIo::create_blob(const char* path) {
+    if (link || !writable(path)) return -1;
+    const file_client::Reply r = file_client::create_blob(path);
     if (r.outcome) return fail(r);
-    return r.value == P::s_ok && r.error <= 1 ? int(r.error) : -1;
+    return r.value == P::s_ok ? 0 : -1;
+}
+int ContentIo::put_blob(const uint8_t* data, U32 n) {
+    if (link || !n || n > file_client::piece_max) return -1;
+    const file_client::Reply r = file_client::put_blob(data, n);
+    if (r.outcome) return fail(r);
+    return r.value == P::s_ok && r.error == n ? 0 : -1;
+}
+int ContentIo::close_blob() {
+    if (link) return -1;
+    const file_client::Reply r = file_client::close_blob();
+    if (r.outcome) return fail(r);
+    return r.value == P::s_ok && r.error == 1 ? 0 : -1;
 }
 int ContentIo::publish_blob_link(const char* from, const char* to) {
     return writable(from) && writable(to) ? rename(from, to, true) : -1;

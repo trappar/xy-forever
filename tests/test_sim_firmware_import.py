@@ -281,6 +281,34 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(live.exists())
         self.assertFalse((self.root / 'content/op1_factory.json').exists())
 
+    @pytest.mark.gate  # one more boot
+    @pytest.mark.uses('host/sim/')
+    def test_the_first_import_makes_a_damaged_blob_again(self):
+        """Saving the factory files before the first import: a blob with the wrong bytes or size under a live file's
+        hash is made again from that file."""
+        found = {'op1_factory.json': (self.root / 'content/op1_factory.json').read_bytes(), 'samples/kept.wav': b'kept'}
+        rows = []
+        for path, data in sorted(found.items()):
+            live = self.root / 'content' / path
+            live.parent.mkdir(exist_ok=True)
+            live.write_bytes(data)
+            key = hashlib.sha256(data).hexdigest()
+            rows.append(f'{key}  {path}\n')
+            blob = self.root / 'xy-forever/blobs' / key
+            blob.parent.mkdir(exist_ok=True)
+            blob.write_bytes(bytes(len(data)) if path == 'samples/kept.wav' else data[:-1])
+            blob.chmod(0o444)
+        (self.library / 'opxy-121/content.sha256').write_text(''.join(rows))
+        self.restart_menu()
+        self.boot()
+        self.assertTrue(self.entry.is_dir())
+        self.assertEqual((self.root / 'xy-forever/content-official/managed.sha256').read_text(), ''.join(rows))
+        for path, data in found.items():
+            live = self.root / 'content' / path
+            blob = self.root / 'xy-forever/blobs' / hashlib.sha256(data).hexdigest()
+            self.assertEqual((live.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444))
+            self.assertTrue(live.samefile(blob))
+
     @pytest.mark.gate  # three restarts
     def test_a_firmware_to_import_is_not_one_that_stays(self):
         """No default, 1.2.6 picked but still to be imported, the stock copy marked. With 1.2.1's image gone nothing is

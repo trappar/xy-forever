@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
 #include <initializer_list>
 #include <map>
 #include <set>
@@ -44,7 +45,9 @@ struct Tree {
 
 struct FakeIo {
     Tree t;
-    std::string seal_source, seal_target;
+    std::string blob; // the sealed file being written: A then takes only reads and that file's own requests
+    long puts = 0, flip_put = -1, fail_put = -1; // this put stores its first byte changed; this one stores nothing
+    bool fail_close = false;                     // the sealed file closes, with an error
     int stat_asset(const char* path, xyf::managed_asset::File& info) {
         if (!request()) return -1;
         if (!t.files.count(path)) return 1;
@@ -52,30 +55,38 @@ struct FakeIo {
         info = {1, id, uint32_t(t.files.at(path).size()), (id & Tree::sealed) != 0, (id & Tree::sealed) != 0};
         return 0;
     }
-    int stage_blob_link(const char* temporary, const uint8_t* hash, bool seal = false) {
+    int stage_blob_link(const char* temporary, const uint8_t* hash) {
         if (!request()) return -1;
         const std::string source =
             std::string(xyf::blob::root) + "/" + std::string(reinterpret_cast<const char*>(hash), 64);
         if (!t.files.count(source)) return 1;
         if (!folder(parent(temporary)) || t.files.count(temporary)) return -1;
         const auto id = t.object(source);
-        if (seal) {
-            if (id & Tree::sealed) return 2;
-            seal_source = source;
-            seal_target = temporary;
-        } else {
-            if (!(id & Tree::sealed)) return 2;
-            t.files[temporary] = t.files.at(source);
-            t.objects[temporary] = id;
-        }
+        if (!(id & Tree::sealed)) return 2;
+        t.files[temporary] = t.files.at(source);
+        t.objects[temporary] = id;
         written.push_back(temporary);
         return 0;
     }
-    int copy_blob_piece() {
-        if (!request()) return -1;
-        t.files[seal_target] = t.files.at(seal_source);
-        t.objects[seal_target] = Tree::sealed | t.next_object++;
-        return 1;
+    int create_blob(const char* path) { // a new file only, one at a time
+        if (!request() || !blob.empty() || t.files.count(path) || !folder(parent(path))) return -1;
+        blob = path;
+        t.files[blob] = "";
+        t.objects[blob] = Tree::sealed | t.next_object++;
+        written.push_back(blob);
+        return 0;
+    }
+    int put_blob(const uint8_t* in, uint32_t n) {
+        if (!request(true) || blob.empty() || ++puts == fail_put) return -1;
+        std::string piece(reinterpret_cast<const char*>(in), n);
+        if (puts == flip_put) piece[0] ^= 1;
+        t.files[blob] += piece;
+        return 0;
+    }
+    int close_blob() {
+        if (!request(true) || blob.empty()) return -1;
+        blob.clear();
+        return fail_close ? -1 : 0;
     }
     int publish_blob_link(const char* from, const char* to) { return rename(from, to, true); }
     struct Handle {
@@ -89,11 +100,11 @@ struct FakeIo {
     bool silent = false, cut = false;
     std::vector<std::string> written;                      // every path written, renamed onto, removed or made
     std::vector<std::string> reads;                        // every path opened for reading
-    bool request() {                                       // false: this request fails
+    bool request(bool beside_blob = false) {               // false: this request fails
         ++requests;
         if (requests == silent_at) silent = true;
         if (requests == cut_at) cut = true;
-        return !silent && !cut && requests != fail_at;
+        return !silent && !cut && requests != fail_at && (blob.empty() || beside_blob);
     }
     static std::string parent(const std::string& p) { return p.substr(0, p.rfind('/')); }
     bool folder(const std::string& p) const { return p == "/yaffs2" || t.dirs.count(p); }
@@ -110,7 +121,7 @@ struct FakeIo {
         return next++;
     }
     int read(int fd, uint8_t* out, uint32_t n) {
-        if (!request() || !open_.count(fd)) return -1;
+        if (!request(true) || !open_.count(fd)) return -1;
         Handle& h = open_[fd];
         const std::string& d = t.files[h.path];
         const size_t k = std::min<size_t>(n, d.size() - h.pos);
@@ -1080,4 +1091,145 @@ TEST_CASE("factory content: adopted upgrade without a content set leaves the act
     REQUIRE(run(io, "upgrade") == st_done);
     CHECK(io.written.empty());
     CHECK(std::string(state_of(io).entry) == "opxy-126");
+}
+
+TEST_CASE("a blob made again: one copy, read back, and nothing wrong under its name at any cut") {
+    namespace ma = xyf::managed_asset;
+    const std::string data(9000, 'd'), live = C + "samples/s.wav";
+    const std::string blob = std::string(xyf::blob::root) + "/" + hex(data);
+    FakeIo seed;
+    for (const char* d : {"/yaffs2/xy-forever", "/yaffs2/xy-forever/tmp", "/yaffs2/content", "/yaffs2/content/samples"})
+        seed.t.dirs.insert(d);
+    seed.t.dirs.insert(xyf::blob::root);
+    seed.t.files[live] = data;
+    seed.t.files[blob] = "bad";
+    seed.t.objects[blob] = Tree::sealed | 500u;
+    const auto run = [&](FakeIo& io) {
+        ma::Asset a;
+        const std::string digits = hex(data);
+        REQUIRE(ma::begin(a, live.c_str(), reinterpret_cast<const uint8_t*>(digits.data()), true, true));
+        ma::Result r;
+        while ((r = ma::step(a, io)) == ma::more) {}
+        if (r != ma::ready) ma::abandon(a, io);
+        return r;
+    };
+    FakeIo whole = seed;
+    REQUIRE(run(whole) == ma::ready);
+    CHECK(whole.t.files.at(blob) == data);
+    CHECK((whole.t.objects.at(blob) & Tree::sealed));
+    CHECK(std::count(whole.reads.begin(), whole.reads.end(), live) == 1);
+    CHECK(whole.reads.size() == 2); // the source, then the sealed file's read-back
+    for (long at = 1; at <= whole.requests; ++at) {
+        FakeIo io = seed;
+        io.cut_at = at;
+        CHECK(run(io) != ma::ready);
+        CHECK((!io.t.files.count(blob) || io.t.files.at(blob) == "bad" || io.t.files.at(blob) == data));
+        CHECK(io.t.files.at(live) == data);
+    }
+    for (long at = 1; at <= whole.requests; ++at) { // one refused request, the link's among them: never a success
+        FakeIo io = seed;
+        io.fail_at = at;
+        CHECK(run(io) != ma::ready);
+        CHECK(io.t.files.at(live) == data);
+    }
+    FakeIo other = seed;
+    other.t.files[live] = "edited";
+    CHECK(run(other) == ma::source); // the next source may do: the name is untouched, no scratch left
+    CHECK(other.t.files.at(blob) == "bad");
+    CHECK(other.t.files.size() == seed.t.files.size());
+    FakeIo gone = seed;
+    gone.t.files.erase(live);
+    CHECK(run(gone) == ma::storage);
+}
+
+TEST_CASE("a blob made again: a write that went wrong never gets its name, and only a bad blob is unlinked first") {
+    namespace ma = xyf::managed_asset;
+    const std::string data(9000, 'd'), live = C + "samples/s.wav", digits = hex(data);
+    const std::string blob = std::string(xyf::blob::root) + "/" + digits;
+    FakeIo seed;
+    for (const char* d : {"/yaffs2/xy-forever", "/yaffs2/xy-forever/tmp", "/yaffs2/content", "/yaffs2/content/samples"})
+        seed.t.dirs.insert(d);
+    seed.t.dirs.insert(xyf::blob::root);
+    seed.t.files[live] = data;
+    seed.t.files[blob] = "bad";
+    seed.t.objects[blob] = Tree::sealed | 500u;
+    const auto run = [&](FakeIo& io, const std::string& from, bool bad) {
+        ma::Asset a;
+        REQUIRE(ma::begin(a, from.c_str(), reinterpret_cast<const uint8_t*>(digits.data()), true, bad));
+        ma::Result r;
+        while ((r = ma::step(a, io)) == ma::more) {}
+        if (r != ma::ready) ma::abandon(a, io);
+        return r;
+    };
+    // Refused: the old blob and the live file as they were, no scratch left, nothing open on A.
+    const auto refused = [&](const FakeIo& io) { CHECK((io.t.files == seed.t.files && io.blob.empty())); };
+    for (long put = 1; put <= 3; ++put) {
+        FakeIo flipped = seed;
+        flipped.flip_put = put;
+        CHECK(run(flipped, live, true) == ma::damaged); // only the read-back can tell
+        refused(flipped);
+        FakeIo failed = seed;
+        failed.fail_put = put;
+        CHECK(run(failed, live, true) == ma::storage);
+        CHECK(failed.puts == put); // it ends there
+        refused(failed);
+    }
+    FakeIo closing = seed;
+    closing.fail_close = true;
+    CHECK(run(closing, live, true) == ma::storage);
+    refused(closing);
+    // An unsealed blob with the right bytes may be the only copy: its name has them at every cut.
+    FakeIo only = seed;
+    only.t.files.erase(live);
+    only.t.files[blob] = data;
+    only.t.objects[blob] = 500u;
+    FakeIo whole = only;
+    REQUIRE(run(whole, blob, false) == ma::ready);
+    CHECK((whole.t.objects.at(blob) & Tree::sealed));
+    for (long at = 1; at <= whole.requests; ++at) {
+        FakeIo io = only;
+        io.cut_at = at;
+        run(io, blob, false);
+        CHECK((io.t.files.count(blob) && io.t.files.at(blob) == data));
+    }
+    // A bad blob loses its name before the new one takes it, so its other names keep their file (publish_seal).
+    FakeIo bad = seed;
+    REQUIRE(run(bad, live, true) == ma::ready);
+    CHECK(std::count(bad.written.begin(), bad.written.end(), blob) == 2); // unlinked, then renamed onto
+}
+
+TEST_CASE("factory content: adoption makes a damaged blob again from the live file, and no other") {
+    const std::string path = "samples/s.wav", data = official_files.at(path);
+    const std::string blob = std::string(xyf::blob::root) + "/" + hex(data);
+    const std::string twisted(data.size(), 'x');
+    for (const std::string& found : {twisted, std::string("short"), data})
+        for (const bool sealed : {true, false}) {
+            Tree before = migrate_seed();
+            before.dirs.insert(xyf::blob::root);
+            before.files[blob] = found;
+            before.objects[blob] = sealed ? Tree::sealed | 700u : 700u;
+            FakeIo count;
+            count.t = before;
+            migrate(count);
+            const auto check = [&](const FakeIo& io) {
+                CHECK(io.t.files.at(blob) == data);
+                CHECK((io.t.objects.at(blob) & Tree::sealed));
+                CHECK((io.t.objects.at(blob) == (Tree::sealed | 700u)) == (sealed && found == data));
+                CHECK(io.t.files.at(C + path) == data);
+                CHECK(io.t.objects.at(C + path) == io.t.objects.at(blob));
+            };
+            check(count);
+            for (long n = 1; n <= count.requests; ++n) {
+                FakeIo io;
+                io.t = before;
+                io.cut_at = n;
+                migrate(io);
+                CHECK(io.t.files.at(C + path) == data);
+                FakeIo resumed;
+                resumed.t = io.t;
+                migrate(resumed);
+                CHECK(resumed.t.files.at(blob) == data);
+                CHECK(resumed.t.files.at(managed_list) == list_text(official_files));
+            }
+        }
 }

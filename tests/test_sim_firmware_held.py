@@ -99,9 +99,17 @@ class Held(OfficialSetup):
                     (self.root / 'content' / path).unlink()
         self.blob(missing).unlink()
         self.blob(writable).chmod(0o644)
+        # As a cut leaves the first import between the catalog's two links: the saved one made, the live one not.
+        catalog, saved = self.blob(self.files['op1_factory.json']), self.base / 'content-official/op1_factory.json'
+        saved.parent.mkdir(exist_ok=True)
+        saved.unlink(missing_ok=True)
+        names = [str(path.relative_to(self.root)) for path in (catalog, saved)]
+        self.assertTrue(self.sim.control('hardlink ' + ' '.join(names))['ok'])
         wanted = {**self.files, 'presets/synth/init.json': b'{"synth": 2}', 'samples/new.wav': b'new'}
         self.add(archive(wanted, damaged=[LARGE, 'op1_factory.json']))
         self.entry('opxy-126', wanted)
+        self.assertTrue(saved.samefile(catalog))
+        self.assertTrue((self.root / 'content/op1_factory.json').samefile(catalog))
         # A later release: the file only 1.2.6 brought is held too; one with its path and size but other bytes is not.
         # Damaged stored files, one listed and cut short, one left over with other bytes, get the archive's.
         later = {**wanted, 'presets/synth/init.json': b'{"synth": 3}'}

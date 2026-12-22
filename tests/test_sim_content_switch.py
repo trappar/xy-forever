@@ -248,14 +248,17 @@ class SyntheticSwitch(Switch, unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_damaged_blob_is_never_published(self):
-        """Kept: the content switch's guard. A damaged blob, writable (its sealed copy fails the SHA-256) or read-only (the
-        staged link fails it), fails the switch before any live path changes; the writable one is left as it was."""
+        """Kept: the content switch's guard. A damaged blob, writable or read-only, whose entry's own file is damaged too fails
+        the switch before any live path changes, and is left as it was. With the entry's file right again it is made
+        again from that."""
         a = self.build('alpha')
         path, data = next((p, b) for p, b in content(self.root / LIB / a)[0].items() if p != 'op1_factory.json')
-        blob = self.blob(data)
+        blob, kept = self.blob(data), self.root / LIB / a / 'content' / path
         corrupt = bytes([data[0] ^ 1]) + data[1:]
         blob.unlink()
         blob.write_bytes(corrupt)
+        kept.unlink()
+        kept.write_bytes(corrupt)
         for read_only in (False, True):
             with self.subTest(read_only=read_only):
                 if read_only:
@@ -267,6 +270,9 @@ class SyntheticSwitch(Switch, unittest.TestCase):
                 self.assertEqual(blob.read_bytes(), corrupt)
                 self.assertEqual(blob.stat().st_mode & 0o222 != 0, not read_only)
                 self.assertFalse((self.root / 'content' / path).exists())
+        kept.write_bytes(data)
+        self.switched(a)
+        self.assertEqual((blob.read_bytes(), blob.stat().st_mode & 0o777), (data, 0o444))
 
     # -- the boot plan of a picked startup firmware (content, record, default, journal, workspace, fingerprint) --
     def picked(self):

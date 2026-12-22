@@ -11,7 +11,7 @@
 // - installing a base's content 1.7-2.1 s with its record (it links the files the library holds: the same for any
 //   size), saving settings about 0.3 s;
 // - the first start (2026-12-21): checking the OS 1 s, adding it 2.7 s, reading content 28 s, saving the stock
-//   recovery files 222 s (31 s when they are there already), the packs 0.1 s, saving settings 2 s;
+//   recovery files 108 s (28 s when they are there already), the packs 0.1 s, saving settings 2 s;
 // - a firmware deleted from the library: Development A (an Open-XY build, its 6 files) 0.48 s;
 // - the uninstall with a complete recovery set (its rehearsal, 2026-12-21), by its stages: uninstall_ms below. The boot
 //   write is an estimate; removing XY Forever's files took 55 s there and under 20 s in a real uninstall (156 s in all).
@@ -21,7 +21,7 @@ static const uint32_t import_bytes_per_ms = 704, import_ms = 500, import_unknown
                       delete_file_ms = 24, collect_ms = 300, collect_file_ms = 7, toggle_ms = 500, tfw_delete_ms = 200,
                       content_ms = 1700, record_ms = 300, build_ms = 10000, firmware_delete_ms = 500;
 static const uint32_t setup_steps = 6;
-static const uint32_t setup_ms[setup_steps] = {1000, 2700, 28000, 222000, 100, 2000}; // web/src/lib/job-bar.ts too
+static const uint32_t setup_ms[setup_steps] = {1000, 2700, 28000, 108000, 100, 2000}; // web/src/lib/job-bar.ts too
 // The uninstall's stages, each the step of uninstall_steps the screen names for it: checking the device's files, the
 // stock recovery files, the OS (1); restoring the content, checking it, restoring the workspace (2); restoring os.ldr,
 // verifying it (3); checking the staged OS, writing the boot partition (4); removing XY Forever's files (5).

@@ -24,6 +24,17 @@ tried. Only a lost storage link ends the check.
   list under `pack-records/.stock-recovery/` also keeps them reachable for older collectors.
   It has no sound pack manifest or library entry.
 
+A missing blob is written once: B hashes the source while it writes a sealed scratch file, reads that file back,
+hashes it again and only then gives it the blob's name. A link to the blob then replaces the live file in one
+rename over it, so the live name is never missing.
+A blob that reads with the wrong size or bytes is made again the same way, here, when the first
+import saves the factory files, and when a switch installs a mod set's own files. Only a verified copy replaces one.
+
+Don't rename the live file to its blob name and link the live name back to save the copy. yaffs writes the two names
+one after the other, and a power cut between them leaves only the blob name. A new version could repair that at its
+next start, but an older one installed first doesn't know about it: 0.5.0 starts the OS without the file, and its
+uninstall to another OS (the `upgrade` entry) removes `xy-forever/` with the only copy.
+
 An original 1.2.1 archive in `inbox/recovery-121.tfw` follows normal on-device verification
 and extraction on the next boot. An existing 1.2.1 slot can have a different OS or edited
 factory files. The repair leaves that slot and the startup choice intact. A successful import

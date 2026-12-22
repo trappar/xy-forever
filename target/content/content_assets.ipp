@@ -23,7 +23,7 @@ template<class Io> static void copy_prepare(Job& j, Io& io) {
     if (prepared == managed_asset::more) return;
     if (prepared != managed_asset::ready) {
         managed_asset::abandon(a, io);
-        fail(j, io.lost() ? e_link : prepared == managed_asset::damaged ? e_sha256 : e_verify, 0, a.copy.source);
+        fail(j, io.lost() ? e_link : prepared == managed_asset::storage ? e_verify : e_sha256, 0, a.copy.source);
         return;
     }
     j.leg = a.bound ? 3 : 2;
