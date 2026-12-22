@@ -44,6 +44,8 @@ way.
 
 The production origin is `https://xy-forever.trappar.com`. The app, `/release/os.ldr`, `/canary/os.ldr` (when staged),
 and the project and third-party notices at `/LICENSES.txt` all come from `web/dist/`, which GitHub Actions uploads with Direct Upload.
+Browsers keep `/assets/*` (named by content hash) for good (`web/public/_headers`); everything else is checked again on
+each visit. Each page's HTML preloads its own code, styles and the fonts (`staticSite` in `vite.config.ts`).
 
 From the repository root, stage the `os.ldr` matching the checked-in pin in `web/public/release/`.
 Check the pin and optionally stage a built artifact (`os.ldr` + `manifest.json`) with `web_canary.py stage` (or

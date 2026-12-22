@@ -51,6 +51,16 @@ try {
   }
   assert((await page.request.get(site + 'LICENSES.txt')).ok(), 'Serve the notices with the web assets');
 
+  // Hashed assets are kept for good (public/_headers), a missing one never; each page's preloads exist.
+  const cacheOf = async (path: string) => (await page.request.get(site + path)).headers()['cache-control'] ?? '';
+  assert.match(await cacheOf('assets/missing.js'), /no-store/);
+  for (const path of ['', ...staticPaths().map((p) => `${p}/`)]) {
+    const html = await (await page.request.get(site + path)).text();
+    const linked = [...html.matchAll(/(?:href|src)="\/(assets\/[^"]+)"/g)].map(([, file]) => file!);
+    assert(linked.length > 10, `Preload the code of /${path}`);
+    for (const file of linked) assert.match(await cacheOf(file), /immutable/, `Serve /${file} for good`);
+  }
+
   await page.goto(site + 'manage/files/?sim=smoke');
   await page.waitForURL(site + '?sim=smoke'); // Home keeps ?sim=, the one query the app retains (app/routing.ts)
   const install = page.getByRole('link', { name: 'Install XY Forever', exact: true }).first();
