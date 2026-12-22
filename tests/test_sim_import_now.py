@@ -64,6 +64,13 @@ class ImportNow(held.Held):
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
 
     def test_an_upload_is_ready_at_once(self):
+        """Also when stored files it needs are damaged: one listed and cut short, one left over with other bytes."""
+        for path, damage in ('samples/even.wav', b''), ('samples/new00.wav', b'other'):
+            blob = self.blob(self.wanted[path])
+            if blob.exists():
+                blob.chmod(0o644)
+            blob.write_bytes(damage)
+            blob.chmod(0o444)
         self.assertEqual(self.send(), 'OP-XY 1.2.6 (opxy-126): ready.')
         self.imported()
         self.assertEqual(self.ask('opxy-126'), ids.S_STATE)
@@ -138,9 +145,39 @@ class ImportNow(held.Held):
         )
         self.restart_menu()
         self.assertEqual(self.dev.set_startup('opxy-127'), ids.S_OK)
-        self.assertEqual(self.ask('opxy-127'), ids.S_OK)
-        self.until(lambda: self.report().get('state') == 2, 'ended')
-        self.assertTrue((self.inbox / 'opxy-127.tfw').exists())
+        self.kept((self.inbox / 'opxy-127.tfw').read_bytes(), 'opxy-127')
+
+    def kept(self, data, name):
+        path = '/yaffs2/xy-forever/inbox/%s.tfw' % name
+        with self.assertRaises(Refused) as said:
+            firmware_tfw.add_firmware(self.dev, data, out=str)
+        self.assertRegex(
+            str(said.exception),
+            r'^OP-XY 1\.2\.\d was not added\. Failed: the \.tfw is not usable\. To add it again, remove %s first\.$'
+            % path,
+        )
+        self.assertTrue((self.inbox / (name + '.tfw')).exists())
+
+    def test_a_damaged_upload_that_cannot_be_set_aside_is_named(self):
+        (self.inbox / 'opxy-126.tfw.failed/in/the/way').mkdir(parents=True)
+        self.kept(held.archive(self.wanted, damaged=['samples/new00.wav']), 'opxy-126')
+
+    def test_packs_that_do_not_fit_do_not_stop_it(self):
+        rows = [*packs.ROWS, (packs.PREFIX + 'dlc/fixture/samples/big.wav', bytes(800 << 10))]
+        (self.inbox / 'test.tfw').write_bytes(packs.signed(packs.container(packs.package(rows))))
+        self.queued.write_bytes(held.archive(self.wanted))
+        self.restart_menu()
+        for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 100), ('statfs_override', 1):
+            self.sim.set(name, value)
+        self.save('enable', 'test.tfw', ('pack,test.tfw', None))
+        self.sim.advance(5000)  # its size read
+        self.assertEqual(device_jobs.patient(self.dev, lambda: device_jobs.converge(self.dev, 1))[0], ids.S_OK)
+        ended = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'refused')
+        self.assertRegex(ended['reason'], '^Too little space for the packs')
+        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+        self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.sim.settle()
+        self.imported()
 
     def test_a_failure_that_can_pass_is_said_and_stays_queued(self):
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):

@@ -17,6 +17,7 @@ function device(
   refused: 'state' | null,
   states: readonly { state: number; reason?: string }[] = [],
   inbox: readonly string[] = ['opxy-126.tfw'],
+  code = 0,
 ) {
   const left = [...states];
   const modes: number[] = [];
@@ -26,7 +27,8 @@ function device(
     listDir: async () => inbox.map((name) => ({ name, kind: 'file', size: HEAD.length })),
     readRange: async () => HEAD,
     call: async (name: string, fields: { mode: number }) => {
-      if (name === 'job.status') return { job: 1, phase: 4, done: 3, total: 4, detail: new Uint8Array(1) };
+      if (name === 'job.status')
+        return { job: modes.length, phase: 4, done: 3, total: 4, error: 0, code, detail: new Uint8Array(1) };
       modes.push(fields.mode);
       if (fields.mode && refused) throw new XyfError(refused, 'no', { command: 'menu.converge', status: 3 });
       return fields.mode ? {} : { reason: '', ...left.shift()! };
@@ -36,7 +38,7 @@ function device(
 }
 
 it('is ready once the menu is idle again', async () => {
-  const { client, modes } = device('1.53', null, [{ state: 1 }, { state: 0 }]);
+  const { client, modes } = device('1.54', null, [{ state: 1 }, { state: 0 }]);
   const seen: (number | null)[] = [];
   expect(await importQueuedFirmware(client, 'opxy-126', { onProgress: (f) => seen.push(f) })).toEqual({
     ready: true,
@@ -48,15 +50,15 @@ it('is ready once the menu is idle again', async () => {
 });
 
 it('stays queued on an older OP-XY, when refused, and when stopped', async () => {
-  const old = device('1.52', null);
+  const old = device('1.53', null);
   expect(await importQueuedFirmware(old.client, 'opxy-126')).toEqual({ ready: false, queued: true, reason: '' });
   expect(old.modes).toEqual([]);
-  expect(await importQueuedFirmware(device('1.53', 'state').client, 'opxy-126')).toEqual({
+  expect(await importQueuedFirmware(device('1.54', 'state').client, 'opxy-126')).toEqual({
     ready: false,
     queued: true,
     reason: '',
   });
-  const stopped = device('1.53', null, [{ state: 2, reason: 'Stopped: the next start imports it.' }]);
+  const stopped = device('1.54', null, [{ state: 2, reason: 'Stopped: the next start imports it.' }]);
   expect(await importQueuedFirmware(stopped.client, 'opxy-126')).toEqual({
     ready: false,
     queued: true,
@@ -64,12 +66,12 @@ it('stays queued on an older OP-XY, when refused, and when stopped', async () =>
   });
 });
 
-it('is not queued once the OP-XY set the file aside', async () => {
-  const states = [{ state: 2, reason: 'Failed: the .tfw is not usable.' }];
-  const { client } = device('1.53', null, states, ['opxy-126.tfw.failed']);
-  expect(await importQueuedFirmware(client, 'opxy-126')).toEqual({
-    ready: false,
-    queued: false,
-    reason: 'Failed: the .tfw is not usable.',
-  });
+it('is not queued once the file can never be imported, and names it if the OP-XY kept it', async () => {
+  const reason = 'Failed: the .tfw is not usable.';
+  const answer = async (file: string) => {
+    const { client } = device('1.54', null, [{ state: 2, reason }], [file], 5); // crc
+    return importQueuedFirmware(client, 'opxy-126');
+  };
+  expect(await answer('opxy-126.tfw.failed')).toEqual({ ready: false, queued: false, reason });
+  expect(await answer('os.tfw')).toEqual({ ready: false, queued: false, reason, remove: 'os.tfw' });
 });

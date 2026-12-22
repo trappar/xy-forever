@@ -413,8 +413,8 @@ uint32_t pack_scan_step() {
     if (usb_menu::page_claim()) return moved(false);
     // refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
     // sizes). Nothing has started: the menu says why. A resumed plan is not refused: its partial import already
-    // holds some of the space it needs.
-    if (sv.why != why_resume)
+    // holds some of the space it needs. Nor is one firmware's import: no pack is unpacked, and it checks its own space.
+    if (sv.why != why_resume && sv.why != why_import)
         if (const char* why = usb_menu::disk_refusal()) return fail(why);
     const uint32_t code = usb_menu::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
