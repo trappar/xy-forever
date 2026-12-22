@@ -99,6 +99,7 @@ static_assert(firmware_buffer_bytes >= 3u << 20, "room for the OS");
 static inline uint8_t* firmware_buffer() { return XYF_PTR(uint8_t*, firmware_buffer_at); }
 U32 firmware_admit(PackImportJob& j);
 U32 firmware_window(PackImportJob& j);
+U32 firmware_set_aside(const char* name);
 bool pack_import_checkpoint(void* context);
 bool pack_import_name(const char* name);
 int pack_kind(ContentIo& io, const char* parent, const char* wanted);

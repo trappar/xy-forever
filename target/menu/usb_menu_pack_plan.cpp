@@ -175,7 +175,13 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     xj::copy(j.folder, p.kind == xpk::k_archive || p.kind == xpk::k_firmware ? "" : p.id);
     if (op == xpk::op_import) {
         const U32 code = pack_import_start(p.id, false, p.kind == xpk::k_firmware ? p.source : nullptr);
-        if (code) return code;
+        if (code && (p.kind != xpk::k_firmware || code == P::s_busy || code == P::s_link)) return code;
+        if (code) { // refused before it opened (cut short): a failed step, which the plan may pass over
+            j.id = ++job_counter;
+            j.started_ms = now();
+            pack_job_end(pack_error, code);
+            return P::s_ok;
+        }
         j.stage = pj_import;
     } else if (op == xpk::op_take) {
         if (job_running() || closing) return P::s_busy;

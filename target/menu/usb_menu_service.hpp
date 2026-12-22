@@ -234,6 +234,8 @@ uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
 void pack_job_view(PackJobView& v);
+// a firmware .tfw the plan refused, out of the queue: inbox/NAME.tfw.failed. s_ok, s_busy (ask again) or why not.
+uint32_t firmware_set_aside(const char* name);
 // STOP in a pack step: an import pauses (what is extracted stays, the next import of it resumes), a delete's
 // tree removal or a collection ends now (the step's status s_cancelled): s_ok. s_state: a one-request step, which ends
 // at its next pass; s_not_found: no step runs.

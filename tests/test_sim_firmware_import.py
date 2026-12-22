@@ -15,6 +15,7 @@ from test_tfw_os import BOOTLOADER, GOOD_OS, GOOD_VERSION, OS, VERSION
 
 from xy_forever import device_jobs
 from xy_forever.usb_proto import ids
+from xyf_dev import sim
 
 FACTORY = {'op1_factory.json': b'{}', 'samples/hat.wav': packs.SAMPLE, 'samples/hat2.wav': packs.SAMPLE}
 
@@ -89,21 +90,30 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue((self.live / 'samples/hand.wav').samefile(self.root / 'xy-forever/blobs' / key))
         self.assertEqual(self.saved(), ('fixture', None))
 
+    def set_aside(self):
+        """The upload the plan refused, passed over: it booted, the file waits as NAME.tfw.failed, the log says so."""
+        self.boot()
+        self.assertFalse(self.file.exists())
+        self.assertFalse(self.entry.exists())
+        self.assertIn('Firmware import failed, file set aside | %s' % self.file.name, self.events())
+        return self.inbox / (self.file.name + '.failed')
+
+    def events(self):
+        return (self.root / 'xy-forever/log/menu.txt').read_text()
+
     def test_refuses_content_under_pack_and_user_roots(self):
         for name in ('dlc/test/manifest.json', 'user/forbidden'):
-            self.file.write_bytes(firmware(extra=[(packs.PREFIX + name, b'no')]))
-            self.assertIn('Importing OP-XY 1.2.6', self.stopped())
-            self.assertTrue(self.file.exists())
-            self.assertFalse(self.entry.exists())
+            data = firmware(extra=[(packs.PREFIX + name, b'no')])
+            self.file.write_bytes(data)
+            self.restart_menu()
+            self.assertEqual(self.set_aside().read_bytes(), data)
             self.assertFalse((self.root / 'content' / name).exists())
 
     def test_conflicting_outer_version_does_not_claim_another_release(self):
         data = firmware()
         struct.pack_into('<H', data, 0x114, 5)
         self.file.write_bytes(data)
-        self.assertIn('Importing OP-XY 1.2.6', self.stopped())
-        self.assertTrue(self.file.exists())
-        self.assertFalse(self.entry.exists())
+        self.set_aside()
 
     def test_writable_legacy_blob_replaced_with_sealed_copy(self):
         path = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
@@ -132,8 +142,8 @@ class FirmwareInbox(packs.PackSetup):
         original = (self.entry / 'content.sha256').read_bytes()
         self.file.write_bytes(firmware(extra=[(packs.PREFIX + 'samples/new.wav', b'new')]))
         self.restart_menu()
-        self.assertIn('Importing OP-XY 1.2.6', self.stopped())
-        self.assertTrue(self.file.exists())
+        self.boot()
+        self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
         self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
 
     def test_low_space_leaves_archive_for_retry(self):
@@ -141,8 +151,9 @@ class FirmwareInbox(packs.PackSetup):
         self.entry = self.library / 'opxy-125'
         self.file.write_bytes(firmware((1, 2, 5, 0)))
         self.restart_menu()
-        self.sim.set('space', 0)
-        self.assertIn('Importing OP-XY 1.2.5', self.stopped())
+        self.sim.set('space', 100000)
+        self.boot()
+        self.assertIn('Firmware import failed, file kept | renamed.tfw', self.events())
         self.assertTrue(self.file.exists())
         self.assertFalse(self.entry.exists())
         self.sim.set('space', -1)
@@ -152,9 +163,31 @@ class FirmwareInbox(packs.PackSetup):
 
     def test_corrupt_ldr(self):
         self.file.write_bytes(firmware(image=b'bad image' * 100))
-        self.assertIn('Importing OP-XY 1.2.6', self.stopped())
+        self.set_aside()
+
+    def test_a_cut_short_upload_is_passed_over_and_the_next_one_imported(self):
+        good = self.file.read_bytes()
+        self.file.write_bytes(good[:1000])
+        (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1)))
+        self.restart_menu()
+        self.assertEqual(self.set_aside().read_bytes(), good[:1000])
+        self.assertTrue((self.library / 'opxy-1-1-33-1/os.ldr').is_file())
+
+    def test_a_refused_startup_stops_the_plan_and_stays_queued(self):
+        self.file.write_bytes(firmware(image=b'bad image' * 100))
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        self.assertIn('Failed: Importing OP-XY 1.2.6', self.stopped())
         self.assertTrue(self.file.exists())
-        self.assertFalse(self.entry.exists())
+
+    def test_original_archive_of_an_edited_startup_stops_once(self):
+        """The installed 1.2.1 set has the owner's own files: its original archive is refused, then out of the way."""
+        self.boot()
+        self.file.write_bytes(firmware((1, 2, 1, 0), image=sim.STOCK_OS.read_bytes()))
+        self.restart_menu()
+        self.assertIn('Failed: Importing a firmware', self.stopped())
+        self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
+        self.boot(shown=False)
 
     converge = resume.ImportStopResume.converge
     report = resume.ImportStopResume.report

@@ -99,5 +99,10 @@ folder. Each file under `firmware/blackfin/content/` has a reference to a sealed
 
 STOP or a power cut leaves the upload for retry. The importer reads the members again and
 reuses verified blobs. It removes the upload only after publishing the folder or confirming
-an existing OS and content list match. A version conflict leaves both the upload and the
-installed folder intact. Remove the conflicting archive or installed entry to proceed.
+an existing OS and content list match; importing an installed firmware again also stores its missing blobs.
+
+A failed import does not stop the plan: the log names the file and status, and the OP-XY starts. An archive that
+cannot import (damaged, or unlike the installed entry) becomes `inbox/NAME.tfw.failed`, over an older one, so no
+later start checks it again. After a space or storage failure the upload stays queued for the next start. The
+selected startup's failure stops the plan with its message; its upload stays queued unless that firmware is
+already installed. STOP and a lost link also stop.

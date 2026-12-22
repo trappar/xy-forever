@@ -16,6 +16,9 @@ and says why.
 - **"Too little space for the packs"**: turn a pack off, or delete one, then boot.
 - **"too many content packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
   some `.tfw` files from there (the website's Files page, or file transfer), then boot.
+- **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
+  added is renamed to end in `.tfw.failed`. Delete it and add the original file again. A file still named `.tfw` is
+  tried again at the next start: free some space if the OP-XY is full.
 - **"No OS found"** on the first start: put teenage engineering's OS 1.2.1 update back in `upgrade/`, then start
   again.
 

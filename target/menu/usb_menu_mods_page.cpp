@@ -198,6 +198,7 @@ uint32_t pack_scan_now(xyf::packs::Actual& a) {
     return code;
 }
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) { return ::pack_job_start(op, p, link); }
+uint32_t firmware_set_aside(const char* name) { return usb_service::firmware_set_aside(name); }
 uint32_t pack_bytes(const xyf::packs::Pack& p) {
     char path[file_engine::max_path];
     uint8_t record[file_client::record_bytes];
