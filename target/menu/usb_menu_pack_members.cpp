@@ -75,8 +75,10 @@ static U32 pack_import_member(PackImportJob& j) {
 }
 // Publish and link the verified members only after closing the TFW reader. Each member is already a sealed file
 // (mode 0444, written by B and hashed as it went): it becomes its blob by one rename, unless the blob is there.
-// a new blob takes three requests: the rename, the link, its rename over the member's name. The link's scratch
-// name is removed first only when A refuses the link (one left by an import cut short).
+// a new blob takes one request (adopt: the rename, then the link at the member's name). A blob that was there, a
+// resume, or a path with no room for the hash takes the steps one by one: the rename, the link under a scratch name,
+// its rename over the member's name. The scratch name is removed first only when A refuses the link (one left by an
+// import cut short).
 static U32 pack_import_begin_blobs(PackImportJob& j) {
     if (const U32 closed = j.source.close()) return closed;
     const int kind = pack_kind(j.io, "/yaffs2/xy-forever", "blobs");
@@ -114,6 +116,22 @@ static U32 pack_import_blob(PackImportJob& j) {
                 j.blob_step = pb_stage;
                 return P::s_ok;
             }
+        }
+        char frame[file_engine::max_path];
+        if (ml::encode_adopt(file, expected, frame)) { // the blob and its link in one request
+            const file_client::Reply r = file_client::adopt_blob(file, expected);
+            if (r.outcome) {
+                j.io.fail(r);
+                break;
+            }
+            if (r.value == P::s_ok) {
+                ++j.member;
+                ++pack_import_done;
+                return P::s_ok;
+            }
+            if (r.value != P::s_state) break;
+            j.blob_step = pb_stage; // its blob is there
+            return P::s_ok;
         }
         uint32_t error = 0;
         const U32 code = file_client::rename(file, path, error, mounted);

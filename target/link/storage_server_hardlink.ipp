@@ -68,6 +68,51 @@ U32 stage_managed_link(const char* name, const ManagedObjects& found) {
     return HP::s_ok;
 }
 
+// The real folder holding path's last name (name: that name), each folder on the way looked up as itself (0: not so).
+__attribute__((noinline)) U32 folder_of(char* path, U32 device, char*& name) {
+    U32 folder = 0;
+    name = path; // the first one is looked up with its slash, "/yaffs2"
+    for (char* p = path + 1; *p; ++p) {
+        if (*p != '/') continue;
+        *p = 0;
+        const bool there = managed_directory(folder, name, device, folder);
+        *p = '/';
+        if (!there) return 0;
+        name = p + 1;
+    }
+    return folder;
+}
+
+// adopt: path (create's, closed) becomes the blob hash names, then a link to it. The file's object is found first and
+// stays the same one through the rename, so nothing looks for it in blobs/. A cut or an error between the two leaves
+// the blob without its member: the import's resume links it (pack_import_blob).
+U32 adopt_managed(char* path, const char* hash) {
+    uint32_t device = 0;
+    if (retained_lookup::stock121_yaffs_device(device) != retained_lookup::Result::ok || word(device + 0xe4u) != 1 ||
+        word(device + 0xe8u) != 0)
+        return HP::s_storage;
+    char blob[max_path];
+    ml::blob_path(blob, hash);
+    char *name = 0, *blob_name = 0;
+    const U32 blobs = folder_of(blob, device, blob_name), folder = folder_of(path, device, name);
+    U32 source = 0, alias = 0;
+    if (!blobs || !folder) return HP::s_refused;
+    if (!hardlink_lookup(folder, name, device, source)) return HP::s_refused;
+    if (!source) return HP::s_not_found;
+    if (word(source + object_type) != yaffs_file || (word(source + yaffs_mode_at) & 0777u) != 0444u)
+        return HP::s_refused;
+    for (U32 i = 0; i != max_path; ++i)
+        if (!(rename_source[i] = path[i])) break;
+    protect_reset(); // the marker and the inbox: asked anew, as serve_engine does
+    if (const U32 error = rename_now(blob, false)) return error == error_exist ? HP::s_state : HP::s_storage;
+    if (word(source + object_parent) != blobs || word(source + object_type) != yaffs_file) return HP::s_storage;
+    const U32 created = hardlink_create_alias(folder, name, source);
+    if (!created || !hardlink_lookup(folder, name, device, alias) || alias != created ||
+        word(alias + object_type) != yaffs_hardlink || word(alias + object_alias) != source)
+        return HP::s_storage;
+    return HP::s_ok;
+}
+
 // create's file (a sealed file B writes itself): open without a source.
 U32 create_managed(cold_storage::Stock121ReadOnlySession& storage) {
     if (!write_root(path_copy) || file_engine::decide_engine(file_engine::op_write, path_copy) != file_engine::allow ||
@@ -104,7 +149,8 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
     U32 code = HP::s_ok, detail = 0;
     if (arg >> 24 != ml::version) code = HP::s_unsupported;
     else if (put ? op != ml::put :
-                   (op != ml::stage && op != ml::close && op != ml::create) || word(request + 0x18) != path_buffer)
+                   (op != ml::stage && op != ml::close && op != ml::create && op != ml::adopt) ||
+                       word(request + 0x18) != path_buffer)
         code = HP::s_bad_request;
     else if (op == ml::create) {
         U32 n = 0;
@@ -113,13 +159,18 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
     } else if (op == ml::stage) {
         for (U32 i = 0; i != ml::frame_bytes; ++i) path_copy[i] = char(byte(path_buffer + i));
         if (!ml::decode(path_copy, hash)) code = HP::s_bad_request;
+    } else if (op == ml::adopt) {
+        for (U32 i = 0; i != max_path; ++i) path_copy[i] = char(byte(path_buffer + i));
+        if (!ml::decode_adopt(path_copy, hash) ||
+            file_engine::decide_engine(file_engine::op_write, path_copy) != file_engine::allow)
+            code = HP::s_bad_request;
     }
     if (!code) {
         latch(session);
         // B's own files (its source) may stay open while it writes create's file; a link needs none.
         const bool state = (op == ml::put || op == ml::close) == managed_blob_active();
-        if (boot_selected() || (op == ml::stage && held_files()) || !window_open || engine != entry_write || !state ||
-            window_result != U32(cold_storage::Result::ok))
+        if (boot_selected() || ((op == ml::stage || op == ml::adopt) && held_files()) || !window_open ||
+            engine != entry_write || !state || window_result != U32(cold_storage::Result::ok))
             code = HP::s_busy;
         else if (engine_refused || !spans_match() || xyf::spans::mismatch(ml::creator_spans)) code = HP::s_identity;
         else {
@@ -130,7 +181,8 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
             else if (op == ml::close) {
                 if (!close_managed_blob(storage)) code = HP::s_storage;
                 else detail = 1;                                          // closed: B's hash names it
-            } else {
+            } else if (op == ml::adopt) code = adopt_managed(path_copy, hash);
+            else {
                 const char* name = path_copy + sizeof(ml::scratch) - 1;
                 ManagedObjects found = {};
                 code = managed_objects(name, hash, found);

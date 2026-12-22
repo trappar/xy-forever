@@ -552,7 +552,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
         return create_managed_alias(u(1), s(2), u(6));
     case 0x889fa834u:                                   // yaffs rename
         if (role) crash("B called the yaffs rename (A's only)");
-        return uint64_t(int64_t(rename_object(s(0), s(1))));
+        return uint64_t(int64_t(rename_found(s(0), s(1))));
     case 0x889f285au: // posix close
         if (role) crash("B called the stock posix close (B uses its own timed file client)");
         return uint64_t(int64_t(fat_handle(int(u(0))) ? fat_close(int(u(0))) : close_file(int(u(0)))));

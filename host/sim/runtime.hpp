@@ -187,6 +187,9 @@ struct Shared {
     // set rename_fault N, rename_fault_kind K: the Nth yaffs rename on A from now fails with EIO
     // (K 1, nothing renamed), is followed by a power cut (K 2) or leaves A silent from then on (K 3: a_silent).
     std::atomic<int32_t> rename_fault, rename_fault_kind;
+    // set link_fault N, link_fault_kind K: the Nth hardlink A makes from now is refused (K 1), or made and the power
+    // cut right after it (K 2).
+    std::atomic<int32_t> link_fault, link_fault_kind;
     // set boot_fault N: what goes wrong in the stock boot partition writer. 1: it encrypts with another key than it was
     // given; 2, 6: a byte of an even or odd word of each piece flips in the staging after the encryption, before it is
     // written; 3: as 1, and the line before the commit is never logged; 4: the flash keeps a wrong byte in one sector in

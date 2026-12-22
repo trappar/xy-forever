@@ -27,7 +27,7 @@ MEMBERS = 300  # past one progress record (usb_menu_pack_import.cpp progress_mem
 RECORDED = 256
 ENTRIES = MEMBERS + 2  # the archive's members: the samples, the manifest and the marker (partial_upgrade)
 SMALL = 20  # a pack for the phases after the extraction (no progress record needed)
-BLOB_RENAMES = 2 * (SMALL + 1)  # its blob phase: each member's file into its blob, then its link over its name
+BLOB_RENAMES = SMALL + 1  # its blob phase: each member's file into its blob (its link is made in the same request)
 
 
 def rows(folder='fixture', count=MEMBERS):
@@ -253,6 +253,34 @@ class ImportStopResume(unittest.TestCase):
         )
         self.assertEqual(records, [staging + '.p0'])  # its record at the extraction's end
         self.assertEqual(self.goes_on(), 0)  # nothing extracted again
+
+    def test_a_cut_after_a_members_link_goes_on(self):
+        """The other half of that request: the member's link is made, its answer never comes."""
+        self.small()
+        (staging, *_), *_ = self.cut(
+            lambda: (self.sim.set('link_fault_kind', 2), self.sim.set('link_fault', BLOB_RENAMES // 2 + 1))
+        )
+        linked = [p for p in (self.root / TMP / staging).rglob('*') if p.is_file() and p.stat().st_nlink == 2]
+        self.assertEqual(len(linked), BLOB_RENAMES // 2 + 1)
+        self.assertEqual(self.goes_on(), 0)
+
+    def test_a_refused_link_stops_the_import_and_the_next_one_works(self):
+        """A member's file is its blob already when its link is refused: the import fails, no pack; the blob is whole
+        and the next import uses it."""
+        self.small()
+        self.converge()
+        self.sim.set('link_fault_kind', 1)
+        self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)
+        reason = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'failed')['reason']
+        self.assertEqual(reason, 'Failed: Importing a content pack (%d).' % ids.S_STORAGE)
+        self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
+        blobs = list((self.root / 'xy-forever/blobs').iterdir())
+        self.assertGreater(len(blobs), BLOB_RENAMES // 2)
+        for blob in blobs:
+            self.assertEqual(hashlib.sha256(blob.read_bytes()).hexdigest(), blob.name)
+        self.converge()
+        self.until(lambda: set(map(self.sim.status().get, 'ab')) == {'os'}, 'the OS')
+        self.imported()
 
     def test_a_cut_between_the_records_and_the_pack_goes_on(self):
         """Publishing: the records' rename, then the pack's; a cut after the first redoes the records alone."""

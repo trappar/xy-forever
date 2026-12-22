@@ -7,7 +7,9 @@ namespace xy_forever { namespace managed_blob_link {
 // create, put: B writes a sealed file itself. create opens a new file (mode 0444) in XY Forever's scratch on A;
 // each put (a write-class request whose descriptor is put_handle) writes B's piece to it; close then closes it. B
 // hashes what it sends, and reads the file back where its bytes did not come from a checked source.
-enum Operation : uint32_t { stage = 0, close = 2, create = 3, put = 4 };
+// adopt: a closed file of create's becomes the blob its hash names (a rename; a blob already there is left alone:
+// s_state), and its old name a link to that blob, both in one request.
+enum Operation : uint32_t { stage = 0, close = 2, create = 3, put = 4, adopt = 5 };
 constexpr uint32_t piece_bytes = 4096;
 constexpr uint32_t version = 1, tag = 0x004d4200u, mask = 0x00ffff00u;
 XYF_SHARED_CONST char scratch[] = "/yaffs2/xy-forever/tmp/";
@@ -28,7 +30,8 @@ XYF_SHARED_CONST uint32_t creator_spans[][3] = {
     {0x1180131cu, 0x18u, 0x6775f8d6u}, {0x11801228u, 0x18u, 0x4ec5629au}, {0x11801d5cu, 0x18u, 0xcc8ddc22u},
 };
 
-inline bool hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }
+// inlined always: as a call in a loop its address moves out of the loop, and the builder's call audit refuses that.
+__attribute__((always_inline)) inline bool hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }
 inline void temporary(char path[file_engine::max_path], uint32_t bytes, bool sealed = false) {
     uint32_t at = 0;
     for (char c : scratch)
@@ -77,6 +80,34 @@ inline bool encode(const char* path, const uint8_t* sha, char* frame) {
     }
     frame[frame_bytes - 1] = 0;
     return true;
+}
+// adopt's frame: create's path, upload_mark, the hash. False: no room for both (the caller takes the steps one by one).
+inline bool encode_adopt(const char* path, const uint8_t* sha, char* frame) {
+    if (!scratch_path(path)) return false;
+    uint32_t n = 0;
+    for (; path[n]; ++n) {
+        if (n + 1 + 64 + 1 >= file_engine::max_path) return false;
+        frame[n] = path[n];
+    }
+    frame[n++] = file_engine::upload_mark;
+    for (uint32_t i = 0; i != 64; ++i) {
+        if (!hex(char(sha[i]))) return false;
+        frame[n++] = char(sha[i]);
+    }
+    frame[n] = 0;
+    return true;
+}
+// Splits it in place: path keeps create's path.
+inline bool decode_adopt(char* path, const char*& hash) {
+    uint32_t n = 0;
+    while (n != file_engine::max_path && path[n] && path[n] != file_engine::upload_mark) ++n;
+    if (n + 1 + 64 + 1 > file_engine::max_path || path[n] != file_engine::upload_mark) return false;
+    hash = path + n + 1;
+    for (uint32_t i = 0; i != 64; ++i)
+        if (!hex(hash[i])) return false;
+    if (hash[64]) return false;
+    path[n] = 0;
+    return scratch_path(path);
 }
 inline void blob_path(char* path, const char* hash) {
     uint32_t n = 0;

@@ -245,6 +245,7 @@ uint32_t replace(const char* from, const char* to, uint32_t& error, volatile uin
 Reply stage_blob_link(const char* temporary, const uint8_t* hash);
 // a new sealed file below the scratch folder that B writes itself (put_blob, then close_blob: error 1, closed);
 // a put's answer (put_blob_start's left out: left_poll): value a status, error the bytes A wrote.
+Reply adopt_blob(const char* path, const uint8_t* hash); // create's closed file: its blob, and the link back, at once
 Reply create_blob(const char* path);
 Reply put_blob(const uint8_t* data, uint32_t count);
 Reply put_blob_start(const uint8_t* data, uint32_t count);
