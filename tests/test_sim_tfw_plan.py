@@ -182,7 +182,10 @@ class Parts(held.Held):
             self.sim.set(name, value)
         self.assertEqual(self.stopped(), 'Failed: Importing OP-XY 1.2.6 (%d).' % ids.S_TOO_LARGE)
         self.sim.set('statfs_override', 0)
-        self.queued.unlink()
+        # One that is no use is set aside, so adding it again is what helps.
+        self.queued.write_bytes(held.archive(self.wanted, damaged=[path]))
+        self.assertEqual(self.stopped(), why)
+        self.assertEqual(list(self.failed()), ['opxy-126.tfw.failed'])
         self.blob(new).write_bytes(new)
         self.blob(new).chmod(0o644)  # not one the OP-XY links
         self.assertEqual(self.stopped(), why)
