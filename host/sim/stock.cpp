@@ -202,6 +202,39 @@ uint32_t construct(uint32_t name) {
     yaffs_device = device;
     return device;
 }
+// The words the idle collection reads (storage_server_collect.ipp): 4608 blocks, their records, the free chunks, and
+// shared->garbage blocks fewer erased than it stops at (256 over yaffs's line). 50 nearly empty blocks more than that.
+const uint32_t block_records = 0x8aa50000u, free_chunks = 400000, blocks_wanted = free_chunks / 4 / 128 + 256;
+void lay_blocks(uint32_t device) {
+    const uint32_t due = uint32_t(shared->garbage.load());
+    w32(device + 0xf4, 0);
+    w32(device + 0xf8, 0x11ff);
+    w32(device + 0x13c, block_records);
+    w32(device + 0x14c, blocks_wanted > due ? blocks_wanted - due : 0);
+    w32(device + 0xd70, free_chunks);
+    w32(device + 0xd90, 0);
+    w32(device + 0xe20, 1000);
+    for (uint32_t i = 0; i != 0x1200; ++i) w32(block_records + 8 * i, i < due + 50 ? 0x500400u : 0x520000u); // 1 or 128
+}
+// 889ff1be(device, 1): one block. A power cut here is one during a write's own collection.
+int collect(uint32_t device, int background) {
+    if (role || device != yaffs_device || background != 1 || !r32(device + 0xe4) || r32(device + 0xe8))
+        crash("a collection outside A's write window");
+    media_change("collection");
+    w32(device + 0xec, 0); // the checkpoint is dropped before the first erase
+    shared->rw_open = 1;
+    for (uint32_t i = 0; i != 0x1200; ++i) {
+        const uint32_t at = block_records + 8 * i;
+        if (r32(at) != 0x500400u) continue;
+        w32(at, 0);
+        w32(device + 0x14c, r32(device + 0x14c) + 1);
+        if (shared->garbage.load()) --shared->garbage;
+        ++shared->collected;
+        break;
+    }
+    storage_op_done();
+    return 1;
+}
 // The folders of unlinked and deleted objects (+0xdbc, +0xdc0): empty.
 const uint32_t empty_folders = 0x8aa5a000u;
 void mount_time(bool read_only_mount) {
@@ -233,7 +266,7 @@ int mount(uint32_t device, int read_only_mount) {
     mount_time(read_only_mount != 0);
     if (read_only_mount && shared->needs_repair.load()) { // the scan wants to repair (erase)
         const uint32_t gate = r32(device + 0x88);
-        if (gate >= 0xc0000000u) function<int()>(gate)();      // a deny gate: called as the media would
+        if (gate >= 0xc0000000u) function<int()>(gate)(); // a deny gate: called as the media would
         else media_change("repair erase on a read-only mount");
         log("yaffs: no checkpoint (unclean shutdown): the read-only mount needs a repair and fails");
         return fail(5);
@@ -256,6 +289,7 @@ int mount(uint32_t device, int read_only_mount) {
         w32(folder + 0x68, folder + 0x68);
         w32(device + slot, folder);
     }
+    lay_blocks(device);
     if (!read_only_mount) { // the stock mount fills only empty tag slots
         if (!r32(device + 0x9c)) w32(device + 0x9c, 0x88a0310cu);
         if (!r32(device + 0xa8)) w32(device + 0xa8, 0x88a030fau);
@@ -269,7 +303,7 @@ bool checkpoint(uint32_t device) {
         return false;
     }
     if (!read_only()) {
-        if (const int32_t ms = shared->unmount_ms.load()) {           // ends early once the fault is cleared
+        if (const int32_t ms = shared->unmount_ms.load()) { // ends early once the fault is cleared
             log("fault: the checkpoint takes %d ms", ms);
             for (const uint64_t end = device_cycles() + uint64_t(ms) * 400000u;
                  device_cycles() < end && shared->unmount_ms.load();)
@@ -305,8 +339,8 @@ int unmount(uint32_t device) {
 // ---- the posix layer on A (the stock provider registry, then yaffs) --------------------------
 bool provider() { return r32(0x8803f6bcu) != r32(0x8803f6c0u); }
 void register_provider(uintptr_t object, uint32_t name) {
-    const uint32_t table = 0x88b189c0u;                // as the device showed it
-    if (provider()) {                                  // another provider (/fat32) after yaffs: appended
+    const uint32_t table = 0x88b189c0u; // as the device showed it
+    if (provider()) { // another provider (/fat32) after yaffs: appended
         const uint32_t end = r32(0x8803f6c0u);
         w32(end, device(object));
         w32(end + 4, name);
@@ -321,7 +355,7 @@ void register_provider(uintptr_t object, uint32_t name) {
     w32(0x8803f6c0u, table + 8);
     w32(0x8803f6c4u, table + 8);
 }
-int posix_open(const char* path, uint32_t flags) {      // newlib flags: "wb" = 0x8301 (write, 0x200, 0x100)
+int posix_open(const char* path, uint32_t flags) { // newlib flags: "wb" = 0x8301 (write, 0x200, 0x100)
     if (!provider()) return fail(19);
     if (fat_path(path)) return fat_open(path, flags);
     const bool write = (flags & 3u) != 0, create = (flags & 0x300u) != 0;
@@ -334,7 +368,7 @@ void finish(uint32_t request, int result) {
 }
 
 // ---- boot partition (A executors and role-dispatched stock writer) -----------------------------------------
-const uint32_t erase_block = 0x10000u;                 // trim unit (bytes)
+const uint32_t erase_block = 0x10000u; // trim unit (bytes)
 int bootpart() { // opened once per processor start (a test rewrites it in place)
     static int fd = -1;
     if (fd < 0 && (fd = open(shared->bootpart, O_RDWR | O_CREAT, 0644)) < 0)
@@ -523,7 +557,8 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x88a0199au: // yaffs object creator: a hardlink (managed content only)
         if (role || u(0) != 4 || u(3) || u(4) || u(5) || u(7) || u(8)) crash("bad hardlink creator operands");
         return create_managed_alias(u(1), s(2), u(6));
-    case 0x889fa834u:                                   // yaffs rename
+    case 0x889ff1beu: return uint64_t(int64_t(collect(u(0), int(u(1))))); // yaffs garbage collection
+    case 0x889fa834u: // yaffs rename
         if (role) crash("B called the yaffs rename (A's only)");
         return uint64_t(int64_t(rename_object(s(0), s(1))));
     case 0x889f285au: // posix close
@@ -566,7 +601,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889fb02cu: return uint64_t(int64_t(unmount(u(0))));
     case 0x889fbfe6u: {
         const uint32_t f = u(1); // yaffs flags: 1 write, 2 read-write, 0x40 create, 0x200 trunc
-        const uint32_t mode = (f & 0x40u) ? u(2) : 0644;                   // a new file gets the caller's mode
+        const uint32_t mode = (f & 0x40u) ? u(2) : 0644; // a new file gets the caller's mode
         if ((f & 0x41u) == 0x41u && shared->fail_write_open.load() > 0) { // test hook: a sealed file B writes
             --shared->fail_write_open;
             log("fault: A's create for writing failed (EBADF)");

@@ -3,6 +3,7 @@
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_menu_log.hpp"
 #include "menu/usb_menu_files.hpp"
+#include "menu/usb_menu_collect.hpp"
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_content.hpp"
@@ -512,6 +513,7 @@ void sweep_yield_to(const char* path) {
 // Background collection yields only between completed IO calls. Foreground
 // jobs may then reuse the workspace; deletion was based on a complete snapshot.
 void stop_idle_gc() {
+    collect_stop();
     if (!blob_collecting) return;
     xyf::blob::Collect& g = slot().garbage;
     ContentIo io = {0};

@@ -72,6 +72,19 @@ The full unmount and mount still run when the volume has no checkpoint (`+0xec`)
 deleted objects (`+0xdbc`, `+0xdc0`; a read-write mount empties them, `88a00c90`) are not empty, or when a handle is open
 (`889faffa`). The first change drops the checkpoint (`88a0500a`), so a power cut leaves what it left before.
 
+## Collecting /yaffs2's garbage while idle
+
+yaffs erases nothing when a file is deleted. Every write first calls `889ff1be(device, background)` (from `889ffec2`,
+`88a0078a`, `88a0108a`), which collects one 512 KiB block while the erased blocks are at or under a quarter of the
+free space. After a big delete each 4 KiB write then waits for an erase, 3-8 ms instead of 0.6.
+
+The idle menu makes the same call with `background` 1, one block per request (`storage_server_collect.ipp`; when:
+`yaffs_collect.hpp`, `usb_menu_collect.cpp`). It takes only blocks with at most 4 chunks in use, and stops before yaffs
+would pick a fuller one: after misses in a row (`+0xd90`) or when a refresh of the oldest block is due (`+0xe20`).
+A power cut is as one during a write's own collection: the chunks still in use are copied before the erase
+(`889ff9aa`), and the checkpoint is invalidated before the first erase (`88a0500a`, called at `889fee7a`), so the next
+mount scans. The simulator's storage is a folder on the computer, not yaffs: it tests when the menu collects, not this.
+
 ## A install staging
 
 The [RAM-only A staging transport](a-install-staging.md) uses existing owned

@@ -137,6 +137,20 @@ class FirmwareInbox(packs.PackSetup):
         self.boot()
         self.assertEqual((self.library / 'opxy-1-1-33-1/os.ldr').read_bytes(), GOOD_OS)
 
+    def test_one_copied_while_the_idle_menu_collects_is_imported(self):
+        """The collection's window changes no file, so it does not have the library listed: a copy in it does."""
+        self.sim.set('garbage', 700)
+        self.boot()
+        for _ in range(300):
+            if self.sim.status()['collected'] > 20:
+                break
+            self.sim.advance(100)
+        self.assertGreater(self.sim.status()['collected'], 20)
+        copied = '/yaffs2/xy-forever/inbox/copied.tfw'
+        self.assertEqual(host_write.put(self.dev, bytes(firmware((1, 1, 33, 1))), copied, say=lambda _: None), 0)
+        self.boot()
+        self.assertEqual((self.library / 'opxy-1-1-33-1/os.ldr').read_bytes(), GOOD_OS)
+
     def test_a_full_library_refuses_the_next_firmware_and_keeps_its_file(self):
         have = sum((entry / 'os.ldr').is_file() for entry in self.library.iterdir())
         for i in range(16 - have):

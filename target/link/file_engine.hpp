@@ -66,6 +66,8 @@ static const uint32_t rename_over = 0x4f545052u;                          // "RP
 static const uint32_t rename_upload = 0x54555052u;                        // "RPUT" (LE)
 static const char upload_mark = 0x01;
 static const uint32_t upload_tail = 18;                                   // the mark and SSSSSSSS-TTTTTTTT
+// Not a rename: one step of the idle collection (yaffs_collect.hpp), answered before the engine's decision.
+static const uint32_t collect_garbage = 0x4c4f4347u;                      // "GCOL" (LE)
 enum Operation : uint32_t {
     op_read = 1,        // open for reading (flags 0)
     op_list,            // open a folder

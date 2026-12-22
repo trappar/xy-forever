@@ -12,6 +12,7 @@ USB_MENU_MODULES = (
     'usb_menu_stage2',
     'usb_menu_menu_log',
     'usb_menu_files',
+    'usb_menu_collect',
     'usb_menu_file_write',
     'usb_menu_stream',
     'usb_menu_job_slot',

@@ -44,7 +44,13 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         }
         break;
     }
-    if (window_open) window_touched = 1;
+    if (window_open) {
+        window_touched = 1;
+        if (action == file_engine::run_write || action == file_engine::run_rename_to ||
+            action == file_engine::run_rename_over || (action == file_engine::run_open && handle) ||
+            (action == file_engine::run_path && op != 0x21u))
+            library_dirty = 1;
+    }
     // B's write area on A too (MTP and the serial file commands): open for
     // writing, unlink, mkdir and rmdir only where write_root passes and no link reaches the marker or the inbox
     // (reaches_protected; rename: rename_now), whatever B checked. A writable open also follows a final link

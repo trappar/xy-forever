@@ -208,6 +208,10 @@ A_FIND_CALLERS = ('24final_link_reaches_inbox',)
 # CRC gate: the FAT spans (storage_server_fat.ipp).
 A_FAT_CALLS = {'88a08558', '88a08574', '88a08566', '88a08582'}
 A_FAT_CALLERS = ('11fat_sectors',)
+# yaffs's own collector 889ff1be(device, background) on a, which every chunk write calls first: the idle menu's
+# garbage collection (storage_server_collect.ipp), one caller only. CRC gate: the MTP spans.
+A_COLLECT_CALLS = {'889ff1be'}
+A_COLLECT_CALLERS = ('13collect_block',)
 # B's own timed file client (file_client.cpp; changing this list needs the
 # developer's explicit yes, docs/SAFETY.md) builds its requests with the five stock request builders (path 889f8d22, read
 # 889f6c5c, write 889f8c10, query 889f8e36, readdir 889f88ac; the partition builder 889f87d4 is a
@@ -570,7 +574,11 @@ def check_usb_spans(boot):
 
 def check_mtp_spans(boot):
     check_spans(
-        boot, mtp_spans(), 'MTP', MTP_CALLS | SERVER_CALLS | A_MARKER_CALLS, mtp_spans() + server_spans() + peer_spans()
+        boot,
+        mtp_spans(),
+        'MTP',
+        MTP_CALLS | SERVER_CALLS | A_MARKER_CALLS | A_COLLECT_CALLS,
+        mtp_spans() + server_spans() + peer_spans(),
     )
 
 
@@ -859,7 +867,7 @@ def verify(out, stock, boot):
         | PEER_CALLS
         | STORAGE_CALLS
         | (remote_calls | A_RENAME_CALLS | A_FIND_CALLS if remote_read else set())
-        | (A_FAT_CALLS if mtp else set())
+        | ((A_FAT_CALLS | A_COLLECT_CALLS) if mtp else set())
         | (USB_CALLS if usb else set())
         | (FILE_CLIENT_CALLS if usb else set())
         | (MTP_CALLS if mtp else set())
@@ -948,6 +956,7 @@ def verify(out, stock, boot):
     check_scoped_calls(raw, {'889f285a'}, '14storage_server6a_side', A_MARKER_CALLERS, 'Leftover close')
     check_scoped_calls(raw, A_RENAME_CALLS, '14storage_server6a_side', ('14storage_server',), 'Rename')
     check_scoped_calls(raw, A_FAT_CALLS, '14storage_server6a_side', A_FAT_CALLERS, 'FAT sector')
+    check_scoped_calls(raw, A_COLLECT_CALLS, '14storage_server6a_side', A_COLLECT_CALLERS, 'Collection')
     if mtp:
         check_fat_spans(boot)
         linked = A_FAT_CALLS & targets

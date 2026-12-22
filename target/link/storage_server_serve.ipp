@@ -15,6 +15,7 @@ void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
         storage_busy_reply(request, session);
         return;
     }
+    if (collect_query(context, request, session)) return;
     serve(context, request, session);
 }
 }

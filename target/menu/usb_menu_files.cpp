@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): READ_FILE, SCREEN, PEEK, PUT, a prepared pick, LIBRARY_BOOT.
 #include "menu/usb_menu_files.hpp"
+#include "menu/usb_menu_collect.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_menu_log.hpp"
 #include "menu/usb_menu_content.hpp"
@@ -292,6 +293,7 @@ void settle_writes(bool catalog) {
 // no catalog fetch: it would find the request still out and end the link; a late answer frees it).
 void settle_begin() {
     if (!writes_due) return;
+    collect_stop();
     writes_due = 0;
     if (menu_link::usb_command(storage_server::command_item)) { // A in RPC mode for op 9
         read_enabled = 1;
@@ -302,14 +304,15 @@ void settle_begin() {
     }
     settle_end(~0u, true);
 }
-void settle_turn() {
+void settle_turn(bool wait) {
     if (!closing) return;
-    const file_client::Reply u = file_client::unmount_poll();
+    const file_client::Reply u = file_client::left_poll(wait);
     if (u.outcome == file_client::busy) return;
     closing = 0;
     settle_end(u.outcome ? ~0u : U32(u.value), !u.outcome); // past its bound: no catalog request
 }
 static void settle_end(U32 v, bool catalog) {
+    collect_closed();
     if (uninstall_active() && v != 1 && v != 3) uninstall_close_failed = true;
     storage_server::Result& s = storage_server::result;
     mounted = v == ~0u ? file_client::mounted_stale : 0;

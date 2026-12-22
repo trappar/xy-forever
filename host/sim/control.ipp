@@ -146,6 +146,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"statfs_free_blocks", &shared->statfs_free_blocks},
                       {"statfs_fail", &shared->statfs_fail},
                       {"fail_unmount", &shared->fail_unmount},
+                      {"garbage", &shared->garbage},
                       {"fail_open", &shared->fail_open},
                       {"fail_write_open", &shared->fail_write_open},
                       {"full_path", &shared->full_path},

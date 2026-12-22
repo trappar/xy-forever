@@ -7,6 +7,7 @@
 #include "platform/clock.hpp"
 #include "menu/usb_menu.hpp"
 #include "link/managed_blob_link.hpp"
+#include "link/yaffs_collect.hpp"
 #include "platform/retained_lookup.hpp"
 #if defined(XYF_A_STAGE)
 #include "link/a_install_stage.hpp"
@@ -399,7 +400,8 @@ volatile U32 window_open XYF_DATA = 0;
 volatile U32 window_step XYF_DATA = 0;
 volatile U32 window_result XYF_DATA = 0;
 // A request reached the open window since a's loop last looked (tick), a's clock then, and a
-// window opened since the last rescan (library_changed).
+// change since the last rescan (library_changed): a window opened for one, or one in a window open already (the
+// idle collection opens its own and changes no file).
 volatile U32 window_touched XYF_DATA = 0;
 volatile U32 window_since XYF_DATA = 0;
 volatile U32 library_dirty XYF_DATA = 0;
@@ -439,7 +441,8 @@ void latch(Stock121PeerSession& session) {
 
 // The read-write window on a's read-only mount (fresh, or the adopted one): in the write entry the
 // first request that changes storage.
-__attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession& storage) { // noinline: builder scope
+__attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession& storage,
+                                           bool changes = true) { // noinline: builder scope
     if (window_open) return window_result == U32(cold_storage::Result::ok); // not after a failed close
     if (boot_selected()) return false; // never read-write on a boot partition
     // (009: the window opens only with nothing open, else busy): files or folders b opened in
@@ -463,7 +466,7 @@ __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession
     }
     window_open = 1;
     window_touched = 1;
-    if (engine == entry_write) library_dirty = 1;
+    if (engine == entry_write && changes) library_dirty = 1;
     return true;
 }
 
@@ -508,6 +511,7 @@ void close_between(cold_storage::Stock121ReadOnlySession& storage) {
 
 #include "storage_server_marker.ipp" // the marker checks, rename_now
 #include "storage_server_hardlink.ipp" // managed content links (content switch only)
+#include "storage_server_collect.ipp" // the idle garbage collection
 
 #include "storage_server_list.ipp" // serve_list: a page of a folder in one answer
 #include "storage_server_engine.ipp" // serve_engine: every request in the engine

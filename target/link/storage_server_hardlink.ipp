@@ -157,6 +157,7 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
         else {
             auto& storage = *static_cast<cold_storage::Stock121ReadOnlySession*>(context);
             window_touched = 1;
+            library_dirty = 1;
             if (op == ml::put) code = put_managed(storage, request, detail);
             else if (op == ml::create) code = create_managed(storage);
             else if (op == ml::copy && writing) {

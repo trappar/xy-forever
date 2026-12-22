@@ -135,6 +135,9 @@ const uint8_t* stream(uint32_t at, uint32_t count);                 // after an 
 Reply mkdir_start(const char* path);
 // op 0x25 (unlink) the same way: A frees a large file's chunks (148 ms for 226 MB) while B's loop goes on.
 Reply unlink_start(const char* path);
+// One step of the idle collection (yaffs_collect.hpp), left out like mkdir_start: its first may open A's window.
+// left_poll's value: a yaffs_collect::Answer.
+Reply collect_start();
 Reply open(const char* path, uint32_t flags);
 Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max
 Reply write(int fd, const uint8_t* data, uint32_t count);           // count <= piece_max

@@ -47,6 +47,10 @@ struct Shared {
     // checkpoint written), and the mounts that found one (on the device: a full scan, a slow boot).
     std::atomic<int32_t> rw_open, unclean_mounts;
     std::atomic<int32_t> mount_calls, raw_boot_changes, stage_executor_hits, a_stage_corrupt;
+    // set garbage N: the next yaffs mount counts N blocks fewer erased than the idle collection wants (stock.cpp
+    // lay_blocks), as after a big delete. Each stock collection erases one (collected counts them). The host folder is
+    // no yaffs: this shows when XY Forever collects, never what yaffs does.
+    std::atomic<int32_t> garbage, collected;
     std::atomic<int32_t> rw_mounts; // read-write mounts since the simulator started (window opens)
     // Test hook (control "swap PATH"): the next path or query executor on A finds PATH in the stock
     // path buffer, as if a second request's body had arrived between A's check and the executor.

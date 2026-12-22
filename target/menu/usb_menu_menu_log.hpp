@@ -13,6 +13,7 @@ bool menu_log_starting();
 void menu_log_add(bool once, const char* a, const char* b, const char* c, const char* d);
 }
 namespace xy_forever { namespace usb_menu {
+bool menu_log_quiet();
 void menu_log_turn();
 void menu_log_read(uint8_t seq, const uint8_t* payload, U32 length);
 }}

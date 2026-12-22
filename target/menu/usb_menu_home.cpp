@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): The home loop and its request dispatch.
 #include "menu/usb_menu_home.hpp"
+#include "menu/usb_menu_collect.hpp"
 #include "menu/usb_menu_recovery.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_stage2.hpp"
@@ -291,6 +292,7 @@ uint32_t home_pump() {
         XYF_LAP(lap_settle);
         menu_log_turn(); // jobs' lines; the log's file read or written once quiet
         XYF_LAP(lap_menu_log);
+        collect_turn(); // the storage's garbage, a block per pass, while nothing else runs
         if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
             settle_writes();
         XYF_LAP(lap_close);
