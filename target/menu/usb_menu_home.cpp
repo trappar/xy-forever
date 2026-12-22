@@ -268,18 +268,20 @@ uint32_t home_pump() {
     rehearsal_pump();
     XYF_LAP(lap_rehearsal);
     if (!rehearsal_active()) {
-        pack_import_pump();
-        XYF_LAP(lap_pack_import);
-        pack_job_pump(); // a boot plan's pack step
-        XYF_LAP(lap_pack_job);
-        recovery_turn();
-        report_turn();
-        package_turn();
-        XYF_LAP(lap_turns);
-        job_pump(); // a slice of the running job
-        XYF_LAP(lap_job);
-        if (uninstall_turn()) home_reboot(uninstall_restart);
-        XYF_LAP(lap_uninstall);
+        if (!menu_log_saving()) { // else the jobs wait: A refuses a link while the log's file is open
+            pack_import_pump();
+            XYF_LAP(lap_pack_import);
+            pack_job_pump(); // a boot plan's pack step
+            XYF_LAP(lap_pack_job);
+            recovery_turn();
+            report_turn();
+            package_turn();
+            XYF_LAP(lap_turns);
+            job_pump(); // a slice of the running job
+            XYF_LAP(lap_job);
+            if (uninstall_turn()) home_reboot(uninstall_restart);
+            XYF_LAP(lap_uninstall);
+        }
         boot_sweep_turn(); // leftover tmp/job-* folders, a step per pass
         XYF_LAP(lap_sweep);
         stream_turn(); // a streamed write left without data

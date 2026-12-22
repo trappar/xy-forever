@@ -422,6 +422,13 @@ void a_boot_request(uint32_t request) {
 
 uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // (usb_menu_entry.cpp usb_connection)
 uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // --ask (usb_menu_entry.cpp confirm_on)
+// log_open_passes N: the menu log's file, written during a plan's job, stays open N more menu passes (a slow write).
+bool log_kept_open() {
+    static int32_t passes = 0;
+    if (passes++ < shared->log_open_passes.load()) return true;
+    passes = 0;
+    return false;
+}
 uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     (void)count;
     host_poll();

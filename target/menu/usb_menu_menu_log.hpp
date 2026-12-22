@@ -14,6 +14,7 @@ void menu_log_add(bool once, const char* a, const char* b, const char* c, const 
 }
 namespace xy_forever { namespace usb_menu {
 void menu_log_turn();
+bool menu_log_saving(); // a plan's write is under way, its file maybe open: the jobs wait
 void menu_log_read(uint8_t seq, const uint8_t* payload, U32 length);
 }}
 #endif

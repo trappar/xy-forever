@@ -69,6 +69,7 @@ namespace xyf_sim {
 void log(const char* format, ...); // the session screen in the log (sim/runtime.hpp)
 uint32_t usb_bus_resets();         // control "unplug", --ask (sim/stock.cpp)
 uint32_t ask();
+bool log_kept_open(); // control "log_open_passes" (sim/stock.cpp)
 }
 #endif
 namespace usb_service {

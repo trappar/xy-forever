@@ -106,6 +106,27 @@ class MenuLog(unittest.TestCase):
         self.assertTrue(self.stored().startswith(kept))
         self.assertIn('\nb3 ', self.stored())
 
+    @pytest.mark.sim
+    def test_a_part_alone_survives_a_cut_in_the_next_write(self):
+        """Only the .part is left (a cut after the old file went): the next start's first write, cut at each of its
+        storage operations, never leaves less than that log."""
+        self.connect(startup_ready=True)
+        root = self.dir / 'yaffs2'
+        kept = self.stored()
+        for after in range(1, 7):
+            with self.subTest(after=after):
+                for path in (LOG, PART):
+                    (root / path).unlink(missing_ok=True)
+                (root / PART).write_text(kept)
+                s = self.sim.status()
+                self.sim.set('cut_after', after)
+                self.sim.control('cut')
+                self.wait(
+                    lambda n, s=s: n['power_ons'] >= s['power_ons'] + 2 and n['listening'], 'the cut write, a start'
+                )
+                self.connect(startup_ready=True)
+                self.assertTrue(self.stored().startswith(kept), self.stored()[:200])
+
 
 if __name__ == '__main__':
     unittest.main()
