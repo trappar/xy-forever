@@ -684,14 +684,16 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
     U32 code = xyf::usbp::s_ok;
     bool served = false;
     if (skip <= file_engine::list_skip_max) {                            // one page, the folder closed after it
+        // The whole skip in this one request: about 1 ms an entry the first time after a start, so only a folder of
+        // some 5,000 entries read from deep inside could pass the request's bound.
         bool ended;
         code = folder_page(folder, path, skip, true, out, capacity, count, bytes, ended, served, mounted);
-        if (code == xyf::usbp::s_link) return code;                      // nothing more is sent
+        if (code == xyf::usbp::s_link) return code; // nothing more is sent
         if (served && code == xyf::usbp::s_ok) more = !ended;
     }
     uint8_t entry[entry_bytes + 4], record[record_bytes];
     for (U32 seen = 0; !served && seen != 0x10000u; ++seen) {
-        const Reply r = readdir(folder, entry);                          // op 0x2f: A's dirent address, 0 the end
+        const Reply r = readdir(folder, entry); // op 0x2f: A's dirent address, 0 the end
         if (r.outcome) return failed(r);
         const U32 got = readdir_result(r.value);
         if (got == folder_end) break;
@@ -716,7 +718,7 @@ uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, 
         bytes += n;
         ++count;
     }
-    const Reply c = closedir(folder);                                    // op 0x30
+    const Reply c = closedir(folder); // op 0x30
     if (c.outcome) return failed(c);
     return code;
 }
@@ -728,8 +730,8 @@ uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t cap
     bytes = 0;
     uint8_t entry[entry_bytes + 4], record[record_bytes];
     bool served = true;
-    while (count < enough && capacity - bytes >= 6 + max_name) {      // room for any entry: none is read and lost
-        if (served) {                                                    // whole pages while A serves them
+    while (count < enough && capacity - bytes >= 6 + max_name) { // room for any entry: none is read and lost
+        if (served) { // whole pages while A serves them
             uint32_t n = 0, got = 0;
             bool ended;
             const U32 code =
@@ -743,7 +745,7 @@ uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t cap
             }
             continue;
         }
-        const Reply r = readdir(folder, entry);                          // op 0x2f
+        const Reply r = readdir(folder, entry); // op 0x2f
         if (r.outcome) {
             if (r.outcome == link) mounted = mounted_stale;
             return status(r.outcome);
@@ -766,10 +768,10 @@ uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t cap
 
 void release(volatile uint32_t& mounted) {
     if (!mounted) return;
-    unmount();                                                           // op 9 (a link error: A closes on its own)
+    unmount(); // op 9 (a link error: A closes on its own)
     mounted = 0;
 }
 
-#include "file_client_write.ipp"   // the write commands
+#include "file_client_write.ipp" // the write commands
 }}
 #endif
