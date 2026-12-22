@@ -580,6 +580,8 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
     expect(existsSync(file(OWN_FILE))).toBe(true);
 
     await previewUninstall(page);
+    // On a slow machine the "Checking..." notice was up: a notice within 200 ms of its end is lost (src/app/notice.ts)
+    await expect(page.getByTestId('notice')).toHaveCount(0);
     await press(page, 'Uninstall');
     // The page's own words, the OS named in full (the device's line reaches USB cut to 31 characters)
     await expect(page.getByTestId('notice')).toHaveText('Uninstall failed: OP-XY 1.2.1: boot partition check failed.', {
