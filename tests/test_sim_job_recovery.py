@@ -112,11 +112,13 @@ class Recovery(Switch, unittest.TestCase):
             with self.subTest(io=at):
                 power_on_snapshot(at)
 
-    @pytest.mark.sweep  # parked: a serial chain of simulator power cycles, the run's critical path
+    @pytest.mark.gate  # sampled cuts on one board; the whole plan runs in the sweep tier
+    @pytest.mark.uses('host/sim/')
     def test_repair_cut_at_sampled_io_boundaries(self):
         self.cut_at_sampled_io_boundaries(undo=False)
 
-    @pytest.mark.sweep  # parked: a serial chain of simulator power cycles, the run's critical path
+    @pytest.mark.gate  # sampled cuts on one board; the whole plan runs in the sweep tier
+    @pytest.mark.uses('host/sim/')
     def test_undo_cut_at_sampled_io_boundaries(self):
         self.cut_at_sampled_io_boundaries(undo=True)
 

@@ -434,9 +434,9 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         """What the next start goes by on a disk: every name, its mode, bytes and links, but the logs and unfinished
         files (NAME.part, tmp/put-*: never read, only removed or written anew)."""
         first, facts = {}, []
-        for n, (name, (mode, inode, body)) in enumerate(sorted(disk.items())):
+        for name, (mode, inode, body) in sorted(disk.items()):
             if '/log/' not in name and not name.endswith('.part') and '/tmp/put-' not in name:
-                facts.append((name, mode, hash(body), first.setdefault(inode, n)))
+                facts.append((name, mode, body, first.setdefault(inode, name)))
         return tuple(facts)
 
     def whole_plan(self):
