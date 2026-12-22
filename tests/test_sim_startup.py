@@ -125,7 +125,24 @@ class Startup(I.PackSetup):
         self.press(F.M4)
         self.until(lambda: len(ended()) > before, 'm4 with no startup firmware', 100)
         self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
-        self.assertEqual(self.pick(STOCK), ids.S_OK)
+        # a plain power-on opens the menu and says why
+        before = len(ended())
+        self.dev.t.close()
+        self.sim.control('power plain')
+        self.sim.wait_listening(30.0)
+        self.until(lambda: len(ended()) > before, 'the plain power-on', 100)
+        self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
+        # a later start, nothing left to apply: home's row asks for one, m4 boots nothing, knob 2 picks there
+        # workspaces off: else m4 has the workspace to swap first
+        (self.root / 'xy-forever/settings.json').write_bytes(sim.settings_text(confirm=False, workspaces=False))
+        self.menu_again()
+        row = lambda: self.lines('menu: home row: ')[-1].split(';')[0]
+        self.assertEqual(row(), 'choose a firmware pending=0')
+        before = len(ended())
+        self.press(F.M4)
+        self.until(lambda: len(ended()) > before, 'm4 with nothing to apply', 100)
+        self.assertEqual(ended()[-1], 'Choose a startup firmware first.')
+        self.press(xyf_host.KEYS['knob2+'])
         self.written(STOCK)
 
     def test_a_startup_firmware_that_cannot_boot_is_named(self):

@@ -28,6 +28,9 @@ One row per part of your setup, with its value: **firmware** (the startup firmwa
 **changes** (only while there are any) and **settings**. An orange dot after a row means the next boot changes
 something there.
 
+With no startup firmware chosen, the firmware row says **choose a firmware**: turn knob 2 on it to pick one. Until you
+do, m4 starts nothing and a plain power-on opens the menu.
+
 Nothing asks for confirmation: a change is saved at once and can be undone until it is applied.
 **m4** boots, applying any changes first; so does the next start. **SHIFT + m4** only applies them. Only uninstall asks you to hold m4.
 

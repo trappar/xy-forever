@@ -28,7 +28,7 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
     return out;
 }
 const catalog::Item* next_startup(const State& s) { // the base the next boot starts
-    if (s.firmware) return s.firmware;
+    if (s.firmware || s.unchosen) return s.firmware;
     return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
 }
 const char* storage_detail(uint32_t storage) {
@@ -80,6 +80,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
         case item_firmware:
             if (const catalog::Item* f = next_startup(s))
                 values[i].text = firmware_name(firmware, sizeof(firmware), *f);
+            else if (s.unchosen) values[i].text = boot_label(s);
             break;
         case item_content:
             if (s.pack_ready && s.pack_flags) {
