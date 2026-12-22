@@ -186,10 +186,10 @@ class XyfBootTest(unittest.TestCase):
     def test_staged_session_rules(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
         # Role0: a release without a restored image agrees on embedded (never a commit).
-        self.assertIn('if (declined() || (staged_ && server_.phase() != xyf_core::peer::Phase::release)) {', poll)
+        self.assertIn('if (declined() || server_.phase() != xyf_core::peer::Phase::release) {', poll)
         # Role0: close waits until the caller unmounted (storage nests inside the session).
         self.assertLess(
-            poll.index('if (staged_ && !role() && defer_close_) return Result::waiting;'),
+            poll.index('if (!role() && defer_close_) return Result::waiting;'),
             poll.index('checked = check_drained(diagnostic_.after);\n    if (checked == Result::waiting)'),
         )
         # Role1: a restored blob stops the transfer client.
@@ -198,7 +198,7 @@ class XyfBootTest(unittest.TestCase):
         command = body(SESSION, 'Result Stock121PeerSession::command(U32 value) {')
         self.assertIn('|| transferring_) return Result::unavailable;', command)
         self.assertIn(
-            'if (staged_ && !role() && !agreed_) declined_ = true;',
+            'if (!role() && !agreed_) declined_ = true;',
             body(SESSION, 'void Stock121PeerSession::refuse() {'),
         )
 
@@ -233,8 +233,8 @@ class XyfBootTest(unittest.TestCase):
 
     def test_what_counts_as_a_command_and_as_its_answer(self):
         poll = body(SESSION, 'Result Stock121PeerSession::poll(U32 now) {')
-        take = poll.index('if (staged_ && !agreed_ && !pending_) {')
-        block = poll[take : poll.index('if (handshake_only_ && !agreed_) {', take)]
+        take = poll.index('if (!agreed_ && !pending_) {')
+        block = poll[take : poll.index('if (!agreed_ && byte(primary_)) {', take)]
         # In the pool's slot, the stock select request type, no flags; a command is activity.
         for text in (
             'request_pool_slot(driver_, request)',
@@ -244,7 +244,7 @@ class XyfBootTest(unittest.TestCase):
         ):
             self.assertIn(text, block)
         ask = body(SESSION, 'Result Stock121PeerSession::ask(U32 value) {')
-        self.assertIn('!staged_ || !role() || !link_ready() || active_ || agreed_ || declined_ || transferring_', ask)
+        self.assertIn('!role() || !link_ready() || active_ || agreed_ || declined_ || transferring_', ask)
         # b: the answer must be a's own.
         done = poll[poll.index('if (asking_) {') :]
         self.assertLess(

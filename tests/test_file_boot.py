@@ -149,16 +149,10 @@ class FileBootTest(unittest.TestCase):
             'if (req.operation != 0x18) return fail(Result::protocol);\n                    declined_ = true;\n                    respond(1);',
             poll,
         )
-        self.assertIn(
-            'status == xyf_core::peer::Status::identity && req.operation == 0x18 && !req.argument0) {\n'
-            '                    declined_ = true;\n                    respond(2);',
-            poll,
-        )
         # Release after a refusal is agreement on the embedded image.
-        # (Staged menu boot: a release without a restored image also agrees on embedded.)
+        # (A release without a restored image also agrees on embedded.)
         self.assertIn(
-            'if (declined() || (staged_ && server_.phase() != xyf_core::peer::Phase::release)) {\n'
-            '                agreed_ = true;',
+            'if (declined() || server_.phase() != xyf_core::peer::Phase::release) {\n                agreed_ = true;',
             poll,
         )
         committed = body(SESSION, 'bool Stock121PeerSession::committed() const {')

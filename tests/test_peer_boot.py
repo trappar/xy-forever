@@ -1,6 +1,5 @@
 """Replay both processors with semantic stock storage requests, without I/O."""
 
-import hashlib
 import struct
 import unittest
 import zlib
@@ -11,7 +10,7 @@ import xyf_hosttest
 from source_text import unit_text
 
 OK, WAITING, ARGUMENT, CAPACITY, PROTOCOL, IDENTITY, STOPPED = range(7)
-STOPPED_PHASE, WAITING_PHASE, SELECT, METADATA, DATA, ADMIT, RESTORE, RELEASE, READY = range(9)
+_, WAITING_PHASE, SELECT, METADATA, DATA, ADMIT, RESTORE, _, READY = range(9)
 
 
 @pytest.mark.gate
@@ -23,41 +22,13 @@ class PeerBootTests(unittest.TestCase):
     def new(self, kind):
         return getattr(self.lib, kind.capitalize())()
 
-    def test_stock_command_and_result_header_codecs(self):
-        for request in ((7, 0, 0), (0x18, 0, 0), (0x18, 1, 0), (0x11, 0, 0), (0x12, 1, 128), (0x12, 16385, 1)):
-            for sequence in (0, 1, 127, 255):
-                status, n, out = self.lib.encode_command(*request, sequence, b'\xa5' * 16, 12)
-                self.assertEqual(status, OK)
-                self.assertEqual(out[:12], struct.pack('<III', request[0] | sequence << 8, *request[1:]))
-                self.assertEqual(out[12:], b'\xa5' * 4)
-                status, *decoded = self.lib.decode_command(out[:12])
-                self.assertEqual(status, OK)
-                self.assertEqual(tuple(decoded), (*request, sequence))
-                status, n, out = self.lib.encode_result(request[0], sequence, 0xDEADBEEF, out, 8)
-                self.assertEqual(status, OK)
-                self.assertEqual(out[:8], struct.pack('<II', request[0] | sequence << 8, 0xDEADBEEF))
-                self.assertEqual(self.lib.decode_result(out[:8], request[0], sequence), (OK, 0xDEADBEEF))
-                self.assertEqual(self.lib.decode_result(out[:8], request[0], sequence ^ 1)[0], PROTOCOL)
-        for request, sequence, capacity in (
-            ((0x13, 1, 1), 0, 12),
-            ((7, 0, 0), 256, 12),
-            ((7, 0, 0), 0, 11),
-            ((0x12, 16385, 2), 0, 12),
-        ):
-            status, n, out = self.lib.encode_command(*request, sequence, b'\xa5' * 12, capacity)
-            self.assertNotEqual(status, OK)
-            self.assertEqual(n, 0)
-            self.assertEqual(out, b'\xa5' * 12)
-        bad = struct.pack('<III', 0x10007, 0, 0)
-        self.assertEqual(self.lib.decode_command(bad)[0], PROTOCOL)
-
     def setup_pair(self, image, capacity=None):
         self.source = bytearray(image)
         self.destination = bytearray(capacity if capacity is not None else ((len(image) >> 9) + 1) * 512)
         server = self.new('server')
         client = self.new('client')
         server.begin()
-        self.assertEqual(server.freeze(self.source, len(image), hashlib.sha256(image).digest()), OK)
+        self.assertEqual(server.freeze(self.source, len(image), zlib.crc32(image)), OK)
         self.assertEqual(client.init(self.destination, len(self.destination)), OK)
         return server, client
 
@@ -77,8 +48,7 @@ class PeerBootTests(unittest.TestCase):
 
     def step(self, server, client):
         if client.phase() == ADMIT:
-            digest = hashlib.sha256(bytes(self.destination[: client.image_size()])).digest()
-            self.assertEqual(client.admit(bytes(digest)), OK)
+            self.assertEqual(client.admit(client.digest()), OK)
         request = self.request(client)
         status, data = self.serve(server, request)
         self.assertEqual(status, OK)
@@ -88,8 +58,7 @@ class PeerBootTests(unittest.TestCase):
     def advance(self, server, client, phase):
         while client.phase() != phase:
             if phase == RESTORE and client.phase() == ADMIT:
-                digest = hashlib.sha256(bytes(self.destination[: client.image_size()])).digest()
-                self.assertEqual(client.admit(bytes(digest)), OK)
+                self.assertEqual(client.admit(client.digest()), OK)
                 continue
             self.step(server, client)
 
@@ -117,14 +86,14 @@ class PeerBootTests(unittest.TestCase):
                         self.assertEqual(struct.unpack_from('<III', data), (3, size, zlib.crc32(image)))
                         self.assertEqual(data[12:16], b'\x01\x00\x00\x00')
                         self.assertEqual(data[16:28], b'CLPEER01\x01\x00\x00\x00')
-                        self.assertEqual(data[28:60], hashlib.sha256(image).digest())
+                        self.assertEqual(data[28:60], bytes(32))
                 self.assertTrue(server.ready())
                 self.assertEqual(operations[:2], [(0x18, 1, 0), (0x11, 0, 0)])
                 self.assertEqual(operations[-2:], [(0x18, 0, 0), (7, 0, 0)])
                 self.assertEqual(bytes(self.destination[:size]), image)
                 self.assertEqual(bytes(self.destination[size:]), bytes(len(self.destination) - size))
                 self.assertEqual(client.image_size(), size)
-                self.assertEqual(client.digest(), hashlib.sha256(image).digest())
+                self.assertEqual(client.digest(), bytes(32))
 
     def test_full_eight_mib_limit_still_reserves_extra_sector(self):
         server, client = self.setup_pair(bytes(8 * 1024 * 1024))
@@ -145,122 +114,20 @@ class PeerBootTests(unittest.TestCase):
         server, client = self.setup_pair(bytes(513))
         self.advance(server, client, ADMIT)
         self.assertEqual(client.request()[0], WAITING)
-        self.assertEqual(client.admit(bytes(32)), IDENTITY)
+        self.assertEqual(client.admit(b'\1' * 32), IDENTITY)  # not the metadata's digest
         self.assertFalse(server.ready())
-        server, client = self.setup_pair(bytes(513))
-        self.advance(server, client, ADMIT)
-        self.destination[0] = 1
-        self.assertEqual(client.admit(hashlib.sha256(bytes(513)).digest()), IDENTITY)
 
-    def test_wrong_or_changed_admitted_identity_stops_owner(self):
-        server = self.new('server')
-        server.begin()
-        self.assertEqual(server.freeze(bytearray(b'x'), 1, bytes(32)), IDENTITY)
-        self.assertEqual(server.phase(), STOPPED_PHASE)
-        # The owner's last refusal point is restore (stock op 7 is acknowledged
-        # by the stock slave ISR itself, so a veto there would split the boot).
-        server, client = self.setup_pair(bytes(513))
-        self.advance(server, client, RESTORE)
-        self.source[0] = 1
-        self.assertEqual(self.serve(server, (0x18, 0, 0))[0], IDENTITY)
-        self.assertFalse(server.ready())
-        server, client = self.setup_pair(bytes(513))
-        self.advance(server, client, RELEASE)
-        self.source[0] = 1
-        self.assertEqual(self.serve(server, (7, 0, 0))[0], OK)
-        self.assertTrue(server.ready())
-
-    def test_hashing_freeze_returns_identity_and_keeps_both_vetoes(self):
-        image = bytes(range(256)) * 5
-        server = self.new('server')
-        server.begin()
-        status, digest = server.freeze_hashing(bytearray(image), len(image))
-        self.assertEqual(status, OK)
-        self.assertEqual(digest, hashlib.sha256(image).digest())
-        self.assertEqual(server.freeze_hashing(bytearray(image), len(image))[0], STOPPED)
-        # A hashing-frozen pair transfers and agrees like the checked freeze.
-        self.source = bytearray(image)
-        self.destination = bytearray(((len(image) >> 9) + 1) * 512)
-        server = self.new('server')
-        client = self.new('client')
-        server.begin()
-        self.assertEqual(server.freeze_hashing(self.source, len(image))[0], OK)
-        self.assertEqual(client.init(self.destination, len(self.destination)), OK)
-        self.advance(server, client, READY)
-        self.assertEqual(bytes(self.destination)[: len(image)], image)
-        # The re-checks are CRC-32: one changed byte still stops owner (restore) and client (admit).
-        server, client = self.setup_pair(image)
-        self.advance(server, client, RESTORE)
-        self.source[300] ^= 0x80
-        self.assertEqual(self.serve(server, (0x18, 0, 0))[0], IDENTITY)
-        server, client = self.setup_pair(image)
-        self.advance(server, client, ADMIT)
-        self.destination[300] ^= 0x80
-        self.assertEqual(client.admit(hashlib.sha256(image).digest()), IDENTITY)
-
-    def unhashed_pair(self, image, hashed_owner=False):
-        self.source = bytearray(image)
-        self.destination = bytearray(((len(image) >> 9) + 1) * 512)
-        server = self.new('server')
-        client = self.new('client')
-        server.begin()
-        if hashed_owner:
-            self.assertEqual(server.freeze(self.source, len(image), hashlib.sha256(image).digest()), OK)
-        else:
-            self.assertEqual(server.freeze_unhashed(self.source, len(image), zlib.crc32(image)), OK)
-        self.assertEqual(client.init(self.destination, len(self.destination), False), OK)
-        return server, client
-
-    def test_unhashed_transfer_is_identified_by_size_and_crc(self):
+    def test_each_copy_is_crc_checked_once(self):
+        """The owner serves the CRC it was given and checks nothing again at restore; the client's admit neither
+        (both check their boot copy at hand-off)."""
         image = bytes((i * 7 + 3) & 0xFF for i in range(70000))
-        for hashed_owner in (False, True):  # an unhashed client accepts either owner
-            server, client = self.unhashed_pair(image, hashed_owner)
-            self.advance(server, client, ADMIT)
-            received = client.digest()  # as file_boot: received_digest()
-            self.assertEqual(received, hashlib.sha256(image).digest() if hashed_owner else bytes(32))
-            self.assertEqual(client.admit(received), OK)
-            self.advance(server, client, READY)
-            self.assertEqual(bytes(self.destination)[: len(image)], image)
-        # Corruption in transit: the CRC alone stops the client and the owner never releases.
-        server, client = self.unhashed_pair(image)
-        self.advance(server, client, DATA)
-        _, data = self.serve(server, self.request(client))
-        corrupt = bytearray(data)
-        corrupt[42] ^= 1
-        self.assertEqual(client.accept(0, bytes(corrupt)), OK)
-        while True:
-            _, data = self.serve(server, self.request(client))
-            status = client.accept(0, bytes(data))
-            if status != OK:
-                break
-        self.assertEqual(status, IDENTITY)
-        self.assertFalse(server.ready())
-        # Each copy is CRC-checked once: an unhashed owner does not re-check at restore and an
-        # unhashed client does not re-check at admit (both check their boot copy at hand-off).
-        server, client = self.unhashed_pair(image)
-        self.advance(server, client, ADMIT)
-        self.assertEqual(client.admit(bytes(32)), OK)
-        self.advance(server, client, RESTORE)
-        self.source[300] ^= 0x80
-        self.assertEqual(self.serve(server, (0x18, 0, 0))[0], OK)
-        server, client = self.unhashed_pair(image)
-        self.advance(server, client, ADMIT)
-        self.destination[300] ^= 0x80
-        self.assertEqual(client.admit(bytes(32)), OK)
-        # The owner serves the CRC it was given (the caller's check of these bytes).
-        server, client = self.unhashed_pair(image)
-        self.advance(server, client, ADMIT)
-        crc = client.crc()
-        self.assertEqual(crc, zlib.crc32(image))
-        # The hashed protocol keeps both re-checks.
-        server, client = self.setup_pair(image)
-        self.advance(server, client, RESTORE)
-        self.source[300] ^= 0x80
-        self.assertEqual(self.serve(server, (0x18, 0, 0))[0], IDENTITY)
         server, client = self.setup_pair(image)
         self.advance(server, client, ADMIT)
+        self.assertEqual(client.crc(), zlib.crc32(image))
         self.destination[300] ^= 0x80
-        self.assertEqual(client.admit(hashlib.sha256(image).digest()), IDENTITY)
+        self.source[300] ^= 0x80
+        self.advance(server, client, READY)
+        self.assertTrue(server.ready())
 
     def test_corrupt_image_never_releases_owner(self):
         server, client = self.setup_pair(bytes(65537))

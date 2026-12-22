@@ -439,7 +439,6 @@ U32 pack_import_window(PackImportJob& j) {
     if (j.firmware.id[0] && ((code = firmware_window(j)) || (code = firmware_held(j)))) return code;
     code = j.source.open(&j.work, j.firmware.id[0] != 0);
     if (code) return code;
-    file_client::log_note(file_client::log_mark, 1); // B's log: the source opened
     const auto reader = j.source.reader();
     j.plain = {reader.context, reader.size, reader.read};
     j.archive.reader = {&j, reader.size, pack_import_read};
