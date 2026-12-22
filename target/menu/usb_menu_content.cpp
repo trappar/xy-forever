@@ -13,7 +13,7 @@
 #include "menu/usb_menu_uninstall.hpp"
 namespace usb_service {
 // ---- The content switch (content_job.hpp) as the job slot's second kind (job_kind 1) ----------
-// config.startup with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
+// config.startup with prepare or a boot plan (mods_save.ipp sv_switch) starts it: the same
 // single-job rule (job_state; busy_refuses answers busy), job.status reports it, job.cancel answers state (a
 // switch is repaired by running it again, not undone). Its state follows the mod job's slot, its work region
 // after that. One file request per step, steps in slices of job_slice_ms (a stock check or restore: recovery_slice_ms).

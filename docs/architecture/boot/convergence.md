@@ -28,6 +28,10 @@ entry booted once with its own content (since 1.31 the stock base's content set 
 content pack steps, as every boot runs them (content is global; the pack lists saved with the default as it is); its
 content switch, then the boot: no record, default or fingerprint written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
 
+SHIFT + m4 on Home (`why_apply_stay`) runs the sequence m4 runs, fingerprint included, and ends in the menu. Home comes
+back once the record and the packs are read again (`settle`), so the next boot finds nothing to do. It is offered
+(`menu::applies`) only when m4 would change something first; the workspace is checked when SHIFT goes down.
+
 **Per-firmware workspaces** (`target/content/workspace.hpp`, `target/menu/usb_menu_workspace.cpp`): when
 `settings.json` has `workspaces` enabled (the default), A's `a_converge` shares the `settings.json` read
 with `power_on` and checks `/yaffs2/xy-forever/workspace-state.json` (else `.old`), never mounting `/fat32`.

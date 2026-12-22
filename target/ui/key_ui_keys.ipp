@@ -112,6 +112,8 @@ void on_key(uint32_t key, uint32_t pressed) {
     last_key_ms = ms;
     xy_forever::usb_menu::input_seen();
     xy_forever::knob_input::log_key(key, pressed != 0, key_injected != 0, ms); // the raw input log
+    // SHIFT as it is held, whatever has the keys (a plan's progress screen, a question): home's labels after it
+    if (key == xyf::menu::key_shift && xyf::menu::key(app, key, pressed != 0) == xyf::menu::Action::redraw) dirty = 1;
     if (key == play_key) {
         if (!pressed) play_released = 1;
         // The held boot key's report must not select: a press counts once PLAY was

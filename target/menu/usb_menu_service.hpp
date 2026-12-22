@@ -276,6 +276,7 @@ uint32_t image_check(const char* id);
 // The packs read again at the next chance (a host's config.set save may name a .tfw it put in the inbox after
 // the last reading; its change and Home's pending state follow once read).
 void content_stale();
+bool content_unread(); // asked and not read yet
 // A file put in the inbox (an MTP copy, a streamed write; path: its full path): a delete mark on its name goes (the
 // new copy is not the one marked).
 void inbox_put(const char* path);

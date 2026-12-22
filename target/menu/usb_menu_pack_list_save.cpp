@@ -159,16 +159,17 @@ bool content_step(xmenu::State& s) {
         return changed || (c.scanned && content_rows(s));
     }
     // off the page too, the packs are read once (and again after a boot plan ran) for the changes list and the
-    // disk refusal: at home and on Changes, a request at most every 500 ms, never while a plan runs.
+    // disk refusal: at home and on Changes, a request at most every 500 ms, never while a plan runs; at once at
+    // the end of one that stays in the menu (settling).
     const bool page = s.screen == xmenu::Screen::content || s.screen == xmenu::Screen::pack;
-    if (xy_forever::mods_io::converging()) {
+    if (xy_forever::mods_io::converging() && !xy_forever::mods_io::settling()) {
         c.stale = true;
         return changed;
     }
     const bool running = pack_scanning.into == &c.lists[c.front ^ 1u]; // a scan's next step
     if (!page && ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
                   (s.storage != xmenu::storage_ready && s.storage != xmenu::storage_unknown) ||
-                  (now() - c.peek_ms < 500u && !running)))
+                  (now() - c.peek_ms < 500u && !running && !xy_forever::mods_io::settling())))
         return changed || (c.scanned && content_rows(s));
     if (s.pack_reload) {
         s.pack_reload = false;
@@ -251,6 +252,7 @@ bool disk_short() {
     return c.short_kib != 0;
 }
 void content_stale() { content.stale = true; }
+bool content_unread() { return content.stale; }
 void inbox_put(const char* path) {
     U32 n = 0;
     while (inbox_packs[n] && path[n] == inbox_packs[n]) ++n;

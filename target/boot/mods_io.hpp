@@ -49,6 +49,8 @@ uint32_t longest_ms();
 // content, saving) ends the plan there, then converge_note, no boot. A failure
 // replaces the record (plan_failed_text): a failing plan does not run again by itself.
 // why_free: the deleted packs' cleanup done now, on the screen (the free space got low); it ends in converge_note.
+// why_apply_stay: why_apply's plan whole (SHIFT + m4 on home), then converge_note: the menu stays, and the next boot
+// finds nothing left to do.
 // why_import: one firmware's upload (sv.target) unpacked now, as the next start would; it ends in converge_note. No
 // plan record: after a STOP, a cut or a failure the upload is still in the inbox, and the next start imports it.
 enum Why : uint32_t {
@@ -60,12 +62,14 @@ enum Why : uint32_t {
     why_resume,
     why_persist,
     why_import,
-    why_free
+    why_free,
+    why_apply_stay
 };
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits)
 bool converging();
+bool settling(); // why_apply_stay's plan is done, the record and the packs are read again before the menu shows
 // converging, or this start has not decided yet whether the setup or a plan is due. A job a computer starts now
 // would take the job slot between two of their steps.
 bool setup_or_plan();
@@ -82,6 +86,9 @@ bool saving_startup();
 bool unsaved();
 // workspaces enabled and workspace-state.json does not match the default entry: continue_boot converges.
 bool workspace_mismatch();
+// State::workspace_due while SHIFT is held on home: one small read when SHIFT goes down, and again after a plan. True when
+// it changed.
+bool workspace_view(xyf::menu::State& app);
 const xyf::mods::Progress& progress();
 // the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
 const xyf::mods::Progress& progress_now();

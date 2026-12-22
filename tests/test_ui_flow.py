@@ -6,7 +6,9 @@ from pathlib import Path
 import ui_preview as P
 from ui_preview import shot
 
-NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_STARTUP, MARK_BASE = range(10)  # menu Action
+NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_STARTUP, MARK_BASE, APPLY_STAY = range(
+    11
+)  # menu Action
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE = range(10)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # menu PackOp
@@ -111,7 +113,7 @@ class UiFlowTest(unittest.TestCase):
 
     def test_home_and_settings_rows(self):
         """Home is firmware, content, settings (no Mods row), Settings has no mods section, SHIFT + m4 does
-        nothing; every page still draws."""
+        nothing without changes and applies them with some; every page still draws."""
         self.lib.flow_start(1)
         self.drawn()
         self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, CONTENT_ROW))
@@ -119,6 +121,10 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_turn(1, -1), self.lib.flow_selected()), (REDRAW, CONTENT_ROW))
         self.lib.flow_hold(SHIFT, 1)
         self.assertEqual(self.lib.flow_key(M4), NONE)
+        self.lib.flow_home(b'OP-XY 1.2.1', 1 << CONTENT_ROW, 1)
+        self.drawn()
+        self.assertEqual(self.lib.flow_key(M4), APPLY_STAY)
+        self.lib.flow_home(b'OP-XY 1.2.1', 0, 0)
         self.lib.flow_hold(SHIFT, 0)
         self.lib.flow_turn(1, 1)
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, SETTINGS))

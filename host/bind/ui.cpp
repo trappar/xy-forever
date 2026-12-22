@@ -220,6 +220,7 @@ void bind_flow(nb::module_ m) {
         flow_state.firmware = text.empty() ? nullptr : &item;
         flow_state.home_marks = marks;
         flow_state.changes_count = changes;
+        flow_state.pending = changes != 0; // as menu_state has it
     });
     // knob `knob` turned `rows` rows (< 0: back), as key_ui sends it; the last answer.
     m.def("flow_turn", [](unsigned knob, int rows) {

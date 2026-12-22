@@ -127,6 +127,7 @@ void jobs_step(Menu& m) {
         dirty = 1;
     }
     app.undo_offer = xy_forever::usb_menu::content_offer(); // PLAY on the first row undoes
+    if (xy_forever::mods_io::workspace_view(app)) dirty = 1; // SHIFT's label
 }
 
 // The converge sequence ended: boot the default (the desired state), or back to the menu with the reason (the
@@ -160,6 +161,7 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
         m.status = xy_forever::mods_io::converge_reason(&passes);
         m.status_runs = false;
         if (saved == xy_forever::mods_io::converge_failed) XYF_SIM_LOG("menu: save failed: %s", m.status);
+        else XYF_SIM_LOG("menu: plan ended, the menu stays: %s", m.status);
         xyf::menu::pass_line(app, passes ? m.status : 0); // a note only for information
         xy_forever::mods_io::converge_done();
         dirty = 1;
@@ -192,7 +194,7 @@ void take_picks() {
 }
 
 // A menu action that the action step did not hold back: leave to boot, a page's change, the boot plan.
-Pass action_effect(Result& r, Menu& m, uint32_t action, bool boots) {
+Pass action_effect(Result& r, Menu& m, uint32_t action) {
     using xyf::menu::Action;
     if (action == uint32_t(Action::continue_boot)) {
         set_leaving(true); // nothing drawn but the starting screen
@@ -222,8 +224,9 @@ Pass action_effect(Result& r, Menu& m, uint32_t action, bool boots) {
         XYF_SIM_LOG("menu: undo change %u: %s", app.entry, said ? said : "-");
         return pass_next;
     }
-    if (boots) { // the inputs set, then converge (the progress screen)
-        xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_apply);
+    if (action == uint32_t(Action::apply) || action == uint32_t(Action::apply_stay)) { // the progress screen
+        xy_forever::mods_io::converge_begin(action == uint32_t(Action::apply) ? xy_forever::mods_io::why_apply :
+                                                                                xy_forever::mods_io::why_apply_stay);
         XYF_SIM_ONLY(log_progress()); // the progress screen's first frame
         return pass_next;
     }
@@ -254,7 +257,8 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
     if (action == uint32_t(Action::continue_boot) &&
         (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch()))
         action = uint32_t(Action::apply);
-    const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::apply);
+    const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::apply) ||
+                       action == uint32_t(Action::apply_stay); // or its plan alone: held back the same
     if (lost && boots) {
         app.screen = xyf::menu::Screen::main;
         m.status = " "; // the status line shows the lost link
@@ -283,7 +287,7 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
         XYF_SIM_LOG("menu: no boot: not the firmware m4 was pressed on");
         return pass_on;
     }
-    return action_effect(r, m, action, boots);
+    return action_effect(r, m, action);
 }
 
 // the saver's start, frames and end; while it has the screen, nothing else redraws (one full redraw on the

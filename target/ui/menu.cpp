@@ -35,6 +35,7 @@ void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
 
 void rescan(State& s, const catalog::Catalog* catalog) {
     const uint32_t row = s.main_selected, storage = s.storage;
+    const bool shift = s.shift_held, workspace = s.workspace_due;
     // Field by field: a copy of the whole state could compile to memcpy.
     const Screen screen = s.screen, back = s.setting_back;
     const bool packs = screen == Screen::content || screen == Screen::pack;
@@ -66,6 +67,8 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     for (uint32_t i = 0; i != sizeof(picked); ++i) s.picked[i] = picked[i]; // clicks not taken yet
     s.settings_picked = settings_picked;
     s.storage = storage; // the view stays (the caller's loop updates it)
+    s.shift_held = shift;
+    s.workspace_due = workspace;
     s.passing = passing;
     s.passing_since = passing_since;
     s.passing_timed = passing_timed;
@@ -336,12 +339,14 @@ Action content_key(State& s, uint32_t k) {
 }
 
 namespace {
-// The first row's PLAY before the redesign, m4 since: converge to what is saved, then boot.
+// The first row's PLAY before the redesign, m4 since: converge to what is saved, then boot; with SHIFT held only the
+// first, when there is something to do.
 Action boot(State& s) {
+    if (s.shift_held && !applies(s)) return Action::none;
     if (s.undo_offer) return Action::undo; // the status line's offer comes first
-    if (!s.pending) return Action::continue_boot;
+    if (!s.shift_held && !s.pending) return Action::continue_boot;
     s.note = s.refusal_disk; // refused up front, nothing starts
-    return s.note ? Action::redraw : Action::apply;
+    return s.note ? Action::redraw : s.shift_held ? Action::apply_stay : Action::apply;
 }
 const char* storage_refusal(const State& s) {
     return s.storage == storage_unavailable ? "Storage unavailable: the firmware library can't be read." :
@@ -361,10 +366,9 @@ Action startup_step(State& s, bool down) {
             return pick(s, rows[i]);
     return Action::none;
 }
-// Home: knob 1 turns the rows, its click goes into the selected one; m4 boots (SHIFT + m4 nothing). Values
-// are read-only here but the firmware row's (knob 2 turns it, startup_step); PLAY, STOP, - / + and the other
-// knobs
-// do nothing.
+// Home: knob 1 turns the rows, its click goes into the selected one; m4 boots, SHIFT + m4 applies and
+// stays (boot). Values are read-only here but the firmware row's (knob 2 turns it, startup_step); PLAY, STOP, - / + and
+// the other knobs do nothing.
 Action home_key(State& s, uint32_t k) {
     uint32_t rows[main_items];
     const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
@@ -388,7 +392,7 @@ Action home_key(State& s, uint32_t k) {
             return Action::redraw;
         }
         s.note = 0;
-        return s.shift_held ? Action::none : boot(s);
+        return boot(s);
     }
     if (k != key_knob1) return Action::none;
     const uint32_t row = rows[at];
