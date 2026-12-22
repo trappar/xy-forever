@@ -149,14 +149,14 @@ describe.skipIf(!sim)(`the call layer through the relay${sim ? '' : ` (skipped: 
 
   test('hello and a file read', async () => {
     expect(client.info.proto).toBe(VERSION);
-    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1\n');
+    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1+0\n');
   });
 
   test('reboot and reconnect', async () => {
     await client.reboot('menu');
     expect(client.connected).toBe(false);
     expect((await client.reconnect({ timeoutMs: 15_000 })).proto).toBe(VERSION);
-    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1\n');
+    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1+0\n');
   });
 
   test('cable pulled mid-read: disconnected', async () => {

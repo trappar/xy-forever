@@ -369,7 +369,11 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     char* want = reinterpret_cast<char*>(text + xyf_core::json::document_bytes);
     Byte* stored = text + xyf_core::json::document_bytes + xc::mark_max;
     uint32_t n = 0, got = 0;
-    if (h.update(text, length) && h.finish(d)) n = xc::mark_text(want, xc::mark_max, d.bytes, lib.state.default_id);
+    char version[xc::os_version_max];
+    xc::os_version(version, def < 0 ? 0u : U32(lib.entries[def].info.kind),
+                   def < 0 ? "" : lib.entries[def].info.version);
+    if (h.update(text, length) && h.finish(d))
+        n = xc::mark_text(want, xc::mark_max, d.bytes, lib.state.default_id, version);
     if (!n || !a_read(storage, xc::mark_path, stored, xc::mark_max, got) || !xc::mark_same(want, n, stored, got))
         doubt |= xc::doubt_mark;
     return doubt;

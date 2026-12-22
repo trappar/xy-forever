@@ -217,7 +217,7 @@ def _write_seed(root, image, listed):
     (base / 'recovery/checked').mkdir(parents=True, exist_ok=True)  # the menu's one stock check after an upgrade: done
     (base / 'state-a.json').write_bytes(slot_text('opxy-121', 1))
     (base / 'settings.json').write_bytes(settings_text(confirm=False))  # the Settings file: tests run unattended
-    (root / 'firmware.version').write_text('1.2.1\n')
+    (root / 'firmware.version').write_text('1.2.1+0\n')
     content = root / 'content'  # the OS's content folder (writable), a stand-in catalog
     content.mkdir(exist_ok=True)
     catalog = b'{"xyf_sim": "stand-in op1_factory.json"}\n'

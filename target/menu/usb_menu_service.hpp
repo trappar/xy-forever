@@ -215,6 +215,10 @@ void save_log_drop();
 uint32_t config_store(const char* text, uint32_t length, const char* default_id);
 // the fingerprint (converge.hpp mark_path) replaced as config.json is, by the config job (no default change).
 uint32_t mark_store(const char* text, uint32_t length);
+// /yaffs2/firmware.version (converge.hpp os_version). os_version_due: it says another version than text (false too when
+// A does not answer). os_version_store: replaced as the fingerprint is.
+bool os_version_due(const char* text);
+uint32_t os_version_store(const char* text);
 // the first start's setup record (converge.hpp setup_path): "state=running", or with done "state=done",
 // replaced as config.json is (the config job, no default change; status as config_store).
 uint32_t setup_store(bool done);

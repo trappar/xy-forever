@@ -29,7 +29,8 @@ enum SaveStage : uint32_t {
     sv_once_mark, // a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
     sv_factory,
     sv_recovery,
-    sv_workspace // per-firmware workspace swap for sv.target
+    sv_workspace, // per-firmware workspace swap for sv.target
+    sv_version // firmware.version says sv.target's
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
 // record step (length bytes in io.buffer).
@@ -53,6 +54,7 @@ struct Save {
     uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
     uint32_t migrated, verified, waiting; // waiting: no factory set saved, so no firmware import in this plan
     uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
+    uint32_t os_done, os_marked; // firmware.version the same; a boot once's: no fingerprint while it is another's
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
     uint32_t late, held;
@@ -87,6 +89,13 @@ uint32_t index_of(const char* id) {
     for (uint32_t i = 0; c && id[0] && i != c->count; ++i)
         if (xg::same(c->items[i].id, id)) return i;
     return ~0u;
+}
+// What firmware.version says when library entry i starts (converge.hpp os_version).
+const char* version_text(uint32_t i, char (&text)[xc::os_version_max]) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    const bool there = c && i < c->count;
+    xc::os_version(text, there ? c->items[i].kind : 0u, there ? c->items[i].version : "");
+    return text;
 }
 // Library entry i's content is installed (it is usable and nothing is missing).
 bool installed(uint32_t i) {
@@ -1098,10 +1107,10 @@ uint32_t mark() {
     }
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
-    char want[xc::mark_max];
+    char want[xc::mark_max], version[xc::os_version_max];
     uint8_t stored[xc::mark_max + 1];
     if (code == s_ok && h.update(work.raw, bytes) && h.finish(d))
-        n = xc::mark_text(want, sizeof(want), d.bytes, sv.target);
+        n = xc::mark_text(want, sizeof(want), d.bytes, sv.target, version_text(index_of(sv.target), version));
     m::plan_complete(run); // nothing left before the boot: every dot lit
     sv.stage = sv_boot;
     if (!n) return 1;
@@ -1121,6 +1130,33 @@ uint32_t workspace_step() {
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) return fail(prefix(), "the workspace could not be swapped.");
     return job_begin(sv_workspace);
+}
+// firmware.version for sv.target, once: os_done at once when it says that already, else sv_version after its job. Written
+// or not, it boots. A boot once ends the fingerprint first: the next plain power-on then puts the default's back.
+uint32_t version_step() {
+    const uint32_t i = index_of(sv.target);
+    char text[xc::os_version_max];
+    version_text(i, text);
+    if (i == ~0u || !usb_menu::os_version_due(text)) {
+        sv.os_done = 1;
+        return 0;
+    }
+    const bool mark = sv.why == why_once && !sv.os_marked;
+    const uint32_t code = mark ? usb_menu::mark_store(xc::plan_once_text, sizeof(xc::plan_once_text) - 1) :
+                                 usb_menu::os_version_store(text);
+    if (code == xyf::usbp::s_busy) return moved(false);
+    if (mark) {
+        sv.os_marked = 1;
+        sv.marked = 0;
+    } else sv.os_done = 1;
+    return code == s_ok ? job_begin(sv_version) : 0u;
+}
+// What a boot of sv.target needs besides its content. False: a step of it runs (draw: as pump).
+bool boot_ready(uint32_t& draw) {
+    if (sv.target[0] && !sv.ws_done) draw = workspace_step();
+    if (sv.target[0] && !sv.ws_done) return false;
+    if (sv.target[0] && !sv.os_done) draw = version_step();
+    return !sv.target[0] || (sv.os_done && sv.stage != sv_version);
 }
 // One step of the converge sequence (as pump; every storage request bounded by the file client, jobs in slices): the
 // plan's operations in order (switch, record with the default), each a job that already skips what is done, on the
@@ -1282,10 +1318,8 @@ uint32_t converge_follow() {
     case sv_record: // the record, then the default (the config job)
         if (usb_menu::page_claim()) return moved(false);
         if (!(sv.ops & xc::op_record)) { // no record: a boot once boots (no fingerprint), else the fingerprint
-            if (sv.why == why_once && !sv.ws_done && sv.target[0]) {
-                const uint32_t draw = workspace_step();
-                if (!sv.ws_done) return draw;
-            }
+            uint32_t draw = 0;
+            if (sv.why == why_once && !boot_ready(draw)) return draw;
             m::plan_complete(run); // the plan done: every dot lit before the boot
             // a boot once's plan with a record ("running") ends it first, else the next start resumes it
             sv.stage = sv.why != why_once ? sv_mark : sv.marked ? sv_once_mark : sv_boot;
@@ -1325,18 +1359,17 @@ uint32_t converge_follow() {
         if (job == job_runs) return moved(false);
         if (job != job_done) return fail(prefix(), "the workspace could not be swapped.");
         sv.ws_done = 1;
-        if (sv.why == why_once) {
-            m::plan_complete(run);
-            sv.stage = sv.marked ? sv_once_mark : sv_boot;
-        } else sv.stage = sv_mark;
+        sv.stage = sv.why == why_once ? sv_record : sv_mark;
         return 1;
     }
-    case sv_mark: // the record's window closed first
+    case sv_version:
+        if (job_poll() == job_runs) return moved(false);
+        sv.stage = sv.why == why_once ? sv_record : sv_mark;
+        return 1;
+    case sv_mark: { // the record's window closed first
         if (usb_menu::page_claim()) return moved(false);
-        if (!sv.ws_done && sv.target[0]) {
-            const uint32_t draw = workspace_step();
-            if (!sv.ws_done) return draw;
-        }
+        uint32_t draw = 0;
+        if (!boot_ready(draw)) return draw;
         if (sv.late == 2 && !run.cancel && index_of(sv.late_id) != ~0u) { // the firmware that ran, deleted now that
             pk_plan.steps[pk_plan.count].pack =
                 uint8_t(xpk::max_packs + index_of(sv.late_id)); // another is the default
@@ -1352,6 +1385,7 @@ uint32_t converge_follow() {
         }
         if (run.cancel) sv.stay = 1; // STOP in a step that went on: the menu, no boot
         return mark();
+    }
     case sv_marking: { // written or not, it boots: a fingerprint not stored converges again
         if (job_poll() == job_runs) return moved(false);
         m::plan_complete(run); // nothing left before the boot: every dot lit
@@ -1381,6 +1415,7 @@ void window_follow() {
     case sv_recording:
     case sv_once_mark:
     case sv_workspace:
+    case sv_version:
     case sv_mark:
     case sv_marking: usb_menu::window_keep(); break;
     default: usb_menu::window_release();

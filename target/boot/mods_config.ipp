@@ -5,11 +5,12 @@ bool startup_applied(const uint8_t* raw, uint32_t length) {
     if (!c || c->default_index >= c->count) return false;
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest digest;
-    char want[xc::mark_max];
+    char want[xc::mark_max], version[xc::os_version_max];
     uint8_t stored[xc::mark_max + 1];
     uint32_t got = 0;
     if (!h.update(raw, length) || !h.finish(digest)) return false;
-    const uint32_t n = xc::mark_text(want, sizeof(want), digest.bytes, c->items[c->default_index].id);
+    const uint32_t n = xc::mark_text(want, sizeof(want), digest.bytes, c->items[c->default_index].id,
+                                     version_text(c->default_index, version));
     const uint32_t code = fc::read_file(xc::mark_path, 0, false, stored, sizeof(stored), got, usb_menu::page_mount());
     if (!length && code == xyf::usbp::s_not_found) return true;
     return n && code == s_ok && xc::mark_same(want, n, stored, got);

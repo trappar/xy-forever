@@ -18,7 +18,7 @@ def seed_fresh(root, stock='stock', image=None):
         target = root / STOCK_UPGRADE
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(image if stock == 'stock' else image[:-1] + bytes([image[-1] ^ 1]))
-    (root / 'firmware.version').write_text('1.2.1\n')
+    (root / 'firmware.version').write_text('1.2.1+0\n')
     content = root / 'content'
     content.mkdir(parents=True, exist_ok=True)
     (content / 'op1_factory.json').write_text('{"xyf_sim": "stand-in op1_factory.json"}\n')

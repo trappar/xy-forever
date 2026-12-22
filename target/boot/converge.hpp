@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "../../native/shared_const.hpp"
 #include "records/config.hpp"
+#include "records/store.hpp"
 #include "../../native/json.hpp"
 // Converge before boot. The device boots once its actual state is the state its inputs ask for. The input: the
 // saved base. The actual state: the saved record (config.json), the library's default and which content is installed.
@@ -44,8 +45,40 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
     if (!config::same(a.default_id, p.target)) p.ops |= op_default;
     return p;
 }
+// The version the OS shows at its start is what /yaffs2/firmware.version says, whichever OS starts (it shows 0.0.0 when
+// it can't read one), and only the stock updater writes that file. So before a boot the sequence puts the version of the
+// entry that starts there (mods_save.ipp version_step). The text, as an official package has it (the file: and a
+// newline): the entry's own version; OS 1.2.1's for an Open-XY build, which is made from it and shows its own label;
+// 0.0.0 when the entry has none (a custom firmware).
+XYF_SHARED_CONST char os_version_path[] = "/yaffs2/firmware.version";
+static const uint32_t os_version_max = 12; // the OS reads no more
+static inline void os_version(char (&out)[os_version_max], uint32_t kind, const char* version) {
+    const char* const from = kind == store::kind_open_xy ? "1.2.1" : version;
+    uint32_t n = 0, dots = 0, build = 0, digits = 0;
+    bool ok = true;
+    for (; ok && from[n]; ++n) {
+        const char c = from[n];
+        if (c >= '0' && c <= '9') ++digits;
+        else {
+            ok = digits && !build && (c == '.' ? ++dots < 3 : c == '+' && dots == 2 && ++build);
+            digits = 0;
+        }
+        ok = ok && n + 1 < os_version_max;
+        if (ok) out[n] = c;
+    }
+    ok = ok && dots == 2 && digits && (build || n + 2 < os_version_max);
+    for (const char* c = ok ? build ? "" : "+0" : (n = 0, "0.0.0+0"); *c; ++c) out[n++] = *c;
+    out[n] = 0;
+}
+// The file for text into line: its bytes.
+static inline uint32_t os_version_line(const char* text, char (&line)[os_version_max]) {
+    uint32_t n = 0;
+    for (; text[n]; ++n) line[n] = text[n];
+    line[n] = '\n';
+    return n + 1;
+}
 // The fingerprint (step B): after every convergence the sequence stores mark_path, the inputs' SHA-256 (the record's
-// bytes selected by the configuration reader) and what they converged to (the default). A plain power-on (file_boot.cpp a_converge) boots at once
+// bytes selected by the configuration reader) and what they converged to (the default, the OS version). A plain power-on (file_boot.cpp a_converge) boots at once
 // when the stored text is the one these inputs and the library's default make and nothing is in doubt (Doubt), else B
 // converges first. Any other text (missing, another format, malformed) is no match: the sequence writes it again.
 // doubt_content: the default's content is not installed (another entry was booted once with its own content).
@@ -97,15 +130,17 @@ static inline bool mark_same(const char* want, uint32_t n, const uint8_t* stored
 static inline bool setup_running(const uint8_t* text, uint32_t length) {
     return mark_same(setup_running_text, sizeof(setup_running_text) - 1, text, length);
 }
-// The fingerprint record (schema xy-forever.converged): inputs (64 hex), default (the id): bytes, 0 when it does not
-// fit. Only XY Forever writes it; its readers compare the exact bytes.
-static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target) {
+// The fingerprint record (schema xy-forever.converged): inputs (64 hex), default (the id), os_version (its text
+// above): bytes, 0 when it does not fit. Only XY Forever writes it; its readers compare the exact bytes.
+static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target,
+                                 const char* version) {
     char d[65];
     xyf_core::text::hex_text(d, digest, 32);
     xyf_core::json::Writer w;
     w.begin(out, capacity, mark_schema);
     w.text("inputs", d);
     w.text("default", target);
+    w.text("os_version", version);
     return w.end();
 }
 // the boot plan unfinished. A plan with a step that STOP can stop at once (a pack step) first replaces

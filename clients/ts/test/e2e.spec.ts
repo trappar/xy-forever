@@ -77,7 +77,7 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
   });
 
   test('read files and compare with what was written', async () => {
-    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1\n');
+    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1+0\n');
     const data = new Uint8Array(randomBytes(5000));
     seed('/yaffs2/xy-forever/log/web/read.bin', data);
     const progress: number[] = [];
@@ -201,7 +201,7 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     await expect(client.readFile('/yaffs2/firmware.version')).rejects.toMatchObject({ code: 'disconnected' });
     const info = await client.reconnect({ timeoutMs: 15_000 });
     expect(info.proto).toBe(VERSION);
-    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1\n');
+    expect(new TextDecoder().decode(await client.readFile('/yaffs2/firmware.version'))).toBe('1.2.1+0\n');
   });
 
   test('cable pulled mid-read: disconnected at once, then reconnect', async () => {
@@ -244,6 +244,6 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     }
     await control(sim!.control, 'power'); // a clean link again: power cycle (PLAY held)
     await client.reconnect({ timeoutMs: 15_000, goneMs: 5000 });
-    expect(new TextDecoder().decode(await client.readFile(path))).toBe('1.2.1\n');
+    expect(new TextDecoder().decode(await client.readFile(path))).toBe('1.2.1+0\n');
   });
 });

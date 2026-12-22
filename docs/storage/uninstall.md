@@ -43,6 +43,7 @@ the owner confirmed.
 
 The verified recovery files stay available through the boot writer's read-back. After boot
 commit a cut can leave manager files behind even though the stock OS is bootable.
+Before it, `/yaffs2/firmware.version` gets the restored OS's version back: `1.2.1+0`, or the upgrade entry's.
 
 With only the stock OS, the page warns that the factory set is incomplete. The original
 library switch and its safeguards still apply. Edits at official paths other than the catalog

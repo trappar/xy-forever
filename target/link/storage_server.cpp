@@ -2,6 +2,7 @@
 #include "platform/hw.hpp"
 #include "spans/span_check.hpp"
 #include "link/storage_server.hpp"
+#include "boot/converge.hpp"
 #include "content/workspace.hpp"
 #include "platform/cold_heap.hpp"
 #include "platform/clock.hpp"
@@ -65,6 +66,7 @@ uint32_t write_root(const char* path) {
 uint32_t own_area(const char* path) {
     static const char xyf[] = "/yaffs2/xy-forever/", content[] = "/yaffs2/content/";
     if (!valid_path(path)) return 0;
+    if (xyf_core::text::same(path, xyf::converge::os_version_path)) return 8;
     const uint32_t root = prefix(path, xyf) ? sizeof(xyf) - 1 : prefix(path, content) ? sizeof(content) - 1 : 0;
     if (!root || !path[root]) return 0;
     for (uint32_t i = 8; path[i]; ++i) {                  // no name holding "bootloader" (any case)
