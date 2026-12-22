@@ -51,6 +51,15 @@ static U32 recovery_hash(xc::Job& j, ContentIo& io) {
     j.fd = -1;
     return !n && !closed && j.sha.finish(j.digest) ? xc::x_done : xc::x_failed;
 }
+// A whole candidate file, as xc::load. One that cannot be read is passed over like a missing one, for the next
+// candidate may be good. Only a lost storage link ends the check.
+static U32 recovery_load(xc::Job& j, ContentIo& io, xc::Text& t) {
+    const U32 r = xc::load(j, io, j.path, t, t.capacity);
+    if (r != xc::x_failed || io.lost()) return r;
+    j.stage = xc::st_info;
+    j.error = j.code = 0;
+    return xc::x_missing;
+}
 // Never replace a live name through a linked parent. The manifest is sorted by path,
 // so the last checked parent is useful for successive files in the same directory.
 static bool recovery_live_path(xc::Job& j, ContentIo& io) {
@@ -92,7 +101,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
                 return;
             }
         }
-        const U32 r = xc::load(j, io, j.path, j.list, j.list.capacity);
+        const U32 r = recovery_load(j, io, j.list);
         if (r == xc::x_more || r == xc::x_failed) return;
         if (r != xc::x_done || !sha_equal(j.digest.bytes, stock_sha())) {
             ++j.source;
@@ -131,7 +140,7 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
                 return;
             }
         }
-        const U32 r = xc::load(j, io, j.path, j.official, j.official.capacity);
+        const U32 r = recovery_load(j, io, j.official);
         if (r == xc::x_more || r == xc::x_failed) return;
         if (r != xc::x_done || !sha_equal(j.digest.bytes, official_digest(false)) || !xc::index_official(j) ||
             !j.official_count || j.official_catalog == ~0u) {
@@ -182,8 +191,8 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         }
         const U32 r = !j.sub && j.source == 1 && !recovery_live_path(j, io) ? U32(xc::x_missing) : recovery_hash(j, io);
         if (r == xc::x_more) return;
-        if (r == xc::x_failed || io.lost()) return xc::fail(j, xc::e_read, 0, j.path);
-        if (r == xc::x_missing || !xc::hash_equal(hex, j.digest.bytes)) {
+        if (io.lost()) return xc::fail(j, xc::e_link, 0, j.path);
+        if (r != xc::x_done || !xc::hash_equal(hex, j.digest.bytes)) {
             if (++j.source > (f.hash == j.official_catalog ? 2u : 1u)) j.stage = xc::st_done;
             return;
         }

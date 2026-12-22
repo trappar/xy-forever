@@ -70,6 +70,24 @@ class StockRecovery(packs.PackSetup):
         self.assertEqual((moved / 'synth.svg').stat().st_ino, original)
         self.assertTrue(live.is_symlink())
 
+    @pytest.mark.gate  # two checks of the image and factory set in one simulator session
+    @pytest.mark.uses('host/sim/')
+    def test_an_unreadable_candidate_is_passed_over(self):
+        self.assertEqual(self.check(), (1, 1))
+        listing = self.recovery / 'content.sha256'
+        path, data = next(iter(adopt.OFFICIAL.items()))
+        blob = self.base / 'blobs' / hashlib.sha256(data).hexdigest()
+        live = self.root / 'content' / path
+        live.unlink()  # the blob's other name
+        live.write_bytes(data)
+        for file in (self.recovery / 'os.ldr', listing, blob):
+            file.chmod(0)
+        self.assertEqual(self.check(), (1, 1))
+        # Each was replaced from a later candidate: the library's OS, the pinned list, the live file.
+        self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
+        self.assertEqual(listing.read_bytes(), adopt.official_list())
+        self.assertEqual(blob.read_bytes(), data)
+
     @pytest.mark.gate
     @pytest.mark.uses('host/sim/')
     def test_verified_backup_and_content_are_independent(self):
