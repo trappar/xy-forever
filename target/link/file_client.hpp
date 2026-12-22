@@ -95,7 +95,7 @@ uint32_t identity();
 // 1 = done; open: fd; opendir: folder handle, 0 = none; readdir: readdir_result).
 Reply mount();
 Reply unmount();
-// 1 since a request changed what A's library scan reads (firmware/, inbox/ but its packs/, config.json), until B
+// 1 since a request changed what A's library scan reads (firmware/, inbox/, config.json), until B
 // asks for the list again (usb_menu_files.cpp settle_end). Every request that names a path passes it.
 extern volatile uint32_t library_touched;
 // Op 9 without waiting in it (the window close at the mod job's end; yaffs's

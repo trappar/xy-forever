@@ -238,7 +238,7 @@ bool changes(U32 op, U32 argument) { return op == 0x21u || (op >= 0x25u && op <=
 // What A's library scan reads: the entries, the queued firmware, the startup firmware.
 bool library_path(const char* path) {
     static const char* const names[3] = {"firmware", "inbox", "config.json"};
-    static const char root[] = "/yaffs2/xy-forever/", packs[] = "/packs";
+    static const char root[] = "/yaffs2/xy-forever/";
     const auto starts = [](const char* s, const char* with) {
         while (*with && *s == *with) ++s, ++with;
         return *with ? static_cast<const char*>(0) : s;
@@ -246,7 +246,7 @@ bool library_path(const char* path) {
     const char* name = starts(path, root);
     for (U32 i = 0; name && i != 3; ++i) {
         const char* rest = starts(name, names[i]);
-        if (rest && (!*rest || *rest == '/')) return i != 1 || !starts(rest, packs);
+        if (rest && (!*rest || *rest == '/')) return true;
     }
     return false;
 }

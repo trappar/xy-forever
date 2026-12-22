@@ -129,7 +129,7 @@ class FirmwareInbox(packs.PackSetup):
     def test_a_setting_saved_after_the_copy_does_not_hide_it(self):
         """The setting's save closes the write window without listing the library: the copy in it still counts."""
         self.boot()
-        copied = '/yaffs2/xy-forever/inbox/copied.tfw'
+        copied = '/yaffs2/xy-forever/inbox/packs-1.tfw'
         self.assertEqual(host_write.put(self.dev, bytes(firmware((1, 1, 33, 1))), copied, say=lambda _: None), 0)
         self.assertEqual(device_settings.change(self.dev, 'saver', 'off'), 4)
         while device_settings.read(self.dev)[1]['saving']:
