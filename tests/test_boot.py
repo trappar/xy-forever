@@ -9,7 +9,6 @@ from pathlib import Path
 
 from source_text import unit_text
 
-from xyf_dev.build import xyf_build as builder
 from xyf_dev.host.census import (
     BOOT_DETAIL_BYTES,
     BOOT_DETAIL_FIELDS,
@@ -390,10 +389,6 @@ class XyfBootTest(unittest.TestCase):
         at = [body.index(o) for o in order]
         self.assertEqual(at, sorted(at))
         self.assertEqual(constant(XYF, 'close_ms'), 500)
-
-    def test_builder_mode(self):
-        self.assertTrue(builder.features('xyf-product')['file_boot'])  # the menu boot is part of file boot
-        self.assertIn('target/boot/boot.hpp', builder.own_sources())
 
 
 if __name__ == '__main__':

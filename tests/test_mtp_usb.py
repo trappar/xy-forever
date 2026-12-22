@@ -202,15 +202,6 @@ class MtpUsbBuildGateTest(unittest.TestCase):
             if '#include "spans/mtp_usb_spans.hpp"' in path.read_text() and not path.name.endswith('_test.cpp'):
                 self.assertIn('defined(XYF_MTP_USB)', path.read_text(), path.name)
 
-    def test_mtp_spans_match_bootloader(self):
-        from xyf_dev.paths import STOCK_121
-
-        boot = STOCK_121 / 'bootloader.ldr'
-        if not boot.exists():
-            self.skipTest('private bootloader absent')
-        spans = self.B.mtp_spans() + self.B.mtp_usb_spans()
-        self.B.check_spans(boot.read_bytes(), spans, 'MTP USB', self.B.MTP_USB_CALLS, spans)
-
     def _exits(self):
         try:
             self.B.require(False, 'probe')

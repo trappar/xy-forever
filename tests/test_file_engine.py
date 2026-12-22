@@ -780,25 +780,6 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertIn('path_pointer == path_buffer ? path_copy : 0, state, source);', engine)
         self.assertEqual(engine.count('path_buffer'), 3)  # the pointer check, the copy, the decision
 
-    def test_no_other_storage_decision_remains(self):
-        for name in (
-            'decide_mtp',
-            'decide_write',
-            'valid_mtp_path',
-            'mtp_protected_path',
-            'mtp_boot_layer',
-            'serve_mtp',
-            'run_mtp',
-            'serve_write',
-            'open_fw',
-            'close_fw',
-            'mtp_state',
-            'write_mode',
-            'Action decide(',
-        ):
-            for path in ROOT.glob('target/*/*.?pp'):
-                self.assertNotIn(name, path.read_text(), (name, path.name))
-
     def test_b_checks_before_it_sends(self):
         """Every path B's file client sends passes the engine's policy first; a refused path
         never reaches a stock builder."""

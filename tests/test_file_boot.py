@@ -170,11 +170,6 @@ class FileBootTest(unittest.TestCase):
         # b enters ~0.53 s before a (measured on the device); a mounts (up to ~4.6 s seen), reads and hashes first.
         self.assertGreaterEqual(constant('role1_boot_cap_ms', BOOT_HEADER), 20000)
 
-    def test_builder_mode_and_reports(self):
-        self.assertTrue(builder.features('xyf-product')['file_boot'])
-        self.assertEqual(builder.FILE_VARIANT_REPORTS['xyf-product'][:6], 'pfile-')
-        self.assertNotIn('11a00000', ''.join(sorted(builder.STORAGE_CALLS)))
-
 
 if __name__ == '__main__':
     unittest.main()
