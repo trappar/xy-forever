@@ -129,10 +129,8 @@ public:
     // unmount leaves the stage failed and mounted_ set (never hand off). step: how far it got.
     Result repair_fresh(U32& step);
     Result end();
-    // Defined only with the content switch: a sealed copy of one blob (cold_storage_direct_write.ipp).
-    int managed_blob_open(const char* path, bool writing);
-    Result managed_blob_copy(int input, int output, U32 bytes);
-    // a new sealed file below the scratch folder that B writes itself, one piece at a time.
+    // Defined only with the content switch: a new sealed file below the scratch folder that B writes itself, one
+    // piece at a time (cold_storage_direct_write.ipp).
     int managed_blob_create(const char* path);
     Result managed_blob_write(int output, const void* data, U32 bytes);
     bool ready() const;

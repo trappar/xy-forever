@@ -210,7 +210,7 @@ static U32 take_file(TakeJob& t) {
             return opened.outcome ? U32(P::s_link) : opened.value == P::s_busy ? U32(P::s_busy) : U32(P::s_storage);
         }
         U32 code = take_read(t, fd, true);
-        const bool closed = !t.io.lost() && t.io.copy_blob_piece() == 1; // create's file closed (else op 9 does it)
+        const bool closed = !t.io.lost() && t.io.close_blob() == 0; // create's file closed (else op 9 does it)
         if (t.io.close(fd) && !code) code = P::s_storage;
         if (!closed && !code) code = P::s_storage;
         if (code) return code;

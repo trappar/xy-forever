@@ -9,7 +9,7 @@ HARDLINK_CREATOR = '88a0199a'  # stock yaffs object creator (type 4: a hardlink)
 
 def check_state_write(raw, address, managed):
     """yaffs_write is loaded only by the y_write wrapper, reached only from the state write and, with the content
-    switch, the sealed blob copy and the sealed file B writes itself."""
+    switch, the sealed file B writes itself."""
     users = set()
     current = None
     for line in raw.text.splitlines():
@@ -26,7 +26,7 @@ def check_state_write(raw, address, managed):
         'yaffs_write loaded outside the y_write wrapper: ' + ', '.join(sorted(map(str, users))),
     )
     callers = raw.referencing_symbols(next(iter(users)))
-    expected = ('write_state_slot', 'managed_blob_copy', 'managed_blob_write') if managed else ('write_state_slot',)
+    expected = ('write_state_slot', 'managed_blob_write') if managed else ('write_state_slot',)
     require(
         len(callers) == len(expected) and all(any(name in caller for caller in callers) for name in expected),
         'y_write reached outside its scope: ' + ', '.join(sorted(map(str, callers))),
@@ -34,13 +34,11 @@ def check_state_write(raw, address, managed):
 
 
 def check_hardlink_scope(raw, has, managed):
-    """The lookup, the creator and the sealed copy are linked only into builds with the content switch."""
+    """The lookup, the creator and the sealed file's writes are linked only into builds with the content switch."""
     for symbol in (
         'hardlink_lookup',
         'hardlink_create_alias',
         'stage_blob_link',
-        'managed_blob_open',
-        'managed_blob_copy',
         'managed_blob_create',
         'managed_blob_write',
     ):

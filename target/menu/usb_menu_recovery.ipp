@@ -93,7 +93,7 @@ static bool recovery_live_path(xc::Job& j, ContentIo& io) {
 }
 
 static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
-    enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_save, pin_check, pin_save, list_save };
+    enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_begin, asset_save, pin_check, pin_save, list_save };
     if (uninstall_check_closed() &&
         (j.leg == os_scan || j.leg == list_scan || j.leg == asset_scan || j.leg == pin_check)) { // only reads
         xc::abandon(j, io);
@@ -198,36 +198,44 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     }
     const xc::Ref& f = j.official_refs[j.index];
     const auto* hex = j.official.data + f.hash;
+    const U32 sources = f.hash == j.official_catalog ? 3u : 2u;
     if (j.leg == asset_scan) {
-        if (!j.sub) {
-            if (j.source == 0) ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
-            else if (j.source == 1) xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
-            else xc::join(j.path, xc::saved_catalog);
-        }
-        const U32 r = !j.sub && j.source == 1 && !recovery_live_path(j, io) ? U32(xc::x_missing) : recovery_hash(j, io);
+        // The blob itself, read in full: a sealed one with the right bytes is kept as it is.
+        if (!j.sub) ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
+        const U32 r = recovery_hash(j, io);
         if (r == xc::x_more) return;
         if (io.lost()) return xc::fail(j, xc::e_link, 0, j.path);
-        if (r != xc::x_done || !xc::hash_equal(hex, j.digest.bytes)) {
-            if (++j.source > (f.hash == j.official_catalog ? 2u : 1u)) j.stage = xc::st_done;
-            return;
-        }
-        if (!j.source) {
-            uint8_t record[file_client::record_bytes];
-            const auto stat = file_client::stat(j.path, record);
-            if (stat.outcome || stat.value) return xc::fail(j, xc::e_read, 0, j.path);
-            if ((P::get32(record + 8) & 0777u) == 0444u) {
+        const bool good = r == xc::x_done && xc::hash_equal(hex, j.digest.bytes);
+        if (good) {
+            xyf::managed_asset::File blob;
+            if (io.stat_asset(j.path, blob)) return xc::fail(j, xc::e_read, 0, j.path);
+            if (blob.sealed) {
                 ++j.index;
                 j.done += j.offset;
                 return;
             }
-        } else {
-            // Only discard a bad hash-name after verifying a complete local replacement.
-            // Other live aliases, even of a damaged file, remain untouched.
-            ml::blob_path(j.key, reinterpret_cast<const char*>(hex));
-            if (io.unlink(j.key) < 0) return xc::fail(j, xc::e_write, 0, j.key);
         }
-        if (io.mkdir(xyf::blob::root) || !xyf::managed_asset::begin(j.asset, j.path, hex))
-            return xc::fail(j, xc::e_write, 0, j.path);
+        j.source = good ? 0 : 1;
+        j.leg = asset_begin;
+        return;
+    }
+    if (j.leg == asset_begin) {
+        // Made again from the first source with the right bytes: the unsealed blob, the live file, the saved catalog.
+        // The new file is sealed and read back before it takes the name, over a bad blob too: other live names of
+        // that one, even damaged, remain untouched.
+        if (j.source == sources) {
+            j.stage = xc::st_done;
+            return;
+        }
+        if (!j.source) ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
+        else if (j.source == 1) xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
+        else xc::join(j.path, xc::saved_catalog);
+        if (j.source == 1 && !recovery_live_path(j, io)) {
+            if (io.lost()) return xc::fail(j, xc::e_link, 0, j.path);
+            ++j.source;
+            return;
+        }
+        if (!xyf::managed_asset::begin(j.asset, j.path, hex, true)) return xc::fail(j, xc::e_write, 0, j.path);
         j.leg = asset_save;
         return;
     }
@@ -235,14 +243,20 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     const auto result = xyf::managed_asset::step(a, io);
     if (result == xyf::managed_asset::more) return;
     if (result != xyf::managed_asset::ready) {
+        // A source that is missing, cannot be read or has other bytes: the next one. Nothing but scratch was written.
+        const bool next = result == xyf::managed_asset::source || a.stage == xyf::managed_asset::stat_kept;
         xyf::managed_asset::abandon(a, io);
+        if (next && !io.lost()) {
+            ++j.source;
+            j.leg = asset_begin;
+            return;
+        }
         return xc::fail(j, xc::e_verify, 0, j.path);
     }
     // The live name still has the verified original bytes. Reuse the sealed blob for it.
     if ((!j.source || a.bound ? io.unlink(a.alias) : io.publish_blob_link(a.alias, j.path)) < 0)
         return xc::fail(j, xc::e_rename, 0, j.path);
-    j.source = 0;
     ++j.index;
-    j.done += j.offset; // the verified source's bytes
+    j.done += a.kept.size;
     j.leg = asset_scan;
 }

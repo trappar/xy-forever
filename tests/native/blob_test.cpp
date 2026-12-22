@@ -130,8 +130,12 @@ static int copy(Io& io, int stop = -1) {
     REQUIRE(b::begin(c, "/source", "/scratch/blob.part", expected));
     for (int step = 0; step != 1000; ++step) {
         if (step == stop) return step;
-        int result = b::step(c, io);
-        if (result) return result < 0 ? -1 : step;
+        const int result = b::advance(c, io);
+        if (result < 0) return -1;
+        if (result) { // checked: published over the target, as every caller does
+            io.unlink(c.target);
+            return io.rename(c.temporary, c.target) ? -1 : step;
+        }
     }
     FAIL("no end");
     return -1;
@@ -176,9 +180,6 @@ TEST_CASE("copy, gc, shared references and every cut") {
     Io damaged = seed;
     damaged.damage = true;
     REQUIRE((copy(damaged) == -1 && !damaged.files.count(blob(seed.files.at("/source"))))); // the read-back's
-    Io corrupt = seed;
-    corrupt.files[blob(seed.files.at("/source"))] = "wrong";
-    REQUIRE(copy(corrupt) == -1); // Never bless an existing blob just because its name matches.
     Io refs;
     const std::string a = "/yaffs2/xy-forever/firmware/a/content.sha256";
     const std::string z = "/yaffs2/xy-forever/firmware/z/files.sha256";

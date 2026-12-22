@@ -68,40 +68,7 @@ U32 stage_managed_link(const char* name, const ManagedObjects& found) {
     return HP::s_ok;
 }
 
-U32 open_managed_seal(cold_storage::Stock121ReadOnlySession& storage, const char* temp, const char* hash,
-                      const ManagedObjects& found) {
-    if ((word(found.source + yaffs_mode_at) & 0777u) == 0444u) return HP::s_state;
-    uint32_t count = 0;
-    if (!file_engine::upload_size(temp, count)) return HP::s_bad_request;
-    char source[max_path];
-    ml::blob_path(source, hash);
-    managed_blob_in = storage.managed_blob_open(source, false);
-    if (managed_blob_in < 0) return HP::s_storage;
-    managed_blob_out = storage.managed_blob_open(temp, true);
-    if (managed_blob_out < 0) {
-        close_managed_blob(storage);
-        return HP::s_storage;
-    }
-    managed_blob_left = count;
-    return HP::s_ok;
-}
-
-U32 copy_managed_seal(cold_storage::Stock121ReadOnlySession& storage, U32& detail) {
-    const U32 count = managed_blob_left < ml::piece_bytes ? managed_blob_left : ml::piece_bytes;
-    const auto result = storage.managed_blob_copy(managed_blob_in, managed_blob_out, count);
-    if (result != cold_storage::Result::ok) {
-        close_managed_blob(storage);
-        return HP::s_storage;
-    }
-    if (count) managed_blob_left -= count;
-    else if (!close_managed_blob(storage)) return HP::s_storage;
-    else detail = 1;                                              // closed and length matched
-    return HP::s_ok;
-}
-
 // create's file (a sealed file B writes itself): open without a source.
-bool managed_writing() { return managed_blob_out >= 0 && managed_blob_in < 0; }
-
 U32 create_managed(cold_storage::Stock121ReadOnlySession& storage) {
     if (!write_root(path_copy) || file_engine::decide_engine(file_engine::op_write, path_copy) != file_engine::allow ||
         reaches_protected(path_copy))
@@ -136,21 +103,22 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
     const char* hash = 0;
     U32 code = HP::s_ok, detail = 0;
     if (arg >> 24 != ml::version) code = HP::s_unsupported;
-    else if (put ? op != ml::put : op > ml::create || word(request + 0x18) != path_buffer) code = HP::s_bad_request;
+    else if (put ? op != ml::put :
+                   (op != ml::stage && op != ml::close && op != ml::create) || word(request + 0x18) != path_buffer)
+        code = HP::s_bad_request;
     else if (op == ml::create) {
         U32 n = 0;
         while (n != max_path && (path_copy[n] = char(byte(path_buffer + n)))) ++n;
         if (n == max_path || !ml::scratch_path(path_copy)) code = HP::s_bad_request;
-    } else if (!put && op != ml::copy) {
+    } else if (op == ml::stage) {
         for (U32 i = 0; i != ml::frame_bytes; ++i) path_copy[i] = char(byte(path_buffer + i));
-        if (!ml::decode(path_copy, hash, op == ml::seal)) code = HP::s_bad_request;
+        if (!ml::decode(path_copy, hash)) code = HP::s_bad_request;
     }
     if (!code) {
         latch(session);
-        // B's own files (its source) may stay open while it writes create's file; the links and seals need none.
-        const bool writing = managed_writing(), own = op == ml::create || op == ml::put || (op == ml::copy && writing);
-        const bool state = op == ml::put ? writing : (op == ml::copy) == managed_blob_active();
-        if (boot_selected() || (!own && held_files()) || !window_open || engine != entry_write || !state ||
+        // B's own files (its source) may stay open while it writes create's file; a link needs none.
+        const bool state = (op == ml::put || op == ml::close) == managed_blob_active();
+        if (boot_selected() || (op == ml::stage && held_files()) || !window_open || engine != entry_write || !state ||
             window_result != U32(cold_storage::Result::ok))
             code = HP::s_busy;
         else if (engine_refused || !spans_match() || xyf::spans::mismatch(ml::creator_spans)) code = HP::s_identity;
@@ -159,17 +127,14 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
             window_touched = 1;
             if (op == ml::put) code = put_managed(storage, request, detail);
             else if (op == ml::create) code = create_managed(storage);
-            else if (op == ml::copy && writing) {
+            else if (op == ml::close) {
                 if (!close_managed_blob(storage)) code = HP::s_storage;
                 else detail = 1;                                          // closed: B's hash names it
-            } else if (op == ml::copy) code = copy_managed_seal(storage, detail);
-            else {
+            } else {
                 const char* name = path_copy + sizeof(ml::scratch) - 1;
                 ManagedObjects found = {};
                 code = managed_objects(name, hash, found);
-                if (!code)
-                    code = op == ml::stage ? stage_managed_link(name, found) :
-                                             open_managed_seal(storage, path_copy, hash, found);
+                if (!code) code = stage_managed_link(name, found);
             }
         }
     }
