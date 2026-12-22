@@ -1307,6 +1307,18 @@ void run() {
         run_until_response(data, resp);
         REQUIRE(get16(resp.data() + 6) == 0x2001);
     }
+    // Configured again, with a first request, after pump() and before the session's stall check: the request is the new
+    // host's and is answered.
+    upload_file(open_tmp(tx), 20000, 5000, false, tx);
+    for (int i = 0; i != 8; ++i) pass();
+    stack::isr_event(6);
+    const std::vector<uint8_t> asked = container(1, 0x1001, ++tx, {});
+    REQUIRE(stack::deliver(asked.data(), uint32_t(asked.size())));
+    responder.cancel();
+    drop_received();
+    run_until_response(data, resp);
+    REQUIRE(get16(resp.data() + 6) == 0x2001 && get32(resp.data() + 8) == tx && !up_exists);
+    open_tmp(tx);
     // An unknown operation answers OperationNotSupported; the device keeps going.
     host_out(container(1, 0x95c1, 11, {1, 0, 0, 16}));
     run_until_response(data, resp);

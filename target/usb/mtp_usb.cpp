@@ -861,8 +861,10 @@ void drop_received() {
     rx_off = rx_from = h_left = 0;
     for (;;) {
         const uint32_t m = g_port->mask();
-        const bool empty = g_state != State::configured || ring_tail == ring_head;
-        if (empty) {
+        const bool newer =
+            g_state == State::configured && config_gen != main_gen; // the next pump() drops what is older
+        const bool empty = newer || g_state != State::configured || ring_tail == ring_head;
+        if (empty && !newer) {
             if (g_state != State::configured) ring_old = ring_head; // pump()'s free_ours() drops it
             note_part();
         }
