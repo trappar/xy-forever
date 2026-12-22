@@ -18,7 +18,7 @@ from xyf_dev.host import library_add, xyf_host
 
 class RecoveryClients(unittest.TestCase):
     def test_whole_file_pin_matches_original_and_web_client(self):
-        client = paths.REPO / 'clients/ts/src/recovery.ts'
+        client = paths.REPO / 'clients/ts/src/firmware.ts'
         assert recovery.ARCHIVE_SHA256 in client.read_text()
         package = paths.FIRMWARE / 'official/opxy_firmware_1_2_1.tfw'
         if not package.is_file():
