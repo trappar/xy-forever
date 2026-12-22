@@ -218,75 +218,66 @@ bool pack_path_before(const char* a, const char* b) {
 }
 
 static U32 pack_import_refs(PackImportJob& j) {
-    // Shell sort keeps the archive table intact. References use the same path
-    // ordering and line format as firmware asset lists.
-    for (U32 gap = j.refs >> 1; gap; gap >>= 1) {
-        for (U32 i = gap; i < j.refs; ++i) {
-            const uint16_t ref = j.ref_order[i];
-            const char* const path = pack_import_relative(j, ref);
-            U32 at = i;
-            while (at >= gap && pack_path_before(path, pack_import_relative(j, j.ref_order[at - gap]))) {
-                j.ref_order[at] = j.ref_order[at - gap];
-                at -= gap;
-            }
-            j.ref_order[at] = ref;
-        }
-    }
-    U32 used = 0;
-    for (U32 i = 0; i != j.refs; ++i) {
-        const U32 ref = j.ref_order[i];
-        for (uint8_t c : j.references[ref]) j.ref_text[used++] = c;
-        j.ref_text[used++] = ' ';
-        j.ref_text[used++] = ' ';
-        for (const char* p = pack_import_relative(j, ref); *p; ++p) j.ref_text[used++] = uint8_t(*p);
-        j.ref_text[used++] = '\n';
-    }
-    return used;
+    return pack_list_text(
+        j.ref_order, j.refs, j.ref_text, [&](U32 ref) { return pack_import_relative(j, ref); },
+        [&](uint8_t* out, U32 ref) {
+            for (U32 i = 0; i != 64; ++i) out[i] = j.references[ref][i];
+        });
 }
 
 #include "menu/usb_menu_firmware_import.ipp"
 #include "menu/usb_menu_tfw_plan.ipp"
 
-// The records go to their own scratch folder, published beside (never in) the pack folder: the OS reads that one.
-static U32 pack_import_record(PackImportJob& j) {
-    char path[file_engine::max_path], record[192 + 2 * file_client::max_name];
-    if (j.io.mkdir(j.records)) return j.io.lost() ? P::s_link : P::s_storage;
-    j.recorded = true;
-    if (!join(path, j.records, "/", xyf::blob::pack_refs)) return P::s_refused;
+// A pack's records written in folder: its list, then the record (sha: its sha256; source: its .tfw, 0: none; bytes, for
+// the Content page's disk figure; files, the count turning it on, off or deleting it shows).
+U32 pack_records_write(const char* folder, const uint8_t* list, U32 list_bytes, const uint8_t* sha, const char* source,
+                       U32 bytes, U32 files) {
+    char path[file_engine::max_path], record[192 + 2 * file_client::max_name], hex[65];
     uint32_t written = 0, crc = 0;
-    const U32 size_refs = pack_import_refs(j);
-    const U32 refs = file_client::write_file(path, j.ref_text, size_refs, xyf::crc::update(0, j.ref_text, size_refs),
-                                             written, crc, mounted);
-    if (refs) return refs;
-    if (!join(path, j.records, "/", sp::record_name)) return P::s_refused;
-    char hex[65];
-    xt::hex_text(hex, j.source.identity().bytes, 32);
+    if (!join(path, folder, "/", xyf::blob::pack_refs)) return P::s_refused;
+    const U32 code =
+        file_client::write_file(path, list, list_bytes, xyf::crc::update(0, list, list_bytes), written, crc, mounted);
+    if (code) return code;
+    if (!join(path, folder, "/", sp::record_name)) return P::s_refused;
+    xt::hex_text(hex, sha, 32);
     xyf_core::json::Writer w;
     w.begin(record, sizeof(record), xyf_core::json::pack_schema);
     w.text("sha256", hex);
-    w.text("source", j.source_name);
+    if (source) w.text("source", source);
     w.text("runs_on", "official");
-    w.number("bytes", j.layout.bytes); // its unpacked size, for the Content page's disk figure
-    w.number("files", j.layout.files); // its files, the count turning it on, off or deleting it shows
+    w.number("bytes", bytes);
+    w.number("files", files);
     const U32 size = w.end();
     if (!size) return P::s_refused;
-    const auto bytes = reinterpret_cast<const uint8_t*>(record);
-    return file_client::write_file(path, bytes, size, xyf::crc::update(0, bytes, size), written, crc, mounted);
+    const auto out = reinterpret_cast<const uint8_t*>(record);
+    return file_client::write_file(path, out, size, xyf::crc::update(0, out, size), written, crc, mounted);
+}
+// The records at from published as pack id's by one rename of their folder, beside (never in) the pack's: the OS
+// reads that one. Records there already are moved aside to stale, in tmp/, which the startup sweep empties.
+U32 pack_records_publish(ContentIo& io, const char* from, const char* id, const char* stale) {
+    char records[file_engine::max_path];
+    if (!join(records, xyf::blob::pack_records, "/", id)) return P::s_refused;
+    const int root = pack_kind(io, "/yaffs2/xy-forever", "pack-records");
+    if (root != 1 && root != -2) return root == -1 ? P::s_storage : P::s_refused;
+    if (root == -2 && io.mkdir(xyf::blob::pack_records)) return P::s_storage;
+    const int old = root == 1 ? pack_kind(io, xyf::blob::pack_records, id) : -2;
+    if (old != 1 && old != -2) return old == -1 ? P::s_storage : P::s_state;
+    return (old == 1 && io.rename(records, stale)) || io.rename(from, records) ? P::s_storage : P::s_ok;
 }
 
-// The records first, by one rename of their folder (records left by an import cut short are moved aside into tmp/,
-// which the startup sweep empties), then the pack by one rename: a cut between the two leaves records without their
-// pack, which nothing lists and the next import of the pack replaces.
+static U32 pack_import_record(PackImportJob& j) {
+    if (j.io.mkdir(j.records)) return j.io.lost() ? P::s_link : P::s_storage;
+    j.recorded = true;
+    return pack_records_write(j.records, j.ref_text, pack_import_refs(j), j.source.identity().bytes, j.source_name,
+                              j.layout.bytes, j.layout.files);
+}
+
+// The records first, then the pack by one rename: a cut between the two leaves records without their pack, which
+// nothing lists and the next import of the pack replaces.
 static U32 pack_import_publish(PackImportJob& j) {
-    char records[file_engine::max_path], stale[file_engine::max_path];
-    if (!join(records, xyf::blob::pack_records, "/", j.layout.folder) || !join(stale, j.staging, "-stale"))
-        return P::s_refused;
-    const int root = pack_kind(j.io, "/yaffs2/xy-forever", "pack-records");
-    if (root != 1 && root != -2) return root == -1 ? P::s_storage : P::s_refused;
-    if (root == -2 && j.io.mkdir(xyf::blob::pack_records)) return P::s_storage;
-    const int old = root == 1 ? pack_kind(j.io, xyf::blob::pack_records, j.layout.folder) : -2;
-    if (old != 1 && old != -2) return old == -1 ? P::s_storage : P::s_state;
-    if ((old == 1 && j.io.rename(records, stale)) || j.io.rename(j.records, records)) return P::s_storage;
+    char stale[file_engine::max_path];
+    if (!join(stale, j.staging, "-stale")) return P::s_refused;
+    if (const U32 code = pack_records_publish(j.io, j.records, j.layout.folder, stale)) return code;
     j.recorded = false;
     if (j.io.rename(j.staging, j.target)) return P::s_storage;
     j.created = false;

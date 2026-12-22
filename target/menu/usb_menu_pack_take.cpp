@@ -271,68 +271,17 @@ static U32 take_file(TakeJob& t) {
     default: return P::s_bad_request;
     }
 }
-// The record's list: each file's SHA-256 and path, sorted bytewise by path (as an import's).
-static U32 take_list(TakeJob& t) {
-    for (U32 gap = t.count >> 1; gap; gap >>= 1)
-        for (U32 i = gap; i < t.count; ++i) {
-            const uint16_t f = t.order[i];
-            U32 at = i;
-            while (at >= gap && pack_path_before(t.text + t.at[f], t.text + t.at[t.order[at - gap]])) {
-                t.order[at] = t.order[at - gap];
-                at -= gap;
-            }
-            t.order[at] = f;
-        }
-    U32 used = 0;
-    for (U32 i = 0; i != t.count; ++i) {
-        const U32 f = t.order[i];
-        xt::hex(t.list + used, t.sha[f], 32);
-        used += 64;
-        t.list[used++] = ' ';
-        t.list[used++] = ' ';
-        for (const char* p = t.text + t.at[f]; *p; ++p) t.list[used++] = uint8_t(*p);
-        t.list[used++] = '\n';
-    }
-    return used;
-}
 static U32 take_record(TakeJob& t) {
-    char path[file_engine::max_path], record[192 + 2 * file_client::max_name], hex[65];
     if (t.io.mkdir(t.records)) return t.io.lost() ? P::s_link : P::s_storage;
-    if (!join(path, t.records, "/", xyf::blob::pack_refs)) return P::s_refused;
-    uint32_t written = 0, crc = 0;
-    const U32 size_list = take_list(t);
-    const U32 refs =
-        file_client::write_file(path, t.list, size_list, xyf::crc::update(0, t.list, size_list), written, crc, mounted);
-    if (refs) return refs;
+    const U32 list_bytes = pack_list_text(
+        t.order, t.count, t.list, [&](U32 f) { return t.text + t.at[f]; },
+        [&](uint8_t* out, U32 f) { xt::hex(out, t.sha[f], 32); });
     U32 bytes = 0;
     for (U32 f = 0; f != t.count; ++f) bytes += t.sizes[f];
     pack_hash::Sha256 h; // the record's sha256: its list's (a pack taken over has no .tfw digest)
     pack_hash::Digest d;
-    if (!h.update(t.list, size_list) || !h.finish(d)) return P::s_sha;
-    xt::hex_text(hex, d.bytes, 32);
-    if (!join(path, t.records, "/", sp::record_name)) return P::s_refused;
-    xyf_core::json::Writer w;
-    w.begin(record, sizeof(record), xyf_core::json::pack_schema);
-    w.text("sha256", hex);
-    w.text("runs_on", "official");
-    w.number("bytes", bytes);
-    w.number("files", t.count);
-    const U32 size = w.end();
-    if (!size) return P::s_refused;
-    const auto out = reinterpret_cast<const uint8_t*>(record);
-    return file_client::write_file(path, out, size, xyf::crc::update(0, out, size), written, crc, mounted);
-}
-// The records published by one rename (records there already without a usable record: moved aside first).
-static U32 take_publish(TakeJob& t) {
-    char records[file_engine::max_path], stale[file_engine::max_path];
-    if (!join(records, xyf::blob::pack_records, "/", t.id) || !join(stale, take_scratch, "/stale")) return P::s_refused;
-    const int root = pack_kind(t.io, "/yaffs2/xy-forever", "pack-records");
-    if (root != 1 && root != -2) return root == -1 ? P::s_storage : P::s_refused;
-    if (root == -2 && t.io.mkdir(xyf::blob::pack_records)) return P::s_storage;
-    const int old = root == 1 ? pack_kind(t.io, xyf::blob::pack_records, t.id) : -2;
-    if (old != 1 && old != -2) return old == -1 ? P::s_storage : P::s_state;
-    if ((old == 1 && t.io.rename(records, stale)) || t.io.rename(t.records, records)) return P::s_storage;
-    return P::s_ok;
+    if (!h.update(t.list, list_bytes) || !h.finish(d)) return P::s_sha;
+    return pack_records_write(t.records, t.list, list_bytes, d.bytes, 0, bytes, t.count);
 }
 // One pass (pack_job_pump): steps for a slice. s_busy: more to do; s_ok: done; else why it stopped.
 U32 take_pump(PackJob& j) {
@@ -384,7 +333,7 @@ U32 take_pump(PackJob& j) {
             t.stage = tk_publish;
             break;
         case tk_publish:
-            code = take_publish(t);
+            code = pack_records_publish(t.io, t.records, t.id, "/yaffs2/xy-forever/tmp/pkg-take/stale");
             if (!code && !tree_begin(t.tree, take_scratch)) code = P::s_bad_request;
             t.stage = tk_clean;
             break;
