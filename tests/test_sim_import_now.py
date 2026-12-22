@@ -248,7 +248,17 @@ class ImportNow(held.Held):
             self.blob(data).write_bytes(data)
             self.blob(data).chmod(0o444)
         answers = ids.S_NOT_FOUND, ids.S_NOT_FOUND, ids.S_STORAGE  # a file is no folder
-        ask = lambda path: self.dev.list_dir('/yaffs2/xy-forever/' + path)[0]
+
+        def ask(path):  # busy while the start's own work runs: asked again, as a computer does
+            codes = []
+
+            def answered():
+                codes.append(self.dev.list_dir('/yaffs2/xy-forever/' + path)[0])
+                return codes[-1] != ids.S_BUSY
+
+            self.sim.until(answered, 'an answer')
+            return codes[-1]
+
         for folder in self.library, pack.parent, None:
             self.sim.control('power play')
             self.sim.wait_listening(30)
