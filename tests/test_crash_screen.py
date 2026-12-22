@@ -115,6 +115,7 @@ class CrashScreenTest(unittest.TestCase):
         self.assertLess(off.index('where_screen = 0;'), off.index('\n}\n'))  # crash_off: before the hand-off
         display = (ROOT / 'target/ui/key_ui_display.ipp').read_text()
         self.assertLess(display.index('draw_screen(reinterpret_cast'), display.index('where_draw(reinterpret_cast'))
+        self.assertIn('mods_frame) && !where_shown)', display)  # an unchanged progress screen still gets the code
 
     def test_every_blocking_wait_on_b_has_a_code(self):
         # Each code is set at exactly the waits it names; the USB log write never paints.

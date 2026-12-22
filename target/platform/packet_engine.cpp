@@ -198,9 +198,6 @@ bool start(uint8_t* work) {
     if (wrong || !as_code(work)) engine = off;
     return engine == idle;
 }
-void release() {
-    if (engine == idle) engine = off;
-}
 void stop() { engine = ended; }
 bool sha256(U32* state, const uint8_t* blocks, U32 count) {
     if (!take()) return false;
