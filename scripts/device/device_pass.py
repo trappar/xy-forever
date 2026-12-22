@@ -612,7 +612,7 @@ class Pass:
         return time.monotonic() - start
 
     def restart(self):
-        self.ok(['reboot', '--yes-reboot', '--to', 'menu'])
+        self.ok(['reboot', '--yes-reboot', '--to', 'menu', '--no-wait'])  # times the restart itself
         start = time.monotonic()
         self.gone(T_GONE, 'REBOOT')
         decoded, usb = self.status(T_BACK)

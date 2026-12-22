@@ -582,6 +582,26 @@ class HostToolTest(unittest.TestCase):
             self.host.connect = original
         self.assertEqual(called, [])  # never touched the device
 
+    def test_reboot_ends_when_the_restarted_device_answers(self):
+        def reboot(ports, *args):
+            steps, ports = [], iter(ports)
+            dev = mock.Mock(call=lambda *_: (0, b''))
+            dev.t.close = lambda: steps.append('closed')
+            with (
+                mock.patch.object(self.host.Session, 'connect', lambda _: (steps.append('connected') or dev, None)),
+                mock.patch.object(self.host, 'find_port', lambda: steps.append('port') or next(ports)),
+                mock.patch.object(self.host, 'pause', lambda _: None),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                return self.host.main(['reboot', '--yes-reboot', *args]), steps
+
+        gone = ['connected', 'closed', 'port', 'port']
+        self.assertEqual(reboot(['p', None], '--to', 'menu'), (0, [*gone, 'connected']))
+        self.assertEqual(reboot(['p', None], '--to', 'os'), (0, gone))  # the OS does not answer HELLO
+        self.assertEqual(reboot([], '--no-wait'), (0, ['connected']))
+        with mock.patch.object(self.host.time, 'monotonic', side_effect=[0.0, 9.0]):
+            self.assertEqual(reboot(['p'], '--to', 'menu'), (1, ['connected', 'closed', 'port']))  # it never went
+
     def test_bad_arguments_are_refused_before_connecting(self):
         with mock.patch.object(self.host.Session, 'connect', side_effect=AssertionError('connected')):
             with contextlib.redirect_stdout(io.StringIO()) as out:
