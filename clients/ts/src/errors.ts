@@ -66,3 +66,13 @@ export function statusError(
 export function isXyfError(error: unknown, ...codes: ErrorCode[]): error is XyfError {
   return error instanceof XyfError && (codes.length === 0 || codes.includes(error.code));
 }
+
+/** What promise gives, or value when the OP-XY answered `not_found`; any other error is thrown. */
+export async function orMissing<T, V>(promise: Promise<T>, value: V): Promise<T | V> {
+  try {
+    return await promise;
+  } catch (error) {
+    if (isXyfError(error, 'not_found')) return value;
+    throw error;
+  }
+}

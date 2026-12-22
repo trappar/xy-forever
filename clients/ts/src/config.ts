@@ -2,6 +2,7 @@
 // the next boot of XY Forever converges to what is saved. Version 2 of both (protocol 1.36) carries the
 // content packs: the names turned on (one choice for every base since 1.39) and the delete marks (the next boot
 // applies them). The mod fields stay in the wire format, always empty: XY Forever builds no mods.
+import { patient } from './busy.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
@@ -46,17 +47,7 @@ export async function configGet(
   options: CallOptions & { readMs?: number; pollMs?: number } = {},
 ): Promise<SavedInputs> {
   const { readMs = 60000, pollMs = 200, ...call } = options;
-  let r: Awaited<ReturnType<typeof readInputs>>;
-  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
-  for (let waited = 0; ; waited += pollMs) {
-    try {
-      r = await readInputs(client, call);
-      break;
-    } catch (error) {
-      if (!isXyfError(error, 'busy') || waited >= readMs) throw error;
-      await client.pause(pollMs, call.signal);
-    }
-  }
+  const r = await patient(client, { readMs, pollMs, signal: call.signal }, () => readInputs(client, call));
   return {
     saved: r.record === 1,
     unverified: (r.flags & CONFIG_FLAGS.unverified) !== 0,
@@ -92,34 +83,25 @@ export async function configSend(
     return () => client.call('config.set', confirmed, options);
   };
   let set: Awaited<ReturnType<typeof send>> | undefined;
-  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
-  const pollMs = options.pollMs ?? 200,
-    readMs = options.readMs ?? 60000;
-  for (let waited = 0; ; waited += pollMs) {
-    try {
+  const { readMs = 60000, pollMs = 200, signal } = options;
+  try {
+    await patient(client, { readMs, pollMs, signal }, async () => {
       set ??= await send(
         packs
           ? await client.call('config.get_v2', { version: 2 }, options)
           : await client.call('config.get', { version: 1 }, options),
       );
       await set();
-      return;
-    } catch (error) {
-      if (isXyfError(error, 'busy') && waited < readMs) {
-        await client.pause(pollMs, options.signal);
-        continue;
-      }
-      if (isXyfError(error, 'refused')) {
-        const reason = String(error.fields?.['reason'] ?? '') || 'the inputs cannot be saved';
-        throw new XyfError('refused', reason, {
-          command: error.command ?? 'config.set',
-          status: error.status,
-          fields: error.fields,
-          cause: error,
-        });
-      }
-      throw error;
-    }
+    });
+  } catch (error) {
+    if (!isXyfError(error, 'refused')) throw error;
+    const reason = String(error.fields?.['reason'] ?? '') || 'the inputs cannot be saved';
+    throw new XyfError('refused', reason, {
+      command: error.command ?? 'config.set',
+      status: error.status,
+      fields: error.fields,
+      cause: error,
+    });
   }
 }
 
@@ -166,16 +148,9 @@ export async function setStartup(
   options: CallOptions & { readMs?: number; pollMs?: number; prepare?: boolean } = {},
 ): Promise<void> {
   const { readMs = 10000, pollMs = 200, prepare = false, ...call } = options;
-  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
-  for (let waited = 0; ; waited += pollMs) {
-    try {
-      await client.call('config.startup', { version: 1, prepare: prepare ? 1 : 0, id }, call);
-      return;
-    } catch (error) {
-      if (!isXyfError(error, 'busy') || waited >= readMs) throw error;
-      await client.pause(pollMs, call.signal);
-    }
-  }
+  await patient(client, { readMs, pollMs, signal: call.signal }, () =>
+    client.call('config.startup', { version: 1, prepare: prepare ? 1 : 0, id }, call),
+  );
 }
 
 /** How the menu's running or last sequence (the setup, a boot's plan) stands: menu.converge mode 0, which starts

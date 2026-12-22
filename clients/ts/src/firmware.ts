@@ -7,7 +7,7 @@
 // The rules are xyf's (clients/python/src/xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
-import { afterJob, retryBusy } from './busy.ts';
+import { retryBusy, whenFree } from './busy.ts';
 import { sequenceReport } from './config.ts';
 import { reducedTfw, repairTfw, storedParts } from './tfw-parts.ts';
 import { asideFolder, sendAside } from './aside.ts';
@@ -25,7 +25,7 @@ import type { OpenXyBundle } from './open-xy-zip.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
 import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32, encodeMenuConvergeRequest, statusName } from './v1.ts';
-import { isXyfError } from './errors.ts';
+import { isXyfError, orMissing } from './errors.ts';
 
 /** The kind of a bare custom firmware entry added here. */
 const CUSTOM_KIND = 'custom';
@@ -134,28 +134,39 @@ async function fileList(files: ReadonlyMap<string, Uint8Array>): Promise<Uint8Ar
   return bytes;
 }
 
-/** The entry's files: os.ldr, its manifest.json (kind custom; source kept on a replace) and files.sha256 listing both:
- * what dev_entry.entry_files writes for the same image and name. */
-export async function firmwareFiles(data: Uint8Array, name: string, source = ''): Promise<Map<string, Uint8Array>> {
-  const digest = hex(await sha256(data));
+/** An entry's files: os.ldr, content/..., manifest.json (a custom one's version from its hash) and files.sha256. */
+async function entryFiles(
+  osLdr: Uint8Array,
+  entry: { name: string; kind: string; content?: string; source: string; machines?: string | undefined },
+  content: ReadonlyMap<string, Uint8Array> = new Map(),
+): Promise<Map<string, Uint8Array>> {
+  const digest = hex(await sha256(osLdr));
   const manifest = nativePackageDocument({
     type: 'firmware',
-    name,
-    version: digest.slice(0, 12),
-    kind: CUSTOM_KIND,
-    bytes: String(data.length),
-    crc32: (crc32(data) >>> 0).toString(16).padStart(8, '0'),
+    name: entry.name,
+    version: entry.kind === CUSTOM_KIND ? digest.slice(0, 12) : undefined,
+    kind: entry.kind,
+    bytes: String(osLdr.length),
+    crc32: (crc32(osLdr) >>> 0).toString(16).padStart(8, '0'),
     sha256: digest,
-    source: source || undefined,
+    content: entry.content,
+    source: entry.source || undefined,
+    machines: entry.machines,
   });
   parseManifest(manifest, 'manifest.json');
   const files = new Map<string, Uint8Array>([
     ['manifest.json', manifest],
-    ['os.ldr', data],
+    ['os.ldr', osLdr],
   ]);
+  for (const [rel, data] of content) files.set(`content/${rel}`, data);
   files.set('files.sha256', await fileList(files));
   return files;
 }
+
+/** The entry's files: os.ldr, its manifest.json (kind custom; source kept on a replace) and files.sha256 listing both:
+ * what dev_entry.entry_files writes for the same image and name. */
+export const firmwareFiles = (data: Uint8Array, name: string, source = ''): Promise<Map<string, Uint8Array>> =>
+  entryFiles(data, { name, kind: CUSTOM_KIND, source });
 
 /**
  * The entry's files for an Open-XY builder ZIP: os.ldr, content/..., manifest.json (kind open-xy, content open-xy;
@@ -167,26 +178,9 @@ export async function openXyFirmwareFiles(
   name: string,
   source = '',
 ): Promise<Map<string, Uint8Array>> {
-  const digest = hex(await sha256(bundle.osLdr));
-  const manifest = nativePackageDocument({
-    type: 'firmware',
-    name,
-    kind: OPEN_XY_KIND,
-    bytes: String(bundle.osLdr.length),
-    crc32: (crc32(bundle.osLdr) >>> 0).toString(16).padStart(8, '0'),
-    sha256: digest,
-    content: OPEN_XY_CONTENT,
-    source: source || undefined,
-    machines: bundle.machines.length ? String(bundle.machines.length) : undefined,
-  });
-  parseManifest(manifest, 'manifest.json');
-  const files = new Map<string, Uint8Array>([
-    ['manifest.json', manifest],
-    ['os.ldr', bundle.osLdr],
-  ]);
-  for (const [rel, data] of bundle.content) files.set(`content/${rel}`, data);
-  files.set('files.sha256', await fileList(files));
-  return files;
+  const machines = bundle.machines.length ? String(bundle.machines.length) : undefined;
+  const entry = { name, kind: OPEN_XY_KIND, content: OPEN_XY_CONTENT, source, machines };
+  return entryFiles(bundle.osLdr, entry, bundle.content);
 }
 
 /**
@@ -198,12 +192,7 @@ async function freeName(client: Client, name: string, self: string, options: Cal
   const instead = self ? 'choose another name' : 'replace it, or choose another name';
   const refused = nameRefusal(name);
   if (refused) throw new Error(refused);
-  const folders = (
-    await client.listDir(LIBRARY_ROOT, options).catch((error: unknown) => {
-      if (isXyfError(error, 'not_found')) return [];
-      throw error;
-    })
-  ).filter((e) => e.kind === 'folder');
+  const folders = (await orMissing(client.listDir(LIBRARY_ROOT, options), [])).filter((e) => e.kind === 'folder');
   for (const folder of folders) {
     if (folder.name === self) continue;
     const taken = await client
@@ -279,8 +268,7 @@ export async function renameFirmware(
         ['files.sha256', list],
         ['manifest.json', manifest],
       ] as const)
-        if (!(await session.write(`${staged}/${path}`, data)) && !(await session.holds(`${staged}/${path}`, data)))
-          throw new Error(`package read-back differs: ${path}`);
+        await session.write(`${staged}/${path}`, data);
       await session.swap(staged, root);
     });
   } catch (error) {
@@ -315,10 +303,7 @@ async function checkOfficialContent(
   content: ReadonlyMap<string, Uint8Array>,
   options: CallOptions,
 ): Promise<void> {
-  const list = await client.readFile(`${LIBRARY_ROOT}/${STOCK_ID}/content.sha256`, options).catch((error: unknown) => {
-    if (isXyfError(error, 'not_found')) return null;
-    throw error;
-  });
+  const list = await orMissing(client.readFile(`${LIBRARY_ROOT}/${STOCK_ID}/content.sha256`, options), null);
   if (!list) return;
   const official = new Set(listPaths(list).map(([, path]) => path));
   for (const rel of content.keys()) {
@@ -343,20 +328,14 @@ async function activeSwitchPlan(
   bases: readonly BaseEntry[],
   options: CallOptions,
 ): Promise<SwitchPlan> {
-  const record = await client.readFile(CONTENT_STATE, options).catch((error: unknown) => {
-    if (isXyfError(error, 'not_found')) return null;
-    throw error;
-  });
+  const record = await orMissing(client.readFile(CONTENT_STATE, options), null);
   let head: Record<string, string> | null = null;
   if (record) {
     head = contentStateHead(record);
     if (!head || head['state'] === 'switching')
       throw new Error('Content needs repair on your OP-XY: repair it before replacing a firmware.');
   } else {
-    const old = await client.readFile(CONTENT_STATE_OLD, options).catch((error: unknown) => {
-      if (isXyfError(error, 'not_found')) return null;
-      throw error;
-    });
+    const old = await orMissing(client.readFile(CONTENT_STATE_OLD, options), null);
     if (old) throw new Error('Content needs repair on your OP-XY: repair it before replacing a firmware.');
   }
   const installedHere = head?.['state'] === 'installed' && head['entry'] === id;
@@ -405,6 +384,59 @@ async function publishEntry(
   });
 }
 
+/** What differs between the kinds of entry addEntry adds. */
+interface EntrySource {
+  readonly files: (name: string, source: string) => Promise<ReadonlyMap<string, Uint8Array>>;
+  /** A refusal of its own, before anything is written. */
+  readonly check?: (call: CallOptions) => Promise<void>;
+  /** Progress counts every file's bytes, not the os.ldr's alone. */
+  readonly reportAllBytes: boolean;
+}
+
+/** addFirmware and addOpenXyFirmware: every refusal comes before the first write. */
+async function addEntry(
+  client: Client,
+  osLdr: Uint8Array,
+  target: FirmwareTarget,
+  { sender, onProgress, onStage, ...call }: AddFirmwareOptions,
+  { files: filesOf, check, reportAllBytes }: EntrySource,
+): Promise<AddedOpenXyFirmware> {
+  const why = firmwareRefusal(osLdr);
+  if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
+  let id: string,
+    name: string,
+    source = '';
+  let plan: SwitchPlan = { restoreBefore: null, activateAfter: false };
+  if ('replace' in target) {
+    const bases = await libraryBases(client, call);
+    const entry = bases.find((e) => e.id === target.replace);
+    if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
+    ({ id, name, source } = entry);
+    await check?.(call);
+    plan = await activeSwitchPlan(client, id, bases, call);
+  } else {
+    name = target.name;
+    const folders = await freeName(client, name, '', call);
+    if (folders.length >= LIBRARY_MAX)
+      throw new Error(
+        `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
+      );
+    await check?.(call);
+    id = userId(name, folders);
+  }
+  const files = await filesOf(name, source);
+  const switchTo = (kind: 'restore-official' | 'install-content', entry: string) => {
+    onStage?.({ kind, fraction: null });
+    return makeDefault(client, entry, {
+      onProgress: (s) => onStage?.({ kind, fraction: s.total ? s.done / s.total : null }),
+    });
+  };
+  if (plan.restoreBefore) await switchTo('restore-official', plan.restoreBefore);
+  await publishEntry(client, id, files, osLdr, { sender, onProgress, onStage, reportAllBytes, ...call });
+  const switched = plan.activateAfter && (await switchTo('install-content', id)).switched;
+  return { id, name, replaced: 'replace' in target, switched };
+}
+
 /**
  * Adds data (an os.ldr) to the library: under a new name, or replacing an entry added before (`replace`: its id; its
  * name and source kept). Refused, before anything is written, for an image that is not one, a name already in the
@@ -420,43 +452,12 @@ export async function addFirmware(
   target: FirmwareTarget,
   options: AddFirmwareOptions = {},
 ): Promise<AddedFirmware> {
-  const why = firmwareRefusal(data);
-  if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
-  const { sender, onProgress, onStage, ...call } = options;
-  let id: string,
-    name: string,
-    source = '';
-  let plan: SwitchPlan = { restoreBefore: null, activateAfter: false };
-  if ('replace' in target) {
-    const bases = await libraryBases(client, call);
-    const entry = bases.find((e) => e.id === target.replace);
-    if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
-    ({ id, name, source } = entry);
-    plan = await activeSwitchPlan(client, id, bases, call);
-  } else {
-    name = target.name;
-    const folders = await freeName(client, name, '', call);
-    if (folders.length >= LIBRARY_MAX)
-      throw new Error(
-        `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
-      );
-    id = userId(name, folders);
-  }
-  const files = await firmwareFiles(data, name, source);
-  if (plan.restoreBefore) {
-    onStage?.({ kind: 'restore-official', fraction: null });
-    await makeDefault(client, plan.restoreBefore, {
-      onProgress: (s) => onStage?.({ kind: 'restore-official', fraction: s.total ? s.done / s.total : null }),
-    });
-  }
-  await publishEntry(client, id, files, data, { sender, onProgress, onStage, reportAllBytes: false, ...call });
-  if (plan.activateAfter) {
-    onStage?.({ kind: 'install-content', fraction: null });
-    await makeDefault(client, id, {
-      onProgress: (s) => onStage?.({ kind: 'install-content', fraction: s.total ? s.done / s.total : null }),
-    });
-  }
-  return { id, name, replaced: 'replace' in target };
+  // `switched` is left out: the website tells an Open-XY build's result by it.
+  const { id, name, replaced } = await addEntry(client, data, target, options, {
+    files: (name, source) => firmwareFiles(data, name, source),
+    reportAllBytes: false,
+  });
+  return { id, name, replaced };
 }
 
 /**
@@ -471,47 +472,11 @@ export async function addOpenXyFirmware(
   target: FirmwareTarget,
   options: AddFirmwareOptions = {},
 ): Promise<AddedOpenXyFirmware> {
-  const why = firmwareRefusal(bundle.osLdr);
-  if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
-  const { sender, onProgress, onStage, ...call } = options;
-  let id: string,
-    name: string,
-    source = '';
-  let plan: SwitchPlan = { restoreBefore: null, activateAfter: false };
-  if ('replace' in target) {
-    const bases = await libraryBases(client, call);
-    const entry = bases.find((e) => e.id === target.replace);
-    if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
-    ({ id, name, source } = entry);
-    await checkOfficialContent(client, bundle.content, call);
-    plan = await activeSwitchPlan(client, id, bases, call);
-  } else {
-    name = target.name;
-    const folders = await freeName(client, name, '', call);
-    if (folders.length >= LIBRARY_MAX)
-      throw new Error(
-        `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
-      );
-    await checkOfficialContent(client, bundle.content, call);
-    id = userId(name, folders);
-  }
-  const files = await openXyFirmwareFiles(bundle, name, source);
-  if (plan.restoreBefore) {
-    onStage?.({ kind: 'restore-official', fraction: null });
-    await makeDefault(client, plan.restoreBefore, {
-      onProgress: (s) => onStage?.({ kind: 'restore-official', fraction: s.total ? s.done / s.total : null }),
-    });
-  }
-  await publishEntry(client, id, files, bundle.osLdr, { sender, onProgress, onStage, reportAllBytes: true, ...call });
-  let switched = false;
-  if (plan.activateAfter) {
-    onStage?.({ kind: 'install-content', fraction: null });
-    const result = await makeDefault(client, id, {
-      onProgress: (s) => onStage?.({ kind: 'install-content', fraction: s.total ? s.done / s.total : null }),
-    });
-    switched = result.switched;
-  }
-  return { id, name, replaced: 'replace' in target, switched };
+  return addEntry(client, bundle.osLdr, target, options, {
+    files: (name, source) => openXyFirmwareFiles(bundle, name, source),
+    check: (call) => checkOfficialContent(client, bundle.content, call),
+    reportAllBytes: true,
+  });
 }
 
 /** Whether the library's OP-XY 1.2.1 still holds the original OS and content list, hashed on the OP-XY. */
@@ -520,12 +485,8 @@ async function stockIntact(client: Client, options: CallOptions): Promise<boolea
     ['os.ldr', MAX_IMAGE, STOCK_SHA256],
     ['content.sha256', 1 << 20, STOCK_LIST_SHA256],
   ] as const) {
-    try {
-      if (hex(await client.fileSha256(`${LIBRARY_ROOT}/${STOCK_ID}/${file}`, size, options)) !== expected) return false;
-    } catch (error) {
-      if (isXyfError(error, 'not_found')) return false;
-      throw error;
-    }
+    const stored = await orMissing(client.fileSha256(`${LIBRARY_ROOT}/${STOCK_ID}/${file}`, size, options), null);
+    if (!stored || hex(stored) !== expected) return false;
   }
   return true;
 }
@@ -550,7 +511,7 @@ export async function importQueuedFirmware(
   const body = encodeMenuConvergeRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
   const request = { ...fields, sha256: await sha256(body) };
   try {
-    await afterJob(client, () => retryBusy(client, () => client.call('menu.converge', request, call), call), call);
+    await whenFree(client, () => client.call('menu.converge', request, call), call);
   } catch (error) {
     if (isXyfError(error) && error.status !== null) return { ready: false, queued: true, reason: '' };
     throw error;

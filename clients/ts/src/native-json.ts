@@ -298,7 +298,6 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
 
 /** Device record schemas (docs/storage/native-json/device-records.md). */
 export const STATE_SCHEMA = 'xy-forever.state',
-  FOUND_SCHEMA = 'xy-forever.found',
   WORKSPACE_STATE_SCHEMA = 'xy-forever.workspace-state';
 const CONTENT_STATE_SCHEMA = 'xy-forever.content-state';
 type RecordValue = string | number | boolean;
