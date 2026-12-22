@@ -75,13 +75,16 @@ async function writeEnd(client: Client, path: string, call: CallOptions & { time
 // partial-frame reset (IDLE_RESET_MS), so a resend is not swallowed by a cut frame, and far below its 5 s write limit.
 const WRITE_RETRY_MS = v1.IDLE_RESET_MS + 100;
 const WRITE_RESUMES = 4;
+// After those the piece is still sent again this often until the timeout is over: its reply can be lost as well. A piece
+// the device already has is answered at once, so a slow write needs no longer wait; below the 5 s write limit.
+const WRITE_AGAIN_MS = 1_000;
 
 /**
  * data in order through stage.data or file.write_data ({offset, data} -> {received}): from 1.33 (hello pipe) MAX_DATA
  * pieces with pipe of them in flight, else PUT_CHUNK pieces one at a time; onProgress after each. A pipelined write
  * that loses a piece (`range`) or stalls resumes at the first unconfirmed byte: one PUT_CHUNK piece alone, whose reply
- * says what the device has, then PUT_CHUNK pieces in flight. At most WRITE_RESUMES tries without progress, the last with
- * the full timeout. A resend inside what the device has is ok and leaves it unchanged; file.write_end checks the file.
+ * says what the device has, then PUT_CHUNK pieces in flight. After WRITE_RESUMES tries without
+ * progress the piece is sent every WRITE_AGAIN_MS until the timeout is over. A resend inside what the device has is ok and leaves it unchanged; file.write_end checks the file.
  */
 export async function sendPieces(
   client: Client,
@@ -115,14 +118,19 @@ export async function sendPieces(
   const wait = Math.min(WRITE_RETRY_MS, timeout);
   const maxResumes = timeout > wait ? WRITE_RESUMES : 0;
   let stalled = 0;
+  let left = timeout; // of the timeout, once the short retries are used up
   while (done < data.length) {
     let pipelined = false;
     try {
       if (stalled > 0) {
         const piece = data.subarray(done, done + step);
-        const call = { signal: options.signal, timeoutMs: stalled === maxResumes ? timeout : wait };
+        const call = {
+          signal: options.signal,
+          timeoutMs: stalled === maxResumes ? Math.min(WRITE_AGAIN_MS, left) : wait,
+        };
         check((await client.call(name, { offset: done, data: piece }, call)).received, done + piece.length, true);
         stalled = 0;
+        left = timeout;
         continue;
       }
       pipelined = true;
@@ -149,9 +157,12 @@ export async function sendPieces(
       });
     } catch (error) {
       const timedOut = isXyfError(error, 'timeout');
-      if (!(timedOut || (pipelined && isXyfError(error, 'range'))) || stalled === maxResumes) throw error;
+      if (!(timedOut || (pipelined && isXyfError(error, 'range')))) throw error;
+      if (stalled === maxResumes) {
+        left -= Math.min(WRITE_AGAIN_MS, left);
+        if (left <= 0) throw error;
+      } else stalled++;
       if (timedOut) await client.link.transport.pause?.(WRITE_RETRY_MS); // the simulator's clock; real time has passed
-      stalled++;
       step = Math.min(step, v1.PUT_CHUNK);
     }
   }

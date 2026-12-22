@@ -286,6 +286,9 @@ const HASH_BUSY_MS = 1_000;
 // pieces after a short wait. Bound the retries without progress, even on a silent port.
 const READ_RETRY_MS = 100;
 const READ_RESUMES = 4;
+// After those the request is still sent again, in twice the time each, until the timeout is over: after a pause longer
+// than the retries, the replies owed come in one burst, and Web Serial can lose the end of that too.
+const READ_AGAIN_MS = 1_000;
 
 /** Sends one command after the cmds check; resolves with its ok fields, or throws XyfError. */
 export async function invoke(
@@ -502,6 +505,8 @@ export class Client {
     const wait = Math.min(READ_RETRY_MS, timeout);
     const maxResumes = timeout > wait ? READ_RESUMES : 0;
     let stalled = 0;
+    let again = READ_AGAIN_MS,
+      left = timeout; // of the timeout, once the short retries are used up
     const accept = (data: Uint8Array): boolean => {
       parts.push(data);
       done += data.length;
@@ -513,10 +518,12 @@ export class Client {
         // Read one piece alone first (including the trust prompt). After a timeout, discard
         // pending replies and start at the first unconfirmed byte, with new sequence numbers.
         const first = await this.fileCall('file.read_stream', { path, offset: done, length: step }, path, {
-          timeoutMs: stalled === maxResumes ? timeout : wait,
+          timeoutMs: stalled === maxResumes ? Math.min(again, left) : wait,
           signal: options.signal,
         });
         stalled = 0;
+        again = READ_AGAIN_MS;
+        left = timeout;
         if (!accept(first.data)) break;
         let next = done;
         await this.link.pipeline(command.type, {
@@ -537,10 +544,12 @@ export class Client {
         });
         break;
       } catch (error) {
-        if (!isXyfError(error, 'timeout') || stalled === maxResumes) {
-          throw plainFileError(error, path);
-        }
-        stalled++;
+        if (!isXyfError(error, 'timeout')) throw plainFileError(error, path);
+        if (stalled === maxResumes) {
+          left -= Math.min(again, left);
+          again *= 2;
+          if (left <= 0) throw plainFileError(error, path);
+        } else stalled++;
         step = Math.min(step, v1.MAX_READ);
       }
     }

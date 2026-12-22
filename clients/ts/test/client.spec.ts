@@ -558,6 +558,82 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.sent.filter((f) => f.type === STREAM)).toHaveLength(5);
   });
 
+  test('a pause longer than every short retry, then a burst that loses its last reply: asked again, the file whole', async () => {
+    // What was missing arrives at once when the pause ends, and Web Serial can lose the end of such a burst: the reply
+    // to the last attempt, which then waited out its whole timeout for nothing.
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    vi.useFakeTimers();
+    const held: Uint8Array[] = [];
+    const push = dev.push.bind(dev);
+    dev.push = (bytes) => void held.push(bytes);
+    const run = await within(450, client.readFile('/yaffs2/a'));
+    expect(held).toHaveLength(5); // the first request and its four retries
+    dev.push = push;
+    held.forEach((bytes, i) => push(i === 4 ? bytes.subarray(0, 1020) : bytes));
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(dev.sent.filter((f) => f.type === STREAM).length).toBeGreaterThan(5);
+    expect(await run.outcome).toEqual(FILE);
+  });
+
+  /** Keeps back the replies of type until free(); they come then, twice, right after the next reply of that type. */
+  function lateReplies(dev: FileDevice, type: number): { held: Uint8Array[]; free: () => void } {
+    const held: Uint8Array[] = [];
+    let silent = true;
+    const push = dev.push.bind(dev);
+    dev.push = (bytes) => {
+      if (new v1.FrameParser().feed(bytes)[0]?.type !== (type | v1.REPLY)) return push(bytes);
+      if (silent) return void held.push(bytes);
+      push(bytes);
+      for (const late of [...held, ...held]) push(late);
+      held.length = 0;
+    };
+    return { held, free: () => (silent = false) };
+  }
+
+  test('late and doubled replies to requests asked again since: dropped, no byte twice or out of order', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    const late = lateReplies(dev, STREAM);
+    vi.useFakeTimers();
+    const run = await within(450, client.readFile('/yaffs2/a'));
+    const held = late.held.length;
+    expect(held).toBe(5);
+    late.free();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await run.outcome).toEqual(FILE);
+    expect(client.link.dropped).toBeGreaterThanOrEqual(2 * held);
+  });
+
+  test.each(['file.write_data', 'stage.data'] as const)(
+    '%s: a long silence, then late and doubled replies: the piece asked again until one comes, the file whole',
+    async (name) => {
+      const dev = new FileDevice();
+      const client = await connected(dev);
+      const late = lateReplies(dev, v1.TYPE[name]);
+      const progress: number[] = [];
+      const onProgress = (done: number): void => void progress.push(done);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const stage = name === 'stage.data';
+      const work: Promise<unknown> = stage
+        ? client.stage(FILE, { onProgress })
+        : client.writeFile('/yaffs2/b', FILE, { onProgress });
+      await begun(dev, v1.TYPE[stage ? 'stage.begin' : 'file.write_begin']);
+      const run = await within(3000, work); // past the short retries and one longer one, all without a reply
+      const held = late.held.length;
+      expect([run.settled, progress]).toEqual([false, []]);
+      expect(held).toBeGreaterThan(4 + 1 + 4); // those in flight, the resend, four alone
+      late.free();
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(await run.outcome).not.toBeInstanceOf(Error);
+      expect(dev.written).toEqual(FILE);
+      expect(progress[0]).toBe(4 * v1.MAX_DATA); // what the device had already
+      expect(progress.at(-1)).toBe(FILE.length);
+      expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
+      expect(client.link.dropped).toBeGreaterThanOrEqual(2 * held);
+    },
+  );
+
   test('cancelling a resumed read stops further attempts', async () => {
     const dev = new FakeDevice();
     const client = await connected(dev);

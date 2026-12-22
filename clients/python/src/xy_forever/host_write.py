@@ -32,6 +32,8 @@ def in_write_area(path):
 # clients/ts sendPieces).
 WRITE_RETRY_S = (P.ids.IDLE_RESET_MS + 100) / 1000.0
 WRITE_RESUMES = 4
+# After those the piece is still sent again this often until the timeout is over (as clients/ts WRITE_AGAIN_MS).
+WRITE_AGAIN_S = 1.0
 
 
 def timeout_of(kind):
@@ -42,9 +44,9 @@ def send_chunks(dev, kind, data, progress):
     """Send stage.data or file.write_data. Return the status and bytes acknowledged before any failure.
 
     Pipelined (hello pipe above 1), a lost piece (range) or a stall resumes at the first unconfirmed byte: one PUT_CHUNK
-    piece alone, whose reply says what the device has, then PUT_CHUNK pieces in flight. At most WRITE_RESUMES tries
-    without progress, the last with the full timeout. A resend inside what the device has is ok and leaves it
-    unchanged; the end request checks the file."""
+    piece alone, whose reply says what the device has, then PUT_CHUNK pieces in flight. After WRITE_RESUMES
+    tries without progress the piece is sent every WRITE_AGAIN_S until the timeout is over. A resend inside what the
+    device has is ok and leaves it unchanged; the end request checks the file."""
     info = getattr(dev, 'hello_info', None)
     depth = info.pipe if info is not None and hasattr(dev, 'pipeline') else 1
     name = P.ids.COMMANDS[kind]['name']
@@ -75,17 +77,17 @@ def send_chunks(dev, kind, data, progress):
     wait = min(WRITE_RETRY_S, timeout)
     resumes = WRITE_RESUMES if timeout > wait else 0
     step, stalled = P.ids.MAX_DATA, 0
+    left = timeout  # of the timeout, once the short retries are used up
     while done < len(data):
         try:
             if stalled:
                 piece = data[done : done + step]
-                code, body = dev.call(
-                    kind, struct.pack('<I', done) + piece, timeout=timeout if stalled == resumes else wait
-                )
+                patience = min(WRITE_AGAIN_S, left) if stalled == resumes else wait
+                code, body = dev.call(kind, struct.pack('<I', done) + piece, timeout=patience)
                 if code:
                     return code, done
                 check(body, done + len(piece), True)
-                stalled = 0
+                stalled, left = 0, timeout
                 continue
             offsets = range(done, len(data), step)
             payloads = (struct.pack('<I', at) + data[at : at + step] for at in offsets)
@@ -96,15 +98,17 @@ def send_chunks(dev, kind, data, progress):
                     check(body, min(at + step, len(data)), False)
             if not code:
                 return 0, len(data)
-            if code != P.ids.S_RANGE or stalled == resumes:
+            if code != P.ids.S_RANGE or not resumes:
                 return code, done
         except TimeoutError:
             if stalled == resumes:
-                raise
+                left -= min(WRITE_AGAIN_S, left)
+                if left <= 0:
+                    raise
             getattr(getattr(dev, 't', None), 'pause', lambda _: None)(
                 WRITE_RETRY_S
             )  # the simulator's clock; real time has passed
-        stalled += 1
+        stalled = min(stalled + 1, resumes)
         step = P.ids.PUT_CHUNK
     return 0, len(data)
 
