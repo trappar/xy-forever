@@ -21,7 +21,7 @@ struct InboxFact {
 };
 static const U32 inbox_slots = 8, inbox_text_bytes = 2304, inbox_pool = 6 + 9 * inbox_slots;
 struct ContentPage {
-    xpk::Actual lists[2]; // pack_scan's: the one shown (front) and, the next one while it is read in steps
+    xpk::Actual* lists; // JobSlot::pack_lists, attached on the first content_step
     U32 front;
     ContentRow rows[xpk::max_packs];
     const char* folders[xpk::max_packs]; // rows[i].folder by the scan's index (xpk::duplicate)

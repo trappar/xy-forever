@@ -142,6 +142,12 @@ static void content_window() {
 // anything shown changed.
 bool content_step(xmenu::State& s) {
     ContentPage& c = content;
+    if (!c.lists) {
+        c.lists = slot().pack_lists;
+        // The job region survives a menu restart. Nothing to carry into the first scan.
+        // pack_scan initializes the other list before filling it.
+        c.lists[c.front].count = 0;
+    }
     bool changed = false;
     if (c.peeking && !pack_import_active) { // a .tfw's facts came in (also once the page was left)
         content_peeked();
