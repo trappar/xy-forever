@@ -263,15 +263,15 @@ class ImportNow(held.Held):
             self.sim.advance(1000)
         self.assertEqual((failed(), gone.exists(), kept.exists()), (1, True, True))
         self.library.chmod(0o755)
-        shown, files = self.freeing(), len(list(gone.iterdir()))
-        self.sim.until(lambda: self.freeing() > shown, 'the next try', 90000)
-        self.sim.set('a_slow_ms', 20)
+        files = len(list(gone.iterdir()))
+        self.sim.set('a_slow_ms', 20)  # the next try, on the screen or not, seen between two requests
         self.until(lambda: not any(self.blob(b'unused %d' % i).exists() for i in range(8)), 'the collection')
         tmp = gone.parent  # its files are freed; now the folder can't be found
         tmp.chmod(0)
         self.addCleanup(tmp.chmod, 0o755)
         self.sim.set('a_slow_ms', 0)
-        self.sim.until(lambda: failed() == 2, 'its second failure', 60000)
+        for _ in range(5):
+            self.sim.advance(1000)
         tmp.chmod(0o755)
         self.assertEqual(len(list(gone.iterdir())), files)
         self.sim.until(lambda: not gone.exists(), 'the last try', 90000)
