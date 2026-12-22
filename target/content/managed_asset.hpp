@@ -7,8 +7,8 @@
 // identify the same filesystem object. If that association is missing (legacy entry or replacement),
 // verify the bytes before admitting a new association. One scratch alias and one copy at most.
 // A blob that is not there (or not sealed) is made in one pass: B reads the source, hashes it and writes the sealed
-// file itself; its stored bytes are read back and hashed before it takes the blob's name. A blob of the wrong size or
-// bytes is made again so from the kept file; one that is right is never replaced.
+// file itself; its stored bytes are read back and hashed before it takes the blob's name. A blob that reads with
+// the wrong size or bytes is made again so from the kept file: only a verified copy ever replaces one.
 namespace xyf { namespace managed_asset {
 namespace ml = xy_forever::managed_blob_link;
 struct File {
