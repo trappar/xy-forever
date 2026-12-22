@@ -88,7 +88,7 @@ static U32 firmware_written(PackImportJob& j, const char* path, U32 size, const 
     return code == P::s_sha ? U32(P::s_storage) : code;
 }
 
-// Reserve two checkpoint lists, the asset list, the overlay lists for 1.2.1, and room
+// Reserve two checkpoint lists, the asset list, the overlay and recovery lists for 1.2.1, and room
 // for metadata and directory entries. Charge only each new blob, never the expanded size of shared files.
 static U32 firmware_space(PackImportJob& j, U32 bytes) {
     uint8_t space[file_client::space_bytes];
@@ -96,9 +96,10 @@ static U32 firmware_space(PackImportJob& j, U32 bytes) {
     if (r.outcome || r.value || !P::get32(space)) return P::s_storage;
     U32 hi, lo;
     storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
-    const U32 lists = xt::same(j.firmware.id, "opxy-121") ? 3u : 1u;
+    const U32 lists = j.stock ? 5u : xt::same(j.firmware.id, "opxy-121") ? 3u : 1u;
     const U32 reserve = (128u << 10) + j.layout.files * (2 * 34 + lists * (67 + xc::max_rel));
-    return !hi && lo < bytes + reserve ? P::s_too_large : P::s_ok;
+    j.no_space = !hi && lo < bytes + reserve;
+    return j.no_space ? P::s_too_large : P::s_ok;
 }
 
 U32 firmware_admit(PackImportJob& j) {
@@ -161,7 +162,8 @@ U32 firmware_admit(PackImportJob& j) {
     }
     // A duplicate goes on too: its missing blobs are stored again, then its complete factory list is compared.
     // Never overwrite an owner's modified set or mistake a new content version for a duplicate.
-    if (!j.installed && (code = firmware_space(j, os.size))) return code;
+    // A new stock entry writes its OS twice: the recovery copy, then the library's.
+    if (!j.installed && (code = firmware_space(j, j.stock && !j.repair ? 2 * os.size : os.size))) return code;
     return j.source.close(true);
 }
 

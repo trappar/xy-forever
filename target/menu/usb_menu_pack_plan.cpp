@@ -266,8 +266,9 @@ void pack_job_pump() {
         if (pack_import_active) return;
         if (import_job().firmware.id[0]) {
             if (pack_import_phase != pack_done) {
-                if (!xt::same(j.name, "recovery-121.tfw") || pack_import_error == P::s_cancelled ||
-                    pack_import_error == P::s_link || pack_import_error == P::s_storage)
+                if (!xt::same(j.name, "recovery-121.tfw") || import_job().no_space ||
+                    pack_import_error == P::s_cancelled || pack_import_error == P::s_link ||
+                    pack_import_error == P::s_storage)
                     return pack_job_end(pack_error, pack_import_error);
                 j.code = pack_import_error; // optional recovery failed validation: retain it outside the inbox
             }

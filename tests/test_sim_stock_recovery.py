@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 import test_sim_adopt as adopt
 import test_sim_pack_import as packs
+from test_ldr import image
 from test_sim_firmware_import import FACTORY, GOOD_OS, firmware
 
 from xy_forever.usb_proto import ids
@@ -103,16 +104,19 @@ class StockRecovery(packs.PackSetup):
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), original)
 
 
-@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
-class RecoveryImport(packs.PackSetup):
+class ArchiveSetup(packs.PackSetup):
+    """An original 1.2.1 archive (synthetic: OS image, FACTORY) waits in the inbox beside a library entry opxy-121
+    that is not the original."""
+
     check = StockRecovery.check
+    image = GOOD_OS
 
     def setUp(self):
         env = patch.dict(
             os.environ,
             {
                 adopt.ENV: adopt.official_env(FACTORY, FACTORY['op1_factory.json']),
-                'XYF_SIM_STOCK_OS': f'{hashlib.sha256(GOOD_OS).hexdigest()} {len(GOOD_OS)}',
+                'XYF_SIM_STOCK_OS': f'{hashlib.sha256(self.image).hexdigest()} {len(self.image)}',
             },
         )
         env.start()
@@ -126,11 +130,23 @@ class RecoveryImport(packs.PackSetup):
         self.stock = self.base / 'firmware/opxy-121'
         self.os = (self.stock / 'os.ldr').read_bytes()
         self.archive = self.inbox / 'recovery-121.tfw'
-        self.archive.write_bytes(firmware((1, 2, 1, 0)))
+        self.archive.write_bytes(firmware((1, 2, 1, 0), self.image))
         self.edited = self.root / 'content/samples/hat.wav'
         self.edited.parent.mkdir(exist_ok=True)
         self.edited.write_bytes(b'owner edit')
 
+    def restart(self):
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        self.sim.settle()
+
+    def rejected(self):
+        return [file.read_bytes() for file in self.recovery.glob('rejected-*.tfw')]
+
+
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class RecoveryImport(ArchiveSetup):
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
     @pytest.mark.uses('host/sim/')
     def test_another_installed_version_can_supply_all_the_factory_assets(self):
@@ -166,7 +182,7 @@ class RecoveryImport(packs.PackSetup):
         self.dev = self.connect(startup_ready=True)
         self.boot()
         self.assertFalse(self.archive.exists())
-        self.assertEqual([file.read_bytes() for file in self.recovery.glob('rejected-*.tfw')], [wrong])
+        self.assertEqual(self.rejected(), [wrong])
         self.assertFalse((self.base / 'firmware/opxy-126').exists())
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)
 
@@ -187,3 +203,39 @@ class RecoveryImport(packs.PackSetup):
         self.assertEqual((self.recovery / 'content.sha256').read_bytes(), adopt.official_list(FACTORY))
         self.assertEqual(blob.read_bytes(), packs.SAMPLE)
         self.assertEqual(self.check(), (1, 1))
+
+    @pytest.mark.gate  # a refused plan, then the same upload imported
+    @pytest.mark.uses('host/sim/')
+    def test_low_space_keeps_a_good_upload_for_the_next_start(self):
+        self.sim.set('space', 1000)
+        self.assertIn('Importing', self.stopped())
+        self.assertTrue(self.archive.exists())
+        self.assertEqual(self.rejected(), [])
+        self.sim.set('space', -1)
+        self.restart()
+        self.boot()
+        self.assertFalse(self.archive.exists())
+        self.assertEqual(self.check(), (1, 1))
+
+
+@unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
+class StockSpace(ArchiveSetup):
+    image = image([(4, 0x11A00000, 4096, 0, bytes(4096)), (4, 0x80001000, 1 << 20, 0, bytes(1 << 20))], 0x11A00000)
+
+    @pytest.mark.gate  # two starts
+    @pytest.mark.uses('host/sim/')
+    def test_a_new_stock_entry_needs_room_for_both_copies_of_its_os(self):
+        self.stock.rename(self.base / 'outside-library')
+        self.archive.rename(self.inbox / 'opxy-121.tfw')
+        self.restart()
+        self.sim.set('statfs_block_bytes', 4096)
+        self.sim.set('statfs_free_blocks', (3 << 19) // 4096)  # one and a half copies
+        self.sim.set('statfs_override', 1)
+        self.assertIn('Importing', self.stopped())
+        self.assertFalse((self.recovery / 'os.ldr').exists())  # refused before any write
+        self.assertFalse(self.stock.exists())
+        self.sim.set('statfs_free_blocks', (3 << 20) // 4096)
+        self.restart()
+        self.boot()
+        for file in (self.recovery / 'os.ldr', self.stock / 'os.ldr'):
+            self.assertEqual(file.read_bytes(), self.image)
