@@ -63,13 +63,14 @@ struct Wait {
     void* out = 0;
     uint32_t capacity = 0, got = 0;   // got: the bytes of a streamed answer placed so far
     uint32_t* session = 0;          // a session request_ array: done byte +4, result +0x10
+    uint32_t cls = 0;               // the class it was sent with (0: not sent)
     bool queued = false;            // held by the b_queue hook (counted in b_queued until answered)
 };
 std::mutex lock;
 std::map<uint32_t, Wait*> waits;
 // Tags differ per processor start, so a late answer to the previous B (a lone reset) never
 // completes a request of the new one.
-uint32_t next_tag = (uint32_t(now_us()) & 0x7fff0000u) | 1u;
+uint32_t next_tag = (uint32_t(now_us()) & 0x7fffffffu) | 1u;
 struct Built {
     uint32_t cls, op, a0, a1, a2;
     const void* body;
@@ -154,6 +155,10 @@ uint32_t send(Wait* w, uint32_t cls, uint32_t op, uint32_t a0, uint32_t a1, uint
     Message m = {message_magic, k_request, 0, cls, op, a0, a1, a2, 0, 0, bytes};
     {
         std::lock_guard<std::mutex> hold(lock);
+        if (cls == cls_write) // A has one buffer for a write's body (docs/hardware/write-concurrency.md)
+            for (auto& other : waits)
+                if (other.second->cls == cls_write) crash("a second write sent to A before the first is answered");
+        w->cls = cls;
         m.tag = next_tag++;
         waits[m.tag] = w;
     }
@@ -240,6 +245,12 @@ bool a_service() {
     if (in_service || queue.empty() || r32(primary + 4)) return false;
     Incoming in = std::move(queue.front());
     queue.pop_front();
+    // A takes requests in the order they were sent (tags count up, a later B's from a later microsecond; the board's
+    // own injected ones count apart).
+    static uint32_t last[2] = {0, 0};
+    uint32_t& before = last[in.m.tag >> 31];
+    if (before && ((in.m.tag - before) & 0x7fffffffu) - 1u >= 0x3fffffffu) crash("a request reached A out of order");
+    before = in.m.tag;
     const uint32_t slot = driver() + 0x3c + 0x60 * (next_slot++ & 3u);
     memset(host(slot), 0, 0x60);
     w32(slot, in.m.cls);
