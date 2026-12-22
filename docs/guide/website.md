@@ -64,13 +64,13 @@ Keep official OS versions, Open-XY and custom builds together in your library. P
 your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in place whichever version you pick.
 
 - **Add a firmware:** drop or choose a file.
-  - An **OP-XY firmware `.tfw`** is added with the version from the file. You can add more than one.
-    Adding a version leaves your startup choice alone (an OP-XY with no firmware starts the first you add). To try it
-    on the next start, pick it under **Startup** now.
-    The OP-XY checks and unpacks it right after the upload, then deletes the upload. The first one takes about
-    20 seconds longer: the OP-XY saves its factory files before it. If it can't finish, the version stays **queued**
-    and the next start unpacks it.
-    If a version is already installed or queued, the page says so.
+  - An **OP-XY firmware `.tfw`** is sent, checked and unpacked at once, named by its version. When the page says it
+    is ready, pick it under **Startup** to boot it. Adding a version leaves your startup choice alone (an OP-XY with
+    no firmware starts the first you add). The first one takes about 20 seconds longer: the OP-XY saves its factory
+    files before it.
+    If the OP-XY can't unpack it yet (it is busy, say, or the file is the original 1.2.1), it shows as **queued** and
+    is unpacked at the next start. The upload is deleted after a successful install.
+    If a version is already installed, the page says so.
     If an installed version has lost or damaged files, adding its `.tfw` again repairs it at the next start.
     If your OP-XY 1.2.1 entry is damaged or changed, adding the original 1.2.1 `.tfw` here replaces it at the
     next start. Factory files you changed are kept: in place, or in `xy-forever/edited-121/` if another firmware

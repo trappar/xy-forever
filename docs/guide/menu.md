@@ -49,9 +49,9 @@ power-on. A firmware marked for deletion says **delete**; one that can't start i
 
 A pick is saved at once; the OP-XY switches to it at the next boot.
 
-Add an official firmware on the [website](website.md#firmware), or copy its `.tfw` to `xy-forever/inbox/` on
-the system storage. You can pick it before it unpacks. The OP-XY installs all queued firmware at the next start,
-even if you keep your current startup choice. It removes each upload after installation.
+Add an official firmware on the [website](website.md#firmware), which unpacks it at once, or copy its `.tfw` to
+`xy-forever/inbox/` on the system storage. A copied file is queued: you can pick it before it unpacks, and the OP-XY
+installs it at the next start, even if you keep your current startup choice. It removes each upload after installation.
 
 XY Forever shares identical factory files across versions. Switching versions changes only the factory files
 that differ. Open-XY builds get their own content. A bare `.ldr` starts with the content already in place.
