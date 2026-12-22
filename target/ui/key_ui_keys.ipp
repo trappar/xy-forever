@@ -78,14 +78,7 @@ void starting_name() {
     const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
     const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;
     if (!c || i >= c->count) return;
-    const xyf::catalog::Item& f = c->items[i];
-    uint32_t at = 0;
-    for (uint32_t k = 0; k != sizeof(f.name) && f.name[k] && at + 1 < sizeof(starting_what); ++k)
-        starting_what[at++] = f.name[k];
-    if (f.version[0] && at + 1 < sizeof(starting_what)) starting_what[at++] = ' ';
-    for (uint32_t k = 0; k != sizeof(f.version) && f.version[k] && at + 1 < sizeof(starting_what); ++k)
-        starting_what[at++] = f.version[k];
-    starting_what[at] = 0;
+    xyf::menu::firmware_name(starting_what, sizeof(starting_what), c->items[i]);
 }
 // when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
 uint32_t presented_at XYF_DATA = 0;
