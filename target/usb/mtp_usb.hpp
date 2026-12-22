@@ -239,6 +239,10 @@ void leave(bool marked = false);
 uint32_t serial_available();
 uint32_t serial_read(uint8_t* out, uint32_t n);
 int serial_write(const uint8_t* data, uint32_t n);
+// serial_write in two steps, for a frame built in place: claim gives the urb's buffer of n bytes (0: as serial_write's
+// -1), submit sends it (n: the claim's; -1: it did not leave, claim again). Nothing else of the driver between the two.
+uint8_t* serial_claim(uint32_t n);
+int serial_submit(uint32_t n);
 bool session_open(); // an MTP session is open
 // The MTP interface's handler (usb_menu: the responder through mtp_session). With one set, every
 // bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped),

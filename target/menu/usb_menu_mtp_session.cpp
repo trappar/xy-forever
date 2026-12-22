@@ -165,7 +165,10 @@ static U32 session_leave() {
 void mtp_pump() {
     if (!mtp_on) return;
     ms::Session& m = mslot();
-    if (mtp_busy()) hash_suspend(); // a file.hash lets go of its file first
+    if (mtp_busy()) { // a file.hash lets go of its file first, a read stream is closed: the read-ahead buffer is MTP's
+        hash_suspend();
+        read_stream_forget();
+    }
     const U32 start = now();
     if (m.stage == ms::st_running) {
         if (job_running()) m.responder.invalidate(); // speed: the job changes files (cache)

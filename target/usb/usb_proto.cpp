@@ -1,14 +1,21 @@
 #include "usb/usb_proto.hpp"
+#include "platform/copy.hpp"
 #include "platform/crc32.hpp"
 namespace xyf { namespace usbp {
 uint32_t encode(uint8_t type, uint8_t seq, const uint8_t* payload, uint32_t length, uint8_t* out, uint32_t capacity) {
+    return encode_after(type, seq, 0, 0, payload, length, out, capacity);
+}
+uint32_t encode_after(uint8_t type, uint8_t seq, const uint8_t* head, uint32_t first, const uint8_t* rest,
+                      uint32_t count, uint8_t* out, uint32_t capacity) {
+    const uint32_t length = first + count;
     if (length > max_payload || capacity < header_bytes + length + trailer_bytes) return 0;
     out[0] = 'X';
     out[1] = 'F';
     out[2] = type;
     out[3] = seq;
     put32(out + 4, length);
-    for (uint32_t i = 0; i != length; ++i) out[header_bytes + i] = payload[i];
+    bytes::copy(out + header_bytes, head, first);
+    bytes::copy(out + header_bytes + first, rest, count);
     put32(out + header_bytes + length, crc::update(0, out, header_bytes + length));
     return header_bytes + length + trailer_bytes;
 }
@@ -57,12 +64,16 @@ bool settle(Parser& p) {
 }
 }
 
-bool feed(Parser& p, uint8_t byte) {
-    if (p.have == max_frame) {
-        drop(p, 1);
-        ++p.dropped;
-    }
-    p.buffer[p.have++] = byte;
+uint32_t room(const Parser& p) {
+    if (p.have < header_bytes) return header_bytes - p.have;
+    if (p.buffer[0] != 'X' || p.buffer[1] != 'F') return 0;
+    const uint32_t length = get32(p.buffer + 4);
+    const uint32_t total = header_bytes + length + trailer_bytes;
+    return length > max_payload || p.have >= total ? 0 : total - p.have;
+}
+
+bool filled(Parser& p, uint32_t n) {
+    p.have += n;
     return settle(p);
 }
 

@@ -2,15 +2,14 @@
 // stock callbacks only push urbs and counters into single-producer rings (serial OUT: bytes into a RAM
 // ring). Main-loop side: pump(), bounded per pass; serial_read / serial_write.
 #include "usb/mtp_usb.hpp"
+#include "platform/copy.hpp"
 #include "../../native/text.hpp"
 
 namespace xyf { namespace mtp_usb {
 namespace {
 
 void copy(void* to, const void* from, uint32_t n) {   // freestanding: no string.h
-    uint8_t* t = static_cast<uint8_t*>(to);
-    const uint8_t* f = static_cast<const uint8_t*>(from);
-    for (uint32_t i = 0; i != n; ++i) t[i] = f[i];
+    bytes::copy(static_cast<uint8_t*>(to), static_cast<const uint8_t*>(from), n);
 }
 using xyf_core::text::length;
 
@@ -81,7 +80,7 @@ volatile bool configured_bus = false, suspended = false, setup_seen = false;
 // and lets the stack re-queue it (return 1, as the stock CDC); with no room, or while any urb is held, it
 // holds the urb (return 0) in held[], in order: pump() copies it once there is room and recycles it (the
 // host meanwhile gets NAKs: flow control). IN: one urb in flight, recognised by its pointer in urb_sent.
-uint8_t serial_ring[kSerialRing] = {};
+uint8_t serial_ring[kSerialRing] __attribute__((aligned(32))) = {};
 volatile uint32_t sring_head = 0, sring_tail = 0;
 const uint32_t kHeld = 8;                           // > kSerialOutUrbs + the stack's own
 Urb* volatile held[kHeld] = {};
@@ -194,9 +193,10 @@ int on_urb_sent(Urb* urb) {                                    // the stack free
 }
 uint32_t serial_room() { return kSerialRing - (sring_head - sring_tail); }
 void serial_copy_in(const Urb* u) {                            // interrupt, or main with the interrupt masked
-    uint32_t h = sring_head;
-    for (uint32_t i = 0; i != u->done; ++i, ++h) serial_ring[h % kSerialRing] = u->buf[i];
-    sring_head = h;
+    const uint32_t n = u->done, at = sring_head % kSerialRing, end = kSerialRing - at;
+    copy(serial_ring + at, u->buf, n < end ? n : end);
+    if (n > end) copy(serial_ring, u->buf + end, n - end);
+    sring_head = sring_head + n;
     g_stats.serial_rx += u->done;
 }
 // Ours: an OUT urb the current configure() allocated. The stock stack arms its own one-packet urb at every
@@ -701,29 +701,41 @@ uint32_t serial_available() { return sring_head - sring_tail; }
 uint32_t serial_read(uint8_t* out, uint32_t n) {
     const uint32_t have = sring_head - sring_tail;
     if (n > have) n = have;
-    uint32_t t = sring_tail;
-    for (uint32_t i = 0; i != n; ++i, ++t) out[i] = serial_ring[t % kSerialRing];
-    sring_tail = t;
+    const uint32_t at = sring_tail % kSerialRing, end = kSerialRing - at;
+    copy(out, serial_ring + at, n < end ? n : end);
+    if (n > end) copy(out + end, serial_ring, n - end);
+    sring_tail = sring_tail + n;
     return n;
 }
-int serial_write(const uint8_t* data, uint32_t n) {
+namespace {
+Urb* g_claimed = 0; // serial_claim's, not submitted yet (main loop)
+uint32_t claimed_gen = 0;
+}
+uint8_t* serial_claim(uint32_t n) {
     if (g_state != State::configured || serial_in_urb || n > kSerialInMax) {
         ++g_stats.serial_busy;
-        return -1;
+        return 0;
     }
     const uint32_t m = g_port->mask();
     Urb* u = g_port->alloc(g_dev, kSerialIn, n ? n : 1);
     g_port->unmask(m);
     if (!u) {
         ++g_stats.serial_busy;
-        return -1;
+        return 0;
     }
-    copy(u->buf, data, n);
+    g_claimed = u;
+    claimed_gen = config_gen;
+    return u->buf;
+}
+int serial_submit(uint32_t n) {
+    Urb* const u = g_claimed;
+    g_claimed = 0;
+    if (!u) return -1;
     u->wanted = n;
     u->zlp = n % kMaxPacket == 0 ? 1 : 0;
     const uint32_t mm = g_port->mask();
     serial_in_urb = u;
-    const int r = g_port->submit_in(u);
+    const int r = config_gen == claimed_gen ? g_port->submit_in(u) : -1; // (its endpoint went with the configuration)
     if (r) {
         serial_in_urb = 0;
         g_port->free_urb(u);
@@ -732,6 +744,12 @@ int serial_write(const uint8_t* data, uint32_t n) {
     if (r) return -1;
     g_stats.serial_tx += n;
     return int(n);
+}
+int serial_write(const uint8_t* data, uint32_t n) {
+    uint8_t* const to = serial_claim(n);
+    if (!to) return -1;
+    copy(to, data, n);
+    return serial_submit(n);
 }
 bool session_open() { return g_session_open; }
 
