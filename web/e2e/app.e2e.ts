@@ -131,6 +131,23 @@ test('Home links official updates to the boot sequence and explains when to use 
   await expect(section).toContainText(
     'teenage engineering’s updater can permanently remove your ability to run custom firmware.',
   );
+  // TE Boot and XY Forever: the steps, the times, and what the times leave out
+  const steps = page.locator('#steps');
+  await expect(steps.getByRole('heading')).toHaveText('Fewer steps.');
+  await expect(steps).toContainText('you drop the file on this site and press m4.');
+  await expect(steps.getByRole('columnheader')).toHaveText(['TE Boot', 'XY Forever']);
+  await expect(steps.getByRole('row', { name: /Sound pack, 227 MB/ }).getByRole('cell')).toHaveText([
+    '4 min 28 s',
+    '3 min 48 s',
+  ]);
+  await expect(steps.getByRole('row', { name: /Official firmware/ }).getByRole('cell')).toHaveText([
+    '2 min 21 s',
+    '15 s',
+  ]);
+  await expect(steps.getByRole('rowheader').first()).toContainText('Installing takes about as long in both');
+  await expect(steps.locator('figcaption')).toHaveText(
+    'One OP-XY; TE Boot timed by hand once, XY Forever without hand time. XY Forever adds only the missing files; the first firmware takes about 20 s more.',
+  );
   await serveRelease(page, { ...stable, protocol: '1.49' });
   await page.reload();
   await expect(updates).toBeVisible();

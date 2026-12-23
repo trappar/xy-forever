@@ -9,6 +9,9 @@ half in view, then boots each firmware in turn, the menu showing it (`src/assets
 code by `mise run web-menu`; a test fails while one is stale). Replay starts over; it resets once offscreen. Its dot
 pictures move only in view; reduced motion stills them.
 
+"Fewer steps" compares adding things with TE Boot and XY Forever: the steps, then the measured times (how: the comment
+on `Times`). Installing a pack takes about as long in both, so the page never says XY Forever installs packs faster.
+
 ## Between the pages
 
 The site opens on Home. When a granted port (or the simulator) answers as XY Forever, on load, after the install's

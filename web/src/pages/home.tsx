@@ -189,6 +189,43 @@ function Recovery() {
   );
 }
 
+// Measured on one OP-XY and one Mac. TE Boot: one run each by hand, OP-XY 1.2.1, without the restart after it. XY Forever:
+// the middle of three runs, OP-XY 1.2.6 with its factory files already there, a script pressing the buttons.
+function Times() {
+  return (
+    <figure className="times">
+      <table>
+        <thead>
+          <tr>
+            <td />
+            <th scope="col">TE Boot</th>
+            <th scope="col">XY Forever</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">
+              Sound pack, <NoBreak>227 MB</NoBreak>
+              <small>Installing takes about as long in both</small>
+            </th>
+            <td>4 min 28 s</td>
+            <td>3 min 48 s</td>
+          </tr>
+          <tr>
+            <th scope="row">Official firmware</th>
+            <td>2 min 21 s</td>
+            <td>15 s</td>
+          </tr>
+        </tbody>
+      </table>
+      <figcaption className="note">
+        One <OpXy />; TE Boot timed by hand once, XY Forever without hand time. XY Forever adds only the missing files;
+        the first firmware takes about 20 s more.
+      </figcaption>
+    </figure>
+  );
+}
+
 const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'firmware',
@@ -379,6 +416,17 @@ export default function HomePage() {
             </p>
           </div>
           <Recovery />
+        </section>
+        <section id="steps" className="split">
+          <div>
+            <h2>Fewer steps.</h2>
+            <p>
+              To add a sound pack with TE Boot, you switch off, hold COM and switch on, press track 1, copy the file to
+              the disk, eject it, wait, and restart.
+            </p>
+            <p>With XY Forever, you drop the file on this site and press m4.</p>
+          </div>
+          <Times />
         </section>
         <section id="owners">
           <h2 className="sr-only">Features</h2>
