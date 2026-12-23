@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "version": "0.5.0",
-  "image": "4c654de4",
-  "sha256": "4c654de4ac5ad9ca151f689d247b87af9c857dc7377f6bc52551555e167a1d06",
-  "bytes": 460392,
-  "protocol": "1.48",
-  "notes": "Reach your projects and samples over USB, keep a separate workspace for each firmware, change settings from the site, and many fixes. Update from this site: your firmware library, sound packs and settings are kept."
+  "version": "0.6.0",
+  "image": "5c9adb0a",
+  "sha256": "5c9adb0a399e615bc492ca706b15c4879292152504b4d8c13fbf2996b488eca5",
+  "bytes": 499016,
+  "protocol": "1.56",
+  "notes": "Add official OP-XY firmware next to 1.2.1, add sound packs in less than half the time, and always have a checked way back to stock. Update from this site: your firmware library, sound packs and settings are kept."
 }
