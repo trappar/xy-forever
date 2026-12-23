@@ -20,6 +20,7 @@ from test_sound_pack_archive import package
 from test_tfw import container
 from test_tfw_os import GOOD_OS, GOOD_VERSION, OS, VERSION
 
+from xy_forever import firmware_tfw
 from xy_forever.usb_proto import ids
 
 
@@ -43,6 +44,11 @@ def archive(files, damaged=(), version=(1, 2, 6, 0), others=()):
     for offset in (8, 0x110):
         struct.pack_into('<4H', data, offset, *version)
     return bytes(data)
+
+
+def next_start():
+    """An OP-XY that leaves an upload to the next start, as a refused import does: it stays queued."""
+    return patch.object(firmware_tfw, '_unpack', return_value=(False, '', False))
 
 
 @pytest.mark.sim

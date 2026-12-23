@@ -15,11 +15,12 @@ HEAD.set([1, 0, 2, 0, 6], 8);
 function device(
   proto: string,
   refused: 'state' | null,
-  states: readonly { state: number; reason?: string }[] = [],
+  states: readonly { state: number; reason?: string; plan?: readonly [number, number] }[] = [],
   inbox: readonly string[] = ['opxy-126.tfw'],
   code = 0,
 ) {
   const left = [...states];
+  let plan: readonly [number, number] = [1, 1];
   const modes: number[] = [];
   const client = {
     info: { proto },
@@ -37,10 +38,15 @@ function device(
           error: 0,
           code: fields.job === 7 ? code : 0,
           detail: new Uint8Array(1),
+          plan_step: plan[0],
+          plan_steps: plan[1],
         };
       modes.push(fields.mode);
       if (fields.mode && refused) throw new XyfError(refused, 'no', { command: 'menu.converge', status: 3 });
-      return fields.mode ? {} : { reason: '', job: 7, ...left.shift()! };
+      if (fields.mode) return {};
+      const { plan: now, ...report } = left.shift()!;
+      plan = now ?? plan;
+      return { reason: '', job: 7, ...report };
     },
   } as unknown as Client;
   return { client, modes };
@@ -56,6 +62,18 @@ it('is ready once the menu is idle again', async () => {
   });
   expect(modes).toEqual([4, 0, 0]);
   expect(seen).toEqual([null, 0.75]);
+});
+
+it('counts the factory files saved before the first import as half of it', async () => {
+  const states = [
+    { state: 1, plan: [0, 0] }, // no step yet: the job of status is an earlier one
+    { state: 1, plan: [1, 2] },
+    { state: 1, plan: [2, 2] },
+    { state: 0 },
+  ] as const;
+  const seen: (number | null)[] = [];
+  await importQueuedFirmware(device('1.56', null, states).client, 'opxy-126', { onProgress: (f) => seen.push(f) });
+  expect(seen).toEqual([null, null, 0.375, 0.875]);
 });
 
 it('stays queued on an older OP-XY, when refused, and when stopped', async () => {

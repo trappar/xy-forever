@@ -53,6 +53,7 @@ struct Save {
     uint32_t marked, stay, stopping;
     uint32_t doubt; // A's power-on doubt (converge.hpp Doubt) for why_power_on, else 0
     uint32_t migrated, verified, waiting; // waiting: no factory set saved, so no firmware import in this plan
+    uint32_t unsaved, import_job; // why_import: no factory set saved yet; its import's job (0: not started)
     uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
     uint32_t os_done, os_marked; // firmware.version the same; a boot once's: no fingerprint while it is another's
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
@@ -313,6 +314,35 @@ bool setup_due() {
         return xc::setup_running(io.buffer, bytes);
     return io.why == xyf::usbp::s_not_found && rec.state != xg::present && !config_startup();
 }
+// Before the first firmware import: the factory files saved as they are (factory_adopt.ipp), once OP-XY 1.2.1's content
+// set is there. Then the check again, sv.migrated.
+uint32_t factory_save() {
+    if (cset_due(adopt_id)) {
+        copy(sv.base, adopt_id, sizeof(sv.base));
+        sv.cset = 1;
+        return content_set();
+    }
+    // The menu's own replay is over (sv_check's claim): a journal still open waits for the owner.
+    if (usb_menu::content_unfinished()) return fail("An earlier content change is not finished.");
+    const uint32_t status = usb_menu::factory_adopt();
+    if (status == xyf::usbp::s_busy) return moved(false);
+    if (status != s_ok) return fail("Could not start saving factory content.");
+    sv.shown = 1;
+    static const char title[] = "Saving factory content";
+    if (sv.why == why_import) { // the first of two steps, half the dots each (import_scan)
+        sv.plan_steps = plan_ms = 2;
+        plan_step(title, 1);
+    } else {
+        // The pack scan does not know the rest of the plan yet. Reserve its first quarter for
+        // this one-time preparation, then weight the remaining steps normally.
+        run.plan_weight = 1;
+        run.plan_total = 4;
+        run.title = title;
+    }
+    run.job_done = run.job_total = 0;
+    run.counted = 1;
+    return job_begin(sv_factory);
+}
 // The input (the saved base), the actual state, the plan.
 uint32_t check() {
     usb_menu::save_log_lap(xyf::save_log::p_check);
@@ -337,27 +367,8 @@ uint32_t check() {
     if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
         return fail("Complete setup before saving startup firmware.");
     if (c && (xyf::catalog::inbox_firmware(*c) || pack_marked(adopt_id)) && !sv.migrated && sv.why != why_tidy &&
-        sv.why != why_persist && sv.why != why_adopt && !present(xyf::content::managed_list)) {
-        if (cset_due(adopt_id)) {
-            copy(sv.base, adopt_id, sizeof(sv.base));
-            sv.cset = 1;
-            return content_set();
-        }
-        // The menu's own replay is over (sv_check's claim): a journal still open waits for the owner.
-        if (usb_menu::content_unfinished()) return fail("An earlier content change is not finished.");
-        const uint32_t status = usb_menu::factory_adopt();
-        if (status == xyf::usbp::s_busy) return moved(false);
-        if (status != s_ok) return fail("Could not start saving factory content.");
-        sv.shown = 1;
-        // The pack scan does not know the rest of the plan yet. Reserve its first quarter for
-        // this one-time preparation, then weight the remaining steps normally.
-        run.plan_weight = 1;
-        run.plan_total = 4;
-        run.title = "Saving factory content";
-        run.job_done = run.job_total = 0;
-        run.counted = 1;
-        return job_begin(sv_factory);
-    }
+        sv.why != why_persist && sv.why != why_adopt && !present(xyf::content::managed_list))
+        return factory_save();
     // Setup and the first menu after an upgrade hash local sources once, never on a routine power-on. A missing
     // or unreadable recovery source must not prevent setup or access to an empty library.
     if (!sv.verified &&
@@ -463,7 +474,7 @@ uint32_t free_first() {
     sv.stage = sv_pack_step;
     return 1;
 }
-// why_import: a plan of one step, the target's upload.
+// why_import: a plan of one step, the target's upload; the second after factory_save's.
 uint32_t import_scan() {
     pk_plan.count = 0;
     for (uint32_t i = 0; i != pk_actual.firmware_count && !pk_plan.count; ++i)
@@ -472,8 +483,15 @@ uint32_t import_scan() {
     xpk::Pack own;
     plan_ms = pk_ms[0] = xyf::step_times::pack_step_time(xyf::step_times::w_import, true,
                                                          usb_menu::pack_bytes(step_pack(pk_plan.steps[0], own)), 0, 0);
-    sv.plan_steps = sv.shown = 1;
-    sv.step_now = sv.pack_at = 0;
+    sv.shown = 1;
+    sv.plan_steps = 1 + sv.migrated;
+    sv.step_now = sv.migrated;
+    if (sv.migrated) {
+        run.plan_weight = plan_ms;
+        plan_ms += run.plan_weight;
+        run.plan_total = plan_ms;
+    }
+    sv.pack_at = 0;
     sv.stage = sv_pack_step;
     return 1;
 }
@@ -752,7 +770,7 @@ uint32_t pack_step() {
     if (sv.why == why_import) {
         usb_menu::PackJobView v;
         usb_menu::pack_job_view(v);
-        sv.job = v.id;
+        sv.import_job = v.id;
     }
     plan_step(pk_label, pk_ms[sv.pack_at], true);
     run.job_phase = run.job_done = run.job_total = 0;
@@ -1167,6 +1185,7 @@ uint32_t converge_follow() {
         if (run.cancel) return stopped();
         if (usb_menu::page_claim()) return moved(false);
         if (usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
+        if (sv.why == why_import && sv.unsaved && !sv.migrated) return factory_save();
         if (sv.why == why_import || sv.why == why_free) {
             sv.stage = sv_pack_scan;
             return 1;
@@ -1190,6 +1209,7 @@ uint32_t converge_follow() {
             return 1;
         }
         if (job != job_done) { // the imports fail, as in firmware_failed
+            if (sv.why == why_import) return fail("Could not save factory content.");
             const char* base = config_startup();
             const uint32_t startup = base ? index_of(base) : ~0u;
             if (startup != ~0u && xyf_boot::catalog()->items[startup].flags & xyf::catalog::flag_pending)
@@ -1199,7 +1219,7 @@ uint32_t converge_follow() {
         }
         sv.migrated = 1;
         sv.stage = sv_check;
-        run.title = "Applying changes";
+        if (sv.why != why_import) run.title = "Applying changes";
         return 1;
     }
     case sv_adopting: return adopting();

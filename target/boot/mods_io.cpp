@@ -461,7 +461,7 @@ uint32_t converge_request(uint32_t mode, const char* id, bool content) {
     return converge_once(id, content);
 }
 
-// 1.2.1 replaces an entry, and a first import saves the factory files: those stay the start's plan's.
+// Not OP-XY 1.2.1, which may replace its entry: that stays the start's plan's.
 uint32_t import_request(const char* id) {
     if (sv.stage != sv_idle || usb_menu::page_claim() || usb_menu::content_unfinished()) return xyf::usbp::s_busy;
     if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
@@ -472,9 +472,11 @@ uint32_t import_request(const char* id) {
         return xyf::usbp::s_state;
     const uint32_t ready = fc::mount_ready(usb_menu::page_mount()); // (a stat is a raw request)
     if (ready != s_ok) return ready;
-    if (!present(xyf::content::managed_list)) return io.why == s_ok ? uint32_t(xyf::usbp::s_state) : io.why;
+    const bool saved = present(xyf::content::managed_list);
+    if (io.why != s_ok) return io.why;
     converge_begin(why_import);
-    sv.job = 0; // its import's once started (converge_report)
+    sv.unsaved = !saved;
+    sv.import_job = 0; // once started (converge_report)
     copy(sv.target, id, sizeof(sv.target));
     return s_ok;
 }
@@ -483,7 +485,7 @@ void converge_report(ConvergeView& v) {
     usb_menu::JobView j;
     usb_menu::job_view(j);
     v.state = sv.stage == sv_boot && !stays() ? 3u : converging() ? 1u : sv.failed ? 2u : 0u;
-    v.job = sv.why == why_import && v.state ? sv.job : j.state ? j.id : 0u;
+    v.job = sv.why == why_import && v.state ? sv.import_job : j.state ? j.id : 0u;
     v.reason = v.state == 2 ? sv.reason : "";
 }
 

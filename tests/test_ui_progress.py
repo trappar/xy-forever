@@ -158,6 +158,23 @@ class Progress(unittest.TestCase):
         self.assertEqual(shown, sorted(shown))
         self.assertEqual(shown[-1], 400)
 
+    def test_a_step_moves_the_dots_whatever_the_unit_of_its_share(self):
+        """Saving the factory files is 1 of 2 or 1 of 4: its dots follow its count as with a share in ms."""
+        lib, fb = self.lib, self.fb
+        for total, unit in (2, 1), (4, 1), (2, 1000), (4, 1000):
+            shown = []
+            for done in 0, 170, 420, 838, 839:
+                lib.mods_reset()
+                lib.mods_saving(0, 0, 0)
+                lib.mods_plan_step(1, 2, done, 839)
+                lib.mods_plan_weights(0, unit, total * unit)
+                lib.mods_progress(1000)
+                lib.mods_draw(fb)
+                shown.append(
+                    sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400))
+                )
+            self.assertEqual(shown, [400 * done // (839 * total) for done in (0, 170, 420, 838, 839)])
+
     def test_a_steps_share_is_its_work_not_its_packs_size(self):
         """A step's time is the work it does: turning Douglas Carr (1733 files) off is as quick as turning snaps
         (25) off, so beside snaps' import (28.4 MB) it gets almost none of the dots; deleting it removes every file, so
