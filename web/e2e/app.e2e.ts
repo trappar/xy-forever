@@ -102,6 +102,7 @@ test('Home says what it does and explains when to use Preview or Canary', async 
   await page.goto(appUrl());
   const subtitle = page.getByText(/^Keep official releases, Open-XY, and your own builds side by side/);
   await expect(subtitle).toBeInViewport();
+  await expect(page).toHaveTitle('XY Forever: a firmware manager for the OP-XY');
   await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
   const cards = page.locator('#owners article');
   await expect(cards.locator('h3')).toHaveText([

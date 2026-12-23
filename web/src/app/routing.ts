@@ -116,7 +116,7 @@ router.subscribe('onResolved', () => {
     matches.at(-1)?.routeId === rootRouteId
       ? 'Page not found'
       : matches.findLast((m) => m.staticData.title)?.staticData.title;
-  document.title = title ? `${title} · XY Forever` : 'XY Forever';
+  document.title = title ? `${title} · XY Forever` : 'XY Forever: a firmware manager for the OP-XY'; // Home: index.html's
 });
 
 declare module '@tanstack/react-router' {
