@@ -45,8 +45,12 @@ void stop_later(Progress& r) {
 uint32_t plan_bar(const Progress& p) {
     if (p.plan_total) {
         const uint32_t bar = p.bar < bar_full ? p.bar : bar_full;
-        const uint32_t at = p.plan_before + ui::scale(p.plan_weight, bar, bar_full);
-        return at < p.plan_total ? ui::scale(bar_full, at, p.plan_total) : bar_full;
+        // the step's start and end on the bar, then its own bar between them: a share of 1 in 2 moves too
+        const uint32_t after = p.plan_before + p.plan_weight;
+        const uint32_t from =
+            p.plan_before < p.plan_total ? ui::scale(bar_full, p.plan_before, p.plan_total) : bar_full;
+        const uint32_t to = after < p.plan_total ? ui::scale(bar_full, after, p.plan_total) : bar_full;
+        return from + ui::scale(to - from, bar, bar_full);
     }
     const uint32_t steps = p.plan_steps > 1000 ? 1000u : p.plan_steps;
     if (steps < 2 || !p.plan_now) return p.bar;

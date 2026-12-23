@@ -489,6 +489,7 @@ uint32_t import_scan() {
     if (sv.migrated) {
         run.plan_weight = plan_ms;
         plan_ms += run.plan_weight;
+        run.plan_total = plan_ms;
     }
     sv.pack_at = 0;
     sv.stage = sv_pack_step;
@@ -1218,7 +1219,7 @@ uint32_t converge_follow() {
         }
         sv.migrated = 1;
         sv.stage = sv_check;
-        run.title = "Applying changes";
+        if (sv.why != why_import) run.title = "Applying changes";
         return 1;
     }
     case sv_adopting: return adopting();

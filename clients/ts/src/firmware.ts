@@ -497,7 +497,7 @@ const UNUSABLE: ReadonlySet<string> = new Set(['image', 'crc', 'sha', 'refused',
 /** Unpacks a queued firmware at the menu, as the next start would (protocol 1.54). Not ready: it
  * stays queued, and reason is the OP-XY's when it tried and stopped; queued is false when the file can never be
  * imported. The OP-XY sets it aside then (NAME.tfw.failed), but not the startup firmware's own: remove names the file to
- * delete before another is added. The first one saves the factory files before it, which takes much longer.
+ * delete before another is added. The first one saves the factory files before it (about 20 s).
  * onProgress: 0-1 of the whole, null while unknown. */
 export async function importQueuedFirmware(
   client: Client,

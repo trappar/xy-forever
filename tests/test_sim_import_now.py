@@ -508,11 +508,17 @@ class ImportNow(held.Held):
 
     def test_the_first_import_saves_the_factory_files_before_it(self):
         self.first()
+        logged = len(self.sim.log.read_text(errors='replace').splitlines())
+        self.sim.set('a_slow_ms', 20)  # each file's dots seen
         state = [(slot.name, slot.read_bytes()) for slot in sorted(self.base.glob('state-*.json'))]
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
         self.until(lambda: self.report().get('state') == 0, 'ended')
         self.sim.settle()
         self.imported()
+        self.assertEqual(self.dots(logged), 'the plan done, its dots never back')
+        lit = [int(line.split('dots=')[1].split()[0]) for line in self.lines('bar shown: step=1 ')]
+        self.assertTrue(any(0 < dots < 200 for dots in lit), lit)  # they follow the factory files' count
+        self.assertEqual(max(lit), 200)
         self.assertEqual(self.listing.read_bytes(), adopt.official_list(self.files))
         for path, data in self.files.items():
             self.assertTrue((self.root / 'content' / path).samefile(self.blob(data)), path)
