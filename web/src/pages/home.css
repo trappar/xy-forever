@@ -103,22 +103,6 @@
   max-width: 32em;
   margin-top: 1em;
 }
-.home .subtitle a {
-  color: var(--color-primary);
-  text-decoration: underline;
-  text-underline-offset: 0.16em;
-}
-.home .update-warning {
-  border-left: 2px solid var(--color-primary);
-  padding-left: 16px;
-  margin-top: 1.5em;
-}
-.home .update-warning strong {
-  display: block;
-  font-weight: 500;
-  color: var(--color-primary);
-  margin-bottom: 0.3em;
-}
 .home .requirements span {
   display: block;
 }
@@ -548,43 +532,6 @@
   font-weight: inherit;
 }
 
-/* Fewer steps: TE Boot's and XY Forever's times, the rows apart by the diagrams' dots. */
-.home .times {
-  width: 100%;
-  max-width: 580px;
-  justify-self: center;
-}
-.home .times table {
-  width: 100%;
-  font: 13px var(--font-mono);
-}
-.home .times tr > * {
-  padding: 16px 0 16px 20px;
-  text-align: right;
-  vertical-align: baseline;
-  font-weight: inherit;
-  white-space: nowrap;
-  color: #a6a6a6;
-}
-.home .times tr > :first-child {
-  padding-left: 0;
-  text-align: left;
-  white-space: normal;
-  color: #eee;
-}
-.home .times tr > :last-child {
-  color: var(--color-primary);
-}
-.home .times tbody tr {
-  background: var(--dots) 0 0 / 6px 6px round no-repeat; /* round: whole dots to both ends */
-}
-.home .times small {
-  display: block;
-  margin-top: 4px;
-  font: 14px/1.4 var(--font-sans);
-  color: #8c8c8c;
-}
-
 /* For owners: two rows of three cards, each led by a dot picture. */
 .home .cards {
   display: grid;
@@ -715,15 +662,11 @@
   }
   .home .boot-diagram,
   .home .recovery-diagram,
-  .home .times table,
   .home .terminal {
     font-size: 12px;
   }
   .home :is(.branches, .recovery-diagram) .box {
     font-size: 11px;
-  }
-  .home .times tr > * {
-    padding-left: 14px;
   }
   .home .pip {
     font-size: 14px;

@@ -96,14 +96,12 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
-test('Home links official updates to the boot sequence and explains when to use Preview or Canary', async ({
-  page,
-}) => {
+test('Home says what it does and explains when to use Preview or Canary', async ({ page }) => {
   const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
   await serveRelease(page, { ...stable, protocol: '1.48' });
   await page.goto(appUrl());
-  const updates = page.getByRole('link', { name: 'official releases' });
-  await expect(updates).toBeInViewport();
+  const subtitle = page.getByText(/^Keep official releases, Open-XY, and your own builds side by side/);
+  await expect(subtitle).toBeInViewport();
   await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
   const cards = page.locator('#owners article');
   await expect(cards.locator('h3')).toHaveText([
@@ -115,42 +113,23 @@ test('Home links official updates to the boot sequence and explains when to use 
     'Go back to stock',
   ]);
   await expect(cards.first().getByRole('img', { name: 'PLAY' })).toBeVisible();
+  await expect(cards.nth(1)).toContainText('Drop a pack on this site and press m4');
   await expect(cards.last()).toContainText(
     'keeps a checked copy of 1.2.1 and shows what comes back before you uninstall',
   );
   const channel = page.getByText(/available in Preview or Canary/);
   await expect(channel).toBeVisible();
-  await updates.click();
+  await page.locator('#firmware').scrollIntoViewIfNeeded();
   await expect(page.getByRole('heading', { name: 'Official firmware. Without the lock-in.' })).toBeInViewport();
   const section = page.locator('#firmware');
   await expect(section.getByRole('img', { name: /Bootloader/ })).toBeInViewport();
   await expect(section).toContainText(
     'add it next to your other firmware. Switch back to 1.2.1, Open-XY, or your own builds',
   );
-  await expect(section.locator('strong')).toHaveText('Use XY Forever’s firmware import for official updates.');
-  await expect(section).toContainText(
-    'teenage engineering’s updater can permanently remove your ability to run custom firmware.',
-  );
-  // TE Boot and XY Forever: the steps, the times, and what the times leave out
-  const steps = page.locator('#steps');
-  await expect(steps.getByRole('heading')).toHaveText('Fewer steps.');
-  await expect(steps).toContainText('you drop the file on this site and press m4.');
-  await expect(steps.getByRole('columnheader')).toHaveText(['TE Boot', 'XY Forever']);
-  await expect(steps.getByRole('row', { name: /Sound pack, 227 MB/ }).getByRole('cell')).toHaveText([
-    '4 min 28 s',
-    '3 min 48 s',
-  ]);
-  await expect(steps.getByRole('row', { name: /Official firmware/ }).getByRole('cell')).toHaveText([
-    '2 min 21 s',
-    '15 s',
-  ]);
-  await expect(steps.getByRole('rowheader').first()).toContainText('Installing takes about as long in both');
-  await expect(steps.locator('figcaption')).toHaveText(
-    'One OP-XY; TE Boot timed by hand once, XY Forever without hand time. XY Forever adds only the missing files; the first firmware takes about 20 s more.',
-  );
+  await expect(section).toContainText('Updating to 1.2.5 or later with TE Boot can’t be undone.');
   await serveRelease(page, { ...stable, protocol: '1.49' });
   await page.reload();
-  await expect(updates).toBeVisible();
+  await expect(subtitle).toBeVisible();
   await expect(channel).toHaveCount(0);
 });
 
