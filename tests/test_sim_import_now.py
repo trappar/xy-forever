@@ -17,6 +17,7 @@ from xy_forever import device_jobs, firmware_tfw, host_write, transport
 from xy_forever.common import Refused
 from xy_forever.usb_proto import ids
 from xyf_dev import sim
+from xyf_dev.host import xyf_host
 
 
 @pytest.mark.sim
@@ -482,13 +483,26 @@ class ImportNow(held.Held):
         self.menu_again(startup_ready=True)
         self.assertEqual(device_jobs.converge(self.dev, device_jobs.IMPORT, 'opxy-126')[0], ids.S_BUSY)
 
-    def first(self):
-        """No import has saved the factory files yet, and changes wait for the next start."""
+    def first(self, plan=False):
+        """No import has saved the factory files yet, and changes wait for the next start. plan: a change applied with
+        SHIFT + m4 and the upload sent, all in this menu session."""
         self.listing = self.base / 'content-official/managed.sha256'
         self.listing.unlink()
         (self.inbox / 'mine.tfw').write_bytes(b'a sound pack' * 9)
-        self.queued.write_bytes(held.archive(self.wanted))
-        self.menu_again(startup_ready=True)
+        if plan:
+            (self.inbox / 'old.tfw').write_bytes(b'another sound pack' * 9)
+            self.menu_again(startup_ready=True)
+            self.save('delete', 'old.tfw', (self.saved()[0], 'old.tfw'))
+            for name, pressed in ('shift', 1), ('m4', 1), ('m4', 0), ('shift', 0):
+                self.key(xyf_host.KEYS[name], pressed)
+            self.until(lambda: self.lines('menu: plan ended, the menu stays'), 'the plan')
+            self.sim.settle()
+            self.assertFalse((self.inbox / 'old.tfw').exists())
+            with held.next_start():
+                self.assertIn('queued', self.send())
+        else:
+            self.queued.write_bytes(held.archive(self.wanted))
+            self.menu_again(startup_ready=True)
         self.save('delete', 'mine.tfw', (self.saved()[0], 'mine.tfw'))
 
     def at_step(self, step, label):
@@ -507,7 +521,8 @@ class ImportNow(held.Held):
         self.assertTrue(self.queued.exists())
 
     def test_the_first_import_saves_the_factory_files_before_it(self):
-        self.first()
+        """Its steps count from 1, also after another plan."""
+        self.first(plan=True)
         logged = len(self.sim.log.read_text(errors='replace').splitlines())
         self.sim.set('a_slow_ms', 20)  # each file's dots seen
         state = [(slot.name, slot.read_bytes()) for slot in sorted(self.base.glob('state-*.json'))]
@@ -516,6 +531,8 @@ class ImportNow(held.Held):
         self.sim.settle()
         self.imported()
         self.assertEqual(self.dots(logged), 'the plan done, its dots never back')
+        steps = [x.split(' plan_now=')[1].split(' dots=')[0] for x in self.log()[logged:] if ' plan_now=' in x]
+        self.assertEqual([s for s in dict.fromkeys(steps) if s[0] != '0'], ['1 plan_steps=2', '2 plan_steps=2'])
         lit = [int(line.split('dots=')[1].split()[0]) for line in self.lines('bar shown: step=1 ')]
         self.assertTrue(any(0 < dots < 200 for dots in lit), lit)  # they follow the factory files' count
         self.assertEqual(max(lit), 200)
