@@ -206,7 +206,7 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'packs',
     title: 'Manage sound packs',
-    line: 'Install packs once and turn them on or off whenever you like. Every firmware shares them.',
+    line: 'Drop a pack on this site and press m4. Turn packs on or off whenever you like; every firmware shares them.',
   },
   {
     motif: 'workspace',
@@ -221,12 +221,12 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'undo',
     title: 'Change your mind',
-    line: 'Review upcoming changes and undo them individually before restarting.',
+    line: 'Review upcoming changes and undo them individually, or apply them all without booting.',
   },
   {
     motif: 'stock',
     title: 'Go back to stock',
-    line: "Uninstall XY Forever and return to the original OS. If you need a copy of the official 1.2.1 firmware, we'll let you know.",
+    line: 'XY Forever keeps a checked copy of 1.2.1 and shows what comes back before you uninstall. If anything is missing, we’ll let you know.',
   },
 ];
 
@@ -339,8 +339,8 @@ export default function HomePage() {
               Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              Keep <a href="#firmware">official releases</a>, <NoBreak>Open-XY</NoBreak>, and your own builds side by
-              side on your <OpXy />. Switch between them whenever you like.
+              Keep official releases, <NoBreak>Open-XY</NoBreak>, and your own builds side by side on your <OpXy />.
+              Switch between them whenever you like.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
@@ -360,12 +360,9 @@ export default function HomePage() {
               Official firmware. Without the <NoBreak>lock-in.</NoBreak>
             </h2>
             <p>
-              Install newer official firmware through XY Forever and keep the freedom to switch back to 1.2.1,{' '}
-              <NoBreak>Open-XY</NoBreak>, or your own builds whenever you like.
-            </p>
-            <p className="update-warning">
-              <strong>Use XY Forever’s firmware import for official updates.</strong> Updating through teenage
-              engineering’s updater can permanently remove your ability to run custom firmware.
+              Drop a newer official .tfw on this site to add it next to your other firmware. Switch back to 1.2.1,{' '}
+              <NoBreak>Open-XY</NoBreak>, or your own builds whenever you like. Updating to 1.2.5 or later with TE Boot
+              can’t be undone.
             </p>
           </div>
           <BootSequence />

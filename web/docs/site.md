@@ -5,9 +5,11 @@ How the web app's pages join up; the summary is in [the web app's README](../REA
 ## Home
 
 `src/pages/home.tsx`: owners first, then For developers. Its boot diagram goes from stock to XY Forever's menu once
-half in view, then boots each firmware in turn, the menu showing it (`src/assets/menu-*.png`, rendered from the device
+half in view, then boots each firmware in turn, the menu showing it (`src/assets/firmware-*.png`, rendered from the device
 code by `mise run web-menu`; a test fails while one is stale). Replay starts over; it resets once offscreen. Its dot
 pictures move only in view; reduced motion stills them.
+
+The feature cards come in multiples of three. The site never claims that packs install faster than with TE Boot.
 
 ## Between the pages
 

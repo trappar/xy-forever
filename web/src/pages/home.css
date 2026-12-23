@@ -103,22 +103,6 @@
   max-width: 32em;
   margin-top: 1em;
 }
-.home .subtitle a {
-  color: var(--color-primary);
-  text-decoration: underline;
-  text-underline-offset: 0.16em;
-}
-.home .update-warning {
-  border-left: 2px solid var(--color-primary);
-  padding-left: 16px;
-  margin-top: 1.5em;
-}
-.home .update-warning strong {
-  display: block;
-  font-weight: 500;
-  color: var(--color-primary);
-  margin-bottom: 0.3em;
-}
 .home .requirements span {
   display: block;
 }

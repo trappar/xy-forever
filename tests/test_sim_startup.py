@@ -120,6 +120,7 @@ class Startup(I.PackSetup):
         self.assertEqual(report['state'], 0, report)
         self.assertFalse((self.root / 'xy-forever/firmware' / SLOT).exists())
         self.assertEqual(json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'], '')
+        self.sim.settle()  # home shows the plan's end: m4 on the row from before it boots nothing and says nothing
         ended = lambda: self.lines('menu: plan ended, the menu stays: ')
         before = len(ended())
         self.press(F.M4)
