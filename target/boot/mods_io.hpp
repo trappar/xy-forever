@@ -51,8 +51,9 @@ uint32_t longest_ms();
 // why_free: the deleted packs' cleanup done now, on the screen (the free space got low); it ends in converge_note.
 // why_apply_stay: why_apply's plan whole (SHIFT + m4 on home), then converge_note: the menu stays, and the next boot
 // finds nothing left to do.
-// why_import: one firmware's upload (sv.target) unpacked now, as the next start would; it ends in converge_note. No
-// plan record: after a STOP, a cut or a failure the upload is still in the inbox, and the next start imports it.
+// why_import: one firmware's upload (sv.target) unpacked now, as the next start would, the factory files saved
+// first when no import has yet; it ends in converge_note. No plan record: after a STOP, a cut or a failure the upload is
+// still in the inbox, and the next start does what is left.
 enum Why : uint32_t {
     why_apply = 0,
     why_power_on,

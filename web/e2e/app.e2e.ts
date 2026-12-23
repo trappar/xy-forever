@@ -422,6 +422,7 @@ const LONG = 'Understudy with the longest name a firmware has';
 test('Firmware: queue a .tfw with its own name without changing startup, and show it only once', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
+  await relayHello(page, (info) => info.replace(/;proto=[^;]+/, ';proto=1.53')); // it leaves the import to the next start
   const path = join(simRoot, 'xy-forever/inbox/opxy-126.tfw');
   try {
     await page.goto(appUrl(`?sim=${simPort}`));

@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from sim_base import Driver
@@ -90,7 +91,8 @@ class Packages(Driver, unittest.TestCase):
         return dev
 
     @pytest.mark.sim
-    def test_queue_firmware_and_skip_duplicate(self):
+    @patch.object(firmware_tfw, '_unpack', return_value=(False, '', False))  # left to the next start
+    def test_queue_firmware_and_skip_duplicate(self, _):
         data = bytearray(9000)
         data[:4] = bytes.fromhex('babecafe')
         data[8:16] = bytes.fromhex('0100020006000000')

@@ -2,6 +2,7 @@
 stops it leaves the upload for the next start."""
 
 import json
+import shutil
 import unittest
 from unittest import mock
 
@@ -481,12 +482,110 @@ class ImportNow(held.Held):
         self.menu_again(startup_ready=True)
         self.assertEqual(device_jobs.converge(self.dev, device_jobs.IMPORT, 'opxy-126')[0], ids.S_BUSY)
 
-    def test_the_first_import_waits_for_a_start(self):
-        """It saves the factory files first: the start's plan does that."""
-        (self.base / 'content-official/managed.sha256').unlink()
-        self.assertIn('at the next start', self.send())
+    def first(self):
+        """No import has saved the factory files yet, and changes wait for the next start."""
+        self.listing = self.base / 'content-official/managed.sha256'
+        self.listing.unlink()
+        (self.inbox / 'mine.tfw').write_bytes(b'a sound pack' * 9)
+        self.queued.write_bytes(held.archive(self.wanted))
+        self.menu_again(startup_ready=True)
+        self.save('delete', 'mine.tfw', (self.saved()[0], 'mine.tfw'))
+
+    def at_step(self, step, label):
+        """The first import asked for, slowed, and seen in this step."""
+        self.first()
+        self.sim.set('a_slow_ms', 20)
+        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+
+        def there():
+            code, now = device_jobs.job_status(self.dev)
+            return code == ids.S_OK and (now['plan_step'], now['plan_steps'], now['plan_label']) == (step, 2, label)
+
+        self.until(there, label)
+        self.assertEqual(self.listing.exists(), step == 2)  # the factory files before anything of the import
+        self.assertFalse((self.library / 'opxy-126').exists())
+        self.assertTrue(self.queued.exists())
+
+    def test_the_first_import_saves_the_factory_files_before_it(self):
+        self.first()
+        state = [(slot.name, slot.read_bytes()) for slot in sorted(self.base.glob('state-*.json'))]
+        self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+        self.until(lambda: self.report().get('state') == 0, 'ended')
+        self.sim.settle()
+        self.imported()
+        self.assertEqual(self.listing.read_bytes(), adopt.official_list(self.files))
+        for path, data in self.files.items():
+            self.assertTrue((self.root / 'content' / path).samefile(self.blob(data)), path)
+        # what waits for the next start still waits
+        self.assertTrue((self.inbox / 'mine.tfw').exists())
+        self.assertEqual(self.saved()[1], 'mine.tfw')
+        self.assertEqual([(slot.name, slot.read_bytes()) for slot in sorted(self.base.glob('state-*.json'))], state)
+
+    def test_the_first_import_without_a_factory_list(self):
+        """OP-XY 1.2.1's list is made first; with no 1.2.1 either there are no factory files to save."""
+        for stock in True, False:
+            with self.subTest(stock=stock):
+                for listing in self.base.rglob('content.sha256'):
+                    listing.unlink()
+                if not stock:
+                    shutil.rmtree(self.library)
+                    self.library.mkdir()
+                self.first()
+                self.assertEqual(self.ask('opxy-126'), ids.S_OK)
+                self.until(lambda: self.report().get('state') == 0, 'ended')
+                self.sim.settle()
+                self.imported()
+                self.assertEqual(self.listing.exists(), stock)
+
+    def test_stop_while_the_factory_files_are_saved_leaves_the_upload(self):
+        """They are saved to the end, as at a start; the import does not begin."""
+        self.at_step(1, 'Saving factory content')
+        self.assertEqual(self.report()['job'], 0)
+        self.press(resume.STOP)
+        self.left('Stopped: the next start imports it.')
+        self.assertTrue(self.listing.exists())
         self.boot()
         self.entry('opxy-126', self.wanted)
+
+    def cut_then_start(self, step, label):
+        self.at_step(step, label)
+        cuts = self.sim.status()['cuts']
+        self.sim.set('cut_after', 3)
+        self.sim.set('a_slow_ms', 0)
+        self.until(lambda: self.sim.status()['cuts'] > cuts, 'the cut')
+        self.until(lambda: self.sim.status()['listening'], 'the restart')
+        self.dev = self.connect(startup_ready=True)
+        self.assertTrue(self.queued.exists())
+        self.assertEqual(self.listing.exists(), step == 2)
+        self.boot()
+        self.entry('opxy-126', self.wanted)
+        self.assertEqual(self.listing.read_bytes(), adopt.official_list(self.files))
+
+    def test_a_cut_while_the_factory_files_are_saved_leaves_both_to_the_next_start(self):
+        self.cut_then_start(1, 'Saving factory content')
+
+    def test_a_cut_in_the_first_import_leaves_it_to_the_next_start(self):
+        self.cut_then_start(2, 'Importing OP-XY 1.2.6')
+
+    def test_factory_files_that_cannot_be_saved_leave_the_upload(self):
+        """A blob name that is a hardlink of the live file (test_sim_firmware_held.py)."""
+        self.first()
+        for data in set(self.files.values()):
+            self.blob(data).unlink()
+        for name, path in {held.sha256(data): path for path, data in self.files.items()}.items():
+            self.assertEqual(self.sim.control('hardlink content/%s xy-forever/blobs/%s' % (path, name)), {'ok': True})
+            (self.root / 'content' / path).chmod(0o444)
+        self.menu_again(startup_ready=True)
+        said = []
+        firmware_tfw.add_firmware(self.dev, self.queued.read_bytes(), out=said.append)
+        self.assertEqual(
+            said[-1],
+            'OP-XY 1.2.6 (opxy-126): already queued (Could not save factory content). '
+            'The OP-XY unpacks it at the next start.',
+        )
+        self.assertEqual(self.report()['job'], 0)  # no job of the import's: its file is not to blame
+        self.assertTrue(self.queued.exists())
+        self.assertFalse(self.listing.exists())
 
 
 for name in [n for n in dir(held.Held) if n.startswith('test_')]:

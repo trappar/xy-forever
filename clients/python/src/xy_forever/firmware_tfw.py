@@ -156,7 +156,7 @@ def _unpack(dev, ident):
     file can never be imported)."""
     code, _ = package_store.unless_busy(dev, lambda: device_jobs.converge(dev, device_jobs.IMPORT, ident))
     if code:
-        return False, '', False  # the next start's: 1.2.1, the first import, or the OP-XY is busy
+        return False, '', False  # the next start's: 1.2.1, an older build's first import, or the OP-XY is busy
     for _ in range(2400):
         code, report = device_jobs.converge(dev, device_jobs.REPORT)
         if not code and report['state'] == device_jobs.ENDED:

@@ -48,27 +48,32 @@ class Parts(held.Held):
         self.sim.settle()
         return said[-1]
 
+    def queue(self, data=None):
+        """send, on an OP-XY that leaves the import to the next start."""
+        with held.next_start():
+            return self.send(data)
+
     def start(self):
         self.menu_again(startup_ready=True)
         self.boot()
 
     def test_only_the_parts_it_needs_are_sent(self):
-        self.assertIn('queued', self.send())
+        self.assertIn('queued', self.queue())
         parts = self.queued.read_bytes()
         self.assertLess(len(parts), 30_000)
         self.assertEqual(parts[:0x480], self.package[:0x480])
         self.assertEqual(
             tfw_parts.stored(self.dev, str(firmware_tfw.INBOX) + '/opxy-126.tfw', len(parts), self.package), parts
         )
-        self.assertIn('already queued', self.send())
+        self.assertIn('already queued', self.queue())
         self.blob(self.files['display/synth.svg']).unlink()  # it needs this one too by now
-        self.assertNotIn('already', self.send())
+        self.assertNotIn('already', self.queue())
         self.assertGreater(self.queued.stat().st_size, len(parts))
         self.start()
         self.entry('opxy-126', self.wanted)
 
     def test_a_file_gone_before_the_import_refuses_it_and_the_next_upload_has_it(self):
-        self.send()
+        self.queue()
         for path in self.files:
             if path == 'display/synth.svg':
                 (self.root / 'content' / path).unlink()
@@ -76,7 +81,7 @@ class Parts(held.Held):
         self.start()
         self.assertFalse((self.library / 'opxy-126').exists())
         self.assertRegex(self.events(), r'file set aside \| opxy-126.tfw \| %d\n' % ids.S_IMAGE)
-        self.assertIn('ready', self.send())  # imported at once: the start above saved the factory files
+        self.assertIn('ready', self.send())  # imported at once
         self.entry('opxy-126', self.wanted)
 
     def damage(self, path, data=None):
@@ -110,7 +115,7 @@ class Parts(held.Held):
 
     @pytest.mark.gate  # a start for each cut
     def test_added_again_an_installed_firmware_gets_its_stored_files_back(self):
-        self.send()
+        self.queue()
         self.assertEqual(self.pick('opxy-121'), ids.S_OK)
         self.written('opxy-121')
         self.start()
@@ -151,7 +156,7 @@ class Parts(held.Held):
 
     @pytest.mark.gate  # several starts
     def test_a_start_that_fails_on_a_stored_file_says_what_helps(self):
-        self.send()
+        self.queue()
         self.start()
         self.menu_again(startup_ready=True)
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
@@ -314,7 +319,7 @@ class Parts(held.Held):
         return answer
 
     def test_a_list_that_does_not_name_every_file_changes_nothing(self):
-        self.send()
+        self.queue()
         self.start()
         listing = self.library / 'opxy-126/content.sha256'
         listing.write_bytes(b''.join(listing.read_bytes().splitlines(True)[:-1]))
@@ -339,13 +344,13 @@ class Parts(held.Held):
         answers = iter([ids.S_BUSY])
         stage = self.dev.stage
         with patch.object(self.dev, 'stage', lambda data: next(answers, None) or stage(data)):
-            self.send()
+            self.queue()
         self.assertLess(self.queued.stat().st_size, 30_000)
 
     def test_a_package_it_cannot_plan_is_sent_whole(self):
         damaged = bytearray(self.package)
         damaged[-20] ^= 1  # the end of the ZIP directory
-        self.send(bytes(damaged))
+        self.queue(bytes(damaged))
         self.assertEqual(self.queued.read_bytes(), damaged)
         stock = held.archive(self.wanted, version=(1, 2, 1, 0))
         self.assertEqual(self.dev.stage(stock), 0)
