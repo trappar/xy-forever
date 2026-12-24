@@ -1,5 +1,5 @@
 // The app's frame. Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
-// Firmware, Content with its packs on, Mods, Files, Settings) and the OP-XY's status (free
+// Firmware, Content with its packs on, Mods, Files, Settings) and the OP-XY's status (the battery, free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.
@@ -8,6 +8,7 @@ import { PlayKey } from '@/components/play-key.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
 import { useIsMutating, useQuery } from '@tanstack/react-query';
 import { checkRecovery, recoverySupported } from 'xy-forever';
+import type { Battery } from 'xy-forever';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
@@ -18,7 +19,7 @@ import { bytesText } from '@/lib/size.ts';
 import { AskDialog } from '@/app/ask.tsx';
 import { useConnection } from '@/link/connection.ts';
 import { RecoveryOffer } from '@/manage/recovery.tsx';
-import { useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
+import { useBattery, useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
 import { disconnect, useAction } from '@/link/device.ts';
 import { openManage } from '@/link/detect.ts';
 import { navigatePath } from '@/app/routing.ts';
@@ -127,14 +128,38 @@ function Pages() {
   );
 }
 
-/** The OP-XY's status: its free space, and the link (working while a device action runs) with Disconnect. */
+/** The battery's state in words; while the OP-XY powers the computer, BatteryRow says so instead. */
+const chargeText = ({ percent, currentMa }: Battery) =>
+  currentMa > 0 ? 'charging' : percent === 100 ? 'full' : 'not charging';
+
+function BatteryRow({ battery }: { battery: Battery }) {
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="battery">
+      <div className="flex justify-between gap-2">
+        <span className="text-muted-foreground">Battery</span>
+        <span>
+          {battery.percent}%{!battery.powersComputer && ` ${chargeText(battery)}`}
+        </span>
+      </div>
+      {battery.powersComputer && (
+        <p role="status" className="m-0 pl-3 text-primary">
+          Powering your computer: replug USB
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The OP-XY's status: its battery, its free space, and the link (working while a device action runs) with Disconnect. */
 function Status() {
   const { sim } = useSearch({ strict: false });
   const working = useIsMutating() > 0;
   const outdated = useConnection((s) => s.outdated);
   const free = useFreeSpace(!outdated);
+  const battery = useBattery(!outdated);
   return (
     <section aria-label="OP-XY status" className="flex flex-col gap-[18px] border-t px-2.5 pt-[18px] text-sm">
+      {battery && <BatteryRow battery={battery} />}
       {free !== null && (
         <div className="flex flex-col gap-1.5" data-testid="free-space">
           <span className="text-muted-foreground">Free space</span>

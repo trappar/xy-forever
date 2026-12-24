@@ -7,6 +7,7 @@ import { OPEN_XY_ROOT } from 'xy-forever/app';
 import { useEffect } from 'react';
 import { MutationObserver, useQueries, useQuery } from '@tanstack/react-query';
 import {
+  batterySupported,
   CONTENT_DLC,
   LIBRARY_ROOT,
   XYF_ROOT,
@@ -17,11 +18,12 @@ import {
   isXyfError,
   libraryBases,
   packOn,
+  readBattery,
   readPacks,
   replaceable,
   savePackChanges,
 } from 'xy-forever';
-import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
+import type { BaseEntry, Battery, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
 import { useConnection } from '@/link/connection.ts';
 import { device, deviceBusy, queryClient } from '@/link/device.ts';
 import { checkSettings, sayNotSaved } from '@/manage/settings.ts';
@@ -47,6 +49,22 @@ export async function readSpace(): Promise<Space | null> {
 
 export const useFreeSpace = (enabled: boolean) =>
   useQuery({ queryKey: ['space'], queryFn: readSpace, enabled }).data ?? null;
+
+/** How often the battery is read: the OP-XY reads its own once a minute, and at once when USB changes. */
+const BATTERY_MS = 15_000;
+/** battery.get; null with an XY Forever that has none, and until the OP-XY has a reading. While it is busy, the last. */
+export async function readBatteryNow(): Promise<Battery | null> {
+  const client = device();
+  if (!batterySupported(client)) return null;
+  try {
+    return await readBattery(client);
+  } catch (error) {
+    if (isXyfError(error, 'busy')) return queryClient.getQueryData<Battery | null>(['battery']) ?? null;
+    throw error;
+  }
+}
+export const useBattery = (enabled: boolean) =>
+  useQuery({ queryKey: ['battery'], queryFn: readBatteryNow, enabled, refetchInterval: BATTERY_MS }).data ?? null;
 
 export interface Packs {
   readonly packs: readonly ContentPack[];

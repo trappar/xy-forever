@@ -12,6 +12,7 @@ import {
   decodeScreen,
   freeSpace,
   isXyfError,
+  readBattery,
   setStartup,
   settingsGet,
   settingsSet,
@@ -55,6 +56,10 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     const user = await freeSpace(client, 'user');
     expect(user).toBeGreaterThan(0);
     expect(user).toBeLessThan(8 * 2 ** 30);
+  });
+
+  test('the battery, as the simulator reports it', async () => {
+    expect(await readBattery(client)).toMatchObject({ percent: 82, currentMa: 640, powersComputer: false });
   });
 
   test('settings: read, one changed as its knob would (in effect at once, then saved), put back', async () => {
