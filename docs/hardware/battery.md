@@ -4,8 +4,8 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 
 The PSoC runs the charger, the fuel gauge and the USB-C port by itself, in the stock bootloader's menu as in the OS: the
 OP-XY charges there too. B talks to it over the PSoC link (`0x88a522cc`, keys and knobs:
-[devices](devices.md#keys-b-through-the-psoc)). XY Forever asks and never sets: no charger register, current, limit or
-port role ([SAFETY](../SAFETY.md)). The menu's side: `target/ui/battery.hpp`.
+[devices](devices.md#keys-b-through-the-psoc)). XY Forever sets no charger register, current or limit, and has
+the port's roles agreed anew only by `0x96` ([SAFETY](../SAFETY.md)). The menu's side: `target/ui/battery.hpp`.
 
 ## Messages
 
@@ -19,6 +19,7 @@ returns without waiting; answers come into the receive queue the knob reader wal
 | `0x33` | to the PSoC | none: asks for the USB-C power |
 | `0x35` | answer | 0: the OP-XY takes power, or has no cable; 1: it supplies the computer. Then its input limit in 10 mA |
 | `0x4d` | from the PSoC | the USB port's status changed |
+| `0x96` | to the PSoC | none: drops the USB-C port and agrees the roles anew, trying to take power first |
 | `0x40` | to the PSoC | the side LED: 3, red, green, blue |
 
 The menu asks for both at its start, once a minute, and when USB changes (a `0x4d` or a bus reset): at once, and again
@@ -27,8 +28,18 @@ The menu asks for both at its start, once a minute, and when USB changes (a `0x4
 ## Which way the power goes
 
 The OP-XY and a computer can each supply the other over USB-C. The two agree who does when the cable goes in, and keep
-to it until it comes out. When it falls to the OP-XY, it empties its battery into the computer while plugged in: replug the
-cable. `battery::set_supplies` is the one place the menu learns the direction.
+to it until it comes out. When it falls to the OP-XY, it empties its battery into the computer while plugged in.
+`battery::set_supplies` is the one place the menu learns the direction; `battery::correct` then sends `0x96`, stock's own
+message for it, and reads again 3 s after the last USB change:
+
+- At most 3 times for one connection, then the warning stays: a device that can only take power (a phone) refuses each
+  time. A USB change within 10 s of a `0x96` is its own; a later one is a new connection, with 3 tries again.
+- USB is gone for 1.1 to 1.3 s, so it waits until nothing uses USB (`usb_menu::usb_quiet`): no transfer, install, job,
+  boot, open write window or question on screen, and 10 s without an MTP command or a serial request. `battery.get`,
+  `config.get` and `settings.get` do not count: the website repeats them for as long as its page is open.
+
+On an OP-XY `0x96` ended with it taking power 20 of 20 times, each from the right direction (2026-12-24); from the wrong
+one it is untested.
 
 ## Side LED
 

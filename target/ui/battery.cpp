@@ -39,19 +39,21 @@ void led_pass(uint32_t now) {
 
 void start(bool on) {
     for (uint32_t i = 0; i != sizeof(state) / 4; ++i) reinterpret_cast<uint32_t*>(&state)[i] = 0;
+    changed(state, clock::ms()); // the port may still be settling: read at once and again then
     led_sent = led_none;
     enabled = on ? 1u : 0u;
 }
 void take(uint32_t type, uint32_t payload, uint32_t length) {
     frame(state, type, XYF_PTR(const volatile uint8_t*, payload), length, clock::ms());
 }
-void pass(uint32_t bus) {
+void pass(uint32_t bus, bool quiet) {
     if (!enabled) return;
     const uint32_t now = clock::ms();
     if (due(state, now, bus)) {
         send(ask_battery, 0, 0);
         send(ask_power, 0, 0);
     }
+    if (correct(state, now, quiet)) send(ask_roles, 0, 0);
     led_pass(now);
 }
 uint32_t mark() { return known(state, clock::ms()) ? mark(state) : 0u; }

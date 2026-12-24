@@ -327,7 +327,8 @@ bool menu_pass(Result& r, Menu& m) {
     XYF_LAP(lap_settings);
     turn_knobs(ms_since(r.start_cycles)); // after the stock poll
     XYF_LAP(lap_knobs);
-    xyf::battery::pass(xy_forever::usb_menu::usb_resets()); // its answers came with the knobs' frames
+    xyf::battery::pass(xy_forever::usb_menu::usb_resets(), // its answers came with the knobs' frames
+                       !app_action && !boot_waits && xy_forever::usb_menu::usb_quiet());
     held_step(r);
     if (home_step(r)) return false;
     XYF_LAP(lap_receive);

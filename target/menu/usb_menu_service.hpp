@@ -52,6 +52,11 @@ uint32_t clock_ms();
 // A valid request (any but battery.get, hello and diag.status too) came within host_activity_ms: the screen saver counts
 // it as activity (key_ui), so it never spends the menu loop's time on frames while a host talks to the device.
 bool host_requested();
+// Nothing uses USB, so it may go for a moment (battery.hpp's 0x96): no transfer, install, job, boot, open or closing
+// write window, save waiting or question on screen, and for host_quiet_ms no MTP command and no serial request but
+// those the website repeats by itself while it only shows the device (battery.get, config.get, settings.get).
+static const uint32_t host_quiet_ms = 10000;
+bool usb_quiet();
 // b: the menu has USB on. A lost link then keeps the menu: USB still answers (commands
 // that need a get link) until a power cycle; b never resets itself on it.
 bool home_usb();
