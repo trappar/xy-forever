@@ -211,6 +211,9 @@ struct Shared {
     static const uint32_t real_keys = 64;
     uint32_t real_key[real_keys];
     std::atomic<uint32_t> real_head, real_tail;
+    // The battery as the PSoC tells it (control "battery"): battery_silent: it answers nothing; led: the side LED's
+    // colour as B's last message set it (r << 16 | g << 8 | b; status led; -1: none).
+    std::atomic<int32_t> battery_silent, battery_percent, battery_ma, battery_supplies, battery_limit_ma, led;
     uint8_t otp_field[16][64];
     uint8_t otp_length[16];
     char swap_path[240];
@@ -283,7 +286,8 @@ void board_advance(int client, int64_t ms); // control "advance MS": answered on
 void board_settle(int client); // control "settle": answered once the clock stands still
 void board_idle_wall(); // --idle-wall: idle device time follows the host's (interactive only)
 void board_forget(int client);
-std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob, realkey
+std::string input_command(const std::string& line, const char* verb); // host/sim/key_ui.cpp: knob, realkey, battery
+void psoc_message(uint32_t type, const uint8_t* payload, uint32_t length); // B to the PSoC (host/sim/key_ui.cpp)
 void link_cost(uint32_t bytes); // a link message's transfer time
 void board_reset_flight(int which); // processor which stopped: its link messages are gone
 void host_start(); // processor start: this thread is main

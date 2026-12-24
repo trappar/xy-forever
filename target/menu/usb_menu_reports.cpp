@@ -11,6 +11,7 @@
 #include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_pack_plan.hpp"
 #include "menu/usb_menu_uninstall.hpp"
+#include "ui/battery.hpp"
 namespace usb_service {
 // Required package/state/space reports. Package hashes are streamed one IO per menu pass.
 // The completed-job workspace is reusable; last job.status and MTP's slot remain intact.
@@ -319,6 +320,24 @@ void storage_space_product(U32 a, U32 b, U32& hi, U32& lo) {
     const U32 mid = (ll >> 16) + (lh & 0xffffu) + (hl & 0xffffu);
     lo = (ll & 0xffffu) | (mid << 16);
     hi = hh + (lh >> 16) + (hl >> 16) + (mid >> 16);
+}
+// The battery's last reading (battery.hpp), from RAM: nothing is asked of the PSoC here.
+void battery_get(uint8_t seq, const uint8_t* payload, U32 length) {
+    const U32 code = length != 4 ? P::s_bad_request : P::get32(payload) != 1 ? P::s_unsupported : P::s_ok;
+    result.last_status = code;
+    if (code != P::s_ok) {
+        status_only(P::t_battery_get, seq, code);
+        return;
+    }
+    const xyf::battery::State& s = xyf::battery::state;
+    const U32 clock = xyf::clock::ms();
+    const bool known = xyf::battery::known(s, clock);
+    const U32 words[] = {
+        code,       1,          known ? 1u : 0u,     s.percent, U32(s.current_ma), s.voltage_mv, U32(s.temperature_c),
+        s.supplies, s.limit_ma, clock - s.battery_ms};
+    uint8_t* const p = files;
+    for (U32 i = 0; i != sizeof(words) / sizeof(words[0]); ++i) P::put32(p + 4 * i, known || i < 3 ? words[i] : 0u);
+    send(P::t_battery_get, seq, p, sizeof(words));
 }
 // An optional second word names the storage, 0 system (/yaffs2), 1 user (/fat32); without it, system.
 void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {

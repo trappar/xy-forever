@@ -454,6 +454,7 @@ static const Command commands[] = {
     {P::t_package_list, package_list},
     {P::t_state_get, state_get},
     {P::t_storage_space, storage_space},
+    {P::t_battery_get, battery_get},
     {P::t_job_status, job_status},
     {P::t_job_cancel, job_cancel},
     {P::t_config_get, config_get},
@@ -538,8 +539,10 @@ static U32 home_receive_chunk() {
         if (type != P::t_write_data) stream_settle(); // a streamed write's piece left out on A, collected first
         if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
         if (type != P::t_list_dir) list_end(); // a listing's folder too
-        host_framed = 1;
-        host_frame_ms = now(); // the USB mark
+        if (type != P::t_battery_get) { // a battery reading is no activity: no USB mark, the screen saver stays
+            host_framed = 1;
+            host_frame_ms = now(); // the USB mark
+        }
         if (transfer_type(type) || type == P::t_screen) serial_ms = host_frame_ms | 1u; // the short pause
         bool off = false; // USB mode MTP refuses it
         off = type != P::t_hello && serial_refuses(type);

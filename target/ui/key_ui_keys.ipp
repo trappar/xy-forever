@@ -41,8 +41,10 @@ const char* volatile usb_drawn_line XYF_DATA = 0;
 const char* volatile image_drawn XYF_DATA = 0;
 volatile uint32_t menu_screen XYF_DATA = 0;
 volatile uint32_t trust_drawn XYF_DATA = 0; // the question on screen
+volatile uint32_t battery_drawn XYF_DATA = 0; // the battery's mark and warning on screen (battery.hpp view)
 bool usb_view_changed() {
     if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0)) return true;
+    if (xyf::battery::view() != battery_drawn) return true;
     return xy_forever::usb_menu::host_marks() != usb_drawn || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
            (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
 }

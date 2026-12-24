@@ -97,6 +97,9 @@ A_OBJECT_CALLERS = ('11object_name', '11object_stat')
 FILE_STAGING = (0x8B800000, 0x8C000000)
 # Stock entry points reached from the key UI (all inside KEY_UI spans).
 KEY_UI_CALLS = {'88a245dc', '88a24922', '88a35e82', '88a3426a', '889eed4c', '889efa6a'}
+# The battery's messages to the PSoC (battery.cpp): stock's send without a wait, an L1 instruction target, so allowed by
+# address only, like PEER_L1_CALLS.
+BATTERY_L1_CALLS = {'11a070c0'}
 # Stock entry points reached from the peer link probe (peer_services.cpp).
 # DDR targets lie inside its identity() CRC spans; the two L1 instruction targets
 # (11a04f78 GPIO direction, 11a0060c request submit) cannot be read by cold data
@@ -758,6 +761,7 @@ def verify(out, boot):
     allowed_targets = (
         {'040201c4', '88a346a6', '88a3477a', 'indirect'}
         | KEY_UI_CALLS
+        | BATTERY_L1_CALLS
         | PEER_CALLS
         | STORAGE_CALLS
         | remote_calls
@@ -820,6 +824,8 @@ def verify(out, boot):
     check_key_ui_spans(boot)
     require(has('xy_forever_key_ui'), 'Key UI hook missing')
     require(KEY_UI_CALLS <= targets, 'Key UI lacks expected stock calls')
+    require(BATTERY_L1_CALLS <= targets, 'Battery lacks its stock send')
+    check_scoped_calls(raw, BATTERY_L1_CALLS, 'battery', ('battery',), 'Battery message')
     # The stock text console (replaced by the XY Forever UI) is not an allowed target.
     require(not {'889eeab2', '889eea28'} & targets, 'XY Forever UI still calls the stock console')
     require(not has('peer_probe'), 'Menu link links the peer probe')
@@ -1027,6 +1033,7 @@ CORE_MODULES = (
     'retained_lookup',
     'key_ui',
     'knob_input',
+    'battery',
     'boot_services',
     'storage_server',
     'file_engine',
@@ -1115,6 +1122,7 @@ MODULE_OBJECTS = (
     'retained_lookup',
     'key_ui',
     'knob_input',
+    'battery',
     'gfx',
     'pages',
     'frame',

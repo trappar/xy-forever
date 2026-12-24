@@ -224,6 +224,44 @@ void label_at(uint16_t* fb, uint32_t i, const char* label, Color color) {
 }
 }
 
+namespace {
+void text_mark(uint16_t* fb, int x, int y, const char* s, bool hollow) {
+    fill(fb, x, y, mark_w, mark_h, accent);
+    if (hollow) fill(fb, x + 1, y + 1, mark_w - 2, mark_h - 2, black);
+    font::draw(fb, x + ((mark_w - font::width(s, font::tiny)) >> 1), y + 11, s, font::tiny, hollow ? accent : black,
+               hollow ? black : accent);
+}
+// The bolt, 7 x 10 px (bit 7: the left column).
+const uint8_t bolt[10] = {0x08, 0x18, 0x18, 0x30, 0x7c, 0x7c, 0x18, 0x30, 0x30, 0x20};
+void draw_bolt(uint16_t* fb, int x, int y, Color c) {
+    for (int j = 0; j != 10; ++j)
+        for (int i = 0; i != 7; ++i)
+            if (bolt[j] >> (7 - i) & 1) fill(fb, x + i, y + j, 1, 1, c);
+}
+// The body is 26 px wide, the tip the last 2.
+void battery_mark(uint16_t* fb, int x, int y, uint32_t mark) {
+    static const Color red = 0xf986, frame = 0x8c51, level = 0xad55, sign = 0xffff;
+    const bool low = mark & battery_low;
+    const Color edge = low ? red : frame;
+    const int filled = int((mark & battery_level) * 235u + 32u) >> 6; // 22 px * steps / 6: 4, 7, 11, 15, 18, 22
+    fill(fb, x, y, 26, mark_h, edge);
+    fill(fb, x + 1, y + 1, 24, mark_h - 2, black);
+    fill(fb, x + 26, y + 4, 2, 6, edge);
+    fill(fb, x + 2, y + 2, filled, mark_h - 4, low ? red : level);
+    if (!(mark & battery_charging)) return;
+    draw_bolt(fb, x + 8, y + 2, black); // its edge, over the level
+    draw_bolt(fb, x + 10, y + 2, black);
+    draw_bolt(fb, x + 9, y + 1, black);
+    draw_bolt(fb, x + 9, y + 3, black);
+    draw_bolt(fb, x + 9, y + 2, sign);
+}
+}
+void marks(uint16_t* fb, int right, int y, const Chrome& c) {
+    if (c.mtp) text_mark(fb, right - marks_w, y, "MTP", c.mtp_hollow);
+    if (c.usb) text_mark(fb, right - battery_w - mark_gap - mark_w, y, "USB", c.hollow);
+    if (c.battery) battery_mark(fb, right - battery_w, y, c.battery);
+}
+
 void blank_frame(Frame& f, const char* title, const Chrome* chrome) { // field by field: no memset in the cold build
     f.title = title;
     f.detail = 0;
@@ -237,37 +275,50 @@ void blank_frame(Frame& f, const char* title, const Chrome* chrome) { // field b
     f.list_keep = 0;
 }
 
+namespace {
+const int shift_w = 40;
+// The right edge of a page's header, beside the marks: they keep their places, lit or not (home's are above its text).
+const int beside_marks = frame_w - 4 - marks_w - 8;
+}
+int detail_right(const Frame& f) {
+    if (!f.title) return f.shift ? frame_w - 52 : x1 - 4;
+    const int right = f.chrome ? beside_marks : x1 - 4;
+    return f.shift ? right - shift_w - 8 : right;
+}
+
 uint32_t frame_rows(const Frame& f) { return f.title ? 7u : 6u; }
 
 void draw_frame(uint16_t* fb, const Frame& f) {
     clear(fb, black);
     const bool tall = !f.title;
     const int base = tall ? 30 : 19, line = tall ? 44 : 26, top = tall ? frame_rows_top_home : frame_rows_top;
-    // The bottom line: the activity or a note in accent, else the foot in grey (where the rows leave room). A note
-    // takes the last row's place: the lists show one row fewer, so a list's rail and its selection end above it.
+    // The bottom line: the activity, a note or the power warning in accent, else the foot in grey (where the rows leave
+    // room). One of the first three takes the last row's place: the lists show one row fewer, so a list's rail and its
+    // selection end above it.
     char said[128];
     const char* note = f.chrome && f.chrome->activity && *f.chrome->activity ? f.chrome->activity :
                        f.line                                                ? plain(said, sizeof(said), f.line) :
                                                                                0;
-    if (note && !*note) note = 0;
+    if (!note || !*note) note = f.chrome ? f.chrome->power : 0;
     const uint32_t rows = frame_rows(f) - (note ? 1u : 0u);
     // The header: the logo or the title, the marks, the shift mark, the detail, the divider.
     if (tall) logo(fb, 8, 5, accent, white);
-    else font::draw(fb, 8, base, f.title, font::body, tone::fg, black, 300);
+    else {                                       // cut before it reaches the detail or the marks
+        const int taken = f.detail && *f.detail ? font::width(f.detail, font::small) + 12 : 0;
+        font::draw(fb, 8, base, f.title, font::body, tone::fg, black, detail_right(f) - taken - 8);
+    }
     const Chrome* ch = f.chrome;
-    if (ch && (ch->usb || ch->mtp))
-        usb_mark(fb, frame_w - 4, tall ? 3 : 8, ch->usb, ch->mtp, ch->hollow, ch->mtp_hollow);
-    int right = x1 - 4;
+    if (ch) marks(fb, frame_w - 4, tall ? 2 : 6, *ch);
     if (f.shift) {
-        const int sy = tall ? 17 : 6;
-        fill(fb, frame_w - 44, sy, 40, 14, tone::fg);
+        const int sx = tall ? frame_w - 4 - shift_w : detail_right(f) + 8, sy = tall ? 18 : 6;
+        fill(fb, sx, sy, shift_w, 14, tone::fg);
         const int w = font::width("shift", font::tiny);
-        font::draw(fb, frame_w - 24 - (w >> 1), sy + 11, "shift", font::tiny, black, tone::fg);
-        right = frame_w - 52;
-    } else if (!tall && ch && (ch->usb || ch->mtp)) right = frame_w - 4 - marks_w - 8;
+        font::draw(fb, sx + 20 - (w >> 1), sy + 11, "shift", font::tiny, black, tone::fg);
+    }
     if (f.detail && *f.detail) {
         const int w = font::width(f.detail, font::small);
-        font::draw(fb, right - w, base, f.detail, font::small, f.detail_bad ? tone::accent : tone::dim, black);
+        font::draw(fb, detail_right(f) - w, base, f.detail, font::small, f.detail_bad ? tone::accent : tone::dim,
+                   black);
     }
     fill(fb, 0, line, frame_w, 1, tone::divider);
     // The columns, packed to the left.

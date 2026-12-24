@@ -183,6 +183,23 @@ class HostProbeTest(unittest.TestCase):
             ['system: 3145728 bytes free (3.0 MiB)', 'user: 5242880 bytes free (5.0 MiB)'],
         )
 
+    def test_battery(self):
+        def reply(*words):
+            return unittest.mock.Mock(call=lambda *_: (0, struct.pack('<3IiIi3I', 1, *words)))
+
+        for words, line in (
+            (
+                (1, 82, 640, 4050, 31, 0, 1200, 500),
+                'battery: 82%, +640 mA, 4050 mV, 31 C; takes at most 1200 mA over USB',
+            ),
+            (
+                (1, 61, -970, 3900, -2, 1, 0, 500),
+                'battery: 61%, -970 mA, 3900 mV, -2 C; powers the computer: replug USB',
+            ),
+        ):
+            self.assertEqual(self.run_lines(host_probe.battery, reply(*words)), [line + ' (read 0.5 s ago)'])
+        self.assertEqual(self.run_lines(host_probe.battery, reply(*[0] * 8)), ['battery: not known'])
+
     def test_layouts_match_the_device_headers(self):
         knob = (ROOT / 'target/ui/knob_input.hpp').read_text()
         self.assertIn('log_events = %d;' % census.INPUT_EVENTS, knob)

@@ -1,0 +1,43 @@
+# Hardware and stock-code facts: battery, USB-C power, side LED
+
+Part of [Hardware and stock-code facts](../HARDWARE.md).
+
+The PSoC runs the charger, the fuel gauge and the USB-C port by itself, in the stock bootloader's menu as in the OS: the
+OP-XY charges there too. B talks to it over the PSoC link (`0x88a522cc`, keys and knobs:
+[devices](devices.md#keys-b-through-the-psoc)). XY Forever asks and never sets: no charger register, current, limit or
+port role ([SAFETY](../SAFETY.md)). The menu's side: `target/ui/battery.hpp`.
+
+## Messages
+
+Numbers are big-endian. Stock's send, `11a070c0(link, type, payload, length, flag, 0xff, 0xff)`, copies the payload and
+returns without waiting; answers come into the receive queue the knob reader walks.
+
+| Type | Direction | Payload |
+|---|---|---|
+| `0x36` | to the PSoC | none: asks for the battery |
+| `0x37` | answer | battery present, percent, temperature in °C, current in mA (int16, into the battery), voltage in mV |
+| `0x33` | to the PSoC | none: asks for the USB-C power |
+| `0x35` | answer | 0: the OP-XY takes power, or has no cable; 1: it supplies the computer. Then its input limit in 10 mA |
+| `0x4d` | from the PSoC | the USB port's status changed |
+| `0x40` | to the PSoC | the side LED: 3, red, green, blue |
+
+The menu asks for both at its start, once a minute, and when USB changes (a `0x4d` or a bus reset): at once, and again
+3 s later, when the port has agreed its role. A reading older than 3 minutes counts as none.
+
+## Which way the power goes
+
+The OP-XY and a computer can each supply the other over USB-C. The two agree who does when the cable goes in, and keep
+to it until it comes out. When it falls to the OP-XY, it empties its battery into the computer while plugged in: replug the
+cable. `battery::set_supplies` is the one place the menu learns the direction.
+
+## Side LED
+
+The OS shows orange while charging below 90%, red below 15%, else green. The stock bootloader's own code (`88a25700`, its
+last colour at `0x8807d7c8`) has only green and red, so the menu sends the OS's colour with the same message while the
+power state (`0x88a1cdb4`) is `0x10`, on. In any other state the LED is stock's.
+"Charging" is a current into the battery while the OP-XY does not supply.
+
+## The menu's battery mark
+
+Home and every page show it at the top right, in six steps (the nearest sixth, one at least), with the bolt while it is
+"charging" and in red where the LED is red. Without a reading it is not drawn. `xyf-host` and the website show the percent.

@@ -139,15 +139,22 @@ class UiScreensTest(unittest.TestCase):
         """After its first frame a saver frame clears the mark's old box and draws the new one: the same pixels
         as a whole new frame (bounces and colour changes included), touching only the columns of the two boxes."""
         whole = P.framebuffer(self.lib)
-        for frames, then in ((0, 1), (5, 40), (180, 30), (370, 300)):
-            *_, frm, to = self.lib.ui_render_saver(self.fb, frames, then)
-            x, y, w, *_ = self.lib.ui_render_saver(whole, frames + then, 0)
+        for frames, then, warns in (
+            (0, 1, False),
+            (5, 40, False),
+            (180, 30, False),
+            (370, 300, False),
+            (180, 30, True),  # with the power warning under the mark
+            (370, 300, True),
+        ):
+            *_, frm, to = self.lib.ui_render_saver(self.fb, frames, then, warns)
+            x, y, w, *_ = self.lib.ui_render_saver(whole, frames + then, 0, warns)
             self.assertEqual(self.fb, whole)
             self.assertLessEqual(to - frm, w)  # one px a frame: the two boxes overlap
             self.assertTrue(frm <= x and x + w - 1 <= to)
 
     def test_a_note_keeps_clear_of_a_long_list(self):
-        """A page's note (its bottom line) under a list that scrolls: the list ends above it, its scroll rail and
+        """A page's note, or the power warning (its bottom line), under a list that scrolls: the list ends above it, its scroll rail and
         the selected row too (the Firmware page's note ran across the rail, and covered the last row selected)."""
         OUTLINE, RAIL, THUMB, NOTE_TOP = 0xDEDB, 0x39C7, 0xF79E, 167
 
@@ -168,14 +175,21 @@ class UiScreensTest(unittest.TestCase):
                 if self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
             }
 
+        self.addCleanup(self.lib.ui_battery, -1, False)
+        self.lib.ui_battery(61, False)
         plain = drawn(b'')
         rail = [x for x in range(P.WIDTH) if sum(plain.get((x, y)) in (RAIL, THUMB) for y in range(P.HEIGHT)) > 150]
         self.assertEqual(len(rail), 1, rail)  # the list scrolls: its rail (and thumb), a line down the rows
         noted = drawn(b'Packs unreadable: storage busy')
+        self.lib.ui_battery(61, True)
+        self.assertEqual(drawn(b'Packs unreadable: storage busy'), noted)  # the page's note comes first
+        warned = drawn(b'')
+        self.assertNotEqual(warned, noted)
         rail_x = rail[0]
-        self.assertEqual(max(y for (x, y), v in noted.items() if x == rail_x and v in (RAIL, THUMB)), NOTE_TOP - 2)
-        self.assertLess(max(y for (_, y), v in noted.items() if v == OUTLINE), NOTE_TOP)  # the selected row shows
-        self.assertTrue(any(v == OUTLINE for v in noted.values()))
+        for page in (noted, warned):
+            self.assertEqual(max(y for (x, y), v in page.items() if x == rail_x and v in (RAIL, THUMB)), NOTE_TOP - 2)
+            self.assertLess(max(y for (_, y), v in page.items() if v == OUTLINE), NOTE_TOP)  # the selected row shows
+            self.assertTrue(any(v == OUTLINE for v in page.values()))
 
     def test_device_strings_fit_the_screen(self):
         # 6 px per character per scale unit; message lines use scale 1.

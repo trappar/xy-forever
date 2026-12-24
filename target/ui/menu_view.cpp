@@ -112,8 +112,8 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     ui::draw_frame(fb, f);
     if (f.detail &&
         (s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing)) {
-        // a storage wait blinks one dot (the Dots design's) 8 px left of the header's text (draw_frame's right)
-        const int right = f.shift ? 480 - 52 : 474, w = ui::font::width(f.detail, ui::font::small);
+        // a storage wait blinks one dot (the Dots design's) 8 px left of the header's text
+        const int right = ui::detail_right(f), w = ui::font::width(f.detail, ui::font::small);
         ui::dot(fb, right - w - 8 - ui::dot_px, 22, s.wait_phase & 1u ? ui::tone::dim_accent : ui::tone::accent);
     }
 }

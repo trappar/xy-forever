@@ -153,6 +153,7 @@ class DeviceGuardTest(unittest.TestCase):
             ('stage.data', bytes(5)),
             ('stage.end', b''),
             ('storage.space', u32(1)),
+            ('battery.get', u32(1)),
             ('storage.space', u32(1) + u32(1)),  # 1.44: the user storage
             ('device.reboot', b''),
             ('device.reboot', u32(2)),

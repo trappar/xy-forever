@@ -56,11 +56,13 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     usb_drawn = marks;
     usb_drawn_line = activity;
     namespace U = xy_forever::usb_menu;
-    const Chrome chrome = {U::version_label(), (marks & 1u) != 0, activity,         (marks & 2u) != 0,
-                           U::image_label(),   (marks & 4u) != 0, (marks & 8u) != 0};
+    const Chrome chrome = {U::version_label(), (marks & 1u) != 0,    activity,
+                           (marks & 2u) != 0,  U::image_label(),     (marks & 4u) != 0,
+                           (marks & 8u) != 0,  xyf::battery::mark(), xyf::battery::warning()};
+    battery_drawn = xyf::battery::view();
     image_drawn = chrome.image;
     if (kind == xs::crash) {                         // key_ui_crash.ipp: the marks off (USB no longer answers)
-        const Chrome still = {chrome.version, false, 0, false, chrome.image, false};
+        const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0};
         xyf::crash::draw(fb, crash_text, &still);        // in the frame; the cause and address big
         return;
     }
@@ -76,8 +78,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         const char* message = xy_forever::usb_menu::uninstall_message();
         if (!message) message = ""; // (ended since screen_kind asked)
         log_shown(message);
-        const Chrome quiet = {chrome.version, chrome.usb,       0, chrome.mtp, chrome.image,
-                              chrome.hollow,  chrome.mtp_hollow}; // its line once
+        const Chrome quiet = {chrome.version,    chrome.usb,     0,           chrome.mtp, chrome.image, chrome.hollow,
+                              chrome.mtp_hollow, chrome.battery, chrome.power}; // its line once
         if (draw_uninstall(fb, message, quiet)) return;
         const char* const lines[1] = {message}; // its end: m1 (PLAY, STOP) back
         draw_lines(fb, "uninstall failed", lines, 1, "", &quiet, "back");
@@ -87,7 +89,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         const char* const lines[4] = {service_lines[0], service_lines[1], service_lines[2], service_lines[3]};
         draw_lines(fb, service_title, lines, 4, service_foot, &chrome);
     } else if (kind == xs::progress) {                // the progress screen, from the home menu
-        const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false, false}; // no USB mark in a boot
+        const Chrome quiet = {chrome.version, false, 0, false, chrome.image,
+                              false,          false, 0, 0}; // no USB mark in a boot
         if (!xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame) && !where_shown)
             flush_to = 0;
         return;

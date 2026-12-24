@@ -1,0 +1,77 @@
+"""In the simulator: the battery (battery.get, protocol 1.57), the side LED's colour and the menu's warning while the
+OP-XY powers the computer, as its PSoC answers (control battery). Needs clang++ and the private stock 1.2.1 images
+(skipped without them). No device access."""
+
+import struct
+import unittest
+
+import pytest
+import test_simulator as T
+
+from xy_forever import usb_proto as P
+
+ORANGE, GREEN, RED = 0x965300, 0x00C800, 0xC80000
+WARNING = 'powering your computer: replug USB'
+
+
+@unittest.skipIf(T.UNAVAILABLE, T.UNAVAILABLE)
+class BatteryTest(T.Driver, unittest.TestCase):
+    setUpClass = classmethod(T.SimulatorTest.setUpClass.__func__)
+    tearDownClass = classmethod(T.SimulatorTest.tearDownClass.__func__)
+    setUp, tearDown = T.SimulatorTest.setUp, T.SimulatorTest.tearDown
+    connect, wait = T.SimulatorTest.connect, T.SimulatorTest.wait
+
+    def battery(self, dev):
+        """(known, percent, mA, supplies, limit mA)"""
+        code, body = dev.call(P.ids.BATTERY_GET, struct.pack('<I', 1))
+        self.assertEqual((code, len(body)), (0, 36))
+        version, known, percent, ma, _, _, supplies, limit, _ = struct.unpack('<3IiIi3I', body)
+        self.assertEqual(version, 1)
+        return known, percent, ma, supplies, limit
+
+    def log(self):
+        return (self.dir / 'log.txt').read_text(errors='replace')
+
+    def told(self, *state):
+        """The PSoC reports state and that USB changed; the menu has read it."""
+        self.assertTrue(self.sim.control(' '.join(map(str, ('battery', *state)))).get('ok'))
+        self.sim.advance(600)
+
+    @pytest.mark.sim
+    def test_states_led_and_warning(self):
+        dev = self.connect(startup_ready=True)
+        self.assertEqual(self.battery(dev), (1, 82, 640, 0, 1200))
+        self.assertEqual(self.sim.status()['led'], ORANGE)
+        self.assertNotIn(WARNING, self.log())
+        for state, reply, led in (
+            ((95, 200), (1, 95, 200, 0, 1200), GREEN),
+            ((12, -300), (1, 12, -300, 0, 1200), RED),
+            ((61, -970, 1), (1, 61, -970, 1, 0), GREEN),  # the direction has no colour
+        ):
+            self.told(*state)
+            self.assertEqual(self.battery(dev), reply)
+            self.assertEqual(self.sim.status()['led'], led)
+        self.assertIn('menu: battery: 4 of 6: ' + WARNING, self.log())
+        self.assertIn('menu: battery: 5 of 6 charging', self.log())  # the start's 82 %
+        self.assertIn('menu: battery: 1 of 6 low', self.log())
+        self.told('none')  # no answer: the last reading stands for 3 minutes, then nothing is said
+        self.assertEqual(self.battery(dev)[:2], (1, 61))
+        self.sim.advance(180000)
+        self.assertEqual(self.battery(dev), (0, 0, 0, 0, 0))
+        self.assertIn('menu: battery: not known', self.log())
+        self.assertEqual(dev.call(P.ids.BATTERY_GET, b'')[0], P.ids.S_BAD_REQUEST)
+        self.assertEqual(dev.call(P.ids.BATTERY_GET, struct.pack('<I', 2))[0], P.ids.S_UNSUPPORTED)
+
+    @pytest.mark.sim
+    def test_battery_get_leaves_the_screen_saver_on(self):
+        """Asked for under the saver, the battery's answer comes and the saver stays; read once a minute meanwhile."""
+        dev = self.connect(startup_ready=True)
+        self.sim.advance(65000)
+        self.assertEqual(self.log().count('saver: on at '), 1)
+        for _ in range(3):
+            self.assertEqual(self.battery(dev)[0], 1)
+            self.sim.advance(30000)
+        self.assertNotIn('busy after', self.log().split('saver: on at ')[1])
+        self.assertEqual(self.log().count('saver: on at '), 1)
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # another request ends it
+        self.sim.until(lambda: 'busy after' in self.log().split('saver: on at ')[1], 'the saver ended', 1000)

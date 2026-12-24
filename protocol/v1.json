@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/gen/protogen.py validates it and generates target/usb/usb_proto_ids.hpp, clients/python/src/xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.56",
+    "version": "1.57",
     "intro": [
       "XY Forever is a firmware manager for the teenage engineering OP-XY, with sound packs. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -105,7 +105,7 @@
     {"status": "waiting", "except": ["hello"], "doc": "1.23: the device asks (`trust`); send it again"},
     {"status": "declined", "except": ["hello"], "doc": "1.23: not allowed until unplugged or restarted"},
     {"status": "serial_off", "except": ["hello"], "doc": "1.25: USB mode is MTP (`serial`); answered at once"},
-    {"status": "booting", "except": ["hello", "diag.status", "diag.menu_log", "screen.read", "job.status", "job.cancel", "settings.get"], "doc": "1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, for every command whose `while_busy` does not answer (the rule `busy`; 1.48: `menu.converge` answers only its report; the test-only diagnostics answer too) (an untrusted one gets it for all); MTP answers `Device_Busy`"},
+    {"status": "booting", "except": ["hello", "diag.status", "diag.menu_log", "screen.read", "job.status", "job.cancel", "battery.get", "settings.get"], "doc": "1.42: from a boot's start on the device to the OS (`busy` before 1.42), from a trusted computer, for every command whose `while_busy` does not answer (the rule `busy`; 1.48: `menu.converge` answers only its report; the test-only diagnostics answer too) (an untrusted one gets it for all); MTP answers `Device_Busy`"},
     {"status": "not_ready", "except": ["hello"], "doc": "1.47: the settings are not read yet, before any other check but `state`, `serial_off` and `booting`; answered at once, nothing asked: send it again"}
   ],
   "commands": [
@@ -1054,6 +1054,28 @@
       "doc": "Version 1 changes nothing: an empty selection with neither Mod memory nor safe mode is `ok`, anything else `refused` (since 1.46 the device has no mods; until 1.45 it saved the Mods page's selection). Version 2 saves the packs as described there; the record is written at the next quiet moment (`config.get` `saving`). It never changes the startup firmware: the next boot converges to it (docs/storage/state.md). `busy` while the device converges or a job runs."
     },
     {
+      "type": "0x52", "name": "battery.get", "symbol": "battery_get", "class": "product",
+      "since": "1.57", "switch": null,
+      "summary": "read the battery and which way the power goes",
+      "timeout_ms": 5000, "destructive": false, "while_busy": "answers",
+      "request": {"size": [4, 4], "fields": [
+        {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"}
+      ]},
+      "reply": {"size": [36, 36], "on_error": "status", "extensible": true, "fields": [
+        {"name": "version", "type": "u32", "doc": "reply format: 1"},
+        {"name": "known", "type": "u32", "range": [0, 1], "doc": "0: nothing read yet, no answer from the power controller for 3 minutes, or no battery: every other field is 0"},
+        {"name": "percent", "type": "u32", "range": [0, 100], "doc": "the charge, as the OS shows it"},
+        {"name": "current_ma", "type": "u32", "doc": "mA into the battery, a signed 32-bit number: negative while it empties"},
+        {"name": "voltage_mv", "type": "u32", "doc": "the battery's voltage in mV"},
+        {"name": "temperature_c", "type": "u32", "doc": "the battery's temperature in degrees Celsius, a signed 32-bit number"},
+        {"name": "direction", "type": "u32", "range": [0, 1], "values": {"0": "the OP-XY takes power over USB-C, or has no cable", "1": "the OP-XY powers the computer and empties its battery"}, "doc": "which way the power goes"},
+        {"name": "limit_ma", "type": "u32", "doc": "the most the OP-XY takes over USB-C, in mA; 0 with `direction` 1"},
+        {"name": "age_ms", "type": "u32", "doc": "how old the reading is"}
+      ]},
+      "errors": ["bad_request", "unsupported"],
+      "doc": "The menu's last reading, about once a minute and right after a USB change; the request reads nothing itself, only RAM. It is no activity: it neither ends the screen saver nor holds it off, nor lights the USB mark, so a tool may ask about once a minute. The USB-C port picks the direction when the cable goes in and keeps it until the cable is out: unplugging it and plugging it in again is how to change it."
+    },
+    {
       "type": "0x38", "name": "config.startup", "symbol": "startup", "class": "product",
       "since": "1.45", "switch": null,
       "summary": "pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now",
@@ -1186,7 +1208,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.56;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35363b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3046725c31"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.57;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000046eea03f7001f7fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e35373b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303436656561303366373030316637666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3053f410ab"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
      "fields": {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024}, "hex": "58460302210000002f7961666673322f6669726d776172652e76657273696f6e000000000000040000689897a6"},
     {"name": "file.read, file not found", "message": "file.read", "direction": "reply", "seq": 2, "status": "not_found",

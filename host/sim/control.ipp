@@ -111,6 +111,7 @@ std::string command(const std::string& line, bool& quit, int client) {
     }
     if (n >= 2 && !strcmp(verb, "knob")) return input_command(line, verb); // host/sim/key_ui.cpp
     if (n >= 2 && !strcmp(verb, "realkey")) return input_command(line, verb);
+    if (n >= 2 && !strcmp(verb, "battery")) return input_command(line, verb);
     if (n == 2 && !strcmp(verb, "injected")) { // injected TAG: A's answer, if any
         auto it = injected.find(inject_bit | uint32_t(strtoul(name, 0, 10)));
         if (it == injected.end()) return "{\"ok\": false, \"error\": \"no such injected request\"}";

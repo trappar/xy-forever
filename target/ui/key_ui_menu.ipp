@@ -31,6 +31,7 @@ void menu_begin(Result& r, Menu& m) {
     show(0, m.status);
     xy_forever::knob_input::start(!r.identity_mismatch && (r.stages & stage_identity));
     XYF_SIM_LOG("knob: reader state %u", xy_forever::knob_input::result.state);
+    xyf::battery::start(!r.identity_mismatch && (r.stages & stage_identity));
     xyf::saver::start(saver, xyf::clock::ms());
     menu_screen = 1; // key_ui::host_view may redraw from here
 }
@@ -296,6 +297,7 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
 void saver_step() {
     // A screen that stays, USB work, a boot plan or a content change: it ends, idle starts again.
     const bool build = xy_forever::usb_menu::page_busy() || xy_forever::mods_io::converging();
+    xyf::saver::warn(saver, xyf::battery::warning() != 0);
     const bool frame =
         xyf::saver::pass(saver, xyf::clock::ms(), xyf::settings::saver_ms(xy_forever::usb_menu::settings().saver),
                          xyf::saver::holds(app, xy_forever::usb_menu::trust_prompt()) || build ||
@@ -325,6 +327,7 @@ bool menu_pass(Result& r, Menu& m) {
     XYF_LAP(lap_settings);
     turn_knobs(ms_since(r.start_cycles)); // after the stock poll
     XYF_LAP(lap_knobs);
+    xyf::battery::pass(xy_forever::usb_menu::usb_resets()); // its answers came with the knobs' frames
     held_step(r);
     if (home_step(r)) return false;
     XYF_LAP(lap_receive);

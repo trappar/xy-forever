@@ -373,6 +373,7 @@ class SpecDataTest(unittest.TestCase):
                         'screen.read',
                         'job.status',
                         'job.cancel',
+                        'battery.get',
                         'settings.get',
                     ],
                 ),  # 1.42: while a boot runs; 1.48: the busy rule's answered set
@@ -397,6 +398,7 @@ class SpecDataTest(unittest.TestCase):
                         'screen.read',
                         'job.status',
                         'job.cancel',
+                        'battery.get',
                         'settings.get',
                     ),
                 ),

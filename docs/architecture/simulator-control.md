@@ -8,7 +8,7 @@ The control port (its own setting, never derived from the endpoint's: `--control
 
 `status` reports A's `partition`; `boot_writes`, yaffs changes on a boot partition; `rw_open`/`unclean_mounts`,
 read-write mounts never unmounted; `to_a`, link messages relayed to A; `held`, `steps`, `work`, `idle`:
-the clock's state; `pid`: the board's.
+the clock's state; `pid`: the board's; `led`: the side LED's last colour (r << 16 | g << 8 | b; -1: none sent).
 
 `partition` opens the one active boot partition as the stock reader does and gives its `slot`, `size`, header `crc`
 and the image's `sha256`; neither the key nor the image leaves the simulator.
@@ -20,6 +20,10 @@ cable out and in: the connection closes and the bus-reset count that ends a conn
 (both processors in the OS restart, SDRAM kept: the OS's own reboot); `os greet` (a host's greet: B's greet flag
 set; every OS start clears it); `set a_boot_ms|a_stall_now`. `peek a|b ADDR` (decimal): four SDRAM
 words of that processor (the reboot marker after the OS started).
+
+`battery PERCENT MA [SUPPLIES [LIMIT_MA]]` sets what the PSoC answers about the battery (MA: into it, negative while it
+empties; SUPPLIES 1: the OP-XY powers the computer) and says USB changed, so the menu reads it within half a second;
+`battery none`: it answers no more. At the start: `82 640 0 1200`. Tests: `tests/test_sim_battery.py`.
 
 ## Faults
 

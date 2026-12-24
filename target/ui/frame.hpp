@@ -70,6 +70,8 @@ uint32_t frame_rows(const Frame& f);
 // f with its title and chrome and nothing else: the caller sets what its page shows, then draw_frame.
 void blank_frame(Frame& f, const char* title, const Chrome* chrome);
 void draw_frame(uint16_t* fb, const Frame& f);
+// The right edge of f's detail: on a page left of the marks' places.
+int detail_right(const Frame& f);
 // holding m4 (the guide's undo or uninstall prompt) over the page drawn: the page dimmed, a dark band with the title filling
 // from the left (done of steps), an orange x, the line under it (sub) and m4's label.
 void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps);
