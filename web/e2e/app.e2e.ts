@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
 import { advance, control, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
-import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from 'xy-forever/test/open-xy-build.ts';
+import { coreXymod, modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from 'xy-forever/test/open-xy-build.ts';
 import { protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
 import * as files from '../scripts/files-steps.ts';
@@ -746,6 +746,58 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   expect(existsSync(join(simRoot, 'content/display/ether.svg'))).toBe(false);
   await pick('OP-XY 1.2.1', 'opxy-121');
   await page.close();
+});
+
+test("Firmware: an Open-XY's core of its own shows its version and is replaced alone, only by one for its firmware", async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const folder = join(simRoot, 'open-xy');
+  const core = join(folder, 'core.xymod');
+  const file = (name: string, data: Uint8Array) => ({ name, mimeType: '', buffer: Buffer.from(data) });
+  rmSync(folder, { recursive: true, force: true });
+  const page = await newPage();
+  try {
+    await page.goto(appUrl(`?sim=${simPort}`));
+    await nav(page, 'Firmware').click({ timeout: 20_000 });
+    const fw = page.getByTestId('firmware');
+    const choose = (name: string, data: Uint8Array) =>
+      fw.locator('input[type=file][accept*=".tfw"]').setInputFiles(file(name, data));
+    const status = fw.getByTestId('firmware-status');
+    const image = otherBuild(readFileSync(found.fixtures['stock_os_ldr']!));
+    const loader = { 'core.xymod': coreXymod(1, '1.0.0', 5000) };
+    await choose('open-xy.zip', openXyZip({ osLdr: image, version: '1.0', loader, firmware: 1 }));
+    await expect(fw.getByTestId('bundle-summary')).toHaveText(
+      'Open-XY 1.0 · 2 machines · 1 extension · 3 content files · core 1.0.0',
+    );
+    await fw.getByLabel('Name it').fill('Cored');
+    await fw.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(status).toHaveText('Cored is on your OP-XY.', { timeout: 20_000 });
+    const row = fw.locator('[data-firmware=user-cored]');
+    await expect(row.getByRole('rowheader')).toHaveText('Coredcore 1.0.0');
+
+    await choose('core.xymod', coreXymod(2, '2.0.0'));
+    await expect(fw.getByRole('alert')).toContainText(
+      'It is for Open-XY firmware 2 and yours is firmware 1: add the whole Open-XY .zip.',
+    );
+    await choose('dust.xymod', xymod('dust'));
+    await expect(fw.getByRole('alert')).toContainText('Add mods on the Mods page.');
+    const next = coreXymod(1, '1.1.0', 6000);
+    await choose('core.xymod', next);
+    await expect(fw.getByTestId('replace-core')).toContainText("Replace Open-XY's core with core.xymodCore 1.1.0");
+    await fw.getByRole('button', { name: 'Replace', exact: true }).click();
+    await expect(status).toHaveText("Open-XY's core 1.1.0 is on your OP-XY. Open-XY uses it the next time it starts.");
+    await expect(row.getByRole('rowheader')).toHaveText('Coredcore 1.1.0');
+    expect(readFileSync(core).equals(next)).toBe(true);
+
+    await nav(page, 'Mods').click();
+    const mods = page.getByTestId('mods');
+    await mods.getByTestId('drop-zone').locator('input[type=file]').setInputFiles(file('core.xymod', next));
+    await expect(mods.getByRole('alert')).toContainText("Add Open-XY's core on the Firmware page.");
+    expect(existsSync(join(folder, 'modules'))).toBe(false);
+  } finally {
+    await page.close();
+    rmSync(folder, { recursive: true, force: true });
+    rmSync(join(simRoot, 'xy-forever/firmware/user-cored'), { recursive: true, force: true });
+  }
 });
 
 test('Mods: listed with why one did not load, switched in settings.json, added several at once', async () => {

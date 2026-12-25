@@ -86,7 +86,7 @@ function headerOf(head: Uint8Array, size: number) {
 }
 
 /** The bytes of a package that the list needs: its header and manifest. The first read holds most manifests whole. */
-async function readHead(client: Client, path: string, size: number, options: CallOptions): Promise<Uint8Array> {
+export async function readHead(client: Client, path: string, size: number, options: CallOptions): Promise<Uint8Array> {
   const step = client.info.limits.read;
   const first = await client.readRange(path, 0, Math.min(step, size), options);
   const header = headerOf(first, size);
@@ -104,6 +104,15 @@ async function readHead(client: Client, path: string, size: number, options: Cal
   return head;
 }
 
+/** The manifest in a package's first bytes (readHead), or null. */
+export function headManifest(head: Uint8Array, size: number): Json | null {
+  const header = headerOf(head, size);
+  if (header?.format !== FORMAT) return null;
+  const { at, bytes } = header;
+  const manifest = at >= HEADER && at + bytes <= head.length ? jsonObject(head.subarray(at, at + bytes)) : null;
+  return manifest?.['schema'] === 'open-xy.module' ? manifest : null;
+}
+
 /** What a package's first bytes say of it. */
 export function modFile(id: string, size: number, head: Uint8Array): ModFile {
   const unread = { id, name: id, kind: '', version: '', needs: '', crc32: '', problem: DAMAGED };
@@ -111,9 +120,8 @@ export function modFile(id: string, size: number, head: Uint8Array): ModFile {
   if (!header) return unread;
   // Another package format: a newer Open-XY may well read it, so only the loader can say.
   if (header.format !== FORMAT) return { ...unread, crc32: header.crc32, problem: null };
-  const { at, bytes } = header;
-  const manifest = at >= HEADER && at + bytes <= head.length ? jsonObject(head.subarray(at, at + bytes)) : null;
-  const own = manifest?.['schema'] === 'open-xy.module' ? manifestId(manifest) : null;
+  const manifest = headManifest(head, size);
+  const own = manifest && manifestId(manifest);
   if (!manifest || own === null) return { ...unread, crc32: header.crc32 };
   const version = text(manifest['version']);
   const imports = manifest['imports'];

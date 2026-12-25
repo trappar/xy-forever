@@ -41,6 +41,14 @@ settings, stay as they are; a mod with the same ID is replaced by the one in the
 - If a newer Open-XY wrote `open-xy/settings.json`, XY Forever leaves it alone and tells you the new mods
   weren't turned on.
 
+### Builds with a core of their own
+
+Some builds keep most of Open-XY in one more file, its core (`core.xymod`). Adding the ZIP installs it too. To update
+the core alone, drop the new `core.xymod` on **Firmware**. A core made for another Open-XY firmware is refused: add that
+Open-XY's whole ZIP instead.
+
+If the menu opens with **core missing**, **core damaged** or **core doesn't match**, drop your Open-XY's ZIP on its row again.
+
 ### If you used open-xy.com's install by mistake
 
 Open-XY's own install writes its firmware where XY Forever's start file is, so the OP-XY starts that build

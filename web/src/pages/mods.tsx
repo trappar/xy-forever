@@ -12,6 +12,7 @@ import {
   loaderMissing,
   modProblems,
   onAtLastStart,
+  readCore,
   readXymod,
   removeOldMods,
   sendMods,
@@ -29,6 +30,7 @@ import {
   useFileDrop,
 } from '@/components/kit.tsx';
 import { useSending } from '@/lib/use-sending.ts';
+import { sentence } from '@/lib/utils.ts';
 import { useLibrary } from '@/manage/data.ts';
 import { modChanged, modsAdded, oldModList, switchMod, useMods, useOldMods } from '@/manage/mods.ts';
 import { reread } from '@/manage/shown.ts';
@@ -41,7 +43,6 @@ interface Refusal {
 }
 
 const KINDS: Record<string, string> = { sample: 'sampler' };
-const sentence = (text: string): string => `${text[0]!.toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
 
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 /** What an older Open-XY left: its files, or the empty folders of a removal cut short. */
@@ -60,7 +61,8 @@ async function checkFiles(files: readonly File[]) {
     else {
       const data = new Uint8Array(await file.arrayBuffer());
       const read = readXymod(data);
-      if ('why' in read) refuse(read.why);
+      if (!('why' in readCore(data))) refuse("add Open-XY's core on the Firmware page");
+      else if ('why' in read) refuse(read.why);
       else if (mods.has(read.id)) refuse(`it is the same mod as ${mods.get(read.id)!.file}`);
       else mods.set(read.id, { file: file.name, data });
     }

@@ -67,7 +67,6 @@ test('a package: magic, format, size, checksum, manifest, and the ID its file is
     ['karplus', xymod('karplus', { device: 'op-1' }), 'it was not made for the OP-XY'],
     ['karplus', edited((v) => v.setUint32(28, 3, true)), 'it is damaged (its header names another kind)'],
     ['karplus', edited((v) => v.setUint32(28, 16, true)), null],
-    ['core', xymod('core', { kind: 'core' }), null],
   ];
   const mine = cases.map(([id, data]) => xymodRefusal(data, id));
   expect(mine).toEqual(cases.map(([, , why]) => why));

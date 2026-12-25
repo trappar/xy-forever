@@ -364,13 +364,17 @@ def stock_recovery(args, out=print, connect=None):
 
 # -- xyf add --------------------------------------------------------------------------------------------
 def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
-    """Queue firmware .tfw or import an Open-XY builder .zip (add or --replace)."""
-    from xy_forever import firmware_tfw, open_xy_zip, package_store
+    """Queue firmware .tfw, import an Open-XY builder .zip (add or --replace), or put Open-XY's core.xymod in place."""
+    from xy_forever import firmware_tfw, open_xy_core, open_xy_zip, package_store
 
     tfw = args.archive.suffix.lower() == '.tfw'
+    xymod = args.archive.suffix.lower() == '.xymod'
     startup = getattr(args, 'startup', False)
     if tfw and (args.replace or args.name is not None):
         out('xyf add: refused: a firmware .tfw has a fixed name and cannot replace another firmware')
+        return 2
+    if xymod and (args.replace or args.name is not None):
+        out("xyf add: refused: Open-XY's core has no name and replaces no firmware")
         return 2
     if startup and not tfw:
         out('xyf add: refused: --startup is for a firmware .tfw')
@@ -388,6 +392,8 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
         if tfw:
             data = args.archive.read_bytes()
             firmware_tfw.firmware(data)
+        elif xymod:
+            core = open_xy_core.read(args.archive.read_bytes())
         else:
             bundle = open_xy_zip.parse_zip(args.archive)
     except (Refused, OSError) as error:
@@ -407,6 +413,8 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
                 out(f'xyf add: {error}')
                 return 1
             return 0
+        if xymod:
+            return open_xy_core.add(dev, core, open_xy_zip.library_entries(dev), out=out, detail=detail)
         return open_xy_zip.add_bundle(dev, bundle, name=args.name, replace=args.replace, out=out, detail=detail)
 
     request = menu or midi_request
@@ -416,23 +424,23 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
 # -- xyf dev --------------------------------------------------------------------------------------------
 def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     """Check one build (folder, os.ldr, or Open-XY .zip), then try it once or save it as the startup firmware."""
-    from xy_forever import dev_entry, dev_persist, device_jobs, open_xy_mods, open_xy_zip
+    from xy_forever import dev_entry, dev_persist, device_jobs, open_xy_core, open_xy_mods, open_xy_zip
 
     persist = getattr(args, 'persist', False)
     watch = getattr(args, 'watch', False)
-    mods, numbers = {}, {}
+    mods, numbers, core = {}, {}, None
     try:
         if not watch and open_xy_zip.is_zip_path(folder):
             bundle = open_xy_zip.parse_zip(folder)
             image, content, kind = bundle.os_ldr, bundle.content, dev_entry.KIND_OPEN_XY
-            mods, numbers = bundle.mods, bundle.numbers
+            mods, numbers, core = bundle.mods, bundle.numbers, bundle.core
         else:
             image, content = dev_entry.read_build(folder, persist=persist, watch=watch)
             dev_entry.check_image(image)
             kind = dev_entry.entry_kind(image, content, args.stock_os or default_stock(), args.sdk or Path.cwd())
         if persist and content and 'op1_factory.json' not in content:
             raise Refused('a persistent build with content requires content/op1_factory.json')
-        files = dev_entry.entry_files(image, content, kind)
+        files = dev_entry.entry_files(image, content, kind, core=core and core.firmware)
     except (Refused, OSError) as error:
         out('xyf dev: refused: %s' % error)
         return 2
@@ -442,9 +450,13 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     def work(dev, detail):
         before = os_log_names(dev)
         first = not persist and dev_entry.preflight(dev, kind=kind)
-        if mods:  # before the build, which boots as soon as it is on the OP-XY
+        # Both before the build, which boots as soon as it is on the OP-XY
+        phases = device_jobs.Phases(out, 'xyf dev', detail)
+        if mods:
             open_xy_mods.check(dev, mods)
-            phases = device_jobs.Phases(out, 'xyf dev', detail)
+        if core and not phases.run('core', lambda: open_xy_core.send(dev, core)):
+            return 1
+        if mods:
             for step in (
                 lambda: open_xy_mods.send(dev, mods),
                 lambda: open_xy_mods.enable(dev, mods, numbers),
@@ -452,7 +464,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
                 if not phases.run('mods', step):
                     return 1
         if persist:
-            code = dev_persist.run(dev, image, content, kind, out, detail)
+            code = dev_persist.run(dev, image, content, kind, out, detail, core=core and core.firmware)
         else:
             code = dev_entry.run(dev, files, out, detail, content_first=first)
         if code == 0:
@@ -829,11 +841,11 @@ def parser():
     s.add_argument('out', nargs='?', type=Path, help='the file or folder to write it to')
     a = sub.add_parser(
         'add',
-        help='add a firmware .tfw or Open-XY .zip to the firmware library',
+        help="add a firmware .tfw or Open-XY .zip to the firmware library, or replace Open-XY's core",
         description='Add an OP-XY firmware .tfw (unpacked at once, else at the next start) or an Open-XY builder .zip. XY Forever '
-        'manages its content automatically when you switch to or from it.',
+        "manages its content automatically when you switch to or from it. A core.xymod replaces the installed Open-XY's core.",
     )
-    a.add_argument('archive', type=Path, help='an OP-XY firmware .tfw or Open-XY .zip')
+    a.add_argument('archive', type=Path, help='an OP-XY firmware .tfw, Open-XY .zip or core.xymod')
     a.add_argument('--startup', action='store_true', help='also pick this .tfw as the startup firmware')
     a.add_argument('--name', help='display name in the firmware library (default: Open-XY <version>)')
     a.add_argument(

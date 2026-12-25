@@ -1,5 +1,5 @@
-"""Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json, and with the
-loader open-xy/modules/<id>.xymod and open-xy/settings.json).
+"""Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json, with the loader
+open-xy/modules/<id>.xymod and open-xy/settings.json, and open-xy/core.xymod when the core is a file of its own).
 
 Checked on the computer before anything goes to the OP-XY; the same rules and entry files as the TypeScript client
 (clients/ts/src/open-xy-zip.ts and firmware.ts, byte for byte: firmware-parity.spec.ts). Used by `xyf add` and
@@ -14,7 +14,7 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import depth, dev_entry, device_jobs, native_json, open_xy_mods, package_records, package_store
+from . import depth, dev_entry, device_jobs, native_json, open_xy_core, open_xy_mods, package_records, package_store
 from . import usb_proto as P
 from .common import Refused, sha256_hex
 from .transport import unless_busy
@@ -36,6 +36,7 @@ STOCK_ID = 'opxy-121'
 CATALOG = 'content/op1_factory.json'
 MODULE = re.compile(r'open-xy/modules/([^/]+)\.xymod')
 MOD_SETTINGS = 'open-xy/settings.json'
+CORE = 'open-xy/core.xymod'
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ class OpenXyBundle:
     loader: bool = False  # it loads mods from files: its ZIP has files for open-xy/
     mods: dict[str, bytes] = field(default_factory=dict)  # by mod ID; empty without the loader
     numbers: dict[str, tuple] = field(default_factory=dict)  # the numbers layout.json has for them
+    core: open_xy_core.Core | None = None  # None: the core is in os.ldr
 
 
 def is_zip_data(data):
@@ -157,6 +159,27 @@ def _string_list(value, label):
     return tuple(value)
 
 
+def _core(build, data):
+    """The build's core (data: its file, or None), for the firmware number build.json gives its os.ldr; None when it has
+    neither: the core is in the os.ldr."""
+    number = build.get('firmware')
+    if data is None:
+        if number is not None:
+            raise Refused('the Open-XY build ZIP is missing %s.' % CORE)
+        return None
+    if open_xy_core.firmware_number(number) is None:
+        raise Refused('build.json has no firmware number for %s.' % CORE)
+    try:
+        core = open_xy_core.read(data)
+    except Refused as error:
+        raise Refused("%s can't be used: %s." % (CORE, error)) from None
+    if core.firmware != number:
+        raise Refused(
+            "%s can't be used: it is for firmware %d, and this build is firmware %d." % (CORE, core.firmware, number)
+        )
+    return core
+
+
 def parse_zip_bytes(data):
     """Parse and check an Open-XY builder ZIP from raw bytes, or raise Refused."""
     members = _read_zip_members(data)
@@ -189,7 +212,11 @@ def parse_zip_bytes(data):
     for path, digest in files_obj.items():
         if not isinstance(digest, str) or not HEX64.fullmatch(digest):
             raise Refused('build.json has an invalid hash for %s.' % path)
-        if path not in ('os.ldr', MOD_SETTINGS) and not path.startswith('content/') and not MODULE.fullmatch(path):
+        if (
+            path not in ('os.ldr', MOD_SETTINGS, CORE)
+            and not path.startswith('content/')
+            and not MODULE.fullmatch(path)
+        ):
             raise Refused('build.json lists an unsupported file: %s.' % path)
         expected[path] = digest
     if 'os.ldr' not in expected:
@@ -222,6 +249,7 @@ def parse_zip_bytes(data):
             why = open_xy_mods.settings_refusal(members[path]) if path == MOD_SETTINGS else None
         if why:
             raise Refused("%s can't be used: %s." % (path, why))
+    core = _core(build, members.get(CORE))
 
     machines, extensions = (), ()
     layout_raw = members.get('layout.json')
@@ -252,6 +280,7 @@ def parse_zip_bytes(data):
         loader=any(path.startswith('open-xy/') for path in expected),
         mods=mods,
         numbers=numbers,
+        core=core,
     )
 
 
@@ -305,6 +334,7 @@ def entry_files(bundle, name, source=''):
         source=source or None,
         machines=len(bundle.machines) if bundle.machines else None,
         loader='yes' if bundle.loader else 'no',
+        core=bundle.core.firmware if bundle.core else None,
     )
     files = {
         package_records.NATIVE: package_records.document(fields),
@@ -471,6 +501,10 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
                 )
 
             ok = phases.run('push', pushed)
+        # Right after the firmware it belongs to: until then the old pair is whole. Cut in between, a core of the same
+        # firmware number still starts the new firmware, and for another number the menu says so before it boots.
+        if ok and bundle.core:
+            ok = phases.run('core', lambda: open_xy_core.send(dev, bundle.core))
         if ok and activate_after:
             ok = phases.run('content', lambda: _prepare(dev, entry_id, detail))
         if ok and bundle.mods:

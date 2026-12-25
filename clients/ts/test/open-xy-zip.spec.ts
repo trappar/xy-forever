@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import { defaultOpenXyName, isZipData, nameRefusal, openXyFirmwareFiles, parseOpenXyZip } from '../src/node.ts';
 import { userId } from '../src/firmware.ts';
-import { ldrImage, makeZip, modSettings, openXyZip, utf8, xymod } from './open-xy-build.ts';
+import { coreXymod, ldrImage, makeZip, modSettings, openXyZip, utf8, xymod } from './open-xy-build.ts';
 import { PYTHON, REPO } from './simulators.ts';
 
 function python<T>(code: string, input: unknown): T {
@@ -56,6 +56,15 @@ test('a loader build: its mods by ID, none of them in the library entry', async 
   const loader = async (build: typeof bundle) =>
     JSON.parse(new TextDecoder().decode((await openXyFirmwareFiles(build, 'A')).get('manifest.json')!))['loader'];
   expect([await loader(bundle), await loader(plain)]).toEqual(['yes', 'no']);
+});
+
+const CORE_ZIP = openXyZip({ loader: { ...LOADER, 'core.xymod': coreXymod(2, '1.4.0') }, firmware: 2 });
+
+test('a build with a core of its own: beside the mods, its firmware number in the entry', async () => {
+  const bundle = await parseOpenXyZip(CORE_ZIP);
+  expect(bundle.core).toEqual({ data: coreXymod(2, '1.4.0'), version: '1.4.0', firmware: 2 });
+  expect([...bundle.mods.keys()]).toEqual(['karplus', 'weave']);
+  expect((await parseOpenXyZip(openXyZip())).core).toBeNull();
 });
 
 test('refuses invalid Open-XY ZIPs with clear reasons, matching Python open_xy_zip.parse_zip_bytes', async () => {
@@ -119,6 +128,30 @@ test('refuses invalid Open-XY ZIPs with clear reasons, matching Python open_xy_z
       zip: openXyZip({ loader: { 'modules/a/karplus.xymod': xymod('karplus') } }),
       match: /unsupported file/,
     },
+    'core missing from the build': {
+      zip: openXyZip({ firmware: 2 }),
+      match: /missing open-xy\/core\.xymod/,
+    },
+    'core without a firmware number': {
+      zip: openXyZip({ loader: { 'core.xymod': coreXymod(2) } }),
+      match: /no firmware number for open-xy\/core\.xymod/,
+    },
+    'core for another firmware': {
+      zip: openXyZip({ loader: { 'core.xymod': coreXymod(2) }, firmware: 1 }),
+      match: /it is for firmware 2, and this build is firmware 1/,
+    },
+    'damaged core': {
+      zip: openXyZip({ loader: { 'core.xymod': coreXymod(2).fill(1, 200, 201) }, firmware: 2 }),
+      match: /core\.xymod can't be used: it is damaged/,
+    },
+    'mod in the place of the core': {
+      zip: openXyZip({ loader: { 'core.xymod': xymod('core') }, firmware: 2 }),
+      match: /it is a mod, not Open-XY's core/,
+    },
+    'core among the mods': {
+      zip: openXyZip({ loader: { 'modules/core.xymod': coreXymod(2) } }),
+      match: /it is Open-XY's core, not a mod/,
+    },
     'bad crc': { zip: badCrc, match: /CRC mismatch/ },
   };
   for (const [label, { zip, match }] of Object.entries(cases)) {
@@ -133,14 +166,15 @@ test('refuses invalid Open-XY ZIPs with clear reasons, matching Python open_xy_z
       openXyZip(),
       openXyZip({ deflate: true }),
       openXyZip({ loader: LOADER }),
+      CORE_ZIP,
       ...Object.values(cases).map((c) => c.zip),
     ].map((z) => Buffer.from(z).toString('hex')),
   );
-  expect(pyAccepted).toEqual([true, true, true, ...Object.keys(cases).map(() => false)]);
+  expect(pyAccepted).toEqual([true, true, true, true, ...Object.keys(cases).map(() => false)]);
 });
 
 test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (and name/id helpers match)', async () => {
-  const zip = openXyZip({ deflate: true });
+  const zip = CORE_ZIP;
   const bundle = await parseOpenXyZip(zip);
   const tsFiles = await openXyFirmwareFiles(bundle, 'Open-XY 0.0.8', 'xyf-persist');
   const pyFiles = python<Record<string, string>>(
@@ -157,7 +191,8 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
     kind: 'open-xy',
     content: 'open-xy',
     machines: 2,
-    loader: 'no',
+    loader: 'yes',
+    core: '2',
     source: 'xyf-persist',
   });
   expect(manifest['version']).toBeUndefined();

@@ -25,6 +25,8 @@ import {
   STOCK_ID,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
+import { addCore, coreRefusal, readCore, readXymod } from 'xy-forever/app';
+import type { OpenXyCore } from 'xy-forever/app';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { ArrowRightLeft } from '@/components/icons.tsx';
@@ -40,7 +42,7 @@ import {
 } from '@/components/kit.tsx';
 import { OpXy } from '@/components/op-xy.tsx';
 import { useSending } from '@/lib/use-sending.ts';
-import { cn } from '@/lib/utils.ts';
+import { cn, sentence } from '@/lib/utils.ts';
 import { savePack, useLibrary } from '@/manage/data.ts';
 import { reread, rereadStopped, showChange } from '@/manage/shown.ts';
 import type { FirmwareRow, Library } from '@/manage/data.ts';
@@ -57,11 +59,15 @@ interface Chosen {
   official: boolean;
   data: Uint8Array;
   bundle: OpenXyBundle | null;
+  /** A core.xymod: it replaces the one on the OP-XY. */
+  core: OpenXyCore | null;
   replace: FirmwareRow | null;
   refusal: string | null;
 }
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+const coreName = ({ version }: { version: string }): string => (version ? `core ${version}` : 'core');
 
 /** Concise one-line summary of what an Open-XY .zip holds. */
 function bundleSummary(bundle: OpenXyBundle): string {
@@ -70,15 +76,27 @@ function bundleSummary(bundle: OpenXyBundle): string {
   if (bundle.machines.length) parts.push(plural(bundle.machines.length, 'machine'));
   if (bundle.extensions.length) parts.push(plural(bundle.extensions.length, 'extension'));
   parts.push(plural(bundle.content.size, 'content file'));
+  if (bundle.core) parts.push(coreName(bundle.core));
   if (bundle.mods.size) parts.push(plural(bundle.mods.size, 'mod file'));
   return parts.join(' · ');
 }
 
-/** Parses and checks a dropped/chosen firmware file (.tfw, .ldr or Open-XY .zip). */
+/** Parses and checks a dropped/chosen firmware file (.tfw, .ldr or Open-XY .zip) or Open-XY's core.xymod. entries: the library. */
 async function inspectFile(
   file: string,
   data: Uint8Array,
-): Promise<{ bundle: OpenXyBundle | null; refusal: string | null }> {
+  entries: readonly FirmwareRow[],
+): Promise<{ bundle: OpenXyBundle | null; core?: OpenXyCore; refusal: string | null }> {
+  if (String.fromCharCode(...data.subarray(0, 4)) === 'XYMD' || /\.xymod$/i.test(file)) {
+    const core = readCore(data);
+    if ('why' in core)
+      return { bundle: null, refusal: 'id' in readXymod(data) ? 'Add mods on the Mods page.' : sentence(core.why) };
+    const why = coreRefusal(
+      core,
+      entries.flatMap((e) => e.core ?? []),
+    );
+    return { bundle: null, core, refusal: why && sentence(why) };
+  }
   const tfw = data.length >= 4 && [0xba, 0xbe, 0xca, 0xfe].every((b, i) => data[i] === b);
   if (tfw || /\.tfw$/i.test(file))
     return {
@@ -112,7 +130,7 @@ export default function FirmwarePage() {
 
   const take = async (file: File, replace: FirmwareRow | null = null): Promise<void> => {
     const data = new Uint8Array(await file.arrayBuffer());
-    const { bundle, refusal } = await inspectFile(file.name, data);
+    const { bundle, core = null, refusal } = await inspectFile(file.name, data, lib?.entries ?? []);
     setDone('');
     const preview = firmwareTfw(data);
     setName(preview?.name ?? (!replace && bundle ? defaultOpenXyName(bundle) : ''));
@@ -120,6 +138,7 @@ export default function FirmwarePage() {
       file: file.name,
       data,
       bundle,
+      core,
       replace,
       official: !!preview,
       refusal:
@@ -143,6 +162,7 @@ export default function FirmwarePage() {
       const onStage = (stage: FirmwareStage): void => {
         if (stage.kind === 'restore-official') sendingAt('Restoring official content', stage.fraction);
         else if (stage.kind === 'install-content') sendingAt(`Putting ${label}'s content in place`, stage.fraction);
+        else if (stage.kind === 'core') sendingAt(`Sending ${label}'s core`, stage.done / stage.total);
         else if (stage.kind === 'mods') sendingAt(`Sending ${label}'s mods`, stage.done / stage.total);
         else sendingAt(`Sending ${label}`, stage.total ? stage.done / stage.total : 0);
       };
@@ -201,6 +221,22 @@ export default function FirmwarePage() {
       }
     },
   );
+  const replaceCore = useAction(async (core: OpenXyCore) => {
+    const client = device();
+    const label = `Open-XY's ${coreName(core)}`;
+    const progress = (done: number): void => sendingAt(`Sending ${label}`, done / core.data.length);
+    progress(0);
+    try {
+      await addCore(client, core, { onProgress: progress });
+      setChosen(null);
+      setDone(`${label} is on your OP-XY. Open-XY uses it the next time it starts.`);
+    } catch (error) {
+      throw linkLost(client, error, `adding ${label}`) ?? error;
+    } finally {
+      sent();
+      if (client.connected) await reread('firmware', 'space', 'files');
+    }
+  });
   /** The library as shown, changed at once (a save that fails reads it again). */
   const show = (change: (lib: Library) => Library): void => {
     queryClient.setQueryData<Library>(['firmware'], (lib) => lib && change(lib));
@@ -240,7 +276,7 @@ export default function FirmwarePage() {
     );
   };
 
-  const working = install.isPending;
+  const working = install.isPending || replaceCore.isPending;
   const drop = useFileDrop((file) => void take(file), !working);
   if (!lib)
     return (
@@ -363,6 +399,9 @@ export default function FirmwarePage() {
                     ) : (
                       <span className={cn('text-xl', deleting ? 'text-muted-foreground' : 'text-soft')}>
                         {firmwareName(row)}
+                        {row.core && row.core === lib.core?.firmware && lib.core.version && (
+                          <span className="ml-3 text-sm text-muted-foreground">{coreName(lib.core)}</span>
+                        )}
                       </span>
                     )}
                   </th>
@@ -454,7 +493,7 @@ export default function FirmwarePage() {
               <>
                 <ChooseFile
                   label="Choose another file"
-                  accept={chosen.replace ? '.ldr,.zip' : '.tfw,.ldr,.zip'}
+                  accept={chosen.replace ? '.ldr,.zip' : '.tfw,.ldr,.zip,.xymod'}
                   onFile={(f) => void take(f, chosen.replace)}
                 />
                 <Button variant="ghost" onClick={() => setChosen(null)}>
@@ -465,6 +504,26 @@ export default function FirmwarePage() {
           >
             {chosen.refusal}
           </Refused>
+        ) : chosen?.core ? (
+          <section
+            aria-labelledby="fw-core"
+            data-testid="replace-core"
+            className="flex flex-col gap-[18px] border border-foreground px-8 py-7"
+          >
+            <div className="flex flex-col gap-1">
+              <h2 id="fw-core" className="m-0 text-[22px] font-normal">
+                Replace Open-XY's core with {chosen.file}
+              </h2>
+              {chosen.core.version && <p className="m-0 text-sm text-muted-foreground">Core {chosen.core.version}</p>}
+            </div>
+            <p className="m-0 max-w-[620px] text-pretty text-soft">{WARNING}</p>
+            <div className="flex gap-3">
+              <Button variant="default" onClick={() => replaceCore.mutate(chosen.core!)}>
+                Replace
+              </Button>
+              <Button onClick={() => setChosen(null)}>Cancel</Button>
+            </div>
+          </section>
         ) : chosen ? (
           <section
             aria-labelledby="fw-add"
@@ -527,7 +586,7 @@ export default function FirmwarePage() {
           <DropZone
             over={drop.over && !dropRow}
             label="Add firmware"
-            accept=".tfw,.ldr,.zip"
+            accept=".tfw,.ldr,.zip,.xymod"
             onFile={(f) => void take(f)}
             disabled={working}
             text={

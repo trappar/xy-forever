@@ -67,6 +67,7 @@ Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
 | `xyf dev BUILD` | Boot once; the next plain power-on returns to your saved setup. |
 | `xyf dev --persist BUILD` | Save it as the firmware that starts, verify it, then boot it ([details](../persistent-boot.md)). |
 | `xyf add open-xy.zip` | Add a builder ZIP from open-xy.com to the library (`--name`, `--replace ID`). |
+| `xyf add core.xymod` | Replace Open-XY's [core](../operating/open-xy-zip.md#the-core) alone. |
 | `xyf dev path/to/os.ldr` | Any full firmware image. One that isn't an Open-XY build boots as given, with no content changes. |
 | `xyf menu` | Restart the OP-XY into the XY Forever menu. |
 | `xyf logs` | Copy the OS's logs and XY Forever's reports into `./xyf-logs` and print the newest OS log's tail. |

@@ -63,8 +63,8 @@ export function manifestId(manifest: Json): string | null {
   return typeof id === 'string' && valid.test(id) ? id : null;
 }
 
-/** The ID of the mod in data, or why data is not a .xymod package: its header, size, CRC-32 and manifest. */
-export function readXymod(data: Uint8Array): { id: string } | { why: string } {
+/** A whole .xymod package's manifest, or why data is none: its header, size, CRC-32 and manifest. */
+export function readPackage(data: Uint8Array): { manifest: Json } | { why: string } {
   if (data.length < HEADER || String.fromCharCode(...data.subarray(0, 4)) !== 'XYMD')
     return { why: 'it is not a mod package' };
   if (data.length > MAX_XYMOD) return { why: 'it is too large' };
@@ -88,6 +88,15 @@ export function readXymod(data: Uint8Array): { id: string } | { why: string } {
   const words = KIND_WORDS[String(manifest['kind'])];
   if (words && !words.includes(view.getUint32(28, true)))
     return { why: 'it is damaged (its header names another kind)' };
+  return { manifest };
+}
+
+/** The ID of the mod in data, or why data is not a mod's package. */
+export function readXymod(data: Uint8Array): { id: string } | { why: string } {
+  const read = readPackage(data);
+  if ('why' in read) return read;
+  const { manifest } = read;
+  if (manifest['kind'] === 'core') return { why: "it is Open-XY's core, not a mod" };
   const id = manifestId(manifest);
   return id === null ? { why: 'its mod ID is not valid' } : { id };
 }

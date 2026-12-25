@@ -26,7 +26,7 @@ installs; an OP-XY on 0.4.0 or older gets the update alone.
 
 ## Firmware
 
-The library's firmware, one per row. **Startup** shows the selection from `config.get`. Picking a firmware
+The library's firmware, one per row (an Open-XY with a [core of its own](../../docs/operating/open-xy-zip.md#the-core) shows its version; a dropped `core.xymod` replaces it). **Startup** shows the selection from `config.get`. Picking a firmware
 saves it as the OP-XY's own Firmware page does (`config.startup`, `setStartup`; written to `config.json`
 at a quiet moment). Nothing else changes then: the next start switches to it, its content included.
 

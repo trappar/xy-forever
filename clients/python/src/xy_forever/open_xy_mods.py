@@ -55,19 +55,19 @@ def _json_object(data):
     return value if isinstance(value, dict) else None
 
 
-def package_refusal(data, mod_id):
-    """Why data is not the .xymod package of mod_id, or None: its header, size, CRC-32 and the ID in its manifest."""
+def read_package(data):
+    """(manifest, None) of a whole .xymod package, or (None, why not): its header, size, CRC-32 and manifest."""
     if len(data) < HEADER or data[:4] != b'XYMD':
-        return 'it is not a mod package'
+        return None, 'it is not a mod package'
     if len(data) > MAX_FILE:
-        return 'it is too large'
+        return None, 'it is too large'
     form, head, size, crc = struct.unpack_from('<HHII', data, 4)
     if form != FORMAT:
-        return 'it was made for another version of Open-XY (package format %d, not %d)' % (form, FORMAT)
+        return None, 'it was made for another version of Open-XY (package format %d, not %d)' % (form, FORMAT)
     if size != len(data):
-        return 'it is damaged (wrong size)'
+        return None, 'it is damaged (wrong size)'
     if zlib.crc32(data[:12] + bytes(4) + data[16:]) != crc:  # the checksum's own word reads as zero
-        return 'it is damaged (wrong checksum)'
+        return None, 'it is damaged (wrong checksum)'
     sections, _, at, length, word = struct.unpack_from('<HHIII', data, 16)
     fits = head == HEADER and len(data) % 4 == 0 and sections <= MAX_SECTIONS
     fits = (
@@ -75,11 +75,21 @@ def package_refusal(data, mod_id):
     )
     manifest = _json_object(data[at : at + length]) if fits else None
     if manifest is None or manifest.get('schema') != 'open-xy.module' or manifest.get('schema_version') != 1:
-        return 'it is damaged (unreadable manifest)'
+        return None, 'it is damaged (unreadable manifest)'
     if manifest.get('device') != 'op-xy':
-        return 'it was not made for the OP-XY'
+        return None, 'it was not made for the OP-XY'
     if word not in KIND_WORDS.get(str(manifest.get('kind')), (word,)):
-        return 'it is damaged (its header names another kind)'
+        return None, 'it is damaged (its header names another kind)'
+    return manifest, None
+
+
+def package_refusal(data, mod_id):
+    """Why data is not the .xymod package of the mod mod_id, or None."""
+    manifest, why = read_package(data)
+    if why:
+        return why
+    if manifest.get('kind') == 'core':
+        return "it is Open-XY's core, not a mod"
     # At most 15 characters for a machine, 19 for an extension
     valid = r'[a-z][a-z0-9_]{0,18}' if manifest.get('kind') == 'extension' else r'[a-z][a-z0-9_]{0,14}'
     own = manifest.get('id')
@@ -276,12 +286,19 @@ def check(dev, mods):
     _merged(dev, mods)
 
 
+def file_sizes(dev, folder):
+    """(0, {name: size} of folder's files, none without the folder), or (status, {})."""
+    code, entries = unless_busy(dev, lambda: dev.list_dir(folder))
+    if code:
+        return 0 if code == P.ids.S_NOT_FOUND else code, {}
+    return 0, {raw: size for kind, size, raw in entries if kind == 0}
+
+
 def send(dev, mods):
     """Writes each package ({mod ID: bytes}) that the OP-XY doesn't hold already. (ok, line)."""
-    code, entries = unless_busy(dev, lambda: dev.list_dir(MODULES))
-    if code and code != P.ids.S_NOT_FOUND:
+    code, held = file_sizes(dev, MODULES)
+    if code:
         return False, 'open-xy/modules could not be read (%s)' % device_jobs.plain(code)
-    held = {} if code else {raw: size for kind, size, raw in entries if kind == 0}
     sent = 0
     for mod_id, data in sorted(mods.items()):
         name = mod_id + '.xymod'

@@ -3,7 +3,8 @@
 // change saved from here shows at once (shown.ts, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
 import { shownEntry } from '@/manage/startup.ts';
-import { OPEN_XY_ROOT } from 'xy-forever/app';
+import { OPEN_XY_ROOT, installedCore } from 'xy-forever/app';
+import type { CoreFacts } from 'xy-forever/app';
 import { useEffect } from 'react';
 import { MutationObserver, useQueries, useQuery } from '@tanstack/react-query';
 import {
@@ -118,7 +119,7 @@ export function foundPacksChanged(path?: string): void {
 const INBOX = `${XYF_ROOT}/inbox`;
 /** Where readPacks and libraryBases look. */
 const PACKS_IN = [CONTENT_DLC, `${XYF_ROOT}/packs`, `${XYF_ROOT}/pack-records`, INBOX];
-const FIRMWARE_IN = [LIBRARY_ROOT, INBOX];
+const FIRMWARE_IN = [LIBRARY_ROOT, INBOX, `${OPEN_XY_ROOT}/core.xymod`];
 /** A pack's own files, which its row does not show (its manifest has its name). */
 const IN_PACK = new RegExp(`^${CONTENT_DLC}/[^/]+/(?!manifest\\.json$)`);
 
@@ -147,6 +148,8 @@ export interface FirmwareRow extends BaseEntry {
 
 export interface Library {
   readonly entries: readonly FirmwareRow[];
+  /** Open-XY's core, read only when an entry needs one. */
+  readonly core: CoreFacts | null;
   /** The saved inputs: base is the startup firmware, packs.deleted the delete marks. */
   readonly saved: SavedInputs;
 }
@@ -159,7 +162,8 @@ export const useLibrary = (enabled = true) =>
     queryFn: async ({ signal }): Promise<Library> => {
       const client = device();
       const entries = (await libraryBases(client, { signal })).map((e) => ({ ...shownEntry(e), own: replaceable(e) }));
-      return { entries, saved: await configGet(client, { signal }) };
+      const core = entries.some((e) => e.core) ? await installedCore(client, { signal }) : null;
+      return { entries, core, saved: await configGet(client, { signal }) };
     },
   });
 

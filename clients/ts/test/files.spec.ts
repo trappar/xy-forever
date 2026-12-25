@@ -41,9 +41,11 @@ import type { PackChange } from '../src/packs.ts';
 import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
+import { addCore, installedCore, readCore } from '../src/open-xy-core.ts';
+import type { OpenXyCore } from '../src/open-xy-core.ts';
 import { installedMods, modProblems } from '../src/open-xy-installed.ts';
 import { enableMods, keepNumbers, sendMods, setMods } from '../src/open-xy-mods.ts';
-import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
+import { coreXymod, modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
 
 const sims = inject('sims');
 const sim = countSim(sims.files);
@@ -1345,6 +1347,64 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       write.mockRestore();
       rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
       rmSync(host('/yaffs2/xy-forever/firmware/user-loader'), { recursive: true, force: true });
+    }
+  });
+
+  test('Open-XY with a core of its own: sent after the entry it is for, replaced alone, whole or not at all', async () => {
+    const osLdr = otherBuild(new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!)));
+    const loader = { 'modules/karplus.xymod': xymod('karplus'), 'settings.json': modSettings(['karplus']) };
+    const build = (core: Uint8Array, firmware: number) =>
+      parseOpenXyZip(openXyZip({ osLdr, loader: { ...loader, 'core.xymod': core }, firmware }));
+    const read = (data: Uint8Array) => readCore(data) as OpenXyCore;
+    const path = '/yaffs2/open-xy/core.xymod';
+    const stored = () => new Uint8Array(readFileSync(host(path)));
+    const listed = () => readdirSync(host('/yaffs2/open-xy')).sort();
+    try {
+      const lonely = addCore(client, read(coreXymod(1)));
+      await expect(lonely).rejects.toThrow('no Open-XY in your library uses a core');
+      expect(await installedCore(client)).toBeNull();
+
+      const stages: string[] = [];
+      const first = coreXymod(1, '1.0.0', 3000);
+      const onStage = ({ kind }: { kind: string }) => void (stages.at(-1) !== kind && stages.push(kind));
+      await addOpenXyFirmware(client, await build(first, 1), { name: 'Cored' }, { onStage });
+      expect(stages).toEqual(['mods', 'upload', 'core']);
+      expect(stored()).toEqual(first);
+      expect(listed()).toEqual(['core.xymod', 'modules', 'settings.json']);
+      expect(readdirSync(host('/yaffs2/open-xy/modules'))).toEqual(['karplus.xymod']);
+      expect((await libraryBases(client)).find((e) => e.id === 'user-cored')?.core).toBe(1);
+      expect(await installedCore(client)).toEqual({ version: '1.0.0', firmware: 1 });
+      await renameFirmware(client, 'user-cored', 'Cored too');
+      expect((await libraryBases(client)).find((e) => e.id === 'user-cored')?.core).toBe(1);
+
+      // the core alone, for the firmware that is there; the same one again is not sent
+      const second = coreXymod(1, '1.1.0', 4000);
+      const write = vi.spyOn(client, 'writeFile');
+      await expect(addCore(client, read(coreXymod(2)))).rejects.toThrow('it is for Open-XY firmware 2');
+      expect(write).not.toHaveBeenCalled();
+      await addCore(client, read(second));
+      await addCore(client, read(second));
+      expect(write).toHaveBeenCalledTimes(1);
+      write.mockRestore();
+      expect(stored()).toEqual(second);
+
+      // a new firmware whose core fails on the way: the old core is whole, and adding the build again ends it
+      const third = coreXymod(2, '2.0.0', 4000);
+      const real = client.writeFile.bind(client);
+      const cut = vi
+        .spyOn(client, 'writeFile')
+        .mockImplementation((to, ...rest) =>
+          to === path ? Promise.reject(new XyfError('disconnected', 'cut')) : real(to, ...rest),
+        );
+      await expect(addOpenXyFirmware(client, await build(third, 2), { replace: 'user-cored' })).rejects.toThrow('cut');
+      cut.mockRestore();
+      expect(stored()).toEqual(second);
+      await addOpenXyFirmware(client, await build(third, 2), { replace: 'user-cored' });
+      expect(stored()).toEqual(third);
+      expect(await installedCore(client)).toEqual({ version: '2.0.0', firmware: 2 });
+    } finally {
+      rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
+      rmSync(host('/yaffs2/xy-forever/firmware/user-cored'), { recursive: true, force: true });
     }
   });
 

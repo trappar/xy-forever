@@ -1,10 +1,12 @@
-// Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json, and with the loader
-// open-xy/modules/<id>.xymod and open-xy/settings.json;
+// Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json, with the loader
+// open-xy/modules/<id>.xymod and open-xy/settings.json, and open-xy/core.xymod when the core is a file of its own;
 // open-xy-upstream builder/app.mjs). Parsed and checked on the host before anything goes to the OP-XY; the same rules
 // as clients/python/src/xy_forever/open_xy_zip.py (firmware-parity.spec.ts).
 import { hex, sha256 } from './client.ts';
 import { depthRefusal } from './depth.ts';
 import { MAX_IMAGE, firmwareRefusal } from './firmware.ts';
+import { firmwareNumber, readCore } from './open-xy-core.ts';
+import type { OpenXyCore } from './open-xy-core.ts';
 import { layoutNumbers, settingsRefusal, xymodRefusal } from './open-xy-mods.ts';
 import type { ModNumbers } from './open-xy-mods.ts';
 import { LIBRARY_ROOT } from './paths.ts';
@@ -24,6 +26,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const CATALOG = 'content/op1_factory.json';
 const MODULE = /^open-xy\/modules\/([^/]+)\.xymod$/;
 const MOD_SETTINGS = 'open-xy/settings.json';
+const CORE_FILE = 'open-xy/core.xymod';
 
 /** True when data starts with a ZIP local-header or empty-archive signature (PK\x03\x04 or PK\x05\x06). */
 export function isZipData(data: Uint8Array): boolean {
@@ -48,6 +51,8 @@ export interface OpenXyBundle {
   readonly mods: ReadonlyMap<string, Uint8Array>;
   /** The numbers layout.json has for them. */
   readonly numbers: ReadonlyMap<string, ModNumbers>;
+  /** Open-XY's core when it is a file of its own; null: it is in os.ldr. */
+  readonly core: OpenXyCore | null;
   /** Machine ids from layout.json's selected list, or [] when layout.json is absent. */
   readonly machines: readonly string[];
   /** Extension ids from layout.json's extensions list, or [] when layout.json is absent. */
@@ -209,6 +214,21 @@ function stringList(value: unknown, label: string): string[] {
   return value as string[];
 }
 
+/** The build's core (data: its file, if any), for the firmware number build.json gives its os.ldr; null when it has
+ * neither: the core is in the os.ldr. */
+function buildCore(build: Record<string, unknown>, data: Uint8Array | undefined): OpenXyCore | null {
+  const number = build['firmware'] ?? null;
+  if (!data) return number === null ? null : fail(`the Open-XY build ZIP is missing ${CORE_FILE}.`);
+  if (firmwareNumber(number) === null) fail(`build.json has no firmware number for ${CORE_FILE}.`);
+  const core = readCore(data);
+  if ('why' in core) fail(`${CORE_FILE} can't be used: ${core.why}.`);
+  if (core.firmware !== number)
+    fail(
+      `${CORE_FILE} can't be used: it is for firmware ${core.firmware}, and this build is firmware ${String(number)}.`,
+    );
+  return core;
+}
+
 /**
  * Parses and checks an Open-XY builder ZIP (downloaded from open-xy.com). Throws an Error with a plain reason if the
  * archive is not a valid Open-XY build on stock OS 1.2.1.
@@ -239,8 +259,9 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
   const expected = new Map<string, string>();
   for (const [path, digest] of Object.entries(filesObj)) {
     if (typeof digest !== 'string' || !HEX64.test(digest)) fail(`build.json has an invalid hash for ${path}.`);
-    if (path !== 'os.ldr' && !path.startsWith('content/') && !MODULE.test(path) && path !== MOD_SETTINGS)
-      fail(`build.json lists an unsupported file: ${path}.`);
+    const known =
+      ['os.ldr', MOD_SETTINGS, CORE_FILE].includes(path) || path.startsWith('content/') || MODULE.test(path);
+    if (!known) fail(`build.json lists an unsupported file: ${path}.`);
     expected.set(path, digest);
   }
   if (!expected.has('os.ldr')) fail('the Open-XY build ZIP is missing os.ldr.');
@@ -273,6 +294,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
     if (why) fail(`${path} can't be used: ${why}.`);
     if (id) mods.set(id, members.get(path)!);
   }
+  const core = buildCore(build, members.get(CORE_FILE));
 
   let machines: string[] = [];
   let numbers: ReadonlyMap<string, ModNumbers> = new Map();
@@ -310,6 +332,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
     loader: [...expected.keys()].some((path) => path.startsWith('open-xy/')),
     mods,
     numbers,
+    core,
     machines,
     extensions,
     contentBytes,

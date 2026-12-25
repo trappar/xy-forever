@@ -23,7 +23,7 @@ function device(packs: string, base = 'opxy-121', saving = 0) {
   const client = { call, connected: true };
   useConnection.setState({ client: client as unknown as Client });
   queryClient.setQueryData<Packs>(['packs'], { packs: [snaps, tes], held: 2, saved: saved(['snaps', 'tes']) });
-  queryClient.setQueryData<Library>(['firmware'], { entries: [], saved: saved(['snaps', 'tes']) });
+  queryClient.setQueryData<Library>(['firmware'], { entries: [], core: null, saved: saved(['snaps', 'tes']) });
   return client;
 }
 const stale = (key: string) => queryClient.getQueryState([key])?.isInvalidated ?? false;

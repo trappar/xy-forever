@@ -263,6 +263,8 @@ export interface BaseEntry {
   /** manifest.json's version ('' without one): the device shows it after the name (the adopted stock OS is "OP-XY"
    * with version 1.2.1) */
   readonly version?: string;
+  /** manifest.json's core: the firmware number its core, a file of its own, has to be for (open-xy-core.ts) */
+  readonly core?: number;
 }
 
 /** A firmware as the OP-XY's menu names it: its name, then its version (menu_view.cpp firmware_text); a firmware
@@ -315,8 +317,9 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       contentList,
       kind: storedKind(e.name, info['kind'] ?? ''),
       source: info['source'] ?? '',
-      loader: info['loader'] ?? '',
+      loader: info['loader'] ?? (info['core'] ? 'yes' : ''),
       version: info['version'] ?? '',
+      ...(info['core'] && { core: Number(info['core']) }),
     });
   }
   for (const entry of await pendingFirmware(client, options)) if (!out.some((e) => e.id === entry.id)) out.push(entry);

@@ -265,7 +265,7 @@ def entry_kind(image, content, stock_path, sdk):
     return KIND_CUSTOM
 
 
-def entry_files(image, content, kind, needs_os=None, *, slot=None):
+def entry_files(image, content, kind, needs_os=None, *, slot=None, core=None):
     """The library entry: os.ldr, content/..., manifest.json and files.sha256. kind is the manifest's (entry_kind):
     only an Open-XY build carries content. With content, an assembled set (its content/ files go over the official
     set), or with slot the content the save installs; without, a plain firmware entry. Its manifest is the one
@@ -277,6 +277,8 @@ def entry_files(image, content, kind, needs_os=None, *, slot=None):
     digest = sha256_hex(image)
     files = {'os.ldr': image, **{'content/' + rel: data for rel, data in content.items()}}
     fields = firmware_fields(NAME, digest[:12], kind, image)
+    if core:  # the firmware number open-xy/core.xymod has to be for
+        fields.update(core=core)
     if slot:
         # A standalone base with its own content can be picked again from Firmware.
         fields.update(name=slot_name(slot), source='xyf-persist')

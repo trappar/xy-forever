@@ -143,11 +143,11 @@ def spare(session):
     return active, slot, state
 
 
-def stage(dev, image, content, kind):
+def stage(dev, image, content, kind, core=None):
     """Keep the current selection intact. Fully stage and verify every file, even on a repeated push."""
     with package_store.Session(dev) as session:
         active, slot, state = spare(session)
-        files = dev_entry.entry_files(image, content, kind, slot=slot)
+        files = dev_entry.entry_files(image, content, kind, slot=slot, core=core)
         session.replace(package_store.LIBRARY + '/' + slot, files)
     return (slot, session.token, state), '%s staged and verified. Previous firmware: %s' % (slot, active)
 
@@ -256,10 +256,10 @@ def boot(dev, always):
     return True, 'boot requested' if always else 'boot requested; hold PLAY at power-on to switch firmware'
 
 
-def run(dev, image, content, kind, out=print, detail=lambda line: None):
+def run(dev, image, content, kind, out=print, detail=lambda line: None, core=None):
     phases = device_jobs.Phases(out, 'xyf dev', detail)
     try:
-        slot, token, state = phases.run('push', lambda: stage(dev, image, content, kind))
+        slot, token, state = phases.run('push', lambda: stage(dev, image, content, kind, core))
         saved = phases.run('save', lambda: save(dev, slot, token, detail))
         if not (saved and phases.run('verify', lambda: verify(dev, slot, image, content, kind, state))):
             return 1

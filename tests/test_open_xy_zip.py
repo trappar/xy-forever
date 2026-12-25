@@ -17,7 +17,7 @@ import pytest
 from sim_base import UNAVAILABLE, stock
 from test_ldr import image
 
-from xy_forever import dev_entry, open_xy_mods, open_xy_zip, package_records, xyf, xyf_entry
+from xy_forever import dev_entry, open_xy_core, open_xy_mods, open_xy_zip, package_records, xyf, xyf_entry
 from xy_forever.common import sha256_hex
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
@@ -41,6 +41,23 @@ def xymod(mod_id):
     return head[0] + struct.pack('<I', crc) + head[1] + body
 
 
+def core_xymod(firmware=1, version='1.0.0', pad=0, **manifest):
+    """Open-XY's core as its builder packs it (its docs/core.md), made here: a manifest, an EDIT section that starts with the
+    firmware number, and a CORE section of pad filler bytes."""
+    fields = dict(schema='open-xy.module', schema_version=1, id='core', name='Open-XY', version=version, kind='core')
+    fields['device'] = 'op-xy'
+    body = json.dumps(fields | {'firmware': firmware, 'exports': {'open-xy': '1.0'}} | manifest).encode()
+    sections = [(b'EDIT', struct.pack('<7I', firmware, 0x00010201, 0, 0, 0, 0, 0)), (b'CORE', bytes(16 + pad))]
+    at = 32 + 16 * len(sections)
+    rows, tail = b'', body + bytes(-len(body) % 16)
+    for tag, data in sections:
+        rows += tag + struct.pack('<III', at + len(tail), len(data), 0x103)
+        tail += data + bytes(-len(data) % 16)
+    head = struct.pack('<4sHHIIIIII', b'XYMD', 4, 32, at + len(tail), 0, len(sections), at, len(body), 6)
+    data = head + rows + tail
+    return data[:12] + struct.pack('<I', zlib.crc32(data)) + data[16:]
+
+
 def mod_settings(*ids, version=1):
     return json.dumps(
         {'schema': 'open-xy.settings', 'schema_version': version, 'modules': {i: {'enabled': True} for i in ids}}
@@ -56,6 +73,7 @@ def open_xy_bundle_bytes(
     build_format='opxy-kit-build/1',
     layout='default',
     loader=None,
+    firmware=None,
     extra=None,
     compression=zipfile.ZIP_STORED,
 ):
@@ -82,6 +100,8 @@ def open_xy_bundle_bytes(
         'source_sha256': dev_entry.STOCK_SHA256 if source_sha256 is None else source_sha256,
         'files': files,
     }
+    if firmware is not None:
+        build['firmware'] = firmware
     if version is not None:
         build['version'] = version
     members.append(('build.json', json.dumps(build).encode('utf-8')))
@@ -166,6 +186,39 @@ class TestOpenXyZip(unittest.TestCase):
         self.assertIn('content/aux_presets/conductor/init.json', files)
         self.assertIn('files.sha256', files)
 
+    def test_a_core_of_its_own(self):
+        """The core beside the mods, and its firmware number in the entry: the menu checks it before a start."""
+        core = core_xymod(2, '1.4.0')
+        bundle = open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes(loader={'core.xymod': core}, firmware=2))
+        self.assertEqual(bundle.core, open_xy_core.Core(core, '1.4.0', 2))
+        self.assertEqual(bundle.mods, {})
+        files = open_xy_zip.entry_files(bundle, 'A')
+        self.assertEqual(package_records.parse(files['manifest.json'])['core'], 2)
+        self.assertFalse([path for path in files if 'xymod' in path])
+        plain = open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes())
+        self.assertIsNone(plain.core)
+        self.assertNotIn('core', package_records.parse(open_xy_zip.entry_files(plain, 'A')['manifest.json']))
+        torn = core[:-1] + b'x'
+        for loader, firmware, why in (
+            ({}, 2, 'is missing open-xy/core.xymod'),
+            ({'core.xymod': core}, None, 'build.json has no firmware number for open-xy/core.xymod'),
+            ({'core.xymod': core}, 1, 'it is for firmware 2, and this build is firmware 1'),
+            ({'core.xymod': torn}, 2, 'it is damaged'),
+            ({'core.xymod': xymod('core')}, 2, "it is a mod, not Open-XY's core"),
+            ({'modules/core.xymod': core}, None, "it is Open-XY's core, not a mod"),
+        ):
+            with self.subTest(why=why), self.assertRaisesRegex(dev_entry.Refused, why):
+                open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes(loader=loader, firmware=firmware))
+
+    def test_a_core_goes_only_beside_an_open_xy_of_its_firmware(self):
+        core = open_xy_core.read(core_xymod(2))
+        self.assertIsNone(open_xy_core.refusal(core, [1, 2]))
+        self.assertEqual(
+            open_xy_core.refusal(core, [1]),
+            'it is for Open-XY firmware 2 and yours is firmware 1: add the whole Open-XY .zip',
+        )
+        self.assertIn('no Open-XY in your library', open_xy_core.refusal(core, []))
+
     def test_a_0_4_0_previous_or_upgrade_entry_reads_as_unverified(self):
         """0.4.0 wrote kind custom (today's unverified) for its previous and upgrade entries: never ones xyf add
         replaces; an added firmware's custom stays."""
@@ -210,6 +263,17 @@ class TestXyfAddAndDevZip(unittest.TestCase):
         args = SimpleNamespace(archive=bad, name=None, replace=None, wait=1.0, verbose=False)
         self.assertEqual(xyf.add_firmware_zip(args, out=lines.append, connect=connect), 2)
         self.assertIn('not a ZIP', lines[-1])
+        connect.assert_not_called()
+
+        for data, name, why in (
+            (xymod('dust'), None, "it is a mod, not Open-XY's core"),
+            (core_xymod(), 'A', "Open-XY's core has no name"),
+        ):
+            package = self.tmp / 'core.xymod'
+            package.write_bytes(data)
+            args = SimpleNamespace(archive=package, name=name, replace=None, wait=1.0, verbose=False)
+            self.assertEqual(xyf.add_firmware_zip(args, out=lines.append, connect=connect), 2)
+            self.assertIn(why, lines[-1])
         connect.assert_not_called()
 
     def test_xyf_dev_accepts_open_xy_zip_without_sdk_or_stock(self):

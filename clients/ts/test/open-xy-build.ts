@@ -90,6 +90,8 @@ interface BundleSpec {
   layout?: Record<string, unknown> | null;
   /** A loader build's files, by path in open-xy/. */
   loader?: Record<string, Uint8Array>;
+  /** build.json's firmware number, for a build whose core is a file of its own. */
+  firmware?: number;
   extra?: Record<string, string>;
   deflate?: boolean;
   mutateBuild?: (build: Record<string, unknown>) => void;
@@ -118,6 +120,7 @@ export function openXyZip(spec: BundleSpec = {}): Uint8Array {
     source_sha256: spec.sourceSha ?? STOCK_SHA256,
     files,
   };
+  if (spec.firmware !== undefined) build['firmware'] = spec.firmware;
   if (spec.version !== null) build['version'] = spec.version ?? '0.0.8';
   spec.mutateBuild?.(build);
   entries.push(['build.json', utf8(JSON.stringify(build))]);
@@ -149,6 +152,44 @@ export function xymod(id: string, manifest: Record<string, unknown> = {}, pad = 
   view.setUint32(24, body.length, true);
   view.setUint32(28, Math.max(0, KINDS.indexOf(full.kind)), true);
   data.set(body, 32);
+  view.setUint32(12, crc32(data) >>> 0, true); // its own word still zero
+  return data;
+}
+
+/** Open-XY's core as its builder packs it (its docs/core.md), made here: a manifest, an EDIT section that starts with the
+ * firmware number, and a CORE section of pad filler bytes. */
+export function coreXymod(
+  firmware = 1,
+  version = '1.0.0',
+  pad = 0,
+  manifest: Record<string, unknown> = {},
+): Uint8Array {
+  const fields = {
+    schema: 'open-xy.module',
+    schema_version: 1,
+    id: 'core',
+    name: 'Open-XY',
+    version,
+    kind: 'core',
+    device: 'op-xy',
+  };
+  const body = utf8(JSON.stringify({ ...fields, firmware, exports: { 'open-xy': '1.0' }, ...manifest }));
+  const text = 64; // the header and two rows
+  const edit = text + Math.ceil(body.length / 16) * 16;
+  const data = new Uint8Array(edit + 32 + Math.ceil((16 + pad) / 16) * 16);
+  const view = new DataView(data.buffer);
+  data.set(utf8('XYMD'));
+  const words = { 4: 0x200004, 8: data.length, 16: 2, 20: text, 24: body.length, 28: 6 };
+  for (const [at, word] of Object.entries(words)) view.setUint32(Number(at), word, true);
+  for (const [at, tag, from, bytes] of [
+    [32, 'EDIT', edit, 28],
+    [48, 'CORE', edit + 32, 16 + pad],
+  ] as const) {
+    data.set(utf8(tag), at);
+    [from, bytes, 0x103].forEach((word, i) => view.setUint32(at + 4 + 4 * i, word, true));
+  }
+  data.set(body, text);
+  view.setUint32(edit, firmware, true);
   view.setUint32(12, crc32(data) >>> 0, true); // its own word still zero
   return data;
 }
