@@ -141,11 +141,13 @@ inline const char* menu_busy() {
 // line). menu_log_event: a line (the boot decision, a job, a restart). menu_log_shown: a line the screen shows, at most
 // once per text and 30 s (the first part is the text; digits do not count). menu_log_leave: before a boot into a
 // firmware (its RAM is lost), its line, then the file written and A's window closed (bounded; best effort).
+// menu_log_waited: a wait that took over where::long_ms, with its code (key_ui_where.ipp).
 // menu_log_restart: before a restart into the menu, its line only: the RAM log survives the reset (SDRAM) and the next
 // boot carries it on (menu_log_begin), so a restart adds no storage write.
 void menu_log_begin();
 void menu_log_event(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void menu_log_shown(const char* a, const char* b = "", const char* c = "", const char* d = "");
+void menu_log_waited(uint32_t code, uint32_t ms);
 void menu_log_leave(const char* a, const char* b = "");
 void menu_log_restart(const char* a, const char* b = "");
 // The boot plan's write window: kept open from one job to the next (window_keep, every pass), then closed

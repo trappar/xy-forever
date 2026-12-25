@@ -9,13 +9,10 @@ const char* volatile service_foot XYF_DATA = "connected to a computer.";
 // The framebuffer bytes a present flushes (draw_screen narrows it for a saver frame; present resets it).
 uint32_t flush_from XYF_DATA = 0;
 uint32_t flush_to XYF_DATA = framebuffer_bytes;
-uint32_t saver_corner XYF_DATA = 0;   // the last saver frame had a where code in its corner
 // a saver frame; after the first, only the mark's old and new boxes are drawn and flushed (their columns, which
-// are one run of the column-major framebuffer). A where code in the corner (now or on the last frame): all of it.
+// are one run of the column-major framebuffer).
 void draw_saver(uint16_t* fb) {
-    const uint32_t corner = where_shown;
-    const xyf::saver::Span span = xyf::saver::draw(fb, saver, corner || saver_corner);
-    saver_corner = corner;
+    const xyf::saver::Span span = xyf::saver::draw(fb, saver);
     flush_from = uint32_t(xyf::gfx::width - 1 - span.to) * xyf::gfx::column_stride * 2u;
     flush_to = uint32_t(xyf::gfx::width - span.from) * xyf::gfx::column_stride * 2u;
 }
@@ -43,10 +40,6 @@ xyf::screen::Kind screen_kind() {
     f.starting = ui_screen == 2;
     f.service = ui_screen == 4;
     return xyf::screen::kind(f);
-}
-// From present, after the screen: a long wait's label in the top-right corner (where.hpp draw).
-void where_draw(uint16_t* fb) {
-    if (where_shown) xyf::where::draw(fb, where_shown);
 }
 void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     using namespace xyf::ui;
@@ -91,8 +84,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     } else if (kind == xs::progress) {                // the progress screen, from the home menu
         const Chrome quiet = {chrome.version, false, 0, false, chrome.image,
                               false,          false, 0, 0}; // no USB mark in a boot
-        if (!xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame) && !where_shown)
-            flush_to = 0;
+        if (!xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame)) flush_to = 0;
         return;
     } else {
         const char* status = ui_status;
@@ -159,12 +151,11 @@ void present() {
     flush_from = 0;
     flush_to = framebuffer_bytes;
     draw_screen(reinterpret_cast<uint16_t*>(word(framebuffer)), kind); // full repaint (a saver frame: its boxes)
-    if (kind == xyf::screen::progress && !flush_to) { // unchanged count, dots and text, no wait label
+    if (kind == xyf::screen::progress && !flush_to) { // unchanged count, dots and text
         presented_at = cycles_div1024(); // check again at the normal frame rate
         presenting = 0;
         return;
     }
-    where_draw(reinterpret_cast<uint16_t*>(word(framebuffer)));    // a long wait's code (key_ui_where.ipp)
     flush_framebuffer(word(framebuffer), flush_from, flush_to);
     const uint32_t drawn = cycles_div1024();
     transfer(0);

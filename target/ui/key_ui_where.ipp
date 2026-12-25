@@ -1,36 +1,21 @@
 // Part of key_ui.cpp and of the simulator's B menu (host/sim/key_ui.cpp): B's where codes (where.hpp, key_ui.hpp
 // Where), included in place (in the anonymous namespace; the public functions at the end leave it and come back).
-// One word (where.hpp), when the wait began (cycles_div1024) and the code in the corner now (0: none). The
-// corner paints only while where_screen is set: from crash_on to crash_off (key_ui_crash.ipp), the span in which
-// the menu has the screen and its present works. A wait polls (where_wait) and paints once, with the menu's own
-// present, from the wait's loop: never from an interrupt (IPEND, as usb_menu in_interrupt).
+// One word (where.hpp). where_screen: the menu has the screen and its present works, from crash_on to crash_off
+// (key_ui_crash.ipp): the span in which a wait may draw (key_ui_menu.ipp job_frame).
 volatile uint32_t where_word_now XYF_DATA = 0;
-volatile uint32_t where_since XYF_DATA = 0;
-volatile uint32_t where_shown XYF_DATA = 0;
 volatile uint32_t where_screen XYF_DATA = 0;
-void present();
 }
 namespace xy_forever { namespace key_ui {
 uint32_t where_enter(uint32_t code) {
     const uint32_t before = where_word_now;
     where_word_now = xyf::where::entered(code);
-    where_since = cycles_div1024();
     return before;
 }
-void where_wait() {
-    job_frame(); // the progress screen keeps moving
-    if (!where_screen || where_shown) return;
-    const uint32_t code = xyf::where::current(where_word_now);
-    if (!code || ms_since(where_since) < xyf::where::paint_ms || in_interrupt()) return;
-    where_shown = code;
-    present();
-}
-void where_leave(uint32_t before) {
+uint32_t where_clock() { return cycles_div1024(); }
+void where_leave(uint32_t before, uint32_t since) {
+    const uint32_t code = xyf::where::current(where_word_now), ms = ms_since(since);
     where_word_now = xyf::where::current(before) | (where_word_now & 0xffff0000u);
-    where_since = cycles_div1024();
-    if (!where_shown) return;
-    where_shown = 0;
-    if (where_screen) present();
+    if (ms > xyf::where::long_ms && !in_interrupt()) xy_forever::usb_menu::menu_log_waited(code, ms);
 }
 }}
 namespace {

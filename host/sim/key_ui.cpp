@@ -154,7 +154,6 @@ const char* ui_status = " ";
 uint32_t battery_logged = 0;
 bool usb_seen = false, usb_hollow = false, mtp_hollow = false;
 const char* image_logged = 0;
-uint32_t where_logged = 0;
 Shown status_line, bar_shown, picks_shown, shift_shown;
 // A progress screen's frame: the plan's step, the dots lit and the count, as draw_progress takes them.
 void log_bar_frame(const xyf::mods::Progress& r) {
@@ -229,11 +228,6 @@ void present() {
     if (kind == xyf::screen::menu && xyf::menu::about_shown(app) && image_drawn != image_logged)
         xyf_sim::log("menu: info image: %s at %u ms", image_drawn, device_ms());
     image_logged = kind == xyf::screen::menu && xyf::menu::about_shown(app) ? image_drawn : 0;
-    if (where_shown != where_logged) {
-        if (where_shown) xyf_sim::log("menu: where W%u shown at %u ms", where_shown, device_ms());
-        else xyf_sim::log("menu: where W%u cleared at %u ms", where_logged, device_ms());
-        where_logged = where_shown;
-    }
     presented_at = cycles_div1024();
     presenting = 0;
 }

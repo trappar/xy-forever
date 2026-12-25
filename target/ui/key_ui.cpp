@@ -120,7 +120,7 @@ bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }
 xyf::mods::Frame mods_frame XYF_DATA = {}; // what the framebuffer holds of the progress screen
 
 #include "key_ui_keys.ipp" // the keys, the screen's facts, whether the menu is wanted (shared with the simulator)
-#include "key_ui_where.ipp" // where B waits: the corner code (shared with the simulator)
+#include "key_ui_where.ipp" // where B waits (shared with the simulator)
 #include "key_ui_crash.ipp" // the crash screen: its record and text, before the draw
 #include "key_ui_display.ipp" // the screen model, the draw, the present
 

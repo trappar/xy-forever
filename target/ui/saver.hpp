@@ -134,10 +134,10 @@ inline bool holds(const menu::State& m, bool asked) {
     if (m.hold) return true;
     return asked || m.storage == menu::storage_unavailable;
 }
-// The frame: black but the mark (and the warning under it). full (or the first frame, or another framebuffer): the whole
-// screen; else only the old box is cleared before the new one is drawn. Returns the columns touched.
-inline Span draw(uint16_t* fb, State& s, bool full) {
-    full = full || !s.drawn || s.drawn_fb != fb;
+// The frame: black but the mark (and the warning under it). The first frame (or another framebuffer): the
+// whole screen; else only the old box is cleared before the new one is drawn. Returns the columns touched.
+inline Span draw(uint16_t* fb, State& s) {
+    const bool full = !s.drawn || s.drawn_fb != fb;
     const int w = box_w(s);
     Span span = {0, gfx::width - 1};
     if (full) gfx::clear(fb, gfx::black);

@@ -59,7 +59,7 @@ extern Result result;
 // DMA and returns; the DMA runs on (about 15 ms) while B goes on.
 struct Frames {
     uint32_t magic, version, presents;                     // presents: frames measured (skipped ones are not)
-    uint32_t draw_last, draw_min, draw_max;                // the repaint: draw_screen, where code, cache flush
+    uint32_t draw_last, draw_min, draw_max;                // the repaint: draw_screen, cache flush
     uint32_t transfer_last, transfer_min, transfer_max;   // the stock transfer: until the frame's DMA started
     uint32_t present_last, present_min, present_max;      // the whole present(): wait + draw + transfer
     uint32_t wait_last, wait_max;                          // of that: the wait for the last frame's DMA
@@ -125,28 +125,27 @@ extern Frames frames;
 // The exception vector the stock code left, back in place if the menu had put the crash screen's there
 // (key_ui_crash.ipp); a no-op otherwise (and on A). usb_menu::reset_self calls it before B resets.
 void crash_disarm();
-// B's where codes (where.hpp). A blocking wait on B holds a Where for its whole length (any return
-// clears it) and calls wait() in its loop: past where::paint_ms while the menu has the screen, that paints the
-// code in the top-right corner once (the menu's present, never from an interrupt); the end of a painted wait
-// redraws without it. A nested wait puts the outer code back; the outer one counts again from there.
+// B's where codes (where.hpp). A blocking wait on B holds a Where for its whole length (any return clears it) and
+// calls wait() in its loop, so the screen and the keys go on meanwhile (job_frame). A wait longer than
+// where::long_ms gets a line in the menu's log once it has ended. A nested wait puts the outer code back.
 uint32_t where_enter(uint32_t code);     // returns the word before (for where_leave)
-void where_wait();
-// a menu pass's keys and frame from inside a wait (where_wait) or a job's own long work (the pack import's
+uint32_t where_clock();                  // when it began (for where_leave)
+void where_leave(uint32_t before, uint32_t since);
+// a menu pass's keys and frame from inside a wait (Where::wait) or a job's own long work (the pack import's
 // checkpoint): the keys read and shown (their actions run in the menu loop), the moving screen's next frame when due.
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
 void job_frame();
-void where_leave(uint32_t before);
 // Inlined: an out-of-line destructor was called through a register (unresolved in the call audit).
 class Where {
 public:
-    __attribute__((always_inline)) explicit Where(uint32_t code) : before_(where_enter(code)) {}
-    __attribute__((always_inline)) ~Where() { where_leave(before_); }
-    __attribute__((always_inline)) void wait() const { where_wait(); }
+    __attribute__((always_inline)) explicit Where(uint32_t code) : before_(where_enter(code)), since_(where_clock()) {}
+    __attribute__((always_inline)) ~Where() { where_leave(before_, since_); }
+    __attribute__((always_inline)) void wait() const { job_frame(); }
 
 private:
     Where(const Where&);
     Where& operator=(const Where&);
-    uint32_t before_;
+    uint32_t before_, since_;
 };
 #if defined(XYF_CRASH_TRIGGER)
 // Test build xyf-crash-trigger only: whether the crash vector is armed (the menu has the screen), and

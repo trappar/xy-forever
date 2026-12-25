@@ -129,12 +129,6 @@ void bind_screens(nb::module_ m) {
         const char* const lines[1] = {line};
         ui::draw_lines(Frame(fb), title, lines, 1, nullptr, &bridge_chrome, back);
     });
-    // A long wait's code in the corner (key_ui present: the screen, then where::draw), over a blank screen.
-    m.def("ui_render_where", [](nb::handle fb, unsigned code) {
-        Frame f(fb);
-        gfx::clear(f, gfx::black);
-        where::draw(f, code);
-    });
     m.def("ui_render_text", [](nb::handle fb, int x, int y, CStr s, int scale) {
         Frame f(fb);
         gfx::clear(f, gfx::black);
@@ -152,10 +146,10 @@ void bind_screens(nb::module_ m) {
             saver::pass(s, 60000, 60000, false);
             uint32_t now = 60000;
             for (unsigned i = 0; i != frames; ++i) saver::pass(s, now += saver::frame_ms, 60000, false);
-            saver::Span span = saver::draw(Frame(fb), s, false);
+            saver::Span span = saver::draw(Frame(fb), s);
             for (unsigned i = 0; i != then; ++i) {
                 saver::pass(s, now += saver::frame_ms, 60000, false);
-                span = saver::draw(Frame(fb), s, false);
+                span = saver::draw(Frame(fb), s);
             }
             return nb::make_tuple(int(s.x), int(s.y), saver::box_w(s), saver::box_h(s),
                                   unsigned(saver::colors[s.color]), span.from, span.to);

@@ -71,6 +71,19 @@ void menu_log_begin() {
 }
 void menu_log_event(const char* a, const char* b, const char* c, const char* d) { menu_log_add(false, a, b, c, d); }
 void menu_log_shown(const char* a, const char* b, const char* c, const char* d) { menu_log_add(true, a, b, c, d); }
+// A long wait's line (key_ui_where.ipp), into RAM only. None for the log's own requests: a slow write of the file would
+// add a line, which asks for the next write, and so on without an end.
+U32 menu_log_own XYF_DATA = 0; // the log's file is being read or written
+void menu_log_waited(uint32_t code, uint32_t ms) {
+    if (menu_log_own) return;
+    char text[32] = "wait: ";
+    U32 n = xyf::where::label(text, 6, 4, code);
+    for (const char* s = " took "; *s; ++s) text[n++] = *s;
+    n += decimal_text(text + n, ms);
+    for (const char* s = " ms"; *s; ++s) text[n++] = *s;
+    text[n] = 0;
+    menu_log_add(false, text, "", "", "");
+}
 // The file read whole (else its .part); unreadable or absent: a new file. A link or busy answer: again later.
 void menu_log_load() {
     mlg::Log& l = mlog();
@@ -274,9 +287,7 @@ bool menu_log_quiet() {
            !job_running() XYF_AND_NOT_MTP_BUSY && !uploading() && !file_client::left_out() &&
            !storage_held(P::t_file_write);
 }
-void menu_log_turn() {
-    if (!menu_log_on) return;
-    menu_log_jobs();
+static void menu_log_files() {
     const U32 t = now();
     if (!plan_steps_now) menu_log_plan_step = 0;
     MenuLogWrite& w = menu_log_writing;
@@ -323,6 +334,13 @@ void menu_log_turn() {
     if (opened) settle_writes(false); // closed at once (op 9: nothing is held, see above), no catalog fetch (the
     // library is unchanged), no `closing` (the saver and the page see no work)
 }
+void menu_log_turn() {
+    if (!menu_log_on) return;
+    menu_log_jobs();
+    menu_log_own = 1;
+    menu_log_files();
+    menu_log_own = 0;
+}
 void menu_log_restart(const char* a, const char* b) {
     if (!menu_log_on) return;
     menu_log_add(false, a, b, "", "");
@@ -333,8 +351,10 @@ void menu_log_leave(const char* a, const char* b) {
     menu_log_add(false, a, b, "", "");
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || storage_held(P::t_file_write)) return; // best effort
     bool opened = false;
+    menu_log_own = 1;
     menu_log_flush(opened);
     if (opened) settle_writes(false); // closed before the boot or restart, as REBOOT's own close
+    menu_log_own = 0;
 }
 // diag.menu_log: u32 from (an offset into this boot's lines). Reply: u32 status, u32 boot (0: the file not read
 // yet), u32 at (the first byte's offset: past from when older lines were dropped), u32 end, u32 durable (this boot's
