@@ -41,8 +41,9 @@ import type { PackChange } from '../src/packs.ts';
 import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
-import { modSettings, openXyZip, xymod } from './open-xy-build.ts';
-import { enableMods, keepNumbers } from '../src/open-xy-mods.ts';
+import { installedMods, modProblems } from '../src/open-xy-installed.ts';
+import { enableMods, keepNumbers, sendMods, setMods } from '../src/open-xy-mods.ts';
+import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
 
 const sims = inject('sims');
 const sim = countSim(sims.files);
@@ -1341,6 +1342,75 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       write.mockRestore();
       rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
       rmSync(host('/yaffs2/xy-forever/firmware/user-loader'), { recursive: true, force: true });
+    }
+  });
+
+  test('Mods on the OP-XY: listed from their first bytes, switched alone, a package that fails leaves the rest', async () => {
+    const mods = '/yaffs2/open-xy/modules';
+    const settings = '/yaffs2/open-xy/settings.json';
+    const content = Array.from({ length: 60 }, (_, i) => ({ path: `presets/dust/preset-${i}.json`, bytes: i }));
+    try {
+      expect(await installedMods(client)).toMatchObject({ files: [], settings: { state: 'ok' }, audio: null });
+      const dust = xymod('dust', { name: 'Dust', content }, 100_000); // its manifest is longer than one read
+      seed(`${mods}/dust.xymod`, dust);
+      seed(`${mods}/halo.xymod`, xymod('halo', { kind: 'effect' }, 100_000));
+      seed(`${mods}/torn.xymod`, dust.slice(0, 5000));
+      for (const other of ['._dust.xymod', 'halo.xymod.part', 'notes.txt']) seed(`${mods}/${other}`, 'x');
+      const own = { note: 'keep', modules: { dust: { enabled: true, pad: 3 } }, options: { dust: { tone: 4 } } };
+      seed(settings, modSettings([], own));
+      seed('/yaffs2/open-xy/logs/status-audio.json', modStatusFile({ dust: [24, 'crashed'] }));
+      const skipped = { dust: { crc32: xymodCrc(dust), reason: 'crashed' } };
+      seed('/yaffs2/open-xy/state.json', JSON.stringify({ schema: 'open-xy.state', schema_version: 1, skipped }));
+
+      const range = vi.spyOn(client, 'readRange');
+      const listed = await installedMods(client);
+      const asked = range.mock.calls.reduce((sum, [, , length]) => sum + length, 0);
+      range.mockRestore();
+      expect(asked).toBeLessThan(8 * 1024); // of 205,000 bytes
+      expect(listed.files.map(({ id, name }) => [id, name]).sort()).toEqual([
+        ['dust', 'Dust'],
+        ['halo', 'halo'],
+        ['torn', 'torn'],
+      ]);
+      expect(Object.fromEntries(modProblems(listed))).toEqual({
+        dust: 'It was skipped after a crash.',
+        torn: 'The file is damaged.',
+      });
+
+      expect(
+        await setMods(
+          client,
+          new Map([
+            ['dust', false],
+            ['halo', true],
+          ]),
+        ),
+      ).toBe(true);
+      expect(JSON.parse(readFileSync(host(settings), 'utf8'))).toEqual({
+        schema: 'open-xy.settings',
+        schema_version: 1,
+        ...own,
+        modules: { dust: { enabled: false, pad: 3 }, halo: { enabled: true } },
+      });
+
+      const real = client.writeFile.bind(client);
+      const write = vi
+        .spyOn(client, 'writeFile')
+        .mockImplementation((path, ...rest) =>
+          path.endsWith('/rust.xymod') ? Promise.reject(new XyfError('storage', 'full')) : real(path, ...rest),
+        );
+      const failed: string[] = [];
+      const packages = new Map([
+        ['rust', xymod('rust')],
+        ['silt', xymod('silt')],
+      ]);
+      await sendMods(client, packages, {}, undefined, (id) => failed.push(id)).finally(() => write.mockRestore());
+      expect(failed).toEqual(['rust']);
+      expect(existsSync(host(`${mods}/silt.xymod`))).toBe(true);
+      await enableMods(client, ['silt']);
+      expect([...(await installedMods(client)).settings.on]).toEqual(['halo', 'silt']);
+    } finally {
+      rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
     }
   });
 
