@@ -114,6 +114,7 @@ mods first.
 - **Add mods:** drop or choose one or more `.xymod` files. Each is checked, sent and turned on. A file that can't be
   used says why, and the others are still added. A mod you have already is replaced.
 - **On / off** is saved at once. Open-XY loads the change the next time it starts; until then it shows in orange.
+  Mods added before Open-XY's first start don't count as changes.
 - A mod that is on but didn't load the last time Open-XY started says why, for example that there wasn't enough memory
   beside the other mods. The reason goes away once you replace the file or change what it depends on.
 - After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every

@@ -74,7 +74,8 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
   manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
 - **A switch** shows at once and is saved to `settings.json` (`switchMod` in `src/manage/mods.ts`): the file is read
   again, that mod's `enabled` changed and everything else kept. Switches made while one is saved go together in the
-  next write. Orange is what differs from the last start (`logs/status-audio.json`). A missing or damaged file starts
+  next write. Orange (`modChanged`) is what differs from the last start (`logs/status-audio.json`); before
+  Open-XY's first start, only what was switched here since connecting, as the menu does. A missing or damaged file starts
   afresh with the first switch; one from a newer Open-XY turns the switches off.
 - **Adding** checks each file as the ZIP import does and names it by the ID in its manifest. `settings.json` comes last,
   with the mods that were stored.

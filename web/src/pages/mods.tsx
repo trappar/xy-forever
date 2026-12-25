@@ -30,8 +30,9 @@ import {
 } from '@/components/kit.tsx';
 import { useSending } from '@/lib/use-sending.ts';
 import { useLibrary } from '@/manage/data.ts';
-import { oldModList, switchMod, useMods, useOldMods } from '@/manage/mods.ts';
+import { modChanged, modsAdded, oldModList, switchMod, useMods, useOldMods } from '@/manage/mods.ts';
 import { reread } from '@/manage/shown.ts';
+import { useConnection } from '@/link/connection.ts';
 import { device, errorText, linkLost, useAction } from '@/link/device.ts';
 
 interface Refusal {
@@ -71,6 +72,7 @@ export default function ModsPage() {
   const modsQuery = useMods();
   const { data } = modsQuery;
   const library = useLibrary().data;
+  const client = useConnection((s) => s.client);
   const { sending, sendingAt, sent } = useSending();
   const [refused, setRefused] = useState<Refusal[]>([]);
   const [done, setDone] = useState('');
@@ -98,6 +100,7 @@ export default function ModsPage() {
       );
       if (!packages.size) return;
       const on = await enableMods(client, packages.keys());
+      modsAdded(client, packages.keys());
       const names = packages.size === 1 ? mods.get([...packages.keys()][0]!)!.file : `${packages.size} mods`;
       setDone(
         `${names} ${packages.size === 1 ? 'is' : 'are'} on your OP-XY${on ? '.' : ', but not turned on: its mod settings are from a newer Open-XY.'}`,
@@ -152,7 +155,6 @@ export default function ModsPage() {
   const before = onAtLastStart(data);
   const newer = settings.state === 'newer';
   const files = data.files.toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
-  const changed = (id: string): boolean => !newer && settings.on.has(id) !== (before?.has(id) ?? false);
   const noLoader = library && loaderMissing(library.entries, before !== null);
 
   return (
@@ -261,7 +263,7 @@ export default function ModsPage() {
                     <td className="py-2.5">
                       <Switch
                         on={on}
-                        changed={changed(mod.id)}
+                        changed={modChanged(client, data, mod.id)}
                         label={`${mod.name} on`}
                         disabled={working || newer || (!on && mod.problem !== null)}
                         onChange={(next) => switchMod(mod.id, next)}
