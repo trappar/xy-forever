@@ -67,7 +67,8 @@ every read and write after it waits out (the client's file commands: job.status 
 ## Mods
 
 Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](../../docs/operating/open-xy-zip.md#mod-files);
-`clients/ts/src/open-xy-installed.ts` reads, `open-xy-mods.ts` writes). Nothing is deleted or downloaded.
+`clients/ts/src/open-xy-installed.ts` reads, `open-xy-mods.ts` writes). Nothing is downloaded, and only
+`logs/starting.json` and `crash.json` are ever deleted.
 
 - **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
   manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
@@ -81,6 +82,10 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
   or skipped. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote
   them, so a reason stays after a switch to another Open-XY build until that one has started.
+- **Every mod kept off** (`modsHeld`): `logs/starting.json` counts two unfinished starts or is damaged, or `crash.json`
+  counts two crashes blamed on no mod. The button reads both again and deletes only what keeps mods off
+  (`letModsLoad`); for `crash.json` that is the contract's acknowledgement. One start without mods (`next-start.json`,
+  or a single crash) shows nothing.
 
 ## Faster uploads (MTP)
 

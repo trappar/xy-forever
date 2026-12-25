@@ -1,7 +1,7 @@
 // What the website's Mods page says of the mods on the OP-XY (src/open-xy-installed.ts): a package by its first bytes,
 // and why one that is on did not load, left out once it is out of date. Reading them from the OP-XY: files.spec.ts.
 import { expect, test } from 'vitest';
-import { modFile, modProblems, modStatus, onAtLastStart } from '../src/open-xy-installed.ts';
+import { modFile, modProblems, modStatus, modsHeld, onAtLastStart } from '../src/open-xy-installed.ts';
 import type { InstalledMods } from '../src/open-xy-installed.ts';
 import { readSettings } from '../src/open-xy-mods.ts';
 import { modSettings, modStatusFile, utf8, xymod, xymodCrc } from './open-xy-build.ts';
@@ -44,6 +44,7 @@ function mods(on: string[], audio: Rows | null, gui: Rows | null = audio, more: 
     audio: modStatus(audio && modStatusFile(audio)),
     gui: modStatus(gui && modStatusFile(gui)),
     skipped: new Map<string, string>(),
+    held: null,
     ...more,
   };
 }
@@ -98,4 +99,18 @@ test('the mods on at the last start; no status, or one from a newer Open-XY, is 
   expect(onAtLastStart(mods([], null))).toBeNull();
   expect(modStatus(utf8('{"schema":"open-xy.status","schema_version":2,"modules":{}}'))).toBeNull();
   expect(modStatus(utf8('{"schema":'))).toBeNull();
+});
+
+test('every mod kept off: two unfinished starts, a damaged record of them, or two crashes', () => {
+  const starting = (more: object) =>
+    utf8(JSON.stringify({ schema: 'open-xy.starting', schema_version: 1, attempts: 2, ...more }));
+  const crash = (count: number) =>
+    utf8(JSON.stringify({ schema: 'open-xy.crash', schema_version: 1, unattributed_in_a_row: count }));
+  expect(modsHeld(null, null)).toBeNull();
+  expect(modsHeld(starting({ attempts: 1 }), crash(1))).toBeNull(); // one of each: the next start loads mods
+  expect(modsHeld(starting({}), crash(2))).toBe('starts');
+  expect(modsHeld(starting({ attempts: 3 }), null)).toBe('marker');
+  expect(modsHeld(utf8('{"schema":'), null)).toBe('marker');
+  expect(modsHeld(starting({ schema_version: 2 }), null)).toBeNull(); // a newer Open-XY's
+  expect(modsHeld(null, crash(2))).toBe('crashes');
 });

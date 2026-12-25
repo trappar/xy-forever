@@ -1,7 +1,7 @@
 // The mods on the OP-XY as its files say, for the website's Mods page: each .xymod in open-xy/modules/ by its header and
 // manifest (about 1 to 2 KB of it, never the whole package), settings.json, and why a mod did not load at Open-XY's
-// last start (logs/status-audio.json and logs/status-gui.json). Reads only; Open-XY owns the formats
-// (its docs/loadable-standard.md, docs/loadable.md for the reasons).
+// last start (logs/status-audio.json and logs/status-gui.json). Reads only, but for letModsLoad; Open-XY owns
+// the formats (its docs/loadable-standard.md, docs/loadable.md for the reasons).
 import type { CallOptions, Client } from './client.ts';
 import { isXyfError, orMissing } from './errors.ts';
 import {
@@ -57,8 +57,15 @@ export interface InstalledMods {
   readonly gui: ModStatus | null;
   /** The packages skipped after a crash (state.json): their CRC-32s by mod. */
   readonly skipped: ReadonlyMap<string, string>;
+  /** Why Open-XY keeps every mod off, at each start until its record of it is deleted; null: it doesn't. */
+  readonly held: ModsHeld | null;
 }
+/** starts: its last two starts with mods were not finished. marker: its record of those is damaged (both:
+ * logs/starting.json). crashes: two crashes with mods on that it blames on no mod (crash.json). */
+export type ModsHeld = 'starts' | 'marker' | 'crashes';
 
+const STARTING = `${OPEN_XY_ROOT}/logs/starting.json`;
+const CRASH = `${OPEN_XY_ROOT}/crash.json`;
 const DAMAGED = 'The file is damaged.';
 const NO_CRC = '00000000';
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -148,6 +155,38 @@ export function modStatus(data: Uint8Array | null): ModStatus | null {
   return { offers: isObject(imports) ? text(imports['open-xy']) : '', rows: new Map(rows) };
 }
 
+/** Whether starting.json keeps every mod off at the next start. */
+function startsHeld(starting: Uint8Array | null): 'starts' | 'marker' | null {
+  if (!starting) return null;
+  const marker = jsonObject(starting);
+  const ours = marker?.['schema'] === 'open-xy.starting';
+  const version = marker?.['schema_version'];
+  const attempts = marker?.['attempts'];
+  if (ours && version === 1 && attempts === 2) return 'starts';
+  // (a newer Open-XY's record is left alone)
+  const newer = ours && typeof version === 'number' && version > 1;
+  return newer || (ours && version === 1 && attempts === 1) ? null : 'marker';
+}
+/** Whether crash.json does. */
+function crashesHeld(crash: Uint8Array | null): boolean {
+  const crashes = record(crash, 'open-xy.crash')?.['unattributed_in_a_row'];
+  return typeof crashes === 'number' && crashes >= 2;
+}
+
+/** What the loader makes of starting.json and crash.json at its next start. One crash, or a start asked for without
+ * mods (next-start.json), turns them off for that start alone: not held. */
+export const modsHeld = (starting: Uint8Array | null, crash: Uint8Array | null): ModsHeld | null =>
+  startsHeld(starting) ?? (crashesHeld(crash) ? 'crashes' : null);
+
+/** Deletes the records that keep every mod off, as they are now, and nothing else: mods load again at the next start.
+ * For crash.json that is the contract's acknowledgement of the crashes. */
+export async function letModsLoad(client: Client, options: CallOptions = {}): Promise<void> {
+  const read = (path: string) => orMissing(client.readFile(path, options), null);
+  const remove = (path: string) => orMissing(client.deleteFile(path, options), undefined);
+  if (startsHeld(await read(STARTING))) await remove(STARTING);
+  if (crashesHeld(await read(CRASH))) await remove(CRASH);
+}
+
 /** Everything the Mods page shows: one short read or two a package, and the small files beside them. */
 export async function installedMods(client: Client, options: CallOptions = {}): Promise<InstalledMods> {
   const read = (path: string) => orMissing(client.readFile(path, options), null);
@@ -173,7 +212,8 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
   const skipped = new Map(
     Object.entries(isObject(skips) ? skips : {}).map(([id, skip]) => [id, isObject(skip) ? text(skip['crc32']) : '']),
   );
-  return { files, settings, audio, gui, skipped };
+  const held = modsHeld(await read(STARTING), await read(CRASH));
+  return { files, settings, audio, gui, skipped, held };
 }
 
 /** The mods turned on at Open-XY's last start; null: it has not started yet, or left no readable status. */

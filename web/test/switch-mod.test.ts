@@ -42,6 +42,7 @@ function device(error?: XyfError) {
     audio: null,
     gui: null,
     skipped: new Map(),
+    held: null,
   });
   return { writes, release: () => release() };
 }

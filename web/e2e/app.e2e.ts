@@ -5,7 +5,7 @@
 // private folder of xyf_dev/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
@@ -775,6 +775,31 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
     await expect(mods.getByRole('switch', { name: 'Silt on' })).toBeChecked();
     expect(readFileSync(join(folder, 'modules/silt.xymod')).equals(silt)).toBe(true);
     expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: false }, silt: { enabled: true } } });
+
+    // two unfinished starts, two crashes, or both keep every mod off: the button deletes what does, and nothing else
+    const record = (schema: string, more: object) =>
+      Buffer.from(JSON.stringify({ schema: `open-xy.${schema}`, schema_version: 1, ...more }));
+    const listed = () => readdirSync(folder, { recursive: true }).map(String).sort();
+    const held = mods.getByTestId('mods-held');
+    const letLoad = async (says: string, gone: string[]) => {
+      await page.reload();
+      await expect(held).toContainText(says, { timeout: 20_000 });
+      const before = listed();
+      await held.getByRole('button', { name: 'Let mods load again' }).click();
+      await expect(mods.getByTestId('mods-status')).toHaveText('Mods load again the next time Open-XY starts.');
+      await expect(held).toHaveCount(0);
+      expect(listed()).toEqual(before.filter((path) => !gone.includes(path)));
+    };
+    await expect(held).toHaveCount(0);
+    put('logs/starting.json', record('starting', { attempts: 2 }));
+    put('crash.json', record('crash', { unattributed_in_a_row: 1 })); // one crash holds nothing: kept
+    await letLoad("didn't finish its last two starts", ['logs/starting.json']);
+    put('logs/starting.json', record('starting', { attempts: 1 })); // nor does one unfinished start
+    put('crash.json', record('crash', { unattributed_in_a_row: 2 }));
+    await letLoad('crashed twice with mods on', ['crash.json']);
+    put('logs/starting.json', record('starting', { attempts: 2 }));
+    put('crash.json', record('crash', { unattributed_in_a_row: 2 }));
+    await letLoad("didn't finish its last two starts", ['logs/starting.json', 'crash.json']);
 
     // settings from a newer Open-XY: shown, never changed
     const newer = modSettings(['halo'], { schema_version: 2 });

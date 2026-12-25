@@ -4,7 +4,16 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { isZipData } from 'xy-forever';
-import { MAX_XYMOD, checkMods, enableMods, modProblems, onAtLastStart, readXymod, sendMods } from 'xy-forever/app';
+import {
+  MAX_XYMOD,
+  checkMods,
+  enableMods,
+  letModsLoad,
+  modProblems,
+  onAtLastStart,
+  readXymod,
+  sendMods,
+} from 'xy-forever/app';
 import { Button } from '@/components/ui/button.tsx';
 import {
   ChooseFile,
@@ -93,7 +102,13 @@ export default function ModsPage() {
       sent();
     }
   });
-  const working = add.isPending;
+  const letLoad = useAction(async () => {
+    setDone('');
+    await letModsLoad(device());
+    await reread('mods', 'files');
+    setDone('Mods load again the next time Open-XY starts.');
+  });
+  const working = add.isPending || letLoad.isPending;
   const take = (_first: File, files: File[]): void => add.mutate(files);
   const drop = useFileDrop(take, !working);
   if (!data)
@@ -165,6 +180,20 @@ export default function ModsPage() {
             </Link>{' '}
             page.
           </p>
+        )}
+        {data.held && files.length > 0 && (
+          <div data-testid="mods-held" className="flex flex-col items-start gap-3">
+            <p className="m-0">
+              {data.held === 'starts'
+                ? "Open-XY didn't finish its last two starts, so it keeps every mod off. Turn off any mod you suspect first."
+                : data.held === 'marker'
+                  ? "Open-XY can't read its record of unfinished starts, so it keeps every mod off."
+                  : 'Open-XY crashed twice with mods on, so it keeps every mod off. Turn off any mod you suspect first.'}
+            </p>
+            <Button disabled={working} onClick={() => letLoad.mutate()}>
+              Let mods load again
+            </Button>
+          </div>
         )}
         {newer ? (
           <p className="m-0 text-muted-foreground">
