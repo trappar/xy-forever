@@ -28,7 +28,7 @@ export interface ModFile {
   readonly kind: string;
   /** '' for none. */
   readonly version: string;
-  /** The Open-XY interface it needs, "0.6"; '' when it can't be read. */
+  /** The Open-XY interface it needs, "1.0"; '' when it can't be read. */
   readonly needs: string;
   /** Its header's CRC-32, as the status files write it; '' when it can't be read. */
   readonly crc32: string;
@@ -45,7 +45,7 @@ interface StatusRow {
 }
 /** What one processor wrote at Open-XY's last start. */
 export interface ModStatus {
-  /** The interface that Open-XY offers, "0.6". */
+  /** The interface that Open-XY offers, "1.0". */
   readonly offers: string;
   readonly rows: ReadonlyMap<string, StatusRow>;
 }
@@ -243,7 +243,7 @@ const NOT_LOADED = new Set([25, 26]);
 /** Reasons that also depend on the other mods: no longer known once one of those was switched or replaced. */
 const SHARED = new Set([17, 18, 19, 23, 28, 29]);
 
-/** Below 0, 0 or above 0 as interface a ("0.6") is older than, the same as or newer than b. */
+/** Below 0, 0 or above 0 as interface a ("1.0") is older than, the same as or newer than b. */
 function compareInterface(a: string, b: string): number {
   const [major = 0, minor = 0] = a.split('.').map(Number);
   const [otherMajor = 0, otherMinor = 0] = b.split('.').map(Number);
@@ -255,12 +255,12 @@ function reasonText(row: StatusRow, file: ModFile, offers: string, nameOf: (id: 
   if (DAMAGE.has(reason)) return DAMAGED;
   switch (reason) {
     case 5:
+    case 7: // the interface keeps every older mod working, so a differing minor is always a newer one
     case 20:
     case 21:
     case 27:
       return 'It needs a newer Open-XY.';
     case 6:
-    case 7:
       if (!file.needs || !offers) return 'It was made for another version of Open-XY.';
       return compareInterface(file.needs, offers) > 0
         ? 'It needs a newer Open-XY.'

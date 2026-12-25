@@ -102,7 +102,7 @@ MOD_CRC = 0x51AB0C12
 def mod_package(name, mod, kind, version='1.2.0', crc=MOD_CRC):
     manifest = json.dumps(
         {'schema': 'open-xy.module', 'schema_version': 1, 'id': mod, 'name': name, 'kind': kind, 'version': version}
-        | {'imports': {'open-xy': '0.5'}}
+        | {'imports': {'open-xy': '1.0'}}
     ).encode()
     head = struct.pack('<4sHHIIIII', b'XYMD', 4, 0, 32 + len(manifest), crc, 0, 32, len(manifest))
     return head.ljust(32, b'\0') + manifest
@@ -120,7 +120,7 @@ def mod_status(reasons):
         for mod, why in reasons.items()
     }
     return json.dumps(
-        {'schema': 'open-xy.status', 'schema_version': 1, 'imports': {'open-xy': '0.6'}, 'modules': rows}
+        {'schema': 'open-xy.status', 'schema_version': 1, 'imports': {'open-xy': '1.0'}, 'modules': rows}
     ).encode()
 
 

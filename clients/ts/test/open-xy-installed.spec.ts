@@ -10,9 +10,9 @@ type Rows = Parameters<typeof modStatusFile>[0];
 
 test('a package by its first bytes: name, kind, version; damaged, misnamed and of another format', () => {
   const file = (id: string, data: Uint8Array, head = data) => modFile(id, data.length, head);
-  const manifest = { name: 'Dust', version: 'v1.2', kind: 'effect', imports: { 'open-xy': '0.6' } };
+  const manifest = { name: 'Dust', version: 'v1.2', kind: 'effect', imports: { 'open-xy': '1.1' } };
   const dust = xymod('dust', manifest, 5000);
-  const read = { id: 'dust', name: 'Dust', kind: 'effect', version: 'v1.2', needs: '0.6', crc32: xymodCrc(dust) };
+  const read = { id: 'dust', name: 'Dust', kind: 'effect', version: 'v1.2', needs: '1.1', crc32: xymodCrc(dust) };
   expect(file('dust', dust, dust.slice(0, 1024))).toEqual({ ...read, problem: null });
   expect(file('dust', xymod('dust', { version: '0.0.0' }))).toMatchObject({ name: 'dust', version: '' });
   const long = { kind: 'extension', name: 'tape_wobble_mas', title: 'Tape Wobble Master' };
@@ -35,7 +35,7 @@ test('a package by its first bytes: name, kind, version; damaged, misnamed and o
 /** The mods a, b and c installed; on: those turned on now; audio and gui: what the last start said of them. */
 function mods(on: string[], audio: Rows | null, gui: Rows | null = audio, more: Partial<InstalledMods> = {}) {
   const files = ['a', 'b', 'c'].map((id) => {
-    const data = xymod(id, { name: id.toUpperCase(), imports: { 'open-xy': '0.6' } });
+    const data = xymod(id, { name: id.toUpperCase(), imports: { 'open-xy': '1.1' } });
     return modFile(id, data.length, data);
   });
   return {
@@ -48,7 +48,7 @@ function mods(on: string[], audio: Rows | null, gui: Rows | null = audio, more: 
     ...more,
   };
 }
-const crc = (id: string) => xymodCrc(xymod(id, { name: id.toUpperCase(), imports: { 'open-xy': '0.6' } }));
+const crc = (id: string) => xymodCrc(xymod(id, { name: id.toUpperCase(), imports: { 'open-xy': '1.1' } }));
 const said = (installed: InstalledMods) => Object.fromEntries(modProblems(installed));
 
 test('why a mod did not load, in plain words; resting, loaded and off ones say nothing', () => {
@@ -69,12 +69,14 @@ test('why a mod did not load, in plain words; resting, loaded and off ones say n
   expect(why(23, 'processors-disagree', [28, 'heap-budget', crc('a')])).toContain('memory');
   expect(why(23, 'processors-disagree', [0, '', crc('a')])).toBe('It loaded on only one of the two processors.');
   // its interface against the one Open-XY offered
-  const offered = (offers: string) => {
-    const status = modStatus(modStatusFile({ a: [7, 'interface-minor-differs', crc('a')] }, offers));
+  const offered = (offers: string, reason = 6) => {
+    const status = modStatus(modStatusFile({ a: [reason, 'interface-differs', crc('a')] }, offers));
     return said(mods(['a'], null, null, { audio: status, gui: status }))['a'];
   };
-  expect(offered('0.5')).toBe('It needs a newer Open-XY.');
-  expect(offered('0.10')).toBe('It was made for an older Open-XY.');
+  expect(offered('0.10')).toBe('It needs a newer Open-XY.');
+  expect(offered('2.0')).toBe('It was made for an older Open-XY.');
+  // the interface keeps every older mod working: a minor that differs is always a newer one
+  for (const offers of ['1.0', '1.2', '']) expect(offered(offers, 7)).toBe('It needs a newer Open-XY.');
 });
 
 test('a reason from before a change is left out', () => {

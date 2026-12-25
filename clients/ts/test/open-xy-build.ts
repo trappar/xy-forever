@@ -176,7 +176,7 @@ export const xymodCrc = (data: Uint8Array): string =>
 /** One processor's status file: rows by mod ID as [reason, why, crc32], the state as the loader names it. */
 export const modStatusFile = (
   rows: Record<string, [reason: number, why?: string, crc32?: string]>,
-  offers = '0.6',
+  offers = '1.0',
 ): Uint8Array =>
   utf8(
     JSON.stringify({

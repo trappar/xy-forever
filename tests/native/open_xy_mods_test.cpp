@@ -48,7 +48,7 @@ std::string package(const std::string& manifest, uint32_t crc = 0x11223344, uint
 }
 std::string manifest(const std::string& id, const std::string& more = "", const std::string& kind = "synth") {
     return "{\"schema\":\"open-xy.module\",\"schema_version\":1,\"id\":\"" + id + "\",\"kind\":\"" + kind +
-           "\",\"imports\":{\"open-xy\":\"0.5\"}" + more + "}";
+           "\",\"imports\":{\"open-xy\":\"1.1\"}" + more + "}";
 }
 void file(Mods& m, const std::string& id, const std::string& bytes, uint32_t size = 0) {
     const std::string name = id + ".xymod";
@@ -59,7 +59,7 @@ void file(Mods& m, const std::string& id, const std::string& bytes, uint32_t siz
 std::string wrap(const std::string& modules, const std::string& more = "") {
     return "{\"schema\":\"open-xy.settings\",\"schema_version\":1,\"modules\":" + modules + more + "}";
 }
-std::string status(const std::string& rows, const char* offers = "0.6") {
+std::string status(const std::string& rows, const char* offers = "1.2") {
     return std::string("{\"schema\":\"open-xy.status\",\"schema_version\":1,\"imports\":{\"open-xy\":\"") + offers +
            "\"},\"modules\":{" + rows + "}}";
 }
@@ -94,7 +94,7 @@ TEST_CASE("the list: names, kinds, order, damaged and misnamed files") {
     CHECK(names == "apple pie|Bumble \"B\" ?|dog|later|short|size|text|");
     CHECK(
         (std::string(m["zed"].version) == "1.2.0" && !m["bee"].version[0] && std::string(m["bee"].kind) == "sampler"));
-    CHECK((m["zed"].crc == 0x11223344 && m["zed"].needs == 5));
+    CHECK((m["zed"].crc == 0x11223344 && m["zed"].needs == (1u << 16 | 1u)));
     CHECK(m.told("cat") == "Its file has to be named dog.xymod.");
     CHECK((m.told("short") == "The file is damaged." && m.told("size") == m.told("text") &&
            m.told("text") == m.told("short")));
@@ -262,7 +262,7 @@ TEST_CASE("the last start: what was on, why a mod did not load") {
     };
     const std::string fine = row("bat", "\"state\":\"active\",\"reason\":0" + crc) + "," +
                              row("cow", "\"state\":\"off\",\"reason\":22" + none);
-    const auto last = [&](const std::string& rest, const char* offers = "0.6") {
+    const auto last = [&](const std::string& rest, const char* offers = "1.2") {
         statuses(m, status(row("ape", rest) + "," + fine, offers));
         return m.told("ape");
     };
@@ -273,9 +273,11 @@ TEST_CASE("the last start: what was on, why a mod did not load") {
     CHECK(last(refused + std::string("3") + none).empty());   // damaged then, a good file now
     CHECK(last(refused + std::string("1") + none).empty());   // no file then, one now
     CHECK(last(refused + std::string("3") + crc) == "The file is damaged.");
-    CHECK(last(refused + std::string("7") + crc) == "It was made for an older Open-XY.");
-    CHECK(last(refused + std::string("7") + crc, "0.4") == "It needs a newer Open-XY.");
-    CHECK(last(refused + std::string("7") + crc, "x") == "It was made for another version of Open-XY.");
+    CHECK(last(refused + std::string("6") + crc, "2.0") == "It was made for an older Open-XY.");
+    CHECK(last(refused + std::string("6") + crc, "0.9") == "It needs a newer Open-XY.");
+    CHECK(last(refused + std::string("6") + crc, "x") == "It was made for another version of Open-XY.");
+    for (const char* offers : {"1.0", "1.2", "x"}) // a minor that differs is always a newer one
+        CHECK(last(refused + std::string("7") + crc, offers) == "It needs a newer Open-XY.");
     CHECK(last("\"state\":\"off\",\"reason\":25" + none) == "Open-XY started without mods.");
     CHECK(last("\"state\":\"off\",\"reason\":26" + none) == "Open-XY's mod numbers are damaged.");
     CHECK(last(refused + std::string("99") + crc) == "It didn't load.");
