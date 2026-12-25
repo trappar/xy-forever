@@ -4,9 +4,9 @@
 #include "content/pack_plan.hpp"
 // The changes list: what the next boot changes, one row per input that differs from what is applied, each
 // with its new value. Every input counts, the base included (a base change and the add-ons it turns off fit the
-// same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, Open-XY's mods on or off, in that order. A mod's row is no
-// step of the boot plan: settings.json says it already, and Open-XY's next start reads that; it was applied by the last
-// one (its status file). The saved
+// same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, Open-XY's mods on or off, in that
+// order. A mod's row is no step of the boot plan: settings.json says it already, and Open-XY's next start reads that; it
+// was applied by the last one (its status file). The saved
 // inputs are config.json (config.hpp) and the pack inputs (pack_plan.hpp); what is applied is the firmware the
 // default boots and, for packs, the packs on the device (the boot plan's own steps: a step done is no longer a change,
 // so a plan stopped part-way lists only what is left). setup: the saved setup differs from what boots in a way
@@ -19,8 +19,9 @@ enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k
 static const uint32_t max_rows = 40, name_bytes = 32; // (a firmware row: name and version)
 struct Row {
     uint8_t kind, on;  // on: the new value (a pack: on)
-    uint16_t
-        ref; // a mod: its row (open_xy::Table); a pack or a delete: its index in the pack scan; a firmware delete: its catalog index
+    // ref: a mod's row (open_xy::Table); a pack or a delete: its index in the pack scan; a firmware delete: its catalog
+    // index
+    uint16_t ref;
     char name[name_bytes];
 };
 struct List {

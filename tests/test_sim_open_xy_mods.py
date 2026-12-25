@@ -12,6 +12,7 @@ import test_sim_pack_import as I
 from ui_preview import MODS, mod_package, mod_settings, mod_status
 
 from xy_forever import host_write
+from xy_forever import usb_proto as P
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
 from xyf_dev.host.xyf_host import KEYS
@@ -137,6 +138,28 @@ class ModsPage(I.PackSetup):
             self.press(NEXT)
             self.page(10, len(self.on()), 'glass')
         self.assertIn(True, ends)
+
+    def test_mods_kept_off_say_so_until_the_record_goes(self):
+        line = 'Mods are kept off: let them load on the website.'
+        self.open_mods()
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
+        starting = b'{"schema":"open-xy.starting","schema_version":1,"attempts":%d}'
+        self.put('/yaffs2/open-xy/logs/starting.json', starting % 2)
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', line)
+        self.press(ON)
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)
+        self.saved([*STARTED, 'glass'])  # switches still work
+        self.changes('Changes: 1: Glass Bell=on, kept off')
+        self.put('/yaffs2/open-xy/logs/starting.json', starting % 1)
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
+        self.changes('Changes: 1: Glass Bell=on')
+        crash = b'{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}'
+        self.put('/yaffs2/open-xy/crash.json', crash)
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)
+        self.assertEqual((self.root / 'open-xy/crash.json').read_bytes(), crash)
+        # as the website lets them load: the records deleted
+        self.assertEqual(self.taken(lambda: self.dev.change(P.DELETE_FILE, '/yaffs2/open-xy/crash.json')[0]), ids.S_OK)
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
 
     def test_newer_and_damaged_settings(self):
         newer = mod_settings(['tide'], version=2)

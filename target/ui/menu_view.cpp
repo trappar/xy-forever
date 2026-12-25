@@ -61,7 +61,7 @@ __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Ce
 // home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
 // changes, the changes count; m4 boots, SHIFT + m4 applies the changes.
 void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
-    char packs_text[16], mods_text[16], firmware[64];
+    char packs_text[16], mods_text[24], firmware[64];
     ui::Cell names[main_items], values[main_items]; // (on the stack: assigned one by one, no memset)
     uint32_t rows[main_items];
     const uint32_t n = home_rows(s, rows);
@@ -91,7 +91,8 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
             break;
         case item_mods:
             if (s.mods && !open_xy::fixed(*s.mods))
-                values[i].text = count_text(mods_text, open_xy::count_on(*s.mods), " on");
+                values[i].text = count_text(mods_text, open_xy::count_on(*s.mods),
+                                            s.mods->held && open_xy::count_on(*s.mods) ? " on, kept off" : " on");
             break;
         case item_changes:
             values[i].flags = ui::cell_count;
@@ -278,7 +279,10 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         values[i].flags = mod && i ? 0u : !here ? ui::cell_dim : fixed ? 0u : ui::cell_turnable;
         names[i].count = values[i].count = 0;
         if (mod) continue;
-        kinds[i].text = !bad ? r.kind : r.problem == open_xy::p_none ? "didn't load" : "bad file";
+        kinds[i].text = !bad                         ? r.kind :
+                        r.problem != open_xy::p_none ? "bad file" :
+                        t->held                      ? "kept off" :
+                                                       "didn't load";
         kinds[i].flags = bad ? ui::cell_accent : ui::cell_dim;
         kinds[i].count = 0;
     }
@@ -301,6 +305,7 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
              s.mods_note                       ? s.mods_note :
              why                               ? why :
              !t || mod                         ? 0 :
+             t->held && count                  ? open_xy::held_line :
              t->settings == open_xy::s_newer   ? "Open-XY's settings are from a newer version." :
              t->settings == open_xy::s_unread  ? "Open-XY's settings can't be read." :
              t->settings == open_xy::s_damaged ? "Open-XY's settings are damaged: every mod is off." :

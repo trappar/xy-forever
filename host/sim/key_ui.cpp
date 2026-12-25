@@ -288,7 +288,10 @@ void log_menu() {
         const ox::Row* r = xyf::menu::selected_mod(app);
         const char* bad =
             r ? ox::problem(*app.mods, app.mods->order[app.mods_selected], ox::unchanged(*app.mods), why) : 0;
-        const char* line = app.mods_line ? app.mods_line : app.mods_note ? app.mods_note : "";
+        const char* line = app.mods_line              ? app.mods_line :
+                           app.mods_note              ? app.mods_note :
+                           app.mods && app.mods->held ? ox::held_line :
+                                                        "";
         if (!app.mods) snprintf(now, sizeof(now), "mods page: reading");
         else
             snprintf(now, sizeof(now), "mods page: %u mods, %u on, settings %u|%s|%s|%s|%s|%s|%s", app.mods->files,

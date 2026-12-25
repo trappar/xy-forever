@@ -44,6 +44,6 @@ Open-XY's own site keeps a copy (`state.previous.json`, `settings.previous.json`
 
 The website's [Mods page](../../web/docs/device.md#mods) writes `modules/<id>.xymod` and `settings.json` for `.xymod` files added there and for its switches, by the same rules.
 
-The menu's Mods page (`target/menu/usb_menu_open_xy.cpp`; the files' rules: `target/content/open_xy_mods.cpp`) writes `settings.json` alone, with the config job. It edits the text it has just read, so everything else in the file stays byte for byte. It reads each package's header and manifest once a menu start, and again after a write in `open-xy/`.
+The menu's Mods page (`target/menu/usb_menu_open_xy.cpp`; the files' rules: `target/content/open_xy_mods.cpp`) writes `settings.json` alone, with the config job. It edits the text it has just read, so everything else in the file stays byte for byte. It reads each package's header and manifest once a menu start, and again after a write in `open-xy/`. It says when `logs/starting.json` or `crash.json` keeps every mod off, by the website's rules, and deletes neither.
 
 `xyf dev <zip>` sends the mods, `state.json` and `settings.json` before the build, which boots as soon as it is on the OP-XY; they stay there after the one boot.

@@ -18,6 +18,8 @@ const char folder[] = "/yaffs2/open-xy/modules";
 const char* const audio_path = "/yaffs2/open-xy/logs/status-audio.json";
 const char* const gui_path = "/yaffs2/open-xy/logs/status-gui.json";
 const char* const state_path = "/yaffs2/open-xy/state.json";
+const char* const starting_path = "/yaffs2/open-xy/logs/starting.json";
+const char* const crash_path = "/yaffs2/open-xy/crash.json";
 const char note_failed[] = "Mods not saved: turn one again to try again.";
 const char note_many[] = "Too many mods on: turn others off first.";
 // The memory (cold_layout.hpp): the table, the page's cells, then one text: a file as read, or for a save
@@ -30,22 +32,23 @@ const U32 load_piece = 0x4000, head_piece = file_client::piece_max, slice_ms = 1
 ox::Table& table() { return *XYF_PTR(ox::Table*, XYF_MODS_LIST_BEGIN); }
 char* text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + text_at); }
 
-enum Stage : U32 { rd_settings = 0, rd_list, rd_audio, rd_gui, rd_state, rd_heads, rd_done };
+enum Stage : U32 { rd_settings = 0, rd_list, rd_audio, rd_gui, rd_state, rd_starting, rd_crash, rd_heads, rd_done };
 struct Page {
     U32 begun, ready, stage, at; // ready: read once; at: the stage's bytes, entries or row so far
     U32 stale, stale_ms, wait_ms; // read again: since when; wait_ms: a request failed then
+    U32 starts; // starting.json keeps every mod off
     U32 due, since, fails, job, asked, on_page; // the save, as the settings' (usb_menu_settings.cpp)
 };
 Page page XYF_DATA = {};
 
 bool storage_free() { return menu_link::usb_idle() && !content_holds() && !page_claim() && a_serving(); }
-enum Loaded : U32 { ld_more = 0, ld_done, ld_failed, ld_again };
-// The file at path into the text, a piece a call (page.at: its bytes). No file: done, 0 bytes.
+enum Loaded : U32 { ld_more = 0, ld_done, ld_none, ld_failed, ld_again };
+// The file at path into the text, a piece a call (page.at: its bytes). ld_none: no file, 0 bytes.
 Loaded load(const char* path) {
     uint32_t got = 0;
     const U32 code = file_client::read_file(path, page.at, true, reinterpret_cast<uint8_t*>(text()) + page.at,
                                             load_piece, got, mounted);
-    if (code == P::s_not_found) return page.at = 0, ld_done;
+    if (code == P::s_not_found) return page.at = 0, ld_none;
     if (code == P::s_link || code == P::s_busy) return page.at = 0, ld_again;
     page.at += got;
     if (code != P::s_ok) return ld_failed;
@@ -113,11 +116,13 @@ bool read_step(xmenu::State& s) {
         publish(s);
         return true;
     }
-    if (page.stage == rd_state && !page.at && !ox::wants_state(t)) return page.stage = rd_heads, true;
+    if (page.stage == rd_state && !page.at && !ox::wants_state(t)) return page.stage = rd_starting, true;
     const Loaded l = load(page.stage == rd_settings ? ox::settings_path :
                           page.stage == rd_audio    ? audio_path :
                           page.stage == rd_gui      ? gui_path :
-                                                      state_path);
+                          page.stage == rd_state    ? state_path :
+                          page.stage == rd_starting ? starting_path :
+                                                      crash_path);
     if (l == ld_more) return true;
     if (l == ld_again) return false;
     const U32 n = l == ld_done ? page.at : 0u;
@@ -126,6 +131,8 @@ bool read_step(xmenu::State& s) {
         if (l == ld_failed) ox::settings_unread(t);
         else ox::read_settings(t, text(), n);
     } else if (page.stage == rd_state) ox::read_state(t, text(), n);
+    else if (page.stage == rd_starting) page.starts = l != ld_none && ox::starts_held(text(), n);
+    else if (page.stage == rd_crash) t.held = page.starts || ox::crashes_held(text(), n);
     else {
         ox::read_status(t, page.stage - rd_audio, text(), n);
         if (page.stage == rd_gui) ox::status_end(t);

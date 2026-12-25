@@ -124,12 +124,12 @@ def mod_status(reasons):
     ).encode()
 
 
-def mods_example(lib, settings=None):
+def mods_example(lib, settings=None, held=False):
     files = [(mod.encode(), mod_package(name, mod, kind)) for name, mod, kind in MODS]
     files[6] = (b'glass', files[6][1][:-4])  # cut short
     on = ['tide', 'paper', 'loose', 'bus', 'quiet']
     ran = {'tide': 0, 'paper': 0, 'bus': 0, 'quiet': 10, 'water': 0}
-    lib.flow_mods(settings if settings is not None else mod_settings(on), files, mod_status(ran), b'', False)
+    lib.flow_mods(settings if settings is not None else mod_settings(on), files, mod_status(ran), b'', False, held=held)
 
 
 def main():
@@ -276,9 +276,18 @@ def product_previews(lib, fb, out=None):
     save('mods-damaged.png')
     mods_example(lib, settings=mod_settings(['tide', 'grit'], version=2))
     save('mods-newer.png')
+    mods_example(lib, held=True)
+    save('mods-kept-off.png')
+    lib.flow_turn(1, 1)
+    lib.flow_key(KNOB1)
+    save('mods-kept-off-page.png')
+    lib.flow_key(M1)
     lib.flow_key(M1)
     mods_example(lib)
     save('home-mods.png')
+    mods_example(lib, held=True)
+    save('home-mods-kept-off.png')
+    mods_example(lib)
     # home with the Changes row a mod's change adds
     lib.flow_home(b'Open-XY 0.0.9', 1 << 2, 1)
     save('home-mods-change.png')

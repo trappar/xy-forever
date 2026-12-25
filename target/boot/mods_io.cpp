@@ -230,6 +230,7 @@ bool menu_state(xyf::menu::State& a) {
     for (uint32_t i = 0; i != l.count; ++i) {
         const char* t = xch::title(l.rows[i]);
         const char* v = xch::value(l.rows[i]);
+        if (l.rows[i].kind == xch::k_mod && l.rows[i].on && usb_menu::open_xy_mods()->held) v = "on, kept off";
         if (!rows_moved && (!xg::same(t, change_titles[i]) || !xg::same(v, change_values[i]))) rows_moved = true;
         change_titles[i] = t;
         change_values[i] = v;

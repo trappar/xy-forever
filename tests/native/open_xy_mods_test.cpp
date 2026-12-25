@@ -300,3 +300,31 @@ TEST_CASE("the last start: what was on, why a mod did not load") {
     statuses(m, "", status(row("cow", "\"state\":\"active\",\"reason\":0" + crc))); // the GUI's alone
     CHECK((was(m["cow"]) && !was(m["ape"])));
 }
+
+TEST_CASE("the records that keep every mod off") {
+    const auto starts = [](const std::string& s) { return starts_held(s.data(), uint32_t(s.size())); };
+    const auto crashes = [](const std::string& s) { return crashes_held(s.data(), uint32_t(s.size())); };
+    const auto starting = [](const char* rest) { return std::string("{\"schema\":\"open-xy.starting\"") + rest + "}"; };
+    CHECK(starts(starting(",\"schema_version\":1,\"attempts\":2")));
+    CHECK(!starts(starting(",\"schema_version\":1,\"attempts\":1")));
+    CHECK(!starts(starting(",\"schema_version\":2")));
+    for (const char* rest :
+         {"", ",\"schema_version\":1", ",\"schema_version\":1,\"attempts\":3", ",\"schema_version\":0"})
+        CHECK(starts(starting(rest))); // a record it can't use
+    CHECK((starts("") && starts("{") && starts("{\"schema\":\"other\",\"schema_version\":2}")));
+    const auto crash = [](const char* rest) {
+        return std::string("{\"schema\":\"open-xy.crash\",\"schema_version\":") + rest + "}";
+    };
+    CHECK((crashes(crash("1,\"unattributed_in_a_row\":2")) && crashes(crash("1,\"unattributed_in_a_row\":3"))));
+    for (const char* rest :
+         {"1,\"unattributed_in_a_row\":1", "1", "1,\"unattributed_in_a_row\":\"2\"", "2,\"unattributed_in_a_row\":2"})
+        CHECK(!crashes(crash(rest)));
+    CHECK((!crashes("") && !crashes("{")));
+    Mods m;
+    file(m, "ape", package(manifest("ape")));
+    CHECK(!m->held);
+    m->held = true;
+    CHECK(m.told("ape").empty());
+    turn(m["ape"], true);
+    CHECK(m.told("ape") == held_line);
+}

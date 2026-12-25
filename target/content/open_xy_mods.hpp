@@ -44,6 +44,7 @@ enum SettingsState : uint32_t { s_ok = 0, s_damaged, s_newer, s_unread };
 struct Table {
     uint32_t count, settings;  // SettingsState
     uint32_t has_status;       // bit per processor: its status file was read
+    bool held;                 // Open-XY keeps every mod off at its next start (starts_held, crashes_held)
     uint32_t offers[2];        // the interface each offers (version_word)
     uint32_t files;            // the files listed, and their rows by name (sort)
     uint16_t order[max_files];
@@ -84,9 +85,15 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n);
 void status_end(Table& t);
 bool wants_state(const Table& t); // a mod was skipped after a crash and only state.json says which file that was
 void read_state(Table& t, const char* text, uint32_t n);
+// Whether logs/starting.json's text (there, n 0: empty) keeps every mod off at each start until it is deleted: two
+// unfinished starts, or a record that can't be read; a newer Open-XY's is not judged. crash.json's: two crashes in a row
+// that Open-XY blames on no mod.
+bool starts_held(const char* text, uint32_t n);
+bool crashes_held(const char* text, uint32_t n);
+static const char held_line[] = "Mods are kept off: let them load on the website.";
 // Whether nothing was switched or replaced since the last start: what a reason that depends on the other mods needs.
 bool unchanged(const Table& t);
-// What to say of mod i: its file's own problem, or, for one that is on, why it did not load at the last start; 0:
+// What to say of mod i: its file's own problem, or, for one that is on, that mods are held or why it did not load at the last start; 0:
 // nothing. out: room for a text with a name in it.
 static const uint32_t problem_bytes = 72;
 const char* problem(const Table& t, uint32_t i, bool unchanged, char* out);
