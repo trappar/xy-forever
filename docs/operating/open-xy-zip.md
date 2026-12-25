@@ -33,10 +33,13 @@ The entry is stored with `kind: "open-xy"` and `content: "open-xy"` in `manifest
 
 ## Mod files
 
-Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/etcetc000/open-xy/blob/f7d128a2/docs/loadable-standard.md), read at `f7d128a2`, etcetc000/open-xy#925, not merged yet); XY Forever writes only `modules/<id>.xymod` and `settings.json` there, with the ordinary file writes (`clients/ts/src/open-xy-mods.ts`, `clients/python/src/xy_forever/open_xy_mods.py`), and deletes nothing. They are not part of the library entry.
+Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/etcetc000/open-xy/blob/da621569/docs/loadable-standard.md), read at `da621569`); XY Forever writes only `modules/<id>.xymod`, `state.json` and `settings.json` there, with the ordinary file writes (`clients/ts/src/open-xy-mods.ts`, `clients/python/src/xy_forever/open_xy_mods.py`), and deletes nothing but a `*.previous.json` it went on from. They are not part of the library entry.
 
 1. Every refusal comes first (`settings.json` over the loader's limits among them), then the packages. One the OP-XY already holds (same size and SHA-256) is skipped; each other one is written to `xy-forever/tmp/` and renamed into place, so a cut never leaves part of a file under its name.
 2. The library entry, and its content when it replaces the one in place.
-3. `settings.json` last: the ZIP's mods get `enabled: true`; other modules, options and unknown fields are kept. A newer `schema_version` is left as it is and reported. A missing or unreadable file starts afresh, as in Open-XY's own merge.
+3. `state.json`: a machine the OP-XY has no numbers for gets those in `layout.json` (`machines`), so projects made with an earlier build find it. Numbers already there stay; one that another mod has, or whose page is the OS's own, is left for the loader to give. A damaged or newer file, or a `state.damaged.json` without a `state.json`, is left alone.
+4. `settings.json` last: the ZIP's mods get `enabled: true`; other modules, options and unknown fields are kept. A newer `schema_version` is left as it is and reported. A missing or unreadable file starts afresh, as in Open-XY's own merge.
 
-`xyf dev <zip>` sends the mods and `settings.json` before the build, which boots as soon as it is on the OP-XY; they stay there after the one boot.
+Open-XY's own site keeps a copy (`state.previous.json`, `settings.previous.json`) while it replaces either file. One left by an interrupted send is what XY Forever goes on from when the file itself is missing or damaged; it is deleted once the new file is written.
+
+`xyf dev <zip>` sends the mods, `state.json` and `settings.json` before the build, which boots as soon as it is on the OP-XY; they stay there after the one boot.

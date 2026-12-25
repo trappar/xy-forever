@@ -48,6 +48,7 @@ class OpenXyBundle:
     machines: tuple[str, ...]
     extensions: tuple[str, ...]
     mods: dict[str, bytes] = field(default_factory=dict)  # by mod ID; empty without the loader
+    numbers: dict[str, tuple] = field(default_factory=dict)  # the numbers layout.json has for them
 
 
 def is_zip_data(data):
@@ -210,7 +211,7 @@ def parse_zip_bytes(data):
     os_ldr = members['os.ldr']
     dev_entry.check_image(os_ldr)
 
-    mods = {}
+    mods, numbers = {}, {}
     for path in sorted(expected):
         module = MODULE.fullmatch(path)
         if module:
@@ -231,6 +232,7 @@ def parse_zip_bytes(data):
             raise Refused('this Open-XY build targets %s, not %s.' % (layout['profile'], PROFILE))
         machines = _string_list(layout.get('selected'), 'layout.json selected')
         extensions = _string_list(layout.get('extensions'), 'layout.json extensions')
+        numbers = open_xy_mods.layout_numbers(layout.get('machines'), mods)
 
     content_paths = sorted(p[len('content/') :] for p in expected if p.startswith('content/'))
     if len(content_paths) + 2 > MAX_MEMBERS:
@@ -241,7 +243,13 @@ def parse_zip_bytes(data):
         content[rel] = members['content/' + rel]
 
     return OpenXyBundle(
-        version=version, os_ldr=os_ldr, content=content, machines=machines, extensions=extensions, mods=mods
+        version=version,
+        os_ldr=os_ldr,
+        content=content,
+        machines=machines,
+        extensions=extensions,
+        mods=mods,
+        numbers=numbers,
     )
 
 
@@ -463,7 +471,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         if ok and activate_after:
             ok = phases.run('content', lambda: _prepare(dev, entry_id, detail))
         if ok and bundle.mods:
-            ok = phases.run('settings', lambda: open_xy_mods.enable(dev, bundle.mods))
+            ok = phases.run('settings', lambda: open_xy_mods.enable(dev, bundle.mods, bundle.numbers))
     finally:
         phases.total()
     return 0 if ok else 1

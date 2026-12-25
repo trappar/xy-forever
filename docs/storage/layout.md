@@ -5,7 +5,7 @@ Part of the [XY Forever storage layout](../STORAGE.md).
 Everything XY Forever owns lives under `/yaffs2/xy-forever/` (processor A's yaffs volume). Nothing outside
 it is changed, except the boot partition (`os.ldr`), `firmware.version`
 ([the version the OS shows](../architecture/boot/convergence.md)) and the components an official update names. Adding an Open-XY
-build with loadable mods also writes `open-xy/modules/` and `open-xy/settings.json` ([mod files](../operating/open-xy-zip.md#mod-files)). The install page
+build with loadable mods also writes `open-xy/modules/`, `open-xy/state.json` and `open-xy/settings.json` ([mod files](../operating/open-xy-zip.md#mod-files)). The install page
 leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start moves into entry `previous`.
 
 ```

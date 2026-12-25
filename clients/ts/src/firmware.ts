@@ -22,7 +22,7 @@ import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
 import { STOCK_SHA256 } from './open-xy-zip.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
-import { checkMods, enableMods, sendMods } from './open-xy-mods.ts';
+import { checkMods, enableMods, keepNumbers, sendMods } from './open-xy-mods.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
 import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32, encodeMenuConvergeRequest, statusName } from './v1.ts';
@@ -495,6 +495,7 @@ export async function addOpenXyFirmware(
   });
   if (!mods.size) return added;
   const { signal, timeoutMs } = options;
+  await keepNumbers(client, bundle.numbers, { signal, timeoutMs });
   return { ...added, mods: (await enableMods(client, mods.keys(), { signal, timeoutMs })) ? 'on' : 'kept' };
 }
 

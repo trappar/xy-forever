@@ -5,7 +5,8 @@
 import { hex, sha256 } from './client.ts';
 import { depthRefusal } from './depth.ts';
 import { MAX_IMAGE, firmwareRefusal } from './firmware.ts';
-import { settingsRefusal, xymodRefusal } from './open-xy-mods.ts';
+import { layoutNumbers, settingsRefusal, xymodRefusal } from './open-xy-mods.ts';
+import type { ModNumbers } from './open-xy-mods.ts';
 import { LIBRARY_ROOT } from './paths.ts';
 import { TRANSPORT, crc32 } from './v1.ts';
 
@@ -43,6 +44,8 @@ export interface OpenXyBundle {
   readonly content: ReadonlyMap<string, Uint8Array>;
   /** Loadable mods by ID: each one's .xymod package. Empty for a build without the loader. */
   readonly mods: ReadonlyMap<string, Uint8Array>;
+  /** The numbers layout.json has for them. */
+  readonly numbers: ReadonlyMap<string, ModNumbers>;
   /** Machine ids from layout.json's selected list, or [] when layout.json is absent. */
   readonly machines: readonly string[];
   /** Extension ids from layout.json's extensions list, or [] when layout.json is absent. */
@@ -270,6 +273,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
   }
 
   let machines: string[] = [];
+  let numbers: ReadonlyMap<string, ModNumbers> = new Map();
   let extensions: string[] = [];
   const layoutBytes = members.get('layout.json');
   if (layoutBytes) {
@@ -279,6 +283,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
     if (layout['profile'] !== undefined && layout['profile'] !== PROFILE)
       fail(`this Open-XY build targets ${String(layout['profile'])}, not ${PROFILE}.`);
     machines = stringList(layout['selected'], 'layout.json selected');
+    numbers = layoutNumbers(layout['machines'], mods.keys());
     extensions = stringList(layout['extensions'], 'layout.json extensions');
   }
 
@@ -301,6 +306,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
     osLdr,
     content,
     mods,
+    numbers,
     machines,
     extensions,
     contentBytes,

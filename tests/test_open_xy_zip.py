@@ -33,7 +33,9 @@ def make_zip(members, compression=zipfile.ZIP_STORED):
 
 def xymod(mod_id):
     """A .xymod package holding only its header and manifest (format 4)."""
-    body = json.dumps({'schema': 'open-xy.module', 'schema_version': 1, 'id': mod_id, 'kind': 'synth'}).encode()
+    manifest = {'schema': 'open-xy.module', 'schema_version': 1, 'id': mod_id, 'kind': 'synth', 'device': 'op-xy'}
+    body = json.dumps(manifest).encode()
+    body += b' ' * (-len(body) % 4)
     head = b'XYMD' + struct.pack('<HHI', 4, 32, 32 + len(body)), struct.pack('<HHIII', 0, 0, 32, len(body), 0)
     crc = zlib.crc32(head[0] + bytes(4) + head[1] + body)
     return head[0] + struct.pack('<I', crc) + head[1] + body
@@ -214,7 +216,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
         order = []
 
         def step(name):
-            return lambda _dev, mods: order.append((name, list(mods))) or (True, '')
+            return lambda _dev, mods, *_: order.append((name, list(mods))) or (True, '')
 
         def fake_connect(*_args, **_kwargs):
             dev = SimpleNamespace(t=mock.Mock())
@@ -331,8 +333,20 @@ class TestOpenXyZipSim(unittest.TestCase):
             self.assertEqual(lines[-1], 'xyf add: mods turned on: 1')
             bundle = open_xy_zip.parse_zip(zip1)
             self.assertEqual(open_xy_mods.send(dev, bundle.mods), (True, 'mod files sent: 0 of 1'))
+            # The number its layout has, for projects made with an earlier build; then an interrupted send's copies
+            numbers = {'karplus': ('engine', 191, 251)}
+            state = seeded / 'open-xy/state.json'
+            self.assertEqual(open_xy_mods.enable(dev, bundle.mods, numbers), (True, 'mods turned on: 1'))
+            self.assertEqual(state.read_bytes(), open_xy_mods.seed_state(None, numbers))
+            for path in (state, settings):
+                path.rename(path.with_suffix('.previous.json'))
+            numbers['weave'] = ('engine', 7, 8)
+            self.assertEqual(open_xy_mods.enable(dev, {'weave': b''}, numbers), (True, 'mods turned on: 1'))
+            self.assertEqual(sorted(json.loads(state.read_text())['numbers']), ['karplus', 'weave'])
+            self.assertEqual(sorted(json.loads(settings.read_text())['modules']), ['karplus', 'mine', 'weave'])
+            self.assertEqual(list((seeded / 'open-xy').glob('*.previous.json')), [])
             settings.write_bytes(mod_settings(version=2))  # a newer Open-XY's: left alone, and said so
-            self.assertEqual(open_xy_mods.enable(dev, bundle.mods), (True, open_xy_mods.KEPT))
+            self.assertEqual(open_xy_mods.enable(dev, bundle.mods, bundle.numbers), (True, open_xy_mods.KEPT))
             self.assertEqual(settings.read_bytes(), mod_settings(version=2))
 
             # Switch to it: automatic content switch installs its files

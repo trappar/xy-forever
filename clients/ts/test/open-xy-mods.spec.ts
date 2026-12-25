@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import { crc32 } from '../src/index.ts';
-import { mergeSettings, xymodRefusal } from '../src/open-xy-mods.ts';
+import { layoutNumbers, mergeSettings, seedState, xymodRefusal } from '../src/open-xy-mods.ts';
 import { modSettings, utf8, xymod } from './open-xy-build.ts';
 import { PYTHON, REPO } from './simulators.ts';
 
@@ -119,4 +119,50 @@ test('settings.json: the mods on, everything else kept; a newer version left alo
     [...cases.map(([existing]) => existing), ...over].map((data) => data && toHex(data)),
   );
   expect(theirs).toEqual([...mine, ...over.map(() => 'refused')]);
+});
+
+test('state.json: numbers from the layout only for mods without any, in the text the loader writes', () => {
+  const machines = {
+    karplus: { engine: 191, page: 251 },
+    sift: { engine: 255, page: 84 },
+    chords: { player: 20, page: 172 },
+    halo: { effect: 61, page: 21 }, // on a page of the OS: the loader numbers its file
+    grit: { effect: 191, page: 90 }, // karplus's number
+    odd: { engine: 256, page: 91 },
+    both: { engine: 9, effect: 9, page: 92 },
+    absent: { engine: 10, page: 93 },
+  };
+  const ids = ['sift', 'karplus', 'chords', 'halo', 'grit', 'odd', 'both'];
+  const state = (numbers: string, skipped = '') =>
+    utf8(`{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n${numbers}},\n"skipped": {\n${skipped}}}\n`);
+  const chords = '  "chords": {"player": 20, "page": 172}';
+  const grit = '  "grit": {"effect": 191, "page": 90}';
+  const skip = '  "moth": {"crc32": "0012abcd", "reason": "too-old"}\n';
+  const cases: [Uint8Array | null, Uint8Array | null][] = [
+    [null, state(`${chords},\n${grit},\n  "sift": {"engine": 255, "page": 84}\n`)],
+    // held numbers stay, a number or page another mod has is not given twice, and skipped ones are kept
+    [
+      state('  "karplus": {"engine": 7, "page": 84}\n', skip),
+      state(`${chords},\n${grit},\n  "karplus": {"engine": 7, "page": 84}\n`, skip),
+    ],
+    [state(`${chords},\n${grit},\n  "karplus": {"engine": 1, "page": 1},\n  "sift": {"engine": 2, "page": 2}\n`), null],
+    // damaged or newer: the loader's to repair
+    [utf8('{'), null],
+    [utf8('{"schema":"open-xy.state","schema_version":2}'), null],
+    [state('  "a": {"engine": 7, "page": 84},\n  "b": {"effect": 7, "page": 85}\n'), null],
+    [state('  "a": {"engine": 0, "page": 84}\n'), null],
+    [state('', '  "a": {"crc32": "xyz", "reason": "old"}\n'), null],
+  ];
+  const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
+  const mine = cases.map(([existing]) => text(seedState(existing, layoutNumbers(machines, ids))));
+  expect(mine).toEqual(cases.map(([, want]) => text(want)));
+  const theirs = python(
+    'd = json.load(sys.stdin)\n' +
+      'def seed(h):\n' +
+      ' s = m.seed_state(None if h is None else bytes.fromhex(h), m.layout_numbers(d["machines"], d["ids"]))\n' +
+      ' return s and s.decode()\n' +
+      'print(json.dumps([seed(h) for h in d["cases"]]))',
+    { machines, ids, cases: cases.map(([existing]) => existing && toHex(existing)) },
+  );
+  expect(theirs).toEqual(mine);
 });

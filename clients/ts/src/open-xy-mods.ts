@@ -1,7 +1,9 @@
 // The mod files of an Open-XY build with the loader (a ZIP's open-xy/ folder), put where the loader reads them:
 // /yaffs2/open-xy/modules/<id>.xymod and settings.json. Open-XY owns both formats (its docs/loadable-standard.md):
-// packages first, settings.json last, each written whole by one rename (stream.ts), nothing deleted, and state.json
-// never written. The same rules as clients/python/src/xy_forever/open_xy_mods.py (test/open-xy-mods.spec.ts).
+// packages first, then the numbers of its machines in state.json (only those the OP-XY has none for), settings.json last,
+// each written whole by one rename (stream.ts). A copy that an interrupted send of Open-XY's own site left of either file
+// (*.previous.json) is gone on from when the file itself is missing or damaged. The same rules as
+// clients/python/src/xy_forever/open_xy_mods.py (test/open-xy-mods.spec.ts).
 import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { orMissing } from './errors.ts';
@@ -10,6 +12,11 @@ import { crc32 } from './v1.ts';
 
 const MODULES = `${OPEN_XY_ROOT}/modules`;
 const SETTINGS = `${OPEN_XY_ROOT}/settings.json`;
+const STATE = `${OPEN_XY_ROOT}/state.json`;
+/** Where the loader puts a damaged state.json: until it is repaired, no number is given out. */
+const STATE_DAMAGED = `${OPEN_XY_ROOT}/state.damaged.json`;
+/** Where Open-XY's site keeps a file while it replaces it. */
+const previousOf = (path: string): string => path.replace(/\.json$/, '.previous.json');
 const SCHEMA = 'open-xy.settings';
 const FORMAT = 4;
 const HEADER = 32;
@@ -20,6 +27,8 @@ const MAX_SETTINGS = 32 * 1024;
 const MAX_VALUES = 2048;
 const MAX_DEPTH = 16;
 const MAX_ENABLED = 256;
+const MAX_HELD = 256;
+const MAX_SKIPPED = 32;
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
@@ -107,10 +116,148 @@ export function mergeSettings(existing: Uint8Array | null, ids: Iterable<string>
   return data;
 }
 
+/** Whether data is settings.json whole, of this version or a newer one. */
+function settingsWhole(data: Uint8Array | null): boolean {
+  const value = data && jsonObject(data);
+  const version = value?.['schema'] === SCHEMA ? value['schema_version'] : undefined;
+  if (version !== 1) return Number.isInteger(version) && (version as number) > 1;
+  return [value?.['modules'], value?.['options']].every((part) => part === undefined || isObject(part));
+}
+
+/** A mod's numbers, which projects name it by: one of its kind's pool, and its page. */
+export interface ModNumbers {
+  readonly pool: 'engine' | 'effect' | 'player';
+  readonly number: number;
+  readonly page: number;
+}
+const POOLS = ['engine', 'effect', 'player'] as const;
+/** Pages the OS has of its own (2 and 7: samplers, 21: effects): a machine built into the firmware there has no page of
+ * its own, so the loader numbers its file. */
+const STOCK_PAGES = new Set([2, 7, 21]);
+
+/** An entry of state.json's or layout.json's numbers, or null. */
+function modNumbers(entry: unknown): ModNumbers | null {
+  if (!isObject(entry)) return null;
+  const [pool, ...more] = POOLS.filter((name) => Object.hasOwn(entry, name));
+  if (!pool || more.length) return null;
+  const { [pool]: number, page } = entry;
+  const valid = [number, page].every((n) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 255);
+  return valid ? { pool, number: number as number, page: page as number } : null;
+}
+
+/** The numbers a build's layout.json (its machines) has for the mods ids. */
+export function layoutNumbers(machines: unknown, ids: Iterable<string>): Map<string, ModNumbers> {
+  const out = new Map<string, ModNumbers>();
+  if (!isObject(machines)) return out;
+  for (const id of ids) {
+    const numbers = Object.hasOwn(machines, id) ? modNumbers(machines[id]) : null;
+    if (numbers && (numbers.pool === 'player' || !STOCK_PAGES.has(numbers.page))) out.set(id, numbers);
+  }
+  return out;
+}
+
+/** What no two mods may both have. (The OS reads an effect's number as an engine's; a player's is apart.) */
+const taken = ({ pool, number, page }: ModNumbers): string[] => [
+  `${pool === 'player' ? 'player' : 'engine'} ${number}`,
+  `page ${page}`,
+];
+
+/** state.json, whole and of this version (a missing one: empty); null: damaged, or newer. */
+function readState(data: Uint8Array | null): { numbers: Map<string, ModNumbers>; skipped: Map<string, Json> } | null {
+  if (!data) return { numbers: new Map(), skipped: new Map() };
+  const value = data.length <= MAX_SETTINGS ? jsonObject(data) : null;
+  if (value?.['schema'] !== 'open-xy.state' || value['schema_version'] !== 1 || !withinLimits(value)) return null;
+  const { numbers: held = {}, skipped = {} } = value;
+  if (!isObject(held) || !isObject(skipped)) return null;
+  const known = (id: string): boolean => /^[a-z][a-z0-9_]{0,18}$/.test(id);
+  const numbers = new Map<string, ModNumbers>();
+  for (const [id, entry] of Object.entries(held)) {
+    const own = known(id) ? modNumbers(entry) : null;
+    if (!own) return null;
+    numbers.set(id, own);
+  }
+  const skips = new Map<string, Json>();
+  for (const [id, skip] of Object.entries(skipped)) {
+    const whole = known(id) && isObject(skip) && /^[0-9a-f]{8}$/.test(String(skip['crc32']));
+    if (!whole || !/^[a-z0-9-]{1,23}$/.test(String(skip['reason']))) return null;
+    skips.set(id, skip);
+  }
+  const all = [...numbers.values()].flatMap(taken);
+  if (numbers.size > MAX_HELD || skips.size > MAX_SKIPPED || new Set(all).size !== all.length) return null;
+  return { numbers, skipped: skips };
+}
+
+/**
+ * state.json with each mod's numbers in it as well, as the loader writes it, or null: nothing to add, or existing is
+ * damaged or a newer version. A mod that has numbers there keeps them, and one whose number or page another mod has gets
+ * its own from the loader.
+ */
+export function seedState(existing: Uint8Array | null, numbers: ReadonlyMap<string, ModNumbers>): Uint8Array | null {
+  const state = readState(existing);
+  if (!state) return null;
+  const held = state.numbers;
+  const used = new Set([...held.values()].flatMap(taken));
+  const before = held.size;
+  for (const [id, own] of [...numbers].sort(([a], [b]) => order(a, b))) {
+    if (held.has(id) || held.size >= MAX_HELD || taken(own).some((slot) => used.has(slot))) continue;
+    held.set(id, own);
+    for (const slot of taken(own)) used.add(slot);
+  }
+  if (held.size === before) return null;
+  const rows = (lines: [string, string][]): string => {
+    const sorted = lines.sort(([a], [b]) => order(a, b)).map(([id, text]) => `  "${id}": {${text}}`);
+    return sorted.join(',\n') + (sorted.length ? '\n' : '');
+  };
+  const heldRows = [...held].map(([id, n]): [string, string] => [id, `"${n.pool}": ${n.number}, "page": ${n.page}`]);
+  const skipRows = [...state.skipped].map(([id, skip]): [string, string] => [
+    id,
+    `"crc32": "${String(skip['crc32'])}", "reason": "${String(skip['reason'])}"`,
+  ]);
+  return new TextEncoder().encode(
+    `{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n${rows(heldRows)}},\n"skipped": {\n${rows(skipRows)}}}\n`,
+  );
+}
+
+const readOr = (client: Client, path: string, options: CallOptions): Promise<Uint8Array | null> =>
+  orMissing(client.readFile(path, options), null);
+
+/** The file at path, and what to go on from: itself, or the copy left of it (`copied`) when it is missing or damaged. */
+async function readContract(
+  client: Client,
+  path: string,
+  whole: (data: Uint8Array | null) => boolean,
+  options: CallOptions,
+) {
+  const stored = await readOr(client, path, options);
+  if (stored && whole(stored)) return { stored, from: stored, copied: false };
+  const copy = await readOr(client, previousOf(path), options);
+  return copy && whole(copy) ? { stored, from: copy, copied: true } : { stored, from: stored, copied: false };
+}
+
+/** Writes the file at path; a copy it was made from has done its work. */
+async function writeContract(client: Client, path: string, data: Uint8Array, copied: boolean, options: CallOptions) {
+  await client.writeFile(path, data, options);
+  if (copied) await orMissing(client.deleteFile(previousOf(path), options), undefined);
+}
+
+/** Gives each mod in numbers its numbers from the build's layout, so projects made with it find it: before Open-XY first
+ * starts with it, and only where state.json has none. */
+export async function keepNumbers(
+  client: Client,
+  numbers: ReadonlyMap<string, ModNumbers>,
+  options: CallOptions,
+): Promise<void> {
+  if (!numbers.size) return;
+  const { stored, from, copied } = await readContract(client, STATE, (data) => readState(data) !== null, options);
+  if (!stored && (await readOr(client, STATE_DAMAGED, options))) return;
+  const seeded = seedState(from, numbers);
+  if (seeded) await writeContract(client, STATE, seeded, copied, options);
+}
+
 /** The OP-XY's settings.json as it is, and with ids turned on (null: a newer version). */
 async function mergedSettings(client: Client, ids: Iterable<string>, options: CallOptions) {
-  const existing = await orMissing(client.readFile(SETTINGS, options), null);
-  return { existing, merged: mergeSettings(existing, ids) };
+  const { stored, from, copied } = await readContract(client, SETTINGS, settingsWhole, options);
+  return { stored, copied, merged: mergeSettings(from, ids) };
 }
 
 /** Refuses, before anything is written, mods that settings.json has no room for. */
@@ -146,8 +293,8 @@ export async function sendMods(
 
 /** Turns ids on in settings.json, after their packages. False: it is a newer version, left as it is. */
 export async function enableMods(client: Client, ids: Iterable<string>, options: CallOptions): Promise<boolean> {
-  const { existing, merged } = await mergedSettings(client, ids, options);
+  const { stored, copied, merged } = await mergedSettings(client, ids, options);
   if (!merged) return false;
-  if (!existing || hex(existing) !== hex(merged)) await client.writeFile(SETTINGS, merged, options);
+  if (!stored || hex(stored) !== hex(merged)) await writeContract(client, SETTINGS, merged, copied, options);
   return true;
 }

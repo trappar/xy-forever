@@ -1,7 +1,9 @@
 """The mod files of an Open-XY build with the loader (a ZIP's open-xy/ folder), put where the loader reads them:
 /yaffs2/open-xy/modules/<id>.xymod and settings.json. Open-XY owns both formats (its docs/loadable-standard.md):
-packages first, settings.json last, each written whole by one rename (host_write.py), nothing deleted, and state.json
-never written. The same rules as clients/ts/src/open-xy-mods.ts (open-xy-mods.spec.ts)."""
+packages first, then the numbers of its machines in state.json (only those the OP-XY has none for), settings.json last,
+each written whole by one rename (host_write.py). A copy that an interrupted send of Open-XY's own site left of either
+file (*.previous.json) is gone on from when the file itself is missing or damaged. The same rules as
+clients/ts/src/open-xy-mods.ts (open-xy-mods.spec.ts)."""
 
 import json
 import re
@@ -16,6 +18,8 @@ from .transport import unless_busy
 ROOT = '/yaffs2/open-xy'
 MODULES = ROOT + '/modules'
 SETTINGS = ROOT + '/settings.json'
+STATE = ROOT + '/state.json'
+STATE_DAMAGED = ROOT + '/state.damaged.json'  # the loader's: until it is repaired, no number is given out
 SCHEMA = 'open-xy.settings'
 FORMAT = 4
 HEADER = 32
@@ -26,6 +30,12 @@ MAX_SETTINGS = 32 * 1024
 MAX_VALUES = 2048
 MAX_DEPTH = 16
 MAX_ENABLED = 256
+MAX_HELD = 256
+MAX_SKIPPED = 32
+POOLS = ('engine', 'effect', 'player')
+# Pages the OS has of its own (2 and 7: samplers, 21: effects): a machine built into the firmware there has no page of
+# its own, so the loader numbers its file
+STOCK_PAGES = (2, 7, 21)
 KEPT = 'the mods were not turned on: open-xy/settings.json is from a newer Open-XY and was left as it is'
 
 
@@ -117,13 +127,138 @@ def merge_settings(existing, ids):
     return data
 
 
-def _merged(dev, ids):
-    """(settings.json as the OP-XY holds it, or None; the same with ids turned on, None for a newer version)."""
-    code, data = unless_busy(dev, lambda: dev.read_all(SETTINGS, limit=1 << 20))
+def _settings_whole(data):
+    """Whether data is settings.json whole, of this version or a newer one."""
+    value = _json_object(data)
+    version = value.get('schema_version') if value and value.get('schema') == SCHEMA else None
+    if type(version) is not int or version != 1:
+        return type(version) is int and version > 1
+    return all(isinstance(value.get(key, {}), dict) for key in ('modules', 'options'))
+
+
+def _numbers(entry):
+    """An entry of state.json's or layout.json's numbers, which projects name a mod by, as (pool, number, page): one of
+    its kind's pool, and its page. None when it isn't one."""
+    pools = [pool for pool in POOLS if pool in entry] if isinstance(entry, dict) else []
+    if len(pools) != 1:
+        return None
+    number, page = entry[pools[0]], entry.get('page')
+    if not all(type(n) is int and 1 <= n <= 255 for n in (number, page)):
+        return None
+    return pools[0], number, page
+
+
+def layout_numbers(machines, ids):
+    """{mod ID: numbers} a build's layout.json (its machines) has for the mods ids."""
+    found = {i: _numbers(machines.get(i)) for i in ids} if isinstance(machines, dict) else {}
+    return {i: n for i, n in found.items() if n and (n[0] == 'player' or n[2] not in STOCK_PAGES)}
+
+
+def _taken(numbers):
+    """What no two mods may both have. (The OS reads an effect's number as an engine's; a player's is apart.)"""
+    pool, number, page = numbers
+    return ('player' if pool == 'player' else 'engine', number), ('page', page)
+
+
+def _read_state(data):
+    """(numbers, skipped) of state.json, whole and of this version (a missing one: empty); None: damaged, or newer."""
+    if data is None:
+        return {}, {}
+    value = _json_object(data) if len(data) <= MAX_SETTINGS else None
+    if value is None or value.get('schema') != 'open-xy.state' or value.get('schema_version') != 1:
+        return None
+    held, skipped = value.get('numbers', {}), value.get('skipped', {})
+    if not _within_limits(value) or not isinstance(held, dict) or not isinstance(skipped, dict):
+        return None
+    if not all(re.fullmatch(r'[a-z][a-z0-9_]{0,18}', i) for i in (*held, *skipped)):
+        return None
+    numbers = {i: _numbers(entry) for i, entry in held.items()}
+    for skip in skipped.values():
+        if not isinstance(skip, dict) or not re.fullmatch(r'[0-9a-f]{8}', str(skip.get('crc32'))):
+            return None
+        if not re.fullmatch(r'[a-z0-9-]{1,23}', str(skip.get('reason'))):
+            return None
+    if None in numbers.values() or len(numbers) > MAX_HELD or len(skipped) > MAX_SKIPPED:
+        return None
+    slots = [slot for n in numbers.values() for slot in _taken(n)]
+    return (numbers, skipped) if len(set(slots)) == len(slots) else None
+
+
+def seed_state(existing, numbers):
+    """state.json with each mod's numbers in it as well, as the loader writes it, or None: nothing to add, or existing is
+    damaged or a newer version. A mod that has numbers there keeps them, and one whose number or page another mod has
+    gets its own from the loader."""
+    state = _read_state(existing)
+    if state is None:
+        return None
+    held, skipped = state
+    used = {slot for n in held.values() for slot in _taken(n)}
+    before = len(held)
+    for mod_id, own in sorted(numbers.items()):
+        if mod_id not in held and len(held) < MAX_HELD and not used.intersection(_taken(own)):
+            held[mod_id] = own
+            used.update(_taken(own))
+    if len(held) == before:
+        return None
+    rows = ['  "%s": {"%s": %d, "page": %d}' % (i, *n) for i, n in sorted(held.items())]
+    skips = [
+        '  "%s": {"crc32": "%s", "reason": "%s"}' % (i, s['crc32'], s['reason']) for i, s in sorted(skipped.items())
+    ]
+    text = '{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n%s},\n"skipped": {\n%s}}\n'
+    return (text % tuple(',\n'.join(lines) + '\n' * bool(lines) for lines in (rows, skips))).encode()
+
+
+def _previous(path):
+    """Where Open-XY's site keeps a file while it replaces it."""
+    return path.removesuffix('.json') + '.previous.json'
+
+
+def _read(dev, path):
+    """The file at path, or None when there is none."""
+    code, data = unless_busy(dev, lambda: dev.read_all(path, limit=1 << 20))
     if code and code != P.ids.S_NOT_FOUND:
-        raise Refused('open-xy/settings.json could not be read (%s)' % device_jobs.plain(code))
-    existing = None if code else data
-    return existing, merge_settings(existing, ids)
+        raise Refused('%s could not be read (%s)' % (path.removeprefix('/yaffs2/'), device_jobs.plain(code)))
+    return None if code else data
+
+
+def _contract(dev, path, whole):
+    """(the file at path or None, what to go on from, whether that is the copy left of it): the copy counts only when the
+    file itself is missing or damaged."""
+    stored = _read(dev, path)
+    if stored is not None and whole(stored):
+        return stored, stored, False
+    copy = _read(dev, _previous(path))
+    return (stored, copy, True) if copy is not None and whole(copy) else (stored, stored, False)
+
+
+def _write_contract(dev, path, data, copied):
+    """Writes the file at path; a copy it was made from has done its work. (ok, line)."""
+    code = host_write.put(dev, data, path, say=lambda _: None)
+    if not code and copied:
+        path = _previous(path)
+        code, _ = dev.change(P.ids.DELETE_FILE, path)
+    name = path.removeprefix('/yaffs2/')
+    return not code, '%s could not be written (%s)' % (name, device_jobs.plain(code)) if code else ''
+
+
+def keep_numbers(dev, numbers):
+    """Gives each mod its numbers from the build's layout, so projects made with it find it: before Open-XY first starts
+    with it, and only where state.json has none. (ok, line)."""
+    if numbers:
+        stored, base, copied = _contract(dev, STATE, lambda data: _read_state(data) is not None)
+        if stored is None and _read(dev, STATE_DAMAGED) is not None:
+            return True, ''
+        seeded = seed_state(base, numbers)
+        if seeded is not None:
+            return _write_contract(dev, STATE, seeded, copied)
+    return True, ''
+
+
+def _merged(dev, ids):
+    """(settings.json as the OP-XY holds it, or None; the same with ids turned on, None for a newer version; whether that
+    was made from the copy left of it)."""
+    stored, base, copied = _contract(dev, SETTINGS, _settings_whole)
+    return stored, merge_settings(base, ids), copied
 
 
 def check(dev, mods):
@@ -150,13 +285,17 @@ def send(dev, mods):
     return True, 'mod files sent: %d of %d' % (sent, len(mods))
 
 
-def enable(dev, mods):
-    """Turns the mods on in settings.json, after their packages. (ok, line); a newer version is left as it is."""
-    existing, merged = _merged(dev, mods)
+def enable(dev, mods, numbers):
+    """Keeps the mods' numbers, then turns them on in settings.json, after their packages. (ok, line); a newer version is
+    left as it is."""
+    ok, line = keep_numbers(dev, numbers)
+    if not ok:
+        return ok, line
+    existing, merged, copied = _merged(dev, mods)
     if merged is None:
         return True, KEPT
     if merged != existing:
-        code = host_write.put(dev, merged, SETTINGS, say=lambda _: None)
-        if code:
-            return False, 'open-xy/settings.json could not be written (%s)' % device_jobs.plain(code)
+        ok, line = _write_contract(dev, SETTINGS, merged, copied)
+        if not ok:
+            return ok, line
     return True, 'mods turned on: %d' % len(mods)

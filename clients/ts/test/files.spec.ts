@@ -42,6 +42,7 @@ import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 import { modSettings, openXyZip, xymod } from './open-xy-build.ts';
+import { enableMods, keepNumbers } from '../src/open-xy-mods.ts';
 
 const sims = inject('sims');
 const sim = countSim(sims.files);
@@ -1227,9 +1228,14 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
     const osLdr = otherBuild(stock);
     const loader = { 'modules/karplus.xymod': xymod('karplus'), 'modules/weave.xymod': xymod('weave') };
+    const machines = { karplus: { engine: 191, page: 251 }, gone: { engine: 9, page: 9 } };
+    const layout = { format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected: [], machines };
     const parse = (files: Record<string, Uint8Array>) =>
-      parseOpenXyZip(openXyZip({ osLdr, loader: { ...files, 'settings.json': modSettings(['karplus', 'weave']) } }));
+      parseOpenXyZip(
+        openXyZip({ osLdr, layout, loader: { ...files, 'settings.json': modSettings(['karplus', 'weave']) } }),
+      );
     const settings = '/yaffs2/open-xy/settings.json';
+    const state = '/yaffs2/open-xy/state.json';
     const read = () => JSON.parse(readFileSync(host(settings), 'utf8')) as Record<string, unknown>;
     const write = vi.spyOn(client, 'writeFile');
     const written = () => write.mock.calls.map(([path]) => path).filter((path) => path.startsWith('/yaffs2/open-xy/'));
@@ -1240,8 +1246,12 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(written()).toEqual([
         '/yaffs2/open-xy/modules/karplus.xymod',
         '/yaffs2/open-xy/modules/weave.xymod',
+        state,
         settings,
       ]);
+      // karplus keeps the number that projects made with an earlier build know it by
+      const numbers = { karplus: { engine: 191, page: 251 } };
+      expect(JSON.parse(readFileSync(host(state), 'utf8'))).toMatchObject({ numbers, skipped: {} });
       expect(write.mock.calls.at(-1)![0]).toBe(settings);
       expect(new Uint8Array(readFileSync(host('/yaffs2/open-xy/modules/weave.xymod')))).toEqual(
         loader['modules/weave.xymod'],
@@ -1272,6 +1282,31 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       });
       expect(readFileSync(host('/yaffs2/open-xy/modules/mine.xymod'), 'utf8')).toBe('mine');
       expect(readFileSync(host('/yaffs2/open-xy/state.json'), 'utf8')).toBe('state');
+
+      // Copies that an interrupted send of Open-XY's own site left: gone on from while their files are missing or
+      // damaged, and then done with; beside a whole file they say nothing
+      const copy = (path: string) => path.replace('.json', '.previous.json');
+      const held = `{"schema":"open-xy.state","schema_version":1,"numbers":{"karplus":{"engine":5,"page":6}}}`;
+      seed(copy(settings), JSON.stringify(own));
+      rmSync(host(settings));
+      seed(copy(state), held);
+      rmSync(host(state));
+      const weave = { weave: { engine: 7, page: 8 } };
+      await keepNumbers(client, new Map([['weave', { pool: 'engine', number: 7, page: 8 }]]), {});
+      expect(await enableMods(client, ['weave'], {})).toBe(true);
+      expect(read()).toEqual({ ...own, modules: { ...own.modules, weave: { enabled: true } } });
+      expect(JSON.parse(readFileSync(host(state), 'utf8'))).toMatchObject({
+        numbers: { karplus: { engine: 5, page: 6 }, ...weave },
+      });
+      for (const path of [settings, state]) expect(existsSync(host(copy(path)))).toBe(false);
+      seed(copy(settings), '{"schema":"open-xy.settings","schema_version":1,"modules":{"stale":{"enabled":true}}}');
+      expect(await enableMods(client, ['karplus'], {})).toBe(true);
+      expect(read()['modules']).not.toHaveProperty('stale');
+      // A state.json the loader set aside as damaged: no number is given out
+      rmSync(host(state));
+      seed('/yaffs2/open-xy/state.damaged.json', '{');
+      await keepNumbers(client, new Map([['weave', { pool: 'engine', number: 7, page: 8 }]]), {});
+      expect(existsSync(host(state))).toBe(false);
 
       // A newer version's settings.json stays as it is, and the result says so
       const newer = '{"schema":"open-xy.settings","schema_version":2}';

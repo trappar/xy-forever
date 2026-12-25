@@ -420,12 +420,12 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
 
     persist = getattr(args, 'persist', False)
     watch = getattr(args, 'watch', False)
-    mods = {}
+    mods, numbers = {}, {}
     try:
         if not watch and open_xy_zip.is_zip_path(folder):
             bundle = open_xy_zip.parse_zip(folder)
             image, content, kind = bundle.os_ldr, bundle.content, dev_entry.KIND_OPEN_XY
-            mods = bundle.mods
+            mods, numbers = bundle.mods, bundle.numbers
         else:
             image, content = dev_entry.read_build(folder, persist=persist, watch=watch)
             dev_entry.check_image(image)
@@ -445,8 +445,11 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         if mods:  # before the build, which boots as soon as it is on the OP-XY
             open_xy_mods.check(dev, mods)
             phases = device_jobs.Phases(out, 'xyf dev', detail)
-            for step in (open_xy_mods.send, open_xy_mods.enable):
-                if not phases.run('mods', lambda step=step: step(dev, mods)):
+            for step in (
+                lambda: open_xy_mods.send(dev, mods),
+                lambda: open_xy_mods.enable(dev, mods, numbers),
+            ):
+                if not phases.run('mods', step):
                     return 1
         if persist:
             code = dev_persist.run(dev, image, content, kind, out, detail)
