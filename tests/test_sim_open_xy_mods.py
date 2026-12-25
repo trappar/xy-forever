@@ -14,8 +14,9 @@ from ui_preview import MODS, mod_package, mod_settings, mod_status
 
 from xy_forever import host_write
 from xy_forever import usb_proto as P
+from xy_forever.package_records import document
 from xy_forever.usb_proto import ids
-from xy_forever.xyf_entry import firmware_document
+from xy_forever.xyf_entry import firmware_document, firmware_fields
 from xyf_dev.host.xyf_host import KEYS
 
 M1, M4, CLICK1, CLICK2 = (KEYS[k] for k in ('m1', 'm4', 'click1', 'click2'))
@@ -33,7 +34,10 @@ class ModsPage(I.PackSetup):
         entry = self.root / 'xy-forever/firmware/opxy-121'
         image = (entry / 'os.ldr').read_bytes()
         if 'official' not in name:  # the startup firmware is an Open-XY
-            (entry / 'manifest.json').write_bytes(firmware_document('Open-XY', '0.0.9', 'open-xy', image))
+            record = dict(firmware_fields('Open-XY', '0.0.9', 'open-xy', image))
+            if 'loader' in name:  # its record says whether it loads mods; an older one, or xyf dev's, doesn't
+                record['loader'] = 'no' if 'without_the_loader' in name else 'yes'
+            (entry / 'manifest.json').write_bytes(document(record))
         else:
             other = shutil.copytree(entry, entry.parent / 'oxy')
             (other / 'manifest.json').write_bytes(firmware_document('Open-XY', '0.0.9', 'open-xy', image))
@@ -208,7 +212,44 @@ class ModsPage(I.PackSetup):
         self.until(lambda: self.settings.read_bytes() != b'{"schema":', 'the save', 100)
         self.saved(['glass'])  # started afresh
 
-    def test_no_folder(self):
+    def test_settings_lost_in_an_interrupted_send_go_on_from_their_copy(self):
+        """Open-XY's own site keeps settings.previous.json while it replaces settings.json."""
+        copy = self.root / 'open-xy/settings.previous.json'
+        whole = self.settings.read_bytes()
+        self.open_mods()
+        self.page(9, 3)
+        self.put('/yaffs2/open-xy/settings.previous.json', whole)
+        for left in (None, b'{"schema":'):
+            if left is None:
+                self.assertEqual(
+                    self.taken(lambda: self.dev.change(P.DELETE_FILE, '/yaffs2/open-xy/settings.json')[0]), 0
+                )
+            else:
+                self.put('/yaffs2/open-xy/settings.json', left)
+            self.sim.advance(3000)
+            self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
+            self.press(ON)
+            self.until(lambda: self.settings.exists() and self.settings.read_bytes() != left, 'the save', 100)
+            self.saved([*STARTED, 'glass'])
+            self.assertEqual(json.loads(self.settings.read_bytes())['options'], {'heap': [1, 2.5]})
+            self.assertEqual(copy.read_bytes(), whole)  # the menu deletes nothing; beside a whole file it says nothing
+            self.sim.advance(3000)
+            self.page(9, 4, 'glass')
+            self.press(OFF)
+            self.saved(STARTED)
+
+    def test_a_build_without_the_loader_has_no_mods_row(self):
+        self.until(lambda: self.lines('] mods: 9 read'), 'the mods read', 100)
+        self.rows('firmware content settings')
+        self.changes('No changes:')
+
+    def test_no_folder_and_a_build_that_does_not_say(self):
+        self.until(lambda: self.lines('] mods: 0 read'), 'the mods read', 100)
+        self.rows('firmware content settings')
+        self.put('/yaffs2/' + FOLDER + '/late.xymod', mod_package('Aaa Late', 'late', 'synth'))  # a mod: it may load it
+        self.rows('firmware content mods settings')
+
+    def test_no_folder_with_the_loader(self):
         self.open_mods()
         self.page(0, 0)
         self.press(ON, CLICK1, M1)

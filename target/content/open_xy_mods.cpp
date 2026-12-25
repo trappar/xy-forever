@@ -220,7 +220,7 @@ void parse(const char* text, uint32_t n, Settings& s) {
 bool in(uint32_t set, uint32_t reason) { return reason < 32 && (set >> reason & 1u); }
 const uint32_t damage = 1u << 2 | 1u << 3 | 1u << 4 | 1u << 12 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 16,
                shared = 1u << 17 | 1u << 18 | 1u << 19 | 1u << 23 | 1u << 28 | 1u << 29;
-const uint32_t off = 22, crashed = 24;
+const uint32_t off = 22, crashed = 24, no_mods = 25, no_numbers = 26; // (the status says "off" for the last two too)
 // Whether role's reason is about the file that is there now.
 bool current(const Row& r, uint32_t role) {
     const bool file = (r.flags & f_file) != 0;
@@ -386,6 +386,11 @@ void read_settings(Table& t, const char* text, uint32_t n) {
     }
 }
 
+bool settings_whole(const char* text, uint32_t n) {
+    Settings s;
+    if (n) parse(text, n, s);
+    return n && s.state != s_damaged;
+}
 void settings_unread(Table& t) {
     t.settings = s_unread;
     for (uint32_t i = 0; i != t.count; ++i) t.rows[i].flags &= uint8_t(~(f_on | f_saved));
@@ -546,7 +551,8 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n) {
         Row& r = t.rows[i];
         r.listed |= uint8_t(bit);
         r.reason[role] = uint8_t(reason);
-        if (same_field(j, row, "state", "\"refused\"") || same_field(j, row, "state", "\"skipped\""))
+        if (same_field(j, row, "state", "\"refused\"") || same_field(j, row, "state", "\"skipped\"") ||
+            reason == no_mods || reason == no_numbers)
             r.refused |= uint8_t(bit);
         char word[48];
         word[0] = 0;
@@ -668,6 +674,8 @@ const char* problem(const Table& t, uint32_t i, bool same, char* out) {
     case 19: return "Too many mods were on.";
     case 23: return "It loaded on only one of the two processors.";
     case 24: return "It was skipped after a crash.";
+    case no_mods: return "Open-XY started without mods.";
+    case no_numbers: return "Open-XY's mod numbers are damaged.";
     case 28: return "There was not enough memory beside the other mods.";
     case 29: {
         const uint32_t other = r.other[told];

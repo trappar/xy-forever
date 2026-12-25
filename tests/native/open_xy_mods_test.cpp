@@ -276,6 +276,8 @@ TEST_CASE("the last start: what was on, why a mod did not load") {
     CHECK(last(refused + std::string("7") + crc) == "It was made for an older Open-XY.");
     CHECK(last(refused + std::string("7") + crc, "0.4") == "It needs a newer Open-XY.");
     CHECK(last(refused + std::string("7") + crc, "x") == "It was made for another version of Open-XY.");
+    CHECK(last("\"state\":\"off\",\"reason\":25" + none) == "Open-XY started without mods.");
+    CHECK(last("\"state\":\"off\",\"reason\":26" + none) == "Open-XY's mod numbers are damaged.");
     CHECK(last(refused + std::string("99") + crc) == "It didn't load.");
     CHECK(last(refused + std::string("29,\"why\":\"conflict:bat\"") + crc) == "It can't run together with Bat.");
     CHECK(last(refused + std::string("29,\"why\":\"conflict:gone\"") + crc) == "It can't run together with gone.");

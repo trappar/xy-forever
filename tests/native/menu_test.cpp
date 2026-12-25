@@ -67,16 +67,31 @@ TEST_CASE("menu state machine") {
     REQUIRE(turn(s, 2, 1) == Action::none);
     s.base_marks = 0;
     s.firmware = &cat.items[2];
-    // the mods row only while an Open-XY starts next: it comes and goes as knob 2 picks, a selection on it moves to
+    // the mods row only while an Open-XY that loads them starts next: it comes and goes as knob 2 picks, a selection on it moves to
     // the row before it; none chosen: no row
     uint32_t rows[menu::main_items];
     REQUIRE((menu::home_rows(s, rows) == 3 && rows[2] == menu::item_settings));
     cat.items[0].kind = store::kind_open_xy;
+    cat.items[0].flags |= catalog::flag_loader;
     REQUIRE((turn(s, 2, -1) == Action::pick_startup && menu::home_rows(s, rows) == 4 && rows[2] == menu::item_mods));
     s.main_selected = menu::item_mods;
     for (uint8_t kind : {store::kind_unknown, store::kind_official, store::kind_unverified, store::kind_custom}) {
         cat.items[0].kind = kind;
         REQUIRE((menu::home_rows(s, rows) == 3 && menu::home_index(s, rows, 3) == 1));
+    }
+    // an Open-XY whose record says it can't load them: never; one that doesn't say: once there are mod files
+    cat.items[0].kind = store::kind_open_xy;
+    static open_xy::Table mods;
+    open_xy::clear(mods);
+    for (uint32_t files : {0u, 2u}) {
+        mods.files = files;
+        s.mods = &mods;
+        cat.items[0].flags = catalog::flag_usable | catalog::flag_no_loader;
+        REQUIRE(menu::home_rows(s, rows) == 3);
+        cat.items[0].flags = catalog::flag_usable;
+        REQUIRE(menu::home_rows(s, rows) == (files ? 4 : 3));
+        s.mods = 0; // not read yet
+        REQUIRE(menu::home_rows(s, rows) == 3);
     }
     s.firmware = 0;
     s.unchosen = true;
@@ -85,6 +100,7 @@ TEST_CASE("menu state machine") {
     s.firmware = &cat.items[2];
     s.main_selected = menu::item_firmware;
     cat.items[2].kind = store::kind_open_xy;
+    cat.items[2].flags |= catalog::flag_loader;
     REQUIRE(menu::home_rows(s, rows) == 4); // no changes: no Changes row
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::none)); // knob 2: the firmware row's only
@@ -477,7 +493,7 @@ TEST_CASE("home and Settings rows: no mods section, no safe boot") {
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
-    cat.items[0].flags = 1;
+    cat.items[0].flags = catalog::flag_usable | catalog::flag_loader;
     cat.items[0].kind = store::kind_open_xy;
     menu::State s;
     menu::start(s, &cat);

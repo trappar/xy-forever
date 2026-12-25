@@ -55,7 +55,7 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     uint32_t n = 0;
     rows[n++] = item_firmware;
     rows[n++] = item_content;
-    if (loads_mods(next_startup(s))) rows[n++] = item_mods; // only while an Open-XY starts next
+    if (loads_mods(next_startup(s), s.mods)) rows[n++] = item_mods; // only while what starts next can load them
     if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
     rows[n++] = item_settings;
     return n;

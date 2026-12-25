@@ -10,8 +10,8 @@ namespace xy_forever { namespace usb_menu {
 // Read once in the background while home shows (a file's head a pass, so no key waits), and again after a write in
 // /yaffs2/open-xy/ (file_client::mods_touched). The keys turn a mod in the table; the change is written as a setting is
 // (usb_menu_settings.cpp): a quiet moment after the last one, when the page is left, or before a boot, by the config job.
-// settings.json is read anew for each write, so what a host changed meanwhile stays. Nothing else in that folder is
-// ever written, and nothing deleted.
+// settings.json (or, with it missing or damaged, the copy an interrupted send left) is read anew for each write, so what
+// a host changed meanwhile stays. Nothing else in that folder is ever written, and nothing deleted.
 namespace ox = xyf::open_xy;
 namespace {
 const char folder[] = "/yaffs2/open-xy/modules";
@@ -35,6 +35,7 @@ char* text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + text_at); }
 
 enum Stage : U32 {
     rd_settings = 0,
+    rd_previous, // its copy, only when it is missing or damaged
     rd_list,
     rd_audio,
     rd_gui,
@@ -48,6 +49,7 @@ enum Stage : U32 {
 struct Page {
     U32 begun, ready, stage, at; // ready: read once; at: the stage's bytes, entries or row so far
     U32 stale, stale_ms, wait_ms; // read again: since when; wait_ms: a request failed then
+    U32 damaged; // settings.json is there, and damaged
     U32 starts; // a processor's starting file keeps every mod off
     U32 due, since, fails, job, asked, on_page; // the save, as the settings' (usb_menu_settings.cpp)
 };
@@ -131,6 +133,7 @@ bool read_step(xmenu::State& s) {
     }
     if (page.stage == rd_state && !page.at && !ox::wants_state(t)) return page.stage = rd_starting, true;
     const Loaded l = load(page.stage == rd_settings     ? ox::settings_path :
+                          page.stage == rd_previous     ? ox::previous_path :
                           page.stage == rd_audio        ? audio_path :
                           page.stage == rd_gui          ? gui_path :
                           page.stage == rd_state        ? state_path :
@@ -142,8 +145,14 @@ bool read_step(xmenu::State& s) {
     const U32 n = l == ld_done ? page.at : 0u;
     page.at = 0;
     if (page.stage == rd_settings) {
+        page.damaged = n != 0;
+        if (l != ld_failed && !ox::settings_whole(text(), n)) return page.stage = rd_previous, true;
         if (l == ld_failed) ox::settings_unread(t);
         else ox::read_settings(t, text(), n);
+        page.stage = rd_previous;
+    } else if (page.stage == rd_previous) {
+        if (ox::settings_whole(text(), n)) ox::read_settings(t, text(), n);
+        else ox::read_settings(t, "{", page.damaged);
     } else if (page.stage == rd_state) ox::read_state(t, text(), n);
     else if (page.stage == rd_starting) page.starts = l != ld_none && ox::starts_held(text(), n);
     else if (page.stage == rd_starting_gui) page.starts |= U32(l != ld_none && ox::starts_held(text(), n));
@@ -165,14 +174,19 @@ const char* save_begin() {
     ox::Table& t = table();
     char* const in = text();
     uint32_t n = 0, why = 0;
-    const U32 code =
-        file_client::read_file(ox::settings_path, 0, false, reinterpret_cast<uint8_t*>(in), half, n, mounted);
+    U32 code = file_client::read_file(ox::settings_path, 0, false, reinterpret_cast<uint8_t*>(in), half, n, mounted);
+    if (code == P::s_not_found || (code == P::s_ok && !ox::settings_whole(in, n))) { // go on from its copy, if any
+        const bool damaged = code == P::s_ok && n;
+        code = file_client::read_file(ox::previous_path, 0, false, reinterpret_cast<uint8_t*>(in), half, n, mounted);
+        if (code != P::s_link && code != P::s_busy && (code != P::s_ok || !ox::settings_whole(in, n)))
+            code = P::s_ok, in[0] = '{', n = damaged;
+    }
     if (code == P::s_link || code == P::s_busy) return save_failed();
-    if (code != P::s_ok && code != P::s_not_found) ox::settings_unread(t);
-    else ox::read_settings(t, in, code == P::s_ok ? n : 0u);
+    if (code != P::s_ok) ox::settings_unread(t);
+    else ox::read_settings(t, in, n);
     page.due = 0;
     if (!ox::unsaved(t)) return 0; // turned back, or a newer file: its line is the page's
-    const U32 bytes = ox::edit_settings(t, in, code == P::s_ok ? n : 0u, in + half, half, why);
+    const U32 bytes = ox::edit_settings(t, in, n, in + half, half, why);
     if (!bytes) { // Open-XY would not read it: the mods turned on go off again, the rest is saved at the next pass
         ox::put_back(t, true);
         page.due = page.asked = ox::unsaved(t) ? 1u : 0u;

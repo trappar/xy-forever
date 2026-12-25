@@ -9,6 +9,8 @@
 // holds stays byte for byte, and a long status file needs no more memory than its text.
 namespace xyf { namespace open_xy {
 static const char settings_path[] = "/yaffs2/open-xy/settings.json";
+// The copy that Open-XY's own site keeps while it replaces that file: read when the file is missing or damaged.
+static const char previous_path[] = "/yaffs2/open-xy/settings.previous.json";
 static const uint32_t header_bytes = 32, format = 4, max_manifest = 16 * 1024;
 // What Open-XY reads of settings.json: bytes, JSON values (keys included), nesting, mods turned on.
 static const uint32_t max_settings = 32 * 1024, max_values = 2048, max_depth = 16, max_enabled = 256;
@@ -35,7 +37,7 @@ struct Row {
     uint32_t last_crc[2];      // the CRC-32 each processor's status has for it (0: none)
     uint16_t other[2];         // the mod it can't run beside (reason 29): its row, or no_row
     uint8_t reason[2];         // each processor's reason
-    uint8_t refused;           // bit per processor: refused or skipped there
+    uint8_t refused;           // bit per processor: refused, skipped or not loaded there (reasons 25, 26)
     uint8_t listed;            // bit per processor: its status names the mod
     uint8_t flags, problem;
 };
@@ -74,6 +76,7 @@ void unread(Row& r); // the file can't be read
 // read, a mod it has turned since the last read (all of them, the first time) was as it says: no change to show. settings_unread: it can't be read (every change goes).
 void read_settings(Table& t, const char* text, uint32_t n);
 void settings_unread(Table& t);
+bool settings_whole(const char* text, uint32_t n); // settings to go by: neither missing nor damaged
 // settings.json with every change in t made (each changed row's f_sent set as it writes it): the new text's bytes in
 // out, or 0 and why. A missing or damaged one starts afresh.
 enum EditError : uint32_t { e_none = 0, e_newer, e_too_many, e_room };

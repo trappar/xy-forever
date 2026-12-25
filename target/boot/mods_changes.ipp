@@ -102,8 +102,8 @@ void changes_compute(const char* base, uint32_t ops) {
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);
     planned_changes = xch::total(l);
     const xyf::open_xy::Table* const mods = usb_menu::open_xy_mods();
-    if (!mods || xyf::open_xy::fixed(*mods) || !xyf::menu::loads_mods(c && b < c->count ? &c->items[b] : 0))
-        return; // (their changes wait for an Open-XY)
+    if (!mods || xyf::open_xy::fixed(*mods) || !xyf::menu::loads_mods(c && b < c->count ? &c->items[b] : 0, mods))
+        return; // (their changes wait for an Open-XY that loads them)
     for (uint32_t i = 0; i != mods->files; ++i) {
         const xyf::open_xy::Row& r = mods->rows[mods->order[i]];
         if (xyf::open_xy::on(r) != xyf::open_xy::was(r))

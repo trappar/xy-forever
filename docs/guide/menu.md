@@ -25,7 +25,7 @@ The menu works like the OP-XY's own screens. Each page labels what the four butt
 ## Home
 
 One row per part of your setup, with its value: **firmware** (the startup firmware), **content** (packs on),
-**mods** (Open-XY's mods on; only while the startup firmware is an Open-XY), **changes** (only while there are any) and
+**mods** (Open-XY's mods on; only while the startup firmware can load them), **changes** (only while there are any) and
 **settings**. An orange dot after a row means the next boot changes something there.
 
 With no startup firmware chosen, the firmware row says **choose a firmware**: turn knob 2 on it to pick one. Until you
@@ -77,8 +77,9 @@ Turning a pack off never deletes it.
 ## Mods
 
 The mods Open-XY loads from files of their own ([`.xymod`](open-xy.md#builds-with-loadable-mods)), each on or off, with
-what kind it is. Other firmware loads none, so the row is on home only while the startup firmware is an Open-XY; your mods
-and their settings stay as they are meanwhile.
+what kind it is. The row is on home only while the startup firmware is an Open-XY build that can load them; your mods and
+their settings stay as they are meanwhile. For a build added before XY Forever noted that, the row shows once you have
+mods.
 
 - **Knob 1** moves through the mods; its push opens a mod's page (kind, version).
 - **Knob 2** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.

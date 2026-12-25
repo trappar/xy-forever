@@ -1,7 +1,9 @@
 // target/boot/catalog.hpp: the catalog round trip and corruption rejection.
 #include "doctest.h"
 #include "boot/catalog.hpp"
+#include <initializer_list>
 #include <string.h>
+#include <utility>
 using namespace xyf;
 
 namespace {
@@ -36,6 +38,14 @@ TEST_CASE("catalog round trip and corruption") {
     lib.entries[0].machines = 256;
     REQUIRE(
         (catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) && cat.items[0].machines == 256));
+    // Whether an Open-XY loads mods from files: yes, no or not known.
+    for (const auto& [loader, flag] :
+         {std::pair(store::loader_yes, catalog::flag_loader), std::pair(store::loader_no, catalog::flag_no_loader),
+          std::pair(store::loader_unknown, uint8_t(0))}) {
+        lib.entries[0].info.loader = loader;
+        REQUIRE((catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) &&
+                 cat.items[0].flags == (catalog::flag_usable | flag)));
+    }
     // An entry whose content is not installed (os.ldr there): flag 8, not usable, its own row text;
     // without an os.ldr it stays "missing os.ldr".
     lib.entries[0].usable = false;

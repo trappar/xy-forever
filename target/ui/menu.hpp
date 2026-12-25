@@ -234,11 +234,15 @@ inline const catalog::Item* next_startup(const State& s) {
     if (s.firmware || s.unchosen) return s.firmware;
     return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
 }
-// Whether firmware loads mods from files: an Open-XY. (Its record does not tell an older one with its mods built in.)
-inline bool loads_mods(const catalog::Item* firmware) { return firmware && firmware->kind == store::kind_open_xy; }
+// Whether firmware loads mods from files: an Open-XY whose record says so; one whose record doesn't say (added before it
+// could, or by xyf dev) while there are mod files (mods: 0 not read yet).
+inline bool loads_mods(const catalog::Item* firmware, const open_xy::Table* mods) {
+    if (!firmware || firmware->kind != store::kind_open_xy || (firmware->flags & catalog::flag_no_loader)) return false;
+    return (firmware->flags & catalog::flag_loader) || (mods && mods->files);
+}
 // The next Open-XY start loads it, or no longer does.
 inline bool mod_changes(const State& s, const open_xy::Row& r) {
-    return loads_mods(next_startup(s)) && !open_xy::fixed(*s.mods) && open_xy::on(r) != open_xy::was(r);
+    return loads_mods(next_startup(s), s.mods) && !open_xy::fixed(*s.mods) && open_xy::on(r) != open_xy::was(r);
 }
 inline bool pack_deletable(const State& s) { return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags; }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms

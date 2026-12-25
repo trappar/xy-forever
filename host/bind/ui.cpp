@@ -218,6 +218,7 @@ void bind_flow(nb::module_ m) {
         name.copy(item.name, sizeof(item.name) - 1);
         version.copy(item.version, sizeof(item.version) - 1);
         item.kind = name == "Open-XY" ? store::kind_open_xy : store::kind_official;
+        item.flags = catalog::flag_usable | (name == "Open-XY" ? catalog::flag_loader : 0);
         flow_state.firmware = text.empty() ? nullptr : &item;
         flow_state.home_marks = marks;
         flow_state.changes_count = changes;
