@@ -160,6 +160,11 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/logs/starting.json', starting % 1)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
         self.changes('Changes: 1: Glass Bell=on')
+        gui = '/yaffs2/open-xy/logs/starting-gui.json'  # the other processor's
+        self.put(gui, starting % 2)
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)
+        self.assertEqual(self.taken(lambda: self.dev.change(P.DELETE_FILE, gui)[0]), ids.S_OK)
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
         crash = b'{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}'
         self.put('/yaffs2/open-xy/crash.json', crash)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)

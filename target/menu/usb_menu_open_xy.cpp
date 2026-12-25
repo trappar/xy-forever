@@ -18,7 +18,8 @@ const char folder[] = "/yaffs2/open-xy/modules";
 const char* const audio_path = "/yaffs2/open-xy/logs/status-audio.json";
 const char* const gui_path = "/yaffs2/open-xy/logs/status-gui.json";
 const char* const state_path = "/yaffs2/open-xy/state.json";
-const char* const starting_path = "/yaffs2/open-xy/logs/starting.json";
+const char* const starting_path = "/yaffs2/open-xy/logs/starting.json"; // the audio processor's
+const char* const starting_gui_path = "/yaffs2/open-xy/logs/starting-gui.json";
 const char* const crash_path = "/yaffs2/open-xy/crash.json";
 const char note_failed[] = "Mods not saved: turn one again to try again.";
 const char note_many[] = "Too many mods on: turn others off first.";
@@ -32,11 +33,22 @@ const U32 load_piece = 0x4000, head_piece = file_client::piece_max, slice_ms = 1
 ox::Table& table() { return *XYF_PTR(ox::Table*, XYF_MODS_LIST_BEGIN); }
 char* text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + text_at); }
 
-enum Stage : U32 { rd_settings = 0, rd_list, rd_audio, rd_gui, rd_state, rd_starting, rd_crash, rd_heads, rd_done };
+enum Stage : U32 {
+    rd_settings = 0,
+    rd_list,
+    rd_audio,
+    rd_gui,
+    rd_state,
+    rd_starting,
+    rd_starting_gui,
+    rd_crash,
+    rd_heads,
+    rd_done
+};
 struct Page {
     U32 begun, ready, stage, at; // ready: read once; at: the stage's bytes, entries or row so far
     U32 stale, stale_ms, wait_ms; // read again: since when; wait_ms: a request failed then
-    U32 starts; // starting.json keeps every mod off
+    U32 starts; // a processor's starting file keeps every mod off
     U32 due, since, fails, job, asked, on_page; // the save, as the settings' (usb_menu_settings.cpp)
 };
 Page page XYF_DATA = {};
@@ -118,12 +130,13 @@ bool read_step(xmenu::State& s) {
         return true;
     }
     if (page.stage == rd_state && !page.at && !ox::wants_state(t)) return page.stage = rd_starting, true;
-    const Loaded l = load(page.stage == rd_settings ? ox::settings_path :
-                          page.stage == rd_audio    ? audio_path :
-                          page.stage == rd_gui      ? gui_path :
-                          page.stage == rd_state    ? state_path :
-                          page.stage == rd_starting ? starting_path :
-                                                      crash_path);
+    const Loaded l = load(page.stage == rd_settings     ? ox::settings_path :
+                          page.stage == rd_audio        ? audio_path :
+                          page.stage == rd_gui          ? gui_path :
+                          page.stage == rd_state        ? state_path :
+                          page.stage == rd_starting     ? starting_path :
+                          page.stage == rd_starting_gui ? starting_gui_path :
+                                                          crash_path);
     if (l == ld_more) return true;
     if (l == ld_again) return false;
     const U32 n = l == ld_done ? page.at : 0u;
@@ -133,6 +146,7 @@ bool read_step(xmenu::State& s) {
         else ox::read_settings(t, text(), n);
     } else if (page.stage == rd_state) ox::read_state(t, text(), n);
     else if (page.stage == rd_starting) page.starts = l != ld_none && ox::starts_held(text(), n);
+    else if (page.stage == rd_starting_gui) page.starts |= U32(l != ld_none && ox::starts_held(text(), n));
     else if (page.stage == rd_crash) t.held = page.starts || ox::crashes_held(text(), n);
     else {
         ox::read_status(t, page.stage - rd_audio, text(), n);

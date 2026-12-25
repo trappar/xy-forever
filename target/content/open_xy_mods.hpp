@@ -88,9 +88,9 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n);
 void status_end(Table& t);
 bool wants_state(const Table& t); // a mod was skipped after a crash and only state.json says which file that was
 void read_state(Table& t, const char* text, uint32_t n);
-// Whether logs/starting.json's text (there, n 0: empty) keeps every mod off at each start until it is deleted: two
-// unfinished starts, or a record that can't be read; a newer Open-XY's is not judged. crash.json's: two crashes in a row
-// that Open-XY blames on no mod.
+// Whether the text of logs/starting.json or logs/starting-gui.json (one for each processor; there, n 0: empty) keeps
+// every mod off: two unfinished starts, or a record that can't be read; a newer Open-XY's is not judged. crash.json's:
+// two crashes in a row that Open-XY blames on no mod.
 bool starts_held(const char* text, uint32_t n);
 bool crashes_held(const char* text, uint32_t n);
 static const char held_line[] = "Mods are kept off: let them load on the website.";
