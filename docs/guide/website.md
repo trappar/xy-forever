@@ -108,7 +108,8 @@ imported; the page says when it is full.
 
 The mods Open-XY loads from files of their own (`.xymod`), whatever build of it you start
 ([builds with loadable mods](open-xy.md#builds-with-loadable-mods)). The website has no mods to download: bring your
-own files.
+own files. Until your OP-XY has an Open-XY build that can load mods, the page says that it needs one; you can add
+mods first.
 
 - **Add mods:** drop or choose one or more `.xymod` files. Each is checked, sent and turned on. A file that can't be
   used says why, and the others are still added. A mod you have already is replaced.

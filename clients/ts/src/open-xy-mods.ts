@@ -11,7 +11,7 @@ import { OPEN_XY_ROOT } from './paths.ts';
 import { crc32 } from './v1.ts';
 
 export const MODULES = `${OPEN_XY_ROOT}/modules`;
-export const SETTINGS = `${OPEN_XY_ROOT}/settings.json`;
+const SETTINGS = `${OPEN_XY_ROOT}/settings.json`;
 const STATE = `${OPEN_XY_ROOT}/state.json`;
 /** Where the loader puts a damaged state.json: until it is repaired, no number is given out. */
 const STATE_DAMAGED = `${OPEN_XY_ROOT}/state.damaged.json`;
@@ -307,7 +307,7 @@ export async function keepNumbers(
 }
 
 /** settings.json as readContract gives it. */
-const readStored = (client: Client, options: CallOptions) =>
+export const readStored = (client: Client, options: CallOptions) =>
   readContract(client, SETTINGS, (data) => parseSettings(data).state !== 'damaged', options);
 
 /** Refuses, before anything is written, mods that settings.json has no room for. */

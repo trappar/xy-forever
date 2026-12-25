@@ -9,6 +9,7 @@ import {
   checkMods,
   enableMods,
   letModsLoad,
+  loaderMissing,
   modProblems,
   onAtLastStart,
   readXymod,
@@ -125,8 +126,7 @@ export default function ModsPage() {
   const newer = settings.state === 'newer';
   const files = data.files.toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   const changed = (id: string): boolean => !newer && settings.on.has(id) !== (before?.has(id) ?? false);
-  // (a build added as a bare os.ldr is not known as Open-XY, but one that started left its status)
-  const noOpenXy = !before && library && !library.entries.some((entry) => entry.kind === 'open-xy');
+  const noLoader = library && loaderMissing(library.entries, before !== null);
 
   return (
     <div {...drop.handlers} className="relative flex-1" data-testid="mods">
@@ -172,9 +172,9 @@ export default function ModsPage() {
         <p role="status" data-testid="mods-status" className="m-0 empty:hidden">
           {done}
         </p>
-        {noOpenXy && (
+        {noLoader && (
           <p className="m-0 text-muted-foreground">
-            Mods run in Open-XY. Add a build on the{' '}
+            Mods need an Open-XY build that can load them. Add one on the{' '}
             <Link to="/manage/firmware/" className="text-primary underline">
               Firmware
             </Link>{' '}

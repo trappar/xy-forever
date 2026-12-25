@@ -258,6 +258,8 @@ export interface BaseEntry {
   readonly kind: string;
   /** manifest.json's source (xyf-persist: an `xyf dev --persist` slot); '' without one */
   readonly source: string;
+  /** manifest.json's loader: 'yes' when an Open-XY loads mods from files, 'no' when it can't, '' when it doesn't say */
+  readonly loader?: string;
   /** manifest.json's version ('' without one): the device shows it after the name (the adopted stock OS is "OP-XY"
    * with version 1.2.1) */
   readonly version?: string;
@@ -313,6 +315,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       contentList,
       kind: storedKind(e.name, info['kind'] ?? ''),
       source: info['source'] ?? '',
+      loader: info['loader'] ?? '',
       version: info['version'] ?? '',
     });
   }

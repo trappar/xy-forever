@@ -1292,6 +1292,9 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       rmSync(host(settings));
       seed(copy(state), held);
       rmSync(host(state));
+      expect([...(await installedMods(client)).settings.on]).toEqual(
+        Object.entries(own.modules).flatMap(([id, { enabled }]) => (enabled ? [id] : [])),
+      );
       const weave = { weave: { engine: 7, page: 8 } };
       await keepNumbers(client, new Map([['weave', { pool: 'engine', number: 7, page: 8 }]]), {});
       expect(await enableMods(client, ['weave'], {})).toBe(true);

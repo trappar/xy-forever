@@ -79,9 +79,11 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
 - **Adding** checks each file as the ZIP import does and names it by the ID in its manifest. `settings.json` comes last,
   with the mods that were stored.
 - **Why a mod did not load** (`modProblems`) comes from both processors' status files, only for a mod that is on, refused
-  or skipped. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
+  or skipped, or left out because Open-XY started without mods or its mod numbers are damaged. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote
   them, so a reason stays after a switch to another Open-XY build until that one has started.
+- **No build to load them** (`loaderMissing`): the page asks for one while no Open-XY entry's record says `loader: yes`, unless
+  the last start left a status and a record that says nothing may be that build's.
 - **Every mod kept off** (`modsHeld`): `logs/starting.json` or `logs/starting-gui.json` (one for each processor) counts
   two unfinished starts or is damaged, or `crash.json` counts two crashes blamed on no mod. The first two end by
   themselves: once a start without mods has finished, the next one tries them. The button reads all three again and

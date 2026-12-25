@@ -1,7 +1,7 @@
 // What the website's Mods page says of the mods on the OP-XY (src/open-xy-installed.ts): a package by its first bytes,
 // and why one that is on did not load, left out once it is out of date. Reading them from the OP-XY: files.spec.ts.
 import { expect, test } from 'vitest';
-import { modFile, modProblems, modStatus, modsHeld, onAtLastStart } from '../src/open-xy-installed.ts';
+import { loaderMissing, modFile, modProblems, modStatus, modsHeld, onAtLastStart } from '../src/open-xy-installed.ts';
 import type { InstalledMods } from '../src/open-xy-installed.ts';
 import { readSettings } from '../src/open-xy-mods.ts';
 import { modSettings, modStatusFile, utf8, xymod, xymodCrc } from './open-xy-build.ts';
@@ -56,7 +56,10 @@ test('why a mod did not load, in plain words; resting, loaded and off ones say n
   const why = (reason: number, text = '', other: Rows[string] = [reason, text, crc('a')]) =>
     said(mods(['a', 'b'], { a: [reason, text, crc('a')], b: ok }, { a: other, b: ok }))['a'];
   expect(said(mods(['a', 'b'], { a: [0, '', crc('a')], b: ok, c: [22, 'not-enabled'] }))).toEqual({});
-  expect(said(mods(['a', 'b'], { a: [25, 'no-modules'], b: [26, 'no-number'] }))).toEqual({});
+  expect(said(mods(['a', 'b'], { a: [25, 'no-modules'], b: [26, 'no-number'], c: [25, 'no-modules'] }))).toEqual({
+    a: 'Open-XY started without mods.',
+    b: "Open-XY's mod numbers are damaged.",
+  });
   expect(why(12, 'damaged')).toBe('The file is damaged.');
   expect(why(21, 'missing-capability:service.x')).toBe('It needs a newer Open-XY.');
   expect(why(28, 'heap-budget')).toBe('There was not enough memory beside the other mods.');
@@ -99,6 +102,17 @@ test('the mods on at the last start; no status, or one from a newer Open-XY, is 
   expect(onAtLastStart(mods([], null))).toBeNull();
   expect(modStatus(utf8('{"schema":"open-xy.status","schema_version":2,"modules":{}}'))).toBeNull();
   expect(modStatus(utf8('{"schema":'))).toBeNull();
+});
+
+test('no build that loads mods: said until one is known to, or has started', () => {
+  const builds = (...loaders: string[]) => loaders.map((loader) => ({ kind: 'open-xy', loader }));
+  const official = { kind: 'official', loader: '' };
+  expect(loaderMissing([official], false)).toBe(true);
+  expect(loaderMissing([official], true)).toBe(false); // a bare os.ldr that started
+  expect(loaderMissing(builds('no', 'yes'), false)).toBe(false);
+  expect(loaderMissing(builds('no'), true)).toBe(true); // it replaced the one that started
+  expect(loaderMissing(builds('no', ''), true)).toBe(false);
+  expect(loaderMissing(builds(''), false)).toBe(true);
 });
 
 test('every mod kept off: two unfinished starts, a damaged record of them, or two crashes', () => {

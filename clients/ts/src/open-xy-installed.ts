@@ -9,13 +9,14 @@ import {
   HEADER,
   MAX_MANIFEST,
   MODULES,
-  SETTINGS,
   isObject,
   jsonObject,
   manifestId,
   readSettings,
+  readStored,
 } from './open-xy-mods.ts';
 import type { Json, ModSettings } from './open-xy-mods.ts';
+import type { BaseEntry } from './library.ts';
 import { OPEN_XY_ROOT } from './paths.ts';
 
 /** One .xymod file. */
@@ -207,7 +208,7 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
       files.push({ ...modFile(id, size, new Uint8Array()), problem: "The file can't be read." });
     }
   }
-  const settings = readSettings(await read(SETTINGS));
+  const settings = readSettings((await readStored(client, options)).from);
   const audio = modStatus(await read(`${OPEN_XY_ROOT}/logs/status-audio.json`));
   const gui = modStatus(await read(`${OPEN_XY_ROOT}/logs/status-gui.json`));
   const crashed = [audio, gui].some((status) => [...(status?.rows.values() ?? [])].some((row) => row.reason === 24));
@@ -227,8 +228,18 @@ export function onAtLastStart({ audio, gui }: Pick<InstalledMods, 'audio' | 'gui
   return rows ? new Set([...rows].filter(([, row]) => row.reason !== 22).map(([id]) => id)) : null;
 }
 
+/** Whether no firmware on the OP-XY is one that loads mods. started: a loader has left its status. An entry that doesn't
+ * say (added before its record could, or as a bare os.ldr) may be the one that did. */
+export function loaderMissing(bases: readonly Pick<BaseEntry, 'kind' | 'loader'>[], started: boolean): boolean {
+  const loaders = bases.filter(({ kind }) => kind === 'open-xy').map(({ loader }) => loader);
+  if (loaders.includes('yes')) return false;
+  return !started || (loaders.length > 0 && loaders.every((loader) => loader === 'no'));
+}
+
 /** The loader's reasons for a damaged file. */
 const DAMAGE = new Set([2, 3, 4, 12, 13, 14, 15, 16]);
+/** The start's own reasons, which the status files give as off: no mod was loaded, or none that has a number. */
+const NOT_LOADED = new Set([25, 26]);
 /** Reasons that also depend on the other mods: no longer known once one of those was switched or replaced. */
 const SHARED = new Set([17, 18, 19, 23, 28, 29]);
 
@@ -270,6 +281,10 @@ function reasonText(row: StatusRow, file: ModFile, offers: string, nameOf: (id: 
       return 'It loaded on only one of the two processors.';
     case 24:
       return 'It was skipped after a crash.';
+    case 25:
+      return 'Open-XY started without mods.';
+    case 26:
+      return "Open-XY's mod numbers are damaged.";
     case 28:
       return 'There was not enough memory beside the other mods.';
     case 29:
@@ -314,7 +329,8 @@ export function modProblems(mods: InstalledMods): ReadonlyMap<string, string> {
     if (!on.has(file.id)) continue;
     const reasons = [mods.audio, mods.gui].flatMap((status) => {
       const row = status?.rows.get(file.id);
-      if (!row || !(row.state === 'refused' || row.state === 'skipped') || !current(file.id, row)) return [];
+      if (!row || !current(file.id, row)) return [];
+      if (!['refused', 'skipped'].includes(row.state) && !NOT_LOADED.has(row.reason)) return [];
       return SHARED.has(row.reason) && !unchanged ? [] : [{ row, offers: status!.offers }];
     });
     // one processor's "the other refused it" (23) says less than the other's own reason
