@@ -5,10 +5,10 @@ import { notice } from '@/app/notice.ts';
 
 /** After a change: what the pages and the sidebar show, read again (files: every folder the Files page listed). */
 export const reread = (
-  ...keys: ('packs' | 'firmware' | 'space' | 'device' | 'files' | 'settings')[]
+  ...keys: ('packs' | 'firmware' | 'space' | 'device' | 'files' | 'settings' | 'mods')[]
 ): Promise<void[]> => Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
-type Shown = 'packs' | 'firmware' | 'settings';
+type Shown = 'packs' | 'firmware' | 'settings' | 'mods';
 /** Reads a change shown at once stopped: read again once every change is saved (rereadStopped). */
 const stopped = new Set<Shown>();
 /** Changes are shown in the order they were made. */

@@ -21,7 +21,7 @@ drives the app in the system Chrome, headless, never a downloaded browser:
 
 - **One dev server per run.** `playwright.config.ts` starts Vite once (`webServer`, a free port passed to the
   workers); the specs share it, so a cold dependency cache is optimized once.
-- **Projects.** `app` (`e2e/app.e2e.ts`: Home with and without a device, the Device, Content and Files pages, a firmware refused, added,
+- **Projects.** `app` (`e2e/app.e2e.ts`: Home with and without a device, the Device, Content, Mods and Files pages, a firmware refused, added,
   replaced, renamed and marked on the Firmware page, an update that restarts into the menu, a switch to Canary with
   Stable offered back at once, a connection error) against the
   simulator, Web Serial off in Chrome. `install` (`e2e/install.e2e.ts`: the Install checklist's ticks, its

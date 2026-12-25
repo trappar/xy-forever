@@ -42,4 +42,6 @@ Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/e
 
 Open-XY's own site keeps a copy (`state.previous.json`, `settings.previous.json`) while it replaces either file. One left by an interrupted send is what XY Forever goes on from when the file itself is missing or damaged; it is deleted once the new file is written.
 
+The website's [Mods page](../../web/docs/device.md#mods) writes `modules/<id>.xymod` and `settings.json` for `.xymod` files added there and for its switches, by the same rules.
+
 `xyf dev <zip>` sends the mods, `state.json` and `settings.json` before the build, which boots as soon as it is on the OP-XY; they stay there after the one boot.

@@ -197,7 +197,7 @@ export default function FirmwarePage() {
         throw linkLost(client, error, `adding ${label}`) ?? error;
       } finally {
         sent();
-        if (client.connected) await reread('firmware', 'space', 'files');
+        if (client.connected) await reread('firmware', 'space', 'files', 'mods');
       }
     },
   );

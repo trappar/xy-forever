@@ -1,5 +1,5 @@
 // The app's frame. Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
-// Firmware, Content with its packs on, Files, Settings) and the OP-XY's status (free
+// Firmware, Content with its packs on, Mods, Files, Settings) and the OP-XY's status (free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.
@@ -29,6 +29,7 @@ const PAGES = [
   ['/manage/', 'Device', 'manage/device'],
   ['/manage/firmware/', 'Firmware', 'manage/firmware'],
   ['/manage/content/', 'Content', 'manage/content'],
+  ['/manage/mods/', 'Mods', 'manage/mods'],
   ['/manage/files/', 'Files', 'manage/files'],
   ['/manage/settings/', 'Settings', 'manage/settings'],
 ] as const;

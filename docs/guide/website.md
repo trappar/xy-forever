@@ -87,7 +87,7 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
   the OP-XY opens the menu. On builds with stock recovery, the installed OP-XY 1.2.1 entry is kept for recovery.
 
 The library holds up to 16 firmware versions. If the website asks you to update XY Forever, do that first.
-Use **Firmware** for OS files and **Content** for sound packs. Both end in `.tfw`.
+Use **Firmware** for OS files and **Content** for sound packs. Both end in `.tfw`. Mods (`.xymod`) go on **Mods**.
 
 ## Content
 
@@ -103,6 +103,21 @@ Your sound packs, on or off, with their sizes. Packs are shared by every firmwar
 
 What will change at the next start shows in orange. The OP-XY holds up to 24 packs, on, off or waiting to be
 imported; the page says when it is full.
+
+## Mods
+
+The mods Open-XY loads from files of their own (`.xymod`), whatever build of it you start
+([builds with loadable mods](open-xy.md#builds-with-loadable-mods)). The website has no mods to download: bring your
+own files.
+
+- **Add mods:** drop or choose one or more `.xymod` files. Each is checked, sent and turned on. A file that can't be
+  used says why, and the others are still added. A mod you have already is replaced.
+- **On / off** is saved at once. Open-XY loads the change the next time it starts; until then it shows in orange.
+- A mod that is on but didn't load the last time Open-XY started says why, for example that there wasn't enough memory
+  beside the other mods. The reason goes away once you replace the file or change what it depends on.
+- To delete a mod, turn it off, then delete its file from **system** → `open-xy/modules` on [Files](#files).
+
+If a newer Open-XY wrote the mod settings, the switches can't be used and mods you add aren't turned on.
 
 ## Settings
 

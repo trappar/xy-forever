@@ -36,6 +36,7 @@ Some builds keep mods in files of their own (`.xymod`) instead of inside the fir
 in `open-xy/modules/` on your OP-XY and turns them on in `open-xy/settings.json`. Mods you already have, and their
 settings, stay as they are; a mod with the same ID is replaced by the one in the ZIP.
 
+- Add more mods and turn them on or off on the website's [Mods page](website.md#mods).
 - All your Open-XY builds that load mods share these files. Deleting a build leaves them in place.
 - If a newer Open-XY wrote `open-xy/settings.json`, XY Forever leaves it alone and tells you the new mods
   weren't turned on.
