@@ -61,7 +61,7 @@ class UiScreensTest(unittest.TestCase):
             self.lib.flow_draw(self.fb, b'')
 
         shown = 0
-        for index in range(4):
+        for index in range(5):
             for push in (False, True):  # the home rows, then each row's page (its first row under the header rule)
                 home_row(index, push)
                 px = columns()
@@ -85,7 +85,7 @@ class UiScreensTest(unittest.TestCase):
         self.assertGreaterEqual(shown, 4)
         start()  # knob 2's fill: Settings' first value, the same rows as the outline
         self.lib.flow_turn(1, -9)
-        self.lib.flow_turn(1, 3)
+        self.lib.flow_turn(1, 4)
         self.lib.flow_key(P.KNOB1)
         self.lib.flow_draw(self.fb, b'')
         ys = sorted({y for column in columns() if DARK in column for y, pixel in enumerate(column) if pixel == DARK})

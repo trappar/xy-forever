@@ -166,10 +166,10 @@ class UninstallBase(AdoptBase):
         """home's last row (knob 1), Settings (its push), about (knob 1), uninstall (knob 2, its push): the
         Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
         for marker, act in (
-            ('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 2 10')),
+            ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10')),
             ('menu: screen 3 ', lambda: self.press(KNOB1)),
-            ('menu: screen 3 row 3 setting 5', lambda: self.sim.control('knob 1 2 10')),
-            ('menu: screen 3 row 3 setting 9', lambda: self.sim.control('knob 2 2 10')),
+            ('menu: screen 3 row 4 setting 5', lambda: self.sim.control('knob 1 2 10')),
+            ('menu: screen 3 row 4 setting 9', lambda: self.sim.control('knob 2 2 10')),
             (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2)),
         ):
             self.until_more(marker, act)
@@ -659,7 +659,7 @@ class DeviceUninstall(UninstallBase):
     def test_a_boot_waiting_for_a_save_goes_only_from_home(self):
         """m4 on home during a save boots once it is written, but not once home is left: it booted
         from any page, the Uninstall page with m4 held there too."""
-        self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 2 10'))
+        self.until_more('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 3 10'))
         self.boot_in_a_save()
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
         self.sim.set('a_slow_ms', 0)

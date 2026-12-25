@@ -80,7 +80,8 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8ab90000..0x8ac00000` | stage-2 window (dormant loader, B only) | `check_stage2_image` |
 | `0x8ac00000..0x8ac08000` | A's table of blobs (`link/blob_table.hpp`); unused on B | `cold_layout.hpp`, `check_memory_map` |
 | `0x8ac10000..0x8ac20000` | B's read-ahead buffer (`link/file_client.hpp`); unused on A | `cold_layout.hpp`, `check_memory_map` |
-| `0x8ac08000..0x8ac10000`, `0x8ac20000..0x8b000000` | unused | |
+| `0x8ac20000..0x8ac40000` | B's Mods page: Open-XY's mods as read, and settings.json's text (`menu/usb_menu_open_xy.cpp`); unused on A | `cold_layout.hpp`, `check_memory_map` |
+| `0x8ac08000..0x8ac10000`, `0x8ac40000..0x8b000000` | unused | |
 | `0x8b000000..0x8b800000` | B's job region: 64 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
 | `0x8c000000..0x8c03c000` | B's framebuffer | |

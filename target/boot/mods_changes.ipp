@@ -3,6 +3,7 @@ namespace xch = xyf::changes;
 xch::List changes_list XYF_DATA = {};
 xpk::Plan ch_plan XYF_DATA = {};
 char undo_line[64] XYF_DATA = {};
+uint32_t planned_changes XYF_DATA = 0; // the rows before the mods': what a boot plan does
 const char* change_titles[xch::max_rows] XYF_DATA = {}; // the menu's rows (menu_state)
 const char* change_values[xch::max_rows] XYF_DATA = {};
 const char* change_keeps[xch::max_rows] XYF_DATA = {};
@@ -48,6 +49,11 @@ const char* base_kept(uint32_t i) {
 bool base_doomed(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && i < c->count && pack_marked(c->items[i].id) && !base_kept(i);
+}
+// Library entry i is an official OP-XY firmware: it loads no mods, so their changes wait for Open-XY's next start.
+bool no_mods(uint32_t i) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    return c && i < c->count && c->items[i].kind == xyf::store::kind_official;
 }
 // The plan the list counts: a base picked and not written yet (startup_next) as written. Against the record as read,
 // the
@@ -99,6 +105,14 @@ void changes_compute(const char* base, uint32_t ops) {
         }
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);
+    planned_changes = xch::total(l);
+    const xyf::open_xy::Table* const mods = usb_menu::open_xy_mods();
+    if (!mods || xyf::open_xy::fixed(*mods) || no_mods(b)) return;
+    for (uint32_t i = 0; i != mods->files; ++i) {
+        const xyf::open_xy::Row& r = mods->rows[mods->order[i]];
+        if (xyf::open_xy::on(r) != xyf::open_xy::was(r))
+            xch::add(l, xch::k_mod, xyf::open_xy::on(r), mods->order[i], r.name);
+    }
 }
 // An undo's line: the row's title and what stays, as a sentence ("Acid Rain stays off.").
 const char* undo_say(const xch::Row& r) {

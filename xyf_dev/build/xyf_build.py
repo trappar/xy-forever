@@ -574,6 +574,7 @@ BOOT_SOURCE = (0x8A000000, 0x8A810000)  # stock 8 MiB stream read (88a34a12) + m
 JOB_REGION = (0x8B000000, 0x8B800000)  # B's job region (cold_layout.hpp); offline modes' embedded OS
 BLOB_TABLE = (0x8AC00000, 0x8AC08000)  # A's table of blobs (cold_layout.hpp)
 READ_BUFFER = (0x8AC10000, 0x8AC20000)  # B's read-ahead buffer (cold_layout.hpp)
+MODS_LIST = (0x8AC20000, 0x8AC40000)  # B's Mods page (cold_layout.hpp)
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -611,7 +612,7 @@ def check_memory_map():
         '{%#xu, XYF_STACK_END}' % MODULE in target_source('cold_policy.inc'),
         'Wide module + stack not protected from the OS',
     )
-    # B's job region, A's table of blobs and B's read-ahead buffer, as the firmware's layout header states them, claimed by nothing else.
+    # B's job region, A's table of blobs, B's read-ahead buffer and its Mods page's memory, as the firmware's layout header states them, claimed by nothing else.
     header = target_source('cold_layout.hpp')
 
     def declared(name):
@@ -625,8 +626,8 @@ def check_memory_map():
         'cold_layout.hpp stack end differs from the memory map',
     )
     require(declared('JOB_REGION') == JOB_REGION, 'cold_layout.hpp job region differs from the memory map')
-    placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER)
-    for name, own in (('BLOB_TABLE', BLOB_TABLE), ('READ_BUFFER', READ_BUFFER)):
+    placed = ((MODULE, WIDE_STACK_END), STAGE2_WINDOW, BLOB_TABLE, READ_BUFFER, MODS_LIST)
+    for name, own in (('BLOB_TABLE', BLOB_TABLE), ('READ_BUFFER', READ_BUFFER), ('MODS_LIST', MODS_LIST)):
         require(
             declared(name) == own
             and FREE_GAP[0] <= own[0] < own[1] <= FREE_GAP[1]
@@ -651,6 +652,7 @@ def check_boot_reservations(boot):
             STAGE2_WINDOW,
             BLOB_TABLE,
             READ_BUFFER,
+            MODS_LIST,
             (0x8B000000, 0x8B800000),
             FILE_STAGING,
         ):

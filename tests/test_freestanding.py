@@ -17,6 +17,7 @@ MODULES = (
     'records/recognise',
     'boot/library',
     'boot/catalog',
+    'content/open_xy_mods',
     'ui/menu',
     'ui/menu_view',
     'platform/crc32',

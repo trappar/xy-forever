@@ -59,7 +59,7 @@ xyf_module(stage2 target/boot/stage2.cpp target/platform/crc32.cpp native/hash.c
 xyf_module(usb_menu target/usb/usb_proto.cpp target/platform/crc32.cpp target/menu/usb_menu.cpp target/link/storage_server.cpp)
 xyf_module(ui target/ui/gfx.cpp target/ui/pages.cpp target/ui/frame.cpp target/records/store.cpp native/json.cpp
            target/boot/library.cpp target/records/state.cpp target/platform/crc32.cpp target/boot/catalog.cpp target/ui/menu.cpp
-           target/ui/menu_view.cpp target/ui/mods.cpp target/ui/mods_view.cpp)
+           target/ui/menu_view.cpp target/ui/mods.cpp target/ui/mods_view.cpp target/content/open_xy_mods.cpp)
 
 add_library(firmware OBJECT ${FIRMWARE_SOURCES})
 set_target_properties(firmware PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
@@ -98,6 +98,7 @@ endfunction()
 xyf_doctest_sources(native/hash.cpp native/aes.cpp)
 xyf_doctest_sources(native/json.cpp)
 xyf_doctest_sources(native/zip.cpp native/inflate.cpp)
+xyf_doctest_sources(target/content/open_xy_mods.cpp)
 xyf_doctest_sources(target/records/store.cpp native/json.cpp target/records/manifest.cpp
                     target/records/package_record.cpp)
 xyf_doctest_sources(target/platform/boot_services.cpp target/platform/cold_heap.cpp target/boot/cold_storage.cpp target/platform/retained_lookup.cpp

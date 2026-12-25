@@ -99,6 +99,9 @@ Reply unmount();
 // 1 since a request changed what A's library scan reads (firmware/, inbox/, config.json), until B
 // asks for the list again (usb_menu_files.cpp settle_end). Every request that names a path passes it.
 extern volatile uint32_t library_touched;
+// 1 since a request changed something in /yaffs2/open-xy/ (a host's write, or the menu's own save), until the menu reads
+// its mods again (usb_menu_open_xy.cpp).
+extern volatile uint32_t mods_touched;
 // Op 9 without waiting in it (a write window's close; yaffs's
 // checkpoint took 0.3 s to about 17 s on the device), so B's loop keeps answering USB meanwhile.
 // unmount_start: sent (done), or why not (busy, lost). unmount_poll, once per pass of B's loop: busy

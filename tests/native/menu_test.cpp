@@ -46,10 +46,11 @@ TEST_CASE("menu state machine") {
     menu::start(s, &cat);
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_firmware));
     REQUIRE(!strcmp(menu::boot_label(s), "OP-XY 1.2.1"));
-    // home is firmware, content, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
+    // home is firmware, content, mods, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
     // - / +, the other knobs and m1-m3 do nothing here.
-    REQUIRE((menu::main_items == 4 && menu::item_content == 1 && menu::item_changes == 2 && menu::item_settings == 3 &&
-             !strcmp(menu::main_label(s, menu::item_content), "content")));
+    REQUIRE((menu::main_items == 5 && menu::item_content == 1 && menu::item_changes == 3 && menu::item_settings == 4 &&
+             !strcmp(menu::main_label(s, menu::item_content), "content") &&
+             !strcmp(menu::main_label(s, menu::item_mods), "mods")));
     REQUIRE(press(s, m4) == Action::continue_boot);
     for (uint32_t k : {uint32_t(menu::key_play), uint32_t(menu::key_stop), uint32_t(menu::key_minus),
                        uint32_t(menu::key_plus), uint32_t(menu::key_track1), uint32_t(menu::key_track1 + 1),
@@ -67,16 +68,17 @@ TEST_CASE("menu state machine") {
     s.base_marks = 0;
     s.firmware = &cat.items[2];
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 3); // no changes: no Changes row
+    REQUIRE(menu::home_rows(s, rows) == 4); // no changes: no Changes row
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::none)); // knob 2: the firmware row's only
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // past changes
     REQUIRE((turn(s, 1, 1) == Action::none && s.main_selected == menu::item_settings));
     s.changes_count = 2;                     // the Changes row comes: knob 1 stops on it
     REQUIRE(
-        (menu::home_rows(s, rows) == 4 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
+        (menu::home_rows(s, rows) == 5 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
     s.changes_count = 0; // and goes (its last change undone): the selection is the row before it, not settings
-    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 1 && rows[1] == menu::item_content));
+    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 2 && rows[2] == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // turns on from there
     s.main_selected = menu::item_firmware;
     // SHIFT + m4 does nothing while the next boot changes nothing (the picks taken).
@@ -317,7 +319,7 @@ TEST_CASE("Changes: home's count, the list, holding m4 undoes a row, refusals be
     menu::start(s, &cat);
     s.storage = menu::storage_ready;
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 3);
+    REQUIRE(menu::home_rows(s, rows) == 4);
     // The caller's list: three rows; home gets the Changes row, its count the caller's.
     static const char* const titles[] = {"alpha", "beta", "firmware"};
     static const char* const values[] = {"on", "off", "OP-XY 1.2.5"};
@@ -327,7 +329,7 @@ TEST_CASE("Changes: home's count, the list, holding m4 undoes a row, refusals be
     s.change_values = values;
     s.change_keeps = keeps;
     s.pending = true;
-    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_changes &&
+    REQUIRE((menu::home_rows(s, rows) == 5 && rows[3] == menu::item_changes &&
              !strcmp(menu::main_label(s, menu::item_changes), "changes")));
     s.main_selected = menu::item_changes;
     REQUIRE(press(s, menu::key_knob1) == Action::redraw);
@@ -453,7 +455,7 @@ TEST_CASE("Firmware: a full library, every entry a row (knob 1, its push, m4, ho
              s.settings_picked == 1u << settings::row_saver && s.setting_value[settings::row_saver] == 4));
 }
 
-TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") {
+TEST_CASE("home and Settings rows: no mods section, no safe boot") {
     cat.count = 1;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
@@ -462,12 +464,14 @@ TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") 
     menu::State s;
     menu::start(s, &cat);
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 3);
-    REQUIRE((rows[0] == menu::item_firmware && rows[1] == menu::item_content && rows[2] == menu::item_settings));
+    REQUIRE(menu::home_rows(s, rows) == 4);
+    REQUIRE((rows[0] == menu::item_firmware && rows[1] == menu::item_content && rows[2] == menu::item_mods &&
+             rows[3] == menu::item_settings));
     s.changes_count = 1;
-    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_changes));
+    REQUIRE((menu::home_rows(s, rows) == 5 && rows[3] == menu::item_changes));
     s.changes_count = 0;
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings));
     REQUIRE((shift_m4(s) == Action::none && !s.note)); // SHIFT + m4, nothing to apply: nothing (no label, no note)
     REQUIRE(press(s, m4) == Action::continue_boot);
@@ -479,7 +483,7 @@ TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") 
     REQUIRE(turn(s, 1, 1) == Action::none);
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.settings_section == settings::section_screen));
     menu::rescan(s, &cat);
-    REQUIRE(menu::home_rows(s, rows) == 3);
+    REQUIRE(menu::home_rows(s, rows) == 4);
 }
 
 TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; a failure stays until a key") {

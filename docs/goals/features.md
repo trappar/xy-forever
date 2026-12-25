@@ -16,7 +16,7 @@ Part of [XY Forever goals](../GOALS.md).
    dev menu stay available.
 6. **Everything the stock bootloader does,** including installing content packs (new in 1.2.5).
 7. **Mods,** as [a manager for Open-XY](decisions.md#open-xy-and-mods): the web app lists, adds and switches loadable
-   mods. The menu's own page: planned.
+   mods; the menu lists and switches them.
 8. **Update manager.** One place, the web app, to update everything:
    - XY Forever itself;
    - firmware (official and open-xy builds);

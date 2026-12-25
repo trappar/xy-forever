@@ -4,7 +4,9 @@
 #include "content/pack_plan.hpp"
 // The changes list: what the next boot changes, one row per input that differs from what is applied, each
 // with its new value. Every input counts, the base included (a base change and the add-ons it turns off fit the
-// same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, in that order. The saved
+// same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, Open-XY's mods on or off, in that order. A mod's row is no
+// step of the boot plan: settings.json says it already, and Open-XY's next start reads that; it was applied by the last
+// one (its status file). The saved
 // inputs are config.json (config.hpp) and the pack inputs (pack_plan.hpp); what is applied is the firmware the
 // default boots and, for packs, the packs on the device (the boot plan's own steps: a step done is no longer a change,
 // so a plan stopped part-way lists only what is left). setup: the saved setup differs from what boots in a way
@@ -13,15 +15,16 @@
 // changes()). Pure and header-only: static functions (an inline, weak function is a
 // register call on Blackfin).
 namespace xyf { namespace changes {
-enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k_base_import };
+enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete, k_base_import, k_mod };
 static const uint32_t max_rows = 40, name_bytes = 32; // (a firmware row: name and version)
 struct Row {
     uint8_t kind, on;  // on: the new value (a pack: on)
-    uint16_t ref;      // a pack or a delete: its index in the pack scan; a firmware delete: its catalog index
+    uint16_t
+        ref; // a mod: its row (open_xy::Table); a pack or a delete: its index in the pack scan; a firmware delete: its catalog index
     char name[name_bytes];
 };
 struct List {
-    uint32_t count, more;  // more: rows past max_rows (counted, not listed)
+    uint32_t count, more; // more: rows past max_rows (counted, not listed)
     Row rows[max_rows];
 };
 static inline void clear(List& l) { l.count = l.more = 0; }
@@ -60,6 +63,7 @@ static inline const char* keep(const Row& r) {
     case k_startup: return " goes back.";
     case k_delete:
     case k_base_delete: return " is kept.";
+    case k_mod:
     case k_pack: return r.on ? " stays off." : " stays on.";
     default: return 0;
     }

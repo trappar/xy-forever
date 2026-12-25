@@ -360,7 +360,7 @@ class PacksAtBoot(I.PackSetup):
         press(*row(0)[:-1], xyf_host.KEYS['knob2+'])  # home's firmware row: knob 2 picks the next base
         until(saved, ('opxy-121-stock', 1, 0))
         until(changes, 'Changes: 1: firmware=OP-XY 1.2.1 (stock copy) 1.2.1')
-        press(*row(2), M4)  # the Changes row, its one row undone at once
+        press(*row(3), M4)  # the Changes row, its one row undone at once
         until(changes, 'No changes:')
         until(saved, (BASE, 1, 0))
         after = '\n'.join(self.log()).split('] menu: undo change 0: ', 1)[1]

@@ -51,6 +51,7 @@ struct ConfigSlot {
     ContentIo io;
     xyf::records::Replace put;
     U32 id, step, length, error, code, started_ms, ended_ms, hash, cleaning;
+    const uint8_t* bytes; // text, or the caller's own
     const char* path; // config.json's, or another record's (settings.json, ...)
     char text[xyf_core::json::document_bytes];
 };
@@ -60,6 +61,8 @@ static inline ConfigSlot& gslot() {
 }
 enum ConfigStep : U32 { cg_replace = 0, cg_closing, cg_cleanup, cg_clean_close, cg_ended };
 U32 config_begin(const char* text, U32 length, const char* id, const char* path = xg::path);
+// A record too long for the slot: its bytes stay the caller's, unchanged until the job has ended.
+U32 config_begin_large(const uint8_t* bytes, U32 length, const char* path);
 void config_pump();
 bool content_pending(const char* id);
 }

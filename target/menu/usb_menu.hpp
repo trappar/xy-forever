@@ -5,6 +5,7 @@
 #include "usb/usb_proto.hpp"
 #include "boot/cold_storage.hpp"
 #include "records/settings.hpp"
+#include "content/open_xy_mods.hpp"
 #include "content/pack_plan.hpp"
 namespace xyf { namespace library {
 struct Library;

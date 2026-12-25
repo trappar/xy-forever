@@ -1,0 +1,96 @@
+#ifndef XYF_OPEN_XY_MODS_HPP
+#define XYF_OPEN_XY_MODS_HPP
+#include <stdint.h>
+// Open-XY's loadable mods as its files say, for the menu's Mods page: /yaffs2/open-xy/modules/<id>.xymod (each file's
+// header and manifest), settings.json (which are on), logs/status-*.json and state.json (what the last start did).
+// Open-XY owns the formats (its docs/loadable-standard.md, docs/loadable.md for the reasons); the rules are the
+// website's (clients/ts/src/open-xy-mods.ts, open-xy-installed.ts). Pure: no storage, no stock call, no allocation.
+// JSON is read in place, never copied into a tree: settings.json is changed by editing its text, so whatever else it
+// holds stays byte for byte, and a long status file needs no more memory than its text.
+namespace xyf { namespace open_xy {
+static const char settings_path[] = "/yaffs2/open-xy/settings.json";
+static const uint32_t header_bytes = 32, format = 4, max_manifest = 16 * 1024;
+// What Open-XY reads of settings.json: bytes, JSON values (keys included), nesting, mods turned on.
+static const uint32_t max_settings = 32 * 1024, max_values = 2048, max_depth = 16, max_enabled = 256;
+static const uint32_t max_files = 256; // the files listed
+static const uint32_t max_rows = 320;  // them, and the IDs that only settings.json or a status file names
+static const uint32_t no_row = 0xffffu;
+enum Flag : uint8_t {
+    f_file = 1,     // a file in modules/ (else a row only the records name: never listed)
+    f_on = 2,       // on, as the page shows it
+    f_saved = 4,    // on in settings.json as last read or written
+    f_sent = 8,     // on in the text being written
+    f_was = 16,     // on at Open-XY's last start
+    f_crc = 32,     // crc is known
+    f_seen = 64,    // met by the listing that runs
+    f_head = 128    // its header and manifest are read
+};
+enum Problem : uint8_t { p_none = 0, p_damaged, p_misnamed, p_unread };
+struct Row {
+    char id[32];      // the file's name without .xymod: the mod's ID in settings.json
+    char name[32];
+    char version[20]; // "" none; p_misnamed: the ID the file holds
+    char kind[12];    // "" not known
+    uint32_t crc, size, needs; // its header's CRC-32; the file's bytes; the interface it needs (version_word)
+    uint32_t last_crc[2];      // the CRC-32 each processor's status has for it (0: none)
+    uint16_t other[2];         // the mod it can't run beside (reason 29): its row, or no_row
+    uint8_t reason[2];         // each processor's reason
+    uint8_t refused;           // bit per processor: refused or skipped there
+    uint8_t listed;            // bit per processor: its status names the mod
+    uint8_t flags, problem;
+};
+// s_unread: it can't be read, or is far over the size Open-XY takes (nothing is changed then, as for s_newer).
+enum SettingsState : uint32_t { s_ok = 0, s_damaged, s_newer, s_unread };
+struct Table {
+    uint32_t count, settings;  // SettingsState
+    uint32_t has_status;       // bit per processor: its status file was read
+    uint32_t offers[2];        // the interface each offers (version_word)
+    uint32_t files;            // the files listed, and their rows by name (sort)
+    uint16_t order[max_files];
+    bool more;                 // files past max_files: not listed
+    Row rows[max_rows];
+};
+static inline bool on(const Row& r) { return (r.flags & f_on) != 0; }
+static inline bool was(const Row& r) { return (r.flags & f_was) != 0; }
+static inline bool edited(const Row& r) { return ((r.flags & f_on) != 0) != ((r.flags & f_saved) != 0); }
+static inline bool fixed(const Table& t) { return t.settings == s_newer || t.settings == s_unread; } // nothing turns
+static inline void turn(Row& r, bool to) { r.flags = uint8_t(to ? r.flags | f_on : r.flags & ~f_on); }
+
+void clear(Table& t);
+// The row of id (n bytes), made when there is none; no_row: the table is full, or no row can have that ID.
+uint32_t row_of(Table& t, const char* id, uint32_t n, bool make);
+// A listing of modules/: begin, each file (false: no mod's file, or no room), end (files gone lose their row's place).
+void list_begin(Table& t);
+bool list_file(Table& t, const char* name, uint32_t n, uint32_t size);
+void list_end(Table& t);
+// A file's first n bytes. True: done. False: its manifest lies at..at + bytes, past them: read it, then manifest().
+bool head(Row& r, const uint8_t* data, uint32_t n, uint32_t& at, uint32_t& bytes);
+void manifest(Row& r, const char* text, uint32_t n);
+void unread(Row& r); // the file can't be read
+// settings.json's text (n 0: missing). Changes not saved yet stay. settings_unread: it can't be read (every change goes).
+void read_settings(Table& t, const char* text, uint32_t n);
+void settings_unread(Table& t);
+// settings.json with every change in t made (each changed row's f_sent set as it writes it): the new text's bytes in
+// out, or 0 and why. A missing or damaged one starts afresh.
+enum EditError : uint32_t { e_none = 0, e_newer, e_too_many, e_room };
+uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32_t room, uint32_t& why);
+void saved(Table& t); // the text edit_settings made is written
+// The changes not saved yet put back (additions: only the mods turned on).
+void put_back(Table& t, bool additions);
+bool unsaved(const Table& t);
+uint32_t count_on(const Table& t); // the listed mods that are on
+// status-audio.json (role 0) or status-gui.json (1); n 0: none. status_end after both: what was on.
+void read_status(Table& t, uint32_t role, const char* text, uint32_t n);
+void status_end(Table& t);
+bool wants_state(const Table& t); // a mod was skipped after a crash and only state.json says which file that was
+void read_state(Table& t, const char* text, uint32_t n);
+// Whether nothing was switched or replaced since the last start: what a reason that depends on the other mods needs.
+bool unchanged(const Table& t);
+// What to say of mod i: its file's own problem, or, for one that is on, why it did not load at the last start; 0:
+// nothing. out: room for a text with a name in it.
+static const uint32_t problem_bytes = 72;
+const char* problem(const Table& t, uint32_t i, bool unchanged, char* out);
+// The listed files' rows by name (A to Z, capitals aside) into order and files.
+void sort(Table& t);
+}}
+#endif
