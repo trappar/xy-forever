@@ -25,6 +25,9 @@ FORMAT = 4
 HEADER = 32
 MAX_FILE = 4 * 1024 * 1024
 MAX_MANIFEST = 16 * 1024
+MAX_SECTIONS = 32
+# What the header's last word can be for each kind; a synth's has two forms. A kind not here is the loader's to judge.
+KIND_WORDS = {'synth': (0, 16), 'drum': (1,), 'sample': (2,), 'effect': (3,), 'player': (4,), 'extension': (5,)}
 # What the loader reads of settings.json: bytes, JSON values (keys included), nesting, IDs turned on
 MAX_SETTINGS = 32 * 1024
 MAX_VALUES = 2048
@@ -58,18 +61,25 @@ def package_refusal(data, mod_id):
         return 'it is not a mod package'
     if len(data) > MAX_FILE:
         return 'it is too large'
-    form, _, size, crc = struct.unpack_from('<HHII', data, 4)
+    form, head, size, crc = struct.unpack_from('<HHII', data, 4)
     if form != FORMAT:
         return 'its package format is %d, not %d' % (form, FORMAT)
     if size != len(data):
         return 'its size is wrong'
     if zlib.crc32(data[:12] + bytes(4) + data[16:]) != crc:  # the checksum's own word reads as zero
         return 'its checksum is wrong'
-    at, length = struct.unpack_from('<II', data, 20)
-    fits = at >= HEADER and length <= MAX_MANIFEST and at + length <= len(data)
+    sections, _, at, length, word = struct.unpack_from('<HHIII', data, 16)
+    fits = head == HEADER and len(data) % 4 == 0 and sections <= MAX_SECTIONS
+    fits = (
+        fits and at % 16 == 0 and at >= HEADER + 16 * sections and length <= MAX_MANIFEST and at + length <= len(data)
+    )
     manifest = _json_object(data[at : at + length]) if fits else None
-    if manifest is None or manifest.get('schema') != 'open-xy.module':
+    if manifest is None or manifest.get('schema') != 'open-xy.module' or manifest.get('schema_version') != 1:
         return 'its manifest is unreadable'
+    if manifest.get('device') != 'op-xy':
+        return 'it was not made for the OP-XY'
+    if word not in KIND_WORDS.get(str(manifest.get('kind')), (word,)):
+        return 'its header names another kind'
     # At most 15 characters for a machine, 19 for an extension
     valid = r'[a-z][a-z0-9_]{0,18}' if manifest.get('kind') == 'extension' else r'[a-z][a-z0-9_]{0,14}'
     own = manifest.get('id')

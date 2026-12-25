@@ -22,6 +22,16 @@ const FORMAT = 4;
 const HEADER = 32;
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_MANIFEST = 16 * 1024;
+const MAX_SECTIONS = 32;
+/** What the header's last word can be for each kind; a synth's has two forms. A kind not here is the loader's to judge. */
+const KIND_WORDS: Readonly<Record<string, readonly number[]>> = {
+  synth: [0, 16],
+  drum: [1],
+  sample: [2],
+  effect: [3],
+  player: [4],
+  extension: [5],
+};
 /** What the loader reads of settings.json: bytes, JSON values (keys included), nesting, IDs turned on. */
 const MAX_SETTINGS = 32 * 1024;
 const MAX_VALUES = 2048;
@@ -58,9 +68,15 @@ export function xymodRefusal(data: Uint8Array, id: string): string | null {
   if (crc32(zeroed) >>> 0 !== view.getUint32(12, true)) return 'its checksum is wrong';
   const at = view.getUint32(20, true);
   const size = view.getUint32(24, true);
-  const manifest =
-    at >= HEADER && size <= MAX_MANIFEST && at + size <= data.length ? jsonObject(data.subarray(at, at + size)) : null;
-  if (manifest?.['schema'] !== 'open-xy.module') return 'its manifest is unreadable';
+  const sections = view.getUint16(16, true);
+  const head = view.getUint16(6, true) === HEADER && data.length % 4 === 0 && sections <= MAX_SECTIONS;
+  const placed = at % 16 === 0 && at >= HEADER + 16 * sections && size <= MAX_MANIFEST && at + size <= data.length;
+  const manifest = head && placed ? jsonObject(data.subarray(at, at + size)) : null;
+  if (manifest?.['schema'] !== 'open-xy.module' || manifest['schema_version'] !== 1)
+    return 'its manifest is unreadable';
+  if (manifest['device'] !== 'op-xy') return 'it was not made for the OP-XY';
+  const words = KIND_WORDS[String(manifest['kind'])];
+  if (words && !words.includes(view.getUint32(28, true))) return 'its header names another kind';
   // At most 15 characters for a machine, 19 for an extension
   const valid = manifest['kind'] === 'extension' ? /^[a-z][a-z0-9_]{0,18}$/ : /^[a-z][a-z0-9_]{0,14}$/;
   const own = manifest['id'];

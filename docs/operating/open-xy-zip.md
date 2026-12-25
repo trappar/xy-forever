@@ -26,7 +26,7 @@ Before uploading, both the web client (`clients/ts/src/open-xy-zip.ts`) and `xyf
 
 - `build.json` has `format: "opxy-kit-build/1"`, `source_sha256` matching stock OS 1.2.1, `os.ldr`, and `content/op1_factory.json`.
 - Every listed file is present and matches its SHA-256; no unexpected files exist outside `build.json`, `layout.json`, and `files`.
-- Each `open-xy/modules/<id>.xymod` has the package magic, format 4, its own size and CRC-32, and a manifest whose ID is `<id>` (at most 15 characters, 19 for an extension); `open-xy/settings.json` is version 1. No other `open-xy/` file is accepted.
+- Each `open-xy/modules/<id>.xymod` has the package magic, format 4, its own size and CRC-32, and a manifest for the OP-XY whose kind is the header's and whose ID is `<id>` (at most 15 characters, 19 for an extension); `open-xy/settings.json` is version 1. No other `open-xy/` file is accepted.
 - `os.ldr` passes XY Forever's boot admission check; every `content/` path passes the device's list, depth (at most 6 folders below `/yaffs2`, i.e. 2 subfolders inside `content/`), and non-official path rules (never `dlc/`, `user/`, or `bootloader`).
 
 The entry is stored with `kind: "open-xy"` and `content: "open-xy"` in `manifest.json`, so the device's built-in content switch ([content state](../storage/content-state.md)) installs its files when selected and removes them when switching back to `OP-XY 1.2.1` or another Open-XY build. When replacing an entry whose content is currently installed, XY Forever automatically restores official content first, publishes the replacement, and switches back to it so its new content is immediately in place; any other entry gets its new content when it next starts. The web app and `xyf` follow the same rule.

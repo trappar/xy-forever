@@ -134,9 +134,11 @@ export function openXyZip(spec: BundleSpec = {}): Uint8Array {
   return makeZip(entries, spec.deflate ?? false);
 }
 
+const KINDS = ['synth', 'drum', 'sample', 'effect', 'player', 'extension'];
 /** A .xymod package holding only its header and manifest (format 4). */
 export function xymod(id: string, manifest: Record<string, unknown> = {}): Uint8Array {
-  const body = utf8(JSON.stringify({ schema: 'open-xy.module', schema_version: 1, id, kind: 'synth', ...manifest }));
+  const full = { schema: 'open-xy.module', schema_version: 1, id, kind: 'synth', device: 'op-xy', ...manifest };
+  const body = utf8(JSON.stringify(full));
   const data = new Uint8Array(Math.ceil((32 + body.length) / 16) * 16);
   const view = new DataView(data.buffer);
   data.set(utf8('XYMD'));
@@ -145,6 +147,7 @@ export function xymod(id: string, manifest: Record<string, unknown> = {}): Uint8
   view.setUint32(8, data.length, true);
   view.setUint32(20, 32, true);
   view.setUint32(24, body.length, true);
+  view.setUint32(28, Math.max(0, KINDS.indexOf(full.kind)), true);
   data.set(body, 32);
   view.setUint32(12, crc32(data) >>> 0, true); // its own word still zero
   return data;

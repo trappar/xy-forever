@@ -48,6 +48,15 @@ test('a package: magic, format, size, checksum, manifest, and the ID its file is
     ['karplus', edited((v) => v.setUint16(4, 5, true)), 'its package format is 5, not 4'],
     ['karplus', edited((v) => v.setUint32(20, 0xfffffff0, true)), 'its manifest is unreadable'],
     ['karplus', xymod('karplus', { schema: 'other' }), 'its manifest is unreadable'],
+    // what the loader refuses on any OP-XY
+    ['karplus', edited((v) => v.setUint16(6, 36, true)), 'its manifest is unreadable'],
+    ['karplus', edited((v) => v.setUint16(16, 33, true)), 'its manifest is unreadable'],
+    ['karplus', edited((v) => v.setUint16(16, 1, true)), 'its manifest is unreadable'],
+    ['karplus', xymod('karplus', { schema_version: 2 }), 'its manifest is unreadable'],
+    ['karplus', xymod('karplus', { device: 'op-1' }), 'it was not made for the OP-XY'],
+    ['karplus', edited((v) => v.setUint32(28, 3, true)), 'its header names another kind'],
+    ['karplus', edited((v) => v.setUint32(28, 16, true)), null],
+    ['core', xymod('core', { kind: 'core' }), null],
   ];
   const mine = cases.map(([id, data]) => xymodRefusal(data, id));
   expect(mine).toEqual(cases.map(([, , why]) => why));
