@@ -194,7 +194,11 @@ def check(folder, python='3.11'):
     with zipfile.ZipFile(wheel) as z:
         names = {n for n in z.namelist() if '.dist-info/' not in n or n.endswith('.dist-info/licenses/LICENSE')}
     license = '%s.dist-info/licenses/LICENSE' % wheel.name.rsplit('-', 3)[0]
-    want = {'xy_forever/%s.py' % m for m in modules()} | {license}
+    want = (
+        {'xy_forever/%s.py' % m for m in modules()}
+        | {'xy_forever/%s' % p.name for p in PACKAGE.glob('*.json')}
+        | {license}
+    )
     if names != want:
         failures.append('wheel files: extra %s, missing %s' % (sorted(names - want), sorted(want - names)))
     elif zipfile.ZipFile(wheel).read(license) != (ROOT / 'LICENSE').read_bytes():
