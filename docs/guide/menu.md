@@ -89,8 +89,8 @@ orange dot and a row on **changes**. Mods added before Open-XY's first start don
 A mod that is on but wasn't loaded the last time Open-XY started says **didn't load**, and a damaged or misnamed file
 says **bad file**; the mod's page says why. A bad file can't be turned on.
 
-After two starts it didn't finish, or two crashes with mods on, Open-XY keeps every mod off. The page says so, and mods
-that are on say **kept off**. Turn off any mod you suspect, then let the rest load again on the
+After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every mod
+off. The page says so, and mods that are on say **kept off**. Turn off any mod you suspect, then let the rest load again on the
 [website](website.md#mods).
 
 To add mods, use the [website](website.md#mods), or copy the files into `open-xy/modules/` on the OP-XY. The menu never
