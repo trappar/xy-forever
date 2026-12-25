@@ -57,6 +57,17 @@ class UiModsTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_turn(2, 1), REDRAW)
         self.assertEqual(self.state(), (1, [b'grit'], True, b''))
 
+    def test_a_mod_without_a_version_has_no_row_for_it(self):
+        pages = []
+        for version, turns in ('1.2.0', 2), ('0.0.0', 1):  # 0.0.0: what Open-XY's tooling writes for none
+            self.lib.flow_mods(b'', [(b'tide', mod_package('Tide', 'tide', 'synth', version))], b'', b'', False)
+            self.lib.flow_key(KNOB1)
+            pages.append(self.drawn())
+            turned = [self.lib.flow_turn(1, 1) for _ in range(3)]
+            self.assertEqual(turned.count(REDRAW), turns)
+            self.lib.flow_key(M1)
+        self.assertNotEqual(*pages)
+
     def test_256_mods_draw(self):
         files = [(b'm%03d' % i, mod_package('Mod %03d' % i, 'm%03d' % i, 'synth')) for i in range(256)]
         on = ['m%03d' % i for i in range(256)]

@@ -94,6 +94,7 @@ void publish(xmenu::State& s) {
     while (at != t.files && t.order[at] != was) ++at;
     s.mods_selected = at != t.files ? at : 0;
     if (at == t.files && s.screen == xmenu::Screen::mod) s.screen = xmenu::Screen::mods; // its file is gone
+    s.mod_fact = 0; // (its version row may be gone)
     page.ready = 1;
     menu_log_event("mods: read");
 #if defined(XYF_SIM)

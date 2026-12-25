@@ -260,7 +260,7 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     static const char* const facts[mod_facts] = {"on/off", "kind", "version"};
     char text[open_xy::problem_bytes];
     ui::Cell own[2 * mod_facts];
-    const uint32_t count = mod ? mod_facts : t && s.mods_cells ? t->files : 0;
+    const uint32_t count = mod ? mod_rows(s) : t && s.mods_cells ? t->files : 0;
     ui::Cell *const names = mod ? own : static_cast<ui::Cell*>(s.mods_cells), *const values = names + count,
                     *const kinds = values + count;
     const bool same = t && open_xy::unchanged(*t), fixed = t && open_xy::fixed(*t);
@@ -274,8 +274,7 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         names[i].text = mod ? facts[i] : r.name;
         names[i].flags = (!mod || !i) && mod_changes(s, r) ? ui::cell_dot : 0u;
         if (!mod && !here) names[i].flags |= ui::cell_dim;
-        const char* const version = r.problem != open_xy::p_misnamed && r.version[0] ? r.version : "-";
-        values[i].text = mod && i ? (i == 2 ? version : r.kind[0] ? r.kind : "-") : on ? "on" : here ? "off" : "-";
+        values[i].text = mod && i ? (i == 2 ? r.version : r.kind[0] ? r.kind : "-") : on ? "on" : here ? "off" : "-";
         values[i].flags = mod && i ? 0u : !here ? ui::cell_dim : fixed ? 0u : ui::cell_turnable;
         names[i].count = values[i].count = 0;
         if (mod) continue;

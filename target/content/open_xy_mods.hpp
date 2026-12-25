@@ -20,7 +20,7 @@ enum Flag : uint8_t {
     f_on = 2,       // on, as the page shows it
     f_saved = 4,    // on in settings.json as last read or written
     f_sent = 8,     // on in the text being written
-    f_was = 16,     // on at Open-XY's last start
+    f_was = 16,     // on at Open-XY's last start; before its first, on in settings.json as a computer last left it
     f_crc = 32,     // crc is known
     f_seen = 64,    // met by the listing that runs
     f_head = 128    // its header and manifest are read
@@ -53,6 +53,8 @@ struct Table {
 };
 static inline bool on(const Row& r) { return (r.flags & f_on) != 0; }
 static inline bool was(const Row& r) { return (r.flags & f_was) != 0; }
+// (its version: "" when the package has none; a misnamed file's holds its ID instead)
+static inline bool has_version(const Row& r) { return r.problem != p_misnamed && r.version[0]; }
 static inline bool edited(const Row& r) { return ((r.flags & f_on) != 0) != ((r.flags & f_saved) != 0); }
 static inline bool fixed(const Table& t) { return t.settings == s_newer || t.settings == s_unread; } // nothing turns
 static inline void turn(Row& r, bool to) { r.flags = uint8_t(to ? r.flags | f_on : r.flags & ~f_on); }
@@ -68,7 +70,8 @@ void list_end(Table& t);
 bool head(Row& r, const uint8_t* data, uint32_t n, uint32_t& at, uint32_t& bytes);
 void manifest(Row& r, const char* text, uint32_t n);
 void unread(Row& r); // the file can't be read
-// settings.json's text (n 0: missing). Changes not saved yet stay. settings_unread: it can't be read (every change goes).
+// settings.json's text (n 0: missing). Changes not saved yet stay. With no status
+// read, a mod it has turned since the last read (all of them, the first time) was as it says: no change to show. settings_unread: it can't be read (every change goes).
 void read_settings(Table& t, const char* text, uint32_t n);
 void settings_unread(Table& t);
 // settings.json with every change in t made (each changed row's f_sent set as it writes it): the new text's bytes in

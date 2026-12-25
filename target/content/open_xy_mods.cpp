@@ -357,8 +357,11 @@ void manifest(Row& r, const char* text, uint32_t n) {
 }
 
 void read_settings(Table& t, const char* text, uint32_t n) {
-    for (uint32_t i = 0; i != t.count; ++i) // bit f_seen: a change not saved yet (it stays)
-        t.rows[i].flags = uint8_t((t.rows[i].flags & ~(f_saved | f_seen)) | (edited(t.rows[i]) ? f_seen : 0));
+    for (uint32_t i = 0; i != t.count; ++i) { // bit f_seen: a change not saved yet (it stays); f_sent: on until now
+        Row& r = t.rows[i];
+        r.flags = uint8_t((r.flags & ~(f_saved | f_seen | f_sent)) | (edited(r) ? f_seen : 0) |
+                          (r.flags & f_saved ? f_sent : 0));
+    }
     Settings s;
     parse(text, n, s);
     t.settings = n ? s.state : uint32_t(s_ok);
@@ -375,7 +378,10 @@ void read_settings(Table& t, const char* text, uint32_t n) {
     }
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
-        if (!(r.flags & f_seen) || fixed(t)) turn(r, (r.flags & f_saved) != 0);
+        const bool now = (r.flags & f_saved) != 0;
+        if (!(r.flags & f_seen) || fixed(t)) turn(r, now);
+        if (!t.has_status && now != ((r.flags & f_sent) != 0)) // the menu's own saves are known: a computer's
+            r.flags = uint8_t((r.flags & ~f_was) | (now ? f_was : 0));
         r.flags &= uint8_t(~f_seen);
     }
 }
@@ -555,6 +561,7 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n) {
     }
 }
 void status_end(Table& t) {
+    if (!t.has_status) return; // read_settings said what was on
     const uint32_t role = t.has_status & 1 ? 0 : 1; // the audio processor's says it, else the GUI's
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];

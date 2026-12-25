@@ -224,6 +224,11 @@ static const uint32_t mods_columns = 3, mod_facts = 3;
 inline open_xy::Row* selected_mod(const State& s) {
     return s.mods && s.mods_selected < s.mods->files ? &s.mods->rows[s.mods->order[s.mods_selected]] : 0;
 }
+// A mod's page: on/off, kind, and its version when it has one.
+inline uint32_t mod_rows(const State& s) {
+    const open_xy::Row* r = selected_mod(s);
+    return r && open_xy::has_version(*r) ? mod_facts : mod_facts - 1;
+}
 // The next Open-XY start loads it, or no longer does.
 inline bool mod_changes(const State& s, const open_xy::Row& r) {
     return !s.mods_elsewhere && !open_xy::fixed(*s.mods) && open_xy::on(r) != open_xy::was(r);

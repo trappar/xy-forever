@@ -288,7 +288,7 @@ Action mods_key(State& s, uint32_t k) {
     open_xy::Row* const r = selected_mod(s);
     if (!r) return Action::none;
     if (knob1_turn(k))
-        return list ? clamp_turn(s.mods_selected, s.mods->files - 1, k) : clamp_turn(s.mod_fact, mod_facts - 1, k);
+        return list ? clamp_turn(s.mods_selected, s.mods->files - 1, k) : clamp_turn(s.mod_fact, mod_rows(s) - 1, k);
     if (k == key_knob1 && list) {
         s.screen = Screen::mod;
         s.mod_fact = 0;

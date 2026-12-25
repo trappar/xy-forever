@@ -83,7 +83,7 @@ what kind it is.
 - **Knob 2** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.
 
 A change is saved by itself and nothing restarts: Open-XY loads it the next time it starts. Until then the mod has an
-orange dot and a row on **changes**.
+orange dot and a row on **changes**. Mods added before Open-XY's first start don't count as changes.
 
 A mod that is on but wasn't loaded the last time Open-XY started says **didn't load**, and a damaged or misnamed file
 says **bad file**; the mod's page says why. A bad file can't be turned on.

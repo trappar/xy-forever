@@ -47,7 +47,7 @@ class ModsPage(I.PackSetup):
             self.settings.write_bytes(mod_settings(STARTED, options={'heap': [1, 2.50]}, later=None))
         for title, mod, kind in mods:
             (self.root / FOLDER / (mod + '.xymod')).write_bytes(mod_package(title, mod, kind))
-        if 'many' not in name:
+        if 'many' not in name and 'first_start' not in name:
             (self.root / 'open-xy/logs/status-audio.json').write_bytes(mod_status(STARTED))
         self.state = self.root / 'open-xy/state.json'
         self.state.write_bytes(b'{"mine":"open-xy"}')
@@ -160,6 +160,25 @@ class ModsPage(I.PackSetup):
         # as the website lets them load: the records deleted
         self.assertEqual(self.taken(lambda: self.dev.change(P.DELETE_FILE, '/yaffs2/open-xy/crash.json')[0]), ids.S_OK)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
+
+    def test_before_the_first_start_only_the_menus_turns_are_changes(self):
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.changes('No changes:')
+        self.press(ON, *[NEXT] * 4, OFF)
+        self.page(9, 3, 'paper', 'Paper Drum', 'drum', 'off')
+        self.saved(['glass', 'tide', 'quiet'])
+        self.changes('Changes: 2: Glass Bell=on; Paper Drum=off')
+        # a computer adds a mod and turns it on: no change of the menu's, which stay
+        self.put('/yaffs2/' + FOLDER + '/late.xymod', mod_package('Aaa Late', 'late', 'synth'))
+        text = json.loads(self.settings.read_bytes())
+        text['modules']['late'] = {'enabled': True}
+        self.put('/yaffs2/open-xy/settings.json', json.dumps(text).encode())
+        self.page(10, 4, 'paper')
+        self.changes('Changes: 2: Glass Bell=on; Paper Drum=off')
+        self.press(M1, *self.home_row('changes'), M4, M4)
+        self.changes('No changes:')
+        self.saved([*STARTED, 'late'])
 
     def test_newer_and_damaged_settings(self):
         newer = mod_settings(['tide'], version=2)
