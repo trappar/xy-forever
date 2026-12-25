@@ -416,14 +416,16 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
 # -- xyf dev --------------------------------------------------------------------------------------------
 def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     """Check one build (folder, os.ldr, or Open-XY .zip), then try it once or save it as the startup firmware."""
-    from xy_forever import dev_entry, dev_persist, open_xy_zip
+    from xy_forever import dev_entry, dev_persist, device_jobs, open_xy_mods, open_xy_zip
 
     persist = getattr(args, 'persist', False)
     watch = getattr(args, 'watch', False)
+    mods = {}
     try:
         if not watch and open_xy_zip.is_zip_path(folder):
             bundle = open_xy_zip.parse_zip(folder)
             image, content, kind = bundle.os_ldr, bundle.content, dev_entry.KIND_OPEN_XY
+            mods = bundle.mods
         else:
             image, content = dev_entry.read_build(folder, persist=persist, watch=watch)
             dev_entry.check_image(image)
@@ -439,10 +441,16 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
 
     def work(dev, detail):
         before = os_log_names(dev)
+        first = not persist and dev_entry.preflight(dev, kind=kind)
+        if mods:  # before the build, which boots as soon as it is on the OP-XY
+            open_xy_mods.check(dev, mods)
+            phases = device_jobs.Phases(out, 'xyf dev', detail)
+            for step in (open_xy_mods.send, open_xy_mods.enable):
+                if not phases.run('mods', lambda step=step: step(dev, mods)):
+                    return 1
         if persist:
             code = dev_persist.run(dev, image, content, kind, out, detail)
         else:
-            first = dev_entry.preflight(dev, kind=kind)
             code = dev_entry.run(dev, files, out, detail, content_first=first)
         if code == 0:
             remember_dev(folder, before)

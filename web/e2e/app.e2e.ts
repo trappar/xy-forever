@@ -10,7 +10,8 @@ import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
 import { advance, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
-import { STOCK_SHA256, crc32, protocol as v1 } from 'xy-forever';
+import { modSettings, openXyZip, xymod } from 'xy-forever/test/open-xy-build.ts';
+import { protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
 import * as files from '../scripts/files-steps.ts';
 
@@ -621,64 +622,6 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await page.close();
 });
 
-function storedOpenXyZip(osLdr: Buffer, content: Record<string, string>, selected: string[]): Buffer {
-  const enc = new TextEncoder();
-  const files: Record<string, string> = { 'os.ldr': createHash('sha256').update(osLdr).digest('hex') };
-  const members: [string, Uint8Array][] = [['os.ldr', osLdr]];
-  for (const [rel, text] of Object.entries(content)) {
-    const bytes = enc.encode(text);
-    files[`content/${rel}`] = createHash('sha256').update(bytes).digest('hex');
-    members.push([`content/${rel}`, bytes]);
-  }
-  members.push([
-    'build.json',
-    enc.encode(JSON.stringify({ format: 'opxy-kit-build/1', version: '0.0.8', source_sha256: STOCK_SHA256, files })),
-  ]);
-  members.push([
-    'layout.json',
-    enc.encode(JSON.stringify({ format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected, extensions: ['capture'] })),
-  ]);
-  const locals: Uint8Array[] = [];
-  const centrals: Uint8Array[] = [];
-  let offset = 0;
-  for (const [name, body] of members) {
-    const p = enc.encode(name);
-    const crc = crc32(body) >>> 0;
-    const l = new Uint8Array(30 + p.length);
-    const lv = new DataView(l.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint32(14, crc, true);
-    lv.setUint32(18, body.length, true);
-    lv.setUint32(22, body.length, true);
-    lv.setUint16(26, p.length, true);
-    l.set(p, 30);
-    const c = new Uint8Array(46 + p.length);
-    const cv = new DataView(c.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, body.length, true);
-    cv.setUint32(24, body.length, true);
-    cv.setUint16(28, p.length, true);
-    cv.setUint32(42, offset, true);
-    c.set(p, 46);
-    locals.push(l, body);
-    centrals.push(c);
-    offset += l.length + body.length;
-  }
-  const cdSize = centrals.reduce((n, b) => n + b.length, 0);
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, centrals.length, true);
-  ev.setUint16(10, centrals.length, true);
-  ev.setUint32(12, cdSize, true);
-  ev.setUint32(16, offset, true);
-  return Buffer.concat([...locals, ...centrals, eocd]);
-}
-
 test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next start switches content', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const officialCatalog = readFileSync(join(simRoot, 'content/op1_factory.json'));
@@ -702,23 +645,30 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   // Valid Open-XY .zip prefills name, shows summary, and adds to library
   const image1 = otherBuild(readFileSync(found.fixtures['stock_os_ldr']!));
   const image2 = otherBuild(image1);
-  const zip1 = storedOpenXyZip(
-    image1,
-    {
-      'op1_factory.json': '{"web":1}\n',
-      'display/fm2op.svg': '<svg id="w1"/>',
-      'aux_presets/conductor/init.json': '{"w":1}\n',
-    },
-    ['fm2op', 'conductor'],
+  const layout = { format: 'opxy-layout/1', profile: 'opxy-1.2.1', extensions: ['capture'] };
+  const loader = { 'modules/karplus.xymod': xymod('karplus'), 'settings.json': modSettings(['karplus']) };
+  const zip1 = Buffer.from(
+    openXyZip({
+      osLdr: image1,
+      content: {
+        'op1_factory.json': '{"web":1}\n',
+        'display/fm2op.svg': '<svg id="w1"/>',
+        'aux_presets/conductor/init.json': '{"w":1}\n',
+      },
+      layout: { ...layout, selected: ['fm2op', 'conductor'] },
+    }),
   );
-  const zip2 = storedOpenXyZip(
-    image2,
-    {
-      'op1_factory.json': '{"web":2}\n',
-      'display/ether.svg': '<svg id="w2"/>',
-      'aux_presets/conductor/init.json': '{"w":2}\n',
-    },
-    ['ether', 'conductor'],
+  const zip2 = Buffer.from(
+    openXyZip({
+      osLdr: image2,
+      content: {
+        'op1_factory.json': '{"web":2}\n',
+        'display/ether.svg': '<svg id="w2"/>',
+        'aux_presets/conductor/init.json': '{"w":2}\n',
+      },
+      layout: { ...layout, selected: ['ether', 'conductor'] },
+      loader,
+    }),
   );
   await refusal
     .locator('input[type=file]')
@@ -758,11 +708,18 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   await fw
     .getByLabel('Replace Open-XY 0.0.8 with another .ldr or .zip')
     .setInputFiles({ name: 'open-xy-2.zip', mimeType: 'application/zip', buffer: zip2 });
+  // With the loader's mods, on an OP-XY whose mod settings a newer Open-XY wrote: they stay, and the page says so
+  await expect(add.getByTestId('bundle-summary')).toContainText('3 content files · 1 mod file');
+  const settings = join(simRoot, 'open-xy/settings.json');
+  mkdirSync(dirname(settings), { recursive: true });
+  writeFileSync(settings, '{"schema":"open-xy.settings","schema_version":2}');
   await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toHaveText(
-    'Open-XY 0.0.8 is replaced: your OP-XY starts the new one the next time it starts Open-XY 0.0.8.',
+    'Open-XY 0.0.8 is replaced: your OP-XY starts the new one the next time it starts Open-XY 0.0.8. ' +
+      "Its mods weren't turned on: open-xy/settings.json is from a newer Open-XY and was left as it was.",
     { timeout: 20_000 },
   );
+  expect(existsSync(join(simRoot, 'open-xy/modules/karplus.xymod'))).toBe(true);
   expect(existsSync(join(simRoot, 'content/display/ether.svg'))).toBe(false);
   await pick('OP-XY 1.2.1', 'opxy-121');
   await page.close();

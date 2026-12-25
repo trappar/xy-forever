@@ -2,7 +2,7 @@
 
 Part of [Operating the device](../OPERATING.md).
 
-`open-xy.com` downloads a builder `.zip` containing `os.ldr`, `content/` (`op1_factory.json` plus machine/extension assets and presets), `build.json` (`format: "opxy-kit-build/1"`), and `layout.json` (`format: "opxy-layout/1"`). XY Forever imports these bundles directly on both the website and the `xyf` CLI, with automatic content management whenever you switch to or from them.
+`open-xy.com` downloads a builder `.zip` containing `os.ldr`, `content/` (`op1_factory.json` plus machine/extension assets and presets), `build.json` (`format: "opxy-kit-build/1"`), and `layout.json` (`format: "opxy-layout/1"`). A build with Open-XY's loader also holds `open-xy/modules/<id>.xymod` and `open-xy/settings.json` ([mod files](#mod-files)). XY Forever imports these bundles directly on both the website and the `xyf` CLI, with automatic content management whenever you switch to or from them.
 
 ## Website
 
@@ -26,6 +26,17 @@ Before uploading, both the web client (`clients/ts/src/open-xy-zip.ts`) and `xyf
 
 - `build.json` has `format: "opxy-kit-build/1"`, `source_sha256` matching stock OS 1.2.1, `os.ldr`, and `content/op1_factory.json`.
 - Every listed file is present and matches its SHA-256; no unexpected files exist outside `build.json`, `layout.json`, and `files`.
+- Each `open-xy/modules/<id>.xymod` has the package magic, format 4, its own size and CRC-32, and a manifest whose ID is `<id>` (at most 15 characters, 19 for an extension); `open-xy/settings.json` is version 1. No other `open-xy/` file is accepted.
 - `os.ldr` passes XY Forever's boot admission check; every `content/` path passes the device's list, depth (at most 6 folders below `/yaffs2`, i.e. 2 subfolders inside `content/`), and non-official path rules (never `dlc/`, `user/`, or `bootloader`).
 
 The entry is stored with `kind: "open-xy"` and `content: "open-xy"` in `manifest.json`, so the device's built-in content switch ([content state](../storage/content-state.md)) installs its files when selected and removes them when switching back to `OP-XY 1.2.1` or another Open-XY build. When replacing an entry whose content is currently installed, XY Forever automatically restores official content first, publishes the replacement, and switches back to it so its new content is immediately in place; any other entry gets its new content when it next starts. The web app and `xyf` follow the same rule.
+
+## Mod files
+
+Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/etcetc000/open-xy/blob/f7d128a2/docs/loadable-standard.md), read at `f7d128a2`, etcetc000/open-xy#925, not merged yet); XY Forever writes only `modules/<id>.xymod` and `settings.json` there, with the ordinary file writes (`clients/ts/src/open-xy-mods.ts`, `clients/python/src/xy_forever/open_xy_mods.py`), and deletes nothing. They are not part of the library entry.
+
+1. Every refusal comes first (`settings.json` over the loader's limits among them), then the packages. One the OP-XY already holds (same size and SHA-256) is skipped; each other one is written to `xy-forever/tmp/` and renamed into place, so a cut never leaves part of a file under its name.
+2. The library entry, and its content when it replaces the one in place.
+3. `settings.json` last: the ZIP's mods get `enabled: true`; other modules, options and unknown fields are kept. A newer `schema_version` is left as it is and reported. A missing or unreadable file starts afresh, as in Open-XY's own merge.
+
+`xyf dev <zip>` sends the mods and `settings.json` before the build, which boots as soon as it is on the OP-XY; they stay there after the one boot.

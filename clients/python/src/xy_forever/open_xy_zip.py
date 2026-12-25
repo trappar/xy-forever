@@ -1,4 +1,5 @@
-"""Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json).
+"""Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json, and with the
+loader open-xy/modules/<id>.xymod and open-xy/settings.json).
 
 Checked on the computer before anything goes to the OP-XY; the same rules and entry files as the TypeScript client
 (clients/ts/src/open-xy-zip.ts and firmware.ts, byte for byte: firmware-parity.spec.ts). Used by `xyf add` and
@@ -10,10 +11,10 @@ import json
 import re
 import zipfile
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import depth, dev_entry, device_jobs, native_json, package_records, package_store
+from . import depth, dev_entry, device_jobs, native_json, open_xy_mods, package_records, package_store
 from . import usb_proto as P
 from .common import Refused, sha256_hex
 from .transport import unless_busy
@@ -33,6 +34,8 @@ PRINTABLE = re.compile(r'[\x20-\x7e]+\Z')
 RESERVED_NAMES = ('development a', 'development b', 'development c')
 STOCK_ID = 'opxy-121'
 CATALOG = 'content/op1_factory.json'
+MODULE = re.compile(r'open-xy/modules/([^/]+)\.xymod')
+MOD_SETTINGS = 'open-xy/settings.json'
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,7 @@ class OpenXyBundle:
     content: dict[str, bytes]
     machines: tuple[str, ...]
     extensions: tuple[str, ...]
+    mods: dict[str, bytes] = field(default_factory=dict)  # by mod ID; empty without the loader
 
 
 def is_zip_data(data):
@@ -183,7 +187,7 @@ def parse_zip_bytes(data):
     for path, digest in files_obj.items():
         if not isinstance(digest, str) or not HEX64.fullmatch(digest):
             raise Refused('build.json has an invalid hash for %s.' % path)
-        if path != 'os.ldr' and not path.startswith('content/'):
+        if path not in ('os.ldr', MOD_SETTINGS) and not path.startswith('content/') and not MODULE.fullmatch(path):
             raise Refused('build.json lists an unsupported file: %s.' % path)
         expected[path] = digest
     if 'os.ldr' not in expected:
@@ -206,6 +210,17 @@ def parse_zip_bytes(data):
     os_ldr = members['os.ldr']
     dev_entry.check_image(os_ldr)
 
+    mods = {}
+    for path in sorted(expected):
+        module = MODULE.fullmatch(path)
+        if module:
+            why = open_xy_mods.package_refusal(members[path], module[1])
+            mods[module[1]] = members[path]
+        else:
+            why = open_xy_mods.settings_refusal(members[path]) if path == MOD_SETTINGS else None
+        if why:
+            raise Refused("%s can't be used: %s." % (path, why))
+
     machines, extensions = (), ()
     layout_raw = members.get('layout.json')
     if layout_raw is not None:
@@ -225,7 +240,9 @@ def parse_zip_bytes(data):
         _check_content_path(rel)
         content[rel] = members['content/' + rel]
 
-    return OpenXyBundle(version=version, os_ldr=os_ldr, content=content, machines=machines, extensions=extensions)
+    return OpenXyBundle(
+        version=version, os_ldr=os_ldr, content=content, machines=machines, extensions=extensions, mods=mods
+    )
 
 
 def parse_zip(path):
@@ -416,10 +433,14 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         entry_id = user_id(target_name, [eid for eid, _ in entries])
 
     files = entry_files(bundle, target_name, source)
+    if bundle.mods:
+        open_xy_mods.check(dev, bundle.mods)
     phases = device_jobs.Phases(out, 'xyf add', detail)
     ok = True
     try:
-        if restore_before:
+        if bundle.mods:
+            ok = phases.run('mods', lambda: open_xy_mods.send(dev, bundle.mods))
+        if ok and restore_before:
             ok = phases.run('restore', lambda: _prepare(dev, restore_before, detail))
         if ok:
 
@@ -441,6 +462,8 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
             ok = phases.run('push', pushed)
         if ok and activate_after:
             ok = phases.run('content', lambda: _prepare(dev, entry_id, detail))
+        if ok and bundle.mods:
+            ok = phases.run('settings', lambda: open_xy_mods.enable(dev, bundle.mods))
     finally:
         phases.total()
     return 0 if ok else 1
