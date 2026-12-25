@@ -82,10 +82,11 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
   or skipped. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote
   them, so a reason stays after a switch to another Open-XY build until that one has started.
-- **Every mod kept off** (`modsHeld`): `logs/starting.json` or `logs/starting-gui.json` (one for each processor) counts two
-  unfinished starts or is damaged, or `crash.json` counts two crashes blamed on no mod. The button reads them again and deletes only what keeps mods off
-  (`letModsLoad`); for `crash.json` that is the contract's acknowledgement. One start without mods (`next-start.json`,
-  or a single crash) shows nothing.
+- **Every mod kept off** (`modsHeld`): `logs/starting.json` or `logs/starting-gui.json` (one for each processor) counts
+  two unfinished starts or is damaged, or `crash.json` counts two crashes blamed on no mod. The first two end by
+  themselves: once a start without mods has finished, the next one tries them. The button reads all three again and
+  deletes only what keeps mods off (`letModsLoad`); for `crash.json` that is the contract's acknowledgement. One start
+  without mods (`next-start.json`, or a single crash) shows nothing.
 
 ## Faster uploads (MTP)
 

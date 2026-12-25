@@ -185,9 +185,9 @@ export default function ModsPage() {
           <div data-testid="mods-held" className="flex flex-col items-start gap-3">
             <p className="m-0">
               {data.held === 'starts'
-                ? "Open-XY didn't finish its last two starts, so it keeps every mod off. Turn off any mod you suspect first."
+                ? "Open-XY didn't finish its last two starts, so its next one loads no mods. Turn off any mod you suspect first."
                 : data.held === 'marker'
-                  ? "Open-XY can't read its record of unfinished starts, so it keeps every mod off."
+                  ? "Open-XY can't read its record of unfinished starts, so its next start loads no mods."
                   : 'Open-XY crashed twice with mods on, so it keeps every mod off. Turn off any mod you suspect first.'}
             </p>
             <Button disabled={working} onClick={() => letLoad.mutate()}>

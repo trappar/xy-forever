@@ -57,7 +57,8 @@ export interface InstalledMods {
   readonly gui: ModStatus | null;
   /** The packages skipped after a crash (state.json): their CRC-32s by mod. */
   readonly skipped: ReadonlyMap<string, string>;
-  /** Why Open-XY keeps every mod off, at each start until its record of it is deleted; null: it doesn't. */
+  /** Why Open-XY's next start loads no mod; null: it does. Once a start without mods has finished, the one after tries
+   * them again, but not after crashes: those hold until crash.json is deleted. */
   readonly held: ModsHeld | null;
 }
 /** starts: its last two starts with mods were not finished. marker: a record of those is damaged (both: STARTING). crashes: two crashes with mods on that it blames on no mod (crash.json). */

@@ -115,8 +115,8 @@ own files.
 - **On / off** is saved at once. Open-XY loads the change the next time it starts; until then it shows in orange.
 - A mod that is on but didn't load the last time Open-XY started says why, for example that there wasn't enough memory
   beside the other mods. The reason goes away once you replace the file or change what it depends on.
-- After two starts it didn't finish, or two crashes with mods on, Open-XY keeps every mod off, and the page says so:
-  turn off any mod you suspect, then choose **Let mods load again**.
+- After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every
+  mod off. The page says so: turn off any mod you suspect, then choose **Let mods load again**.
 - To delete a mod, turn it off, then delete its file from **system** → `open-xy/modules` on [Files](#files).
 
 If a newer Open-XY wrote the mod settings, the switches can't be used and mods you add aren't turned on.
