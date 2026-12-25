@@ -1,6 +1,7 @@
 // target/ui/battery.hpp: the PSoC's answers, the LED's rule, and when the menu asks, on a driven clock.
 #include "doctest.h"
 #include <cstring>
+#include <initializer_list>
 #include "ui/battery.hpp"
 using namespace xyf;
 
