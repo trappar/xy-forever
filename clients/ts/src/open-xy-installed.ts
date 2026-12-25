@@ -60,11 +60,11 @@ export interface InstalledMods {
   /** Why Open-XY keeps every mod off, at each start until its record of it is deleted; null: it doesn't. */
   readonly held: ModsHeld | null;
 }
-/** starts: its last two starts with mods were not finished. marker: its record of those is damaged (both:
- * logs/starting.json). crashes: two crashes with mods on that it blames on no mod (crash.json). */
+/** starts: its last two starts with mods were not finished. marker: a record of those is damaged (both: STARTING). crashes: two crashes with mods on that it blames on no mod (crash.json). */
 export type ModsHeld = 'starts' | 'marker' | 'crashes';
 
-const STARTING = `${OPEN_XY_ROOT}/logs/starting.json`;
+/** Each processor's record of its unfinished starts, the audio one's first: either keeps every mod off on both. */
+const STARTING = ['starting', 'starting-gui'].map((name) => `${OPEN_XY_ROOT}/logs/${name}.json`);
 const CRASH = `${OPEN_XY_ROOT}/crash.json`;
 const DAMAGED = 'The file is damaged.';
 const NO_CRC = '00000000';
@@ -155,7 +155,7 @@ export function modStatus(data: Uint8Array | null): ModStatus | null {
   return { offers: isObject(imports) ? text(imports['open-xy']) : '', rows: new Map(rows) };
 }
 
-/** Whether starting.json keeps every mod off at the next start. */
+/** Whether one processor's record of its unfinished starts keeps every mod off at the next start. */
 function startsHeld(starting: Uint8Array | null): 'starts' | 'marker' | null {
   if (!starting) return null;
   const marker = jsonObject(starting);
@@ -173,17 +173,19 @@ function crashesHeld(crash: Uint8Array | null): boolean {
   return typeof crashes === 'number' && crashes >= 2;
 }
 
-/** What the loader makes of starting.json and crash.json at its next start. One crash, or a start asked for without
+/** What the loader makes of both processors' STARTING and of crash.json at its next start. One crash, or a start asked for without
  * mods (next-start.json), turns them off for that start alone: not held. */
-export const modsHeld = (starting: Uint8Array | null, crash: Uint8Array | null): ModsHeld | null =>
-  startsHeld(starting) ?? (crashesHeld(crash) ? 'crashes' : null);
+export function modsHeld(starting: readonly (Uint8Array | null)[], crash: Uint8Array | null): ModsHeld | null {
+  const starts = starting.map(startsHeld);
+  return starts.find((held) => held === 'starts') ?? starts.find(Boolean) ?? (crashesHeld(crash) ? 'crashes' : null);
+}
 
 /** Deletes the records that keep every mod off, as they are now, and nothing else: mods load again at the next start.
  * For crash.json that is the contract's acknowledgement of the crashes. */
 export async function letModsLoad(client: Client, options: CallOptions = {}): Promise<void> {
   const read = (path: string) => orMissing(client.readFile(path, options), null);
   const remove = (path: string) => orMissing(client.deleteFile(path, options), undefined);
-  if (startsHeld(await read(STARTING))) await remove(STARTING);
+  for (const path of STARTING) if (startsHeld(await read(path))) await remove(path);
   if (crashesHeld(await read(CRASH))) await remove(CRASH);
 }
 
@@ -212,7 +214,9 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
   const skipped = new Map(
     Object.entries(isObject(skips) ? skips : {}).map(([id, skip]) => [id, isObject(skip) ? text(skip['crc32']) : '']),
   );
-  const held = modsHeld(await read(STARTING), await read(CRASH));
+  const starting: (Uint8Array | null)[] = [];
+  for (const path of STARTING) starting.push(await read(path));
+  const held = modsHeld(starting, await read(CRASH));
   return { files, settings, audio, gui, skipped, held };
 }
 

@@ -106,11 +106,15 @@ test('every mod kept off: two unfinished starts, a damaged record of them, or tw
     utf8(JSON.stringify({ schema: 'open-xy.starting', schema_version: 1, attempts: 2, ...more }));
   const crash = (count: number) =>
     utf8(JSON.stringify({ schema: 'open-xy.crash', schema_version: 1, unattributed_in_a_row: count }));
-  expect(modsHeld(null, null)).toBeNull();
-  expect(modsHeld(starting({ attempts: 1 }), crash(1))).toBeNull(); // one of each: the next start loads mods
-  expect(modsHeld(starting({}), crash(2))).toBe('starts');
-  expect(modsHeld(starting({ attempts: 3 }), null)).toBe('marker');
-  expect(modsHeld(utf8('{"schema":'), null)).toBe('marker');
-  expect(modsHeld(starting({ schema_version: 2 }), null)).toBeNull(); // a newer Open-XY's
-  expect(modsHeld(null, crash(2))).toBe('crashes');
+  expect(modsHeld([null, null], null)).toBeNull();
+  expect(modsHeld([starting({ attempts: 1 }), null], crash(1))).toBeNull(); // one of each: the next start loads mods
+  expect(modsHeld([starting({}), null], crash(2))).toBe('starts');
+  expect(modsHeld([starting({ attempts: 3 }), null], null)).toBe('marker');
+  expect(modsHeld([utf8('{"schema":'), null], null)).toBe('marker');
+  expect(modsHeld([starting({ schema_version: 2 }), null], null)).toBeNull(); // a newer Open-XY's
+  expect(modsHeld([null, null], crash(2))).toBe('crashes');
+  // the screen's processor keeps a record of its own
+  expect(modsHeld([null, starting({})], null)).toBe('starts');
+  expect(modsHeld([starting({ attempts: 1 }), utf8('')], null)).toBe('marker');
+  expect(modsHeld([utf8(''), starting({})], null)).toBe('starts');
 });

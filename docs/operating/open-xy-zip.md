@@ -33,7 +33,7 @@ The entry is stored with `kind: "open-xy"` and `content: "open-xy"` in `manifest
 
 ## Mod files
 
-Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/etcetc000/open-xy/blob/da621569/docs/loadable-standard.md), read at `da621569`); XY Forever writes only `modules/<id>.xymod`, `state.json` and `settings.json` there, with the ordinary file writes (`clients/ts/src/open-xy-mods.ts`, `clients/python/src/xy_forever/open_xy_mods.py`), and deletes only a `*.previous.json` it went on from and, when asked to on the website's Mods page, the records that keep every mod off (`logs/starting.json`, `crash.json`). They are not part of the library entry.
+Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/etcetc000/open-xy/blob/da621569/docs/loadable-standard.md), read at `da621569`); XY Forever writes only `modules/<id>.xymod`, `state.json` and `settings.json` there, with the ordinary file writes (`clients/ts/src/open-xy-mods.ts`, `clients/python/src/xy_forever/open_xy_mods.py`), and deletes only a `*.previous.json` it went on from and, when asked to on the website's Mods page, the records that keep every mod off (`logs/starting.json`, `logs/starting-gui.json`, `crash.json`). They are not part of the library entry.
 
 1. Every refusal comes first (`settings.json` over the loader's limits among them), then the packages. One the OP-XY already holds (same size and SHA-256) is skipped; each other one is written to `xy-forever/tmp/` and renamed into place, so a cut never leaves part of a file under its name.
 2. The library entry, and its content when it replaces the one in place.

@@ -798,8 +798,10 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
     put('crash.json', record('crash', { unattributed_in_a_row: 2 }));
     await letLoad('crashed twice with mods on', ['crash.json']);
     put('logs/starting.json', record('starting', { attempts: 2 }));
+    put('logs/starting-gui.json', record('starting', { attempts: 2 })); // the other processor's
     put('crash.json', record('crash', { unattributed_in_a_row: 2 }));
-    await letLoad("didn't finish its last two starts", ['logs/starting.json', 'crash.json']);
+    const all = ['logs/starting.json', 'logs/starting-gui.json', 'crash.json'];
+    await letLoad("didn't finish its last two starts", all);
 
     // settings from a newer Open-XY: shown, never changed
     const newer = modSettings(['halo'], { schema_version: 2 });
