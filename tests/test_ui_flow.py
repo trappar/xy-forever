@@ -83,6 +83,51 @@ class UiFlowTest(unittest.TestCase):
             lib.flow_storage(1)
             lib.flow_wait_phase(0)
 
+    def test_packs_not_read_have_no_count(self):
+        """Storage is there, the packs are not read yet: home still says "checking storage", with its other rows as ever.
+        Packs that can't be read: "can't read" on home, and the Content page does not say there are none."""
+        lib = self.lib
+
+        def drawn():
+            lib.flow_draw(self.fb, b'')
+            return bytes(memoryview(self.fb).cast('B'))
+
+        size = len(bytes(memoryview(self.fb).cast('B'))) // (P.WIDTH * P.STRIDE)  # bytes a pixel
+
+        def part(shot, top, bottom, columns):  # each column's pixels from top to bottom, whole
+            at = [(P.WIDTH - 1 - x) * P.STRIDE for x in columns]
+            return [shot[(c + top) * size : (c + bottom) * size] for c in at]
+
+        header = lambda shot: part(shot, 0, 44, range(230, P.WIDTH))
+        rows = lambda shot: part(shot, 44, P.STRIDE, range(P.WIDTH))
+        list_rows = lambda shot: any(any(column) for column in part(shot, 28, 60, range(P.WIDTH)))
+
+        lib.flow_start(1)
+        lib.flow_home(b'OP-XY 1.2.1', 0, 0)
+        self.addCleanup(lib.flow_storage, 1)
+        self.addCleanup(lib.flow_packs_wait, False)
+        lib.flow_storage(4)
+        checking = drawn()
+        lib.flow_storage(1)
+        ready = drawn()
+        lib.flow_packs_wait(True)
+        waits = drawn()
+        self.assertEqual(header(waits), header(checking))
+        self.assertEqual(rows(waits), rows(ready))
+        lib.flow_packs_wait(False)
+        facts = [b'', b'', b'', b'']
+        lib.flow_packs([], facts, b'', b'')
+        none = drawn()
+        lib.flow_packs([], facts, b'', b"Can't read content packs.")
+        self.assertNotIn(rows(drawn()), (rows(none), rows(ready)))
+        lib.flow_turn(1, 1)
+        lib.flow_key(P.KNOB1)
+        lib.flow_packs([], facts, b'', b"Can't read content packs.")
+        failed = drawn()
+        lib.flow_packs([], facts, b'', b'Another line')
+        self.assertFalse(list_rows(failed))
+        self.assertTrue(list_rows(drawn()))  # "no content packs yet"
+
     def test_the_marks_stack_to_the_left_in_every_header(self):
         """Battery, USB, MTP, SHIFT, from the right: one that is off leaves no gap, on home and on a page, each centred in the
         header. A page's detail and home's "storage unavailable" stand left of the last one; a storage wait has no marks at all.

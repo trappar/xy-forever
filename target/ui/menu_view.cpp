@@ -79,7 +79,8 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
             else if (s.unchosen) values[i].text = boot_label(s);
             break;
         case item_content:
-            if (s.pack_ready && s.pack_flags) {
+            if (s.pack_failed) values[i].text = "can't read";
+            else if (s.pack_ready && s.pack_flags) {
                 uint32_t on = 0;
                 for (uint32_t p = 0; p != s.pack_count; ++p) on += s.pack_flags[p] & pf_on ? 1u : 0u;
                 values[i].text = count_text(packs_text, on, " on");
@@ -100,9 +101,10 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     ui::Column columns[2];
     ui::Frame f;
     page_of(f, columns, names, values, n, home_index(s, rows, n), 0, 0, s, chrome); // (title 0: the logo)
-    f.detail = storage_detail(s.storage);
+    f.detail = storage_detail(s.packs_wait ? uint32_t(storage_checking) : s.storage);
     f.detail_bad = s.storage == storage_unavailable;
-    const bool waits = s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing;
+    const bool waits = s.packs_wait || s.storage == storage_starting || s.storage == storage_checking ||
+                       s.storage == storage_repairing;
     f.no_marks = waits; // its text alone, at the right edge
     const int said = f.detail ? ui::font::width(f.detail, ui::font::small) : 0;
     if (said && ui::detail_right(f) - said < 236) f.shift = false; // no room beside the logo (it ends at 228)
@@ -231,15 +233,18 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Column columns[2];
     ui::Frame f;
     page_of(f, columns, names, values, count, page ? s.pack_fact : s.pack_selected,
-            page ? s.pack_names[s.pack_selected] : "content", s.pack_ready ? "no content packs yet" : "reading", s,
-            chrome);
+            page ? s.pack_names[s.pack_selected] : "content",
+            s.pack_failed ? "" :
+            s.pack_ready  ? "no content packs yet" :
+                            "reading",
+            s, chrome);
     f.detail = page ? 0 : s.disk_text;
     f.detail_bad = s.disk_short;
     // the list keeps its widest width until read again: no jump as file names give way to the packs' names
     if (!s.pack_ready) content_list_w = 0;
     f.list_keep = page ? 0 : &content_list_w;
     f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
-    f.foot = s.pack_ready && !count ? copy_tfw : 0;
+    f.foot = s.pack_ready && !s.pack_failed && !count ? copy_tfw : 0;
     const bool list = !page && count;
     if (s.shift_held) f.labels[0] = "";
     f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";

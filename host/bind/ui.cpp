@@ -215,6 +215,7 @@ void bind_flow(nb::module_ m) {
                               unsigned(flow_state.settings_picked), unsigned(menu::setting_value(flow_state, row)));
     });
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // xyf::menu::StorageView
+    m.def("flow_packs_wait", [](bool wait) { flow_state.packs_wait = wait; }); // storage is there, the packs unread
     m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // the wait's blink
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
     // home's values and dots as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
@@ -273,6 +274,7 @@ void bind_flow(nb::module_ m) {
         flow_state.disk_text = disk_text.c_str();
         flow_state.pack_note = note_text.empty() ? nullptr : note_text.c_str();
         flow_state.pack_ready = true;
+        flow_state.pack_failed = note_text.rfind("Can't read", 0) == 0; // as content_scan leaves it
         flow_state.pack_reload = false;
         flow_state.disk_short = false;
     });

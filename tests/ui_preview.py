@@ -482,6 +482,17 @@ def product_previews(lib, fb, out=None):
     keep('saver-2-later.png')
     lib.ui_render_saver(fb, 450, 0, True)
     keep('saver-3-powering.png')
+    # Storage is there, the packs still being read; the packs can't be read, on home and the Content page.
+    start()
+    lib.flow_packs_wait(True)
+    save('packs-1-reading.png')
+    lib.flow_packs_wait(False)
+    unread = ([], [b'', b'', b'', b''], b'', b"Can't read content packs.")
+    lib.flow_packs(*unread)
+    save('packs-2-failed.png')
+    row(1)
+    lib.flow_packs(*unread)
+    save('packs-3-failed-page.png')
     # The battery at the top right, USB and MTP left of it: charging, full, low, not known; on a page. The line while the
     # OP-XY powers the computer, on home and another page.
     start()

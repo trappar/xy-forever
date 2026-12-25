@@ -160,6 +160,8 @@ struct State {
     uint32_t pack_count, pack_selected, pack_fact, pack_op;
     uint32_t hold_since, hold_fill;
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
+    bool pack_failed; // the packs could not be read: how many there are is not known
+    bool packs_wait; // storage is there, the packs still being read: home goes on saying "checking storage"
     // the Mods page (Screen::mods: Open-XY's mods, name . on/off . kind) and a mod's own page (Screen::mod: its facts).
     // The caller (usb_menu_open_xy.cpp) sets every pass: mods (0 until they are read), mods_cells (room to draw the
     // rows: too many for the stack), mods_note (a save's line). The keys turn a mod in the table itself, so no click is

@@ -70,6 +70,7 @@ enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_bo
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits)
 bool converging();
+bool start_looked(); // the start looked for an unfinished plan (pump), or the saved configuration cannot be read
 bool settling(); // why_apply_stay's plan is done, the record and the packs are read again before the menu shows
 // converging, or this start has not decided yet whether the setup or a plan is due. A job a computer starts now
 // would take the job slot between two of their steps.

@@ -73,10 +73,14 @@ __attribute__((noinline)) static void content_carry(const xpk::Actual& was, cons
     }
 }
 // The packs read (pack_scan, a step a pass: false until it ends; the last reading stays shown until then), the rows set.
+// A reading that failed says nothing about the packs: c.failed, never a list of none.
+static const U32 scan_tries = 3;
 bool content_scan(xmenu::State& s) {
     ContentPage& c = content;
     const U32 code = pack_scan(c.lists[c.front ^ 1u]);
     if (code == P::s_busy) return false;
+    if (code && ++c.tries < scan_tries) return false; // A may only have been slow: read again, nothing said yet
+    c.tries = 0;
     c.front ^= 1u;
     xpk::Actual& actual = shown_packs();
     c.scanned = true;
@@ -358,8 +362,9 @@ bool content_rows(xmenu::State& s) {
         c.names[count] = c.rows[i].name;
         ++count;
     }
-    if (count != s.pack_count || !s.pack_ready) changed = true;
+    if (count != s.pack_count || !s.pack_ready || s.pack_failed != c.failed) changed = true;
     s.pack_count = count;
+    s.pack_failed = c.failed;
     s.pack_ready = true;
     if (s.pack_selected >= count) s.pack_selected = count ? count - 1 : 0;
     s.pack_names = c.names;

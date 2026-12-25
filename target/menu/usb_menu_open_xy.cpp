@@ -75,7 +75,7 @@ bool list_page(bool& again) {
     uint32_t count = 0, more = 0, bytes = 0;
     if (!page.at) ox::list_begin(table());
     const U32 code = file_client::list(folder, page.at, p, file_engine::list_bytes, count, more, bytes, mounted);
-    if (code == P::s_link || code == P::s_busy) return page.at = 0, again = true, false;
+    if (code != P::s_ok && code != P::s_not_found) return page.at = 0, again = true, false; // never "0 on" for it
     for (U32 at = 0; code == P::s_ok && at + 6 <= bytes; at += 6u + p[at + 5])
         if (!p[at]) ox::list_file(table(), reinterpret_cast<const char*>(p) + at + 6, p[at + 5], P::get32(p + at + 1));
     page.at += count;

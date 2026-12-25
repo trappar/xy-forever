@@ -87,9 +87,28 @@ bool home_step(Result& r) {
     return false;
 }
 
+// Storage serves and home does not know the packs yet: its wait goes on, at once after one that showed (was: the
+// view before), else once it lasts 400 ms, as a mount's. Only the message: the firmware can be started meanwhile.
+void packs_wait_step(uint32_t was) {
+    using namespace xyf::menu;
+    const uint32_t t = xyf::clock::ms();
+    if (app.screen != Screen::main || app.storage != storage_ready || !xy_forever::usb_menu::content_reading() ||
+        xy_forever::mods_io::converging())
+        packs_from = 0;
+    else if (!packs_from)
+        packs_from =
+            (was == storage_starting || was == storage_checking || was == storage_repairing ? t - 401u : t) | 1u;
+    const bool wait = packs_from && int32_t(t - packs_from) >= 400;
+    if (wait == app.packs_wait) return;
+    app.packs_wait = wait;
+    XYF_SIM_LOG("menu: packs wait %u", wait ? 1u : 0u);
+    dirty = 1;
+}
+
 // the library's state (the first row, the rows that need it); home's storage wait moves (its dot
 // blinks about every 0.5 s).
 void storage_step(Result& r) {
+    const uint32_t was = app.storage;
     if (const uint32_t view = xy_forever::xyf_boot::storage_view()) {
         if (view != app.storage) {
             app.storage = view;
@@ -100,8 +119,9 @@ void storage_step(Result& r) {
     }
     using xyf::menu::Screen;
     const uint32_t v = app.storage;
-    if (app.screen == Screen::main &&
-        (v == xyf::menu::storage_starting || v == xyf::menu::storage_checking || v == xyf::menu::storage_repairing)) {
+    packs_wait_step(was);
+    if (app.screen == Screen::main && (app.packs_wait || v == xyf::menu::storage_starting ||
+                                       v == xyf::menu::storage_checking || v == xyf::menu::storage_repairing)) {
         const uint32_t step = ms_since(r.start_cycles) >> 9;
         if (step != app.wait_phase) {
             app.wait_phase = step;
@@ -256,8 +276,8 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
     // the key found nothing pending, then home_pump took a change over USB before the
     // action runs here, or the active workspace or firmware.version does not match the default: converge first
     if (action == uint32_t(Action::continue_boot) &&
-        (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch() ||
-         xy_forever::mods_io::version_mismatch()))
+        (xy_forever::mods_io::unsaved() || xy_forever::usb_menu::content_reading() || // (saved pack changes not known)
+         xy_forever::mods_io::workspace_mismatch() || xy_forever::mods_io::version_mismatch()))
         action = uint32_t(Action::apply);
     const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::apply) ||
                        action == uint32_t(Action::apply_stay); // or its plan alone: held back the same
