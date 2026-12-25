@@ -28,11 +28,11 @@ export interface ModFile {
   readonly kind: string;
   /** '' for none. */
   readonly version: string;
-  /** The Open-XY interface it needs, "0.6"; '' when it can't be read. */
+  /** @internal The Open-XY interface it needs, "0.6"; '' when it can't be read. */
   readonly needs: string;
-  /** Its header's CRC-32, as the status files write it; '' when it can't be read. */
+  /** Its header's CRC-32 in 8 hex digits, to tell two files of one version apart; '' when it can't be read. */
   readonly crc32: string;
-  /** What is wrong with the file itself, or null. */
+  /** What is wrong with the file itself, in plain words, or null. */
   readonly problem: string | null;
 }
 
@@ -50,19 +50,23 @@ export interface ModStatus {
   readonly rows: ReadonlyMap<string, StatusRow>;
 }
 
+/** The mods on the OP-XY (installedMods); modProblems says why one of them did not load. */
 export interface InstalledMods {
+  /** One for each .xymod file, in the OP-XY's order. */
   readonly files: readonly ModFile[];
   readonly settings: ModSettings;
-  /** The audio and the GUI processor's status; null: not written yet, or unreadable. */
+  /** @internal The audio and the GUI processor's status; null: not written yet, or unreadable. */
   readonly audio: ModStatus | null;
+  /** @internal */
   readonly gui: ModStatus | null;
-  /** The packages skipped after a crash (state.json): their CRC-32s by mod. */
+  /** @internal The packages skipped after a crash (state.json): their CRC-32s by mod. */
   readonly skipped: ReadonlyMap<string, string>;
   /** Why Open-XY's next start loads no mod; null: it does. Once a start without mods has finished, the one after tries
    * them again, but not after crashes: those hold until crash.json is deleted. */
   readonly held: ModsHeld | null;
 }
-/** starts: its last two starts with mods were not finished. marker: a record of those is damaged (both: STARTING). crashes: two crashes with mods on that it blames on no mod (crash.json). */
+/** starts: its last two starts with mods were not finished. marker: a record of those is damaged. crashes: two crashes
+ * with mods on that it blames on no mod. letModsLoad ends each. */
 export type ModsHeld = 'starts' | 'marker' | 'crashes';
 
 /** Each processor's record of its unfinished starts, the audio one's first: either keeps every mod off on both. */
@@ -182,8 +186,9 @@ export function modsHeld(starting: readonly (Uint8Array | null)[], crash: Uint8A
   return starts.find((held) => held === 'starts') ?? starts.find(Boolean) ?? (crashesHeld(crash) ? 'crashes' : null);
 }
 
-/** Deletes the records that keep every mod off, as they are now, and nothing else: mods load again at the next start.
- * For crash.json that is the contract's acknowledgement of the crashes. */
+/** Ends what keeps every mod off (InstalledMods.held): deletes those records, as they are now, and nothing else, so mods
+ * load again at the next start. Ask first: a mod that crashed is still on. For crash.json that is the contract's
+ * acknowledgement of the crashes. */
 export async function letModsLoad(client: Client, options: CallOptions = {}): Promise<void> {
   const read = (path: string) => orMissing(client.readFile(path, options), null);
   const remove = (path: string) => orMissing(client.deleteFile(path, options), undefined);
@@ -191,7 +196,8 @@ export async function letModsLoad(client: Client, options: CallOptions = {}): Pr
   if (crashesHeld(await read(CRASH))) await remove(CRASH);
 }
 
-/** Everything the Mods page shows: one short read or two a package, and the small files beside them. */
+/** The mods on the OP-XY, whether they are on, and what Open-XY's last start said of them. Quick: one short read or two a
+ * package, and the small files beside them. */
 export async function installedMods(client: Client, options: CallOptions = {}): Promise<InstalledMods> {
   const read = (path: string) => orMissing(client.readFile(path, options), null);
   const files: ModFile[] = [];
@@ -222,7 +228,7 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
   return { files, settings, audio, gui, skipped, held };
 }
 
-/** The mods turned on at Open-XY's last start; null: it has not started yet, or left no readable status. */
+/** @internal The mods turned on at Open-XY's last start; null: it has not started yet, or left no readable status. */
 export function onAtLastStart({ audio, gui }: Pick<InstalledMods, 'audio' | 'gui'>): ReadonlySet<string> | null {
   const rows = (audio ?? gui)?.rows;
   return rows ? new Set([...rows].filter(([, row]) => row.reason !== 22).map(([id]) => id)) : null;

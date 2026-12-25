@@ -5,12 +5,12 @@ import { hex, sha256 } from './client.ts';
 import { isXyfError, orMissing } from './errors.ts';
 import type { Client, TransferOptions } from './client.ts';
 import type { FileSender } from './aside.ts';
-import { STOCK_ARCHIVE_SHA256, sendFirmwareFile } from './firmware.ts';
+import { STOCK_ARCHIVE_SHA256, STOCK_ID, sendFirmwareFile } from './firmware.ts';
 import { INBOX, inboxFiles } from './firmware-tfw.ts';
 import { follow, JobError, jobStatus } from './library.ts';
 import type { FollowOptions } from './library.ts';
 import { STOCK_SHA256 } from './open-xy-zip.ts';
-import { XYF_ROOT } from './paths.ts';
+import { LIBRARY_ROOT, XYF_ROOT } from './paths.ts';
 import { TYPE } from './v1.ts';
 
 const RECOVERY = `${XYF_ROOT}/recovery`;
@@ -88,6 +88,17 @@ export async function backupStockOs(client: Client, options: TransferOptions = {
   const data = await client.readFile(`${RECOVERY}/os.ldr`, options);
   if (hex(await sha256(data)) !== STOCK_SHA256) throw new Error('OS 1.2.1 did not verify. Check recovery again.');
   return data;
+}
+
+/** The original OS 1.2.1 (os.ldr) from the OP-XY itself, checked by SHA-256: the copy kept for recovery, else the
+ * library's. null: neither is there whole, so ask for the original .tfw. It is teenage engineering's: use it in the page,
+ * never store, log or send it on. */
+export async function readStockOs(client: Client, options: TransferOptions = {}): Promise<Uint8Array | null> {
+  for (const path of [`${RECOVERY}/os.ldr`, `${LIBRARY_ROOT}/${STOCK_ID}/os.ldr`]) {
+    const data = await orMissing(client.readFile(path, options), null);
+    if (data && hex(await sha256(data)) === STOCK_SHA256) return data;
+  }
+  return null;
 }
 
 export interface RestoreChoice {

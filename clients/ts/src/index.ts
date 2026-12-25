@@ -1,5 +1,6 @@
-// Public entry (browser and Node): connecting (Web Serial), the call layer, typed errors, files, firmware, packs,
-// settings, free space, the device's jobs, and the generated protocol module. Node's TCP transport: the `./node` entry.
+// Public entry (browser and Node): connecting (Web Serial), the call layer, typed errors, files, firmware, Open-XY's
+// mods, packs, settings, free space, the device's jobs, and the generated protocol module. Node's TCP transport: the
+// `./node` entry.
 // Developer commands and the raw link: the `./dev` entry (unstable). Test-only commands exist in none (src/v1.ts leaves them out). Only what another
 // app needs is here; strings and values only XY Forever's own web app uses: `./app` (workspace only, unpublished).
 export { Client, OLDEST_PROTOCOL, RESEND_MS, UPDATE_COMMANDS, hex, sha256 } from './client.ts';
@@ -64,12 +65,18 @@ export {
   backupStockOs,
   checkRecovery,
   previewRestore,
+  readStockOs,
   recoverySupported,
   supplyRecovery,
 } from './recovery.ts';
 export type { RecoveryStatus, RestoreChoice } from './recovery.ts';
 export { STOCK_SHA256, defaultOpenXyName, isZipData, parseOpenXyZip } from './open-xy-zip.ts';
 export type { OpenXyBundle } from './open-xy-zip.ts';
+export { checkMods, readXymod, sendMods, setMods } from './open-xy-mods.ts';
+export type { ModSettings, SendModsOptions } from './open-xy-mods.ts';
+export { installedMods, letModsLoad, modProblems } from './open-xy-installed.ts';
+export type { InstalledMods, ModFile, ModsHeld } from './open-xy-installed.ts';
+export { startFirmware } from './start.ts';
 export {
   MAX_PACKS,
   TFW_HEAD,

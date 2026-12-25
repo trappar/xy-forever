@@ -46,7 +46,7 @@ export interface OpenXyBundle {
   readonly loader: boolean;
   /** Loadable mods by ID: each one's .xymod package. Empty for a build without the loader. */
   readonly mods: ReadonlyMap<string, Uint8Array>;
-  /** The numbers layout.json has for them. */
+  /** @internal The numbers layout.json has for them. */
   readonly numbers: ReadonlyMap<string, ModNumbers>;
   /** Machine ids from layout.json's selected list, or [] when layout.json is absent. */
   readonly machines: readonly string[];

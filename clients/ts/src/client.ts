@@ -840,10 +840,11 @@ export class Client {
   /**
    * Boots the startup firmware as m4 on the menu does: the saved changes (content packs) are applied first, on the
    * menu's progress screen (menu.converge mode 0 reports it), then the menu closes and the link drops. Or a dry run of
-   * that boot. busy while a save is still written: try again.
+   * that boot. Sent once the device is not busy (waited: a pick's save). startFirmware follows it to its end.
    */
   async continueBoot(options: CallOptions & { dryRun?: boolean } = {}): Promise<void> {
-    await this.call('menu.continue', { mode: options.dryRun ? 1 : 0 }, options);
+    const { dryRun, ...call } = options;
+    await this.waited('menu.continue', { mode: dryRun ? 1 : 0 }, call);
   }
 
   /**

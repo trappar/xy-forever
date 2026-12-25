@@ -1407,7 +1407,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         ['rust', xymod('rust')],
         ['silt', xymod('silt')],
       ]);
-      await sendMods(client, packages, {}, undefined, (id) => failed.push(id)).finally(() => write.mockRestore());
+      await sendMods(client, packages, { onFailed: (id) => failed.push(id) }).finally(() => write.mockRestore());
       expect(failed).toEqual(['rust']);
       expect(existsSync(host(`${mods}/silt.xymod`))).toBe(true);
       await enableMods(client, ['silt']);

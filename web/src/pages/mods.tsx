@@ -3,20 +3,10 @@
 // checked, sent and turned on. A mod that is on and did not load at the last start says why (modProblems).
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { isZipData } from 'xy-forever';
-import {
-  MAX_XYMOD,
-  checkMods,
-  enableMods,
-  letModsLoad,
-  loaderMissing,
-  modProblems,
-  onAtLastStart,
-  readXymod,
-  removeOldMods,
-  sendMods,
-} from 'xy-forever/app';
-import type { InstalledMods, OldMods } from 'xy-forever/app';
+import { checkMods, isZipData, letModsLoad, modProblems, readXymod, sendMods, setMods } from 'xy-forever';
+import { MAX_XYMOD, loaderMissing, onAtLastStart, removeOldMods } from 'xy-forever/app';
+import type { InstalledMods } from 'xy-forever';
+import type { OldMods } from 'xy-forever/app';
 import { Button } from '@/components/ui/button.tsx';
 import { RadioGroup, RadioGroupPrimitive } from '@/components/ui/radio-group.tsx';
 import {
@@ -128,18 +118,15 @@ export default function ModsPage() {
       if (!mods.size) return;
       sendingAt(title, 0);
       await checkMods(client, packages.keys());
-      await sendMods(
-        client,
-        packages,
-        {},
-        (done, total) => sendingAt(title, done / total),
-        (id, error) => {
+      await sendMods(client, packages, {
+        onProgress: (done, total) => sendingAt(title, done / total),
+        onFailed: (id, error) => {
           refused.push({ file: mods.get(id)!.file, why: sentence(errorText(error)) });
           packages.delete(id);
         },
-      );
+      });
       if (!packages.size) return;
-      const on = await enableMods(client, packages.keys());
+      const on = await setMods(client, new Map([...packages.keys()].map((id) => [id, true])));
       modsAdded(client, packages.keys());
       const names = packages.size === 1 ? mods.get([...packages.keys()][0]!)!.file : `${packages.size} mods`;
       setDone(

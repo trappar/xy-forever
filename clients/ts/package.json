@@ -45,13 +45,15 @@
   },
   "files": [
     "dist",
-    "docs/files.md"
+    "docs/files.md",
+    "docs/open-xy.md",
+    "docs/open-xy.mjs"
   ],
   "engines": {
     "node": ">=22.4"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/browser-file.ts",
     "prepack": "pnpm run build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"

@@ -2,10 +2,10 @@
 // (installedMods), and a mod switched on or off: shown at once and saved to settings.json; Open-XY reads it at its next
 // start. Switches made while a save runs go together in the next one (a write takes the OP-XY a moment).
 import { MutationObserver, useQuery } from '@tanstack/react-query';
-import { findOldMods, installedMods, onAtLastStart, setMods } from 'xy-forever/app';
-import type { InstalledMods, OldModList } from 'xy-forever/app';
-import { isXyfError } from 'xy-forever';
-import type { Client } from 'xy-forever';
+import { installedMods, isXyfError, setMods } from 'xy-forever';
+import type { Client, InstalledMods } from 'xy-forever';
+import { findOldMods, onAtLastStart } from 'xy-forever/app';
+import type { OldModList } from 'xy-forever/app';
 import { device, queryClient } from '@/link/device.ts';
 import { reread, rereadStopped, showChange } from '@/manage/shown.ts';
 
