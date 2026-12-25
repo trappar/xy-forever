@@ -36,7 +36,8 @@ Nothing asks for confirmation: a change is saved at once and can be undone until
 **m4** boots, applying any changes first; so does the next start. **SHIFT + m4** only applies them. Only uninstall asks you to hold m4.
 
 The battery is in the top right corner of every page: how full it is in six steps, a bolt while it charges, red when it
-is low. **USB** and **MTP** light up left of it while a computer uses them. If a page says **powering your computer:
+is low. **USB** and **MTP** show left of it while a computer uses them, then **shift** while you hold SHIFT. Home shows none
+of them while it checks storage. If a page says **powering your computer:
 replug USB**, the OP-XY is charging your computer and emptying its own battery: unplug the USB cable and plug it in
 again. The screen saver says it too.
 

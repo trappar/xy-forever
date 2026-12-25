@@ -1,6 +1,7 @@
 """Menu state machine + view on the host: actions and visible-row bounds."""
 
 import unittest
+from array import array
 from pathlib import Path
 
 import ui_preview as P
@@ -77,10 +78,77 @@ class UiFlowTest(unittest.TestCase):
                 self.assertEqual(len(changed), 32, view)  # the dot: 6 x 6 less its 4 corners
                 self.assertEqual({shots[0][i] for i in changed}, {0xFCC3}, view)  # tone::accent
                 cols = {P.WIDTH - 1 - i // P.STRIDE for i in changed}
-                self.assertGreater(min(cols), 300, view)  # top right, beside the header's text
+                self.assertGreater(min(cols), 240, view)  # between the logo and the header's text
         finally:
             lib.flow_storage(1)
             lib.flow_wait_phase(0)
+
+    def test_the_marks_stack_to_the_left_in_every_header(self):
+        """Battery, USB, MTP, SHIFT, from the right: one that is off leaves no gap, on home and on a page, each centred in the
+        header. A page's detail and home's "storage unavailable" stand left of the last one; a storage wait has no marks at all.
+        Drawn over the frame before, a frame is the same as on a clean screen."""
+        lib = self.lib
+        widths = {'battery': 28, 'usb': 30, 'mtp': 30, 'shift': 40}
+
+        def lit(line, start, end=P.WIDTH):
+            return {(x, y) for x in range(start, end) for y in range(line) if self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]}
+
+        def show(on):
+            lib.ui_chrome(b'v0.1.0', ('usb' in on) | ('mtp' in on) << 1, b'')
+            lib.ui_battery(61 if 'battery' in on else -1, False)
+            lib.flow_hold(P.SHIFT, int('shift' in on))
+            lib.flow_draw(self.fb, b'')
+            over = list(self.fb)
+            self.fb[:] = array(self.fb.typecode, [0xFFFF]) * len(self.fb)
+            lib.flow_draw(self.fb, b'')
+            self.assertEqual(over, list(self.fb), on)
+            return over
+
+        def check(on, line, start):
+            """The marks lit are on's, 4 px apart, the last ending at 476; the columns lit from start to the detail's end."""
+            left, want = 480, set()
+            for name in on:
+                left -= widths[name] + 4
+                want |= set(range(left, left + widths[name]))
+            left = min(want, default=482)  # (none: the detail ends at 474)
+            found = lit(line, left)
+            self.assertEqual({x for x, _ in found}, want, on)
+            if want:
+                rows = [y for _, y in found]
+                self.assertEqual((min(rows), max(rows)), ((line - 14) // 2, (line + 12) // 2), on)
+            text = {x for x, _ in lit(line, start, left)}
+            if text:
+                self.assertIn(left - max(text), range(8, 12), on)
+            return text
+
+        sets = [[n for i, n in enumerate(widths) if bits >> i & 1] for bits in (15, 0, 9, 11, 8, 13, 2, 7, 4, 1, 14)]
+        lib.flow_start(1)
+        lib.flow_home(b'OP-XY 1.2.1', 0, 0)
+        self.addCleanup(lib.ui_chrome, b'v0.1.0', 0, b'')
+        self.addCleanup(lib.ui_battery, -1, False)
+        self.addCleanup(lib.flow_storage, 1)
+        for on in sets:
+            show(on)
+            self.assertFalse(check(on, 44, 230), on)
+        for view in (3, 4, 5):  # a wait: its text and dot alone, at the right edge
+            lib.flow_storage(view)
+            quiet = show([])
+            self.assertTrue(check([], 44, 230))
+            for on in sets:
+                self.assertEqual(show(on), quiet, (view, on))
+        lib.flow_storage(6)  # unavailable: it stays, so the marks do; no shift mark where it doesn't fit
+        for on in sets:
+            show(on)
+            text = check(on[:3], 44, 230) if len(on) == 4 else check(on, 44, 230)
+            self.assertGreaterEqual(min(text), 236, on)
+        lib.flow_storage(1)
+        show([])
+        lib.flow_packs([(b'snaps', 3)], [b'', b'', b'', b''], b'1856.0 MiB free', b'')
+        lib.flow_turn(1, 1)
+        lib.flow_key(P.KNOB1)  # Content
+        for on in sets:
+            show(on)
+            self.assertTrue(check(on, 26, 100), on)
 
     def test_every_screen_draws_and_actions_flow(self):
         self.lib.flow_start(1)

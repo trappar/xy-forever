@@ -53,6 +53,7 @@ struct Frame {
     const char* title;            // 0: the logo (home, with its taller header)
     const char* detail;           // right-aligned in the header (0: none); detail_bad: in accent
     bool detail_bad, shift;       // shift: SHIFT is held (the mark; the labels are its)
+    bool no_marks;                // the header without its marks, the shift mark included (a storage wait)
     const Column* columns;
     uint32_t column_count;
     const char* empty;            // a list with no rows says this instead
@@ -60,7 +61,7 @@ struct Frame {
     const char* foot;
     const char* labels[4];        // m1-m4
     uint32_t lit;                 // bit i: labels[i] is an action (white), else grey
-    const Chrome* chrome;         // the USB and MTP marks; the activity takes the bottom line
+    const Chrome* chrome;         // the marks; the activity takes the bottom line
     int* list_keep; // 0, or the list column's width kept between frames: it never narrows (the Content page's
                     // values stay put while file names give way to pack names)
 };
@@ -70,7 +71,7 @@ uint32_t frame_rows(const Frame& f);
 // f with its title and chrome and nothing else: the caller sets what its page shows, then draw_frame.
 void blank_frame(Frame& f, const char* title, const Chrome* chrome);
 void draw_frame(uint16_t* fb, const Frame& f);
-// The right edge of f's detail: on a page left of the marks' places.
+// The right edge of f's detail: left of the marks that are on, else the header's own.
 int detail_right(const Frame& f);
 // holding m4 (the guide's undo or uninstall prompt) over the page drawn: the page dimmed, a dark band with the title filling
 // from the left (done of steps), an orange x, the line under it (sub) and m4's label.

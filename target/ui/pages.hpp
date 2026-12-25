@@ -6,7 +6,7 @@
 namespace xyf { namespace ui {
 // What every page shows besides its own content. usb: a host is talking serial frames (the USB mark,
 // top right); mtp: an MTP command within 5 s or a transfer running (the MTP mark, left of the USB
-// mark's place); activity: what a host command, a job started over USB or MTP is doing ("USB: installing
+// mark); activity: what a host command, a job started over USB or MTP is doing ("USB: installing
 // XY Forever", "USB: saving changes"; null: nothing), on the home page right-aligned under the marks, on the other pages
 // in place of the hint line; version: the release version ("v0.1.0"), on the home page only; image: the
 // running image ("image f458e3cc"), on the Info page. A null Chrome: none.
@@ -23,12 +23,10 @@ struct Chrome {
 };
 // The battery mark: how full (1 to battery_steps), whether it charges, whether it is low (battery.hpp mark).
 enum BatteryMark : uint32_t { battery_steps = 6, battery_level = 7, battery_charging = 8, battery_low = 16 };
-// The marks: "MTP" and "USB" in black on accent boxes, then the battery, whose right edge is at right; as tall as the shift
-// mark. Each has its fixed place: a mark that is off is not drawn and nothing moves (USB and MTP are always available, lit
-// only while active). marks_w: the width all three take.
-static const int mark_w = 30, battery_w = 28, mark_h = 14, mark_gap = 4,
-                 marks_w = 2 * mark_w + battery_w + 2 * mark_gap;
-void marks(uint16_t* fb, int right, int y, const Chrome& chrome);
+// The marks, stacked to the left from right: the battery, USB, MTP ("USB" and "MTP" in black on accent boxes) and SHIFT
+// (white; while shift). One that is off takes no room. The left edge of the last one, right when none is on; fb 0: only that.
+static const int mark_w = 30, battery_w = 28, shift_w = 40, mark_h = 14, mark_gap = 4;
+int marks(uint16_t* fb, int right, int y, const Chrome& chrome, bool shift = false);
 // floor(a * b / c) without a hardware/library divide; c == 0 -> 0.
 uint32_t scale(uint32_t a, uint32_t b, uint32_t c);
 }}

@@ -346,7 +346,7 @@ class Progress(unittest.TestCase):
             ):
                 lib.ui_chrome(b'build 186', usb, line)
                 lib.mods_update(fb)
-                self.assertEqual(self.pixel(396, 199) == ACCENT, bool(usb))  # (its edge: lit hollow too)
+                self.assertEqual(self.pixel(428, 199) == ACCENT, bool(usb))  # (its edge: lit hollow too)
                 self.assertNotEqual(self.pixel(P.WIDTH - 10, 12), ACCENT)  # never beside the step
                 self.assertEqual(
                     any(self.pixel(x, y) == TONE_ACCENT for x in range(8, 60) for y in range(174, 190)), bool(line)
