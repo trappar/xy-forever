@@ -46,7 +46,7 @@ TEST_CASE("menu state machine") {
     menu::start(s, &cat);
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_firmware));
     REQUIRE(!strcmp(menu::boot_label(s), "OP-XY 1.2.1"));
-    // home is firmware, content, mods, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
+    // home is firmware, content, (mods, changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
     // - / +, the other knobs and m1-m3 do nothing here.
     REQUIRE((menu::main_items == 5 && menu::item_content == 1 && menu::item_changes == 3 && menu::item_settings == 4 &&
              !strcmp(menu::main_label(s, menu::item_content), "content") &&
@@ -67,7 +67,24 @@ TEST_CASE("menu state machine") {
     REQUIRE(turn(s, 2, 1) == Action::none);
     s.base_marks = 0;
     s.firmware = &cat.items[2];
+    // the mods row only while an Open-XY starts next: it comes and goes as knob 2 picks, a selection on it moves to
+    // the row before it; none chosen: no row
     uint32_t rows[menu::main_items];
+    REQUIRE((menu::home_rows(s, rows) == 3 && rows[2] == menu::item_settings));
+    cat.items[0].kind = store::kind_open_xy;
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && menu::home_rows(s, rows) == 4 && rows[2] == menu::item_mods));
+    s.main_selected = menu::item_mods;
+    for (uint8_t kind : {store::kind_unknown, store::kind_official, store::kind_unverified, store::kind_custom}) {
+        cat.items[0].kind = kind;
+        REQUIRE((menu::home_rows(s, rows) == 3 && menu::home_index(s, rows, 3) == 1));
+    }
+    s.firmware = 0;
+    s.unchosen = true;
+    REQUIRE(menu::home_rows(s, rows) == 3);
+    s.unchosen = false;
+    s.firmware = &cat.items[2];
+    s.main_selected = menu::item_firmware;
+    cat.items[2].kind = store::kind_open_xy;
     REQUIRE(menu::home_rows(s, rows) == 4); // no changes: no Changes row
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::none)); // knob 2: the firmware row's only
@@ -319,7 +336,7 @@ TEST_CASE("Changes: home's count, the list, holding m4 undoes a row, refusals be
     menu::start(s, &cat);
     s.storage = menu::storage_ready;
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 4);
+    REQUIRE(menu::home_rows(s, rows) == 3);
     // The caller's list: three rows; home gets the Changes row, its count the caller's.
     static const char* const titles[] = {"alpha", "beta", "firmware"};
     static const char* const values[] = {"on", "off", "OP-XY 1.2.5"};
@@ -329,7 +346,7 @@ TEST_CASE("Changes: home's count, the list, holding m4 undoes a row, refusals be
     s.change_values = values;
     s.change_keeps = keeps;
     s.pending = true;
-    REQUIRE((menu::home_rows(s, rows) == 5 && rows[3] == menu::item_changes &&
+    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_changes &&
              !strcmp(menu::main_label(s, menu::item_changes), "changes")));
     s.main_selected = menu::item_changes;
     REQUIRE(press(s, menu::key_knob1) == Action::redraw);
@@ -461,6 +478,7 @@ TEST_CASE("home and Settings rows: no mods section, no safe boot") {
     strcpy(cat.items[0].id, "opxy-121");
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
     cat.items[0].flags = 1;
+    cat.items[0].kind = store::kind_open_xy;
     menu::State s;
     menu::start(s, &cat);
     uint32_t rows[menu::main_items];

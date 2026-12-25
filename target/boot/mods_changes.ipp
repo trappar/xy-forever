@@ -50,11 +50,6 @@ bool base_doomed(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && i < c->count && pack_marked(c->items[i].id) && !base_kept(i);
 }
-// Library entry i is an official OP-XY firmware: it loads no mods, so their changes wait for Open-XY's next start.
-bool no_mods(uint32_t i) {
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    return c && i < c->count && c->items[i].kind == xyf::store::kind_official;
-}
 // The plan the list counts: a base picked and not written yet (startup_next) as written. Against the record as read,
 // the
 // record's base alone differed, so undoing a firmware row (its base picked again) showed "other changes" until the
@@ -107,7 +102,8 @@ void changes_compute(const char* base, uint32_t ops) {
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);
     planned_changes = xch::total(l);
     const xyf::open_xy::Table* const mods = usb_menu::open_xy_mods();
-    if (!mods || xyf::open_xy::fixed(*mods) || no_mods(b)) return;
+    if (!mods || xyf::open_xy::fixed(*mods) || !xyf::menu::loads_mods(c && b < c->count ? &c->items[b] : 0))
+        return; // (their changes wait for an Open-XY)
     for (uint32_t i = 0; i != mods->files; ++i) {
         const xyf::open_xy::Row& r = mods->rows[mods->order[i]];
         if (xyf::open_xy::on(r) != xyf::open_xy::was(r))

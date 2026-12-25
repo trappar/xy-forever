@@ -286,7 +286,6 @@ bool menu_state(xyf::menu::State& a) {
             if (pack_marked(c->items[i].id)) doomed |= 1u << i;
             if (!base_kept(i)) deletable |= 1u << i;
         }
-        a.mods_elsewhere = no_mods(b);
         home_moved =
             firmware != a.firmware || marks != a.home_marks || doomed != a.base_marks || deletable != a.base_deletable;
         a.base_marks = doomed;

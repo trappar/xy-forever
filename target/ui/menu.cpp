@@ -55,14 +55,14 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     uint32_t n = 0;
     rows[n++] = item_firmware;
     rows[n++] = item_content;
-    rows[n++] = item_mods;
+    if (loads_mods(next_startup(s))) rows[n++] = item_mods; // only while an Open-XY starts next
     if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
     rows[n++] = item_settings;
     return n;
 }
 
 uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
-    uint32_t at = 0; // a row gone (changes, its last change undone): the one before it (mods), not settings
+    uint32_t at = 0; // a row gone (changes, its last change undone; mods, another firmware picked): the one before it
     for (uint32_t i = 0; i != n; ++i)
         if (rows[i] <= s.main_selected) at = i;
     return at;

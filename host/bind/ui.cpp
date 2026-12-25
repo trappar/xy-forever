@@ -217,6 +217,7 @@ void bind_flow(nb::module_ m) {
         item = {};
         name.copy(item.name, sizeof(item.name) - 1);
         version.copy(item.version, sizeof(item.version) - 1);
+        item.kind = name == "Open-XY" ? store::kind_open_xy : store::kind_official;
         flow_state.firmware = text.empty() ? nullptr : &item;
         flow_state.home_marks = marks;
         flow_state.changes_count = changes;
@@ -267,11 +268,11 @@ void bind_flow(nb::module_ m) {
                               text_or_empty(flow_state.pack_result));
     });
     // the Mods page as usb_menu_open_xy.cpp leaves it once read: settings.json's text, the files (name without .xymod,
-    // bytes), the two status files' texts; elsewhere: the next boot starts a firmware without mods. Then the selection,
+    // bytes), the two status files' texts. Then the selection,
     // the mods that are on, whether a turn waits for its save, and the line (why one can't be turned on).
     m.def(
         "flow_mods",
-        [](nb::bytes settings, nb::list files, nb::bytes audio, nb::bytes gui, bool elsewhere, bool held) {
+        [](nb::bytes settings, nb::list files, nb::bytes audio, nb::bytes gui, bool held) {
             namespace ox = xyf::open_xy;
             static ox::Table table;
             static ui::Cell cells[menu::mods_columns * ox::max_files];
@@ -296,9 +297,8 @@ void bind_flow(nb::module_ m) {
             flow_state.mods = &table;
             flow_state.mods_cells = cells;
             flow_state.mods_edited = false;
-            flow_state.mods_elsewhere = elsewhere;
         },
-        nb::arg(), nb::arg(), nb::arg(), nb::arg(), nb::arg(), nb::arg("held") = false);
+        nb::arg(), nb::arg(), nb::arg(), nb::arg(), nb::arg("held") = false);
     m.def("flow_mods_state", [] {
         nb::list on;
         for (uint32_t i = 0; flow_state.mods && i != flow_state.mods->files; ++i) {

@@ -27,10 +27,6 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
     out[at] = 0;
     return out;
 }
-const catalog::Item* next_startup(const State& s) { // the base the next boot starts
-    if (s.firmware || s.unchosen) return s.firmware;
-    return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
-}
 const char* storage_detail(uint32_t storage) {
     switch (storage) {
     case storage_starting: return "storage is starting";
@@ -296,9 +292,6 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         columns[2].list = false;
         f.column_count = mods_columns;
     }
-    bool open_xy_here = !t || t->has_status; // it started once, or is in the library
-    for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i)
-        open_xy_here = open_xy_here || s.catalog->items[i].kind == store::kind_open_xy;
     f.detail = !mod && t && t->more ? "some files not shown" : 0;
     f.line = s.mods_line                       ? s.mods_line :
              s.mods_note                       ? s.mods_note :
@@ -309,10 +302,7 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
              t->settings == open_xy::s_unread  ? "Open-XY's settings can't be read." :
              t->settings == open_xy::s_damaged ? "Open-XY's settings are damaged: every mod is off." :
                                                  0;
-    f.foot = mod           ? 0 :
-             !open_xy_here ? "mods run in Open-XY: add it to the library" :
-             t && !count   ? "copy .xymod files to open-xy/modules/ over USB" :
-                             0;
+    f.foot = !mod && t && !count ? "copy .xymod files to open-xy/modules/ over USB" : 0;
     ui::draw_frame(fb, f);
 }
 // Changes (change . its new value, in accent; m4 undoes the selected one).

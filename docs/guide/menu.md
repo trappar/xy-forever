@@ -25,8 +25,8 @@ The menu works like the OP-XY's own screens. Each page labels what the four butt
 ## Home
 
 One row per part of your setup, with its value: **firmware** (the startup firmware), **content** (packs on),
-**mods** (Open-XY's mods on), **changes** (only while there are any) and **settings**. An orange dot after a row means the next boot changes
-something there.
+**mods** (Open-XY's mods on; only while the startup firmware is an Open-XY), **changes** (only while there are any) and
+**settings**. An orange dot after a row means the next boot changes something there.
 
 With no startup firmware chosen, the firmware row says **choose a firmware**: turn knob 2 on it to pick one. Until you
 do, m4 starts nothing and a plain power-on opens the menu. The first firmware you add to an OP-XY that has none is
@@ -77,7 +77,8 @@ Turning a pack off never deletes it.
 ## Mods
 
 The mods Open-XY loads from files of their own ([`.xymod`](open-xy.md#builds-with-loadable-mods)), each on or off, with
-what kind it is.
+what kind it is. Other firmware loads none, so the row is on home only while the startup firmware is an Open-XY; your mods
+and their settings stay as they are meanwhile.
 
 - **Knob 1** moves through the mods; its push opens a mod's page (kind, version).
 - **Knob 2** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.
@@ -98,7 +99,7 @@ deletes one. If a newer Open-XY wrote the mod settings, the page shows them but 
 ## Changes
 
 Lists what the next boot will change: the firmware to switch to, packs to turn on, off or delete, mods to turn on or
-off. **m4** on a row undoes that change. Mods aren't listed while the startup firmware is an official one, which loads none. If a boot was stopped part way, only what's left is listed.
+off. **m4** on a row undoes that change. Mods are listed only while the startup firmware is an Open-XY. If a boot was stopped part way, only what's left is listed.
 
 ## Booting and progress
 

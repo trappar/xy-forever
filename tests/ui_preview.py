@@ -129,7 +129,7 @@ def mods_example(lib, settings=None, held=False):
     files[6] = (b'glass', files[6][1][:-4])  # cut short
     on = ['tide', 'paper', 'loose', 'bus', 'quiet']
     ran = {'tide': 0, 'paper': 0, 'bus': 0, 'quiet': 10, 'water': 0}
-    lib.flow_mods(settings if settings is not None else mod_settings(on), files, mod_status(ran), b'', False, held=held)
+    lib.flow_mods(settings if settings is not None else mod_settings(on), files, mod_status(ran), b'', held=held)
 
 
 def main():
@@ -253,12 +253,13 @@ def product_previews(lib, fb, out=None):
     lib.flow_packs(packs, facts, b'1890.2 MiB free', b'')
     lib.flow_turn(1, 2)
     save('content-marked.png')
-    # Mods: reading, none, without Open-XY, the list (one that did not load, one whose file is bad, one turned on since), a
+    # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is bad, one turned on since), a
     # mod's page with why it did not load, turning on a bad file refused, damaged settings, a newer Open-XY's.
     start()
+    lib.flow_home(b'Open-XY 0.0.9', 0, 0)
     row(2)
     save('mods-reading.png')
-    lib.flow_mods(b'', [], b'', b'', False)
+    lib.flow_mods(b'', [], b'', b'')
     save('mods-none.png')
     mods_example(lib)
     save('mods.png')
@@ -297,7 +298,7 @@ def product_previews(lib, fb, out=None):
     # Changes: each change and its new value; m4 undoes the selected one.
     start(2)
     lib.flow_changes([(b'Douglas Carr', b'on', b' stays off.'), (b'Old pack', b'delete', b' is kept.')])
-    row(3)
+    row(2)
     save('changes.png')
     # Settings: a section's settings and values, About's facts, a section's page, a setting's page (its values and what
     # the selected one does), the screen saver's.

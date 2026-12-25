@@ -44,7 +44,7 @@ class UiFlowTest(unittest.TestCase):
         dp = test_device_pass.dp
         lib = self.lib
         lib.flow_start(1)
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0)
+        lib.flow_home(b'Open-XY 0.0.9', 0, 0)
         lib.flow_turn(1, -9)
         for row in range(4):
             lib.flow_draw(self.fb, b'')
@@ -91,10 +91,10 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_key(M4), CONTINUE)
 
     def test_home_menu_has_no_uninstall_row(self):
-        """Home is firmware, content, mods, settings (changes only while there are some): knob 1 stops at both ends,
+        """Home is firmware, content, settings (changes only while there are some): knob 1 stops at both ends,
         the other knobs, - / +, PLAY and m1-m3 do nothing there."""
         self.lib.flow_start(1)
-        self.assertEqual((self.lib.flow_turn(1, 3), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
+        self.assertEqual((self.lib.flow_turn(1, 2), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
         self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (NONE, SETTINGS_ROW))
         for key in (PLUS, MINUS, PLAY, STOP, M1, 7, 8, KNOB1 + 1):
             self.assertEqual(self.lib.flow_key(key), NONE, key)
@@ -106,9 +106,14 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_home(b'', 0, 0)
 
     def test_home_and_settings_rows(self):
-        """Home is firmware, content, mods, settings, Settings has no mods section, SHIFT + m4 does
-        nothing without changes and applies them with some; every page still draws."""
+        """Home is firmware, content, mods (only while an Open-XY starts next), settings, Settings has no mods section,
+        SHIFT + m4 does nothing without changes and applies them with some; every page still draws."""
         self.lib.flow_start(1)
+        self.drawn()
+        for row in (CONTENT_ROW, SETTINGS_ROW):
+            self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, row))
+        self.lib.flow_turn(1, -9)
+        self.lib.flow_home(b'Open-XY 0.0.9', 0, 0)
         self.drawn()
         for row in (CONTENT_ROW, MODS_ROW, SETTINGS_ROW):
             self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, row))
@@ -352,7 +357,7 @@ class UiFlowTest(unittest.TestCase):
             (b'screen saver', b'off', b' stays 5 min.'),
         ]
         self.lib.flow_changes(rows)
-        self.assertEqual((self.open_row(CHANGES), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
+        self.assertEqual((self.open_row(CHANGES - 1), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
         save('changes.png')
         self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # the base: the caller says why
         self.assertEqual(self.lib.flow_change_state(), (0, 0, False))

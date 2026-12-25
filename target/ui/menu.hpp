@@ -164,14 +164,14 @@ struct State {
     // The caller (usb_menu_open_xy.cpp) sets every pass: mods (0 until they are read), mods_cells (room to draw the
     // rows: too many for the stack), mods_note (a save's line). The keys turn a mod in the table itself, so no click is
     // lost while storage works, and set mods_edited (the caller saves the change and clears it) and mods_line (why a
-    // mod can't be turned on). mods_elsewhere (mods_io's): the next boot starts a firmware that loads no mods.
+    // mod can't be turned on).
     open_xy::Table* mods;
     void* mods_cells;
     const char* mods_note;
     const char* mods_line;
     char mods_text[open_xy::problem_bytes];
     uint32_t mods_selected, mod_fact;
-    bool mods_edited, mods_elsewhere;
+    bool mods_edited;
     // what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
     // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
     // entry, 4 none, 5 the upgrade entry, 6 OS 1.2.1 with incomplete factory content, 7 failed check,
@@ -229,9 +229,16 @@ inline uint32_t mod_rows(const State& s) {
     const open_xy::Row* r = selected_mod(s);
     return r && open_xy::has_version(*r) ? mod_facts : mod_facts - 1;
 }
+// The firmware the next boot starts (0: none chosen), as home's firmware row names it.
+inline const catalog::Item* next_startup(const State& s) {
+    if (s.firmware || s.unchosen) return s.firmware;
+    return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
+}
+// Whether firmware loads mods from files: an Open-XY. (Its record does not tell an older one with its mods built in.)
+inline bool loads_mods(const catalog::Item* firmware) { return firmware && firmware->kind == store::kind_open_xy; }
 // The next Open-XY start loads it, or no longer does.
 inline bool mod_changes(const State& s, const open_xy::Row& r) {
-    return !s.mods_elsewhere && !open_xy::fixed(*s.mods) && open_xy::on(r) != open_xy::was(r);
+    return loads_mods(next_startup(s)) && !open_xy::fixed(*s.mods) && open_xy::on(r) != open_xy::was(r);
 }
 inline bool pack_deletable(const State& s) { return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags; }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms

@@ -5,6 +5,7 @@ themselves: tests/native/open_xy_mods_test.cpp; the pages: tests/test_ui_mods.py
 
 import json
 import re
+import shutil
 import unittest
 
 import pytest
@@ -33,6 +34,9 @@ class ModsPage(I.PackSetup):
         image = (entry / 'os.ldr').read_bytes()
         if 'official' not in name:  # the startup firmware is an Open-XY
             (entry / 'manifest.json').write_bytes(firmware_document('Open-XY', '0.0.9', 'open-xy', image))
+        else:
+            other = shutil.copytree(entry, entry.parent / 'oxy')
+            (other / 'manifest.json').write_bytes(firmware_document('Open-XY', '0.0.9', 'open-xy', image))
         self.settings = self.root / 'open-xy/settings.json'
         if 'no_folder' in name:
             return
@@ -77,6 +81,9 @@ class ModsPage(I.PackSetup):
 
     def changes(self, want):
         self.until(lambda: (self.lines('] menu: changes ') or [''])[-1] == want, want, 100)
+
+    def rows(self, want):
+        self.until(lambda: (self.lines('] menu: rows ') or [''])[-1].startswith(want + ' |'), want, 100)
 
     def test_on_off_undo_and_the_save_before_a_boot(self):
         before = json.loads(self.settings.read_bytes())
@@ -203,11 +210,32 @@ class ModsPage(I.PackSetup):
         self.sim.advance(3000)
         self.assertFalse((self.root / 'open-xy').exists())
 
-    def test_an_official_startup_firmware_lists_no_mod_changes(self):
-        self.open_mods()
-        self.press(ON)
+    def test_the_row_is_there_only_for_an_official_and_an_open_xy_in_turn(self):
+        """Home's mods row while the startup firmware is an Open-XY: gone at once when knob 2 or a computer picks an official
+        one, with the changes it had; an open Mods page goes on working and saves. The mods' files never change."""
+        files = {p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}
+        self.until(lambda: self.lines('] mods: '), 'the mods read', 100)
+        self.rows('firmware content settings')
+        self.pick_on_home('opxy-121-stock', 'knob2+')  # official too
+        self.rows('firmware content changes settings')
+        self.pick_on_home('oxy', 'knob2+')
+        self.rows('firmware content mods changes settings')  # changes: the firmware
+        self.press(*self.home_row('mods'), ON)
+        self.page(9, 4, 'glass')
         self.saved([*STARTED, 'glass'])
+        self.assertEqual(self.taken(lambda: self.dev.set_startup('opxy-121')), ids.S_OK)  # a computer, the page open
+        self.rows('firmware content settings')
         self.changes('No changes:')
+        self.press(NEXT, ON)
+        self.page(9, 5, 'grit')
+        self.press(M1)
+        self.saved([*STARTED, 'glass', 'grit'])
+        self.press(CLICK1)  # home selects the row before the one gone
+        self.until(lambda: self.lines('] menu: screen ')[-1].startswith('5 '), 'Content', 100)
+        self.press(M1)
+        self.assertEqual(self.taken(lambda: self.dev.set_startup('oxy')), ids.S_OK)
+        self.rows('firmware content mods changes settings')
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}, files)
 
     def test_many_mods(self):
         """121 files: read in the background, no pass long; every row reached."""
