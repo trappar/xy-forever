@@ -276,8 +276,9 @@ TEST_CASE("the last start: what was on, why a mod did not load") {
     CHECK(last(refused + std::string("6") + crc, "2.0") == "It was made for an older Open-XY.");
     CHECK(last(refused + std::string("6") + crc, "0.9") == "It needs a newer Open-XY.");
     CHECK(last(refused + std::string("6") + crc, "x") == "It was made for another version of Open-XY.");
-    for (const char* offers : {"1.0", "1.2", "x"}) // a minor that differs is always a newer one
-        CHECK(last(refused + std::string("7") + crc, offers) == "It needs a newer Open-XY.");
+    CHECK(last(refused + std::string("7") + crc, "1.0") == "It needs a newer Open-XY.");
+    CHECK(last(refused + std::string("7") + crc, "1.10") ==
+          "It was made for an older Open-XY."); // 0.x: its own minor only
     CHECK(last("\"state\":\"off\",\"reason\":25" + none) == "Open-XY started without mods.");
     CHECK(last("\"state\":\"off\",\"reason\":26" + none) == "Open-XY's mod numbers are damaged.");
     CHECK(last(refused + std::string("99") + crc) == "It didn't load.");

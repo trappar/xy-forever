@@ -658,11 +658,11 @@ const char* problem(const Table& t, uint32_t i, bool same, char* out) {
     if (in(damage, reason)) return "The file is damaged.";
     switch (reason) {
     case 5:
-    case 7: // the interface keeps every older mod working, so a differing minor is always a newer one
     case 20:
     case 21:
     case 27: return "It needs a newer Open-XY.";
     case 6:
+    case 7: // a loader of interface 0.x takes only its own minor, so the mod can be the older side
         return !r.needs || !offers ? "It was made for another version of Open-XY." :
                r.needs > offers    ? "It needs a newer Open-XY." :
                                      "It was made for an older Open-XY.";

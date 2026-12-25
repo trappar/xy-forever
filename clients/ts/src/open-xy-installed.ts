@@ -263,12 +263,12 @@ function reasonText(row: StatusRow, file: ModFile, offers: string, nameOf: (id: 
   if (DAMAGE.has(reason)) return DAMAGED;
   switch (reason) {
     case 5:
-    case 7: // the interface keeps every older mod working, so a differing minor is always a newer one
     case 20:
     case 21:
     case 27:
       return 'It needs a newer Open-XY.';
     case 6:
+    case 7: // a loader of interface 0.x takes only its own minor, so the mod can be the older side
       if (!file.needs || !offers) return 'It was made for another version of Open-XY.';
       return compareInterface(file.needs, offers) > 0
         ? 'It needs a newer Open-XY.'

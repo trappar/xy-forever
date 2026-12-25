@@ -75,8 +75,10 @@ test('why a mod did not load, in plain words; resting, loaded and off ones say n
   };
   expect(offered('0.10')).toBe('It needs a newer Open-XY.');
   expect(offered('2.0')).toBe('It was made for an older Open-XY.');
-  // the interface keeps every older mod working: a minor that differs is always a newer one
-  for (const offers of ['1.0', '1.2', '']) expect(offered(offers, 7)).toBe('It needs a newer Open-XY.');
+  // a minor that differs: 0.x takes only its own
+  expect(offered('1.0', 7)).toBe('It needs a newer Open-XY.');
+  expect(offered('1.10', 7)).toBe('It was made for an older Open-XY.');
+  expect(offered('', 7)).toBe('It was made for another version of Open-XY.');
 });
 
 test('a reason from before a change is left out', () => {
