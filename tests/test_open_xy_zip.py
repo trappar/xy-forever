@@ -157,6 +157,11 @@ class TestOpenXyZip(unittest.TestCase):
         self.assertEqual(fields['content'], 'open-xy')
         self.assertEqual(fields['name'], 'Open-XY 0.0.8')
         self.assertEqual(fields['machines'], 2)
+        self.assertEqual(fields['loader'], 'no')
+        # a build with the loader and no mod yet still brings its settings
+        bundle = open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes(loader={'settings.json': mod_settings()}))
+        with_loader = open_xy_zip.entry_files(bundle, 'Open-XY 0.0.8')
+        self.assertEqual(package_records.parse(with_loader['manifest.json'])['loader'], 'yes')
         self.assertNotIn('version', fields)
         self.assertIn('content/aux_presets/conductor/init.json', files)
         self.assertIn('files.sha256', files)

@@ -21,10 +21,10 @@ TEXT += (('licence', 64),)
 
 def manifest(raw):
     """xyf::manifest::Manifest from its bytes (the host layout) as test_manifest.fields reads it."""
-    head = struct.unpack_from('<6B3H3I', raw)
-    m = dict(zip(('status', 'type', 'kind', 'machine', 'key', 'reserved', 'line', 'keys', 'lines'), head))
-    m.update(bytes=head[9], crc32=head[10], machines=head[11], sha256=raw[24:56], needs_os=raw[56:88])
-    at = 88
+    head = struct.unpack_from('<6BHIH2x3I', raw)
+    m = dict(zip(('status', 'type', 'kind', 'machine', 'key', 'loader', 'line', 'keys', 'lines'), head))
+    m.update(bytes=head[9], crc32=head[10], machines=head[11], sha256=raw[28:60], needs_os=raw[60:92])
+    at = 92
     for name, size in TEXT:
         m[name] = raw[at : at + size].split(b'\0', 1)[0]
         at += size
@@ -78,6 +78,7 @@ class NativePackageRecord(unittest.TestCase):
             generation=['kit', '.kit', ' kit ', 'kit/name'],
             needs_os=['a' * 64, ''],
             machines=[65535, 65536, '3'],
+            loader=['yes', 'no', 'maybe', 1],
             services=[[], ['synth'], ['bad,item'], [0]],
             catalog_number=[None, [0, 2**32 - 1], [1], [1, 2, 3], ['1', 2]],
             engine=[None, 3, -1],

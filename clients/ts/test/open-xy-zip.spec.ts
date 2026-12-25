@@ -51,7 +51,11 @@ test('a loader build: its mods by ID, none of them in the library entry', async 
   expect(bundle.mods.get('weave')).toEqual(LOADER['modules/weave.xymod']);
   const plain = await parseOpenXyZip(openXyZip());
   expect(plain.mods.size).toBe(0);
-  expect(await openXyFirmwareFiles(bundle, 'A')).toEqual(await openXyFirmwareFiles(plain, 'A'));
+  // its mod files stay out of the library entry, whose record says that it loads them
+  expect(await openXyFirmwareFiles({ ...bundle, loader: false }, 'A')).toEqual(await openXyFirmwareFiles(plain, 'A'));
+  const loader = async (build: typeof bundle) =>
+    JSON.parse(new TextDecoder().decode((await openXyFirmwareFiles(build, 'A')).get('manifest.json')!))['loader'];
+  expect([await loader(bundle), await loader(plain)]).toEqual(['yes', 'no']);
 });
 
 test('refuses invalid Open-XY ZIPs with clear reasons, matching Python open_xy_zip.parse_zip_bytes', async () => {
@@ -153,6 +157,7 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
     kind: 'open-xy',
     content: 'open-xy',
     machines: 2,
+    loader: 'no',
     source: 'xyf-persist',
   });
   expect(manifest['version']).toBeUndefined();

@@ -23,6 +23,14 @@ class NativeFirmwareMetadata(unittest.TestCase):
         for value in ('-1', '01', '1.0', '65536', '4294967296', 'no'):
             self.assertEqual(self.outcome(('machines=%s\n' % value).encode())[0], 'bad_number')
 
+    def test_whether_it_has_a_loader(self):
+        for word, code in (('no', 1), ('yes', 2)):
+            text = ('name=Open-XY\nloader=%s\n' % word).encode()
+            self.assertEqual(self.outcome(text)[3]['loader'], word)
+            self.assertEqual(self.legacy_same(text).loader, code)
+        self.assertEqual(self.legacy_same(b'name=Old entry\n').loader, 0)
+        self.assertEqual(self.outcome(b'loader=1\n')[0], 'bad_value')
+
     def test_existing_base_machine_count_and_line_budget(self):
         text = b'type=mod-base\nprofile=opxy-1.2.1\ngeneration=kit-1\nneeds_os=' + b'a' * 64 + b'\nmachines=79\n'
         self.assertEqual(self.outcome(text)[3]['machines'], 79)

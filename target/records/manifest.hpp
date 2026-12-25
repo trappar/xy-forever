@@ -39,6 +39,7 @@ enum Key : uint8_t {
     key_source,
     key_licence,
     key_machines,
+    key_loader,
     key_count,
     key_unknown = 0xff
 };
@@ -66,7 +67,7 @@ enum Status : uint8_t {
     empty_value,           // a known key with nothing after '='
     bad_number,            // bytes: not 1-10 digits without a leading zero, or above 2^32-1
     bad_hex,               // crc32: not 8, sha256/needs_os: not 64 lowercase hex digits
-    bad_value,             // kind/machine not a known word; generation/profile not a token
+    bad_value,             // kind/machine/loader not a known word; generation/profile not a token
     unknown_type,          // type= not firmware, mod-base, mod or companion
     refused_type,          // type=companion (docs/SAFETY.md: the device never handles companions)
     key_not_for_type,      // a known key this type does not take
@@ -76,9 +77,9 @@ enum Status : uint8_t {
 struct Manifest {
     uint8_t status, type, kind, machine;    // kind: store::Kind numbering (0 absent)
     uint8_t key;                            // the key an error concerns, or key_unknown
-    uint8_t reserved;
+    uint8_t loader;                         // store::Loader
     uint16_t line;                          // 1-based line of the error, 0 if none
-    uint16_t keys;                          // 1 << Key for each known key present
+    uint32_t keys;                          // 1 << Key for each known key present
     uint16_t lines;                         // lines read
     uint32_t bytes, crc32, machines;
     uint8_t sha256[32], needs_os[32];

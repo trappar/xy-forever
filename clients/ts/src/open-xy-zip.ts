@@ -42,6 +42,8 @@ export interface OpenXyBundle {
   readonly osLdr: Uint8Array;
   /** Content files relative to /yaffs2/content/ (e.g. 'op1_factory.json', 'display/fm2op.svg'), sorted bytewise. */
   readonly content: ReadonlyMap<string, Uint8Array>;
+  /** It loads mods from files: its ZIP has files for open-xy/. */
+  readonly loader: boolean;
   /** Loadable mods by ID: each one's .xymod package. Empty for a build without the loader. */
   readonly mods: ReadonlyMap<string, Uint8Array>;
   /** The numbers layout.json has for them. */
@@ -305,6 +307,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
     version,
     osLdr,
     content,
+    loader: [...expected.keys()].some((path) => path.startsWith('open-xy/')),
     mods,
     numbers,
     machines,

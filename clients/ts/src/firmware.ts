@@ -138,7 +138,14 @@ async function fileList(files: ReadonlyMap<string, Uint8Array>): Promise<Uint8Ar
 /** An entry's files: os.ldr, content/..., manifest.json (a custom one's version from its hash) and files.sha256. */
 async function entryFiles(
   osLdr: Uint8Array,
-  entry: { name: string; kind: string; content?: string; source: string; machines?: string | undefined },
+  entry: {
+    name: string;
+    kind: string;
+    content?: string;
+    source: string;
+    machines?: string | undefined;
+    loader?: string;
+  },
   content: ReadonlyMap<string, Uint8Array> = new Map(),
 ): Promise<Map<string, Uint8Array>> {
   const digest = hex(await sha256(osLdr));
@@ -153,6 +160,7 @@ async function entryFiles(
     content: entry.content,
     source: entry.source || undefined,
     machines: entry.machines,
+    loader: entry.loader,
   });
   parseManifest(manifest, 'manifest.json');
   const files = new Map<string, Uint8Array>([
@@ -171,16 +179,23 @@ export const firmwareFiles = (data: Uint8Array, name: string, source = ''): Prom
 
 /**
  * The entry's files for an Open-XY builder ZIP: os.ldr, content/..., manifest.json (kind open-xy, content open-xy;
- * source kept on a replace; machines from layout.json when present) and files.sha256 listing every file. Byte for byte
+ * source kept on a replace; loader: whether it loads mods from files; machines from layout.json when present) and files.sha256 listing every file. Byte for byte
  * what clients/python/src/xy_forever/open_xy_zip.py writes for the same bundle and name.
  */
 export async function openXyFirmwareFiles(
-  bundle: Pick<OpenXyBundle, 'osLdr' | 'content' | 'machines'>,
+  bundle: Pick<OpenXyBundle, 'osLdr' | 'content' | 'machines' | 'loader'>,
   name: string,
   source = '',
 ): Promise<Map<string, Uint8Array>> {
   const machines = bundle.machines.length ? String(bundle.machines.length) : undefined;
-  const entry = { name, kind: OPEN_XY_KIND, content: OPEN_XY_CONTENT, source, machines };
+  const entry = {
+    name,
+    kind: OPEN_XY_KIND,
+    content: OPEN_XY_CONTENT,
+    source,
+    machines,
+    loader: bundle.loader ? 'yes' : 'no',
+  };
   return entryFiles(bundle.osLdr, entry, bundle.content);
 }
 

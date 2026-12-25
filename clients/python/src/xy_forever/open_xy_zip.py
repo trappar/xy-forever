@@ -47,6 +47,7 @@ class OpenXyBundle:
     content: dict[str, bytes]
     machines: tuple[str, ...]
     extensions: tuple[str, ...]
+    loader: bool = False  # it loads mods from files: its ZIP has files for open-xy/
     mods: dict[str, bytes] = field(default_factory=dict)  # by mod ID; empty without the loader
     numbers: dict[str, tuple] = field(default_factory=dict)  # the numbers layout.json has for them
 
@@ -248,6 +249,7 @@ def parse_zip_bytes(data):
         content=content,
         machines=machines,
         extensions=extensions,
+        loader=any(path.startswith('open-xy/') for path in expected),
         mods=mods,
         numbers=numbers,
     )
@@ -302,6 +304,7 @@ def entry_files(bundle, name, source=''):
         content=OPEN_XY_CONTENT,
         source=source or None,
         machines=len(bundle.machines) if bundle.machines else None,
+        loader='yes' if bundle.loader else 'no',
     )
     files = {
         package_records.NATIVE: package_records.document(fields),
