@@ -2,8 +2,9 @@
 // OP-XY, which opens the browser's chooser (only from that click). While it shows it looks for the OP-XY too
 // (link/detect.ts), so switching it on into the menu is enough. A browser without Web Serial gets the one thing to do.
 import { useEffect } from 'react';
+import { isXyfError } from 'xy-forever';
 import { Link } from '@tanstack/react-router';
-import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
+import { FIND_MY_OP_XY, IN_USE, OpXy } from '@/components/op-xy.tsx';
 import { PlayKey } from '@/components/play-key.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog.tsx';
@@ -23,9 +24,14 @@ export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () =>
 
 function Connect({ onClose }: { onClose: () => void }) {
   const find = useAction(async () => {
-    adopt(await openDevice());
+    try {
+      adopt(await openDevice());
+    } catch (error) {
+      if (!isXyfError(error, 'in_use')) throw error; // the dialog says so itself
+    }
   }, CONNECTING);
-  useDeviceDiscovery();
+  useDeviceDiscovery(true);
+  const inUse = useConnection((s) => s.inUse);
   // connected, by the click or by itself: on to Manage
   useEffect(
     () =>
@@ -46,6 +52,15 @@ function Connect({ onClose }: { onClose: () => void }) {
         <div className="flex justify-end">
           <Button onClick={onClose}>Close</Button>
         </div>
+      </>
+    );
+  if (inUse)
+    return (
+      <>
+        <DialogTitle className="text-[26px]">{IN_USE}</DialogTitle>
+        <DialogDescription className="m-0 text-soft" data-testid="in-use">
+          Close it there. This page then connects by itself.
+        </DialogDescription>
       </>
     );
   return (

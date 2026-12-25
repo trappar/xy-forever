@@ -10,7 +10,7 @@ import { CHOOSE_TEXT, RELEASE_FILTERS } from 'xy-forever/app';
 import type { Client } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
-import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
+import { FIND_MY_OP_XY, IN_USE, OpXy } from '@/components/op-xy.tsx';
 import { channelOf } from '@/install/release.ts';
 import type { Channel } from '@/install/release.ts';
 import { Bar, Disclosure, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
@@ -75,6 +75,7 @@ function appDeps(): InstallDeps {
       });
     },
     handoff: (found, installed) => toManage(found.client, installed),
+    inUse: () => useConnection.getState().inUse,
     onPort: (listener) => nav.serial?.addEventListener?.('connect', listener),
   };
 }
@@ -139,6 +140,13 @@ function stateOf(v: View, group: 1 | 2 | 3): StepState {
   return v.work || v.setup ? 'work' : 'now';
 }
 
+/** Another tab or app has the OP-XY: in place of how to connect it. */
+const InUse = () => (
+  <p role="status" data-testid="in-use" className="m-0 border-l-2 border-primary pl-4 text-soft">
+    {IN_USE}. Close it there: this page then goes on by itself.
+  </p>
+);
+
 /** Stable or Canary/Preview: a two-way switch, shown only when the site offers a canary or preview build. */
 function Build({ v, f }: { v: View; f: InstallFlow }) {
   const from = useFrom();
@@ -178,6 +186,7 @@ function Build({ v, f }: { v: View; f: InstallFlow }) {
 function InstallView({ flow: f }: { flow: InstallFlow }) {
   const from = useFrom();
   const installed = useConnection((s) => s.installed || s.ready !== null);
+  const inUse = useConnection((s) => s.inUse);
   const flowView = useStore(f.view);
   const v: View = installed ? { ...flowView, current: 4, work: null, problem: null } : flowView;
   const { deps } = f;
@@ -218,7 +227,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           This browser lacks {missing.join(' and ')}. Open this page in Chrome or Edge on a Mac or Windows computer.
         </p>
       )}
-      {!v.copied && !v.found && (
+      {inUse && v.current === 1 && <InUse />}
+      {!v.copied && !v.found && !inUse && (
         <section
           aria-label="Already have XY Forever?"
           data-testid="already-installed"
@@ -357,7 +367,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               <Tick ok={v.found}>Written and started</Tick>
             </Ticks>
           )}
-          {v.current === 2 && deps.serial && !v.granted && (
+          {v.current === 2 && inUse && <InUse />}
+          {v.current === 2 && deps.serial && !v.granted && !inUse && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <p className="m-0 flex-[1_1_360px] text-sm text-soft">
                 After the restart, your browser asks once: choose your <OpXy />. {CHOOSE_TEXT}

@@ -7,3 +7,6 @@ export const OpXy = () => <NoBreak>OP-XY</NoBreak>;
 
 /** The button that opens the browser's port chooser, and the words that point to it. */
 export const FIND_MY_OP_XY = 'Find my OP-XY';
+
+/** Web Serial gives the port to one page or app at a time. */
+export const IN_USE = 'Your OP-XY is in use in another tab or app';

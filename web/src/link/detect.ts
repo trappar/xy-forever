@@ -6,7 +6,7 @@
 // none while a device call runs, or after the owner disconnected (until the next connection or a reload).
 import { useEffect } from 'react';
 import type { Client, SerialConnectOptions } from 'xy-forever';
-import { AFTER_PORT_MS, useConnection } from '@/link/connection.ts';
+import { AFTER_PORT_MS, IN_USE_MS, useConnection } from '@/link/connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from '@/link/device.ts';
 import { navigatePath, router, sentHere } from '@/app/routing.ts';
 
@@ -59,14 +59,15 @@ export function openManage(): void {
   navigatePath('/manage');
 }
 
-/** Home and the connect dialog listen only while mounted. */
-export function useDeviceDiscovery(): void {
-  useEffect(() => watchForDevice((navigator as Navigator & { serial?: EventTarget }).serial), []);
+/** Home and the connect dialog listen only while mounted. asked: as watchForDevice's. */
+export function useDeviceDiscovery(asked = false): void {
+  useEffect(() => watchForDevice((navigator as Navigator & { serial?: EventTarget }).serial, asked), [asked]);
 }
 
-/** Without a connection: looks now and whenever a port appears, and takes XY Forever when it answers. Returns
- * the stop. */
-export function watchForDevice(serial: EventTarget | null | undefined): () => void {
+/** Without a connection: looks now and whenever a port appears, and takes XY Forever when it answers. asked: the owner
+ * is connecting, so while another tab or app has the OP-XY it looks again until that ends (Home alone would take it
+ * from whoever closes it). Returns the stop. */
+export function watchForDevice(serial: EventTarget | null | undefined, asked = false): () => void {
   let live = true;
   let looking = false;
   const timers: ReturnType<typeof setTimeout>[] = [];
@@ -83,9 +84,11 @@ export function watchForDevice(serial: EventTarget | null | undefined): () => vo
   };
   void look();
   serial?.addEventListener('connect', appeared);
+  const again = asked ? setInterval(() => useConnection.getState().inUse && void look(), IN_USE_MS) : undefined;
   return () => {
     live = false;
     serial?.removeEventListener('connect', appeared);
     timers.forEach(clearTimeout);
+    clearInterval(again);
   };
 }

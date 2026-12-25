@@ -120,7 +120,7 @@ const STATE_FILES = [`${XYF_ROOT}/state-a.json`, `${XYF_ROOT}/state-b.json`] as 
 
 const EMPTY = new Uint8Array(0);
 
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', stop);
@@ -212,7 +212,7 @@ async function handshake(open: Opener, options: ConnectOptions): Promise<[Link, 
     try {
       transport = await open(signal);
     } catch (error) {
-      if (isXyfError(error, 'aborted')) throw error;
+      if (isXyfError(error, 'aborted', 'in_use')) throw error;
       last = error; // not there yet (restarting, port not back)
       await sleep(Math.max(0, Math.min(100, deadline - Date.now())), signal);
       continue;

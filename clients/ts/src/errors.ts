@@ -9,6 +9,7 @@ export type ErrorCode =
   | 'unknown_status' // a status this client does not know (a newer device): a failure
   | 'timeout' // no reply within the call's timeout
   | 'disconnected' // the link closed: cable pulled, device restarted, port closed
+  | 'in_use' // Web Serial: another tab or app has the OP-XY's port open
   | 'aborted' // the caller cancelled (AbortSignal)
   | 'update_required' // the device's XY Forever is too old for this client or command
   | 'protocol'; // a reply this client cannot read, or another protocol major

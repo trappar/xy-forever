@@ -17,6 +17,8 @@ interface Connection {
   /** The OS an uninstall restored (stock OS 1.2.1, or the previous OS without a verified stock copy): the app says
    * so until the next connection. null: none. */
   restoredOs: string | null;
+  /** Another tab or app has the OP-XY's port (the last look or click: device.ts openDevice). */
+  inUse: boolean;
   /** The owner disconnected: no look without a click (detect.ts) until the next connection or a reload. */
   held: boolean;
   /** The Manage address that sent a visitor without a connection Home: connecting leads back to it (detect.ts). */
@@ -31,6 +33,7 @@ const store = () =>
     ready: null,
     uninstalling: false,
     restoredOs: null,
+    inUse: false,
     held: false,
     next: null,
   }));
@@ -53,6 +56,9 @@ export function remember(): void {
     /* private mode: the live grant only */
   }
 }
+
+/** How often a page that asks for the OP-XY looks again while another tab or app has it: its closing is no event. */
+export const IN_USE_MS = 2000;
 
 /** What the Install page keeps in sessionStorage for a reload (install/checklist.ts). */
 export const INSTALL_KEPT = 'xyf.install';

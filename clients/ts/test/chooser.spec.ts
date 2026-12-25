@@ -69,6 +69,24 @@ describe.skipIf(!sim)(`choosing the port${sim ? '' : ` (skipped: ${sims.why})`}`
     expect(serial.stale!.opens).toBe(0);
   });
 
+  test('open in another tab: in_use, granted before or just chosen, and no chooser for the port it cannot have', async () => {
+    const serial = new FakeSerial(sim!.relay, { identity: stock });
+    serial.takenElsewhere = true;
+    const connect = () =>
+      advanceWhile(
+        fromClick(() => connectWebSerial({ serial, filters: RELEASE_FILTERS })),
+        () => true, // nothing opens: the only wait is the second try's
+      );
+    await expect(connect()).rejects.toMatchObject({ code: 'in_use' });
+    expect(serial.chooser).toBe(1);
+    await expect(connect()).rejects.toMatchObject({ code: 'in_use', message: expect.stringContaining('another tab') });
+    expect(serial.chooser).toBe(1);
+    serial.takenElsewhere = false; // closed there
+    vi.useRealTimers();
+    client = await connectWebSerial({ serial, filters: RELEASE_FILTERS, choose: false });
+    expect(client.connected).toBe(true);
+  });
+
   test('the stale entry chosen: it says what to choose', async () => {
     const serial = new FakeSerial(sim!.relay, { identity: stock, stale: 'attached', pick: 'stale' });
     const error = await advanceWhile(
