@@ -10,9 +10,10 @@ import { ENTRY } from '@/install/finish.ts';
 import { installFlow } from '@/install/checklist.ts';
 import type { InstallDeps } from '@/install/checklist.ts';
 
-const app = vi.hoisted(() => ({ paths: [] as string[], answering: null as unknown, opens: 0 }));
+const app = vi.hoisted(() => ({ paths: [] as string[], answering: null as unknown, opens: 0, sent: false }));
 vi.mock('@/app/routing.ts', () => ({
   navigatePath: (path: string) => app.paths.push(path),
+  sentHere: () => app.sent,
   simPort: () => '7341', // a port to look on (the simulator's stand-in)
 }));
 vi.mock('@/link/device.ts', async (actual) => ({
@@ -29,9 +30,9 @@ const { findDevice, openManage, toManage, watchForDevice } = await import('@/lin
 
 const INFO: Record<string, string> = { type: 'firmware', name: 'OP-XY', version: '1.2.1', sha256: STOCK_121.sha256 };
 /** XY Forever as its setup leaves it: no job, the stock entry in the library and the default. */
-function installed(): Client {
+function installed(outdated = false): Client {
   const fake = {
-    info: { version: '0.1.0', image: 'abcd1234', serial: 'X1', hello: { answers: () => false } },
+    info: { outdated, version: '0.1.0', image: 'abcd1234', serial: 'X1', hello: { answers: () => false } },
     connected: true,
     onAsk: () => {},
     close: async () => {
@@ -89,8 +90,9 @@ beforeEach(() => {
   app.paths = [];
   app.answering = null;
   app.opens = 0;
+  app.sent = false;
   kept.clear();
-  useConnection.setState({ client: null, installed: false, held: false });
+  useConnection.setState({ client: null, installed: false, ready: null, held: false });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -102,6 +104,24 @@ describe('Install', () => {
     install();
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
     expect(useConnection.getState()).toMatchObject({ client: device, installed: false });
+  });
+  it('an XY Forever older than the site: Manage, which offers its update, not a page that cannot read it', async () => {
+    app.answering = installed(true);
+    install();
+    await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
+    expect(useConnection.getState()).toMatchObject({ outdated: true, installed: false, ready: null });
+  });
+  it('a visitor from another site stays, with the way back; an older XY Forever is updated first', async () => {
+    app.sent = true;
+    app.answering = installed();
+    install();
+    await vi.waitFor(() => expect(useConnection.getState()).toMatchObject({ ready: 'found', installed: false }));
+    expect(app.paths).toEqual([]);
+    useConnection.setState({ client: null, ready: null });
+    app.answering = installed(true);
+    install();
+    await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
+    expect(useConnection.getState().ready).toBe(null);
   });
   it('stays on Install when nothing answers', async () => {
     const flow = install();

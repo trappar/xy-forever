@@ -97,6 +97,15 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
+test('a ?from this site does not know is dropped: the Install page as for everyone', async ({ page }) => {
+  for (const from of ['elsewhere', 'https://example.com/', 'constructor']) {
+    await page.goto(appUrl(`install/?from=${encodeURIComponent(from)}`));
+    await expect(page.getByRole('heading', { name: 'Install XY Forever', exact: true })).toBeVisible();
+    await expect(page.getByTestId('from')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Connect device' })).toBeVisible();
+  }
+});
+
 test('Home says what it does and explains when to use Preview or Canary', async ({ page }) => {
   const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
   await serveRelease(page, { ...stable, protocol: '1.48' });
@@ -1012,6 +1021,33 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
     await expect(page.getByTestId('outdated')).toHaveCount(0); // the current protocol: every page back
     await expect(page.getByTestId('startup')).toBeVisible();
     await expect(nav(page, 'Firmware')).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
+
+test('from Open-XY with an XY Forever older than the site: its update, then the way back', async () => {
+  const { image, pin } = simRelease();
+  const page = await newPage();
+  try {
+    await serveRelease(page, pin, image);
+    await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
+    await relayOlderFirstBoot(page, (info) =>
+      info
+        .replace(/;version=[^;]+/, ';version=0.1.0')
+        .replace(/;image=[^;]+/, ';image=0ld0ld00') // (the test before may have installed this release)
+        .replace(/proto=1\.[0-9]+/, 'proto=1.40'),
+    );
+    await page.goto(appUrl(`install/?from=open-xy&sim=${simPort}`));
+    await expect(page.getByTestId('outdated')).toHaveText(
+      'Your OP-XY needs a newer XY Forever for Open-XY. You’ll go back there when it’s updated.',
+    );
+    await page.getByRole('button', { name: 'Update', exact: true }).click();
+    const dialog = page.getByTestId('ready');
+    await expect(dialog).toContainText('XY Forever is updated', { timeout: 30_000 });
+    await page.route('https://open-xy.com/', (route) => route.fulfill({ contentType: 'text/html', body: 'Open-XY' }));
+    await dialog.getByRole('button', { name: 'Continue to Open-XY' }).click();
+    await page.waitForURL('https://open-xy.com/#connect');
   } finally {
     await page.close();
   }

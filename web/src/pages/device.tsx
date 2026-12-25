@@ -16,6 +16,7 @@ import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
 import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '@/app/ask.tsx';
+import { useFrom } from '@/app/back.tsx';
 import { notice } from '@/app/notice.ts';
 import { useConnection } from '@/link/connection.ts';
 import { foundPacksChanged, useLibrary, withoutReads } from '@/manage/data.ts';
@@ -24,7 +25,7 @@ import { device, errorText, readText, useAction } from '@/link/device.ts';
 import { channelOf, fetchAhead, pinned, releaseName, validPin } from '@/install/release.ts';
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, contentText } from '@/manage/model.ts';
-import { navigatePath } from '@/app/routing.ts';
+import { navigatePath, sentHere } from '@/app/routing.ts';
 import { confirmStockBoot, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
 import { UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '@/manage/update.ts';
 import type { UpdateStep } from '@/manage/update.ts';
@@ -46,6 +47,7 @@ interface Work {
 
 export default function DevicePage() {
   const outdated = useConnection((s) => s.outdated);
+  const from = useFrom();
   const client = useConnection((s) => s.client);
   const { data } = useQuery({ queryKey: ['device'], queryFn: loadDevice, enabled: !outdated });
   const lib = useLibrary(!outdated).data;
@@ -70,7 +72,9 @@ export default function DevicePage() {
             <div className="flex flex-col gap-4">
               {outdated ? (
                 <p data-testid="outdated" className="m-0 max-w-[640px] text-xl">
-                  This site needs a newer XY Forever than your OP-XY runs. Update it to manage your OP-XY here.
+                  {from
+                    ? `Your OP-XY needs a newer XY Forever for ${from.name}. You’ll go back there when it’s updated.`
+                    : 'This site needs a newer XY Forever than your OP-XY runs. Update it to manage your OP-XY here.'}
                 </p>
               ) : (
                 <div data-testid="startup" className="flex flex-col gap-1">
@@ -215,6 +219,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       const silentMs = Date.now() - lastSign.current;
       if (silentMs > 2000) onWork(workOf(cur.release, cur.step, silentMs));
     }, 500);
+    const { outdated } = useConnection.getState();
     let running: DeviceInfo;
     try {
       running = await updateXyf(
@@ -246,6 +251,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
     foundPacksChanged();
     await reread('device', 'firmware', 'packs', 'space', 'files');
     setResult(`${releaseName(release)} is running in the menu.`);
+    if (outdated && sentHere()) useConnection.setState({ ready: 'updated' }); // what the other site needed
   });
   const offered = canary ? channelOf(canary) : null;
   const isPreview = offered === 'preview';

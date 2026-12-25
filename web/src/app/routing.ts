@@ -1,7 +1,8 @@
 // The app's routes (TanStack Router), Home (/), Install (/install/) and Manage (/manage/ the OP-XY itself,
 // /manage/firmware/, /manage/content/, /manage/mods/, /manage/files/, /manage/settings/), always with a
-// trailing slash so that each is a directory index on static hosting. ?sim=PORT is kept across navigation; Files has
-// its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never ?sim=%227391%22). Components load
+// trailing slash so that each is a directory index on static hosting. ?sim=PORT and ?from=NAME (app/from.ts) are kept
+// across navigation; Files has its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never
+// ?sim=%227391%22). Components load
 // lazily: vite.config.ts reads the paths it emits from this router in Node (staticPaths).
 import {
   createRootRoute,
@@ -13,21 +14,28 @@ import {
   rootRouteId,
   stringifySearchWith,
 } from '@tanstack/react-router';
-// relative, the one import here without @/: Node reads this file (staticPaths), and Node has no @/ alias
+// relative, the imports here without @/: Node reads this file (staticPaths), and Node has no @/ alias
 import { useConnection } from '../link/connection.ts';
+import { siteOf } from './from.ts';
 
 /** ?sim=PORT: the device simulator on 127.0.0.1:PORT through the dev server's relay (development and tests). */
 export interface AppSearch {
   sim?: string;
+  /** The site that sent the visitor here (app/from.ts); a name it does not list is dropped. */
+  from?: string;
   [key: string]: unknown;
 }
 
 const root = createRootRoute({
   validateSearch: (search: Record<string, unknown>): AppSearch => {
-    const { sim, ...rest } = search;
-    return typeof sim === 'string' && sim !== '' ? { ...rest, sim } : rest;
+    const { sim, from, ...rest } = search;
+    return {
+      ...rest,
+      ...(typeof sim === 'string' && sim !== '' ? { sim } : {}),
+      ...(typeof from === 'string' && siteOf(from) ? { from } : {}),
+    };
   },
-  search: { middlewares: [retainSearchParams(['sim'])] },
+  search: { middlewares: [retainSearchParams(['sim', 'from'])] },
   beforeLoad: ({ location }) => {
     // an uninstall in progress keeps the Device page
     if (useConnection.getState().uninstalling && !location.pathname.endsWith('/manage/'))
@@ -146,6 +154,9 @@ export function simPort(): string | null {
   const { sim } = router.state.location.search;
   return typeof sim === 'string' ? sim : null;
 }
+
+/** The visitor was sent here by another site, and goes back there (app/from.ts). */
+export const sentHere = (): boolean => siteOf(router.state.location.search.from) !== undefined;
 
 /** Goes to an app path ('/', '/install', '/manage/files'); the query is kept. */
 export function navigatePath(path: string, options: { replace?: boolean } = {}): void {

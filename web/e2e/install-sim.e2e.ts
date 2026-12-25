@@ -116,9 +116,11 @@ async function open(
     bytes?: Buffer;
     visible?: () => boolean;
     prepare?: (page: Page) => Promise<unknown>;
+    /** Straight to this address, the fakes there before the app on every load (a reload too), not from Home. */
+    arrive?: string;
   } = {},
 ): Promise<Page> {
-  const { computer = 'Mac', bytes = IMAGE, visible, prepare } = options;
+  const { computer = 'Mac', bytes = IMAGE, visible, prepare, arrive } = options;
   const base = process.env['XYF_E2E_URL']!.slice(0, -1); // the run's dev server (playwright.config.ts webServer), no trailing /
   const pin = {
     schema: 1,
@@ -142,26 +144,40 @@ async function open(
         : route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { attached: false } }),
     );
   await prepare?.(page);
-  await page.goto(`${base}/`); // Home: no install checklist yet: it starts with the fakes in place (the Install click)
-  const install = page.getByRole('link', { name: 'Install XY Forever' }).first();
-  await install.waitFor(); // its look done before the fakes
-  await page.addScriptTag({
-    type: 'module',
-    content: `
+  const devices = `
     import { FakeMidi, FakeUsb } from '/test/fake-devices.ts';
     import { FakeSerial } from '/@fs${FAKE_SERIAL}';
     const fields = Object.fromEntries(${JSON.stringify(OK_121)}.split(';').map((kv) => kv.split(':')));
     const midi = new FakeMidi(fields), usb = new FakeUsb({ 'upgrade/firmware/blackfin/bin/os.ldr': new Uint8Array(2373336) }, 64 * 1024 * 1024);   // the stock size
-    const serial = new FakeSerial(${JSON.stringify(relay)}, { identity: { usbVendorId: ${wire.TRANSPORT.usbVendorId.value}, usbProductId: 0x0021 }, granted: ${granted} });
+    const serial = new FakeSerial(${JSON.stringify(relay)}, { identity: { usbVendorId: ${wire.TRANSPORT.usbVendorId.value}, usbProductId: 0x0021 }, granted: ${granted} || localStorage.getItem('xyf.granted') === '1' });
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: midi.requestMIDIAccess, configurable: true });
     Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
     Object.defineProperty(navigator, 'userAgentData', {
       value: { platform: ${JSON.stringify(computer === 'Mac' ? 'macOS' : 'Windows')} }, configurable: true });
     serial.install();
     window.fakes = { midi, usb, serial };
-    document.body.dataset.fakes = 'ready';`,
-  });
-  await page.waitForSelector('body[data-fakes=ready]');
+    addEventListener('pagehide', () =>
+      localStorage.setItem('ports-open', serial.xyfPorts.filter((p) => p.isOpen).length));
+    document.documentElement.dataset.fakes = 'ready';`;
+  if (arrive !== undefined) {
+    // a page from route.fulfill has no address of its own: Chrome then asks before it reaches the relay on 127.0.0.1
+    await page.context().grantPermissions(['local-network-access']);
+    await page.route(
+      (url) => url.href.startsWith(`${base}/install/`),
+      async (route) => {
+        const response = await route.fetch();
+        const html = (await response.text()).replace('<head>', `<head><script type="module">${devices}</script>`);
+        await route.fulfill({ response, body: html });
+      },
+    );
+    await page.goto(`${base}${arrive}`);
+    return page;
+  }
+  await page.goto(`${base}/`); // Home: no install checklist yet: it starts with the fakes in place (the Install click)
+  const install = page.getByRole('link', { name: 'Install XY Forever' }).first();
+  await install.waitFor(); // its look done before the fakes
+  await page.addScriptTag({ type: 'module', content: devices });
+  await page.waitForSelector('html[data-fakes=ready]');
   await install.click(); // (an installed XY Forever found on load: Manage at once)
   return page;
 }
@@ -659,6 +675,62 @@ test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follo
   expect(await listening(sim)).toBe(true); // still in its menu: no second power cycle
   expect(await fakes(page, (f) => f.serial.chooser)).toBe(1);
   expect(await fakes(page, (f) => f.serial.xyfPorts.every((p) => p.dropped === 0))).toBe(true);
+  await page.close();
+});
+
+/** Continue leads to Open-XY's own address, this site's USB port closed before the page goes. */
+async function backToOpenXy(page: Page, home: string): Promise<void> {
+  await page.route(/^https:\/\/(beta\.)?open-xy\.com\//, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Open-XY</title>' }),
+  );
+  await press(page, 'Continue to Open-XY');
+  await page.waitForURL(home);
+  await page.goto(process.env['XYF_E2E_URL']!); // this site's storage again: what the page wrote as it left
+  expect(await page.evaluate(() => localStorage.getItem('ports-open'))).toBe('0');
+}
+
+test('from Open-XY: installs, through a reload in the middle, and continues to Open-XY', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const sim = await powerOn('stock');
+  let visible = false;
+  const page = await open(running!.relay.url, false, { visible: () => visible, arrive: '/install/?from=open-xy' });
+  await expect(page.getByTestId('from')).toHaveText('Installing for Open-XY. You’ll go back there when this is done.');
+  await expect(page.getByRole('button', { name: 'Connect device' })).toHaveCount(0);
+  await press(page, 'Send XY Forever');
+  await stepIs(page, 2, 'now');
+  await page.reload();
+  await stepIs(page, 2, 'now');
+  await expect(page.getByTestId('from')).toBeVisible();
+  visible = true;
+  await until('the menu', () => listening(sim));
+  await page.locator('#serial-connect').click();
+  await stepIs(page, 2, 'done');
+  await setupDone(sim);
+  await page.clock.runFor(POLL_MS);
+  const dialog = page.getByTestId('installed');
+  await expect(dialog).toContainText('XY Forever is installed');
+  await expect(dialog).not.toContainText('To manage it from this site');
+  // this simulator has no factory files: the offer to add them comes with Continue, not before it
+  await untilPage(page, 'the offer of original firmware', () => dialog.getByTestId('recovery').isVisible());
+  await expect(dialog.getByRole('button', { name: 'Skip for now' })).toHaveCount(0);
+  await backToOpenXy(page, 'https://open-xy.com/#connect');
+  await page.close();
+});
+
+test('from Open-XY with XY Forever there already: straight to the way back, also beside the Manage pages', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const sim = await powerOn('stock');
+  await setupDone(sim);
+  const page = await open(running!.relay.url, false, { arrive: '/install/?from=open-xy-beta' });
+  await press(page, 'Find my OP-XY');
+  const dialog = page.getByTestId('ready');
+  await expect(dialog).toContainText('XY Forever is already installed');
+  await press(page, 'Open Device');
+  await foundInstalled(page);
+  await expect(page.getByRole('button', { name: 'Back to Open-XY' })).toBeVisible();
+  await page.goto(`${process.env['XYF_E2E_URL']}install/?from=open-xy-beta`); // sent here again: found without a click
+  await expect(dialog).toBeVisible();
+  await backToOpenXy(page, 'https://beta.open-xy.com/install#connect');
   await page.close();
 });
 

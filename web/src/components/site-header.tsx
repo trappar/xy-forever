@@ -3,8 +3,9 @@
 // connected to it (or is now), else "Connect device". Connected, it leads to Manage; else it connects in place: an
 // OP-XY this browser was given that answers, otherwise the connect dialog (Find my OP-XY: the browser's chooser).
 import { useCallback, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useMatch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
+import { useFrom } from '@/app/back.tsx';
 import { ConnectDialog } from '@/components/connect-dialog.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
 import { BookOpen, GitHubMark } from '@/components/icons.tsx';
@@ -24,6 +25,9 @@ const ICON_LINK =
   'max-md:-mx-1.5 max-md:grid max-md:size-10 max-md:shrink-0 max-md:place-items-center max-md:text-muted-foreground max-md:hover:text-foreground max-md:focus-visible:text-foreground';
 
 export function SiteHeader() {
+  // a visitor from another site installs: that page finds the OP-XY itself, and Manage would lead away from it
+  const installing = useMatch({ from: '/install/', shouldThrow: false }) !== undefined;
+  const sent = useFrom() !== undefined && installing;
   return (
     <header className={cn('flex h-[74px] shrink-0 items-center justify-between gap-3', SITE_GUTTER)}>
       <Link to="/" className="w-fit">
@@ -45,7 +49,7 @@ export function SiteHeader() {
         </ExternalLink>
         {/* on phones the button alone, beside the icons */}
         <LinkStatus className="max-sm:hidden" />
-        <OpenButton />
+        {!sent && <OpenButton />}
       </nav>
     </header>
   );

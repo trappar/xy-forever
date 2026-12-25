@@ -1,6 +1,7 @@
 // Offer originals only when setup or an uninstall preview found something missing. No file choice
 // confirms uninstall. After any upload the old preview is discarded, including its confirmation token.
 import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { supplyRecovery } from 'xy-forever';
 import type { Client, RecoveryStatus, RestoreChoice } from 'xy-forever';
 import { ExternalLink } from '@/components/external-link.tsx';
@@ -8,6 +9,7 @@ import { OFFICIAL_121_TFW } from '@/install/checks.ts';
 import { DialogTitle } from '@/components/ui/dialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
+import { cn } from '@/lib/utils.ts';
 import { useSending } from '@/lib/use-sending.ts';
 import { errorText, useAction } from '@/link/device.ts';
 import { uploadSender } from '@/link/fast-upload.ts';
@@ -16,13 +18,16 @@ import { reread } from './shown.ts';
 type Originals = Pick<RecoveryStatus, 'os' | 'content'>;
 export type RestoreOffer = Originals & { client: Client; choice: RestoreChoice | null };
 
-type Props = { client: Client; status: Originals; close: () => void } & (
-  | { setup: true }
-  | { setup: false; choice: RestoreChoice | null; review: (choice: RestoreChoice | null) => void }
-);
+type Props = { client: Client; status: Originals; close: () => void } &
+  /** leave: Continue for a visitor from another site, in place of Skip for now. */
+  (
+    | { setup: true; leave?: ReactNode }
+    | { setup: false; choice: RestoreChoice | null; review: (choice: RestoreChoice | null) => void }
+  );
 
 export function RecoveryOffer(props: Props) {
   const { client, setup, close } = props;
+  const leave = props.setup && props.leave;
   const input = useRef<HTMLInputElement>(null);
   const { sending, sendingAt, sent } = useSending();
   const [error, setError] = useState('');
@@ -116,20 +121,23 @@ export function RecoveryOffer(props: Props) {
           )}
         </>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button variant={done && (setup || queued) ? 'default' : 'ghost'} disabled={busy} onClick={close}>
-          {setup ? (done ? 'Open Device' : 'Skip for now') : queued ? 'Done' : 'Cancel'}
-        </Button>
+      <div className={cn('flex flex-wrap justify-end gap-2', leave ? 'max-sm:flex-col' : 'items-center')}>
+        {!leave && (
+          <Button variant={done && (setup || queued) ? 'default' : 'ghost'} disabled={busy} onClick={close}>
+            {setup ? (done ? 'Open Device' : 'Skip for now') : queued ? 'Done' : 'Cancel'}
+          </Button>
+        )}
         {!setup && saved && !queued && (
           <Button disabled={busy} onClick={() => props.review(null)}>
             Review uninstall
           </Button>
         )}
         {!done && (
-          <Button variant="default" disabled={busy} onClick={() => input.current?.click()}>
+          <Button variant={leave ? 'outline' : 'default'} disabled={busy} onClick={() => input.current?.click()}>
             Choose firmware file
           </Button>
         )}
+        {leave}
       </div>
       {!setup && props.choice && !saved && !queued && !error && (
         <Button
