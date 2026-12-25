@@ -34,7 +34,7 @@ every user-facing decision.
 ## Boot flows (product)
 
 - **Plain power-on:** file-boot session → A checks the default library entry
-  (manifest size/CRC, LDR policy) and the fingerprint (below) → serves it → both boot it.
+  (manifest size/CRC, LDR policy, [Open-XY's core](../../operating/open-xy-zip.md#the-core) if it needs one) and the fingerprint (below) → serves it → both boot it.
   No USB, never waits for a computer. A default that can't boot opens the menu with the reason.
 - **PLAY at power-on:** the boot menu with USB on.
 - **USB service:** entered after XY Forever's own reboots (reboot marker at SDRAM

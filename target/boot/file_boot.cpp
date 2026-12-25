@@ -11,6 +11,7 @@
 #include "platform/crc32.hpp"
 #include "boot/library.hpp"
 #include "boot/converge.hpp" // the fingerprint a plain power-on compares (a_converge)
+#include "content/open_xy_core.hpp"
 #include "content/workspace.hpp" // per-firmware workspace state
 #include "records/job_journal.hpp"
 #include "records/state_write.hpp"
@@ -141,6 +142,24 @@ U32 read_image(cold_storage::Stock121ReadOnlySession& storage, const char* path,
     result.read_result = U32(got) & 0xffu;
     if (storage.direct_close(fd) || got < 0) reason = reason ? reason : reason_read;
     return reason;
+}
+
+// a: whether e's core (one for the whole OP-XY) is there, whole and for its firmware: without that the image would stop at
+// its boot screen, with no menu and no USB. Read whole into staging, before the image: about 0.4 MB beside the image's
+// 2.4, and only for an Open-XY whose manifest.json says it needs one.
+U32 core_reason(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Entry& e) {
+    namespace xo = xyf::open_xy_core;
+    if (!e.has_info || !e.info.core) return reason_ok;
+    U32 bytes = 0;
+    const U32 reason = read_image(storage, xo::path, bytes);
+    if (reason == reason_open) return storage.direct_error() == -2 ? reason_core_missing : reason_read;
+    if (reason == reason_read) return reason;
+    Byte* data = XYF_PTR(Byte*, staging);
+    const U32 number = reason == reason_ok ? xo::firmware(data, bytes) : 0u;
+    if (!number) return reason_core_damaged;
+    const U32 stored = xo::take_crc(data);
+    if (crc32(data, bytes) != stored) return reason_core_damaged;
+    return number == e.info.core ? reason_ok : reason_core_other;
 }
 
 // a: before a reset on b's command, let the answer to that command leave. poll() only
@@ -398,7 +417,8 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
         r.library.expected_crc = selection.crc32;
         r.library.flags = (selection.has_bytes ? 1u : 0u) | (selection.has_crc32 ? 2u : 0u);
         U32 phase = now();
-        reason = read_image(storage, selection.path, bytes);
+        reason = core_reason(storage, lib.entries[index]);
+        if (reason == reason_ok) reason = read_image(storage, selection.path, bytes);
         timing.a_read_ms = now() - phase;
         timing.valid |= xyf_boot::timing_read;
         if (reason == reason_ok) {

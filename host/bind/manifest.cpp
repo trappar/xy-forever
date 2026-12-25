@@ -67,6 +67,7 @@ void bind_manifest(nb::module_ m) {
         .def_prop_ro("crc32", [](const Manifest& x) { return x.crc32; })
         .def_prop_ro("loader", [](const Manifest& x) { return x.loader; })
         .def_prop_ro("machines", [](const Manifest& x) { return x.machines; })
+        .def_prop_ro("core", [](const Manifest& x) { return x.core; })
         .def_prop_ro("sha256", [](const Manifest& x) { return raw(x.sha256); })
         .def_prop_ro("needs_os", [](const Manifest& x) { return raw(x.needs_os); })
         .def_prop_ro("name", [](const Manifest& x) { return text(x.name); })
@@ -104,6 +105,7 @@ void bind_manifest(nb::module_ m) {
         fields["crc32"] = info.crc32;
         fields["loader"] = uint32_t(info.loader);
         fields["machines"] = info.machines;
+        fields["core"] = info.core;
         fields["has_bytes"] = info.has_bytes;
         fields["has_crc32"] = info.has_crc32;
         fields["has_machines"] = info.has_machines;

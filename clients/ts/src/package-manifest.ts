@@ -18,6 +18,7 @@ const keys = [
   'licence',
   'machines',
   'loader',
+  'core',
 ];
 const firmware = [
   'name',
@@ -34,6 +35,7 @@ const firmware = [
   'licence',
   'machines',
   'loader',
+  'core',
 ];
 const allowed: Record<string, readonly string[]> = {
   '': firmware,
@@ -91,8 +93,10 @@ export function parseManifest(data: Uint8Array, name?: string): Record<string, s
     if (key === 'loader' && !['yes', 'no'].includes(value)) fail('unknown loader');
     if (['generation', 'profile'].includes(key) && !/^[a-z0-9][a-z0-9._-]*$/.test(value)) fail('invalid path token');
     if (
-      ['bytes', 'machines'].includes(key) &&
-      (!/^(0|[1-9][0-9]{0,9})$/.test(value) || Number(value) >= (key === 'bytes' ? 2 ** 32 : 65536))
+      ['bytes', 'machines', 'core'].includes(key) &&
+      (!/^(0|[1-9][0-9]{0,9})$/.test(value) ||
+        Number(value) >= (key === 'bytes' ? 2 ** 32 : 65536) ||
+        (key === 'core' && value === '0'))
     )
       fail('invalid number');
     if (

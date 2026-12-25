@@ -7,14 +7,14 @@ namespace xyf { namespace manifest {
 namespace {
 const char* const key_names[key_count] = {"type",   "name",    "version",  "kind",       "bytes",   "crc32",
                                           "sha256", "content", "needs_os", "generation", "profile", "machine",
-                                          "source", "licence", "machines", "loader"};
+                                          "source", "licence", "machines", "loader",     "core"};
 const char* const machine_names[] = {"synth", "drum", "sample", "effect", "player", "extension"};
 const uint32_t bit_type = 1u << key_type;
 // Keys each type takes and needs (010: the firmware and mod examples, the base line).
 const uint32_t firmware_keys = 1u << key_name | 1u << key_version | 1u << key_kind | 1u << key_bytes | 1u << key_crc32 |
                                1u << key_sha256 | 1u << key_content | 1u << key_needs_os | 1u << key_generation |
                                1u << key_profile | 1u << key_source | 1u << key_licence | 1u << key_machines |
-                               1u << key_loader;
+                               1u << key_loader | 1u << key_core;
 const uint32_t base_keys = 1u << key_name | 1u << key_version | 1u << key_profile | 1u << key_generation |
                            1u << key_needs_os | 1u << key_source | 1u << key_licence | 1u << key_machines;
 const uint32_t mod_keys = 1u << key_name | 1u << key_version | 1u << key_machine | 1u << key_generation |
@@ -83,6 +83,7 @@ Status store_value(Manifest& m, uint32_t key, const char* v, uint32_t n) {
     case key_loader:
         m.loader = same(v, n, "yes") ? store::loader_yes : same(v, n, "no") ? store::loader_no : store::loader_unknown;
         return m.loader ? ok : bad_value;
+    case key_core: return number(v, n, m.core) && m.core && m.core <= 65535u ? ok : bad_number;
     case key_bytes: return number(v, n, m.bytes) ? ok : bad_number;
     case key_crc32: {
         uint8_t b[4];
@@ -248,6 +249,7 @@ void legacy_info(const Manifest& m, store::Info& info) {
     info.has_content = has(m, key_content);
     info.has_machines = has(m, key_machines);
     info.machines = info.has_machines ? m.machines : 0;
+    info.core = has(m, key_core) ? m.core : 0;
 }
 
 }}

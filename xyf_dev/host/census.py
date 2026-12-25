@@ -592,6 +592,9 @@ FILE_BOOT_REASONS = (
     'mismatch',
     'content',
     'content_repair',
+    'core_missing',
+    'core_damaged',
+    'core_other',
 )
 STATE_WRITE_STATUS = ('none ok bad_entry unusable plan not_mounted storage hash').split()
 

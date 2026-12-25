@@ -31,6 +31,17 @@ class NativeFirmwareMetadata(unittest.TestCase):
         self.assertEqual(self.legacy_same(b'name=Old entry\n').loader, 0)
         self.assertEqual(self.outcome(b'loader=1\n')[0], 'bad_value')
 
+    def test_the_core_an_open_xy_needs(self):
+        for number in (1, 2, 65535):
+            text = ('name=Open-XY\ncore=%d\n' % number).encode()
+            self.assertEqual(self.outcome(text)[3]['core'], number)
+            self.assertEqual(self.legacy_same(text).core, number)
+        self.assertEqual(self.legacy_same(b'name=Old entry\n').core, 0)
+        for value in ('0', '01', '65536', '-1', '1.0'):
+            self.assertEqual(self.outcome(('core=%s\n' % value).encode())[0], 'bad_number')
+        mod = b'type=mod\nname=M\nmachine=synth\ngeneration=kit-1\ncore=1\n'
+        self.assertEqual(self.outcome(mod)[0], 'key_not_for_type')
+
     def test_existing_base_machine_count_and_line_budget(self):
         text = b'type=mod-base\nprofile=opxy-1.2.1\ngeneration=kit-1\nneeds_os=' + b'a' * 64 + b'\nmachines=79\n'
         self.assertEqual(self.outcome(text)[3]['machines'], 79)

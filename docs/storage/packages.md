@@ -14,27 +14,28 @@ Packages use `manifest.json` with schema `xy-forever.package` and an independent
 |---|---|
 | `type` | `firmware`, `mod-base`, `mod`; `companion` is read only to be refused; any other value is refused (stage 2 and vendor content packs have separate formats) |
 | `name` | display name, at most 47 bytes, such as `OP-XY 1.2.5` |
-| `version` | version text (display and equality only), at most 31 bytes |
+| `version` | version text (display, equality), at most 31 bytes |
 | `kind` | `official` for stock releases and imported firmware archives, `open-xy` for managed Open-XY builds, `unverified` for an adopted OS without a verified identity, `custom` for a standalone image. Standalone and unverified images without a content set boot with the active files. The previous OS keeps the set saved during setup. Content packs are global across all bases |
-| `bytes` | size of `os.ldr`: unsigned integer below 2^32 |
-| `machines` | integer count, 0..65535: selected machines for firmware, catalog machines for a mod-base; absent means unknown |
-| `loader` | optional, `firmware`: `yes` when an Open-XY loads mods from files, else `no` |
+| `bytes` | size of `os.ldr`: below 2^32 |
+| `machines` | integer count, 0..65535: a firmware's selected machines, a mod-base's catalog; absent: unknown |
+| `loader` | optional, `firmware`: `yes` if it loads mods from files, else `no` |
+| `core` | optional, `firmware`: its [core](../operating/open-xy-zip.md#the-core)'s number as text |
 | `crc32` | CRC-32 of `os.ldr`, 8 lowercase hex digits (checked before boot) |
 | `sha256`, `needs_os` | 64 lowercase hex digits: the `os.ldr` SHA-256; the one this package needs |
 | `content` | `factory` for a complete set listed in `content.sha256`, `found` for the previous OS, `development` for a saved Open-XY development image, or `open-xy` for an imported Open-XY builder `.zip`. Open-XY content is listed in `files.sha256` |
 | `generation`, `profile` | kit export and OS profile (`opxy-1.2.1`): `[a-z0-9][a-z0-9._-]*`, at most 31 bytes |
 | `machine` | `synth`, `drum`, `sample`, `effect`, `player` or `extension` |
 | `source`, `licence` | `<repository>@<commit>` (127 bytes) and licence (63 bytes) |
-| `companions` | optional, `firmware`: its companion chips' versions, `backplane 1.0.8, ble 1.0.2` (127 bytes); not read yet |
+| `companions` | optional, `firmware`: companion chips' versions, `ble 1.0.2`; not read yet |
 
 | `type` | Required | Also allowed |
 |---|---|---|
 | none | nothing | the firmware keys |
-| `firmware` | `name bytes crc32 sha256` | `version kind content source licence profile machines loader`, `generation` + `needs_os` (together: an assembled mod set) |
+| `firmware` | `name bytes crc32 sha256` | `version kind content source licence profile machines loader core`, `generation` + `needs_os` (together: an assembled mod set) |
 | `mod-base` | `profile generation needs_os` | `name version source licence machines` |
 | `mod` | `name machine generation` | `version profile source licence` |
 
-Any other known key for a type is refused. Dependencies are exact matches, checked
+Any other known key for a type is refused. Dependencies are exact, checked
 on the device: a base or an assembled set runs only on the entry whose `sha256` is
 its `needs_os`; a mod's `generation` (and `profile`, if given) equals its base's; an
 assembled set's `generation`, `needs_os` and `profile` equal its base's. Host twin:

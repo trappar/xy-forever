@@ -49,9 +49,9 @@ uint32_t encode(const library::Library& library, uint8_t* out, uint32_t capacity
                          (e.image_present && e.content_missing && !e.invalid_record ? flag_content_missing : 0) |
                          (e.invalid_record ? flag_invalid_record : 0) |
                          (e.has_info && e.info.has_generation ? flag_mod_set : 0) |
-                         (e.info.loader == store::loader_yes ? flag_loader :
-                          e.info.loader == store::loader_no  ? flag_no_loader :
-                                                               0));
+                         (e.info.loader == store::loader_yes || e.info.core ? flag_loader :
+                          e.info.loader == store::loader_no                 ? flag_no_loader :
+                                                                              0));
         const uint32_t machines = e.machines > 0xffffu ? 0xffffu : e.machines;
         r[114] = uint8_t(machines);
         r[115] = uint8_t(machines >> 8);

@@ -21,6 +21,9 @@ const char* reason_text(U32 reason) {
            reason == reason_storage        ? "storage error" :
            reason == reason_content        ? "content not installed" :
            reason == reason_content_repair ? "content needs repair" :
+           reason == reason_core_missing   ? "core missing" :
+           reason == reason_core_damaged   ? "core damaged" :
+           reason == reason_core_other     ? "core doesn't match" :
                                              "can't boot";
 }
 void b_append(U32& n, const char* s) {

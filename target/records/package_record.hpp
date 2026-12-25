@@ -12,7 +12,7 @@ struct Workspace {
     manifest::Manifest manifest;
 };
 #ifdef __bfin__
-static_assert(sizeof(Workspace) == 11472, "measure native package caller workspace after changing it");
+static_assert(sizeof(Workspace) == 11476, "measure native package caller workspace after changing it");
 #endif
 // Decode the selected JSON record directly through the shared semantic package rules.
 // JSON errors retain their specific status; semantic failures remain in work.manifest.

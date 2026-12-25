@@ -21,10 +21,11 @@ TEXT += (('licence', 64),)
 
 def manifest(raw):
     """xyf::manifest::Manifest from its bytes (the host layout) as test_manifest.fields reads it."""
-    head = struct.unpack_from('<6BHIH2x3I', raw)
+    head = struct.unpack_from('<6BHIH2x4I', raw)
     m = dict(zip(('status', 'type', 'kind', 'machine', 'key', 'loader', 'line', 'keys', 'lines'), head))
-    m.update(bytes=head[9], crc32=head[10], machines=head[11], sha256=raw[28:60], needs_os=raw[60:92])
-    at = 92
+    m.update(bytes=head[9], crc32=head[10], machines=head[11], core=head[12])
+    m.update(sha256=raw[32:64], needs_os=raw[64:96])
+    at = 96
     for name, size in TEXT:
         m[name] = raw[at : at + size].split(b'\0', 1)[0]
         at += size

@@ -1,4 +1,5 @@
 #include "platform/boot_services.hpp"
+#include "../../native/text.hpp"
 
 namespace xy_forever { namespace services {
 namespace {
@@ -35,10 +36,7 @@ bool loader_path(const char* path) {
 
 bool read_path(const char* path) {
     if (loader_path(path)) return true;
-    static const char catalog[] = "/yaffs2/content/op1_factory.json";
-    if (!path) return false;
-    for (U32 i = 0; i != sizeof(catalog); ++i)
-        if (path[i] != catalog[i]) return false;
-    return true;
+    return path && (xyf_core::text::same(path, "/yaffs2/content/op1_factory.json") ||
+                    xyf_core::text::same(path, "/yaffs2/open-xy/core.xymod"));
 }
 }}

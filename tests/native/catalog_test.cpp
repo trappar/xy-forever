@@ -46,6 +46,10 @@ TEST_CASE("catalog round trip and corruption") {
         REQUIRE((catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) &&
                  cat.items[0].flags == (catalog::flag_usable | flag)));
     }
+    lib.entries[0].info.core = 7; // a core loads them
+    REQUIRE((catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) &&
+             cat.items[0].flags == (catalog::flag_usable | catalog::flag_loader)));
+    lib.entries[0].info.core = 0;
     // An entry whose content is not installed (os.ldr there): flag 8, not usable, its own row text;
     // without an os.ldr it stays "missing os.ldr".
     lib.entries[0].usable = false;

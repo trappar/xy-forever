@@ -25,6 +25,7 @@ struct Info {
     char name[48], version[32];
     Kind kind;
     uint32_t bytes, crc32, machines;
+    uint32_t core;             // the firmware number open-xy/core.xymod has to be for; 0: it needs none
     bool has_bytes, has_crc32, has_machines;
     bool has_generation;       // a generation key (an assembled mod set: library content_installed)
     bool has_content;          // a content key: the entry carries its own content (what a first start found)

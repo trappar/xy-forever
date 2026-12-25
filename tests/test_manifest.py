@@ -68,7 +68,7 @@ def fields(m):
             out[key] = MACHINES[m.machine]
         elif key == 'loader':
             out[key] = {1: 'no', 2: 'yes'}[m.loader]
-        elif key in ('bytes', 'machines'):
+        elif key in ('bytes', 'machines', 'core'):
             out[key] = getattr(m, key)
         elif key == 'crc32':
             out[key] = '%08x' % m.crc32

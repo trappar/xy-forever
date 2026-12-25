@@ -40,6 +40,7 @@ enum Key : uint8_t {
     key_licence,
     key_machines,
     key_loader,
+    key_core,
     key_count,
     key_unknown = 0xff
 };
@@ -81,7 +82,7 @@ struct Manifest {
     uint16_t line;                          // 1-based line of the error, 0 if none
     uint32_t keys;                          // 1 << Key for each known key present
     uint16_t lines;                         // lines read
-    uint32_t bytes, crc32, machines;
+    uint32_t bytes, crc32, machines, core;
     uint8_t sha256[32], needs_os[32];
     char name[48], version[32], content[32], generation[32], profile[32];
     char source[128], licence[64];

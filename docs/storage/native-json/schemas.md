@@ -17,7 +17,8 @@ Identity: `"schema":"xy-forever.package","schema_version":1`.
 
 The [package fields and dependencies](../packages.md) retain their semantic limits.
 `type` is required in JSON. Names, versions, hashes, path tokens and source/licence
-metadata remain strings. `bytes` and `machines` are integers. The extras of the
+metadata remain strings. `bytes` and `machines` are integers; `core` is
+a decimal string, so a menu older than the key ignores it. The extras of the
 `mod-base` and `mod` types are typed as follows:
 
 | JSON type | Fields |

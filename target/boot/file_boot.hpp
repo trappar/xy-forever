@@ -51,7 +51,10 @@ enum Reason : uint32_t {
     reason_no_library = 12,
     reason_mismatch = 13,     // library boot: nothing bootable / manifest.json size or CRC
     reason_content = 14,
-    reason_content_repair = 15   // its content is not installed / a switch is unfinished
+    reason_content_repair = 15,  // its content is not installed / a switch is unfinished
+    reason_core_missing = 16,    // an Open-XY whose core is a file of its own (open_xy_core.hpp)
+    reason_core_damaged = 17,
+    reason_core_other = 18       // made for another firmware number
 };
 // Library boot: a picks the image from the XY Forever library.
 struct LibraryInfo {
