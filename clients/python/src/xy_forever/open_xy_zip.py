@@ -328,7 +328,7 @@ def _read_all(dev, path, limit):
     return unless_busy(dev, lambda: dev.read_all(path, limit=limit))
 
 
-def _library_entries(dev):
+def library_entries(dev):
     """[(id, fields)] for every folder under firmware/."""
     code, entries = unless_busy(dev, lambda: dev.list_dir(package_store.LIBRARY))
     if code == P.ids.S_NOT_FOUND:
@@ -414,7 +414,7 @@ def _prepare(dev, entry_id, detail=lambda line: None):
 
 def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda line: None):
     """Add or replace an Open-XY bundle in the OP-XY's library. Returns exit code (0 ok, 1 failed, 2 refused)."""
-    entries = _library_entries(dev)
+    entries = library_entries(dev)
     _check_official_content(dev, bundle.content)
 
     source = ''

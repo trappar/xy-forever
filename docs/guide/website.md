@@ -120,6 +120,11 @@ mods first.
   mod off. The page says so: turn off any mod you suspect, then choose **Let mods load again**.
 - To delete a mod, turn it off, then delete its file from **system** → `open-xy/modules` on [Files](#files).
 
+An Open-XY installed before XY Forever may have left its mods' presets, screens and samples behind. When no firmware in
+your library uses them, a line at the bottom offers to remove them. Only files exactly as Open-XY published them go:
+anything you changed or added stays, and so do your sound packs. While a custom firmware is in the library nothing is
+offered, because it starts with the files as they are.
+
 If a newer Open-XY wrote the mod settings, the switches can't be used and mods you add aren't turned on.
 
 ## Settings

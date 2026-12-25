@@ -112,6 +112,7 @@ export function filesChanged(...paths: string[]): Promise<void[]> {
   if (paths.some((path) => !IN_PACK.test(path) && isIn(path, PACKS_IN))) void reread('packs');
   if (paths.some((path) => isIn(path, FIRMWARE_IN))) void reread('firmware');
   if (paths.some((path) => isIn(path, [OPEN_XY_ROOT]))) void reread('mods');
+  if (paths.some((path) => isIn(path, ['/yaffs2/content']))) void reread('old-mods');
   return reread('files');
 }
 

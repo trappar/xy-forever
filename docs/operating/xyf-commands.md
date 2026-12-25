@@ -1,8 +1,8 @@
-# xyf logs and xyf settings
+# xyf logs, xyf settings and xyf old-mods
 
 [← The xyf reference](../../clients/python/README.md)
 
-Two `xyf` commands in full: what they print and what each line means. Both wait for the XY Forever menu as every
+Three `xyf` commands in full: what they print and what each line means. Both wait for the XY Forever menu as every
 command does (`--wait`, the power line).
 
 ## xyf logs
@@ -41,3 +41,21 @@ spec's (`protocol/v1.json` `settings`), the same the website shows.
 
 **Ask before control** (`confirm`) can be turned off here too, as on the OP-XY: then any computer plugged in controls
 it without the question.
+
+## xyf old-mods
+
+The mod files an older Open-XY install left in `content/` that no firmware in the library uses
+([how they are recognised](../storage/old-mod-files.md)), as the website's Mods page offers them.
+
+```sh
+xyf old-mods            # how many there are; --verbose names each
+xyf old-mods --remove   # delete them, and the folders left empty
+```
+
+| Output | Meaning, and what to do |
+|---|---|
+| `an older Open-XY left 42 mod files that nothing uses. --remove deletes them.` | Nothing was changed. |
+| `removed 42 mod files` | Done. Cut short, run it again: it finishes. |
+| `2 changed files stay` | At a mod's path but not as published: yours, or a test version's. Delete them by hand if you don't want them. |
+| `failed: NAME may use them: it starts with the files as they are` (exit 1) | A custom firmware is in the library. Nothing was changed. |
+| `failed: a content switch is unfinished: …` (exit 1) | Start the OP-XY once, then run it again. |

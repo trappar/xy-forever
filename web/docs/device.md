@@ -68,7 +68,7 @@ every read and write after it waits out (the client's file commands: job.status 
 
 Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](../../docs/operating/open-xy-zip.md#mod-files);
 `clients/ts/src/open-xy-installed.ts` reads, `open-xy-mods.ts` writes). Nothing is downloaded, and only
-`logs/starting.json`, `logs/starting-gui.json`, `crash.json` and a used `*.previous.json` are ever deleted.
+`logs/starting.json`, `logs/starting-gui.json`, `crash.json`, old mod files and a used `*.previous.json` are ever deleted.
 
 - **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
   manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
@@ -89,6 +89,8 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
   themselves: once a start without mods has finished, the next one tries them. The button reads all three again and
   deletes only what keeps mods off (`letModsLoad`); for `crash.json` that is the contract's acknowledgement. One start
   without mods (`next-start.json`, or a single crash) shows nothing.
+- **Old mod files** (`useOldMods`): read after the mods, with their list loaded only then; one line and a button, last on
+  the page, when an older Open-XY left any ([old mod files](../../docs/storage/old-mod-files.md)).
 
 ## Faster uploads (MTP)
 

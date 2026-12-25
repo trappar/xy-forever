@@ -2,14 +2,24 @@
 // (installedMods), and a mod switched on or off: shown at once and saved to settings.json; Open-XY reads it at its next
 // start. Switches made while a save runs go together in the next one (a write takes the OP-XY a moment).
 import { MutationObserver, useQuery } from '@tanstack/react-query';
-import { installedMods, setMods } from 'xy-forever/app';
-import type { InstalledMods } from 'xy-forever/app';
+import { findOldMods, installedMods, setMods } from 'xy-forever/app';
+import type { InstalledMods, OldModList } from 'xy-forever/app';
 import { isXyfError } from 'xy-forever';
 import { device, queryClient } from '@/link/device.ts';
 import { reread, rereadStopped, showChange } from '@/manage/shown.ts';
 
 export const useMods = () =>
   useQuery({ queryKey: ['mods'], queryFn: ({ signal }) => installedMods(device(), { signal }) });
+
+/** What Open-XY's old installs copied into content/: loaded only on the Mods page, after the mods. */
+export const oldModList = async (): Promise<OldModList> =>
+  (await import('../../../clients/python/src/xy_forever/old_mod_files.json')).default;
+export const useOldMods = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['old-mods'],
+    enabled,
+    queryFn: async ({ signal }) => findOldMods(device(), await oldModList(), { signal }),
+  });
 
 /** Switches shown and not sent yet, by mod. */
 let unsent = new Map<string, boolean>();
