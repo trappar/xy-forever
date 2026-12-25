@@ -108,7 +108,8 @@ class PacksUnread(Driver, unittest.TestCase):
         self.os_runs()
         self.menu_again()
         self.assertEqual(self.taken(lambda: packs.edit(self.dev, 'disable', 'one', timeout=0)[0]), ids.S_OK)
-        self.sim.until(lambda: packs.saved(self.dev)[1] and not packs.saved(self.dev)[1]['saving'], 'saved', most=100)
+        # (one read a try: no fields while the write runs)
+        self.sim.until(lambda: (packs.saved(self.dev)[1] or {'saving': 1})['saving'] == 0, 'saved', most=100)
         self.sim.settle()
         self.power_play()
         self.sim.set('a_slow_ms', 30)  # the reading takes a while
