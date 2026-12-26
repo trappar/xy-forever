@@ -170,7 +170,11 @@ uint32_t change(uint32_t op, const char* path, uint32_t& error, volatile uint32_
     if (mounted == mounted_stale) return xyf::usbp::s_state; // the caller sends op 9 first
     const uint32_t ready = mount_ready(mounted); // op 8: a's read-only mount
     if (ready != xyf::usbp::s_ok) return ready;
-    const Reply r = op == 0x25 ? unlink(path) : op == 0x27 ? rmdir(path) : mkdir(path); // a opens its window
+    const Reply r = op == file_engine::remove_marker ? // (path unused)
+                        path_request(file_engine::marker_name, file_engine::op_stat, 0x25, op) :
+                        op == 0x25 ? unlink(path) :
+                        op == 0x27 ? rmdir(path) :
+                                     mkdir(path); // a opens its window
     if (r.outcome == refused) return xyf::usbp::s_refused;
     if (r.outcome) {
         mounted = mounted_stale;

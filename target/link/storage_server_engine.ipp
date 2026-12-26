@@ -59,15 +59,15 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         note(op, file_engine::refuse_outside_path, 0xfff6u);
         return;
     }
-    const U32 executor =
-        action == file_engine::run_file || action == file_engine::run_closedir ? 0x889f76cau :
-        action == file_engine::run_open || action == file_engine::run_opendir || action == file_engine::run_path ?
-                                                                                 0x889f6feau :
-        action == file_engine::run_query   ? 0x889f72e4u :
-        action == file_engine::run_read    ? 0x889f6cd6u :
-        action == file_engine::run_readdir ? 0x889f6b7cu :
-        action == file_engine::run_write   ? 0x889f6dcau :
-                                             0;
+    const U32 executor = action == file_engine::run_file || action == file_engine::run_closedir ? 0x889f76cau :
+                         action == file_engine::run_open || action == file_engine::run_opendir ||
+                                 action == file_engine::run_path || action == file_engine::run_remove_marker ?
+                                                                                                  0x889f6feau :
+                         action == file_engine::run_query   ? 0x889f72e4u :
+                         action == file_engine::run_read    ? 0x889f6cd6u :
+                         action == file_engine::run_readdir ? 0x889f6b7cu :
+                         action == file_engine::run_write   ? 0x889f6dcau :
+                                                              0;
     if (executor && word(vtable + 0x14) != executor) {
         session.reply(request, 0xffffffffu, error_access);
         ++r.refused;
@@ -123,6 +123,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         if (marker && !stat_into(marker_path, marker_record[1])) restore_marker(op);
         break;
     }
+    case file_engine::run_remove_marker: stock<0x889f6feau, void>(request); break; // (never put back)
     case file_engine::run_rename_from: { // keep the source
         const bool ok = writable && write_root(path_copy);
         if (ok) {

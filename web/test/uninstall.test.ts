@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { XyfError, protocol } from 'xy-forever';
 import type { Client, RestoreChoice } from 'xy-forever';
-import { NOT_CHECKED, stockVisible, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
+import { NOT_CHECKED, leavesNothing, stockVisible, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
 
 const status = (phase: number, detail: string, code = 0) => ({
   phase,
@@ -159,6 +159,13 @@ it('uses the exact choice and its token, with no fallback or automatic retry on 
   expect(uninstallWarning(choice)).toContain('won’t return it to stock');
   expect(uninstallWarning({ ...choice, os: true, content: false })).toContain('needs its factory files');
   expect(uninstallWarning(null)).toContain('can’t preview');
+  expect(uninstallWarning(choice)).toContain('developer menu setting stays the same');
+  expect(uninstallWarning(choice)).not.toContain('mods');
+  const stock = { ...choice, target: 'stock', os: true, content: true } as const;
+  expect(uninstallWarning(stock)).toContain('developer menu is switched off');
+  expect(uninstallWarning(stock)).toContain('mods and their settings, and the logs');
+  expect(uninstallWarning({ ...stock, content: false })).toContain('developer menu setting stays the same');
+  expect(uninstallWarning(stock, leavesNothing('1.56'))).not.toContain('mods');
   const { call, run } = fixture([entry('opxy-121')]);
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Complete'));
   await expect(run(choice)).resolves.toMatchObject({ os: 'Custom OS' });

@@ -35,7 +35,7 @@ U32 uninstall_choice(U32 id) {
 }
 
 UninstallJob uninstall_job XYF_DATA = {};
-constexpr char root_image_path[] = "/yaffs2/os.ldr";
+constexpr char root_image_path[] = "/yaffs2/os.ldr", open_xy_folder[] = "/yaffs2/open-xy";
 // The stock recovery job checks every known source for 1.2.1. Only when no
 // exact copy survives do we try the previous and upgrade entries by their manifest hashes.
 enum : U32 { uninstall_stock, uninstall_previous, uninstall_upgrade, uninstall_source_count };
@@ -106,7 +106,7 @@ U32 uninstall_begin(bool preview, U32 token) {
         choice.checked = choice.token = choice.target = choice.os = choice.content = 0;
         choice.label[0] = 0;
     } else choice.job = choice.token = 0;
-    u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = u.steps = 0;
+    u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = u.steps = u.mods = u.removed = 0;
     u.stock = true;
     u.stock_id = xa::stock_id;
     u.manager = u.root_image = u.content = u.dismissed = false;
@@ -190,7 +190,8 @@ U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
         done = u.removed;                                      // (the user drive's before the count)
         total = u.step == un_remove ? u.walk.files : 0;
         unit = 1;
-    } else if (u.step == un_publish || u.step == un_sync || u.step == un_done) done = total = 1; // the stage's end
+    } else if (u.step == un_publish || u.step == un_leftovers || u.step == un_sync || u.step == un_done)
+        done = total = 1; // the stage's end
     switch (u.step) {
     case un_checking: return 2;
     case un_source:
@@ -213,6 +214,7 @@ U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
     case un_fat_remove:
     case un_count:
     case un_remove:
+    case un_leftovers:
     case un_sync:
     case un_done: return 11;
     default: return 1;
@@ -281,6 +283,7 @@ static void uninstall_list(UninstallJob& u) {
             if (kind != 1) return uninstall_fail(P::s_refused, "Invalid content folder");
             u.content = true;
         }
+        if (root && xt::same(name, "open-xy")) u.mods = kind + 1;
         if (root && xt::same(name, "xy-forever")) {
             if (kind != 1) return uninstall_fail(P::s_refused, "Invalid XY Forever folder");
             u.manager = true;
@@ -419,6 +422,74 @@ static bool uninstall_version(UninstallJob& u) {
         r = xyf::records::replace(put, u.io, cv::os_version_path, reinterpret_cast<const uint8_t*>(line), n, files,
                                   file_client::piece_max);
     return r == xyf::records::replace_done;
+}
+// Open-XY's files in user/: a mod's own settings (<id>.cfg) and a player's (<id>.g0, <id>.g1). Stock has none so named.
+static bool mod_setting(const char* name) {
+    U32 n = 0;
+    while (name[n] && name[n] != '.') {
+        const char c = name[n++];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+    }
+    return n && (xt::same(name + n, ".cfg") || xt::same(name + n, ".g0") || xt::same(name + n, ".g1"));
+}
+// The OS's logs/log_*.txt: other firmware's lines are among them.
+static bool os_log(const char* name) {
+    const U32 n = xt::length(name);
+    return n > 8 && name[0] == 'l' && name[1] == 'o' && name[2] == 'g' && name[3] == '_' &&
+           xt::same(name + n - 4, ".txt");
+}
+// The next file of user/ (settings) or of logs/. tree_done: none left.
+static U32 uninstall_files(UninstallJob& u, bool settings) {
+    const char* const folder = settings ? "/yaffs2/user" : "/yaffs2/logs";
+    char name[file_client::max_name + 1], path[file_engine::max_path];
+    uint32_t kind = 0;
+    const int found = u.io.list_one(folder, u.skip, name, kind);
+    if (found <= 0) return found ? tree_failed : tree_done;
+    if (kind || !(settings ? mod_setting(name) : os_log(name)) || !join(path, folder, "/", name)) ++u.skip;
+    else if (tree_change(0x25u, path) != P::s_ok) return tree_failed;
+    return tree_more;
+}
+// What else an untouched OP-XY does not have, one change a call: only over the OS just written and read back. With
+// stock 1.2.1: Open-XY's folder and settings, the logs, an empty content/dlc/. Always the two OS images at the top
+// (the dev menu's install file, and the OS before XY Forever). With the complete factory set too, last: the dev-menu
+// marker. A cut before it leaves stock 1.2.1 with the dev menu.
+static U32 uninstall_leftovers(UninstallJob& u) {
+    U32 step = tree_done, code = P::s_ok;
+    switch (u.at) {
+    case 0:
+        if (!u.stock || !u.mods) break;
+        if (u.mods != 2) code = tree_change(0x25u, open_xy_folder); // (a link: itself)
+        else {
+            join(u.tree.path, open_xy_folder, "");
+            u.tree.root = xt::length(open_xy_folder);
+        }
+        break;
+    case 1:
+        if (u.stock && u.mods == 2) step = tree_step(u.tree, files, true);
+        u.skip = 0;
+        break;
+    case 2:
+        if (u.stock) step = uninstall_files(u, true);
+        if (step == tree_done) u.skip = 0;
+        break;
+    case 3:
+        if (u.stock) step = uninstall_files(u, false);
+        break;
+    case 4:
+        if (u.stock) code = tree_change(0x27u, "/yaffs2/content/dlc");
+        if (code == P::s_state) code = P::s_ok; // packs in it
+        break;
+    case 5: code = tree_change(0x25u, "/yaffs2/previous-os.ldr"); break;
+    case 6: code = tree_change(0x25u, root_image_path); break;
+    default:
+#if !defined(XYF_UNINSTALL_REHEARSAL)
+        if (u.stock && u.complete) code = tree_change(file_engine::remove_marker, "");
+#endif
+        return code == P::s_ok || code == P::s_not_found ? tree_done : tree_failed;
+    }
+    if (step == tree_failed || (code != P::s_ok && code != P::s_not_found)) return tree_failed;
+    if (step == tree_done) ++u.at;
+    return tree_more;
 }
 static void uninstall_step(UninstallJob& u) {
     if (uninstall_check_closed() && (u.step != un_checking || job_state != job_busy))
@@ -700,13 +771,7 @@ static void uninstall_step(UninstallJob& u) {
         walk_begin(u.walk, xa::root);
         if (u.manager) {
             u.step = un_count;
-        } else {
-            if (writes_due) {
-                settle_quiet = 1;
-                settle_begin();
-            }
-            u.step = un_sync;
-        }
+        } else uninstall_stage(un_leftovers, u.detail);
         return;
     }
     case un_count: { // the files listed first, for the count (a list that fails: removed without one)
@@ -719,11 +784,16 @@ static void uninstall_step(UninstallJob& u) {
     case un_remove: {
         const U32 step = tree_step(u.tree, files, true, &u.removed);
         if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
-        if (step == tree_done) {
-            settle_quiet = 1;
-            settle_begin();
-            u.step = un_sync;
-        }
+        if (step == tree_done) uninstall_stage(un_leftovers, u.detail);
+        return;
+    }
+    case un_leftovers: {
+        const U32 step = uninstall_leftovers(u);
+        if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
+        if (step == tree_more) return;
+        settle_quiet = 1;
+        settle_begin();
+        uninstall_stage(un_sync, "Saving the system drive");
         return;
     }
     case un_sync:

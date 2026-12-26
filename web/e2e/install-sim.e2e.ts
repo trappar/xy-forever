@@ -480,7 +480,8 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
           if (reply.ok && reply.fields.phase === 8) {
             await expectActive(sim, stock);
             expect(existsSync(file('xy-forever'))).toBe(false);
-            expect(readFileSync(file('os.ldr')).equals(stock)).toBe(true);
+            expect(existsSync(file('os.ldr'))).toBe(false);
+            expect(existsSync(file('bootloader.dev'))).toBe(false);
             expect(readFileSync(file(CATALOG)).equals(catalog)).toBe(true);
             expect(existsSync(file(OWN_FILE))).toBe(false);
             // A real stock reboot removes the XY Forever serial port. The simulator always runs the
@@ -543,6 +544,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await previewUninstall(page);
     await expect(page.getByRole('alertdialog')).toContainText('OP-XY 1.2.1 and its original factory files');
     await expect(page.getByRole('alertdialog')).toContainText('Edits and extra files');
+    await expect(page.getByRole('alertdialog')).toContainText('The developer menu is switched off');
     await press(page, 'Uninstall');
     // The fake MTP endpoint has no stock-OS grant. Wait for the device job before confirming the screen.
     const failure = page.locator('[data-testid=notice][data-type=error]');
@@ -555,15 +557,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await page.waitForURL((url) => url.pathname === '/install/');
     expect(starts()).toBe(1);
     expect(await page.getByTestId('stock-restored').textContent()).toContain('running OP-XY 1.2.1');
-    expect(readdirSync(sim.root).sort()).toEqual([
-      'bootloader.dev',
-      'content',
-      'firmware.version',
-      'os.ldr',
-      'upgrade',
-      'user',
-    ]);
-    expect(readFileSync(file('bootloader.dev'), 'utf8')).toBe('recovery marker');
+    expect(readdirSync(sim.root).sort()).toEqual(['content', 'firmware.version', 'upgrade', 'user']);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
     expect(readFileSync(file(UPGRADE)).equals(stock)).toBe(true);
     expect((await status(sim))['rw_open']).toBe(0);

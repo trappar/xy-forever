@@ -583,19 +583,18 @@ class FirstStart(A.AdoptBase):
         U.UninstallBase.start_job(self, token)
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the upgrade entry restored')
         image = self.images['1.2.5-large']
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), image)
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(image), zlib.crc32(image)))
         self.assertEqual((self.root / 'firmware.version').read_bytes(), b'1.2.5+0\n')
         self.assertEqual(self.content(), found)
         lines = lambda: [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
         self.wait(lambda: 'Restarting into OP-XY 1.2.5' in lines(), 'its last line')
+        self.assertFalse((self.root / 'os.ldr').exists())  # the uninstall's own copy
         self.assertIn('Restoring OP-XY 1.2.5', lines())
 
     @pytest.mark.gate
     def test_a_root_os_alone_becomes_the_previous_entry(self):
-        """No upgrade/firmware/blackfin/bin/os.ldr, no previous-os.ldr, the root os.ldr Open-XY (as an uninstall
-        rehearsal leaves it): it is moved in as the previous entry, the default."""
+        """No upgrade/firmware/blackfin/bin/os.ldr, no previous-os.ldr, the root os.ldr Open-XY: it is moved in as the previous entry, the default."""
         seed = self.seed(upgrade=None, extras=OPEN_XY, catalog=open_xy())
 
         def open_xy_root(root):
@@ -618,13 +617,13 @@ class FirstStart(A.AdoptBase):
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))[0], 0)
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the previous OS restored')
         image = self.images['open-xy-large']
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), image)
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(image), zlib.crc32(image)))
         self.assertEqual(self.content(), found)
         lines = lambda: [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
         # The last line comes after the files are gone: wait for it, not for the folder alone.
         self.wait(lambda: lines()[-1:] == ['Restarting into Open-XY 0.0.6'], 'the restart line')
+        self.assertFalse((self.root / 'os.ldr').exists())  # the uninstall's own copy
         self.assertIn('Restoring Open-XY 0.0.6', lines())
 
     @pytest.mark.gate
@@ -637,7 +636,9 @@ class FirstStart(A.AdoptBase):
         self.assertEqual((os, content, target, name), (1, 0, 2, 'Open-XY 0.0.6'))
         U.UninstallBase.start_job(self, token)
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the previous OS restored')
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.images['open-xy-large'])
+        image = self.images['open-xy-large']
+        raw = (self.dir / 'bootpart.bin').read_bytes()
+        self.assertEqual(struct.unpack_from('<3I', raw), (3, len(image), zlib.crc32(image)))
         self.assertEqual(self.content(), found)
 
     @pytest.mark.gate

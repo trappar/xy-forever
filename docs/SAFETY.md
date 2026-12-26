@@ -30,21 +30,21 @@ needs the highest bar of confidence. These rules are binding and override conven
 
 What XY Forever's code guarantees; changing one is a design change.
 
-- **XY Forever never removes `/yaffs2/bootloader.dev`.** The 1.2.1 bootloader enables its dev menu
-  (recovery step 2) when it exists (`88a1d7e6`). te-boot re-creates it over Web MIDI (`0xac`, 1.2.1
-  bootloader only; [tfw.md](hardware/tfw.md)), so a developer may turn it off for a test.
-  The file engine refuses to remove or rename it away, on A for every request and on B before sending
-  (`file_engine::decide_engine`). It is never written, replaced or renamed onto by hand (MTP, serial
-  file commands); only A's restore below re-creates it. File features keep that rule. Spelling is
-  not enough (yaffs follows links in a path): A also stats the marker around every unlink and
+- **Only the uninstall removes `/yaffs2/bootloader.dev`,** last, once stock 1.2.1 is written and
+  read back with its complete factory set (`file_engine::remove_marker`). The 1.2.1 bootloader enables its
+  dev menu (recovery step 2) when it exists (`88a1d7e6`). Step 3 works without it; the install page puts
+  it back ([`0xac`](hardware/tfw.md)).
+  Else `file_engine::decide_engine` refuses to remove or rename it away, on A for every request and on B
+  before sending. It is never written, replaced or renamed onto by hand (MTP, serial). Spelling is
+  not enough (yaffs follows links): A also stats the marker around every unlink and
   rmdir, refuses a path that resolves to it, and re-creates (lowercase) a marker that
-  existed before the operation and is gone after it; it never creates one that was absent.
+  existed before the operation and is gone after it; never one that was absent.
 - **Never let storage reach a boot partition by accident.** While install mode has a boot
   partition selected, A refuses every engine request, the read-write window and the state
   write; B selects partition 0 after every install, failed or not. A failed
   select of a boot partition counts as selected until a select of 0 succeeds.
-- **Close the read-write window before any reset; never boot with it open** (a reset with it
-  open is a power cut for yaffs). Every way out closes it first,
+- **Close the read-write window before any reset; never boot with it open** (a reset then
+  is a power cut for yaffs). Every way out closes it first,
   from A's loop between requests or as op 9, never inside an executor: reboot, the session's end,
   B's bootloader seen, B silent past A's idle window, 10 s without a request and every command
   item but reads and writes. B closes it with op 9 before install, set default, CONTINUE and REBOOT. If that close
@@ -61,7 +61,7 @@ What XY Forever's code guarantees; changing one is a design change.
   `managed_blob_link` create and adopt, `outside_inbox` may replace the walk in `reaches_protected`; without
   proof the walk decides) ([how](hardware/storage-server.md#protected-inbox-paths)), by the MTP responder (`xyf_core::mtp::writable`:
   ProtectionStatus 1, refusals) and early in the clients (`xyf_host.in_write_area`, `clients/ts inWriteArea`).
-  Own jobs are narrower (`storage_server::own_area`: never `user/`; `firmware.version`; `open-xy/settings.json`). Content jobs write only
+  Own jobs are narrower (`storage_server::own_area`: `user/` only in an [uninstall](storage/uninstall.md); `firmware.version`; `open-xy/settings.json`). Content jobs write only
   listed paths, never `dlc/` or `user/`. A factory switch removes a previous asset only when its live
   name still aliases the recorded blob. Collection applies the same check to unreferenced aliases, including
   the factory catalog. See [content state](storage/content-state.md). The clients delete a file XY Forever didn't
@@ -91,6 +91,7 @@ write under the rules above (protected names, depth).
 ## Recovery ladder
 
 1. **XY Forever's USB service:** reinstall a build, or `uninstall` (verified: stock 1.2.1, else previous OS).
+   If that can't run: `xyf-host write-stock-os` (the boot partition alone).
 2. **Dev menu.** Hold COM at power-on, then Track 5 installs `/os.ldr`.
    Kits (`RECOVERY` in `xyf_dev/paths.py`):
    - `known-good-<image>/os.ldr` (your known-good build; keep older kits)

@@ -12,10 +12,10 @@ No trial counter or rollback flow is implemented in the shipping product.
 **Uninstall** in Settings and USB `boot.uninstall_start` run the same device job. B stages the protected
 OS 1.2.1 image locally, checks its size and SHA-256, restores official content and publishes the verified
 root `os.ldr`. The shipping B writer commits and reads back the boot partition. Only then does the job remove
-the manager directory, close storage and restart. A cut before boot commit leaves XY Forever bootable.
+the manager directory and [everything else](../storage/uninstall.md#what-goes-after-xy-forevers-folder) a stock drive lacks, close storage and restart. A cut before boot commit leaves XY Forever bootable.
 A cut during final cleanup can leave manager files alongside the bootable stock OS.
 The stock writer’s independent media verification failure is described in [device safety](../SAFETY.md).
-The low-level `boot.uninstall` remains available to host tools. The rehearsal build skips only the boot write,
+The low-level `boot.uninstall` writes only the boot partition (`xyf-host write-stock-os`, for recovery). The rehearsal build skips only the boot write,
 then removes the tree and restarts into the menu's first start ([at the device](../operating/at-the-device.md)).
 
 Stock MTP runs storage requests inside B's USB ISR with no bounded wait on A. It is

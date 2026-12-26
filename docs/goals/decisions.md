@@ -9,7 +9,7 @@ Part of [XY Forever goals](../GOALS.md).
   community's replacement-bootloader project, a different layer.
 - **Logo:** a simple XY Forever logo, drawn for the project.
 - **The real bootloader stays at 1.2.1 forever.** It is never modified or updated past 1.2.1, and the 1.2.5
-  bootloader, which has no dev menu, is never installed. Uninstall restores a stock OS but keeps the 1.2.1 bootloader.
+  bootloader, which has no dev menu, is never installed. Uninstall restores a stock OS and drive but keeps the 1.2.1 bootloader.
 - **No OS is embedded in XY Forever.** It boots firmware from a file every
   time.
 - **If the startup firmware can't boot, XY Forever opens its menu**,

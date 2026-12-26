@@ -498,6 +498,15 @@ class FileEngineTest(unittest.TestCase):
         ):
             self.assertFalse(self.lib.raw(vt, op), (hex(vt), hex(op)))
 
+    def test_only_the_uninstalls_word_removes_the_marker(self):
+        """An unlink of exactly the marker with remove_marker's argument, in a window; nothing else by that word."""
+        word = 0x564D4D52  # file_engine.hpp remove_marker
+        self.assertEqual(self.request(PATH, 0x25, word, BUFFER, '/yaffs2/bootloader.dev'), 'run_remove_marker')
+        for path in ('/yaffs2/upgrade', '/yaffs2/BOOTLOADER.DEV', '/yaffs2//bootloader.dev', '/yaffs2/user/op1.json'):
+            self.assertEqual(self.request(PATH, 0x25, word, BUFFER, path), 'refuse_protected_path', path)
+        for op in (0x26, 0x27):
+            self.assertNotEqual(self.request(PATH, op, word, BUFFER, '/yaffs2/bootloader.dev'), 'run_remove_marker')
+
     def test_brick_paths_are_refused_in_every_state(self):
         for path, (op, kind) in itertools.product(ROOTS + MARKERS, ((0x25, 'unlink'), (0x27, 'rmdir'))):
             for state in itertools.product((0, 1), repeat=6):

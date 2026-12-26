@@ -5,6 +5,10 @@ namespace {
 static_assert(max_path - 1 <= 255, "a name (<= 255 bytes) always fits in a path");
 
 char fold(char c) { return c >= 'A' && c <= 'Z' ? char(c + ('a' - 'A')) : c; }
+bool exactly(const char* a, const char* b) {
+    while (*a && *a == *b) ++a, ++b;
+    return *a == *b;
+}
 // The n bytes at s are name (ASCII case ignored when folded).
 bool named(const char* s, uint32_t n, const char* name, bool folded) {
     uint32_t k = 0;
@@ -222,6 +226,9 @@ Action decide_request(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t 
         } else if (op == 0x21) {
             run = run_path;
             operation = op_stat;
+        } else if (op == 0x25 && argument == remove_marker) {
+            run = run_remove_marker;
+            operation = op_stat; // the policy's own refusal is for every other request
         } else if (op == 0x25) {
             run = run_path;
             operation = op_unlink;
@@ -258,8 +265,9 @@ Action decide_request(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t 
                               decide_engine(static_cast<Operation>(operation), path) :
                               decide_engine(op_rename, run != run_rename_from ? source : path, path);
         if (v != allow) return refusal(v);
+        if (run == run_remove_marker && !exactly(path, marker_name)) return refuse_protected_path;
         change = operation == op_write || operation == op_mkdir || operation == op_unlink || operation == op_rmdir ||
-                 run == run_rename_to || run == run_rename_over;
+                 run == run_rename_to || run == run_rename_over || run == run_remove_marker;
     }
     if (!state.session) return refuse_mount;
     if (change && !state.window) return refuse_read_only;

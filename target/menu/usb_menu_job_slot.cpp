@@ -442,7 +442,8 @@ U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 kept) { //
     for (U32 i = 0; i != name; ++i) t.path[n + 1 + i] = char(entry[6 + i]);
     t.path[n + 1 + name] = 0;
     if (uninstall) {
-        if ((!inside(t.path, "/yaffs2/xy-forever") && !inside(t.path, "/fat32/xy-forever/workspaces")) ||
+        if ((!inside(t.path, "/yaffs2/xy-forever") && !inside(t.path, "/yaffs2/open-xy") &&
+             !inside(t.path, "/fat32/xy-forever/workspaces")) ||
             !storage_server::valid_write_path(t.path))
             return tree_failed;
     } else if (!tmp_ok(t.path)) return tree_failed;
