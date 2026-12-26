@@ -7,9 +7,8 @@ Part of [Package files](packages.md). Packages are admitted strictly; reading a 
 `library-add` and the browser's package push build the complete package under
 `tmp/pkg-v1-<token>/`, check its manifest and sorted file list, verify every file, then publish by one
 directory rename. Each upload's `file.write_end` checks the bytes received by SHA-256 and the file read back against
-them by CRC-32, on the device, so nothing is hashed again before the rename. A replacement first renames the old folder to `tmp/pkg-v1-<token>-old`; a removal
-renames the package into `tmp/` before deleting its tree. After a cut the target is old, new or absent,
-never a partially admitted package. An absent default opens the menu. State slots are unchanged.
+them by CRC-32, on the device, so nothing is hashed again before the rename. A replacement [swaps the two in the library](entry-swap.md); a removal
+renames the package into `tmp/` before deleting its tree. After a cut the target is whole or absent, never a partially admitted package. An absent default opens the menu. State slots are unchanged.
 Standalone stage-2 files use the existing verified `tmp/put-*` upload and atomic file rename.
 
 A plain sound pack is already staged in `xy-forever/inbox/<id>/`. Install checks its manifest, every
@@ -22,8 +21,8 @@ A serial change takes the package session; a menu change holds the storage job e
 
 Host transactions use `package.session` (session ABI 1): an owner token excludes the
 startup sweep, MTP, other jobs and boots while the ordinary file RPCs stage/check/commit. It adds no
-storage operation. A contender cannot renew another owner's token; busy acquisition requests cannot
-keep an abandoned owner alive. Owner renewals and file activity renew the ten-second idle period;
+storage operation. A contender's requests renew the owner's idle period too, refused ones too:
+wait with `job.status` (`busy` while a session is held). Owner renewals and file activity renew the ten-second idle period;
 an in-flight upload or package-list read keeps it held. Release closes the write window asynchronously. A newer session
 ABI is refused. This is cooperative exclusion for one CDC client, not a security boundary on manual
 file operations. The marker, updater inbox, boot-partition latch and depth rules still apply on A.

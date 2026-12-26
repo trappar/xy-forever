@@ -15,6 +15,7 @@ reports and the saved configuration. These pages give each file's format and the
 - [The content set](storage/content-set.md): a base's `content.sha256` from the live content; the previous OS kept
 - [Uninstall](storage/uninstall.md): what it checks, restores and removes; the way back after a cut
 - [Package transactions](storage/package-transactions.md): atomic publication/removal, verified content blobs and collection
+- [Replacing an entry](storage/entry-swap.md): the swap in the library, and what ends one that was cut
 - [Deleted packs](storage/deleted-packs.md): a deleted pack's cleanup while the menu is idle
 - [Pack take-over](storage/pack-take-over.md): a pack put in content/dlc some other way, made ours in place when turned off
 - [Package files](storage/packages.md): `manifest.json` keys, `files.sha256`, recognising a dropped file or folder, stage 2 (`stage2/main.xys2`)

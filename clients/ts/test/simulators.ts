@@ -9,6 +9,7 @@
 //   chooser      choosing the port (chooser.spec.ts)
 //   buffer       the port's receive buffer (buffer.spec.ts)
 //   page         an Open-XY installer page (open-xy-page.spec.ts)
+//   swap         a library entry's replacement, cut (entry-swap.spec.ts)
 // Its USB endpoint and control port are ports the system picks, named in its output (xyf_dev/sim_main.py, B's
 // "USB on: listening" line): nothing here picks a port, so parallel runs never race for one. The Web
 // Serial ones have a relay too (test/relay.ts, a free port). They start at the same time. State under
@@ -50,6 +51,7 @@ export interface Sims {
   chooser: RelayedSim | null;
   buffer: RelayedSim | null;
   page: RelayedSim | null;
+  swap: SimInfo | null;
   fixtures: Record<string, string>;
 }
 declare module 'vitest' {
@@ -278,6 +280,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     chooser: null,
     buffer: null,
     page: null,
+    swap: null,
     fixtures: found.fixtures,
   };
   const state = process.env['XYF_TS_SIM_STATE'] ?? join(found.sessions, `ts-client-${process.pid}`);
@@ -293,6 +296,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
       ['chooser', []],
       ['buffer', []],
       ['page', []],
+      ['swap', []],
     ]);
     Object.assign(sims, started.infos);
     stopAll = started.stopAll;

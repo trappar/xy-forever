@@ -14,6 +14,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   firmware/<id>/os.ldr      one library entry's firmware image
   firmware/<id>/manifest.json   its description
   firmware/<id>/files.sha256, content.sha256 + firmware.version   optional lists
+  firmware/<id>.old, <id>.new   an entry that is being replaced, for the time of two renames (entry-swap.md)
   firmware/<id>/content/<path>   an entry's own content (the previous OS's, moved here by its first switch away)
   log/                      the menu's log (menu.txt), save-times.txt
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
@@ -21,7 +22,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   inbox-packs.json          what each sound pack in inbox/ holds, as the Content page read it: kept, so each is read once
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
   pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes, files), xyf-pack-v1.sha256
-  tmp/pkg-v1-<token>/       host package transaction; -old: detached old package, both swept
+  tmp/pkg-v1-<token>/       host package transaction; -old: the old package of clients up to npm 0.4.0 and xyf 0.4.1 (entry-swap.md); both swept
   tmp/pkg-mtp-<hex>/        a website upload (MTP) until its check and rename into inbox/ or firmware/; swept
   tmp/mtp-<hex>/            the same from the website of 0.5.0's time, which 0.5.0 never sweeps; swept
   tmp/rename-<hex>/         a firmware the website renames, copied until its rename into firmware/; swept

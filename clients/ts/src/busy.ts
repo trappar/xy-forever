@@ -15,7 +15,7 @@ type BusyCause = 'job' | 'session' | 'closing';
 const BUSY_WAIT = { totalMs: 30_000, firstMs: 50, longestMs: 1_000 } as const;
 
 /** Asks job.status what a `busy` answer meant. */
-async function busyCause(client: Client, options: CallOptions = {}): Promise<BusyCause> {
+export async function busyCause(client: Client, options: CallOptions = {}): Promise<BusyCause> {
   try {
     const status = await client.call('job.status', { job: 0 }, { signal: options.signal });
     return status.phase < 8 ? 'job' : 'closing';

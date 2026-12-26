@@ -304,13 +304,12 @@ def slot_name(slot):
 # -- on the OP-XY -----------------------------------------------------------------------------------------
 def stock_entries(dev, needs_os=None):
     """The library entries whose os.ldr is needs_os (by their manifest's sha256; no assembled set), or Refused."""
-    code, entries = dev.list_dir(package_store.LIBRARY)
+    code, names = package_store.library(dev)
     if code:
         raise Refused('the library could not be read (%s)' % device_jobs.plain(code))
     found = []
-    for kind, _, raw in entries:
-        name = raw.decode('utf-8', 'replace')
-        if kind != 1 or name == ENTRY:
+    for name in names:
+        if name == ENTRY:
             continue
         code, data = dev.read_all('%s/%s/%s' % (package_store.LIBRARY, name, package_records.NATIVE), limit=4096)
         if code:
@@ -341,11 +340,10 @@ def preflight(dev, needs_os=None, kind=KIND_OPEN_XY):
     state = current_state(slots)
     if state and state[2].get('default') == ENTRY:
         raise Refused('%s is the startup firmware on the OP-XY: pick another startup firmware first' % ENTRY)
-    code, entries = dev.list_dir(package_store.LIBRARY)
+    code, folders = package_store.library(dev)
     if code and code != S_NOT_FOUND:
         raise Refused('the library could not be read (%s)' % device_jobs.plain(code))
-    folders = [raw for found, _, raw in entries if found == 1] if not code else []
-    if ENTRY.encode() not in folders and len(folders) >= LIBRARY_MAX:
+    if ENTRY not in folders and len(folders) >= LIBRARY_MAX:
         # A new entry past this many: the menu's library scan (target/boot/library.cpp) would drop another one.
         raise Refused('your OP-XY has %d firmwares, as many as it holds: delete one on its Firmware page' % LIBRARY_MAX)
     if kind != KIND_OPEN_XY:

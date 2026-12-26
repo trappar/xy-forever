@@ -180,6 +180,7 @@ def add_firmware(dev, data, *, startup=False, out=print, progress=None):
     if not info or not info.proto.startswith('1.') or int(info.proto[2:]) < 49:
         raise Refused('Update XY Forever to import firmware .tfw files (protocol 1.49 or later).')
     damaged, parts = tfw_parts.planned(dev, data)
+    package_store.library(dev)  # an entry that is away is put back first
     with package_store.Session(dev, sweep=False) as store:
         outcome = _queue(store, entry, data, parts, progress, damaged)
     queued = 'queued' in outcome

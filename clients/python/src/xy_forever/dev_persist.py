@@ -145,6 +145,7 @@ def spare(session):
 
 def check(dev):
     """Refuses, before anything is written, what stage() would refuse."""
+    package_store.library(dev)  # an entry that is away is put back first
     with package_store.Session(dev, sweep=False) as session:
         spare(session)
 

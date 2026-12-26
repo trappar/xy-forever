@@ -5,10 +5,11 @@ import { firmwareInboxSupported, firmwarePreview, inboxFirmwareFile, inboxFiles,
 import { whenFree } from './busy.ts';
 import { setStartup } from './config.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
-import { XyfError, isXyfError, orMissing } from './errors.ts';
+import { XyfError, isXyfError } from './errors.ts';
 import { parseFileList } from './package-manifest.ts';
 import { LIBRARY_ROOT, TMP_ROOT } from './paths.ts';
 import { NATIVE_MANIFEST, packageValues, recordName } from './package-records.ts';
+import { libraryFolder } from './package-store.ts';
 
 /** A package record the device or a file holds is not usable. */
 class PackageError extends Error {
@@ -296,7 +297,7 @@ export async function pendingFirmware(client: Client, options: CallOptions): Pro
  * XY Forever built on the device (`generation` in manifest.json) is left out.
  */
 export async function libraryBases(client: Client, options: CallOptions = {}): Promise<BaseEntry[]> {
-  const entries = await orMissing(client.listDir(LIBRARY_ROOT, options), null);
+  const entries = await libraryFolder(client, options);
   if (!entries) return pendingFirmware(client, options);
   const out: BaseEntry[] = [];
   for (const e of entries.filter((x) => x.kind === 'folder').sort((a, b) => order(a.name, b.name))) {
