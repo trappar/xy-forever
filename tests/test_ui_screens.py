@@ -202,11 +202,12 @@ class UiScreensTest(unittest.TestCase):
 
 
 class FitTest(unittest.TestCase):
-    """Every screen of the product build fits, in the real font: no text the frame had to cut, none past the
-    screen's edge (a file name not read yet is the one cut on purpose), and one style: no trailing period, no capital
-    first word on any line."""
+    """Every screen of the product build fits, in the real font: no text the frame had to cut (but a file name not
+    read yet, and long mod names beside "didn't load"), none past the screen's edge, and one style: no trailing
+    period, no capital first word on any line."""
 
-    CUT_ON_PURPOSE = {'content.png', 'content-shift.png', 'content-marked.png'}  # opxy_content_x_1_0_0.tfw
+    LONG_MODS = {'mods-121.png', 'mods-121-effects.png'}
+    CUT_ON_PURPOSE = {'content.png', 'content-shift.png', 'content-marked.png'} | LONG_MODS  # opxy_content_x_1_0_0.tfw
 
     def test_every_screen_fits(self):
         lib = P.build()
@@ -214,6 +215,7 @@ class FitTest(unittest.TestCase):
         self.assertGreater(len(cuts), 40)
         self.assertEqual({n: c for n, c in cuts.items() if c and n not in self.CUT_ON_PURPOSE}, {})
         self.assertTrue(all(cuts[n] for n in self.CUT_ON_PURPOSE))
+        self.assertEqual([cuts[n] for n in self.LONG_MODS], [7, 7])  # each row's name, nothing after it
 
     def test_lines_take_one_case_rule(self):
         plain = P.build().ui_plain

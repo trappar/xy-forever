@@ -19,10 +19,10 @@ from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document, firmware_fields
 from xyf_dev.host.xyf_host import KEYS
 
-M1, M4, CLICK1, CLICK2 = (KEYS[k] for k in ('m1', 'm4', 'click1', 'click2'))
-NEXT, ON, OFF = KEYS['knob1+'], KEYS['knob2+'], KEYS['knob2-']
+M1, M4, CLICK1, OPEN, FLIP = (KEYS[k] for k in ('m1', 'm4', 'click1', 'click2', 'click3'))
+KIND, NEXT, BACK, ON, OFF = (KEYS[k] for k in ('knob1+', 'knob2+', 'knob2-', 'knob3+', 'knob3-'))
 FOLDER = 'open-xy/modules'
-# The list, by name: glass, grit, loose, bus, paper, quiet, clock, tide, water
+# The list, by kind, then name: glass, bus, tide, paper, water, grit, quiet, clock, loose
 STARTED = {'tide': 0, 'paper': 0, 'quiet': 10}
 
 
@@ -62,7 +62,10 @@ class ModsPage(I.PackSetup):
 
     def shown(self):
         """The Mods page as last drawn: (mods, on, the selected one's ID, name, kind, on/off, problem, the line)."""
-        found = re.fullmatch(r'(\d+) mods, (\d+) on, settings (\d)\|(.*)', (self.lines('] mods page: ') or [''])[-1])
+        found = re.fullmatch(
+            r'(\d+) mods, (\d+) on, settings \d, ([a-z ]+ \d+)\|(.*)', (self.lines('] mods page: ') or [''])[-1]
+        )
+        self.listed = found and found[3]  # the kind chosen and how many it lists
         return found and (int(found[1]), int(found[2]), *found[4].split('|'))
 
     def page(self, *want):
@@ -93,8 +96,8 @@ class ModsPage(I.PackSetup):
         before = json.loads(self.settings.read_bytes())
         self.open_mods()
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
-        self.press(NEXT, ON, NEXT, CLICK2, NEXT, ON, OFF)  # grit on, loose on, bus on and off again
-        self.page(9, 5, 'bus', 'Night Bus', 'synth', 'off')
+        self.press(NEXT, ON, OFF, *[NEXT] * 4, ON, *[NEXT] * 3, FLIP)  # bus on and off again, grit on, loose on
+        self.page(9, 5, 'loose', 'Loose Ends', 'extension', 'on')
         self.assertEqual(sorted(self.on()), sorted(STARTED))  # not written while the knob still turns
         self.saved([*STARTED, 'grit', 'loose'])
         want = before | {'modules': before['modules'] | {'grit': {'enabled': True}, 'loose': {'enabled': True}}}
@@ -103,19 +106,19 @@ class ModsPage(I.PackSetup):
         self.changes('Changes: 2: Grit Box=on; Loose Ends=on')
         self.assertTrue(self.lines('] menu: home row: ')[-1].startswith('Open-XY pending=0'))  # nothing for a boot plan
         # why one did not load, on its page
-        self.press(NEXT, NEXT, CLICK1)
+        self.press(BACK, BACK, OPEN)
         self.page(9, 5, 'quiet', 'Quiet Room', 'effect', 'on', "Open-XY can't load this kind of mod.")
-        self.press(OFF, M1, M1)  # leaving the page saves at once
+        self.press(BACK, M1, M1)  # off (knob 2 there); leaving the page saves at once
         self.saved(['tide', 'paper', 'grit', 'loose'])
-        self.changes('Changes: 3: Grit Box=on; Loose Ends=on; Quiet Room=off')
+        self.changes('Changes: 3: Grit Box=on; Quiet Room=off; Loose Ends=on')
         # Changes: one press undoes a row, back to the last start
         self.press(*self.home_row('changes'), M4)
-        self.changes('Changes: 2: Loose Ends=on; Quiet Room=off')
-        self.press(NEXT, M4)
+        self.changes('Changes: 2: Quiet Room=off; Loose Ends=on')
+        self.press(M4)
         self.changes('Changes: 1: Loose Ends=on')
         self.saved(['tide', 'paper', 'loose', 'quiet'])
         # turned off, then m4 on home at once: written before the boot, which has no plan to run
-        self.press(M1, *self.home_row('mods'), NEXT, NEXT, OFF, M1, M4)
+        self.press(M1, *self.home_row('mods'), *[NEXT] * 8, OFF, M1, M4)
         self.os_runs()
         self.assertEqual(sorted(self.on()), sorted(STARTED))
         self.assertFalse(any(' plan_now=1 ' in line for line in self.log()))
@@ -176,12 +179,20 @@ class ModsPage(I.PackSetup):
         # as the website lets them load: the records deleted
         self.assertEqual(self.taken(lambda: self.dev.change(P.DELETE_FILE, '/yaffs2/open-xy/crash.json')[0]), ids.S_OK)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
+        # "on only" keeps a mod turned off there, and takes one a computer turns on
+        self.press(KIND, OFF)
+        self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off')
+        self.assertEqual(self.listed, 'on only 4')
+        self.saved(STARTED)
+        self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'clock']))
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'off')
+        self.assertEqual(self.listed, 'on only 5')
 
     def test_before_the_first_start_only_the_menus_turns_are_changes(self):
         self.open_mods()
         self.page(9, 3, 'glass')
         self.changes('No changes:')
-        self.press(ON, *[NEXT] * 4, OFF)
+        self.press(ON, *[NEXT] * 3, OFF)
         self.page(9, 3, 'paper', 'Paper Drum', 'drum', 'off')
         self.saved(['glass', 'tide', 'quiet'])
         self.changes('Changes: 2: Glass Bell=on; Paper Drum=off')
@@ -273,9 +284,9 @@ class ModsPage(I.PackSetup):
         self.rows('firmware content settings')
         self.changes('No changes:')
         self.press(NEXT, ON)
-        self.page(9, 5, 'grit')
+        self.page(9, 5, 'bus')
         self.press(M1)
-        self.saved([*STARTED, 'glass', 'grit'])
+        self.saved([*STARTED, 'glass', 'bus'])
         self.press(CLICK1)  # home selects the row before the one gone
         self.until(lambda: self.lines('] menu: screen ')[-1].startswith('5 '), 'Content', 100)
         self.press(M1)

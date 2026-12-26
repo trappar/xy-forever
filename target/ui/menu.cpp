@@ -81,6 +81,25 @@ const char* main_note(const State& s) { // a refused key's line; the saved selec
     return s.continue_note ? s.continue_note : s.refusal_disk;
 }
 
+AllMods all_mods(const State& s) {
+    if (!s.mods || open_xy::fixed(*s.mods)) return AllMods::none;
+    bool any = false;
+    for (uint32_t i = 0; i != s.mods->shown; ++i) {
+        const open_xy::Row& r = s.mods->rows[s.mods->list[i]];
+        if (open_xy::on(r)) any = true;
+        else if (!r.problem) return AllMods::on;
+    }
+    return any ? AllMods::off : AllMods::none;
+}
+
+void show_mods(State& s, uint32_t filter) {
+    open_xy::Table& t = *s.mods;
+    s.mods_rows[t.filter] = uint16_t(s.mods_selected);
+    open_xy::show(t, filter, true);
+    const uint32_t row = s.mods_rows[filter];
+    s.mods_selected = row < t.shown ? row : t.shown ? t.shown - 1 : 0;
+}
+
 uint32_t setting_value(const State& s, uint32_t row) { return row < settings::rows ? s.setting_value[row] : ~0u; }
 
 namespace {
@@ -269,34 +288,57 @@ Action mod_turn(State& s, open_xy::Row& r, bool to) {
         s.mods_line = s.mods->settings == open_xy::s_newer ? "Open-XY's settings are from a newer version." :
                                                              "Open-XY's settings can't be read.";
     else if (to && r.problem)
-        s.mods_line = open_xy::problem(*s.mods, s.mods->order[s.mods_selected], false, s.mods_text);
+        s.mods_line = open_xy::problem(*s.mods, s.mods->list[s.mods_selected], false, s.mods_text);
     else {
         open_xy::turn(r, to);
         s.mods_edited = true;
     }
     return Action::redraw;
 }
-// Mods (name . on/off . kind) and a mod's own page (fact . value), by the Content page's keys: knob 1 turns the list,
-// its push opens the mod's page; knob 2 turns it on or off (its push steps it). m1 back. Nothing deletes a mod here.
+// Mods (kind . name . on/off), a kind's own page (name . on/off) and a mod's (fact . value), each knob its column, as on
+// Settings: a list's turn moves it, its push goes in; the on/off's sets it (clockwise on), its push steps it. SHIFT + m3
+// turns every mod listed on, or off when all are on, as on Content. m1 back. Nothing deletes a mod here.
 Action mods_key(State& s, uint32_t k) {
-    const bool list = s.screen == Screen::mods;
+    const bool page = s.screen == Screen::mod;
     if (k == key_track1) {
-        s.screen = list ? Screen::main : Screen::mods;
+        s.screen = page ? s.mods_back : s.screen == Screen::mod_kind ? Screen::mods : Screen::main;
         s.mods_note = 0;
+        return Action::redraw;
+    }
+    if (!s.mods || !s.mods->files) return Action::none;
+    if (k == key_track1 + 2 && s.shift_held && !page) {
+        const AllMods all = all_mods(s);
+        if (all == AllMods::none) return Action::none;
+        for (uint32_t i = 0; i != s.mods->shown; ++i) {
+            open_xy::Row& r = s.mods->rows[s.mods->list[i]];
+            if (all == AllMods::off || !r.problem) open_xy::turn(r, all == AllMods::on);
+        }
+        s.mods_edited = true;
+        return Action::redraw;
+    }
+    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
+    if (!turn && k - key_knob1 >= knobs) return Action::none;
+    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
+    if (page && knob == 1) return turn ? clamp_turn(s.mod_fact, mod_rows(s) - 1, k) : Action::none;
+    const uint32_t column = knob - (s.screen == Screen::mods ? 1u : 0u); // 0 the kind, 1 the mod, 2 its on/off
+    if (column == 0) {
+        uint32_t filter = s.mods->filter;
+        if (!turn) s.screen = Screen::mod_kind;
+        else if (clamp_turn(filter, open_xy::filters - 1, k) == Action::none) return Action::none;
+        else show_mods(s, filter);
         return Action::redraw;
     }
     open_xy::Row* const r = selected_mod(s);
     if (!r) return Action::none;
-    if (knob1_turn(k))
-        return list ? clamp_turn(s.mods_selected, s.mods->files - 1, k) : clamp_turn(s.mod_fact, mod_rows(s) - 1, k);
-    if (k == key_knob1 && list) {
+    if (column == 1) {
+        if (turn) return clamp_turn(s.mods_selected, s.mods->shown - 1, k);
+        s.mods_back = s.screen;
         s.screen = Screen::mod;
         s.mod_fact = 0;
         return Action::redraw;
     }
-    const bool turned = (k & key_turn) && turn_knob(k) == 2, forward = (k & ~(key_turn | knob_bits)) == key_plus;
-    if ((!turned && k != key_knob1 + 1) || (!list && s.mod_fact)) return Action::none;
-    const bool to = turned ? forward : !open_xy::on(*r);
+    if (column != 2 || (page && s.mod_fact)) return Action::none;
+    const bool to = turn ? forward : !open_xy::on(*r);
     return to == open_xy::on(*r) ? Action::none : mod_turn(s, *r, to);
 }
 }
@@ -373,6 +415,8 @@ Action home_key(State& s, uint32_t k) {
     case item_mods: // (read in the background since the menu started)
         s.screen = Screen::mods;
         s.mods_selected = 0;
+        for (uint32_t i = 0; i != open_xy::filters; ++i) s.mods_rows[i] = 0;
+        if (s.mods) show_mods(s, s.mods->filter); // the kind stays as left, as Settings' section
         s.mods_note = 0;
         return Action::redraw;
     case item_changes:
@@ -401,8 +445,8 @@ Action home_key(State& s, uint32_t k) {
 Action key(State& s, uint32_t k, bool pressed) {
     if (k == key_shift) {
         // home labels m1-m4 with what SHIFT does, so its press and release show at once
-        const bool shown = s.shift_held != pressed &&
-                           (s.screen == Screen::main || s.screen == Screen::content || s.screen == Screen::pack);
+        const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::content ||
+                                                       s.screen == Screen::pack || on_mods(s.screen));
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
     }
@@ -418,7 +462,7 @@ Action key(State& s, uint32_t k, bool pressed) {
     if (s.screen == Screen::main) return home_key(s, k);
     if (in_settings(s.screen)) return settings_key(s, k);
     if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
-    if (s.screen == Screen::mods || s.screen == Screen::mod) return mods_key(s, k);
+    if (on_mods(s.screen)) return mods_key(s, k);
     if (s.screen == Screen::changes) return changes_key(s, k);
     if (s.screen == Screen::firmware) return firmware_key(s, k);
     return Action::none;

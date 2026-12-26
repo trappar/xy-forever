@@ -53,7 +53,7 @@ def png(path, rows, scale=2):
     image.resize((WIDTH * scale, HEIGHT * scale), Image.Resampling.NEAREST).save(path, 'PNG')
 
 
-KNOB1, KNOB2, M1, M3, M4, SHIFT = 10, 11, 6, 8, 9, 55  # menu Key
+KNOB1, KNOB2, KNOB3, M1, M3, M4, SHIFT = 10, 11, 12, 6, 8, 9, 55  # menu Key
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
 MIB = 1 << 20
 
@@ -253,8 +253,10 @@ def product_previews(lib, fb, out=None):
     lib.flow_packs(packs, facts, b'1890.2 MiB free', b'')
     lib.flow_turn(1, 2)
     save('content-marked.png')
-    # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is bad, one turned on since), a
-    # mod's page with why it did not load, turning on a bad file refused, damaged settings, a newer Open-XY's.
+    # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is
+    # bad, one turned on since), one kind, a kind without mods, "on only" with one turned off, a kind's page, SHIFT's
+    # labels, a mod's page with why it did not load, turning on a bad file refused, damaged settings, a newer Open-XY's,
+    # many mods with long names.
     start()
     lib.flow_home(b'Open-XY 0.0.9', 0, 0)
     row(2)
@@ -263,24 +265,56 @@ def product_previews(lib, fb, out=None):
     save('mods-none.png')
     mods_example(lib)
     save('mods.png')
-    lib.flow_turn(1, 8)
-    save('mods-scrolled.png')
-    lib.flow_turn(1, -3)
-    lib.flow_key(KNOB1)
+    lib.flow_turn(2, 5)
+    lib.flow_key(KNOB2)
     save('mods-page.png')
     lib.flow_key(M1)
-    lib.flow_turn(1, -9)
-    lib.flow_turn(2, 1)
+    lib.flow_turn(2, 9)
+    save('mods-scrolled.png')
+    lib.flow_turn(3, 1)
     save('mods-bad-file.png')
-    lib.flow_turn(1, 1)  # off the bad file
+    lib.flow_turn(2, -9)
+    lib.flow_turn(1, 5)
+    save('mods-effects.png')
+    lib.flow_hold(SHIFT, 1)
+    save('mods-effects-shift.png')
+    lib.flow_hold(SHIFT, 0)
+    lib.flow_key(KNOB1)
+    save('mods-kind-page.png')
+    lib.flow_key(M1)
+    lib.flow_turn(1, -4)
+    save('mods-on-only.png')
+    lib.flow_hold(SHIFT, 1)
+    save('mods-on-only-shift.png')
+    lib.flow_hold(SHIFT, 0)
+    lib.flow_turn(2, 1)
+    lib.flow_turn(3, -1)
+    save('mods-on-only-one-off.png')
+    lib.flow_mods(mod_settings([]), [(b'tide', mod_package('Tide', 'tide', 'synth'))], b'', b'')
+    lib.flow_turn(1, 1)
+    save('mods-none-on.png')
+    lib.flow_turn(1, 2)
+    save('mods-no-drums.png')
+    kinds = ('synth', 'drum', 'sample', 'effect', 'player', 'extension')
+    many = ['Retrospective Capture %03d' % i for i in range(121)]
+    files = [(b'm%03d' % i, mod_package(name, 'm%03d' % i, kinds[i * 5 % 6])) for i, name in enumerate(many)]
+    on = ['m%03d' % i for i in range(40)]
+    ran = mod_status({mod: 0 if i % 3 else 28 for i, mod in enumerate(on)})
+    lib.flow_mods(mod_settings(on), files, ran, b'')
+    lib.flow_turn(2, -9)
+    save('mods-121.png')
+    lib.flow_turn(1, 5)
+    lib.flow_turn(2, 9)
+    save('mods-121-effects.png')
+    lib.flow_turn(1, -9)
+    lib.flow_turn(2, -40)
     mods_example(lib, settings=b'{')
     save('mods-damaged.png')
     mods_example(lib, settings=mod_settings(['tide', 'grit'], version=2))
     save('mods-newer.png')
     mods_example(lib, held=True)
     save('mods-kept-off.png')
-    lib.flow_turn(1, 1)
-    lib.flow_key(KNOB1)
+    lib.flow_key(KNOB2)
     save('mods-kept-off-page.png')
     lib.flow_key(M1)
     lib.flow_key(M1)

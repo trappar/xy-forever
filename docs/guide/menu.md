@@ -87,16 +87,21 @@ Turning a pack off never deletes it.
 
 ## Mods
 
-The mods Open-XY loads from files of their own ([`.xymod`](open-xy.md#builds-with-loadable-mods)), each on or off, with
-what kind it is. The row is on home only while the startup firmware is an Open-XY build that can load them; your mods and
-their settings stay as they are meanwhile. For a build added before XY Forever noted that, the row shows once you have
-mods.
+The mods Open-XY loads from files of their own ([`.xymod`](open-xy.md#builds-with-loadable-mods)), each on or off, by
+kind: **all**, **on only**, **synths**, **drums**, **samplers**, **effects**, **players** or **extensions**. The row is
+on home only while the startup firmware is an Open-XY build that can load them; your mods and their settings stay as they
+are meanwhile. For a build added before XY Forever noted that, the row shows once you have mods.
 
-- **Knob 1** moves through the mods; its push opens a mod's page (kind, version).
-- **Knob 2** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.
+- **Knob 1** picks the kind; its push opens that kind's own page. The page opens again on the kind you left.
+- **Knob 2** moves through the mods; its push opens a mod's page (kind, version).
+- **Knob 3** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.
+- **SHIFT + m3** turns every mod listed on, or off if they all are. It leaves the other kinds alone.
+
+On a kind's own page, the mods are on knob 1 and their switches on knob 2. A mod you turn off under **on only** stays
+listed until you pick another kind.
 
 A change is saved by itself and nothing restarts: Open-XY loads it the next time it starts. Until then the mod has an
-orange dot and a row on **changes**. Mods added before Open-XY's first start don't count as changes.
+orange dot, its kind too, and a row on **changes**. Mods added before Open-XY's first start don't count as changes.
 
 A mod that is on but wasn't loaded the last time Open-XY started says **didn't load**, and a damaged or misnamed file
 says **bad file**; the mod's page says why. A bad file can't be turned on.

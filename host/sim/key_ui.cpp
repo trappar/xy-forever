@@ -291,20 +291,21 @@ void log_menu() {
                  k.pass_read, k.frames, k.dropped, k.resyncs, k.skipped, k.idle, k.moves, k.max_read, k.max_moves);
         knob_stats.log(now);
     }
-    if (app.screen == Screen::mods || app.screen == Screen::mod) { // the selected mod as its page says it
+    if (xyf::menu::on_mods(app.screen)) { // the selected mod as its page says it
         namespace ox = xyf::open_xy;
         char why[ox::problem_bytes];
         const ox::Row* r = xyf::menu::selected_mod(app);
         const char* bad =
-            r ? ox::problem(*app.mods, app.mods->order[app.mods_selected], ox::unchanged(*app.mods), why) : 0;
+            r ? ox::problem(*app.mods, app.mods->list[app.mods_selected], ox::unchanged(*app.mods), why) : 0;
         const char* line = app.mods_line              ? app.mods_line :
                            app.mods_note              ? app.mods_note :
                            app.mods && app.mods->held ? ox::held_line :
                                                         "";
         if (!app.mods) snprintf(now, sizeof(now), "mods page: reading");
         else
-            snprintf(now, sizeof(now), "mods page: %u mods, %u on, settings %u|%s|%s|%s|%s|%s|%s", app.mods->files,
-                     ox::count_on(*app.mods), app.mods->settings, r ? r->id : "", r ? r->name : "", r ? r->kind : "",
+            snprintf(now, sizeof(now), "mods page: %u mods, %u on, settings %u, %s %u|%s|%s|%s|%s|%s|%s",
+                     app.mods->files, ox::count_on(*app.mods), app.mods->settings, ox::filter_names[app.mods->filter],
+                     app.mods->shown, r ? r->id : "", r ? r->name : "", r ? r->kind : "",
                      !r         ? "" :
                      ox::on(*r) ? "on" :
                                   "off",
