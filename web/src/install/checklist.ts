@@ -1,4 +1,4 @@
-// The Install page's live checklist (../pages/install.tsx shows it): one page with every step, in four groups,
+// The Install page's live checklist (../pages/install.tsx shows it): one page with every step, in six groups,
 // each ticked off when the page sees it happen or the owner says so, and help that opens when a step stalls. The
 // owner's presses are those of Open-XY's builder flow (builder/wizard.mjs, https://github.com/etcetc000/open-xy, MIT,
 // see ../vendor/open-xy/LICENSE). The groups:
@@ -9,15 +9,19 @@
 //   2. Open file transfer from that list (3, then 2 on a Mac or 3 on Windows, taken from the browser's platform), then
 //      install (Mac: the page verifies the stock os.ldr and the free storage over WebUSB, copies our os.ldr and reads it
 //      back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
-//   3. Finish on the OP-XY: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
-//      cycle starts XY Forever. XY Forever answering ticks "written and started".
-//   4. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
+//   3. Write it: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes. The page sees nothing
+//      of the write: the owner says that "firmware written ok!" shows.
+//   4. Switch the OP-XY off and on: the owner says it is back on. No event tells the page: te-boot's MIDI port is there
+//      only for who allowed MIDI, and it goes away for a pulled cable, or a switch-off before the write, just the same.
+//   5. Connect: XY Forever answers, from the owner's click in the browser's chooser, or by itself with a grant.
+//   6. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
 //      job.status; once it ends the page hands the connection to the app (Manage's Device page) while the OP-XY stays in
 //      its menu.
+// XY Forever answering ends 3 to 5 at once, whichever the owner was at.
 // The page looks for XY Forever (a port this browser was given before, never the chooser unasked) on load, when a port
 // appears and every few seconds once the copy is done (or while looks fail: an unexpected error shows after FAIL_MS);
-// never while a te-boot check or the MTP copy runs (it looks once that ends). Found before anything was copied, XY Forever was already there: Manage's Device page. "Connect to
-// your OP-XY" (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
+// never while a te-boot check or the MTP copy runs (it looks once that ends). Found before anything was copied, XY Forever was already there: Manage's Device page. "Connect"
+// (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
 // after STALL_MS on the same step. What the page knows is kept in sessionStorage for a reload; the release chosen
 // (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
 import { isXyfError } from 'xy-forever';
@@ -71,9 +75,10 @@ export interface InstallDeps {
   readonly canary?: () => Promise<ReleasePin | null>;
 }
 
-/** A step's group: 1 the dev menu, 2 copy, 3 write and restart, 4 the setup; 0: above them (finding an installed
- * OP-XY). */
-export type Group = 0 | 1 | 2 | 3 | 4;
+/** 1 the dev menu, 2 copy, 3 write, 4 off and on, 5 connect, 6 the setup. */
+export type StepNumber = 1 | 2 | 3 | 4 | 5 | 6;
+/** A step's group; 0: above them (finding an installed OP-XY). */
+export type Group = 0 | StepNumber;
 
 /** Something the owner must deal with, shown in its group. verdict: a refusal's kind (official links for update and
  * reinstall); final: nothing to retry here. */
@@ -110,11 +115,16 @@ export interface View {
   readonly verifiedStock: boolean;
   readonly downloaded: boolean;
   readonly leftTransfer: boolean;
+  /** The owner says: "firmware written ok!" shows; the OP-XY is back on. */
+  readonly written: boolean;
+  readonly switched: boolean;
+  /** Writing again: the OP-XY is no longer in file transfer, so the write starts from TE Boot. */
+  readonly rewrite: boolean;
   /** XY Forever answered after the copy: written and started. */
   readonly found: boolean;
   readonly setup: SetupView | null;
-  /** The group the owner is at; 5: every step done (the page shows it once XY Forever is installed and handed over). */
-  readonly current: 1 | 2 | 3 | 4 | 5;
+  /** The group the owner is at; 7: every step done (the page shows it once XY Forever is installed and handed over). */
+  readonly current: StepNumber | 7;
   /** When the current group (or its step) became current: its help opens by itself STALL_MS later. */
   readonly since: number;
   readonly work: Work | null;
@@ -164,6 +174,9 @@ export function installFlow(deps: InstallDeps) {
     verifiedStock = kept['verifiedStock'] === true,
     downloaded = kept['downloaded'] === true,
     leftTransfer = kept['leftTransfer'] === true,
+    written = kept['written'] === true,
+    switched = kept['switched'] === true,
+    rewrite = kept['rewrite'] === true,
     found = false,
     handed = false;
   let setup: SetupView | null = null;
@@ -185,7 +198,11 @@ export function installFlow(deps: InstallDeps) {
     later = false;
   const teBoot = deps.midi ? new TeBoot(deps.midi) : null;
 
-  const current = (): 1 | 2 | 3 | 4 => (found || setup ? 4 : copied ? 3 : devMenu === 'seen' ? 2 : 1);
+  const current = (): StepNumber => {
+    if (found || setup) return 6;
+    if (copied) return !written ? 3 : !switched ? 4 : 5;
+    return devMenu === 'seen' ? 2 : 1;
+  };
   function snapshot(): View {
     return {
       computer,
@@ -196,6 +213,9 @@ export function installFlow(deps: InstallDeps) {
       verifiedStock,
       downloaded,
       leftTransfer,
+      written,
+      switched,
+      rewrite,
       found,
       setup,
       current: current(),
@@ -225,7 +245,19 @@ export function installFlow(deps: InstallDeps) {
     try {
       sessionStorage.setItem(
         INSTALL_KEPT,
-        JSON.stringify({ copied, verifiedStock, leftTransfer, downloaded, release, chose, devMenu, leftList }),
+        JSON.stringify({
+          copied,
+          verifiedStock,
+          leftTransfer,
+          written,
+          switched,
+          rewrite,
+          downloaded,
+          release,
+          chose,
+          devMenu,
+          leftList,
+        }),
       );
     } catch {
       /* private mode: kept in this page only */
@@ -276,7 +308,7 @@ export function installFlow(deps: InstallDeps) {
         failure = null;
       } catch (e) {
         if (e instanceof InstallStop) {
-          if (shown) stop(e.verdict, 4);
+          if (shown) stop(e.verdict, 6);
         } else failed(e);
       } finally {
         detecting = null;
@@ -289,7 +321,7 @@ export function installFlow(deps: InstallDeps) {
     if (!shown || Date.now() - failingSince < FAIL_MS) return;
     const message = e instanceof Error ? e.message : String(e);
     problem = failure = {
-      group: 4,
+      group: 6,
       title: "This page can't read your OP-XY",
       detail: `${message.replace(/\.$/, '')}. Switch your OP-XY off and on, then reload this page; if it happens again, report it on GitHub.`,
     };
@@ -353,17 +385,17 @@ export function installFlow(deps: InstallDeps) {
           return;
         }
         if (state.kind === 'refused') {
-          stop(state.verdict, 4);
+          stop(state.verdict, 6);
           return;
         }
         found = true;
-        if (problem?.group !== 0 && problem?.group !== 4) problem = null;
+        if (problem?.group !== 0 && problem?.group !== 6) problem = null;
         if (state.kind !== 'waiting') waitingSince = Date.now(); // it runs, or did until just now
         if (state.kind === 'waiting' && Date.now() - waitingSince > WAIT_START_MS) {
-          if (state.other) stop(otherImage(lease.client.info.image, release!), 4);
+          if (state.other) stop(otherImage(lease.client.info.image, release!), 6);
           else
             problem = {
-              group: 4,
+              group: 6,
               title: 'The setup has not started',
               detail: 'XY Forever runs, but has not started adding OS 1.2.1. Switch your OP-XY off and on.',
             };
@@ -532,10 +564,10 @@ export function installFlow(deps: InstallDeps) {
       if (isXyfError(error, 'in_use')) return checkGrant(); // chosen now; the page says who has it (deps.inUse)
       problem = copied
         ? {
-            group: 3,
+            group: 5,
             title: 'No XY Forever answered',
             detail:
-              'If your OP-XY started its usual OS, the write did not happen: hold COM and switch it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
+              'Nothing on its screen yet? Wait for XY Forever, then connect again. If your usual OS started, hold PLAY and switch your OP-XY on, then connect again.',
           }
         : {
             group: 0,
@@ -553,6 +585,18 @@ export function installFlow(deps: InstallDeps) {
     }));
   }
 
+  /** What the owner says of the steps the page cannot see; then a look at once. */
+  function said(isWritten: boolean, isSwitched: boolean, again: boolean): void {
+    if (busy || !copied || found) return;
+    written = isWritten;
+    switched = isSwitched;
+    rewrite = again;
+    problem = null;
+    save();
+    render();
+    if (isSwitched) void detect();
+  }
+
   /** Starts over. Past the dev menu's step, its marker stays on the OP-XY: back to the copy, not to that step (all:
    * there too, after an uninstall). */
   function startOver(all = false): void {
@@ -560,7 +604,7 @@ export function installFlow(deps: InstallDeps) {
     const past = !all && current() > 1;
     devMenu = past ? 'seen' : null;
     leftList = past;
-    copied = verifiedStock = downloaded = leftTransfer = found = false;
+    copied = verifiedStock = downloaded = leftTransfer = written = switched = rewrite = found = false;
     chose = false;
     setup = null;
     setupBar = 0;
@@ -597,6 +641,12 @@ export function installFlow(deps: InstallDeps) {
       save();
       render();
     },
+    /** The owner sees "firmware written ok!" (the page cannot). */
+    writtenOk: (): void => said(true, false, rewrite),
+    /** The owner switched the OP-XY off and on. */
+    switchedOn: (): void => said(true, true, rewrite),
+    /** Not written after all: back to the write, now from TE Boot. */
+    writeAgain: (): void => said(false, false, true),
     connect: () => void act(connectChosen),
     startOver: () => startOver(),
     dismiss: (): void => {

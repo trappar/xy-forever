@@ -44,7 +44,7 @@ export function Step({
 }: {
   n: number;
   state: StepState;
-  title: string;
+  title: ReactNode;
   /** What the current step waits on: the owner (Your turn) or the OP-XY. */
   tag?: string;
   children?: ReactNode;
@@ -72,7 +72,7 @@ export function Step({
         )}
       >
         <h2 className="m-0 flex min-h-7 items-center gap-3 text-xl font-normal">
-          {title}
+          <span>{title}</span>
           {current && (
             <span className="shrink-0 border border-primary px-1.5 text-[13px] leading-5 text-primary">{tag}</span>
           )}

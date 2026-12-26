@@ -20,13 +20,17 @@ ticks each step as it sees it happen:
    no "3. dev menu", choose **Switch on the dev menu**, then press 8 and 8 again on the OP-XY to refresh TE Boot. If your
    browser asks about MIDI, allow it: that's how the page reaches the OP-XY. Once you see "3. dev menu", say so on the
    page.
-2. **Open file transfer.** Press 3 (dev menu), then 2 (Mac) or 3 (Windows).
-3. **Install XY Forever.** On a Mac, choose **Install XY Forever**: the page checks the OS files, keeps a copy of your previous firmware and
+2. **Open file transfer, then install.** Press 3 (dev menu), then 2 (Mac) or 3 (Windows). On a Mac, choose **Install XY Forever**: the page checks the OS files, keeps a copy of your previous firmware and
    verifies each copy. For manual file transfer, first save the top-level `os.ldr` and `previous-os.ldr` on
    your computer if present. Rename the original `os.ldr` to `previous-os.ldr` on the OP-XY, moving an older
    backup to your computer first if necessary. Keep a copy of `upgrade/firmware/blackfin/bin/os.ldr` too if
    present. Leave `upgrade` untouched. Drag the downloaded `os.ldr` to the top level.
-4. **Finish on your OP-XY.** Press 2 to leave file transfer, 5 to write, then switch the OP-XY off and on.
+3. **Write XY Forever.** Press 2 to leave file transfer, then 5 to write. Wait for "firmware written ok!" and say so on
+   the page, which can't see it.
+4. **Switch your OP-XY off and on.** Hold no key this time, then choose **It’s back on**.
+5. **Connect to your OP-XY.** Choose **Connect**, then pick the OP-XY in the browser's list: "OP-XY (XY Forever)" or
+   "OP-XY Boot". A browser that connected to it before does this by itself.
+6. **XY Forever sets itself up.** The page shows how far it is.
 
 If a step takes a while, the page opens help for it by itself.
 
@@ -38,6 +42,9 @@ The first start opens the XY Forever menu and sets itself up there, asking nothi
 - the OS you were running before, if it wasn't stock 1.2.1 (an Open-XY build, say), is kept with its content and
   stays the one that starts;
 - your sound packs are found and kept.
+
+If the OP-XY says "almost there", it is setting itself up while it waits for the page: choose **Connect** there. Without a
+computer, press m4 (**skip connecting**).
 
 When setup ends, the menu stays open and the website shows “XY Forever is installed”. If Open-XY’s site sent you here,
 **Configure and install Open-XY** takes you back to it. If you have no firmware yet, use [Firmware](website.md#firmware) to add one and choose it for

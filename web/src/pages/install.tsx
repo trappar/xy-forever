@@ -1,6 +1,6 @@
 // The Install page: the live checklist (install/checklist.ts) in one instance kept for the document, and
 // the app's side of it: the connection it may lend, find or open, and the switch to Manage (link/detect.ts).
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
 import { COLUMN_TITLE } from '@/components/site-header.tsx';
 import type { ReactNode } from 'react';
@@ -21,7 +21,7 @@ import { findDevice, toManage } from '@/link/detect.ts';
 import { askNotice, canConnect, openDevice } from '@/link/device.ts';
 import { OFFICIAL_121_TFW, STOCK_PATH, computerOf } from '@/install/checks.ts';
 import { STALL_MS, installFlow } from '@/install/checklist.ts';
-import type { Group, InstallDeps, InstallFlow, Lease, View } from '@/install/checklist.ts';
+import type { Group, InstallDeps, InstallFlow, Lease, StepNumber, View } from '@/install/checklist.ts';
 import { useFrom } from '@/app/back.tsx';
 import { simPort } from '@/app/routing.ts';
 
@@ -96,8 +96,36 @@ export default function InstallPage() {
   return <InstallView flow={f} />;
 }
 
-/** The Install page's button once the OP-XY restarts into XY Forever. */
-const CONNECT_TO_OP_XY = 'Connect to your OP-XY';
+/** Step 5's button; the OP-XY's waiting screen names it (target/ui/frame.hpp waiting_line). */
+const CONNECT = 'Connect';
+
+/** The write from TE Boot, with no file transfer before it: os.ldr is on the OP-XY already. */
+const WriteFromTheStart = () => (
+  <Dos>
+    <Do>
+      Switch your <OpXy /> off.
+    </Do>
+    <Do k="COM">
+      Hold it and switch your <OpXy /> on.
+    </Do>
+    <Do k="3">Open the dev menu.</Do>
+    <Do k="5">
+      Write, and wait for “firmware written ok!”. Don’t open file transfer this time: os.ldr is already there.
+    </Do>
+  </Dos>
+);
+
+/** The usual OS after the restart: XY Forever is there and already set up (PLAY opens it), or was never written. */
+const UsualOs = ({ f }: { f: InstallFlow }) => (
+  <p className="m-0">
+    Your usual OS started instead? Hold <PlayKey /> and switch your <OpXy /> on. No XY Forever menu? Then it wasn’t
+    written:{' '}
+    <button type="button" className="text-primary underline" onClick={f.writeAgain}>
+      go back to step 3
+    </button>
+    .
+  </p>
+);
 
 /** teenage engineering's own OS 1.2.1, named exactly (1.2.5 cannot be undone). */
 const Official = () => (
@@ -133,7 +161,7 @@ function ProblemBox({ v, group, f }: { v: View; group: Group; f: InstallFlow }) 
   );
 }
 
-function stateOf(v: View, group: 1 | 2 | 3 | 4): StepState {
+function stateOf(v: View, group: StepNumber): StepState {
   if (v.problem?.group === group) return 'bad';
   if (v.current > group) return 'done';
   if (v.current < group) return 'todo';
@@ -188,15 +216,23 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
   const installed = useConnection((s) => s.installed || s.ready !== null);
   const inUse = useConnection((s) => s.inUse);
   const flowView = useStore(f.view);
-  const v: View = installed ? { ...flowView, current: 5, work: null, problem: null } : flowView;
+  const v: View = installed ? { ...flowView, current: 7, work: null, problem: null } : flowView;
   const { deps } = f;
-  /** The browser opens its list of devices only on a click, so step 3 ends with one. */
-  const connects = v.current === 3 && deps.serial && !v.granted && !inUse;
+  // a new step comes into view (not on load: the browser keeps the place)
+  const { current: stepNow } = v;
+  const shownStep = useRef(stepNow);
+  useEffect(() => {
+    if (shownStep.current === stepNow) return;
+    shownStep.current = stepNow;
+    document.querySelector(`[data-step="${stepNow}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [stepNow]);
+  /** The browser opens its list of devices only on a click, so step 5 is one. */
+  const connects = v.current === 5 && deps.serial && !v.granted && !inUse;
   const mac = v.computer === 'mac';
   const missing = [!deps.serial && 'Web Serial', mac && !deps.usb && 'WebUSB'].filter(Boolean);
-  const bar = (group: 1 | 2 | 3 | 4) =>
+  const bar = (group: StepNumber) =>
     v.work && v.current === group ? <Bar label={v.work.label} fraction={v.work.fraction} /> : null;
-  const help = (group: 1 | 2 | 3 | 4, children: ReactNode) =>
+  const help = (group: StepNumber, children: ReactNode) =>
     v.current === group || v.problem?.group === group ? (
       <StallHelp key={`${group}-${v.devMenu}-${v.setup?.step}`} since={v.since} stallMs={STALL_MS}>
         {children}
@@ -264,40 +300,42 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           state={stateOf(v, 2)}
           title={v.sendsDirectly ? 'Open file transfer, then install' : 'Open file transfer, then copy'}
         >
-          <Dos>
-            {v.leftList && (
-              <>
-                <Do>
-                  Switch your <OpXy /> off.
-                </Do>
-                <Do k="COM">
-                  Hold it and switch your <OpXy /> on.
-                </Do>
-              </>
-            )}
-            <Do k="3">Open the dev menu.</Do>
-            <Do k={mac ? '2' : '3'}>Open file transfer ({mac ? 'Mac' : 'Windows'}).</Do>
-            {!v.sendsDirectly && (
-              <>
-                <Do>
-                  Before replacing anything, save copies of os.ldr and previous-os.ldr from the top folder on your
-                  computer if present. Rename the old os.ldr to previous-os.ldr on your <OpXy />. If that name is taken,
-                  move the earlier backup to your computer first.
-                </Do>
-                <Do>
-                  Also keep a copy of {STOCK_PATH.split('/').join(' › ')} if present. Leave the original in place.
-                </Do>
-                <Do>
-                  Drag the downloaded os.ldr to the top folder. Check that the copy shows{' '}
-                  {v.release ? `about ${explorerSize(v.release.bytes)}` : 'more than 0 KB'}.
-                </Do>
-              </>
-            )}
-          </Dos>
+          {v.current <= 2 && (
+            <Dos>
+              {v.leftList && (
+                <>
+                  <Do>
+                    Switch your <OpXy /> off.
+                  </Do>
+                  <Do k="COM">
+                    Hold it and switch your <OpXy /> on.
+                  </Do>
+                </>
+              )}
+              <Do k="3">Open the dev menu.</Do>
+              <Do k={mac ? '2' : '3'}>Open file transfer ({mac ? 'Mac' : 'Windows'}).</Do>
+              {!v.sendsDirectly && (
+                <>
+                  <Do>
+                    Before replacing anything, save copies of os.ldr and previous-os.ldr from the top folder on your
+                    computer if present. Rename the old os.ldr to previous-os.ldr on your <OpXy />. If that name is
+                    taken, move the earlier backup to your computer first.
+                  </Do>
+                  <Do>
+                    Also keep a copy of {STOCK_PATH.split('/').join(' › ')} if present. Leave the original in place.
+                  </Do>
+                  <Do>
+                    Drag the downloaded os.ldr to the top folder. Check that the copy shows{' '}
+                    {v.release ? `about ${explorerSize(v.release.bytes)}` : 'more than 0 KB'}.
+                  </Do>
+                </>
+              )}
+            </Dos>
+          )}
           {v.current === 2 && v.sendsDirectly && (
             <p className="m-0 text-sm text-muted-foreground">
-              When your <OpXy /> shows “mtp mode active”, install XY Forever. Your current OS file is saved first. You
-              finish in step 3.
+              When your <OpXy /> shows “mtp mode active”, install XY Forever. Your current OS file is saved first. Step
+              3 writes it.
             </p>
           )}
           {v.copied && !installed && (
@@ -371,79 +409,48 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </>,
           )}
         </Step>
-        <Step n={3} state={stateOf(v, 3)} title="Finish on your OP-XY: write, then restart">
-          {v.current === 3 && !v.verifiedStock && (
-            <p role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
-              {v.sendsDirectly ? 'No verified copy of OS 1.2.1 found.' : 'This page can’t verify a manual copy.'} You
-              can continue. Without a saved OS, your <OpXy /> will open the menu until you add firmware. Uninstall needs
-              OS 1.2.1 and its factory files to restore stock operation. Keep the original 1.2.1 .tfw if you have it.
-            </p>
-          )}
-          <Dos>
-            <Do k="2">Leave file transfer.</Do>
-            <Do k="5">Write, and wait for “firmware written ok!”.</Do>
-            <Do>
-              Switch your <OpXy /> off and on. XY Forever starts and sets itself up.
-            </Do>
-            {connects && (
-              <Do>
-                Then click the button below and choose your <OpXy />. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.
-              </Do>
-            )}
-          </Dos>
-          {connects && (
-            <div>
-              <Button id="serial-connect" variant="default" disabled={v.busy} onClick={f.connect}>
-                {CONNECT_TO_OP_XY}
-              </Button>
-            </div>
-          )}
-          {v.current === 3 && v.granted && (
-            <p className="m-0 text-sm text-muted-foreground">This ticks itself when XY Forever answers.</p>
-          )}
-          {v.current >= 3 && !installed && (
-            <Ticks>
-              {v.sendsDirectly && <Tick ok={v.leftTransfer || v.found}>Left file transfer</Tick>}
-              <Tick ok={v.found}>Written and started</Tick>
-            </Ticks>
-          )}
-          {v.current === 3 && inUse && <InUse />}
-          {v.current === 3 && !deps.serial && (
-            <p className="m-0 text-sm">This browser has no Web Serial: open this page in Chrome or Edge to go on.</p>
-          )}
+        <Step n={3} state={stateOf(v, 3)} title="Write XY Forever">
           {v.current === 3 && (
-            <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
-              <Dos>
-                <Do>
-                  Switch your <OpXy /> off.
-                </Do>
-                <Do k="COM">
-                  Hold it and switch your <OpXy /> on.
-                </Do>
-                <Do k="3">Open the dev menu.</Do>
-                <Do k="5">Write. Don’t open file transfer this time: os.ldr is already there.</Do>
-                <Do>
-                  Wait for “firmware written ok!”, then switch your <OpXy /> off and on.
-                </Do>
-              </Dos>
-            </Disclosure>
+            <>
+              {!v.verifiedStock && (
+                <p role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
+                  {v.sendsDirectly ? 'No verified copy of OS 1.2.1 found.' : 'This page can’t verify a manual copy.'}{' '}
+                  You can continue. Without a saved OS, your <OpXy /> will open the menu until you add firmware.
+                  Uninstall needs OS 1.2.1 and its factory files to restore stock operation. Keep the original 1.2.1
+                  .tfw if you have it.
+                </p>
+              )}
+              {v.rewrite ? (
+                <WriteFromTheStart />
+              ) : (
+                <Dos>
+                  <Do k="2">Leave file transfer.</Do>
+                  <Do k="5">Write, and wait for “firmware written ok!”.</Do>
+                </Dos>
+              )}
+              {v.sendsDirectly && !v.rewrite && (
+                <Ticks>
+                  <Tick ok={v.leftTransfer}>Left file transfer</Tick>
+                </Ticks>
+              )}
+              <div>
+                <Button id="written" variant="default" onClick={f.writtenOk}>
+                  It says “firmware written ok!”
+                </Button>
+              </div>
+              {inUse && <InUse />}
+              {!v.rewrite && (
+                <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
+                  <WriteFromTheStart />
+                </Disclosure>
+              )}
+            </>
           )}
-          {bar(3)}
           <ProblemBox v={v} group={3} f={f} />
           {help(
             3,
             <>
               <p className="m-0">Once it writes, never switch off before “firmware written ok!”.</p>
-              <p className="m-0">
-                Your usual OS started instead? The write didn’t happen: hold COM and switch it on, press 3, then 5.
-              </p>
-              {deps.serial && v.granted && (
-                <div>
-                  <Button id="serial-connect" size="sm" disabled={v.busy} onClick={f.connect}>
-                    {CONNECT_TO_OP_XY}
-                  </Button>
-                </div>
-              )}
               {v.current === 3 && (
                 <div>
                   <button type="button" className="text-primary underline" onClick={f.startOver}>
@@ -454,7 +461,73 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </>,
           )}
         </Step>
-        <Step n={4} state={stateOf(v, 4)} title="XY Forever sets itself up" tag="On your OP-XY">
+        <Step
+          n={4}
+          state={stateOf(v, 4)}
+          title={
+            <>
+              Switch your <OpXy /> off and on
+            </>
+          }
+        >
+          {v.current === 4 && (
+            <>
+              <p className="m-0">Don’t hold any key this time.</p>
+              <div>
+                <Button id="switched-on" variant="default" onClick={f.switchedOn}>
+                  It’s back on
+                </Button>
+              </div>
+              {inUse && <InUse />}
+            </>
+          )}
+          {help(4, <UsualOs f={f} />)}
+        </Step>
+        <Step
+          n={5}
+          state={stateOf(v, 5)}
+          title={
+            <>
+              Connect to your <OpXy />
+            </>
+          }
+        >
+          {v.current === 5 && !deps.serial && (
+            <p className="m-0 text-sm">This browser has no Web Serial: open this page in Chrome or Edge to go on.</p>
+          )}
+          {connects && (
+            <>
+              <p className="m-0">
+                Click Connect, then choose your <OpXy />. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.
+              </p>
+              <div>
+                <Button id="serial-connect" variant="default" disabled={v.busy} onClick={f.connect}>
+                  {CONNECT}
+                </Button>
+              </div>
+            </>
+          )}
+          {v.current === 5 && v.granted && !inUse && (
+            <p className="m-0">This page connects by itself. It can take a few seconds.</p>
+          )}
+          {v.current === 5 && inUse && <InUse />}
+          {bar(5)}
+          <ProblemBox v={v} group={5} f={f} />
+          {help(
+            5,
+            <>
+              <UsualOs f={f} />
+              {deps.serial && v.granted && (
+                <div>
+                  <Button id="serial-connect" size="sm" disabled={v.busy} onClick={f.connect}>
+                    {CONNECT}
+                  </Button>
+                </div>
+              )}
+            </>,
+          )}
+        </Step>
+        <Step n={6} state={stateOf(v, 6)} title="XY Forever sets itself up" tag="On your OP-XY">
           {v.setup && (
             <>
               <Bar
@@ -469,10 +542,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               )}
             </>
           )}
-          {bar(4)}
-          <ProblemBox v={v} group={4} f={f} />
+          {bar(6)}
+          <ProblemBox v={v} group={6} f={f} />
           {help(
-            4,
+            6,
             <p className="m-0">
               The setup takes a few minutes. While it moves, leave your <OpXy /> on. If it really stops, switch your{' '}
               <OpXy /> off and on. You don’t need to hold anything: the setup goes on by itself. It may check its
