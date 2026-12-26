@@ -66,6 +66,7 @@ struct Frame {
                     // values stay put while file names give way to pack names)
 };
 static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 23, frame_rows_end = 190;
+static const int note_base = 187; // the bottom line's text (a note or the foot): clear of the rows, near the labels
 // The rows a list shows at once (7 on home, under its logo, 8 on a page).
 uint32_t frame_rows(const Frame& f);
 // f with its title and chrome and nothing else: the caller sets what its page shows, then draw_frame.

@@ -351,11 +351,12 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         } else if (c) draw_values(fb, col, f.columns[c - 1], c, x, w, top, rows);
         x += w + gap;
     }
-    if (note) {                                  // a long one in the small face (no wrap: one line)
+    if (note) { // a long one in the small face (no wrap: one line); under a full list a line sets it apart
+        if (used >= rows) fill(fb, 0, top + int(rows) * frame_row_h + 3, frame_w, 1, tone::divider);
         const font::Face face = font::width(note, font::body) > x1 - 12 ? font::small : font::body;
-        font::draw(fb, 8, 182, note, face, tone::accent, black, x1 - 12);
+        font::draw(fb, 8, note_base, note, face, tone::accent, black, x1 - 12);
     } else if (f.foot && *f.foot && top + int(used < rows ? used : rows) * frame_row_h <= 168)
-        font::draw(fb, 8, 184, plain(said, sizeof(said), f.foot), font::small, tone::dim, black, x1 - 12);
+        font::draw(fb, 8, note_base, plain(said, sizeof(said), f.foot), font::small, tone::dim, black, x1 - 12);
     // The labels under the screen's m1-m4.
     for (uint32_t i = 0; i != 4; ++i) {
         if (f.labels[i] && *f.labels[i]) label_at(fb, i, f.labels[i], f.lit >> i & 1u ? tone::fg : tone::label);
@@ -434,7 +435,7 @@ void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint3
         char said[128];
         const char* s = plain(said, sizeof(said), lines[i]);
         const font::Face face = font::width(s, font::body) > x1 - 12 ? font::small : font::body;
-        font::draw(fb, 8, frame_rows_top + 15 + row++ * frame_row_h, s, face, tone::fg, black, x1 - 12);
+        font::draw(fb, 8, frame_rows_top + 18 + row++ * frame_row_h, s, face, tone::fg, black, x1 - 12);
     }
 }
 
