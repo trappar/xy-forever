@@ -253,6 +253,7 @@ bool role1_menu_boot(U32& bytes) {
                                  boot_item ? "boot: the startup firmware checked: booting it" :
                                              "boot: the menu: the startup firmware cannot boot:",
                                  b_failed ? b_notice : "");
+        key_ui::checking_done(boot_item != 0);
     }
     if (!b_lost && !boot_item) { // home (USB on, marker)
         b_session = &session; // home_start: USB on, the marker written

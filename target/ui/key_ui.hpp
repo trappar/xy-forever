@@ -135,6 +135,12 @@ void where_leave(uint32_t before, uint32_t since);
 // checkpoint): the keys read and shown (their actions run in the menu loop), the moving screen's next frame when due.
 // Only while the menu has the screen, never from an interrupt, a frame, a key's handling or itself (key_ui.cpp).
 void job_frame();
+// A start's wait for A's first answer, before the menu (file_boot b_ask), ms so far. Past checking_ms A scans the whole
+// volume, as it has no checkpoint: with one the longest answer took 0.64 s, without 9.5-22 s. The screen says so and
+// moves. checking_done: the answer is there; boots: no menu follows, so the starting screen takes its place.
+static const uint32_t checking_ms = 1000;
+void checking_wait(uint32_t ms);
+void checking_done(bool boots);
 // Inlined: an out-of-line destructor was called through a register (unresolved in the call audit).
 class Where {
 public:

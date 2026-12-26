@@ -29,7 +29,8 @@ One row per part of your setup, with its value: **firmware** (the startup firmwa
 **settings**. An orange dot after a row means the next boot changes something there.
 
 After power-on, home may say **checking storage** until it knows your packs. Once the firmware row has its value, you can
-boot anyway.
+boot anyway. After a power cut or a file transfer the check can take up to about 20 seconds; the screen shows it before
+the menu opens or your firmware starts.
 
 With no startup firmware chosen, the firmware row says **choose a firmware**: turn knob 2 on it to pick one. Until you
 do, m4 starts nothing and a plain power-on opens the menu. The first firmware you add to an OP-XY that has none is

@@ -74,6 +74,8 @@ xyf::screen::Facts screen_facts() {
     f.progress = xy_forever::mods_io::progress_shown();
     return f;
 }
+// the storage check's screen (screen 5): its dots' step, from 1 (0: not shown)
+volatile uint32_t checking_step XYF_DATA = 0;
 // the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default).
 uint32_t boot_entry XYF_DATA = ~0u;
 char starting_what[64] XYF_DATA = "the OP-XY";

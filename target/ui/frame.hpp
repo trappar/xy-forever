@@ -88,6 +88,10 @@ void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint3
 // under the cause in the body face), `count` (at most 4) lines in the body face, the foot in grey at the bottom.
 void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* name, const char* at,
                 const char* const* lines, uint32_t count, const char* foot, const Chrome* chrome);
+// a start's long storage check, whose length nobody knows: the title, the line, and a row of dots with the one at step
+// (from 0, round and round) lit.
+void draw_checking(uint16_t* fb, uint32_t step);
+static const char checking_line[] = "This can take a moment after a power cut or file transfer.";
 // the screen B leaves for the OS: the logo, "starting <what>" centred under it, a grey line under that (why).
 void draw_starting(uint16_t* fb, const char* what, const char* why);
 // the Dots design's dot, 6 x 6 px with its corners cut, top left at x, y: the progress screen's grid, and what

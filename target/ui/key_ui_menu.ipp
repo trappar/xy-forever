@@ -442,6 +442,20 @@ void job_frame() {
     } else if (!still && (moving || pulsing)) present();
     wait_pass = 0;
 }
+void checking_wait(uint32_t ms) {
+    if (ms < checking_ms || where_screen || !display_checked()) return;
+    const uint32_t step = 1 + ((ms - checking_ms) >> 8);
+    if (step == checking_step) return;
+    checking_step = step;
+    show(5, "");
+}
+void checking_done(bool boots) {
+    if (!checking_step) return;
+    checking_step = 0;
+    if (!boots) return; // the menu's first frame, or a fault's, replaces it
+    show(2, " ");
+    display_finish(); // as the menu leaves the display for the OS
+}
 // a key event from the host (menu over USB), as if from the PSoC.
 void inject_key(uint32_t key, uint32_t pressed) {
     if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // a knob turn, one row

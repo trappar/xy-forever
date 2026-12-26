@@ -182,6 +182,7 @@ void log_picks_frame() {
 void present() {
     xyf::screen::Facts f = screen_facts();
     f.starting = ui_screen == 2;
+    f.checking = ui_screen == 5;
     const xyf::screen::Kind kind = xyf::screen::kind(f); // held: no frame, the screen stays as it is
     if (kind == xyf::screen::held) return;
     presenting = 1;
@@ -361,6 +362,8 @@ void pass_pause(bool) {
     xyf_sim::cdc_wait(1, due ? due_cycles(due) : 0);
 }
 
+bool display_checked() { return true; }
+void display_finish() {}
 #include "../../target/ui/key_ui_menu.ipp"
 }
 

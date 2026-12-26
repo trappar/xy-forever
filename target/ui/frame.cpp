@@ -454,6 +454,14 @@ void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* 
     if (foot && *foot) font::draw(fb, 8, 206, plain(said, sizeof(said), foot), font::small, tone::dim, black, x1 - 12);
 }
 
+void draw_checking(uint16_t* fb, uint32_t step) {
+    const char* const lines[1] = {checking_line};
+    draw_lines(fb, "checking storage", lines, 1, 0, 0);
+    const uint32_t across = 40; // as the progress screen's rows
+    while (step >= across) step -= across; // (no division: B links no libgcc)
+    for (uint32_t i = 0; i != across; ++i) dot(fb, 23 + int(i) * 11, 110, i == step ? tone::accent : tone::dark);
+}
+
 void draw_starting(uint16_t* fb, const char* what, const char* why) {
     clear(fb, black);
     logo(fb, (frame_w - 220) >> 1, 70, accent, white); // gfx::logo is 220 px wide

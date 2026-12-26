@@ -8,17 +8,19 @@
 // home, or from its progress screen, straight to the OS.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace screen {
-enum Kind : uint32_t { held = 0, menu, starting, crash, ask, uninstall, saver, service, progress };
-static const char* const names[] = {"held",      "menu",  "starting", "crash",   "ask",
-                                    "uninstall", "saver", "service",  "progress"};
+enum Kind : uint32_t { held = 0, menu, starting, crash, ask, uninstall, saver, service, progress, checking };
+static const char* const names[] = {"held",      "menu",  "starting", "crash",    "ask",
+                                    "uninstall", "saver", "service",  "progress", "checking"};
 struct Facts {
     bool crash, starting, leaving;       // the crash screen; the starting screen; the menu left for a boot
+    bool checking;                       // before the menu: a start waits on a long storage check
     bool ask, uninstall, saver, service; // the trust question; the uninstall; the screen saver; the USB service's
     bool converging, progress;           // a plan runs; its progress screen shows
 };
 static inline Kind kind(const Facts& f) {
     if (f.crash) return crash;
     if (f.starting) return starting;
+    if (f.checking) return checking;
     if (f.leaving) return held;
     if (f.ask) return ask;
     if (f.uninstall) return uninstall;

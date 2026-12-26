@@ -39,6 +39,7 @@ xyf::screen::Kind screen_kind() {
     f.crash = crash_shown != 0;
     f.starting = ui_screen == 2;
     f.service = ui_screen == 4;
+    f.checking = ui_screen == 5;
     return xyf::screen::kind(f);
 }
 void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
@@ -63,6 +64,9 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     if (kind == xs::starting) {
         log_shown(ui_status);
         draw_starting(fb, starting_what, 0);
+    } else if (kind == xs::checking) {
+        log_shown("Checking storage.");
+        draw_checking(fb, checking_step);
     } else if (kind == xs::ask) { // Ask before USB control; the question band, m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
         namespace st = xyf::settings;
