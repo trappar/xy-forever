@@ -161,8 +161,8 @@ enum Status : uint32_t {
     s_serial_off = 21,                          // serial is off: USB mode on the OP-XY is MTP (Settings, hello serial); nothing was done. Show "Serial is off on your OP-XY" and where to turn it on: Settings > USB > USB mode, MTP + serial
     s_booting = 22,                             // the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken; nothing was done, and it will not be: answered at once. Show that the change was not made
     s_not_ready = 23,                           // the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control; nothing was done: send it again
-    s_install_again = 24,                       // no whole XY Forever or OS is on the flash: an install failed after the version before was gone. The menu runs on from memory and nothing may restart it. Show "Do not turn off. Install again."; an install or uninstall that checks ends it
-    s_uninstall_again = 25,                     // as install_again, after an uninstall: "Do not turn off. Uninstall again." (also that uninstall's job.status code)
+    s_install_again = 24,                       // no whole XY Forever or OS is on the flash: an install failed after the version before was gone. The menu runs on from memory and nothing may restart it. Show "Do not turn off: install again."; an install or uninstall that checks ends it
+    s_uninstall_again = 25,                     // as install_again, after an uninstall: "Do not turn off: uninstall again." (also that uninstall's job.status code)
 };
 } }
 // hello text (docs/protocol/cmd-session.md, hello). The build defines XYF_VERSION and XYF_BUILD_MODE (string literals).

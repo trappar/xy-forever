@@ -65,12 +65,12 @@ function expected(detail: string, error: string): boolean {
   return detail === PREVIOUS_DETAIL && (error === 'open' || error === JOB_ERRORS[9]);
 }
 
-/** No OS 1.2.1 in upgrade/ and no other OS kept: the setup stops (the device's words). */
+/** No OS 1.2.1 in upgrade/ and no other OS kept: the setup of a menu before protocol 1.50 stops. */
 const NO_OS: Verdict = {
   kind: 'reinstall',
   title: 'No OS found',
   detail:
-    'Your OP-XY says: "No OS found: put OP-XY 1.2.1 in upgrade/, then start again." Its upgrade/firmware/blackfin/bin/os.ldr ' +
+    'Your OP-XY has no OS to add to its library: its upgrade/firmware/blackfin/bin/os.ldr ' +
     "is missing or not teenage engineering's OS 1.2.1, and no other OS was kept. Reinstall OS 1.2.1 with its own updater " +
     '(te-boot\'s "1. upload firmware"), then start again here. Use exactly this 1.2.1 file, not the newest update on ' +
     "teenage engineering's site: 1.2.5 cannot be undone.",

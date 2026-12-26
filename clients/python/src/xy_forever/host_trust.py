@@ -25,8 +25,8 @@ SERIAL_OFF = (
 STARTING = 'Waiting for the OP-XY to finish starting: it reads its settings first'
 # no whole version is on the flash: as the OP-XY says it
 AGAIN = {
-    ids.S_INSTALL_AGAIN: 'Do not turn off. Install again.',
-    ids.S_UNINSTALL_AGAIN: 'Do not turn off. Uninstall again.',
+    ids.S_INSTALL_AGAIN: 'Do not turn off: install again.',
+    ids.S_UNINSTALL_AGAIN: 'Do not turn off: uninstall again.',
 }
 RETRY_S = 0.5
 
