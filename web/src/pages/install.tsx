@@ -13,7 +13,7 @@ import { ExternalLink } from '@/components/external-link.tsx';
 import { FIND_MY_OP_XY, IN_USE, OpXy } from '@/components/op-xy.tsx';
 import { channelOf } from '@/install/release.ts';
 import type { Channel } from '@/install/release.ts';
-import { Bar, Disclosure, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
+import { Bar, Disclosure, Do, Dos, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
 import { remembered, useConnection } from '@/link/connection.ts';
@@ -133,7 +133,7 @@ function ProblemBox({ v, group, f }: { v: View; group: Group; f: InstallFlow }) 
   );
 }
 
-function stateOf(v: View, group: 1 | 2 | 3): StepState {
+function stateOf(v: View, group: 1 | 2 | 3 | 4): StepState {
   if (v.problem?.group === group) return 'bad';
   if (v.current > group) return 'done';
   if (v.current < group) return 'todo';
@@ -188,15 +188,13 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
   const installed = useConnection((s) => s.installed || s.ready !== null);
   const inUse = useConnection((s) => s.inUse);
   const flowView = useStore(f.view);
-  const v: View = installed ? { ...flowView, current: 4, work: null, problem: null } : flowView;
+  const v: View = installed ? { ...flowView, current: 5, work: null, problem: null } : flowView;
   const { deps } = f;
   const mac = v.computer === 'mac';
   const missing = [!deps.serial && 'Web Serial', mac && !deps.usb && 'WebUSB'].filter(Boolean);
-  const bar = (group: 1 | 2 | 3) =>
-    v.work && v.current === group && v.devMenu !== 'checking' ? (
-      <Bar label={v.work.label} fraction={v.work.fraction} />
-    ) : null;
-  const help = (group: 1 | 2 | 3, children: ReactNode) =>
+  const bar = (group: 1 | 2 | 3 | 4) =>
+    v.work && v.current === group ? <Bar label={v.work.label} fraction={v.work.fraction} /> : null;
+  const help = (group: 1 | 2 | 3 | 4, children: ReactNode) =>
     v.current === group || v.problem?.group === group ? (
       <StallHelp key={`${group}-${v.since}`} since={v.since} stallMs={STALL_MS}>
         {children}
@@ -227,7 +225,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           This browser lacks {missing.join(' and ')}. Open this page in Chrome or Edge on a Mac or Windows computer.
         </p>
       )}
-      {inUse && v.current === 1 && <InUse />}
+      {inUse && v.current < 3 && <InUse />}
       {!v.copied && !v.found && !inUse && (
         <section
           aria-label="Already have XY Forever?"
@@ -248,18 +246,33 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
       )}
       {!v.copied && <Build v={v} f={f} />}
       <Steps label="Install steps">
+        <DevMenuStep
+          v={v}
+          f={f}
+          help={help(
+            1,
+            <p className="m-0">
+              No list? Switch your <OpXy /> off, then keep holding COM while you switch it on. Use a data cable, not a
+              charge-only one.
+            </p>,
+          )}
+        />
         <Step
-          n={1}
-          state={stateOf(v, 1)}
+          n={2}
+          state={stateOf(v, 2)}
           title={v.sendsDirectly ? 'Open file transfer, then send' : 'Open file transfer, then copy'}
         >
           <Dos>
-            <Do>
-              Connect your <OpXy /> to this computer via USB.
-            </Do>
-            <Do k="COM">
-              Hold it while switching your <OpXy /> on.
-            </Do>
+            {v.leftList && (
+              <>
+                <Do>
+                  Switch your <OpXy /> off.
+                </Do>
+                <Do k="COM">
+                  Hold it and switch your <OpXy /> on.
+                </Do>
+              </>
+            )}
             <Do k="3">Open the dev menu.</Do>
             <Do k={mac ? '2' : '3'}>Open file transfer ({mac ? 'Mac' : 'Windows'}).</Do>
             {!v.sendsDirectly && (
@@ -279,13 +292,12 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               </>
             )}
           </Dos>
-          {v.current === 1 && v.sendsDirectly && (
+          {v.current === 2 && v.sendsDirectly && (
             <p className="m-0 text-sm text-muted-foreground">
               When your <OpXy /> shows “mtp mode active”, send XY Forever. This page saves the OS file it finds before
               replacing it.
             </p>
           )}
-          {v.current === 1 && <DevMenu v={v} f={f} />}
           {v.copied && !installed && (
             <Ticks>
               <Tick ok note={v.sendsDirectly ? undefined : 'you said so'}>
@@ -293,13 +305,13 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               </Tick>
             </Ticks>
           )}
-          {bar(1)}
-          <ProblemBox v={v} group={1} f={f} />
-          {v.current === 1 && v.release && (
+          {bar(2)}
+          <ProblemBox v={v} group={2} f={f} />
+          {v.current === 2 && v.release && (
             <div className="flex flex-wrap items-center gap-3">
               {v.sendsDirectly ? (
                 <Button id="mtp-send" variant="default" disabled={v.busy} onClick={f.send}>
-                  {v.busy && v.devMenu !== 'checking' ? 'Sending…' : 'Send XY Forever'}
+                  {v.busy ? 'Sending…' : 'Send XY Forever'}
                 </Button>
               ) : (
                 <>
@@ -323,8 +335,22 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               )}
             </div>
           )}
+          {v.current === 2 && (
+            <p data-testid="list-again" className="m-0 text-sm text-muted-foreground">
+              {!v.leftList && 'Switched off? Hold COM and switch it on to see the list again. '}
+              No “3. dev menu” in the list?{' '}
+              <button
+                type="button"
+                disabled={v.busy}
+                className="text-primary underline disabled:opacity-50"
+                onClick={() => f.devMenuSeen(false)}
+              >
+                Go back to step 1
+              </button>
+            </p>
+          )}
           {help(
-            1,
+            2,
             <>
               <p className="m-0">
                 {mac
@@ -343,8 +369,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </>,
           )}
         </Step>
-        <Step n={2} state={stateOf(v, 2)} title="Write, then restart">
-          {v.current === 2 && !v.verifiedStock && (
+        <Step n={3} state={stateOf(v, 3)} title="Write, then restart">
+          {v.current === 3 && !v.verifiedStock && (
             <p role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
               {v.sendsDirectly ? 'No verified copy of OS 1.2.1 found.' : 'This page can’t verify a manual copy.'} You
               can continue. Without a saved OS, your <OpXy /> will open the menu until you add firmware. Uninstall needs
@@ -358,17 +384,17 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               Switch your <OpXy /> off and on. Its first start opens the XY Forever menu.
             </Do>
           </Dos>
-          {v.current === 2 && (
+          {v.current === 3 && (
             <p className="m-0 text-sm text-muted-foreground">This ticks itself when XY Forever answers.</p>
           )}
-          {v.current >= 2 && !installed && (
+          {v.current >= 3 && !installed && (
             <Ticks>
               {v.sendsDirectly && <Tick ok={v.leftTransfer || v.found}>Left file transfer</Tick>}
               <Tick ok={v.found}>Written and started</Tick>
             </Ticks>
           )}
-          {v.current === 2 && inUse && <InUse />}
-          {v.current === 2 && deps.serial && !v.granted && !inUse && (
+          {v.current === 3 && inUse && <InUse />}
+          {v.current === 3 && deps.serial && !v.granted && !inUse && (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <p className="m-0 flex-[1_1_360px] text-sm text-soft">
                 After the restart, your browser asks once: choose your <OpXy />. {CHOOSE_TEXT}
@@ -378,10 +404,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               </Button>
             </div>
           )}
-          {v.current === 2 && !deps.serial && (
+          {v.current === 3 && !deps.serial && (
             <p className="m-0 text-sm">This browser has no Web Serial: open this page in Chrome or Edge to go on.</p>
           )}
-          {v.current === 2 && (
+          {v.current === 3 && (
             <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
               <Dos>
                 <Do>
@@ -398,10 +424,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               </Dos>
             </Disclosure>
           )}
-          {bar(2)}
-          <ProblemBox v={v} group={2} f={f} />
+          {bar(3)}
+          <ProblemBox v={v} group={3} f={f} />
           {help(
-            2,
+            3,
             <>
               <p className="m-0">Once it writes, never switch off before “firmware written ok!”.</p>
               <p className="m-0">
@@ -414,7 +440,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                   </Button>
                 </div>
               )}
-              {v.current === 2 && (
+              {v.current === 3 && (
                 <div>
                   <button type="button" className="text-primary underline" onClick={f.startOver}>
                     Copy it again
@@ -424,7 +450,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </>,
           )}
         </Step>
-        <Step n={3} state={stateOf(v, 3)} title="XY Forever sets itself up" tag="On your OP-XY">
+        <Step n={4} state={stateOf(v, 4)} title="XY Forever sets itself up" tag="On your OP-XY">
           {v.setup && (
             <>
               <Bar
@@ -439,10 +465,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               )}
             </>
           )}
-          {bar(3)}
-          <ProblemBox v={v} group={3} f={f} />
+          {bar(4)}
+          <ProblemBox v={v} group={4} f={f} />
           {help(
-            3,
+            4,
             <p className="m-0">
               The setup copies OS 1.2.1 inside your <OpXy />, which may take a while. If it stopped, switch your{' '}
               <OpXy /> off and on: it goes on where it stopped.
@@ -454,25 +480,68 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
   );
 }
 
-/** "I don't see 3. dev menu", as the page's other help: opening it switches the dev menu on over Web MIDI (once). */
-function DevMenu({ v, f }: { v: View; f: InstallFlow }) {
+/** Step 1: te-boot's list, then "3. dev menu" switched on over Web MIDI, or there already. Done, only its title stays:
+ * the next step starts from that list. */
+function DevMenuStep({ v, f, help }: { v: View; f: InstallFlow; help: ReactNode }) {
+  const enabled = v.devMenu === 'enabled';
+  const refused = v.problem?.group === 1 && v.problem.final;
   return (
-    <Disclosure
-      summary="I don’t see “3. dev menu”"
-      testId="dev-menu-help"
-      onToggle={(open) => open && v.devMenu === null && !v.busy && f.devMenuHelp()}
-    >
-      {v.devMenu === 'checking' ? (
-        <Bar label={v.work?.label ?? 'Checking your OP-XY in te-boot'} fraction={null} />
-      ) : (
-        v.devMenu !== null && (
-          <p data-testid="dev-menu" className="m-0">
-            Dev menu switched on. Press <Key>8</Key>, then <Key>8</Key> again, then <Key>3</Key>.
-          </p>
-        )
+    <Step n={1} state={stateOf(v, 1)} title="Switch on the dev menu">
+      {v.current === 1 && (
+        <>
+          {enabled ? (
+            <>
+              <p data-testid="dev-menu" className="m-0">
+                The dev menu is on. Now refresh the list on your <OpXy />:
+              </p>
+              <Dos>
+                <Do k="8">Open the system menu.</Do>
+                <Do k="8">Go back. “3. dev menu” is now in the list.</Do>
+              </Dos>
+            </>
+          ) : (
+            <Dos>
+              <Do>
+                Connect your <OpXy /> to this computer via USB.
+              </Do>
+              <Do k="COM">
+                Hold it and switch your <OpXy /> on. A list appears.
+              </Do>
+              <Do>
+                {f.switchDevMenuOn
+                  ? 'No “3. dev menu” in the list? Switch it on here.'
+                  : 'No “3. dev menu” in the list? This browser can’t switch it on: open this page in Chrome or Edge.'}
+              </Do>
+            </Dos>
+          )}
+          {v.work && <Bar label={v.work.label} fraction={v.work.fraction} />}
+          <ProblemBox v={v} group={1} f={f} />
+          {v.release && !refused && (
+            <div className="flex flex-wrap items-center gap-3">
+              {f.switchDevMenuOn && !enabled && (
+                <Button id="dev-menu-on" variant="default" disabled={v.busy} onClick={f.switchDevMenuOn}>
+                  Switch on the dev menu
+                </Button>
+              )}
+              <Button
+                id="dev-menu-seen"
+                variant={enabled || !f.switchDevMenuOn ? 'default' : 'outline'}
+                disabled={v.busy}
+                onClick={() => f.devMenuSeen(true)}
+              >
+                I see “3. dev menu”
+              </Button>
+              {f.switchDevMenuOn && enabled && (
+                <Button id="dev-menu-again" variant="outline" disabled={v.busy} onClick={() => f.devMenuSeen(false)}>
+                  It’s not there
+                </Button>
+              )}
+            </div>
+          )}
+          {help}
+        </>
       )}
-      <p className="m-0 text-muted-foreground">No MIDI permission? Allow MIDI for this site, reload, and try again.</p>
-    </Disclosure>
+    </Step>
   );
 }
 

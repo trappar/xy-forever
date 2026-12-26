@@ -18,7 +18,7 @@ function useNow(ms = 1000): number {
   return now;
 }
 
-export const Key = ({ children }: { children: ReactNode }) => (
+const Key = ({ children }: { children: ReactNode }) => (
   <kbd className="mx-0.5 inline-grid h-6 min-w-[26px] place-items-center border border-b-[3px] border-input px-1.5 align-[1px] font-mono text-[13px] leading-none font-bold">
     {children}
   </kbd>
@@ -73,7 +73,9 @@ export function Step({
       >
         <h2 className="m-0 flex min-h-7 items-center gap-3 text-xl font-normal">
           {title}
-          {current && <span className="border border-primary px-1.5 text-[13px] leading-5 text-primary">{tag}</span>}
+          {current && (
+            <span className="shrink-0 border border-primary px-1.5 text-[13px] leading-5 text-primary">{tag}</span>
+          )}
         </h2>
         {children}
       </div>
