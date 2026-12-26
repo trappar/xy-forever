@@ -24,7 +24,16 @@ import { contentStateHead, nativePackageDocument, nativePackageText } from './na
 import { STOCK_SHA256 } from './open-xy-zip.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
 import { forgetStarts } from './open-xy-installed.ts';
-import { SETTINGS_NEWER, checkMods, enableMods, keepNumbers, sendMods, startSettings } from './open-xy-mods.ts';
+import {
+  SETTINGS_NEWER,
+  checkMods,
+  enableMods,
+  keepNumbers,
+  planMods,
+  sendMods,
+  startSettings,
+} from './open-xy-mods.ts';
+import type { ModPlan } from './open-xy-mods.ts';
 import { packMarked, savePackChange } from './packs.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
@@ -337,7 +346,7 @@ export interface AddedFirmware {
 export interface AddedOpenXyFirmware extends AddedFirmware {
   /** True when replacing the active firmware re-installed its content automatically. */
   switched: boolean;
-  /** A loader build's mods are turned on. */
+  /** A loader build's mods are turned on, but those that stay off (addOpenXyFirmware). */
   mods?: 'on';
   /** The mod settings were a newer Open-XY's: kept in this file, and started afresh with the same mods on or off. */
   settingsKept?: string;
@@ -351,6 +360,10 @@ export type FirmwareStage =
 export interface AddFirmwareOptions extends TransferOptions {
   sender?: FileSender | undefined;
   onStage?: ((stage: FirmwareStage) => void) | undefined;
+}
+export interface AddOpenXyOptions extends AddFirmwareOptions {
+  /** Mods of the build to turn on although the OP-XY's owner turned them off: those just chosen on a page. */
+  turnOn?: Iterable<string> | undefined;
 }
 
 /** Refuses before upload when a bundle's content/ file would replace an official stock file (other than op1_factory.json). */
@@ -552,28 +565,32 @@ export async function addFirmware(
  *
  * A loader build's mod packages go to /yaffs2/open-xy/ before the entry. Once it is in place, what would keep its mods off
  * goes (crash records, mods skipped after a crash, settings only a newer Open-XY reads), and its mods are turned on last.
+ * A mod that is on the OP-XY and off there gets its new file and stays off, unless `turnOn` names it.
  * After a cut anywhere the OP-XY starts, and the same call again finishes it.
  */
 export async function addOpenXyFirmware(
   client: Client,
   bundle: OpenXyBundle,
   target: FirmwareTarget,
-  options: AddFirmwareOptions = {},
+  { turnOn = [], ...options }: AddOpenXyOptions = {},
 ): Promise<AddedOpenXyFirmware> {
-  const { mods } = bundle;
+  let plan: ModPlan = { on: new Set(), first: new Map(), last: new Map() };
+  const send = async (mods: ModPlan['first'], call: CallOptions): Promise<void> => {
+    if (mods.size)
+      await sendMods(client, mods, {
+        ...call,
+        onProgress: (done, total) => options.onStage?.({ kind: 'mods', done, total }),
+      });
+  };
   const added = await addEntry(client, bundle.osLdr, target, options, {
     files: (name, source) => openXyFirmwareFiles(bundle, name, source),
     check: async (call) => {
       await checkOfficialContent(client, bundle.content, call);
-      if (bundle.loader) await checkMods(client, mods.keys(), call);
+      if (!bundle.loader) return;
+      plan = await planMods(client, bundle.mods, turnOn, call);
+      await checkMods(client, plan.on, call);
     },
-    first: async (call) => {
-      if (mods.size)
-        await sendMods(client, mods, {
-          ...call,
-          onProgress: (done, total) => options.onStage?.({ kind: 'mods', done, total }),
-        });
-    },
+    first: (call) => send(plan.first, call),
     reportAllBytes: true,
     loader: bundle.loader,
   });
@@ -582,8 +599,9 @@ export async function addOpenXyFirmware(
   const call = { signal, timeoutMs };
   await keepNumbers(client, bundle.numbers, call, true);
   await forgetStarts(client, call);
-  const kept = await startSettings(client, mods.keys(), call);
-  await enableMods(client, mods.keys(), call);
+  const kept = await startSettings(client, plan.on, call);
+  await enableMods(client, plan.on, call);
+  await send(plan.last, call);
   return { ...added, mods: 'on', ...(kept && { settingsKept: SETTINGS_NEWER }) };
 }
 

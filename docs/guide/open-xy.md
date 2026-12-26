@@ -33,8 +33,8 @@ Keep the ZIP as it is: XY Forever checks every file in it against the build's ow
 ### Builds with loadable mods
 
 Some builds keep mods in files of their own (`.xymod`) instead of inside the firmware. Adding such a ZIP also puts those files
-in `open-xy/modules/` on your OP-XY and turns them on in `open-xy/settings.json`. Mods you already have, and their
-settings, stay as they are; a mod with the same ID is replaced by the one in the ZIP.
+in `open-xy/modules/` on your OP-XY and turns them on in `open-xy/settings.json`. A mod with the same ID is replaced by
+the one in the ZIP, and stays off if you had turned it off. Your other mods, and all their settings, stay as they are.
 
 - Add more mods and turn them on or off on the website's [Mods page](website.md#mods), or turn them on or off in [the menu](menu.md#mods).
 - Your OP-XY has one Open-XY that loads mods. Adding a newer or older one, a beta too, updates it: its name, your startup

@@ -320,6 +320,34 @@ def check(dev, mods):
         older_settings(base, mods)  # a newer Open-XY's: what _start_settings would write
 
 
+def plan(dev, mods):
+    """Which of a build's mods to turn on, asked before any is sent: all but those that are on the OP-XY and off there (a
+    switch that waits for the next boot counted), which stay off. A mod that is off without its file was deleted, and is
+    turned on. Its file goes last: a cut after it would leave a mod that is there and off. As planMods
+    (clients/ts/src/open-xy-mods.ts). ({ID: bytes} to turn on, to send before that, to send after it)."""
+    code, entries = unless_busy(dev, lambda: dev.list_dir(MODULES))
+    if code and code != P.ids.S_NOT_FOUND:
+        raise Refused('open-xy/modules could not be read (%s)' % device_jobs.plain(code))
+    there = set() if code else {raw for _, _, raw in entries}
+    _, base, _ = _contract(dev, SETTINGS, _settings_whole)
+    modules = (_json_object(base or b'') or {}).get('modules')
+    modules = modules if isinstance(modules, dict) else {}
+    code, waiting = _waiting(dev)
+    if code:
+        raise Refused('the switches that wait could not be read (%s)' % device_jobs.plain(code))
+
+    def is_off(mod_id):
+        if '+' + mod_id in waiting or '-' + mod_id in waiting:
+            return '-' + mod_id in waiting
+        entry = modules.get(mod_id)
+        return isinstance(entry, dict) and entry.get('enabled') is False
+
+    off = {i for i in mods if is_off(i)}
+    held = {i for i in off if (i + '.xymod').encode() in there}
+    last = {i: mods[i] for i in off - held}
+    return {i: d for i, d in mods.items() if i not in held}, {i: d for i, d in mods.items() if i not in last}, last
+
+
 def send(dev, mods):
     """Writes each package ({mod ID: bytes}) that the OP-XY doesn't hold already. (ok, line)."""
     code, entries = unless_busy(dev, lambda: dev.list_dir(MODULES))
@@ -339,11 +367,16 @@ def send(dev, mods):
     return True, 'mod files sent: %d of %d' % (sent, len(mods))
 
 
-def _drop_switches(dev, ids):
-    """Takes back the menu's switches (config.get's mods, protocol 1.58) that would turn ids off again at the next boot.
-    (ok, line)."""
+def _waiting(dev):
+    """The menu's switches that wait for the next boot (config.get's mods, protocol 1.58): +ID or -ID each.
+    (status, switches)."""
     code, body = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_GET, struct.pack('<I', 2)))
-    waiting = [] if code else body[20:].split(b'\0')[2].decode('ascii').split(',')
+    return code, [] if code else body[20:].split(b'\0')[2].decode('ascii').split(',')
+
+
+def _drop_switches(dev, ids):
+    """Takes back the menu's switches that would turn ids off again at the next boot. (ok, line)."""
+    code, waiting = _waiting(dev)
     mods = ['+' + mod_id for mod_id in sorted(ids) if '-' + mod_id in waiting]
     if mods:
         request = struct.pack('<II', 2, 0) + b'\0' + ','.join(mods).encode('ascii') + b'\0\0'
@@ -382,10 +415,10 @@ def _start_settings(dev, mods):
     return True, "; the newer Open-XY's mod settings are kept in %s" % SETTINGS_NEWER.removeprefix('/yaffs2/')
 
 
-def take_over(dev, mods, numbers):
+def take_over(dev, mods, last, numbers):
     """Once a build with the loader is in place: what would keep its mods off goes (crash records, mods skipped after a
-    crash, settings only a newer Open-XY reads), and its mods are turned on last. As addOpenXyFirmware does
-    (clients/ts/src/firmware.ts). (ok, line)."""
+    crash, settings only a newer Open-XY reads), mods are turned on, and the files that go last (plan) are sent. As
+    addOpenXyFirmware does (clients/ts/src/firmware.ts). (ok, line)."""
     kept = ''
     for step in (
         lambda: keep_numbers(dev, numbers, unskip=True),
@@ -396,6 +429,9 @@ def take_over(dev, mods, numbers):
         if not ok:
             return ok, kept
     ok, line = enable(dev, mods, {})
+    if ok and last:
+        ok, sent = send(dev, last)
+        line = line if ok else sent
     return ok, line + kept if ok else line
 
 

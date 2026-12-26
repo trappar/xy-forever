@@ -1280,7 +1280,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(written()).toEqual(['/yaffs2/open-xy/modules/weave.xymod', settings]);
       expect(read()).toEqual({
         ...own,
-        modules: { mine: { enabled: true }, karplus: { enabled: true, pad: 3 }, weave: { enabled: true } },
+        modules: { ...own.modules, weave: { enabled: true } }, // karplus, there and off, stays off
       });
       expect(readFileSync(host('/yaffs2/open-xy/modules/mine.xymod'), 'utf8')).toBe('mine');
       expect(readFileSync(host('/yaffs2/open-xy/state.json'), 'utf8')).toBe('state');
@@ -1361,12 +1361,18 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
             selected: [],
             machines: { dust: { engine: 191, page: 251 } },
           },
-          loader: { 'modules/dust.xymod': xymod('dust', { version }), 'settings.json': modSettings(['dust']) },
+          loader: {
+            'modules/dust.xymod': xymod('dust', { version }),
+            'modules/silt.xymod': xymod('silt'),
+            'settings.json': modSettings(['dust', 'silt']),
+          },
           ...more,
         }),
       );
-    /** What an Open-XY can leave behind that would keep an older one's mods off. */
+    /** What an Open-XY can leave behind that would keep an older one's mods off. dust is there and off; silt was deleted,
+     * its entry still off. */
     const leftovers = () => {
+      rmSync(host(`${OPEN_XY}/modules/silt.xymod`));
       seed(
         SETTINGS,
         JSON.stringify({
@@ -1374,6 +1380,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
           schema_version: 2,
           modules: {
             dust: { enabled: false },
+            silt: { enabled: false },
             halo: { enabled: true, new: 1 },
             moth: { enabled: false },
             odd: { enabled: 'maybe' },
@@ -1409,9 +1416,15 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(read(SETTINGS)).toEqual({
         schema: 'open-xy.settings',
         schema_version: 1,
-        modules: { dust: { enabled: true }, halo: { enabled: true }, moth: { enabled: false } },
+        modules: {
+          dust: { enabled: false },
+          halo: { enabled: true },
+          moth: { enabled: false },
+          silt: { enabled: true },
+        },
         options: {},
       });
+      expect(existsSync(host(`${OPEN_XY}/modules/silt.xymod`))).toBe(true);
     };
     const official = () => {
       const catalog = readFileSync(host('/yaffs2/content/op1_factory.json'));
@@ -1472,6 +1485,50 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         const config = await configGet(client);
         expect(config.base).toBe('opxy-121');
         expect(packMarked({ id, source: '' }, config.packs)).toBe(false);
+      } finally {
+        await tidy();
+      }
+    });
+
+    test('mods the owner turned off stay off, a switch that waits counted; every other one is turned on, or those asked for', async () => {
+      const loader = (version: string, ids: string[]) => ({
+        loader: {
+          ...Object.fromEntries(ids.map((mod) => [`modules/${mod}.xymod`, xymod(mod, { version })])),
+          'settings.json': modSettings(ids),
+        },
+      });
+      const all = ['off', 'on', 'plain', 'to_off', 'to_on'];
+      const entry = (enabled: boolean) => ({ enabled });
+      const waiting = async () => [...(await configGet(client)).mods].sort();
+      const modules = () => read(SETTINGS)['modules'];
+      try {
+        await addOpenXyFirmware(client, await build(1, '1', loader('1', all)), { name: 'Open-XY' });
+        const kept = { off: entry(false), on: entry(true), to_off: entry(true), to_on: entry(false) };
+        const mods = { ...kept, gone: entry(false) };
+        seed(SETTINGS, JSON.stringify({ schema: 'open-xy.settings', schema_version: 1, modules: mods }));
+        const switches: [string, boolean][] = [
+          ['gone', false],
+          ['to_off', false],
+          ['to_on', true],
+        ];
+        await switchMods(client, new Map(switches));
+        const next = await build(2, '2', loader('2', [...all, 'gone', 'new']));
+        await addOpenXyFirmware(client, next, { name: 'Open-XY' });
+        const on = { gone: entry(true), new: entry(true), plain: entry(true), to_on: entry(true) };
+        expect(modules()).toEqual({ ...mods, ...on });
+        // off at the next boot, as asked for
+        expect((await waiting()).filter(([, enabled]) => !enabled)).toEqual([['to_off', false]]);
+        for (const mod of [...all, 'gone', 'new'])
+          expect(new Uint8Array(readFileSync(host(`${OPEN_XY}/modules/${mod}.xymod`))), mod).toEqual(
+            xymod(mod, { version: '2' }),
+          );
+
+        // Those a page's owner chose, off or about to be; one that isn't in the build is not turned on
+        await addOpenXyFirmware(client, next, { name: 'Open-XY' }, { turnOn: ['to_off', 'other'] });
+        expect(modules()).toEqual({ ...mods, ...on });
+        expect((await waiting()).filter(([, enabled]) => !enabled)).toEqual([]);
+        await addOpenXyFirmware(client, next, { name: 'Open-XY' }, { turnOn: ['off'] });
+        expect(modules()).toEqual({ ...mods, ...on, off: entry(true) });
       } finally {
         await tidy();
       }

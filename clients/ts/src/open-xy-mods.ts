@@ -375,6 +375,44 @@ export async function checkMods(client: Client, ids: Iterable<string>, options: 
   if (!mergeSettings(from, on)) olderSettings(from!, on); // a newer Open-XY's: what startSettings would write
 }
 
+/** What a build's mods get (planMods). */
+export interface ModPlan {
+  /** The IDs to turn on. */
+  readonly on: ReadonlySet<string>;
+  /** Their files: those to send before they are turned on, and those to send after. */
+  readonly first: ReadonlyMap<string, Uint8Array>;
+  readonly last: ReadonlyMap<string, Uint8Array>;
+}
+
+/** Which of a build's mods to turn on, asked before any is sent: all but those that are on the OP-XY and off there (a
+ * switch that waits for the next boot counted), which stay off unless turnOn names them. A mod that is off without its
+ * file was deleted, and is turned on. Its file goes last: a cut after it would leave a mod that is there and off. */
+export async function planMods(
+  client: Client,
+  mods: ReadonlyMap<string, Uint8Array>,
+  turnOn: Iterable<string>,
+  options: CallOptions,
+): Promise<ModPlan> {
+  const files = new Set((await orMissing(client.listDir(MODULES, options), [])).map(({ name }) => name));
+  const { value } = parseSettings((await readStored(client, options)).from);
+  const modules = isObject(value?.['modules']) ? value['modules'] : {};
+  const { mods: waiting } = await configGet(client, options);
+  const chosen = new Set(turnOn);
+  const isOff = (id: string): boolean => {
+    const entry = Object.hasOwn(modules, id) ? modules[id] : null;
+    return !(waiting.get(id) ?? !(isObject(entry) && entry['enabled'] === false));
+  };
+  const off = new Set([...mods.keys()].filter(isOff));
+  const there = (id: string): boolean => files.has(`${id}.xymod`);
+  const pick = (test: (id: string) => boolean) => new Map([...mods].filter(([id]) => test(id)));
+  const late = (id: string): boolean => off.has(id) && !there(id);
+  return {
+    on: new Set([...mods.keys()].filter((id) => chosen.has(id) || !off.has(id) || !there(id))),
+    first: pick((id) => !late(id)),
+    last: pick(late),
+  };
+}
+
 /** Before enableMods, for a build that was just put in place: settings.json from a newer Open-XY, from which this one would
  * turn on nothing, is copied to SETTINGS_NEWER (whole before anything else changes), then replaced by olderSettings.
  * Whether it was. */
@@ -464,6 +502,28 @@ const SWITCHES = 60;
 /** Turns ids on in settings.json, after their packages (setMods). */
 export const enableMods = (client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<boolean> =>
   setMods(client, turnedOn(ids), options);
+
+export interface UpdateModsOptions extends CallOptions {
+  /** Mods to turn on although the OP-XY's owner turned them off: those just chosen on a page. */
+  turnOn?: Iterable<string> | undefined;
+  /** Bytes done, of the packages being sent together. */
+  onProgress?: ((done: number, total: number) => void) | undefined;
+}
+
+/** The mods of a build (by the ID readXymod gives) whose firmware is on the OP-XY already, sent and turned on as
+ * addOpenXyFirmware does: one that is there and off stays off, unless turnOn names it. False: as setMods. */
+export async function updateMods(
+  client: Client,
+  mods: ReadonlyMap<string, Uint8Array>,
+  { turnOn = [], onProgress, ...options }: UpdateModsOptions = {},
+): Promise<boolean> {
+  const { on, first, last } = await planMods(client, mods, turnOn, options);
+  await checkMods(client, on, options);
+  await sendMods(client, first, { ...options, onProgress });
+  if (!(await enableMods(client, on, options))) return false;
+  if (last.size) await sendMods(client, last, { ...options, onProgress });
+  return true;
+}
 
 /** Destructive: turns mods (by ID) off now, then deletes their files; one without a file is fine. A cut in between leaves
  * mods that are off: call it again. Their options and the numbers in state.json stay, so old projects find a mod that

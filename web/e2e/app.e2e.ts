@@ -771,7 +771,7 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
     .locator('input[type=file]')
     .setInputFiles({ name: 'open-xy-beta.zip', mimeType: 'application/zip', buffer: Buffer.from(beta) });
   await expect(add).toContainText('Replace Open-XY 0.0.8 with open-xy-beta.zip');
-  await expect(add).toContainText('It keeps the name Open-XY 0.0.8 and your other mods.');
+  await expect(add).toContainText('It keeps the name Open-XY 0.0.8 and your other mods. Mods you turned off stay off.');
   await expect(add.getByLabel('Name it')).toHaveCount(0);
   await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toContainText('Open-XY 0.0.8 is replaced', { timeout: 20_000 });

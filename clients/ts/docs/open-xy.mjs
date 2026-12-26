@@ -22,6 +22,7 @@ import {
   setStartup,
   sha256,
   startFirmware,
+  updateMods,
 } from 'xy-forever';
 
 /** @typedef {import('xy-forever').Client} Client */
@@ -68,23 +69,32 @@ export async function readDevice(client) {
  * Puts a build on the OP-XY: its firmware, and its mods, turned on. The first one is added as "Open-XY" and becomes the
  * startup firmware. A later or an earlier one takes its place: the library keeps one Open-XY that loads mods, with its
  * name, and the startup firmware, the machine numbers, the options and every mod that isn't in the build stay as they are.
- * When only mods differ, only mods are sent. False: the OP-XY has no original OS 1.2.1 to build from, and nothing was written.
+ * When only mods differ, only mods are sent. A mod in the build that its owner turned off stays off, unless `chosen` names
+ * it. False: the OP-XY has no original OS 1.2.1 to build from, and nothing was written.
  * @param {Client} client
  * @param {Device} device
  * @param {(stockOs: Uint8Array, device: Device) => Promise<Uint8Array>} build gives the Open-XY .zip
  * @param {(stage: import('xy-forever').FirmwareStage) => void} onStage
+ * @param {Iterable<string>} [chosen] the IDs of the mods chosen on the page this time
  */
-export async function install(client, device, build, onStage) {
+export async function install(client, device, build, onStage, chosen = []) {
   const stockOs = await readStockOs(client);
   if (!stockOs) return false;
   const bundle = await parseOpenXyZip(await build(stockOs, device));
   const { openXy } = device;
   if (openXy && settled(device, bundle) && (await sameFirmware(client, openXy.id, bundle))) {
-    await update(client, { mods: [...bundle.mods.values()] }, (done, total) => onStage({ kind: 'mods', done, total }));
+    /** @param {number} done @param {number} total */
+    const onProgress = (done, total) => onStage({ kind: 'mods', done, total });
+    if (!(await updateMods(client, bundle.mods, { turnOn: chosen, onProgress }))) throw new Error(NEWER);
     return true;
   }
   const names = device.library.map((entry) => entry.name);
-  const added = await addOpenXyFirmware(client, bundle, { name: defaultOpenXyName(bundle, names) }, { onStage });
+  const added = await addOpenXyFirmware(
+    client,
+    bundle,
+    { name: defaultOpenXyName(bundle, names) },
+    { onStage, turnOn: chosen },
+  );
   if (!added.replaced) await setStartup(client, added.id);
   return true;
 }

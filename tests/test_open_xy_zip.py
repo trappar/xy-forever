@@ -19,6 +19,7 @@ from test_ldr import image
 
 from xy_forever import dev_entry, open_xy_mods, open_xy_zip, package_records, xyf, xyf_entry
 from xy_forever.common import sha256_hex
+from xy_forever.transport import unless_busy
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
 
@@ -309,163 +310,198 @@ class TestOpenXyZipSim(unittest.TestCase):
     def test_xyf_add_and_active_replace_on_simulator(self):
         """Kept: verifies xyf add, automatic content switching, active replace and a replace of a pick only against the
         simulator."""
-        with tempfile.TemporaryDirectory(prefix='xyf-zip-sim-') as tmp:
-            work = Path(tmp)
-            seeded = sim.seed(work / 'seed')
-            official_catalog = (seeded / 'content/op1_factory.json').read_bytes()
-            official_sha = hashlib.sha256(official_catalog).hexdigest()
-            base_dir = seeded / 'xy-forever/firmware/opxy-121'
-            (base_dir / 'content.sha256').write_text('%s  op1_factory.json\n' % official_sha)
-            (base_dir / 'firmware.version').write_text('1.2.1\n')
+        # removed once the simulator, a later cleanup, has stopped writing in it
+        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='xyf-zip-sim-'))
+        work = Path(tmp)
+        seeded = sim.seed(work / 'seed')
+        official_catalog = (seeded / 'content/op1_factory.json').read_bytes()
+        official_sha = hashlib.sha256(official_catalog).hexdigest()
+        base_dir = seeded / 'xy-forever/firmware/opxy-121'
+        (base_dir / 'content.sha256').write_text('%s  op1_factory.json\n' % official_sha)
+        (base_dir / 'firmware.version').write_text('1.2.1\n')
 
-            os1 = image([(4, dev_entry.ENTRY_POINT, 4, 0, b'\x01\x00\x00\x00')], dev_entry.ENTRY_POINT)
-            os2 = image([(4, dev_entry.ENTRY_POINT, 4, 0, b'\x02\x00\x00\x00')], dev_entry.ENTRY_POINT)
-            zip1 = work / 'open-xy-1.zip'
-            zip2 = work / 'open-xy-2.zip'
-            mods = {'modules/karplus.xymod': xymod('karplus'), 'settings.json': mod_settings('karplus')}
-            zip1.write_bytes(
-                open_xy_bundle_bytes(
-                    os_ldr=os1,
-                    loader=mods,
-                    content={
-                        'op1_factory.json': b'{"build":1}\n',
-                        'display/fm2op.svg': b'<svg id="1"/>',
-                        'aux_presets/conductor/init.json': b'{"v":1}\n',
-                    },
-                )
+        os1 = image([(4, dev_entry.ENTRY_POINT, 4, 0, b'\x01\x00\x00\x00')], dev_entry.ENTRY_POINT)
+        os2 = image([(4, dev_entry.ENTRY_POINT, 4, 0, b'\x02\x00\x00\x00')], dev_entry.ENTRY_POINT)
+        zip1 = work / 'open-xy-1.zip'
+        zip2 = work / 'open-xy-2.zip'
+        mods = {'modules/karplus.xymod': xymod('karplus'), 'settings.json': mod_settings('karplus')}
+        zip1.write_bytes(
+            open_xy_bundle_bytes(
+                os_ldr=os1,
+                loader=mods,
+                content={
+                    'op1_factory.json': b'{"build":1}\n',
+                    'display/fm2op.svg': b'<svg id="1"/>',
+                    'aux_presets/conductor/init.json': b'{"v":1}\n',
+                },
             )
-            zip2.write_bytes(
-                open_xy_bundle_bytes(
-                    os_ldr=os2,
-                    content={
-                        'op1_factory.json': b'{"build":2}\n',
-                        'display/ether.svg': b'<svg id="2"/>',
-                        'aux_presets/conductor/init.json': b'{"v":2}\n',
-                    },
-                )
+        )
+        zip2.write_bytes(
+            open_xy_bundle_bytes(
+                os_ldr=os2,
+                content={
+                    'op1_factory.json': b'{"build":2}\n',
+                    'display/ether.svg': b'<svg id="2"/>',
+                    'aux_presets/conductor/init.json': b'{"v":2}\n',
+                },
             )
+        )
 
-            s = sim.Simulator(seeded, work / 'bootpart.bin', log=work / 'sim.log').start()
-            self.addCleanup(s.stop)
-            dev = host.Device(host.TcpPort(s.address), on_log=None)
-            self.addCleanup(dev.t.close)
-            self.assertEqual(dev.hello()[0], 0)
-            s.settle()
+        s = sim.Simulator(seeded, work / 'bootpart.bin', log=work / 'sim.log').start()
+        self.addCleanup(s.stop)
+        dev = host.Device(host.TcpPort(s.address), on_log=None)
+        self.addCleanup(dev.t.close)
+        self.assertEqual(dev.hello()[0], 0)
+        s.settle()
 
-            # Add Open-XY build 1, with the loader and a mod
-            (seeded / 'open-xy').mkdir()
-            (seeded / 'open-xy/settings.json').write_bytes(mod_settings('mine'))
-            lines = []
-            rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), out=lines.append)
-            self.assertEqual(rc, 0, lines)
-            entry_id = 'user-open-xy'
-            entry_dir = seeded / 'xy-forever/firmware' / entry_id
-            self.assertTrue((entry_dir / 'os.ldr').is_file())
-            self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
+        # Add Open-XY build 1, with the loader and a mod
+        (seeded / 'open-xy').mkdir()
+        (seeded / 'open-xy/settings.json').write_bytes(mod_settings('mine'))
+        lines = []
+        rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), out=lines.append)
+        self.assertEqual(rc, 0, lines)
+        entry_id = 'user-open-xy'
+        entry_dir = seeded / 'xy-forever/firmware' / entry_id
+        self.assertTrue((entry_dir / 'os.ldr').is_file())
+        self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
 
-            # Its mods are where the loader reads them, turned on beside the owner's own
-            settings = seeded / 'open-xy/settings.json'
-            self.assertEqual((seeded / 'open-xy/modules/karplus.xymod').read_bytes(), xymod('karplus'))
+        # Its mods are where the loader reads them, turned on beside the owner's own
+        settings = seeded / 'open-xy/settings.json'
+        self.assertEqual((seeded / 'open-xy/modules/karplus.xymod').read_bytes(), xymod('karplus'))
+        self.assertEqual(
+            json.loads(settings.read_text())['modules'], {'mine': {'enabled': True}, 'karplus': {'enabled': True}}
+        )
+        self.assertEqual(lines[0], 'xyf add: mod files sent: 1 of 1')
+        self.assertEqual(lines[-1], 'xyf add: mods turned on: 1')
+        bundle = open_xy_zip.parse_zip(zip1)
+        self.assertEqual(open_xy_mods.send(dev, bundle.mods), (True, 'mod files sent: 0 of 1'))
+        # The number its layout has, for projects made with an earlier build; then an interrupted send's copies
+        numbers = {'karplus': ('engine', 191, 251)}
+        state = seeded / 'open-xy/state.json'
+        self.assertEqual(open_xy_mods.enable(dev, bundle.mods, numbers), (True, 'mods turned on: 1'))
+        self.assertEqual(state.read_bytes(), open_xy_mods.seed_state(None, numbers))
+        for path in (state, settings):
+            path.rename(path.with_suffix('.previous.json'))
+        numbers['weave'] = ('engine', 7, 8)
+        self.assertEqual(open_xy_mods.enable(dev, {'weave': b''}, numbers), (True, 'mods turned on: 1'))
+        self.assertEqual(sorted(json.loads(state.read_text())['numbers']), ['karplus', 'weave'])
+        self.assertEqual(sorted(json.loads(settings.read_text())['modules']), ['karplus', 'mine', 'weave'])
+        self.assertEqual(list((seeded / 'open-xy').glob('*.previous.json')), [])
+        settings.write_bytes(mod_settings(version=2))  # a newer Open-XY's: left alone, and said so
+        self.assertEqual(open_xy_mods.enable(dev, bundle.mods, bundle.numbers), (True, open_xy_mods.KEPT))
+        self.assertEqual(settings.read_bytes(), mod_settings(version=2))
+
+        # The same build again, after two crashes that name no mod: in place, and its mods can load
+        (seeded / 'open-xy/logs').mkdir()
+        crash = seeded / 'open-xy/crash.json'
+        crash.write_text('{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}')
+        next_start = seeded / 'open-xy/next-start.json'
+        next_start.write_text('{"schema":"open-xy.next-start","schema_version":2}')
+        for name in ('starting.json', 'starting-gui.json'):
+            (seeded / 'open-xy/logs' / name).write_text('{"attempts":2}')
+        held = json.loads(state.read_text())
+        skipped = {'weave': {'crc32': '0012abcd', 'reason': 'crashed'}}
+        state.write_text(json.dumps({**held, 'skipped': skipped}))
+        newer = {'schema': 'open-xy.settings', 'schema_version': 2, 'modules': {'mine': {'enabled': False}}}
+        settings.write_text(json.dumps(newer))
+        lines.clear()
+        self.assertEqual(open_xy_zip.add_bundle(dev, bundle, name='Other', out=lines.append), 0, lines)
+        self.assertEqual(lines[0], 'xyf add: updates Open-XY (0.0.8) in place, keeping its name')
+        self.assertEqual(
+            lines[-1],
+            "xyf add: mods turned on: 1; the newer Open-XY's mod settings are kept in open-xy/settings.newer.json",
+        )
+        self.assertEqual([i for i, _ in open_xy_zip.library_entries(dev) if i.startswith('user-')], [entry_id])
+        self.assertEqual(json.loads(state.read_text()), {**held, 'skipped': {}})
+        self.assertEqual(json.loads((seeded / 'open-xy/settings.newer.json').read_text()), newer)
+        self.assertEqual(
+            json.loads(settings.read_text())['modules'], {'karplus': {'enabled': True}, 'mine': {'enabled': False}}
+        )
+        self.assertFalse(crash.exists() or next_start.exists())
+        self.assertEqual(list((seeded / 'open-xy/logs').iterdir()), [])
+
+        # A mod that is there and off gets its file and stays off, as one with a switch that waits to turn it off;
+        # one whose file is gone is turned on
+        def modules(**on):
+            doc = {'schema': 'open-xy.settings', 'schema_version': 1}
+            doc['modules'] = {i: {'enabled': v} for i, v in on.items()}
+            # by the OP-XY, whose menu then knows what a switch would change
             self.assertEqual(
-                json.loads(settings.read_text())['modules'], {'mine': {'enabled': True}, 'karplus': {'enabled': True}}
+                open_xy_mods._write_contract(dev, open_xy_mods.SETTINGS, json.dumps(doc).encode(), False)[0], True
             )
-            self.assertEqual(lines[0], 'xyf add: mod files sent: 1 of 1')
-            self.assertEqual(lines[-1], 'xyf add: mods turned on: 1')
-            bundle = open_xy_zip.parse_zip(zip1)
-            self.assertEqual(open_xy_mods.send(dev, bundle.mods), (True, 'mod files sent: 0 of 1'))
-            # The number its layout has, for projects made with an earlier build; then an interrupted send's copies
-            numbers = {'karplus': ('engine', 191, 251)}
-            state = seeded / 'open-xy/state.json'
-            self.assertEqual(open_xy_mods.enable(dev, bundle.mods, numbers), (True, 'mods turned on: 1'))
-            self.assertEqual(state.read_bytes(), open_xy_mods.seed_state(None, numbers))
-            for path in (state, settings):
-                path.rename(path.with_suffix('.previous.json'))
-            numbers['weave'] = ('engine', 7, 8)
-            self.assertEqual(open_xy_mods.enable(dev, {'weave': b''}, numbers), (True, 'mods turned on: 1'))
-            self.assertEqual(sorted(json.loads(state.read_text())['numbers']), ['karplus', 'weave'])
-            self.assertEqual(sorted(json.loads(settings.read_text())['modules']), ['karplus', 'mine', 'weave'])
-            self.assertEqual(list((seeded / 'open-xy').glob('*.previous.json')), [])
-            settings.write_bytes(mod_settings(version=2))  # a newer Open-XY's: left alone, and said so
-            self.assertEqual(open_xy_mods.enable(dev, bundle.mods, bundle.numbers), (True, open_xy_mods.KEPT))
-            self.assertEqual(settings.read_bytes(), mod_settings(version=2))
 
-            # The same build again, after two crashes that name no mod: in place, and its mods can load
-            (seeded / 'open-xy/logs').mkdir()
-            crash = seeded / 'open-xy/crash.json'
-            crash.write_text('{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}')
-            next_start = seeded / 'open-xy/next-start.json'
-            next_start.write_text('{"schema":"open-xy.next-start","schema_version":2}')
-            for name in ('starting.json', 'starting-gui.json'):
-                (seeded / 'open-xy/logs' / name).write_text('{"attempts":2}')
-            held = json.loads(state.read_text())
-            skipped = {'weave': {'crc32': '0012abcd', 'reason': 'crashed'}}
-            state.write_text(json.dumps({**held, 'skipped': skipped}))
-            newer = {'schema': 'open-xy.settings', 'schema_version': 2, 'modules': {'mine': {'enabled': False}}}
-            settings.write_text(json.dumps(newer))
+        def again():
             lines.clear()
-            self.assertEqual(open_xy_zip.add_bundle(dev, bundle, name='Other', out=lines.append), 0, lines)
-            self.assertEqual(lines[0], 'xyf add: updates Open-XY (0.0.8) in place, keeping its name')
-            self.assertEqual(
-                lines[-1],
-                "xyf add: mods turned on: 1; the newer Open-XY's mod settings are kept in open-xy/settings.newer.json",
-            )
-            self.assertEqual([i for i, _ in open_xy_zip.library_entries(dev) if i.startswith('user-')], [entry_id])
-            self.assertEqual(json.loads(state.read_text()), {**held, 'skipped': {}})
-            self.assertEqual(json.loads((seeded / 'open-xy/settings.newer.json').read_text()), newer)
-            self.assertEqual(
-                json.loads(settings.read_text())['modules'], {'karplus': {'enabled': True}, 'mine': {'enabled': False}}
-            )
-            self.assertFalse(crash.exists() or next_start.exists())
-            self.assertEqual(list((seeded / 'open-xy/logs').iterdir()), [])
-
-            # Switch to it: automatic content switch installs its files
-            ok, note = open_xy_zip._prepare(dev, entry_id)
-            self.assertTrue(ok, note)
-            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":1}\n')
-            self.assertEqual((seeded / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
-            self.assertEqual((seeded / 'content/aux_presets/conductor/init.json').read_bytes(), b'{"v":1}\n')
-
-            # Replace while active: automatically restores official, publishes build 2, installs build 2's content
-            lines.clear()
-            rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip2), replace=entry_id, out=lines.append)
-            self.assertEqual(rc, 0, lines)
-            self.assertFalse((seeded / 'content/display/fm2op.svg').exists())
-            self.assertEqual((seeded / 'content/display/ether.svg').read_bytes(), b'<svg id="2"/>')
-            self.assertEqual((seeded / 'content/aux_presets/conductor/init.json').read_bytes(), b'{"v":2}\n')
-            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":2}\n')
-
-            # Switch back to opxy-121: removes Open-XY files and restores official catalog
-            ok, note = open_xy_zip._prepare(dev, 'opxy-121')
-            self.assertTrue(ok, note)
-            self.assertFalse((seeded / 'content/display/ether.svg').exists())
-            self.assertFalse((seeded / 'content/aux_presets/conductor/init.json').exists())
-            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
-
-            # Picked to boot next only (its content not in place): a replace sends the build alone, as the web app's
-            # (the next start puts its content in place)
-            self.assertEqual(dev.set_startup(entry_id), 0)
-            lines.clear()
-            rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), replace=entry_id, out=lines.append)
-            self.assertEqual(rc, 0, lines)
-            self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
-            self.assertFalse((seeded / 'content/display/fm2op.svg').exists())
-            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
-            self.assertEqual(open_xy_zip._saved(dev)[0], entry_id)
-            self.assertEqual(dev.set_startup('opxy-121'), 0)
-
-            # In place while another firmware is the startup one: that choice stays. A mark to delete the entry goes
-            self.assertTrue(open_xy_zip._prepare(dev, entry_id)[0])
-            self.assertEqual(dev.set_startup('opxy-121'), 0)
-            packs = 'packs=\ndeleted=%s\noff=\n' % entry_id
-            request = struct.pack('<II', 2, 0) + b'opxy-121\0\0' + packs.encode() + b'\0'
-            code, _ = dev.call(host.P.ids.CONFIG_SET, request + hashlib.sha256(request).digest())
-            self.assertEqual(code, 0)
-            self.assertIn(entry_id, open_xy_zip._saved(dev)[1])
             self.assertEqual(open_xy_zip.add_bundle(dev, bundle, out=lines.append), 0, lines)
-            base, packs = open_xy_zip._saved(dev)
-            self.assertEqual(base, 'opxy-121')
-            self.assertNotIn(entry_id, packs)
-            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+            found = json.loads(settings.read_text())['modules']
+            return {i: entry['enabled'] for i, entry in found.items()}, lines[-1]
+
+        karplus = seeded / 'open-xy/modules/karplus.xymod'
+        modules(karplus=False, mine=False)
+        karplus.write_bytes(b'old')
+        self.assertEqual(again(), ({'karplus': False, 'mine': False}, 'xyf add: mods turned on: 0; left off: 1'))
+        self.assertEqual(karplus.read_bytes(), xymod('karplus'))
+        karplus.unlink()
+        self.assertEqual(again(), ({'karplus': True, 'mine': False}, 'xyf add: mods turned on: 1'))
+        self.assertEqual(karplus.read_bytes(), xymod('karplus'))
+        for switch, stored, want in ((b'-karplus', True, True), (b'+karplus', False, True)):
+            modules(karplus=stored)
+            request = struct.pack('<II', 2, 0) + b'\0' + switch + b'\0\0'
+            request += hashlib.sha256(request).digest()
+            self.assertEqual(unless_busy(dev, lambda r=request: dev.call(host.P.ids.CONFIG_SET, r))[0], 0, switch)
+            self.assertEqual(again()[0], {'karplus': want})
+            # one that turns it off still waits; '+' goes once the menu has read the settings again
+            self.assertEqual('-karplus' in open_xy_mods._waiting(dev)[1], switch == b'-karplus')
+            self.assertEqual(open_xy_mods._drop_switches(dev, ['karplus']), (True, ''))
+
+        # Switch to it: automatic content switch installs its files
+        ok, note = open_xy_zip._prepare(dev, entry_id)
+        self.assertTrue(ok, note)
+        self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":1}\n')
+        self.assertEqual((seeded / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
+        self.assertEqual((seeded / 'content/aux_presets/conductor/init.json').read_bytes(), b'{"v":1}\n')
+
+        # Replace while active: automatically restores official, publishes build 2, installs build 2's content
+        lines.clear()
+        rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip2), replace=entry_id, out=lines.append)
+        self.assertEqual(rc, 0, lines)
+        self.assertFalse((seeded / 'content/display/fm2op.svg').exists())
+        self.assertEqual((seeded / 'content/display/ether.svg').read_bytes(), b'<svg id="2"/>')
+        self.assertEqual((seeded / 'content/aux_presets/conductor/init.json').read_bytes(), b'{"v":2}\n')
+        self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":2}\n')
+
+        # Switch back to opxy-121: removes Open-XY files and restores official catalog
+        ok, note = open_xy_zip._prepare(dev, 'opxy-121')
+        self.assertTrue(ok, note)
+        self.assertFalse((seeded / 'content/display/ether.svg').exists())
+        self.assertFalse((seeded / 'content/aux_presets/conductor/init.json').exists())
+        self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+
+        # Picked to boot next only (its content not in place): a replace sends the build alone, as the web app's
+        # (the next start puts its content in place)
+        self.assertEqual(dev.set_startup(entry_id), 0)
+        lines.clear()
+        rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), replace=entry_id, out=lines.append)
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
+        self.assertFalse((seeded / 'content/display/fm2op.svg').exists())
+        self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+        self.assertEqual(open_xy_zip._saved(dev)[0], entry_id)
+        self.assertEqual(dev.set_startup('opxy-121'), 0)
+
+        # In place while another firmware is the startup one: that choice stays. A mark to delete the entry goes
+        self.assertTrue(open_xy_zip._prepare(dev, entry_id)[0])
+        self.assertEqual(dev.set_startup('opxy-121'), 0)
+        packs = 'packs=\ndeleted=%s\noff=\n' % entry_id
+        request = struct.pack('<II', 2, 0) + b'opxy-121\0\0' + packs.encode() + b'\0'
+        code, _ = dev.call(host.P.ids.CONFIG_SET, request + hashlib.sha256(request).digest())
+        self.assertEqual(code, 0)
+        self.assertIn(entry_id, open_xy_zip._saved(dev)[1])
+        self.assertEqual(open_xy_zip.add_bundle(dev, bundle, out=lines.append), 0, lines)
+        base, packs = open_xy_zip._saved(dev)
+        self.assertEqual(base, 'opxy-121')
+        self.assertNotIn(entry_id, packs)
+        self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
 
 
 if __name__ == '__main__':

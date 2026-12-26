@@ -506,7 +506,7 @@ export default function FirmwarePage() {
             {nameWhy && <p className="m-0 text-destructive">{nameWhy}</p>}
             <p className="m-0 max-w-[620px] text-pretty text-soft">
               {chosen.replace &&
-                `It keeps the name ${chosen.replace.name}${chosen.bundle?.loader ? ' and your other mods' : ''}. `}
+                `It keeps the name ${chosen.replace.name}${chosen.bundle?.loader ? ' and your other mods. Mods you turned off stay off' : ''}. `}
               {chosen.official
                 ? 'Your OP-XY checks and unpacks the firmware and its factory content. '
                 : chosen.bundle

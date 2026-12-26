@@ -512,7 +512,8 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
 
     files = entry_files(bundle, target_name, source)
     if bundle.loader:
-        open_xy_mods.check(dev, bundle.mods)
+        turn_on, first, last = open_xy_mods.plan(dev, bundle.mods)
+        open_xy_mods.check(dev, turn_on)
     if found and not replace:
         was = found[1].get('version')
         out('xyf add: updates %s%s in place, keeping its name' % (target_name, ' (%s)' % was if was else ''))
@@ -520,7 +521,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
     ok = True
     try:
         if bundle.mods:
-            ok = phases.run('mods', lambda: open_xy_mods.send(dev, bundle.mods))
+            ok = phases.run('mods', lambda: open_xy_mods.send(dev, first))
         if ok and found:
             ok, line = _keep(dev, entry_id, base, packs)
             if not ok:
@@ -560,7 +561,13 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         if ok and restore_before and startup == entry_id:
             ok = phases.run('content', lambda: _prepare(dev, entry_id, detail))
         if ok and bundle.loader:
-            ok = phases.run('settings', lambda: open_xy_mods.take_over(dev, bundle.mods, bundle.numbers))
+
+            def turned_on():
+                ok, line = open_xy_mods.take_over(dev, turn_on, last, bundle.numbers)
+                off = len(bundle.mods) - len(turn_on)
+                return ok, line + ('; left off: %d' % off if ok and off else '')
+
+            ok = phases.run('settings', turned_on)
     finally:
         phases.total()
     return 0 if ok else 1

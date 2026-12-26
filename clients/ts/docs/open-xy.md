@@ -36,6 +36,7 @@ xy-forever`, whose `.d.ts` files are the same version's.
 | The original OS 1.2.1 | `readStockOs(client)`: checked by SHA-256; `null`: the OP-XY has none |
 | Putting OS 1.2.1 on it | `addFirmwareTfw(client, tfw)`: unpacked while the OP-XY starts its OS, not in the menu. Start it (`startFirmware`), ask the person to come back to the menu, and read again |
 | A whole build | `parseOpenXyZip(zip)`, `addOpenXyFirmware(client, bundle, { name: defaultOpenXyName(bundle) })`: the firmware and its mods, turned on. It updates the Open-XY that is there; `name` is for the first one |
+| The mods of a build whose firmware is there | `updateMods(client, bundle.mods)`: sent and turned on by the same rule |
 | Only mods | `readXymod(file)` for the ID, `checkMods(client, ids)`, `sendMods(client, files)`, then `setMods` |
 | Turning mods on or off | `switchMods(client, new Map([[id, true]]))`: at the next boot, as in the OP-XY's own menu, where it can be undone. `setMods`, the same call: now. `false`: the settings are from a newer Open-XY and stay as they are |
 | Removing mods | `removeMods(client, ids)`, after asking: turned off (a switch that waits goes too), then their files deleted. Their options and machine numbers stay for when they come back. `false`: the settings are from a newer Open-XY, and nothing was changed |
@@ -54,8 +55,9 @@ Open-XY is one firmware, `os.ldr`, made in the page from the owner's OS 1.2.1, a
 new `os.ldr`:
 
 1. `readStockOs(client)` gives the OS to build from, so nobody has to find that file again.
-2. Build with the mods that are on (`installedMods(client).settings.on`). Those in the build are turned on; the others stay
-   as they are.
+2. Build with the mods that are there (`installedMods(client)`). Those in the build are turned on, but one that is off on
+   the OP-XY gets its new file and stays off. Mods that aren't in the build stay as they are. Name the ones the person just
+   chose on your page, `{ turnOn: ids }`, and they are turned on in any case.
 3. `addOpenXyFirmware(client, bundle, { name })` puts it in place of the old one, whichever site either came from. The
    entry keeps its `id` and name, so there is one Open-XY that loads mods in the library. The startup firmware, machine
    numbers, mod options and the mods that aren't in the build are kept too. `replaced` in the result says it was an update.

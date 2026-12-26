@@ -73,7 +73,7 @@ Decided by the maintainer; changing it needs the maintainer.
 - **One Open-XY that loads mods, updated in place:** the library holds at most one. A newer or older one takes its place,
   from whichever site or ZIP (stable or beta), and going back always works. Mods, their settings and the machine numbers
   that projects find them by are shared by all firmware, so two of them could not be kept apart. Numbers are never changed
-  or removed. Stock, custom firmware, all-in-one Open-XY builds and `xyf dev` slots stay entries of their own.
+  or removed, and a mod its owner turned off stays off. Stock, custom firmware, all-in-one Open-XY builds and `xyf dev` slots stay entries of their own.
 - **Not planned:** a fix for projects that use a mod which is off (at most a notice before boot).
 - **open-xy facts** come from a fresh copy of upstream, with its commit cited; a fork or
   working checkout shows only what that fork does.
