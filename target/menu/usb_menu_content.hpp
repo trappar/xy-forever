@@ -44,6 +44,14 @@ const char* entry_label(char* out, U32 bytes, const char* id, const char* fallba
 void content_pump();
 U32 restore_begin();
 extern U32 restore_short; // the bytes a complete restore lacked at its last space check
+// What usb_menu_look.ipp found by names and sizes. unsure: the files' sizes don't add up. linked: a folder is a link.
+struct StockLook {
+    bool os, content, unsure, linked;
+};
+extern StockLook stock_look;
+bool look_begin();
+U32 look_step(); // xc::x_more, x_done or x_failed
+void look_stop();
 U32 content_begin(const char* id, bool menu, bool write_default);
 void config_status(uint8_t seq, U32 want);
 void content_status(uint8_t seq, U32 want);

@@ -371,6 +371,10 @@ def product_previews(lib, fb, out=None):
     ):
         lib.flow_uninstall_check(state)
         save(f'uninstall-{name}.png')
+    lib.flow_uninstall_check(3)  # back from a confirmed uninstall whose check found damaged files
+    lib.flow_uninstall_note(b'damaged files found, nothing changed')
+    save('uninstall-damaged.png')
+    lib.flow_uninstall_note(b'')
     lib.flow_uninstall_check(2)
     save('uninstall.png')
     lib.flow_hold(M4, 1)

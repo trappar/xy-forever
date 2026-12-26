@@ -448,7 +448,7 @@
         {"name": "serial", "type": "bytes[16]", "doc": "unit USB serial, zero padded when unavailable; match it to the stock USB device after restart"}
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
-      "doc": "Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, a request without a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A stale or unavailable token is refused. The device rechecks the selected source and stops before restoration if the confirmed destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Since 1.57 it also removes the root `os.ldr` and `previous-os.ldr`; over stock 1.2.1 Open-XY's files and the logs; and, with the complete factory set, `/yaffs2/bootloader.dev` last. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
+      "doc": "Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, a request without a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A stale or unavailable token is refused. The device then checks every recovery file's contents, once, and stops before it changes anything if the confirmed destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Since 1.57 it also removes the root `os.ldr` and `previous-os.ldr`; over stock 1.2.1 Open-XY's files and the logs; and, with the complete factory set, `/yaffs2/bootloader.dev` last. Poll `job.status` for the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success."
     },
     {
       "type": "0x23", "name": "boot.recovery", "symbol": "recovery", "class": "product", "since": "1.50", "switch": null,
@@ -472,7 +472,7 @@
       "summary": "check what uninstall can restore before confirmation",
       "timeout_ms": 5000, "destructive": false, "while_busy": "busy",
       "request": {"size": [4, 4], "fields": [
-        {"name": "mode", "type": "u32", "doc": "0 reads the last result, 1 starts a fresh check"}
+        {"name": "mode", "type": "u32", "doc": "0 reads the last result, 1 starts a fresh check, 2 (since 1.57) looks at names and sizes only"}
       ]},
       "reply": {"size": [120, 120], "extensible": true, "on_error": "status", "fields": [
         {"name": "job", "type": "u32", "doc": "running check ID or zero"},
@@ -484,7 +484,7 @@
         {"name": "label", "type": "bytes[96]", "doc": "display name of the verified target, UTF-8, zero padded"}
       ]},
       "errors": ["bad_request", "busy", "link", "storage", "refused"],
-      "doc": "Start a fresh check before presenting uninstall. It verifies and preserves recovery files as boot.recovery does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. If the check ends with `checked` 0, `job.status` for its job has the reason in `detail`, such as the space to free for a complete restore or a content switch to finish or undo. Show the target and warn when stock recovery is incomplete. Never confirm an unavailable result."
+      "doc": "Start a fresh check before presenting uninstall. It verifies and preserves recovery files as boot.recovery does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. If the check ends with `checked` 0, `job.status` for its job has the reason in `detail`, such as the space to free for a complete restore or a content switch to finish or undo. Show the target and warn when stock recovery is incomplete. Never confirm an unavailable result. Mode 2 answers from the files' names and sizes, usually within a second: `os` and `content` then mean present, not verified, and nothing is saved. When the sizes don't add up, or an uninstall since the start found damaged files, it runs mode 1's check instead. Its token works as mode 1's: `boot.uninstall_start` always checks every byte before it changes anything, and a different result ends that job with `refused`, `sha` or `not_found`. A version that answers mode 2 with `bad_request` has only mode 1."
     },
     {
       "type": "0x30", "name": "device.reboot", "symbol": "reboot", "class": "product", "since": "1.0", "switch": null,

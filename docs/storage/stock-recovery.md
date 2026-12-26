@@ -8,7 +8,7 @@ folder `recovery/checked` and the menu never repeats it by itself. If one could 
 `recovery/retry` and the next start tries once more, then leaves `recovery/checked` too. After an
 error the menu's status line says so once, when the setup or the first menu's checks end. The menu log always says
 why. An uninstall's or a client's check leaves neither folder.
-The menu's [Uninstall page](uninstall.md) runs the check too, and a client can repeat it with
+An [uninstall](uninstall.md) runs the check too, once confirmed, and a client can repeat it with
 [`boot.recovery`](../protocol/cmd-boot-write.md#0x23-bootrecovery). Normal startup skips the scan.
 The device runs the check in the content job slot and reports its progress in bytes through `job.status`.
 A client's request answers `busy` until setup or the boot plan has ended.

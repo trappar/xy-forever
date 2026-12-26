@@ -22,6 +22,10 @@ const char* again_text() {
 U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
     const U32 code = check_id ? uninstall_begin(false, check_id) : U32(P::s_refused);
+    if (code == P::s_ok) {
+        uninstall_job.page = true;
+        check_id = uninstall_job.id;
+    }
     return code == P::s_ok   ? "Checking the OS to restore..." :
            code == P::s_busy ? "Busy: try again." :
                                "Check restore files again.";
@@ -32,16 +36,18 @@ uint32_t uninstall_check(bool shown) {
         return check_id = 0;
     }
     if (check_id) {
+        if (check_id == uninstall_job.id && uninstall_active()) return 1;
         const U32 state = uninstall_choice(check_id);
         return state ? state : 7u; // a web check replaced it: reopen to check again
     }
     if (job_running() || uninstall_active() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return 1;
-    const U32 code = uninstall_begin(true, 0);
+    const U32 code = uninstall_begin(true, 0, true);
     if (code == P::s_ok) check_id = uninstall_job.id;
     return code == P::s_ok || code == P::s_busy ? 1u : 7u;
 }
 const char* uninstall_check_note() {
     const auto& u = uninstall_job;
+    if (check_id && uninstall_reoffered(check_id)) return "damaged files found, nothing changed";
     return u.preview && u.id == check_id && u.step == un_failed ? u.detail : nullptr;
 }
 bool uninstall_key(uint32_t key, bool pressed) {

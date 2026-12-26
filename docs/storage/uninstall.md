@@ -2,10 +2,18 @@
 
 Part of [content state](content-state.md). What uninstall restores, checks and keeps.
 
-The Uninstall page and the website check the available files before confirmation. The
-`boot.restore_status` command starts a check with mode 1 and returns its result with mode 0.
-Only a verified OS gets a confirmation token. Uninstall rechecks the image hash, display name,
-source and completeness of the recovery set. A different result requires a new confirmation.
+Before confirmation, the Uninstall page, the website and `xyf-host` only look (`usb_menu_look.ipp`,
+`boot.restore_status` mode 2): OS 1.2.1 by its size, the factory list by its hash, each factory file by its presence
+and all of them by the sum of their sizes, a previous or upgrade OS by the size in its record. Nothing else is read
+and nothing is written. A missing file shows at once. If the sum is wrong, the whole check runs before the
+confirmation instead: only it can say which file is bad and whether another copy is good.
+
+After the confirmation the job runs the whole check once, over every byte, before it changes any live file or the boot
+partition (it can save missing [recovery copies](stock-recovery.md) in XY Forever's folder). A different result (OS,
+name, source or completeness) ends the job there and requires a new confirmation: the device's page comes back with
+what can be restored now, and until a whole check finds a complete set or the OP-XY restarts, every look is a whole
+check. No good result is kept: each uninstall checks again. `boot.restore_status` mode 1 is the whole check before
+confirmation, for hosts from before mode 2.
 A check that cannot finish says why in its job's detail, on the page and to a client: the space to
 free for a complete restore, or an unfinished content switch. Leaving the page stops the check it
 started at the next read, never a client's check or an uninstall.

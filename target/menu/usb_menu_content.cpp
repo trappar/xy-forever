@@ -132,6 +132,17 @@ static void content_say(ContentSlot& c, bool force) {
     say("Installing content...", c.job.target, c.progress, "Do not unplug or power off.");
     content_text(c, "Installing content ", c.progress);
 }
+// The slot's job for library entry id, not running yet. False: a bad id.
+static bool content_job(ContentSlot& c, const char* id) {
+    const xyf::catalog::Catalog* catalog = xyf_boot::catalog(); // every entry's content.sha256 is a candidate
+    const char* candidates[xc::max_candidates];
+    U32 n = 0;
+    for (U32 i = 0; catalog && i != catalog->count && n != xc::max_candidates; ++i)
+        candidates[n++] = catalog->items[i].id;
+    uint8_t* const work = XYF_PTR(uint8_t*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
+    return xc::start(c.job, id, candidates, n, work,
+                     job_work_end - XYF_JOB_REGION_BEGIN - job_slot_bytes - content_slot_bytes);
+}
 static U32 content_start(const char* id, bool menu, bool write_default, bool replay) {
     stop_idle_gc();
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
@@ -139,15 +150,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok) return code;
     ContentSlot& c = cslot();
-    const xyf::catalog::Catalog* catalog = xyf_boot::catalog(); // every entry's content.sha256 is a candidate
-    const char* candidates[xc::max_candidates];
-    U32 n = 0;
-    for (U32 i = 0; catalog && i != catalog->count && n != xc::max_candidates; ++i)
-        candidates[n++] = catalog->items[i].id;
-    uint8_t* const work = XYF_PTR(uint8_t*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
-    if (!xc::start(c.job, id, candidates, n, work,
-                   job_work_end - XYF_JOB_REGION_BEGIN - job_slot_bytes - content_slot_bytes))
-        return P::s_bad_request;
+    if (!content_job(c, id)) return P::s_bad_request;
     if ((code = enter_writes()) != P::s_ok) return code;
     c.io.link = 0;
     c.id = ++job_counter;
@@ -182,6 +185,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
 }
 #include "menu/usb_menu_recovery.ipp"
 #include "menu/usb_menu_restore.ipp"
+#include "menu/usb_menu_look.ipp"
 static void intent_pump(ContentSlot& c);
 // A check ended, in its window: complete, or the folder that says whether the next start repeats it. Only the menu's
 // own check leaves one: a client's (boot.recovery) neither uses up the next start's try nor promises one.

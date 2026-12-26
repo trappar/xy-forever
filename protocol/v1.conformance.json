@@ -812,7 +812,7 @@
      "doc": "Read uninstall status without starting a job and refuse unknown modes.",
      "steps": [
        {"send": "boot.restore_status", "fields": {"mode": 0}, "expect": {"status": "ok"}},
-       {"send": "boot.restore_status", "fields": {"mode": 2}, "expect": {"status": "bad_request"}}
+       {"send": "boot.restore_status", "fields": {"mode": 3}, "expect": {"status": "bad_request"}}
      ]},
     {"name": "boot.recovery/results", "effects": [], "real_device": false,
      "why_not": "requires a simulator with protocol 1.50",

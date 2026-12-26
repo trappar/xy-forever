@@ -391,35 +391,37 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     return previous && !stock ? firmware_name(out, bytes, *previous) : "OP-XY 1.2.1";
 }
 // the Uninstall page (About's last row): what it does, as facts (what it restores once); holding m4 the
-// band, "uninstall XY Forever?". The line: why it did not start.
+// band, "uninstall XY Forever?". The line: why it did not start. Until the OS is known, the
+// facts are a full restore's, the usual one.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char os[48];
     const char* restores = restores_text(os, sizeof(os), s);
-    const char* const facts[6][2] = {
-        {s.uninstall_os == 3 ? "previous OS" :
-         s.uninstall_os == 5 ? "upgrade OS" :
-                               "restores",
-         restores},
-        {"stock", s.uninstall_os == 2 ? "verified" :
-                  s.uninstall_os <= 1 ? "checking..." :
-                                        "incomplete"},
-        {"keeps", "projects, active packs"},
-        {"removes", "XY Forever, other OSes"},
-        {"", s.uninstall_os == 2 || s.uninstall_os == 6 ? "Open-XY mods, OS logs" : "parked workspaces"},
-        {"", s.uninstall_os == 2 ? "dev menu, disabled packs" : "disabled packs"}};
+    const uint32_t at = s.uninstall_os;
+    const bool full = at <= 2, other = at == 3 || at == 5;
+    const char* const facts[6][2] = {{at == 3 ? "previous OS" :
+                                      at == 5 ? "upgrade OS" :
+                                                "restores",
+                                      restores},
+                                     {"", at == 6 ? "some factory files may not be original" :
+                                          other   ? "OP-XY 1.2.1 files missing or damaged" :
+                                                    nullptr},
+                                     {"keeps", "projects, active packs"},
+                                     {"removes", "XY Forever, other OSes"},
+                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : "parked workspaces"},
+                                     {"", full ? "dev menu, disabled packs" : "disabled packs"}};
     ui::Cell names[6], values[6];
-    for (uint32_t i = 0; i != 6; ++i) {
-        names[i].text = facts[i][0];
-        values[i].text = facts[i][1];
-        names[i].flags = values[i].flags = names[i].count = values[i].count = 0;
+    uint32_t count = 0;
+    for (const auto& fact : facts) {
+        if (!fact[1]) continue;
+        names[count].text = fact[0];
+        values[count].text = fact[1];
+        names[count].flags = values[count].flags = names[count].count = values[count].count = 0;
+        ++count;
     }
     ui::Column columns[2];
     ui::Frame f;
-    page_of(f, columns, names, values, 6, 6, "uninstall", "", s, chrome); // (no row selected)
-    f.line = s.settings_note     ? s.settings_note :
-             s.uninstall_os == 2 ? "hold m4 to discard factory edits" :
-             s.uninstall_os == 6 ? "hold m4 without a full factory set" :
-                                   nullptr;
+    page_of(f, columns, names, values, count, count, "uninstall", "", s, chrome); // (no row selected)
+    f.line = s.settings_note;
     f.foot = s.uninstall_os == 4 || s.uninstall_os == 8 ? "add OP-XY 1.2.1 .tfw" :
              s.uninstall_os == 7                        ? "reopen to check again" :
              s.can_uninstall()                          ? "hold m4 to uninstall" :

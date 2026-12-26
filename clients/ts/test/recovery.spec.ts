@@ -149,7 +149,7 @@ test('verifies the restore target from the device before confirmation and never 
     .mockResolvedValueOnce(result);
   expect(await previewRestore(client)).toEqual({ target: 'previous', label, os: false, content: true, token: 22 });
   expect(c.call.mock.calls).toEqual([
-    ['boot.restore_status', { mode: 1 }],
+    ['boot.restore_status', { mode: 2 }],
     ['boot.restore_status', { mode: 0 }],
     ['boot.restore_status', { mode: 0 }],
   ]);
@@ -171,6 +171,14 @@ test('verifies the restore target from the device before confirmation and never 
     c.call.mockResolvedValueOnce({ ...result, ...bad });
     await expect(previewRestore(client)).rejects.toThrow('Could not verify');
   }
+  // A version without the look: its whole check.
+  c.call.mockClear();
+  c.call.mockRejectedValueOnce(new XyfError('bad_request', 'mode')).mockResolvedValueOnce(result);
+  await expect(previewRestore(client)).resolves.toMatchObject({ target: 'previous' });
+  expect(c.call.mock.calls).toEqual([
+    ['boot.restore_status', { mode: 2 }],
+    ['boot.restore_status', { mode: 1 }],
+  ]);
   // A check that could not finish: the job's own reason, not a generic failure.
   const failed = { job: 23, phase: 9, code: 9, detail: new TextEncoder().encode('Free 62 MB for stock files\0') };
   c.call.mockClear();

@@ -111,7 +111,7 @@ class Untouched(Tree):
     @pytest.mark.gate
     def test_from_a_client(self):
         """boot.restore_status, then boot.uninstall_start with its token, as the website sends them."""
-        os_, content, target, token, _ = self.preview()
+        os_, content, target, token, _ = self.preview(2)
         self.assertEqual((os_, content, target), (1, 1, 1))
         self.start_job(token)
         self.as_untouched()
