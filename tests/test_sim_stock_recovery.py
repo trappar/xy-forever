@@ -36,6 +36,8 @@ class OfficialSetup(packs.PackSetup):
             change.start()
             self.addCleanup(change.stop)
         super().setUp()
+        # The menu's own write (what the waiting .tfw holds) first: a test's faults and counts are for its requests
+        self.until(lambda: (self.base / 'inbox-packs.json').exists(), 'inbox-packs.json', 100)
         self.sim.settle()
 
     def seeded(self):
