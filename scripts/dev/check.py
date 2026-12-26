@@ -28,8 +28,9 @@ Step output goes to a log under <private>/xy-forever/sessions/<date>-check/; a s
 
 The receipt is a cache keyed on the tree: a run on a clean tree (`git status --porcelain` empty) where every
 step passed writes <private>/xy-forever/checks/<tree>.json (`git rev-parse HEAD^{tree}`), and a later run on
-the same tree prints it and stops (--force reruns). A failed run writes <tree>.failed.json. A dirty tree is
-refused: commit first. A receipt never stands in for a device test, and CI is the merge check.
+the same tree reuses it if it covers the required web steps (--force reruns). A failed run writes
+<tree>.failed.json. A dirty tree is refused: commit first. A receipt never stands in for a device test,
+and CI is the merge check.
 """
 
 import argparse
@@ -211,6 +212,12 @@ def e2e_steps(args, root):
     if not (root / 'web').is_dir() or not (args.js or changed(root, *E2E)):
         return []
     return [step('web-e2e', [shutil.which('mise') or 'mise', 'run', '--quiet', 'web-e2e'], root)]
+
+
+def covers_web_steps(receipt, args, root):
+    """The same tree can require more checks with --js or a different merge base."""
+    passed = {s['name'] for s in receipt['steps'] if s['result'] == 'pass'}
+    return all(s['name'] in passed for s in js_steps(args, root) + e2e_steps(args, root))
 
 
 def over_wall(results):
@@ -449,7 +456,7 @@ def main(argv=None, root=ROOT, checks=CHECKS):
         if not args.force:
             require_clean(root, 'at start')
             cached = load(checks / (tree_of(root) + '.json'))
-            if cached and cached.get('passed') is True:
+            if cached and cached.get('passed') is True and covers_web_steps(cached, args, root):
                 print('\n'.join(describe(cached)))
                 print('check: this tree already passed (the receipt above); --force reruns')
                 return 0
