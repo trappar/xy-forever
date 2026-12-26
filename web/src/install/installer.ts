@@ -2,7 +2,7 @@
 // switching the dev menu on) and the dev menu's Mac MTP over WebUSB (checks, then keeping the OS at the top level
 // and copying our os.ldr). Both through
 // Open-XY's modules (vendor/open-xy, MIT). The dev menu is only ever switched on, never off: nothing here can remove
-// /yaffs2/bootloader.dev (the vendored Ferret copy has no disable command).
+// /yaffs2/bootloader.dev; only the OP-XY's own uninstall does (the vendored Ferret copy has no disable command).
 import { Session } from '@/vendor/open-xy/ferret.mjs';
 import type { Identity } from '@/vendor/open-xy/ferret.mjs';
 import { BUSY, Device } from '@/vendor/open-xy/mtp.mjs';

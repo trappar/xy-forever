@@ -3,7 +3,7 @@
 
 Every device command goes through xyf_host.py's own main() (imported), with its
 checks, confirmation flags and dry-run defaults. The OS is never booted: this
-script refuses `continue` without --dry-run, `reboot --to os` and `uninstall`.
+script refuses `continue` without --dry-run, `reboot --to os`, `uninstall` and `write-stock-os`.
 
 Stages, in order. The first FAIL stops its stage; every later step is SKIP
 (SAFETY.md: stop at the first unexpected result). The end stage always runs.
@@ -361,7 +361,7 @@ def refuse_os(argv, allow_boot=False):
         raise ValueError('device_pass never boots the OS: continue needs --dry-run')
     if argv[0] == 'reboot' and 'os' in argv:
         raise ValueError('device_pass never boots the OS: reboot --to os')
-    if argv[0] == 'uninstall':
+    if argv[0] in ('uninstall', 'write-stock-os'):
         raise ValueError('device_pass never uninstalls')
     if argv[0] == 'boot' and not allow_boot:
         raise ValueError('device_pass never boots the OS: boot (library.boot)')

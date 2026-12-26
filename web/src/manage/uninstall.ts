@@ -78,8 +78,12 @@ const FAILURES: Record<number, (os: string | null, detail: string) => string> = 
   [STATUS.refused]: () => 'Files on your OP-XY are not as the uninstall expects',
 };
 
-/** A legacy menu has no verified preview. Never present a folder name as a checked restore target. */
-export function uninstallWarning(choice: RestoreChoice | null): string {
+/** Whether its uninstall leaves the system drive as before XY Forever (protocol 1.57): the ones before keep the dev menu,
+ * mods and logs. */
+export const leavesNothing = (proto: string): boolean => Number(proto.split('.')[1]) >= 57;
+
+/** A legacy menu has no verified preview. Never present a folder name as a checked restore target. all: leavesNothing. */
+export function uninstallWarning(choice: RestoreChoice | null, all = true): string {
   let restore: string;
   if (!choice) {
     restore =
@@ -93,10 +97,14 @@ export function uninstallWarning(choice: RestoreChoice | null): string {
   } else {
     restore = `Your OP-XY will restore ${choice.label} and its original factory files. Edits and extra files in the factory area will be lost.`;
   }
+  const stock = all && choice?.target === 'stock';
   return [
     restore,
     'Back up anything you want to keep. Uninstall removes other firmware, parked workspaces, disabled sound packs, queued uploads and XY Forever settings.',
-    'Your projects and active sound packs stay. The developer menu setting stays the same. Keep your OP-XY powered until it restarts.',
+    ...(stock ? ['It also removes Open-XY’s mods and their settings, and the logs.'] : []),
+    `Your projects and active sound packs stay. The developer menu ${
+      stock && choice.content ? 'is switched off' : 'setting stays the same'
+    }. Keep your OP-XY powered until it restarts.`,
   ].join('\n\n');
 }
 

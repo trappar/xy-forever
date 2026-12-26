@@ -8,7 +8,8 @@ using namespace gfx;
 // The progress screen (the "E · Dots" design: one layout for every plan, the uninstall's too): the frame's
 // header (what runs; "step n of N" right when the plan has more than one step), a grid of dots for the whole plan
 // (plan_bar: the dots before its position lit, the one at it orange and blinking, so a frozen screen shows), under it
-// at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." until its total is known), at the left
+// at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." or
+// "12 of ..." until its total is known), at the left
 // the bottom line (a note: "stopping", else the USB activity), m1 "stop", the USB marks at the bottom right (where
 // m4's label would be).
 const int dots_x = 23, dots_y = 44, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
@@ -152,7 +153,10 @@ const char* count_text(const Progress& p, char* out, uint32_t bytes) {
     char* at = out;
     const char* end = out + bytes - 1;
     if (!p.job_total) { // its total not known yet: the count waits for it
-        if (p.counted || p.mb || p.reading) put(at, end, "0 of \x7f");
+        if (p.counted && !p.mb && !p.reading && p.job_done) { // (what is done moves on without one)
+            put_grouped(at, end, p.job_done);
+            put(at, end, " of \x7f");
+        } else if (p.counted || p.mb || p.reading) put(at, end, "0 of \x7f");
     } else {
         const bool mib = p.reading || p.mb, tenths = p.job_total < (10u << 20);
         const uint32_t done = p.job_done < p.job_total ? p.job_done : p.job_total;

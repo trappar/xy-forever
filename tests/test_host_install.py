@@ -1,4 +1,4 @@
-"""xyf-host install and uninstall: when they say to run them again before any restart."""
+"""xyf-host install and write-stock-os: when they say to run them again before any restart."""
 
 import contextlib
 import io
@@ -33,7 +33,7 @@ class HostInstall(unittest.TestCase):
                 ):
                     args = types.SimpleNamespace(build='build', yes_install=True)
                     self.assertEqual(xyf_host.cmd_install(args, session), code)
-                    args = types.SimpleNamespace(stock_os_ldr='os.ldr', yes_uninstall=True)
-                    self.assertEqual(xyf_host.cmd_uninstall(args, session), code)
+                    args = types.SimpleNamespace(stock_os_ldr='os.ldr', yes_write=True)
+                    self.assertEqual(xyf_host.cmd_write_stock_os(args, session), code)
                 self.assertEqual("Don't restart the OP-XY. Run the install again." in out.getvalue(), late)
-                self.assertEqual("Don't restart the OP-XY. Run the uninstall again." in out.getvalue(), late)
+                self.assertEqual("Don't restart the OP-XY. Run write-stock-os again." in out.getvalue(), late)

@@ -39,6 +39,7 @@ enum UninstallStep : U32 {
     un_fat_remove,
     un_count,
     un_remove,
+    un_leftovers,
     un_sync,
     un_done,
     un_failed
@@ -59,6 +60,7 @@ struct UninstallJob {
     char name[96], said[2][128];
     U32 said_at;
     U32 removed; // XY Forever's files unlinked (of walk.files, counted first)
+    U32 mods; // /yaffs2/open-xy/ when the job began: 0 none, else its kind + 1
     int fd;
     bool manager, root_image, content, dismissed;
     const char* detail;

@@ -26,7 +26,7 @@ import { channelOf, fetchAhead, pinned, releaseName, validPin } from '@/install/
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, contentText } from '@/manage/model.ts';
 import { navigatePath, sentHere } from '@/app/routing.ts';
-import { confirmStockBoot, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
+import { confirmStockBoot, leavesNothing, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
 import { UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '@/manage/update.ts';
 import type { UpdateStep } from '@/manage/update.ts';
 
@@ -365,8 +365,8 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
         notice('');
       }
     }
-    if (device() !== client || !(await confirmAction('Uninstall XY Forever?', uninstallWarning(choice), 'Uninstall')))
-      return;
+    const warning = uninstallWarning(choice, leavesNothing(client.info.proto));
+    if (device() !== client || !(await confirmAction('Uninstall XY Forever?', warning, 'Uninstall'))) return;
     if (device() !== client) throw new Error('Your OP-XY connection changed. Choose Uninstall again to recheck.');
     useConnection.setState({ uninstalling: true });
     let restoredOs: string | null;

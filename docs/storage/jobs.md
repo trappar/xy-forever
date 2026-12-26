@@ -49,7 +49,7 @@ A doubts for a missing default, or PLAY at power-on with no record and no defaul
 updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and hashes it first: only the exact
 stock 1.2.1 image (the size and SHA-256 `boot.uninstall` admits) goes on. When that file is missing or other, the
 root `os.ldr` and then `previous-os.ldr` are checked the same way, and the first that matches is copied. The previous
-entry takes `previous-os.ldr`, else the root `os.ldr` itself (as an uninstall rehearsal leaves it), whichever is another
+entry takes `previous-os.ldr`, else the root `os.ldr` itself, whichever is another
 OS (not stock 1.2.1, not an XY Forever), moved in; with none and no OS 1.2.1 entry, upgrade/'s other `os.ldr` (copied);
 a stock `previous-os.ldr` the OS 1.2.1 entry holds is removed. An upgrade/ `os.ldr` that is neither stock 1.2.1 nor the
 previous entry's image is copied in as entry `upgrade` (kind unverified, never the default). upgrade/'s image is named from

@@ -183,7 +183,9 @@ static void catalog_piece(AdoptSlot& a) {
     const bool official = w.catalog_n <= xo::catalog_max && h.update(w.catalog, w.catalog_n) && h.finish(d) &&
                           sha_equal(d.bytes, official_digest(true));
     if (!official && !catalog_put_back(w)) return adopt_fail(a, xc::e_catalog, P::s_refused);
-    a.step = w.extras || w.restored_n ? cs_window : ad_closing;
+    bool empty = false; // a folder with nothing in it: it goes too
+    for (U32 i = 1; i < w.folders; ++i) empty |= !w.folder_n[i];
+    a.step = w.extras || w.restored_n || empty ? cs_window : ad_closing;
 }
 // cs_keep's next file opened: the set's list (leg 0), then the live catalog.
 static void keep_open(AdoptSlot& a) {
@@ -342,12 +344,13 @@ static void remove_extra(AdoptSlot& a) {
     ++a.removed;
     ++a.at;
 }
-// cs_folders: a folder all of whose entries went, deepest first (never the root, nor one found empty).
+// cs_folders: a folder all of whose entries went, deepest first (never the root; one found empty only for an
+// uninstall: the factory set has none).
 static void remove_emptied_folder(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     if (a.at > 1) {
         const U32 i = --a.at;
-        if (!w.folder_n[i] || w.folder_gone[i] != w.folder_n[i]) return;
+        if ((!w.folder_n[i] && a.copy != usb_menu::adopt_uninstall_tidy) || w.folder_gone[i] != w.folder_n[i]) return;
         if (!content_path(a.path, w.pool + w.folder_ref[i]) ||
             !xyf::content::allowed(xyf::content::Use::remove_folder, a.path, false))
             return adopt_fail(a, xc::e_write, P::s_refused);

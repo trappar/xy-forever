@@ -151,13 +151,17 @@ U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0, U3
 // a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
 // page of entries per call, into a folder as it is met; skip[d]: the entries of depth d's folder seen. tree_more,
 // tree_done, or tree_failed (deeper than walk_depth, a path too long, a list refused).
+// kept (page: 1 KiB or more; the caller's to walk to its end): a folder stays open from page to page, so each entry is
+// read once. Opened again for each page, 2,670 stored files in one folder cost about 330,000 reads: 93 s (2026-12-25).
 const U32 walk_depth = 16;
 struct Walk {
     char path[file_engine::max_path];
     U32 root, depth, files, skip[walk_depth];
+    uint32_t dir; // the folder open (0: none)
+    U32 pass; // its entries seen before it was opened again
 };
 void walk_begin(Walk& w, const char* root);
-U32 walk_step(Walk& w, uint8_t* page, U32 room);
+U32 walk_step(Walk& w, uint8_t* page, U32 room, bool kept = false);
 extern volatile U32 gc_defer_ms;
 extern volatile U32 boot_sweep;
 void sweep_yield();

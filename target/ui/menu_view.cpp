@@ -395,17 +395,18 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char os[48];
     const char* restores = restores_text(os, sizeof(os), s);
-    const char* const facts[6][2] = {{s.uninstall_os == 3 ? "previous OS" :
-                                      s.uninstall_os == 5 ? "upgrade OS" :
-                                                            "restores",
-                                      restores},
-                                     {"stock", s.uninstall_os == 2 ? "verified" :
-                                               s.uninstall_os <= 1 ? "checking..." :
-                                                                     "incomplete"},
-                                     {"keeps", "projects, active packs"},
-                                     {"removes", "XY Forever, other OSes"},
-                                     {"", "parked workspaces"},
-                                     {"", "disabled packs, uploads"}};
+    const char* const facts[6][2] = {
+        {s.uninstall_os == 3 ? "previous OS" :
+         s.uninstall_os == 5 ? "upgrade OS" :
+                               "restores",
+         restores},
+        {"stock", s.uninstall_os == 2 ? "verified" :
+                  s.uninstall_os <= 1 ? "checking..." :
+                                        "incomplete"},
+        {"keeps", "projects, active packs"},
+        {"removes", "XY Forever, other OSes"},
+        {"", s.uninstall_os == 2 || s.uninstall_os == 6 ? "Open-XY mods, OS logs" : "parked workspaces"},
+        {"", s.uninstall_os == 2 ? "dev menu, disabled packs" : "disabled packs"}};
     ui::Cell names[6], values[6];
     for (uint32_t i = 0; i != 6; ++i) {
         names[i].text = facts[i][0];

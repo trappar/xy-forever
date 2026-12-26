@@ -47,11 +47,9 @@ SERVED = 60.0  # served then waits this long at most for file commands to be ser
 QUIET = 65.0
 
 
-def job_status(dev, job=0):
+def job_status(dev, job=0, timeout=P.ids.COMMANDS[P.ids.JOB_STATUS]['timeout_ms'] / 1000.0):
     """(status, {field: value} with detail as text, or None)."""
-    code, body = dev.call(
-        P.ids.JOB_STATUS, struct.pack('<I', job), timeout=P.ids.COMMANDS[P.ids.JOB_STATUS]['timeout_ms'] / 1000.0
-    )
+    code, body = dev.call(P.ids.JOB_STATUS, struct.pack('<I', job), timeout=timeout)
     _, fields = P.decode_reply(P.ids.JOB_STATUS, struct.pack('<I', code) + body)
     if fields is not None:
         fields['detail'] = bytes(fields['detail']).split(b'\0', 1)[0].decode('ascii', 'replace')

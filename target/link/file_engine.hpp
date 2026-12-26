@@ -26,8 +26,8 @@
 //    rmdir, mkdir and rename of /yaffs2 itself, the marker or the inbox (and below it), renaming onto
 //    /yaffs2, the marker or into the inbox. Both stay readable. Through links: storage_server
 //    reaches_protected (A, every change by hand). bootloader.dev is the 1.2.1 bootloader's dev-menu
-//    marker (88a1d7e6), the device's recovery path: nothing known recreates it once XY Forever is
-//    gone too (docs/SAFETY.md). Its name is compared with ASCII case ignored. yaffs here is
+//    marker (88a1d7e6), the device's recovery path: only the uninstall's last step removes it
+//    (remove_marker below; docs/SAFETY.md). Its name is compared with ASCII case ignored. yaffs here is
 //    case-sensitive, so this over-refuses (/yaffs2/BOOTLOADER.DEV is another file that cannot be
 //    removed): harmless, keep it. The real marker is the lowercase name (88a202b0), which is
 //    what a re-creates (storage_server.cpp marker_path); do not "fix" one to match the other;
@@ -66,27 +66,31 @@ static const uint32_t rename_over = 0x4f545052u;                          // "RP
 static const uint32_t rename_upload = 0x54555052u;                        // "RPUT" (LE)
 static const char upload_mark = 0x01;
 static const uint32_t upload_tail = 18;                                   // the mark and SSSSSSSS-TTTTTTTT
+// The one way to remove the dev-menu marker: an unlink (0x25) of exactly /yaffs2/bootloader.dev with this argument word
+// (the stock unlink reads none). Only B's uninstall sends it, last, over a verified stock OS (docs/SAFETY.md).
+static const uint32_t remove_marker = 0x564d4d52u; // "RMMV" (LE)
+static const char marker_name[] = "/yaffs2/bootloader.dev";
 enum Operation : uint32_t {
-    op_read = 1,        // open for reading (flags 0)
-    op_list,            // open a folder
-    op_stat,            // stat, file-system space, access
-    op_write,           // open with any write, create or truncate flag
-    op_stream,          // open a streamed write (only under /yaffs2/xy-forever/tmp/)
+    op_read = 1, // open for reading (flags 0)
+    op_list, // open a folder
+    op_stat, // stat, file-system space, access
+    op_write, // open with any write, create or truncate flag
+    op_stream, // open a streamed write (only under /yaffs2/xy-forever/tmp/)
     op_mkdir,
     op_unlink,
     op_rmdir,
-    op_rename,          // path -> second
-    op_raw              // a raw boot-partition operation (no path)
+    op_rename, // path -> second
+    op_raw // a raw boot-partition operation (no path)
 };
 enum Verdict : uint32_t {
     allow = 0,
-    refuse_path,        // does not parse: none, too long, ".", "..", a control byte
-    refuse_outside,     // not under /yaffs2 or /fat32, or a rename from one to the other
-    refuse_protected,   // changes /yaffs2, /yaffs2/bootloader.dev or /yaffs2/upgrade (see above)
-    refuse_tmp,         // a streamed write open outside /yaffs2/xy-forever/tmp/
-    refuse_raw,         // the raw boot-partition layer
-    refuse_operation,   // not an operation (or a second path where none belongs)
-    refuse_depth        // the depth rule (above): more than max_folders folders below /yaffs2
+    refuse_path, // does not parse: none, too long, ".", "..", a control byte
+    refuse_outside, // not under /yaffs2 or /fat32, or a rename from one to the other
+    refuse_protected, // changes /yaffs2, /yaffs2/bootloader.dev or /yaffs2/upgrade (see above)
+    refuse_tmp, // a streamed write open outside /yaffs2/xy-forever/tmp/
+    refuse_raw, // the raw boot-partition layer
+    refuse_operation, // not an operation (or a second path where none belongs)
+    refuse_depth // the depth rule (above): more than max_folders folders below /yaffs2
 };
 // The path policy. second: op_rename's target, else 0.
 Verdict decide_engine(Operation op, const char* path, const char* second = 0);
@@ -116,34 +120,35 @@ bool raw_request(uint32_t vtable, uint32_t op);
 // A's decision for one stock request in engine mode (codes 0x60.. as logged in the report;
 // xyf_dev/host/census.py ENGINE_ACTIONS).
 enum Action : uint32_t {
-    refuse_off = 0x60,  // no engine entry yet, or its stock code check failed
+    refuse_off = 0x60, // no engine entry yet, or its stock code check failed
     refuse_class,
     refuse_op,
-    refuse_raw_layer,   // decide_engine: refuse_raw
-    refuse_bad_path,    // not in the stock path buffer, or decide_engine: refuse_path, refuse_depth
+    refuse_raw_layer, // decide_engine: refuse_raw
+    refuse_bad_path, // not in the stock path buffer, or decide_engine: refuse_path, refuse_depth
     refuse_outside_path,
     refuse_protected_path,
-    refuse_tmp_path,   // decide_engine
-    refuse_mount,       // no storage session (op 8 first)
-    refuse_read_only,   // a change without the read-write window
-    refuse_handle,      // a file or folder handle a did not open for b
-    refuse_full,        // a's handle table is full
+    refuse_tmp_path, // decide_engine
+    refuse_mount, // no storage session (op 8 first)
+    refuse_read_only, // a change without the read-write window
+    refuse_handle, // a file or folder handle a did not open for b
+    refuse_full, // a's handle table is full
     run_mount,
     run_unmount,
-    run_file,           // partition 0x2c lseek, 0x2d close (by file handle)
-    run_closedir,       // partition 0x30
-    run_open,           // path 0x29
-    run_opendir,        // path 0x2e
-    run_path,           // path 0x21 access, 0x25 unlink, 0x26 mkdir, 0x27 rmdir
-    run_query,          // query 0x22 stat, 0x23 statfs, 0x31 free space
-    run_read,           // read 0x2a
-    run_readdir,        // sector 0x2f
-    run_write,          // write 0x2b
-    refuse_partition,   // a boot partition is selected (install mode): yaffs is not on the chip's
-                        // partition register, so nothing may reach storage until it is 0 again
-    run_rename_from,    // path 0x21 rename_from (A keeps the source; nothing runs)
-    run_rename_to,      // path 0x21 rename_to (A renames source -> this path: a change)
-    run_rename_over     // path 0x21 rename_over (an upload replaces this path, or takes it: a change)
+    run_file, // partition 0x2c lseek, 0x2d close (by file handle)
+    run_closedir, // partition 0x30
+    run_open, // path 0x29
+    run_opendir, // path 0x2e
+    run_path, // path 0x21 access, 0x25 unlink, 0x26 mkdir, 0x27 rmdir
+    run_query, // query 0x22 stat, 0x23 statfs, 0x31 free space
+    run_read, // read 0x2a
+    run_readdir, // sector 0x2f
+    run_write, // write 0x2b
+    refuse_partition, // a boot partition is selected (install mode): yaffs is not on the chip's
+    // partition register, so nothing may reach storage until it is 0 again
+    run_rename_from, // path 0x21 rename_from (A keeps the source; nothing runs)
+    run_rename_to, // path 0x21 rename_to (A renames source -> this path: a change)
+    run_rename_over, // path 0x21 rename_over (an upload replaces this path, or takes it: a change)
+    run_remove_marker // path 0x25 remove_marker (the uninstall's last change)
 };
 // A page of a folder in one request: B's readdir (sector 0x2f) with list_page set in its word +0x18, where the stock
 // one has 0, so the class, the op and the handle checks stay the stock request's. The word: list_page, list_last (B closes

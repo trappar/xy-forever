@@ -56,7 +56,7 @@ Every record is JSON, replaced in one rename (state slots alternate instead):
 
 Changes by hand (MTP, serial file commands; all of `/fat32` too: hardware/fat32.md) may touch all of `/yaffs2` except
 `bootloader.dev` and `upgrade/` (the stock updater's inbox), both readable, never changed, renamed or
-deleted, nothing written into or renamed onto either. Details and XY Forever's own narrower rules:
+deleted, nothing written into or renamed onto either (the uninstall removes the first itself). Details and XY Forever's own narrower rules:
 [SAFETY.md](../SAFETY.md).
 
 `<id>`: 1–31 characters, lowercase letters, digits, `-` and `_`; also the folder name.

@@ -742,7 +742,8 @@ class DevicePassTest(unittest.TestCase):
             ['continue'],
             ['continue', '--menu'],
             ['reboot', '--yes-reboot', '--to', 'os'],
-            ['uninstall', 'x', '--yes-uninstall'],
+            ['uninstall', '--yes-uninstall'],
+            ['write-stock-os', 'x', '--yes-write'],
         ):
             with self.assertRaises(ValueError):
                 dp.refuse_os(argv)

@@ -37,7 +37,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
    Changes share one read-write window: A opens it on the first change; B closes it (op 9)
    8 s after its last write and before install, set default, CONTINUE, REBOOT; A after 10 s idle, before
    other command items, when B is gone; A then rescans, B fetches the catalog. Refused: removing or
-   renaming away `/yaffs2` or `/yaffs2/bootloader.dev` (also via links), anything outside `/yaffs2`, bad
+   renaming away `/yaffs2` or `/yaffs2/bootloader.dev` (also via links; but for the uninstall's `remove_marker`), anything outside `/yaffs2`, bad
    paths, the raw boot-partition layer (install mode only), all while a boot partition may be selected.
 6. **Lone restarts**: a restart of one processor becomes a restart of
    both, in the stock order (A's bootloader serves B's boot). A never answers B's stock bootloader: its

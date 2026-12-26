@@ -44,7 +44,9 @@ the website. Check which OS the device offers before confirming. On the OP-XY,
 hold **m4** until the band fills to confirm.
 
 - **Stock verified** restores OP-XY 1.2.1 and its original factory files. This
-  discards edits to factory files and removes extra files in the factory area.
+  discards edits to factory files and removes extra files in the factory area,
+  Open-XY’s mods and their settings, and the logs. The developer menu is switched
+  off. The system drive is then like an unmodified OP-XY’s.
 - **Stock incomplete** means the device can’t promise a full stock restore.
   With OS 1.2.1 alone it checks the existing factory set. Edits may survive.
   A missing file or a catalog it can’t repair can stop uninstall.
@@ -70,8 +72,9 @@ from the menu.
 
 Keep the OP-XY powered until it restarts. If power is lost before the new OS takes over, hold PLAY at
 power-on to return to XY Forever and retry. After the OS takes over, a power
-loss can leave some XY Forever files behind. Uninstall leaves the developer
-menu setting unchanged.
+loss can leave some XY Forever files behind. The developer menu stays on unless
+the uninstall was a full, verified stock restore. To install XY Forever again,
+use the website: it switches the developer menu back on.
 
 ## The last resort
 

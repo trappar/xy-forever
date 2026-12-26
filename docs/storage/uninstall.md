@@ -13,7 +13,7 @@ A host from before 1.51 can still start the same checks and uninstall with its o
 
 The progress screen's bar covers the whole job. Each stage has a share by its measured time
 (`target/ui/step_times.hpp` `uninstall_ms`), filled by its bytes done, or by its files when XY
-Forever's are removed. `job.status` reports the running stage's count. The website divides its
+Forever's are removed: counted first, each folder kept open so every entry is read once. `job.status` reports the running stage's count. The website divides its
 bar the same way (`web/src/lib/job-bar.ts`).
 
 With a complete recovery set, uninstall reads the verified 1.2.1 list even if the library entry
@@ -55,7 +55,26 @@ images instead. With neither, the result has a verified OS but no target. Supply
 For both 1.2.1 paths, `adopt_uninstall_tidy` accepts the official state or the installed record
 for the exact stock entry just restored. It checks the official paths and catalog and removes
 non-official regular files outside protected user and DLC areas. This includes extra files added
-by other tools. It leaves links and removes a directory only when all entries it had were removed.
+by other tools. It leaves links and removes a folder left or found empty: the factory set has none.
 The target workspace is restored before parked workspaces are removed. The manager tree includes
 other firmware, disabled packs, uploads and recovery. Active packs stay in place with their current
-file modes. The developer menu marker and the real bootloader are untouched.
+file modes. The real bootloader is untouched.
+
+## What goes after XY Forever's folder
+
+The system drive ends as one that never had XY Forever (`tests/test_sim_uninstall_tree.py` compares all of it). Over the OS just
+written and read back, `uninstall_leftovers` removes one thing at a time:
+
+1. With stock 1.2.1: `open-xy/`; Open-XY's settings in `user/` (`<id>.cfg`, `<id>.g0`, `<id>.g1`: stock has
+   no such names); `logs/log_*.txt`, as other firmware's lines are among them; `content/dlc/` if empty; `layout.json` and
+   `build.json` at the top, if their first 64 bytes name Open-XY's formats (`opxy-layout/1`, `opxy-kit-build/1`).
+   open-xy.com copied both there with every build up to 0.0.8.9: beside `os.ldr`, all it put outside `content/`.
+2. `previous-os.ldr`, then the root `os.ldr`. Neither is a stock file: the bootloader reads `os.ldr` only
+   for the dev menu's install, the updater its own in `upgrade/`. The uninstall writes it so that the dev menu can finish an
+   interrupted boot write.
+3. With stock 1.2.1 and its complete factory set, last: the dev-menu marker ([safety](../SAFETY.md#enforced-by-the-firmware)).
+
+A cut or failure in between leaves the restored OS starting, with the marker still there. The rehearsal keeps the marker.
+
+It leaves `upgrade/` (never XY Forever's), the rest of `user/`, active packs, `op1.dev` and other files at the top that
+XY Forever and Open-XY don't write, and on the user drive everything but `xy-forever/`.

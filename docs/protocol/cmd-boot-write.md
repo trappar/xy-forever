@@ -28,8 +28,8 @@ the user first. Since 1.0.
 
 Put the stock 1.2.1 os.ldr back into the boot partition. As `boot.install`, but accepts only the exact stock OP-XY 1.2.1 `os.ldr` (2373336 bytes, SHA-256
 `60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f`). From 1.26, both boot writers return to the ordinary file service after selecting user
-storage, allowing the host to restore the root OS file and clean up while XY Forever still runs. `boot.uninstall` itself leaves the files under
-`/yaffs2/xy-forever/` in place. The next restart boots stock 1.2.1.
+storage, allowing the host to restore the root OS file and clean up while XY Forever still runs. `boot.uninstall` writes only the boot partition, for recovery:
+the files under `/yaffs2/xy-forever/` and everything else stay in place (`boot.uninstall_start` is the whole uninstall). The next restart boots stock 1.2.1.
 
 | Request field (32 bytes) | Type | Meaning |
 |---|---|---|
@@ -49,8 +49,9 @@ the user first. Since 1.0.
 Start the device's stock restoration and restart. Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, a request without
 a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A
 stale or unavailable token is refused. The device rechecks the selected source and stops before restoration if the confirmed destination changed. It restores
-the OS and its content, verifies the boot write, removes XY Forever and restarts. Poll `job.status` for the phase, detail and progress. A USB disconnect does
-not cancel the job. Confirm the return of the stock OS before reporting success.
+the OS and its content, verifies the boot write, removes XY Forever and restarts. Since 1.57 it also removes the root `os.ldr` and `previous-os.ldr`; over stock
+1.2.1 Open-XY's files and the logs; and, with the complete factory set, `/yaffs2/bootloader.dev` last. Poll `job.status` for the phase, detail and progress. A
+USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success.
 
 | Request field (4 to 8 bytes) | Type | Meaning |
 |---|---|---|

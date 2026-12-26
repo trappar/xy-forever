@@ -152,6 +152,19 @@ class UninstallBase(AdoptBase):
         self.assertEqual((code, checked, target, token), (ids.S_OK, 0, 0, 0))
         return job['detail']
 
+    def uninstalled(self, content=True):
+        """The uninstall to its end: OS 1.2.1 in the boot partition, nothing of XY Forever's; with the complete factory
+        set (content) the dev-menu marker gone too."""
+        self.wait(lambda: self.lines('menu: usb line: Restarting into OP-XY 1.2.1'), "the uninstall's end")
+        written = self.sim.control('partition')  # as the stock reader opens it
+        self.assertEqual(
+            (written.get('size'), written.get('sha256')), (len(self.image), hashlib.sha256(self.image).hexdigest())
+        )
+        for name in ('xy-forever', 'open-xy', 'os.ldr', 'previous-os.ldr'):
+            self.assertFalse((self.root / name).exists(), name)
+        if content:
+            self.assertFalse((self.root / 'bootloader.dev').exists())
+
     def press(self, key):
         for pressed in (1, 0):
             self.assertTrue(self.sim.control(f'realkey {key} {pressed}').get('ok'))
@@ -246,7 +259,7 @@ class ManagedUninstall(UninstallBase):
         self.assertGreater(steps[-1], len(self.image) // 16384)
         self.wait(lambda: not manager.exists(), 'verified recovery')
         self.bar_moves_on(sum(map(len, {**OFFICIAL, 'op1_factory.json': STOCK}.values())))
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.uninstalled()
         self.assertEqual((self.root / 'firmware.version').read_bytes(), b'1.2.1+0\n')
         self.assertFalse((self.root / 'content/stray.svg').exists())
         for path, data in {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK}.items():
@@ -327,7 +340,7 @@ class ManagedUninstall(UninstallBase):
             return not manager.exists()
 
         self.wait(removed, 'managed stock restore')
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.uninstalled(content=False)
         self.assertFalse((self.root / 'content/stray.svg').exists())
         expected = {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK, 'display/synth.svg': b'owner edit'}
         for path, data in expected.items():
@@ -420,7 +433,7 @@ class PreviousUninstall(UninstallBase):
         edited.write_bytes(b'owner edit')
         self.restore()
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the uninstall')
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.uninstalled()
         content = self.root / 'content'
         files = {p.relative_to(content).as_posix(): p.read_bytes() for p in content.rglob('*') if p.is_file()}
         self.assertEqual(files, {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK})
@@ -688,7 +701,7 @@ class DeviceUninstall(UninstallBase):
         self.connect()  # first HELLO this boot, while Settings owns staging
         self.assertEqual(self.sim.status()['stage2_opens'], previous)
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'stock writer and cleanup')
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.uninstalled()
 
     @pytest.mark.gate
     def test_web_start_goes_on_after_disconnect_from_the_library_copy(self):
@@ -714,8 +727,7 @@ class DeviceUninstall(UninstallBase):
         self.dev.t.close()
         self.dev = None
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'autonomous stock restore')
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
-        self.assertTrue((self.root / 'bootloader.dev').exists())
+        self.uninstalled()
         self.assertFalse(any((self.root / 'content' / path).exists() for path in SOURCE_EXTRAS))
         self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), STOCK)
         for path, expected in KEPT.items():
@@ -746,7 +758,7 @@ class DeviceUninstall(UninstallBase):
         self.quiet()
         self.start_job(self.preview()[3])
         self.wait(lambda: not manager.exists(), 'retry after cut')
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.uninstalled()
         for path, data in {**OFFICIAL, **KEPT, 'op1_factory.json': STOCK}.items():
             self.assertEqual((self.root / 'content' / path).read_bytes(), data)
 
@@ -866,7 +878,7 @@ class UninstallRehearsal(UninstallBase):
         self.wait(lambda: len(self.lines('setup: ended')) == 2, 'the first start again')
         media = self.dir / 'bootpart.bin'  # the boot partition never written (the uninstall writes stock 1.2.1 there)
         self.assertFalse(media.exists() and any(media.read_bytes()))
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)  # the uninstall's root OS
+        self.assertFalse((self.root / 'os.ldr').exists())  # the uninstall's root OS, its retry's while it ran
         self.assertFalse(self.in_os())
         self.connect()
         self.wait(lambda: self.settled() == 'opxy-121', 'OS 1.2.1 the default')
