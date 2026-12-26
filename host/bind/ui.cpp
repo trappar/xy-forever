@@ -364,6 +364,11 @@ void bind_flow(nb::module_ m) {
     // the Firmware page: the startup base (a flow_start catalog index).
     m.def("flow_startup", [](unsigned next) { flow_state.firmware = &cat.items[next]; });
     m.def("flow_uninstall_check", [](unsigned check) { flow_state.uninstall_os = check; });
+    m.def("flow_uninstall_note", [](CStr note) {
+        static std::string text;
+        text = note;
+        flow_state.settings_note = text.empty() ? nullptr : text.c_str();
+    });
     // what the Uninstall page says it restores, for flow_start(1)'s library with its OS 1.2.1 entry named version
     // 1.2.1 (official 1), or replaced by a previous entry "Open-XY 0.0.8" (0)
     // and as the uninstall's check found it (State::uninstall_os: 0 not known, 1 checking, 2 OS 1.2.1, 3 previous,

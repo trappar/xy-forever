@@ -30,7 +30,7 @@ Shows the startup firmware and the version of XY Forever.
 ### Stock recovery
 
 To return to stock, XY Forever needs the original OS 1.2.1 and its factory files. When they’re already
-on your OP-XY, **Device → Uninstall** goes straight to confirmation. If anything is missing, the website
+on your OP-XY, **Device → Uninstall** goes straight to confirmation, then checks them before changing anything. If anything is missing, the website
 offers to add the original firmware during setup or when you choose **Uninstall**. You can skip this
 during setup and keep using XY Forever.
 

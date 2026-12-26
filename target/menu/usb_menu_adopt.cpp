@@ -154,13 +154,18 @@ void adopt_fail(AdoptSlot& a, U32 error, U32 code) {
     settle_begin(); // only when a write was due
 }
 // an entry's image SHA-256 from its manifest (path)'s "sha256":"<64 hex>" (a native record: the key once, its
-// value 64 hex); false when it cannot be read.
-bool record_sha(const char* path, uint8_t* out) {
+// value 64 hex); false when it cannot be read. bytes: its "bytes" too, before it (0: none).
+bool record_sha(const char* path, uint8_t* out, U32* bytes) {
     uint32_t got = 0;
     if (file_client::read_file(path, 0, true, files, 4096, got, mounted) != P::s_ok) return false;
-    static const char key[] = "\"sha256\":\"";
+    static const char key[] = "\"sha256\":\"", size[] = "\"bytes\":";
+    if (bytes) *bytes = 0;
     for (U32 i = 0; i + sizeof(key) - 1 + 64 <= got; ++i) {
         U32 k = 0;
+        while (bytes && size[k] && files[i + k] == uint8_t(size[k])) ++k;
+        if (bytes && !size[k])
+            for (k += i; k < got && files[k] >= '0' && files[k] <= '9'; ++k) *bytes = *bytes * 10 + (files[k] - '0');
+        k = 0;
         while (key[k] && files[i + k] == uint8_t(key[k])) ++k;
         if (key[k]) continue;
         return xt::hex_bytes(reinterpret_cast<const char*>(files + i + k), 64, out, 32);

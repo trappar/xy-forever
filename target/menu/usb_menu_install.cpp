@@ -104,6 +104,7 @@ bool image_opens(U32 size, U32 crc, bool written) {
         const U32 count = sectors - s < readback_sectors ? sectors - s : readback_sectors, base = s * 512;
         if (written) {
             if (!read_boot(1 + s, count)) return false;
+            uninstall_writes(s + count, true);
         } else
             for (U32 i = 0; i != count * 512; ++i) plain[i] = staged[base + i];
         if (header[13]) open_words(aes, chain, XYF_PTR(uint32_t*, readback_buffer), count * 128);

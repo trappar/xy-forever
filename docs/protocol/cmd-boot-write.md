@@ -48,10 +48,10 @@ the user first. Since 1.0.
 
 Start the device's stock restoration and restart. Starts the same uninstall as Settings. While the device's Uninstall page runs its own check, a request without
 a token turns that check into the uninstall job; any other work answers `busy`. Since 1.51, pass the latest boot.restore_status token after confirmation. A
-stale or unavailable token is refused. The device rechecks the selected source and stops before restoration if the confirmed destination changed. It restores
-the OS and its content, verifies the boot write, removes XY Forever and restarts. Since 1.57 it also removes the root `os.ldr` and `previous-os.ldr`; over stock
-1.2.1 Open-XY's files and the logs; and, with the complete factory set, `/yaffs2/bootloader.dev` last. Poll `job.status` for the phase, detail and progress. A
-USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success.
+stale or unavailable token is refused. The device then checks every recovery file's contents, once, and stops before it changes anything if the confirmed
+destination changed. It restores the OS and its content, verifies the boot write, removes XY Forever and restarts. Since 1.57 it also removes the root `os.ldr`
+and `previous-os.ldr`; over stock 1.2.1 Open-XY's files and the logs; and, with the complete factory set, `/yaffs2/bootloader.dev` last. Poll `job.status` for
+the phase, detail and progress. A USB disconnect does not cancel the job. Confirm the return of the stock OS before reporting success.
 
 | Request field (4 to 8 bytes) | Type | Meaning |
 |---|---|---|
@@ -91,11 +91,14 @@ On an error: the status only. Errors: `bad_request`, `busy`, `link`, `storage`, 
 Check what uninstall can restore before confirmation. Start a fresh check before presenting uninstall. It verifies and preserves recovery files as boot.recovery
 does and checks the OS restore candidates without installing anything. Poll mode 0, retrying busy while the check runs. If the check ends with `checked` 0,
 `job.status` for its job has the reason in `detail`, such as the space to free for a complete restore or a content switch to finish or undo. Show the target and
-warn when stock recovery is incomplete. Never confirm an unavailable result.
+warn when stock recovery is incomplete. Never confirm an unavailable result. Mode 2 answers from the files' names and sizes, usually within a second: `os` and
+`content` then mean present, not verified, and nothing is saved. When the sizes don't add up, or an uninstall since the start found damaged files, it runs mode
+1's check instead. Its token works as mode 1's: `boot.uninstall_start` always checks every byte before it changes anything, and a different result ends that job
+with `refused`, `sha` or `not_found`. A version that answers mode 2 with `bad_request` has only mode 1.
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|
-| `mode` | u32 | 0 reads the last result, 1 starts a fresh check |
+| `mode` | u32 | 0 reads the last result, 1 starts a fresh check, 2 (since 1.57) looks at names and sizes only |
 
 | Reply field, after the status (120 bytes) | Type | Meaning |
 |---|---|---|

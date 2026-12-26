@@ -314,9 +314,9 @@ const char* settings_set(uint32_t row, uint32_t value);
 // job runs or its end shows, uninstall_key takes every key (m1, PLAY or STOP dismisses the end) and uninstall_message is the
 // line on screen (0: none).
 const char* menu_uninstall();
-// Run a fresh restore preview on opening the page. Values as in State::uninstall_os.
+// Looks what can be restored when the page opens. Values as in State::uninstall_os.
 uint32_t uninstall_check(bool shown);
-const char* uninstall_check_note(); // why that preview failed (0: it did not)
+const char* uninstall_check_note(); // why that preview failed, or why the uninstall came back to the page (0: neither)
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
 // the uninstall's progress screen while it runs (its end: uninstall_message alone): its stage (1-based, in

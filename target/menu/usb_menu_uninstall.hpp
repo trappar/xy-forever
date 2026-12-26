@@ -6,7 +6,8 @@
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_pack_list.hpp"
 namespace usb_service {
-// The confirmed Settings action and USB command share this job. B owns the staged bytes and
+// The confirmed Settings action and USB command share this job. A preview names the OS by names and sizes
+// (usb_menu_look.ipp). The confirmed job reads and hashes everything once, before it changes anything. B owns the staged bytes and
 // pumps it without a host. Up to the verified stock boot write the boot partition is untouched
 // and the manager tree remains available. Only after read-back may that tree be removed.
 // it restores the best OS there is: stock OS 1.2.1 (any verified recovery source), else the library's
@@ -18,6 +19,7 @@ enum UninstallStep : U32 {
     un_root,
     un_tmp,
     un_check,
+    un_looking,
     un_checking,
     un_source,
     un_read,
@@ -52,6 +54,10 @@ struct UninstallJob {
     U32 bytes;         // the image restored: its bytes and SHA-256, stock (OS 1.2.1) or the previous entry
     bool stock, preview, complete, live_stock, live_previous;
     bool closed; // the Uninstall page, whose check this is, was left
+    bool look;   // a preview by names and sizes alone (usb_menu_look.ipp): what it offers is not verified
+    bool os;     // OS 1.2.1 was found (complete: its factory set too)
+    bool back;   // un_flash: the image is written, now read back
+    bool page;   // the Uninstall page's confirmed hold: a changed offer goes back to that page
     U32 token;
     uint8_t sha[32];
     // the OS it restores as the Firmware page names it ("OP-XY 1.2.1", "Open-XY 0.0.8"), and the line on
@@ -73,8 +79,9 @@ struct UninstallJob {
 extern UninstallJob uninstall_job;
 bool uninstall_active();
 bool uninstall_owned();
-U32 uninstall_begin(bool preview, U32 token);
+U32 uninstall_begin(bool preview, U32 token, bool look = false); // look: by names and sizes, when that can tell
 U32 uninstall_choice(U32 id);
+bool uninstall_reoffered(U32 id); // the page's uninstall id ended with another offer, nothing changed
 void uninstall_check_close(U32 id); // the page left: its check id ends at the next safe step, nothing else does
 bool uninstall_check_closed();
 void restore_command(uint8_t seq, const uint8_t* payload, U32 length);

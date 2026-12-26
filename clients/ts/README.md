@@ -125,7 +125,7 @@ returns verified OS bytes; `await readStockOs(client)` gives the same from the r
 or `null`. Retain the original archive for
 the factory files.
 
-Before uninstall on protocol 1.51 or later, `await previewRestore(client)` verifies the restore target.
+Before uninstall on protocol 1.51 or later, `await previewRestore(client)` says which OS it would restore.
 A completed check with no usable target throws `RestoreUnavailable` with the verified `os` and `content`
 flags. Offer to supply the original firmware and check again before asking for confirmation.
 When a target is available, show the owner its `label`, the `target` (stock, previous, or upgrade) and whether the stock `os` and

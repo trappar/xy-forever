@@ -125,11 +125,17 @@ export class RestoreUnavailable extends Error {
   }
 }
 
-/** Ask the OP-XY which OS uninstall can actually restore. Only pre-1.51 devices return null. A failed
- * check or an unavailable OS must stop confirmation, never fall through to a tokenless start. */
+/** Ask the OP-XY which OS uninstall can actually restore. It answers from its files' names and sizes, and checks their
+ * contents once the uninstall starts, before it changes anything. A version without that look runs the whole check here.
+ * Only pre-1.51 devices return null. A failed check or an unavailable OS must stop confirmation, never fall through to
+ * a tokenless start. */
 export async function previewRestore(client: Client): Promise<RestoreChoice | null> {
   if (!client.info.hello.answers(TYPE['boot.restore_status'])) return null;
-  let result = await whenFree(client, () => client.call('boot.restore_status', { mode: 1 }));
+  const start = (mode: number) => whenFree(client, () => client.call('boot.restore_status', { mode }));
+  let result = await start(2).catch((error: unknown) => {
+    if (isXyfError(error, 'bad_request')) return start(1);
+    throw error;
+  });
   const { job } = result;
   // This check ends without an uninstall job. Only mode 0 holds the choice, even for "no OS".
   for (let waited = 0; result.job; waited += 250) {

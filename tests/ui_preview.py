@@ -377,6 +377,10 @@ def product_previews(lib, fb, out=None):
     ):
         lib.flow_uninstall_check(state)
         save(f'uninstall-{name}.png')
+    lib.flow_uninstall_check(3)  # back from a confirmed uninstall whose check found damaged files
+    lib.flow_uninstall_note(b'damaged files found, nothing changed')
+    save('uninstall-damaged.png')
+    lib.flow_uninstall_note(b'')
     lib.flow_uninstall_check(2)
     save('uninstall.png')
     lib.flow_hold(M4, 1)
@@ -392,7 +396,8 @@ def product_previews(lib, fb, out=None):
         ('uninstall-2-check-content.png', b'Checking OP-XY 1.2.1 content', 5, 40 * MIB, 125_790_852, 2),
         ('uninstall-3-restore.png', b'Restoring OP-XY 1.2.1', 7, 2 * MIB, 2_373_336, 2),
         ('uninstall-3-publish.png', b'Publishing OP-XY 1.2.1', 8, 1, 1, 0),
-        ('uninstall-4-write.png', b'Installing OP-XY 1.2.1', 10, 0, 2_373_336, 2),
+        ('uninstall-4-write.png', b'Installing OP-XY 1.2.1', 10, 1 * MIB, 2_373_336, 2),
+        ('uninstall-4-verify.png', b'Verifying OP-XY 1.2.1', 10, 1 * MIB, 2_373_336, 2),
         ('uninstall-5-list.png', b'Removing XY Forever files', 11, 0, 0, 1),
         ('uninstall-5-remove.png', b'Removing XY Forever files', 11, 84, 212, 1),
         ('uninstall-5-restart.png', b'Restarting into OP-XY 1.2.1', 11, 1, 1, 0),

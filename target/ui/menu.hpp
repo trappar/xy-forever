@@ -179,7 +179,8 @@ struct State {
     uint16_t mods_rows[open_xy::filters];
     Screen mods_back;
     bool mods_edited;
-    // what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
+    // what the Uninstall page restores, as the look at its files found it (names and sizes; the whole check runs once
+    // the owner has confirmed), or as an uninstall that found damaged files offers it instead (the caller's, every pass:
     // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
     // entry, 4 none, 5 the upgrade entry, 6 OS 1.2.1 with incomplete factory content, 7 failed check,
     // 8 the OS is verified but the factory set needed for a switch is gone.

@@ -1,6 +1,6 @@
-"""xyf-host uninstall: the OP-XY's own uninstall over USB, as Settings and the website start it. The OP-XY checks what
-it can restore (boot.restore_status), the caller confirms that target, and the same check's token starts the job
-(boot.uninstall_start), followed in job.status until it ends."""
+"""xyf-host uninstall: the OP-XY's own uninstall over USB, as Settings and the website start it. The OP-XY says
+what it can restore (boot.restore_status), the caller confirms that target, and that answer's token starts the job
+(boot.uninstall_start), which checks every file before it changes anything, followed in job.status until it ends."""
 
 import struct
 import time
@@ -23,8 +23,11 @@ def _status(dev, mode):
 
 
 def check(dev):
-    """A fresh check of what the uninstall can restore: its fields; Refused with the OP-XY's own reason."""
-    code, started = package_store.unless_busy(dev, lambda: _status(dev, 1))
+    """What the uninstall can restore, by the files' names and sizes (older versions: the whole check): its fields;
+    Refused with the OP-XY's own reason."""
+    code, started = package_store.unless_busy(dev, lambda: _status(dev, 2))
+    if code == P.ids.S_BAD_REQUEST:
+        code, started = package_store.unless_busy(dev, lambda: _status(dev, 1))
     package_store.check(code, 'boot.restore_status')
     while True:
         code, found = _status(dev, 0)

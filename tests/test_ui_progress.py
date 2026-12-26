@@ -255,7 +255,7 @@ class Progress(unittest.TestCase):
                 dots.append(400 * lib.mods_plan_bar() / 1_000_000)
         self.assertEqual(dots, sorted(dots))
         self.assertEqual((dots[0], dots[-1]), (0, 400))
-        ms = 400 + 32500 + 1000 + 102400 + 2700 + 1400 + 900 + 400 + 1300 + 3000 + 30000
+        ms = 400 + 32500 + 1000 + 102400 + 2700 + 1400 + 900 + 400 + 1300 + 8000 + 30000
         for stage, own in ((2, 32500), (4, 102400), (11, 30000)):
             start, half, end = dots[3 * stage - 3 : 3 * stage]
             self.assertAlmostEqual(end - start, 400 * own / ms, delta=2)

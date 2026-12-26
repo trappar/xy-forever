@@ -96,6 +96,7 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
         while (boot_write(1 + s, chunk, n)) {}
         byte ^= here;
     }
+    stock_log("verify firmware");
     bool mismatch = false;
     for (uint32_t s = 0; s != sectors; ++s) {
         while (boot_read(1 + s, back, 1)) {}

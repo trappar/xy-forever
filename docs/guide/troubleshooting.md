@@ -41,18 +41,18 @@ and says why.
 
 Open **Settings → about → uninstall** on the OP-XY, or **Device → Uninstall** on
 the website. Check which OS the device offers before confirming. On the OP-XY,
-hold **m4** until the band fills to confirm.
+hold **m4** until the band fills to confirm. It then checks every file it needs before
+changing anything. If one is damaged, it stops, says so and shows what it can restore instead.
 
-- **Stock verified** restores OP-XY 1.2.1 and its original factory files. This
+- **OP-XY 1.2.1** comes back with its original factory files. This
   discards edits to factory files and removes extra files in the factory area,
   Open-XY’s mods and their settings, and the logs. The developer menu is switched
   off. The system drive is then like an unmodified OP-XY’s.
-- **Stock incomplete** means the device can’t promise a full stock restore.
-  With OS 1.2.1 alone it checks the existing factory set. Edits may survive.
-  A missing file or a catalog it can’t repair can stop uninstall.
-  If the device lacks the stock OS or the factory set needed to switch back,
-  it tries the previous OS kept at installation, then the OS kept from the
-  upgrade folder. Check the name shown.
+- **Some factory files may not be original** means OP-XY 1.2.1 comes back with the
+  factory files it has now. Edits may survive. A missing file or a catalog it can’t
+  repair can stop uninstall.
+- **OP-XY 1.2.1 files missing or damaged** means it can’t restore OP-XY 1.2.1. You get the OS kept at installation, or else the one kept from the upgrade
+  folder. Check the name shown.
 - **Missing factory files** means the original OS is present but the files
   needed to switch back are gone. Choose **Device → Uninstall → Choose firmware file**
   on the website and [supply the original 1.2.1 `.tfw`](website.md#stock-recovery).

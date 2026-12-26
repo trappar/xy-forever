@@ -46,7 +46,7 @@ it('starts one device job, displays its progress and waits for stock boot confir
   expect(call.mock.calls.map(([name]) => name)).toEqual(['boot.uninstall_start', 'job.status', 'job.status']);
   expect(call.mock.calls[0]?.[1]).toEqual({ confirm: 1 });
   expect(call.mock.calls[1]?.[1]).toEqual({ job: 15 });
-  expect(step).toHaveBeenCalledWith('Checking stock recovery', expect.closeTo((400 + 32_500 / 4) / 176_000, 5));
+  expect(step).toHaveBeenCalledWith('Checking stock recovery', expect.closeTo((400 + 32_500 / 4) / 181_000, 5));
 });
 
 it("fills one bar over the whole job by each stage's time, never back", async () => {
@@ -63,8 +63,8 @@ it("fills one bar over the whole job by each stage's time, never back", async ()
   call.mockResolvedValueOnce(status(8, 'Complete'));
   await run();
   const bar = step.mock.calls.slice(1, -1).map(([, fraction]) => fraction as number);
-  const share = (ms: number) => ms / 176_000;
-  expect(bar).toEqual([16_650, 32_900, 33_900, 85_100, 85_100, 146_000].map((ms) => expect.closeTo(share(ms), 5)));
+  const share = (ms: number) => ms / 181_000;
+  expect(bar).toEqual([16_650, 32_900, 33_900, 85_100, 85_100, 151_000].map((ms) => expect.closeTo(share(ms), 5)));
 });
 
 it('names OS 1.2.1 from the library when no other OS could be restored', async () => {

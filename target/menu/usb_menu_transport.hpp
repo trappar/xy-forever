@@ -79,6 +79,9 @@ extern volatile U32 progress_total;
 extern volatile U32 host_installs;
 extern volatile U32 install_moves;
 void install_progress(U32 phase, U32 done, U32 total);
+// The uninstall's own write of the boot partition (usb_menu_uninstall.cpp; nothing in any other): the sectors written,
+// or (back) read back. Its screen moves on here, for no pass of the menu runs until it ends.
+void uninstall_writes(U32 sectors, bool back);
 void hook_logs();
 void unhook_logs();
 void beacon(U32 step, U32 value);

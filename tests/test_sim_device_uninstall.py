@@ -80,12 +80,14 @@ class UninstallBase(AdoptBase):
     """A simulator after the first start (official content, OS 1.2.1 in the library), the uninstall's helpers."""
 
     otp = None
+    sizes_off = 0  # not 0: the factory files' sizes never add up, so a look (mode 2, the page) runs the whole check
     seed = staticmethod(seeder({}, STOCK))
 
     def setUp(self):
         super().setUp()
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
-        self.enterContext(patch.dict(os.environ, {ENV: official}))
+        size = sum(map(len, {**OFFICIAL, 'op1_factory.json': STOCK}.values())) + self.sizes_off
+        self.enterContext(patch.dict(os.environ, {ENV: official, 'XYF_SIM_OFFICIAL_BYTES': str(size)}))
         kept = self.work / 'set-up'  # the class's OP-XY once its first start has run, as copy_seed copies it
         if kept.exists():  # the first start (0.7 s) is run once a class, then copied
             copy_tree(kept / 'yaffs2', self.root)
@@ -112,9 +114,10 @@ class UninstallBase(AdoptBase):
             if (self.dir / name).exists():
                 shutil.copy(self.dir / name, kept / name)
 
-    def preview(self):
+    def preview(self, mode=1):
+        """What the uninstall offers: after the whole check (mode 1), or by names and sizes (2, as today's hosts)."""
         result = []
-        code, payload = self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', 1))
+        code, payload = self.dev.call(ids.RESTORE_STATUS, struct.pack('<I', mode))
         self.assertEqual(code, ids.S_OK)
         self.assertNotEqual(struct.unpack_from('<I', payload)[0], 0)
 
@@ -280,7 +283,12 @@ class ManagedUninstall(UninstallBase):
         self.assertEqual({f[0] for f in frames}, {1, 2, 3, 4, 5})
         restored = [f for f in frames if f[4] == 'Restoring OP-XY 1.2.1 content']
         self.assertEqual({f[3] for f in restored} - {0}, {content})
-        self.assertGreater(restored[-1][1] - restored[0][1], 200)
+        self.assertGreater(restored[-1][1] - restored[0][1], 150)
+        # the boot partition's write, inside one call: counted as written, then as read back
+        for title in ('Installing OP-XY 1.2.1', 'Verifying OP-XY 1.2.1'):
+            counts = [f[2] for f in frames if f[0] == 4 and f[4] == title]
+            self.assertGreater(len(set(counts)), 2, title)
+            self.assertEqual(counts, sorted(counts))
         self.assertLess(next(f[1] for f in frames if f[0] == 5), 340)  # removing the files: the rest of the bar
 
     def boots_newer(self, extras):
@@ -362,6 +370,7 @@ class ManagedUninstall(UninstallBase):
 class LargeFiles(UninstallBase):
     """Factory files of the sizes around A's pieces and B's reads, one of them over two reads long."""
 
+    sizes_off = 1
     files = recovery.LargeReads.files
     long = recovery.LargeReads.LONG
 
@@ -541,6 +550,166 @@ class PreviousUninstall(UninstallBase):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class SizesOff(UninstallBase):
+    """The factory files' sizes don't add up: the page runs the whole check before it offers anything."""
+
+    sizes_off = 1
+
+    @pytest.mark.gate
+    def test_leaving_the_uninstall_page_ends_its_check(self):
+        checked = self.root / 'xy-forever/recovery/checked'
+        for detail, enter in (
+            ('Checking device', self.uninstall_page),
+            ('Checking stock', lambda: self.press(KNOB2)),  # in the stock check itself
+        ):
+            self.sim.set('a_slow_ms', 300)
+            enter()
+            self.wait(lambda: self.job()[1]['detail'].startswith(detail), detail)
+            if detail == 'Checking stock':  # far into the OS: the next piece's read is out when the check stops
+                asked = self.sim.status()['to_a']
+                self.wait(lambda asked=asked: self.sim.status()['to_a'] > asked + 10, 'the OS read')
+            job = self.job()[1]['job']
+            self.until_more('menu: screen 3 ', lambda: self.press(M1))
+            self.sim.set('a_slow_ms', 0)
+            self.wait(lambda: self.job()[1]['phase'] == 9, 'the check stopped')
+            self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
+            self.assertFalse(checked.exists())  # not the upgrade's one check
+        # Free again: the page checks from the start when it opens.
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'a new check')
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class Look(UninstallBase):
+    """The page (and a client's mode 2) names the OS by names and sizes; every byte is checked once, after the hold.
+    The previous OS is there too, its content installed."""
+
+    otp = OTP
+    OWN = PreviousUninstall.OWN
+    seed = PreviousUninstall.seed
+    FILE = 'display/synth.svg'
+    BLOB = 'xy-forever/blobs/' + hashlib.sha256(OFFICIAL[FILE]).hexdigest()
+
+    def setUp(self):
+        watched = ','.join('/yaffs2/' + p for p in (self.BLOB, 'xy-forever/recovery/os.ldr'))
+        self.enterContext(patch.dict(os.environ, {'XYF_SIM_WATCH_READS': watched}))
+        super().setUp()
+
+    def reads(self):
+        """How often the factory file's blob and OS 1.2.1's recovery copy were read, whole."""
+        blob, image = self.sim.status()['watched_reads'][:2]
+        return blob / len(OFFICIAL[self.FILE]), image / len(self.image)
+
+    def damage(self, path, data):
+        """path's bytes replaced in place, its mode and every other name of it kept."""
+        file = self.root / path
+        mode = file.stat().st_mode
+        file.chmod(0o644)
+        file.write_bytes(data)
+        file.chmod(mode)
+
+    def flipped(self, path):
+        data = (self.root / path).read_bytes()
+        self.damage(path, bytes([data[0] ^ 1]) + data[1:])
+
+    def files(self):
+        """Every file outside XY Forever's folder: its bytes and which one it is."""
+        return {
+            p.relative_to(self.root).as_posix(): (p.stat().st_ino, p.read_bytes())
+            for p in self.root.rglob('*')
+            if p.is_file() and 'xy-forever' not in p.relative_to(self.root).parts
+        }
+
+    def restores(self):
+        return [line.split()[0] for line in self.lines('menu: uninstall restores: ')]
+
+    def damaged(self):
+        """A factory file with one wrong byte, and no library entry for OS 1.2.1: only the previous OS can come back."""
+        shutil.rmtree(self.root / 'xy-forever/firmware/opxy-121')
+        self.flipped(self.BLOB)
+
+    @pytest.mark.gate
+    def test_the_page_names_the_os_without_reading_it_and_the_uninstall_checks_it_once(self):
+        before, written = self.reads(), self.sim.status()['storage_ops']
+        self.uninstall_page()
+        opened, asked = self.sim.status()['clock_ms'], self.sim.status()['to_a']
+        self.wait(lambda: self.restores()[-1:] == ['2'], 'the OS named')
+        self.assertLess(self.sim.status()['clock_ms'] - opened, 1000)
+        self.assertEqual((self.reads(), self.sim.status()['storage_ops']), (before, written))
+        self.assertLess(self.sim.status()['to_a'] - asked, 200)
+        self.hold_m4()
+        self.wait(lambda: self.lines('menu: usb line: Verifying OP-XY 1.2.1'), 'the content restored')
+        blob, image = (now - then for now, then in zip(self.reads(), before, strict=True))
+        self.assertEqual((blob, image), (2, 2))  # checked once, then used once: copied live, staged for the boot write
+        self.uninstalled()
+
+    @pytest.mark.gate
+    def test_a_missing_file_and_a_wrong_size_show_before_the_hold(self):
+        self.assertEqual(self.preview(2)[:3], [1, 1, 1])
+        whole = (self.root / self.BLOB).read_bytes()
+        self.damage(self.BLOB, whole + b' ')  # its live name is the same file
+        self.assertEqual(self.preview(2)[:3], [1, 0, 1])
+        self.damage(self.BLOB, whole)
+        self.assertEqual(self.preview(2)[:3], [1, 1, 1])
+        before = self.reads()
+        (self.root / 'content' / self.FILE).unlink()
+        (self.root / self.BLOB).unlink()
+        self.assertEqual(self.preview(2)[:3], [1, 0, 1])
+        self.assertEqual(self.reads(), before)
+        self.uninstall_page()
+        self.wait(lambda: self.restores()[-1:] == ['6'], 'OS 1.2.1 without them')
+        for path in (sim.STOCK_UPGRADE, 'xy-forever/firmware/opxy-121/os.ldr', 'xy-forever/recovery/os.ldr'):
+            self.damage(path, b'short')
+        self.assertEqual(self.preview(2)[:3], [0, 0, 2])
+        previous = 'xy-forever/firmware/previous/os.ldr'
+        self.damage(previous, (self.root / previous).read_bytes()[:-1])
+        self.assertEqual(self.preview(2), [0, 0, 0, 0, ''])
+
+    @pytest.mark.gate
+    def test_damage_of_the_right_size_is_found_after_the_hold_with_nothing_changed(self):
+        self.damaged()
+        before = self.files()
+        self.uninstall_page()
+        self.hold_m4()
+        self.wait(lambda: self.restores()[-1:] == ['3'], 'the page again, with the previous OS')
+        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'damaged files found, nothing changed')
+        self.sim.settle()
+        self.assertEqual(self.files(), before)
+        self.assertEqual(self.job()[1]['detail'], 'Restore changed; check again')
+        raw = self.dir / 'bootpart.bin'
+        self.assertFalse(raw.exists() and any(raw.read_bytes()))
+        # The page again: still the previous OS, never the damaged one. So for a client.
+        self.until_more('menu: screen 3 ', lambda: self.press(M1))
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.wait(lambda: self.restores()[-1:] == ['3'], 'the previous OS')
+        self.assertEqual(self.restores().count('2'), 1)
+        self.assertEqual(self.preview(2)[:3], [1, 0, 2])
+
+    @pytest.mark.gate
+    def test_the_offer_after_damage_can_be_confirmed(self):
+        self.damaged()
+        self.uninstall_page()
+        self.hold_m4()
+        self.wait(lambda: self.restores()[-1:] == ['3'], 'the previous OS')
+        self.assertTrue(self.sim.control(f'realkey {M4} 1').get('ok'))
+        self.wait(lambda: self.lines('menu: usb line: Restarting into '), "the uninstall's end")
+        self.assertTrue(self.sim.control(f'realkey {M4} 0').get('ok'))
+        self.assertNotIn('1.2.1', self.lines('menu: usb line: Restarting into ')[-1])
+        self.assertFalse((self.root / 'xy-forever').exists())
+
+    @pytest.mark.gate
+    def test_a_client_is_refused_when_the_whole_check_finds_damage(self):
+        found = self.preview(2)
+        self.assertEqual(found[:3], [1, 1, 1])
+        self.flipped(self.BLOB)
+        before = self.files()
+        self.start_job(found[3])
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'the whole check')
+        self.assertEqual(self.job()[1]['code'], ids.S_REFUSED)
+        self.assertEqual(self.files(), before)
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class DeviceUninstall(UninstallBase):
     @pytest.mark.gate
     def test_settings_blocks_an_unavailable_target(self):
@@ -610,29 +779,6 @@ class DeviceUninstall(UninstallBase):
         self.press(M4)
         self.assertFalse(self.lines('menu: hold 1 of '))
         self.assertEqual(state.read_bytes() if state.exists() else None, before)
-
-    @pytest.mark.gate
-    def test_leaving_the_uninstall_page_ends_its_check(self):
-        checked = self.root / 'xy-forever/recovery/checked'
-        for detail, enter in (
-            ('Checking device', self.uninstall_page),
-            ('Checking stock', lambda: self.press(KNOB2)),  # in the stock check itself
-        ):
-            self.sim.set('a_slow_ms', 300)
-            enter()
-            self.wait(lambda: self.job()[1]['detail'].startswith(detail), detail)
-            if detail == 'Checking stock':  # far into the OS: the next piece's read is out when the check stops
-                asked = self.sim.status()['to_a']
-                self.wait(lambda asked=asked: self.sim.status()['to_a'] > asked + 10, 'the OS read')
-            job = self.job()[1]['job']
-            self.until_more('menu: screen 3 ', lambda: self.press(M1))
-            self.sim.set('a_slow_ms', 0)
-            self.wait(lambda: self.job()[1]['phase'] == 9, 'the check stopped')
-            self.assertEqual((self.job()[1]['job'], self.job()[1]['detail']), (job, 'Check stopped'))
-            self.assertFalse(checked.exists())  # not the upgrade's one check
-        # Free again: the page checks from the start when it opens.
-        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
-        self.wait(lambda: self.lines('menu: uninstall restores: 2'), 'a new check')
 
     @pytest.mark.gate
     def test_leaving_the_page_never_ends_a_clients_check_or_uninstall(self):

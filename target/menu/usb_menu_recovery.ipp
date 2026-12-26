@@ -93,6 +93,39 @@ static bool recovery_live_path(xc::Job& j, ContentIo& io) {
     return pack_kind(io, j.folder, j.path + last + 1) == 0;
 }
 
+// The path of the next place an OS 1.2.1 can be (j.source). False: none left.
+static bool recovery_os_path(xc::Job& j) {
+    const char* const paths[] = {sr::os,     sr::backup,       "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
+                                 xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
+    if (j.source >= 6 + j.candidate_count) return false;
+    if (j.source < 6) xc::join(j.path, paths[j.source]);
+    else join(j.path, xc::firmware, j.candidates[j.source - 6], "/os.ldr");
+    return true;
+}
+// The factory list into j.official, from the first place with the right one (j.candidate). x_missing: none has it.
+static U32 recovery_list(xc::Job& j, ContentIo& io) {
+    // A matching complete set from any installed release is equally usable.
+    const char* const paths[] = {sr::list, sr::pin, xc::managed_list, xc::saved_list};
+    if (j.candidate >= 4 + j.candidate_count) return xc::x_missing;
+    if (!j.sub) {
+        xc::note(j, "Checking factory list");
+        if (j.candidate < 4) xc::join(j.path, paths[j.candidate]);
+        else join(j.path, xc::firmware, j.candidates[j.candidate - 4], "/content.sha256");
+        xyf::managed_asset::File file;
+        if (io.stat_asset(j.path, file) || file.size > j.official.capacity) {
+            ++j.candidate;
+            return xc::x_more;
+        }
+    }
+    const U32 r = recovery_load(j, io, j.official);
+    if (r == xc::x_more || r == xc::x_failed) return r;
+    if (r == xc::x_done && sha_equal(j.digest.bytes, official_digest(false)) && xc::index_official(j) &&
+        j.official_count && j.official_catalog != ~0u)
+        return xc::x_done;
+    ++j.candidate;
+    return xc::x_more;
+}
+
 static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
     enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_begin, asset_save, pin_check, pin_save, list_save };
     if (uninstall_check_closed() &&
@@ -101,16 +134,12 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         return xc::fail(j, xc::e_cancelled, P::s_cancelled, "Check stopped");
     }
     if (j.leg == os_scan) {
-        const char* const paths[] = {sr::os,     sr::backup,       "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
-                                     xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
-        if (j.source >= 6 + j.candidate_count) {
-            j.leg = list_scan;
-            j.source = 0;
-            return;
-        }
         if (!j.sub) {
-            if (j.source < 6) xc::join(j.path, paths[j.source]);
-            else join(j.path, xc::firmware, j.candidates[j.source - 6], "/os.ldr");
+            if (!recovery_os_path(j)) {
+                j.leg = list_scan;
+                j.source = 0;
+                return;
+            }
             xyf::managed_asset::File file;
             if (io.stat_asset(j.path, file) || file.size != stock_bytes() || file.size > j.list.capacity) {
                 ++j.source;
@@ -140,29 +169,9 @@ static __attribute__((noinline)) void recovery_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     if (j.leg == list_scan) {
-        // A matching complete set from any installed release is equally usable.
-        const char* const paths[] = {sr::list, sr::pin, xc::managed_list, xc::saved_list};
-        if (j.candidate >= 4 + j.candidate_count) {
-            j.stage = xc::st_done;
-            return;
-        }
-        if (!j.sub) {
-            xc::note(j, "Checking factory list");
-            if (j.candidate < 4) xc::join(j.path, paths[j.candidate]);
-            else join(j.path, xc::firmware, j.candidates[j.candidate - 4], "/content.sha256");
-            xyf::managed_asset::File file;
-            if (io.stat_asset(j.path, file) || file.size > j.official.capacity) {
-                ++j.candidate;
-                return;
-            }
-        }
-        const U32 r = recovery_load(j, io, j.official);
-        if (r == xc::x_more || r == xc::x_failed) return;
-        if (r != xc::x_done || !sha_equal(j.digest.bytes, official_digest(false)) || !xc::index_official(j) ||
-            !j.official_count || j.official_catalog == ~0u) {
-            ++j.candidate;
-            return;
-        }
+        const U32 r = recovery_list(j, io);
+        if (r == xc::x_missing) j.stage = xc::st_done;
+        if (r != xc::x_done) return;
         j.done = stock_bytes(); // the OS is over, found or not
         xc::note(j, "Checking factory files");
         j.leg = asset_scan;
