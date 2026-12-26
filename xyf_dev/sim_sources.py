@@ -29,6 +29,7 @@ TARGET_SOURCES = (
     'platform/otp_keys',
     'content/tfw_device_check',
     'content/tfw_import_source',
+    'content/open_xy_mods',
     'boot/stage2',
     'boot/stage2_main',
     'ui/menu',

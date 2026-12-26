@@ -217,6 +217,8 @@ void bind_flow(nb::module_ m) {
         item = {};
         name.copy(item.name, sizeof(item.name) - 1);
         version.copy(item.version, sizeof(item.version) - 1);
+        item.kind = name == "Open-XY" ? store::kind_open_xy : store::kind_official;
+        item.flags = catalog::flag_usable | (name == "Open-XY" ? catalog::flag_loader : 0);
         flow_state.firmware = text.empty() ? nullptr : &item;
         flow_state.home_marks = marks;
         flow_state.changes_count = changes;
@@ -265,6 +267,47 @@ void bind_flow(nb::module_ m) {
     m.def("flow_pack_state", [] {
         return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op), bool(flow_state.hold),
                               text_or_empty(flow_state.pack_result));
+    });
+    // the Mods page as usb_menu_open_xy.cpp leaves it once read: settings.json's text, the files (name without .xymod,
+    // bytes), the two status files' texts. Then the selection,
+    // the mods that are on, whether a turn waits for its save, and the line (why one can't be turned on).
+    m.def(
+        "flow_mods",
+        [](nb::bytes settings, nb::list files, nb::bytes audio, nb::bytes gui, bool held) {
+            namespace ox = xyf::open_xy;
+            static ox::Table table;
+            static ui::Cell cells[menu::mods_columns * ox::max_files];
+            ox::clear(table);
+            ox::read_settings(table, settings.c_str(), uint32_t(settings.size()));
+            for (nb::handle h : files) {
+                const nb::tuple f = nb::cast<nb::tuple>(h);
+                const nb::bytes id = nb::cast<nb::bytes>(f[0]), data = nb::cast<nb::bytes>(f[1]);
+                const std::string name = std::string(id.c_str(), id.size()) + ".xymod";
+                if (!ox::list_file(table, name.c_str(), uint32_t(name.size()), uint32_t(data.size()))) continue;
+                uint32_t at = 0, bytes = 0;
+                ox::Row& r = table.rows[ox::row_of(table, id.c_str(), uint32_t(id.size()), false)];
+                if (!ox::head(r, reinterpret_cast<const uint8_t*>(data.c_str()), uint32_t(data.size()), at, bytes))
+                    ox::unread(r);
+            }
+            ox::list_end(table);
+            ox::read_status(table, 0, audio.c_str(), uint32_t(audio.size()));
+            ox::read_status(table, 1, gui.c_str(), uint32_t(gui.size()));
+            ox::status_end(table);
+            table.held = held;
+            ox::sort(table);
+            flow_state.mods = &table;
+            flow_state.mods_cells = cells;
+            flow_state.mods_edited = false;
+        },
+        nb::arg(), nb::arg(), nb::arg(), nb::arg(), nb::arg("held") = false);
+    m.def("flow_mods_state", [] {
+        nb::list on;
+        for (uint32_t i = 0; flow_state.mods && i != flow_state.mods->files; ++i) {
+            const open_xy::Row& r = flow_state.mods->rows[flow_state.mods->order[i]];
+            if (open_xy::on(r)) on.append(nb::bytes(r.id, std::strlen(r.id)));
+        }
+        return nb::make_tuple(unsigned(flow_state.mods_selected), on, bool(flow_state.mods_edited),
+                              text_or_empty(flow_state.mods_line));
     });
     // a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill and the pack's page's row.
     m.def("flow_hold_step", [](unsigned ms) { return unsigned(menu::hold_step(flow_state, ms)); });

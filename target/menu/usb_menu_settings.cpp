@@ -5,6 +5,7 @@
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_pack_list_save.hpp"
+#include "menu/usb_menu_open_xy.hpp"
 namespace usb_service {
 // the saved inputs over USB (mods_io config_view, config_set); a build without the menu's state: unsupported.
 // There are no mods: CONFIG_GET reports none, and CONFIG_SET takes an empty selection only. CONFIG_GET: u32 version. Reply: u32 status, version, record, count, flags, saving, base NUL,
@@ -337,14 +338,18 @@ uint32_t settings_saving() {
     if (settings_job || (settings_due == 1 && settings_marks())) return 1;
     return settings_due == 2 ? 2u : 0u;
 }
-bool settings_waiting() { return settings_due == 1 && !settings_job && settings_marks(); }
-void settings_now() { settings_left = 1; }
+bool settings_waiting() { return (settings_due == 1 && !settings_job && settings_marks()) || open_xy_waiting(); }
+void settings_now() {
+    settings_left = 1;
+    open_xy_now();
+}
 bool settings_view(xyf::menu::State& s, const char*& line) {
     using xyf::menu::Screen;
     settings_load(); // once A serves (one bounded read)
     const xs::Record& r = settings_record;
     bool changed = false;
     if (content_step(s)) changed = true;
+    if (open_xy_step(s, line)) changed = true;
     if (r.newer && !s.settings_note) {
         s.settings_note = xs::note_newer;
         changed = true;

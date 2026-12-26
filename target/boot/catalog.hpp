@@ -12,6 +12,7 @@ static const uint32_t max_entries = library::max_entries;
 static const uint8_t flag_usable = 1, flag_pending = 2, flag_duplicate = 4, flag_content_missing = 8,
                      flag_invalid_record = 16;
 static const uint8_t flag_mod_set = 32; // an assembled mod set (a generation): never a base
+static const uint8_t flag_loader = 64, flag_no_loader = 128; // loads mods from files, or can't (neither: not known)
 struct Item {
     char id[32], name[48], version[32];
     uint8_t kind, flags;                             // flags: 1 usable, 8 content not installed, 16 bad metadata,

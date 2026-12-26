@@ -2,6 +2,7 @@
 #define XYF_MENU_HPP
 #include <stdint.h>
 #include "boot/catalog.hpp"
+#include "content/open_xy_mods.hpp"
 #include "records/settings.hpp"
 // XY Forever menu logic (processor b): a pure state machine. Keys in, an
 // action out, and a model the UI pages draw. No stock calls, no I/O.
@@ -37,8 +38,21 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // setting's own page (Screen::setting); settings.hpp. Every build has them.
 // content: the Content page (the content packs); pack: a pack's own page. changes: what the
 // next boot changes (changes.hpp), a row each. firmware: the bases (base switching). uninstall: About's Uninstall
-// row's own page (a Settings page). The simulator's log gives the numbers (its tests read them).
-enum class Screen : uint32_t { main = 0, settings = 3, setting, content, pack, changes, section, firmware, uninstall };
+// row's own page (a Settings page). mods: Open-XY's mods; mod: a mod's own page. The simulator's log gives the numbers
+// (its tests read them).
+enum class Screen : uint32_t {
+    main = 0,
+    settings = 3,
+    setting,
+    content,
+    pack,
+    changes,
+    section,
+    firmware,
+    uninstall,
+    mods,
+    mod
+};
 enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
@@ -57,9 +71,16 @@ enum class Action : uint32_t {
 };
 // Main menu rows, in order. No MTP mode row (MTP is always on with the composite USB device). No Info
 // row (Settings' About). No Uninstall row on home (it is About's last row, and the web app's).
-// (the redesign): home is firmware, content, changes (only while the next boot changes something) and settings,
+// (the redesign): home is firmware, content, mods, changes (only while the next boot changes something) and settings,
 // each with its value; m4 boots, SHIFT + m4 applies the changes and stays.
-enum MainItem : uint32_t { item_firmware = 0, item_content = 1, item_changes = 2, item_settings = 3, main_items = 4 };
+enum MainItem : uint32_t {
+    item_firmware = 0,
+    item_content = 1,
+    item_mods = 2,
+    item_changes = 3,
+    item_settings = 4,
+    main_items = 5
+};
 // what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not set yet (start());
 // waiting: the first 400 ms of A's mount (the first row stays blank: a normal library arrives in about
@@ -139,6 +160,18 @@ struct State {
     uint32_t pack_count, pack_selected, pack_fact, pack_op;
     uint32_t hold_since, hold_fill;
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
+    // the Mods page (Screen::mods: Open-XY's mods, name . on/off . kind) and a mod's own page (Screen::mod: its facts).
+    // The caller (usb_menu_open_xy.cpp) sets every pass: mods (0 until they are read), mods_cells (room to draw the
+    // rows: too many for the stack), mods_note (a save's line). The keys turn a mod in the table itself, so no click is
+    // lost while storage works, and set mods_edited (the caller saves the change and clears it) and mods_line (why a
+    // mod can't be turned on).
+    open_xy::Table* mods;
+    void* mods_cells;
+    const char* mods_note;
+    const char* mods_line;
+    char mods_text[open_xy::problem_bytes];
+    uint32_t mods_selected, mod_fact;
+    bool mods_edited;
     // what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
     // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
     // entry, 4 none, 5 the upgrade entry, 6 OS 1.2.1 with incomplete factory content, 7 failed check,
@@ -185,6 +218,32 @@ static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, ve
 static const uint32_t hold_ms = 1200, hold_steps = 12;
 // the most bases listed: the whole library (the page scrolls).
 static const uint32_t max_bases = catalog::max_entries;
+// the most mods listed, in three columns; a mod's own page: on/off, kind, version.
+static const uint32_t mods_columns = 3, mod_facts = 3;
+// The selected mod (0: none, or not read yet).
+inline open_xy::Row* selected_mod(const State& s) {
+    return s.mods && s.mods_selected < s.mods->files ? &s.mods->rows[s.mods->order[s.mods_selected]] : 0;
+}
+// A mod's page: on/off, kind, and its version when it has one.
+inline uint32_t mod_rows(const State& s) {
+    const open_xy::Row* r = selected_mod(s);
+    return r && open_xy::has_version(*r) ? mod_facts : mod_facts - 1;
+}
+// The firmware the next boot starts (0: none chosen), as home's firmware row names it.
+inline const catalog::Item* next_startup(const State& s) {
+    if (s.firmware || s.unchosen) return s.firmware;
+    return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
+}
+// Whether firmware loads mods from files: an Open-XY whose record says so; one whose record doesn't say (added before it
+// could, or by xyf dev) while there are mod files (mods: 0 not read yet).
+inline bool loads_mods(const catalog::Item* firmware, const open_xy::Table* mods) {
+    if (!firmware || firmware->kind != store::kind_open_xy || (firmware->flags & catalog::flag_no_loader)) return false;
+    return (firmware->flags & catalog::flag_loader) || (mods && mods->files);
+}
+// The next Open-XY start loads it, or no longer does.
+inline bool mod_changes(const State& s, const open_xy::Row& r) {
+    return loads_mods(next_startup(s), s.mods) && !open_xy::fixed(*s.mods) && open_xy::on(r) != open_xy::was(r);
+}
 inline bool pack_deletable(const State& s) { return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags; }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
 // (the band gone) the uninstall (uninstall). redraw when the fill changed. A rescan keeps the hold.

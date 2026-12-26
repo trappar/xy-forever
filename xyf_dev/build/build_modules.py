@@ -4,7 +4,7 @@ TFW_CHECK_MODULES = ('tfw_check', 'tfw', 'tfw_signature', 'p224', 'aes', 'zip')
 JSON_MODULES = ('json',)
 TFW_TARGET_MODULES = ('otp_keys', 'tfw_device_check', 'tfw_import_source')
 PACK_MODULES = ('pack_manifest',)  # content packs' vendor manifests (sound_pack_archive.hpp)
-MENU_STATE_MODULES = ('mods', 'mods_view', 'mods_io')
+MENU_STATE_MODULES = ('mods', 'mods_view', 'mods_io', 'open_xy_mods')
 # The USB service's translation units (target/menu/usb_menu*.cpp): built and linked together, each with its defines.
 USB_MENU_MODULES = (
     'usb_menu',
@@ -27,6 +27,7 @@ USB_MENU_MODULES = (
     'usb_menu_pack_plan',
     'usb_menu_pack_take',
     'usb_menu_settings',
+    'usb_menu_open_xy',
     'usb_menu_mods_page',
     'usb_menu_pack_list',
     'usb_menu_pack_list_save',

@@ -230,6 +230,7 @@ bool menu_state(xyf::menu::State& a) {
     for (uint32_t i = 0; i != l.count; ++i) {
         const char* t = xch::title(l.rows[i]);
         const char* v = xch::value(l.rows[i]);
+        if (l.rows[i].kind == xch::k_mod && l.rows[i].on && usb_menu::open_xy_mods()->held) v = "on, kept off";
         if (!rows_moved && (!xg::same(t, change_titles[i]) || !xg::same(v, change_values[i]))) rows_moved = true;
         change_titles[i] = t;
         change_values[i] = v;
@@ -241,7 +242,7 @@ bool menu_state(xyf::menu::State& a) {
     a.change_values = change_values;
     a.change_keeps = change_keeps;
     if (a.changes_selected >= l.count) a.changes_selected = l.count ? l.count - 1 : 0;
-    a.pending = waiting || ops || io.config_error || xch::total(l); // a pack change too
+    a.pending = waiting || ops || io.config_error || planned_changes; // a pack change too; not a mod's
     // why a boot is refused, known before any step: the packs to unpack do not fit on the disk (the Content
     // page's figure).
     a.refusal_disk = usb_menu::disk_refusal(); // the packs to unpack: global, whatever the base
@@ -274,7 +275,8 @@ bool menu_state(xyf::menu::State& a) {
         uint32_t marks = 0;
         for (uint32_t i = 0; i != l.count; ++i) {
             const uint32_t k = l.rows[i].kind;
-            marks |= k == xch::k_delete || k == xch::k_pack ? 1u << xyf::menu::item_content :
+            marks |= k == xch::k_mod                        ? 1u << xyf::menu::item_mods :
+                     k == xch::k_delete || k == xch::k_pack ? 1u << xyf::menu::item_content :
                      k == xch::k_startup || k == xch::k_base_delete || k == xch::k_base_import ?
                                                               1u << xyf::menu::item_firmware :
                                                               0u; // other changes: the Changes row
@@ -602,6 +604,7 @@ const char* undo_change(uint32_t row, bool& done) {
         if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the change.";
         break;
     }
+    case xch::k_mod: usb_menu::mod_undo(r.ref, !r.on); break;
     case xch::k_startup: { // the base the last boot started, picked again (saved once quiet, as a pick)
         const char* was = last_startup();
         const uint32_t i = was ? index_of(was) : ~0u;

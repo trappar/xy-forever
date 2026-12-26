@@ -83,7 +83,7 @@ bool fat_temp_path(const char* target, const char* name, char* out) {
 #include "spans/span_check.hpp"
 #include "ui/key_ui.hpp"             // where B waits
 namespace xy_forever { namespace file_client {
-volatile uint32_t library_touched XYF_DATA = 0;
+volatile uint32_t library_touched XYF_DATA = 0, mods_touched XYF_DATA = 0;
 namespace {
 using peer_services::Stock121PeerSession;
 typedef unsigned int U32;
@@ -226,6 +226,13 @@ bool library_path(const char* path) {
     }
     return false;
 }
+// Open-XY's own folder, or what holds it (a folder renamed or removed).
+bool mods_path(const char* path) {
+    static const char root[] = "/yaffs2/open-xy";
+    U32 i = 0;
+    while (root[i] && path[i] == root[i]) ++i;
+    return !root[i] && (!path[i] || path[i] == '/');
+}
 // A path-class request (the only call site of its builder, behind the policy check). left: only
 // submitted (*left: its session; the caller polls the answer), else A's answer awaited. sent: the bytes that go
 // instead of path (rename_upload's, file_engine::join_upload; path is its target, checked).
@@ -236,7 +243,10 @@ Reply path_request(const char* path, file_engine::Operation policy, U32 op, U32 
     Reply why;
     U32* request = claim(session, why, op);
     if (!request) return why;
-    if (changes(op, argument) && library_path(path)) library_touched = 1;
+    if (changes(op, argument)) {
+        if (library_path(path)) library_touched = 1;
+        else if (mods_path(path)) mods_touched = 1;
+    }
     if (sent) path = sent;                                              // (its target passed the check above)
     place(path);
     stock<0x889f8d22u, void>(request, op, path_copy(), argument, 0u);   // path class (flushes the path)

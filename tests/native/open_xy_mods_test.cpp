@@ -1,0 +1,365 @@
+// target/content/open_xy_mods.cpp: Open-XY's mods as its files say, and settings.json edited in place.
+#include "content/open_xy_mods.hpp"
+#include "doctest.h"
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace xyf::open_xy;
+namespace {
+struct Mods {
+    std::unique_ptr<Table> t{new Table};
+    Mods() { clear(*t); }
+    Table* operator->() { return t.get(); }
+    Table& operator*() { return *t; }
+    Row& operator[](const char* id) {
+        const uint32_t i = row_of(*t, id, uint32_t(std::strlen(id)), false);
+        REQUIRE(i != no_row);
+        return t->rows[i];
+    }
+    void settings(const std::string& s) { read_settings(*t, s.data(), uint32_t(s.size())); }
+    std::string edit(const std::string& s, uint32_t want = e_none, uint32_t room = 40960) {
+        std::string out(room, '?');
+        uint32_t why = 99;
+        const uint32_t n = edit_settings(*t, s.data(), uint32_t(s.size()), &out[0], room, why);
+        CHECK(why == want);
+        CHECK((n != 0) == (want == e_none));
+        return out.substr(0, n);
+    }
+    std::string told(const char* id) {
+        char out[problem_bytes];
+        const char* p = problem(*t, uint32_t(&(*this)[id] - t->rows), unchanged(*t), out);
+        return p ? p : "";
+    }
+};
+void put32(std::string& s, uint32_t at, uint32_t v) {
+    for (int i = 0; i != 4; ++i) s[at + uint32_t(i)] = char(v >> 8 * i);
+}
+std::string package(const std::string& manifest, uint32_t crc = 0x11223344, uint32_t version = 4) {
+    std::string p(32, '\0');
+    p.replace(0, 4, "XYMD");
+    p += manifest + "code";
+    put32(p, 4, version);
+    put32(p, 8, uint32_t(p.size()));
+    put32(p, 12, crc);
+    put32(p, 20, 32);
+    put32(p, 24, uint32_t(manifest.size()));
+    return p;
+}
+std::string manifest(const std::string& id, const std::string& more = "", const std::string& kind = "synth") {
+    return "{\"schema\":\"open-xy.module\",\"schema_version\":1,\"id\":\"" + id + "\",\"kind\":\"" + kind +
+           "\",\"imports\":{\"open-xy\":\"0.5\"}" + more + "}";
+}
+void file(Mods& m, const std::string& id, const std::string& bytes, uint32_t size = 0) {
+    const std::string name = id + ".xymod";
+    REQUIRE(list_file(*m, name.c_str(), uint32_t(name.size()), size ? size : uint32_t(bytes.size())));
+    uint32_t at = 0, n = 0;
+    CHECK(head(m[id.c_str()], reinterpret_cast<const uint8_t*>(bytes.data()), uint32_t(bytes.size()), at, n));
+}
+std::string wrap(const std::string& modules, const std::string& more = "") {
+    return "{\"schema\":\"open-xy.settings\",\"schema_version\":1,\"modules\":" + modules + more + "}";
+}
+std::string status(const std::string& rows, const char* offers = "0.6") {
+    return std::string("{\"schema\":\"open-xy.status\",\"schema_version\":1,\"imports\":{\"open-xy\":\"") + offers +
+           "\"},\"modules\":{" + rows + "}}";
+}
+void statuses(Mods& m, const std::string& audio, const std::string& gui = "") {
+    read_status(*m, 0, audio.data(), uint32_t(audio.size()));
+    read_status(*m, 1, gui.data(), uint32_t(gui.size()));
+    status_end(*m);
+}
+const char* const refused = "\"state\":\"refused\",\"reason\":";
+}
+
+TEST_CASE("the list: names, kinds, order, damaged and misnamed files") {
+    Mods m;
+    list_begin(*m);
+    file(m, "zed", package(manifest("zed", ",\"name\":\"apple pie\",\"version\":\"1.2.0\"")));
+    file(m, "bee",
+         package(manifest("bee", ",\"name\":\"bee\",\"title\":\"Bumble \\\"B\\\" \xc3\xa9\",\"version\":\"0.0.0\"",
+                          "sample")));
+    file(m, "cat", package(manifest("dog")));
+    file(m, "short", "XYMD", 4);
+    file(m, "size", package(manifest("size")), 9999);
+    file(m, "later", package("not json", 7, 5)); // a newer package: only the loader can say
+    file(m, "text", package("{\"schema\":\"open-xy.module\""));
+    CHECK(!list_file(*m, "._zed.xymod", 11, 100));
+    CHECK(!list_file(*m, "notes.txt", 9, 100));
+    CHECK(!list_file(*m, ".xymod", 6, 100));
+    list_end(*m);
+    sort(*m);
+    REQUIRE(m->files == 7);
+    std::string names;
+    for (uint32_t i = 0; i != m->files; ++i) names += std::string(m->rows[m->order[i]].name) + "|";
+    CHECK(names == "apple pie|Bumble \"B\" ?|dog|later|short|size|text|");
+    CHECK(
+        (std::string(m["zed"].version) == "1.2.0" && !m["bee"].version[0] && std::string(m["bee"].kind) == "sampler"));
+    CHECK((m["zed"].crc == 0x11223344 && m["zed"].needs == 5));
+    CHECK(m.told("cat") == "Its file has to be named dog.xymod.");
+    CHECK((m.told("short") == "The file is damaged." && m.told("size") == m.told("text") &&
+           m.told("text") == m.told("short")));
+    CHECK((m.told("later").empty() && m["later"].crc == 7));
+    list_begin(*m); // read again: a file gone leaves the list
+    REQUIRE(list_file(*m, "zed.xymod", 9, 100));
+    list_end(*m);
+    sort(*m);
+    CHECK((m->files == 1 && !m->more));
+}
+TEST_CASE("the list: more files than it shows") {
+    Mods m;
+    list_begin(*m);
+    for (int i = 0; i != 300; ++i) {
+        const std::string name = "m" + std::to_string(i) + ".xymod";
+        list_file(*m, name.c_str(), uint32_t(name.size()), 100);
+    }
+    list_end(*m);
+    sort(*m);
+    CHECK((m->files == max_files && m->more));
+}
+TEST_CASE("the manifest past the first piece") {
+    Mods m;
+    std::string p = package(manifest("far"));
+    list_file(*m, "far.xymod", 9, uint32_t(p.size()));
+    uint32_t at = 0, n = 0;
+    CHECK(!head(m["far"], reinterpret_cast<const uint8_t*>(p.data()), 40, at, n));
+    CHECK((at == 32 && n == p.size() - 36));
+    manifest(m["far"], p.data() + at, n);
+    CHECK((m["far"].problem == p_none && std::string(m["far"].kind) == "synth"));
+}
+
+TEST_CASE("settings: a change keeps everything else byte for byte") {
+    const std::string text =
+        "{\n  \"note\": [1, {\"x\": null}],\n  \"schema\": \"open-xy.settings\", \"schema_version\": 1,\n"
+        "  \"modules\": {\n    \"ape\": { \"enabled\" : true , \"gain\": 1.50e1 },\n    \"bat\": {\"later\": \"\\u00e9\"}\n  },\n"
+        "  \"options\": {\"heap\": 4}\n}\n";
+    Mods m;
+    m.settings(text);
+    CHECK((m->settings == s_ok && on(m["ape"]) && row_of(*m, "bat", 3, false) == no_row));
+    for (const char* id : {"bat", "cow", "dog"}) row_of(*m, id, 3, true);
+    CHECK(!unsaved(*m));
+    CHECK(m.edit(text) == text); // nothing changed
+    turn(m["ape"], false);
+    turn(m["bat"], true);
+    turn(m["cow"], true);
+    turn(m["dog"], true);
+    CHECK(unsaved(*m));
+    std::string want = text;
+    want.replace(want.find("true"), 4, "false");
+    want.replace(want.find("{\"later\""), 1, "{\"enabled\": true, ");
+    want.insert(want.find("\n  },\n  \"options\""),
+                ",\n  \"cow\": {\"enabled\": true},\n  \"dog\": {\"enabled\": true}");
+    const std::string out = m.edit(text);
+    CHECK(out == want);
+    turn(m["dog"], false); // turned while it was written: still to save
+    saved(*m);
+    CHECK((edited(m["dog"]) && !edited(m["cow"]) && !edited(m["ape"])));
+    m.settings(out);       // read again: the unsaved change stays
+    CHECK((edited(m["dog"]) && !on(m["dog"]) && on(m["cow"]) && on(m["bat"]) && !on(m["ape"])));
+    put_back(*m, true);
+    CHECK(!on(m["dog"]));
+    put_back(*m, false);
+    CHECK(on(m["dog"]));
+}
+TEST_CASE("settings: missing, damaged, newer, unreadable") {
+    const std::string one =
+        "{\n \"schema\": \"open-xy.settings\",\n \"schema_version\": 1,\n \"modules\": {\n  \"ape\": {\"enabled\": true}},\n \"options\": {}\n}\n";
+    for (const std::string& text :
+         {std::string(), std::string("{"), std::string("[]"), wrap("[]"), wrap("{}", ",\"options\":3"), wrap("{},"),
+          wrap("{\"a\":{\"enabled\":true}}") + "x",
+          std::string("{\"schema\":\"open-xy.settings\",\"modules\":{\"a\":{\"enabled\":true}}}"),
+          std::string("{\"schema\":\"other\",\"schema_version\":1,\"modules\":{\"a\":{\"enabled\":true}}}")}) {
+        CAPTURE(text);
+        Mods m;
+        row_of(*m, "ape", 3, true);
+        m.settings(text);
+        CHECK(m->settings == (text.empty() ? s_ok : s_damaged));
+        CHECK(!unsaved(*m));
+        turn(m["ape"], true);
+        CHECK(m.edit(text) == one); // starts afresh
+        saved(*m);
+        CHECK(m->settings == s_ok);
+    }
+    Mods m;
+    const std::string newer =
+        "{\"schema\":\"open-xy.settings\",\"schema_version\":2,\"modules\":{\"ape\":{\"enabled\":true}}}";
+    m.settings(newer);
+    CHECK((m->settings == s_newer && fixed(*m) && on(m["ape"])));
+    turn(m["ape"], false);
+    m.edit(newer, e_newer);
+    m.settings(newer);
+    CHECK((on(m["ape"]) && !unsaved(*m)));
+    settings_unread(*m);
+    CHECK((fixed(*m) && !unsaved(*m)));
+    Mods bare; // no modules, no options
+    row_of(*bare, "ape", 3, true);
+    turn(bare["ape"], true);
+    CHECK(
+        bare.edit("{\"schema\":\"open-xy.settings\",\"schema_version\":1 }") ==
+        "{\"schema\":\"open-xy.settings\",\"schema_version\":1,\n \"modules\": {\n  \"ape\": {\"enabled\": true}},\n \"options\": {} }");
+}
+TEST_CASE("settings: Open-XY's limits stop only turning on") {
+    std::string many;
+    for (int i = 0; i != 256; ++i) many += (i ? ",\"m" : "\"m") + std::to_string(i) + "\":{\"enabled\":true}";
+    Mods m;
+    m.settings(wrap("{" + many + "}"));
+    row_of(*m, "one", 3, true);
+    turn(m["one"], true);
+    m.edit(wrap("{" + many + "}"), e_too_many);
+    turn(m["m7"], false); // one off, one on: 256 again
+    m.edit(wrap("{" + many + "}"));
+    std::string values = "[0";
+    for (int i = 0; i != 2100; ++i) values += ",0";
+    const std::string big[] = {
+        wrap("{\"ape\":{\"enabled\":true}}", ",\"options\":{\"v\":" + values + "]}"),
+        wrap("{\"ape\":{\"enabled\":true}}", ",\"options\":{\"v\":\"" + std::string(33000, 'x') + "\"}"),
+        wrap("{\"ape\":{\"enabled\":true}}",
+             ",\"options\":{\"v\":" + std::string(16, '[') + std::string(16, ']') + "}")};
+    for (const std::string& text : big) {
+        Mods n;
+        n.settings(text);
+        REQUIRE((n->settings == s_ok && on(n["ape"])));
+        row_of(*n, "one", 3, true);
+        turn(n["one"], true);
+        n.edit(text, e_too_many);
+        put_back(*n, true);
+        turn(n["ape"], false);
+        n.edit(text);
+    }
+    Mods full; // no room for the text
+    row_of(*full, "one", 3, true);
+    turn(full["one"], true);
+    full.edit("", e_room, 60);
+}
+TEST_CASE("JSON: what is not JSON is damaged") {
+    for (const char* bad : {"{\"a\":01}", "{\"a\":1.}", "{\"a\":+1}", "{\"a\":tru}", "{\"a\":\"\\x\"}",
+                            "{\"a\":\"\\u12g4\"}", "{\"a\":1,}", "{\"a\" 1}", "{\"a\":[1 2]}", "{\"a\":[1,]}",
+                            "{\"a\":\"\n\"}", "{\"a\":}", "{,}", "{\"a\":[}", "{\"a\":"}) {
+        CAPTURE(bad);
+        Mods m;
+        m.settings(wrap("{}", std::string(",\"options\":") + bad));
+        CHECK(m->settings == s_damaged);
+    }
+    Mods m;
+    m.settings(wrap("{}", ",\"options\":{\"a\":[-0.5E+3,[],{},true,false,null,\"\\\\\\\"\\/\\b\\u00Ff\"]}"));
+    CHECK(m->settings == s_ok);
+    m.settings(wrap("{}", ",\"options\":" + std::string(5000, '[')));
+    CHECK(m->settings == s_damaged);
+}
+
+TEST_CASE("the last start: what was on, why a mod did not load") {
+    Mods m;
+    for (const char* id : {"ape", "bat", "cow"})
+        file(m, id, package(manifest(id, std::string(",\"name\":\"") + char(id[0] - 32) + (id + 1) + "\"")));
+    list_end(*m);
+    const std::string all = wrap("{\"ape\":{\"enabled\":true},\"bat\":{\"enabled\":true}}");
+    m.settings(all);
+    statuses(m, "");
+    CHECK((!m->has_status && !unchanged(*m) && was(m["ape"]) && m.told("ape").empty()));
+    const std::string crc = ",\"crc32\":\"11223344\"", none = ",\"crc32\":\"00000000\"",
+                      other = ",\"crc32\":\"99999999\"";
+    const auto row = [](const char* id, const std::string& rest) {
+        return "\"" + std::string(id) + "\":{" + rest + "}";
+    };
+    const std::string fine = row("bat", "\"state\":\"active\",\"reason\":0" + crc) + "," +
+                             row("cow", "\"state\":\"off\",\"reason\":22" + none);
+    const auto last = [&](const std::string& rest, const char* offers = "0.6") {
+        statuses(m, status(row("ape", rest) + "," + fine, offers));
+        return m.told("ape");
+    };
+    CHECK(last("\"state\":\"active\",\"reason\":0" + crc).empty());
+    CHECK((was(m["ape"]) && was(m["bat"]) && !was(m["cow"]) && unchanged(*m)));
+    CHECK(last(refused + std::string("17") + crc) == "There was no memory left for it.");
+    CHECK(last(refused + std::string("17") + other).empty()); // another file then
+    CHECK(last(refused + std::string("3") + none).empty());   // damaged then, a good file now
+    CHECK(last(refused + std::string("1") + none).empty());   // no file then, one now
+    CHECK(last(refused + std::string("3") + crc) == "The file is damaged.");
+    CHECK(last(refused + std::string("7") + crc) == "It was made for an older Open-XY.");
+    CHECK(last(refused + std::string("7") + crc, "0.4") == "It needs a newer Open-XY.");
+    CHECK(last(refused + std::string("7") + crc, "x") == "It was made for another version of Open-XY.");
+    CHECK(last("\"state\":\"off\",\"reason\":25" + none) == "Open-XY started without mods.");
+    CHECK(last("\"state\":\"off\",\"reason\":26" + none) == "Open-XY's mod numbers are damaged.");
+    CHECK(last(refused + std::string("99") + crc) == "It didn't load.");
+    CHECK(last(refused + std::string("29,\"why\":\"conflict:bat\"") + crc) == "It can't run together with Bat.");
+    CHECK(last(refused + std::string("29,\"why\":\"conflict:gone\"") + crc) == "It can't run together with gone.");
+    turn(m["cow"], true); // the other mods changed since: no word on what depends on them
+    CHECK(last(refused + std::string("29,\"why\":\"conflict:bat\"") + crc).empty());
+    CHECK(last(refused + std::string("10") + crc) == "Open-XY can't load this kind of mod.");
+    turn(m["cow"], false);
+    turn(m["ape"], false);
+    CHECK(last(refused + std::string("10") + crc).empty()); // off: nothing to say
+    turn(m["ape"], true);
+    // the other processor's own reason says more than "the other refused it"
+    statuses(m, status(row("ape", refused + std::string("23") + crc) + "," + fine),
+             status(row("ape", refused + std::string("30") + crc) + "," + fine));
+    CHECK(m.told("ape") == "It doesn't fit this Open-XY build.");
+    // skipped after a crash: state.json says which file
+    CHECK(last("\"state\":\"skipped\",\"reason\":24" + none) == "It was skipped after a crash.");
+    REQUIRE(wants_state(*m));
+    const std::string state =
+        "{\"schema\":\"open-xy.state\",\"schema_version\":1,\"skipped\":{\"ape\":{\"crc32\":\"99999999\"}}}";
+    read_state(*m, state.data(), uint32_t(state.size()));
+    CHECK((m.told("ape").empty() && !wants_state(*m)));
+    statuses(m, "", status(row("cow", "\"state\":\"active\",\"reason\":0" + crc))); // the GUI's alone
+    CHECK((was(m["cow"]) && !was(m["ape"])));
+}
+
+TEST_CASE("the records that keep every mod off") {
+    const auto starts = [](const std::string& s) { return starts_held(s.data(), uint32_t(s.size())); };
+    const auto crashes = [](const std::string& s) { return crashes_held(s.data(), uint32_t(s.size())); };
+    const auto starting = [](const char* rest) { return std::string("{\"schema\":\"open-xy.starting\"") + rest + "}"; };
+    CHECK(starts(starting(",\"schema_version\":1,\"attempts\":2")));
+    CHECK(!starts(starting(",\"schema_version\":1,\"attempts\":1")));
+    CHECK(!starts(starting(",\"schema_version\":2")));
+    for (const char* rest :
+         {"", ",\"schema_version\":1", ",\"schema_version\":1,\"attempts\":3", ",\"schema_version\":0"})
+        CHECK(starts(starting(rest))); // a record it can't use
+    CHECK((starts("") && starts("{") && starts("{\"schema\":\"other\",\"schema_version\":2}")));
+    const auto crash = [](const char* rest) {
+        return std::string("{\"schema\":\"open-xy.crash\",\"schema_version\":") + rest + "}";
+    };
+    CHECK((crashes(crash("1,\"unattributed_in_a_row\":2")) && crashes(crash("1,\"unattributed_in_a_row\":3"))));
+    for (const char* rest :
+         {"1,\"unattributed_in_a_row\":1", "1", "1,\"unattributed_in_a_row\":\"2\"", "2,\"unattributed_in_a_row\":2"})
+        CHECK(!crashes(crash(rest)));
+    CHECK((!crashes("") && !crashes("{")));
+    Mods m;
+    file(m, "ape", package(manifest("ape")));
+    CHECK(!m->held);
+    m->held = true;
+    CHECK(m.told("ape").empty());
+    turn(m["ape"], true);
+    CHECK(m.told("ape") == held_line);
+}
+
+TEST_CASE("before Open-XY's first start a change is what the menu turned") {
+    Mods m;
+    for (const char* id : {"ape", "bat", "cow"}) file(m, id, package(manifest(id)));
+    list_end(*m);
+    const auto changed = [&] {
+        std::string ids;
+        for (uint32_t i = 0; i != m->count; ++i)
+            if (on(m->rows[i]) != was(m->rows[i])) ids += m->rows[i].id[0];
+        return ids;
+    };
+    std::string now = wrap("{\"ape\":{\"enabled\":true},\"bat\":{\"enabled\":true}}");
+    m.settings(now);
+    statuses(m, "");
+    CHECK(changed().empty()); // installed, no more
+    turn(m["ape"], false);
+    turn(m["cow"], true);
+    CHECK(changed() == "ac");
+    m.settings(now); // read again to save
+    now = m.edit(now);
+    saved(*m);
+    CHECK(changed() == "ac");
+    m.settings(now); // read again after a computer added a file: the menu's changes stay
+    statuses(m, "");
+    CHECK(changed() == "ac");
+    m.settings(wrap("{\"cow\":{\"enabled\":true},\"dog\":{\"enabled\":true}}")); // a computer turned bat off, dog on
+    CHECK(changed() == "ac");
+    CHECK((!was(m["bat"]) && was(m["dog"]) && was(m["ape"])));
+    statuses(m, status("\"bat\":{\"state\":\"active\",\"reason\":0}")); // a start: compared with that from now on
+    CHECK(changed() == "bcd");
+    m.settings(wrap("{}"));
+    CHECK(changed() == "b");
+}

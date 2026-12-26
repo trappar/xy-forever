@@ -320,6 +320,10 @@ bool settings_view(xyf::menu::State& state, const char*& line);
 // next menu pass starts it, as when the page is left) and waits for it (page_finishing), so it is part of that boot.
 bool settings_waiting();
 void settings_now();
+// The Mods page (usb_menu_open_xy.cpp): Open-XY's mods as read (0 until then); mod_undo: row's on/off as an undo puts it,
+// saved as a turn of its knob.
+const xyf::open_xy::Table* open_xy_mods();
+void mod_undo(uint32_t row, bool on);
 // the setup ended (mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
 // opens at every start and the setup runs again. No question: power-on stays as settings.json says (absent:
 // PLAY held for the menu).

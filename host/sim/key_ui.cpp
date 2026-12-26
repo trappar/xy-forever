@@ -235,7 +235,7 @@ void show(uint32_t screen, const char* status) {
 
 // ---- the end of a pass: the menu's state, logged as it changes; the pause ---------------------------------------------
 
-Shown home_row, changes, rows, home_content, settings_record, knob_stats, pack_page;
+Shown home_row, changes, rows, home_content, settings_record, knob_stats, pack_page, mods_page;
 void log_menu() {
     using xyf::menu::Screen;
     char now[512];
@@ -281,6 +281,26 @@ void log_menu() {
                  "max_moves=%u",
                  k.pass_read, k.frames, k.dropped, k.resyncs, k.skipped, k.idle, k.moves, k.max_read, k.max_moves);
         knob_stats.log(now);
+    }
+    if (app.screen == Screen::mods || app.screen == Screen::mod) { // the selected mod as its page says it
+        namespace ox = xyf::open_xy;
+        char why[ox::problem_bytes];
+        const ox::Row* r = xyf::menu::selected_mod(app);
+        const char* bad =
+            r ? ox::problem(*app.mods, app.mods->order[app.mods_selected], ox::unchanged(*app.mods), why) : 0;
+        const char* line = app.mods_line              ? app.mods_line :
+                           app.mods_note              ? app.mods_note :
+                           app.mods && app.mods->held ? ox::held_line :
+                                                        "";
+        if (!app.mods) snprintf(now, sizeof(now), "mods page: reading");
+        else
+            snprintf(now, sizeof(now), "mods page: %u mods, %u on, settings %u|%s|%s|%s|%s|%s|%s", app.mods->files,
+                     ox::count_on(*app.mods), app.mods->settings, r ? r->id : "", r ? r->name : "", r ? r->kind : "",
+                     !r         ? "" :
+                     ox::on(*r) ? "on" :
+                                  "off",
+                     bad ? bad : "", line);
+        mods_page.log(now);
     }
     // the Content page (the list or a pack's page): reading (no rows yet), then its rows, the line, the budget
     const bool on_packs = app.screen == Screen::content || app.screen == Screen::pack;

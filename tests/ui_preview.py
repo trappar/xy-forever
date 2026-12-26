@@ -2,6 +2,8 @@
 Usage: uv run tests/ui_preview.py [OUTDIR] (mise run preview)  (default: private/xy-forever/previews). Offline only.
        uv run tests/ui_preview.py --web (mise run web-menu): the website's menu screens, WEB_MENUS."""
 
+import json
+import struct
 import sys
 from array import array
 from pathlib import Path
@@ -80,6 +82,54 @@ def web_menu(lib, fb, firmware):
         assert lib.flow_base_selected() == firmware
     lib.flow_draw(fb, b'')
     return pixels(fb)
+
+
+# Open-XY's mods as made-up files (its docs/loadable-standard.md): name, ID, kind.
+MODS = (
+    ('Tide Organ', 'tide', 'synth'),
+    ('Paper Drum', 'paper', 'drum'),
+    ('Grit Box', 'grit', 'effect'),
+    ('Loose Ends', 'loose', 'extension'),
+    ('Quiet Room', 'quiet', 'effect'),
+    ('Night Bus', 'bus', 'synth'),
+    ('Glass Bell', 'glass', 'synth'),
+    ('Slow Clock', 'clock', 'player'),
+    ('Under Water', 'water', 'sample'),
+)
+MOD_CRC = 0x51AB0C12
+
+
+def mod_package(name, mod, kind, version='1.2.0', crc=MOD_CRC):
+    manifest = json.dumps(
+        {'schema': 'open-xy.module', 'schema_version': 1, 'id': mod, 'name': name, 'kind': kind, 'version': version}
+        | {'imports': {'open-xy': '0.5'}}
+    ).encode()
+    head = struct.pack('<4sHHIIIII', b'XYMD', 4, 0, 32 + len(manifest), crc, 0, 32, len(manifest))
+    return head.ljust(32, b'\0') + manifest
+
+
+def mod_settings(on, version=1, **more):
+    modules = {mod: {'enabled': True} for mod in on}
+    return json.dumps({'schema': 'open-xy.settings', 'schema_version': version, 'modules': modules} | more).encode()
+
+
+def mod_status(reasons):
+    """A status file of the last start: ID to reason (0 it loaded, 22 it was off)."""
+    rows = {
+        mod: {'state': {0: 'active', 22: 'off'}.get(why, 'refused'), 'reason': why, 'crc32': '%08x' % MOD_CRC}
+        for mod, why in reasons.items()
+    }
+    return json.dumps(
+        {'schema': 'open-xy.status', 'schema_version': 1, 'imports': {'open-xy': '0.6'}, 'modules': rows}
+    ).encode()
+
+
+def mods_example(lib, settings=None, held=False):
+    files = [(mod.encode(), mod_package(name, mod, kind)) for name, mod, kind in MODS]
+    files[6] = (b'glass', files[6][1][:-4])  # cut short
+    on = ['tide', 'paper', 'loose', 'bus', 'quiet']
+    ran = {'tide': 0, 'paper': 0, 'bus': 0, 'quiet': 10, 'water': 0}
+    lib.flow_mods(settings if settings is not None else mod_settings(on), files, mod_status(ran), b'', held=held)
 
 
 def main():
@@ -203,6 +253,48 @@ def product_previews(lib, fb, out=None):
     lib.flow_packs(packs, facts, b'1890.2 MiB free', b'')
     lib.flow_turn(1, 2)
     save('content-marked.png')
+    # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is bad, one turned on since), a
+    # mod's page with why it did not load, turning on a bad file refused, damaged settings, a newer Open-XY's.
+    start()
+    lib.flow_home(b'Open-XY 0.0.9', 0, 0)
+    row(2)
+    save('mods-reading.png')
+    lib.flow_mods(b'', [], b'', b'')
+    save('mods-none.png')
+    mods_example(lib)
+    save('mods.png')
+    lib.flow_turn(1, 8)
+    save('mods-scrolled.png')
+    lib.flow_turn(1, -3)
+    lib.flow_key(KNOB1)
+    save('mods-page.png')
+    lib.flow_key(M1)
+    lib.flow_turn(1, -9)
+    lib.flow_turn(2, 1)
+    save('mods-bad-file.png')
+    lib.flow_turn(1, 1)  # off the bad file
+    mods_example(lib, settings=b'{')
+    save('mods-damaged.png')
+    mods_example(lib, settings=mod_settings(['tide', 'grit'], version=2))
+    save('mods-newer.png')
+    mods_example(lib, held=True)
+    save('mods-kept-off.png')
+    lib.flow_turn(1, 1)
+    lib.flow_key(KNOB1)
+    save('mods-kept-off-page.png')
+    lib.flow_key(M1)
+    lib.flow_key(M1)
+    mods_example(lib)
+    save('home-mods.png')
+    mods_example(lib, held=True)
+    save('home-mods-kept-off.png')
+    mods_example(lib)
+    # home with the Changes row a mod's change adds
+    lib.flow_home(b'Open-XY 0.0.9', 1 << 2, 1)
+    save('home-mods-change.png')
+    lib.flow_changes([(b'Loose Ends', b'on', b' stays off.')])
+    row(3)
+    save('changes-mod.png')
     # Changes: each change and its new value; m4 undoes the selected one.
     start(2)
     lib.flow_changes([(b'Douglas Carr', b'on', b' stays off.'), (b'Old pack', b'delete', b' is kept.')])
@@ -211,7 +303,7 @@ def product_previews(lib, fb, out=None):
     # Settings: a section's settings and values, About's facts, a section's page, a setting's page (its values and what
     # the selected one does), the screen saver's.
     start()
-    row(2)
+    row(3)
     lib.flow_turn(1, 1)
     save('settings.png')
     lib.flow_turn(1, 2)
@@ -230,7 +322,7 @@ def product_previews(lib, fb, out=None):
     # Uninstall (About's last row): what it does, holding m4 (the band), its progress screen (each step's count;
     # a moment between counts holds the bar, no count), its failed end.
     start()
-    row(2)
+    row(3)
     lib.flow_turn(1, 3)
     lib.flow_turn(2, 4)
     lib.flow_key(KNOB2)

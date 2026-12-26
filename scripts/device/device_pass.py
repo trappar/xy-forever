@@ -145,7 +145,7 @@ RANGES = 8
 # RGB, filter none) of the menu's frame (target/ui/frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
 # firmware, content, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
 # an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The content row is row 1.
-HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 49, 23, 2, 1
+HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 5, 49, 23, 2, 1
 HOME_BAND = (46, 166)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
 ACCENT = bytes((255, 154, 24))  # frame tone::accent (0xfcc3): the orange dots and the changes count
 # Protocol stage (docs/PROTOCOL.md).

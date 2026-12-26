@@ -40,8 +40,10 @@ Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/e
 3. `state.json`: a machine the OP-XY has no numbers for gets those in `layout.json` (`machines`), so projects made with an earlier build find it. Numbers already there stay; one that another mod has, or whose page is the OS's own, is left for the loader to give. A damaged or newer file, or a `state.damaged.json` without a `state.json`, is left alone.
 4. `settings.json` last: the ZIP's mods get `enabled: true`; other modules, options and unknown fields are kept. A newer `schema_version` is left as it is and reported. A missing or unreadable file starts afresh, as in Open-XY's own merge.
 
-Open-XY's own site keeps a copy (`state.previous.json`, `settings.previous.json`) while it replaces either file. One left by an interrupted send is what XY Forever goes on from when the file itself is missing or damaged; it is deleted once the new file is written.
+Open-XY's own site keeps a copy (`state.previous.json`, `settings.previous.json`) while it replaces either file. One left by an interrupted send is what XY Forever goes on from when the file itself is missing or damaged; the website and `xyf` delete it once the new file is written, the menu (`settings.json` alone) leaves it.
 
 The website's [Mods page](../../web/docs/device.md#mods) writes `modules/<id>.xymod` and `settings.json` for `.xymod` files added there and for its switches, by the same rules.
+
+The menu's Mods page (`target/menu/usb_menu_open_xy.cpp`; the files' rules: `target/content/open_xy_mods.cpp`) writes `settings.json` alone, with the config job. It edits the text it has just read, so everything else in the file stays byte for byte. It reads each package's header and manifest once a menu start, and again after a write in `open-xy/`. It says when one of the records above keeps every mod off, by the website's rules, and deletes none.
 
 `xyf dev <zip>` sends the mods, `state.json` and `settings.json` before the build, which boots as soon as it is on the OP-XY; they stay there after the one boot.

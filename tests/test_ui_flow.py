@@ -14,7 +14,7 @@ PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu P
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
 M1, M3, M4 = 6, 8, 9  # the buttons under the screen
-FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # menu MainItem
+FIRMWARE, CONTENT_ROW, MODS_ROW, CHANGES, SETTINGS_ROW = range(5)  # menu MainItem
 
 
 class UiFlowTest(unittest.TestCase):
@@ -44,9 +44,9 @@ class UiFlowTest(unittest.TestCase):
         dp = test_device_pass.dp
         lib = self.lib
         lib.flow_start(1)
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0)
+        lib.flow_home(b'Open-XY 0.0.9', 0, 0)
         lib.flow_turn(1, -9)
-        for row in range(3):
+        for row in range(4):
             lib.flow_draw(self.fb, b'')
             self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(shot(dp, self.fb), r)], [row])
             lib.flow_turn(1, 1)
@@ -106,13 +106,18 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_home(b'', 0, 0)
 
     def test_home_and_settings_rows(self):
-        """Home is firmware, content, settings (no Mods row), Settings has no mods section, SHIFT + m4 does
-        nothing without changes and applies them with some; every page still draws."""
+        """Home is firmware, content, mods (only while an Open-XY starts next), settings, Settings has no mods section,
+        SHIFT + m4 does nothing without changes and applies them with some; every page still draws."""
         self.lib.flow_start(1)
         self.drawn()
-        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, CONTENT_ROW))
-        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
-        self.assertEqual((self.lib.flow_turn(1, -1), self.lib.flow_selected()), (REDRAW, CONTENT_ROW))
+        for row in (CONTENT_ROW, SETTINGS_ROW):
+            self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, row))
+        self.lib.flow_turn(1, -9)
+        self.lib.flow_home(b'Open-XY 0.0.9', 0, 0)
+        self.drawn()
+        for row in (CONTENT_ROW, MODS_ROW, SETTINGS_ROW):
+            self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, row))
+        self.assertEqual((self.lib.flow_turn(1, -1), self.lib.flow_selected()), (REDRAW, MODS_ROW))
         self.lib.flow_hold(SHIFT, 1)
         self.assertEqual(self.lib.flow_key(M4), NONE)
         self.lib.flow_home(b'OP-XY 1.2.1', 1 << CONTENT_ROW, 1)
@@ -145,7 +150,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_start(1)
         self.lib.flow_settings(b'')
         self.lib.flow_settings_rows(1, 0, 0)
-        self.assertEqual((self.open_row(2), self.lib.flow_screen()), (REDRAW, SETTINGS))  # Settings, the last row
+        self.assertEqual((self.open_row(3), self.lib.flow_screen()), (REDRAW, SETTINGS))  # Settings, the last row
         save('settings.png')
         for _ in range(4):  # start-up, usb, screen, about: each section's settings and their values
             for power_on in range(2):
@@ -352,7 +357,7 @@ class UiFlowTest(unittest.TestCase):
             (b'screen saver', b'off', b' stays 5 min.'),
         ]
         self.lib.flow_changes(rows)
-        self.assertEqual((self.open_row(CHANGES), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
+        self.assertEqual((self.open_row(CHANGES - 1), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
         save('changes.png')
         self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # the base: the caller says why
         self.assertEqual(self.lib.flow_change_state(), (0, 0, False))

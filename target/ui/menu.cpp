@@ -47,7 +47,7 @@ const char* boot_label(const State& s) {
 }
 
 const char* main_label(const State&, uint32_t item) {
-    static const char* const names[main_items] = {"firmware", "content", "changes", "settings"};
+    static const char* const names[main_items] = {"firmware", "content", "mods", "changes", "settings"};
     return item < main_items ? names[item] : "";
 }
 
@@ -55,13 +55,14 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     uint32_t n = 0;
     rows[n++] = item_firmware;
     rows[n++] = item_content;
+    if (loads_mods(next_startup(s), s.mods)) rows[n++] = item_mods; // only while what starts next can load them
     if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
     rows[n++] = item_settings;
     return n;
 }
 
 uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
-    uint32_t at = 0; // a row gone (changes, its last change undone): the one before it (content), not settings
+    uint32_t at = 0; // a row gone (changes, its last change undone; mods, another firmware picked): the one before it
     for (uint32_t i = 0; i != n; ++i)
         if (rows[i] <= s.main_selected) at = i;
     return at;
@@ -261,6 +262,43 @@ Action content_key(State& s, uint32_t k) {
     if (turn && !(f & pf_marked) && forward == ((f & pf_on) != 0)) return Action::none; // already so
     return pack_toggle(s);
 }
+// The selected mod turned on or off, or why not. Its file's own problem stops turning it on only.
+Action mod_turn(State& s, open_xy::Row& r, bool to) {
+    s.mods_line = 0;
+    if (open_xy::fixed(*s.mods))
+        s.mods_line = s.mods->settings == open_xy::s_newer ? "Open-XY's settings are from a newer version." :
+                                                             "Open-XY's settings can't be read.";
+    else if (to && r.problem)
+        s.mods_line = open_xy::problem(*s.mods, s.mods->order[s.mods_selected], false, s.mods_text);
+    else {
+        open_xy::turn(r, to);
+        s.mods_edited = true;
+    }
+    return Action::redraw;
+}
+// Mods (name . on/off . kind) and a mod's own page (fact . value), by the Content page's keys: knob 1 turns the list,
+// its push opens the mod's page; knob 2 turns it on or off (its push steps it). m1 back. Nothing deletes a mod here.
+Action mods_key(State& s, uint32_t k) {
+    const bool list = s.screen == Screen::mods;
+    if (k == key_track1) {
+        s.screen = list ? Screen::main : Screen::mods;
+        s.mods_note = 0;
+        return Action::redraw;
+    }
+    open_xy::Row* const r = selected_mod(s);
+    if (!r) return Action::none;
+    if (knob1_turn(k))
+        return list ? clamp_turn(s.mods_selected, s.mods->files - 1, k) : clamp_turn(s.mod_fact, mod_rows(s) - 1, k);
+    if (k == key_knob1 && list) {
+        s.screen = Screen::mod;
+        s.mod_fact = 0;
+        return Action::redraw;
+    }
+    const bool turned = (k & key_turn) && turn_knob(k) == 2, forward = (k & ~(key_turn | knob_bits)) == key_plus;
+    if ((!turned && k != key_knob1 + 1) || (!list && s.mod_fact)) return Action::none;
+    const bool to = turned ? forward : !open_xy::on(*r);
+    return to == open_xy::on(*r) ? Action::none : mod_turn(s, *r, to);
+}
 }
 
 namespace {
@@ -332,6 +370,11 @@ Action home_key(State& s, uint32_t k) {
         s.pack_op = pack_op_none;
         s.pack_result = 0;
         return Action::redraw;
+    case item_mods: // (read in the background since the menu started)
+        s.screen = Screen::mods;
+        s.mods_selected = 0;
+        s.mods_note = 0;
+        return Action::redraw;
     case item_changes:
         s.screen = Screen::changes;
         s.changes_selected = 0;
@@ -371,10 +414,11 @@ Action key(State& s, uint32_t k, bool pressed) {
     if (!pressed) return Action::none;
     s.pressed = true; // a failure's line stays until a key: the caller's home line, the pages' own here
     s.settings_note = 0;
-    s.pack_result = s.changes_note = s.base_note = 0;
+    s.pack_result = s.changes_note = s.base_note = s.mods_line = 0;
     if (s.screen == Screen::main) return home_key(s, k);
     if (in_settings(s.screen)) return settings_key(s, k);
     if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
+    if (s.screen == Screen::mods || s.screen == Screen::mod) return mods_key(s, k);
     if (s.screen == Screen::changes) return changes_key(s, k);
     if (s.screen == Screen::firmware) return firmware_key(s, k);
     return Action::none;

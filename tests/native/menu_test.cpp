@@ -46,10 +46,11 @@ TEST_CASE("menu state machine") {
     menu::start(s, &cat);
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_firmware));
     REQUIRE(!strcmp(menu::boot_label(s), "OP-XY 1.2.1"));
-    // home is firmware, content, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
+    // home is firmware, content, (mods, changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
     // - / +, the other knobs and m1-m3 do nothing here.
-    REQUIRE((menu::main_items == 4 && menu::item_content == 1 && menu::item_changes == 2 && menu::item_settings == 3 &&
-             !strcmp(menu::main_label(s, menu::item_content), "content")));
+    REQUIRE((menu::main_items == 5 && menu::item_content == 1 && menu::item_changes == 3 && menu::item_settings == 4 &&
+             !strcmp(menu::main_label(s, menu::item_content), "content") &&
+             !strcmp(menu::main_label(s, menu::item_mods), "mods")));
     REQUIRE(press(s, m4) == Action::continue_boot);
     for (uint32_t k : {uint32_t(menu::key_play), uint32_t(menu::key_stop), uint32_t(menu::key_minus),
                        uint32_t(menu::key_plus), uint32_t(menu::key_track1), uint32_t(menu::key_track1 + 1),
@@ -66,17 +67,51 @@ TEST_CASE("menu state machine") {
     REQUIRE(turn(s, 2, 1) == Action::none);
     s.base_marks = 0;
     s.firmware = &cat.items[2];
+    // the mods row only while an Open-XY that loads them starts next: it comes and goes as knob 2 picks, a selection on it moves to
+    // the row before it; none chosen: no row
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 3); // no changes: no Changes row
+    REQUIRE((menu::home_rows(s, rows) == 3 && rows[2] == menu::item_settings));
+    cat.items[0].kind = store::kind_open_xy;
+    cat.items[0].flags |= catalog::flag_loader;
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && menu::home_rows(s, rows) == 4 && rows[2] == menu::item_mods));
+    s.main_selected = menu::item_mods;
+    for (uint8_t kind : {store::kind_unknown, store::kind_official, store::kind_unverified, store::kind_custom}) {
+        cat.items[0].kind = kind;
+        REQUIRE((menu::home_rows(s, rows) == 3 && menu::home_index(s, rows, 3) == 1));
+    }
+    // an Open-XY whose record says it can't load them: never; one that doesn't say: once there are mod files
+    cat.items[0].kind = store::kind_open_xy;
+    static open_xy::Table mods;
+    open_xy::clear(mods);
+    for (uint32_t files : {0u, 2u}) {
+        mods.files = files;
+        s.mods = &mods;
+        cat.items[0].flags = catalog::flag_usable | catalog::flag_no_loader;
+        REQUIRE(menu::home_rows(s, rows) == 3);
+        cat.items[0].flags = catalog::flag_usable;
+        REQUIRE(menu::home_rows(s, rows) == (files ? 4 : 3));
+        s.mods = 0; // not read yet
+        REQUIRE(menu::home_rows(s, rows) == 3);
+    }
+    s.firmware = 0;
+    s.unchosen = true;
+    REQUIRE(menu::home_rows(s, rows) == 3);
+    s.unchosen = false;
+    s.firmware = &cat.items[2];
+    s.main_selected = menu::item_firmware;
+    cat.items[2].kind = store::kind_open_xy;
+    cat.items[2].flags |= catalog::flag_loader;
+    REQUIRE(menu::home_rows(s, rows) == 4); // no changes: no Changes row
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::none)); // knob 2: the firmware row's only
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // past changes
     REQUIRE((turn(s, 1, 1) == Action::none && s.main_selected == menu::item_settings));
     s.changes_count = 2;                     // the Changes row comes: knob 1 stops on it
     REQUIRE(
-        (menu::home_rows(s, rows) == 4 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
+        (menu::home_rows(s, rows) == 5 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
     s.changes_count = 0; // and goes (its last change undone): the selection is the row before it, not settings
-    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 1 && rows[1] == menu::item_content));
+    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 2 && rows[2] == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // turns on from there
     s.main_selected = menu::item_firmware;
     // SHIFT + m4 does nothing while the next boot changes nothing (the picks taken).
@@ -453,21 +488,24 @@ TEST_CASE("Firmware: a full library, every entry a row (knob 1, its push, m4, ho
              s.settings_picked == 1u << settings::row_saver && s.setting_value[settings::row_saver] == 4));
 }
 
-TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") {
+TEST_CASE("home and Settings rows: no mods section, no safe boot") {
     cat.count = 1;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
-    cat.items[0].flags = 1;
+    cat.items[0].flags = catalog::flag_usable | catalog::flag_loader;
+    cat.items[0].kind = store::kind_open_xy;
     menu::State s;
     menu::start(s, &cat);
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 3);
-    REQUIRE((rows[0] == menu::item_firmware && rows[1] == menu::item_content && rows[2] == menu::item_settings));
+    REQUIRE(menu::home_rows(s, rows) == 4);
+    REQUIRE((rows[0] == menu::item_firmware && rows[1] == menu::item_content && rows[2] == menu::item_mods &&
+             rows[3] == menu::item_settings));
     s.changes_count = 1;
-    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_changes));
+    REQUIRE((menu::home_rows(s, rows) == 5 && rows[3] == menu::item_changes));
     s.changes_count = 0;
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings));
     REQUIRE((shift_m4(s) == Action::none && !s.note)); // SHIFT + m4, nothing to apply: nothing (no label, no note)
     REQUIRE(press(s, m4) == Action::continue_boot);
@@ -479,7 +517,7 @@ TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") 
     REQUIRE(turn(s, 1, 1) == Action::none);
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.settings_section == settings::section_screen));
     menu::rescan(s, &cat);
-    REQUIRE(menu::home_rows(s, rows) == 3);
+    REQUIRE(menu::home_rows(s, rows) == 4);
 }
 
 TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; a failure stays until a key") {

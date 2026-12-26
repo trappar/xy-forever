@@ -356,15 +356,14 @@ void content_status(uint8_t seq, U32 want) {
 // (settle_begin), which would end the job's writes midway (e_write, status storage).
 
 static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below the save-log workspace");
-U32 config_begin(const char* text, U32 length, const char* id, const char* path) {
+static U32 record_begin(const uint8_t* bytes, U32 length, const char* id, const char* path) {
     stop_idle_gc();
     if (job_running() || closing || content_holds() XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (!a_serving()) return P::s_link;
-    if (!length || length > xyf_core::json::document_bytes) return P::s_bad_request;
     U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok || (code = enter_writes()) != P::s_ok) return code;
     ConfigSlot& g = gslot();
-    for (U32 i = 0; i != length; ++i) g.text[i] = text[i];
+    g.bytes = bytes;
     g.path = path;
     g.length = length;
     g.put.step = 0;
@@ -381,6 +380,17 @@ U32 config_begin(const char* text, U32 length, const char* id, const char* path)
     if (save_active && xt::same(path, xg::path)) save_lap(xl::p_config); // a Save's record
     return P::s_ok;
 }
+U32 config_begin(const char* text, U32 length, const char* id, const char* path) {
+    if (!length || length > xyf_core::json::document_bytes) return P::s_bad_request;
+    ConfigSlot& g = gslot();
+    const U32 code = record_begin(reinterpret_cast<const uint8_t*>(g.text), length, id, path);
+    if (code == P::s_ok) // (the slot is this job's from here on)
+        for (U32 i = 0; i != length; ++i) g.text[i] = text[i];
+    return code;
+}
+U32 config_begin_large(const uint8_t* bytes, U32 length, const char* path) {
+    return record_begin(bytes, length, "", path);
+}
 // The job's default is the default already: A writes none.
 static bool default_already(const ConfigSlot& g) {
     const xyf::catalog::Catalog* catalog = xyf_boot::catalog();
@@ -388,7 +398,7 @@ static bool default_already(const ConfigSlot& g) {
            xyf::state_write::id_hash(catalog->items[catalog->default_index].id) == g.hash;
 }
 static void config_step(ConfigSlot& g) {
-    const int r = xyf::records::replace(g.put, g.io, g.path, reinterpret_cast<const uint8_t*>(g.text), g.length);
+    const int r = xyf::records::replace(g.put, g.io, g.path, g.bytes, g.length);
     if (r == xyf::records::replace_more) return;
     g.step = cg_closing;
     if (r < 0) { // nothing more is written

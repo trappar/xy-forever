@@ -25,8 +25,8 @@ The menu works like the OP-XY's own screens. Each page labels what the four butt
 ## Home
 
 One row per part of your setup, with its value: **firmware** (the startup firmware), **content** (packs on),
-**changes** (only while there are any) and **settings**. An orange dot after a row means the next boot changes
-something there.
+**mods** (Open-XY's mods on; only while the startup firmware can load them), **changes** (only while there are any) and
+**settings**. An orange dot after a row means the next boot changes something there.
 
 With no startup firmware chosen, the firmware row says **choose a firmware**: turn knob 2 on it to pick one. Until you
 do, m4 starts nothing and a plain power-on opens the menu. The first firmware you add to an OP-XY that has none is
@@ -74,10 +74,33 @@ To add a pack, use the [website](website.md#content), or copy its `.tfw` file in
 The OP-XY holds up to 24 packs, those in the inbox included.
 Turning a pack off never deletes it.
 
+## Mods
+
+The mods Open-XY loads from files of their own ([`.xymod`](open-xy.md#builds-with-loadable-mods)), each on or off, with
+what kind it is. The row is on home only while the startup firmware is an Open-XY build that can load them; your mods and
+their settings stay as they are meanwhile. For a build added before XY Forever noted that, the row shows once you have
+mods.
+
+- **Knob 1** moves through the mods; its push opens a mod's page (kind, version).
+- **Knob 2** turns the selected mod on (clockwise) or off (anticlockwise); a push flips it.
+
+A change is saved by itself and nothing restarts: Open-XY loads it the next time it starts. Until then the mod has an
+orange dot and a row on **changes**. Mods added before Open-XY's first start don't count as changes.
+
+A mod that is on but wasn't loaded the last time Open-XY started says **didn't load**, and a damaged or misnamed file
+says **bad file**; the mod's page says why. A bad file can't be turned on.
+
+After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every mod
+off. The page says so, and mods that are on say **kept off**. Turn off any mod you suspect, then let the rest load again on the
+[website](website.md#mods).
+
+To add mods, use the [website](website.md#mods), or copy the files into `open-xy/modules/` on the OP-XY. The menu never
+deletes one. If a newer Open-XY wrote the mod settings, the page shows them but changes nothing.
+
 ## Changes
 
-Lists what the next boot will change: the firmware to switch to, packs to turn on, off or delete. **m4** on a row
-undoes that change. If a boot was stopped part way, only what's left is listed.
+Lists what the next boot will change: the firmware to switch to, packs to turn on, off or delete, mods to turn on or
+off. **m4** on a row undoes that change. Mods are listed only while the startup firmware is an Open-XY. If a boot was stopped part way, only what's left is listed.
 
 ## Booting and progress
 
