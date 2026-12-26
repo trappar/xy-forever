@@ -470,8 +470,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {help(
             4,
             <p className="m-0">
-              The setup copies OS 1.2.1 inside your <OpXy />, which may take a while. If it stopped, switch your{' '}
-              <OpXy /> off and on: it goes on where it stopped.
+              The setup is copying OS 1.2.1 inside your <OpXy />. If it stops, switch your <OpXy /> off and on. You
+              don’t need to hold anything: the XY Forever menu opens by itself and goes on with the setup.
             </p>,
           )}
         </Step>
