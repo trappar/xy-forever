@@ -152,6 +152,7 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cut_body", &shared->cut_body},
                       {"unmount_ms", &shared->unmount_ms},
                       {"rw_mount_ms", &shared->rw_mount_ms},
+                      {"scan_ms", &shared->scan_ms},
                       {"needs_repair", &shared->needs_repair},
                       {"no_checkpoint", &shared->no_checkpoint},
                       {"rename_fault", &shared->rename_fault},

@@ -30,7 +30,7 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
 const char* storage_detail(uint32_t storage) {
     switch (storage) {
     case storage_starting: return "storage is starting";
-    case storage_checking: return "checking storage";
+    case storage_checking: return "checking storage, one moment"; // beside the logo: nothing longer fits
     case storage_repairing: return "repairing storage";
     case storage_unavailable: return "storage unavailable";
     default: return 0;

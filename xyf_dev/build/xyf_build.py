@@ -88,6 +88,8 @@ STORAGE_CALLS = {
     '889fbffc',
     '889fa848',
     '88a0145e',
+    '88a00c90',
+    '88a00d00',
 }
 # The two of them that read one object (its stat record, its full name): only from storage_server::a_side's wrappers, for
 # a blob A's table found (storage_server_blobs.ipp). CRC gate: the engine's spans (mtp_spans.hpp).
@@ -390,7 +392,7 @@ def write_spans():
     text = target_source('cold_storage.cpp')
     return parse_spans(
         text[text.index('bool write_identity() {') : text.index('Result Stock121ReadOnlySession::begin_fresh(')],
-        10,
+        12,
         'Write',
     )
 

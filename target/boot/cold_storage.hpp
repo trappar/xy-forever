@@ -114,8 +114,8 @@ public:
     // the stock media callbacks -> mount RW, and leave it mounted read-write
     // for the stock posix layer. On failure it returns to the gated, unmounted
     // state (end() ok). close_write_window: unmount RW (yaffs checkpoint) and
-    // re-install the deny gates; then end() as usual. Both change a volume that has its checkpoint in place,
-    // still mounted (cold_storage.cpp writable_in_place, read_only_in_place); so does write_state_slot. A failed RW unmount
+    // re-install the deny gates; then end() as usual. Both change the volume in place, still mounted, where a new mount
+    // would find the same (cold_storage.cpp writable_in_place, read_only_in_place); so does write_state_slot. A failed RW unmount
     // leaves the stage failed (never hand off). step: diagnostics.
     Result open_write_window(U32& step);
     Result close_write_window();

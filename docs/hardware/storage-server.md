@@ -78,9 +78,15 @@ success, without a limit: a lasting eMMC error hangs A until a power cycle. With
 which the position `+0x10c` shows (16 after a written page). While the erased blocks are too few for a
 checkpoint, each write first collects garbage, in at most two passes (`889ff20a`), so this should be rare.
 
-The full unmount and mount still run when the volume has no checkpoint (`+0xec`), when the folders of unlinked and
-deleted objects (`+0xdbc`, `+0xdc0`; a read-write mount empties them, `88a00c90`) are not empty, or when a handle is open
-(`889faffa`). The first change drops the checkpoint (`88a0500a`), so a power cut leaves what it left before.
+Without a checkpoint (`+0xec` 0: after a power cut or another tool's writes) the read-only mount scanned the whole volume
+(4.5-17 s), and a read-write one would scan it again. It gives the same: the mount (`88a020aa`) runs the same scan for
+both, a write it wants fails ours (the deny gates), and in it the flag only skips the last two steps, `88a00c90` (deletes what
+the folders of unlinked and deleted objects hold) and `88a00d00` (objects no folder leads to go to `lost+found`). The
+open calls both, in that order, once the flag and the callbacks are changed.
+
+The full unmount and mount still run when a volume with a checkpoint has something in the folders of unlinked and
+deleted objects (`+0xdbc`, `+0xdc0`), when one without is set to empty `lost+found` (`+0x38`, 0 in stock's), when a handle
+is open (`889faffa`), and when the close can't save a checkpoint. The first change drops the checkpoint (`88a0500a`), so a power cut leaves what it left before.
 
 ## yaffs's garbage collection
 

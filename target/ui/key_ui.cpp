@@ -126,6 +126,14 @@ xyf::mods::Frame mods_frame XYF_DATA = {}; // what the framebuffer holds of the 
 
 // 0 unchecked, 1 display code matches its CRC, 2 refused (never draws).
 volatile uint32_t service_checked XYF_DATA = 0;
+bool display_checked() {
+    if (!service_checked) service_checked = crc_at(spans[0].address, spans[0].bytes) == spans[0].crc ? 1u : 2u;
+    return service_checked == 1u;
+}
+// The display DMA finished and its busy flag clear, for the OS.
+void display_finish() {
+    if (dma_idle(200)) wait_dma();
+}
 
 // ---- B's menu (xy_forever_key_ui, below): the checks before it, the heap around it; its loop: key_ui_menu.ipp
 
@@ -198,8 +206,7 @@ extern "C" void xy_forever_key_ui() {
     // guarded by each transport's open flag, so repeating it is idempotent.
     close_links();
     if (!byte(psoc_open)) r.stages |= stage_closed;
-    // Leave the display DMA finished and its busy flag clear for the OS.
-    if (dma_idle(200)) wait_dma();
+    display_finish();
     r.heap_results |= heap_check(r.heap_brk_after) << 16;
     r.stack_used =
         stack_mark::used(XYF_PTR(const volatile uint32_t*, painted), XYF_PTR(const volatile uint32_t*, stack_top));
@@ -253,8 +260,7 @@ namespace xy_forever { namespace key_ui {
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
 // the display span; never touches the PSoC link. Returns false if not drawn.
 bool service_screen(const char* a, const char* b, const char* c, const char* d) {
-    if (!service_checked) service_checked = crc_at(spans[0].address, spans[0].bytes) == spans[0].crc ? 1u : 2u;
-    if (service_checked != 1u) return false;
+    if (!display_checked()) return false;
     service_lines[0] = a ? a : "";
     service_lines[1] = b ? b : "";
     service_lines[2] = c ? c : "";

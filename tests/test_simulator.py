@@ -605,12 +605,51 @@ class SimulatorTest(Driver, unittest.TestCase):
         new = b'new\n' * 300
         self.assertEqual(self.write(dev, new, BASE + 'log/w/cut.txt')[0], 0)
         self.assertEqual(self.sim.status()['rw_open'], 1)
+        self.sim.set('scan_ms', 12000)
         self.sim.control('power')
-        status = self.wait(lambda s: s['listening'], what='menu with USB after the power cut')
-        self.assertEqual(status['unclean_mounts'], 1)
+        self.wait(lambda s: s['listening'], what='menu with USB after the power cut')
+        self.assertFalse(
+            [x for x in self.sim.log.read_text().splitlines() if 'frame: checking' in x]
+        )  # PLAY: home says it
         dev = self.connect()
+        self.storage_phase(dev, 'up', advance=1000)
         self.assertEqual(dev.read_file(BASE + 'log/w/cut.txt'), (0, new))
+        # the first write after it scans no more: the menu's log here, then its checkpoint
+        self.assertEqual(self.write(dev, b'after\n', BASE + 'log/w/after.txt')[0], 0)
+        self.sim.advance(self.SETTLE_MS + 1000)
+        self.assertEqual(self.wait(lambda s: s['rw_open'] == 0, what='the window closed')['unclean_mounts'], 1)
         self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
+
+    @pytest.mark.sim
+    def test_a_start_that_scans_says_so(self):
+        """A start without PLAY: with a checkpoint nothing is drawn; without one (a power cut) the storage
+        check's screen from 1 s on, then the starting screen."""
+
+        def start():
+            since, ons = len(self.sim.log.read_text().splitlines()), self.sim.status()['power_ons']
+            self.sim.control('power plain')
+            self.wait(lambda s: s['b'] == 'os' and s['power_ons'] > ons, what='the default starting')
+            shown = [
+                x.split('frame: ', 1)[1].split()
+                for x in self.sim.log.read_text().splitlines()[since:]
+                if 'frame: ' in x
+            ]
+            return [(x[0], int(x[2])) for x in shown if x[1] == 'at']
+
+        self.connect(startup_ready=True)
+        self.sim.advance(self.SETTLE_MS + 1000)
+        self.wait(lambda s: s['rw_open'] == 0, what='the window closed')
+        start()  # settles the default's fingerprint
+        clean = start()
+        self.sim.control('power')
+        self.wait(lambda s: s['listening'], what='menu with USB')
+        dev = self.connect(startup_ready=True)
+        self.assertEqual(self.write(dev, b'new', BASE + 'log/w/cut.txt')[0], 0)
+        self.sim.set('scan_ms', 12000)
+        cut = start()
+        self.assertEqual(clean, [])  # the logo stays until the OS draws
+        self.assertEqual([kind for kind, _ in cut], ['checking', 'starting'])
+        self.assertTrue(1000 <= cut[0][1] < 4000 and cut[1][1] >= 12000, cut)  # board time: the start's own first
 
     # -- fault hooks ----------------------------------------------------------------------------
     # B's own file requests end within their bound (file_client.cpp): a silent, slow or

@@ -75,6 +75,7 @@ bool b_ask(Stock121PeerSession& session, U32 value, U32 wait_ms) {
     while (session.busy() && !b_lost && now() - start < wait_ms) {
         b_step(session);
         where.wait();
+        if (!result.storage_ms) key_ui::checking_wait(now() - start);
     }
     if (session.busy() || session.echoes() != before + 1) b_lost = 1;
     // Report (b): when a answered the first command, and the longest wait for an answer.
