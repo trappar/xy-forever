@@ -10,6 +10,8 @@ interface Connection {
   outdated: boolean;
   /** The install handed over: the "XY Forever is installed" dialog shows until closed. */
   installed: boolean;
+  /** A visitor another site sent here (app/from.ts) can go back: XY Forever was there already, or is updated. */
+  ready: 'found' | 'updated' | null;
   /** An uninstall runs: the app stays on the Device page. */
   uninstalling: boolean;
   /** The OS an uninstall restored (stock OS 1.2.1, or the previous OS without a verified stock copy): the app says
@@ -26,6 +28,7 @@ const store = () =>
     client: null,
     outdated: false,
     installed: false,
+    ready: null,
     uninstalling: false,
     restoredOs: null,
     held: false,
@@ -50,6 +53,9 @@ export function remember(): void {
     /* private mode: the live grant only */
   }
 }
+
+/** What the Install page keeps in sessionStorage for a reload (install/checklist.ts). */
+export const INSTALL_KEPT = 'xyf.install';
 
 /** After a port appears, the looks: at once (a look says hello until XY Forever answers, about 0.2 s after its port),
  * then again for one that takes longer. */

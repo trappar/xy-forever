@@ -19,6 +19,22 @@ without a connection leads Home, and connecting there returns to it (a bookmark,
 uninstall's restart keeps its page: they wait for the OP-XY in place. **Disconnect** leads Home; nothing reconnects
 without a click until a reload.
 
+## Sent here by Open-XY
+
+Open-XY links to `/install/?from=open-xy` (its beta: `open-xy-beta`). The name is looked up in `src/app/from.ts`, which
+holds the only addresses this site leads back to; any other name is dropped. It stays in the address through navigation
+and reloads, and changes this, in the same tab:
+
+- Install says so at the top, without the Stable/Canary choice and the header's Connect device.
+- "XY Forever is installed" has **Continue to Open-XY** (also beside the offer of original firmware, in place of Skip
+  for now). XY Forever there already: a dialog with the same button at once. Older than this site: the Device page's
+  update, then the button.
+- Manage has **Back to Open-XY** in its sidebar.
+
+Leaving closes the connection first (`src/app/back.tsx`), so that the other site can open the port at once.
+
+## The header
+
 Home and Install share one header (`src/components/site-header.tsx`): the logo to Home, the link's state, and one
 button ("Connect device", or "Open my OP-XY" once this browser has connected). Connected, it leads to Manage; else it
 connects in place: an OP-XY this browser was given that answers, otherwise a dialog with what to do at the device and

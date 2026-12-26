@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import type { Client, SerialConnectOptions } from 'xy-forever';
 import { AFTER_PORT_MS, useConnection } from '@/link/connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from '@/link/device.ts';
-import { navigatePath, router } from '@/app/routing.ts';
+import { navigatePath, router, sentHere } from '@/app/routing.ts';
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -29,10 +29,14 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 }
 
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
- * (installed), the Install page shows every step done and the "installed" dialog, whose Open Device leads on. */
+ * (installed), the Install page shows every step done and the "installed" dialog, whose Open Device leads on. A visitor
+ * from another site gets the way back at once when XY Forever was there already, else its update first. */
 export function toManage(found: Client, installed: boolean): void {
   if (useConnection.getState().client !== found) adopt(found);
-  if (installed) useConnection.setState({ installed: true });
+  const sent = sentHere();
+  if (sent && found.info.outdated) navigatePath('/manage');
+  else if (installed) useConnection.setState({ installed: true });
+  else if (sent) useConnection.setState({ ready: 'found' });
   else navigatePath('/manage');
 }
 
@@ -40,14 +44,14 @@ export function toManage(found: Client, installed: boolean): void {
 let entered: Client | null = null;
 
 /** A connection made from Home or the header: on to Manage, or back to the Manage page that sent the visitor Home
- * (next). Once per connection. */
+ * (next). A visitor from another site: on to Install, which leads back there (toManage). Once per connection. */
 export function enterManage(): void {
   const { client, next } = useConnection.getState();
   if (!client || client === entered) return;
   entered = client;
   useConnection.setState({ next: null });
   if (next) void router.navigate({ href: next, replace: true }); // in place of Home's entry, as if never left
-  else navigatePath('/manage');
+  else navigatePath(sentHere() ? '/install' : '/manage');
 }
 
 /** The installed dialog's Open Device: Manage's Device page. */

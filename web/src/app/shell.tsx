@@ -16,7 +16,9 @@ import { Usb } from '@/components/icons.tsx';
 import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
+import { cn } from '@/lib/utils.ts';
 import { AskDialog } from '@/app/ask.tsx';
+import { LeaveButton, ReadyDialog, useFrom } from '@/app/back.tsx';
 import { useConnection } from '@/link/connection.ts';
 import { RecoveryOffer } from '@/manage/recovery.tsx';
 import { useBattery, useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
@@ -62,6 +64,7 @@ export function AppShell() {
     <>
       {page}
       <InstalledDialog />
+      <ReadyDialog />
       <Toaster />
       <AskDialog />
     </>
@@ -82,6 +85,7 @@ function Column({ children }: { children: ReactNode }) {
 }
 
 function Sidebar({ children }: { children: ReactNode }) {
+  const from = useFrom();
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside className="relative z-10 flex shrink-0 flex-col border-b bg-background px-5 pt-7 pb-6 md:sticky md:top-0 md:h-screen md:w-[248px] md:border-r md:border-b-0">
@@ -90,6 +94,11 @@ function Sidebar({ children }: { children: ReactNode }) {
         </Link>
         <Pages />
         <div className="grow" />
+        {from && (
+          <div className="mb-6 flex flex-col px-2.5">
+            <LeaveButton back />
+          </div>
+        )}
         <Status />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -201,10 +210,12 @@ function DisconnectButton() {
   );
 }
 
-/** Once, after the Install page hands over: how to open the menu later, and how to manage it from here. */
+/** Once, after the Install page hands over: how to open the menu later, and how to manage it from here, or for a visitor
+ * from another site the way back there (also once the OP-XY went away). */
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
   const client = useConnection((s) => s.client);
+  const from = useFrom();
   const uploading = useIsMutating() > 0;
   const check = useQuery({
     queryKey: ['recovery'],
@@ -217,7 +228,7 @@ function InstalledDialog() {
     openManage();
   };
   return (
-    <Dialog open={installed && !!client} onOpenChange={(open) => !open && !uploading && close()}>
+    <Dialog open={installed && (!!client || !!from)} onOpenChange={(open) => !open && !uploading && close()}>
       <DialogContent
         data-testid="installed"
         aria-describedby={undefined}
@@ -234,25 +245,28 @@ function InstalledDialog() {
               <span className="block text-muted-foreground">Without it, your chosen startup firmware runs.</span>
             </span>
           </li>
-          <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
-            <Usb role="img" aria-label="USB" size={32} />
-            <span>
-              <span className="block">
-                To manage it from this site, open the menu, connect USB and select {FIND_MY_OP_XY}.
+          {!from && (
+            <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
+              <Usb role="img" aria-label="USB" size={32} />
+              <span>
+                <span className="block">
+                  To manage it from this site, open the menu, connect USB and select {FIND_MY_OP_XY}.
+                </span>
+                <span className="block text-muted-foreground">It's connected now, so you can start right away.</span>
               </span>
-              <span className="block text-muted-foreground">It's connected now, so you can start right away.</span>
-            </span>
-          </li>
+            </li>
+          )}
         </ol>
         {client && missing ? (
           <div className="border-t border-line pt-5">
-            <RecoveryOffer setup client={client} status={missing} close={close} />
+            <RecoveryOffer setup client={client} status={missing} close={close} leave={from && <LeaveButton />} />
           </div>
         ) : (
-          <div className="flex justify-end">
-            <Button variant="default" onClick={close}>
-              {check.isFetching ? 'Skip for now' : 'Open Device'}
+          <div className={cn('flex justify-end gap-2', from && 'max-sm:flex-col')}>
+            <Button variant={from ? 'outline' : 'default'} onClick={close}>
+              {check.isFetching && !from ? 'Skip for now' : 'Open Device'}
             </Button>
+            <LeaveButton />
           </div>
         )}
       </DialogContent>

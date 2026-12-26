@@ -29,7 +29,7 @@ import { channelOf, fetchAhead, pinned, releaseImage, siteCanary, validPin } fro
 import type { Channel, ReleasePin } from '@/install/release.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { SETUP_MS, barFraction } from '@/lib/job-bar.ts';
-import { AFTER_PORT_MS } from '@/link/connection.ts';
+import { AFTER_PORT_MS, INSTALL_KEPT } from '@/link/connection.ts';
 
 /** A connection to XY Forever; close releases it (a no-op for the app's own). */
 export interface Lease {
@@ -120,7 +120,6 @@ export interface View {
   readonly busy: boolean;
 }
 
-const STORE = 'xyf.install';
 /** How often the page looks for XY Forever once the copy is done; how often it reads a running setup; how long a
  * setup that has not started is waited for; after how long on one step its help opens by itself. */
 const LOOK_MS = 3000;
@@ -144,7 +143,7 @@ export function installFlow(deps: InstallDeps) {
   let shown = false;
   const kept = ((): Record<string, unknown> => {
     try {
-      return JSON.parse(sessionStorage.getItem(STORE) ?? '{}');
+      return JSON.parse(sessionStorage.getItem(INSTALL_KEPT) ?? '{}');
     } catch {
       return {};
     }
@@ -206,7 +205,7 @@ export function installFlow(deps: InstallDeps) {
   };
   function save(): void {
     try {
-      sessionStorage.setItem(STORE, JSON.stringify({ copied, verifiedStock, downloaded, release, chose }));
+      sessionStorage.setItem(INSTALL_KEPT, JSON.stringify({ copied, verifiedStock, downloaded, release, chose }));
     } catch {
       /* private mode: kept in this page only */
     }
@@ -307,6 +306,13 @@ export function installFlow(deps: InstallDeps) {
     let kept = false;
     let waitingSince = Date.now();
     try {
+      if (lease.client.info.outdated) {
+        // older than this site: it answers nothing but its update, which Manage's Device page offers
+        if (!shown) return;
+        kept = handed = true;
+        deps.handoff(lease, false);
+        return;
+      }
       for (;;) {
         let state: Setup;
         try {

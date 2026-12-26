@@ -22,6 +22,7 @@ import { askNotice, canConnect, openDevice } from '@/link/device.ts';
 import { OFFICIAL_121_TFW, STOCK_PATH, computerOf } from '@/install/checks.ts';
 import { STALL_MS, installFlow } from '@/install/checklist.ts';
 import type { Group, InstallDeps, InstallFlow, Lease, View } from '@/install/checklist.ts';
+import { useFrom } from '@/app/back.tsx';
 import { simPort } from '@/app/routing.ts';
 
 /** This app's connection, lent (close keeps it): while it holds the port, the Install page uses it and never opens a
@@ -140,9 +141,11 @@ function stateOf(v: View, group: 1 | 2 | 3): StepState {
 
 /** Stable or Canary/Preview: a two-way switch, shown only when the site offers a canary or preview build. */
 function Build({ v, f }: { v: View; f: InstallFlow }) {
+  const from = useFrom();
   if (!v.release) return null;
   const selected = channelOf(v.release);
   const offered = v.canary ? channelOf(v.canary) : null;
+  if (from && offered !== 'preview') return null; // the stable release, nothing to choose
   const option = (value: Channel, label: string) => (
     <button
       type="button"
@@ -173,7 +176,8 @@ function Build({ v, f }: { v: View; f: InstallFlow }) {
 }
 
 function InstallView({ flow: f }: { flow: InstallFlow }) {
-  const installed = useConnection((s) => s.installed);
+  const from = useFrom();
+  const installed = useConnection((s) => s.installed || s.ready !== null);
   const flowView = useStore(f.view);
   const v: View = installed ? { ...flowView, current: 4, work: null, problem: null } : flowView;
   const { deps } = f;
@@ -191,6 +195,11 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
     ) : null;
   return (
     <section id="page-install" data-current={v.current} aria-busy={v.busy} className="flex flex-col gap-8">
+      {from && (
+        <p data-testid="from" className="m-0 border border-line px-6 py-4 text-soft">
+          Installing for {from.name}. You’ll go back there when this is done.
+        </p>
+      )}
       <header className="flex flex-col gap-4">
         <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
         <p className="m-0 max-w-[640px] text-lg text-pretty text-soft">
