@@ -116,8 +116,8 @@ mods first.
   used says why, and the others are still added. A mod you have already is replaced.
 - **All, On only, Synths, Drums, Samplers, Effects, Players, Extensions** pick what the list shows, sorted by kind, then
   name. A mod you turn off under On only stays listed until you pick another.
-- **On / off** is saved at once. Open-XY loads the change the next time it starts; until then it shows in orange.
-  Mods added before Open-XY's first start don't count as changes.
+- **On / off** waits for the next time Open-XY starts, and shows in orange until then. The OP-XY lists it on its
+  [changes](menu.md#changes), where you can undo it or apply it without booting.
 - A mod that is on but didn't load the last time Open-XY started says why, for example that there wasn't enough memory
   beside the other mods. The reason goes away once you replace the file or change what it depends on.
 - After two starts it didn't finish, Open-XY starts once without mods; after two crashes with mods on, it keeps every

@@ -757,7 +757,7 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   await page.close();
 });
 
-test('Mods: listed with why one did not load, switched in settings.json, added several at once', async () => {
+test('Mods: listed with why one did not load, switched for the next boot, added several at once', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const folder = join(simRoot, 'open-xy');
   const settings = join(folder, 'settings.json');
@@ -782,12 +782,11 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
     const dust = xymod('dust', { name: 'Dust', version: 'v1.2', kind: 'effect' });
     const halo = xymod('halo', { name: 'Halo' });
     const own = { note: 'keep', options: { dust: { tone: 4 } } };
-    put('modules/dust.xymod', dust);
-    put('modules/halo.xymod', halo);
     put('settings.json', modSettings(['dust', 'halo'], own));
     const status = modStatusFile({ dust: [28, 'heap-budget', xymodCrc(dust)], halo: [0, '', xymodCrc(halo)] });
     for (const role of ['audio', 'gui']) put(`logs/status-${role}.json`, status);
-    await page.reload();
+    const first = [file('dust.xymod', dust), file('halo.xymod', halo)]; // over USB, so the OP-XY reads them too
+    await mods.getByTestId('drop-zone').locator('input[type=file]').setInputFiles(first);
     const row = (id: string) => mods.locator(`[data-mod=${id}]`);
     await expect(row('dust')).toContainText('Dustv1.2There was not enough memory beside the other mods.', {
       timeout: 20_000,
@@ -796,11 +795,17 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
     expect(await zoneHeight()).toBeLessThan(70); // with mods, one row
     await expect(row('halo').locator('[data-problem]')).toHaveCount(0);
 
-    // a switch: saved alone, the rest of the file kept; what the last start said no longer holds
+    // a switch: kept for the next boot, the file as it was; what the last start said no longer holds
     await mods.getByRole('switch', { name: 'Halo on' }).click();
     await expect(mods.getByRole('switch', { name: 'Halo on' })).not.toBeChecked();
     await expect(row('dust').locator('[data-problem]')).toHaveCount(0);
-    await expect.poll(saved).toMatchObject({ ...own, modules: { dust: { enabled: true }, halo: { enabled: false } } });
+    const waiting = async () => {
+      await advance(simControl, 500); // the clock stands still
+      const config = readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8');
+      return (JSON.parse(config) as { desired: { mod_switches?: string[] } }).desired.mod_switches;
+    };
+    await expect.poll(waiting).toEqual(['-halo']);
+    expect(saved()).toMatchObject({ ...own, modules: { dust: { enabled: true }, halo: { enabled: true } } });
 
     // several files at once: the refused one says why, the others are added and on
     const silt = xymod('silt', { name: 'Silt', kind: 'drum' });
@@ -810,7 +815,7 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
     await expect(mods.getByTestId('mods-status')).toHaveText('2 mods are on your OP-XY.');
     await expect(mods.getByRole('switch', { name: 'Silt on' })).toBeChecked();
     expect(readFileSync(join(folder, 'modules/silt.xymod')).equals(silt)).toBe(true);
-    expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: false }, silt: { enabled: true } } });
+    expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: true }, silt: { enabled: true } } });
 
     // the filters: by arrow keys too; "On only" keeps what is switched off there until another is picked
     const show = mods.getByRole('radiogroup', { name: 'Show' });
