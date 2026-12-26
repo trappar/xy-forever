@@ -7,7 +7,6 @@
 #include "../../native/ldr.hpp"
 #include "../../native/hash.hpp"
 #include "ui/menu.hpp"
-#include "ui/frame.hpp" // checking_line
 #include "menu/usb_menu.hpp"
 #include "platform/crc32.hpp"
 #include "boot/library.hpp"

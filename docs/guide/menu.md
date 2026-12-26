@@ -28,7 +28,7 @@ One row per part of your setup, with its value: **firmware** (the startup firmwa
 **mods** (Open-XY's mods on; only while the startup firmware can load them), **changes** (only while there are any) and
 **settings**. An orange dot after a row means the next boot changes something there.
 
-After power-on, home may say **checking storage** until it knows your packs. Once the firmware row has its value, you can
+After power-on, home may say **checking storage, one moment** until it knows your packs. Once the firmware row has its value, you can
 boot anyway. After a power cut or a file transfer the check can take up to about 20 seconds; the screen shows it before
 the menu opens or your firmware starts.
 
