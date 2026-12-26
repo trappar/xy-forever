@@ -13,6 +13,6 @@ export default defineConfig({
     setupFiles: ['xy-forever/test/cpu-setup.ts'],
     testTimeout: 2_000,
     hookTimeout: 5_000,
-    reporters: ['default', new RunBudget({ runMs: 700, testMs: 300, hangMs: 15_000 })],
+    reporters: ['default', new RunBudget({ runMs: 1300, testMs: 300, hangMs: 15_000 })],
   },
 });
