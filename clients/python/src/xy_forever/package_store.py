@@ -14,7 +14,7 @@ import struct
 from . import depth, host_write, package_records
 from . import usb_proto as P
 from .common import crc32_hex, sha256_hex
-from .transport import unless_busy
+from .transport import BUSY_S, unless_busy
 from .xyf_entry import ListError, read_files_sha256
 
 ROOT = '/yaffs2/xy-forever'
@@ -25,6 +25,15 @@ PACK_RECORDS = ROOT + '/pack-records'  # an imported pack's records, beside its 
 PACK_REFERENCES = '/xyf-pack-v1.sha256'
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 MISSING = P.ids.S_NOT_FOUND
+# An entry that is replaced is away between two renames, its old package ID.old and the complete new one ID.new beside
+# it in the library (docs/storage/entry-swap.md). No firmware's id has a dot: the menu passes over both, but its blob
+# collection reads their lists, and nothing sweeps them.
+SWAP = re.compile(r'(.+)\.(?:old|new)\Z')
+# The old package where clients up to 0.4.1 kept it, in tmp/; the new one is beside it, without -old.
+EARLIER_SWAP = re.compile(r'((?:pkg-v1|rename)-[0-9a-f]{16})-old\Z')
+# How long reading the library waits for the package session a cut client left: the OP-XY ends it after 10 s.
+ABANDONED_S = 12
+WORKSPACES = '/fat32/xy-forever/workspaces'
 READ_LIMIT = 64 * 1024 * 1024 + P.ids.MAX_READ
 
 
@@ -50,6 +59,38 @@ def package_name(name):
         and 'bootloader' not in name.lower()
         and all(0x20 <= ord(c) <= 0x7E and c not in '/\\:' for c in name)
     )
+
+
+def user_id(name, taken):
+    """A new entry's id from its name: `user-` and the name's letters and digits, unique among taken."""
+    used = set(taken)
+    slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:22].rstrip('-') or 'firmware'
+    n = 1
+    while True:
+        candidate = 'user-%s%s' % (slug, '' if n == 1 else '-%d' % n)
+        if candidate not in used:
+            return candidate
+        n += 1
+
+
+def library(dev):
+    """(status, the folders' names under firmware/), as every reader of the library takes them. An entry whose
+    replacement was cut short is put back first, so that nothing is decided from a library without it: in a package
+    session, unless another client keeps one. Costs a listing of tmp/ when nothing was cut."""
+
+    def folders(path):
+        code, entries = unless_busy(dev, lambda: dev.list_dir(path))
+        return code, [raw.decode('utf-8', 'replace') for kind, _, raw in entries or () if kind == 1]
+
+    code, names = folders(LIBRARY)
+    if code:
+        return code, []
+    if any(map(SWAP.match, names)) or any(map(EARLIER_SWAP.match, folders(TMP)[1])):
+        # Another client's session, or a fault: the library as it is. A lost link shows in the next read.
+        with contextlib.suppress(OSError, ValueError), Session(dev, False, ABANDONED_S) as session:
+            session.recover()
+        code, names = folders(LIBRARY)
+    return code, [name for name in names if not SWAP.match(name)]
 
 
 def validate(files):
@@ -81,9 +122,11 @@ def validate(files):
 
 
 class Session:
-    def __init__(self, dev, sweep=True):
+    def __init__(self, dev, sweep=True, wait=BUSY_S):
         self.dev = dev
+        self.wait = wait
         self.sweep_on_enter = sweep
+        self.recovered = False  # recover put an entry back: what was read of the library before no longer holds
         self.token = secrets.token_bytes(32)
 
     def command(self, action):
@@ -92,7 +135,7 @@ class Session:
 
     def __enter__(self):
         request = struct.pack('<II', 1, 0) + self.token
-        code, _ = unless_busy(self.dev, lambda: self.dev.call(P.ids.PACKAGE_SESSION, request))
+        code, _ = unless_busy(self.dev, lambda: self.dev.call(P.ids.PACKAGE_SESSION, request), self.wait)
         check(code, 'package.session')
         if self.sweep_on_enter:
             self.sweep()
@@ -170,10 +213,84 @@ class Session:
                 raise StoreError('package scratch contains a non-file: %s' % path)
         self.change(P.ids.REMOVE_DIR, folder)
 
+    def names(self, folder):
+        return {raw.decode('utf-8', 'replace') for _, _, raw in self.entries(folder)}
+
     def sweep(self):
-        for kind, _, name in self.entries(TMP):
-            if kind == 1 and name.startswith(b'pkg-v1-'):
-                self.erase(TMP + '/' + name.decode('ascii'))
+        kept = self.recover()
+        for kind, _, raw in self.entries(TMP):
+            name = raw.decode('utf-8', 'replace')
+            if kind == 1 and name.startswith('pkg-v1-') and name not in kept:
+                self.erase(TMP + '/' + name)
+
+    def recover(self):
+        """Ends every replacement that was cut short: an entry that is away comes back, its new package if that is
+        complete, else the old one; then what is left of the swap goes. Returns the folders of tmp/ it can't tell the
+        entry of, which are not to be erased."""
+        library, kept = self.names(LIBRARY), set()
+        for name in sorted({match[1] for match in map(SWAP.match, library) if match}):
+            target = LIBRARY + '/' + name
+            self.settle(target, name in library, target + '.new', target + '.old')
+        for match in filter(None, map(EARLIER_SWAP.match, sorted(self.names(TMP)))):
+            new, old = TMP + '/' + match[1], TMP + '/' + match[0]
+            entry = self.earlier_id((old, new), library)
+            if not entry or not self.settle(LIBRARY + '/' + entry, entry in library, new, old):
+                kept |= {match[0], match[1]}
+        return kept
+
+    def settle(self, target, there, new, old):
+        """Ends one swap: False, and nothing erased, when the entry is away and neither package is whole."""
+        if not there:
+            whole = new if self.completed(new, old) else old if self.completed(old, new) else None
+            if not whole:
+                return False
+            self.rename(whole, target)
+            self.recovered = True
+        for left in (new, old):
+            if left.rsplit('/', 1)[1] in self.names(left.rsplit('/', 1)[0]):
+                self.erase(left)
+        return True
+
+    def completed(self, folder, other):
+        """Whether folder has every file its list names, once those publish moves from one to the other are back."""
+        listed, others = self.listed(folder), self.listed(other)
+        folders = {}
+        for rel, sha in sorted(listed.items()):
+            parent = (folder + '/' + rel).rsplit('/', 1)[0]
+            if parent not in folders:
+                folders[parent] = self.names(parent)
+            if rel.rsplit('/', 1)[-1] in folders[parent]:
+                continue
+            if others.get(rel) != sha or '/' in rel or rel not in self.names(other):
+                return False
+            self.rename(other + '/' + rel, folder + '/' + rel)
+        return bool(listed)
+
+    def listed(self, folder):
+        with contextlib.suppress(ListError):
+            return {
+                rel: sha for sha, rel in read_files_sha256(self.read(folder + '/files.sha256', optional=True) or b'')
+            }
+        return {}
+
+    def earlier_id(self, folders, library):
+        """The entry an earlier client's swap was of: the one its name gives, if that is in the library, or if it is
+        missing there and the OP-XY knows it (its saved setup, the open project's record or a parked project). Else
+        None: a name can have changed since."""
+        for folder in folders:
+            with contextlib.suppress(ValueError):
+                record = self.read(folder + '/' + package_records.NATIVE, optional=True)
+                name = record and package_records.parse(record).get('name')
+                if not name:
+                    continue
+                entry = user_id(name, ())
+                if entry in library:
+                    return entry
+                for known in ('config.json', 'workspace-state.json'):
+                    if b'"%s"' % entry.encode() in (self.read(ROOT + '/' + known, optional=True) or b''):
+                        return entry
+                return entry if entry in self.names(WORKSPACES) else None
+        return None
 
     def scratch(self):
         # Versioned names identify only this transaction's disposable scratch.
@@ -214,7 +331,7 @@ class Session:
         caller checked them): moved over from it on the device after the rest is staged, never sent."""
         if not package_name(target.rsplit('/', 1)[-1]):
             raise StoreError('unsafe package name')
-        if not target.startswith((LIBRARY + '/', ROOT + '/mods/')):
+        if not target.startswith(LIBRARY + '/'):
             raise StoreError('unsupported package destination')
         # Validate every final and temporary path before the first staged byte.
         scratch = self.scratch()
@@ -226,20 +343,20 @@ class Session:
         for rel, data in sorted(files.items()):
             if rel not in keep:
                 self.write(scratch + '/' + rel, data)
-        old = scratch + '-old'
-        parent, name = target.rsplit('/', 1)
-        present = any(raw == name.encode() for _, _, raw in self.entries(parent))
-        if keep and not present:
-            raise StoreError('%s is gone: nothing to keep from it' % target)
-        if present:
-            self.rename(target, old)
-        # The kept files move over only now: the target is away just for these renames (a cut leaves the old package in
-        # tmp/, swept, and the next push sends everything).
+        if target.rsplit('/', 1)[-1] not in self.names(LIBRARY):
+            if keep:
+                raise StoreError('%s is gone: nothing to keep from it' % target)
+            self.rename(scratch, target)
+            return
+        # The one that is there steps aside, then is erased: after a cut anywhere, recover ends it. The kept files move
+        # over only now, so the target is away just for these renames.
+        new, old = target + '.new', target + '.old'
+        self.rename(scratch, new)
+        self.rename(target, old)
         for rel in sorted(keep):
-            self.rename(old + '/' + rel, scratch + '/' + rel)
-        self.rename(scratch, target)
-        if present:
-            self.erase(old)
+            self.rename(old + '/' + rel, new + '/' + rel)
+        self.rename(new, target)
+        self.erase(old)
 
     def replace(self, target, files, keep_unchanged=False):
         """Publishes files as target with its content/ files retained as blobs, then deletes the blobs only the package

@@ -10,7 +10,7 @@ import {
   parseOpenXyZip,
   updatedOpenXyName,
 } from '../src/node.ts';
-import { userId } from '../src/firmware.ts';
+import { userId } from '../src/package-store.ts';
 import { ldrImage, makeZip, modSettings, openXyZip, utf8, xymod } from './open-xy-build.ts';
 import { PYTHON, REPO } from './simulators.ts';
 
@@ -241,7 +241,7 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
     'names = json.load(sys.stdin)\n' +
       'print(json.dumps(dict(\n' +
       '  refusals=[open_xy_zip.name_refusal(n) for n in names],\n' +
-      '  ids=[open_xy_zip.user_id(n, ["user-open-xy-0-0-8"]) for n in names],\n' +
+      '  ids=[open_xy_zip.package_store.user_id(n, ["user-open-xy-0-0-8"]) for n in names],\n' +
       ')))',
     names,
   );

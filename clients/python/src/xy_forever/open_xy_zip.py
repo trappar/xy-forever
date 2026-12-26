@@ -306,18 +306,6 @@ def name_refusal(name):
     return None
 
 
-def user_id(name, taken):
-    """A new entry's id from its name: `user-` and the name's letters and digits, unique among taken."""
-    used = set(taken)
-    slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:22].rstrip('-') or 'firmware'
-    n = 1
-    while True:
-        candidate = 'user-%s%s' % (slug, '' if n == 1 else '-%d' % n)
-        if candidate not in used:
-            return candidate
-        n += 1
-
-
 def entry_files(bundle, name, source=''):
     """The library entry files for an Open-XY bundle (matches clients/ts/src/firmware.ts openXyFirmwareFiles)."""
     fields = dict(
@@ -353,16 +341,13 @@ def _read_all(dev, path, limit):
 
 def library_entries(dev):
     """[(id, fields)] for every folder under firmware/."""
-    code, entries = unless_busy(dev, lambda: dev.list_dir(package_store.LIBRARY))
+    code, names = package_store.library(dev)
     if code == P.ids.S_NOT_FOUND:
         return []
     if code:
         raise Refused('the library could not be read (%s)' % device_jobs.plain(code))
     found = []
-    for kind, _, raw in sorted(entries, key=lambda item: item[2]):
-        if kind != 1:
-            continue
-        entry_id = raw.decode('utf-8', 'replace')
+    for entry_id in sorted(names):
         code, data = _read_all(dev, '%s/%s/%s' % (package_store.LIBRARY, entry_id, package_records.NATIVE), limit=4096)
         fields = {}
         if not code:
@@ -538,7 +523,7 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
                 'your OP-XY has %d firmwares, as many as it holds: delete one on its Firmware page, or use --replace'
                 % dev_entry.LIBRARY_MAX
             )
-        entry_id = user_id(target_name, [eid for eid, _ in entries])
+        entry_id = package_store.user_id(target_name, [eid for eid, _ in entries])
 
     files = entry_files(bundle, target_name, source)
     if bundle.loader:
@@ -580,6 +565,8 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
                 target = '%s/%s' % (package_store.LIBRARY, entry_id)
                 try:
                     with package_store.Session(dev) as session:
+                        if session.recovered:
+                            return False, 'an earlier update that was cut short is finished now: run it again'
                         _, removed = session.replace(target, files)
                 except package_store.StoreError as error:
                     return False, 'failed: %s' % error

@@ -9,11 +9,11 @@ import {
   relisted,
   renamedManifest,
   replaceable,
-  userId,
 } from '../src/firmware.ts';
 import { firmwareTfw, firmwareInboxSupported } from '../src/firmware-tfw.ts';
 import type { Client } from '../src/client.ts';
 import { firmwareName } from '../src/library.ts';
+import { userId } from '../src/package-store.ts';
 import type { BaseEntry } from '../src/library.ts';
 
 import { ldrImage } from './ldr-image.ts';

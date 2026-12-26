@@ -1,6 +1,8 @@
 // docs/open-xy.mjs, the example of an Open-XY installer page, from Connect to a started Open-XY, as its page runs it:
 // Web Serial (fake-serial.ts) to the simulator, every device call through the package's public entry. The build it sends
 // is made here (open-xy-build.ts). Runs in order.
+import { readdirSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
 import { connect, errorText, install, readDevice, start, update } from '../docs/open-xy.mjs';
 import { STOCK_ID, STOCK_SHA256, hex, renameFirmware, setStartup, sha256 } from '../src/index.ts';
@@ -134,6 +136,16 @@ describe.skipIf(!sim)(`an Open-XY installer page${sim ? '' : ` (skipped: ${sims.
     await client.writeFile(state, new TextEncoder().encode(JSON.stringify({ ...held, skipped })));
     expect(await put(2, all)).toEqual(['mods', 'upload']);
     expect(JSON.parse(new TextDecoder().decode((await readDevice(client)).numbers!))).toEqual({ ...held, skipped: {} });
+    expect((await readDevice(client)).startup).toBe('user-open-xy');
+  });
+
+  test("cut while the new firmware takes the old one's place: found again under its id, and updated", async () => {
+    const library = join(sim!.root, 'xy-forever/firmware');
+    renameSync(join(library, 'user-open-xy'), join(library, 'user-open-xy.old'));
+    expect(await readDevice(client)).toMatchObject({ openXy: { id: 'user-open-xy', name: 'Mine' } });
+    renameSync(join(library, 'user-open-xy'), join(library, 'user-open-xy.old'));
+    expect(await put(3, { dust: v('dust', '2.0'), silt: v('silt', '1.0') })).toContain('upload');
+    expect(readdirSync(library).filter((name) => name.startsWith('user-'))).toEqual(['user-open-xy']);
     expect((await readDevice(client)).startup).toBe('user-open-xy');
   });
 

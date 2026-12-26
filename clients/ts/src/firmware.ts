@@ -36,7 +36,7 @@ import {
 import type { ModPlan } from './open-xy-mods.ts';
 import { packMarked, savePackChange } from './packs.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
-import { packageTransaction, withFileSession } from './package-store.ts';
+import { libraryFolder, packageTransaction, userId, withFileSession } from './package-store.ts';
 import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32, encodeMenuConvergeRequest, statusName } from './v1.ts';
 import { isXyfError, orMissing } from './errors.ts';
 
@@ -146,22 +146,6 @@ async function loaderEntry(client: Client, bases: readonly BaseEntry[], options:
 export const takesLoader = (entry: BaseEntry, own: BaseEntry | undefined): boolean =>
   !own || entry.id === own.id || entry.loader === 'yes' || entry.source !== '';
 
-/** A new entry's id from its name: `user-` and the name's letters and digits, made unique among taken. */
-export function userId(name: string, taken: Iterable<string>): string {
-  const used = new Set(taken);
-  const slug =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 22)
-      .replace(/-+$/, '') || 'firmware';
-  for (let n = 1; ; ++n) {
-    const id = `user-${slug}${n === 1 ? '' : `-${n}`}`;
-    if (!used.has(id)) return id;
-  }
-}
-
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** files.sha256 listing every file in files in strict bytewise path order, checked against the device's list rules. */
@@ -246,7 +230,7 @@ export async function openXyFirmwareFiles(
 /** Every library folder's id and its manifest's name, '' without one: assembled mod sets included. */
 async function libraryNames(client: Client, options: CallOptions): Promise<Map<string, string>> {
   const names = new Map<string, string>();
-  for (const { name: id, kind } of await orMissing(client.listDir(LIBRARY_ROOT, options), [])) {
+  for (const { name: id, kind } of (await libraryFolder(client, options)) ?? []) {
     if (kind !== 'folder') continue;
     const name = await client
       .readFile(`${LIBRARY_ROOT}/${id}/manifest.json`, options)
@@ -454,6 +438,7 @@ async function publishEntry(
   if (moved) report('os.ldr', osLdr.length);
   else sentByFile.delete('os.ldr');
   await packageTransaction(client, call, async (session) => {
+    if (session.recovered) throw new Error('Your OP-XY just finished an earlier update that was cut short. Try again.');
     await session.publish(`${LIBRARY_ROOT}/${id}`, files, moved, (path, done) => report(path, done));
     if (aside) await client.removeDir(aside, call).catch(() => {}); // after a failure the OP-XY removes it
   });
