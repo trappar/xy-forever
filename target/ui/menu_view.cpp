@@ -6,7 +6,6 @@
 #include "records/store.hpp"
 namespace xyf { namespace menu {
 namespace {
-const char* const hint_unavailable = "Turn the OP-XY off and on, or hold COM at power-on.";
 const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over USB"; // one wording (firmware or a pack)
 // n as decimal, then tail ("3 on"), into out (no divide).
 const char* count_text(char* out, uint32_t n, const char* tail) {
@@ -32,6 +31,7 @@ const char* storage_detail(uint32_t storage) {
     case storage_starting: return "storage is starting";
     case storage_checking: return "checking storage, one moment"; // beside the logo: nothing longer fits
     case storage_repairing: return "repairing storage";
+    case storage_retrying: return "can't open storage, trying again";
     case storage_unavailable: return "storage unavailable";
     default: return 0;
     }
@@ -105,14 +105,12 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     page_of(f, columns, names, values, n, home_index(s, rows, n), 0, 0, s, chrome); // (title 0: the logo)
     f.detail = storage_detail(s.packs_wait ? uint32_t(storage_checking) : s.storage);
     f.detail_bad = s.storage == storage_unavailable;
-    const bool waits = s.packs_wait || s.storage == storage_starting || s.storage == storage_checking ||
-                       s.storage == storage_repairing;
+    const bool waits = s.packs_wait || storage_waits(s.storage);
     f.no_marks = waits; // its text alone, at the right edge
     const int said = f.detail ? ui::font::width(f.detail, ui::font::small) : 0;
     if (said && ui::detail_right(f) - said < 236) f.shift = false; // no room beside the logo (it ends at 228)
     const char* note = main_note(s);
     f.line = s.note ? s.note : status && *status ? status : note;
-    f.foot = s.storage == storage_unavailable ? hint_unavailable : 0;
     f.labels[0] = "";
     if (s.shift_held) f.labels[3] = !down && applies(s) ? "apply" : "";
     else f.labels[3] = down ? "" : s.undo_offer ? "undo" : "boot";

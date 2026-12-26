@@ -106,27 +106,23 @@ uint32_t storage_view() {
         const uint32_t repair = storage_repair(st.a_word);
         return repair == repair_failed  ? m::storage_unavailable :
                repair == repair_pending ? m::storage_repairing :
-                                          m::storage_starting;
+                                          m::storage_retrying;
     }
     if (b_catalog_ok || st.answered_ms) return m::storage_ready;
     const U32 waited = b_fetching ? now() - b_fetch_at : 0u;
     return waited < 400u ? m::storage_waiting : waited < 2000u ? m::storage_starting : m::storage_checking;
 }
+// Home's bottom line: only what the owner has to do or know beside storage's state, which the header says whole
+// (menu_view storage_detail).
 const char* status() {
+    if (b_lost) return "Turn the OP-XY off and on."; // the menu (USB) stays
+    if (storage_view() == xyf::menu::storage_unavailable) return "Turn the OP-XY off and on, or hold COM at power-on.";
     if (const char* off = usb_menu::usb_notice()) return off;    // 097: the menu came up without USB
-    if (!b_lost && b_notice[0]) { // why the menu opened (the firmware by name once the catalog is read)
+    if (b_notice[0]) { // why the menu opened (the firmware by name once the catalog is read)
         b_note_write();
         return b_notice;
     }
-    if (b_lost) return "Storage stopped answering: turn the OP-XY off and on.";   // the menu (USB) stays
-    // the header says what storage is doing (menu_view storage_detail); this line only why, when it adds that.
-    switch (storage_view()) {
-    case xyf::menu::storage_checking: return ""; // a full scan: the header says it all
-    case xyf::menu::storage_repairing: return "After a power cut or a crash";
-    case xyf::menu::storage_starting: return storage_start.phase == 3 ? "Can't open storage: trying again" : "";
-    case xyf::menu::storage_unavailable: return ""; // the header says it, the foot what to do
-    default: return "";
-    }
+    return "";
 }
 bool link_lost() { return b_lost != 0; }
 const xyf::catalog::Catalog* catalog() { return b_catalog_ok ? &b_catalog() : 0; }

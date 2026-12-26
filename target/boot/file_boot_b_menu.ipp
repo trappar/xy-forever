@@ -164,11 +164,17 @@ bool b_fetch_step(Stock121PeerSession& session) {
         const U32 word = b_catalog_ok ? xyf::catalog::reserved(XYF_PTR(const Byte*, xyf_boot::catalog_buffer)) : 0u;
         st.a_word = word;
         const bool failed = !b_catalog_ok || xyf_boot::storage_failed(word);
+        const U32 repair = xyf_boot::storage_repair(word);
+        if (failed && (st.phase != 3 || repair == xyf_boot::repair_failed)) // once, not at every try
+            usb_menu::menu_log_event(repair == xyf_boot::repair_pending ?
+                                         "storage: repairing it after an unclean shutdown" :
+                                     repair == xyf_boot::repair_failed ? "storage: the repair failed" :
+                                                                         "storage: can't open it, trying again");
         st.phase = failed ? 3 : 2;
         // a failed repair is final this boot (A mounts no more): B stops asking.
-        b_failed_at = failed && xyf_boot::storage_repair(word) != xyf_boot::repair_failed ? (t ? t : 1u) : 0u;
+        b_failed_at = failed && repair != xyf_boot::repair_failed ? (t ? t : 1u) : 0u;
         // A repairs now: ask again at once, so nothing else reaches A meanwhile (as at its first mount).
-        if (failed && xyf_boot::storage_repair(word) == xyf_boot::repair_pending) b_fetch_begin(session);
+        if (failed && repair == xyf_boot::repair_pending) b_fetch_begin(session);
         return true;
     }
     if (b_lost || waited > xyf_boot::start_ms) {

@@ -103,9 +103,7 @@ void packs_wait_step(uint32_t was) {
     if (app.screen != Screen::main || app.storage != storage_ready || !xy_forever::usb_menu::content_reading() ||
         xy_forever::mods_io::converging())
         packs_from = 0;
-    else if (!packs_from)
-        packs_from =
-            (was == storage_starting || was == storage_checking || was == storage_repairing ? t - 401u : t) | 1u;
+    else if (!packs_from) packs_from = (storage_waits(was) ? t - 401u : t) | 1u;
     const bool wait = packs_from && int32_t(t - packs_from) >= 400;
     if (wait == app.packs_wait) return;
     app.packs_wait = wait;
@@ -128,8 +126,7 @@ void storage_step(Result& r) {
     using xyf::menu::Screen;
     const uint32_t v = app.storage;
     packs_wait_step(was);
-    if (app.screen == Screen::main && (app.packs_wait || v == xyf::menu::storage_starting ||
-                                       v == xyf::menu::storage_checking || v == xyf::menu::storage_repairing)) {
+    if (app.screen == Screen::main && (app.packs_wait || xyf::menu::storage_waits(v))) {
         const uint32_t step = ms_since(r.start_cycles) >> 9;
         if (step != app.wait_phase) {
             app.wait_phase = step;

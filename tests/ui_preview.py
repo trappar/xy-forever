@@ -217,13 +217,15 @@ def product_previews(lib, fb, out=None, small=None):
     save('home-storage-checking-blink.png')
     lib.flow_wait_phase(0)
     lib.flow_storage(5)
-    save('home-storage-repairing.png', b'After a power cut or a crash')
-    lib.flow_storage(6)
-    save('home-storage-unavailable.png')
+    save('home-storage-repairing.png')
     lib.flow_storage(3)
-    save('home-storage-retry.png', b"Can't open storage: trying again")
+    save('home-storage-starting.png')
+    lib.flow_storage(7)
+    save('home-storage-retry.png')
     lib.flow_storage(6)
-    save('home-link-lost.png', b'Storage stopped answering: turn the OP-XY off and on.')
+    unavailable = b'Turn the OP-XY off and on, or hold COM at power-on.'
+    save('home-storage-unavailable.png', unavailable)
+    save('home-link-lost.png', b'Turn the OP-XY off and on.')
     lib.flow_storage(1)
     save('home-usb-off.png', b"USB is off: this bootloader version isn't supported.")
     # what the first start did, the start after it, a startup firmware that can't start, a boot that ended early
@@ -244,9 +246,9 @@ def product_previews(lib, fb, out=None, small=None):
     # an install or uninstall that failed: what was there is whole, or no whole version is left (on every page)
     save('home-install-failed.png', b'Install failed: the old version is still installed.')
     save('home-uninstall-failed.png', b'Uninstall failed: XY Forever is still installed.')
-    install_again = b'Do not turn off: install again.'
+    install_again = b'Install failed: do not turn off, install again.'
     activity('home-install-again.png', install_again)
-    activity('home-uninstall-again.png', b'Do not turn off: uninstall again.', (61, True, -970))
+    activity('home-uninstall-again.png', b'Uninstall failed: do not turn off, uninstall again.', (61, True, -970))
     activity('home-usb-stuck.png', b'USB is stuck: reconnect the cable.')
     lib.flow_storage(6)
     activity('home-unavailable-install-again.png', install_again)
@@ -541,7 +543,7 @@ def product_previews(lib, fb, out=None, small=None):
         ('content', b'', b"The last content change isn't finished.", b'Boot first, then uninstall.', b''),
         ('workspace', b'', b"Can't restore the workspace.", stays, b''),
         ('install', b'', b"Can't install OP-XY 1.2.1.", stays, b''),
-        ('again', b'', b"The OP-XY can't start as it is.", b'', b'Do not turn off: uninstall again.'),
+        ('again', b'', b"The OP-XY can't start as it is.", b'', b'Do not turn off, uninstall again.'),
         (
             'left',
             b'Open-XY 0.0.8 installed',
@@ -732,10 +734,10 @@ def product_previews(lib, fb, out=None, small=None):
     save('battery-3b-storage-check.png')
     lib.flow_hold(SHIFT, 0)
     lib.flow_storage(6)
-    save('battery-3c-unavailable.png')
+    save('battery-3c-unavailable.png', unavailable)
     lib.flow_hold(SHIFT, 1)
     lib.ui_chrome(b'v0.1.0', 0, b'')
-    save('battery-3d-unavailable-shift.png')
+    save('battery-3d-unavailable-shift.png', unavailable)
     lib.flow_storage(1)
     save('battery-3e-shift.png')
     lib.ui_chrome(b'v0.1.0', 1, b'')

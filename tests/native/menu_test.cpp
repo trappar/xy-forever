@@ -225,12 +225,11 @@ TEST_CASE("menu state machine") {
     REQUIRE(!strcmp(menu::boot_label(s), ""));
     s.storage = menu::storage_starting;
     REQUIRE(!strcmp(menu::boot_label(s), "Starting storage..."));
-    REQUIRE(
-        (press(s, m4) == Action::redraw && s.screen == Screen::main && !strcmp(s.note, "Storage is still starting.")));
+    REQUIRE((press(s, m4) == Action::none && s.screen == Screen::main && !s.note)); // the header says it
     for (uint32_t row = menu::item_firmware; row != menu::item_changes; ++row) {
         s.main_selected = row;
         s.note = 0;
-        REQUIRE((menu::needs_storage(s, row) && (press(s, menu::key_knob1) == Action::redraw || !row) &&
+        REQUIRE((menu::needs_storage(s, row) && press(s, menu::key_knob1) == Action::none && !s.note &&
                  s.screen == Screen::main));
     }
     REQUIRE(!menu::needs_storage(s, menu::item_settings));
@@ -241,8 +240,7 @@ TEST_CASE("menu state machine") {
     s.storage = menu::storage_checking;
     REQUIRE(!strcmp(menu::boot_label(s), "Starting storage..."));
     s.storage = menu::storage_unavailable;
-    REQUIRE((!strcmp(menu::boot_label(s), "Storage unavailable") && press(s, m4) == Action::redraw &&
-             !strcmp(s.note, "Storage unavailable: the firmware library can't be read.")));
+    REQUIRE((!strcmp(menu::boot_label(s), "Storage unavailable") && press(s, m4) == Action::none && !s.note));
     menu::start(s, &cat);
     s.storage = menu::storage_ready; // the library known: as before
     REQUIRE(press(s, m4) == Action::continue_boot);
@@ -569,7 +567,7 @@ TEST_CASE("home: SHIFT + m4 applies what m4 would change before the boot, and st
     s.refusal_disk = 0;
     s.storage = menu::storage_starting;
     s.note = 0;
-    REQUIRE((shift_m4(s) == Action::redraw && s.note));
+    REQUIRE((shift_m4(s) == Action::none && !s.note));
     s.storage = menu::storage_ready;
     s.undo_offer = true; // an undo offered: m4's alone
     s.note = 0;
@@ -589,7 +587,7 @@ TEST_CASE("a rescan keeps the uninstall's check, a key not seen yet and the Sett
     s.settings_section = settings::section_about;
     s.uninstall_os = 2;
     s.pressed = true;
-    s.note = "Storage is still starting.";
+    s.note = "Not enough space for the packs: free 2 KiB.";
     menu::rescan(s, &cat); // on home
     REQUIRE((s.settings_section == settings::section_about && s.pressed && !s.note));
     s.screen = Screen::uninstall;

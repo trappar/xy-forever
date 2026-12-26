@@ -68,7 +68,7 @@ class UiFlowTest(unittest.TestCase):
         lib.flow_start(1)
         lib.flow_home(b'OP-XY 1.2.1', 0, 0)
         try:
-            for view in (3, 4, 5):  # starting, checking, repairing
+            for view in (3, 4, 5, 7):  # starting, checking, repairing, trying again
                 lib.flow_storage(view)
                 shots = []
                 for phase in (0, 1):
@@ -176,7 +176,7 @@ class UiFlowTest(unittest.TestCase):
         for on in sets:
             show(on)
             self.assertFalse(check(on, 44, 230), on)
-        for view in (3, 4, 5):  # a wait: its text and dot alone, at the right edge
+        for view in (3, 4, 5, 7):  # a wait: its text and dot alone, at the right edge
             lib.flow_storage(view)
             quiet = show([])
             self.assertTrue(check([], 44, 230))

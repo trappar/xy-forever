@@ -95,8 +95,14 @@ enum StorageView : uint32_t {
     storage_starting,
     storage_checking,
     storage_repairing,
-    storage_unavailable
+    storage_unavailable,
+    storage_retrying // it did not open: asked again
 };
+// The views that end by themselves: home's header says each, with a dot that blinks.
+inline bool storage_waits(uint32_t view) {
+    return view == storage_starting || view == storage_checking || view == storage_repairing ||
+           view == storage_retrying;
+}
 // Keys 6..9 (key_track1..) are m1-m4, the buttons under the screen: m1 back, m4 boot. (Keys 10..13 are the knob pushes.)
 struct State {
     Screen screen;
