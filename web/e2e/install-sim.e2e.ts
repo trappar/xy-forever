@@ -699,7 +699,9 @@ test('from Open-XY: installs, through a reload in the middle, and continues to O
   const sim = await powerOn('stock');
   let visible = false;
   const page = await open(running!.relay.url, false, { visible: () => visible, arrive: '/install/?from=open-xy' });
-  await expect(page.getByTestId('from')).toHaveText('Installing for Open-XY. You’ll go back there when this is done.');
+  await expect(page.getByTestId('from')).toHaveText(
+    'Once it’s installed, you’ll go back to Open-XY to pick your instruments and effects.',
+  );
   await expect(page.getByRole('button', { name: 'Connect device' })).toHaveCount(0);
   await press(page, 'Send XY Forever');
   await stepIs(page, 2, 'now');

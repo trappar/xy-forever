@@ -76,7 +76,7 @@ function Column({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
-      <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(32px,6vw,72px)] pb-20 md:px-0">
+      <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(8px,2vw,24px)] pb-20 md:px-0">
         {children}
       </main>
       <SiteFooter />
