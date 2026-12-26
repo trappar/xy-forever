@@ -6,7 +6,7 @@ import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import type { DirEntry } from 'xy-forever';
+import { inWriteArea, type DirEntry } from 'xy-forever';
 import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { ChevronRight } from '@/components/icons.tsx';
@@ -108,6 +108,11 @@ export default function FilesPage() {
     }
   });
   const upload = useAction(async (files: File[]) => {
+    // Check the whole selection before offering replacements or sending the first file.
+    for (const f of files) {
+      const why = changeRefusal(joinPath(cwd, f.name));
+      if (why) throw new Error(`No files were sent. ${why}`);
+    }
     const existing = new Set((await device().listDir(cwd)).map((e) => e.name));
     const replaced = files.filter((f) => existing.has(f.name)).map((f) => f.name);
     if (
@@ -119,7 +124,6 @@ export default function FilesPage() {
     try {
       for (const f of files) {
         const target = joinPath(cwd, f.name);
-        refuse(changeRefusal(target));
         try {
           await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
             onProgress: (done, total) => progressAt('Uploading', done, total),
@@ -253,8 +257,8 @@ export default function FilesPage() {
               depth={0}
               row={(e, path, depth, children) => {
                 const editing = renaming?.path === path;
-                const here = folderWritable(parentOf(path)),
-                  storage = parentOf(path) === TOP;
+                const canChange = e.kind !== 'other' && inWriteArea(path);
+                const storage = parentOf(path) === TOP;
                 const open_ = unfolded.has(path);
                 return (
                   <>
@@ -340,20 +344,20 @@ export default function FilesPage() {
                                   onClick={() => copy.mutate({ path, e })}
                                 />
                               )}
-                              {here && e.kind !== 'other' && (
-                                <IconButton
-                                  icon="rename"
-                                  label={`Rename or move ${e.name}`}
-                                  onClick={() => setRenaming({ path, draft: path })}
-                                />
-                              )}
-                              {here && e.kind !== 'other' && (
-                                <IconButton
-                                  icon="remove"
-                                  tone="del"
-                                  label={`Delete ${e.name}`}
-                                  onClick={() => remove.mutate({ path, e })}
-                                />
+                              {canChange && (
+                                <>
+                                  <IconButton
+                                    icon="rename"
+                                    label={`Rename or move ${e.name}`}
+                                    onClick={() => setRenaming({ path, draft: path })}
+                                  />
+                                  <IconButton
+                                    icon="remove"
+                                    tone="del"
+                                    label={`Delete ${e.name}`}
+                                    onClick={() => remove.mutate({ path, e })}
+                                  />
+                                </>
                               )}
                             </>
                           )}

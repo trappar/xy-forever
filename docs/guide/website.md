@@ -148,7 +148,8 @@ pick applies at once and the OP-XY saves it by itself, as its knob does; a chang
 Browse the OP-XY's two storages: **system** (XY Forever, your firmware library and the content) and **user** (your
 projects, samples and presets). Download, upload, make a folder, rename or move, copy and delete; a delete asks
 first, and a folder must be empty to delete. The OP-XY's `bootloader.dev` and the `upgrade/` folder on system are
-read-only, and system takes folders at most six deep.
+read-only, and system takes folders at most six deep. If any file you select for upload has a read-only name
+in that folder, the page sends none of the files.
 
 While the XY Forever menu is open, the OP-XY also shows both storages to MTP apps such as OpenMTP (with
 **Settings → USB → USB mode** at **MTP + serial** or **MTP**).

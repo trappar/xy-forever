@@ -1362,6 +1362,46 @@ test('a link cut while a pack is sent: the notice says so, not "Not connected"',
   await page.close();
 });
 
+test('Files: protected system entries are read-only, including in a multi-file upload', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const marker = 'Bootloader.DEV';
+  const inbox = 'Upgrade';
+  const sibling = 'notes.txt';
+  const page = await newPage();
+  const file = (name: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('new') });
+  try {
+    writeFileSync(join(simRoot, marker), 'marker');
+    mkdirSync(join(simRoot, inbox));
+    await page.goto(appUrl(`manage/files/?sim=${simPort}&dir=system`));
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await expect(button(`Download ${marker}`)).toBeVisible();
+    for (const name of [marker, inbox]) {
+      await expect(button(`Duplicate ${name}`)).toBeVisible();
+      await expect(button(`Rename or move ${name}`)).toHaveCount(0);
+      await expect(button(`Delete ${name}`)).toHaveCount(0);
+    }
+    const picker = page.locator('input[type=file]');
+    await picker.setInputFiles([file(sibling), file(marker.toLowerCase())]);
+    await expect(page.getByTestId('notice')).toContainText('No files were sent.');
+    expect(existsSync(join(simRoot, sibling))).toBe(false);
+    await picker.setInputFiles(file(sibling));
+    await expect(button(`Rename or move ${sibling}`)).toBeVisible();
+    await expect(button(`Delete ${sibling}`)).toBeVisible();
+    const replacement = Buffer.from('replacement');
+    await picker.setInputFiles({ ...file(sibling), buffer: replacement });
+    await button('Replace').click();
+    await expect(page.locator(`[data-name="${sibling}"]`)).toHaveAttribute('data-size', String(replacement.length));
+    expect(readFileSync(join(simRoot, sibling))).toEqual(replacement);
+    await expect(page.getByTestId('notice')).toHaveCount(0);
+    await picker.setInputFiles(file(marker)); // even an exact match must not offer Replace
+    await expect(page.getByTestId('notice')).toContainText('never changed by hand');
+    await expect(button('Replace')).toHaveCount(0);
+  } finally {
+    await page.close();
+    for (const name of [marker, inbox, sibling]) rmSync(join(simRoot, name), { recursive: true, force: true });
+  }
+});
+
 test('Files: an upload says Checking while the OP-XY reads the file back, as Content does; a download shows its percent', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
