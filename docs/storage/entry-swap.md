@@ -25,7 +25,8 @@ keeps only what the lists of the folders in `firmware/` name, these two among th
 
 Every reader of the library asks for it first (`libraryFolder`, `library`), so nothing is planned from a library without the
 entry. It costs a listing of `tmp/` when nothing was cut. With something to end it waits up to 12 s for the package
-session: the OP-XY drops a cut client's after 10 s, and one still held then is another client's, which is left alone. An add that finds
+session: the OP-XY drops a cut client's after 10 s without a file or session request (so it asks `job.status` meanwhile), and one
+still held then is another client's, which is left alone. An add that finds
 in its own session that an entry came back stops and asks to be run again.
 
 The startup choice, the content's record and the parked workspace go by the id and are not touched. A menu that *starts* while the entry

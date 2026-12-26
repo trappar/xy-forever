@@ -135,7 +135,19 @@ class Session:
 
     def __enter__(self):
         request = struct.pack('<II', 1, 0) + self.token
-        code, _ = unless_busy(self.dev, lambda: self.dev.call(P.ids.PACKAGE_SESSION, request), self.wait)
+        code = None
+
+        def acquire():
+            # Asked for again only once no other session is held: the OP-XY takes every package.session, a refused one
+            # too, as a sign that the holder is there, so asking on would keep a cut client's for ever. job.status,
+            # busy itself while one is held, is none.
+            nonlocal code
+            if code == P.ids.S_BUSY and self.dev.call(P.ids.JOB_STATUS, struct.pack('<I', 0))[0] == P.ids.S_BUSY:
+                return code, b''
+            code, body = self.dev.call(P.ids.PACKAGE_SESSION, request)
+            return code, body
+
+        unless_busy(self.dev, acquire, self.wait)
         check(code, 'package.session')
         if self.sweep_on_enter:
             self.sweep()

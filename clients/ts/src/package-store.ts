@@ -1,7 +1,7 @@
 // Host package transactions over the existing file service, session ABI 1.
-import { patient } from './busy.ts';
+import { busyCause, patient } from './busy.ts';
 import type { Client, CallOptions, DirEntry, TransferOptions } from './client.ts';
-import { orMissing } from './errors.ts';
+import { isXyfError, orMissing } from './errors.ts';
 import { LIBRARY_ROOT, TMP_ROOT, XYF_ROOT } from './paths.ts';
 import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
 const ROOT = XYF_ROOT,
@@ -79,8 +79,19 @@ export class PackageSession {
   private patient<T>(send: () => Promise<T>, readMs = 60_000): Promise<T> {
     return patient(this.client, { readMs, pollMs: 20, signal: this.options.signal }, send);
   }
+  /** Asked for again only once no other session is held: the OP-XY takes every package.session, a refused one too, as a
+   * sign that the holder is there, so asking on would keep a cut client's for ever. job.status is none. */
   async acquire(readMs?: number): Promise<void> {
-    await this.patient(() => this.command(0), readMs);
+    let refused: unknown;
+    await this.patient(async () => {
+      if (refused && (await busyCause(this.client, this.options)) === 'session') throw refused;
+      try {
+        await this.command(0);
+      } catch (error) {
+        if (isXyfError(error, 'busy')) refused = error;
+        throw error;
+      }
+    }, readMs);
   }
   async sweepScratch(): Promise<void> {
     const kept = await this.recover();

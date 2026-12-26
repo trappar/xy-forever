@@ -90,6 +90,18 @@ class EntrySwap(Driver, unittest.TestCase):
         for sha, rel in xyf_entry.read_files_sha256(self.old['content.sha256']):
             (blobs / sha).write_bytes(self.old_content[rel])
 
+    def test_the_next_client_comes_at_once(self):
+        """The cut client's session still held: waited out, not kept alive by the asking."""
+        self.seeded()
+        steps = self.put(self.new, self.new_content)
+        self.seeded()
+        with self.assertRaises(Cut):
+            self.put(self.new, self.new_content, self.upload + 2)
+        self.assertLess(self.upload + 2, steps)
+        self.dev.t.close()
+        self.dev = self.connect()
+        self.whole(self.new)
+
     def left_alone(self):
         self.dev.t.close()
         swapping = any('.' in path.name for path in self.library.iterdir())

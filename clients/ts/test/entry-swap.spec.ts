@@ -50,8 +50,9 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
   const as = (files: Files): string[] =>
     [...files].map(([name, data]) => `${name} ${Buffer.from(data).toString('hex')}`).sort();
 
-  /** Runs work with the cable gone after stop changes, then leaves the OP-XY alone; the number of changes. */
-  const cut = async (work: () => Promise<unknown>, stop = Infinity): Promise<number> => {
+  /** Runs work with the cable gone after stop changes, then leaves the OP-XY alone, or (soon) comes back at once, the
+   * package session still held; the number of changes. */
+  const cut = async (work: () => Promise<unknown>, stop = Infinity, soon = false): Promise<number> => {
     const call = client.call.bind(client) as (...args: unknown[]) => Promise<unknown>;
     let changes = 0;
     Object.assign(client, {
@@ -70,7 +71,7 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
     else expect(failed).toMatchObject({ message: 'cut' });
     await client.close();
     // The menu ends the session after 10 s, sweeps tmp/, and collects blobs 8 s later.
-    await advance(sim!.control, names().some((name) => name.includes('.')) ? 25_000 : 10_500);
+    if (!soon) await advance(sim!.control, names().some((name) => name.includes('.')) ? 25_000 : 10_500);
     await open();
     return changes;
   };
@@ -181,7 +182,7 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
     });
   });
 
-  test("each client ends the other's", async () => {
+  test("each client ends the other's, at once", async () => {
     /** xyf, on this simulator: its replacement keeping the image, cut after `stop` changes (none: only a read). */
     const xyf = async (stop: number | null): Promise<string[]> => {
       await client.close();
@@ -195,7 +196,6 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
         },
       );
       if (!stdout) throw new Error(stderr);
-      if (stop !== null) await advance(sim!.control, 25_000);
       await open();
       return JSON.parse(stdout) as string[];
     };
@@ -204,7 +204,7 @@ describe.skipIf(!sim)(`a replacement that is cut${sim ? '' : ` (skipped: ${sims.
     const steps = await cut(publish);
     for (let stop = steps - next.size - 4; stop < steps - next.size; ++stop) {
       seed();
-      await cut(publish, stop);
+      await cut(publish, stop, true);
       expect(await xyf(null)).toEqual([ID]);
       expect(names()).toEqual([ID]);
       expect([as(old), as(next)]).toContainEqual(stored());
