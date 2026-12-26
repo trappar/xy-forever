@@ -201,6 +201,14 @@ class Driver:
         self.power_play(**connect)
         self.sim.settle()
 
+    def replace_disk(self, seeded):
+        """The running simulator's disk, now a copy of seeded. Moved away whole before it is deleted: the menu may still
+        be writing its log."""
+        old = self.root.with_name(self.root.name + '-old')
+        self.root.rename(old)
+        sim.copy_seed(seeded, self.root)
+        shutil.rmtree(old)
+
 
 class Base(Driver):
     """One simulator per test over a copy of the class's seed (seed_base: the base entry, the catalog)."""

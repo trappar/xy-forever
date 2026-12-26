@@ -16,7 +16,6 @@ from test_sim_stop_resume import FINISHED, MARK, PLAN_RUNNING
 
 from xy_forever import device_jobs, native_json
 from xy_forever.usb_proto import ids
-from xyf_dev import sim
 from xyf_dev.host import xyf_host
 
 CLICK2 = xyf_host.KEYS['click2']
@@ -219,7 +218,6 @@ class PackTakeOver(I.PackSetup):
     def restore(self, seed):
         """The disk as saved (the off list, the pack as found), then a start holding PLAY: the menu."""
         self.sim.set('cut_after', 0)
-        shutil.rmtree(self.root)
-        sim.copy_seed(seed, self.root)
+        self.replace_disk(seed)
         self.shared_inode = (self.root / 'xy-forever/blobs' / SHARED).stat().st_ino
         self.power_play(startup_ready=True)
