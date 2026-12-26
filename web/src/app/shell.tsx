@@ -236,7 +236,7 @@ function InstalledDialog() {
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <div className="flex flex-col gap-3">
           <p className="m-0">
-            You’re done on your <OpXy /> for now. Leave it on and connected.
+            {from ? `Next, install ${from.name}.` : 'You’re all set.'} Leave your <OpXy /> on and connected.
           </p>
           <p className="m-0 text-muted-foreground">
             Next time you want the XY Forever menu, hold <PlayKey /> while you switch it on.
