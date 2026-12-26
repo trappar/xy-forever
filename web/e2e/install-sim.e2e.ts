@@ -765,6 +765,32 @@ test('the OP-XY open in another tab: Install and the connect dialog say so, and 
   await page.close();
 });
 
+test('Connect device selected while the next page still loads: the connect dialog opens there', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const sim = await powerOn('stock');
+  await setupDone(sim);
+  const page = await open(running!.relay.url, false, { arrive: '/install/' });
+  let load = (): void => {};
+  const held = new Promise<void>((done) => (load = done));
+  await page.route('**/src/pages/home.tsx*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest('**/src/pages/home.tsx*');
+  await page.getByRole('link', { name: 'XY Forever' }).first().click();
+  await asked;
+  await press(page, 'Connect device'); // Install's header still shows
+  const dialog = page.getByTestId('connect');
+  await expect(dialog).toBeVisible();
+  load();
+  await expect(page.locator('.home')).toBeVisible();
+  await expect(dialog).toContainText('Connect your OP-XY');
+  await page.goBack(); // to another page after the click: the dialog closes
+  await expect(page.locator('#page-install')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.close();
+});
+
 test('the chooser closed with nothing picked: the connect dialog stays, with no error', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');

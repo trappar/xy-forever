@@ -38,6 +38,7 @@ Leaving closes the connection first (`src/app/back.tsx`), so that the other site
 Home and Install share one header (`src/components/site-header.tsx`): the logo to Home, the link's state, and one
 button ("Connect device", or "Open my OP-XY" once this browser has connected). Connected, it leads to Manage; else it
 connects in place: an OP-XY this browser was given that answers, otherwise a dialog with what to do at the device and
-**Find my OP-XY** (the browser's chooser; `src/components/connect-dialog.tsx`). While another tab or app has the
-OP-XY's port, the dialog and Install say so (`inUse`) and look again every few seconds until it is closed there. The
-sidebar shows only while connected; the Device page links to Firmware and Content.
+**Find my OP-XY** (the browser's chooser; `src/components/connect-dialog.tsx`). The app's shell holds that
+dialog, so it stays when a page that was still loading at the click arrives; going to another page closes it. While
+another tab or app has the OP-XY's port, the dialog and Install say so (`inUse`) and look again every few seconds until
+it is closed there. The sidebar shows only while connected; the Device page links to Firmware and Content.

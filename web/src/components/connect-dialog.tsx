@@ -12,17 +12,21 @@ import { useConnection } from '@/link/connection.ts';
 import { enterManage, useDeviceDiscovery } from '@/link/detect.ts';
 import { CONNECTING, adopt, canConnect, openDevice, useAction } from '@/link/device.ts';
 
-export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+const onClose = () => useConnection.setState({ connecting: null });
+
+/** In the app's shell: it stays while one page replaces another. */
+export function ConnectDialog() {
+  const open = useConnection((s) => s.connecting === 'asking');
   return (
     <Dialog open={open} onOpenChange={(now) => !now && onClose()}>
       <DialogContent data-testid="connect" className="gap-6 p-8 sm:max-w-[480px]">
-        {open && <Connect onClose={onClose} />}
+        {open && <Connect />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function Connect({ onClose }: { onClose: () => void }) {
+function Connect() {
   const find = useAction(async () => {
     try {
       adopt(await openDevice());
@@ -36,12 +40,12 @@ function Connect({ onClose }: { onClose: () => void }) {
   // connected, by the click or by itself: on to Manage
   useEffect(
     () =>
-      useConnection.subscribe((now) => {
-        if (!now.client) return;
+      useConnection.subscribe((now, before) => {
+        if (!now.client || before.client) return;
         onClose();
         enterManage();
       }),
-    [onClose],
+    [],
   );
   if (!canConnect())
     return (

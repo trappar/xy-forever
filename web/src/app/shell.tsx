@@ -2,7 +2,8 @@
 // Firmware, Content with its packs on, Mods, Files, Settings) and the OP-XY's status (the battery, free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
-// connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.
+// connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the
+// connect dialog, the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
@@ -24,6 +25,7 @@ import { useBattery, useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/d
 import { disconnect, useAction } from '@/link/device.ts';
 import { openManage } from '@/link/detect.ts';
 import { navigatePath } from '@/app/routing.ts';
+import { ConnectDialog } from '@/components/connect-dialog.tsx';
 import { SiteFooter } from '@/components/site-footer.tsx';
 import { Dot, SiteHeader } from '@/components/site-header.tsx';
 
@@ -62,6 +64,7 @@ export function AppShell() {
   return (
     <>
       {page}
+      <ConnectDialog />
       <InstalledDialog />
       <ReadyDialog />
       <Toaster />
