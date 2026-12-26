@@ -13,6 +13,7 @@ at the device. The rules in [SAFETY.md](SAFETY.md) are binding for everything he
 - [Host tool](operating/host-tool.md): `uv run xyf-host` and its file commands
 - [Automatic menu restart](operating/menu-restart.md) with `xyf menu` or `xyf dev` on macOS and Windows
 - [Importing Open-XY builder ZIPs](operating/open-xy-zip.md): website Firmware page, `xyf add`, `xyf dev <zip>`, and automatic content switching
+- [One Open-XY that loads mods](operating/one-open-xy.md): which entry an update takes, what stays, after a cut
 - [Frame log and paces](operating/paces.md): the menu loop's timing (`xyf-host frames`), `scripts/device/paces.py` timing every operation
 - [At the device](operating/at-the-device.md): taking control of the device, timing, reports, the dev menu, working with the person at the device
 - [Device lease](operating/device-lease.md): holding the OP-XY for a whole session (`xyf_dev.device_session`), the device lock

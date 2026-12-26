@@ -24,9 +24,9 @@ Once XY Forever is installed, add new Open-XY builds through XY Forever, not wit
    [xy-forever.trappar.com](https://xy-forever.trappar.com).
 4. Go to **Firmware** and drop the `.zip` onto the page.
 
-XY Forever checks the build, adds it to the library named after its version, and installs its content whenever it
-boots. Pick it under **Startup** to start it. To replace a build you added before, drop the new ZIP on its row instead: it
-keeps its name. Older builds can be removed from the same page.
+XY Forever checks the build, adds it to the library, and installs its content whenever it boots. Pick it under
+**Startup** to start it. A build that [loads mods](#builds-with-loadable-mods) updates the one you have. To replace another
+build you added before, drop the new ZIP on its row: it keeps its name. Older builds can be removed from the same page.
 
 Keep the ZIP as it is: XY Forever checks every file in it against the build's own list.
 
@@ -37,9 +37,12 @@ in `open-xy/modules/` on your OP-XY and turns them on in `open-xy/settings.json`
 settings, stay as they are; a mod with the same ID is replaced by the one in the ZIP.
 
 - Add more mods and turn them on or off on the website's [Mods page](website.md#mods), or turn them on or off in [the menu](menu.md#mods).
-- All your Open-XY builds that load mods share these files. Deleting a build leaves them in place.
-- If a newer Open-XY wrote `open-xy/settings.json`, XY Forever leaves it alone and tells you the new mods
-  weren't turned on.
+- Your OP-XY has one Open-XY that loads mods. Adding a newer or older one, a beta too, updates it: its name, your startup
+  choice and your other mods stay, and mods it kept off after a crash get another try. Deleting it leaves the mod files in
+  place.
+- Going back to an older Open-XY that can't read the newer one's mod settings starts new ones, with the same mods on or off.
+  The newer settings are kept in `open-xy/settings.newer.json`.
+- If the cable comes out during an update, your OP-XY still starts, or opens the menu. Add the same ZIP again to finish.
 
 ### If you used open-xy.com's install by mistake
 

@@ -6,12 +6,12 @@ Part of [Operating the device](../OPERATING.md).
 
 ## Website
 
-On the **Firmware** page, drop or choose an Open-XY `.zip` (or drop it on an existing added firmware row to replace it). XY Forever checks the archive before uploading, prefills the name from `build.json` (`Open-XY <version>`), and installs it into the firmware library. Select it under **Startup** (or pick it in the OP-XY's Firmware menu): the next start switches `/yaffs2/content/` to it.
+On the **Firmware** page, drop or choose an Open-XY `.zip` (or drop it on an existing added firmware row to replace it). XY Forever checks the archive before uploading, prefills the name (`Open-XY <version>`; `Open-XY` for a build with the loader), and installs it into the firmware library. A build with the loader [updates the one there](one-open-xy.md). Select it under **Startup** (or pick it in the OP-XY's Firmware menu): the next start switches `/yaffs2/content/` to it.
 
 ## Command line (`xyf`)
 
 ```sh
-xyf add open-xy.zip                     # add to the firmware library (name from build.json)
+xyf add open-xy.zip                     # add to the firmware library, or update the Open-XY that loads mods
 xyf add open-xy.zip --name "Live Set"   # add under a custom name
 xyf add open-xy.zip --replace ID        # update an added entry in place (keeps its name)
 xyf dev open-xy.zip                     # try once; next plain power-on returns to saved setup
@@ -33,12 +33,12 @@ The entry is stored with `kind: "open-xy"` and `content: "open-xy"` in `manifest
 
 ## Mod files
 
-Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/etcetc000/open-xy/blob/da621569/docs/loadable-standard.md), read at `da621569`); XY Forever writes only `modules/<id>.xymod`, `state.json` and `settings.json` there, with the ordinary file writes (`clients/ts/src/open-xy-mods.ts`, `clients/python/src/xy_forever/open_xy_mods.py`), and deletes only a `*.previous.json` it went on from and, when asked to on the website's Mods page, a mod's `modules/<id>.xymod` and the records that keep every mod off (`logs/starting.json`, `logs/starting-gui.json`, `crash.json`). They are not part of the library entry.
+Open-XY owns `/yaffs2/open-xy/` and its formats ([contract](https://github.com/etcetc000/open-xy/blob/595be63b/docs/loadable-standard.md), read at `595be63b`); XY Forever writes only `modules/<id>.xymod`, `state.json`, `settings.json` and `settings.newer.json` there, with the ordinary file writes (`clients/ts/src/open-xy-mods.ts`, `clients/python/src/xy_forever/open_xy_mods.py`), and deletes only a `*.previous.json` it went on from, [crash and start records](one-open-xy.md) after an update and, when asked to on the website's Mods page, a mod's `modules/<id>.xymod` and the records that keep every mod off. They are not part of the library entry.
 
 1. Every refusal comes first (`settings.json` over the loader's limits among them), then the packages. One the OP-XY already holds (same size and SHA-256) is skipped; each other one is written to `xy-forever/tmp/` and renamed into place, so a cut never leaves part of a file under its name.
 2. The library entry, and its content when it replaces the one in place.
-3. `state.json`: a machine the OP-XY has no numbers for gets those in `layout.json` (`machines`), so projects made with an earlier build find it. Numbers already there stay. Projects find a machine by its number, so one whose page is the OS's own (built into the firmware, it had none of its own) or another mod's keeps its number and gets a free page, 84 to 202; the loader changes that page if the firmware has it. One whose number another mod has is left for the loader to give. A damaged or newer file, or a `state.damaged.json` without a `state.json`, is left alone.
-4. `settings.json` last: the ZIP's mods get `enabled: true`; other modules, options and unknown fields are kept. A newer `schema_version` is left as it is and reported. A missing or unreadable file starts afresh, as in Open-XY's own merge.
+3. `state.json`: a machine the OP-XY has no numbers for gets those in `layout.json` (`machines`), so projects made with an earlier build find it. Numbers already there stay. Projects find a machine by its number, so one whose page is the OS's own (built into the firmware, it had none of its own) or another mod's keeps its number and gets a free page, 84 to 202; the loader changes that page if the firmware has it. One whose number another mod has is left for the loader to give. No number is ever changed or dropped: a project whose machine has none loses that track's sound at its next save. A damaged or newer file, or a `state.damaged.json` without a `state.json`, is left alone: the loader reads a newer one's numbers itself, but gives new mods none.
+4. `settings.json` last: the ZIP's mods get `enabled: true`; other modules, options and unknown fields are kept. From a newer `schema_version` the loader would turn on nothing: the file is copied to `settings.newer.json`, then replaced by a new one with each mod's plain `enabled` and no options, and reported (`xyf dev` leaves it as it is). A missing or unreadable file starts afresh, as in Open-XY's own merge.
 
 Open-XY's own site keeps a copy (`state.previous.json`, `settings.previous.json`) while it replaces either file. One left by an interrupted send is what XY Forever goes on from when the file itself is missing or damaged; the website and `xyf` delete it once the new file is written, the menu (`settings.json` alone) leaves it.
 
