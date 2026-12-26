@@ -482,5 +482,8 @@ void host_view() {
     if (saver.on) return; // the wake redraws
     if (menu_screen && usb_view_changed()) present();
 }
+void job_view() {
+    if (menu_screen && !saver.on) present();
+}
 }}
 namespace {

@@ -56,6 +56,7 @@ struct UninstallJob {
     bool closed; // the Uninstall page, whose check this is, was left
     bool look;   // a preview by names and sizes alone (usb_menu_look.ipp): what it offers is not verified
     bool os;     // OS 1.2.1 was found (complete: its factory set too)
+    bool back;   // un_flash: the image is written, now read back
     bool page;   // the Uninstall page's confirmed hold: a changed offer goes back to that page
     U32 token;
     uint8_t sha[32];

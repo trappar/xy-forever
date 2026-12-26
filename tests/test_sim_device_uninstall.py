@@ -283,7 +283,12 @@ class ManagedUninstall(UninstallBase):
         self.assertEqual({f[0] for f in frames}, {1, 2, 3, 4, 5})
         restored = [f for f in frames if f[4] == 'Restoring OP-XY 1.2.1 content']
         self.assertEqual({f[3] for f in restored} - {0}, {content})
-        self.assertGreater(restored[-1][1] - restored[0][1], 200)
+        self.assertGreater(restored[-1][1] - restored[0][1], 150)
+        # the boot partition's write, inside one call: counted as written, then as read back
+        for title in ('Installing OP-XY 1.2.1', 'Verifying OP-XY 1.2.1'):
+            counts = [f[2] for f in frames if f[0] == 4 and f[4] == title]
+            self.assertGreater(len(set(counts)), 2, title)
+            self.assertEqual(counts, sorted(counts))
         self.assertLess(next(f[1] for f in frames if f[0] == 5), 340)  # removing the files: the rest of the bar
 
     def boots_newer(self, extras):

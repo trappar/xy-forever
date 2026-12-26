@@ -223,6 +223,7 @@ void install_progress(U32 phase, U32 done, U32 total) {
     last_progress[1] = done;
     last_progress[2] = total;
 }
+void uninstall_writes(U32, bool) {}
 #include "install_verify.inc"
 }  // namespace b_install
 

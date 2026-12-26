@@ -22,7 +22,9 @@ A host from before 1.51 can still start the same checks and uninstall with its o
 The progress screen's bar covers the whole job. Each stage has a share by its measured time
 (`target/ui/step_times.hpp` `uninstall_ms`), filled by its bytes done, or by its files when XY
 Forever's are removed: counted first, each folder kept open so every entry is read once. `job.status` reports the running stage's count. The website divides its
-bar the same way (`web/src/lib/job-bar.ts`).
+bar the same way (`web/src/lib/job-bar.ts`). The boot partition's write (about 8 s) is one call of the stock writer, and
+USB gets no answer in it. The screen moves from the writer's own log lines and the read-back's pieces
+(`uninstall_writes`).
 
 With a complete recovery set, uninstall reads the verified 1.2.1 list even if the library entry
 is gone. It checks the free space for a second copy of every factory file, the root OS and a

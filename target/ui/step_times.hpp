@@ -14,7 +14,8 @@
 //   recovery files 108 s (28 s when they are there already), the packs 0.1 s, saving settings 2 s;
 // - a firmware deleted from the library: Development A (an Open-XY build, its 6 files) 0.48 s;
 // - the uninstall with a complete recovery set (its rehearsal, 2026-12-21), by its stages: uninstall_ms below. The boot
-//   write is an estimate; removing XY Forever's files took 55 s there and under 20 s in a real uninstall (156 s in all).
+//   write is from a real one (2026-12-25: 2.4 MB written and read back in about 8 s); removing XY Forever's files took
+//   55 s there and under 20 s in a real uninstall (156 s in all).
 #include <stdint.h>
 namespace xyf { namespace step_times {
 static const uint32_t import_bytes_per_ms = 704, import_ms = 500, import_unknown_ms = 40000, unknown_ms = 500,
@@ -28,7 +29,7 @@ static const uint32_t setup_ms[setup_steps] = {1000, 2700, 28000, 108000, 100, 2
 static const uint32_t uninstall_steps = 5, uninstall_stages = 11;
 static const uint32_t uninstall_step[uninstall_stages] = {1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5};
 static const uint32_t uninstall_ms[uninstall_stages] = {400, 32500, 1000, 102400, 2700, 1400,
-                                                        900, 400,   1300, 3000,   30000}; // job-bar.ts too
+                                                        900, 400,   1300, 8000,   30000}; // job-bar.ts too
 // An import of a .tfw of bytes (0: its size not known).
 inline uint32_t import_time(uint32_t bytes) {
     if (!bytes) return import_unknown_ms;

@@ -141,6 +141,7 @@ void install_progress(U32 phase, U32 done, U32 total) {
         install_moves = install_moves + 1;
         key_ui::host_view();
     }
+    if (phase == 1 && !in_interrupt()) uninstall_writes(done, false);
     if (!event_open()) return;
     uint8_t* const payload = XYF_PTR(uint8_t*, log_frame);
     P::put32(payload, P::s_ok);
@@ -156,6 +157,7 @@ static void log_sink(int, const char* text) {
     const char* const line = text ? text + log_time_bytes : text;
     log_line(line);
     if (const U32 last = writer_sectors(line)) install_progress(1, last, progress_total);
+    if (writer_reads_back(line) && !in_interrupt()) uninstall_writes(0, true);
     if (writer_mismatch(line)) install_mismatch();
     if (writer_commits(line)) install_commit();
 }

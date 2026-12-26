@@ -5,7 +5,7 @@ export const SETUP_MS = [1000, 2700, 28_000, 108_000, 100, 2000];
 /** The uninstall's stages' expected times (ms; step_times.hpp uninstall_ms): checking the device's files, the stock
  * recovery files, the OS; restoring the content, checking it, restoring the workspace; restoring os.ldr, verifying it;
  * checking the staged OS, writing the boot partition; removing XY Forever's files. */
-export const UNINSTALL_MS = [400, 32_500, 1000, 102_400, 2700, 1400, 900, 400, 1300, 3000, 30_000];
+export const UNINSTALL_MS = [400, 32_500, 1000, 102_400, 2700, 1400, 900, 400, 1300, 8000, 30_000];
 
 /** The uninstall's stage (0-based) that a job.status names, at or after the last one: by its phase and its line's first
  * words (the device cuts a line to 31 characters, so an OS's name can hide its end). */

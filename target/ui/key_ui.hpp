@@ -170,6 +170,8 @@ void refresh_catalog(); // the library was read again: the new catalog, the page
 // A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when
 // the USB mark or the activity line changed (before a long request such as INSTALL runs).
 void host_view();
+// a frame of the running job's screen from inside a call that keeps the menu's passes waiting (the OS write)
+void job_view();
 }}
 // Pre-copy hook; always returns (never stops the boot).
 extern "C" void xy_forever_key_ui();

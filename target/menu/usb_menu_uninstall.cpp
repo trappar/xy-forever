@@ -102,7 +102,7 @@ U32 uninstall_begin(bool preview, U32 token, bool look) {
     u.started = now();
     u.preview = preview;
     u.look = preview && look && !look_doubted;
-    u.complete = u.closed = u.os = u.page = false;
+    u.complete = u.closed = u.os = u.back = u.page = false;
     u.token = token;
     if (preview) {
         choice.job = u.id;
@@ -174,7 +174,7 @@ U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
     const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
                        u.step == un_hash_stage || u.step == un_flash;
     if (bytes) {
-        done = u.step != un_flash ? u.at : 0; // (the boot partition's write: one call, its bytes known after it)
+        done = u.at;
         total = u.stock || u.step != un_read ? u.bytes : 0; // a previous image's size: known once read
         unit = 2;
     }
@@ -262,6 +262,22 @@ void uninstall_status(uint8_t seq, U32 want) {
     for (U32 i = 0; i < sizeof(fields) / sizeof(*fields); ++i) P::put32(p + 4 + 4 * i, fields[i]);
     for (U32 i = 0; i < 31 && u.detail[i]; ++i) p[48 + i] = u.detail[i];
     send(P::t_job_status, seq, p, sizeof(p));
+}
+void uninstall_writes(U32 sectors, bool back) {
+    static U32 drawn XYF_DATA = 0;
+    auto& u = uninstall_job;
+    if (u.step != un_flash) return;
+    const bool turned = back && !u.back;
+    if (turned) {
+        u.back = true;
+        u.detail = named(u, "Verifying ");
+        u.at = 0;
+    }
+    const U32 bytes = sectors > u.bytes >> 9 ? u.bytes : sectors << 9;
+    if (back == u.back && bytes > u.at) u.at = bytes;
+    if (!turned && now() - drawn < 200u) return; // a frame takes time from the write
+    drawn = now();
+    key_ui::job_view();
 }
 static bool uninstall_close() {
     auto& u = uninstall_job;
