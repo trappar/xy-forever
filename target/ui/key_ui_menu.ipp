@@ -394,7 +394,7 @@ void run_menu(Result& r) {
     show(2, " ");
 }
 
-// a menu pass's keys and frame from inside a long wait (where_wait) or a job's own long work (the pack import's
+// a menu pass's keys and frame from inside a long wait (Where::wait) or a job's own long work (the pack import's
 // checkpoint). Keys: read every wait_keys_ms, as a quick menu loop pass reads them, and applied to what the menu shows
 // as the loop applies them (the menu's state only: a pick or an action a key asks for is the loop's, after the wait).
 // Then a frame when that changed the screen, or a plan's progress screen's next one is due (frame_ms). So a key shows

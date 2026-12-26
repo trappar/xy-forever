@@ -1,11 +1,9 @@
 #ifndef XYF_WHERE_HPP
 #define XYF_WHERE_HPP
 #include <stdint.h>
-#include "ui/gfx.hpp"
 // B's where codes (the list: docs/hardware/devices.md, "Where codes"). Each blocking wait on B names
-// itself in one word while it runs (key_ui::Where); a wait past paint_ms while the menu has the screen
-// paints its label ("W3") in the screen's top-right corner from the wait's own loop (key_ui_where.ipp),
-// and the crash screen names the last one. Freestanding and host-tested (tests/test_crash_screen.py).
+// itself in one word while it runs (key_ui::Where): the crash screen names the last one ("W3"), and a wait longer
+// than long_ms gets a line in the menu's log once it has ended (key_ui_where.ipp). Freestanding and host-tested (tests/test_crash_screen.py).
 namespace xyf { namespace where {
 enum Code : uint32_t {
     file_answer = 1,    // file_client await_answer: A's answer to a file request
@@ -19,9 +17,9 @@ enum Code : uint32_t {
     link_close = 9,     // xyf_boot link_close: the open request, before B resets
     boot_image = 10,    // file_boot role1_menu_boot: the boot image transfer
     usb_reply = 11,     // usb_menu send: a reply into the CDC
-    usb_log = 12,       // usb_menu raw_send: an install log line (never paints: 200 ms bound, in the stock writer)
+    usb_log = 12,       // usb_menu raw_send: an install log line (200 ms bound, in the stock writer)
 };
-static const uint32_t paint_ms = 500;
+static const uint32_t long_ms = 500;
 // The word: bits 0-15 the wait B is in now (0: none); bits 16-31 the last wait entered (kept after it ended).
 inline uint32_t entered(uint32_t code) { return code | code << 16; }
 inline uint32_t current(uint32_t word) { return word & 0xffffu; }
@@ -44,14 +42,6 @@ inline __attribute__((always_inline)) uint32_t label(char* out, uint32_t at, uin
     out[at++] = char('0' + code);
     out[at] = 0;
     return at;
-}
-// The corner label over a drawn screen (key_ui present; ui_preview): black on the accent colour, top right.
-inline void draw(uint16_t* fb, uint32_t code) {
-    char text[4];
-    label(text, 0, sizeof(text), code);
-    const int w = gfx::text_width(text, 1) + 4;
-    gfx::fill(fb, gfx::width - w, 0, w, 11, gfx::accent);
-    gfx::text(fb, gfx::width - w + 2, 2, text, gfx::black, 1);
 }
 }}
 #endif

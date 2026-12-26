@@ -66,10 +66,9 @@ this is the only count. The menu moves one row per 2 counts of all knobs togethe
 
 ### Where codes
 
-Each blocking wait on B sets a where code (`target/diag/where.hpp`; product builds only). A wait still running after
-500 ms while the menu has the screen paints `W<code>` in the top-right corner once, from its own loop through the
-menu's present (never from an interrupt), and the menu redraws without it when the wait ends. Normal waits paint
-nothing. The crash screen names the wait B was in, else the last one it left.
+Each blocking wait on B sets a where code (`target/diag/where.hpp`; product builds only). The crash screen
+names the wait B was in, else the last one it left. A wait longer than 500 ms gets a line in the menu's log once it
+has ended (`wait: W1 took 812 ms`; `uv run xyf-host menu-log`), except the log's own reads and writes of its file.
 
 | Code | Wait |
 |---|---|
@@ -84,11 +83,11 @@ nothing. The crash screen names the wait B was in, else the last one it left.
 | W9 | the open request before B resets (`link_close`) |
 | W10 | the boot image transfer (after the menu) |
 | W11 | a USB reply into the CDC |
-| W12 | an install log line over USB (never paints: 200 ms bound) |
+| W12 | an install log line over USB (200 ms bound) |
 
 When USB stops answering, the screen tells what stopped. Replies that cannot be written into the CDC put
 "USB: replies are not getting out. Reconnect the cable." on the activity line until one gets out (STATUS: USB1
-`replies_lost`). A screen that does not change and shows no `W<code>` means B's menu loop itself has stopped, not
+`replies_lost`). A screen that does not change and takes no key means B's menu loop itself may have stopped, not
 only USB: when B froze it stayed enumerated on USB, so a device still on the bus does not show B is running.
 Those freezes were the SPI2 window hazard ([boot](boot.md)); the crash screens of that time (`0x26`, `0x2e`: a
 bad EP0 buffer pointer) were the class-request ending ([usb](usb.md)). B runs the stock `SYSCFG` (`0x306`), as A

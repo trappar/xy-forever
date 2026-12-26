@@ -78,7 +78,7 @@ __attribute__((used, noinline)) void crash_show() {
     }
 }
 void crash_on() {
-    where_screen = 1;                               // key_ui_where.ipp: a long wait may paint its code from here
+    where_screen = 1;                               // key_ui_where.ipp: a long wait may draw from here
     if (crash_armed) return;
     crash_record.taken = 0;
     crash_saved = word(evt3);                       // the stock code reads it too (88a33b98)

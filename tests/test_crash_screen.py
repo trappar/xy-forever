@@ -86,25 +86,7 @@ class CrashScreenTest(unittest.TestCase):
                 self.assertGreaterEqual(max(y for _, y in lit) - min(y for _, y in lit), 20, name)  # tall glyphs
                 self.assertLessEqual(max(x for x, _ in lit), 8 + characters * 24, name)
 
-    def test_where_corner_is_small_and_top_right(self):
-        # The code a wait past 500 ms paints over the screen: accent pixels only in the top-right corner box.
-        self.lib.ui_render_text(self.fb, 0, 0, b'', 1)  # a blank screen
-        plain = list(self.fb)
-        self.lib.ui_render_where(self.fb, 12)
-        changed = [
-            (P.WIDTH - 1 - i // P.STRIDE, i % P.STRIDE) for i, (a, b) in enumerate(zip(plain, self.fb)) if a != b
-        ]
-        self.assertTrue(changed)
-        self.assertGreaterEqual(min(x for x, _ in changed), P.WIDTH - 24)  # "W12": 17 px of text, 2 px each side
-        self.assertLess(max(y for _, y in changed), 11)
-
-    def test_where_paints_only_from_a_wait_with_the_screen(self):
-        part = (ROOT / 'target/diag/where.hpp').read_text()
-        self.assertIn('paint_ms = 500;', part)
-        ui = (ROOT / 'target/ui/key_ui_where.ipp').read_text()
-        wait = ui[ui.index('void where_wait() {') : ui.index('void where_leave(')]
-        self.assertIn('if (!where_screen || where_shown) return;', wait)  # once, and only while the menu has it
-        self.assertIn('in_interrupt()', wait)  # never from an interrupt (IPEND)
+    def test_a_wait_draws_only_while_the_menu_has_the_screen(self):
         self.assertIn(
             'bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }',
             (ROOT / 'target/ui/key_ui.cpp').read_text(),
@@ -113,12 +95,9 @@ class CrashScreenTest(unittest.TestCase):
         on, off = crash[crash.index('void crash_on() {') :], crash[crash.index('void crash_off() {') :]
         self.assertLess(on.index('where_screen = 1;'), on.index('\n}\n'))  # crash_on: the menu has the screen
         self.assertLess(off.index('where_screen = 0;'), off.index('\n}\n'))  # crash_off: before the hand-off
-        display = (ROOT / 'target/ui/key_ui_display.ipp').read_text()
-        self.assertLess(display.index('draw_screen(reinterpret_cast'), display.index('where_draw(reinterpret_cast'))
-        self.assertIn('mods_frame) && !where_shown)', display)  # an unchanged progress screen still gets the code
 
     def test_every_blocking_wait_on_b_has_a_code(self):
-        # Each code is set at exactly the waits it names; the USB log write never paints.
+        # Each code is set at exactly the waits it names; the USB log write never draws.
         def count(name, code):
             return unit_text(target_file(ROOT, name)).count('key_ui::Where where(xyf::where::%s);' % code)
 
