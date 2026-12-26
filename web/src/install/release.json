@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "version": "0.7.0",
-  "image": "644b3c9e",
-  "sha256": "644b3c9e14b3717b26fc96e112c69a16f30f70af2425f6d9d7a73a49d09b80b7",
-  "bytes": 530696,
+  "version": "0.7.1",
+  "image": "d33ca1c1",
+  "sha256": "d33ca1c1bda37f62953bbf3610bddcbc5736cc35cca918ed0b6fd9da5f749230",
+  "bytes": 532584,
   "protocol": "1.58",
-  "notes": "Turn Open-XY's machines and extensions on and off on your OP-XY, see the battery, and uninstall cleanly. Update from this site: your firmware library, sound packs, settings and workspaces are kept."
+  "notes": "Clearer screens on your OP-XY: when something goes wrong, the menu says what happened and what to do. Update from this site: your firmware library, sound packs, settings and workspaces are kept."
 }
