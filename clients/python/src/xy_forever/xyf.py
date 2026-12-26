@@ -10,7 +10,7 @@
                                with its content (if any: Open-XY builds only; any other image boots as given), booted
                                once (dev_entry.py)
   xyf dev --persist BUILD      save the image and its content as the startup firmware, verify it, then boot
-  xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
+  xyf dev --watch FOLDER       boot the newest arrival once, or save it as the startup firmware with --persist
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
                                OS's newest log (its last OS start), and whether that start was the last xyf dev boot;
                                the tail of the XY Forever menu's log (what it showed and did)
@@ -520,7 +520,8 @@ def watch(args, out=print, sleep=time.sleep, run=dev_build):
     if not folder.is_dir():
         out('xyf dev: refused: %s is not a folder' % folder)
         return 2
-    out('xyf dev: watching %s; each new build boots once (Ctrl-C stops)' % folder)
+    action = 'becomes the startup firmware' if getattr(args, 'persist', False) else 'boots once'
+    out('xyf dev: watching %s; when builds arrive, the newest %s (Ctrl-C stops)' % (folder, action))
     try:
         seen = builds(folder)
         while True:
@@ -845,8 +846,7 @@ def parser():
         'dev',
         help='boot a build once, or save it with --persist',
         description='Upload the firmware and content from sdk.py build or an Open-XY .zip. By default the next plain '
-        'start returns to the saved setup. With --persist the OP-XY starts this build until you select another in '
-        'Firmware.',
+        'start returns to the saved setup. With --persist the build stays selected in Firmware until you change it.',
     )
     d.add_argument(
         'folder',
@@ -857,9 +857,13 @@ def parser():
     d.add_argument(
         '--persist',
         action='store_true',
-        help='save this build and content as the startup firmware, opening the menu only with PLAY held',
+        help='save this build and its content as the startup firmware without changing when the menu opens',
     )
-    d.add_argument('--watch', action='store_true', help='repeat for every new build in FOLDER, until Ctrl-C')
+    d.add_argument(
+        '--watch',
+        action='store_true',
+        help='watch FOLDER until Ctrl-C. When builds arrive, boot the newest and, with --persist, save it for startup',
+    )
     d.add_argument(
         '--sdk', type=Path, metavar='DIR', help='your Open-XY checkout, for its profile (default: the current folder)'
     )

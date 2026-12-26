@@ -699,17 +699,26 @@ class WatchTest(Synthetic, unittest.TestCase):
         args = dev_args(folder=build, persist=True, watch=True, stock_os=self.stock_path, sdk=self.sdk)
         with mock.patch.object(device_client, 'connect', side_effect=xyf.Incompatible('connection reached')) as connect:
             self.assertEqual(xyf.watch(args, lines.append, sleep), xyf.STOPPED)
+        self.assertEqual(
+            lines[0],
+            f'xyf dev: watching {build}; when builds arrive, the newest becomes the startup firmware (Ctrl-C stops)',
+        )
         self.assertTrue(any('verification does not match' in line for line in lines), lines)
         connect.assert_called_once()
 
     def test_new_and_rebuilt_builds_only(self):
         old = self.build('mine-001')
         root, ran, lines = old.parent, [], []
+
+        def finish_two():
+            self.build('mine-003')
+            os.utime(old / 'verification.json', ns=(1 << 62, 1 << 62))  # rebuilt in place, newest of the two
+
         steps = [
             lambda: self.build('mine-002', done=False),  # not finished yet
             lambda: (root / 'mine-002' / 'verification.json').write_text('{}'),
             lambda: None,  # nothing new: nothing runs
-            lambda: os.utime(old / 'verification.json', ns=(1 << 62, 1 << 62)),  # rebuilt in place
+            finish_two,
         ]
 
         def sleep(seconds):
@@ -727,7 +736,7 @@ class WatchTest(Synthetic, unittest.TestCase):
         self.assertEqual(
             lines,
             [
-                'xyf dev: watching %s; each new build boots once (Ctrl-C stops)' % root,
+                'xyf dev: watching %s; when builds arrive, the newest boots once (Ctrl-C stops)' % root,
                 'xyf dev: new build %s' % (root / 'mine-002'),
                 'xyf dev: new build %s' % old,
                 'xyf dev: stopped',

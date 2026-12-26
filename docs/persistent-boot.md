@@ -38,7 +38,8 @@ that the running OS is stable. Try unfamiliar firmware once before saving it.
   a later `xyf dev --persist`.
 - To try another build once, run `xyf dev ../builds/mine-002` without `--persist`. The next plain power-on
   restores your saved build and its content.
-- With `--watch --persist` each new build becomes the saved choice. Omit both flags to test one image once.
+- With `--watch --persist` new builds become the saved choice. If several finish between checks, only the
+  newest is saved and booted. Omit both flags to test one image once.
 
 If an upload fails, the previously selected entry remains intact. If a connection drops during the save, the
 device may finish independently. Check **Firmware** before retrying. Allow unfinished content

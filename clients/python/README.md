@@ -54,7 +54,8 @@ xyf dev ../builds/mine-001
 Linux and `%LOCALAPPDATA%` on Windows); quote it. After an edit, build into a new folder with the last build's machine
 numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --stock-os "STOCK" --layout
 ../builds/mine-001/layout.json --out ../builds/mine-002`, then `xyf dev ../builds/mine-002`. Or leave `xyf dev --watch
-../builds` running: it does the same for every new build in that folder.
+../builds` running to boot new builds once. If several finish between checks, only the newest boots.
+With `--watch --persist`, the chosen build becomes the startup firmware.
 
 Any other firmware works too: `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip` (a ZIP's
 loadable mods are added to `open-xy/` and turned on, and stay there). The push line says
