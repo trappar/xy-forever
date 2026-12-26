@@ -38,12 +38,13 @@ xy-forever`, whose `.d.ts` files are the same version's.
 | A whole build | `parseOpenXyZip(zip)`, `addOpenXyFirmware(client, bundle, { name } or { replace: id })`: the firmware and its mods, turned on |
 | Only mods | `readXymod(file)` for the ID, `checkMods(client, ids)`, `sendMods(client, files)`, then `setMods` |
 | Turning mods on or off | `switchMods(client, new Map([[id, true]]))`: at the next boot, as in the OP-XY's own menu, where it can be undone. `setMods`, the same call: now. `false`: the settings are from a newer Open-XY and stay as they are |
+| Removing mods | `removeMods(client, ids)`, after asking: turned off (a switch that waits goes too), then their files deleted. Their options and machine numbers stay for when they come back. `false`: the settings are from a newer Open-XY, and nothing was changed |
 | Mods that Open-XY keeps off after crashes | `installedMods(client).held` says so, `letModsLoad(client)` ends it |
 | What starts next, and starting it | `setStartup(client, id)`, `startFirmware(client)` |
 
 Mods before `setMods`: so nothing is on before its file is there. Each file is replaced whole, so after a pulled cable the
 OP-XY holds the old one or the new one: read again, and send what is left. Mods that the OP-XY has already aren't sent
-again.
+again. `removeMods` goes the other way round, so a cut leaves mods that are off with their files there: call it again.
 
 After `startFirmware` the OP-XY has left the menu and the client is closed.
 
