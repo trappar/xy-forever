@@ -129,6 +129,7 @@ class StockWriterIntegration(unittest.TestCase):
                     self.assertEqual(kept.count('restart: install refused'), refused)
         log = (self.dir / 'log.txt').read_text(errors='replace')
         self.assertEqual(log.count('resets with boot partition'), 1)  # the power cut's; a refusal selects 0 first
+        self.assertEqual(log.count('menu: line: Install failed: the version before it stays.'), refused)
 
     @pytest.mark.sim
     def test_an_install_that_wrote_nothing_leaves_the_version_before(self):
@@ -219,7 +220,7 @@ class StockWriterIntegration(unittest.TestCase):
                 self.assertEqual(dev.stage(data), 0)
                 self.sim.set('boot_fault', fault)
                 self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, len(data)))
-                self.assertIn('Do not turn off. Install again.', dev.menu_log()[5])
+                self.assertIn('Do not turn off: install again.', dev.menu_log()[5])
                 for target in (1, 2):
                     self.assertEqual(dev.once(P.REBOOT, struct.pack('<I', target))[0], ids.S_INSTALL_AGAIN)
         with self.assertRaises(host_trust.DoNotTurnOff) as refused:
@@ -229,10 +230,12 @@ class StockWriterIntegration(unittest.TestCase):
             device_jobs.converge(dev, device_jobs.SAVED)
         for pressed in (1, 0):  # m4: start
             self.assertEqual(dev.call(P.KEY, struct.pack('<II', xyf_host.KEYS['m4'], pressed))[0], 0)
-        shown = 'menu: line: Do not turn off. Install again.'
-        self.wait(lambda _: shown in (self.dir / 'log.txt').read_text(errors='replace'), 'm4 refused')
+        self.assertEqual(dev.stage(data), 0)  # its own line, "copying files", never takes the warning's place
+        self.sim.advance(10000)
+        lines = self.usb_lines()
+        again = 'Do not turn off: install again.'
+        self.assertEqual(lines, ['USB: installing XY Forever', again] * len(faults))  # m4 and time change nothing
         self.assertEqual(self.sim.status()['b_boots'], boots)
-        self.assertEqual(dev.stage(data), 0)
         self.sim.set('boot_fault', 11)  # only the writer's first read of sector 0 wrong: the image is good
         self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (0, len(data)))
         raw = media.read_bytes()
@@ -263,7 +266,8 @@ class StockWriterIntegration(unittest.TestCase):
 
     @pytest.mark.gate
     def test_an_install_line_stays_until_the_restart_and_the_next_start_says_installed_once(self):
-        """Kept: a failed install (the stock image: no cold descriptor) keeps no line and the next start says nothing;
+        """Kept: a failed install (the stock image: no cold descriptor) says so on home until a key; the next start says
+        nothing;
         after a good install its line stays while the host is there (a restart is the host's next request), and goes
         on its silence. The menu's first start after a good install (the same build too) says so for passing_ms; the
         next start does not."""
@@ -289,7 +293,14 @@ class StockWriterIntegration(unittest.TestCase):
         self.sim.advance(2500)
         self.assertEqual(dev.call(P.STATUS)[0], 0)  # the host still there
         self.wait(lambda _: self.usb_lines() == [line, 'none'], 'a failed install: the line gone')
+        failed = 'Install failed: the version before it stays.'
+        self.assertEqual(log().count('menu: line: ' + failed), 1)
+        self.assertNotIn('menu: line gone: ' + failed, log())  # until a key
+        for pressed in (1, 0):
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, pressed))[0], 0)
+        self.wait(lambda _: 'menu: line gone: %s (a key)' % failed in log(), 'the line gone')
         dev = restart(dev)
+        self.assertEqual(log().count('menu: line: ' + failed), 1)
         self.assertEqual(log().count(said), 0)
         self.assertEqual(dev.stage(data), 0)
         self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)

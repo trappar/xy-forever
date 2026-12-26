@@ -68,6 +68,8 @@ static const uint32_t marker_held = 0x100u;
 static const uint32_t marker_menu = 0x400u;
 // A good INSTALL came before this REBOOT: the menu it opens says so once (start_note). Older builds ignore it.
 static const uint32_t marker_installed = 0x1000u;
+// Or one that failed with the version before intact (marker_uninstall: an uninstall): that menu says so until a key.
+static const uint32_t marker_failed = 0x2000u, marker_uninstall = 0x4000u;
 static const uint32_t reboot_service = 0, reboot_os = 1, reboot_menu = 2;
 // the marker "OS started" (reason marker_os alone; word 12: the address of the OS's greet flag, below). As B
 // starts a stock OS it knows, it leaves this marker. The next start opens the menu only if the flag is 1 (a host sent

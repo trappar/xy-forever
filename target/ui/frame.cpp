@@ -316,9 +316,8 @@ void draw_frame(uint16_t* fb, const Frame& f) {
     // room). One of the first three takes the last row's place: the lists show one row fewer, so a list's rail and its
     // selection end above it.
     char said[128];
-    const char* note = f.chrome && f.chrome->activity && *f.chrome->activity ? f.chrome->activity :
-                       f.line                                                ? plain(said, sizeof(said), f.line) :
-                                                                               0;
+    const char* note = f.chrome && f.chrome->activity && *f.chrome->activity ? f.chrome->activity : f.line;
+    if (note) note = plain(said, sizeof(said), note);
     if (!note || !*note) note = f.chrome ? f.chrome->power : 0;
     const uint32_t rows = frame_rows(f) - (note ? 1u : 0u);
     // The header: the logo or the title, the marks, the detail left of them, the divider.

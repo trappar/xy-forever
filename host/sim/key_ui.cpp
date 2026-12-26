@@ -376,11 +376,10 @@ void crash_fault(uint32_t kind) { // no exception vector here: B stops answering
     xyf_sim::exit_processor(xyf_sim::exit_halt);
 }
 #endif
-bool service_screen(const char* a, const char* b, const char* c, const char* d) {
-    xyf_sim::log("screen: %s | %s | %s | %s", a ? a : "", b ? b : "", c ? c : "", d ? d : "");
+bool fault_screen(const char* a, const char* b) {
+    xyf_sim::log("screen: %s | %s | %s", fault_title, a, b);
     return true;
 }
-bool fault_screen(const char* a, const char* b) { return service_screen(a, b, "", ""); }
 }}
 
 // B's menu as key_ui.cpp runs it, without what needs the hardware: whether it is wanted, then the menu on the key link.

@@ -256,21 +256,13 @@ void crash_fault(uint32_t kind) {
 }}
 
 namespace xy_forever { namespace key_ui {
-// b, USB service: XY Forever header + "USB service" + four lines.
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
-// the display span; never touches the PSoC link. Returns false if not drawn.
-bool service_screen(const char* a, const char* b, const char* c, const char* d) {
+// the display span; never touches the PSoC link.
+bool fault_screen(const char* a, const char* b) {
     if (!display_checked()) return false;
-    service_lines[0] = a ? a : "";
-    service_lines[1] = b ? b : "";
-    service_lines[2] = c ? c : "";
-    service_lines[3] = d ? d : "";
+    fault_lines[0] = a;
+    fault_lines[1] = b;
     show(4, "");
     return true;
-}
-bool fault_screen(const char* a, const char* b) {
-    service_title = "can't start";
-    service_foot = 0;
-    return service_screen(a, b, "", "");
 }
 }}

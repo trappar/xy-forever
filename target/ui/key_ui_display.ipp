@@ -2,10 +2,7 @@
 // Screen model for the next present (set by show()).
 volatile uint32_t ui_screen XYF_DATA = 0;
 const char* volatile ui_status XYF_DATA = 0;
-// the USB service's own screen (b), screen 4; titled "can't start" for a fault (fault_screen).
-const char* volatile service_lines[4] XYF_DATA = {"", "", "", ""};
-const char* volatile service_title XYF_DATA = "USB service";
-const char* volatile service_foot XYF_DATA = "connected to a computer.";
+const char* volatile fault_lines[2] XYF_DATA = {"", ""}; // screen 4 (fault_screen)
 // The framebuffer bytes a present flushes (draw_screen narrows it for a saver frame; present resets it).
 uint32_t flush_from XYF_DATA = 0;
 uint32_t flush_to XYF_DATA = framebuffer_bytes;
@@ -18,8 +15,8 @@ void draw_saver(uint16_t* fb) {
 }
 
 // the line a frame shows (a notice, an error, the main menu's status), to the menu log (at most once per text
-// and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; the USB
-// service's (say) and jobs log themselves.
+// and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; what the USB
+// service and its jobs say (say) is logged only.
 void log_shown(const char* line) {
     if (line && *line && !(line[0] == ' ' && !line[1])) xy_forever::usb_menu::menu_log_shown("screen:", line);
 }
@@ -38,7 +35,7 @@ xyf::screen::Kind screen_kind() {
     xyf::screen::Facts f = screen_facts();
     f.crash = crash_shown != 0;
     f.starting = ui_screen == 2;
-    f.service = ui_screen == 4;
+    f.fault = ui_screen == 4;
     f.checking = ui_screen == 5;
     return xyf::screen::kind(f);
 }
@@ -82,9 +79,9 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         draw_lines(fb, "uninstall failed", lines, 1, "", &quiet, "back");
     } else if (kind == xs::saver) {                  // the screen saver (the menu's state stays under it)
         draw_saver(fb);
-    } else if (kind == xs::service) {
-        const char* const lines[4] = {service_lines[0], service_lines[1], service_lines[2], service_lines[3]};
-        draw_lines(fb, service_title, lines, 4, service_foot, &chrome);
+    } else if (kind == xs::fault) {
+        const char* const lines[2] = {fault_lines[0], fault_lines[1]};
+        draw_lines(fb, fault_title, lines, 2, 0, &chrome);
     } else if (kind == xs::waiting) { // a first start, until the install page connects
         draw_waiting(fb, xyf::clock::ms() / waiting_ms, &chrome);
     } else if (kind == xs::progress) {                // the progress screen, from the home menu

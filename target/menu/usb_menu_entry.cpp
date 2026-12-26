@@ -17,7 +17,7 @@ uint32_t must_repeat() {
     return boot_whole ? 0u : uninstall_last ? U32(P::s_uninstall_again) : U32(P::s_install_again);
 }
 const char* again_text() {
-    return uninstall_last ? "Do not turn off. Uninstall again." : "Do not turn off. Install again.";
+    return uninstall_last ? "Do not turn off: uninstall again." : "Do not turn off: install again.";
 }
 U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
@@ -179,7 +179,7 @@ const char* usb_notice() {
            usb_off == 2u ? "USB off: stock storage code changed (2)." :
                            0;
 }
-// file-boot progress on the service screen (only after a HELLO this boot).
+// file-boot progress, to the log.
 void progress(const char* a, const char* b) { say(a, b); }
 // ---- one link session; the menu is home and answers every USB command ----
 void rpc_reset(uint32_t item) { // a left RPC mode (a transfer item was sent)

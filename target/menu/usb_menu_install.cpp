@@ -69,6 +69,7 @@ static U32 install_reply XYF_DATA = 0;   // the request a refusal answers: type 
 static U32 install_checked XYF_DATA = 0;
 U32 boot_whole XYF_DATA = 1;
 bool uninstall_last XYF_DATA = false;
+volatile U32 install_failed XYF_DATA = 0;
 // The even words are one AES-256-CBC stream over the whole image, the odd ones plain (11a02170 with a stride of 2).
 // chain: the cipher block before these words, then their last one.
 void open_words(const xyf_core::crypto::Aes256& aes, uint32_t* chain, uint32_t* words, U32 count) {
@@ -146,6 +147,7 @@ static void install_refuse(bool untouched) {
         send(uint8_t(install_reply >> 8), uint8_t(install_reply), p, sizeof(p));
     }
     menu_log_restart("restart: install refused, the image on the flash is wrong", "the version installed before stays");
+    install_failed = uninstall_last ? 2 : 1; // the next menu's line
     home_reboot(reboot_menu);
     say("Internal link lost.", "Turn the OP-XY off and on."); // home_reboot came back
     for (;;) {}

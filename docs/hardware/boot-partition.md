@@ -37,5 +37,5 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). USB and the forbidden t
   partition the reader would take before and after it, and `verify` accepts only that one, with version 3 and byte 13 as
   the writer meant them. When neither the version before nor the new one is whole (`boot_whole` 0), the menu, which runs
   from RAM, refuses every restart and OS start, its own refusal above included, until an install or uninstall checks
-  (`install_again`, `uninstall_again`). A crash or a lost link between the processors in that state still needs a power
+  (`install_again`, `uninstall_again`), and every page says so in its bottom line. A crash or a lost link between the processors in that state still needs a power
   cycle, and the OP-XY may then not start: only the dev menu helps.

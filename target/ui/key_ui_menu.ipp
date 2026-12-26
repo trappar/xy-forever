@@ -18,9 +18,10 @@ void menu_begin(Result& r, Menu& m) {
     set_leaving(false); // (a choice that could not boot comes back here)
     xyf::menu::start(app, xy_forever::xyf_boot::catalog());
     app.storage = xy_forever::xyf_boot::storage_view(); // the first row waits for the library
-    if (const char* note = xy_forever::usb_menu::start_note()) { // the first start after an install
+    bool passes = false;
+    if (const char* note = xy_forever::usb_menu::start_note(passes)) { // the first start after an install
         m.status = note;
-        xyf::menu::pass_line(app, note);
+        if (passes) xyf::menu::pass_line(app, note);
     }
     // A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot
     if (const uint32_t doubt = xy_forever::xyf_boot::take_converge()) {
@@ -145,6 +146,12 @@ void jobs_step(Menu& m) {
     if (const char* line = xy_forever::usb_menu::content_line(kind)) {
         m.status = line;
         m.status_runs = kind == xy_forever::usb_menu::line_progress;
+        dirty = 1;
+    }
+    if (const char* line = xy_forever::usb_menu::install_note()) {
+        app.screen = xyf::menu::Screen::main; // show the result line
+        m.status = line;
+        m.status_runs = false;
         dirty = 1;
     }
     app.undo_offer = xy_forever::usb_menu::content_offer(); // PLAY on the first row undoes

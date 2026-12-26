@@ -511,8 +511,8 @@ def product_previews(lib, fb, out=None):
     lib.mods_setup_weights(6)
     lib.mods_progress(6000)
     mods_save('first-start-6.png')
-    # The full-screen states: starting the OS, the question, a fault no menu follows, the USB service's lines, B's
-    # crash, the screen saver.
+    # The full-screen states: starting the OS, the question, a fault no menu follows, B's crash,
+    # the screen saver.
     lib.ui_render_starting(fb, b'OP-XY 1.2.1', b'')
     keep('starting.png')
     lib.ui_render_checking(fb, 52)
@@ -523,10 +523,6 @@ def product_previews(lib, fb, out=None):
     keep('ask.png')
     lib.ui_render_lines(fb, b"can't start", b'Internal link lost.', b'Turn the OP-XY off and on.', b'', b'')
     keep('fault.png')
-    lib.ui_render_lines(
-        fb, b'USB service', b'Installing XY Forever', b'Writing os.ldr', b'', b'connected to a computer.'
-    )
-    keep('usb-service.png')
     lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)
     keep('crash.png')
     lib.ui_render_saver(fb, 0, 0)

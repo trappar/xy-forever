@@ -121,6 +121,10 @@ uint32_t host_marks() {
 }
 const char* host_activity() {
     if (const char* message = uninstall_message()) return message;
+    const bool changing = host_change && now() - host_change_ms < host_activity_ms;
+    if (must_repeat() && !host_installs &&
+        !(changing && (host_change == line_install || host_change == line_uninstall)))
+        return again_text(); // (while a host repeats it: that)
     if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // never silent
     if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
     if (install_line) return host_line(line_install);
@@ -129,7 +133,7 @@ const char* host_activity() {
                          job_kind == 2 ? line_save :
                          job_kind == 3 ? line_files :
                                          line_work);
-    return host_change && now() - host_change_ms < host_activity_ms ? host_line(host_change) : nullptr;
+    return changing ? host_line(host_change) : nullptr;
 }
 const char* version_label() { return "v" XYF_VERSION; }
 // A separate text until the hash settles: the pointer changes when it does, and the Info page redraws.
@@ -172,11 +176,22 @@ const char* home_why() {
     text[n] = 0;
     return text;
 }
-const char* start_note() {
+static const char* failed_line(bool uninstall) {
+    return uninstall ? "Uninstall failed: XY Forever is still installed." :
+                       "Install failed: the version before it stays.";
+}
+const char* install_note() {
+    const U32 failed = install_failed;
+    install_failed = 0;
+    return failed ? failed_line(failed == 2) : nullptr;
+}
+const char* start_note(bool& passes) {
     static bool told XYF_DATA = false;
-    if (told || !(result.boot_marker & marker_installed)) return nullptr;
+    const U32 marker = (result.boot_marker & 0xffu) == marker_reboot ? result.boot_marker : 0u;
+    passes = (marker & marker_installed) != 0;
+    if (told || !(marker & (marker_installed | marker_failed))) return nullptr;
     told = true;
-    return "XY Forever installed.";
+    return passes ? "XY Forever installed." : failed_line((marker & marker_uninstall) != 0);
 }
 bool home_begin() {
     Result& r = result;
@@ -243,7 +258,8 @@ void home_reboot(U32 target) {
     menu_link::usb_command(storage_server::reboot_item);
     const U32 t = now();
     while (now() - t < 100u) {}
-    const U32 carry = flags() | (installed ? marker_installed : 0);
+    const U32 failed = !install_failed ? 0u : marker_failed | (install_failed == 2 ? marker_uninstall : 0u);
+    const U32 carry = flags() | (installed ? marker_installed : failed);
     if (!b_link_closed(true)) return; // refused: home stays, the link lost
     menu_release();
     if (target == reboot_os) marker_clear();
@@ -365,6 +381,10 @@ void host_install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstal
     install_line = !uninstall;
     install(seq, payload, length, uninstall);
     install_line = installed = !uninstall && result.install_status == P::s_ok;
+    if (result.install_status != P::s_ok) {
+        host_change = 0; // nothing installs any more
+        if (!must_repeat()) install_failed = uninstall ? 2 : 1;
+    }
     host_frame_ms = now(); // the host waited for the reply: its silence starts here
 }
 // ---- The request table: each protocol type, the gate it runs after (home_receive_chunk) and its handler ----------

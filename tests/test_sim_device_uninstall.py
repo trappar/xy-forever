@@ -494,7 +494,7 @@ class PreviousUninstall(UninstallBase):
             self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed check')
             job = self.job()[1]
             self.assertEqual(
-                (job['code'], job['detail'][:29]), (ids.S_UNINSTALL_AGAIN, 'Do not turn off. Uninstall ag')
+                (job['code'], job['detail'][:29]), (ids.S_UNINSTALL_AGAIN, 'Do not turn off: uninstall ag')
             )
             self.assertEqual(self.dev.once(ids.REBOOT, struct.pack('<I', 2))[0], ids.S_UNINSTALL_AGAIN)
         self.sim.set('boot_fault', 0)

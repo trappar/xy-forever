@@ -94,8 +94,10 @@ uint32_t host_marks();
 void boot_claim(bool on);
 bool boot_running();
 const char* host_activity();
-// b: what the menu's first screen says of this start, once (key_ui: home's passing line), or null.
-const char* start_note();
+// b: what the menu's first screen says of this start, once (key_ui: home's line), or null. passes: only for
+// information (menu.hpp pass_line). install_note: an install or uninstall just failed, the version before intact (once).
+const char* start_note(bool& passes);
+const char* install_note();
 const char* version_label();
 const char* image_label();
 // b: the menu's state (mods_io.cpp). job_view: the running or last job as job.status sees it (state 0 none,
@@ -125,7 +127,8 @@ bool page_finishing();
 void* mods_metadata_work();
 static const uint32_t mods_metadata_bytes = 0x10000u;
 // No whole version is left on the flash (an install or uninstall that replaced it did not check): no restart and no OS
-// start until one checks. 0: one is there; else the status that says which to repeat, and its line.
+// start until one checks. 0: one is there; else the status that says which to repeat, and its line, which every page
+// shows before any other (host_activity).
 uint32_t must_repeat();
 const char* again_text();
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write

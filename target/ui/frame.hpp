@@ -61,7 +61,7 @@ struct Frame {
     const char* foot;
     const char* labels[4];        // m1-m4
     uint32_t lit;                 // bit i: labels[i] is an action (white), else grey
-    const Chrome* chrome;         // the marks; the activity takes the bottom line
+    const Chrome* chrome;         // the marks; the activity takes the bottom line before all else
     int* list_keep; // 0, or the list column's width kept between frames: it never narrows (the Content page's
                     // values stay put while file names give way to pack names)
 };
@@ -79,7 +79,7 @@ void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* lab
 // a question (the trust question: "ALLOW THIS COMPUTER?"): the screen black, the same band with its title, two grey lines under
 // it, m1's answer (no) and m4's (yes) both lit.
 void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2, const char* no, const char* yes);
-// a message in the frame (the USB service's lines; a fault: "can't start", "crashed"): the title (its first letter
+// a message in the frame (a fault: "can't start", an uninstall's end): the title (its first letter
 // lowercased), up to 7 lines one a row, empty ones skipped (a long one in the small face, cut to fit), the foot in grey at the bottom.
 // back: m1's label (0: none).
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
