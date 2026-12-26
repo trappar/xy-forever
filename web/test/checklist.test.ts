@@ -193,6 +193,10 @@ describe('the live checklist', () => {
     await at(4, 100, 200);
     await at(4, 0, 100); // another job in the same step
     await at(6, 0, 1);
+    const moved = v().since; // its help opens by itself only once the bar stands still
+    await at(6, 1, 2);
+    expect(v().since).toBeGreaterThan(moved);
+    seen.pop();
     expect(seen.map((f) => Math.round(f * 1000))).toEqual([125, 224, 604, 604, 986]);
   });
 
@@ -229,6 +233,17 @@ describe('the live checklist', () => {
     await vi.waitFor(() => expect(flow.view.getState().copied).toBe(true));
     expect(got).toHaveBeenCalledTimes(1);
     got.mockImplementation(async () => new Response(IMAGE.slice()));
+  });
+
+  it('keeps having left file transfer over a reload; a new copy unticks it', async () => {
+    const { flow, usb, v } = setup();
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    usb.leave();
+    const again = setup();
+    expect(again.v()).toMatchObject({ current: 3, leftTransfer: true });
+    again.flow.startOver();
+    expect(setup().v().leftTransfer).toBe(false);
   });
 
   it('restarts the stall clock with each new step', async () => {

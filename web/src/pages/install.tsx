@@ -196,7 +196,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
     v.work && v.current === group ? <Bar label={v.work.label} fraction={v.work.fraction} /> : null;
   const help = (group: 1 | 2 | 3 | 4, children: ReactNode) =>
     v.current === group || v.problem?.group === group ? (
-      <StallHelp key={`${group}-${v.since}`} since={v.since} stallMs={STALL_MS}>
+      <StallHelp key={`${group}-${v.devMenu}-${v.setup?.step}`} since={v.since} stallMs={STALL_MS}>
         {children}
       </StallHelp>
     ) : null;
@@ -470,8 +470,9 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {help(
             4,
             <p className="m-0">
-              The setup is copying OS 1.2.1 inside your <OpXy />. If it stops, switch your <OpXy /> off and on. You
-              don’t need to hold anything: the XY Forever menu opens by itself and goes on with the setup.
+              The setup takes a few minutes. While it moves, leave your <OpXy /> on. If it really stops, switch your{' '}
+              <OpXy /> off and on. You don’t need to hold anything: the setup goes on by itself. It may check its
+              storage first, which can take a while.
             </p>,
           )}
         </Step>

@@ -138,9 +138,9 @@ export const POLL_MS = 700,
 /** How long looks may fail in a way the page does not expect (not a refusal, not "nothing found") before it shows the
  * error; it keeps looking meanwhile and after. */
 export const FAIL_MS = 20_000;
-/** An earlier XY Forever boots OS 1.2.1 after its setup: the link then drops. */
-const STARTED =
-  'Your OP-XY added OS 1.2.1 and is starting it. Switch it off, then hold PLAY and switch it on: this page finds it.';
+/** The link dropped during the setup: switched off, or the cable. */
+const DROPPED =
+  'Your OP-XY disconnected. Switch it on again: the setup goes on by itself. It may check its storage first, which can take a while.';
 
 export type InstallFlow = ReturnType<typeof installFlow>;
 
@@ -163,7 +163,7 @@ export function installFlow(deps: InstallDeps) {
   let copied = kept['copied'] === true,
     verifiedStock = kept['verifiedStock'] === true,
     downloaded = kept['downloaded'] === true,
-    leftTransfer = false,
+    leftTransfer = kept['leftTransfer'] === true,
     found = false,
     handed = false;
   let setup: SetupView | null = null;
@@ -209,17 +209,23 @@ export function installFlow(deps: InstallDeps) {
     };
   }
   const view = create<View>(() => snapshot());
-  /** Renders; a new current group (or step) starts its stall time again. */
+  /** Renders; a new current group (or step), or a setup that moved, starts its stall time again. */
   const render = (): void => {
     const was = view.getState();
-    if (was.current !== current() || was.setup?.step !== setup?.step || was.devMenu !== devMenu) since = Date.now();
+    if (
+      was.current !== current() ||
+      was.setup?.step !== setup?.step ||
+      was.setup?.fraction !== setup?.fraction ||
+      was.devMenu !== devMenu
+    )
+      since = Date.now();
     view.setState(snapshot());
   };
   function save(): void {
     try {
       sessionStorage.setItem(
         INSTALL_KEPT,
-        JSON.stringify({ copied, verifiedStock, downloaded, release, chose, devMenu, leftList }),
+        JSON.stringify({ copied, verifiedStock, leftTransfer, downloaded, release, chose, devMenu, leftList }),
       );
     } catch {
       /* private mode: kept in this page only */
@@ -314,8 +320,8 @@ export function installFlow(deps: InstallDeps) {
 
   /**
    * XY Forever answered: installed hands the lease to the app; refused shows the device's reason; while it sets up
-   * (or is about to), shows each step and asks again until it ends. An earlier XY Forever boots OS 1.2.1 after its
-   * setup, so the link may drop: then says so, and the looks go on.
+   * (or is about to), shows each step and asks again until it ends. Switched off or unplugged
+   * meanwhile: says so, and the looks go on.
    */
   async function follow(lease: Lease): Promise<void> {
     let kept = false;
@@ -334,7 +340,7 @@ export function installFlow(deps: InstallDeps) {
           state = await installState(lease.client, release!);
         } catch (e) {
           if (setup && !lease.client.connected) {
-            setup = { ...setup, note: STARTED };
+            setup = { ...setup, note: DROPPED };
             render();
             return;
           }
@@ -368,7 +374,7 @@ export function installFlow(deps: InstallDeps) {
         render();
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
         if (!lease.client.connected) {
-          setup = { ...setup, note: STARTED };
+          setup = { ...setup, note: DROPPED };
           render();
           return;
         }
@@ -470,6 +476,7 @@ export function installFlow(deps: InstallDeps) {
   (deps.usb as Usb)?.addEventListener?.('disconnect', () => {
     if (copied && !leftTransfer && !found) {
       leftTransfer = true;
+      save();
       render();
     }
   });
