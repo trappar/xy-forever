@@ -38,8 +38,11 @@ MAX_HELD = 256
 MAX_SKIPPED = 32
 POOLS = ('engine', 'effect', 'player')
 # Pages the OS has of its own (2 and 7: samplers, 21: effects): a machine built into the firmware there has no page of
-# its own, so the loader numbers its file
+# its own, which its file needs
 STOCK_PAGES = (2, 7, 21)
+# Pages to give such a machine: of those the loader gives mods (82 to 254), not 82 and 83, which 2op FM and Macro Osc
+# always have, nor those from 203, where Open-XY reserves some. One the firmware has itself, the loader changes
+PAGES = range(84, 203)
 KEPT = 'the mods were not turned on: open-xy/settings.json is from a newer Open-XY and was left as it is'
 
 
@@ -160,15 +163,25 @@ def _numbers(entry):
 
 
 def layout_numbers(machines, ids):
-    """{mod ID: numbers} a build's layout.json (its machines) has for the mods ids."""
+    """{mod ID: numbers} a build's layout.json (its machines) has for the mods ids; the page is None for one without a
+    page of its own."""
     found = {i: _numbers(machines.get(i)) for i in ids} if isinstance(machines, dict) else {}
-    return {i: n for i, n in found.items() if n and (n[0] == 'player' or n[2] not in STOCK_PAGES)}
+    return {i: (*n[:2], None) if n[0] != 'player' and n[2] in STOCK_PAGES else n for i, n in found.items() if n}
 
 
 def _taken(numbers):
     """What no two mods may both have. (The OS reads an effect's number as an engine's; a player's is apart.)"""
     pool, number, page = numbers
     return ('player' if pool == 'player' else 'engine', number), ('page', page)
+
+
+def _free_page(mod_id, used):
+    """The first page not in used, from the mod's own place on (as the loader looks: FNV-1a of its ID), or None."""
+    place = 0x811C9DC5
+    for byte in mod_id.encode():
+        place = (place ^ byte) * 0x01000193 & 0xFFFFFFFF
+    pages = (PAGES[(place + i) % len(PAGES)] for i in range(len(PAGES)))
+    return next((page for page in pages if ('page', page) not in used), None)
 
 
 def _read_state(data):
@@ -197,16 +210,19 @@ def _read_state(data):
 
 def seed_state(existing, numbers):
     """state.json with each mod's numbers in it as well, as the loader writes it, or None: nothing to add, or existing is
-    damaged or a newer version. A mod that has numbers there keeps them, and one whose number or page another mod has
-    gets its own from the loader."""
+    damaged or a newer version. A mod that has numbers there keeps them. One without a page of its own, or whose page
+    another mod has, gets a free one; one whose number another mod has gets its own from the loader."""
     state = _read_state(existing)
     if state is None:
         return None
     held, skipped = state
     used = {slot for n in held.values() for slot in _taken(n)}
     before = len(held)
-    for mod_id, own in sorted(numbers.items()):
-        if mod_id not in held and len(held) < MAX_HELD and not used.intersection(_taken(own)):
+    # Pages of their own first, so that none of them is given away
+    for mod_id, own in sorted(numbers.items(), key=lambda item: (item[1][2] is None, item[0])):
+        if own[2] is None or ('page', own[2]) in used:
+            own = (*own[:2], _free_page(mod_id, used))
+        if own[2] and mod_id not in held and len(held) < MAX_HELD and not used.intersection(_taken(own)):
             held[mod_id] = own
             used.update(_taken(own))
     if len(held) == before:

@@ -188,16 +188,20 @@ const turnedOn = (ids: Iterable<string>): ReadonlyMap<string, boolean> => new Ma
 export const mergeSettings = (existing: Uint8Array | null, ids: Iterable<string>): Uint8Array | null =>
   changeSettings(existing, turnedOn(ids));
 
-/** A mod's numbers, which projects name it by: one of its kind's pool, and its page. */
+/** A mod's numbers, which projects name it by: one of its kind's pool, and its page (null: none of its own yet). */
 export interface ModNumbers {
   readonly pool: 'engine' | 'effect' | 'player';
   readonly number: number;
-  readonly page: number;
+  readonly page: number | null;
 }
 const POOLS = ['engine', 'effect', 'player'] as const;
 /** Pages the OS has of its own (2 and 7: samplers, 21: effects): a machine built into the firmware there has no page of
- * its own, so the loader numbers its file. */
+ * its own, which its file needs. */
 const STOCK_PAGES = new Set([2, 7, 21]);
+/** Pages to give such a machine: of those the loader gives mods (82 to 254), not 82 and 83, which 2op FM and Macro Osc
+ * always have, nor those from 203, where Open-XY reserves some. One the firmware has itself, the loader changes. */
+const FIRST_PAGE = 84;
+const PAGES = 119;
 
 /** An entry of state.json's or layout.json's numbers, or null. */
 function modNumbers(entry: unknown): ModNumbers | null {
@@ -215,7 +219,9 @@ export function layoutNumbers(machines: unknown, ids: Iterable<string>): Map<str
   if (!isObject(machines)) return out;
   for (const id of ids) {
     const numbers = Object.hasOwn(machines, id) ? modNumbers(machines[id]) : null;
-    if (numbers && (numbers.pool === 'player' || !STOCK_PAGES.has(numbers.page))) out.set(id, numbers);
+    if (!numbers) continue;
+    const stock = numbers.pool !== 'player' && STOCK_PAGES.has(numbers.page!);
+    out.set(id, stock ? { ...numbers, page: null } : numbers);
   }
   return out;
 }
@@ -225,6 +231,17 @@ const taken = ({ pool, number, page }: ModNumbers): string[] => [
   `${pool === 'player' ? 'player' : 'engine'} ${number}`,
   `page ${page}`,
 ];
+
+/** The first page not in used, from the mod's own place on (as the loader looks: FNV-1a of its ID), or null. */
+function freePage(id: string, used: ReadonlySet<string>): number | null {
+  let hash = 0x811c9dc5;
+  for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  for (let i = 0; i < PAGES; i++) {
+    const page = FIRST_PAGE + (((hash % PAGES) + i) % PAGES);
+    if (!used.has(`page ${page}`)) return page;
+  }
+  return null;
+}
 
 /** state.json, whole and of this version (a missing one: empty); null: damaged, or newer. */
 function readState(data: Uint8Array | null): { numbers: Map<string, ModNumbers>; skipped: Map<string, Json> } | null {
@@ -253,8 +270,8 @@ function readState(data: Uint8Array | null): { numbers: Map<string, ModNumbers>;
 
 /**
  * state.json with each mod's numbers in it as well, as the loader writes it, or null: nothing to add, or existing is
- * damaged or a newer version. A mod that has numbers there keeps them, and one whose number or page another mod has gets
- * its own from the loader.
+ * damaged or a newer version. A mod that has numbers there keeps them. One without a page of its own, or whose page
+ * another mod has, gets a free one; one whose number another mod has gets its own from the loader.
  */
 export function seedState(existing: Uint8Array | null, numbers: ReadonlyMap<string, ModNumbers>): Uint8Array | null {
   const state = readState(existing);
@@ -262,8 +279,13 @@ export function seedState(existing: Uint8Array | null, numbers: ReadonlyMap<stri
   const held = state.numbers;
   const used = new Set([...held.values()].flatMap(taken));
   const before = held.size;
-  for (const [id, own] of [...numbers].sort(([a], [b]) => order(a, b))) {
-    if (held.has(id) || held.size >= MAX_HELD || taken(own).some((slot) => used.has(slot))) continue;
+  // pages of their own first, so that none of them is given away
+  const pageless = ({ page }: ModNumbers): number => Number(page === null);
+  for (const [id, asked] of [...numbers].sort(([a, m], [b, n]) => pageless(m) - pageless(n) || order(a, b))) {
+    const free = asked.page !== null && !used.has(`page ${asked.page}`);
+    const own = free ? asked : { ...asked, page: freePage(id, used) };
+    if (own.page === null || held.has(id) || held.size >= MAX_HELD || taken(own).some((slot) => used.has(slot)))
+      continue;
     held.set(id, own);
     for (const slot of taken(own)) used.add(slot);
   }

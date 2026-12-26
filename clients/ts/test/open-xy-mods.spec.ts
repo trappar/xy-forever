@@ -150,26 +150,45 @@ test('state.json: numbers from the layout only for mods without any, in the text
     karplus: { engine: 191, page: 251 },
     sift: { engine: 255, page: 84 },
     chords: { player: 20, page: 172 },
-    halo: { effect: 61, page: 21 }, // on a page of the OS: the loader numbers its file
+    halo: { effect: 61, page: 21 }, // on a page of the OS: its file gets one of its own
+    pingpong: { effect: 8, page: 21 },
+    zed: { engine: 70, page: 186 }, // where pingpong's search for a page begins
     grit: { effect: 191, page: 90 }, // karplus's number
     odd: { engine: 256, page: 91 },
     both: { engine: 9, effect: 9, page: 92 },
     absent: { engine: 10, page: 93 },
   };
-  const ids = ['sift', 'karplus', 'chords', 'halo', 'grit', 'odd', 'both'];
+  const ids = ['sift', 'karplus', 'chords', 'halo', 'pingpong', 'zed', 'grit', 'odd', 'both'];
   const state = (numbers: string, skipped = '') =>
     utf8(`{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n${numbers}},\n"skipped": {\n${skipped}}}\n`);
   const chords = '  "chords": {"player": 20, "page": 172}';
   const grit = '  "grit": {"effect": 191, "page": 90}';
+  const halo = '  "halo": {"effect": 61, "page": 200}';
+  const pingpong = '  "pingpong": {"effect": 8, "page": 187}';
+  const zed = '  "zed": {"engine": 70, "page": 186}';
+  const every = Array.from({ length: 119 }, (_, i) => `  "m${i}": {"player": ${i + 1}, "page": ${84 + i}}`).join(',\n');
   const skip = '  "moth": {"crc32": "0012abcd", "reason": "too-old"}\n';
   const cases: [Uint8Array | null, Uint8Array | null][] = [
-    [null, state(`${chords},\n${grit},\n  "sift": {"engine": 255, "page": 84}\n`)],
-    // held numbers stay, a number or page another mod has is not given twice, and skipped ones are kept
+    [null, state(`${chords},\n${grit},\n${halo},\n${pingpong},\n  "sift": {"engine": 255, "page": 84},\n${zed}\n`)],
+    // held numbers stay, a mod whose page another has gets a free one, and skipped ones are kept
     [
       state('  "karplus": {"engine": 7, "page": 84}\n', skip),
-      state(`${chords},\n${grit},\n  "karplus": {"engine": 7, "page": 84}\n`, skip),
+      state(
+        `${chords},\n${grit},\n${halo},\n  "karplus": {"engine": 7, "page": 84},\n${pingpong},\n` +
+          `  "sift": {"engine": 255, "page": 158},\n${zed}\n`,
+        skip,
+      ),
     ],
-    [state(`${chords},\n${grit},\n  "karplus": {"engine": 1, "page": 1},\n  "sift": {"engine": 2, "page": 2}\n`), null],
+    // every number held already, by the mod itself or (8, pingpong's) by another
+    [
+      state(
+        `${chords},\n${grit},\n${halo},\n  "karplus": {"engine": 1, "page": 1},\n` +
+          `  "sift": {"engine": 2, "page": 2},\n  "weave": {"engine": 8, "page": 85},\n${zed}\n`,
+      ),
+      null,
+    ],
+    // no page left to give
+    [state(`  "karplus": {"engine": 191, "page": 251},\n${every}\n`), null],
     // damaged or newer: the loader's to repair
     [utf8('{'), null],
     [utf8('{"schema":"open-xy.state","schema_version":2}'), null],
