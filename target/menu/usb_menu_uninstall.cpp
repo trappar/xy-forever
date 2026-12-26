@@ -449,10 +449,22 @@ static U32 uninstall_files(UninstallJob& u, bool settings) {
     else if (tree_change(0x25u, path) != P::s_ok) return tree_failed;
     return tree_more;
 }
+// A build's record that open-xy.com copied to the top beside os.ldr. Another tool's file of that name stays: Open-XY's
+// says its format in the first line or two.
+static U32 uninstall_record(UninstallJob& u, const char* path, const char* format) {
+    uint8_t head[64];
+    const int fd = u.io.open(path, false);
+    if (fd == -2) return P::s_ok;
+    if (fd < 0) return u.io.lost() ? P::s_link : P::s_ok; // (a folder)
+    const int n = u.io.read(fd, head, sizeof(head));
+    if (u.io.close(fd) || n < 0) return P::s_storage;
+    if (!xt::contains_ignoring_case(reinterpret_cast<const char*>(head), U32(n), format)) return P::s_ok;
+    return tree_change(0x25u, path);
+}
 // What else an untouched OP-XY does not have, one change a call: only over the OS just written and read back. With
-// stock 1.2.1: Open-XY's folder and settings, the logs, an empty content/dlc/. Always the two OS images at the top
-// (the dev menu's install file, and the OS before XY Forever). With the complete factory set too, last: the dev-menu
-// marker. A cut before it leaves stock 1.2.1 with the dev menu.
+// stock 1.2.1: Open-XY's folder, settings and build records, the logs, an empty content/dlc/. Always the two OS images
+// at the top (the dev menu's install file, and the OS before XY Forever). With the complete factory set too, last: the
+// dev-menu marker. A cut before it leaves stock 1.2.1 with the dev menu.
 static U32 uninstall_leftovers(UninstallJob& u) {
     U32 step = tree_done, code = P::s_ok;
     switch (u.at) {
@@ -479,8 +491,14 @@ static U32 uninstall_leftovers(UninstallJob& u) {
         if (u.stock) code = tree_change(0x27u, "/yaffs2/content/dlc");
         if (code == P::s_state) code = P::s_ok; // packs in it
         break;
-    case 5: code = tree_change(0x25u, "/yaffs2/previous-os.ldr"); break;
-    case 6: code = tree_change(0x25u, root_image_path); break;
+    case 5:
+        if (u.stock) code = uninstall_record(u, "/yaffs2/layout.json", "\"opxy-layout/1\"");
+        break;
+    case 6:
+        if (u.stock) code = uninstall_record(u, "/yaffs2/build.json", "\"opxy-kit-build/1\"");
+        break;
+    case 7: code = tree_change(0x25u, "/yaffs2/previous-os.ldr"); break;
+    case 8: code = tree_change(0x25u, root_image_path); break;
     default:
 #if !defined(XYF_UNINSTALL_REHEARSAL)
         if (u.stock && u.complete) code = tree_change(file_engine::remove_marker, "");

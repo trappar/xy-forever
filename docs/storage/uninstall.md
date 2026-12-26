@@ -66,7 +66,9 @@ The system drive ends as one that never had XY Forever (`tests/test_sim_uninstal
 written and read back, `uninstall_leftovers` removes one thing at a time:
 
 1. With stock 1.2.1: `open-xy/`; Open-XY's settings in `user/` (`<id>.cfg`, `<id>.g0`, `<id>.g1`: stock has
-   no such names); `logs/log_*.txt`, as other firmware's lines are among them; `content/dlc/` if empty.
+   no such names); `logs/log_*.txt`, as other firmware's lines are among them; `content/dlc/` if empty; `layout.json` and
+   `build.json` at the top, if their first 64 bytes name Open-XY's formats (`opxy-layout/1`, `opxy-kit-build/1`).
+   open-xy.com copied both there with every build up to 0.0.8.9: beside `os.ldr`, all it put outside `content/`.
 2. `previous-os.ldr`, then the root `os.ldr`. Neither is a stock file: the bootloader reads `os.ldr` only
    for the dev menu's install, the updater its own in `upgrade/`. The uninstall writes it so that the dev menu can finish an
    interrupted boot write.

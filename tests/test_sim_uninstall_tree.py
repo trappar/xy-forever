@@ -31,6 +31,8 @@ MODS = {  # what Open-XY and its mods write there
     'user/hocket.g0': b'\1',
     'user/hocket.g1': b'\2',
     'logs/log_2026-12-25_10.00.00_1.txt': b'xycrash: CRASH on A\n',
+    'layout.json': b'{\n  "format": "opxy-layout/1",\n  "profile": "opxy-1.2.1",\n  "machines": {}\n}\n',  # open-xy.com's
+    'build.json': b'{\n  "format": "opxy-kit-build/1",\n  "version": "0.0.8",\n  "files": {}\n}\n',
 }
 
 
@@ -159,9 +161,12 @@ class Partial(Tree):
         live.unlink()
         (self.root / 'xy-forever/blobs' / hashlib.sha256(OFFICIAL['display/synth.svg']).hexdigest()).unlink()
         live.write_bytes(b'owner edit')
+        own = {'layout.json': b'{"format": "mine"}', 'build.json': b''}  # another tool's: not Open-XY's formats
+        write(self.root, own)
         self.assertNotEqual(self.dev.change(ids.DELETE_FILE, '/yaffs2/bootloader.dev')[0], ids.S_OK)
         found = self.preview()
         self.assertEqual(found[:3], [1, 0, 1])
         self.start_job(found[3])
         self.uninstalled(content=False)
         self.assertTrue((self.root / 'bootloader.dev').exists())
+        self.assertEqual({name: (self.root / name).read_bytes() for name in own}, own)
