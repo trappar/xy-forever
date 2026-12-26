@@ -17,7 +17,8 @@ int width(const char* s, Face face);
 // max > 0: cut to fit max px, with an ellipsis. Returns the end x.
 int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg, int max = 0);
 #if !defined(__bfin__)
-extern uint32_t cuts; // (host only): the texts draw() cut to fit, for the previews' fit check
+// (host only) for the previews' fit check: the texts draw() cut to fit; the lines too long for the body face
+extern uint32_t cuts, small_lines;
 #endif
 }
 // The prototype's colours (RGB565).
@@ -85,10 +86,9 @@ void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2
 // back: m1's label (0: none).
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
                 const Chrome* chrome, const char* back = 0);
-// B's crash screen: the title, then the cause and the fault address in the largest type (`cause`, `at`; `name`
-// under the cause in the body face), `count` (at most 4) lines in the body face, the foot in grey at the bottom.
-void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* name, const char* at,
-                const char* const* lines, uint32_t count, const char* foot, const Chrome* chrome);
+// B's crash screen: the title, the line (what to do), then `count` (at most 5) codes in grey, one a row.
+void draw_crash(uint16_t* fb, const char* title, const char* line, const char* const* codes, uint32_t count,
+                const Chrome* chrome);
 // a start's long storage check, whose length nobody knows: the title, the line, and a row of dots with the one at step
 // (from 0, round and round) lit.
 void draw_checking(uint16_t* fb, uint32_t step);

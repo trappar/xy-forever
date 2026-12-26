@@ -178,7 +178,7 @@ void draw_values(uint16_t* fb, const Column& col, const Column& list, uint32_t c
 
 namespace font {
 #if !defined(__bfin__)
-uint32_t cuts = 0;
+uint32_t cuts = 0, small_lines = 0;
 #endif
 int width(const char* s, Face face) {
     if (!s) return 0;
@@ -210,6 +210,16 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color b
     cuts += off_screen != outside ? 1u : 0u;
 #endif
     return x;
+}
+}
+namespace {
+// One line across the screen, no wrap: in the body face, or a long one (a name in it) in the small face.
+void draw_line(uint16_t* fb, int y, const char* s, Color color) {
+    const bool body = font::width(s, font::body) <= x1 - 12;
+#if !defined(__bfin__)
+    font::small_lines += body ? 0u : 1u;
+#endif
+    font::draw(fb, 8, y, s, body ? font::body : font::small, color, black, x1 - 12);
 }
 }
 
@@ -351,10 +361,9 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         } else if (c) draw_values(fb, col, f.columns[c - 1], c, x, w, top, rows);
         x += w + gap;
     }
-    if (note) { // a long one in the small face (no wrap: one line); under a full list a line sets it apart
+    if (note) { // under a full list a line sets it apart
         if (used >= rows) fill(fb, 0, top + int(rows) * frame_row_h + 3, frame_w, 1, tone::divider);
-        const font::Face face = font::width(note, font::body) > x1 - 12 ? font::small : font::body;
-        font::draw(fb, 8, note_base, note, face, tone::accent, black, x1 - 12);
+        draw_line(fb, note_base, note, tone::accent);
     } else if (f.foot && *f.foot && top + int(used < rows ? used : rows) * frame_row_h <= 168)
         font::draw(fb, 8, note_base, plain(said, sizeof(said), f.foot), font::small, tone::dim, black, x1 - 12);
     // The labels under the screen's m1-m4.
@@ -433,25 +442,16 @@ void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint3
     for (uint32_t i = 0; i != count && row != 7; ++i) { // empty lines take no row
         if (!lines[i] || !*lines[i]) continue;
         char said[128];
-        const char* s = plain(said, sizeof(said), lines[i]);
-        const font::Face face = font::width(s, font::body) > x1 - 12 ? font::small : font::body;
-        font::draw(fb, 8, frame_rows_top + 18 + row++ * frame_row_h, s, face, tone::fg, black, x1 - 12);
+        draw_line(fb, frame_rows_top + 18 + row++ * frame_row_h, plain(said, sizeof(said), lines[i]), tone::fg);
     }
 }
 
-void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* name, const char* at,
-                const char* const* lines, uint32_t count, const char* foot, const Chrome* chrome) {
-    const char* const none[1] = {0};
-    draw_lines(fb, title, none, 0, 0, chrome);
-    const int big = 4; // the 5x7 font at 4: 24 px a character, 28 px tall; "At 0x8ab03d14" is 13 characters, 312 px
-    gfx::text(fb, 8, 30, cause, tone::fg, big);
-    const font::Face face = font::width(name, font::body) > x1 - 12 ? font::small : font::body;
-    font::draw(fb, 8, 76, name, face, tone::fg, black, x1 - 12);
-    gfx::text(fb, 8, 82, at, tone::fg, big);
-    for (uint32_t i = 0; i != count; ++i)
-        font::draw(fb, 8, 126 + int(i) * 18, lines[i], font::body, tone::fg, black, x1 - 12);
-    char said[128];
-    if (foot && *foot) font::draw(fb, 8, 206, plain(said, sizeof(said), foot), font::small, tone::dim, black, x1 - 12);
+void draw_crash(uint16_t* fb, const char* title, const char* line, const char* const* codes, uint32_t count,
+                const Chrome* chrome) {
+    const char* const lines[1] = {line};
+    draw_lines(fb, title, lines, 1, 0, chrome);
+    for (uint32_t i = 0; i != count; ++i) // a row left free after the line
+        draw_line(fb, frame_rows_top + 18 + (int(i) + 2) * frame_row_h, codes[i], tone::ro);
 }
 
 namespace {

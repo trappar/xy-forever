@@ -19,6 +19,9 @@ uint32_t must_repeat() {
 const char* again_text() {
     return uninstall_last ? "Do not turn off: uninstall again." : "Do not turn off: install again.";
 }
+const char* power_cycle_text() {
+    return boot_whole ? "Turn the OP-XY off and on." : "To recover, hold COM at power-on.";
+}
 U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
     const U32 code = check_id ? uninstall_begin(false, check_id) : U32(P::s_refused);

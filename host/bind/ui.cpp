@@ -104,6 +104,11 @@ void bind_screens(nb::module_ m) {
         ui::font::cuts = 0;
         return n;
     });
+    m.def("ui_small", [] { // the lines too long for the body face since the last call
+        const unsigned n = ui::font::small_lines;
+        ui::font::small_lines = 0;
+        return n;
+    });
     // B's crash screen (target/ui/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word,
     // in the frame.
     m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where) {
@@ -112,7 +117,7 @@ void bind_screens(nb::module_ m) {
         crash::describe(record, where, text);
         const ui::Chrome still = {
             bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr};
-        crash::draw(Frame(fb), text, &still);
+        crash::draw(Frame(fb), text, "Turn the OP-XY off and on.", &still);
     });
     // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
     m.def("ui_render_starting",

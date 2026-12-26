@@ -7,18 +7,18 @@ read-write window may be open (target/menu/usb_menu_entry.cpp) and (state) when 
 
 Kinds (diag.crash 0x63, payload u8 kind; target/ui/key_ui_crash.ipp) and the cause line the screen should show
 (target/ui/crash_screen.hpp, EXCAUSE = SEQSTAT bits 0-5):
-  excpt       1  EXCPT 1                      Cause 0x01: software exception (EXCPT)
-  illegal     3  the undefined opcode 0x0001  Cause 0x21: undefined instruction
-  unmapped    4  32-bit read of 0x90000000    Cause 0x26: data access to unmapped memory
+  excpt       1  EXCPT 1                      cause 0x01: software exception (EXCPT)
+  illegal     3  the undefined opcode 0x0001  cause 0x21: undefined instruction
+  unmapped    4  32-bit read of 0x90000000    cause 0x26: data access to unmapped memory
 No kind 2: misaligned reads do not fault on B (docs/hardware/boot.md); diag.crash answers unsupported to it.
-"At" (RETX) is the faulting instruction, the module.asm label xyf_crash_at_<kind>; for EXCPT the instruction after
+"at" (RETX) is the faulting instruction, the module.asm label xyf_crash_at_<kind>; for EXCPT the instruction after
 it (label + 2). "called from" (RETS) is the same for every kind: the return address of home_pump's CALL of
 crash_command (the trigger's own calls are tail jumps). With --install or --build the script prints both from that
 build's module.asm. 0x90000000 lies just above the 256 MiB of SDRAM; no stock data CPLB covers it (table at L2
 0x0803c0b4: L2, boot ROM, SDRAM 0x80000000..0x90000000, 0x40000000..0x48000000, 4 KiB at 0x70000000 and 0x38000000),
 and neither PEEK nor any MMR rule allows it. "SEQSTAT 0x...": the cause in the low 6 bits; bit 13 (0x2000, a soft
-reset since power-on) may be set. The whole screen: "Crashed", "XY Forever stopped on an exception (processor B).",
-the cause, "At 0x..., called from 0x...", "SEQSTAT 0x...", "image <8 hex>", "Turn the OP-XY off and on again."
+reset since power-on) may be set. The whole screen: "crashed", "turn the OP-XY off and on", "cause 0x..: ...",
+"at 0x..., called from 0x...", "SEQSTAT 0x..., waiting in W<n>", "image <8 hex>".
 Another cause, other addresses, a restart of B or a frozen menu without the screen: report it.
 
 Steps (every command through xyf_host.py's own main(); diag.crash as a raw frame: it is in no build's cmds):

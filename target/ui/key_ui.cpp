@@ -258,10 +258,9 @@ void crash_fault(uint32_t kind) {
 namespace xy_forever { namespace key_ui {
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
 // the display span; never touches the PSoC link.
-bool fault_screen(const char* a, const char* b) {
+bool fault_screen(const char* line) {
     if (!display_checked()) return false;
-    fault_lines[0] = a;
-    fault_lines[1] = b;
+    fault_line = line;
     show(4, "");
     return true;
 }

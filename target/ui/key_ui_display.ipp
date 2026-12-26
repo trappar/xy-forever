@@ -2,7 +2,7 @@
 // Screen model for the next present (set by show()).
 volatile uint32_t ui_screen XYF_DATA = 0;
 const char* volatile ui_status XYF_DATA = 0;
-const char* volatile fault_lines[2] XYF_DATA = {"", ""}; // screen 4 (fault_screen)
+const char* volatile fault_line XYF_DATA = ""; // screen 4 (fault_screen)
 // The framebuffer bytes a present flushes (draw_screen narrows it for a saver frame; present resets it).
 uint32_t flush_from XYF_DATA = 0;
 uint32_t flush_to XYF_DATA = framebuffer_bytes;
@@ -52,9 +52,11 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
                            (marks & 8u) != 0,  xyf::battery::mark(), xyf::battery::warning()};
     battery_drawn = xyf::battery::view();
     image_drawn = chrome.image;
-    if (kind == xs::crash) {                         // key_ui_crash.ipp: the marks off (USB no longer answers)
+    if (kind == xs::crash || kind == xs::fault) { // no marks and no activity: USB no longer answers
         const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0};
-        xyf::crash::draw(fb, crash_text, &still);        // in the frame; the cause and address big
+        const char* const lines[2] = {fault_line, U::power_cycle_text()};
+        if (kind == xs::crash) xyf::crash::draw(fb, crash_text, lines[1], &still); // key_ui_crash.ipp
+        else draw_lines(fb, fault_title, lines, 2, 0, &still);
         return;
     }
     trust_drawn = xy_forever::usb_menu::trust_prompt();
@@ -79,9 +81,6 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         draw_lines(fb, "uninstall failed", lines, 1, "", &quiet, "back");
     } else if (kind == xs::saver) {                  // the screen saver (the menu's state stays under it)
         draw_saver(fb);
-    } else if (kind == xs::fault) {
-        const char* const lines[2] = {fault_lines[0], fault_lines[1]};
-        draw_lines(fb, fault_title, lines, 2, 0, &chrome);
     } else if (kind == xs::waiting) { // a first start, until the install page connects
         draw_waiting(fb, xyf::clock::ms() / waiting_ms, &chrome);
     } else if (kind == xs::progress) {                // the progress screen, from the home menu

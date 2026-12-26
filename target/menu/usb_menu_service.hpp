@@ -131,6 +131,9 @@ static const uint32_t mods_metadata_bytes = 0x10000u;
 // shows before any other (host_activity).
 uint32_t must_repeat();
 const char* again_text();
+// What helps once the menu is gone (a crash, a fault): power off and on, or with no whole version left the bootloader's
+// own recovery.
+const char* power_cycle_text();
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write
 // window: this line instead of the action (null: none runs; injected keys see it too).
 inline const char* menu_busy() {

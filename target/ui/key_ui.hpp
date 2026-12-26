@@ -160,8 +160,9 @@ bool crash_armed_now();
 void crash_fault(uint32_t kind);
 #endif
 static const char fault_title[] = "can't start";
-// a fault no menu follows: what happened and what to do (b); false when the display code check failed.
-bool fault_screen(const char* a, const char* b);
+// a fault no menu follows: what happened, and what to do (usb_menu power_cycle_text) (b); false when the display code
+// check failed.
+bool fault_screen(const char* line);
 void inject_key(uint32_t key, uint32_t pressed);
 // The loop's own code only, never inside a wait: the clicks shown and not in effect yet (take_picks) take effect.
 void take_clicks();

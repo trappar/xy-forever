@@ -31,31 +31,22 @@ class CrashScreenTest(unittest.TestCase):
         self.assertEqual(
             miss,
             [
-                'Cause 0x26',  # these two are the screen's big lines
-                'data access to unmapped memory',
-                'At 0x8ab03d14',
-                'Called from 0x8ab05a20',
-                'SEQSTAT 0x00000026',
-                'Waiting in W1',
+                'cause 0x26: data access to unmapped memory',
+                'at 0x8ab03d14, called from 0x8ab05a20',
+                'SEQSTAT 0x00000026, waiting in W1',
             ],
         )
-        self.assertEqual(undefined[:2], ['Cause 0x21', 'undefined instruction'])  # EXCAUSE is bits 0-5 only
-        self.assertEqual(undefined[4], 'SEQSTAT 0x00002021')
-        self.assertEqual(software[:2], ['Cause 0x03', 'software exception (EXCPT)'])
-        self.assertEqual(unknown[:4], ['Cause 0x3f', 'unknown exception', 'At 0xffffffff', 'Called from 0xffffffff'])
+        self.assertEqual(undefined[0], 'cause 0x21: undefined instruction')  # EXCAUSE is bits 0-5 only
+        self.assertTrue(undefined[2].startswith('SEQSTAT 0x00002021, '))
+        self.assertEqual(software[0], 'cause 0x03: software exception (EXCPT)')
+        self.assertEqual(unknown[:2], ['cause 0x3f: unknown exception', 'at 0xffffffff, called from 0xffffffff'])
 
-    def test_where_line_names_the_wait(self):
+    def test_the_state_line_names_the_wait(self):
         # The wait B was in at the fault, else the last one it left, else none.
         self.assertEqual(
-            [s[5] for s in self.screens],
-            ['Waiting in W1', 'Not waiting; last wait W12', 'No wait yet', 'Waiting in W3'],
+            [s[2].split(', ')[1] for s in self.screens],
+            ['waiting in W1', 'last wait W12', 'no wait yet', 'waiting in W3'],
         )
-
-    def test_every_line_fits_the_screen(self):
-        # 6 px per character at scale 1; the message margin is 16 px each side.
-        for screen in self.screens:
-            for line in screen:
-                self.assertLessEqual(len(line) * 6 - 1, P.WIDTH - 2 * 16, line)
 
     def test_screen_draws_within_the_visible_rows(self):
         self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)  # in the frame
@@ -71,20 +62,21 @@ class CrashScreenTest(unittest.TestCase):
         self.assertGreater(lit, 1000)
         self.assertEqual(hidden, 0)
 
-    def test_cause_and_fault_address_are_in_the_largest_type(self):
-        # "Cause 0xNN" and "At 0x........" are the 5x7 font at 4 (28 px tall, 24 px a character); the rest is in
-        # the 18 px face. Each fits across the screen, the widest address included.
-        white = P.rgb888(0xF79E)
-        for args in ((0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003), (0x2B, 0xFFFFFFFF, 0xFFFFFFFF, 0x000C0003)):
-            self.lib.ui_render_crash(self.fb, *args)
-            rows = P.pixels(self.fb)
-            for name, top, characters in (('cause', 30, 10), ('at', 82, 13)):
-                lit = [
-                    (x, y) for y in range(top, top + 28) for x in range(P.WIDTH) if rows[y][3 * x : 3 * x + 3] == white
-                ]
-                self.assertTrue(lit, name)
-                self.assertGreaterEqual(max(y for _, y in lit) - min(y for _, y in lit), 20, name)  # tall glyphs
-                self.assertLessEqual(max(x for x, _ in lit), 8 + characters * 24, name)
+    def test_what_to_do_comes_first_and_every_code_fits_the_body_face(self):
+        """Every cause's line and the widest codes, uncut and at the body size (18 px rows, 23 apart), under a row
+        left free after what to do."""
+        excauses = [0x10, 0x11, *range(0x21, 0x29), *range(0x2A, 0x2F), 0x03, 0x3F]
+        rows = lambda: [any(row) for row in P.pixels(self.fb)]
+        self.lib.ui_cuts()
+        for excause in excauses:
+            self.lib.ui_render_crash(self.fb, 0xFFFFFFC0 | excause, 0xFFFFFFFF, 0xDDDDDDDD, 0x000C0000)
+            lit = rows()
+            for row in (0, 2, 3, 4, 5):
+                self.assertTrue(any(lit[31 + 23 * row : 47 + 23 * row]), (excause, row))
+            self.assertFalse(any(lit[52:76]), excause)  # the free row
+            self.assertFalse(any(lit[168:]), excause)
+            self.assertEqual(self.lib.ui_small(), 0, excause)
+        self.assertEqual(self.lib.ui_cuts(), 0)
 
     def test_a_wait_draws_only_while_the_menu_has_the_screen(self):
         self.assertIn(

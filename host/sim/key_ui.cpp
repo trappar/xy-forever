@@ -376,8 +376,8 @@ void crash_fault(uint32_t kind) { // no exception vector here: B stops answering
     xyf_sim::exit_processor(xyf_sim::exit_halt);
 }
 #endif
-bool fault_screen(const char* a, const char* b) {
-    xyf_sim::log("screen: %s | %s | %s", fault_title, a, b);
+bool fault_screen(const char* line) {
+    xyf_sim::log("screen: %s | %s | %s", fault_title, line, xy_forever::usb_menu::power_cycle_text());
     return true;
 }
 }}

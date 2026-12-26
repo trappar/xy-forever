@@ -132,7 +132,7 @@ Keep a known-good build and its dev-menu kit ready at all times.
   likely does not implement the upper sources. Read only registers the stock bootloader itself uses
   (`mmr_allowed` in `target/menu/usb_menu_files.cpp`). Any new probe needs review and bounded operations:
   nothing but a power cycle recovers a hung B.
-- **No embedded OS:** a boot whose link fails shows "Internal link lost" and both halt until a power
+- **No embedded OS:** a boot whose link fails shows "Storage doesn't answer" and both halt until a power
   cycle. A build that breaks the link on every boot needs dev-menu recovery: qualify warm checks,
   a real boot and a PLAY power-on before making it the known-good kit.
 - **Timing:** use `clock.hpp` for wrap-safe timing. Size boot waits for a full yaffs scan, which
