@@ -90,6 +90,7 @@ try {
     assert.equal(await previewButton.getAttribute('aria-pressed'), 'true', 'Preview must be selected by default');
     await page.getByRole('button', { name: 'Stable', exact: true }).click();
   }
+  await page.getByRole('button', { name: /^I already see/ }).click(); // the dev menu, the step before the download
   const [, file] = await Promise.all([
     page.waitForRequest((request) => request.url() === releaseUrl),
     page.waitForEvent('download'),
