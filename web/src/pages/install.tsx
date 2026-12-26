@@ -6,7 +6,7 @@ import { COLUMN_TITLE } from '@/components/site-header.tsx';
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { grantedPorts, webSerial } from 'xy-forever';
-import { CHOOSE_TEXT, RELEASE_FILTERS } from 'xy-forever/app';
+import { RELEASE_FILTERS } from 'xy-forever/app';
 import type { Client } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
@@ -190,6 +190,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
   const flowView = useStore(f.view);
   const v: View = installed ? { ...flowView, current: 5, work: null, problem: null } : flowView;
   const { deps } = f;
+  /** The browser opens its list of devices only on a click, so step 3 ends with one. */
+  const connects = v.current === 3 && deps.serial && !v.granted && !inUse;
   const mac = v.computer === 'mac';
   const missing = [!deps.serial && 'Web Serial', mac && !deps.usb && 'WebUSB'].filter(Boolean);
   const bar = (group: 1 | 2 | 3 | 4) =>
@@ -381,10 +383,22 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             <Do k="2">Leave file transfer.</Do>
             <Do k="5">Write, and wait for “firmware written ok!”.</Do>
             <Do>
-              Switch your <OpXy /> off and on. Its first start opens the XY Forever menu.
+              Switch your <OpXy /> off and on. XY Forever starts and sets itself up.
             </Do>
+            {connects && (
+              <Do>
+                Then click the button below and choose your <OpXy />. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.
+              </Do>
+            )}
           </Dos>
-          {v.current === 3 && (
+          {connects && (
+            <div>
+              <Button id="serial-connect" variant="default" disabled={v.busy} onClick={f.connect}>
+                {CONNECT_TO_OP_XY}
+              </Button>
+            </div>
+          )}
+          {v.current === 3 && v.granted && (
             <p className="m-0 text-sm text-muted-foreground">This ticks itself when XY Forever answers.</p>
           )}
           {v.current >= 3 && !installed && (
@@ -394,16 +408,6 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </Ticks>
           )}
           {v.current === 3 && inUse && <InUse />}
-          {v.current === 3 && deps.serial && !v.granted && !inUse && (
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <p className="m-0 flex-[1_1_360px] text-sm text-soft">
-                After the restart, your browser asks once: choose your <OpXy />. {CHOOSE_TEXT}
-              </p>
-              <Button id="serial-connect" variant="default" disabled={v.busy} onClick={f.connect}>
-                {CONNECT_TO_OP_XY}
-              </Button>
-            </div>
-          )}
           {v.current === 3 && !deps.serial && (
             <p className="m-0 text-sm">This browser has no Web Serial: open this page in Chrome or Edge to go on.</p>
           )}
