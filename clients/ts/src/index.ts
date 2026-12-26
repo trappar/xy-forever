@@ -72,7 +72,7 @@ export {
   supplyRecovery,
 } from './recovery.ts';
 export type { RecoveryStatus, RestoreChoice } from './recovery.ts';
-export { STOCK_SHA256, defaultOpenXyName, isZipData, parseOpenXyZip } from './open-xy-zip.ts';
+export { STOCK_SHA256, defaultOpenXyName, isZipData, parseOpenXyZip, updatedOpenXyName } from './open-xy-zip.ts';
 export type { OpenXyBundle } from './open-xy-zip.ts';
 export { checkMods, readXymod, removeMods, sendMods, setMods, switchMods, updateMods } from './open-xy-mods.ts';
 export type { ModSettings, SendModsOptions, UpdateModsOptions } from './open-xy-mods.ts';

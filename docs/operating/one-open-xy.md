@@ -2,7 +2,7 @@
 
 Part of [Operating the device](../OPERATING.md). The ZIP and its files: [Importing Open-XY builder ZIPs](open-xy-zip.md).
 
-The library holds one build with the loader. `addOpenXyFirmware` and `xyf add` put another, newer or older, in its place: same id, name and startup choice. Which entry that is (`findOpenXy`, `find_open_xy`): `kind: open-xy` with `loader: yes`, no `source` (a `xyf dev` slot has one); of several, the startup one, else the first. When none says `loader`, an entry without the field counts once a loader has run (`open-xy/logs/status-audio.json` or `status-gui.json`): an Open-XY that setup took over. A build with the loader can't replace another entry while there is one.
+The library holds one build with the loader. `addOpenXyFirmware` and `xyf add` put another, newer or older, in its place: same id, name and startup choice. A name that is only Open-XY and a version, which new entries used to get, isn't the owner's: the entry gets the default name, `Open-XY`, or `Open-XY 2` and so on when others have it (`updatedOpenXyName`, `updated_name`). The menu and the website show the version after the name. Which entry that is (`findOpenXy`, `find_open_xy`): `kind: open-xy` with `loader: yes`, no `source` (a `xyf dev` slot has one); of several, the startup one, else the first. When none says `loader`, an entry without the field counts once a loader has run (`open-xy/logs/status-audio.json` or `status-gui.json`): an Open-XY that setup took over. A build with the loader can't replace another entry while there is one.
 
 `manifest.json` gets `version` from `build.json`, with ` beta` after it when its optional `channel` is `beta`, and its optional `interface` (`1.1`, which no reader uses yet).
 

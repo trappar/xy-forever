@@ -21,7 +21,7 @@ import { CONTENT_STATE, CONTENT_STATE_OLD, LIBRARY_ROOT, OPEN_XY_ROOT, TMP_ROOT 
 import { infoValues, jobStatus, libraryBases, listPaths, makeDefault, pendingFirmware } from './library.ts';
 import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
-import { STOCK_SHA256 } from './open-xy-zip.ts';
+import { STOCK_SHA256, updatedOpenXyName } from './open-xy-zip.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
 import { forgetStarts } from './open-xy-installed.ts';
 import {
@@ -243,6 +243,23 @@ export async function openXyFirmwareFiles(
   return entryFiles(bundle.osLdr, entry, bundle.content);
 }
 
+/** Every library folder's id and its manifest's name, '' without one: assembled mod sets included. */
+async function libraryNames(client: Client, options: CallOptions): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const { name: id, kind } of await orMissing(client.listDir(LIBRARY_ROOT, options), [])) {
+    if (kind !== 'folder') continue;
+    const name = await client
+      .readFile(`${LIBRARY_ROOT}/${id}/manifest.json`, options)
+      .then((record) => infoValues(record)['name'] ?? '')
+      .catch((error: unknown) => {
+        if (isXyfError(error, 'not_found') || !isXyfError(error)) return ''; // no manifest, or one that is not one
+        throw error;
+      });
+    names.set(id, name);
+  }
+  return names;
+}
+
 /**
  * The library's entry folders, once name is checked: refused when it is not a firmware's name, or another entry (but
  * the one with id self) has it, case aside: every entry's manifest name, assembled mod sets included, as xyf dev
@@ -252,20 +269,11 @@ async function freeName(client: Client, name: string, self: string, options: Cal
   const instead = self ? 'choose another name' : 'replace it, or choose another name';
   const refused = nameRefusal(name);
   if (refused) throw new Error(refused);
-  const folders = (await orMissing(client.listDir(LIBRARY_ROOT, options), [])).filter((e) => e.kind === 'folder');
-  for (const folder of folders) {
-    if (folder.name === self) continue;
-    const taken = await client
-      .readFile(`${LIBRARY_ROOT}/${folder.name}/manifest.json`, options)
-      .then((record) => infoValues(record)['name'] ?? '')
-      .catch((error: unknown) => {
-        if (isXyfError(error, 'not_found') || !isXyfError(error)) return ''; // no manifest, or one that is not one
-        throw error;
-      });
-    if (taken.toLowerCase() === name.toLowerCase())
+  const library = await libraryNames(client, options);
+  for (const [id, taken] of library)
+    if (id !== self && taken.toLowerCase() === name.toLowerCase())
       throw new Error(`Your OP-XY has a firmware named ${taken} already: ${instead}.`);
-  }
-  const names = folders.map((e) => e.name);
+  const names = [...library.keys()];
   for (const pending of await pendingFirmware(client, options)) {
     if (pending.name.toLowerCase() === name.toLowerCase()) throw new Error(`${pending.name} is queued already.`);
     if (!names.includes(pending.id)) names.push(pending.id);
@@ -460,6 +468,8 @@ interface EntrySource {
   readonly first?: (call: CallOptions) => Promise<void>;
   /** Progress counts every file's bytes, not the os.ldr's alone. */
   readonly reportAllBytes: boolean;
+  /** An Open-XY build, whose version is shown after the name. */
+  readonly openXy?: boolean;
   /** It loads mods from files: it takes the place of the one in the library that does. */
   readonly loader?: boolean;
 }
@@ -470,7 +480,7 @@ async function addEntry(
   osLdr: Uint8Array,
   target: FirmwareTarget,
   { sender, onProgress, onStage, ...call }: AddFirmwareOptions,
-  { files: filesOf, check, first, reportAllBytes, loader = false }: EntrySource,
+  { files: filesOf, check, first, reportAllBytes, openXy = false, loader = false }: EntrySource,
 ): Promise<AddedOpenXyFirmware> {
   const why = firmwareRefusal(osLdr);
   if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
@@ -490,6 +500,11 @@ async function addEntry(
   }
   if ('replace' in target || entry) {
     ({ id, name, source } = entry!);
+    if (openXy) {
+      const others = await libraryNames(client, call);
+      others.delete(id);
+      name = updatedOpenXyName(name, others.values());
+    }
     await check?.(call);
     plan = await activeSwitchPlan(client, id, bases, call);
   } else {
@@ -562,11 +577,11 @@ export async function addFirmware(
 
 /**
  * Adds a checked Open-XY builder ZIP (parseOpenXyZip) to the library with its own content/: under a new name, or
- * replacing an entry added before (`replace`: its id; its name and source kept). A loader build always updates the
- * loader build that is there (findOpenXy), newer or older, and `name` is only for the first one; `replaced` says which it
- * was. The startup firmware stays the one chosen. When replacing an entry whose content is currently installed, restores
- * official content first, publishes the new package, and, when it is the startup firmware, switches back to it so its
- * new content is immediately in place; any other entry gets its content when it next starts.
+ * replacing an entry added before (`replace`: its id; its source kept, and its name, but for updatedOpenXyName). A loader
+ * build always updates the loader build that is there (findOpenXy), newer or older, and `name` is only for the first one;
+ * `replaced` says which it was. The startup firmware stays the one chosen. When replacing an entry whose content is
+ * currently installed, restores official content first, publishes the new package, and, when it is the startup firmware,
+ * switches back to it so its new content is immediately in place; any other entry gets its content when it next starts.
  *
  * A loader build's mod packages go to /yaffs2/open-xy/ before the entry. Once it is in place, what would keep its mods off
  * goes (crash records, mods skipped after a crash, settings only a newer Open-XY reads), and its mods are turned on last.
@@ -597,6 +612,7 @@ export async function addOpenXyFirmware(
     },
     first: (call) => send(plan.first, call),
     reportAllBytes: true,
+    openXy: true,
     loader: bundle.loader,
   });
   if (!bundle.loader) return added;

@@ -114,7 +114,17 @@ class TestOpenXyZip(unittest.TestCase):
                 sorted(bundle.content),
                 ['aux_presets/conductor/init.json', 'display/fm2op.svg', 'op1_factory.json'],
             )
-            self.assertEqual(open_xy_zip.default_name(bundle), 'Open-XY 0.0.8')
+
+    def test_a_default_name_has_no_version_and_the_owners_own_stays(self):
+        """The table of clients/ts/test/open-xy-zip.spec.ts."""
+        self.assertEqual(open_xy_zip.default_name(), 'Open-XY')
+        self.assertEqual(open_xy_zip.default_name(['open-xy', 'Mine', 'Open-XY 3']), 'Open-XY 2')
+        self.assertEqual(open_xy_zip.default_name(['Open-XY', 'OPEN-XY 2']), 'Open-XY 3')
+        for name in ('Open-XY 0.0.9', 'Open-XY 0.0.9 beta', 'Open-XY 0.3.0-beta.2', 'Open-XY beta'):
+            self.assertEqual(open_xy_zip.updated_name(name, ['Mine']), 'Open-XY')
+            self.assertEqual(open_xy_zip.updated_name(name, ['Open-XY']), 'Open-XY 2')
+        for name in ('Open-XY', 'Open-XY 2', 'Open-XY 0.0.9 live', 'My Open-XY 0.0.9', 'Mine 0.0.9', 'Open-XY Live'):
+            self.assertEqual(open_xy_zip.updated_name(name, ['Open-XY']), name)
 
     def test_refuses_invalid_zips(self):
         cases = [
@@ -184,60 +194,60 @@ class TestOpenXyZip(unittest.TestCase):
         self.assertEqual([i for i in kinds if open_xy_zip._replaceable(i, kinds[i])], ['user-a'])
 
 
-def test_the_entry_a_loader_build_updates():
-    """As findOpenXy picks it (clients/ts/test/files.spec.ts)."""
-    ran, base = [], ''
+class TestOpenXyUpdate(unittest.TestCase):
+    def test_the_entry_a_loader_build_updates(self):
+        """As findOpenXy picks it (clients/ts/test/files.spec.ts)."""
+        ran, base = [], ''
 
-    class Dev:
-        def list_dir(self, path):
-            return 0, [(0, 9, name) for name in ran]
+        class Dev:
+            def list_dir(self, path):
+                return 0, [(0, 9, name) for name in ran]
 
-        def call(self, _kind, _request):
-            return 0, bytes(20) + base.encode() + b'\0\0\0packs=\n\0'
+            def call(self, _kind, _request):
+                return 0, bytes(20) + base.encode() + b'\0\0\0packs=\n\0'
 
-    def entry(loader=None, kind='open-xy', **more):
-        return {'kind': kind, **({'loader': loader} if loader else {}), **more}
+        def entry(loader=None, kind='open-xy', **more):
+            return {'kind': kind, **({'loader': loader} if loader else {}), **more}
 
-    def pick(**entries):
-        found = open_xy_zip.find_open_xy(Dev(), list(entries.items()))
-        return found and found[0]
+        def pick(**entries):
+            found = open_xy_zip.find_open_xy(Dev(), list(entries.items()))
+            return found and found[0]
 
-    others = {
-        'stock': entry(kind='official'),
-        'mine': entry(kind='custom'),
-        'whole': entry('no'),
-        'slot': entry('yes', source='xyf-persist'),
-        'xyf-dev': entry('yes'),
-    }
-    assert pick(**others) is None
-    assert pick(**others, previous=entry()) is None
-    assert pick(**others, previous=entry(), a=entry('yes'), b=entry('yes')) == 'a'
-    base = 'b'
-    assert pick(**others, a=entry('yes'), b=entry('yes')) == 'b'
-    ran.append(b'status-audio.json')
-    assert pick(**others, previous=entry()) == 'previous'
-    assert pick(**others, previous=entry(), a=entry('yes')) == 'a'
+        others = {
+            'stock': entry(kind='official'),
+            'mine': entry(kind='custom'),
+            'whole': entry('no'),
+            'slot': entry('yes', source='xyf-persist'),
+            'xyf-dev': entry('yes'),
+        }
+        self.assertIsNone(pick(**others))
+        self.assertIsNone(pick(**others, previous=entry()))
+        self.assertEqual(pick(**others, previous=entry(), a=entry('yes'), b=entry('yes')), 'a')
+        base = 'b'
+        self.assertEqual(pick(**others, a=entry('yes'), b=entry('yes')), 'b')
+        ran.append(b'status-audio.json')
+        self.assertEqual(pick(**others, previous=entry()), 'previous')
+        self.assertEqual(pick(**others, previous=entry(), a=entry('yes')), 'a')
 
+    def test_a_choice_is_stored_once_the_op_xy_says_so(self):
+        replies = []
 
-def test_a_choice_is_stored_once_the_op_xy_says_so():
-    replies = []
+        class Dev:
+            t = SimpleNamespace(pause=lambda _seconds: None)
 
-    class Dev:
-        t = SimpleNamespace(pause=lambda _seconds: None)
+            def call(self, _kind, _request):
+                code, saving = replies.pop(0) if len(replies) > 1 else replies[0]
+                return code, struct.pack('<5I', 2, 1, 0, 0, saving) + b'\0\0\0'
 
-        def call(self, _kind, _request):
-            code, saving = replies.pop(0) if len(replies) > 1 else replies[0]
-            return code, struct.pack('<5I', 2, 1, 0, 0, saving) + b'\0\0\0'
-
-    for given, ok in (
-        ([(0, 0)], True),
-        ([(0, 1), (host.P.ids.S_BUSY, 0), (0, 1), (0, 0)], True),
-        ([(0, 1), (0, 2)], False),  # its writes failed
-        ([(0, 1)], False),  # never written
-        ([(host.P.ids.S_BUSY, 0)], False),
-    ):
-        replies[:] = given
-        assert open_xy_zip._stored(Dev())[0] is ok, given
+        for given, ok in (
+            ([(0, 0)], True),
+            ([(0, 1), (host.P.ids.S_BUSY, 0), (0, 1), (0, 0)], True),
+            ([(0, 1), (0, 2)], False),  # its writes failed
+            ([(0, 1)], False),  # never written
+            ([(host.P.ids.S_BUSY, 0)], False),
+        ):
+            replies[:] = given
+            self.assertIs(open_xy_zip._stored(Dev())[0], ok, given)
 
 
 class TestXyfAddAndDevZip(unittest.TestCase):
@@ -598,11 +608,15 @@ class TestOpenXyZipSim(unittest.TestCase):
                 off = {'schema': 'open-xy.settings', 'schema_version': 1}
                 off['modules'] = {i: {'enabled': False} for i in ('dust', 'silt')}
                 settings.write_text(json.dumps(off))
+                manifest = entry / 'manifest.json'  # as an older version named it
+                manifest.write_text(manifest.read_text().replace('"Open-XY"', '"Open-XY 0.0.8"'))
+                self.assertIn('"Open-XY 0.0.8"', manifest.read_text())
                 with cut(*step), self.assertRaisesRegex(OSError, 'cut'):
                     open_xy_zip.add_bundle(dev, bundle, out=str)
                 self.assertEqual(stored(), entry_id, 'what a power cut leaves')
                 self.assertEqual(open_xy_zip.add_bundle(dev, bundle, out=str), 0)
                 self.assertEqual((entry / 'os.ldr').read_bytes(), bundle.os_ldr)
+                self.assertEqual(json.loads(manifest.read_text())['name'], 'Open-XY')
                 self.assertTrue(silt.is_file())
                 on = {i: m['enabled'] for i, m in json.loads(settings.read_text())['modules'].items()}
                 self.assertEqual(on, {'dust': False, 'silt': True})

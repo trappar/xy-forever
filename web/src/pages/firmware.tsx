@@ -23,6 +23,7 @@ import {
   recoverySupported,
   renameFirmware,
   setStartup,
+  updatedOpenXyName,
   STOCK_ID,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
@@ -261,6 +262,11 @@ export default function FirmwarePage() {
     );
   const supportsInbox = firmwareInboxSupported(device());
   const marked = (row: FirmwareRow) => packMarked({ id: row.id, source: '' }, lib.saved.packs);
+  // A replaced entry keeps its name, but for one that is only Open-XY and a version
+  const replaced = chosen?.replace;
+  const others = lib.entries.filter((row) => row.id !== replaced?.id).map((row) => row.name);
+  const nextName = replaced && chosen.bundle ? updatedOpenXyName(replaced.name, others) : replaced?.name;
+  const sameName = nextName === replaced?.name;
   const nameWhy = chosen && !chosen.replace && name ? nameRefusal(name) : null;
 
   const saveRename = (row: FirmwareRow): void => {
@@ -506,7 +512,7 @@ export default function FirmwarePage() {
             {nameWhy && <p className="m-0 text-destructive">{nameWhy}</p>}
             <p className="m-0 max-w-[620px] text-pretty text-soft">
               {chosen.replace &&
-                `It keeps the name ${chosen.replace.name}${chosen.bundle?.loader ? ' and your other mods. Mods you turned off stay off' : ''}. `}
+                `It ${sameName ? 'keeps' : 'gets'} the name ${nextName}${chosen.bundle?.loader ? ` and${sameName ? '' : ' keeps'} your other mods. Mods you turned off stay off` : ''}. `}
               {chosen.official
                 ? 'Your OP-XY checks and unpacks the firmware and its factory content. '
                 : chosen.bundle

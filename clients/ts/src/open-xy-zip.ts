@@ -323,13 +323,24 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
   };
 }
 
-/** Suggested library entry name for an Open-XY bundle (fits manifest.json's 47-character limit): with its version, but for
- * a build with the loader, which later versions update in place, only when one of the names taken is Open-XY. */
+/** Suggested name for a new Open-XY entry: "Open-XY", or "Open-XY 2" and so on when names taken have it. Never with the
+ * version, which the menu and the website show after the name; the bundle is only there for sites that already pass it. */
 export function defaultOpenXyName(
-  bundle: Pick<OpenXyBundle, 'version' | 'loader'>,
+  _bundle: Pick<OpenXyBundle, 'version' | 'loader'>,
   taken: Iterable<string> = [],
 ): string {
-  const plain = bundle.loader && ![...taken].some((name) => name.toLowerCase() === 'open-xy');
-  const suggested = bundle.version && !plain ? `Open-XY ${bundle.version}` : 'Open-XY';
-  return suggested.slice(0, 47).trim();
+  return freeOpenXyName(taken);
 }
+
+function freeOpenXyName(taken: Iterable<string>): string {
+  const used = new Set([...taken].map((name) => name.toLowerCase()));
+  for (let n = 1; ; ++n) {
+    const name = n === 1 ? 'Open-XY' : `Open-XY ${n}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}
+
+/** The name an entry has once a build is put in its place, taken being the other entries' names: its own, but one that is
+ * only Open-XY and a version (what a new entry was called before) becomes the default name. */
+export const updatedOpenXyName = (name: string, taken: Iterable<string>): string =>
+  /^Open-XY (\d+(\.\d+)+([-+][0-9A-Za-z.+-]+)?( beta)?|beta)$/.test(name) ? freeOpenXyName(taken) : name;
