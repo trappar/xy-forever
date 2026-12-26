@@ -4,9 +4,11 @@ import hashlib
 import io
 import json
 import shutil
+import struct
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -15,7 +17,7 @@ import pytest
 from sim_base import UNAVAILABLE, stock
 from test_ldr import image
 
-from xy_forever import dev_entry, open_xy_zip, package_records, xyf, xyf_entry
+from xy_forever import dev_entry, open_xy_mods, open_xy_zip, package_records, xyf, xyf_entry
 from xy_forever.common import sha256_hex
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
@@ -29,6 +31,22 @@ def make_zip(members, compression=zipfile.ZIP_STORED):
     return buf.getvalue()
 
 
+def xymod(mod_id):
+    """A .xymod package holding only its header and manifest (format 4)."""
+    manifest = {'schema': 'open-xy.module', 'schema_version': 1, 'id': mod_id, 'kind': 'synth', 'device': 'op-xy'}
+    body = json.dumps(manifest).encode()
+    body += b' ' * (-len(body) % 4)
+    head = b'XYMD' + struct.pack('<HHI', 4, 32, 32 + len(body)), struct.pack('<HHIII', 0, 0, 32, len(body), 0)
+    crc = zlib.crc32(head[0] + bytes(4) + head[1] + body)
+    return head[0] + struct.pack('<I', crc) + head[1] + body
+
+
+def mod_settings(*ids, version=1):
+    return json.dumps(
+        {'schema': 'open-xy.settings', 'schema_version': version, 'modules': {i: {'enabled': True} for i in ids}}
+    ).encode()
+
+
 def open_xy_bundle_bytes(
     os_ldr=None,
     content=None,
@@ -37,6 +55,7 @@ def open_xy_bundle_bytes(
     source_sha256=None,
     build_format='opxy-kit-build/1',
     layout='default',
+    loader=None,
     extra=None,
     compression=zipfile.ZIP_STORED,
 ):
@@ -55,6 +74,9 @@ def open_xy_bundle_bytes(
     for rel, data in content.items():
         files['content/' + rel] = sha256_hex(data)
         members.append(('content/' + rel, data))
+    for rel, data in (loader or {}).items():
+        files['open-xy/' + rel] = sha256_hex(data)
+        members.append(('open-xy/' + rel, data))
     build = {
         'format': build_format,
         'source_sha256': dev_entry.STOCK_SHA256 if source_sha256 is None else source_sha256,
@@ -135,6 +157,11 @@ class TestOpenXyZip(unittest.TestCase):
         self.assertEqual(fields['content'], 'open-xy')
         self.assertEqual(fields['name'], 'Open-XY 0.0.8')
         self.assertEqual(fields['machines'], 2)
+        self.assertEqual(fields['loader'], 'no')
+        # a build with the loader and no mod yet still brings its settings
+        bundle = open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes(loader={'settings.json': mod_settings()}))
+        with_loader = open_xy_zip.entry_files(bundle, 'Open-XY 0.0.8')
+        self.assertEqual(package_records.parse(with_loader['manifest.json'])['loader'], 'yes')
         self.assertNotIn('version', fields)
         self.assertIn('content/aux_presets/conductor/init.json', files)
         self.assertIn('files.sha256', files)
@@ -187,9 +214,14 @@ class TestXyfAddAndDevZip(unittest.TestCase):
 
     def test_xyf_dev_accepts_open_xy_zip_without_sdk_or_stock(self):
         archive = self.tmp / 'open-xy.zip'
-        archive.write_bytes(open_xy_bundle_bytes())
+        loader = {'modules/karplus.xymod': xymod('karplus'), 'settings.json': mod_settings('karplus')}
+        archive.write_bytes(open_xy_bundle_bytes(loader=loader))
         lines = []
         captured = {}
+        order = []
+
+        def step(name):
+            return lambda _dev, mods, *_: order.append((name, list(mods))) or (True, '')
 
         def fake_connect(*_args, **_kwargs):
             dev = SimpleNamespace(t=mock.Mock())
@@ -197,6 +229,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
 
         def fake_run(_dev, files, _out, _detail, content_first=False):
             captured['files'] = files
+            order.append('run')
             captured['content_first'] = content_first
             return 0
 
@@ -215,9 +248,13 @@ class TestXyfAddAndDevZip(unittest.TestCase):
             mock.patch('xy_forever.xyf.remember_dev'),
             mock.patch('xy_forever.dev_entry.preflight', return_value=False),
             mock.patch('xy_forever.dev_entry.run', side_effect=fake_run),
+            mock.patch('xy_forever.open_xy_mods.check'),
+            mock.patch('xy_forever.open_xy_mods.send', side_effect=step('send')),
+            mock.patch('xy_forever.open_xy_mods.enable', side_effect=step('enable')),
         ):
             rc = xyf.dev_build(args, archive, out=lines.append, connect=fake_connect, menu=lambda *_: False)
         self.assertEqual(rc, 0, lines)
+        self.assertEqual(order, [('send', ['karplus']), ('enable', ['karplus']), 'run'])
         fields = package_records.parse(captured['files']['manifest.json'])
         self.assertEqual(fields['kind'], dev_entry.KIND_OPEN_XY)
         self.assertIn('content/op1_factory.json', captured['files'])
@@ -250,9 +287,11 @@ class TestOpenXyZipSim(unittest.TestCase):
             os2 = image([(4, dev_entry.ENTRY_POINT, 4, 0, b'\x02\x00\x00\x00')], dev_entry.ENTRY_POINT)
             zip1 = work / 'open-xy-1.zip'
             zip2 = work / 'open-xy-2.zip'
+            mods = {'modules/karplus.xymod': xymod('karplus'), 'settings.json': mod_settings('karplus')}
             zip1.write_bytes(
                 open_xy_bundle_bytes(
                     os_ldr=os1,
+                    loader=mods,
                     content={
                         'op1_factory.json': b'{"build":1}\n',
                         'display/fm2op.svg': b'<svg id="1"/>',
@@ -278,7 +317,9 @@ class TestOpenXyZipSim(unittest.TestCase):
             self.assertEqual(dev.hello()[0], 0)
             s.settle()
 
-            # Add Open-XY build 1
+            # Add Open-XY build 1, with the loader and a mod
+            (seeded / 'open-xy').mkdir()
+            (seeded / 'open-xy/settings.json').write_bytes(mod_settings('mine'))
             lines = []
             rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), out=lines.append)
             self.assertEqual(rc, 0, lines)
@@ -286,6 +327,32 @@ class TestOpenXyZipSim(unittest.TestCase):
             entry_dir = seeded / 'xy-forever/firmware' / entry_id
             self.assertTrue((entry_dir / 'os.ldr').is_file())
             self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
+
+            # Its mods are where the loader reads them, turned on beside the owner's own
+            settings = seeded / 'open-xy/settings.json'
+            self.assertEqual((seeded / 'open-xy/modules/karplus.xymod').read_bytes(), xymod('karplus'))
+            self.assertEqual(
+                json.loads(settings.read_text())['modules'], {'mine': {'enabled': True}, 'karplus': {'enabled': True}}
+            )
+            self.assertEqual(lines[0], 'xyf add: mod files sent: 1 of 1')
+            self.assertEqual(lines[-1], 'xyf add: mods turned on: 1')
+            bundle = open_xy_zip.parse_zip(zip1)
+            self.assertEqual(open_xy_mods.send(dev, bundle.mods), (True, 'mod files sent: 0 of 1'))
+            # The number its layout has, for projects made with an earlier build; then an interrupted send's copies
+            numbers = {'karplus': ('engine', 191, 251)}
+            state = seeded / 'open-xy/state.json'
+            self.assertEqual(open_xy_mods.enable(dev, bundle.mods, numbers), (True, 'mods turned on: 1'))
+            self.assertEqual(state.read_bytes(), open_xy_mods.seed_state(None, numbers))
+            for path in (state, settings):
+                path.rename(path.with_suffix('.previous.json'))
+            numbers['weave'] = ('engine', 7, 8)
+            self.assertEqual(open_xy_mods.enable(dev, {'weave': b''}, numbers), (True, 'mods turned on: 1'))
+            self.assertEqual(sorted(json.loads(state.read_text())['numbers']), ['karplus', 'weave'])
+            self.assertEqual(sorted(json.loads(settings.read_text())['modules']), ['karplus', 'mine', 'weave'])
+            self.assertEqual(list((seeded / 'open-xy').glob('*.previous.json')), [])
+            settings.write_bytes(mod_settings(version=2))  # a newer Open-XY's: left alone, and said so
+            self.assertEqual(open_xy_mods.enable(dev, bundle.mods, bundle.numbers), (True, open_xy_mods.KEPT))
+            self.assertEqual(settings.read_bytes(), mod_settings(version=2))
 
             # Switch to it: automatic content switch installs its files
             ok, note = open_xy_zip._prepare(dev, entry_id)

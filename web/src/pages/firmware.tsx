@@ -70,6 +70,7 @@ function bundleSummary(bundle: OpenXyBundle): string {
   if (bundle.machines.length) parts.push(plural(bundle.machines.length, 'machine'));
   if (bundle.extensions.length) parts.push(plural(bundle.extensions.length, 'extension'));
   parts.push(plural(bundle.content.size, 'content file'));
+  if (bundle.mods.size) parts.push(plural(bundle.mods.size, 'mod file'));
   return parts.join(' · ');
 }
 
@@ -142,6 +143,7 @@ export default function FirmwarePage() {
       const onStage = (stage: FirmwareStage): void => {
         if (stage.kind === 'restore-official') sendingAt('Restoring official content', stage.fraction);
         else if (stage.kind === 'install-content') sendingAt(`Putting ${label}'s content in place`, stage.fraction);
+        else if (stage.kind === 'mods') sendingAt(`Sending ${label}'s mods`, stage.done / stage.total);
         else sendingAt(`Sending ${label}`, stage.total ? stage.done / stage.total : 0);
       };
       const client = device();
@@ -180,12 +182,16 @@ export default function FirmwarePage() {
           ? await addOpenXyFirmware(client, bundle, target, { sender, onStage })
           : await addFirmware(client, data, target, { sender, onStage });
         setChosen(null);
+        const kept =
+          'mods' in result && result.mods === 'kept'
+            ? " Its mods weren't turned on: open-xy/settings.json is from a newer Open-XY and was left as it was."
+            : '';
         setDone(
-          result.replaced
+          (result.replaced
             ? 'switched' in result && result.switched
               ? `${result.name} is replaced and its content is in place.`
               : `${result.name} is replaced: your OP-XY starts the new one the next time it starts ${result.name}.`
-            : `${result.name} is on your OP-XY.`,
+            : `${result.name} is on your OP-XY.`) + kept,
         );
       } catch (error) {
         throw linkLost(client, error, `adding ${label}`) ?? error;

@@ -30,6 +30,16 @@ keeps its name. Older builds can be removed from the same page.
 
 Keep the ZIP as it is: XY Forever checks every file in it against the build's own list.
 
+### Builds with loadable mods
+
+Some builds keep mods in files of their own (`.xymod`) instead of inside the firmware. Adding such a ZIP also puts those files
+in `open-xy/modules/` on your OP-XY and turns them on in `open-xy/settings.json`. Mods you already have, and their
+settings, stay as they are; a mod with the same ID is replaced by the one in the ZIP.
+
+- All your Open-XY builds that load mods share these files. Deleting a build leaves them in place.
+- If a newer Open-XY wrote `open-xy/settings.json`, XY Forever leaves it alone and tells you the new mods
+  weren't turned on.
+
 ### If you used open-xy.com's install by mistake
 
 Open-XY's own install writes its firmware where XY Forever's start file is, so the OP-XY starts that build

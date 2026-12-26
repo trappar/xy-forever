@@ -5,23 +5,23 @@
 // reader and the recogniser are in their own objects so a build links only what it uses.
 namespace xyf { namespace manifest {
 namespace {
-const char* const key_names[key_count] = {"type",    "name",    "version", "kind",     "bytes",
-                                          "crc32",   "sha256",  "content", "needs_os", "generation",
-                                          "profile", "machine", "source",  "licence",  "machines"};
+const char* const key_names[key_count] = {"type",   "name",    "version",  "kind",       "bytes",   "crc32",
+                                          "sha256", "content", "needs_os", "generation", "profile", "machine",
+                                          "source", "licence", "machines", "loader"};
 const char* const machine_names[] = {"synth", "drum", "sample", "effect", "player", "extension"};
-const uint16_t bit_type = 1u << key_type;
+const uint32_t bit_type = 1u << key_type;
 // Keys each type takes and needs (010: the firmware and mod examples, the base line).
-const uint16_t firmware_keys =
-    uint16_t(1u << key_name | 1u << key_version | 1u << key_kind | 1u << key_bytes | 1u << key_crc32 |
-             1u << key_sha256 | 1u << key_content | 1u << key_needs_os | 1u << key_generation | 1u << key_profile |
-             1u << key_source | 1u << key_licence | 1u << key_machines);
-const uint16_t base_keys = uint16_t(1u << key_name | 1u << key_version | 1u << key_profile | 1u << key_generation |
-                                    1u << key_needs_os | 1u << key_source | 1u << key_licence | 1u << key_machines);
-const uint16_t mod_keys = uint16_t(1u << key_name | 1u << key_version | 1u << key_machine | 1u << key_generation |
-                                   1u << key_profile | 1u << key_source | 1u << key_licence);
-const uint16_t firmware_needs = uint16_t(1u << key_name | 1u << key_bytes | 1u << key_crc32 | 1u << key_sha256);
-const uint16_t base_needs = uint16_t(1u << key_profile | 1u << key_generation | 1u << key_needs_os);
-const uint16_t mod_needs = uint16_t(1u << key_name | 1u << key_machine | 1u << key_generation);
+const uint32_t firmware_keys = 1u << key_name | 1u << key_version | 1u << key_kind | 1u << key_bytes | 1u << key_crc32 |
+                               1u << key_sha256 | 1u << key_content | 1u << key_needs_os | 1u << key_generation |
+                               1u << key_profile | 1u << key_source | 1u << key_licence | 1u << key_machines |
+                               1u << key_loader;
+const uint32_t base_keys = 1u << key_name | 1u << key_version | 1u << key_profile | 1u << key_generation |
+                           1u << key_needs_os | 1u << key_source | 1u << key_licence | 1u << key_machines;
+const uint32_t mod_keys = 1u << key_name | 1u << key_version | 1u << key_machine | 1u << key_generation |
+                          1u << key_profile | 1u << key_source | 1u << key_licence;
+const uint32_t firmware_needs = 1u << key_name | 1u << key_bytes | 1u << key_crc32 | 1u << key_sha256;
+const uint32_t base_needs = 1u << key_profile | 1u << key_generation | 1u << key_needs_os;
+const uint32_t mod_needs = 1u << key_name | 1u << key_machine | 1u << key_generation;
 
 bool space(char c) { return c == ' ' || c == '\t'; }
 bool key_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }
@@ -80,6 +80,9 @@ Status store_value(Manifest& m, uint32_t key, const char* v, uint32_t n) {
             }
         return bad_value;
     case key_machines: return number(v, n, m.machines) && m.machines <= 65535u ? ok : bad_number;
+    case key_loader:
+        m.loader = same(v, n, "yes") ? store::loader_yes : same(v, n, "no") ? store::loader_no : store::loader_unknown;
+        return m.loader ? ok : bad_value;
     case key_bytes: return number(v, n, m.bytes) ? ok : bad_number;
     case key_crc32: {
         uint8_t b[4];
@@ -113,7 +116,7 @@ Status fail(Manifest& m, Status status, uint32_t line, uint32_t key, uint32_t li
     m.lines = uint16_t(lines);
     return status;
 }
-uint32_t first_key(uint16_t bits) {
+uint32_t first_key(uint32_t bits) {
     for (uint32_t k = 0; k != key_count; ++k)
         if (bits >> k & 1u) return k;
     return key_unknown;
@@ -133,28 +136,27 @@ Key find_key(const char* text, uint32_t length) {
 Status field(Manifest& m, Key key, const char* value, uint32_t length, uint32_t line) {
     Status status = !length ? empty_value : length > max_value ? value_too_long : store_value(m, key, value, length);
     if (status != ok) return fail(m, status, line, key, line);
-    m.keys = uint16_t(m.keys | 1u << key);
+    m.keys |= 1u << key;
     return ok;
 }
 Status finish(Manifest& m, const uint16_t* key_line, uint32_t line) {
     if (m.type == type_companion) return fail(m, refused_type, key_line[key_type], key_type, line);
-    const uint16_t allowed = m.type == type_mod_base ? base_keys : m.type == type_mod ? mod_keys : firmware_keys;
-    const uint16_t extra = uint16_t(m.keys & ~(allowed | bit_type));
+    const uint32_t allowed = m.type == type_mod_base ? base_keys : m.type == type_mod ? mod_keys : firmware_keys;
+    const uint32_t extra = m.keys & ~(allowed | bit_type);
     if (extra) {
         uint32_t worst = key_unknown;
         for (uint32_t k = 0; k != key_count; ++k)
             if ((extra >> k & 1u) && (worst == key_unknown || key_line[k] < key_line[worst])) worst = k;
         return fail(m, key_not_for_type, key_line[worst], worst, line);
     }
-    uint16_t needs = m.type == type_mod_base ? base_needs :
+    uint32_t needs = m.type == type_mod_base ? base_needs :
                      m.type == type_mod      ? mod_needs :
                      m.type == type_firmware ? firmware_needs :
                                                0;
     if (m.type == type_none || m.type == type_firmware) {  // an assembled entry names both
-        if (has(m, key_generation) || has(m, key_needs_os))
-            needs = uint16_t(needs | 1u << key_generation | 1u << key_needs_os);
+        if (has(m, key_generation) || has(m, key_needs_os)) needs |= 1u << key_generation | 1u << key_needs_os;
     }
-    const uint16_t missing = uint16_t(needs & ~m.keys);
+    const uint32_t missing = needs & ~m.keys;
     if (missing) return fail(m, missing_key, 0, first_key(missing), line);
     m.status = ok;
     m.lines = uint16_t(line);
@@ -237,6 +239,7 @@ void legacy_info(const Manifest& m, store::Info& info) {
     info.name[sizeof(info.name) - 1] = 0;
     info.version[sizeof(info.version) - 1] = 0;
     info.kind = store::Kind(m.kind);
+    info.loader = store::Loader(m.loader);
     info.has_bytes = has(m, key_bytes);
     info.bytes = info.has_bytes ? m.bytes : 0;
     info.has_crc32 = has(m, key_crc32);

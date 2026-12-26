@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest'
 import {
   Client,
   MAX_PACKS,
-  STOCK_SHA256,
   XyfError,
   addFirmware,
   addFirmwareTfw,
@@ -42,6 +41,8 @@ import type { PackChange } from '../src/packs.ts';
 import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
+import { modSettings, openXyZip, xymod } from './open-xy-build.ts';
+import { enableMods, keepNumbers } from '../src/open-xy-mods.ts';
 
 const sims = inject('sims');
 const sim = countSim(sims.files);
@@ -1134,72 +1135,13 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       writeFileSync(host('/yaffs2/xy-forever/firmware/opxy-121/firmware.version'), '1.2.1\n');
     }
 
-    const storedZip = (osLdr: Uint8Array, content: Record<string, string>, selected: string[]) => {
-      const enc = new TextEncoder();
-      const files: Record<string, string> = { 'os.ldr': createHash('sha256').update(osLdr).digest('hex') };
-      const members: [string, Uint8Array][] = [['os.ldr', osLdr]];
-      for (const [rel, text] of Object.entries(content)) {
-        const bytes = enc.encode(text);
-        files[`content/${rel}`] = createHash('sha256').update(bytes).digest('hex');
-        members.push([`content/${rel}`, bytes]);
-      }
-      members.push([
-        'build.json',
-        enc.encode(
-          JSON.stringify({ format: 'opxy-kit-build/1', version: '0.0.8', source_sha256: STOCK_SHA256, files }),
-        ),
-      ]);
-      members.push([
-        'layout.json',
-        enc.encode(
-          JSON.stringify({ format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected, extensions: ['capture'] }),
-        ),
-      ]);
-      const locals: Uint8Array[] = [];
-      const centrals: Uint8Array[] = [];
-      let offset = 0;
-      for (const [name, body] of members) {
-        const p = enc.encode(name);
-        const crc = crc32(body) >>> 0;
-        const l = new Uint8Array(30 + p.length);
-        const lv = new DataView(l.buffer);
-        lv.setUint32(0, 0x04034b50, true);
-        lv.setUint16(4, 20, true);
-        lv.setUint32(14, crc, true);
-        lv.setUint32(18, body.length, true);
-        lv.setUint32(22, body.length, true);
-        lv.setUint16(26, p.length, true);
-        l.set(p, 30);
-        const c = new Uint8Array(46 + p.length);
-        const cv = new DataView(c.buffer);
-        cv.setUint32(0, 0x02014b50, true);
-        cv.setUint16(4, 20, true);
-        cv.setUint16(6, 20, true);
-        cv.setUint32(16, crc, true);
-        cv.setUint32(20, body.length, true);
-        cv.setUint32(24, body.length, true);
-        cv.setUint16(28, p.length, true);
-        cv.setUint32(42, offset, true);
-        c.set(p, 46);
-        locals.push(l, body);
-        centrals.push(c);
-        offset += l.length + body.length;
-      }
-      const cdSize = centrals.reduce((n, b) => n + b.length, 0);
-      const eocd = new Uint8Array(22);
-      const ev = new DataView(eocd.buffer);
-      ev.setUint32(0, 0x06054b50, true);
-      ev.setUint16(8, centrals.length, true);
-      ev.setUint16(10, centrals.length, true);
-      ev.setUint32(12, cdSize, true);
-      ev.setUint32(16, offset, true);
-      return Buffer.concat([...locals, ...centrals, eocd]);
-    };
+    const zip = (osLdr: Uint8Array, content: Record<string, string>, selected: string[]) =>
+      openXyZip({ osLdr, content, layout: { format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected } });
 
     const build1 = otherBuild(stock);
     const build2 = otherBuild(build1);
     const bundle1 = await parseOpenXyZip(
-      storedZip(
+      zip(
         build1,
         {
           'op1_factory.json': '{"openxy":1}\n',
@@ -1210,7 +1152,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       ),
     );
     const bundle2 = await parseOpenXyZip(
-      storedZip(
+      zip(
         build2,
         {
           'op1_factory.json': '{"openxy":2}\n',
@@ -1281,6 +1223,126 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await makeDefault(client, 'opxy-121');
     rmSync(folder, { recursive: true, force: true });
   }, 60_000);
+
+  test('Open-XY loader .zip: packages sent whole, settings merged last, nothing else in open-xy/ touched', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const osLdr = otherBuild(stock);
+    const loader = { 'modules/karplus.xymod': xymod('karplus'), 'modules/weave.xymod': xymod('weave') };
+    const machines = { karplus: { engine: 191, page: 251 }, gone: { engine: 9, page: 9 } };
+    const layout = { format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected: [], machines };
+    const parse = (files: Record<string, Uint8Array>) =>
+      parseOpenXyZip(
+        openXyZip({ osLdr, layout, loader: { ...files, 'settings.json': modSettings(['karplus', 'weave']) } }),
+      );
+    const settings = '/yaffs2/open-xy/settings.json';
+    const state = '/yaffs2/open-xy/state.json';
+    const read = () => JSON.parse(readFileSync(host(settings), 'utf8')) as Record<string, unknown>;
+    const write = vi.spyOn(client, 'writeFile');
+    const written = () => write.mock.calls.map(([path]) => path).filter((path) => path.startsWith('/yaffs2/open-xy/'));
+    try {
+      // A fresh OP-XY: the folders are made, the packages go before the entry, settings.json is the last write
+      const added = await addOpenXyFirmware(client, await parse(loader), { name: 'Loader' });
+      expect(added).toEqual({ id: 'user-loader', name: 'Loader', replaced: false, switched: false, mods: 'on' });
+      expect(written()).toEqual([
+        '/yaffs2/open-xy/modules/karplus.xymod',
+        '/yaffs2/open-xy/modules/weave.xymod',
+        state,
+        settings,
+      ]);
+      // karplus keeps the number that projects made with an earlier build know it by
+      const numbers = { karplus: { engine: 191, page: 251 } };
+      expect(JSON.parse(readFileSync(host(state), 'utf8'))).toMatchObject({ numbers, skipped: {} });
+      expect(write.mock.calls.at(-1)![0]).toBe(settings);
+      expect(new Uint8Array(readFileSync(host('/yaffs2/open-xy/modules/weave.xymod')))).toEqual(
+        loader['modules/weave.xymod'],
+      );
+      expect(existsSync(host('/yaffs2/xy-forever/firmware/user-loader/open-xy'))).toBe(false);
+
+      // The owner's own mod, options and unknown fields stay; only the package that differs is sent
+      seed('/yaffs2/open-xy/modules/mine.xymod', 'mine');
+      seed('/yaffs2/open-xy/state.json', 'state');
+      const own = {
+        schema: 'open-xy.settings',
+        schema_version: 1,
+        note: 'keep',
+        modules: { mine: { enabled: true }, karplus: { enabled: false, pad: 3 } },
+        options: { volume: 5 },
+      };
+      seed(settings, JSON.stringify(own));
+      write.mockClear();
+      const next = { ...loader, 'modules/weave.xymod': xymod('weave', { version: '2' }) };
+      expect(await addOpenXyFirmware(client, await parse(next), { replace: 'user-loader' })).toMatchObject({
+        replaced: true,
+        mods: 'on',
+      });
+      expect(written()).toEqual(['/yaffs2/open-xy/modules/weave.xymod', settings]);
+      expect(read()).toEqual({
+        ...own,
+        modules: { mine: { enabled: true }, karplus: { enabled: true, pad: 3 }, weave: { enabled: true } },
+      });
+      expect(readFileSync(host('/yaffs2/open-xy/modules/mine.xymod'), 'utf8')).toBe('mine');
+      expect(readFileSync(host('/yaffs2/open-xy/state.json'), 'utf8')).toBe('state');
+
+      // Copies that an interrupted send of Open-XY's own site left: gone on from while their files are missing or
+      // damaged, and then done with; beside a whole file they say nothing
+      const copy = (path: string) => path.replace('.json', '.previous.json');
+      const held = `{"schema":"open-xy.state","schema_version":1,"numbers":{"karplus":{"engine":5,"page":6}}}`;
+      seed(copy(settings), JSON.stringify(own));
+      rmSync(host(settings));
+      seed(copy(state), held);
+      rmSync(host(state));
+      const weave = { weave: { engine: 7, page: 8 } };
+      await keepNumbers(client, new Map([['weave', { pool: 'engine', number: 7, page: 8 }]]), {});
+      expect(await enableMods(client, ['weave'], {})).toBe(true);
+      expect(read()).toEqual({ ...own, modules: { ...own.modules, weave: { enabled: true } } });
+      expect(JSON.parse(readFileSync(host(state), 'utf8'))).toMatchObject({
+        numbers: { karplus: { engine: 5, page: 6 }, ...weave },
+      });
+      for (const path of [settings, state]) expect(existsSync(host(copy(path)))).toBe(false);
+      seed(copy(settings), '{"schema":"open-xy.settings","schema_version":1,"modules":{"stale":{"enabled":true}}}');
+      expect(await enableMods(client, ['karplus'], {})).toBe(true);
+      expect(read()['modules']).not.toHaveProperty('stale');
+      // A state.json the loader set aside as damaged: no number is given out
+      rmSync(host(state));
+      seed('/yaffs2/open-xy/state.damaged.json', '{');
+      await keepNumbers(client, new Map([['weave', { pool: 'engine', number: 7, page: 8 }]]), {});
+      expect(existsSync(host(state))).toBe(false);
+
+      // A newer version's settings.json stays as it is, and the result says so
+      const newer = '{"schema":"open-xy.settings","schema_version":2}';
+      seed(settings, newer);
+      expect((await addOpenXyFirmware(client, await parse(next), { replace: 'user-loader' })).mods).toBe('kept');
+      expect(readFileSync(host(settings), 'utf8')).toBe(newer);
+
+      // A name that is taken is refused before any mod is sent
+      write.mockClear();
+      await expect(addOpenXyFirmware(client, await parse(loader), { name: 'Loader' })).rejects.toThrow(/already/);
+      expect(write).not.toHaveBeenCalled();
+
+      // A package that fails on the way: its name still holds the whole old file, and nothing after it is written
+      const old = readFileSync(host('/yaffs2/open-xy/modules/weave.xymod'));
+      write.mockClear();
+      const real = client.call.bind(client);
+      const call = vi
+        .spyOn(client, 'call')
+        .mockImplementation(((name: string, ...rest: unknown[]) =>
+          name === 'file.write_end'
+            ? Promise.reject(new XyfError('disconnected', 'cut'))
+            : (real as (...args: unknown[]) => unknown)(name, ...rest)) as typeof client.call);
+      try {
+        await expect(addOpenXyFirmware(client, await parse(loader), { replace: 'user-loader' })).rejects.toThrow('cut');
+      } finally {
+        call.mockRestore();
+      }
+      expect(written()).toEqual(['/yaffs2/open-xy/modules/weave.xymod']);
+      expect(readFileSync(host('/yaffs2/open-xy/modules/weave.xymod'))).toEqual(old);
+      await client.call('file.write_end', undefined).catch(() => {}); // ends the write left open
+    } finally {
+      write.mockRestore();
+      rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
+      rmSync(host('/yaffs2/xy-forever/firmware/user-loader'), { recursive: true, force: true });
+    }
+  });
 
   test('library.boot: only with confirm; a missing entry boots nothing; then the link drops', async () => {
     const call = vi.spyOn(client, 'call');

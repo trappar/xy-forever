@@ -19,6 +19,8 @@ struct State {
 // kind_custom: a firmware added that is not Open-XY (the web app's custom firmware, any other image xyf dev sends): booted
 // as it is, no content switch or mod steps (the content packs are global: their steps run whatever the base)
 enum Kind : uint32_t { kind_unknown = 0, kind_official = 1, kind_open_xy = 2, kind_unverified = 3, kind_custom = 4 };
+// Whether a firmware loads mods from files, as its record says (unknown: none says it).
+enum Loader : uint8_t { loader_unknown = 0, loader_no = 1, loader_yes = 2 };
 struct Info {
     char name[48], version[32];
     Kind kind;
@@ -26,6 +28,7 @@ struct Info {
     bool has_bytes, has_crc32, has_machines;
     bool has_generation;       // a generation key (an assembled mod set: library content_installed)
     bool has_content;          // a content key: the entry carries its own content (what a first start found)
+    Loader loader;
 };
 
 // An official version that is OS 1.2.1: "1.2.1", or with its build ("1.2.1+...").

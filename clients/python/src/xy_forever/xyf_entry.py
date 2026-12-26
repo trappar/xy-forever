@@ -47,6 +47,7 @@ MANIFEST_KEYS = (
     'source',
     'licence',
     'machines',
+    'loader',
 )
 MANIFEST_STATUS = (
     'ok',
@@ -86,6 +87,7 @@ _FIRMWARE_KEYS = {
     'source',
     'licence',
     'machines',
+    'loader',
 }
 _ALLOWED = {
     None: _FIRMWARE_KEYS,
@@ -119,6 +121,8 @@ def _value(key, v):
         return (kind, None) if kind in KINDS else (None, 'bad_value')
     if key == 'machine':
         return (v.decode(), None) if v.decode() in MACHINES else (None, 'bad_value')
+    if key == 'loader':
+        return (v.decode(), None) if v in (b'yes', b'no') else (None, 'bad_value')
     if key in ('bytes', 'machines'):
         ok = (
             v.isdigit()

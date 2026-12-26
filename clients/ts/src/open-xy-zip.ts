@@ -1,9 +1,12 @@
-// Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json;
+// Open-XY builder ZIPs (open-xy.com's download: os.ldr, content/..., build.json, layout.json, and with the loader
+// open-xy/modules/<id>.xymod and open-xy/settings.json;
 // open-xy-upstream builder/app.mjs). Parsed and checked on the host before anything goes to the OP-XY; the same rules
 // as clients/python/src/xy_forever/open_xy_zip.py (firmware-parity.spec.ts).
 import { hex, sha256 } from './client.ts';
 import { depthRefusal } from './depth.ts';
 import { MAX_IMAGE, firmwareRefusal } from './firmware.ts';
+import { layoutNumbers, settingsRefusal, xymodRefusal } from './open-xy-mods.ts';
+import type { ModNumbers } from './open-xy-mods.ts';
 import { LIBRARY_ROOT } from './paths.ts';
 import { TRANSPORT, crc32 } from './v1.ts';
 
@@ -19,6 +22,8 @@ const MAX_CONTENT_FILE = 4 * 1024 * 1024;
 const MAX_LIST_PATH = 160;
 const HEX64 = /^[0-9a-f]{64}$/;
 const CATALOG = 'content/op1_factory.json';
+const MODULE = /^open-xy\/modules\/([^/]+)\.xymod$/;
+const MOD_SETTINGS = 'open-xy/settings.json';
 
 /** True when data starts with a ZIP local-header or empty-archive signature (PK\x03\x04 or PK\x05\x06). */
 export function isZipData(data: Uint8Array): boolean {
@@ -37,6 +42,12 @@ export interface OpenXyBundle {
   readonly osLdr: Uint8Array;
   /** Content files relative to /yaffs2/content/ (e.g. 'op1_factory.json', 'display/fm2op.svg'), sorted bytewise. */
   readonly content: ReadonlyMap<string, Uint8Array>;
+  /** It loads mods from files: its ZIP has files for open-xy/. */
+  readonly loader: boolean;
+  /** Loadable mods by ID: each one's .xymod package. Empty for a build without the loader. */
+  readonly mods: ReadonlyMap<string, Uint8Array>;
+  /** The numbers layout.json has for them. */
+  readonly numbers: ReadonlyMap<string, ModNumbers>;
   /** Machine ids from layout.json's selected list, or [] when layout.json is absent. */
   readonly machines: readonly string[];
   /** Extension ids from layout.json's extensions list, or [] when layout.json is absent. */
@@ -228,7 +239,8 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
   const expected = new Map<string, string>();
   for (const [path, digest] of Object.entries(filesObj)) {
     if (typeof digest !== 'string' || !HEX64.test(digest)) fail(`build.json has an invalid hash for ${path}.`);
-    if (path !== 'os.ldr' && !path.startsWith('content/')) fail(`build.json lists an unsupported file: ${path}.`);
+    if (path !== 'os.ldr' && !path.startsWith('content/') && !MODULE.test(path) && path !== MOD_SETTINGS)
+      fail(`build.json lists an unsupported file: ${path}.`);
     expected.set(path, digest);
   }
   if (!expected.has('os.ldr')) fail('the Open-XY build ZIP is missing os.ldr.');
@@ -250,7 +262,20 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
   const whyImage = firmwareRefusal(osLdr);
   if (whyImage) fail(`its os.ldr is not a usable OP-XY firmware: ${whyImage}`);
 
+  const mods = new Map<string, Uint8Array>();
+  for (const path of [...expected.keys()].sort(order)) {
+    const id = MODULE.exec(path)?.[1];
+    const why = id
+      ? xymodRefusal(members.get(path)!, id)
+      : path === MOD_SETTINGS
+        ? settingsRefusal(members.get(path)!)
+        : null;
+    if (why) fail(`${path} can't be used: ${why}.`);
+    if (id) mods.set(id, members.get(path)!);
+  }
+
   let machines: string[] = [];
+  let numbers: ReadonlyMap<string, ModNumbers> = new Map();
   let extensions: string[] = [];
   const layoutBytes = members.get('layout.json');
   if (layoutBytes) {
@@ -260,6 +285,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
     if (layout['profile'] !== undefined && layout['profile'] !== PROFILE)
       fail(`this Open-XY build targets ${String(layout['profile'])}, not ${PROFILE}.`);
     machines = stringList(layout['selected'], 'layout.json selected');
+    numbers = layoutNumbers(layout['machines'], mods.keys());
     extensions = stringList(layout['extensions'], 'layout.json extensions');
   }
 
@@ -281,6 +307,9 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
     version,
     osLdr,
     content,
+    loader: [...expected.keys()].some((path) => path.startsWith('open-xy/')),
+    mods,
+    numbers,
     machines,
     extensions,
     contentBytes,

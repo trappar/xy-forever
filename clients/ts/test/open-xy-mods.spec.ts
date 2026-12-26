@@ -1,0 +1,177 @@
+// The mod package check and the settings.json merge (src/open-xy-mods.ts), with the same answers and bytes from Python
+// (clients/python/src/xy_forever/open_xy_mods.py). Writing them to the OP-XY: files.spec.ts.
+import { spawnSync } from 'node:child_process';
+import { expect, test } from 'vitest';
+import { crc32 } from '../src/index.ts';
+import { layoutNumbers, mergeSettings, seedState, xymodRefusal } from '../src/open-xy-mods.ts';
+import { modSettings, utf8, xymod } from './open-xy-build.ts';
+import { PYTHON, REPO } from './simulators.ts';
+
+const toHex = (data: Uint8Array): string => Buffer.from(data).toString('hex');
+
+function python<T>(code: string, input: unknown): T {
+  const run = spawnSync(PYTHON, ['-c', 'import json,sys\nfrom xy_forever import open_xy_mods as m\n' + code], {
+    cwd: REPO,
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    maxBuffer: 1 << 26,
+  });
+  expect(run.status, run.stderr).toBe(0);
+  return JSON.parse(run.stdout) as T;
+}
+
+/** A package with its bytes changed, and its checksum made right again. */
+function edited(change: (view: DataView) => void): Uint8Array {
+  const data = xymod('karplus');
+  const view = new DataView(data.buffer);
+  change(view);
+  view.setUint32(12, 0, true);
+  view.setUint32(12, crc32(data) >>> 0, true);
+  return data;
+}
+
+test('a package: magic, format, size, checksum, manifest, and the ID its file is named after', () => {
+  const flipped = xymod('karplus');
+  flipped[40]! ^= 1;
+  const cases: [string, Uint8Array, string | null][] = [
+    ['karplus', xymod('karplus'), null],
+    ['a23456789012345', xymod('a23456789012345'), null],
+    ['a234567890123456', xymod('a234567890123456'), 'its mod ID is not valid'],
+    ['a234567890123456789', xymod('a234567890123456789', { kind: 'extension' }), null],
+    ['a2345678901234567890', xymod('a2345678901234567890', { kind: 'extension' }), 'its mod ID is not valid'],
+    ['Karplus', xymod('Karplus'), 'its mod ID is not valid'],
+    ['weave', xymod('karplus'), 'it holds the mod karplus'],
+    ['karplus', utf8('XYMD'), 'it is not a mod package'],
+    ['karplus', new Uint8Array(64), 'it is not a mod package'],
+    ['karplus', xymod('karplus').slice(0, -16), 'its size is wrong'],
+    ['karplus', flipped, 'its checksum is wrong'],
+    ['karplus', edited((v) => v.setUint16(4, 5, true)), 'its package format is 5, not 4'],
+    ['karplus', edited((v) => v.setUint32(20, 0xfffffff0, true)), 'its manifest is unreadable'],
+    ['karplus', xymod('karplus', { schema: 'other' }), 'its manifest is unreadable'],
+    // what the loader refuses on any OP-XY
+    ['karplus', edited((v) => v.setUint16(6, 36, true)), 'its manifest is unreadable'],
+    ['karplus', edited((v) => v.setUint16(16, 33, true)), 'its manifest is unreadable'],
+    ['karplus', edited((v) => v.setUint16(16, 1, true)), 'its manifest is unreadable'],
+    ['karplus', xymod('karplus', { schema_version: 2 }), 'its manifest is unreadable'],
+    ['karplus', xymod('karplus', { device: 'op-1' }), 'it was not made for the OP-XY'],
+    ['karplus', edited((v) => v.setUint32(28, 3, true)), 'its header names another kind'],
+    ['karplus', edited((v) => v.setUint32(28, 16, true)), null],
+    ['core', xymod('core', { kind: 'core' }), null],
+  ];
+  const mine = cases.map(([id, data]) => xymodRefusal(data, id));
+  expect(mine).toEqual(cases.map(([, , why]) => why));
+  const theirs = python(
+    'print(json.dumps([m.package_refusal(bytes.fromhex(d), i) for i, d in json.load(sys.stdin)]))',
+    cases.map(([id, data]) => [id, toHex(data)]),
+  );
+  expect(theirs).toEqual(mine);
+});
+
+test('settings.json: the mods on, everything else kept; a newer version left alone; an unreadable one afresh', () => {
+  const doc = (more: Record<string, unknown>) =>
+    utf8(JSON.stringify({ schema: 'open-xy.settings', schema_version: 1, ...more }));
+  const fresh = modSettings(['karplus', 'weave']);
+  const owned = doc({
+    note: { a: [1, null] },
+    modules: { zed: { enabled: true }, weave: { enabled: false, x: 1 }, old: 3 },
+    options: { karplus: { tone: 4 } },
+  });
+  const cases: [Uint8Array | null, Uint8Array | null][] = [
+    [null, fresh],
+    [utf8('not json'), fresh],
+    [utf8('[]'), fresh],
+    [doc({ modules: [] }), fresh],
+    [doc({ schema: 'other', schema_version: 2 }), fresh],
+    [doc({ schema_version: 0 }), fresh],
+    [doc({}), fresh],
+    [fresh, fresh],
+    [doc({ schema_version: 2, modules: [] }), null],
+    [
+      owned,
+      utf8(
+        `${JSON.stringify(
+          {
+            schema: 'open-xy.settings',
+            schema_version: 1,
+            note: { a: [1, null] },
+            modules: { zed: { enabled: true }, weave: { enabled: true, x: 1 }, old: 3, karplus: { enabled: true } },
+            options: { karplus: { tone: 4 } },
+          },
+          null,
+          1,
+        )}\n`,
+      ),
+    ],
+  ];
+  const ids = ['weave', 'karplus'];
+  const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
+  const mine = cases.map(([existing]) => text(mergeSettings(existing, ids)));
+  expect(mine).toEqual(cases.map(([, want]) => text(want)));
+
+  // More than the loader reads: IDs on, JSON values, bytes, nesting
+  let deep: unknown = 0;
+  for (let i = 0; i < 16; i++) deep = [deep];
+  const over = [
+    modSettings(Array.from({ length: 255 }, (_, i) => `m${i}`)),
+    doc({ options: { list: Array.from({ length: 2048 }, () => 0) } }),
+    doc({ options: { text: 'x'.repeat(32 * 1024) } }),
+    doc({ options: { deep } }),
+  ];
+  for (const existing of over) expect(() => mergeSettings(existing, ids)).toThrow(/Too many mods/);
+
+  const theirs = python(
+    'def merge(h):\n' +
+      ' try: d = m.merge_settings(None if h is None else bytes.fromhex(h), ["weave", "karplus"])\n' +
+      ' except m.Refused: return "refused"\n' +
+      ' return d and d.decode()\n' +
+      'print(json.dumps([merge(h) for h in json.load(sys.stdin)]))',
+    [...cases.map(([existing]) => existing), ...over].map((data) => data && toHex(data)),
+  );
+  expect(theirs).toEqual([...mine, ...over.map(() => 'refused')]);
+});
+
+test('state.json: numbers from the layout only for mods without any, in the text the loader writes', () => {
+  const machines = {
+    karplus: { engine: 191, page: 251 },
+    sift: { engine: 255, page: 84 },
+    chords: { player: 20, page: 172 },
+    halo: { effect: 61, page: 21 }, // on a page of the OS: the loader numbers its file
+    grit: { effect: 191, page: 90 }, // karplus's number
+    odd: { engine: 256, page: 91 },
+    both: { engine: 9, effect: 9, page: 92 },
+    absent: { engine: 10, page: 93 },
+  };
+  const ids = ['sift', 'karplus', 'chords', 'halo', 'grit', 'odd', 'both'];
+  const state = (numbers: string, skipped = '') =>
+    utf8(`{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n${numbers}},\n"skipped": {\n${skipped}}}\n`);
+  const chords = '  "chords": {"player": 20, "page": 172}';
+  const grit = '  "grit": {"effect": 191, "page": 90}';
+  const skip = '  "moth": {"crc32": "0012abcd", "reason": "too-old"}\n';
+  const cases: [Uint8Array | null, Uint8Array | null][] = [
+    [null, state(`${chords},\n${grit},\n  "sift": {"engine": 255, "page": 84}\n`)],
+    // held numbers stay, a number or page another mod has is not given twice, and skipped ones are kept
+    [
+      state('  "karplus": {"engine": 7, "page": 84}\n', skip),
+      state(`${chords},\n${grit},\n  "karplus": {"engine": 7, "page": 84}\n`, skip),
+    ],
+    [state(`${chords},\n${grit},\n  "karplus": {"engine": 1, "page": 1},\n  "sift": {"engine": 2, "page": 2}\n`), null],
+    // damaged or newer: the loader's to repair
+    [utf8('{'), null],
+    [utf8('{"schema":"open-xy.state","schema_version":2}'), null],
+    [state('  "a": {"engine": 7, "page": 84},\n  "b": {"effect": 7, "page": 85}\n'), null],
+    [state('  "a": {"engine": 0, "page": 84}\n'), null],
+    [state('', '  "a": {"crc32": "xyz", "reason": "old"}\n'), null],
+  ];
+  const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
+  const mine = cases.map(([existing]) => text(seedState(existing, layoutNumbers(machines, ids))));
+  expect(mine).toEqual(cases.map(([, want]) => text(want)));
+  const theirs = python(
+    'd = json.load(sys.stdin)\n' +
+      'def seed(h):\n' +
+      ' s = m.seed_state(None if h is None else bytes.fromhex(h), m.layout_numbers(d["machines"], d["ids"]))\n' +
+      ' return s and s.decode()\n' +
+      'print(json.dumps([seed(h) for h in d["cases"]]))',
+    { machines, ids, cases: cases.map(([existing]) => existing && toHex(existing)) },
+  );
+  expect(theirs).toEqual(mine);
+});

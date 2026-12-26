@@ -22,6 +22,7 @@ import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
 import { STOCK_SHA256 } from './open-xy-zip.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
+import { checkMods, enableMods, keepNumbers, sendMods } from './open-xy-mods.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
 import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32, encodeMenuConvergeRequest, statusName } from './v1.ts';
@@ -137,7 +138,14 @@ async function fileList(files: ReadonlyMap<string, Uint8Array>): Promise<Uint8Ar
 /** An entry's files: os.ldr, content/..., manifest.json (a custom one's version from its hash) and files.sha256. */
 async function entryFiles(
   osLdr: Uint8Array,
-  entry: { name: string; kind: string; content?: string; source: string; machines?: string | undefined },
+  entry: {
+    name: string;
+    kind: string;
+    content?: string;
+    source: string;
+    machines?: string | undefined;
+    loader?: string;
+  },
   content: ReadonlyMap<string, Uint8Array> = new Map(),
 ): Promise<Map<string, Uint8Array>> {
   const digest = hex(await sha256(osLdr));
@@ -152,6 +160,7 @@ async function entryFiles(
     content: entry.content,
     source: entry.source || undefined,
     machines: entry.machines,
+    loader: entry.loader,
   });
   parseManifest(manifest, 'manifest.json');
   const files = new Map<string, Uint8Array>([
@@ -170,16 +179,23 @@ export const firmwareFiles = (data: Uint8Array, name: string, source = ''): Prom
 
 /**
  * The entry's files for an Open-XY builder ZIP: os.ldr, content/..., manifest.json (kind open-xy, content open-xy;
- * source kept on a replace; machines from layout.json when present) and files.sha256 listing every file. Byte for byte
+ * source kept on a replace; loader: whether it loads mods from files; machines from layout.json when present) and files.sha256 listing every file. Byte for byte
  * what clients/python/src/xy_forever/open_xy_zip.py writes for the same bundle and name.
  */
 export async function openXyFirmwareFiles(
-  bundle: Pick<OpenXyBundle, 'osLdr' | 'content' | 'machines'>,
+  bundle: Pick<OpenXyBundle, 'osLdr' | 'content' | 'machines' | 'loader'>,
   name: string,
   source = '',
 ): Promise<Map<string, Uint8Array>> {
   const machines = bundle.machines.length ? String(bundle.machines.length) : undefined;
-  const entry = { name, kind: OPEN_XY_KIND, content: OPEN_XY_CONTENT, source, machines };
+  const entry = {
+    name,
+    kind: OPEN_XY_KIND,
+    content: OPEN_XY_CONTENT,
+    source,
+    machines,
+    loader: bundle.loader ? 'yes' : 'no',
+  };
   return entryFiles(bundle.osLdr, entry, bundle.content);
 }
 
@@ -286,9 +302,12 @@ export interface AddedFirmware {
 export interface AddedOpenXyFirmware extends AddedFirmware {
   /** True when replacing the active firmware re-installed its content automatically. */
   switched: boolean;
+  /** A loader build's mods: turned on, or `kept` when the OP-XY's mod settings are a newer version, left as they are. */
+  mods?: 'on' | 'kept';
 }
 export type FirmwareStage =
   | { kind: 'restore-official'; fraction: number | null }
+  | { kind: 'mods'; done: number; total: number }
   | { kind: 'upload'; done: number; total: number }
   | { kind: 'install-content'; fraction: number | null };
 
@@ -389,6 +408,8 @@ interface EntrySource {
   readonly files: (name: string, source: string) => Promise<ReadonlyMap<string, Uint8Array>>;
   /** A refusal of its own, before anything is written. */
   readonly check?: (call: CallOptions) => Promise<void>;
+  /** What goes on the OP-XY before the entry, after every refusal. */
+  readonly first?: (call: CallOptions) => Promise<void>;
   /** Progress counts every file's bytes, not the os.ldr's alone. */
   readonly reportAllBytes: boolean;
 }
@@ -399,7 +420,7 @@ async function addEntry(
   osLdr: Uint8Array,
   target: FirmwareTarget,
   { sender, onProgress, onStage, ...call }: AddFirmwareOptions,
-  { files: filesOf, check, reportAllBytes }: EntrySource,
+  { files: filesOf, check, first, reportAllBytes }: EntrySource,
 ): Promise<AddedOpenXyFirmware> {
   const why = firmwareRefusal(osLdr);
   if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
@@ -425,6 +446,7 @@ async function addEntry(
     id = userId(name, folders);
   }
   const files = await filesOf(name, source);
+  await first?.(call);
   const switchTo = (kind: 'restore-official' | 'install-content', entry: string) => {
     onStage?.({ kind, fraction: null });
     return makeDefault(client, entry, {
@@ -464,7 +486,8 @@ export async function addFirmware(
  * Adds a checked Open-XY builder ZIP (parseOpenXyZip) to the library with its own content/: under a new name, or
  * replacing an entry added before (`replace`: its id; its name and source kept). When replacing an entry whose content
  * is currently installed, restores official content first, publishes the new package, and switches back to it so its
- * new content is immediately in place; any other entry gets its content when it next starts.
+ * new content is immediately in place; any other entry gets its content when it next starts. A loader build's mod
+ * packages go to /yaffs2/open-xy/ before the entry, and are turned on there last (open-xy-mods.ts).
  */
 export async function addOpenXyFirmware(
   client: Client,
@@ -472,11 +495,23 @@ export async function addOpenXyFirmware(
   target: FirmwareTarget,
   options: AddFirmwareOptions = {},
 ): Promise<AddedOpenXyFirmware> {
-  return addEntry(client, bundle.osLdr, target, options, {
+  const { mods } = bundle;
+  const added = await addEntry(client, bundle.osLdr, target, options, {
     files: (name, source) => openXyFirmwareFiles(bundle, name, source),
-    check: (call) => checkOfficialContent(client, bundle.content, call),
+    check: async (call) => {
+      await checkOfficialContent(client, bundle.content, call);
+      if (mods.size) await checkMods(client, mods.keys(), call);
+    },
+    first: async (call) => {
+      if (mods.size)
+        await sendMods(client, mods, call, (done, total) => options.onStage?.({ kind: 'mods', done, total }));
+    },
     reportAllBytes: true,
   });
+  if (!mods.size) return added;
+  const { signal, timeoutMs } = options;
+  await keepNumbers(client, bundle.numbers, { signal, timeoutMs });
+  return { ...added, mods: (await enableMods(client, mods.keys(), { signal, timeoutMs })) ? 'on' : 'kept' };
 }
 
 /** Whether the library's OP-XY 1.2.1 still holds the original OS and content list, hashed on the OP-XY. */
