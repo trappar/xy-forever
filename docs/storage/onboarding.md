@@ -25,9 +25,10 @@ log names (`setup: step | i/6 | label`):
    constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
    stays.
 
-It asks nothing: no `settings.json` is written, so Menu at power-on stays PLAY held (its default). The
-computer connected during this boot is not asked "Allow this computer?": its first connection is allowed at
-once, and once that cable is out the next one is asked as before (`usb_menu_entry.cpp`).
+It asks nothing: no `settings.json` is written, so Menu at power-on stays PLAY held and Ask before USB control off
+(their defaults). With that setting on (a `settings.json` already there), the computer connected during this boot is
+still not asked "Allow this computer?": its first connection is allowed at once, and once that cable is out the next
+one is asked (`usb_menu_entry.cpp`).
 
 While `onboarding.json` says `running`, A reports `doubt_onboard` again and the menu runs the setup again: each
 step skips what is done (a power cut after the copy goes on at its content set), so a cut setup resumes. An OP-XY updated from an earlier XY Forever has an OS in the library and no

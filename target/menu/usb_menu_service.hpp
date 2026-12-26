@@ -294,7 +294,7 @@ bool content_unread(); // asked and not read yet
 void inbox_put(const char* path);
 void inbox_put_name(const char* name); // (its name in the inbox)
 // settings.json (settings.hpp). settings_load: once A serves, one bounded read (settings.json, else
-// settings.json.old; absent or unreadable: the defaults); true when done (call each menu pass until then).
+// settings.json.old; absent: the defaults, unreadable: xs::unreadable); true when done (call each menu pass until then).
 // settings: the record (the defaults until loaded). settings_store: the record replaced as config.json is (the
 // config job with settings' paths, no default change; status as config_store).
 bool settings_load();

@@ -54,8 +54,8 @@ Decided by the maintainer; changing it needs the maintainer.
   command is a product command and is documented. Commands used only for testing
   (memory peek, key injection) stay in every build but are left out of the
   published documentation.
-- **Destructive host commands:** on-device confirmation is on by default (Settings → USB → ask
-  before control). The web app targets Chrome.
+- **Destructive host commands:** on-device confirmation is off by default, and owners who want it turn it on
+  (Settings → USB → ask before control). The web app targets Chrome.
 - **MTP and file features:** allow anything recoverable without external
   hardware ([SAFETY.md](../SAFETY.md)).
 - **Keys on the device need no protection** (no peek exclusion, no key hiding in the

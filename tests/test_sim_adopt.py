@@ -131,7 +131,7 @@ class AdoptBase(Driver, unittest.TestCase):
     def start(self, stock='stock', play=True, slow_ms=0, seed=None, faults=None, ask=False, otp=None):
         """slow_ms: A slowed from the first step on (the start's own job left to run while the test watches). seed:
         called with the fresh root before the start (more content). faults: more armed before the power-on. ask: the Ask before USB control
-        question as on the device (Ask before USB control on: no settings.json)."""
+        question as on the device (as settings.json says; none: off)."""
         sim.seed_fresh(self.root, stock, self.image)
         if seed:
             seed(self.root)
@@ -236,9 +236,9 @@ class AdoptBase(Driver, unittest.TestCase):
         path = self.root / SETUP
         return path.read_bytes() if path.exists() else None
 
-    def finished(self, seen=0):
+    def finished(self, seen=0, settings=None):
         """The setup ended (after seen ends), asking nothing: its record "done", no plan in job.status, and no
-        settings.json written (power-on: PLAY held for the menu)."""
+        settings.json written (power-on: PLAY held for the menu), or the one there before (settings) as it was."""
         self.wait(lambda: len(self.lines('setup: ended')) > seen, 'the setup ended')
         self.connect()
         # The rename publishes the record before setup_finish observes job completion
@@ -249,7 +249,8 @@ class AdoptBase(Driver, unittest.TestCase):
             ),
             'the setup done and logged',
         )
-        self.assertFalse((self.root / 'xy-forever/settings.json').exists())
+        path = self.root / 'xy-forever/settings.json'
+        self.assertEqual(path.read_bytes() if path.exists() else None, settings)
 
     def refused(self, stock, error, line):
         self.start(stock, play=False)
@@ -274,9 +275,9 @@ class Onboarding(AdoptBase):
         os.environ[ENV] = official_env(OFFICIAL)  # the seeded content (seeder) is the official set
         self.addCleanup(lambda: os.environ.pop(ENV) if before is None else os.environ.update({ENV: before}))
 
-    def set_up(self):
+    def set_up(self, settings=None):
         """The whole setup ran (its steps in order, once each) and ended with no question; the menu stays."""
-        self.finished()
+        self.finished(settings=settings)
         self.assertEqual([line for line in self.menu_log() if 'setup: step' in line], STEPS)
         self.adopted(official_list())
         config = native_json.config_read((self.root / 'xy-forever/config.json').read_bytes())
@@ -305,17 +306,24 @@ class Onboarding(AdoptBase):
 
     @pytest.mark.gate  # setup now runs a second, full stock verification job
     def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
-        """Kept: every fresh install starts this way, PLAY held or not. With Ask before USB control on (the default),
-        the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
+        """Kept: every fresh install starts this way, PLAY held or not. With Ask before USB control on (a settings.json
+        that says so), the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
         the next connection is asked as before. The screen's bar never goes back, and the stock recovery copy moves it
         by its bytes, within its own step."""
         large = {'samples/%d.wav' % i: bytes([i]) * 0x80000 for i in range(4)}
         size = sum(map(len, {**OFFICIAL, **large}.values()))
         self.enterContext(patch.dict(OFFICIAL, large))
         self.enterContext(patch.dict(os.environ, {ENV: official_env(OFFICIAL), 'XYF_SIM_OFFICIAL_BYTES': str(size)}))
-        self.start(play=False, seed=seeder({}), ask=True)
+        asking = sim.settings_text(confirm=True)
+
+        def seed(root):
+            seeder({})(root)
+            (root / 'xy-forever').mkdir(exist_ok=True)
+            (root / 'xy-forever/settings.json').write_bytes(asking)
+
+        self.start(play=False, seed=seed, ask=True)
         self.connect()  # the installing computer, there from the start
-        self.set_up()  # job.status and the reads answered at once
+        self.set_up(asking)  # job.status and the reads answered at once
         # The menu log, the setup's record, the OS, A's own for the default; then all the rest in one, up to "done".
         self.assertEqual((self.sim.status()['rw_mounts'], self.sim.status()['rw_open']), (5, 0))
         self.bar_moves_on(len(self.image) + size)

@@ -14,16 +14,17 @@ static Record parsed(const std::string& fields,
     return r;
 }
 TEST_CASE("record, page and gate") {
-    Record r = parsed("-");                                        // no record: the product defaults
+    Record r = parsed("-"); // an empty file: unreadable (a missing one: defaults(), below)
     CHECK((r.confirm == 1 && r.power_on == power_play && r.usb == usb_mtp_serial && r.workspaces == 1 && !r.newer));
     r = parsed(",\"confirm\":false");                              // a missing field: its default
     CHECK((r.confirm == 0 && r.power_on == power_play && r.usb == usb_mtp_serial && r.workspaces == 1 && !r.newer));
     r = parsed(",\"workspaces\":false");
-    CHECK((r.workspaces == 0 && r.confirm == 1));
+    CHECK((r.workspaces == 0 && r.confirm == 0)); // no confirm: off
+    CHECK(parsed(",\"confirm\":true").confirm == 1);
     r = parsed(",\"workspaces\":\"off\"");                          // only a boolean counts
     CHECK(r.workspaces == 1);
     r = parsed(",\"power_on\":\"always\",\"usb\":\"serial\"");
-    CHECK((r.confirm == 1 && r.power_on == power_always && r.usb == usb_serial));
+    CHECK((r.confirm == 0 && r.power_on == power_always && r.usb == usb_serial));
     r = parsed(",\"power_on\":\"wait\",\"usb\":\"serial2\"");     // only exact values count (no "wait")
     CHECK((r.power_on == power_play && r.usb == usb_mtp_serial));
     CHECK((parsed(",\"usb\":\"mtp_only\"").usb == usb_mtp_only &&
@@ -31,21 +32,22 @@ TEST_CASE("record, page and gate") {
     CHECK(parsed(",\"usb\":\"MTP\"").usb == usb_mtp_serial);
     r = parsed(",\"confirm\":false,\"power_on\":\"always\"",
                "{\"schema\":\"xy-forever.settings\",\"schema_version\":2");
-    CHECK((r.newer && r.confirm == 1 && r.power_on == power_play)); // a newer record: the defaults, newer set
+    CHECK(
+        (r.newer && r.confirm == 1 && r.power_on == power_play)); // a newer record: the defaults but asking, newer set
     r = parsed(",\"power_on\":\"always\"", "{\"schema\":\"xy-forever.settings\",\"schema_version\":0");
-    CHECK((!r.newer && r.power_on == power_play));                  // not a version this reads: the defaults
+    CHECK((!r.newer && r.power_on == power_play)); // not a version this reads: the defaults
     r = parsed(",\"power_on\":\"always\"", "{\"schema\":\"xy-forever.config\",\"schema_version\":1");
-    CHECK((!r.newer && r.power_on == power_play));                  // another record
-    r = parsed(",\"power_on\":\"always");                        // broken JSON: the defaults
-    CHECK(r.power_on == power_play);
-    r = parsed(",\"confirm\":false,\"knob\":\"reversed\"");         // unknown fields: ignored
+    CHECK((!r.newer && r.power_on == power_play)); // another record
+    r = parsed(",\"power_on\":\"always"); // broken JSON: the defaults
+    CHECK((r.power_on == power_play && r.confirm == 1)); // and asking
+    r = parsed(",\"confirm\":false,\"knob\":\"reversed\""); // unknown fields: ignored
     CHECK(r.confirm == 0);
-    r = parsed(",\"confirm\":0");                                   // only a boolean counts
-    CHECK(r.confirm == 1);
+    r = parsed(",\"confirm\":0"); // only a boolean counts
+    CHECK(r.confirm == 0);
     char out[256];
     Record w;
-    defaults(w);
-    w.confirm = 0;
+    defaults(w); // no settings.json
+    CHECK(w.confirm == 0);
     uint32_t n = format(out, sizeof(out), w);
     const char want[] =
         "{\"schema\":\"xy-forever.settings\",\"schema_version\":1,\"confirm\":false,\"power_on\":\"play\","
@@ -66,7 +68,7 @@ TEST_CASE("record, page and gate") {
             parse(out, n, back);
             CHECK((n && n <= max_text && back.power_on == p && back.usb == u && !back.newer));
         }
-    CHECK(format(out, 10, w) == 0);                                  // does not fit
+    CHECK(format(out, 10, w) == 0); // does not fit
     // the option lists, in value order (an option's index is the value it sets), each with its line.
     CHECK((std::strcmp(option_text(row_power_on, power_play), "play held") == 0 &&
            std::strcmp(power_on_text(power_always), "always") == 0));
@@ -99,19 +101,19 @@ TEST_CASE("record, page and gate") {
     gate_clear(g);
     CHECK(g.state == idle);
     gate_open(g);
-    gate_key(g, key_m4, 1, true);                                  // injected: ignored
+    gate_key(g, key_m4, 1, true); // injected: ignored
     CHECK(g.state == pending);
-    gate_key(g, key_m4, 0, false);                                 // a release: ignored
+    gate_key(g, key_m4, 0, false); // a release: ignored
     CHECK(g.state == pending);
     gate_key(g, key_m4, 1, false);
     CHECK(g.state == yes);
     gate_key(g, key_m1, 1, false);
-    CHECK(g.state == yes);          // answered: kept
+    CHECK(g.state == yes); // answered: kept
     gate_open(g);
     gate_key(g, key_m1, 1, true);
     gate_key(g, key_m1, 1, false);
     CHECK(g.state == no);
     gate_clear(g);
     gate_key(g, key_m4, 1, false);
-    CHECK(g.state == idle);       // nothing asked
+    CHECK(g.state == idle); // nothing asked
 }

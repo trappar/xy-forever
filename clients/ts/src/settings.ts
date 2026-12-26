@@ -15,7 +15,7 @@ export type { SettingName, SettingSpec, SettingValue } from './v1.ts';
 export interface DeviceSettings {
   /** Each setting's value: its index in SETTINGS[i].values. */
   readonly values: Readonly<Record<SettingName, number>>;
-  /** settings.json is from a newer XY Forever: values are the defaults and nothing can be changed. */
+  /** settings.json is from a newer XY Forever: values are the defaults (but confirm is on) and nothing can be changed. */
   readonly newer: boolean;
   /** 'saved': what settings.json holds; 'writing': a change waits for its quiet moment; 'failed': its write failed. */
   readonly write: 'saved' | 'writing' | 'failed';

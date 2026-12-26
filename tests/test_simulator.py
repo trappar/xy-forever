@@ -81,11 +81,13 @@ class SimulatorTest(Driver, unittest.TestCase):
         cls.tmp.cleanup()
 
     def setUp(self, settings=None, **options):
-        """settings: another settings.json before the start; options: sim.Simulator's (ask, faults) for this run."""
+        """settings: another settings.json before the start (False: none at all); options: sim.Simulator's (ask, faults) for this run."""
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
         sim.seed(self.dir / 'yaffs2')
-        if settings is not None:
+        if settings is False:
+            (self.dir / 'yaffs2/xy-forever/settings.json').unlink()
+        elif settings is not None:
             (self.dir / 'yaffs2/xy-forever/settings.json').write_bytes(settings)
         self.sim = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt', **options

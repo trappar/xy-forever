@@ -36,11 +36,11 @@ spec's (`protocol/v1.json` `settings`), the same the website shows.
 | `refused: no setting 'foo': one of power_on, usb, confirm, saver, workspaces` or `refused: saver takes 1, 2, 5, 10, off` (exit 2) | Nothing was sent: use a name or value the line lists (a value by its word or label, never its number). |
 | `refused: USB mode MTP turns serial off … Add --yes to do it.` (exit 2) | `usb mtp_only` needs `--yes`: after it no tool reaches the OP-XY until USB mode is changed back on the OP-XY itself (Settings → USB → USB mode, MTP + serial). |
 | `Serial is off on your OP-XY: …` (exit 2, any xyf command) | USB mode is MTP: change it back on the OP-XY itself, as the line says. |
-| `refused: settings.json is from a newer XY Forever` (exit 2) | The OP-XY keeps that file unchanged and runs on the defaults: update XY Forever, or change nothing. |
+| `refused: settings.json is from a newer XY Forever` (exit 2) | The OP-XY keeps that file unchanged and runs on the defaults, asking before control: update XY Forever, or change nothing. |
 | `the OP-XY speaks XY Forever protocol X; xyf needs 1.48 …` | Update XY Forever at the website first. |
 
-**Ask before control** (`confirm`) can be turned off here too, as on the OP-XY: then any computer plugged in controls
-it without the question.
+**Ask before control** (`confirm`, off by default) can be turned on or off here too, as on the OP-XY. Off, any
+computer plugged in controls it without the question.
 
 ## xyf old-mods
 
