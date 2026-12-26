@@ -36,7 +36,7 @@ xy-forever`, whose `.d.ts` files are the same version's.
 | The original OS 1.2.1 | `readStockOs(client)`: checked by SHA-256; `null`: the OP-XY has none |
 | Putting OS 1.2.1 on it | `addFirmwareTfw(client, tfw)`: unpacked while the OP-XY starts its OS, not in the menu. Start it (`startFirmware`), ask the person to come back to the menu, and read again |
 | A whole build | `parseOpenXyZip(zip)`, `addOpenXyFirmware(client, bundle, { name: defaultOpenXyName(bundle) })`: the firmware and its mods, turned on. It updates the Open-XY that is there; `name` is for the first one |
-| The mods of a build whose firmware is there | `updateMods(client, bundle.mods)`: sent and turned on by the same rule |
+| The mods of a build whose firmware is there | `updateMods(client, bundle)`: sent and turned on by the same rule. A new one gets the build's machine number |
 | Only mods | `readXymod(file)` for the ID, `checkMods(client, ids)`, `sendMods(client, files)`, then `setMods` |
 | Turning mods on or off | `switchMods(client, new Map([[id, true]]))`: at the next boot, as in the OP-XY's own menu, where it can be undone. `setMods`, the same call: now. `false`: the settings are from a newer Open-XY and stay as they are |
 | Removing mods | `removeMods(client, ids)`, after asking: turned off (a switch that waits goes too), then their files deleted. Their options and machine numbers stay for when they come back. `false`: the settings are from a newer Open-XY, and nothing was changed |

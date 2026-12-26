@@ -90,6 +90,14 @@ describe.skipIf(!sim)(`an Open-XY installer page${sim ? '' : ` (skipped: ${sims.
     expect(await on()).toEqual(['dust']);
     expect(await put(1, both, ['halo'])).toEqual(['mods']);
     expect(await on()).toEqual(['dust', 'halo']);
+
+    // a new mod: no firmware sent for it, and its number is the build's; those held stay
+    const state = async () =>
+      (JSON.parse(new TextDecoder().decode((await readDevice(client)).numbers!)) as { numbers: object }).numbers;
+    const held = await state();
+    expect(await put(1, { ...both, moth: v('moth', '1.0') })).toEqual(['mods']);
+    expect(await state()).toEqual({ ...held, moth: { engine: 109, page: 109 } });
+    await update(client, { on: { moth: false } });
     await update(client, { on: { halo: false } });
   });
 
@@ -108,7 +116,7 @@ describe.skipIf(!sim)(`an Open-XY installer page${sim ? '' : ` (skipped: ${sims.
     expect(after.library.map(({ id }) => id)).toEqual(before.library.map(({ id }) => id));
     expect(after).toMatchObject({ openXy: { id: 'user-open-xy', name: 'Mine' }, startup: STOCK_ID });
     expect(simRead(sim!.root, '/yaffs2/xy-forever/firmware/user-open-xy/os.ldr')).toEqual(ldrImage(2));
-    expect(versions(after.mods)).toEqual({ dust: '2.0', halo: '1.1', silt: '1.0' });
+    expect(versions(after.mods)).toEqual({ dust: '2.0', halo: '1.1', moth: '1.0', silt: '1.0' });
     expect([...after.mods.settings.on].sort()).toEqual(['dust', 'silt']);
     const numbers = (data: Uint8Array | null) =>
       (JSON.parse(new TextDecoder().decode(data!)) as { numbers: Record<string, unknown> }).numbers;

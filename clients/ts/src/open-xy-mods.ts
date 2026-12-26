@@ -8,6 +8,7 @@ import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { configGet, configSend, modSwitchesSupported } from './config.ts';
 import { isXyfError, orMissing } from './errors.ts';
+import type { OpenXyBundle } from './open-xy-zip.ts';
 import { OPEN_XY_ROOT } from './paths.ts';
 import { crc32 } from './v1.ts';
 
@@ -510,16 +511,17 @@ export interface UpdateModsOptions extends CallOptions {
   onProgress?: ((done: number, total: number) => void) | undefined;
 }
 
-/** The mods of a build (by the ID readXymod gives) whose firmware is on the OP-XY already, sent and turned on as
- * addOpenXyFirmware does: one that is there and off stays off, unless turnOn names it. False: as setMods. */
+/** The mods of a build whose firmware is on the OP-XY already, sent and turned on as addOpenXyFirmware does: one without
+ * machine numbers gets the build's, and one that is there and off stays off, unless turnOn names it. False: as setMods. */
 export async function updateMods(
   client: Client,
-  mods: ReadonlyMap<string, Uint8Array>,
+  bundle: OpenXyBundle,
   { turnOn = [], onProgress, ...options }: UpdateModsOptions = {},
 ): Promise<boolean> {
-  const { on, first, last } = await planMods(client, mods, turnOn, options);
+  const { on, first, last } = await planMods(client, bundle.mods, turnOn, options);
   await checkMods(client, on, options);
   await sendMods(client, first, { ...options, onProgress });
+  await keepNumbers(client, bundle.numbers, options);
   if (!(await enableMods(client, on, options))) return false;
   if (last.size) await sendMods(client, last, { ...options, onProgress });
   return true;

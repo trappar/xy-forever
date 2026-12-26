@@ -82,10 +82,10 @@ export async function install(client, device, build, onStage, chosen = []) {
   if (!stockOs) return false;
   const bundle = await parseOpenXyZip(await build(stockOs, device));
   const { openXy } = device;
-  if (openXy && settled(device, bundle) && (await sameFirmware(client, openXy.id, bundle))) {
+  if (openXy && settled(device) && (await sameFirmware(client, openXy.id, bundle))) {
     /** @param {number} done @param {number} total */
     const onProgress = (done, total) => onStage({ kind: 'mods', done, total });
-    if (!(await updateMods(client, bundle.mods, { turnOn: chosen, onProgress }))) throw new Error(NEWER);
+    if (!(await updateMods(client, bundle, { turnOn: chosen, onProgress }))) throw new Error(NEWER);
     return true;
   }
   const names = device.library.map((entry) => entry.name);
@@ -100,18 +100,17 @@ export async function install(client, device, build, onStage, chosen = []) {
 }
 
 /**
- * Whether nothing but mods is left to do for this build: not after a cut update, which addOpenXyFirmware finishes, nor
- * while Open-XY keeps mods off after a crash.
+ * Whether mods can be sent alone: not while Open-XY keeps some off after a crash, also one that a cut update has yet to
+ * clear. addOpenXyFirmware does.
  * @param {Device} device
- * @param {import('xy-forever').OpenXyBundle} bundle
  */
-function settled({ mods, numbers }, bundle) {
+function settled({ mods, numbers }) {
   if (mods.held || mods.settings.state === 'newer') return false;
+  if (!numbers) return true;
   try {
-    const state = JSON.parse(new TextDecoder().decode(numbers ?? new Uint8Array()));
-    return !Object.keys(state.skipped ?? {}).length && [...bundle.numbers.keys()].every((id) => id in state.numbers);
+    return !Object.keys(JSON.parse(new TextDecoder().decode(numbers)).skipped ?? {}).length;
   } catch {
-    return !bundle.numbers.size;
+    return false;
   }
 }
 
