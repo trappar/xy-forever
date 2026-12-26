@@ -113,6 +113,9 @@ bool marks_wait() {
     return n != 0;
 }
 bool unsaved() { return ppick.written != ppick.flips || ppick.stage == 1; }
+bool start_looked() {
+    return sv.looked || (rec.state != xg::unread && rec.state != xg::none && rec.state != xg::present);
+}
 bool workspace_mismatch() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (!c || c->default_index >= c->count) return false;
@@ -208,6 +211,7 @@ uint32_t pump() {
 
 uint32_t longest_ms() { return io.longest; }
 
+static bool packs_unread XYF_DATA = false; // as of menu_state's last pass
 bool menu_state(xyf::menu::State& a) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const bool have = rec.state == xg::present;
@@ -220,6 +224,8 @@ bool menu_state(xyf::menu::State& a) {
     const bool read = have || rec.state == xg::none;
     const uint32_t ops = read && base ? xc::plan(in, act).ops : 0u;
     const bool waiting = unsaved(); // a change not written yet: PLAY writes it, then converges
+    if (packs_unread != usb_menu::content_reading()) ch_due = 1; // the packs just read: their changes with them
+    packs_unread = usb_menu::content_reading();
     if (ch_due || cycles_div1024() - ch_units >= redraw_units) { // at most every redraw_ms, and at once after a change
         ch_due = 0;
         ch_units = cycles_div1024();

@@ -1020,7 +1020,10 @@ class SimulatorTest(Driver, unittest.TestCase):
         """Only the host's own transfers turn the USB mark: an upload stuck after its first data stays hollow (no turn by
         time alone, none while the home page's content scan, the device's own storage requests, runs), solid once it
         ends."""
-        dev = self.connect(startup_ready=True)
+        self.sim.set('a_slow_ms', 20)  # the packs are still being read once the upload runs
+        self.sim.control('power play')
+        self.wait(lambda s: s['power_ons'] == 2 and s['listening'], what='the menu again')
+        dev = self.connect()
         data = bytes(3000)
         log = lambda: (self.dir / 'log.txt').read_text(errors='replace').splitlines()
         marks = lambda: [
@@ -1028,7 +1031,8 @@ class SimulatorTest(Driver, unittest.TestCase):
         ]
         self.assertEqual(marks(), [])  # hello and status: no turn
         begin = raw_path(BASE + 'log/stuck.bin') + struct.pack('<II', len(data), zlib.crc32(data))
-        self.assertEqual(dev.call(P.ids.WRITE_BEGIN, begin + hashlib.sha256(data).digest())[0], 0)
+        begin += hashlib.sha256(data).digest()
+        self.sim.until(lambda: dev.call(P.ids.WRITE_BEGIN, begin)[0] == 0, 'the upload taken', most=100)
         self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000])[0], 0)
         start = len(log())
         self.sim.until(lambda: any('menu: home content:' in line for line in log()[start:]), 'the content scan', 3000)

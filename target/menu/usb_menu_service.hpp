@@ -279,6 +279,7 @@ uint32_t pack_job_stop();
 // names: each one's name as the page shows it, by its index) and why the next boot's imports do not fit (0: they fit,
 // or the sizes are not known yet).
 const xyf::packs::Actual* content_packs(const char* const*& names);
+bool content_reading(); // not read yet, nor failed (content_packs is 0 for both)
 const char* disk_refusal(bool now = false); // (0 too while a deleted pack's cleanup is due, but for now: disk_short)
 bool disk_short(); // they do not fit in the space free now, read anew
 // Library entry id's os.ldr read once, to its end, against its manifest.json's CRC-32, as its start does: s_ok the same;

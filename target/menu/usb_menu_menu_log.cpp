@@ -50,6 +50,8 @@ namespace xy_forever { namespace usb_menu {
 const U32 menu_log_quiet_ms = 2000, menu_log_command_ms = 300, menu_log_gap_ms = 10000, menu_log_retry_ms = 60000,
           menu_log_plan_ms = 2000;
 U32 menu_log_flush_ms XYF_DATA = 0;
+U32 menu_log_first_ms XYF_DATA = 0; // the start write could go since then (it waits for the packs)
+bool menu_log_packs XYF_DATA = false; // the packs were read in the pass before
 U32 menu_log_failed XYF_DATA = 0;
 U32 menu_log_try_ms XYF_DATA = 0;
 U32 menu_log_plan_step XYF_DATA = 0; // the plan step the file last had
@@ -325,6 +327,15 @@ static void menu_log_files() {
         (l.durable == mlg::end(l) || t - rx_quiet_from < menu_log_command_ms || t - menu_log_ms < menu_log_quiet_ms ||
          t - menu_log_flush_ms < (menu_log_failed ? menu_log_retry_ms : menu_log_gap_ms)))
         return;
+    // The packs are read first, for up to 2 s: on a volume without a checkpoint this write's window mounts it again, a
+    // second full scan, and home could not say meanwhile which packs there are.
+    if (!menu_log_started && !xy_forever::mods_io::converging()) {
+        if (!menu_log_first_ms) menu_log_first_ms = t | 1u;
+        const U32 known = menu_log_packs;
+        menu_log_packs = !content_reading();
+        if (int32_t(t - menu_log_first_ms) < 2000 && !(known && menu_log_packs))
+            return; // (a pass more: home draws them)
+    }
     menu_log_started = 1;
     bool opened = false;
 #if defined(XYF_SIM)

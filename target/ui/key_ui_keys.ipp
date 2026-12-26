@@ -14,6 +14,7 @@ const uint32_t play_key = 51;
 // Callback state (written from the stock poll, in this thread).
 volatile uint32_t play_released XYF_DATA = 0;
 volatile uint32_t dirty XYF_DATA = 0;
+uint32_t packs_from XYF_DATA = 0; // since when home waits for the packs (0: it does not)
 volatile uint32_t redraw_owed XYF_DATA = 0; // a wait drew for a key (job_frame)
 volatile uint32_t link_ms XYF_DATA = 0;
 volatile uint32_t last_key_ms XYF_DATA = 0;

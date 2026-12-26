@@ -272,7 +272,8 @@ void log_menu() {
         uint32_t on = 0;
         for (uint32_t i = 0; app.pack_ready && app.pack_flags && i != app.pack_count; ++i)
             on += app.pack_flags[i] & xyf::menu::pf_on ? 1u : 0u;
-        if (app.pack_ready && app.pack_flags) snprintf(now, sizeof(now), "menu: home content: %u on", on);
+        if (app.pack_failed) snprintf(now, sizeof(now), "menu: home content: can't read");
+        else if (app.pack_ready && app.pack_flags) snprintf(now, sizeof(now), "menu: home content: %u on", on);
         else snprintf(now, sizeof(now), "menu: home content: -");
         home_content.log(now);
     }
@@ -318,6 +319,11 @@ void log_menu() {
     }
     if (!app.pack_ready) {
         pack_page.log("pack page: reading");
+        return;
+    }
+    if (app.pack_failed) {
+        snprintf(now, sizeof(now), "pack page: %s", app.pack_note ? app.pack_note : "failed");
+        pack_page.log(now);
         return;
     }
     at = snprintf(now, sizeof(now), "pack page: %u rows, %s, %s", app.pack_count, app.disk_text ? app.disk_text : "",

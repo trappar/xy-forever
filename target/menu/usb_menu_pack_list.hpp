@@ -34,6 +34,7 @@ struct ContentPage {
     const char* by_pack[xpk::max_packs]; // rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, short_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;
+    uint8_t tries; // readings of the packs that failed in a row (scan_tries: that is the answer)
     uint8_t inbox;      // inbox-packs.json: 0 not read yet, 1 read (kept), 2 a fact to write, 3 its write runs
     uint8_t waiting;    // A's answer awaited (content_window): 1 its write window opened, 2 a removal
     U32 dropping;       // the removal's row

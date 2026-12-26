@@ -166,13 +166,15 @@ bool content_step(xmenu::State& s) {
     const bool running = pack_scanning.into == &c.lists[c.front ^ 1u]; // a scan's next step
     if (!page && ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
                   (s.storage != xmenu::storage_ready && s.storage != xmenu::storage_unknown) ||
-                  (now() - c.peek_ms < 500u && !running && !xy_forever::mods_io::settling())))
+                  (!c.scanned && !xy_forever::mods_io::start_looked()) || // its marks as saved: a reading tidies them
+                  (c.peek_ms && now() - c.peek_ms < 500u && !running && !xy_forever::mods_io::settling())))
         return changed || (c.scanned && content_rows(s));
     if (s.pack_reload) {
         s.pack_reload = false;
         if (s.pack_ready && c.scanned) c.stale = true; // a rescan: its rows stay until they are read again
         else { // the page opened: it says "reading"
-            c.scanned = s.pack_ready = false;
+            c.scanned = s.pack_ready = s.pack_failed = false;
+            c.tries = 0;
             s.pack_note = 0;
             changed = true;
         }
@@ -184,6 +186,7 @@ bool content_step(xmenu::State& s) {
         if (!running && !a_serving()) {
             if (!page) return changed;
             s.pack_ready = true;
+            s.pack_failed = !c.scanned;
             s.pack_note = "Storage unavailable.";
             return true;
         }
@@ -228,6 +231,7 @@ bool content_step(xmenu::State& s) {
     if (content_rows(s)) changed = true;
     return changed;
 }
+bool content_reading() { return !content.scanned; }
 const xpk::Actual* content_packs(const char* const*& names) {
     names = content.by_pack;
     return content.scanned && !content.failed ? &shown_packs() : nullptr;
