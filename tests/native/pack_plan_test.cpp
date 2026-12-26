@@ -137,7 +137,7 @@ TEST_CASE("pack plan: a .tfw's identity is the ciphertext SHA-256 its header dec
 }
 
 TEST_CASE("pack plan: a label fits the progress screen") {
-    // a .tfw's file name is never its label; a pack's name is, when it fits beside "step n of N" whole
+    // a .tfw's file name is never its label; a pack's name is, when it fits the heading whole
     xp::Actual a = {};
     put(a, xp::k_archive, "opxy_content_snaps_1_0_0_with_a_long_name.tfw");
     xp::Plan p;
