@@ -2,6 +2,7 @@
 #include "menu/usb_menu_settings.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
+#include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_pack_list_save.hpp"
@@ -343,6 +344,15 @@ uint32_t settings_saving() {
 }
 bool settings_waiting() { return settings_due == 1 && !settings_job && settings_marks(); }
 void settings_now() { settings_left = 1; }
+void settings_flush() {
+    upload_drop(); // one cut short would hold the write back
+    const U32 t = now();
+    while (settings_saving() == 1 && (settings_job || now() - t < xs::quiet_ms)) { // (a write under way always ends)
+        settings_step(true);
+        job_pump();
+        settle_turn();
+    }
+}
 bool settings_view(xyf::menu::State& s, const char*& line) {
     using xyf::menu::Screen;
     settings_load(); // once A serves (one bounded read)

@@ -5,8 +5,9 @@ Part of the [XY Forever serial protocol 1.58](../PROTOCOL.md).
 
 ### 0x30 `device.reboot`
 
-Restart both processors. The reply comes first; the device restarts about 50 ms later and the USB port goes away. Wait for the port to come back, then send
-`hello`. Targets 0 and 2 behave the same today. A target above 2 is `bad_request`; a payload that is neither empty nor 4 bytes counts as no target.
+Restart both processors. The reply comes first; a `settings.set` change not saved yet is written, then the device restarts about 50 ms later and the USB port
+goes away. Wait for the port to come back, then send `hello`. Targets 0 and 2 behave the same today. A target above 2 is `bad_request`; a payload that is
+neither empty nor 4 bytes counts as no target.
 
 | Request field (0 to 4 bytes) | Type | Meaning |
 |---|---|---|

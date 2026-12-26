@@ -8,6 +8,7 @@ extern volatile U32 stream_ending;
 bool mtp_busy();
 bool uploading();
 void stream_turn();
+void upload_drop(); // a restart ends an upload cut short
 void stream_settle();
 void write_begin(uint8_t seq, const uint8_t* payload, U32 length);
 void write_data(uint8_t seq, const uint8_t* payload, U32 length);

@@ -74,6 +74,10 @@ void stream_turn() { // the menu loop: a staging or a write left without data
     if (put_expected && result.put_received != put_expected && now() - put_ms > stage_idle_ms) put_expected = 0;
     if (stream_open && now() - stream_ms > stream_idle_ms) stream_abandon();
 }
+void upload_drop() {
+    put_expected = 0;
+    stream_abandon();
+}
 // The left write's answer, before anything but the next piece: a failure ends the write (reported next, stream_failed).
 void stream_settle() {
     if (!stream_left) return;

@@ -398,6 +398,7 @@ static void menu_continue(uint8_t seq, const uint8_t* payload,
     if (ok && mode == 0) // the saved plan first, as m4 (menu.converge mode 1); key_ui boots
         code = xy_forever::mods_io::converge_request(1, 0, false);
     else if (ok) {
+        settings_flush();
         menu_log_restart("restart: dry run (menu.continue)");
         ok = menu_link::usb_command(storage_server::dry_run_item);
         code = ok ? P::s_ok : P::s_link;
@@ -425,6 +426,7 @@ static void reboot(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (const U32 again = must_repeat()) status_only(P::t_reboot, seq, again);
     else {
         status_only(P::t_reboot, seq, P::s_ok);
+        settings_flush();
         if (target == reboot_os) menu_log_leave("restart: device.reboot", "to the startup firmware");
         else menu_log_restart("restart: device.reboot", "to the menu");
         settle_writes(false);
