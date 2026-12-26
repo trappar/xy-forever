@@ -27,7 +27,8 @@ function Connect({ onClose }: { onClose: () => void }) {
     try {
       adopt(await openDevice());
     } catch (error) {
-      if (!isXyfError(error, 'in_use')) throw error; // the dialog says so itself
+      const closed = error instanceof DOMException && error.name === 'NotFoundError'; // the chooser, nothing picked
+      if (!closed && !isXyfError(error, 'in_use')) throw error; // the dialog says so itself
     }
   }, CONNECTING);
   useDeviceDiscovery(true);

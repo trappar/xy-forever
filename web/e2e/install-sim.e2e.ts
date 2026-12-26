@@ -189,7 +189,12 @@ const stepIs = (page: Page, n: number, state: string): Promise<void> =>
 const press = (page: Page, name: string): Promise<void> => page.getByRole('button', { name, exact: true }).click();
 type Fakes = {
   usb: { reads: string[]; leave(): void };
-  serial: { takenElsewhere: boolean; chooser: number; xyfPorts: { dropped: number; opens: number }[] };
+  serial: {
+    takenElsewhere: boolean;
+    requestPort: () => Promise<never>;
+    chooser: number;
+    xyfPorts: { dropped: number; opens: number }[];
+  };
 };
 /** Runs read on the page's fakes (sent as source: no closures). */
 const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
@@ -755,6 +760,23 @@ test('the OP-XY open in another tab: Install and the connect dialog say so, and 
   await fakes(page, (f) => (f.serial.takenElsewhere = false));
   await page.clock.runFor(2000); // its next look
   await foundInstalled(page);
+  await page.close();
+});
+
+test('the chooser closed with nothing picked: the connect dialog stays, with no error', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const sim = await powerOn('stock');
+  await setupDone(sim);
+  const page = await open(running!.relay.url, false, { arrive: '/install/' });
+  await fakes(page, (f) => {
+    f.serial.requestPort = () => Promise.reject(new DOMException('No port selected by the user.', 'NotFoundError'));
+  });
+  await page.getByRole('link', { name: 'XY Forever' }).first().click();
+  await press(page, 'Connect device');
+  await press(page, 'Find my OP-XY');
+  await page.clock.runFor(500);
+  await expect(page.getByRole('button', { name: 'Find my OP-XY' })).toBeEnabled();
+  await expect(page.getByText('No port selected')).toHaveCount(0);
   await page.close();
 });
 
