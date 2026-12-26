@@ -68,7 +68,7 @@ every read and write after it waits out (the client's file commands: job.status 
 
 Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](../../docs/operating/open-xy-zip.md#mod-files);
 `clients/ts/src/open-xy-installed.ts` reads, `open-xy-mods.ts` writes). Nothing is downloaded, and only
-`logs/starting.json`, `logs/starting-gui.json`, `crash.json`, old mod files and a used `*.previous.json` are ever deleted.
+a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, old mod files and a used `*.previous.json` are ever deleted.
 
 - **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
   manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
@@ -84,6 +84,11 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
   before the first one, what was switched here since connecting. A newer Open-XY's settings turn the switches off.
 - **Adding** checks each file as the ZIP import does and names it by the ID in its manifest. `settings.json` comes last,
   with the mods that were stored: they are on at once, and a switch that waits to turn one off goes (`setMods`).
+- **Delete** (`src/manage/delete-mod.ts`, `removeMods`) happens at once, so it asks first, as the Files page does (a pack
+  or a firmware is only marked for the next boot, and needs no question). A switch that waits to turn the mod on goes
+  first, then its entry in `settings.json`, then its file; the row is struck through meanwhile. When the file can't go, the notice says that the mod is off and still there. A file
+  with a problem is asked about by its own name: a misnamed copy has the name of the real one. Off with a newer Open-XY's
+  settings, as the switches are.
 - **Why a mod did not load** (`modProblems`) comes from both processors' status files, only for a mod that is on, refused
   or skipped, or left out because Open-XY started without mods or its mod numbers are damaged. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote
