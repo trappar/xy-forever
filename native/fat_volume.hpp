@@ -47,8 +47,9 @@ struct Info {
 // "" for the root itself).
 bool local_path(const char* path, const char*& rest);
 // the only /fat32 paths A's own code (boot-time workspace convergence) may use, matched without ASCII case
-// (FAT's names are not cased): /fat32/projects/workspace.xy and .oxy (the OS's open workspace) and anything below
-// /fat32/xy-forever/workspaces/ (the parked ones). MTP is not bound by it: the user storage is the whole volume.
+// (FAT's names are not cased): /fat32/projects/workspace.xy, workspace.oxy and workspace@players.oxy (the OS's open
+// workspace) and anything below /fat32/xy-forever/workspaces/ (the parked ones). MTP is not bound by it: the user
+// storage is the whole volume.
 bool convergence_path(const char* path);
 // The volume's sector calls; unmounts first. No call reaches storage before attach.
 void attach(const SectorIo& io);

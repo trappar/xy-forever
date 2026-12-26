@@ -7,8 +7,8 @@
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
 namespace usb_service {
-// Pure rename(..., over=false) swaps between /fat32/projects/workspace.{xy,oxy} and
-// /fat32/xy-forever/workspaces/<id>/workspace.{xy,oxy}, journaled in /yaffs2/xy-forever/workspace-state.json.
+// Pure rename(..., over=false) swaps of the workspace files (xw::file_names) between /fat32/projects/ and
+// /fat32/xy-forever/workspaces/<id>/, journaled in /yaffs2/xy-forever/workspace-state.json.
 
 const U32 ws_kind = 4;
 static_assert(sizeof(WorkspaceSlot) < 0x10000u, "workspace swapper fits in config slot region");
@@ -50,7 +50,7 @@ static int ws_rmdir(ContentIo& io, const char* p) {
     if (r.outcome) return io.fail(r);
     return r.value >= 0 ? 0 : r.error == file_client::enoent ? 1 : -1;
 }
-// Remove /fat32/xy-forever/workspaces/<id> (workspace.{xy,oxy} and the folder) if present.
+// Remove /fat32/xy-forever/workspaces/<id> (the workspace files and the folder) if present.
 // Ignores missing/unmountable /fat32 so firmware deletion never fails when FAT32 is unavailable;
 // returns false only when the link to A is lost.
 bool workspace_remove_parked(ContentIo& io, const char* id) {
@@ -64,7 +64,7 @@ bool workspace_remove_parked(ContentIo& io, const char* id) {
     }
     if (st.value != 0) return true; // ENOENT or /fat32 unavailable
     char file[file_engine::max_path];
-    for (U32 which = 0; which != 2; ++which) {
+    for (U32 which = 0; which != xw::file_count; ++which) {
         if (xw::parked_file(file, sizeof(file), id, which)) ws_unlink(io, file);
         if (io.lost()) return false;
     }
@@ -227,7 +227,7 @@ static void workspace_step(WorkspaceSlot& w) {
         break;
     }
     case ws_park_file: {
-        if (w.which == 2) {
+        if (w.which == xw::file_count) {
             w.length = xw::format_phase(w.text, sizeof(w.text), true, w.from, w.to);
             if (w.length) {
                 w.write_next = ws_restore_dir;
@@ -257,7 +257,7 @@ static void workspace_step(WorkspaceSlot& w) {
         }
         break;
     case ws_restore_file: {
-        if (w.which == 2) {
+        if (w.which == xw::file_count) {
             w.length = xw::format_active(w.text, sizeof(w.text), w.to);
             if (w.length) {
                 w.write_next = ws_close;

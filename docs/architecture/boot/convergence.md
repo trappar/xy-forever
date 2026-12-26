@@ -38,10 +38,10 @@ with `power_on` and checks `/yaffs2/xy-forever/workspace-state.json` (else `.old
 If `workspace-state.json` is present and `active` for `default_id`, zero doubt is added (zero-write fast
 path); otherwise (absent, `.old`-only, `parking`/`restoring`, malformed, or another entry) A sets
 `doubt_workspace`. A newer `schema_version` never sets `doubt_workspace` and is never overwritten. On B,
-convergence swaps `/fat32/projects/workspace.{xy,oxy}` with `/fat32/xy-forever/workspaces/<id>/` by pure
-`rename` for every boot target (including Boot Once and `custom`-kind firmwares), skipping gracefully if
-`/fat32` is absent or unmountable; `Action::continue_boot` in the menu promotes to converge when the active
-workspace does not match the default.
+convergence swaps `/fat32/projects/`'s `workspace.xy`, `workspace.oxy` and `workspace@players.oxy` with
+`/fat32/xy-forever/workspaces/<id>/` by pure `rename` for every boot target (including Boot Once and
+`custom`-kind firmwares), skipping gracefully if `/fat32` is absent or unmountable; `Action::continue_boot` in
+the menu promotes to converge when the active workspace does not match the default.
 
 **The version the OS shows** (`converge.hpp` `os_version`): every OS reads `/yaffs2/firmware.version` at its start and shows
 it on its boot screen, in its log and as its MTP device version. Nothing else uses it: the bootloader only writes it, after

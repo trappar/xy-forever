@@ -137,9 +137,10 @@ Each setting's page lists its values and what each does. A value applies at once
 restarts. The same settings can be changed from the website's [Settings page](website.md#settings) and with
 `xyf settings`; a change made there shows here at once.
 
-With **workspaces** on, switching firmware puts the current workspace (`projects/workspace.xy` and `workspace.oxy`)
-aside and brings back the one the other firmware last used, so stock and Open-XY never open each other's workspace.
-A firmware with none set aside yet starts with a fresh one. Your saved projects are shared by every firmware.
+With **workspaces** on, switching firmware puts the current workspace (`projects/workspace.xy`, `workspace.oxy`
+and `workspace@players.oxy`) aside and brings back the one the other firmware last used, so stock and Open-XY
+never open each other's workspace. A firmware with none set aside yet starts with a fresh one. Your saved
+projects are shared by every firmware.
 
 | Setting | Values |
 |---|---|

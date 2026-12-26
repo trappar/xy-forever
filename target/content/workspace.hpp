@@ -8,10 +8,12 @@
 //
 // Live workspace files (owned by the booted OS, on /fat32):
 //   /fat32/projects/workspace.xy
-//   /fat32/projects/workspace.oxy
+//   /fat32/projects/workspace.oxy (Open-XY's companion)
+//   /fat32/projects/workspace@players.oxy (the players' part, when it does not fit in the companion, which names it by
+//   size and CRC-32: a part of another workspace is never read)
 // Parked workspace files (same /fat32 volume for instant zero-copy rename, outside /fat32/projects/):
-//   /fat32/xy-forever/workspaces/<id>/workspace.xy
-//   /fat32/xy-forever/workspaces/<id>/workspace.oxy
+//   /fat32/xy-forever/workspaces/<id>/, the same names
+// Each may be missing.
 //
 // State record stays on /yaffs2 so A's plain power-on check never mounts /fat32:
 //   /yaffs2/xy-forever/workspace-state.json (replaced in one rename;
@@ -23,8 +25,10 @@ XYF_SHARED_CONST char state_old[] = "/yaffs2/xy-forever/workspace-state.json.old
 XYF_SHARED_CONST char fat_root[] = "/fat32/xy-forever";
 XYF_SHARED_CONST char parked_root[] = "/fat32/xy-forever/workspaces";
 XYF_SHARED_CONST char live_root[] = "/fat32/projects";
-static const char* const live_files[2] = {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy"};
-static const char* const file_names[2] = {"workspace.xy", "workspace.oxy"};
+static const uint32_t file_count = 3;
+static const char* const live_files[file_count] = {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy",
+                                                   "/fat32/projects/workspace@players.oxy"};
+static const char* const file_names[file_count] = {"workspace.xy", "workspace.oxy", "workspace@players.oxy"};
 static const uint32_t max_text = 256;
 static const uint32_t id_bytes = 32;
 
@@ -138,7 +142,7 @@ static inline bool parked_dir(char* out, uint32_t capacity, const char* id) {
 }
 
 static inline bool parked_file(char* out, uint32_t capacity, const char* id, uint32_t which) {
-    if (which >= 2 || !parked_dir(out, capacity, id)) return false;
+    if (which >= file_count || !parked_dir(out, capacity, id)) return false;
     uint32_t at = 0;
     while (out[at]) ++at;
     return append_text(out, capacity, at, "/") && append_text(out, capacity, at, file_names[which]);
@@ -163,12 +167,13 @@ static inline bool mkdir_allowed(const char* path) {
     return xyf_core::json::same(path, live_root) || rmdir_allowed(path);
 }
 
-// Narrow allowlist for workspace unlink / rename endpoints: /fat32/projects/workspace.{xy,oxy}
-// or /fat32/xy-forever/workspaces/<valid_id>/workspace.{xy,oxy}.
+// Narrow allowlist for workspace unlink / rename endpoints: file_names in /fat32/projects
+// or /fat32/xy-forever/workspaces/<valid_id>.
 static inline bool file_allowed(const char* path) {
     namespace json = xyf_core::json;
     if (!path) return false;
-    if (json::same(path, live_files[0]) || json::same(path, live_files[1])) return true;
+    for (uint32_t i = 0; i != file_count; ++i)
+        if (json::same(path, live_files[i])) return true;
     static const char prefix[] = "/fat32/xy-forever/workspaces/";
     for (uint32_t i = 0; i != sizeof(prefix) - 1; ++i)
         if (path[i] != prefix[i]) return false;
@@ -181,7 +186,9 @@ static inline bool file_allowed(const char* path) {
     id[slash] = 0;
     if (!valid_id(id)) return false;
     const char* name = rest + slash + 1;
-    return json::same(name, file_names[0]) || json::same(name, file_names[1]);
+    for (uint32_t i = 0; i != file_count; ++i)
+        if (json::same(name, file_names[i])) return true;
+    return false;
 }
 
 // Whether A's plain power-on check (file_boot.cpp a_converge) should set doubt_workspace.
