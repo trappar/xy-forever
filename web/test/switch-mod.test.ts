@@ -15,14 +15,28 @@ vi.mock('@/app/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a p
 const shown = () => [...(queryClient.getQueryData<InstalledMods>(['mods'])?.settings.on ?? [])].sort();
 const settled = () => vi.waitFor(() => expect(queryClient.isMutating()).toBe(0));
 
-/** An OP-XY with dust on; its first write waits for release, and fails with error if given. */
-function device(error?: XyfError) {
+/** An OP-XY with dust on; its first write waits for release, and fails with error if given. keeps: its XY Forever keeps
+ * the switches for its next boot (config.set), else they are written to settings.json. */
+function device(error?: XyfError, keeps = false) {
   let release = (): void => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   let file = modSettings(['dust']);
   const writes: string[][] = [];
+  const waiting = new Map<string, boolean>();
+  const text = () => [...waiting].map(([id, on]) => (on ? '+' : '-') + id).join(',');
   const client = {
     connected: true,
+    info: { hello: { proto: keeps ? '1.58' : '1.57' } },
+    call: async (name: string, fields: { mods: string }) => {
+      if (name === 'config.get_v2')
+        return { record: 1, flags: 0, saving: 0, base: 'oxy', generation: '', mods: text(), packs: '' };
+      await held;
+      if (error) throw error;
+      for (const item of fields.mods.split(',')) waiting.set(item.slice(1), item[0] === '+');
+      if (waiting.get('dust')) waiting.delete('dust'); // on in settings.json
+      writes.push(fields.mods.split(','));
+      return {};
+    },
     readFile: async () => file,
     writeFile: async (_path: string, data: Uint8Array) => {
       await held;
@@ -39,6 +53,7 @@ function device(error?: XyfError) {
   queryClient.setQueryData<InstalledMods>(['mods'], {
     files: [],
     settings,
+    waiting: keeps ? new Map() : null,
     audio: null,
     gui: null,
     skipped: new Map(),
@@ -77,6 +92,24 @@ it('a switch that is not saved goes back, with one line', async () => {
   await settled();
   expect([writes, shown()]).toEqual([[], ['dust']]);
   expect(vi.mocked(notice).mock.calls.filter(([, kind]) => kind === 'error')).toHaveLength(1);
+});
+
+it('an XY Forever that keeps switches gets them for its next boot; one switched back waits no more', async () => {
+  const { writes, release } = device(undefined, true);
+  const { client } = useConnection.getState();
+  const changed = () => {
+    const mods = queryClient.getQueryData<InstalledMods>(['mods'])!;
+    return ['dust', 'halo', 'silt'].filter((id) => modChanged(client, mods, id));
+  };
+  switchMod('dust', false);
+  switchMod('halo', true);
+  await vi.waitFor(() => expect([shown(), changed()]).toEqual([['halo'], ['dust', 'halo']]));
+  release();
+  await settled();
+  switchMod('dust', true);
+  await vi.waitFor(() => expect([shown(), changed()]).toEqual([['dust', 'halo'], ['halo']]));
+  await settled();
+  expect(writes.flat()).toEqual(['-dust', '+halo', '+dust']);
 });
 
 it("before Open-XY's first start only what was switched here is a change; after one, what differs from it", async () => {

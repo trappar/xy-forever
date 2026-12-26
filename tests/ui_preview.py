@@ -254,7 +254,7 @@ def product_previews(lib, fb, out=None):
     lib.flow_turn(1, 2)
     save('content-marked.png')
     # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is
-    # bad, one turned on since), one kind, a kind without mods, "on only" with one turned off, a kind's page, SHIFT's
+    # bad, one switched on for the next boot), one kind, a kind without mods, "on only" with one turned off, a kind's page, SHIFT's
     # labels, a mod's page with why it did not load, turning on a bad file refused, damaged settings, a newer Open-XY's,
     # many mods with long names.
     start()
@@ -264,6 +264,9 @@ def product_previews(lib, fb, out=None):
     lib.flow_mods(b'', [], b'', b'')
     save('mods-none.png')
     mods_example(lib)
+    lib.flow_turn(2, 4)
+    lib.flow_turn(3, 1)
+    lib.flow_turn(2, -4)
     save('mods.png')
     lib.flow_turn(2, 5)
     lib.flow_key(KNOB2)
@@ -326,6 +329,9 @@ def product_previews(lib, fb, out=None):
     # home with the Changes row a mod's change adds
     lib.flow_home(b'Open-XY 0.0.9', 1 << 2, 1)
     save('home-mods-change.png')
+    lib.flow_hold(SHIFT, 1)
+    save('home-mods-change-shift.png')
+    lib.flow_hold(SHIFT, 0)
     lib.flow_changes([(b'Loose Ends', b'on', b' stays off.')])
     row(3)
     save('changes-mod.png')
@@ -422,10 +428,14 @@ def product_previews(lib, fb, out=None):
     lib.mods_count(1 * MIB, 2_700_000, 1, 1)
     lib.mods_progress(1000)
     mods_save('progress-5-first-start.png')
-    for name, plan in (('progress-6-saving.png', 0), ('progress-7-saving-step-3-of-3.png', 3)):
+    for name, title, plan in (
+        ('progress-6-saving.png', b'Saving settings', 0),
+        ('progress-7-saving-step-3-of-3.png', b'Saving settings', 3),
+        ('progress-7-switching-mods.png', b'Switching mods', 1),
+    ):
         lib.mods_reset()
         lib.mods_saving(2, 0, 1)
-        lib.mods_progress_title(b'Saving settings')
+        lib.mods_progress_title(title)
         lib.mods_plan(plan, 3 if plan else 0)
         lib.mods_progress(3000)
         mods_save(name)

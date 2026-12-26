@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): the Mods page: Open-XY's mods read, a change saved in its settings.json.
+// XY Forever USB service (usb_menu.hpp): the Mods page: Open-XY's mods read, those switched saved in its settings.json by the boot plan.
 #include "menu/usb_menu_open_xy.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
@@ -8,10 +8,11 @@
 #include "ui/frame.hpp"
 namespace xy_forever { namespace usb_menu {
 // Read once in the background while home shows (a file's head a pass, so no key waits), and again after a write in
-// /yaffs2/open-xy/ (file_client::mods_touched). The keys turn a mod in the table; the change is written as a setting is
-// (usb_menu_settings.cpp): a quiet moment after the last one, when the page is left, or before a boot, by the config job.
-// settings.json (or, with it missing or damaged, the copy an interrupted send left) is read anew for each write, so what
-// a host changed meanwhile stays. Nothing else in that folder is ever written, and nothing deleted.
+// /yaffs2/open-xy/ (file_client::mods_touched). The keys turn a mod in the table; the switches (the mods that differ from
+// settings.json) are saved in config.json as a pack's on/off is (mods_io mod_switches_save), and the boot plan makes them
+// (mods_plan, mods_store). settings.json (or, with it missing or damaged, the copy an interrupted send left) is read anew
+// for that, so what a host changed meanwhile stays, and a switch it made itself is none any more. Nothing else in that
+// folder is ever written, and nothing deleted.
 namespace ox = xyf::open_xy;
 namespace {
 const char folder[] = "/yaffs2/open-xy/modules";
@@ -21,17 +22,19 @@ const char* const state_path = "/yaffs2/open-xy/state.json";
 const char* const starting_path = "/yaffs2/open-xy/logs/starting.json"; // the audio processor's
 const char* const starting_gui_path = "/yaffs2/open-xy/logs/starting-gui.json";
 const char* const crash_path = "/yaffs2/open-xy/crash.json";
-const char note_failed[] = "Mods not saved: turn one again to try again.";
+const char note_failed[] = "Can't save the change.";
 const char note_many[] = "Too many mods on: turn others off first.";
-// The memory (cold_layout.hpp): the table, the page's cells, then one text: a file as read, or for a save
-// settings.json as it is in the first half and as it will be in the second.
+// The memory (cold_layout.hpp): the table, the page's cells, the switches' text, then one text: a file as read, or for a
+// save settings.json as it is in the first half and as it will be in the second.
 const U32 cells_at = (sizeof(ox::Table) + 63u) & ~63u;
-const U32 text_at = (cells_at + xmenu::mods_columns * ox::max_files * U32(sizeof(xyf::ui::Cell)) + 63u) & ~63u;
+const U32 switches_at = (cells_at + xmenu::mods_columns * ox::max_files * U32(sizeof(xyf::ui::Cell)) + 63u) & ~63u;
+const U32 text_at = (switches_at + ox::switches_bytes + 63u) & ~63u;
 const U32 text_bytes = XYF_MODS_LIST_END - XYF_MODS_LIST_BEGIN - text_at, half = (text_bytes / 2) & ~63u;
 static_assert(half > ox::max_settings + 1024, "room for settings.json and one more entry");
 const U32 load_piece = 0x4000, head_piece = file_client::piece_max, slice_ms = 12, again_ms = 500, tries = 3;
 ox::Table& table() { return *XYF_PTR(ox::Table*, XYF_MODS_LIST_BEGIN); }
 char* text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + text_at); }
+char* switches_text() { return XYF_PTR(char*, XYF_MODS_LIST_BEGIN + switches_at); }
 
 enum Stage : U32 {
     rd_settings = 0,
@@ -51,7 +54,10 @@ struct Page {
     U32 stale, stale_ms, wait_ms; // read again: since when; wait_ms: a request failed then
     U32 damaged; // settings.json is there, and damaged
     U32 starts; // a processor's starting file keeps every mod off
-    U32 due, since, fails, job, asked, on_page; // the save, as the settings' (usb_menu_settings.cpp)
+    U32 switched; // the saved switches are in the table
+    U32 asked; // a computer's switch waits for the reading, on any page
+    U32 due, since; // a mod was turned: whether Open-XY can read them all on is checked once it is quiet
+    U32 fails; // the plan's reads that failed in a row
 };
 Page page XYF_DATA = {};
 
@@ -117,19 +123,24 @@ void publish(xmenu::State& s) {
 #endif
 }
 // The reading's next step; false: storage did not answer, again later.
-bool read_step(xmenu::State& s) {
+const char* switches_out();
+bool read_step(xmenu::State* s) {
     ox::Table& t = table();
     if (page.stage == rd_list) {
         bool again = false;
-        if (list_page(again)) page.stage = rd_audio, page.at = 0;
-        return !again;
+        if (!list_page(again)) return !again;
+        page.stage = rd_audio;
+        page.at = 0;
+        if (t.settings == ox::s_unread) page.switched = 0; // (put in again once they can be read)
+        if (page.switched) switches_out(); // (a computer made one itself, or deleted its mod)
+        return true;
     }
     if (page.stage == rd_heads) {
         while (page.at != t.count && (!(t.rows[page.at].flags & ox::f_file) || (t.rows[page.at].flags & ox::f_head)))
             ++page.at;
         if (page.at != t.count) return read_head(t.rows[page.at]);
         page.stage = rd_done;
-        publish(s);
+        publish(*s);
         return true;
     }
     if (page.stage == rd_state && !page.at && !ox::wants_state(t)) return page.stage = rd_starting, true;
@@ -165,16 +176,34 @@ bool read_step(xmenu::State& s) {
     ++page.stage;
     return true;
 }
-const char* save_failed() {
-    page.since = now();
-    page.due = ++page.fails < tries ? 1u : 2u;
-    return page.due == 1 ? 0 : note_failed;
+// The saved switches (config.json) in the table, once both are read; none for settings that nothing changes. Those a cut
+// left made already go.
+void switches_in() {
+    if (page.switched || page.stage <= rd_list || !mods_io::mod_switches_known()) return;
+    if (table().settings == ox::s_unread) return;
+    if (!ox::fixed(table())) ox::switch_mods(table(), mods_io::mod_switches());
+    page.switched = 1;
+    switches_out();
 }
-// settings.json read anew, the changes made in it, its write begun. A line why not, or 0.
-const char* save_begin() {
+// The table's switches saved as a pack change is (mods_io.hpp mod_switches_save). 0, or why not: they are as saved again.
+const char* switches_out() {
+    ox::Table& t = table();
+    if (t.settings == ox::s_unread) { // they wait as saved
+        page.switched = 0;
+        return 0;
+    }
+    if (page.switched && ox::switches(t, switches_text()) && mods_io::mod_switches_save(switches_text())) return 0;
+    ox::put_back(t, false);
+    if (page.switched) ox::switch_mods(t, mods_io::mod_switches());
+    return note_failed;
+}
+// settings.json read anew, and with every switch made in it in the text's second half: bytes of it, 0 when none is left
+// to make (or why).
+U32 settings_with_switches(uint32_t& bytes, uint32_t& why) {
     ox::Table& t = table();
     char* const in = text();
-    uint32_t n = 0, why = 0;
+    uint32_t n = 0;
+    bytes = why = 0;
     U32 code = file_client::read_file(ox::settings_path, 0, false, reinterpret_cast<uint8_t*>(in), half, n, mounted);
     if (code == P::s_not_found || (code == P::s_ok && !ox::settings_whole(in, n))) { // go on from its copy, if any
         const bool damaged = code == P::s_ok && n;
@@ -182,85 +211,68 @@ const char* save_begin() {
         if (code != P::s_link && code != P::s_busy && (code != P::s_ok || !ox::settings_whole(in, n)))
             code = P::s_ok, in[0] = '{', n = damaged;
     }
-    if (code == P::s_link || code == P::s_busy) return save_failed();
+    if (code == P::s_link || code == P::s_busy) return code;
     if (code != P::s_ok) ox::settings_unread(t);
     else ox::read_settings(t, in, n);
-    page.due = 0;
-    if (!ox::unsaved(t)) return 0; // turned back, or a newer file: its line is the page's
-    const U32 bytes = ox::edit_settings(t, in, n, in + half, half, why);
-    if (!bytes) { // Open-XY would not read it: the mods turned on go off again, the rest is saved at the next pass
-        ox::put_back(t, true);
-        page.due = page.asked = ox::unsaved(t) ? 1u : 0u;
-        return note_many;
-    }
-    const U32 begun = config_begin_large(reinterpret_cast<const uint8_t*>(in + half), bytes, ox::settings_path);
-    if (begun == P::s_busy) return page.due = 1, nullptr;
-    if (begun != P::s_ok) return save_failed();
-    JobView v;
-    job_view(v);
-    page.job = v.id;
-    page.asked = 0;
-    return 0;
+    if (ox::unsaved(t)) bytes = ox::edit_settings(t, in, n, in + half, half, why);
+    return P::s_ok;
 }
-// The write's end, or its start once it is due. A line, or 0.
-const char* save_step(bool left) {
-    if (page.job) {
-        JobView v;
-        job_view(v);
-        if (v.id == page.job && v.state == 1) return 0;
-        const bool ok = v.id == page.job && v.state == 2 && v.phase == U32(xc::phase_done);
-        page.job = 0;
-        file_client::mods_touched = 0; // the menu's own write
-        if (!ok) return save_failed();
-        ox::saved(table());
-        page.fails = 0;
-        menu_log_event("mods: saved");
-        return 0;
-    }
-    if (left) page.asked = 1;
-    if (!page.due || (!page.asked && (page.due == 2 || now() - page.since < xyf::settings::quiet_ms))) return 0;
-    if (page.fails && now() - page.since < again_ms) return 0;
-    return storage_free() ? save_begin() : nullptr;
+// More mods on than Open-XY reads: those turned on go off again, the rest stays. The line.
+const char* too_many() {
+    ox::put_back(table(), true);
+    switches_out();
+    return note_many;
 }
 }
 
+static void begin() {
+    if (page.begun) return;
+    ox::clear(table());
+    page.begun = 1;
+}
+static void turned() {
+    page.due = 1;
+    page.since = now();
+}
 bool open_xy_step(xmenu::State& s, const char*& line) {
-    if (!page.begun) {
-        ox::clear(table());
-        page.begun = 1;
-    }
+    begin();
     const bool on_page = xmenu::on_mods(s.screen);
-    const bool left = page.on_page && !on_page;
-    page.on_page = on_page;
     bool changed = false;
+    switches_in();
     if (s.mods_edited) {
         s.mods_edited = false;
-        page.due = 1;
-        page.fails = 0;
-        page.since = now();
-        s.mods_note = 0;
+        s.mods_note = switches_out();
+        changed = s.mods_note != 0;
+        turned();
     }
-    if (file_client::mods_touched && !page.job) {
+    if (file_client::mods_touched && !mods_io::converging()) { // (not the plan's own write: mods_stored)
         file_client::mods_touched = 0;
         page.stale = 1;
         page.stale_ms = now();
     }
-    if (const char* note = save_step(left)) {
-        s.mods_note = note;
-        if (!on_page) line = note;
-        changed = true;
+    if (page.due && page.stage == rd_done && now() - page.since >= xyf::settings::quiet_ms && !mods_io::converging() &&
+        storage_free()) {
+        uint32_t bytes = 0, why = 0;
+        const U32 code = settings_with_switches(bytes, why);
+        page.due = 0;
+        if (code != P::s_ok) turned(); // later
+        else if (why == ox::e_too_many || why == ox::e_room) {
+            s.mods_note = too_many();
+            if (!on_page) line = s.mods_note;
+            changed = true;
+        }
     }
     if (page.stage == rd_done && page.stale && now() - page.stale_ms >= xyf::settings::quiet_ms) {
         page.stage = rd_settings;
         page.stale = page.at = 0;
     }
-    const bool here = on_page || s.screen == xmenu::Screen::main || s.screen == xmenu::Screen::changes;
-    if (page.stage != rd_done && here && !page.job && !page.due &&
-        (!page.wait_ms || now() - page.wait_ms >= again_ms) &&
+    if (page.stage == rd_done) page.asked = 0;
+    const bool here = on_page || page.asked || s.screen == xmenu::Screen::main || s.screen == xmenu::Screen::changes;
+    if (page.stage != rd_done && here && (!page.wait_ms || now() - page.wait_ms >= again_ms) &&
         (s.storage == xmenu::storage_ready || s.storage == xmenu::storage_unknown) && !mods_io::converging() &&
         storage_free()) {
         const U32 start = now();
-        do page.wait_ms = read_step(s) ? 0u : now() | 1u;
+        do page.wait_ms = read_step(&s) ? 0u : now() | 1u;
         while (on_page && !page.wait_ms && page.stage != rd_done && now() - start < slice_ms);
         changed = changed || page.stage == rd_done;
     }
@@ -268,15 +280,60 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
     s.mods_cells = XYF_PTR(void*, XYF_MODS_LIST_BEGIN + cells_at);
     return changed;
 }
-bool open_xy_waiting() { return page.ready && !page.job && page.due != 2 && (page.due || ox::unsaved(table())); }
-void open_xy_now() { page.asked = 1; }
 const ox::Table* open_xy_mods() { return page.ready ? &table() : 0; }
-void mod_undo(uint32_t row, bool on) {
+uint32_t mods_switch(const char* switches, const char*& reason) {
+    const bool read = page.ready && !page.stale && !file_client::mods_touched && page.stage > rd_list;
+    if (!read || (!page.switched && !ox::fixed(table()))) {
+        page.asked = 1; // (a mod it just added is not in the table yet)
+        return P::s_busy;
+    }
     ox::Table& t = table();
-    if (row >= t.count) return;
-    ox::turn(t.rows[row], on);
-    page.due = 1;
-    page.fails = 0;
-    page.since = now();
+    if (ox::fixed(t)) return reason = xmenu::mods_fixed_line(t), uint32_t(P::s_refused);
+    ox::switch_mods(t, switches);
+    turned();
+    const char* const why = switches_out();
+    if (why) reason = why;
+    return why ? P::s_refused : P::s_ok;
+}
+const char* mod_undo(uint32_t row, bool on) {
+    ox::Table& t = table();
+    if (row < t.count) ox::turn(t.rows[row], on);
+    return switches_out();
+}
+uint32_t mods_plan(uint32_t& count) {
+    count = 0;
+    if (!*mods_io::mod_switches()) return P::s_ok;
+    begin();
+    if (page.stage == rd_done && (page.stale || file_client::mods_touched)) {
+        page.stage = rd_settings;
+        page.stale = page.at = file_client::mods_touched = 0;
+    }
+    if (page.stage <= rd_list) { // the settings and the files alone: what a file says of itself comes later
+        if (page.wait_ms && now() - page.wait_ms < again_ms) return P::s_busy;
+        const bool read = read_step(0);
+        page.wait_ms = read ? 0u : now() | 1u;
+        page.fails = read ? 0u : page.fails + 1u;
+        if (page.fails == tries) return page.fails = 0, P::s_link;
+        if (page.stage <= rd_list) return P::s_busy;
+    }
+    switches_in();
+    ox::Table& t = table();
+    for (U32 i = 0; i != t.count; ++i) count += ox::edited(t.rows[i]);
+    return P::s_ok;
+}
+uint32_t mods_store(const char*& why) {
+    uint32_t bytes = 0, error = 0;
+    why = 0;
+    const U32 code = settings_with_switches(bytes, error);
+    if (code != P::s_ok) return code;
+    if (error == ox::e_too_many || error == ox::e_room) return why = too_many(), uint32_t(P::s_too_large);
+    if (!bytes) return switches_out(), uint32_t(P::s_not_found);
+    return config_begin_large(reinterpret_cast<const uint8_t*>(text() + half), bytes, ox::settings_path);
+}
+void mods_stored() {
+    file_client::mods_touched = 0; // the plan's own write
+    ox::saved(table());
+    switches_out();
+    menu_log_event("mods: saved");
 }
 }}

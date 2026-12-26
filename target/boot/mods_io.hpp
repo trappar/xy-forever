@@ -117,10 +117,10 @@ uint32_t import_request(const char* id);
 void converge_report(ConvergeView& v);
 // usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
 // s_busy while the sequence runs or a job holds the storage; else the read's status): record (1: saved), base, and
-// packs, the saved pack inputs as the record's text view has them (packs=, then deleted=, off=;
+// mods, mod_switches; packs, the saved pack inputs as the record's text view has them (packs=, then deleted=, off=;
 // pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written, 2: its
 // writes failed, mods_packs.ipp pack_tries). Since
-// count, flags, saving and mods_bytes are 0, generation "" and mods 0 (no mods). config_set: s_ok for an empty
+// count, flags and saving are 0, generation "" (XY Forever builds no mods). config_set: s_ok for an empty
 // selection with neither Mod memory nor safe mode (flags bits 0 and 1), else s_refused with the reason; it changes
 // nothing. config_set_packs: config_set, then (s_ok only) packs replace the choice and the delete marks, written at a
 // quiet moment as pack_save's; base must be config_view's (s_refused: another base is saved now), packs inputs_ok
@@ -133,6 +133,8 @@ struct ConfigView {
     const char* packs;
 };
 uint32_t config_view(ConfigView& v);
+// config_set_mods: mods, switches as mod_switches has them, saved over the ones there; the packs stay as saved.
+uint32_t config_set_mods(uint32_t flags, const char* mods, const char*& reason);
 uint32_t config_set(uint32_t flags, const char* mods, const char*& reason);
 uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, const char*& reason);
 // content packs as saved inputs (pack_plan.hpp). pack_save: a pack turned on or off for the saved base, or
@@ -145,6 +147,13 @@ uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, co
 // (the plan takes it over, then turns it off), on takes it out again.
 enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away
 uint32_t pack_save(uint32_t what, const char* name, bool found = false);
+// Open-XY's mods to turn on or off at the next boot (config.json desired.mod_switches), as text: "+halo,-dust"
+// (content/open_xy_mods.hpp switches). Saved as a pack_save is, its write a quiet moment later. The boot plan makes them in
+// Open-XY's settings.json when the firmware it starts loads mods; for any other they stay. The Mods page keeps them
+// (usb_menu_open_xy.cpp). known: config.json was read. mod_switches_save: false, config.json can't be read.
+const char* mod_switches();
+bool mod_switches_known();
+bool mod_switches_save(const char* text);
 // catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void startup_pick(uint32_t index);

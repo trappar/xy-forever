@@ -31,6 +31,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
         xg::clear(rec, xg::none);
         bytes = 0;
         pack_capture(nullptr);     // no record, no saved pack inputs
+        switches_capture(nullptr);
     } else if (code != s_ok) {
         io.config_error = "Could not read the saved configuration.";
         xg::clear(rec, xg::failed);
@@ -50,6 +51,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
         copy(rec.base, saved.base, sizeof(rec.base));
         if (ppick.stage != 1 && ppick.written == ppick.flips) startup_next[0] = 0; // the pick read back
         pack_capture(&saved);   // the saved pack inputs
+        switches_capture(&saved);
     }
     return s_ok;
 }
@@ -57,8 +59,8 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
 // The record's JSON (its mod fields, from when mods were built, written empty) with the pack inputs, into io.buffer: bytes, 0
 // when it does not fit.
 uint32_t encode_config(const xg::Record& record) {
-    const json::Config fields = {record.base, "",      "",        false,          false,          false,
-                                 "",          nullptr, pack_view, pack_deleted(), pack_off_list()};
+    const json::Config fields = {record.base, "",      "",        false,          false,           false,
+                                 "",          nullptr, pack_view, pack_deleted(), pack_off_list(), switches_view};
     auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
     char* const raw = reinterpret_cast<char*>(work.raw);
     uint32_t n = 0;

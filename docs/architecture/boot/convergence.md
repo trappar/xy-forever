@@ -25,7 +25,7 @@ that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). Th
 
 Over USB, `menu.converge` starts the same sequence: mode 1 as m4 on Home (`menu.continue` runs it too), mode 2 a library
 entry booted once with its own content (the stock base's content set first when it has none; the
-content pack steps, as every boot runs them (content is global; the pack lists saved with the default as it is); its
+content pack steps, as every boot runs them (content is global; the pack lists saved with the default as it is), the mods to switch when it loads mods; its
 content switch, then the boot: no record or default written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
 
 SHIFT + m4 on Home (`why_apply_stay`) runs the sequence m4 runs, fingerprint included, and ends in the menu. Home comes

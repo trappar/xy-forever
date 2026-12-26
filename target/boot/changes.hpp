@@ -5,10 +5,10 @@
 // The changes list: what the next boot changes, one row per input that differs from what is applied, each
 // with its new value. Every input counts, the base included (a base change and the add-ons it turns off fit the
 // same rows): the base, firmware deletes (k_base_delete), pack deletes, packs on or off, Open-XY's mods on or off, in that
-// order. A mod's row is no step of the boot plan: settings.json says it already, and Open-XY's next start reads that; it
-// was applied by the last one (its status file). The saved
-// inputs are config.json (config.hpp) and the pack inputs (pack_plan.hpp); what is applied is the firmware the
-// default boots and, for packs, the packs on the device (the boot plan's own steps: a step done is no longer a change,
+// order. The saved
+// inputs are config.json (config.hpp), the pack inputs (pack_plan.hpp) and the mods' switches; what is applied is the
+// firmware the default boots, Open-XY's settings.json for its mods (listed only while an Open-XY that loads them starts
+// next: the plan leaves them until then) and, for packs, the packs on the device (the boot plan's own steps: a step done is no longer a change,
 // so a plan stopped part-way lists only what is left). setup: the saved setup differs from what boots in a way
 // the rows cannot say: one row, "other changes" "apply"; a firmware change is its own row then too. Home's
 // count, the marks on the Firmware and Content rows and the undo of one row all read this list (mods_io

@@ -23,7 +23,16 @@ import {
   replaceable,
   savePackChanges,
 } from 'xy-forever';
-import type { BaseEntry, Battery, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
+import type {
+  BaseEntry,
+  Battery,
+  Client,
+  ContentPack,
+  InstalledMods,
+  PackChange,
+  PackInputs,
+  SavedInputs,
+} from 'xy-forever';
 import { useConnection } from '@/link/connection.ts';
 import { device, deviceBusy, queryClient } from '@/link/device.ts';
 import { checkSettings, sayNotSaved } from '@/manage/settings.ts';
@@ -237,6 +246,9 @@ function knownInputs(inputs: PackInputs, packs: Packs, lib: Library | undefined)
 // Focus, visibility and the timer can fire together. A new connection can poll while an old one settles.
 const checking = new WeakSet<Client>();
 
+const sameSwitches = (a: ReadonlyMap<string, boolean>, b: ReadonlyMap<string, boolean>): boolean =>
+  a.size === b.size && [...a].every(([id, on]) => b.get(id) === on);
+
 /**
  * Whether the OP-XY's saved inputs (config.get: one small request) still match what the pages show; a change made on
  * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again; then its settings, once
@@ -277,6 +289,8 @@ export async function checkDevice(): Promise<void> {
     if (packsChanged) void reread('packs');
     if (baseChanged || marksChanged) void reread('firmware');
   }
+  const waiting = queryClient.getQueryData<InstalledMods>(['mods'])?.waiting;
+  if (waiting && !sameSwitches(waiting, now.mods)) void reread('mods'); // one in its menu, or made by "apply"
   if (deviceBusy()) return;
   checking.add(client);
   await checkSettings(client)

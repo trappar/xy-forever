@@ -5,6 +5,7 @@ each written whole by one rename (host_write.py). A copy that an interrupted sen
 file (*.previous.json) is gone on from when the file itself is missing or damaged. The same rules as
 clients/ts/src/open-xy-mods.ts (open-xy-mods.spec.ts)."""
 
+import hashlib
 import json
 import re
 import struct
@@ -295,6 +296,19 @@ def send(dev, mods):
     return True, 'mod files sent: %d of %d' % (sent, len(mods))
 
 
+def _drop_switches(dev, ids):
+    """Takes back the menu's switches (config.get's mods, protocol 1.58) that would turn ids off again at the next boot.
+    (ok, line)."""
+    code, body = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_GET, struct.pack('<I', 2)))
+    waiting = [] if code else body[20:].split(b'\0')[2].decode('ascii').split(',')
+    mods = ['+' + mod_id for mod_id in sorted(ids) if '-' + mod_id in waiting]
+    if mods:
+        request = struct.pack('<II', 2, 0) + b'\0' + ','.join(mods).encode('ascii') + b'\0\0'
+        request += hashlib.sha256(request).digest()
+        code, _ = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_SET, request))
+    return not code, 'the mods could not be turned on (%s)' % device_jobs.plain(code) if code else ''
+
+
 def enable(dev, mods, numbers):
     """Keeps the mods' numbers, then turns them on in settings.json, after their packages. (ok, line); a newer version is
     left as it is."""
@@ -308,4 +322,5 @@ def enable(dev, mods, numbers):
         ok, line = _write_contract(dev, SETTINGS, merged, copied)
         if not ok:
             return ok, line
-    return True, 'mods turned on: %d' % len(mods)
+    ok, line = _drop_switches(dev, mods)
+    return ok, line or 'mods turned on: %d' % len(mods)

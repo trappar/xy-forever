@@ -1,7 +1,7 @@
 // The saved inputs over USB: config.get reads them, config.set saves them. Nothing changes then:
 // the next boot of XY Forever converges to what is saved. Version 2 of both carries the
 // content packs: the names turned on (one choice for every base) and the delete marks (the next boot
-// applies them). The mod fields stay in the wire format, always empty: XY Forever builds no mods.
+// applies them), and Open-XY's mods to turn on or off at that boot (since protocol 1.58).
 import { patient } from './busy.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
@@ -24,13 +24,21 @@ export interface SavedInputs {
   readonly generation: string;
   /** The content packs saved (config.get version 2). */
   readonly packs: PackInputs;
+  /** Open-XY's mods the next boot turns on (true) or off, by ID. */
+  readonly mods: ReadonlyMap<string, boolean>;
 }
 
 export interface InputsRequest {
   readonly unverified?: boolean;
   /** Replace the saved content packs too (config.set version 2: every base's choice and the delete marks). */
   readonly packs?: PackInputs;
+  /** Without packs: Open-XY's mods to turn on or off at the next boot (modSwitchesSupported). */
+  readonly mods?: ReadonlyMap<string, boolean>;
 }
+
+/** Whether the OP-XY keeps switches of Open-XY's mods for its next boot, as its own Mods page does (protocol 1.58). */
+export const modSwitchesSupported = (client: Client): boolean =>
+  Number(client.info.hello.proto.split('.')[1] ?? 0) >= 58;
 
 /** config.get version 2: the saved base and the content packs. */
 async function readInputs(client: Client, options: CallOptions) {
@@ -53,6 +61,7 @@ export async function configGet(
     base: r.base,
     generation: r.generation,
     packs: r.packs,
+    mods: new Map(r.mods.split(',').flatMap((item) => (item ? [[item.slice(1), item[0] === '+'] as const] : []))),
   };
 }
 
@@ -65,16 +74,16 @@ export async function configSend(
 ): Promise<void> {
   const packs = request.packs;
   const flags = request.unverified ? CONFIG_FLAGS.unverified : 0;
-  const mods = ''; // XY Forever builds none
+  const mods = [...(request.mods ?? [])].map(([id, on]) => `${on ? '+' : '-'}${id}`).join(',');
   const send = async () => {
-    if (packs) {
+    if (packs || mods) {
       const { base } = await client.call('config.get_v2', { version: 2 }, options);
-      const fields = { version: 2, flags, base, mods, packs: packText(packs) };
+      const fields = { version: 2, flags, base, mods, packs: packs ? packText(packs) : '' };
       const body = encodeConfigSetV2Request({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
       const confirmed = { ...fields, sha256: await sha256(body) };
       return () => client.call('config.set_v2', confirmed, options);
     }
-    const fields = { version: 1, flags, mods };
+    const fields = { version: 1, flags, mods: '' };
     const body = encodeConfigSetRequest({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
     const confirmed = { ...fields, sha256: await sha256(body) };
     return () => client.call('config.set', confirmed, options);

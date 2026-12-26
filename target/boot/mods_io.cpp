@@ -112,6 +112,17 @@ bool marks_wait() {
     pack_value("deleted", n);
     return n != 0;
 }
+const char* mod_switches() { return switches_view; }
+bool mod_switches_known() { return switches_known; }
+bool mod_switches_save(const char* text) {
+    if (xg::same(text, switches_view)) return true;
+    if (!switches_known || rec.state == xg::failed) return false;
+    copy(switches_view, text, sizeof(switches_view));
+    pack_dirty = 1;
+    if (sv.stage == sv_idle) pack_changed();
+    else ch_due = 1; // the running plan's record has it
+    return true;
+}
 bool unsaved() { return ppick.written != ppick.flips || ppick.stage == 1; }
 bool start_looked() {
     return sv.looked || (rec.state != xg::unread && rec.state != xg::none && rec.state != xg::present);
@@ -248,7 +259,7 @@ bool menu_state(xyf::menu::State& a) {
     a.change_values = change_values;
     a.change_keeps = change_keeps;
     if (a.changes_selected >= l.count) a.changes_selected = l.count ? l.count - 1 : 0;
-    a.pending = waiting || ops || io.config_error || planned_changes; // a pack change too; not a mod's
+    a.pending = waiting || ops || io.config_error || xch::total(l); // a pack change too, a mod's
     // why a boot is refused, known before any step: the packs to unpack do not fit on the disk (the Content
     // page's figure).
     a.refusal_disk = usb_menu::disk_refusal(); // the packs to unpack: global, whatever the base
@@ -311,6 +322,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.os_done = sv.os_marked = sv.late = sv.held = sv.freed =
         sv.followed = sv.unrepaired = sv.fresh = sv.settle_units = 0;
     sv.plan_steps = sv.step_now = 0; // the last sequence's: factory_save counts a step before any scan sets them
+    sv.mods = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
     sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;
@@ -610,7 +622,9 @@ const char* undo_change(uint32_t row, bool& done) {
         if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the change.";
         break;
     }
-    case xch::k_mod: usb_menu::mod_undo(r.ref, !r.on); break;
+    case xch::k_mod:
+        if (const char* why = usb_menu::mod_undo(r.ref, !r.on)) return why;
+        break;
     case xch::k_startup: { // the base the last boot started, picked again (saved once quiet, as a pick)
         const char* was = last_startup();
         const uint32_t i = was ? index_of(was) : ~0u;
@@ -676,6 +690,10 @@ bool pack_wanted(const char* id, const char* source, bool enabled) {
 }
 
 uint32_t config_set(uint32_t flags, const char* mods, const char*& reason) { return remote_set(flags, mods, reason); }
+uint32_t config_set_mods(uint32_t flags, const char* mods, const char*& reason) {
+    const uint32_t code = remote_set(flags, "", reason);
+    return code == xyf::usbp::s_ok ? usb_menu::mods_switch(mods, reason) : code;
+}
 uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, const char*& reason) {
     return remote_set_packs(flags, base, mods, packs, reason);
 }

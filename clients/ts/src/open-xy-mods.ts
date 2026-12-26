@@ -6,6 +6,7 @@
 // clients/python/src/xy_forever/open_xy_mods.py (test/open-xy-mods.spec.ts).
 import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
+import { configGet, configSend, modSwitchesSupported } from './config.ts';
 import { isXyfError, orMissing } from './errors.ts';
 import { OPEN_XY_ROOT } from './paths.ts';
 import { crc32 } from './v1.ts';
@@ -356,8 +357,9 @@ export async function sendMods(
   }
 }
 
-/** Turns mods (by ID) on or off for Open-XY's next start, after their packages are there; every other mod and option
- * stays as it is. False: the settings are from a newer Open-XY and were left alone. */
+/** Turns mods (by ID) on or off in Open-XY's settings now, after their packages are there; every other mod and option
+ * stays as it is. A switch of theirs that waits for the next boot (switchMods) goes. False: the settings are from a newer
+ * Open-XY and were left alone. */
 export async function setMods(
   client: Client,
   changes: ReadonlyMap<string, boolean>,
@@ -367,8 +369,28 @@ export async function setMods(
   const changed = changeSettings(from, changes);
   if (!changed) return false;
   if (!stored || hex(stored) !== hex(changed)) await writeContract(client, SETTINGS, changed, copied, options);
+  const { mods: waiting } = await configGet(client, options);
+  const older = [...changes].filter(([id, on]) => waiting.has(id) && waiting.get(id) !== on);
+  if (older.length) await configSend(client, { mods: new Map(older) }, options);
   return true;
 }
+
+/** Turns mods (by ID) on or off at the OP-XY's next boot, as its own Mods page does: until then the switch waits with
+ * the menu's changes, where it can be undone. An XY Forever before protocol 1.58 changes the settings now (setMods).
+ * False: the settings are from a newer Open-XY and were left alone. */
+export async function switchMods(
+  client: Client,
+  changes: ReadonlyMap<string, boolean>,
+  options: CallOptions = {},
+): Promise<boolean> {
+  if (!modSwitchesSupported(client)) return setMods(client, changes, options);
+  const all = [...changes];
+  for (let at = 0; at < all.length; at += SWITCHES)
+    await configSend(client, { mods: new Map(all.slice(at, at + SWITCHES)) }, options);
+  return true;
+}
+/** Switches in one request: an ID is at most 31 characters, the text 2047. */
+const SWITCHES = 60;
 
 /** Turns ids on in settings.json, after their packages (setMods). */
 export const enableMods = (client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<boolean> =>

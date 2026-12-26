@@ -1,25 +1,28 @@
-"""The menu's Mods page in the simulator: Open-XY's mods read from /yaffs2/open-xy/, turned on and off with its keys, saved
-in settings.json with everything else in it kept, undone on Changes, written before a boot. The rules of the files
-themselves: tests/native/open_xy_mods_test.cpp; the pages: tests/test_ui_mods.py. Needs clang++ and the private stock
+"""The menu's Mods page in the simulator: Open-XY's mods read from /yaffs2/open-xy/, switched with its keys: a wish kept in
+config.json, listed and undone on Changes, and made in settings.json (everything else in it kept) by the boot plan, m4's or
+SHIFT + m4's. The rules of the files themselves: tests/native/open_xy_mods_test.cpp; the pages: tests/test_ui_mods.py. Needs clang++ and the private stock
 1.2.1 images (skipped without them). No device access."""
 
+import hashlib
 import json
 import re
 import shutil
+import struct
 import unittest
 
 import pytest
 import test_sim_pack_import as I
 from ui_preview import MODS, mod_package, mod_settings, mod_status
 
-from xy_forever import host_write
+from xy_forever import device_jobs as jobs
+from xy_forever import host_write, open_xy_mods
 from xy_forever import usb_proto as P
 from xy_forever.package_records import document
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document, firmware_fields
 from xyf_dev.host.xyf_host import KEYS
 
-M1, M4, CLICK1, OPEN, FLIP = (KEYS[k] for k in ('m1', 'm4', 'click1', 'click2', 'click3'))
+SHIFT, M1, M3, M4, CLICK1, OPEN, FLIP = (KEYS[k] for k in ('shift', 'm1', 'm3', 'm4', 'click1', 'click2', 'click3'))
 KIND, NEXT, BACK, ON, OFF = (KEYS[k] for k in ('knob1+', 'knob2+', 'knob2-', 'knob3+', 'knob3-'))
 FOLDER = 'open-xy/modules'
 # The list, by kind, then name: glass, bus, tide, paper, water, grit, quiet, clock, loose
@@ -75,10 +78,38 @@ class ModsPage(I.PackSetup):
         self.until(lambda: self.lines('] mods: '), 'the mods read', 100)
         self.press(*self.home_row('mods'))
 
+    def waits(self, *want):
+        """The switches kept in config.json (none: no such field), settings.json untouched."""
+
+        def kept():
+            path = self.root / 'xy-forever/config.json'
+            desired = json.loads(path.read_bytes())['desired'] if path.exists() else {}
+            return sorted(','.join(desired.get('mod_switches', [])).split(',')) if 'mod_switches' in desired else []
+
+        self.until(lambda: kept() == sorted(want), 'waiting: %s' % (want,), 100)
+
+    def apply(self):
+        """SHIFT + m4 on Home, until the menu is back with nothing left to do."""
+        ended = len(self.lines('menu: plan ended, the menu stays'))
+        self.key(SHIFT, 1)
+        self.press(M4)
+        self.key(SHIFT, 0)
+        self.until(lambda: len(self.lines('menu: plan ended, the menu stays')) > ended, 'the plan')
+        self.changes('No changes:')
+        self.sim.settle()
+
+    def plain(self):
+        """A power-on by itself, until the OS runs."""
+        self.sim.control('power plain')
+        self.os_runs()
+
     def on(self):
         return [k for k, v in json.loads(self.settings.read_bytes())['modules'].items() if v['enabled']]
 
-    def saved(self, want):
+    def saved_packs(self):
+        return I.PackSetup.saved(self)
+
+    def mods_saved(self, want):
         self.until(lambda: sorted(self.on()) == sorted(want), 'saved: %s' % want, 100)
         self.assertEqual(self.state.read_bytes(), b'{"mine":"open-xy"}')
 
@@ -92,38 +123,204 @@ class ModsPage(I.PackSetup):
     def rows(self, want):
         self.until(lambda: (self.lines('] menu: rows ') or [''])[-1].startswith(want + ' |'), want, 100)
 
-    def test_on_off_undo_and_the_save_before_a_boot(self):
-        before = json.loads(self.settings.read_bytes())
+    def test_a_switch_waits_and_undone_leaves_the_file_as_it_was(self):
+        before = self.settings.read_bytes()
         self.open_mods()
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
         self.press(NEXT, ON, OFF, *[NEXT] * 4, ON, *[NEXT] * 3, FLIP)  # bus on and off again, grit on, loose on
         self.page(9, 5, 'loose', 'Loose Ends', 'extension', 'on')
-        self.assertEqual(sorted(self.on()), sorted(STARTED))  # not written while the knob still turns
-        self.saved([*STARTED, 'grit', 'loose'])
-        want = before | {'modules': before['modules'] | {'grit': {'enabled': True}, 'loose': {'enabled': True}}}
-        self.assertEqual(json.loads(self.settings.read_bytes()), want)
-        self.assertIn(b'2.5', self.settings.read_bytes())
         self.changes('Changes: 2: Grit Box=on; Loose Ends=on')
-        self.assertTrue(self.lines('] menu: home row: ')[-1].startswith('Open-XY pending=0'))  # nothing for a boot plan
+        self.waits('+grit', '+loose')
+        self.until(lambda: self.lines('] menu: home row: ')[-1].startswith('Open-XY pending=1'), 'a boot plan', 100)
         # why one did not load, on its page
         self.press(BACK, BACK, OPEN)
         self.page(9, 5, 'quiet', 'Quiet Room', 'effect', 'on', "Open-XY can't load this kind of mod.")
-        self.press(BACK, M1, M1)  # off (knob 2 there); leaving the page saves at once
-        self.saved(['tide', 'paper', 'grit', 'loose'])
+        self.press(BACK, M1, M1)  # off (knob 2 there)
         self.changes('Changes: 3: Grit Box=on; Quiet Room=off; Loose Ends=on')
-        # Changes: one press undoes a row, back to the last start
+        self.waits('+grit', '-quiet', '+loose')
+        # Changes: one press undoes a row; the knob turned back takes one away too
         self.press(*self.home_row('changes'), M4)
         self.changes('Changes: 2: Quiet Room=off; Loose Ends=on')
         self.press(M4)
         self.changes('Changes: 1: Loose Ends=on')
-        self.saved(['tide', 'paper', 'loose', 'quiet'])
-        # turned off, then m4 on home at once: written before the boot, which has no plan to run
-        self.press(M1, *self.home_row('mods'), *[NEXT] * 8, OFF, M1, M4)
+        self.press(M1, *self.home_row('mods'), *[NEXT] * 8, OFF)
+        self.changes('No changes:')
+        self.waits()
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.press(M1, M4)  # and a boot has nothing to do
         self.os_runs()
-        self.assertEqual(sorted(self.on()), sorted(STARTED))
+        self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse(any(' plan_now=1 ' in line for line in self.log()))
 
-    def test_a_host_change_meanwhile_is_kept_and_a_cut_leaves_a_whole_file(self):
+    def test_shift_m4_switches_them_and_stays(self):
+        before = json.loads(self.settings.read_bytes())
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(ON, *[NEXT] * 3, OFF)
+        self.page(9, 3, 'paper', 'Paper Drum', 'drum', 'off')
+        self.press(M1)
+        self.apply()
+        self.mods_saved(['glass', 'tide', 'quiet'])
+        self.waits()
+        modules = before['modules'] | {'glass': {'enabled': True}}
+        modules['paper'] = modules['paper'] | {'enabled': False}
+        self.assertEqual(json.loads(self.settings.read_bytes()), before | {'modules': modules})
+        self.assertIn(b'2.5', self.settings.read_bytes())
+        shown = [line.split(' title=')[1].split(' ', 2)[:2] for line in self.log() if ' title=Switching ' in line]
+        self.assertEqual(shown[:1], [['Switching', 'mods']])  # the progress screen
+        plans = len(self.lines('progress: job='))
+        self.key(M4, 1)  # nothing is left for the boot
+        self.os_runs()
+        self.assertEqual(len(self.lines('progress: job=')), plans)
+
+    def test_a_boot_switches_them_with_a_pack_in_one_plan(self):
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(ON, M1)
+        self.changes('Changes: 2: test.tfw=on; Glass Bell=on')
+        self.assertEqual(
+            self.boot(), [(1, 3, 'Importing a content pack'), (2, 3, 'Switching mods'), (3, 3, 'Saving settings')]
+        )
+        self.mods_saved([*STARTED, 'glass'])
+        self.waits()
+        self.assertEqual(self.saved_packs(), ('fixture', None))
+        self.assertTrue(self.live.exists())
+
+    def test_m4_right_after_the_knob_takes_it_along(self):
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(ON, M1, M4)
+        self.os_runs()
+        self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
+
+    def test_a_switch_outlasts_the_power_and_the_next_start_makes_it(self):
+        before = self.settings.read_bytes()
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(ON)
+        self.waits('+glass')
+        self.power_play(startup_ready=True)
+        self.changes('Changes: 1: Glass Bell=on')
+        self.open_mods()
+        self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on')
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.plain()
+        self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
+        self.waits()
+        plans = len(self.lines('menu: power-on converge: doubt '))
+        self.plain()  # and the one after has nothing to do
+        self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), plans)
+
+    def test_a_boot_once_makes_them_too(self):
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(ON)
+        self.waits('+glass')
+        self.assertEqual(self.taken(lambda: jobs.converge(self.dev, 2, 'opxy-121')[0]), ids.S_OK)
+        self.os_runs()
+        self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
+        self.waits()
+
+    def test_a_cut_while_applying_leaves_a_whole_file_and_the_next_start_goes_on(self):
+        self.open_mods()
+        ends = set()
+        for step in range(1, 9):
+            self.page(9, len(self.on()), 'glass')
+            was = sorted(self.on())
+            turned = sorted({*was} ^ {'glass'})
+            self.press(OFF if 'glass' in was else ON)
+            self.waits('-glass' if 'glass' in was else '+glass')
+            self.press(M1)
+            self.sim.settle()
+            cuts = self.sim.status()['cuts']
+            self.sim.set('cut_after', step)
+            self.key(SHIFT, 1)
+            self.press(M4)
+            self.key(SHIFT, 0)
+            ended = lambda: self.lines('menu: plan ended, the menu stays')
+            self.until(lambda: self.sim.status()['cuts'] > cuts or ended(), 'the cut or the end', 100)
+            cut = self.sim.status()['cuts'] > cuts
+            self.sim.set('cut_after', 0)
+            now = sorted(self.on()) if self.settings.exists() else was
+            self.assertIn(now, (was, turned))
+            ends.add((cut, now == turned))
+            self.plain()
+            self.assertEqual(sorted(self.on()), turned)
+            self.waits()
+            self.power_play(startup_ready=True)
+            self.open_mods()
+        self.assertGreaterEqual(ends, {(True, False), (True, True)})  # before the write, and between it and the record
+
+    def test_all_on_and_off(self):
+        before = self.settings.read_bytes()
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.key(SHIFT, 1)
+        self.press(M3)
+        self.page(9, 9)
+        others = ['glass', 'bus', 'water', 'grit', 'clock', 'loose']
+        self.waits(*('+' + mod for mod in others))
+        self.press(M3)
+        self.page(9, 0)
+        self.waits(*('-' + mod for mod in STARTED))
+        self.press(M3)
+        self.key(SHIFT, 0)
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.press(M1)
+        self.apply()
+        self.mods_saved([*STARTED, *others])
+
+    def switch(self, switches, packs=''):
+        """config.set's switches, as the website's: its status and reason."""
+        body = struct.pack('<II', 2, 0) + b'\0' + switches.encode() + b'\0' + packs.encode() + b'\0'
+        body += hashlib.sha256(body).digest()
+        answers = []
+        self.taken(lambda: answers.append(self.dev.call(ids.CONFIG_SET, body)) or answers[-1][0])
+        return answers[-1][0], answers[-1][1][4:].decode()
+
+    def waiting(self):
+        """config.get's switches."""
+        body = self.dev.call(ids.CONFIG_GET, struct.pack('<I', 2))[1]
+        return body[20:].split(b'\0')[2].decode()
+
+    def test_a_computers_switch_meets_the_menus(self):
+        """Through config.set, as the website's: over the menu's wish for that mod, the others and the packs stay. Straight
+        in settings.json, as an older website's or xyf dev's: the wish for the same is gone, any other stays."""
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.open_mods()
+        self.page(9, 3, 'glass')
+        self.press(ON, NEXT, ON)
+        self.waits('+glass', '+bus')
+        self.assertEqual(self.waiting(), '+glass,+bus')
+        self.assertEqual(self.switch('-glass,-tide,+gone'), (ids.S_OK, ''))
+        self.page(9, 3, 'bus', 'Night Bus', 'synth', 'on')
+        self.changes('Changes: 3: test.tfw=on; Night Bus=on; Tide Organ=off')
+        self.waits('+bus', '-tide')
+        self.assertEqual(self.waiting(), '-tide,+bus')
+        self.assertEqual(self.saved_packs(), ('test.tfw', None))
+        self.assertEqual(self.switch('+bus', 'packs=\n')[0], ids.S_BAD_REQUEST)
+        self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'bus', 'clock'], theirs=1))
+        self.page(9, 4, 'bus')
+        self.waits('-tide')
+        self.press(M1)
+        self.changes('Changes: 2: fixture=on; Tide Organ=off')
+        self.sim.settle()
+        self.apply()
+        self.mods_saved(['paper', 'quiet', 'bus', 'clock'])
+        self.assertEqual(json.loads(self.settings.read_bytes())['theirs'], 1)
+        # turned off in the menu, then added by a computer, which turns it on: it stays on
+        self.assertEqual(self.switch('-bus')[0], ids.S_OK)
+        self.waits('-bus')
+        self.assertEqual(open_xy_mods.enable(self.dev, {'bus': b''}, {}), (True, 'mods turned on: 1'))
+        self.waits()
+        # its mod deleted: the wish goes
+        self.assertEqual(self.switch('+water')[0], ids.S_OK)
+        self.waits('+water')
+        self.assertEqual(self.taken(lambda: self.dev.change(P.DELETE_FILE, '/yaffs2/' + FOLDER + '/water.xymod')[0]), 0)
+        self.waits()
+
+    def test_a_host_change_meanwhile_is_kept(self):
         self.open_mods()
         self.page(9, 3)
         # a computer adds a mod and turns it on: the page reads again
@@ -133,25 +330,10 @@ class ModsPage(I.PackSetup):
         self.put('/yaffs2/open-xy/settings.json', text)
         self.page(10, 3)
         self.assertEqual(self.shown()[2], 'glass')  # the selection stays on its mod
-        self.press(ON)
-        self.saved([*STARTED, 'glass'])
+        self.press(ON, M1)
+        self.apply()
+        self.mods_saved([*STARTED, 'glass'])
         self.assertEqual(json.loads(self.settings.read_bytes())['theirs'], 1)
-        # the power goes at each step of the next save: the old file or the new one, whole
-        ends = set()
-        for step in range(1, 5):
-            was = sorted(self.on())
-            cuts = self.sim.status()['cuts']
-            self.sim.set('cut_after', step)
-            self.press(OFF if 'glass' in was else ON)
-            self.until(lambda: self.sim.status()['cuts'] > cuts or sorted(self.on()) != was, 'the cut or the save', 100)
-            self.sim.set('cut_after', 0)
-            ends.add(sorted(self.on()) == was)
-            self.power_play(startup_ready=True)
-            self.open_mods()
-            self.page(10, len(self.on()), 'late')
-            self.press(NEXT)
-            self.page(10, len(self.on()), 'glass')
-        self.assertIn(True, ends)
 
     def test_mods_kept_off_say_so_until_the_record_goes(self):
         line = 'Mods are kept off: let them load on the website.'
@@ -162,7 +344,7 @@ class ModsPage(I.PackSetup):
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', line)
         self.press(ON)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', line)
-        self.saved([*STARTED, 'glass'])  # switches still work
+        self.waits('+glass')  # switches still work
         self.changes('Changes: 1: Glass Bell=on, kept off')
         self.put('/yaffs2/open-xy/logs/starting.json', starting % 1)
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'on', '', '')
@@ -183,29 +365,21 @@ class ModsPage(I.PackSetup):
         self.press(KIND, OFF)
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off')
         self.assertEqual(self.listed, 'on only 4')
-        self.saved(STARTED)
+        self.waits()
         self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'clock']))
         self.page(9, 4, 'glass', 'Glass Bell', 'synth', 'off')
         self.assertEqual(self.listed, 'on only 5')
 
-    def test_before_the_first_start_only_the_menus_turns_are_changes(self):
+    def test_before_the_first_start_what_a_computer_turned_on_is_no_change(self):
         self.open_mods()
         self.page(9, 3, 'glass')
         self.changes('No changes:')
-        self.press(ON, *[NEXT] * 3, OFF)
-        self.page(9, 3, 'paper', 'Paper Drum', 'drum', 'off')
-        self.saved(['glass', 'tide', 'quiet'])
-        self.changes('Changes: 2: Glass Bell=on; Paper Drum=off')
-        # a computer adds a mod and turns it on: no change of the menu's, which stay
+        self.press(ON)
+        self.changes('Changes: 1: Glass Bell=on')
         self.put('/yaffs2/' + FOLDER + '/late.xymod', mod_package('Aaa Late', 'late', 'synth'))
-        text = json.loads(self.settings.read_bytes())
-        text['modules']['late'] = {'enabled': True}
-        self.put('/yaffs2/open-xy/settings.json', json.dumps(text).encode())
-        self.page(10, 4, 'paper')
-        self.changes('Changes: 2: Glass Bell=on; Paper Drum=off')
-        self.press(M1, *self.home_row('changes'), M4, M4)
-        self.changes('No changes:')
-        self.saved([*STARTED, 'late'])
+        self.put('/yaffs2/open-xy/settings.json', mod_settings([*STARTED, 'late']))
+        self.page(10, 5, 'glass')
+        self.changes('Changes: 1: Glass Bell=on')
 
     def test_newer_and_damaged_settings(self):
         newer = mod_settings(['tide'], version=2)
@@ -219,9 +393,53 @@ class ModsPage(I.PackSetup):
         self.changes('No changes:')
         self.put('/yaffs2/open-xy/settings.json', b'{"schema":')
         self.page(9, 0)
+        self.press(ON, M1)
+        self.apply()
+        self.mods_saved(['glass'])  # started afresh
+
+    def test_a_switch_and_then_newer_settings(self):
+        """Written by a newer Open-XY while a switch waits: never changed, the switch dropped, and a computer told why."""
+        newer = mod_settings(['tide'], version=2)
+        self.open_mods()
+        self.page(9, 3)
         self.press(ON)
-        self.until(lambda: self.settings.read_bytes() != b'{"schema":', 'the save', 100)
-        self.saved(['glass'])  # started afresh
+        self.waits('+glass')
+        self.put('/yaffs2/open-xy/settings.json', newer)
+        self.waits()
+        self.changes('No changes:')
+        self.assertEqual(self.switch('+glass'), (ids.S_REFUSED, "Open-XY's settings are from a newer version."))
+        self.press(M1, M4)
+        self.os_runs()
+        self.assertEqual(self.settings.read_bytes(), newer)
+
+    def test_a_switch_waits_while_the_settings_cant_be_read(self):
+        whole = self.settings.read_bytes()
+        self.open_mods()
+        self.page(9, 3)
+        self.press(ON)
+        self.waits('+glass')
+        self.put('/yaffs2/open-xy/settings.json', whole + b' ' * 200000)  # far over what Open-XY takes
+        self.changes('No changes:')
+        self.assertEqual(self.switch('+bus'), (ids.S_REFUSED, "Open-XY's settings can't be read."))
+        self.press(M1, M4)
+        self.os_runs()  # no boot is held up
+        self.power_play(startup_ready=True)
+        self.waits('+glass')
+        self.put('/yaffs2/open-xy/settings.json', whole)
+        self.changes('Changes: 1: Glass Bell=on')
+        self.key(M4, 1)
+        self.os_runs()
+        self.assertEqual(sorted(self.on()), sorted([*STARTED, 'glass']))
+
+    def test_more_mods_than_open_xy_reads(self):
+        """256 on already: one more goes off again, with a line."""
+        self.put('/yaffs2/open-xy/settings.json', mod_settings(['x%03d' % i for i in range(256)]))
+        self.open_mods()
+        self.page(9, 0)
+        self.press(ON)
+        self.page(9, 0, 'glass', 'Glass Bell', 'synth', 'off', '', 'Too many mods on: turn others off first.')
+        self.waits()
+        self.changes('No changes:')
 
     def test_settings_lost_in_an_interrupted_send_go_on_from_their_copy(self):
         """Open-XY's own site keeps settings.previous.json while it replaces settings.json."""
@@ -239,15 +457,18 @@ class ModsPage(I.PackSetup):
                 self.put('/yaffs2/open-xy/settings.json', left)
             self.sim.advance(3000)
             self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
-            self.press(ON)
-            self.until(lambda: self.settings.exists() and self.settings.read_bytes() != left, 'the save', 100)
-            self.saved([*STARTED, 'glass'])
+            self.press(ON, M1)
+            self.apply()
+            self.mods_saved([*STARTED, 'glass'])
             self.assertEqual(json.loads(self.settings.read_bytes())['options'], {'heap': [1, 2.5]})
             self.assertEqual(copy.read_bytes(), whole)  # the menu deletes nothing; beside a whole file it says nothing
             self.sim.advance(3000)
+            self.open_mods()
             self.page(9, 4, 'glass')
-            self.press(OFF)
-            self.saved(STARTED)
+            self.press(OFF, M1)
+            self.apply()
+            self.mods_saved(STARTED)
+            self.open_mods()
 
     def test_a_build_without_the_loader_has_no_mods_row(self):
         self.until(lambda: self.lines('] mods: 9 read'), 'the mods read', 100)
@@ -269,7 +490,8 @@ class ModsPage(I.PackSetup):
 
     def test_the_row_is_there_only_for_an_official_and_an_open_xy_in_turn(self):
         """Home's mods row while the startup firmware is an Open-XY: gone at once when knob 2 or a computer picks an official
-        one, with the changes it had; an open Mods page goes on working and saves. The mods' files never change."""
+        one, with the changes it had; an open Mods page goes on working. A switch waits while the startup firmware is another one, unlisted, through a boot
+        too, and is made once an Open-XY starts. The mods' files never change."""
         files = {p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}
         self.until(lambda: self.lines('] mods: '), 'the mods read', 100)
         self.rows('firmware content settings')
@@ -279,19 +501,30 @@ class ModsPage(I.PackSetup):
         self.rows('firmware content mods changes settings')  # changes: the firmware
         self.press(*self.home_row('mods'), ON)
         self.page(9, 4, 'glass')
-        self.saved([*STARTED, 'glass'])
+        self.waits('+glass')
         self.assertEqual(self.taken(lambda: self.dev.set_startup('opxy-121')), ids.S_OK)  # a computer, the page open
         self.rows('firmware content settings')
         self.changes('No changes:')
         self.press(NEXT, ON)
         self.page(9, 5, 'bus')
+        self.waits('+glass', '+bus')
         self.press(M1)
-        self.saved([*STARTED, 'glass', 'bus'])
         self.press(CLICK1)  # home selects the row before the one gone
         self.until(lambda: self.lines('] menu: screen ')[-1].startswith('5 '), 'Content', 100)
-        self.press(M1)
+        self.press(M1, M4)
+        self.os_runs()
+        self.assertEqual(sorted(self.on()), sorted(STARTED))
+        self.plain()
+        self.assertEqual(sorted(self.on()), sorted(STARTED))
+        self.power_play(startup_ready=True)
+        self.waits('+glass', '+bus')
         self.assertEqual(self.taken(lambda: self.dev.set_startup('oxy')), ids.S_OK)
         self.rows('firmware content mods changes settings')
+        self.changes('Changes: 3: firmware=Open-XY 0.0.9; Glass Bell=on; Night Bus=on')
+        self.press(M4)
+        self.os_runs()
+        self.mods_saved([*STARTED, 'glass', 'bus'])
+        self.waits()
         self.assertEqual({p.name: p.read_bytes() for p in (self.root / FOLDER).iterdir()}, files)
 
     def test_many_mods(self):
@@ -300,4 +533,12 @@ class ModsPage(I.PackSetup):
         self.page(121, 40, 'm000')
         self.press(*[NEXT] * 120, ON)
         self.page(121, 41, 'm120', 'Mod 120', 'synth', 'on')
-        self.saved(['m%03d' % i for i in [*range(40), 120]])
+        self.waits('+m120')
+        self.key(SHIFT, 1)
+        self.press(M3)
+        self.key(SHIFT, 0)
+        self.page(121, 121)
+        self.waits(*('+m%03d' % i for i in range(40, 121)))
+        self.press(M1)
+        self.apply()
+        self.mods_saved(['m%03d' % i for i in range(121)])

@@ -77,13 +77,13 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
   the page doesn't know is listed under All and On only, last: the list is by kind in that order, then name
   (`modsInOrder`). Only those two have the Kind column.
 - **The drop area** is one row once there are mods (`DropZone`'s `compact`); a drop works anywhere on the page.
-- **A switch** shows at once and is saved to `settings.json` (`switchMod` in `src/manage/mods.ts`): the file is read
-  again, that mod's `enabled` changed and everything else kept. Switches made while one is saved go together in the
-  next write. Orange (`modChanged`) is what differs from the last start (`logs/status-audio.json`); before
-  Open-XY's first start, only what was switched here since connecting, as the menu does. A missing or damaged file starts
-  afresh with the first switch; one from a newer Open-XY turns the switches off.
+- **A switch** shows at once and waits on the OP-XY for its next boot (`switchMod` in `src/manage/mods.ts`; `config.set`),
+  as one made in the menu does: either side sees, replaces and undoes the other's (`checkDevice`). Orange (`modChanged`) is
+  what waits. Switches made while one is sent go together in the next request. An XY Forever before protocol 1.58 keeps
+  none: `settings.json` is changed at once, and orange is what differs from the last start (`logs/status-audio.json`), or
+  before the first one, what was switched here since connecting. A newer Open-XY's settings turn the switches off.
 - **Adding** checks each file as the ZIP import does and names it by the ID in its manifest. `settings.json` comes last,
-  with the mods that were stored.
+  with the mods that were stored: they are on at once, and a switch that waits to turn one off goes (`setMods`).
 - **Why a mod did not load** (`modProblems`) comes from both processors' status files, only for a mod that is on, refused
   or skipped, or left out because Open-XY started without mods or its mod numbers are damaged. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote

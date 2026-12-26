@@ -466,6 +466,8 @@ Status config_read(const Document& doc, ConfigRecord& out) {
     out.packs = found[0];
     out.deleted = found[1];
     out.off = found[2];
+    const json_t* const switches = get(desired, "mod_switches");
+    out.mod_switches = switches && switches->type == JSON_ARRAY && switches->u.c.child ? switches : 0;
     return ok;
 }
 Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t& bytes) {
@@ -524,6 +526,22 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
             const Status status = pack_array(o, lists[i], n);
             if (status != ok) return status;
         }
+    if (const char* s = c.mod_switches && *c.mod_switches ? c.mod_switches : 0) {
+        o.text(",\"mod_switches\":[");
+        while (*s) { // whole switches, as many as fit in a value
+            uint32_t n = 0;
+            for (uint32_t i = 0;; ++i) {
+                if (!s[i] || s[i] == ',') n = i;
+                if (!s[i] || i == value_bytes) break;
+            }
+            if (!n) return value;
+            o.byte('"');
+            for (; n; --n) o.byte(*s++);
+            o.byte('"');
+            if (*s) o.byte(*s++);
+        }
+        o.byte(']');
+    }
     o.text("},\"built\":");
     if (const ConfigBuild* b = c.built) {
         if (!identifier(b->base, true, false) || !identifier(b->generation, false, false) || b->count > list_count ||

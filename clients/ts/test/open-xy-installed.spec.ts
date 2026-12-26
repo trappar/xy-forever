@@ -41,6 +41,7 @@ function mods(on: string[], audio: Rows | null, gui: Rows | null = audio, more: 
   return {
     files,
     settings: readSettings(modSettings(on)),
+    waiting: null,
     audio: modStatus(audio && modStatusFile(audio)),
     gui: modStatus(gui && modStatusFile(gui)),
     skipped: new Map<string, string>(),

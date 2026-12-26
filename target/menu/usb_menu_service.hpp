@@ -329,9 +329,17 @@ bool settings_view(xyf::menu::State& state, const char*& line);
 bool settings_waiting();
 void settings_now();
 // The Mods page (usb_menu_open_xy.cpp): Open-XY's mods as read (0 until then); mod_undo: row's on/off as an undo puts it,
-// saved as a turn of its knob.
+// saved as a turn of its knob (0, or why not); mods_switch: a computer's (config.set), s_busy until they are read, or s_refused and why.
 const xyf::open_xy::Table* open_xy_mods();
-void mod_undo(uint32_t row, bool on);
+const char* mod_undo(uint32_t row, bool on);
+uint32_t mods_switch(const char* switches, const char*& reason);
+// The boot plan's part of the saved switches (mods_io mod_switches). mods_plan: how many it has to make, their files and
+// settings.json read for that (s_busy: call again). mods_store: settings.json with them, its write begun (the config
+// job; then mods_stored: none is left); s_not_found: none was left to make; s_too_large and why: more mods on than
+// Open-XY reads (those to turn on are dropped).
+uint32_t mods_plan(uint32_t& count);
+uint32_t mods_store(const char*& why);
+void mods_stored();
 // the setup ended (mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
 // opens at every start and the setup runs again. No question: power-on stays as settings.json says (absent:
 // PLAY held for the menu).

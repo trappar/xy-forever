@@ -48,7 +48,13 @@ With a replacement selected, the previous default is deleted after the switch. N
 deleted unless one that stays has an intact image (its `manifest.json`'s CRC-32). Names are package folder names without `/`;
 no duplicates. `desired.off` (optional) names the packs in `content/dlc` without our records (put there
 some other way) that were turned off: the next boot takes each over before turning it off, then drops the list.
-The menu keeps them as `packs=a,b`, `deleted=a,b` and `off=a,b` lines, the form config.get and
+
+Open-XY's mods to switch, optional: `desired.mod_switches`, an array of strings of at most 127 bytes that join with commas
+to `+halo,-dust` (on, off; at most 2047 bytes). The next boot of a firmware that loads mods makes them in Open-XY's
+`settings.json` and drops them; for any other they stay. The host readers ignore the field. It doesn't count towards the
+field budget.
+
+The menu keeps the pack lists as `packs=a,b`, `deleted=a,b` and `off=a,b` lines, the form config.get and
 config.set version 2 carry. An object
 of base id to names (an older form) is ignored: nothing saved, the packs stay as they are.
 The next boot from the menu plans the pack steps from them (`target/content/pack_plan.hpp`).

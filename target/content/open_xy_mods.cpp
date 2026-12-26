@@ -361,10 +361,9 @@ void manifest(Row& r, const char* text, uint32_t n) {
 }
 
 void read_settings(Table& t, const char* text, uint32_t n) {
-    for (uint32_t i = 0; i != t.count; ++i) { // bit f_seen: a change not saved yet (it stays); f_sent: on until now
+    for (uint32_t i = 0; i != t.count; ++i) { // bit f_seen: a change not saved yet (it stays)
         Row& r = t.rows[i];
-        r.flags = uint8_t((r.flags & ~(f_saved | f_seen | f_sent)) | (edited(r) ? f_seen : 0) |
-                          (r.flags & f_saved ? f_sent : 0));
+        r.flags = uint8_t((r.flags & ~(f_saved | f_seen)) | (edited(r) ? f_seen : 0));
     }
     Settings s;
     parse(text, n, s);
@@ -384,8 +383,6 @@ void read_settings(Table& t, const char* text, uint32_t n) {
         Row& r = t.rows[i];
         const bool now = (r.flags & f_saved) != 0;
         if (!(r.flags & f_seen) || fixed(t)) turn(r, now);
-        if (!t.has_status && now != ((r.flags & f_sent) != 0)) // the menu's own saves are known: a computer's
-            r.flags = uint8_t((r.flags & ~f_was) | (now ? f_was : 0));
         r.flags &= uint8_t(~f_seen);
     }
 }
@@ -403,6 +400,37 @@ void put_back(Table& t, bool additions) {
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         if (!additions || on(r)) turn(r, (r.flags & f_saved) != 0);
+    }
+}
+bool switches(Table& t, char* out) {
+    uint32_t n = 0;
+    out[0] = 0;
+    for (uint32_t i = 0; i != t.count; ++i) {
+        Row& r = t.rows[i];
+        if (!edited(r)) continue;
+        if (!(r.flags & f_file)) {
+            turn(r, (r.flags & f_saved) != 0);
+            continue;
+        }
+        const uint32_t length = xt::length(r.id);
+        if (n + length + 3 > switches_bytes) return false; // a comma, the sign, the NUL
+        if (n) out[n++] = ',';
+        out[n++] = on(r) ? '+' : '-';
+        for (const char* c = r.id; *c; ++c) {
+            if (*c < ' ' || *c > '~' || *c == ',' || *c == '"' || *c == '\\') return false;
+            out[n++] = *c;
+        }
+        out[n] = 0;
+    }
+    return true;
+}
+void switch_mods(Table& t, const char* text) {
+    while (*text) {
+        uint32_t n = 0;
+        while (text[n] && text[n] != ',') ++n;
+        const uint32_t i = n > 1 && (*text == '+' || *text == '-') ? row_of(t, text + 1, n - 1, false) : no_row;
+        if (i != no_row) turn(t.rows[i], *text == '+');
+        text += text[n] ? n + 1 : n;
     }
 }
 bool unsaved(const Table& t) {
@@ -571,7 +599,7 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n) {
     }
 }
 void status_end(Table& t) {
-    if (!t.has_status) return; // read_settings said what was on
+    if (!t.has_status) return;
     const uint32_t role = t.has_status & 1 ? 0 : 1; // the audio processor's says it, else the GUI's
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];

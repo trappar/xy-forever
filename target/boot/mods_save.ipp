@@ -30,7 +30,9 @@ enum SaveStage : uint32_t {
     sv_factory,
     sv_recovery,
     sv_workspace, // per-firmware workspace swap for sv.target
-    sv_version // firmware.version says sv.target's
+    sv_version, // firmware.version says sv.target's
+    sv_mods, // Open-XY's mods switched in its settings.json, after the pack steps
+    sv_mods_saving
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
 // record step (length bytes in io.buffer).
@@ -65,6 +67,7 @@ struct Save {
     uint32_t fresh, settle_units; // why_apply_stay's end: home's state read again (settle), since when it waits
     uint32_t unrepaired; // the target's upload that stays queued: why its import failed (a status)
     char late_id[32];
+    uint32_t mods; // Open-XY's mods to switch in this plan
     // the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
@@ -448,9 +451,9 @@ uint32_t check() {
 // the packs on the device and the pack steps the saved inputs need (pack_plan.hpp); then the plan's size.
 // Imports and deletes change the saved lists (an import's .tfw name becomes its folder, the marks are cleared): the
 // record is written then, as is a pack change not written yet.
-// a plan worth its progress screen: a step that does work (a pack or firmware step, installing content).
+// a plan worth its progress screen: a step that does work (a pack or firmware step, mods, installing content).
 // One that only saves settings (the record, the fingerprint) boots without it.
-bool worth(uint32_t pack_steps, uint32_t ops) { return pack_steps || (ops & xc::op_switch); }
+bool worth(uint32_t steps, uint32_t ops) { return steps || (ops & xc::op_switch); }
 // The pack a plan step is for. A firmware's (a library row) is built in own from the catalog.
 const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
     if (xpk::is_inbox(s)) return pk_actual.firmware[s.pack - xpk::inbox_first];
@@ -513,9 +516,16 @@ uint32_t pack_scan_step() {
     if (code != s_ok) return fail(prefix(), "the content packs could not be read", code_text(d, code));
     if (sv.why == why_import) return import_scan();
     if (pk_actual.overflow) return fail(prefix(), "too many content packs.");
+    const uint32_t boots = index_of(sv.target); // the mods' switches: only for a firmware that loads mods
+    if (boots != ~0u && xyf::menu::loads_mods(&xyf_boot::catalog()->items[boots], 0, true)) {
+        const uint32_t read = usb_menu::mods_plan(sv.mods);
+        if (read == xyf::usbp::s_busy) return moved(false);
+        if (read != s_ok) return fail(prefix(), "the mods could not be read", code_text(d, read));
+    }
     if (sv.why == why_persist) {
         // Packs are shared across all bases. Never acknowledge a pending change without applying it.
         saved_pack_plan(pk_actual, pk_plan);
+        if (sv.mods) return fail("Apply pending mod changes first.");
         if (pack_dirty || *pack_deleted() || pk_plan.count) return fail("Apply pending pack changes first.");
         sv.stage = sv.next;
         return 1;
@@ -631,7 +641,7 @@ uint32_t pack_scan_step() {
             sv.ops |= xc::op_switch;
             sv.next = sv_switch;
         }
-    bool record = pack_dirty || clear_lists;
+    bool record = pack_dirty || clear_lists || sv.mods;
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || (pk_plan.steps[k].op == xpk::op_import && !xpk::is_inbox(pk_plan.steps[k])) ||
                  pk_plan.steps[k].op == xpk::op_delete; // (a firmware's import changes no setting)
@@ -656,11 +666,12 @@ uint32_t pack_scan_step() {
         }
         pk_plan.count = n;
     }
-    sv.plan_steps =
-        pk_plan.count + sv.late + ((sv.ops & xc::op_switch) ? 1u : 0u) + ((sv.ops & xc::op_record) ? 1u : 0u);
+    sv.plan_steps = pk_plan.count + sv.late + (sv.mods ? 1u : 0u) + ((sv.ops & xc::op_switch) ? 1u : 0u) +
+                    ((sv.ops & xc::op_record) ? 1u : 0u);
     { // each step's expected time (step_times.hpp): its share of the dots
         namespace st = xyf::step_times;
         plan_ms = ((sv.ops & xc::op_switch) ? st::content_ms : 0u) + ((sv.ops & xc::op_record) ? st::record_ms : 0u);
+        if (sv.mods) plan_ms += st::record_ms;
         uint32_t freed = 0; // the deleted packs' files: freeing space after them
         for (uint32_t k = 0; k != pk_plan.count + sv.late; ++k) {
             const xpk::Step& s = pk_plan.steps[k];
@@ -688,7 +699,7 @@ uint32_t pack_scan_step() {
         plan_ms += run.plan_weight;
         run.plan_total = plan_ms;
     }
-    if (worth(pk_plan.count, sv.ops)) sv.shown = 1; // the plan known: shown only with work worth showing
+    if (worth(pk_plan.count + sv.mods, sv.ops)) sv.shown = 1; // the plan known: shown only with work worth showing
     sv.step_now = 0;
     sv.pack_at = 0;
     // a step STOP can stop at once (a pack step) makes the plan resumable: its record first
@@ -750,7 +761,7 @@ uint32_t pack_step() {
             run.steps = run.step_now = run.counted = 0;
             run.job = 0x10000u + sv.serial;
         }
-        sv.stage = sv.next;
+        sv.stage = sv.mods ? sv_mods : sv.next;
         setup_step(6, "Saving settings");
         return 1;
     }
@@ -776,6 +787,42 @@ uint32_t pack_step() {
     run.job_phase = run.job_done = run.job_total = 0;
     run.counted = 1; // its files (an import's: "0 of ..." until it knows them)
     sv.stage = sv_pack_running;
+    return 1;
+}
+// The mods' switches made in Open-XY's settings.json, by the config job: one write, so it goes on to its end. The record
+// without them follows; a cut between the two finds them made (mods_plan).
+uint32_t mods_step() {
+    if (usb_menu::page_claim()) return moved(false);
+    if (run.cancel && !sv.stay) { // STOP since the pack steps, as at sv_switch
+        m::stop_later(run);
+        sv.stay = 1;
+    }
+    const char* why = 0;
+    const uint32_t code = usb_menu::mods_store(why);
+    if (code == xyf::usbp::s_busy) return moved(false);
+    if (why) {
+        pack_changed(); // what is left of them, saved
+        return fail(why);
+    }
+    if (code != s_ok && code != xyf::usbp::s_not_found) return fail(prefix(), "the mods could not be saved.");
+    plan_step("Switching mods", xyf::step_times::record_ms);
+    run.save_stage = 2;
+    run.job_done = 0;
+    run.job_total = sv.mods;
+    if (code == s_ok) return job_begin(sv_mods_saving);
+    sv.mods = 0; // a computer made them meanwhile
+    sv.stage = sv.next;
+    return 1;
+}
+uint32_t mods_saving() {
+    const JobNow job = job_poll();
+    if (job == job_runs) return moved(false);
+    if (job != job_done) return fail(prefix(), "the mods could not be saved.");
+    usb_menu::mods_stored();
+    run.job_done = run.job_total;
+    moved(false);
+    run.save_stage = sv.mods = 0;
+    sv.stage = sv.next;
     return 1;
 }
 // An import's status that says the file itself is wrong: it never imports.
@@ -1272,6 +1319,8 @@ uint32_t converge_follow() {
     }
     case sv_pack_step: return pack_step();
     case sv_pack_running: return pack_running();
+    case sv_mods: return mods_step();
+    case sv_mods_saving: return mods_saving();
     case sv_switch: { // the record made first: the switch's write window serves no reads
         if (usb_menu::page_claim()) return moved(false);
         if (sv.why == why_once) { // the pack lists its pack steps changed, saved with the default unchanged
@@ -1429,6 +1478,8 @@ void window_follow() {
     case sv_unmarking:
     case sv_pack_step:
     case sv_pack_running:
+    case sv_mods:
+    case sv_mods_saving:
     case sv_switch:
     case sv_switching:
     case sv_record:

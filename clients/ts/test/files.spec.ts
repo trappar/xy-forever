@@ -42,7 +42,7 @@ import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 import { installedMods, modProblems } from '../src/open-xy-installed.ts';
-import { enableMods, keepNumbers, sendMods, setMods } from '../src/open-xy-mods.ts';
+import { enableMods, keepNumbers, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
 import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
 
 const sims = inject('sims');
@@ -1412,6 +1412,21 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(existsSync(host(`${mods}/silt.xymod`))).toBe(true);
       await enableMods(client, ['silt']);
       expect([...(await installedMods(client)).settings.on]).toEqual(['halo', 'silt']);
+
+      // Switched for the next boot: the settings stay, the list shows it; mods turned on in them after that stay on
+      const before = readFileSync(host(settings), 'utf8');
+      const switches = new Map([
+        ['halo', false],
+        ['dust', true],
+      ]);
+      expect(await switchMods(client, switches)).toBe(true);
+      expect(readFileSync(host(settings), 'utf8')).toBe(before);
+      const waits = await installedMods(client);
+      expect([[...waits.settings.on].sort(), waits.waiting]).toEqual([['dust', 'silt'], switches]);
+      await enableMods(client, ['halo']);
+      expect((await installedMods(client)).waiting).toEqual(new Map([['dust', true]]));
+      await switchMods(client, new Map([['dust', false]]));
+      expect((await installedMods(client)).waiting).toEqual(new Map());
     } finally {
       rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
     }

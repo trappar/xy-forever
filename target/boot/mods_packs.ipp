@@ -35,6 +35,19 @@ void pack_changed() {
 }
 bool pack_gave_up() { return ppick.stage != 1 && ppick.failed_flips == ppick.flips && ppick.failed >= pack_tries; }
 char startup_next[32] XYF_DATA = {}; // the base picked in the menu, written with the next pack write, read back
+char switches_view[xyf::open_xy::switches_bytes] XYF_DATA = {}; // desired.mod_switches as text (mods_io.hpp)
+bool switches_known XYF_DATA = false; // the record was read (only this menu writes it: not read again)
+void switches_capture(const json::ConfigRecord* saved) {
+    if (switches_known) return;
+    switches_known = true;
+    xg::Out o = {switches_view, switches_view + sizeof(switches_view) - 1, true};
+    for (const json_t* p = saved && saved->mod_switches ? saved->mod_switches->u.c.child : 0; p; p = p->sibling) {
+        if (p->type != JSON_TEXT) continue;
+        if (o.at != switches_view) xg::put(o, ",");
+        xg::put(o, p->u.value);
+    }
+    *o.at = 0;
+}
 // The record's pack lists (saved: 0 without a record) into pack_view, unless a change is not written yet: packs=a,b
 // when the record has the list, then deleted= and off= when they name any.
 void pack_capture(const json::ConfigRecord* saved) {

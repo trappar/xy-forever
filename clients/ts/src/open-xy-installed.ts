@@ -3,6 +3,7 @@
 // last start (logs/status-audio.json and logs/status-gui.json). Reads only, but for letModsLoad; Open-XY owns
 // the formats (its docs/loadable-standard.md, docs/loadable.md for the reasons).
 import type { CallOptions, Client } from './client.ts';
+import { configGet, modSwitchesSupported } from './config.ts';
 import { isXyfError, orMissing } from './errors.ts';
 import {
   FORMAT,
@@ -54,7 +55,11 @@ export interface ModStatus {
 export interface InstalledMods {
   /** One for each .xymod file, in the OP-XY's order. */
   readonly files: readonly ModFile[];
+  /** With the switches in waiting made. */
   readonly settings: ModSettings;
+  /** The mods the OP-XY's next boot turns on (true) or off, by ID (switchMods); null: an XY Forever that keeps none, and
+   * changes the settings at once. */
+  readonly waiting: ReadonlyMap<string, boolean> | null;
   /** @internal The audio and the GUI processor's status; null: not written yet, or unreadable. */
   readonly audio: ModStatus | null;
   /** @internal */
@@ -214,7 +219,13 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
       files.push({ ...modFile(id, size, new Uint8Array()), problem: "The file can't be read." });
     }
   }
-  const settings = readSettings((await readStored(client, options)).from);
+  const waiting = modSwitchesSupported(client) ? (await configGet(client, options)).mods : null;
+  const stored = readSettings((await readStored(client, options)).from);
+  const turned = new Set(stored.on);
+  for (const [id, on] of (stored.state !== 'newer' && waiting) || [])
+    if (on) turned.add(id);
+    else turned.delete(id);
+  const settings = { ...stored, on: turned };
   const audio = modStatus(await read(`${OPEN_XY_ROOT}/logs/status-audio.json`));
   const gui = modStatus(await read(`${OPEN_XY_ROOT}/logs/status-gui.json`));
   const crashed = [audio, gui].some((status) => [...(status?.rows.values() ?? [])].some((row) => row.reason === 24));
@@ -225,7 +236,7 @@ export async function installedMods(client: Client, options: CallOptions = {}): 
   const starting: (Uint8Array | null)[] = [];
   for (const path of STARTING) starting.push(await read(path));
   const held = modsHeld(starting, await read(CRASH));
-  return { files, settings, audio, gui, skipped, held };
+  return { files, settings, waiting, audio, gui, skipped, held };
 }
 
 /** @internal The mods turned on at Open-XY's last start; null: it has not started yet, or left no readable status. */

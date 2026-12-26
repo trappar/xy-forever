@@ -23,11 +23,12 @@ uint32_t remote_view(ConfigView& v) {
     if (code != s_ok) return code;
     const char* base = config_startup();
     v.record = rec.state == xg::present ? 1u : 0u;
-    v.count = v.flags = v.mods_bytes = 0;
+    v.count = v.flags = 0;
     v.saving = 0;
     v.base = base ? base : "";
     v.generation = "";
-    v.mods = 0;
+    v.mods = switches_view;
+    v.mods_bytes = xyf_core::text::length(switches_view);
     v.packs = pack_view; // as read just now, or a change not written yet
     v.packs_saving = pack_gave_up() ? 2u : ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u;
     return s_ok;
