@@ -8,3 +8,5 @@ export { MAX_XYMOD, checkMods, enableMods, readXymod, sendMods, setMods } from '
 export { installedMods, letModsLoad, loaderMissing, modProblems, onAtLastStart } from './open-xy-installed.ts';
 export type { InstalledMods, ModFile } from './open-xy-installed.ts';
 export { OPEN_XY_ROOT } from './paths.ts';
+export { findOldMods, removeOldMods } from './old-mods.ts';
+export type { OldModList, OldMods } from './old-mods.ts';

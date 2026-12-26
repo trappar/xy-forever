@@ -7,7 +7,7 @@ import type { InstalledMods } from 'xy-forever/app';
 import { modSettings } from 'xy-forever/test/open-xy-build.ts';
 import { useConnection } from '@/link/connection.ts';
 import { queryClient } from '@/link/device.ts';
-import { switchMod } from '@/manage/mods.ts';
+import { modChanged, modsAdded, switchMod } from '@/manage/mods.ts';
 import { notice } from '@/app/notice.ts';
 
 vi.mock('@/app/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
@@ -77,4 +77,24 @@ it('a switch that is not saved goes back, with one line', async () => {
   await settled();
   expect([writes, shown()]).toEqual([[], ['dust']]);
   expect(vi.mocked(notice).mock.calls.filter(([, kind]) => kind === 'error')).toHaveLength(1);
+});
+
+it("before Open-XY's first start only what was switched here is a change; after one, what differs from it", async () => {
+  const { release } = device();
+  release();
+  const { client } = useConnection.getState();
+  const mods = () => queryClient.getQueryData<InstalledMods>(['mods'])!;
+  const changed = (from: InstalledMods = mods()) =>
+    ['dust', 'halo', 'silt'].filter((id) => modChanged(client, from, id));
+  expect(changed()).toEqual([]); // dust: added, no more
+  switchMod('dust', false);
+  switchMod('halo', true);
+  await vi.waitFor(() => expect(changed()).toEqual(['dust', 'halo']));
+  switchMod('dust', true);
+  await vi.waitFor(() => expect(changed()).toEqual(['halo']));
+  await settled();
+  const rows = new Map([['silt', { state: 'active', reason: 0, detail: '', crc32: '00000000' }]]);
+  expect(changed({ ...mods(), audio: { rows } } as unknown as InstalledMods)).toEqual(['dust', 'halo', 'silt']);
+  modsAdded(client!, ['halo']); // its file added again, which turns it on
+  expect(changed()).toEqual([]);
 });

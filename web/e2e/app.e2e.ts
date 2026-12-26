@@ -5,7 +5,7 @@
 // private folder of xyf_dev/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
@@ -826,6 +826,63 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
   } finally {
     await page.close();
     rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('Mods: the files an older Open-XY left in content/ are offered and removed, everything else stays', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const at = (path: string) => join(simRoot, 'content', path);
+  const put = (path: string, data: string) => {
+    mkdirSync(dirname(at(path)), { recursive: true });
+    writeFileSync(at(path), data);
+  };
+  const listed = () =>
+    readdirSync(at(''), { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => join(e.parentPath, e.name).slice(at('').length + 1))
+      .sort();
+  // as Open-XY 0.0.7 and 0.0.8 wrote them: each matches the published list
+  const preset = (type: string, params?: number[]) =>
+    `${JSON.stringify({ ...(params && { params }), platform: 'OP-XY', type, version: 1 }, null, 2)}\n`;
+  const old = {
+    'aux_presets/cv/init.json': preset('cv'),
+    'aux_presets/conductor/init.json': preset('conductor', [1366, 2340, 2729, 16384, 13107, 12288, 0, 9830]),
+    'aux_presets/conductor/jazz.json': preset('conductor', [15017, 2340, 24575, 16384, 24575, 12288, 18022, 13107]),
+    'aux_presets/omnifilter/open.json': preset('omnifilter', [32767, 0, 0, 16384, 0, 0, 0, 0]),
+  };
+  const kept = {
+    'aux_presets/omnifilter/warm.json': preset('omnifilter', [1, 2, 3, 4, 5, 6, 7, 8]), // changed
+    'presets/fm2op/mine.json': '{"mine":1}',
+    'dlc/a-pack/aux_presets/cv/init.json': preset('cv'),
+    'user/aux_presets/cv/init.json': preset('cv'),
+  };
+  const before = listed();
+  // firmware the earlier tests added is set aside: what one uses, or may use, is not offered
+  const library = join(simRoot, 'xy-forever/firmware');
+  const aside = `${simRoot}-aside`;
+  const others = readdirSync(library).filter((id) => id !== 'opxy-121');
+  mkdirSync(aside, { recursive: true });
+  for (const id of others) renameSync(join(library, id), join(aside, id));
+  for (const [path, data] of Object.entries({ ...old, ...kept })) put(path, data);
+  const page = await newPage();
+  try {
+    await page.goto(appUrl(`?sim=${simPort}`));
+    await nav(page, 'Mods').click({ timeout: 20_000 });
+    const line = page.getByTestId('old-mods');
+    await expect(line).toContainText('An older Open-XY left 4 mod files that nothing uses.', { timeout: 20_000 });
+    await line.getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByTestId('mods-status')).toHaveText('Removed 4 mod files. 1 changed file stayed in place.', {
+      timeout: 20_000,
+    });
+    await expect(line).toHaveCount(0);
+    expect(listed()).toEqual([...before, ...Object.keys(kept)].sort());
+    expect(existsSync(at('aux_presets/conductor'))).toBe(false);
+  } finally {
+    await page.close();
+    for (const id of others) renameSync(join(aside, id), join(library, id));
+    rmSync(aside, { recursive: true, force: true });
+    for (const folder of ['aux_presets', 'presets/fm2op', 'dlc/a-pack', 'user/aux_presets'])
+      rmSync(at(folder), { recursive: true, force: true });
   }
 });
 

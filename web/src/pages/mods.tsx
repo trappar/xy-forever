@@ -13,8 +13,10 @@ import {
   modProblems,
   onAtLastStart,
   readXymod,
+  removeOldMods,
   sendMods,
 } from 'xy-forever/app';
+import type { OldMods } from 'xy-forever/app';
 import { Button } from '@/components/ui/button.tsx';
 import {
   ChooseFile,
@@ -28,8 +30,9 @@ import {
 } from '@/components/kit.tsx';
 import { useSending } from '@/lib/use-sending.ts';
 import { useLibrary } from '@/manage/data.ts';
-import { switchMod, useMods } from '@/manage/mods.ts';
+import { modChanged, modsAdded, oldModList, switchMod, useMods, useOldMods } from '@/manage/mods.ts';
 import { reread } from '@/manage/shown.ts';
+import { useConnection } from '@/link/connection.ts';
 import { device, errorText, linkLost, useAction } from '@/link/device.ts';
 
 interface Refusal {
@@ -39,6 +42,11 @@ interface Refusal {
 
 const KINDS: Record<string, string> = { sample: 'sampler' };
 const sentence = (text: string): string => `${text[0]!.toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
+
+const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
+/** What an older Open-XY left: its files, or the empty folders of a removal cut short. */
+const oldCount = ({ files, folders }: OldMods): string =>
+  files.length ? count(files.length, 'mod file') : count(folders.length, 'empty mod folder');
 
 /** The mods in files by ID, each checked, and the files that are none. */
 async function checkFiles(files: readonly File[]) {
@@ -64,6 +72,7 @@ export default function ModsPage() {
   const modsQuery = useMods();
   const { data } = modsQuery;
   const library = useLibrary().data;
+  const client = useConnection((s) => s.client);
   const { sending, sendingAt, sent } = useSending();
   const [refused, setRefused] = useState<Refusal[]>([]);
   const [done, setDone] = useState('');
@@ -91,6 +100,7 @@ export default function ModsPage() {
       );
       if (!packages.size) return;
       const on = await enableMods(client, packages.keys());
+      modsAdded(client, packages.keys());
       const names = packages.size === 1 ? mods.get([...packages.keys()][0]!)!.file : `${packages.size} mods`;
       setDone(
         `${names} ${packages.size === 1 ? 'is' : 'are'} on your OP-XY${on ? '.' : ', but not turned on: its mod settings are from a newer Open-XY.'}`,
@@ -109,7 +119,27 @@ export default function ModsPage() {
     await reread('mods', 'files');
     setDone('Mods load again the next time Open-XY starts.');
   });
-  const working = add.isPending || letLoad.isPending;
+  const removeOld = useAction(async () => {
+    setDone('');
+    const client = device();
+    const title = 'Removing old mod files';
+    sendingAt(title, 0);
+    try {
+      const gone = await removeOldMods(client, await oldModList(), {
+        onProgress: (done, total) => sendingAt(title, done / total),
+      });
+      setDone(
+        `Removed ${oldCount(gone)}.${gone.changed ? ` ${count(gone.changed, 'changed file')} stayed in place.` : ''}`,
+      );
+    } catch (error) {
+      throw linkLost(client, error, 'removing old mod files') ?? error;
+    } finally {
+      if (client.connected) await reread('old-mods', 'space', 'files');
+      sent();
+    }
+  });
+  const old = useOldMods(!!data).data;
+  const working = add.isPending || letLoad.isPending || removeOld.isPending;
   const take = (_first: File, files: File[]): void => add.mutate(files);
   const drop = useFileDrop(take, !working);
   if (!data)
@@ -125,7 +155,6 @@ export default function ModsPage() {
   const before = onAtLastStart(data);
   const newer = settings.state === 'newer';
   const files = data.files.toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
-  const changed = (id: string): boolean => !newer && settings.on.has(id) !== (before?.has(id) ?? false);
   const noLoader = library && loaderMissing(library.entries, before !== null);
 
   return (
@@ -234,7 +263,7 @@ export default function ModsPage() {
                     <td className="py-2.5">
                       <Switch
                         on={on}
-                        changed={changed(mod.id)}
+                        changed={modChanged(client, data, mod.id)}
                         label={`${mod.name} on`}
                         disabled={working || newer || (!on && mod.problem !== null)}
                         onChange={(next) => switchMod(mod.id, next)}
@@ -255,6 +284,15 @@ export default function ModsPage() {
               })}
             </tbody>
           </table>
+        )}
+        {old && old.files.length + old.folders.length > 0 && (
+          // last: it comes after the mods are read and must not move them
+          <div data-testid="old-mods" className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <p className="m-0">An older Open-XY left {oldCount(old)} that nothing uses.</p>
+            <Button disabled={working} onClick={() => removeOld.mutate()}>
+              Remove
+            </Button>
+          </div>
         )}
       </div>
     </div>

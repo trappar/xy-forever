@@ -49,6 +49,7 @@ directly and XY Forever's menu no longer opens. It also leaves its catalog in yo
 1. Install XY Forever again from the website. Your library and settings are kept, and the next start puts your
    firmware's own catalog back.
 2. To run that build, add it as a ZIP as above and pick it under **Startup**.
+3. Its mods' files stay in your content. The website's [Mods page](website.md#mods) offers to remove them.
 
 ## Switching between Open-XY and stock
 

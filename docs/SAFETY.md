@@ -64,7 +64,8 @@ What XY Forever's code guarantees; changing one is a design change.
   Own jobs are narrower (`storage_server::own_area`: never `user/`; `firmware.version`; `open-xy/settings.json`). Content jobs write only
   listed paths, never `dlc/` or `user/`. A factory switch removes a previous asset only when its live
   name still aliases the recorded blob. Collection applies the same check to unreferenced aliases, including
-  the factory catalog. See [content state](storage/content-state.md).
+  the factory catalog. See [content state](storage/content-state.md). The clients delete a file XY Forever didn't
+  create only when asked: an [old Open-XY mod's](storage/old-mod-files.md), byte for byte as published.
 - **Depth**: no file over 6 folders below `/yaffs2`; deeper hangs Track 5 after dev MTP.
   Deletes work at any depth ([details](storage/layout.md)).
 

@@ -9,6 +9,7 @@ reports and the saved configuration. These pages give each file's format and the
 - [State files](storage/state.md): the A/B state slots, the saved configuration
 - [Stock recovery](storage/stock-recovery.md) covers verified OS and shared factory files.
 - [Content state](storage/content-state.md): `content-state.json`, the content switch and its repair
+- [Old mod files](storage/old-mod-files.md): what Open-XY installs left in `content/`, how it is recognised and removed
 - [Content jobs](storage/jobs.md): durable intent, automatic menu/service replay, missing-source undo and inspection
 - [The first start's setup](storage/onboarding.md): a fresh install's setup in the menu, its steps, `onboarding.json`, resume
 - [The content set](storage/content-set.md): a base's `content.sha256` from the live content; the previous OS kept

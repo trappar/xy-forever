@@ -5,7 +5,7 @@ import { notice } from '@/app/notice.ts';
 
 /** After a change: what the pages and the sidebar show, read again (files: every folder the Files page listed). */
 export const reread = (
-  ...keys: ('packs' | 'firmware' | 'space' | 'device' | 'files' | 'settings' | 'mods')[]
+  ...keys: ('packs' | 'firmware' | 'space' | 'device' | 'files' | 'settings' | 'mods' | 'old-mods')[]
 ): Promise<void[]> => Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
 type Shown = 'packs' | 'firmware' | 'settings' | 'mods';

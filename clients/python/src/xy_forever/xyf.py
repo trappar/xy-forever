@@ -771,6 +771,37 @@ def settings(args, out=print, connect=None):
     return session(name, args, work, out, connect or checked_connect)
 
 
+# -- xyf old-mods ---------------------------------------------------------------------------------------
+def old_mods(args, out=print, connect=None):
+    """Finds the mod files an older Open-XY install left in content/; --remove deletes them."""
+    from xy_forever import old_mods as om
+
+    name = 'xyf old-mods'
+
+    def work(dev, detail):
+        try:
+            old, folders, changed = (om.remove if args.remove else om.find)(dev, om.published())
+        except Refused as error:
+            out('%s: failed: %s' % (name, error))
+            return 1
+        for path in old or folders:
+            detail('content/' + path)
+        if not old and not folders:
+            out('%s: no unused files from an older Open-XY' % name)
+        elif args.remove:
+            out('%s: removed %s' % (name, om.counted(old, folders)))
+        else:
+            out(
+                '%s: an older Open-XY left %s that nothing uses. --remove deletes them.'
+                % (name, om.counted(old, folders))
+            )
+        if changed:
+            out('%s: %d changed file%s stay%s' % (name, changed, *(('', 's') if changed == 1 else ('s', ''))))
+        return 0
+
+    return session(name, args, work, out, connect or checked_connect)
+
+
 # -- the command line ---------------------------------------------------------------------------------
 def parser():
     p = argparse.ArgumentParser(
@@ -868,7 +899,14 @@ def parser():
     st.add_argument(
         '--yes', action='store_true', help='needed for usb mtp_only, which turns serial off (no tool reaches the OP-XY)'
     )
-    for command in (s, a, d, lg, m, st, r):
+    o = sub.add_parser(
+        'old-mods',
+        help='find the mod files an older Open-XY install left on the OP-XY, or remove them',
+        description='Find the files older Open-XY installs copied into content/ that no firmware in the library uses. '
+        'Only files exactly as Open-XY published them count: changed ones stay. --verbose names each file.',
+    )
+    o.add_argument('--remove', action='store_true', help='delete them, and the folders left empty')
+    for command in (s, a, d, lg, m, st, r, o):
         command.add_argument(
             '--wait', type=float, default=600.0, metavar='S', help='seconds to wait for the OP-XY (default 600)'
         )
@@ -882,7 +920,8 @@ def main(argv=None):
             stream.reconfigure(errors='replace', line_buffering=True)
     args = parser().parse_args(argv)
     commands = {'stock-os': stock_os, 'add': add_firmware_zip, 'dev': dev, 'logs': logs, 'menu': menu}
-    return dict(commands, settings=settings, recovery=stock_recovery)[args.command](args)
+    commands |= {'settings': settings, 'recovery': stock_recovery, 'old-mods': old_mods}
+    return commands[args.command](args)
 
 
 if __name__ == '__main__':

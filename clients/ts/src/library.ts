@@ -276,7 +276,7 @@ export function firmwareName(entry: Pick<BaseEntry, 'name' | 'kind' | 'version'>
 /** An entry's kind as its record names it, read across the rename: 'user' is today's custom, and the 'custom' 0.4.0
  * wrote for previous and upgrade is today's unverified (as target/boot/library.hpp reads them). Both can go after the
  * next release. */
-const storedKind = (id: string, kind: string): string =>
+export const storedKind = (id: string, kind: string): string =>
   kind === 'user' ? 'custom' : kind === 'custom' && (id === 'previous' || id === 'upgrade') ? 'unverified' : kind;
 
 /** Official updates in the inbox, one per version. Never treat an unverified preview as installed. */

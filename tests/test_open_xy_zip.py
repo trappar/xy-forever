@@ -178,7 +178,7 @@ class TestOpenXyZip(unittest.TestCase):
             def read_all(self, path, limit):
                 return 0, record
 
-        kinds = {i: f['kind'] for i, f in open_xy_zip._library_entries(Dev())}
+        kinds = {i: f['kind'] for i, f in open_xy_zip.library_entries(Dev())}
         self.assertEqual(kinds, {'previous': 'unverified', 'upgrade': 'unverified', 'user-a': 'custom'})
         self.assertEqual([i for i in kinds if open_xy_zip._replaceable(i, kinds[i])], ['user-a'])
 

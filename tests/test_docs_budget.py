@@ -42,7 +42,7 @@ TREES = {
 # Read on demand (bytes). SAFETY is over LEAF and stays whole on purpose: it is binding and must be read in full
 # before device work.
 CAPS = {
-    'docs/SAFETY.md': 10200,
+    'docs/SAFETY.md': 10400,
 }
 
 # Files outside docs/ whose relative links must resolve.
