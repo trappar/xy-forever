@@ -37,7 +37,7 @@ xy-forever`, whose `.d.ts` files are the same version's.
 | Putting OS 1.2.1 on it | `addFirmwareTfw(client, tfw)`: unpacked while the OP-XY starts its OS, not in the menu. Start it (`startFirmware`), ask the person to come back to the menu, and read again |
 | A whole build | `parseOpenXyZip(zip)`, `addOpenXyFirmware(client, bundle, { name } or { replace: id })`: the firmware and its mods, turned on |
 | Only mods | `readXymod(file)` for the ID, `checkMods(client, ids)`, `sendMods(client, files)`, then `setMods` |
-| Turning mods on or off | `setMods(client, new Map([[id, true]]))`; `false`: the settings are from a newer Open-XY and stay as they are |
+| Turning mods on or off | `switchMods(client, new Map([[id, true]]))`: at the next boot, as in the OP-XY's own menu, where it can be undone. `setMods`, the same call: now. `false`: the settings are from a newer Open-XY and stay as they are |
 | Mods that Open-XY keeps off after crashes | `installedMods(client).held` says so, `letModsLoad(client)` ends it |
 | What starts next, and starting it | `setStartup(client, id)`, `startFirmware(client)` |
 
