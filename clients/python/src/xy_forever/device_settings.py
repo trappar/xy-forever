@@ -73,7 +73,9 @@ def lines(fields):
         v = s['values'][fields[s['name']]]
         out.append(('%-18s %-12s %s' % (s['label'], v['label'], v['doc'])).rstrip())
     if fields['newer']:
-        out.append('settings.json is from a newer XY Forever: these are the defaults, and nothing can be changed.')
+        out.append(
+            'settings.json is from a newer XY Forever: these are the defaults (but ask before control is on), and nothing can be changed.'
+        )
     elif fields['saving']:
         out.append('Not saved yet: %s.' % SAVING[fields['saving']])
     return out

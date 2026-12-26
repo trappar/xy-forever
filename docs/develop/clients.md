@@ -69,9 +69,9 @@ The machine-readable specification is [`protocol/v1.json`](../../protocol/v1.jso
 header and both clients are generated from it, and
 [`protocol/v1.conformance.json`](../../protocol/v1.conformance.json) holds conformance cases for a new client.
 
-Changes on the device ask first: unless the owner turned **ask before control** off, the OP-XY asks them to allow a
-computer's first command. Writes, deletes and firmware or pack changes change someone's instrument, so a tool should
-say what it will do before it does it.
+The OP-XY doesn't ask its owner before a computer controls it, unless they turned **ask before control** on (off by
+default): then it asks them to allow a computer's first command. Writes, deletes and firmware or pack changes change
+someone's instrument, so a tool should say what it will do before it does it.
 
 ## Without a device
 

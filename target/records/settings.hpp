@@ -11,7 +11,8 @@
 // The record, /yaffs2/xy-forever/settings.json (schema xy-forever.settings, version 1; unknown fields ignored, a missing
 // or invalid field its default):
 //   "confirm": true|false  Ask before USB control: the first serial command of a connection makes the device ask
-//                          whether to trust the computer (usb_menu_entry.cpp)
+//                          whether to trust the computer (usb_menu_entry.cpp); default false. A file that is there
+//                          and cannot be read or parsed (a newer one too) reads as true (unreadable).
 //   "power_on": "play"|"always"   Menu at power-on: with PLAY held (default) or always
 //   "usb": "mtp_serial"|"mtp_only"|"serial"   USB mode in the menu: the menu always starts MTP + serial as
 //                          one composite device and never changes it within a boot; the mode turns each on or off in our
@@ -22,8 +23,8 @@
 //                          gives way to the bouncing mark (saver.hpp), or off; default 1.
 //   "workspaces": true|false   Per-firmware workspace swapping: keep workspace.{xy,oxy} per library entry;
 //                          default true.
-// A higher schema_version is a newer XY Forever's record: it reads as the defaults with newer set (the page says so and
-// changes nothing); anything else unreadable: the defaults.
+// A higher schema_version is a newer XY Forever's record: it reads as unreadable with newer set (the page says so and
+// changes nothing); anything else unreadable: the defaults, but Ask before USB control on. No file: the defaults.
 // Replaced as config.json is.
 // No record (absent or unreadable): the defaults, confirm on; the simulator and tests seed confirm off.
 // Readers: B's menu (usb_menu settings_load, through A) and A at each check of the default (file_boot a_power_on:
@@ -45,12 +46,18 @@ struct Record {
     uint32_t confirm, power_on, usb, newer, saver, workspaces;
 };
 static inline void defaults(Record& r) {
-    r.confirm = 1;
+    r.confirm = 0;
     r.power_on = power_play;
     r.usb = usb_mtp_serial;
     r.newer = 0;
     r.saver = saver_1;
     r.workspaces = 1;
+}
+// A settings.json that is there and says nothing this build can read: the defaults, but it may have asked to be
+// asked, so Ask before USB control stays on.
+static inline void unreadable(Record& r) {
+    defaults(r);
+    r.confirm = 1;
 }
 static const char* const saver_values[saver_modes] = {"1", "2", "5", "10", "off"};
 static const char* const usb_values[usb_modes] = {"mtp_serial", "mtp_only", "serial"};
@@ -72,10 +79,11 @@ static inline void parse(char* text, uint32_t length, Record& r) {
     json_t pool[json::small_count];
     const json::Document d = json::parse_in_place(text, length, pool, json::small_count, json::settings_schema);
     if (d.status != json::ok) {
+        unreadable(r);
         r.newer = json::schema_version(d) > 1 ? 1u : 0u;
         return;
     }
-    bool confirm = true;
+    bool confirm = false;
     if (json::bool_value(json::get(d.root, "confirm"), confirm)) r.confirm = confirm ? 1u : 0u;
     static const char* const power_values[] = {"play", "always"};
     r.power_on = word(json::text_field(d.root, "power_on"), power_values, 2, power_play);

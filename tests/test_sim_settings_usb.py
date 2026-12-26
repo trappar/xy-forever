@@ -169,10 +169,34 @@ class SettingsOverUsb(T.Driver, unittest.TestCase):
         dev.t.close()
         code, said = self.xyf()
         self.assertEqual(
-            said[-1], 'settings.json is from a newer XY Forever: these are the defaults, and nothing can be changed.'
+            said[-1],
+            'settings.json is from a newer XY Forever: these are the defaults (but ask before control is on), and nothing '
+            'can be changed.',
         )
         self.sim.advance(2000)
         self.assertEqual((self.dir / 'yaffs2/xy-forever/settings.json').read_bytes(), NEWER)
+
+    @pytest.mark.sim
+    def test_ask_before_control_is_off_unless_settings_json_says_otherwise(self):
+        """Kept: the default, as an OP-XY updated from an XY Forever that asked by default finds it: no settings.json,
+        or one without confirm, asks nothing; true asks, and so does a file that cannot be parsed."""
+        head = b'{"schema":"xy-forever.settings","schema_version":1'
+        for name, settings, asks in (
+            ('no file', False, False),
+            ('no confirm', head + b',"saver":"5"}\n', False),
+            ('confirm false', head + b',"confirm":false}\n', False),
+            ('confirm true', head + b',"confirm":true}\n', True),
+            ('broken', head + b',"confirm":fal', True),
+            ('empty', b'', True),
+        ):
+            with self.subTest(name):
+                self.tearDown()
+                T.SimulatorTest.setUp(self, settings=settings, ask=True)
+                dev = self.connect()
+                self.assertIn(';confirm=%d;' % asks, dev.hello()[1])
+                code, _ = dev.once(P.ids.SETTINGS_GET, struct.pack('<I', 1))
+                self.assertEqual(code, P.ids.S_WAITING if asks else P.ids.S_OK)
+                self.assertEqual(self.lines('trust: asks'), [''] if asks else [])
 
     @pytest.mark.sim
     def test_usb_is_refused_until_the_settings_are_read_after_a_storage_repair(self):

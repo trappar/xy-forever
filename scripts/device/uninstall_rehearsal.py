@@ -12,7 +12,7 @@ Each loop: boot.uninstall_start; its stage lines followed in job.status until th
 (onboarding.json "done"); then the checks: the entry of the OS the uninstall restored (OS 1.2.1, or the previous OS
 when no stock copy was there: the first start adopts it back from the root os.ldr), the default a library entry, the
 content as the default needs it (official, or installed for it), the rehearsal's line in the menu log. settings.json is read before the first loop and written back after each first
-start (the first start writes the defaults, whose Ask before USB control would ask the next computer). --screens DIR
+start (the uninstall removes it). --screens DIR
 keeps the screen at each new stage line (screen.read, PNG), for work on the uninstall's screens. Exit 1 when a loop
 failed.
 

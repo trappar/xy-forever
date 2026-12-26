@@ -192,7 +192,8 @@ bool settings_load() {
         code = file_client::read_file(xs::old_path, 0, false, reinterpret_cast<uint8_t*>(text), xs::max_text, bytes,
                                       mounted);
     if (code == P::s_ok) xs::parse(text, bytes, settings_record);
-    else xs::defaults(settings_record); // absent or unreadable: the defaults
+    else if (code == P::s_not_found) xs::defaults(settings_record);
+    else xs::unreadable(settings_record);
     stored_power_on = settings_record.power_on;
     stored_usb = settings_record.usb; // nothing marked
     stored_confirm = settings_record.confirm;
