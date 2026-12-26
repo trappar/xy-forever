@@ -41,6 +41,9 @@ xy-forever = "xy_forever.xyf:main" # the same: `uvx xy-forever dev ...` and `pip
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "version.py" }] # `uv run` in a checkout takes a new version
+
 [tool.hatch.version]
 source = "code"
 path = "version.py"

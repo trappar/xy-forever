@@ -9,7 +9,6 @@ import test_sim_content_switch as CS
 
 from xy_forever import device_jobs as MS
 from xy_forever import native_json, package_records
-from xyf_dev import sim
 
 Switch, UNAVAILABLE, content, LIB = CS.Switch, CS.UNAVAILABLE, CS.content, CS.LIB
 
@@ -71,8 +70,7 @@ class Recovery(Switch, unittest.TestCase):
         want = dict(target=previous, official=True) if undo else dict(target=target)
 
         def power_on_snapshot(cut_after=None):
-            shutil.rmtree(self.root)
-            sim.copy_seed(snapshot, self.root)
+            self.replace_disk(snapshot)
             cuts = self.sim.status()['cuts']
             if cut_after:
                 self.sim.set('cut_after', cut_after)

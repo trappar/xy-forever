@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img alt="The XY Forever menu on the OP-XY's screen: firmware Open-XY 0.0.8, content, settings, boot" src="web/src/assets/menu-open-xy.png" width="480">
+  <img alt="The XY Forever menu on the OP-XY's screen: firmware Open-XY 0.0.8, content, mods, settings, boot" src="web/src/assets/menu-open-xy.png" width="480">
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@ one boots.
 - **The bootloader is never touched.** XY Forever is loaded by the OP-XY's own 1.2.1 bootloader, so holding COM at
   power-on still reaches teenage engineering's recovery menu.
 - **Manage it from your browser.** The [website](https://xy-forever.trappar.com) installs XY Forever, adds and
-  removes firmware, turns sound packs on and off, updates XY Forever and uninstalls it.
+  removes firmware, turns sound packs and Open-XY's mods on and off, updates XY Forever and uninstalls it.
 - **Built for developers too.** `xyf` sends a firmware build to the OP-XY and boots it from your terminal, with no
   hands on the device.
 
@@ -49,8 +49,8 @@ one boots.
 | | |
 |---|---|
 | [Install](docs/guide/install.md) | What you need, installing from the website, and what the first start does |
-| [The menu](docs/guide/menu.md) | Keys and knobs, picking firmware, sound packs, settings |
-| [The website](docs/guide/website.md) | Firmware, content, files, updates and uninstall from your browser |
+| [The menu](docs/guide/menu.md) | Keys and knobs, picking firmware, sound packs, mods, settings |
+| [The website](docs/guide/website.md) | Firmware, content, mods, files, updates and uninstall from your browser |
 | [Open-XY](docs/guide/open-xy.md) | Using XY Forever alongside Open-XY, and installing new Open-XY builds |
 | [Troubleshooting](docs/guide/troubleshooting.md) | When something goes wrong, going back to stock, uninstalling, reporting a problem |
 
