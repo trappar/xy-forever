@@ -4,9 +4,11 @@ Covers every command the product build answers, the HELLO, a device pass and eac
 Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import contextlib
+import functools
 import hashlib
 import io
 import json
+import operator
 import re
 import socket
 import struct
@@ -62,6 +64,23 @@ BOOT_REQUESTS = [
     if (c, o) in ((PARTITION_CLASS, 0x18), (SECTOR_CLASS, 0x11), (SECTOR_CLASS, 0x12))
 ]
 REFUSED_RAW = [r for r in RAW_LAYER if r not in BOOT_REQUESTS]
+
+
+def full_memory(image):
+    """Stock 1.2.1's os.ldr with the greet's code and flag moved as Open-XY's full memory moves them (its
+    profiles/opxy-1.2.1-full-memory.json): the blocks that hold them, and the flag's address in the instruction."""
+    out, at = bytearray(image), 0
+    while at < len(image):
+        code, target, count, _ = struct.unpack_from('<4I', image, at)
+        for address, delta in ((0x8D57ABC4, 0x8229C000 - 0x8D4D0380), (0x840068AC, 0x80100000 - 0x84000000)):
+            if target <= address < target + count:
+                struct.pack_into('<I', out, at + 4, target + delta)
+                out[at + 2] = 0
+                out[at + 2] = functools.reduce(operator.xor, out[at : at + 16])  # the header's checksum
+                if address == 0x8D57ABC4:
+                    struct.pack_into('<H', out, at + 16 + address - target + 4, 0x8010)
+        at += 16 + (0 if code & 0x100 else count)
+    return bytes(out)
 
 
 def raw_path(path):
@@ -282,6 +301,32 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.restarted(boots)
         usb = host.decode_status(self.connect().call(P.STATUS)[1])['usb_service']
         self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))
+        self.assertEqual(usb['boot_marker'], dict(reason='0x800', greet='set'))
+
+    @pytest.mark.sim
+    def test_a_greet_opens_the_menu_from_full_memory_too(self):
+        """Open-XY's full memory moves the stock OS, the greet's code and flag with it: a host's greet opens the menu
+        there too, and a restart without one starts the OS again."""
+        self.sim.stop()
+        folder = self.dir / 'yaffs2/xy-forever/firmware/opxy-121'
+        image = full_memory(sim.STOCK_OS.read_bytes())
+        (folder / 'os.ldr').write_bytes(image)
+        (folder / 'manifest.json').write_bytes(sim.manifest_document(image, 'Full memory', '1.2.1'))
+        self.sim = sim.Simulator(
+            self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
+        ).start()
+        both_os = lambda s: s['a'] == 'os' and s['b'] == 'os'
+        self.assertEqual(self.connect(startup_ready=True).call(P.CONTINUE)[0], 0)
+        self.wait(both_os, what='the default booted')
+        self.assertEqual(self.sim.control('peek b %d' % 0x8BFFF000)['words'][2:], [0x800, 0x801068AC])
+        boots = self.sim.status()['b_boots']
+        self.assertTrue(self.sim.control('os reboot')['ok'])
+        self.wait(lambda s: s['b_boots'] > boots and both_os(s), what='the default again')
+        self.assertTrue(self.sim.control('os greet')['ok'])
+        boots = self.sim.status()['b_boots']
+        self.assertTrue(self.sim.control('os reboot')['ok'])
+        self.restarted(boots)
+        usb = host.decode_status(self.connect().call(P.STATUS)[1])['usb_service']
         self.assertEqual(usb['boot_marker'], dict(reason='0x800', greet='set'))
 
     # -- the file engine on A, B's checks bypassed ----------------------------------

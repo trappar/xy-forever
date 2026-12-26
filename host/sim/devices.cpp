@@ -19,8 +19,15 @@ namespace {
 std::vector<uint8_t> stock_image;    // {u32 address, u32 bytes, bytes...} records (xyf_dev/sim.py)
 }
 uint32_t driver() { return role ? b_driver : a_driver; }
-uint32_t greet_flag_address() { return xy_forever::usb_menu::greet_sites[0].flag; }
-void os_loaded() { *static_cast<volatile uint8_t*>(host(greet_flag_address())) = 0; }
+uint32_t greet_flag_address(const uint8_t* b_sdram) {
+    using namespace xy_forever::usb_menu;
+    uint32_t marker[4];
+    memcpy(marker, b_sdram + (reboot_marker - 0x80000000u), sizeof(marker));
+    return marker[2] == marker_os ? marker[3] : greet_sites[0].flag;
+}
+void os_loaded() {
+    for (const auto& site : xy_forever::usb_menu::greet_sites) *static_cast<volatile uint8_t*>(host(site.flag)) = 0;
+}
 // The board reads the stock image once, before it forks: each processor's start (power-on or reset) copies it from
 // memory it shares with the board, never reading the file again.
 void read_stock() {

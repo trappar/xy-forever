@@ -77,14 +77,16 @@ static const uint32_t marker_os = 0x800u;
 // 8d57abb8) sets a byte flag to 1 ("enable secret MTP mode until disconnect": it picks the vendor MTP descriptor at the
 // next enumeration). The OS image's own data sets it to 0 at every OS load, so after the OS's reboot (a soft reset:
 // SDRAM kept) it says whether a host greeted. One site per OS family: the store's code bytes and the flag. 1.2.1 and
-// the Open-XY builds made on it: 8d57abc4 R0 = R6, 8d57abc6 B[0x840068ac] = R7 (R7 = 1). 1.2.5 is not confirmed.
+// the Open-XY builds made on it: 8d57abc4 R0 = R6, 8d57abc6 B[0x840068ac] = R7 (R7 = 1). Open-XY's full memory moves
+// both (docs/abi-1.2.1.md there: 8d4d0380 to 8229c000, 84000000 to 80100000). 1.2.5 is not confirmed.
 struct GreetSite {
     uint32_t code;
     uint8_t bytes[10];
     uint32_t flag;
 };
 XYF_SHARED_CONST GreetSite greet_sites[] = {
-    {0x8d57abc4u, {0x06, 0x30, 0x00, 0xd8, 0x00, 0x84, 0xac, 0x68, 0x07, 0x0a}, 0x840068acu}};
+    {0x8d57abc4u, {0x06, 0x30, 0x00, 0xd8, 0x00, 0x84, 0xac, 0x68, 0x07, 0x0a}, 0x840068acu},
+    {0x82346844u, {0x06, 0x30, 0x00, 0xd8, 0x10, 0x80, 0xac, 0x68, 0x07, 0x0a}, 0x801068acu}};
 // Result.greet: the "OS started" marker's flag as this start found it (none: no such marker).
 enum Greet : uint32_t { greet_none = 0, greet_unset, greet_set, greet_refused };
 // config.startup with prepare: b waits up to this long for a's state write of the default to finish.

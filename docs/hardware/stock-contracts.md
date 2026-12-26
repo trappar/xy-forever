@@ -45,7 +45,8 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The storage requests th
   separate stream (`8d575496`). The 1.2.1 bootloader's te-boot also restarts on this message (`88a22b32`).
 - **The greet flag:** command 1 with no payload, `F0 00 20 76 21 40 40 00 01 F7` (op 1 at `8d57abb8`), sets
   `B[0x840068ac] = 1` (`8d57abc6`; "enable secret MTP mode until disconnect": it picks the vendor MTP descriptor at
-  the next enumeration) and answers with the device's identity. The OS image's data holds 0 there (loaded at every OS
+  the next enumeration) and answers with the device's identity. Open-XY's full memory moves both: code `82346844`, flag
+  `0x801068ac`. The OS image's data holds 0 there (loaded at every OS
   start); `8d4d579e` clears it, `8d57a974` sets it from a state machine. The OS resets in two places only
   (`8c0b6fe2`, reason `[0x84017954]`: a host's reboot and its own timed restarts, both `0x14`; `8c0ba1a6`, reason 0 after
   30 s), and its reset `8c04319c` writes no cache back. The bootloader stays in itself for codes `0x0a`, `0x1e`,
