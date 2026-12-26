@@ -7,9 +7,9 @@
 //      off); te-boot answers nothing, so the owner redraws the list (8, then 8) and says "3. dev menu" is there. Who
 //      sees it already goes straight on, with no MIDI at all.
 //   2. Open file transfer from that list (3, then 2 on a Mac or 3 on Windows, taken from the browser's platform), then
-//      send (Mac: the page verifies the stock os.ldr and the free storage over WebUSB, copies our os.ldr and reads it
+//      install (Mac: the page verifies the stock os.ldr and the free storage over WebUSB, copies our os.ldr and reads it
 //      back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
-//   3. Write, then restart: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
+//   3. Finish on the OP-XY: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
 //      cycle starts XY Forever. XY Forever answering ticks "written and started".
 //   4. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
 //      job.status; once it ends the page hands the connection to the app (Manage's Device page) while the OP-XY stays in
@@ -140,7 +140,7 @@ export const POLL_MS = 700,
 export const FAIL_MS = 20_000;
 /** An earlier XY Forever boots OS 1.2.1 after its setup: the link then drops. */
 const STARTED =
-  'Your OP-XY added OS 1.2.1 and is starting it. Switch it off, then on while holding PLAY: this page finds it.';
+  'Your OP-XY added OS 1.2.1 and is starting it. Switch it off, then hold PLAY and switch it on: this page finds it.';
 
 export type InstallFlow = ReturnType<typeof installFlow>;
 
@@ -400,7 +400,7 @@ export function installFlow(deps: InstallDeps) {
             ? {
                 group: 2,
                 title: 'No OP-XY in file transfer yet',
-                detail: 'Press 3, then 2, until your OP-XY shows "mtp mode active". Then send again.',
+                detail: 'Press 3, then 2, until your OP-XY shows "mtp mode active". Then try again.',
               }
             : message === BUSY
               ? { group: 2, title: 'Another app is using your OP-XY', detail: `${message} Nothing was copied.` }
@@ -528,13 +528,13 @@ export function installFlow(deps: InstallDeps) {
             group: 3,
             title: 'No XY Forever answered',
             detail:
-              'If your OP-XY started its usual OS, the write did not happen: hold COM while switching it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
+              'If your OP-XY started its usual OS, the write did not happen: hold COM and switch it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
           }
         : {
             group: 0,
             title: 'No XY Forever found',
             detail:
-              'Hold PLAY while switching your OP-XY on, then find it again. Not installed yet? Follow the steps below.',
+              'Hold PLAY and switch your OP-XY on, then find it again. Not installed yet? Follow the steps below.',
           };
       return;
     }

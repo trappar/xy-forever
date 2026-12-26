@@ -210,7 +210,7 @@ async function handedOff(page: Page, complete: boolean): Promise<void> {
   expect(new URL(page.url()).pathname).toBe('/install/');
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '5');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
-  expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP-XY on');
+  expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY and switch your OP-XY on');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
   const panel = page.getByTestId('installed').getByTestId('recovery');
   if (complete) {
@@ -572,7 +572,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
 
     await expect(page.locator('#page-install')).toHaveAttribute('data-current', '1'); // the install starts over
     await press(page, SEEN);
-    await press(page, 'Send XY Forever');
+    await press(page, 'Install XY Forever');
     await stepIs(page, 3, 'now');
     expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']);
     expect(await step(page, 3).textContent()).toContain('This ticks itself when XY Forever answers'); // this browser connected before
@@ -654,7 +654,7 @@ test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follo
   const page = await open(running!.relay.url, false, { visible: () => visible });
   await stepIs(page, 1, 'now');
   await press(page, SEEN);
-  await press(page, 'Send XY Forever');
+  await press(page, 'Install XY Forever');
   await stepIs(page, 3, 'now');
   expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   await fakes(page, (f) => f.usb.leave()); // 2: leave file transfer
@@ -708,7 +708,7 @@ test('from Open-XY: installs, through a reload in the middle, and continues to O
   );
   await expect(page.getByRole('button', { name: 'Connect device' })).toHaveCount(0);
   await press(page, SEEN);
-  await press(page, 'Send XY Forever');
+  await press(page, 'Install XY Forever');
   await stepIs(page, 3, 'now');
   await page.reload();
   await stepIs(page, 3, 'now');
@@ -862,7 +862,7 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
     };
   });
   await press(page, SEEN);
-  await press(page, 'Send XY Forever');
+  await press(page, 'Install XY Forever');
   await page.evaluate(() => (window as unknown as { gate: { held: Promise<void> } }).gate.held);
   visible = true; // XY Forever's port appears mid-copy
   await until('the menu', () => listening(sim));

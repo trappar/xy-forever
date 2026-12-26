@@ -205,8 +205,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
       <header className="flex flex-col gap-4">
         <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
         <p className="m-0 max-w-[640px] text-lg text-pretty text-soft">
-          For an <OpXy /> with teenage engineering’s OS 1.2.1. You need this page in Chrome or Edge on a Mac or Windows
-          computer, and a USB-C data cable: no other apps.
+          For an <OpXy /> with teenage engineering’s OS 1.2.1. You need Chrome or Edge on a Mac or Windows computer, and
+          a USB-C data cable.
         </p>
         {from && (
           <p data-testid="from" className="m-0 max-w-[640px] text-lg text-pretty">
@@ -233,7 +233,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border border-line px-6 py-5"
         >
           <p className="m-0 flex-[1_1_420px]">
-            Already have XY Forever? Switch your <OpXy /> on while holding <PlayKey /> and connect it by USB
+            Already have XY Forever? Hold <PlayKey /> and switch your <OpXy /> on. Connect it by USB
             {v.granted || !deps.serial ? ': this page finds it.' : `, then select ${FIND_MY_OP_XY}.`}
           </p>
           {deps.serial && !v.granted && v.release && (
@@ -252,15 +252,15 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           help={help(
             1,
             <p className="m-0">
-              No list? Switch your <OpXy /> off, then keep holding COM while you switch it on. Use a data cable, not a
-              charge-only one.
+              No list? Switch your <OpXy /> off, then hold COM and switch it on. Keep holding until the list shows. Use
+              a data cable, not a charge-only one.
             </p>,
           )}
         />
         <Step
           n={2}
           state={stateOf(v, 2)}
-          title={v.sendsDirectly ? 'Open file transfer, then send' : 'Open file transfer, then copy'}
+          title={v.sendsDirectly ? 'Open file transfer, then install' : 'Open file transfer, then copy'}
         >
           <Dos>
             {v.leftList && (
@@ -294,8 +294,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           </Dos>
           {v.current === 2 && v.sendsDirectly && (
             <p className="m-0 text-sm text-muted-foreground">
-              When your <OpXy /> shows “mtp mode active”, send XY Forever. This page saves the OS file it finds before
-              replacing it.
+              When your <OpXy /> shows “mtp mode active”, install XY Forever. Your current OS file is saved first. You
+              finish in step 3.
             </p>
           )}
           {v.copied && !installed && (
@@ -311,7 +311,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             <div className="flex flex-wrap items-center gap-3">
               {v.sendsDirectly ? (
                 <Button id="mtp-send" variant="default" disabled={v.busy} onClick={f.send}>
-                  {v.busy ? 'Sending…' : 'Send XY Forever'}
+                  Install XY Forever
                 </Button>
               ) : (
                 <>
@@ -369,7 +369,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </>,
           )}
         </Step>
-        <Step n={3} state={stateOf(v, 3)} title="Write, then restart">
+        <Step n={3} state={stateOf(v, 3)} title="Finish on your OP-XY: write, then restart">
           {v.current === 3 && !v.verifiedStock && (
             <p role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
               {v.sendsDirectly ? 'No verified copy of OS 1.2.1 found.' : 'This page can’t verify a manual copy.'} You
@@ -414,7 +414,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                   Switch your <OpXy /> off.
                 </Do>
                 <Do k="COM">
-                  Hold it while switching your <OpXy /> on.
+                  Hold it and switch your <OpXy /> on.
                 </Do>
                 <Do k="3">Open the dev menu.</Do>
                 <Do k="5">Write. Don’t open file transfer this time: os.ldr is already there.</Do>
@@ -431,7 +431,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             <>
               <p className="m-0">Once it writes, never switch off before “firmware written ok!”.</p>
               <p className="m-0">
-                Your usual OS started instead? The write didn’t happen: hold COM while switching on, press 3, then 5.
+                Your usual OS started instead? The write didn’t happen: hold COM and switch it on, press 3, then 5.
               </p>
               {deps.serial && v.granted && (
                 <div>

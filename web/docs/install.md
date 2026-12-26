@@ -3,7 +3,7 @@
 The web app's **Install** page (`src/pages/install.tsx`, `src/install/`), in full; the summary is in
 [the web app's README](../README.md#pages).
 
-It installs XY Forever on a stock OP-XY, no other apps, as one live checklist (`src/install/checklist.ts`): four
+It installs XY Forever on a stock OP-XY, with nothing else to install, as one live checklist (`src/install/checklist.ts`): four
 steps, each ticked when the page sees it happen or the owner says so, with a "Taking a while?" help that opens by itself after 20 s on the
 same step (`src/components/checklist.tsx`). Its wording, MTP FAQ and "start fresh with OS 1.2.1" path come from
 Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) code is Open-XY's `ferret.mjs` and
@@ -15,15 +15,15 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    te-boot confirms nothing, so the owner redraws the list (8 "system menu", 8 "back") and says whether it is there.
    **I see "3. dev menu"** also goes straight on for an OP-XY that has it already, with no MIDI: the only way on in a
    browser without it. Blocked MIDI and an OP-XY that does not answer each say what to do.
-2. **Open file transfer, then send (or copy).** From that list: 3 (dev menu), then 2 (Mac) or 3 (Windows); the computer
-   comes from the browser. A quiet line says how to get the list back, or back to step 1. On a Mac, **Send XY Forever** reads the top folder's
+2. **Open file transfer, then install (or copy).** From that list: 3 (dev menu), then 2 (Mac) or 3 (Windows); the computer
+   comes from the browser. A quiet line says how to get the list back, or back to step 1. On a Mac, **Install XY Forever** reads the top folder's
    `os.ldr` over WebUSB and keeps another OS (not stock 1.2.1, not an XY Forever) as `previous-os.ldr`, read back;
    with no OS kept it checks that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there (by its stock
    1.2.1 size). Then the free storage; it copies our `os.ldr` to the top folder and reads it back: "Copied and read back" ticks. Field Kit, OpenMTP or
    Android File Transfer holding USB shows as an error there, nothing copied. On Windows the owner checks that stock
    file in Explorer (about 2,318 KB; "missing or another size" stops with the official 1.2.1 download), renames
    another OS's `os.ldr` to `previous-os.ldr`, downloads `os.ldr`, drags it in and says so.
-3. **Write, then restart.** 2 leaves file transfer (a Mac ticks it from WebUSB's disconnect event), 5 writes, then
+3. **Finish on the OP-XY: write, then restart.** 2 leaves file transfer (a Mac ticks it from WebUSB's disconnect event), 5 writes, then
    a power cycle. "Written and started" ticks when XY Forever answers. With a port this browser was granted before
    (remembered in `localStorage`, since Chrome lists the port only while it is there), the page connects by itself;
    otherwise **Connect to your OP-XY** opens the chooser. A write that did not happen cannot be seen (the usual OS

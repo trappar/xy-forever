@@ -58,7 +58,7 @@ export interface UpdateStep {
 /** How long the restart is waited for before the owner is asked to switch on holding PLAY; each later try's bound. */
 const RESTART_MS = 20_000;
 export const NOT_BACK =
-  'Your OP-XY did not come back by itself. The update is written and checked. Switch your OP-XY off, then on while holding PLAY: this page reconnects by itself.';
+  'Your OP-XY did not come back by itself. The update is written and checked. Switch your OP-XY off, then hold PLAY and switch it on: this page reconnects by itself.';
 
 export const NOT_CHECKED =
   "The update was written but did not check. Don't switch your OP-XY off or restart it. Install the update again.";

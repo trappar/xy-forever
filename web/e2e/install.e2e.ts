@@ -133,7 +133,7 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await expect(help).toHaveJSProperty('open', true);
   expect(await help.textContent()).toContain('The copy keeps failing?');
 
-  await press(page, 'Send XY Forever');
+  await press(page, 'Install XY Forever');
   await stepIs(page, 2, 'done');
   await stepIs(page, 3, 'now');
   expect(await step(page, 2).textContent()).toContain('Copied and read back');
@@ -171,24 +171,24 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await page.close();
 });
 
-test('Mac: Field Kit holding USB is an error on Send; low storage stops the copy but missing stock only warns', async () => {
+test('Mac: Field Kit holding USB is an error on Install; low storage stops the copy but missing stock only warns', async () => {
   let page = await open('Mac');
   await fakes(page, (f) => (f.usb.held = true));
   await press(page, SEEN);
-  await press(page, 'Send XY Forever');
+  await press(page, 'Install XY Forever');
   await stepIs(page, 2, 'bad');
   expect(await step(page, 2).getByRole('alert').textContent()).toMatch(
     /Another app is using your OP-XY.*Quit Field Kit, OpenMTP or Android File Transfer.*Nothing was copied/,
   );
   await press(page, 'OK');
   await fakes(page, (f) => (f.usb.held = false));
-  await press(page, 'Send XY Forever'); // again, Field Kit quit
+  await press(page, 'Install XY Forever'); // again, Field Kit quit
   await stepIs(page, 2, 'done');
   await page.close();
 
   page = await open('Mac', OK_121, { 'content/op1_factory.json': '{}' });
   await press(page, SEEN);
-  await press(page, 'Send XY Forever');
+  await press(page, 'Install XY Forever');
   await stepIs(page, 3, 'now');
   await expect(step(page, 3)).toContainText('No verified copy of OS 1.2.1 found');
   await expect(step(page, 3)).toContainText('You can continue');
@@ -196,7 +196,7 @@ test('Mac: Field Kit holding USB is an error on Send; low storage stops the copy
 
   page = await open('Mac', OK_121, { [STOCK]: STOCK_SIZE }, 1024 * 1024);
   await press(page, SEEN);
-  await press(page, 'Send XY Forever');
+  await press(page, 'Install XY Forever');
   await expect(page.locator('[data-problem=space]')).toContainText('Not enough free storage');
   await expect(page.locator('[data-problem=space]')).toContainText('1.0 MiB free');
   expect(await fakes(page, (f) => f.usb.find('os.ldr') ?? null)).toBeNull();

@@ -210,7 +210,7 @@ describe('the live checklist', () => {
     expect(usb.reads.length).toBe(reads); // nothing asked of file transfer again
   });
 
-  it('fetches one image before Send, which then starts without a download; none once XY Forever answered', async () => {
+  it('fetches one image before Install, which then starts without a download; none once XY Forever answered', async () => {
     const other = Uint8Array.from(IMAGE, (byte) => byte ^ 1);
     const sha256 = await sha256Hex(other);
     const release = { ...PIN, sha256, image: sha256.slice(0, 8) };
@@ -241,7 +241,7 @@ describe('the live checklist', () => {
     expect(v().since).toBeGreaterThan(first);
   });
 
-  it('Field Kit holding USB is an error on Send; nothing is copied', async () => {
+  it('Field Kit holding USB is an error on Install; nothing is copied', async () => {
     const { flow, usb, v } = setup();
     usb.held = true;
     flow.devMenuSeen(true);

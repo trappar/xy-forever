@@ -240,7 +240,7 @@ function InstalledDialog() {
             <PlayKey large />
             <span>
               <span className="block">
-                Hold PLAY while switching your <OpXy /> on to open the XY Forever menu.
+                Hold PLAY and switch your <OpXy /> on to open the XY Forever menu.
               </span>
               <span className="block text-muted-foreground">Without it, your chosen startup firmware runs.</span>
             </span>
