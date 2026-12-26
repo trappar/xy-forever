@@ -10,6 +10,9 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
 // check. While 0 nothing restarts or leaves the menu, which still runs from RAM and can install again.
 extern U32 boot_whole;
 extern bool uninstall_last; // the last write was an uninstall's: which of the two to repeat
+// An install (1) or uninstall (2) failed and the version before is intact: until the menu took its line (install_note),
+// or the restart that follows carries it (home_reboot).
+extern volatile U32 install_failed;
 void install_commit(); // the stock writer is about to write sector 0: returns for a good image, or when no whole version is left
 void install_mismatch(); // its own read-back found a wrong byte: returns for sector 0's, or when no whole version is left
 void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall);

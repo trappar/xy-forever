@@ -734,6 +734,7 @@ class SimulatorTest(Driver, unittest.TestCase):
         dev = self.reboot_home(dev)
         st = self.storage_phase(dev, 'A mount failed, asking again')
         self.assertEqual((st['a_mount']['result'], st['a_mount']['attempts']), ('mount', 1))
+        self.assertIn("storage: can't open it, trying again", dev.menu_log()[5])  # home's header says it, no line
         self.assertEqual(st['a_mount']['repair'], {'state': 'not needed'})  # 192: only after write_attempt
         self.assertEqual(self.menu_catalog(dev)['items'], [])
         self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], ids.S_STORAGE)
@@ -766,6 +767,7 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.assertGreater(st['a_mount']['denied_writes'], 0)
         self.assertEqual(st['asks'], 2)  # asked again at once (no retry_ms wait)
         self.assertEqual(dev.hello()[0], 0)  # the menu answers during the repair
+        self.assertIn('storage: repairing it after an unclean shutdown', dev.menu_log()[5])
         self.sim.set('unmount_ms', 0)  # the checkpoint ends
         st = self.storage_phase(dev, 'up')
         self.assertEqual(
@@ -1015,7 +1017,7 @@ class SimulatorTest(Driver, unittest.TestCase):
         """Kept: a USB link that stops answering while the menu runs is never silent. Replies that cannot be
         written (an IN urb that never completes) put a line on the menu until one gets out; the next STATUS counts it."""
         dev = self.connect()
-        line = 'menu: usb line: USB: replies are not getting out: reconnect the cable.'
+        line = 'menu: usb line: USB is stuck: reconnect the cable.'
 
         def log():
             return (self.dir / 'log.txt').read_text(errors='replace')

@@ -1,5 +1,6 @@
 """XY Forever screens: host-rendered with the device C++ (no device execution)."""
 
+import functools
 import re
 import unittest
 from pathlib import Path
@@ -165,7 +166,7 @@ class UiScreensTest(unittest.TestCase):
             self.lib.flow_turn(1, 1)
             self.lib.flow_key(P.KNOB1)  # Content
             packs = [(b'Pack %02d' % i, P.PF_OURS | P.PF_ON) for i in range(12)]
-            self.lib.flow_packs(packs, [b'1 MiB', b'every firmware', b'1.0.0', b'TE'], b'1856.0 MiB free', note)
+            self.lib.flow_packs(packs, [b'1.0 MiB', b'1.0.0', b'TE'], b'1,856 MiB free', note)
             self.lib.flow_turn(1, len(packs))  # the last row
             self.lib.flow_draw(self.fb, b'')
             return {
@@ -201,34 +202,129 @@ class UiScreensTest(unittest.TestCase):
             self.assertLessEqual(len(line) * 6 - 1, P.WIDTH - 2 * 16, line)
 
 
+TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'', re.S)
+LOGGED = re.compile(r'\b(say|menu_log_\w+|XYF_SIM_LOG|log|static_assert|log_shown|step_log|progress|page_wait_end)\($')
+
+
+@functools.cache
+def screen_texts():
+    """The string literals of the firmware's screens, messages and progress titles: those of a call that only writes a
+    log left out."""
+    files = [p for d in ('ui', 'boot', 'menu') for p in sorted((ROOT / 'target' / d).glob('*.?pp'))]
+    files += [ROOT / 'target/records/settings.hpp', ROOT / 'target/content/pack_plan.hpp']
+    files += [ROOT / 'target/content/open_xy_mods.cpp', ROOT / 'target/content/open_xy_mods.hpp']
+    texts = []
+    for text in map(Path.read_text, files):
+        calls, at = [], 0
+        for token in TOKEN.finditer(text):
+            code = text[at : token.start()]
+            for paren in re.finditer(r'[()]', code):
+                if paren.group() == '(':
+                    calls.append(bool(LOGGED.search(code[: paren.end()])))
+                elif calls:
+                    calls.pop()
+            at = token.end()
+            said = token.group()[1:-1]
+            if token.group()[0] == '"' and not any(calls) and re.search(r'[A-Za-z]{2}.* |\w ', said):
+                texts.append(said)
+    return texts
+
+
+# Names and figures a message is put together with, and what joins the parts.
+NAMES = re.compile(r'(Open-XY|OP-XY) \d[\d.]*|Douglas Carr|snaps|[\d,.]+ MiB|[ :.,]+')
+
+
+def from_source(said, texts):
+    """Whether the firmware can say this: its texts one after another, with names and figures between them."""
+    parts = {s.strip() for s in texts if s.strip() in said}
+    ends = {0}
+    for at in range(len(said)):
+        if at in ends:
+            ends |= {at + len(s) for s in parts if said.startswith(s, at)}
+            if name := NAMES.match(said, at):
+                ends.add(name.end())
+    return len(said) in ends
+
+
+class Recorder:
+    """The host bindings, keeping each message a preview hands them (which argument it is)."""
+
+    MESSAGE = {'flow_draw': (1,), 'flow_packs': (3,), 'flow_settings': (0,), 'ui_chrome': (2,), 'mods_uninstall': (0,)}
+    MESSAGE |= {'ui_render_end': (2, 3, 4), 'ui_render_lines': (1, 2, 3), 'flow_uninstall_says': (0, 1)}
+    MESSAGE |= {f'flow_{name}': (0,) for name in ('base_note', 'uninstall_note', 'refusal', 'changes_note')}
+    MESSAGE |= {'flow_mods_note': (0,), 'flow_pack_result': (0,), 'mods_progress_title': (0,)}
+
+    def __init__(self, lib, said):
+        self.lib, self.said = lib, said
+
+    def __getattr__(self, name):
+        call = getattr(self.lib, name)
+        if name not in self.MESSAGE:
+            return call
+
+        def recorded(*args):
+            self.said += [args[i].decode() for i in self.MESSAGE[name] if args[i]]
+            return call(*args)
+
+        return recorded
+
+
 class FitTest(unittest.TestCase):
     """Every screen of the product build fits, in the real font: no text the frame had to cut (but a file name not
     read yet, and long mod names beside "didn't load"), none past the screen's edge, and one style: no trailing
     period, no capital first word on any line."""
 
     LONG_MODS = {'mods-121.png', 'mods-121-effects.png'}
-    CUT_ON_PURPOSE = {'content.png', 'content-shift.png', 'content-marked.png'} | LONG_MODS  # opxy_content_x_1_0_0.tfw
+    CUT_ON_PURPOSE = LONG_MODS | {  # opxy_content_x_1_0_0.tfw
+        f'content{state}.png' for state in ('', '-shift', '-marked', '-unusable-refused', '-no-space', '-not-saved')
+    }
+
+    # Texts for a computer, the menu log or a page's title: never a line of the screen.
+    NOT_A_LINE = re.compile(
+        r'no menu: |FAILED: error |\\n|\.global|\.size|\.type'  # the log's reasons, assembly, JSON
+        r"|The base is not |Another firmware's content |Another base is saved |This XY Forever has no mods"  # a host's
+    )
 
     def test_every_screen_fits(self):
-        lib = P.build()
-        cuts = P.product_previews(lib, P.framebuffer(lib))
+        """Nothing is cut, no fixed message falls to the small face, and every message is the firmware's own."""
+        lib, said, small = P.build(), [], {}
+        cuts = P.product_previews(Recorder(lib, said), P.framebuffer(lib), small=small)
         self.assertGreater(len(cuts), 40)
+        self.assertEqual([n for n, lines in small.items() if lines], [])
+        texts = screen_texts()
+        self.assertEqual([s for s in dict.fromkeys(said) if not from_source(s, texts)], [])
+        for said in ('OP-XY 1.2.1 stays: uninstall needs it.', 'OS differs from OP-XY 1.2.1'):  # no text of its
+            self.assertFalse(from_source(said, texts))
         self.assertEqual({n: c for n, c in cuts.items() if c and n not in self.CUT_ON_PURPOSE}, {})
         self.assertTrue(all(cuts[n] for n in self.CUT_ON_PURPOSE))
         self.assertEqual([cuts[n] for n in self.LONG_MODS], [7, 7])  # each row's name, nothing after it
 
+    def test_messages_keep_one_style(self):
+        """Every text of the firmware's that can reach the screen: "can't" (never cannot, could not, unable), no "!", no
+        FAILED, "failed: why" in small letters, no second sentence, "firmware" (never "firmwares" or "OSes"), MiB; and a
+        whole message fits the bottom line in the body face."""
+        wrong = re.compile(
+            r'\b(cannot|could not|unable|FAILED|firmwares|OSes|MB)\b|!$|[a-z)]\. [A-Z]|failed: [A-Z][a-z]|Failed: '
+            r'|^A (?!lost)'  # the processor's name to ui::plain: its capital stays
+        )
+        width = P.build().ui_width
+        lines = [s for s in screen_texts() if not self.NOT_A_LINE.search(s)]
+        self.assertGreater(len(lines), 200)
+        self.assertEqual([s for s in lines if wrong.search(s)], [])
+        self.assertEqual([s for s in lines if width(s.encode()) > 466], [])  # frame.cpp: x1 - 12
+
     def test_lines_take_one_case_rule(self):
         plain = P.build().ui_plain
         for said, shown in (
-            (b'Failed: the library could not be read.', b'failed: the library could not be read'),
-            (b'Settings not saved: storage link lost.', b'settings not saved: storage link lost'),
+            (b"Can't read the firmware library.", b"can't read the firmware library"),
+            (b'Settings not saved: change the value again.', b'settings not saved: change the value again'),
             (b'Starting storage...', b'starting storage'),
             (b"Can't read OS file", b"can't read OS file"),
             (b'OP-XY 1.2.1 is the startup firmware.', b'OP-XY 1.2.1 is the startup firmware'),  # a name keeps its case
             (b'Open-XY 0.0.6 is the startup firmware.', b'Open-XY 0.0.6 is the startup firmware'),
             (
-                b'USB: replies are not getting out: reconnect the cable.',
-                b'USB: replies are not getting out: reconnect the cable',
+                b'USB is stuck: reconnect the cable.',
+                b'USB is stuck: reconnect the cable',
             ),
             (b'A lost: STOP to leave', b'A lost: STOP to leave'),  # A: the processor
         ):

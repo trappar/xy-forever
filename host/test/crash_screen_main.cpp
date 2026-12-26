@@ -12,7 +12,7 @@ int main() {
         const xyf::crash::Record& r = records[i];
         xyf::crash::Text t;
         xyf::crash::describe(r, wheres[i], t);
-        printf("%s\n%s\n%s\n%s\n%s\n%s\n--\n", t.cause, t.name, t.at, t.from, t.seqstat, t.where);
+        printf("%s\n%s\n%s\n--\n", t.cause, t.at, t.state);
     }
     return 0;
 }

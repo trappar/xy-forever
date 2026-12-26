@@ -2,10 +2,7 @@
 // Screen model for the next present (set by show()).
 volatile uint32_t ui_screen XYF_DATA = 0;
 const char* volatile ui_status XYF_DATA = 0;
-// the USB service's own screen (b), screen 4; titled "can't start" for a fault (fault_screen).
-const char* volatile service_lines[4] XYF_DATA = {"", "", "", ""};
-const char* volatile service_title XYF_DATA = "USB service";
-const char* volatile service_foot XYF_DATA = "connected to a computer.";
+const char* volatile fault_line XYF_DATA = ""; // screen 4 (fault_screen)
 // The framebuffer bytes a present flushes (draw_screen narrows it for a saver frame; present resets it).
 uint32_t flush_from XYF_DATA = 0;
 uint32_t flush_to XYF_DATA = framebuffer_bytes;
@@ -18,8 +15,8 @@ void draw_saver(uint16_t* fb) {
 }
 
 // the line a frame shows (a notice, an error, the main menu's status), to the menu log (at most once per text
-// and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; the USB
-// service's (say) and jobs log themselves.
+// and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; what the USB
+// service and its jobs say (say) is logged only.
 void log_shown(const char* line) {
     if (line && *line && !(line[0] == ' ' && !line[1])) xy_forever::usb_menu::menu_log_shown("screen:", line);
 }
@@ -38,7 +35,7 @@ xyf::screen::Kind screen_kind() {
     xyf::screen::Facts f = screen_facts();
     f.crash = crash_shown != 0;
     f.starting = ui_screen == 2;
-    f.service = ui_screen == 4;
+    f.fault = ui_screen == 4;
     f.checking = ui_screen == 5;
     return xyf::screen::kind(f);
 }
@@ -55,9 +52,11 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
                            (marks & 8u) != 0,  xyf::battery::mark(), xyf::battery::warning()};
     battery_drawn = xyf::battery::view();
     image_drawn = chrome.image;
-    if (kind == xs::crash) {                         // key_ui_crash.ipp: the marks off (USB no longer answers)
+    if (kind == xs::crash || kind == xs::fault) { // no marks and no activity: USB no longer answers
         const Chrome still = {chrome.version, false, 0, false, chrome.image, false, false, 0, 0};
-        xyf::crash::draw(fb, crash_text, &still);        // in the frame; the cause and address big
+        const char* const lines[2] = {fault_line, U::power_cycle_text()};
+        if (kind == xs::crash) xyf::crash::draw(fb, crash_text, lines[1], &still); // key_ui_crash.ipp
+        else draw_lines(fb, fault_title, lines, 2, 0, &still);
         return;
     }
     trust_drawn = xy_forever::usb_menu::trust_prompt();
@@ -74,17 +73,16 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     } else if (kind == xs::uninstall) { // its step, or its end
         const char* message = xy_forever::usb_menu::uninstall_message();
         if (!message) message = ""; // (ended since screen_kind asked)
-        log_shown(message);
-        const Chrome quiet = {chrome.version,    chrome.usb,     0,           chrome.mtp, chrome.image, chrome.hollow,
-                              chrome.mtp_hollow, chrome.battery, chrome.power}; // its line once
-        if (draw_uninstall(fb, message, quiet)) return;
-        const char* const lines[1] = {message}; // its end: m1 (PLAY, STOP) back
-        draw_lines(fb, "uninstall failed", lines, 1, "", &quiet, "back");
+        const char *title, *lines[2];
+        const bool ended = U::uninstall_end(title, lines[0], lines[1]);
+        const char* const again = ended && !lines[1] ? U::again_text(true) : 0; // no whole version left
+        const Chrome quiet = {chrome.version, chrome.usb,        again,          chrome.mtp,  chrome.image,
+                              chrome.hollow,  chrome.mtp_hollow, chrome.battery, chrome.power}; // its line once
+        log_shown(ended ? lines[0] : message);
+        if (ended) draw_lines(fb, title, lines, 2, 0, &quiet, "back"); // m1 (PLAY, STOP) back
+        else if (draw_uninstall(fb, message, quiet)) return;
     } else if (kind == xs::saver) {                  // the screen saver (the menu's state stays under it)
         draw_saver(fb);
-    } else if (kind == xs::service) {
-        const char* const lines[4] = {service_lines[0], service_lines[1], service_lines[2], service_lines[3]};
-        draw_lines(fb, service_title, lines, 4, service_foot, &chrome);
     } else if (kind == xs::waiting) { // a first start, until the install page connects
         draw_waiting(fb, xyf::clock::ms() / waiting_ms, &chrome);
     } else if (kind == xs::progress) {                // the progress screen, from the home menu

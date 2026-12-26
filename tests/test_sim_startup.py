@@ -49,7 +49,7 @@ class Startup(I.PackSetup):
         return {p.relative_to(self.root).as_posix(): p.read_bytes() if p.is_file() else None for p in files}
 
     def test_saved_only_and_a_marked_firmware_refused(self):
-        self.assertNotIn('content list is in the library', self.log_path.read_text(errors='replace'))  # sim.seed's own
+        self.assertNotIn("1.2.1's content is checked", self.log_path.read_text(errors='replace'))  # sim.seed's own
         before = self.untouched()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):  # xyf-host startup, as a developer picks it
@@ -156,11 +156,10 @@ class Startup(I.PackSetup):
         self.dev.t.close()
         self.sim.control('power plain')
         self.sim.wait_listening(30.0)
-        marker = 'menu (home): Startup '
-        lines = lambda: self.lines(marker)
+        lines = lambda: [line for line in self.lines('menu (home): ') if "can't start" in line]
         self.sim.until(lines, 'the menu line', 5000)
         # the simulator's seed names the entry "OP-XY 1.2.1" (a device's: "OP-XY"), then its version
-        self.assertEqual(lines()[-1], 'OP-XY 1.2.1 1.2.1: size/CRC differ from manifest.json')
+        self.assertEqual(lines()[-1], "OP-XY 1.2.1 1.2.1 can't start: its file is damaged")
 
 
 @pytest.mark.sim
@@ -182,7 +181,7 @@ class PreparedDisk(unittest.TestCase):
             log = Path(folder) / 'log.txt'
             board = sim.Simulator(root, Path(folder) / 'bootpart.bin', log=log).start()
             self.addCleanup(board.stop)
-            board.until(lambda: 'content list is in the library' in log.read_text(errors='replace'))
+            board.until(lambda: "1.2.1's content is checked" in log.read_text(errors='replace'))
             board.settle()
             board.stop()
             self.assertEqual(disk(prepared), disk(root))

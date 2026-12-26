@@ -42,7 +42,7 @@ const char* base_kept(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (c && i < c->count && xg::same(c->items[i].id, adopt_id) && !(c->items[i].flags & xyf::catalog::flag_pending))
         return "OP-XY 1.2.1 is kept for recovery.";
-    return !c || i >= c->count || !xyf::store::valid_id(c->items[i].id) ? "Can't be deleted." : 0;
+    return !c || i >= c->count || !xyf::store::valid_id(c->items[i].id) ? "This firmware can't be deleted." : 0;
 }
 // Library entry i is marked for deletion and the next boot deletes it.
 bool base_doomed(uint32_t i) {

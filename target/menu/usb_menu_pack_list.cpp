@@ -86,7 +86,7 @@ bool content_scan(xmenu::State& s) {
     c.scanned = true;
     c.failed = code != 0;
     s.pack_ready = true;
-    s.pack_note = code ? "Can't read content packs." : 0;
+    s.pack_note = code ? "Can't read the content packs." : 0;
     if (code) actual.count = 0;
     else xy_forever::mods_io::pack_marks_tidy(actual); // a mark whose pack is gone goes
     for (U32 i = 0; i != xpk::max_packs; ++i) {
@@ -319,12 +319,12 @@ void content_peeked() {
     } else if (same) c.rows[c.peek_row].read = 2;
     menu_log_event("content: read", pack_peek.tfw, ok ? pack_peek.folder : "cannot");
 }
-// "Too little space for the packs: 120.0 MiB short."
+// "Not enough space for the packs: free 120 MiB."
 void short_text(U32 short_kib) {
     ContentPage& c = content;
     char size[16];
-    xpk::size_text(size, short_kib);
-    const char* const parts[3] = {"Too little space for the packs: ", size, " short."};
+    xpk::size_text_up(size, short_kib);
+    const char* const parts[3] = {"Not enough space for the packs: free ", size, "."};
     U32 at = 0;
     for (U32 k = 0; k != 3; ++k)
         for (const char* t = parts[k]; *t && at + 1 < sizeof(c.refusal); ++t) c.refusal[at++] = *t;
@@ -377,15 +377,13 @@ bool content_rows(xmenu::State& s) {
     if (count) { // the selected pack's facts
         const U32 i = c.shown[s.pack_selected];
         const ContentRow& r = c.rows[i];
-        const xpk::Pack& p = shown_packs().packs[i];
         if (r.bytes) xpk::size_text(c.size, xpk::kib(r.bytes));
         else content_copy(c.size, r.read ? "unknown" : "reading...", sizeof(c.size));
         c.facts[0] = c.size;
-        c.facts[1] = xpk::runs(p) ? "official firmware" : "unknown";
-        c.facts[2] = r.version[0] ? r.version : "-";
-        c.facts[3] = r.author[0] ? r.author : "-";
+        c.facts[1] = r.version[0] ? r.version : "-";
+        c.facts[2] = r.author[0] ? r.author : "-";
     }
-    char disk[sizeof(c.disk)]; // "2087.4 MiB free" (after the next boot)
+    char disk[sizeof(c.disk)]; // "2,087 MiB free" (after the next boot)
     disk[0] = 0;
     c.refusal[0] = 0;
     c.short_kib = 0;

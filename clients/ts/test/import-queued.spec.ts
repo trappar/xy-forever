@@ -94,7 +94,7 @@ it('stays queued on an older OP-XY, when refused, and when stopped', async () =>
 });
 
 it('is not queued once the file can never be imported, and names it if the OP-XY kept it', async () => {
-  const reason = 'Failed: the .tfw is not usable.';
+  const reason = "The .tfw can't be used: it may be damaged.";
   const answer = async (file: string) => {
     const { client } = device('1.54', null, [{ state: 2, reason }], [file], 5); // crc
     return importQueuedFirmware(client, 'opxy-126');

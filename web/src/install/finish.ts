@@ -65,12 +65,12 @@ function expected(detail: string, error: string): boolean {
   return detail === PREVIOUS_DETAIL && (error === 'open' || error === JOB_ERRORS[9]);
 }
 
-/** No OS 1.2.1 in upgrade/ and no other OS kept: the setup stops (the device's words). */
+/** No OS 1.2.1 in upgrade/ and no other OS kept: the setup of a menu before protocol 1.50 stops. */
 const NO_OS: Verdict = {
   kind: 'reinstall',
   title: 'No OS found',
   detail:
-    'Your OP-XY says: "No OS found: put OP-XY 1.2.1 in upgrade/, then start again." Its upgrade/firmware/blackfin/bin/os.ldr ' +
+    'Your OP-XY has no OS to add to its library: its upgrade/firmware/blackfin/bin/os.ldr ' +
     "is missing or not teenage engineering's OS 1.2.1, and no other OS was kept. Reinstall OS 1.2.1 with its own updater " +
     '(te-boot\'s "1. upload firmware"), then start again here. Use exactly this 1.2.1 file, not the newest update on ' +
     "teenage engineering's site: 1.2.5 cannot be undone.",
@@ -86,15 +86,14 @@ function adoptVerdict(error: string, code: number, entry: string): Verdict {
     return {
       kind: 'refuse',
       title: 'The library could not be read',
-      detail:
-        'Your OP-XY says: "Failed: the library could not be read." Nothing was changed. Switch it off and on to try again; if it fails again, report it on GitHub.',
+      detail: `Your OP-XY says: "Can't read the firmware library." Nothing was changed. Switch it off and on to try again; if it fails again, report it on GitHub.`,
     };
   }
   if (error === 'rename' && code === STATUS.state) {
     return {
       kind: 'refuse',
       title: `Library entry ${entry} is incomplete`,
-      detail: `Your OP-XY says: "Failed: library entry ${entry} is incomplete: remove it." Remove ${LIBRARY_ROOT}/${entry} (the Files page), then switch your OP-XY off and on.`,
+      detail: `Its library has an unfinished copy. Remove ${LIBRARY_ROOT}/${entry} (the Files page), then switch your OP-XY off and on.`,
     };
   }
   return {

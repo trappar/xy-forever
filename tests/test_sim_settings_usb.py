@@ -190,7 +190,7 @@ class SettingsOverUsb(T.Driver, unittest.TestCase):
         dev = self.connect()
         code, f = ds.read(dev)
         self.assertEqual((code, f['newer'], f['power_on']), (0, 1, 0))
-        with self.assertRaisesRegex(ds.Refused, 'settings.json is from a newer XY Forever'):
+        with self.assertRaisesRegex(ds.Refused, 'The settings are from a newer XY Forever'):
             ds.change(dev, 'saver', '5')
         dev.t.close()
         code, said = self.xyf()

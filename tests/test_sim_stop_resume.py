@@ -325,7 +325,7 @@ class ImportStopResume(I.Driver, unittest.TestCase):
         self.sim.set('link_fault_kind', 1)
         self.sim.set('link_fault', BLOB_RENAMES // 2 + 1)
         reason = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'failed')['reason']
-        self.assertEqual(reason, 'Failed: Importing a content pack (%d).' % ids.S_STORAGE)
+        self.assertEqual(reason, 'Importing a content pack failed: storage error.')
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
         blobs = list((self.root / 'xy-forever/blobs').iterdir())
         self.assertGreater(len(blobs), BLOB_RENAMES // 2)

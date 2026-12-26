@@ -49,7 +49,8 @@ class UiFlowTest(unittest.TestCase):
         lib.flow_turn(1, -9)
         for row in range(4):
             lib.flow_draw(self.fb, b'')
-            self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(shot(dp, self.fb), r)], [row])
+            rows = shot(dp, self.fb)
+            self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(rows, r)], [row])
             lib.flow_turn(1, 1)
         lib.flow_turn(1, -9)
         lib.flow_draw(self.fb, b'')
@@ -67,7 +68,7 @@ class UiFlowTest(unittest.TestCase):
         lib.flow_start(1)
         lib.flow_home(b'OP-XY 1.2.1', 0, 0)
         try:
-            for view in (3, 4, 5):  # starting, checking, repairing
+            for view in (3, 4, 5, 7):  # starting, checking, repairing, trying again
                 lib.flow_storage(view)
                 shots = []
                 for phase in (0, 1):
@@ -115,7 +116,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(header(waits), header(checking))
         self.assertEqual(rows(waits), rows(ready))
         lib.flow_packs_wait(False)
-        facts = [b'', b'', b'', b'']
+        facts = [b'', b'', b'']
         lib.flow_packs([], facts, b'', b'')
         none = drawn()
         lib.flow_packs([], facts, b'', b"Can't read content packs.")
@@ -175,7 +176,7 @@ class UiFlowTest(unittest.TestCase):
         for on in sets:
             show(on)
             self.assertFalse(check(on, 44, 230), on)
-        for view in (3, 4, 5):  # a wait: its text and dot alone, at the right edge
+        for view in (3, 4, 5, 7):  # a wait: its text and dot alone, at the right edge
             lib.flow_storage(view)
             quiet = show([])
             self.assertTrue(check([], 44, 230))
@@ -188,7 +189,7 @@ class UiFlowTest(unittest.TestCase):
             self.assertGreaterEqual(min(text), 236, on)
         lib.flow_storage(1)
         show([])
-        lib.flow_packs([(b'snaps', 3)], [b'', b'', b'', b''], b'1856.0 MiB free', b'')
+        lib.flow_packs([(b'snaps', 3)], [b'', b'', b''], b'1,856 MiB free', b'')
         lib.flow_turn(1, 1)
         lib.flow_key(P.KNOB1)  # Content
         for on in sets:
@@ -217,6 +218,49 @@ class UiFlowTest(unittest.TestCase):
         self.drawn()
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
         self.lib.flow_home(b'', 0, 0)
+
+    def test_shift_shows_on_every_page(self):
+        """SHIFT's press and release each draw the page: its mark, and only the labels of what it does (none on
+        Firmware, Changes, Settings and Uninstall, whose m4 does nothing with SHIFT held)."""
+        lib = self.lib
+
+        def labels():
+            lib.flow_draw(self.fb, b'')
+            rows = P.pixels(self.fb)
+            return any(any(row) for row in rows[196:]), sum(
+                rows[y][x] for y in range(6, 20) for x in range(3 * 430, 3 * 476)
+            )
+
+        def firmware():
+            lib.flow_startup(1)
+            lib.flow_base_marks(0, 1 << 1)
+            self.open_row(FIRMWARE)
+
+        def changes():
+            lib.flow_changes([(b'power-on', b'show menu', b'boot firmware')])
+            self.open_row(2)
+
+        def uninstall():
+            self.open_row(2)
+            lib.flow_turn(1, 9)
+            lib.flow_turn(2, 9)
+            lib.flow_key(KNOB2)
+            lib.flow_uninstall_check(2)
+
+        settings = lambda: self.open_row(2)
+        section = lambda: (settings(), lib.flow_key(KNOB1))
+        setting = lambda: (section(), lib.flow_key(KNOB1))
+        for page in (firmware, changes, settings, section, setting, uninstall):
+            with self.subTest(page=page):
+                lib.flow_start(1)
+                page()
+                plain = labels()
+                self.assertTrue(plain[0])
+                self.assertEqual(lib.flow_hold(SHIFT, 1), REDRAW)
+                held = labels()
+                self.assertEqual((held[0], held[1] > plain[1]), (False, True))
+                self.assertEqual((lib.flow_hold(SHIFT, 0), labels()), (REDRAW, plain))
+                lib.flow_changes([])
 
     def test_home_and_settings_rows(self):
         """Home is firmware, content, mods (only while an Open-XY starts next), settings, Settings has no mods section,
@@ -320,7 +364,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_start(1)
         self.assertEqual((self.open_row(CONTENT_ROW), self.lib.flow_screen()), (REDRAW, CONTENT))
         save('content-reading.png')
-        self.lib.flow_packs([], [], b'2116.3 MiB free', b'')
+        self.lib.flow_packs([], [], b'2,116 MiB free', b'')
         save('content-empty.png')
         rows = [
             (b'snaps', PF_ON | PF_OURS),
@@ -328,8 +372,8 @@ class UiFlowTest(unittest.TestCase):
             (b'opxy_content_x_1_0_0.tfw', PF_OURS),  # its name not read yet
             (b'Old pack', PF_OURS | PF_UNAVAILABLE),
         ]
-        facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
-        self.lib.flow_packs(rows, facts, b'1856.0 MiB free', b'')
+        facts = [b'34.2 MiB', b'1.0.0', b'TE']
+        self.lib.flow_packs(rows, facts, b'1,856 MiB free', b'')
         self.assertEqual(self.lib.flow_turn(1, 1), REDRAW)
         save('content-list.png')
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, PACK))
@@ -338,9 +382,11 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_pack_state()[1], OP_TOGGLE)
         self.lib.flow_pack_done()
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_turn(1, 2)), (REDRAW, REDRAW))  # the unavailable one
-        self.lib.flow_packs(rows, [b'unknown', b'unknown', b'-', b'-'], b'1856.0 MiB free', b'')
+        self.lib.flow_packs(rows, [b'unknown', b'-', b'-'], b'1,856 MiB free', b'')
         self.assertEqual(self.lib.flow_turn(2, 1), REDRAW)
-        self.assertEqual(self.lib.flow_pack_state()[1:], (OP_NONE, False, b'Not made for this firmware.'))
+        self.assertEqual(
+            self.lib.flow_pack_state()[1:], (OP_NONE, False, b"Can't read this pack: delete it, then add it again.")
+        )
         save('content-refused.png')
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_turn(1, 2)), (REDRAW, REDRAW))
         save('content-pack-unavailable.png')
@@ -355,7 +401,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_pack_state()[1:3], (OP_DELETE, False))
         self.lib.flow_pack_done()
         rows[3] = (rows[3][0], PF_OURS | PF_UNAVAILABLE | PF_MARKED | PF_CHANGES)  # saved: listed as marked
-        self.lib.flow_packs(rows, facts, b'1890.2 MiB free', b'')
+        self.lib.flow_packs(rows, facts, b'1,890 MiB free', b'')
         save('content-marked.png')
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_pack_state()[1]), (REDRAW, OP_KEEP))
         self.lib.flow_pack_done()
@@ -371,17 +417,17 @@ class UiFlowTest(unittest.TestCase):
 
         long = [(b'opxy_content_douglas_carr_1_0_0.tfw', PF_OURS), (b'snaps', PF_OURS | PF_ON)]
         short = [(b'Douglas Carr', PF_OURS), (b'snaps', PF_OURS | PF_ON)]
-        facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
+        facts = [b'34.2 MiB', b'1.0.0', b'TE']
         self.lib.flow_start(1)
         self.assertEqual(self.open_row(CONTENT_ROW), REDRAW)
-        self.lib.flow_packs(long, facts, b'1856.0 MiB free', b'')
+        self.lib.flow_packs(long, facts, b'1,856 MiB free', b'')
         wide = values()
-        self.lib.flow_packs(short, facts, b'1856.0 MiB free', b'')
+        self.lib.flow_packs(short, facts, b'1,856 MiB free', b'')
         self.assertEqual(values(), wide)  # read: the names shorter, the values where they were
         self.lib.flow_key(M1)
         self.assertEqual(self.open_row(CONTENT_ROW), REDRAW)  # opened again: read again, packed to the names
         self.drawn()
-        self.lib.flow_packs(short, facts, b'1856.0 MiB free', b'')
+        self.lib.flow_packs(short, facts, b'1,856 MiB free', b'')
         self.assertNotEqual(values(), wide)
 
     def test_uninstall_page_names_the_os_it_restores(self):
@@ -391,13 +437,10 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_uninstall_restores(1, 0), b'OP-XY 1.2.1')
         self.assertEqual(self.lib.flow_uninstall_restores(0, 0), b'Open-XY 0.0.8')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 1), b'...')
-        self.assertEqual(self.lib.flow_uninstall_restores(1, 3), b'previous OS')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 3), b'the OS before XY Forever')
         self.assertEqual(self.lib.flow_uninstall_restores(0, 2), b'OP-XY 1.2.1')
-        self.assertEqual(self.lib.flow_uninstall_restores(1, 4), b'no OS found')
-        self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'official firmware')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'the OS in the upgrade folder')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 6), b'OP-XY 1.2.1')
-        self.assertEqual(self.lib.flow_uninstall_restores(1, 7), b'check failed')
-        self.assertEqual(self.lib.flow_uninstall_restores(1, 8), b'missing factory files')
 
     def test_a_firmware_from_the_host_shows_its_name_only(self):
         """A firmware added from the host (kind custom) carries the image's hash as its version: its name alone shows. An
@@ -406,6 +449,30 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_previous_text('Memory layout', '9374afeec8d8', 4), b'Memory layout')
         self.assertEqual(self.lib.flow_previous_text('OP-XY', '1.2.1', 1), b'OP-XY 1.2.1')
         self.assertEqual(self.lib.flow_previous_text('Open-XY', '0.0.8', 2), b'Open-XY 0.0.8')
+
+    def test_firmware_rows_the_next_boot_changes(self):
+        """A firmware picked since the last boot, one waiting for its import and one marked for deletion each add an
+        orange dot (the last two their orange word too); the firmware the last boot started has none."""
+        import test_device_pass
+
+        lib, dp = self.lib, test_device_pass.dp
+
+        def orange():
+            lib.flow_draw(self.fb, b'')
+            return dp.accent_pixels(shot(dp, self.fb), (30, 160))
+
+        lib.flow_start(1)
+        lib.flow_startup(1)
+        self.assertEqual((self.open_row(FIRMWARE), orange()), (REDRAW, 0))
+        lib.flow_startup(2)
+        dot = orange()
+        self.assertGreater(dot, 10)
+        lib.flow_startup(1)
+        lib.flow_base_marks(1 << 2, 0)
+        self.assertGreater(orange(), 2 * dot)
+        lib.flow_base_marks(0, 0)
+        lib.flow_pending(2)
+        self.assertGreater(orange(), 2 * dot)
 
     def test_firmware_delete_mark(self):
         """m4 on a Firmware row asks the caller to mark it for deletion, or to take the mark away (it says why a firmware

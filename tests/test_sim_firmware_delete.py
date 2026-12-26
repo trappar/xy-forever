@@ -86,7 +86,7 @@ class FirmwareDelete(I.PackSetup):
         # a step that fails stops the plan: it says so, closes the write window, and the mark stays
         self.sim.set('rename_fault_kind', 1)
         self.sim.set('rename_fault', 2)  # past the plan's mark: the firmware's folder into tmp/
-        self.assertEqual(self.stopped(), 'Failed: Deleting Development A (%d).' % ids.S_STORAGE)
+        self.assertEqual(self.stopped(), 'Deleting Development A failed: storage error.')
         self.sim.settle()
         self.assertEqual((self.sim.status()['rw_open'], self.saved()[1]), (0, SLOT))
         # the next boot deletes it (its files counted), frees its space and clears the mark: in one write window (its own
@@ -180,7 +180,7 @@ class LastFirmware(I.PackSetup):
                     else:
                         (entry / 'os.ldr').write_bytes(broken[name])
                     self.restart(default)
-                    self.assertEqual(self.stopped(), "Can't delete the last remaining firmware!")
+                    self.assertEqual(self.stopped(), "Can't delete the last firmware.")
                     self.assertTrue((library / SLOT / 'os.ldr').exists())
                     self.assertEqual(config(), kept)
                     shutil.rmtree(entry, ignore_errors=True)

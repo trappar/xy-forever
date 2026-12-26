@@ -18,9 +18,10 @@ void menu_begin(Result& r, Menu& m) {
     set_leaving(false); // (a choice that could not boot comes back here)
     xyf::menu::start(app, xy_forever::xyf_boot::catalog());
     app.storage = xy_forever::xyf_boot::storage_view(); // the first row waits for the library
-    if (const char* note = xy_forever::usb_menu::start_note()) { // the first start after an install
+    bool passes = false;
+    if (const char* note = xy_forever::usb_menu::start_note(passes)) { // the first start after an install
         m.status = note;
-        xyf::menu::pass_line(app, note);
+        if (passes) xyf::menu::pass_line(app, note);
     }
     // A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot
     if (const uint32_t doubt = xy_forever::xyf_boot::take_converge()) {
@@ -63,9 +64,15 @@ void held_step(Result& r) {
         const uint32_t os = xy_forever::usb_menu::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
         if (os != app.uninstall_os) {
             XYF_SIM_LOG("menu: uninstall restores: %u", os);
-            const char* const note = xy_forever::usb_menu::uninstall_check_note();
-            if (os == 7 || note) app.settings_note = note;
-            if (os == 7 || note) XYF_SIM_LOG("menu: uninstall check: %s", app.settings_note ? app.settings_note : "");
+            app.uninstall_next = 0;
+            app.uninstall_why = xy_forever::usb_menu::uninstall_check_end(app.uninstall_next);
+            if (app.uninstall_why)
+                XYF_SIM_LOG("menu: uninstall check: %s | %s", app.uninstall_why,
+                            app.uninstall_next ? app.uninstall_next : "");
+            if (const char* const note = xy_forever::usb_menu::uninstall_check_note()) {
+                app.settings_note = note;
+                XYF_SIM_LOG("menu: uninstall check: %s", note);
+            }
             dirty = 1;
         }
         app.uninstall_os = os;
@@ -96,9 +103,7 @@ void packs_wait_step(uint32_t was) {
     if (app.screen != Screen::main || app.storage != storage_ready || !xy_forever::usb_menu::content_reading() ||
         xy_forever::mods_io::converging())
         packs_from = 0;
-    else if (!packs_from)
-        packs_from =
-            (was == storage_starting || was == storage_checking || was == storage_repairing ? t - 401u : t) | 1u;
+    else if (!packs_from) packs_from = (storage_waits(was) ? t - 401u : t) | 1u;
     const bool wait = packs_from && int32_t(t - packs_from) >= 400;
     if (wait == app.packs_wait) return;
     app.packs_wait = wait;
@@ -121,8 +126,7 @@ void storage_step(Result& r) {
     using xyf::menu::Screen;
     const uint32_t v = app.storage;
     packs_wait_step(was);
-    if (app.screen == Screen::main && (app.packs_wait || v == xyf::menu::storage_starting ||
-                                       v == xyf::menu::storage_checking || v == xyf::menu::storage_repairing)) {
+    if (app.screen == Screen::main && (app.packs_wait || xyf::menu::storage_waits(v))) {
         const uint32_t step = ms_since(r.start_cycles) >> 9;
         if (step != app.wait_phase) {
             app.wait_phase = step;
@@ -145,6 +149,12 @@ void jobs_step(Menu& m) {
     if (const char* line = xy_forever::usb_menu::content_line(kind)) {
         m.status = line;
         m.status_runs = kind == xy_forever::usb_menu::line_progress;
+        dirty = 1;
+    }
+    if (const char* line = xy_forever::usb_menu::install_note()) {
+        app.screen = xyf::menu::Screen::main; // show the result line
+        m.status = line;
+        m.status_runs = false;
         dirty = 1;
     }
     app.undo_offer = xy_forever::usb_menu::content_offer(); // PLAY on the first row undoes
@@ -259,7 +269,7 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         return pass_next;
     }
     app.screen = xyf::menu::Screen::main; // show the result line
-    m.status = "Not available in this build.";
+    m.status = "Not available.";
     return pass_on;
 }
 

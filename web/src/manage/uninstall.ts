@@ -69,7 +69,7 @@ const FAILURES: Record<number, (os: string | null, detail: string) => string> = 
   [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
   [STATUS.not_found]: () =>
     'A file needed to uninstall is missing. Choose Uninstall again to supply the original 1.2.1 .tfw, then restart',
-  // the OP-XY's line has the amount: "Free 62 MB for stock files"
+  // the OP-XY's line has the amount: "Free 62.4 MiB for stock files"
   [STATUS.too_large]: (os, detail) =>
     `Not enough free space. ${/^Free \d/.test(detail) ? detail : `Free some space for ${os ?? 'the OS to restore'}`}, then choose Uninstall again`,
   [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
@@ -77,6 +77,15 @@ const FAILURES: Record<number, (os: string | null, detail: string) => string> = 
   [STATUS.link]: () => 'Your OP-XY lost the link to its storage',
   [STATUS.refused]: () => 'Files on your OP-XY are not as the uninstall expects',
 };
+
+/** An uninstall that ended after the OS was written did its work: only the clean-up or the last save failed. stage: the
+ * last seen (uninstallStage; 10: removing XY Forever's files), for an OS whose name hides the end of the line. null: it
+ * ended before. */
+function writtenNote(os: string | null, stage: number, detail: string): string | null {
+  if (stage < 10 && !detail.includes(' written;')) return null;
+  const left = detail.includes(' written; close') ? 'may be' : 'are';
+  return `${os ?? 'The OS'} is installed, but some XY Forever files ${left} left. Switch your OP-XY off and on to start it.`;
+}
 
 /** Whether its uninstall leaves the system drive as before XY Forever (protocol 1.57): the ones before keep the dev menu,
  * mods and logs. */
@@ -152,6 +161,8 @@ export async function uninstallXyf(
     if (status.final) {
       if (choice && status.code === STATUS.refused) throw new Error(changed);
       if (status.code === STATUS.uninstall_again) throw new Error(NOT_CHECKED);
+      const written = writtenNote(os, stage, status.detail);
+      if (written) throw new Error(written);
       const words = FAILURES[status.code]?.(os, status.detail) ?? (status.detail || status.error);
       throw new Error(`Uninstall ${status.phase}: ${words}.`);
     }

@@ -407,10 +407,10 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(await state(c)).toMatchObject({ kind: 'onboarding' });
     c.job.plan = [0, 0, '']; // between two steps, or stopped: the job alone does not tell
     expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
-    c.converge = { state: 2, reason: 'Failed: the content could not be read (4).' };
+    c.converge = { state: 2, reason: "Can't read the content." };
     expect(await state(c)).toMatchObject({
       kind: 'refused',
-      verdict: { detail: expect.stringContaining('"Failed: the content could not be read (4)."') },
+      verdict: { detail: expect.stringContaining(`"Can't read the content."`) },
     });
     c.converge = { state: 0, reason: '' };
     c.setup = 'done'; // no OS found: the owner still reaches Device and Firmware
@@ -497,21 +497,21 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     };
     expect(await refused(17, STATUS.state)).toMatchObject({
       kind: 'refuse',
-      detail: expect.stringContaining('library entry opxy-121 is incomplete: remove it.'),
+      detail: expect.stringContaining('/firmware/opxy-121 (the Files page)'),
     });
     expect((await refused(17, STATUS.storage)).detail).not.toMatch(/remove/i); // a failed rename: never "remove the entry"
     const unread = await refused(8, STATUS.storage); // the library could not be read: no removal advice
     expect(unread).toMatchObject({
       kind: 'refuse',
       title: 'The library could not be read',
-      detail: expect.stringContaining('"Failed: the library could not be read."'),
+      detail: expect.stringContaining(`"Can't read the firmware library."`),
     });
     expect(unread.detail).not.toMatch(/remove/i);
     expect(await refused(16)).toMatchObject({ kind: 'refuse', title: 'OS 1.2.1 could not be added to the library' });
     expect(await refused(16, 0, PREVIOUS_DETAIL)).toMatchObject({
       title: 'Your previous OS could not be added to the library',
     });
-    expect((await refused(17, STATUS.state, PREVIOUS_DETAIL)).detail).toContain('library entry previous is incomplete');
+    expect((await refused(17, STATUS.state, PREVIOUS_DETAIL)).detail).toContain('/firmware/previous (the Files page)');
   });
   it('waiting while the setup has not started, saying whether another image runs (an older one never starts it)', async () => {
     const c = new FakeClient();

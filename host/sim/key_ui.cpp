@@ -201,6 +201,11 @@ void present() {
         xyf::mods::uninstall_progress(run, U::uninstall_message(), stage, done, total, unit, xyf::clock::ms());
         log_bar_frame(run);
     }
+    static const char* end_logged = nullptr;
+    const char *title, *end = nullptr, *next = nullptr;
+    if (kind == xyf::screen::uninstall && U::uninstall_end(title, end, next) && end != end_logged)
+        xyf_sim::log("menu: uninstall end: %s | %s | %s", title, end, next ? next : U::again_text(true));
+    end_logged = end;
     const uint32_t marks = U::host_marks(); // as key_ui's draw_screen: the marks, the lines, the question
     const bool seen = U::host_seen(), hollow = (marks & 4u) != 0, mtp = (marks & 8u) != 0;
     if (hollow != usb_hollow) xyf_sim::log("menu: usb mark %s at %u ms", hollow ? "hollow" : "solid", device_ms());
@@ -337,9 +342,9 @@ void log_menu() {
     snprintf(pack_page.text, sizeof(pack_page.text), "%s", now);
     if (app.pack_result) xyf_sim::log("pack result: %s", app.pack_result);
     for (uint32_t i = 0; i < app.pack_count; ++i)
-        xyf_sim::log("pack row: %s | %u | %s | %s | %s | %s", app.pack_names[i], unsigned(app.pack_flags[i]),
+        xyf_sim::log("pack row: %s | %u | %s | %s | %s", app.pack_names[i], unsigned(app.pack_flags[i]),
                      i == app.pack_selected ? app.pack_facts[0] : "", i == app.pack_selected ? app.pack_facts[1] : "",
-                     i == app.pack_selected ? app.pack_facts[2] : "", i == app.pack_selected ? app.pack_facts[3] : "");
+                     i == app.pack_selected ? app.pack_facts[2] : "");
     xyf_sim::log("pack page: %u rows, %s, %s", app.pack_count, app.disk_text ? app.disk_text : "",
                  app.screen == Screen::pack ? "a pack's page" : "the list");
 }
@@ -376,11 +381,10 @@ void crash_fault(uint32_t kind) { // no exception vector here: B stops answering
     xyf_sim::exit_processor(xyf_sim::exit_halt);
 }
 #endif
-bool service_screen(const char* a, const char* b, const char* c, const char* d) {
-    xyf_sim::log("screen: %s | %s | %s | %s", a ? a : "", b ? b : "", c ? c : "", d ? d : "");
+bool fault_screen(const char* line) {
+    xyf_sim::log("screen: %s | %s | %s", fault_title, line, xy_forever::usb_menu::power_cycle_text());
     return true;
 }
-bool fault_screen(const char* a, const char* b) { return service_screen(a, b, "", ""); }
 }}
 
 // B's menu as key_ui.cpp runs it, without what needs the hardware: whether it is wanted, then the menu on the key link.

@@ -106,17 +106,43 @@ it("says a failure in the page's own words, with the OS when certain; else the d
   await expect(unsure.run()).rejects.toThrow('Uninstall failed: Your OP-XY could not read or write its storage.');
   const full = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
   const tooLarge = protocol.STATUS.too_large;
-  full.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Free 62 MB for stock files', tooLarge));
+  full.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Free 62.4 MiB for stock files', tooLarge));
   await expect(full.run()).rejects.toThrow(
-    'Uninstall failed: Not enough free space. Free 62 MB for stock files, then choose Uninstall again.',
+    'Uninstall failed: Not enough free space. Free 62.4 MiB for stock files, then choose Uninstall again.',
   );
   const late = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
   const again = protocol.STATUS.uninstall_again;
-  late.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Do not turn off. Uninstall agai', again));
-  await expect(late.run()).rejects.toThrow(NOT_CHECKED);
+  // by the code: 0.7.0's line and today's differ
+  for (const line of ['Do not turn off. Uninstall agai', 'Do not turn off, uninstall agai']) {
+    late.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, line, again));
+    await expect(late.run()).rejects.toThrow(NOT_CHECKED);
+  }
   const unknown = fixture();
   unknown.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Something new', 99));
   await expect(unknown.run()).rejects.toThrow('Uninstall failed: Something new.');
+});
+
+it('says the OS is installed when only the clean-up after it failed, whatever the line shows of a long name', async () => {
+  const stock = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
+  const { storage, link } = protocol.STATUS;
+  const ends = async (detail: string, code: number) => {
+    stock.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, detail, code));
+    return stock.run().catch((e: Error) => e.message);
+  };
+  const next = 'left. Switch your OP-XY off and on to start it.';
+  expect(await ends('OP-XY 1.2.1 written; cleanup fa', storage)).toBe(
+    `OP-XY 1.2.1 is installed, but some XY Forever files are ${next}`,
+  );
+  expect(await ends('OP-XY 1.2.1 written; link lost', link)).toContain('files are left');
+  expect(await ends('OP-XY 1.2.1 written; close fail', storage)).toContain('files may be left');
+  const long = fixture([entry('previous')], { previous: { name: 'My long custom firmware build', version: '2' } });
+  long.call
+    .mockResolvedValueOnce(receipt)
+    .mockResolvedValueOnce(status(7, 'Removing XY Forever files'))
+    .mockResolvedValueOnce(status(9, 'My long custom firmware build 2', storage));
+  await expect(long.run()).rejects.toThrow(
+    `My long custom firmware build 2 is installed, but some XY Forever files are`,
+  );
 });
 
 it('surfaces a refusal or job failure without retrying the uninstall', async () => {

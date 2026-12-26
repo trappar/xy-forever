@@ -92,7 +92,7 @@ class PacksUnread(Driver, unittest.TestCase):
         self.assertIn(self.lines('menu: packs wait ')[-1:], ([], ['0']))
         self.dev = self.connect()
         self.press(*row(1))
-        self.until(lambda: self.lines('] pack page: ')[-1:] == ["Can't read content packs."], 'the line', 100)
+        self.until(lambda: self.lines('] pack page: ')[-1:] == ["Can't read the content packs."], 'the line', 100)
         self.sim.set('fail_dlc_list', 0)
         self.press(KEYS['m1'], *row(1))
         self.until(lambda: self.lines('] pack page: ')[-1].startswith('3 rows'), 'the packs', 100)

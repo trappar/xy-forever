@@ -264,7 +264,19 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     xp::size_text(text, xp::kib(35814138));
     CHECK(std::string(text) == "34.1 MiB");
     xp::size_text(text, 2194921);
-    CHECK(std::string(text) == "2143.4 MiB");
+    CHECK(std::string(text) == "2,143 MiB");
+    xp::size_text(text, (100u << 10) - 1);
+    CHECK(std::string(text) == "99.9 MiB");
+    xp::size_text(text, 0xffffffffu);
+    CHECK(std::string(text) == "4,194,303 MiB");
+    xp::size_text_up(text, 1023);  // what is missing: never less than it is
+    CHECK(std::string(text) == "1,023 KiB");
+    xp::size_text_up(text, xp::kib(35814138));
+    CHECK(std::string(text) == "34.2 MiB");
+    xp::size_text_up(text, (100u << 10) - 1);
+    CHECK(std::string(text) == "100 MiB");
+    xp::size_text_up(text, (100u << 10) + 1);
+    CHECK(std::string(text) == "101 MiB");
 }
 
 TEST_CASE("pack plan: a firmware marked for deletion is deleted, then its space freed, and nothing else") {

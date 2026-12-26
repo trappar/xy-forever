@@ -11,28 +11,29 @@ U32 b_note_reason XYF_DATA = 0, b_note_startup XYF_DATA = 0; // b_note's, for b_
 const xyf_boot::CheckStatus& b_status() { return *XYF_PTR(const xyf_boot::CheckStatus*, xyf_boot::b_status_buffer); }
 
 const char* reason_text(U32 reason) {
-    return reason == reason_no_library     ? "not in the library" :
-           reason == reason_open           ? "file missing" :
-           reason == reason_size           ? "too large" :
-           reason == reason_read           ? "read error" :
-           reason == reason_mismatch       ? "size/CRC differ from manifest.json" :
-           reason == reason_policy         ? "image rejected" :
+    return reason == reason_no_library     ? "it's not in the library" :
+           reason == reason_open           ? "its file is missing" :
+           reason == reason_size           ? "its file has a wrong size" :
+           reason == reason_read           ? "its file can't be read" :
+           reason == reason_mismatch       ? "its file is damaged" :
+           reason == reason_policy         ? "the OP-XY can't run it" :
            reason == reason_unmount        ? "storage error" :
            reason == reason_storage        ? "storage error" :
-           reason == reason_content        ? "content not installed" :
-           reason == reason_content_repair ? "content needs repair" :
-                                             "can't boot";
+           reason == reason_content        ? "its content isn't installed" :
+           reason == reason_content_repair ? "its content needs repair" :
+                                             "";
 }
 void b_append(U32& n, const char* s) {
     while (*s && n + 1 < sizeof(b_notice)) b_notice[n++] = *s++;
     b_notice[n] = 0;
 }
-// "Startup OP-XY 1.2.5: file missing" / "My build: image rejected": the firmware by the name the menu shows once the
+// "OP-XY 1.2.5 can't start: its file is missing": the firmware by the name the menu shows once the
 // catalog is read (status() writes it again each pass), its id until then.
 void b_note_write() {
     U32 n = 0;
-    if (b_note_startup) b_append(n, "Startup ");
-    const char* id = b_status().magic == xyf_boot::check_magic && b_status().id[0] ? b_status().id : "entry";
+    const char* id = b_status().magic == xyf_boot::check_magic && b_status().id[0] ? b_status().id :
+                     b_note_startup                                                ? "The startup firmware" :
+                                                                                     "The firmware";
     char safe[80];
     U32 k = 0;
     for (; k != 31 && id[k]; ++k) safe[k] = id[k];
@@ -48,8 +49,10 @@ void b_note_write() {
         }
     }
     b_append(n, safe);
-    b_append(n, ": ");
-    b_append(n, reason_text(b_note_reason));
+    b_append(n, " can't start");
+    const char* why = reason_text(b_note_reason);
+    if (*why) b_append(n, ": ");
+    b_append(n, why);
 }
 void b_note(bool is_default, U32 reason) {
     b_note_startup = is_default;
@@ -161,11 +164,17 @@ bool b_fetch_step(Stock121PeerSession& session) {
         const U32 word = b_catalog_ok ? xyf::catalog::reserved(XYF_PTR(const Byte*, xyf_boot::catalog_buffer)) : 0u;
         st.a_word = word;
         const bool failed = !b_catalog_ok || xyf_boot::storage_failed(word);
+        const U32 repair = xyf_boot::storage_repair(word);
+        if (failed && (st.phase != 3 || repair == xyf_boot::repair_failed)) // once, not at every try
+            usb_menu::menu_log_event(repair == xyf_boot::repair_pending ?
+                                         "storage: repairing it after an unclean shutdown" :
+                                     repair == xyf_boot::repair_failed ? "storage: the repair failed" :
+                                                                         "storage: can't open it, trying again");
         st.phase = failed ? 3 : 2;
         // a failed repair is final this boot (A mounts no more): B stops asking.
-        b_failed_at = failed && xyf_boot::storage_repair(word) != xyf_boot::repair_failed ? (t ? t : 1u) : 0u;
+        b_failed_at = failed && repair != xyf_boot::repair_failed ? (t ? t : 1u) : 0u;
         // A repairs now: ask again at once, so nothing else reaches A meanwhile (as at its first mount).
-        if (failed && xyf_boot::storage_repair(word) == xyf_boot::repair_pending) b_fetch_begin(session);
+        if (failed && repair == xyf_boot::repair_pending) b_fetch_begin(session);
         return true;
     }
     if (b_lost || waited > xyf_boot::start_ms) {

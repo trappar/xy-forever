@@ -94,8 +94,10 @@ uint32_t host_marks();
 void boot_claim(bool on);
 bool boot_running();
 const char* host_activity();
-// b: what the menu's first screen says of this start, once (key_ui: home's passing line), or null.
-const char* start_note();
+// b: what the menu's first screen says of this start, once (key_ui: home's line), or null. passes: only for
+// information (menu.hpp pass_line). install_note: an install or uninstall just failed, the version before intact (once).
+const char* start_note(bool& passes);
+const char* install_note();
 const char* version_label();
 const char* image_label();
 // b: the menu's state (mods_io.cpp). job_view: the running or last job as job.status sees it (state 0 none,
@@ -125,13 +127,17 @@ bool page_finishing();
 void* mods_metadata_work();
 static const uint32_t mods_metadata_bytes = 0x10000u;
 // No whole version is left on the flash (an install or uninstall that replaced it did not check): no restart and no OS
-// start until one checks. 0: one is there; else the status that says which to repeat, and its line.
+// start until one checks. 0: one is there; else the status that says which to repeat, and its line, which every page
+// shows before any other (host_activity).
 uint32_t must_repeat();
-const char* again_text();
+const char* again_text(bool titled = false); // titled: beside "uninstall failed", which it then leaves out
+// What helps once the menu is gone (a crash, a fault): power off and on, or with no whole version left the bootloader's
+// own recovery.
+const char* power_cycle_text();
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write
 // window: this line instead of the action (null: none runs; injected keys see it too).
 inline const char* menu_busy() {
-    return must_repeat() ? again_text() : page_claim() ? "Busy: a build or content change is running." : nullptr;
+    return must_repeat() ? again_text() : page_claim() ? "Busy: another change is running." : nullptr;
 }
 // b: the content switch (content_job.hpp), a job of B's menu loop. content_line: the menu's status line
 // while a switch runs and once it ended; 0 when unchanged (kind: line_progress while it runs, line_stays its end: blank
@@ -318,9 +324,13 @@ const char* settings_set(uint32_t row, uint32_t value);
 const char* menu_uninstall();
 // Looks what can be restored when the page opens. Values as in State::uninstall_os.
 uint32_t uninstall_check(bool shown);
-const char* uninstall_check_note(); // why that preview failed, or why the uninstall came back to the page (0: neither)
+const char* uninstall_check_note(); // why the uninstall came back to the page (0: it did not)
+// Why that check failed and what to do next (0: it did not; next 0: the line every page has, again_text).
+const char* uninstall_check_end(const char*& next);
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
+// the failed uninstall's screen (or one that left files after the OS was installed); next 0: as above. False: none.
+bool uninstall_end(const char*& title, const char*& end, const char*& next);
 // the uninstall's progress screen while it runs (its end: uninstall_message alone): its stage (1-based, in
 // step_times.hpp uninstall_ms's order; 0: none runs) and how far that is, done of total (0: not known yet) in unit:
 // 2 bytes, 1 files (a content switch's, XY Forever's files removed), 0 a moment with no count to show.

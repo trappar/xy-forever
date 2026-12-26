@@ -295,7 +295,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.until(lambda: MS.converge(self.dev, 0)[1]['state'] == MS.ENDED, 'the plan ended')
         self.assertEqual(
             MS.converge(self.dev, 0)[1]['reason'],
-            'OP-XY 1.2.1 has a missing or damaged file. Add its .tfw again.',
+            'OP-XY 1.2.1 has a bad or missing file: add its .tfw again.',
         )
 
     # -- the boot plan of a picked startup firmware (content, record, default, journal, workspace, fingerprint) --

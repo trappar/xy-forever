@@ -120,7 +120,7 @@ class CatalogChanged(Switch, unittest.TestCase):
         self.menu_again()
         lines = []
         self.assertNotEqual(dev_persist.run(self.dev, self.image, XD.BUILD, XD.OPEN_XY, lines.append), 0)
-        self.assertIn('another tool changed op1_factory.json', '\n'.join(lines))
+        self.assertIn('op1_factory.json was changed', '\n'.join(lines))
         self.assertIsNone(self.saved())
         (self.root / SAVED).mkdir(parents=True)
         (self.root / SAVED / 'op1_factory.json').write_bytes(b'{"damaged": true}\n')

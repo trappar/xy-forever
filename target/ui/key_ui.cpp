@@ -184,7 +184,7 @@ extern "C" void xy_forever_key_ui() {
     r.framebuffer = word(framebuffer);
     r.dma_stat_entry = xyf::smmr::read32(display_dma_stat);
     r.display_entry = byte(smc_dma_active) | uint32_t(byte(frame_pending)) << 8;
-    show(0, "Starting key link...");
+    show(0, "Starting...");
     r.stages |= stage_display;
     if (r.presents && dma_idle(200)) r.stages |= stage_displayed; // first frame finished
     if (r.stages & stage_displayed) crash_on(); // from here a fault shows the crash screen
@@ -256,21 +256,12 @@ void crash_fault(uint32_t kind) {
 }}
 
 namespace xy_forever { namespace key_ui {
-// b, USB service: XY Forever header + "USB service" + four lines.
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
-// the display span; never touches the PSoC link. Returns false if not drawn.
-bool service_screen(const char* a, const char* b, const char* c, const char* d) {
+// the display span; never touches the PSoC link.
+bool fault_screen(const char* line) {
     if (!display_checked()) return false;
-    service_lines[0] = a ? a : "";
-    service_lines[1] = b ? b : "";
-    service_lines[2] = c ? c : "";
-    service_lines[3] = d ? d : "";
+    fault_line = line;
     show(4, "");
     return true;
-}
-bool fault_screen(const char* a, const char* b) {
-    service_title = "can't start";
-    service_foot = 0;
-    return service_screen(a, b, "", "");
 }
 }}

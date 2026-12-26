@@ -65,7 +65,7 @@ struct Texts {
 };
 void texts(const Progress& p, Texts& x) {
     // what runs: the plan's step, else the sequence
-    ui::lower_first(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
+    ui::plain(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
     step_text(x.step, sizeof(x.step), p.plan_now, p.plan_steps);
     count_text(p, x.count, sizeof(x.count));
     // STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the
@@ -157,7 +157,8 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
 const char* count_text(const Progress& p, char* out, uint32_t bytes) {
     char* at = out;
     const char* end = out + bytes - 1;
-    if (!p.job_total) { // its total not known yet: the count waits for it
+    if (p.save_stage == 2 || (p.job_total == 1 && !p.mb && !p.reading)) { // one write, one file: no count, the dots
+    } else if (!p.job_total) { // its total not known yet: the count waits for it
         if (p.counted && !p.mb && !p.reading && p.job_done) { // (what is done moves on without one)
             put_grouped(at, end, p.job_done);
             put(at, end, " of \x7f");

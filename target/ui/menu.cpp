@@ -229,7 +229,7 @@ Action firmware_key(State& s, uint32_t k) {
 Action pack_toggle(State& s) {
     const uint8_t f = s.pack_flags[s.pack_selected];
     if (f & pf_marked) s.pack_result = "Deleted at the next boot: m4 undoes it.";
-    else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = "Not made for this firmware.";
+    else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = pack_unusable;
     else {
         s.pack_op = pack_op_toggle;
         s.pack_result = 0;
@@ -351,10 +351,6 @@ Action boot(State& s) {
     s.note = s.refusal_disk; // refused up front, nothing starts
     return s.note ? Action::redraw : s.shift_held ? Action::apply_stay : Action::apply;
 }
-const char* storage_refusal(const State& s) {
-    return s.storage == storage_unavailable ? "Storage unavailable: the firmware library can't be read." :
-                                              "Storage is still starting.";
-}
 // knob 2 turned on home's firmware row: the next (or previous) base that can boot and isn't marked for deletion,
 // clamped, picked as the Firmware page's knob 2 picks one (pick_startup).
 Action startup_step(State& s, bool down) {
@@ -386,20 +382,14 @@ Action home_key(State& s, uint32_t k) {
         return Action::redraw;
     }
     if (k == key_track1 + 3) { // m4
-        if (storage_down(s)) {
-            s.note = storage_refusal(s);
-            return Action::redraw;
-        }
+        if (storage_down(s)) return Action::none; // no label either: the header says why
         s.note = 0;
         return boot(s);
     }
     if (k != key_knob1) return Action::none;
     const uint32_t row = rows[at];
     s.main_selected = row;
-    if (needs_storage(s, row)) { // refused with the reason (Settings still opens)
-        s.note = storage_refusal(s);
-        return Action::redraw;
-    }
+    if (needs_storage(s, row)) return Action::none; // dim: the header says why (Settings still opens)
     s.note = 0;
     switch (row) {
     case item_content: // read again on every opening
@@ -442,9 +432,8 @@ Action home_key(State& s, uint32_t k) {
 
 Action key(State& s, uint32_t k, bool pressed) {
     if (k == key_shift) {
-        // home labels m1-m4 with what SHIFT does, so its press and release show at once
-        const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::content ||
-                                                       s.screen == Screen::pack || on_mods(s.screen));
+        // every page has the SHIFT mark and labels m1-m4 with what SHIFT does: its press and release show at once
+        const bool shown = s.shift_held != pressed;
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
     }

@@ -108,7 +108,8 @@ static void content_say(ContentSlot& c, bool force) {
             const bool stored = c.job.error == xc::e_content && c.job.code == xc::r_stored;
             say("Content switch FAILED.", c.job.detail,
                 stored ? "A file is missing or damaged. Add its .tfw again." : "Pick it as startup again to repair.");
-            content_text(c, "Content switch failed: ", c.job.detail);
+            content_text(c, stored ? "Factory files are bad or missing: add the .tfw again." :
+                                     "Installing content failed: boot again to repair it.");
         }
         return;
     }
@@ -117,7 +118,7 @@ static void content_say(ContentSlot& c, bool force) {
     c.said_ms = t;
     if (c.stage == cs_opening) {
         say("Opening storage for writing...", c.job.target, "", "Do not unplug or power off.");
-        content_text(c, "Opening storage for writing...");
+        content_text(c, "Preparing storage...");
         return;
     }
     const bool stock = c.verify_stock || c.restore_stock; // its job counts bytes
@@ -210,7 +211,7 @@ static void recovery_mark(ContentSlot& c) {
             again   ? "the next start tries again" :
                       "not tried again");
         if (error && c.menu)
-            recovery_line = again ? "Recovery files not saved. Next start tries again." :
+            recovery_line = again ? "Recovery files not saved: the next start tries again." :
                                     "Recovery files not saved: storage error.";
         if (again || !c.menu) return;
     }

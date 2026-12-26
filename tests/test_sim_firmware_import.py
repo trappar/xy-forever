@@ -143,7 +143,7 @@ class FirmwareInbox(packs.PackSetup):
             (mine / 'os.ldr').write_bytes(GOOD_OS)
             (mine / 'manifest.json').write_bytes(firmware_document(f'Mine {i}', '60358afdaa9b', 'custom', GOOD_OS))
         self.menu_again(startup_ready=True)
-        self.assertEqual(self.stopped(), 'Firmware library full. Remove a firmware first.')
+        self.assertEqual(self.stopped(), 'The firmware library is full: delete one first.')
         self.assertFalse(self.entry.exists())
         self.assertEqual(self.file.read_bytes(), firmware())
 
@@ -241,7 +241,7 @@ class FirmwareInbox(packs.PackSetup):
         self.file.write_bytes(firmware(image=b'bad image' * 100))
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
         self.written('opxy-126')
-        self.assertIn('Failed: Importing OP-XY 1.2.6', self.stopped())
+        self.assertIn('Importing OP-XY 1.2.6 failed: ', self.stopped())
         self.assertTrue(self.file.exists())
 
     report = resume.ImportStopResume.report
@@ -313,7 +313,7 @@ class FirmwareInbox(packs.PackSetup):
         image, aside = self.library / 'opxy-121/os.ldr', self.root.parent / 'aside'
         image.rename(aside)
         self.menu_again(startup_ready=True)
-        self.assertEqual(self.stopped(), "Can't delete the last remaining firmware!")
+        self.assertEqual(self.stopped(), "Can't delete the last firmware.")
         self.assertTrue((self.library / 'opxy-121-stock/os.ldr').exists())
         self.assertFalse(self.entry.exists())
         aside.rename(image)
@@ -374,7 +374,7 @@ class FirmwareInbox(packs.PackSetup):
         (self.root / recovery.JOURNAL).write_bytes(recovery.intent(self.root, 'gone', 'opxy-121'))
         shutil.rmtree(self.library / 'gone')
         self.menu_again(startup_ready=True)
-        self.assertEqual(self.stopped(), 'An earlier content change is not finished.')
+        self.assertEqual(self.stopped(), "The last content change isn't finished.")
         self.assertTrue((self.root / recovery.JOURNAL).exists())
         self.assertTrue(self.file.exists())
 

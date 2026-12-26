@@ -13,6 +13,7 @@
 #include "menu/usb_menu_mtp_session.hpp"
 #include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_recovery.hpp"
+#include "content/pack_plan.hpp"
 #include "content/stock_recovery.hpp"
 #include "platform/copy.hpp"
 namespace usb_service {
@@ -65,18 +66,72 @@ static const char* named(UninstallJob& u, const char* head, const char* tail = "
     out[at] = 0;
     return out;
 }
-// A complete restore lacks restore_short bytes: "Free 62 MB for stock files".
+// A complete restore lacks restore_short bytes: "Free 62.4 MiB for stock files".
 static const char* space_detail(UninstallJob& u) {
+    char size[16];
+    xyf::packs::size_text_up(size, xyf::packs::kib(restore_short));
     char* const out = u.said[u.said_at ^= 1u];
-    join(out, "Free ", "");
-    U32 mb = 1; // rounded up, without a division (decimal_text)
-    for (U32 left = restore_short; left > 1000000u; left -= 1000000u) ++mb;
-    const U32 n = 5 + decimal_text(out + 5, mb);
-    join(out + n, " MB for stock files", "");
+    join(out, "Free ", size, " for stock files");
     return out;
+}
+// head, the OS's name, tail: a text of its end (in u.end).
+static const char* end_text(UninstallJob& u, const char* head, const char* tail) {
+    const char* const parts[3] = {head, u.name, tail};
+    U32 at = 0;
+    for (const char* t : parts)
+        for (; *t && at + 1 < sizeof(u.end); ++t) u.end[at++] = *t;
+    u.end[at] = 0;
+    return u.end;
+}
+// The end in an owner's words (UninstallJob::said_*), from the step and the code; the detail is the log's and the
+// wire's. Before un_restore nothing has changed; before un_flash the boot partition has not.
+static void uninstall_says(UninstallJob& u, U32 code) {
+    const UninstallStep step = u.step;
+    const bool none = u.from == uninstall_source_count;
+    u.said_title = "uninstall failed";
+    u.said_next =
+        u.preview ? "Open this page again to check again." : "XY Forever is still installed: uninstall again.";
+    if (u.os_written) {
+        u.said_title = end_text(u, "", " installed");
+        u.said_end = step == un_sync ? "Some XY Forever files may be left." : "Some XY Forever files are left.";
+        u.said_next = "Turn the OP-XY off and on to start it.";
+        return;
+    }
+    if (code == P::s_link) {
+        u.said_end = "Storage doesn't answer.";
+        u.said_next = "Turn the OP-XY off and on, then uninstall.";
+    } else if (code == P::s_too_large) {
+        char size[16];
+        xyf::packs::size_text_up(size, xyf::packs::kib(restore_short));
+        join(u.end, "Not enough space: free ", size, ".");
+        u.said_end = u.end;
+    } else if (content_unfinished()) {
+        u.said_end =
+            step < un_restore ? "The last content change isn't finished." : end_text(u, "Can't restore ", "'s files.");
+        u.said_next = "Boot first, then uninstall.";
+    } else if (step < un_check && (code == P::s_refused || code == P::s_not_found)) {
+        u.said_end = "Some system files are missing or wrong.";
+        u.said_next = "Reinstall OP-XY 1.2.1: hold COM at power-on.";
+    } else if (step < un_restore && none && code != P::s_storage) {
+        u.said_end = u.os ? "OP-XY 1.2.1's factory files are missing." : "There is no OS to restore.";
+        u.said_next = "Add OP-XY 1.2.1's .tfw on the website.";
+    } else if (step < un_restore) {
+        u.said_end = code == P::s_sha || code == P::s_refused ? "The files to restore have changed." :
+                                                                "Can't read the files to restore.";
+    } else if (step < un_workspace) u.said_end = end_text(u, "Can't restore ", "'s files.");
+    else if (step < un_root_check) u.said_end = "Can't restore the workspace.";
+    else u.said_end = end_text(u, "Can't install ", ".");
+    if (!must_repeat()) return;
+    if (step == un_flash) u.said_end = "The OP-XY can't start as it is.";
+    u.said_next = 0; // the line every page has then (again_text)
 }
 static void uninstall_fail(U32 code, const char* detail) {
     auto& u = uninstall_job;
+    uninstall_says(u, code);
+    menu_log_event(u.preview    ? "uninstall: check failed:" :
+                   u.os_written ? "uninstall: ended:" :
+                                  "uninstall: failed:",
+                   detail, u.said_end);
     if (u.fd >= 0 && !u.io.lost()) u.io.close(u.fd);
     u.fd = -1;
     u.code = code;
@@ -112,7 +167,9 @@ U32 uninstall_begin(bool preview, U32 token, bool look) {
     u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = u.steps = u.mods = u.removed = 0;
     u.stock = true;
     u.stock_id = xa::stock_id;
-    u.manager = u.root_image = u.content = u.dismissed = false;
+    u.manager = u.root_image = u.content = u.dismissed = u.os_written = false;
+    u.said_title = u.said_end = u.said_next = 0;
+    u.name[0] = 0;
     uninstall_close_failed = false;
     u.fd = -1;
     result.put_ok = put_expected = 0;
@@ -603,7 +660,7 @@ static void uninstall_step(UninstallJob& u) {
             return uninstall_fail(P::s_storage, "Stock recovery check failed");
         job_kind = uninstall_kind;
         job_state = job_busy;
-        if (file_client::mount_ready(mounted) != P::s_ok) return uninstall_fail(P::s_storage, "Cannot reopen storage");
+        if (file_client::mount_ready(mounted) != P::s_ok) return uninstall_fail(P::s_storage, "Can't reopen storage");
         u.manager = true; // checking can save recovery files, even on an otherwise clean device
         if (recovery_os && recovery_content) look_doubted = false;
         return uninstall_found(u, recovery_os != 0, recovery_content != 0);
@@ -809,9 +866,10 @@ static void uninstall_step(UninstallJob& u) {
         if (code || result.install_written != u.bytes || !result.verify_partition ||
             result.verify_sectors != u.bytes / 512 + 1)
             return must_repeat() ?
-                       uninstall_fail(must_repeat(), again_text()) :
+                       uninstall_fail(must_repeat(), again_text(true)) :
                        uninstall_fail(code ? code : U32(P::s_install), named(u, "", ": boot partition check failed"));
 #endif
+        u.os_written = true;
         // The stock writer switches partitions; reopen the user filesystem afterwards.
         mounted = 0;
         if (!a_serving()) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));

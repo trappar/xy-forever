@@ -67,7 +67,7 @@ EMPTY = 'projects/empty'  # a folder that was empty: never removed
 
 
 # The status line of a stock recovery copy an error ended: the first time, the second.
-UNSAVED = ['Recovery files not saved. Next start tries again.', 'Recovery files not saved: storage error.']
+UNSAVED = ['Recovery files not saved: the next start tries again.', 'Recovery files not saved: storage error.']
 
 
 def seeder(extras, catalog=CATALOG):
@@ -391,7 +391,7 @@ class Onboarding(AdoptBase):
         self.assertEqual(self.shown()[-1], 'saver')  # as on home: the screen is spared
         self.connect()
         self.wait(lambda: self.shown()[-1] == 'menu', 'home')
-        note = 'OP-XY 1.2.1 is in the library and is the startup firmware.'
+        note = 'OP-XY 1.2.1 is in the library and starts next.'
         self.assertEqual(self.lines('menu: line gone: '), [])  # home's line starts its time only now
         self.wait(lambda: [x for x in self.lines('menu: line gone: ') if x.startswith(note)], 'the line gone', most=500)
         self.assertNotIn('progress', self.shown())
@@ -440,7 +440,7 @@ class Onboarding(AdoptBase):
         """A failure while it waits, and a setup that found no OS: home says so at once, with no computer."""
         for stock, faults, line in (
             ('stock', {'fail_write': 3}, 'menu: save failed: '),
-            ('missing', None, 'menu: line: Add firmware anytime.'),
+            ('missing', None, 'menu: line: Add firmware anytime: '),
         ):
             with self.subTest(stock=stock):
                 if self.sim:

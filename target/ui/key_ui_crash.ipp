@@ -19,7 +19,7 @@ volatile uint32_t crash_stack __asm__("xyf_crash_stack") XYF_DATA __attribute__(
 volatile uint32_t crash_saved XYF_DATA = 0;   // EVT3 before crash_on
 volatile uint32_t crash_armed XYF_DATA = 0;
 volatile uint32_t crash_shown XYF_DATA = 0;   // draw_screen draws the crash screen
-xyf::crash::Text crash_text XYF_DATA = {{0}, {0}, {0}, {0}};
+xyf::crash::Text crash_text XYF_DATA = {{0}, {0}, {0}};
 
 __asm__(".text\n"
         ".align 2\n"

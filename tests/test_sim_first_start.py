@@ -270,14 +270,14 @@ class FirstStart(A.AdoptBase):
                 None,
                 True,
                 False,
-                'OP-XY 1.2.1 is in the library and is the startup firmware.',
+                'OP-XY 1.2.1 is in the library and starts next.',
             ),
             'Open-XY': (
                 self.seed('open-xy', extras=open_xy_extras, catalog=open_xy(), links=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Startup: Open-XY 0.0.6; OP-XY 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is on Firmware.',
             ),
             'stock file changed and deleted; root os.ldr stock': (  # previous-os.ldr: stock 1.2.1, not kept
                 self.seed(
@@ -288,56 +288,56 @@ class FirstStart(A.AdoptBase):
                 None,
                 True,
                 True,
-                'OP-XY 1.2.1 is in the library and is the startup firmware.',
+                'OP-XY 1.2.1 is in the library and starts next.',
             ),
             'many files, long paths, links; root os.ldr unknown bytes': (
                 self.seed('unknown', extras={**many, LONG: b'long', DEEP: b'deep'}, links=True),
                 ('Previous OS', None, 'unverified'),
                 True,
                 False,
-                'Startup: Previous OS; OP-XY 1.2.1 is on Firmware.',
+                'Previous OS starts next, OP-XY 1.2.1 is on Firmware.',
             ),
             'cut after moving the previous os.ldr in': (
                 self.seed('open-xy', extras=OPEN_XY, catalog=open_xy(), moved=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Startup: Open-XY 0.0.6; OP-XY 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is on Firmware.',
             ),
             "nearly full: no room for a copy of the previous OS's files": (
                 self.seed('open-xy', extras={**OPEN_XY, **BIG}, catalog=open_xy()),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Startup: Open-XY 0.0.6; OP-XY 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is on Firmware.',
             ),
             'upgrade os.ldr changed': (
                 self.seed('open-xy', upgrade=self.image[:-1] + bytes([self.image[-1] ^ 1]), extras=OPEN_XY),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 False,
                 None,
-                'Startup: Open-XY 0.0.6; no OP-XY 1.2.1 in upgrade/.',
+                'Open-XY 0.0.6 starts next, no OP-XY 1.2.1 found.',
             ),
             'upgrade os.ldr missing': (
                 self.seed('open-xy', upgrade=None, extras=OPEN_XY),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 False,
                 None,
-                'Startup: Open-XY 0.0.6; no OP-XY 1.2.1 in upgrade/.',
+                'Open-XY 0.0.6 starts next, no OP-XY 1.2.1 found.',
             ),
             'official 1.2.5': (
                 self.seed('1.2.5', upgrade='1.2.5', catalog=CATALOG.replace(b'"f1"', b'"f5"')),
                 ('Previous OS', None, 'unverified'),
                 False,
                 None,
-                'Startup: Previous OS; no OP-XY 1.2.1 in upgrade/.',
+                'Previous OS starts next, no OP-XY 1.2.1 found.',
             ),
             'no OS at all; root os.ldr an older XY Forever': (
                 self.seed('xyf', upgrade=None),
                 None,
                 False,
                 None,
-                'Add firmware anytime. Stock recovery is optional.',
+                'Add firmware anytime: stock recovery is optional.',
             ),
         }
         upgrade_entry = {'upgrade os.ldr changed'}  # upgrade/'s OS, not OS 1.2.1 nor the previous one, kept too
@@ -512,7 +512,7 @@ class FirstStart(A.AdoptBase):
         self.assertEqual(self.lines('menu: save failed: '), [])
         self.assertEqual(self.library(), [PREVIOUS])
         self.assertEqual(self.default(), PREVIOUS)
-        self.assertIn('Startup: OP-XY 1.2.5; no OP-XY 1.2.1 in upgrade/.', self.lines('menu: line: '))
+        self.assertIn('OP-XY 1.2.5 starts next, no OP-XY 1.2.1 found.', self.lines('menu: line: '))
         entry = self.root / 'xy-forever/firmware' / PREVIOUS
         fields = {
             'type': 'firmware',

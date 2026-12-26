@@ -42,15 +42,11 @@ void read_file(uint8_t seq, const uint8_t* payload, U32 length) {
     file_client::finish_read(left, mounted);
 }
 
-// the service screen (b's display); no-op before the first HELLO of this boot: a boot without the host
-// tool never draws (normal use is unchanged even if drawing were ever to fail).
-static volatile U32 screen_on XYF_DATA = 0;
 volatile U32 home XYF_DATA = 0;             // our reboot -> the menu is home
 volatile U32 home_greeted XYF_DATA = 0;
 volatile U32 menu_usb XYF_DATA = 0;     // USB kept up for the menu
 void say(const char* a, const char* b, const char* c, const char* d) {
-    menu_log_add(true, a, b, c, d);                      // what the service says, logged too
-    if (screen_on) key_ui::service_screen(a, b, c, d);
+    menu_log_add(true, a, b, c, d); // what the service says goes to the log: the menu has the screen
 }
 
 // SCREEN: reply u32 status, u32 framebuffer address, then up to

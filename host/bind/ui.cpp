@@ -99,9 +99,19 @@ void bind_screens(nb::module_ m) {
         return nb::bytes(ui::plain(out, sizeof(out), s));
     });
     // the texts the frame cut to fit since the last call (the previews' fit check)
+    m.def("ui_width", [](CStr s) { // the bottom line's width in the body face (note_width: what fits there)
+        char out[128];
+        ui::plain(out, sizeof(out), s.p);
+        return ui::font::width(out, ui::font::body);
+    });
     m.def("ui_cuts", [] {
         const unsigned n = ui::font::cuts;
         ui::font::cuts = 0;
+        return n;
+    });
+    m.def("ui_small", [] { // the lines too long for the body face since the last call
+        const unsigned n = ui::font::small_lines;
+        ui::font::small_lines = 0;
         return n;
     });
     // B's crash screen (target/ui/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word,
@@ -112,7 +122,7 @@ void bind_screens(nb::module_ m) {
         crash::describe(record, where, text);
         const ui::Chrome still = {
             bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr};
-        crash::draw(Frame(fb), text, &still);
+        crash::draw(Frame(fb), text, "Turn the OP-XY off and on.", &still);
     });
     // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
     m.def("ui_render_starting",
@@ -127,9 +137,12 @@ void bind_screens(nb::module_ m) {
         const char* const lines[3] = {a, b, c};
         ui::draw_lines(Frame(fb), title, lines, 3, foot.p && *foot.p ? foot.p : nullptr, &bridge_chrome);
     });
-    m.def("ui_render_lines_back", [](nb::handle fb, CStr title, CStr line, CStr back) { // m1's label
-        const char* const lines[1] = {line};
-        ui::draw_lines(Frame(fb), title, lines, 1, nullptr, &bridge_chrome, back);
+    // an uninstall's end (key_ui draw_screen): what is so, what to do next, the line every page has (b'': none), m1 back
+    m.def("ui_render_end", [](nb::handle fb, CStr title, CStr end, CStr next, CStr again) {
+        const char* const lines[2] = {end, next};
+        ui::Chrome chrome = bridge_chrome;
+        if (*again.p) chrome.activity = again;
+        ui::draw_lines(Frame(fb), title, lines, 2, nullptr, &chrome, "back");
     });
     m.def("ui_render_text", [](nb::handle fb, int x, int y, CStr s, int scale) {
         Frame f(fb);
@@ -197,7 +210,8 @@ void bind_flow(nb::module_ m) {
         menu::key(flow_state, key, false);
         return a;
     });
-    m.def("flow_hold", [](unsigned key, unsigned pressed) { menu::key(flow_state, key, pressed != 0); });
+    m.def("flow_hold",
+          [](unsigned key, unsigned pressed) { return unsigned(menu::key(flow_state, key, pressed != 0)); });
     // the Settings page's line, as key_ui sets it.
     m.def("flow_settings", [](CStr note) { flow_state.settings_note = kept(flow_note, note, false); });
     // the settings.txt settings' values (usb_menu settings_view): Menu at power-on, USB mode, a newer record;
@@ -220,6 +234,32 @@ void bind_flow(nb::module_ m) {
     m.def("flow_packs_wait", [](bool wait) { flow_state.packs_wait = wait; }); // storage is there, the packs unread
     m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // the wait's blink
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
+    // no startup firmware chosen, with a setup saved; the catalog's first n entries only; the disk refusal; the lines a
+    // key's save or refusal leaves on Changes, Mods and Content (as menu_state and the pages set them).
+    m.def("flow_unchosen", [] {
+        flow_state.firmware = nullptr;
+        flow_state.unchosen = true;
+        flow_state.continue_label = "choose a firmware";
+    });
+    m.def("flow_undo_offer", [](bool offer) { flow_state.undo_offer = offer; });
+    m.def("flow_library_count", [](unsigned n) { cat.count = n; });
+    m.def("flow_refusal", [](CStr why) {
+        static std::string text;
+        flow_state.refusal_disk = kept(text, why, false);
+        flow_state.disk_short = flow_state.refusal_disk != nullptr;
+    });
+    m.def("flow_changes_note", [](CStr note) {
+        static std::string text;
+        flow_state.changes_note = kept(text, note, false);
+    });
+    m.def("flow_mods_note", [](CStr note) {
+        static std::string text;
+        flow_state.mods_note = kept(text, note, false);
+    });
+    m.def("flow_pack_result", [](CStr result) {
+        static std::string text;
+        flow_state.pack_result = kept(text, result, false);
+    });
     // home's values and dots as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
     // changes, and the changes count.
     m.def("flow_home", [](CStr firmware, unsigned marks, unsigned changes) {
@@ -363,8 +403,19 @@ void bind_flow(nb::module_ m) {
         return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
     });
     // the Firmware page: the startup base (a flow_start catalog index).
+    // the last boot's startup firmware (the catalog's default); an entry waiting for its import (as catalog.cpp has it)
+    m.def("flow_default", [](unsigned index) { cat.default_index = index; });
+    m.def("flow_pending",
+          [](unsigned index) { cat.items[index].flags = catalog::flag_pending | catalog::flag_content_missing; });
     m.def("flow_startup", [](unsigned next) { flow_state.firmware = &cat.items[next]; });
     m.def("flow_uninstall_check", [](unsigned check) { flow_state.uninstall_os = check; });
+    m.def("flow_uninstall_says", [](CStr why, CStr next) { // a failed check's (state 7)
+        static std::string texts[2];
+        texts[0] = why.p;
+        texts[1] = next.p;
+        flow_state.uninstall_why = texts[0].empty() ? nullptr : texts[0].c_str();
+        flow_state.uninstall_next = texts[1].empty() ? nullptr : texts[1].c_str();
+    });
     m.def("flow_uninstall_note", [](CStr note) {
         static std::string text;
         text = note;

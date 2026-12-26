@@ -17,7 +17,8 @@ int width(const char* s, Face face);
 // max > 0: cut to fit max px, with an ellipsis. Returns the end x.
 int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg, int max = 0);
 #if !defined(__bfin__)
-extern uint32_t cuts; // (host only): the texts draw() cut to fit, for the previews' fit check
+// (host only) for the previews' fit check: the texts draw() cut to fit; the lines too long for the body face
+extern uint32_t cuts, small_lines;
 #endif
 }
 // The prototype's colours (RGB565).
@@ -56,17 +57,20 @@ struct Frame {
     bool no_marks;                // the header without its marks, the shift mark included (a storage wait)
     const Column* columns;
     uint32_t column_count;
+    const char* const* lines;     // instead of columns: line_count (at most 7) lines, one a row, an empty one skipped
+    uint32_t line_count;
     const char* empty;            // a list with no rows says this instead
     const char* line;             // the bottom line (a note, in accent), else foot (grey, the small face)
     const char* foot;
     const char* labels[4];        // m1-m4
     uint32_t lit;                 // bit i: labels[i] is an action (white), else grey
-    const Chrome* chrome;         // the marks; the activity takes the bottom line
+    const Chrome* chrome;         // the marks; the activity takes the bottom line before all else
     int* list_keep; // 0, or the list column's width kept between frames: it never narrows (the Content page's
                     // values stay put while file names give way to pack names)
 };
 static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 23, frame_rows_end = 190;
-// The rows a list shows at once (7 on home, under its logo, 8 on a page).
+static const int note_base = 187; // the bottom line's text (a note or the foot): clear of the rows, near the labels
+// The rows a list shows at once (6 on home, under its logo, 7 on a page), one fewer over a note.
 uint32_t frame_rows(const Frame& f);
 // f with its title and chrome and nothing else: the caller sets what its page shows, then draw_frame.
 void blank_frame(Frame& f, const char* title, const Chrome* chrome);
@@ -79,15 +83,13 @@ void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* lab
 // a question (the trust question: "ALLOW THIS COMPUTER?"): the screen black, the same band with its title, two grey lines under
 // it, m1's answer (no) and m4's (yes) both lit.
 void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2, const char* no, const char* yes);
-// a message in the frame (the USB service's lines; a fault: "can't start", "crashed"): the title (its first letter
-// lowercased), up to 7 lines one a row, empty ones skipped (a long one in the small face, cut to fit), the foot in grey at the bottom.
-// back: m1's label (0: none).
+// a message in the frame (a fault: "can't start", an uninstall's end): the title, the lines (Frame::lines; a long one
+// in the small face, cut to fit), the foot in grey at the bottom. back: m1's label (0: none).
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
                 const Chrome* chrome, const char* back = 0);
-// B's crash screen: the title, then the cause and the fault address in the largest type (`cause`, `at`; `name`
-// under the cause in the body face), `count` (at most 4) lines in the body face, the foot in grey at the bottom.
-void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* name, const char* at,
-                const char* const* lines, uint32_t count, const char* foot, const Chrome* chrome);
+// B's crash screen: the title, the line (what to do), then `count` (at most 5) codes in grey, one a row.
+void draw_crash(uint16_t* fb, const char* title, const char* line, const char* const* codes, uint32_t count,
+                const Chrome* chrome);
 // a start's long storage check, whose length nobody knows: the title, the line, and a row of dots with the one at step
 // (from 0, round and round) lit.
 void draw_checking(uint16_t* fb, uint32_t step);
@@ -103,12 +105,10 @@ void draw_starting(uint16_t* fb, const char* what, const char* why);
 // blinks while the menu waits (tone::accent and tone::dim_accent, about every 0.5 s).
 static const int dot_px = 6;
 void dot(uint16_t* fb, int x, int y, gfx::Color c);
-// s into out (bytes) with its first letter lowercased (not "OS ...": a capital after it), the redesign's text.
-const char* lower_first(char* out, uint32_t bytes, const char* s);
 // a message as the screen shows it (one case rule): s into out (bytes, cut) with its first word lowercased when
 // it is a plain capitalised word ("Failed:", "Settings"; not "OS", "Open-XY", "USB:"), and without its trailing
-// periods ("." and "..."). The frame's bottom line and foot, the message lines, the bands' lines and the starting
-// screen's line go through it.
+// periods ("." and "..."). The frame's bottom line and foot, a message's and a progress screen's title, the message
+// lines, the bands' lines and the starting screen's line go through it.
 const char* plain(char* out, uint32_t bytes, const char* s);
 }}
 #endif

@@ -31,8 +31,8 @@ def kib(n):
 
 
 def size(k):
-    """As the Content page shows a size (pack_plan.hpp size_text): KiB below 1 MiB, else MiB to one decimal."""
-    return '%d.%d MiB' % (k >> 10, (k & 1023) * 10 >> 10) if k >= 1024 else '%d KiB' % k
+    """As the Content page shows a size (pack_plan.hpp size_text): KiB below 1 MiB, MiB to one decimal below 100."""
+    return f'{k >> 10:,} MiB' if k >= 100 << 10 else f'{(k * 10 >> 10) / 10} MiB' if k >= 1024 else f'{k:,} KiB'
 
 
 @pytest.mark.sim
@@ -260,7 +260,7 @@ class PacksAtBoot(I.PackSetup):
         press(*self.home_row('content'))
         page(
             [
-                'pack row: Fixture Pack | 0 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 0 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(free),
             ]
         )
@@ -271,7 +271,7 @@ class PacksAtBoot(I.PackSetup):
         on_after = free - kib(unpacked) + kib(len(data))
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
@@ -282,7 +282,7 @@ class PacksAtBoot(I.PackSetup):
         press(KNOB1)
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 "pack page: 1 rows, %s free, a pack's page" % size(on_after),
             ]
         )
@@ -304,19 +304,20 @@ class PacksAtBoot(I.PackSetup):
         changes('Changes: 1: Fixture Pack=on')
         started = count('] progress: ')
         press(M1, M4)  # m4: boot
-        short = size(kib(unpacked) - 2)
-        self.until(lambda: count('menu: line: Too little space for the packs: %s short.' % short), 'refused', 100)
+        short = kib(unpacked) - 2
+        short = size(short + (102 if short >= 1024 else 0))  # never less than what is missing
+        self.until(lambda: count('menu: line: Not enough space for the packs: free %s.' % short), 'refused', 100)
         self.sim.settle()
         self.assertEqual(count('] progress: '), started)  # nothing started
         self.sim.set('statfs_free_blocks', 1000000)
         press(*self.home_row('content'))  # read again
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
-        listed = 'pack row: Fixture Pack | %%d | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked))
+        listed = 'pack row: Fixture Pack | %%d | %s | 1.2.3 | Tester' % size(kib(unpacked))
         marked = [  # no line saying so: the row and the free space after the next boot show it
             listed % 24,  # still listed, marked (and its change), no longer on
             'pack page: 1 rows, %s free, the list' % size(free + kib(len(data))),

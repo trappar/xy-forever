@@ -12,10 +12,11 @@ namespace xyf { namespace crash {
 struct Record {
     uint32_t taken, seqstat, retx, rets;
 };
-static const uint32_t line_bytes = 64;      // 63 characters at most: the 1x font fits 74 across
-// cause and at are the screen's two big lines ("Cause 0x26", "At 0x8ab03d14").
+static const uint32_t line_bytes = 64; // 63 characters at most
+// The codes, for a photo: "cause 0x26: data access to unmapped memory", "at 0x8ab03d14, called from 0x8ab05a20",
+// "SEQSTAT 0x00000026, waiting in W1" (draw adds the image; its module.asm names the addresses).
 struct Text {
-    char cause[line_bytes], name[line_bytes], at[line_bytes], from[line_bytes], seqstat[line_bytes], where[line_bytes];
+    char cause[line_bytes], at[line_bytes], state[line_bytes];
 };
 
 struct Cause {
@@ -61,22 +62,17 @@ inline __attribute__((always_inline)) uint32_t put_hex(char* line, uint32_t at, 
 // where: B's where word at the fault (where.hpp): the wait it was in, else the last one it left.
 inline void describe(const Record& r, uint32_t where, Text& t) {
     const uint32_t cause = r.seqstat & 0x3fu;
-    put_hex(t.cause, put(t.cause, 0, "Cause "), cause, 2);
-    put(t.name, 0, cause_name(cause));
-    put_hex(t.at, put(t.at, 0, "At "), r.retx, 8);
-    put_hex(t.from, put(t.from, 0, "Called from "), r.rets, 8);
-    put_hex(t.seqstat, put(t.seqstat, 0, "SEQSTAT "), r.seqstat, 8);
+    put(t.cause, put(t.cause, put_hex(t.cause, put(t.cause, 0, "cause "), cause, 2), ": "), cause_name(cause));
+    put_hex(t.at, put(t.at, put_hex(t.at, put(t.at, 0, "at "), r.retx, 8), ", called from "), r.rets, 8);
+    uint32_t n = put_hex(t.state, put(t.state, 0, "SEQSTAT "), r.seqstat, 8);
     const uint32_t in = xyf::where::current(where), code = in ? in : xyf::where::last(where);
-    const uint32_t n = put(t.where, 0, in ? "Waiting in " : code ? "Not waiting; last wait " : "No wait yet");
-    if (code) xyf::where::label(t.where, n, line_bytes - n, code);
+    n = put(t.state, n, in ? ", waiting in " : code ? ", last wait " : ", no wait yet");
+    if (code) xyf::where::label(t.state, n, line_bytes - n, code);
 }
-// The product's screen: the cause and the fault address in the largest type, the rest below.
-inline void draw(uint16_t* fb, const Text& t, const ui::Chrome* chrome) {
-    char image[line_bytes];
-    const uint32_t n = put(image, 0, chrome && chrome->image ? chrome->image : "");   // "image <id>"
-    put(image, n, " (addresses: its module.asm)");
-    const char* const lines[4] = {t.from, t.seqstat, t.where, image};
-    ui::draw_crash(fb, "Crashed", t.cause, t.name, t.at, lines, 4, "Turn the OP-XY off and on.", chrome);
+// The product's screen: what to do first (todo), the codes below it.
+inline void draw(uint16_t* fb, const Text& t, const char* todo, const ui::Chrome* chrome) {
+    const char* const codes[4] = {t.cause, t.at, t.state, chrome && chrome->image ? chrome->image : ""}; // "image <id>"
+    ui::draw_crash(fb, "crashed", todo, codes, 4, chrome);
 }
 }}
 #endif

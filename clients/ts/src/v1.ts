@@ -120,8 +120,8 @@ export const STATUSES: readonly StatusInfo[] = [
   { code: 21, name: "serial_off", class: "policy", since: "1.25", doc: "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial" },
   { code: 22, name: "booting", class: "policy", since: "1.42", doc: "the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken; nothing was done, and it will not be: answered at once. Show that the change was not made" },
   { code: 23, name: "not_ready", class: "policy", since: "1.47", doc: "the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control; nothing was done: send it again" },
-  { code: 24, name: "install_again", class: "order", since: "1.55", doc: "no whole XY Forever or OS is on the flash: an install failed after the version before was gone. The menu runs on from memory and nothing may restart it. Show \"Do not turn off. Install again.\"; an install or uninstall that checks ends it" },
-  { code: 25, name: "uninstall_again", class: "order", since: "1.55", doc: "as `install_again`, after an uninstall: \"Do not turn off. Uninstall again.\" (also that uninstall's `job.status` code)" },
+  { code: 24, name: "install_again", class: "order", since: "1.55", doc: "no whole XY Forever or OS is on the flash: an install failed after the version before was gone. The menu runs on from memory and nothing may restart it. Show \"Install failed: do not turn off, install again.\"; an install or uninstall that checks ends it" },
+  { code: 25, name: "uninstall_again", class: "order", since: "1.55", doc: "as `install_again`, after an uninstall: \"Uninstall failed: do not turn off, uninstall again.\" (also that uninstall's `job.status` code)" },
 ];
 /** A status code's name; an unknown code (a newer device) is shown by number and is a failure. */
 export function statusName(code: number): string {
