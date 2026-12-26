@@ -849,7 +849,13 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
       .getByTestId('drop-zone')
       .locator('input[type=file]')
       .setInputFiles([file('silt.xymod', silt)]);
-    await expect(mods.getByTestId('mods-status')).toHaveText('silt.xymod is on your OP-XY.');
+    // the OP-XY reads its mods again at a quiet moment before the switch that waited goes
+    await expect
+      .poll(async () => {
+        await advance(simControl, 500);
+        return mods.getByTestId('mods-status').textContent();
+      })
+      .toBe('silt.xymod is on your OP-XY.');
     await expect(show.getByRole('radio', { name: 'All' })).toBeChecked();
     await expect(mods.getByRole('switch', { name: 'Silt on' })).toBeChecked();
 
