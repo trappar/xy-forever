@@ -332,6 +332,8 @@ class ManagedUninstall(UninstallBase):
         self.start_job()
         self.wait(lambda: self.job()[1]['phase'] == 9, 'missing managed source')
         self.assertIn('Add 1.2.1 .tfw', self.job()[1]['detail'])
+        said = "uninstall failed | OP-XY 1.2.1's factory files are missing. | Add OP-XY 1.2.1's .tfw on the website."
+        self.wait(lambda: self.lines('menu: uninstall end: ') == [said], 'its end on the screen')
         self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), FACTORY['op1_factory.json'])
         self.assertTrue((self.root / 'xy-forever/recovery/os.ldr').exists())
 
@@ -497,6 +499,13 @@ class PreviousUninstall(UninstallBase):
                 (job['code'], job['detail'][:29]), (ids.S_UNINSTALL_AGAIN, 'Do not turn off: uninstall ag')
             )
             self.assertEqual(self.dev.once(ids.REBOOT, struct.pack('<I', 2))[0], ids.S_UNINSTALL_AGAIN)
+        again = 'Do not turn off: uninstall again.'
+        self.wait(lambda: len(self.lines('menu: uninstall end: ')) == 2, 'its end on the screen')
+        self.assertEqual(
+            self.lines('menu: uninstall end: ')[-1], "uninstall failed | The OP-XY can't start as it is. | " + again
+        )
+        self.press(M1)  # back: every page keeps the line
+        self.wait(lambda: self.lines('menu: usb line: ')[-1].startswith(again), 'the line on the menu')
         self.sim.set('boot_fault', 0)
         self.assertEqual(self.sim.status()['b_boots'], boots)
         self.assertTrue((self.root / 'xy-forever/firmware').is_dir())
@@ -512,7 +521,8 @@ class PreviousUninstall(UninstallBase):
         self.assertEqual(self.failed_check(), 'Finish or undo the switch first')
         self.uninstall_page()
         self.wait(lambda: self.lines('menu: uninstall check: '), 'the page')
-        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'Finish or undo the switch first')
+        said = "The last content change isn't finished. | Boot first, then uninstall."
+        self.assertEqual(self.lines('menu: uninstall check: ')[-1], said)
         self.boots_previous()
 
     @pytest.mark.gate
@@ -672,7 +682,7 @@ class Look(UninstallBase):
         self.uninstall_page()
         self.hold_m4()
         self.wait(lambda: self.restores()[-1:] == ['3'], 'the page again, with the previous OS')
-        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'damaged files found, nothing changed')
+        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'Damaged files found, nothing changed.')
         self.sim.settle()
         self.assertEqual(self.files(), before)
         self.assertEqual(self.job()[1]['detail'], 'Restore changed; check again')
@@ -750,7 +760,7 @@ class DeviceUninstall(UninstallBase):
         job = self.start_job(token)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'space refusal')
         self.assertEqual(self.dev.call(ids.JOB_CANCEL, struct.pack('<I', job))[0], ids.S_STATE)  # its id is known
-        self.assertRegex(self.job()[1]['detail'], r'^Free \d+ MB for stock files$')
+        self.assertRegex(self.job()[1]['detail'], r'^Free \d+\.\d MiB for stock files$')
         self.assertEqual(live.stat().st_ino, before)
         self.assertEqual((self.root / 'xy-forever/recovery/os.ldr').read_bytes(), self.image)
 
@@ -771,11 +781,12 @@ class DeviceUninstall(UninstallBase):
         state = self.root / 'xy-forever/content-state.json'
         before = state.read_bytes() if state.exists() else None
         self.sim.set('space', 1 << 20)
-        self.assertRegex(self.failed_check(), r'^Free \d+ MB for stock files$')
+        self.assertRegex(self.failed_check(), r'^Free \d+\.\d MiB for stock files$')
         self.wait(lambda: not self.sim.status()['rw_open'], 'the storage closed')
         self.uninstall_page()
         self.wait(lambda: self.lines('menu: uninstall restores: 7'), 'the page refuses')
-        self.assertRegex(self.lines('menu: uninstall check: ')[-1], r'^Free \d+ MB for stock files$')
+        said = r'^Not enough space: free \d+\.\d MiB\. \| Open this page again to check again\.$'
+        self.assertRegex(self.lines('menu: uninstall check: ')[-1], said)
         self.press(M4)
         self.assertFalse(self.lines('menu: hold 1 of '))
         self.assertEqual(state.read_bytes() if state.exists() else None, before)
@@ -917,9 +928,24 @@ class DeviceUninstall(UninstallBase):
         self.sim.set('fail_unmount', 1)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
         self.assertEqual(self.job()[1]['detail'], 'Storage close failed')
+        self.wait(lambda: self.lines('menu: uninstall end: '), 'its end on the screen')
+        said = "uninstall failed | Can't install OP-XY 1.2.1. | XY Forever is still installed: uninstall again."
+        self.assertEqual(self.lines('menu: uninstall end: ')[-1], said)
         self.assertTrue((self.root / 'xy-forever/firmware/opxy-121/os.ldr').exists())
         raw = self.dir / 'bootpart.bin'
         self.assertFalse(raw.exists() and any(raw.read_bytes()[:512]))
+
+    @pytest.mark.gate
+    def test_a_failure_after_the_os_was_written_says_that_it_is_installed(self):
+        """Kept: that end read "uninstall failed", with the OS in place."""
+        self.start_job()
+        self.wait(lambda: self.lines('menu: usb line: Removing XY Forever files'), 'the OS written')
+        self.sim.set('fail_unmount', 1)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
+        self.assertEqual(self.job()[1]['detail'], 'OP-XY 1.2.1 written; close fail'[:31])
+        self.wait(lambda: self.lines('menu: uninstall end: '), 'its end on the screen')
+        said = 'OP-XY 1.2.1 installed | Some XY Forever files may be left. | Turn the OP-XY off and on to start it.'
+        self.assertEqual(self.lines('menu: uninstall end: ')[-1], said)
 
     @pytest.mark.gate
     def test_content_root_must_be_a_real_folder(self):

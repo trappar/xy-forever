@@ -64,9 +64,15 @@ void held_step(Result& r) {
         const uint32_t os = xy_forever::usb_menu::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
         if (os != app.uninstall_os) {
             XYF_SIM_LOG("menu: uninstall restores: %u", os);
-            const char* const note = xy_forever::usb_menu::uninstall_check_note();
-            if (os == 7 || note) app.settings_note = note;
-            if (os == 7 || note) XYF_SIM_LOG("menu: uninstall check: %s", app.settings_note ? app.settings_note : "");
+            app.uninstall_next = 0;
+            app.uninstall_why = xy_forever::usb_menu::uninstall_check_end(app.uninstall_next);
+            if (app.uninstall_why)
+                XYF_SIM_LOG("menu: uninstall check: %s | %s", app.uninstall_why,
+                            app.uninstall_next ? app.uninstall_next : "");
+            if (const char* const note = xy_forever::usb_menu::uninstall_check_note()) {
+                app.settings_note = note;
+                XYF_SIM_LOG("menu: uninstall check: %s", note);
+            }
             dirty = 1;
         }
         app.uninstall_os = os;

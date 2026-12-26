@@ -70,6 +70,11 @@ struct UninstallJob {
     int fd;
     bool manager, root_image, content, dismissed;
     const char* detail;
+    // its end on the screen: the title, what is so, what to do next (0: a line of the caller's). os_written: the OS it
+    // restores is installed, so what fails after that is no failed uninstall.
+    const char *said_title, *said_end, *said_next;
+    char end[128];
+    bool os_written;
     const char* stock_id; // the exact 1.2.1 entry chosen for the content check
     char upload[file_engine::upload_bytes];
     Tree tree;

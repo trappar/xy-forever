@@ -65,7 +65,7 @@ struct Texts {
 };
 void texts(const Progress& p, Texts& x) {
     // what runs: the plan's step, else the sequence
-    ui::lower_first(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
+    ui::plain(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
     step_text(x.step, sizeof(x.step), p.plan_now, p.plan_steps);
     count_text(p, x.count, sizeof(x.count));
     // STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the

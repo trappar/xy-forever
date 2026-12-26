@@ -16,7 +16,7 @@ and says why.
 - **"content needs repair"** after a power cut while content was changing: boot again (m4) to finish. If it says
   "Source missing: m4 undoes …", m4 puts that file back. **"An earlier content change is not finished."** means
   the same.
-- **"Too little space for the packs"**: turn a pack off, or delete one, then boot.
+- **"Not enough space for the packs"**: turn a pack off, or delete one, then boot.
 - **"too many content packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
   some `.tfw` files from there (the website's Files page, or file transfer), then boot.
 - **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
@@ -26,6 +26,12 @@ and says why.
   firmware.
   Use [stock recovery](website.md#stock-recovery) to provide missing originals for uninstall.
   If an older build stops at “No OS found”, install a build with stock recovery.
+
+## "Do not turn off: install again"
+
+An install or uninstall went wrong after it had replaced the old version, so the OP-XY has nothing whole to start.
+Leave it on: the menu still works. Install XY Forever again on the website (or uninstall again, if that is what it
+says) until the line goes. **"Install failed: the version before it stays"** needs no hurry: try again when you like.
 
 ## The website can't find the OP-XY
 
@@ -53,14 +59,14 @@ changing anything. If one is damaged, it stops, says so and shows what it can re
   repair can stop uninstall.
 - **OP-XY 1.2.1 files missing or damaged** means it can’t restore OP-XY 1.2.1. You get the OS kept at installation, or else the one kept from the upgrade
   folder. Check the name shown.
-- **Missing factory files** means the original OS is present but the files
+- **OP-XY 1.2.1's factory files are missing** means the original OS is present but the files
   needed to switch back are gone. Choose **Device → Uninstall → Choose firmware file**
   on the website and [supply the original 1.2.1 `.tfw`](website.md#stock-recovery).
   A damaged upload stays in `xy-forever/inbox/` as `recovery-121.tfw.failed`.
   Delete it and try again with a fresh copy.
-- **Check failed** comes with the reason, such as how much space to free or a
-  firmware switch to finish or undo first. Open the page again to recheck.
-- **No OS found** means uninstall can’t proceed. You can keep using XY Forever
+- **Not enough space**, or **the last content change isn't finished**: do what the line under it says, then
+  open the page again to recheck.
+- **There is no OS to restore** means uninstall can’t proceed. You can keep using XY Forever
   and [add missing recovery files](website.md#stock-recovery) later.
 
 Back up anything you want to keep before uninstalling. You keep your projects,
@@ -72,7 +78,8 @@ from the menu.
 
 Keep the OP-XY powered until it restarts. If power is lost before the new OS takes over, hold PLAY at
 power-on to return to XY Forever and retry. After the OS takes over, a power
-loss can leave some XY Forever files behind. The developer menu stays on unless
+loss can leave some XY Forever files behind. If the screen says that the OS is **installed** and some files are
+left, it worked: turn the OP-XY off and on. The developer menu stays on unless
 the uninstall was a full, verified stock restore. To install XY Forever again,
 use the website: it switches the developer menu back on.
 

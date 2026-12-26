@@ -442,7 +442,7 @@ class ImportNow(held.Held):
         self.sim.advance(5000)  # its size read
         self.assertEqual(transport.unless_busy(self.dev, lambda: device_jobs.converge(self.dev, 1))[0], ids.S_OK)
         ended = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'refused')
-        self.assertRegex(ended['reason'], '^Too little space for the packs')
+        self.assertRegex(ended['reason'], '^Not enough space for the packs: free ')
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
         self.until(lambda: self.report().get('state') == 0, 'ended')
         self.sim.settle()

@@ -319,12 +319,12 @@ void content_peeked() {
     } else if (same) c.rows[c.peek_row].read = 2;
     menu_log_event("content: read", pack_peek.tfw, ok ? pack_peek.folder : "cannot");
 }
-// "Too little space for the packs: 120.0 MiB short."
+// "Not enough space for the packs: free 120 MiB."
 void short_text(U32 short_kib) {
     ContentPage& c = content;
     char size[16];
-    xpk::size_text(size, short_kib);
-    const char* const parts[3] = {"Too little space for the packs: ", size, " short."};
+    xpk::size_text_up(size, short_kib);
+    const char* const parts[3] = {"Not enough space for the packs: free ", size, "."};
     U32 at = 0;
     for (U32 k = 0; k != 3; ++k)
         for (const char* t = parts[k]; *t && at + 1 < sizeof(c.refusal); ++t) c.refusal[at++] = *t;
@@ -385,7 +385,7 @@ bool content_rows(xmenu::State& s) {
         c.facts[2] = r.version[0] ? r.version : "-";
         c.facts[3] = r.author[0] ? r.author : "-";
     }
-    char disk[sizeof(c.disk)]; // "2087.4 MiB free" (after the next boot)
+    char disk[sizeof(c.disk)]; // "2,087 MiB free" (after the next boot)
     disk[0] = 0;
     c.refusal[0] = 0;
     c.short_kib = 0;

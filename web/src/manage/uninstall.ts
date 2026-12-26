@@ -69,7 +69,7 @@ const FAILURES: Record<number, (os: string | null, detail: string) => string> = 
   [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
   [STATUS.not_found]: () =>
     'A file needed to uninstall is missing. Choose Uninstall again to supply the original 1.2.1 .tfw, then restart',
-  // the OP-XY's line has the amount: "Free 62 MB for stock files"
+  // the OP-XY's line has the amount: "Free 62.4 MiB for stock files"
   [STATUS.too_large]: (os, detail) =>
     `Not enough free space. ${/^Free \d/.test(detail) ? detail : `Free some space for ${os ?? 'the OS to restore'}`}, then choose Uninstall again`,
   [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,

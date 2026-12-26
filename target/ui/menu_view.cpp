@@ -370,10 +370,7 @@ static bool same_id(const char* a, const char* b) {
 // the previous entry ("Open-XY 0.0.8").
 const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 1) return "...";
-    if (s.uninstall_os == 7) return "check failed";
-    if (s.uninstall_os == 8) return "missing factory files";
     if (s.uninstall_os == 2 || s.uninstall_os == 6) return "OP-XY 1.2.1";
-    if (s.uninstall_os == 4) return "no OS found";
     const catalog::Item *previous = 0, *upgrade = 0;
     bool stock = false;
     for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
@@ -382,33 +379,43 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
         if (same_id(item.id, "previous")) previous = &item;
         if (same_id(item.id, "upgrade")) upgrade = &item;
     }
-    if (s.uninstall_os == 5) return upgrade ? firmware_name(out, bytes, *upgrade) : "official firmware";
-    if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "previous OS";
+    if (s.uninstall_os == 5) return upgrade ? firmware_name(out, bytes, *upgrade) : "the OS in the upgrade folder";
+    if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "the OS before XY Forever";
     return previous && !stock ? firmware_name(out, bytes, *previous) : "OP-XY 1.2.1";
 }
 // the Uninstall page (About's last row): what it does, as facts (what it restores once); holding m4 the
 // band, "uninstall XY Forever?". The line: why it did not start. Until the OS is known, the
-// facts are a full restore's, the usual one.
+// facts are a full restore's, the usual one. When it can't uninstall: only what is wrong and what to do.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char os[48];
+    const char* lines[2];
     const char* restores = restores_text(os, sizeof(os), s);
     const uint32_t at = s.uninstall_os;
     const bool full = at <= 2, other = at == 3 || at == 5;
-    const char* const facts[6][2] = {{at == 3 ? "previous OS" :
-                                      at == 5 ? "upgrade OS" :
-                                                "restores",
-                                      restores},
+    const bool stuck = at == 4 || at == 7 || at == 8, failed = at == 7;
+    const char* const facts[6][2] = {{"restores", restores},
                                      {"", at == 6 ? "some factory files may not be original" :
                                           other   ? "OP-XY 1.2.1 files missing or damaged" :
                                                     nullptr},
                                      {"keeps", "projects, active packs"},
-                                     {"removes", "XY Forever, other OSes"},
+                                     {"removes", "XY Forever, other firmware"},
                                      {"", full || at == 6 ? "Open-XY mods, OS logs" : "parked workspaces"},
                                      {"", full ? "dev menu, disabled packs" : "disabled packs"}};
     ui::Cell names[6], values[6];
     uint32_t count = 0;
+    if (stuck) {
+        const char* const why = at == 8         ? "OP-XY 1.2.1's factory files are missing." :
+                                at == 4         ? "There is no OS to restore." :
+                                s.uninstall_why ? s.uninstall_why :
+                                                  "Can't check the files to restore.";
+        const char* const next = !failed         ? "Add OP-XY 1.2.1's .tfw on the website." :
+                                 s.uninstall_why ? s.uninstall_next :
+                                                   "Open this page again to check again.";
+        lines[0] = why;
+        lines[1] = next; // (0: nothing)
+    }
     for (const auto& fact : facts) {
-        if (!fact[1]) continue;
+        if (stuck || !fact[1]) continue;
         names[count].text = fact[0];
         values[count].text = fact[1];
         names[count].flags = values[count].flags = names[count].count = values[count].count = 0;
@@ -418,10 +425,15 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Frame f;
     page_of(f, columns, names, values, count, count, "uninstall", "", s, chrome); // (no row selected)
     f.line = s.settings_note;
-    f.foot = s.uninstall_os == 4 || s.uninstall_os == 8 ? "add OP-XY 1.2.1 .tfw" :
-             s.uninstall_os == 7                        ? "reopen to check again" :
-             s.can_uninstall()                          ? "hold m4 to uninstall" :
-                                                          "checking files...";
+    if (stuck) {
+        f.column_count = 0;
+        f.lines = lines;
+        f.line_count = 2;
+    }
+    f.foot = failed            ? 0 :
+             stuck             ? "website: device, uninstall, choose firmware file" :
+             s.can_uninstall() ? "hold m4 to uninstall" :
+                                 "checking files...";
     if (s.can_uninstall() && !s.shift_held) f.labels[3] = "uninstall";
     ui::draw_frame(fb, f);
     if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");

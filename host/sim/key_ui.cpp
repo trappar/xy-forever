@@ -201,6 +201,11 @@ void present() {
         xyf::mods::uninstall_progress(run, U::uninstall_message(), stage, done, total, unit, xyf::clock::ms());
         log_bar_frame(run);
     }
+    static const char* end_logged = nullptr;
+    const char *title, *end = nullptr, *next = nullptr;
+    if (kind == xyf::screen::uninstall && U::uninstall_end(title, end, next) && end != end_logged)
+        xyf_sim::log("menu: uninstall end: %s | %s | %s", title, end, next ? next : U::again_text());
+    end_logged = end;
     const uint32_t marks = U::host_marks(); // as key_ui's draw_screen: the marks, the lines, the question
     const bool seen = U::host_seen(), hollow = (marks & 4u) != 0, mtp = (marks & 8u) != 0;
     if (hollow != usb_hollow) xyf_sim::log("menu: usb mark %s at %u ms", hollow ? "hollow" : "solid", device_ms());

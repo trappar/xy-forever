@@ -324,9 +324,13 @@ const char* settings_set(uint32_t row, uint32_t value);
 const char* menu_uninstall();
 // Looks what can be restored when the page opens. Values as in State::uninstall_os.
 uint32_t uninstall_check(bool shown);
-const char* uninstall_check_note(); // why that preview failed, or why the uninstall came back to the page (0: neither)
+const char* uninstall_check_note(); // why the uninstall came back to the page (0: it did not)
+// Why that check failed and what to do next (0: it did not; next 0: the line every page has, again_text).
+const char* uninstall_check_end(const char*& next);
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
+// the failed uninstall's screen (or one that left files after the OS was installed); next 0: as above. False: none.
+bool uninstall_end(const char*& title, const char*& end, const char*& next);
 // the uninstall's progress screen while it runs (its end: uninstall_message alone): its stage (1-based, in
 // step_times.hpp uninstall_ms's order; 0: none runs) and how far that is, done of total (0: not known yet) in unit:
 // 2 bytes, 1 files (a content switch's, XY Forever's files removed), 0 a moment with no count to show.

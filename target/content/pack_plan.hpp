@@ -321,8 +321,8 @@ static inline uint32_t disk_short(uint32_t free_kib, const Cost* costs, uint32_t
     }
     return need > have ? need - have : 0u;
 }
-// A size as the Content page shows it: "34.2 MiB" (one decimal) from 1 MiB on, else "812 KiB" (kib: KiB). out: 16
-// bytes. No division (Blackfin).
+// A size as the menu shows it: "1,856 MiB", under 100 MiB with one decimal ("34.2 MiB"), under 1 MiB "812 KiB" (kib:
+// KiB; rounded down). out: 16 bytes. No division (Blackfin).
 static inline void size_text(char* out, uint32_t kib_value) {
     uint32_t whole = kib_value >> 10, tenth = ((kib_value & 1023u) * 10u) >> 10, n = 0;
     const bool mib = whole != 0;
@@ -339,14 +339,21 @@ static inline void size_text(char* out, uint32_t kib_value) {
         if (q || d) digits[d++] = char('0' + q);
     }
     digits[d++] = char('0' + whole);
-    for (uint32_t i = 0; i != d; ++i) out[n++] = digits[i];
-    if (mib) {
+    for (uint32_t i = 0; i != d; ++i) {
+        if (i && (d - i == 3 || d - i == 6)) out[n++] = ',';
+        out[n++] = digits[i];
+    }
+    if (mib && d < 3) {
         out[n++] = '.';
         out[n++] = char('0' + tenth);
     }
     const char* unit = mib ? " MiB" : " KiB";
     while (*unit) out[n++] = *unit++;
     out[n] = 0;
+}
+// The same, never less than it is: what is missing, or to be freed.
+static inline void size_text_up(char* out, uint32_t kib_value) {
+    size_text(out, kib_value + (kib_value < 1024u ? 0u : kib_value < (100u << 10) - 102u ? 102u : 1023u));
 }
 }}
 #endif

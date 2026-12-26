@@ -73,12 +73,14 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     } else if (kind == xs::uninstall) { // its step, or its end
         const char* message = xy_forever::usb_menu::uninstall_message();
         if (!message) message = ""; // (ended since screen_kind asked)
-        log_shown(message);
-        const Chrome quiet = {chrome.version,    chrome.usb,     0,           chrome.mtp, chrome.image, chrome.hollow,
-                              chrome.mtp_hollow, chrome.battery, chrome.power}; // its line once
-        if (draw_uninstall(fb, message, quiet)) return;
-        const char* const lines[1] = {message}; // its end: m1 (PLAY, STOP) back
-        draw_lines(fb, "uninstall failed", lines, 1, "", &quiet, "back");
+        const char *title, *lines[2];
+        const bool ended = U::uninstall_end(title, lines[0], lines[1]);
+        const char* const again = ended && !lines[1] ? U::again_text() : 0; // no whole version left
+        const Chrome quiet = {chrome.version, chrome.usb,        again,          chrome.mtp,  chrome.image,
+                              chrome.hollow,  chrome.mtp_hollow, chrome.battery, chrome.power}; // its line once
+        log_shown(ended ? lines[0] : message);
+        if (ended) draw_lines(fb, title, lines, 2, 0, &quiet, "back"); // m1 (PLAY, STOP) back
+        else if (draw_uninstall(fb, message, quiet)) return;
     } else if (kind == xs::saver) {                  // the screen saver (the menu's state stays under it)
         draw_saver(fb);
     } else if (kind == xs::waiting) { // a first start, until the install page connects

@@ -372,13 +372,16 @@ def product_previews(lib, fb, out=None):
         (4, 'none'),
         (5, 'upgrade'),
         (6, 'incomplete'),
-        (7, 'error'),
         (8, 'missing'),
     ):
         lib.flow_uninstall_check(state)
         save(f'uninstall-{name}.png')
+    lib.flow_uninstall_check(7)
+    save('uninstall-error.png')
+    lib.flow_uninstall_says(b"The last content change isn't finished.", b'Boot first, then uninstall.')
+    save('uninstall-error-switch.png')
     lib.flow_uninstall_check(3)  # back from a confirmed uninstall whose check found damaged files
-    lib.flow_uninstall_note(b'damaged files found, nothing changed')
+    lib.flow_uninstall_note(b'Damaged files found, nothing changed.')
     save('uninstall-damaged.png')
     lib.flow_uninstall_note(b'')
     lib.flow_uninstall_check(2)
@@ -404,8 +407,34 @@ def product_previews(lib, fb, out=None):
     ):
         lib.mods_uninstall(line, stage, done, total, unit, 0)
         mods_save(name)
-    lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from OP-XY 1.2.1', b'back')
-    keep('uninstall-failed.png')
+    stays, web = b'XY Forever is still installed: uninstall again.', b"Add OP-XY 1.2.1's .tfw on the website."
+    for name, title, end, next, again in (  # its ends (usb_menu_uninstall.cpp uninstall_says)
+        ('missing', b'', b"OP-XY 1.2.1's factory files are missing.", web, b''),
+        ('none', b'', b'There is no OS to restore.', web, b''),
+        ('changed', b'', b'The files to restore have changed.', stays, b''),
+        ('read', b'', b"Can't read the files to restore.", stays, b''),
+        (
+            'drive',
+            b'',
+            b"The system drive isn't as it should be.",
+            b'Nothing changed: XY Forever is still installed.',
+            b'',
+        ),
+        ('space', b'', b'Not enough space: free 62.4 MiB.', stays, b''),
+        ('link', b'', b"Storage doesn't answer.", b'Turn the OP-XY off and on, then uninstall.', b''),
+        ('files', b'', b"Can't restore OP-XY 1.2.1's files.", b'Boot first, then uninstall.', b''),
+        ('install', b'', b"Can't install OP-XY 1.2.1.", stays, b''),
+        ('again', b'', b"The OP-XY can't start as it is.", b'', b'Do not turn off: uninstall again.'),
+        (
+            'left',
+            b'Open-XY 0.0.8 installed',
+            b'Some XY Forever files are left.',
+            b'Turn the OP-XY off and on to start it.',
+            b'',
+        ),
+    ):
+        lib.ui_render_end(fb, title or b'uninstall failed', end, next, again)
+        keep(f'uninstall-end-{name}.png')
     # A plan's progress screen (the "E - Dots" design): one step (no "step n of N") early, in the middle,
     # nearly done; a plan's step; the first start's; saving settings (its record: "0 of 1"), alone and as a plan's last
     # step; an import before it knows its files ("0 of ..."), then counting, then STOP pressed (the orange line).

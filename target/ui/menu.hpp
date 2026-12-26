@@ -185,6 +185,7 @@ struct State {
     // entry, 4 none, 5 the upgrade entry, 6 OS 1.2.1 with incomplete factory content, 7 failed check,
     // 8 the OS is verified but the factory set needed for a switch is gone.
     uint32_t uninstall_os;
+    const char *uninstall_why, *uninstall_next; // 7: why it failed, and what to do next (0: not said)
     bool can_uninstall() const {
         return uninstall_os == 2 || uninstall_os == 3 || uninstall_os == 5 || uninstall_os == 6;
     }

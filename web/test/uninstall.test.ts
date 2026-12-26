@@ -106,9 +106,9 @@ it("says a failure in the page's own words, with the OS when certain; else the d
   await expect(unsure.run()).rejects.toThrow('Uninstall failed: Your OP-XY could not read or write its storage.');
   const full = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
   const tooLarge = protocol.STATUS.too_large;
-  full.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Free 62 MB for stock files', tooLarge));
+  full.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Free 62.4 MiB for stock files', tooLarge));
   await expect(full.run()).rejects.toThrow(
-    'Uninstall failed: Not enough free space. Free 62 MB for stock files, then choose Uninstall again.',
+    'Uninstall failed: Not enough free space. Free 62.4 MiB for stock files, then choose Uninstall again.',
   );
   const late = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
   const again = protocol.STATUS.uninstall_again;

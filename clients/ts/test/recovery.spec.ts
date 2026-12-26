@@ -180,14 +180,14 @@ test('verifies the restore target from the device before confirmation and never 
     ['boot.restore_status', { mode: 1 }],
   ]);
   // A check that could not finish: the job's own reason, not a generic failure.
-  const failed = { job: 23, phase: 9, code: 9, detail: new TextEncoder().encode('Free 62 MB for stock files\0') };
+  const failed = { job: 23, phase: 9, code: 9, detail: new TextEncoder().encode('Free 62.4 MiB for stock files\0') };
   c.call.mockClear();
   c.call
     .mockResolvedValueOnce({ job: 23 })
     .mockResolvedValueOnce({ ...result, checked: 0, target: 0, token: 0 })
     .mockResolvedValueOnce(failed);
   await expect(previewRestore(client)).rejects.toThrow(
-    'Uninstall can’t start: Free 62 MB for stock files. Then choose Uninstall again.',
+    'Uninstall can’t start: Free 62.4 MiB for stock files. Then choose Uninstall again.',
   );
   expect(c.call).toHaveBeenLastCalledWith('job.status', { job: 23 }, {});
   const old = peer();

@@ -132,9 +132,12 @@ void bind_screens(nb::module_ m) {
         const char* const lines[3] = {a, b, c};
         ui::draw_lines(Frame(fb), title, lines, 3, foot.p && *foot.p ? foot.p : nullptr, &bridge_chrome);
     });
-    m.def("ui_render_lines_back", [](nb::handle fb, CStr title, CStr line, CStr back) { // m1's label
-        const char* const lines[1] = {line};
-        ui::draw_lines(Frame(fb), title, lines, 1, nullptr, &bridge_chrome, back);
+    // an uninstall's end (key_ui draw_screen): what is so, what to do next, the line every page has (b'': none), m1 back
+    m.def("ui_render_end", [](nb::handle fb, CStr title, CStr end, CStr next, CStr again) {
+        const char* const lines[2] = {end, next};
+        ui::Chrome chrome = bridge_chrome;
+        if (*again.p) chrome.activity = again;
+        ui::draw_lines(Frame(fb), title, lines, 2, nullptr, &chrome, "back");
     });
     m.def("ui_render_text", [](nb::handle fb, int x, int y, CStr s, int scale) {
         Frame f(fb);
@@ -371,6 +374,13 @@ void bind_flow(nb::module_ m) {
     // the Firmware page: the startup base (a flow_start catalog index).
     m.def("flow_startup", [](unsigned next) { flow_state.firmware = &cat.items[next]; });
     m.def("flow_uninstall_check", [](unsigned check) { flow_state.uninstall_os = check; });
+    m.def("flow_uninstall_says", [](CStr why, CStr next) { // a failed check's (state 7)
+        static std::string texts[2];
+        texts[0] = why.p;
+        texts[1] = next.p;
+        flow_state.uninstall_why = texts[0].empty() ? nullptr : texts[0].c_str();
+        flow_state.uninstall_next = texts[1].empty() ? nullptr : texts[1].c_str();
+    });
     m.def("flow_uninstall_note", [](CStr note) {
         static std::string text;
         text = note;

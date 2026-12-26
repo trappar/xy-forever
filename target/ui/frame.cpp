@@ -296,7 +296,8 @@ void blank_frame(Frame& f, const char* title, const Chrome* chrome) { // field b
     f.detail = 0;
     f.detail_bad = f.shift = f.no_marks = false;
     f.columns = 0;
-    f.column_count = 0;
+    f.column_count = f.line_count = 0;
+    f.lines = 0;
     f.empty = f.line = f.foot = 0;
     for (uint32_t i = 0; i != 4; ++i) f.labels[i] = "";
     f.lit = 0;
@@ -361,6 +362,11 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         } else if (c) draw_values(fb, col, f.columns[c - 1], c, x, w, top, rows);
         x += w + gap;
     }
+    for (uint32_t i = 0; i != f.line_count && used < rows; ++i) { // a message: a line a row, empty ones take none
+        if (!f.lines[i] || !*f.lines[i]) continue;
+        char text[128];
+        draw_line(fb, top + 18 + int(used++) * frame_row_h, plain(text, sizeof(text), f.lines[i]), tone::fg);
+    }
     if (note) { // under a full list a line sets it apart
         if (used >= rows) fill(fb, 0, top + int(rows) * frame_row_h + 3, frame_w, 1, tone::divider);
         draw_line(fb, note_base, note, tone::accent);
@@ -410,14 +416,6 @@ void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2
     label_at(fb, 3, yes, tone::fg);
 }
 
-const char* lower_first(char* out, uint32_t bytes, const char* s) {
-    uint32_t n = 0;
-    for (; s && s[n] && n + 1 < bytes; ++n) out[n] = s[n];
-    out[n] = 0;
-    if (n > 1 && out[0] >= 'A' && out[0] <= 'Z' && !(out[1] >= 'A' && out[1] <= 'Z')) out[0] = char(out[0] + 32);
-    return out;
-}
-
 const char* plain(char* out, uint32_t bytes, const char* s) {
     uint32_t n = 0;
     for (; s && s[n] && n + 1 < bytes; ++n) out[n] = s[n];
@@ -432,18 +430,14 @@ const char* plain(char* out, uint32_t bytes, const char* s) {
 
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
                 const Chrome* chrome, const char* back) {
-    char head[40];
+    char head[128];
     Frame f;
-    blank_frame(f, lower_first(head, sizeof(head), title), chrome);
+    blank_frame(f, plain(head, sizeof(head), title), chrome);
     f.foot = foot;
+    f.lines = lines;
+    f.line_count = count;
     if (back) f.labels[0] = back;
     draw_frame(fb, f);
-    int row = 0;
-    for (uint32_t i = 0; i != count && row != 7; ++i) { // empty lines take no row
-        if (!lines[i] || !*lines[i]) continue;
-        char said[128];
-        draw_line(fb, frame_rows_top + 18 + row++ * frame_row_h, plain(said, sizeof(said), lines[i]), tone::fg);
-    }
 }
 
 void draw_crash(uint16_t* fb, const char* title, const char* line, const char* const* codes, uint32_t count,

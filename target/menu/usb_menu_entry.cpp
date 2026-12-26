@@ -29,9 +29,9 @@ const char* menu_uninstall() {
         uninstall_job.page = true;
         check_id = uninstall_job.id;
     }
-    return code == P::s_ok   ? "Checking the OS to restore..." :
+    return code == P::s_ok   ? "Checking the files to restore..." :
            code == P::s_busy ? "Busy: try again." :
-                               "Check restore files again.";
+                               "Open this page again to check again.";
 }
 uint32_t uninstall_check(bool shown) {
     if (!shown) {
@@ -49,9 +49,21 @@ uint32_t uninstall_check(bool shown) {
     return code == P::s_ok || code == P::s_busy ? 1u : 7u;
 }
 const char* uninstall_check_note() {
+    return check_id && uninstall_reoffered(check_id) ? "Damaged files found, nothing changed." : nullptr;
+}
+const char* uninstall_check_end(const char*& next) {
     const auto& u = uninstall_job;
-    if (check_id && uninstall_reoffered(check_id)) return "damaged files found, nothing changed";
-    return u.preview && u.id == check_id && u.step == un_failed ? u.detail : nullptr;
+    if (!u.preview || u.id != check_id || u.step != un_failed) return nullptr;
+    next = u.said_next;
+    return u.said_end;
+}
+bool uninstall_end(const char*& title, const char*& end, const char*& next) {
+    const auto& u = uninstall_job;
+    if (u.preview || u.step != un_failed) return false;
+    title = u.said_title;
+    end = u.said_end;
+    next = u.said_next;
+    return true;
 }
 bool uninstall_key(uint32_t key, bool pressed) {
     if (uninstall_job.preview) return false;
