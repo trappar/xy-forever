@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
-import { advance, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
+import { advance, control, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
 import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from 'xy-forever/test/open-xy-build.ts';
 import { protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
@@ -227,6 +227,28 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
+test('the sidebar shows the battery, and says when the OP-XY powers the computer', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  const row = page.getByTestId('battery');
+  for (const [state, text] of [
+    ['82 640', 'Battery82% charging'],
+    ['100 0', 'Battery100% full'],
+    ['95 0', 'Battery95% not charging'],
+    ['61 -970 1', 'Battery61%Powering your computer: replug USB'],
+  ] as const) {
+    expect((await control(simControl, `battery ${state}`))['ok']).toBe(true);
+    await advance(simControl, 600); // the menu read it
+    await page.goto(appUrl(`?sim=${simPort}`));
+    await expect(row).toHaveText(text, { timeout: 20_000 });
+    const shots = process.env['XYF_BATTERY_SHOTS'];
+    if (shots) await page.screenshot({ path: `${shots}/sidebar-${state.replaceAll(' ', '_')}.png` });
+  }
+  expect((await control(simControl, 'battery 82 640'))['ok']).toBe(true);
+  await advance(simControl, 600);
+  await page.close();
+});
+
 test('connects to the simulator and shows the device, its packs and its files', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
@@ -236,6 +258,8 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/manage/');
   expect(new URL(page.url()).search).toBe(`?sim=${simPort}`); // kept as typed, never JSON-quoted
+  const battery = page.getByTestId('battery');
+  await expect(battery).toHaveText('Battery82% charging');
   // both storages, named as the Files page names them
   await expect(page.getByTestId('free-space-system')).toHaveText(/^system[\d,.]+ MiB$/);
   await expect(page.getByTestId('free-space-user')).toHaveText(/^user[\d,.]+ MiB$/);

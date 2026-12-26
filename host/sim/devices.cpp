@@ -59,6 +59,7 @@ void load_stock(bool fresh, bool fresh_sdram) {
 void cold_state(int which, bool power_on, bool play) {
     otp_start();                                      // stock may have initialized B's OTP before XY Forever
     w8(0x8807cac4u, uint8_t(which));                    // role
+    w32(0x88a1cdb4u, 0x10);                             // the PSoC's power state: on
     w8(0x88a1f3bcu, 0);
     w8(0x8804f6e4u, 0);
     w8(0x11907ab4u, 1);

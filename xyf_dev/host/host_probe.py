@@ -1,7 +1,7 @@
-"""What the menu observed, for xyf_host.py: its raw input events, its frame times, free storage.
+"""What the menu observed, for xyf_host.py: its raw input events, its frame times, free storage, the battery.
 
 All read-only: the events and frame times come from diag.status (blocks INP1, FRM1), the free space from
-storage.space.
+storage.space, the battery from battery.get.
 """
 
 import struct
@@ -35,6 +35,9 @@ def configure(sub):
     )
     sub.add_parser(
         'space', help='free bytes on the system (/yaffs2) and user (/fat32) storage (storage.space, read-only)'
+    )
+    sub.add_parser(
+        'battery', help="the battery and which way the power goes, the menu's last reading (battery.get, read-only)"
     )
 
 
@@ -192,12 +195,30 @@ def space(dev, out=say):
     return 0
 
 
+def battery(dev, out=say):
+    """The menu's last reading, on one line."""
+    code, body = dev.call(P.ids.BATTERY_GET, struct.pack('<I', 1))
+    if code:
+        raise OSError('battery.get: %s' % P.status_name(code))
+    if len(body) < 36:
+        raise ValueError('short battery.get reply')
+    _, known, percent, ma, mv, celsius, supplies, limit, age = struct.unpack_from('<3IiIi3I', body)
+    if not known:
+        out('battery: not known')
+        return 0
+    power = 'powers the computer: replug USB' if supplies else 'takes at most %d mA over USB' % limit
+    out('battery: %d%%, %+d mA, %d mV, %d C; %s (read %.1f s ago)' % (percent, ma, mv, celsius, power, age / 1000))
+    return 0
+
+
 def command(dev, args):
     try:
         if args.command == 'inputs':
             return inputs(dev, args.watch)
         if args.command == 'frames':
             return frames(dev, args.watch)
+        if args.command == 'battery':
+            return battery(dev)
         return space(dev)
     except (OSError, ValueError) as error:
         print('%s: %s' % (args.command, error))

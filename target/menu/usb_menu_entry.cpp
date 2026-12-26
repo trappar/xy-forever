@@ -253,6 +253,7 @@ U32 usb_connection() {
     return 0;
 #endif
 }
+uint32_t usb_resets() { return usb_connection(); }
 // The setting as settings.json holds it; in the simulator Off unless it runs with --ask (tests answer no question).
 uint32_t confirm_on() {
     settings_load();

@@ -102,6 +102,10 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     page_of(f, columns, names, values, n, home_index(s, rows, n), 0, 0, s, chrome); // (title 0: the logo)
     f.detail = storage_detail(s.storage);
     f.detail_bad = s.storage == storage_unavailable;
+    const bool waits = s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing;
+    f.no_marks = waits; // its text alone, at the right edge
+    const int said = f.detail ? ui::font::width(f.detail, ui::font::small) : 0;
+    if (said && ui::detail_right(f) - said < 236) f.shift = false; // no room beside the logo (it ends at 228)
     const char* note = main_note(s);
     f.line = s.note ? s.note : status && *status ? status : note;
     f.foot = s.storage == storage_unavailable ? hint_unavailable : 0;
@@ -110,12 +114,9 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     else f.labels[3] = down ? "" : s.undo_offer ? "undo" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);
-    if (f.detail &&
-        (s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing)) {
-        // a storage wait blinks one dot (the Dots design's) 8 px left of the header's text (draw_frame's right)
-        const int right = f.shift ? 480 - 52 : 474, w = ui::font::width(f.detail, ui::font::small);
-        ui::dot(fb, right - w - 8 - ui::dot_px, 22, s.wait_phase & 1u ? ui::tone::dim_accent : ui::tone::accent);
-    }
+    if (waits) // it blinks one dot (the Dots design's) 8 px left of the header's text
+        ui::dot(fb, ui::detail_right(f) - said - 8 - ui::dot_px, 20,
+                s.wait_phase & 1u ? ui::tone::dim_accent : ui::tone::accent);
 }
 // the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
 // own (every value; the line under them says what the selected one does). About's facts are read-only values.

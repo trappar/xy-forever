@@ -105,6 +105,7 @@ xyf_doctest_sources(target/platform/boot_services.cpp target/platform/cold_heap.
                     target/records/filelist.cpp target/platform/crc32.cpp target/boot/library.cpp target/records/state.cpp
                     target/boot/catalog.cpp target/ui/menu.cpp target/records/state_write.cpp
                     target/usb/usb_proto.cpp)
+xyf_doctest_sources(target/ui/frame.cpp target/ui/gfx.cpp target/ui/pages.cpp)
 # FatFs with its format function, which only these tests use (to make a volume); the device build has none.
 xyf_doctest_sources(native/fat_volume.cpp)
 set_source_files_properties(${ROOT}/native/fat_volume.cpp PROPERTIES COMPILE_DEFINITIONS XYF_FAT_MKFS=1)

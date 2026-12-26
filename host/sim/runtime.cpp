@@ -573,6 +573,10 @@ int main(int argc, char** argv) {
     shared->capacity = 0x400000u;
     shared->port = 7341;
     shared->a_boot_ms = 300;
+    shared->battery_percent = 82; // charging from the computer
+    shared->battery_ma = 640;
+    shared->battery_limit_ma = 1200;
+    shared->led = -1;
     shared->b_sent_ms = -1;
     board_start_us = now_us();
     int control_port = 7342, control_listener = -1; // the usage's defaults: two fixed ports, each its own

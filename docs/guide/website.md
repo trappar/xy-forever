@@ -11,8 +11,9 @@ Power on holding ▶ (PLAY) so the XY Forever menu is open, plug in USB, and cho
 time a computer sends a command, the OP-XY asks whether to allow it: press m4 (allow). A browser that has connected
 before connects by itself when the menu opens.
 
-While connected, the sidebar shows the pages, the free space on each of the OP-XY's storages, **system** and
-**user** (named as on [Files](#files)), and **Disconnect**.
+While connected, the sidebar shows the pages, the battery, the free space on each of the OP-XY's storages, **system** and
+**user** (named as on [Files](#files)), and **Disconnect**. **Powering your computer** under the battery means the OP-XY
+is charging your computer and emptying itself: unplug USB and plug it in again.
 
 An OP-XY on XY Forever 0.4.0 or older shows only the Device page, with **Update**: update it first. Its menu's
 [uninstall](troubleshooting.md#uninstall) still works.

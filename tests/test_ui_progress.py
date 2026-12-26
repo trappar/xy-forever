@@ -326,7 +326,7 @@ class Progress(unittest.TestCase):
 
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
-        draws it: the mark bottom right, in the keys' row (the heading's right is the step's), the line bottom
+        draws it: the mark in its place at the bottom right, in the keys' row (the heading's right is the step's), the line bottom
         left, where a note would be."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
@@ -346,7 +346,7 @@ class Progress(unittest.TestCase):
             ):
                 lib.ui_chrome(b'build 186', usb, line)
                 lib.mods_update(fb)
-                self.assertEqual(self.pixel(435, 199) == ACCENT, bool(usb))  # (its edge: lit hollow too)
+                self.assertEqual(self.pixel(428, 199) == ACCENT, bool(usb))  # (its edge: lit hollow too)
                 self.assertNotEqual(self.pixel(P.WIDTH - 10, 12), ACCENT)  # never beside the step
                 self.assertEqual(
                     any(self.pixel(x, y) == TONE_ACCENT for x in range(8, 60) for y in range(174, 190)), bool(line)

@@ -838,6 +838,7 @@ COMMANDS = {
     'inputs': cmd_probe,
     'frames': cmd_probe,
     'space': cmd_probe,
+    'battery': cmd_probe,
     'packs': cmd_packs,
     'install': cmd_install,
     'reboot': cmd_reboot,

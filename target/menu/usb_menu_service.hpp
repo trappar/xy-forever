@@ -49,8 +49,8 @@ uint32_t menu_pause_us();
 // the menu log's clock (ms since this boot's service began), for key_ui's frame log (measuring builds).
 uint32_t clock_ms();
 #endif
-// A valid request (any, hello and diag.status too) came within host_activity_ms: the screen saver counts it as activity
-// (key_ui), so it never spends the menu loop's time on frames while a host talks to the device.
+// A valid request (any but battery.get, hello and diag.status too) came within host_activity_ms: the screen saver counts
+// it as activity (key_ui), so it never spends the menu loop's time on frames while a host talks to the device.
 bool host_requested();
 // b: the menu has USB on. A lost link then keeps the menu: USB still answers (commands
 // that need a get link) until a power cycle; b never resets itself on it.
@@ -338,6 +338,8 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
 // place of the page). confirm_on: Ask before USB control as settings.json holds it (settings_load first; 1 until it
 // is read): HELLO confirm=. trust_word: HELLO trust= (none, asking, allowed, refused).
 bool trust_prompt();
+// The USB bus resets so far (0 on the stock serial fallback, which tells none): a new count is a new connection.
+uint32_t usb_resets();
 uint32_t confirm_on();
 const char* trust_word();
 // the menu starts USB itself.

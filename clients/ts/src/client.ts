@@ -268,6 +268,7 @@ const RESENT: ReadonlySet<string> = new Set([
   'state.get',
   'storage.space',
   'config.get',
+  'battery.get',
 ]);
 /** The first try's wait for a resent command: its replies take milliseconds (at most 36 ms seen on a device). */
 export const RESEND_MS = 3_000;

@@ -12,7 +12,7 @@ using namespace gfx;
 // the bottom line (a note: "stopping", else the USB activity), m1 "stop", the USB marks at the bottom right (where
 // m4's label would be).
 const int dots_x = 23, dots_y = 44, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
-          right_x = 458, marks_y = 199;
+          right_x = 458, marks_y = 198;
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
 }
@@ -89,7 +89,8 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
     Texts x;
     texts(p, x);
     const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u) |
-                         (chrome && chrome->hollow ? 4u : 0u) | (chrome && chrome->mtp_hollow ? 8u : 0u); // both marks
+                         (chrome && chrome->hollow ? 4u : 0u) | (chrome && chrome->mtp_hollow ? 8u : 0u) |
+                         (chrome ? chrome->battery << 4 : 0u); // the marks
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
     const uint32_t head = sum(sum(sum(sum(usb, x.title), x.step), x.line), activity) ^ (x.stop ? 1u : 0u);
     const uint32_t detail = sum(0, x.count);
@@ -101,10 +102,8 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
     if (!f.drawn || f.job != p.job || f.title != head) {
         // the marks and the activity in this screen's own places (the heading's right is the step's): the
         // marks bottom right, in the keys' row (no m4 here), the activity as the bottom line when there is no note
-        ui::Chrome bare = {0, false, 0, false, 0, false, false};
-        if (chrome) bare.version = chrome->version, bare.image = chrome->image;
         ui::Frame frame;
-        ui::blank_frame(frame, x.title, chrome ? &bare : 0);
+        ui::blank_frame(frame, x.title, 0);
         frame.detail = x.step;
         if (x.stop) frame.labels[0] = "stop";
         frame.lit = 1;
@@ -116,7 +115,7 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
             ui::font::draw(fb, line_x, count_y, ui::plain(said, sizeof(said), line), ui::font::small, ui::tone::accent,
                            black, right_x - line_x - 130);
         }
-        if (usb) ui::usb_mark(fb, right_x, marks_y, (usb & 1u) != 0, (usb & 2u) != 0, (usb & 4u) != 0, (usb & 8u) != 0);
+        if (chrome) ui::marks(fb, right_x, marks_y, *chrome);
         f.drawn = 1;
         f.job = p.job;
         f.title = head;

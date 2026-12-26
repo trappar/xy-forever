@@ -1,21 +1,5 @@
 #include "ui/pages.hpp"
-#include "ui/gfx.hpp"
 namespace xyf { namespace ui {
-using namespace gfx;
-
-void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp, bool hollow, bool mtp_hollow) {
-    if (mtp) {
-        fill(fb, right - marks_w, y, mark_w, mark_h, accent);
-        if (mtp_hollow) fill(fb, right - marks_w + 1, y + 1, mark_w - 2, mark_h - 2, black);
-        text(fb, right - marks_w + 3, y + 2, "MTP", mtp_hollow ? accent : black, 1);
-    }
-    if (usb) {
-        fill(fb, right - mark_w, y, mark_w, mark_h, accent);
-        if (hollow) fill(fb, right - mark_w + 1, y + 1, mark_w - 2, mark_h - 2, black);
-        text(fb, right - mark_w + 3, y + 2, "USB", hollow ? accent : black, 1);
-    }
-}
-
 uint32_t scale(uint32_t a, uint32_t b, uint32_t c) {
     // Exact floor(a * b / c): 64-bit product from 16-bit halves, then 64/32
     // shift-subtract division; saturates at 0xffffffff. No 64-bit types, so

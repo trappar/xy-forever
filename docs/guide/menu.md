@@ -35,6 +35,14 @@ chosen for you.
 Nothing asks for confirmation: a change is saved at once and can be undone until it is applied.
 **m4** boots, applying any changes first; so does the next start. **SHIFT + m4** only applies them. Only uninstall asks you to hold m4.
 
+The battery is in the top right corner of every page: how full it is in six steps, a bolt while it charges, red when it
+is low. **USB** and **MTP** show left of it while a computer uses them, then **shift** while you hold SHIFT. Home shows none
+of them while it checks storage. If a page says **powering your computer:
+replug USB**, the OP-XY is charging your computer and emptying its own battery: unplug the USB cable and plug it in
+again. The screen saver says it too.
+
+The light on the side is the OS's: orange while charging, green from 90% or when not charging, red below 15%.
+
 ## Firmware
 
 The firmware in your library, one per row. A check mark (✓) marks the startup firmware: the one the OP-XY starts at

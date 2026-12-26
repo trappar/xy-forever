@@ -92,6 +92,8 @@ export type { ContentPack, PackChange, PackList, PackWhere, SentPack } from './p
 export { CONFIG_FLAGS, configGet, configSend, configSet, sequenceReport, setStartup } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { SERIAL_OFF_VALUE, SETTINGS, settingsGet, settingsSet } from './settings.ts';
+export { batterySupported, readBattery } from './battery.ts';
+export type { Battery } from './battery.ts';
 export { freeSpace } from './space.ts';
 export type { StorageName } from './space.ts';
 export type { DeviceSettings, SettingName, SettingSpec, SettingValue } from './settings.ts';

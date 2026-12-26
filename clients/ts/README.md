@@ -64,6 +64,9 @@ await settingsSet(client, 'saver', 4); // in effect at once, saved by the OP-XY;
 Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpace(client)` for system (`/yaffs2`), and
 `await freeSpace(client, 'user')` for user (`/fat32`).
 
+On protocol 1.57 or later (`batterySupported(client)`), `await readBattery(client)` is the battery's last reading: percent,
+current, and `powersComputer`, true while the OP-XY charges the computer instead. `null`: nothing read yet.
+
 On protocol 1.49 or later, send an OP-XY firmware file with `await addFirmwareTfw(client, data)`, where
 `data` is a `Uint8Array`. The return value includes `id`, `name`, `version` and `outcome` (`queued`, or `pending`
 or `installed` if the version was already there; `repair` if it was, with missing or damaged files the next start puts back). Pass `{ onProgress, onCheck }` as the third argument to follow

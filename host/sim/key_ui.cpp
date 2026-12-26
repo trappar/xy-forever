@@ -5,6 +5,7 @@
 //    line, a wait's where code), and the end of each pass logs the menu's state as it changes (the page and row, home's
 //    rows, the changes list, the Content page); the loop's own events log where they happen (XYF_SIM_LOG);
 //  - the pass's pause: B waits for USB data or the device time of its next timer (host/sim/clock.cpp cdc_wait);
+//  - the PSoC's side of the battery (control "battery"): its answers into the stock receive queue, the side LED's colour;
 //  - no stock identity check, crash vector, stack paint or key link teardown.
 #include "runtime.hpp"
 #include <stdio.h>
@@ -13,6 +14,7 @@
 #include "ui/menu.hpp"
 #include "ui/mods.hpp"
 #include "ui/key_repeat.hpp"
+#include "ui/battery.hpp"
 #include "ui/knob_input.hpp"
 #include "ui/saver.hpp"
 #include "ui/screen.hpp"
@@ -149,6 +151,7 @@ struct Shown {
 xyf::screen::Kind drawn = xyf::screen::held;
 uint32_t ui_screen = 0;
 const char* ui_status = " ";
+uint32_t battery_logged = 0;
 bool usb_seen = false, usb_hollow = false, mtp_hollow = false;
 const char* image_logged = 0;
 uint32_t where_logged = 0;
@@ -210,6 +213,17 @@ void present() {
     mtp_hollow = mtp;
     usb_drawn = marks;
     usb_drawn_line = U::host_activity();
+    battery_drawn = xyf::battery::view();
+    if (battery_drawn != battery_logged) {
+        const char* const warning = xyf::battery::warning();
+        const uint32_t mark = xyf::battery::mark();
+        if (!mark) xyf_sim::log("menu: battery: not known");
+        else
+            xyf_sim::log("menu: battery: %u of %u%s%s%s%s", mark & xyf::ui::battery_level,
+                         uint32_t(xyf::ui::battery_steps), mark & xyf::ui::battery_charging ? " charging" : "",
+                         mark & xyf::ui::battery_low ? " low" : "", warning ? ": " : "", warning ? warning : "");
+        battery_logged = battery_drawn;
+    }
     image_drawn = U::image_label();
     trust_drawn = U::trust_prompt();
     if (kind == xyf::screen::menu && xyf::menu::about_shown(app) && image_drawn != image_logged)
@@ -380,6 +394,7 @@ extern "C" void xy_forever_key_ui() {
     usb_seen = usb_hollow = mtp_hollow = false;
     usb_drawn_line = 0;
     image_logged = 0;
+    battery_logged = 0;
     saver_on = false;
     where_screen = 1; // as key_ui's crash_on: the menu has the screen
     r.link_ms = link_ms = ms_since(r.start_cycles);
@@ -388,7 +403,41 @@ extern "C" void xy_forever_key_ui() {
 }
 
 namespace xyf_sim {
-// Control "knob" and "realkey" (runtime.hpp): the PSoC's frames and keys for B.
+// A message B sent to the PSoC: its two battery questions are answered into the stock receive queue as the stock UART
+// handler stores a frame (and the stock poll pops it); the LED's colour is kept for status.
+void psoc_message(uint32_t type, const uint8_t* payload, uint32_t length) {
+    namespace B = xyf::battery;
+    using namespace xy_forever::knob_input;
+    if (type == B::ask_led && length == 4 && payload[0] == 3) {
+        const int32_t led = payload[1] << 16 | payload[2] << 8 | payload[3];
+        if (shared->led.exchange(led) != led) log("led: %06x", unsigned(led));
+        return;
+    }
+    if ((type != B::ask_battery && type != B::ask_power) || length) crash("PSoC message %02x is not simulated", type);
+    if (shared->battery_silent) return;
+    const int32_t ma = shared->battery_ma, mv = 4050;
+    const bool supplies = shared->battery_supplies != 0;
+    const uint8_t limit = uint8_t(shared->battery_limit_ma / 10);
+    const uint8_t battery[] = {0x41,
+                               0,
+                               uint8_t(B::says_battery),
+                               7,
+                               1,
+                               uint8_t(shared->battery_percent),
+                               31,
+                               uint8_t(uint32_t(ma) >> 8),
+                               uint8_t(ma),
+                               uint8_t(mv >> 8),
+                               uint8_t(mv)};
+    const uint8_t power[] = {0x41, 0, uint8_t(B::says_power), 2, uint8_t(supplies), uint8_t(supplies ? 1 : limit)};
+    const uint32_t w = r32(write_index);
+    memcpy(host(queue + (w % slots) * slot_bytes), type == B::ask_battery ? battery : power,
+           type == B::ask_battery ? sizeof(battery) : sizeof(power));
+    w32(write_index, w + 1);
+    w32(read_index, w + 1);
+    active(); // a next pass, which takes it
+}
+// Control "knob", "realkey" and "battery" (runtime.hpp): the PSoC's frames and keys for B, and its battery.
 std::string input_command(const std::string& line, const char* verb) {
     if (!strcmp(verb, "knob")) { // knob ID DELTA [COUNT]: one record each
         static uint8_t seq = 0xc4; // the PSoC's frame counter (as measured)
@@ -404,6 +453,25 @@ std::string input_command(const std::string& line, const char* verb) {
             memcpy(shared->knob_frame[(head + uint32_t(i)) % Shared::knob_frames], bytes, sizeof(bytes));
         }
         shared->knob_head.store(head + uint32_t(count));
+        return "{\"ok\": true}";
+    }
+    if (!strcmp(verb, "battery")) { // battery PERCENT MA [SUPPLIES [LIMIT_MA]], or battery none
+        int percent = 0, ma = 0, supplies = 0, limit = 1200;
+        const bool none = line == "battery none";
+        if (!none && (sscanf(line.c_str(), "battery %d %d %d %d", &percent, &ma, &supplies, &limit) < 2 ||
+                      percent < 0 || percent > 100 || ma < -32768 || ma > 32767 || limit < 0 || limit > 2550))
+            return "{\"ok\": false, \"error\": \"battery: PERCENT MA [SUPPLIES [LIMIT_MA]], or none\"}";
+        shared->battery_silent = none;
+        if (!none) {
+            shared->battery_percent = percent;
+            shared->battery_ma = ma;
+            shared->battery_supplies = supplies != 0;
+            shared->battery_limit_ma = limit;
+        }
+        const uint32_t head = shared->knob_head.load(); // the PSoC says so itself: B reads it again
+        const uint8_t bytes[Shared::knob_frame_bytes] = {0x41, 0, uint8_t(xyf::battery::says_usb)};
+        memcpy(shared->knob_frame[head % Shared::knob_frames], bytes, sizeof(bytes));
+        shared->knob_head.store(head + 1);
         return "{\"ok\": true}";
     }
     if (!strcmp(verb, "realkey")) { // realkey K P

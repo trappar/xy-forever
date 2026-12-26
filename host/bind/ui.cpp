@@ -9,6 +9,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/vector.h>
 #include "host/bind/glue.hpp"
+#include "target/ui/battery.hpp"
 #include "target/ui/crash_screen.hpp"
 #include "target/ui/gfx.hpp"
 #include "target/ui/frame.hpp"
@@ -43,7 +44,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
 }
 
 // The chrome every page draws with (pages.hpp): the version, the USB mark, the activity line, the image.
-ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false};
+ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false, 0, nullptr};
 char bridge_version[32];
 char bridge_activity[64];
 
@@ -75,6 +76,18 @@ void bind_screens(nb::module_ m) {
             bridge_chrome.activity = bridge_activity[0] ? bridge_activity : nullptr;
         },
         nb::arg("version"), nb::arg("usb"), nb::arg("activity"));
+    // the battery mark (percent < 0: not known; ma: into the battery) and whether the OP-XY powers the computer
+    m.def(
+        "ui_battery",
+        [](int percent, bool supplies, int ma) {
+            battery::State s = {};
+            s.percent = percent < 0 ? 0 : uint32_t(percent);
+            s.current_ma = ma;
+            s.supplies = supplies;
+            bridge_chrome.battery = percent < 0 ? 0 : battery::mark(s);
+            bridge_chrome.power = supplies ? battery::warning_text : nullptr;
+        },
+        nb::arg("percent"), nb::arg("supplies"), nb::arg("ma") = 0);
     m.def("ui_render_logo", [](nb::handle fb, int x, int y) {
         Frame f(fb);
         gfx::clear(f, gfx::black);
@@ -97,7 +110,8 @@ void bind_screens(nb::module_ m) {
         static crash::Text text;
         const crash::Record record = {1, seqstat, retx, rets};
         crash::describe(record, where, text);
-        const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false};
+        const ui::Chrome still = {
+            bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr};
         crash::draw(Frame(fb), text, &still);
     });
     // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
@@ -126,23 +140,27 @@ void bind_screens(nb::module_ m) {
         gfx::clear(f, gfx::black);
         gfx::text(f, x, y, s, gfx::white, scale);
     });
-    // the screen saver's frame after `frames` frames from its start (key_ui draw_screen); its mark's box.
+    // the screen saver's frame after `frames` frames from its start (key_ui draw_screen); its box (warns: with the power warning under the mark).
     // then: more frames after that one, each drawn as key_ui does (only the mark's old and new boxes), the last
     // frame's touched columns returned too.
-    m.def("ui_render_saver", [](nb::handle fb, unsigned frames, unsigned then) {
-        saver::State s;
-        saver::start(s, 0);
-        saver::pass(s, 60000, 60000, false);
-        uint32_t now = 60000;
-        for (unsigned i = 0; i != frames; ++i) saver::pass(s, now += saver::frame_ms, 60000, false);
-        saver::Span span = saver::draw(Frame(fb), s, false);
-        for (unsigned i = 0; i != then; ++i) {
-            saver::pass(s, now += saver::frame_ms, 60000, false);
-            span = saver::draw(Frame(fb), s, false);
-        }
-        return nb::make_tuple(int(s.x), int(s.y), saver::mark_w, saver::mark_h, unsigned(saver::colors[s.color]),
-                              span.from, span.to);
-    });
+    m.def(
+        "ui_render_saver",
+        [](nb::handle fb, unsigned frames, unsigned then, bool warns) {
+            saver::State s;
+            saver::start(s, 0);
+            saver::warn(s, warns);
+            saver::pass(s, 60000, 60000, false);
+            uint32_t now = 60000;
+            for (unsigned i = 0; i != frames; ++i) saver::pass(s, now += saver::frame_ms, 60000, false);
+            saver::Span span = saver::draw(Frame(fb), s, false);
+            for (unsigned i = 0; i != then; ++i) {
+                saver::pass(s, now += saver::frame_ms, 60000, false);
+                span = saver::draw(Frame(fb), s, false);
+            }
+            return nb::make_tuple(int(s.x), int(s.y), saver::box_w(s), saver::box_h(s),
+                                  unsigned(saver::colors[s.color]), span.from, span.to);
+        },
+        nb::arg("fb"), nb::arg("frames"), nb::arg("then"), nb::arg("warns") = false);
     m.def("ui_scale", [](uint32_t a, uint32_t b, uint32_t c) { return ui::scale(a, b, c); });
 }
 

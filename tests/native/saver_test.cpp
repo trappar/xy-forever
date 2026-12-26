@@ -92,6 +92,25 @@ TEST_CASE("saver: the mark bounces inside the screen, changing colour at each bo
     CHECK((saver::mark.w == saver::mark_w && saver::max_x > 0 && saver::max_y > 0));
 }
 
+TEST_CASE("saver: the power warning moves with the mark, whole on the screen, and its lines fit the box") {
+    for (const char* line : saver::warning_lines) CHECK(ui::font::width(line, ui::font::body) <= saver::warning_w);
+    saver::State s;
+    saver::start(s, 0);
+    saver::pass(s, minute, minute, false);
+    s.x = saver::max_x; // the mark in the corner: the wider box is pushed back onto the screen
+    s.y = saver::max_y;
+    saver::warn(s, true);
+    CHECK(!s.drawn); // the next frame is full
+    for (uint32_t t = minute + saver::frame_ms; t < minute + 2000 * saver::frame_ms; t += saver::frame_ms) {
+        REQUIRE(saver::pass(s, t, minute, false));
+        REQUIRE(
+            (s.x >= 0 && s.x + saver::warning_w <= gfx::width && s.y >= 0 && s.y + saver::warning_h <= gfx::height));
+    }
+    s.x = 0;
+    saver::warn(s, false);
+    CHECK((s.x == (saver::warning_w - saver::mark_w) / 2 && saver::box_w(s) == saver::mark_w));
+}
+
 TEST_CASE("saver: the setting (settings.json saver)") {
     using namespace settings;
     Record r;

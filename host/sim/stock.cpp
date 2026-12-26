@@ -469,6 +469,8 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x11a03518u: // always completes: B's hang is in its boot
         log("stock reset");
         exit_processor(exit_reset);
+    // a message to the PSoC, not waited for (battery.cpp)
+    case 0x11a070c0u: psoc_message(u(1), static_cast<const uint8_t*>(p(2)), u(3)); return 0;
     // SPI driver setup and teardown (peer_services.cpp master_setup / slave_setup / end)
     case 0x889f533au:
     case 0x889f53aeu:

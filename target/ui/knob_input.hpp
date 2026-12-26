@@ -7,6 +7,7 @@
 // stock call, nothing sent, nothing written to the queue) and turns the knobs' counts into list moves: one
 // row per counts_per_row counts of each knob, clockwise = down (as +). Measured (2026-11-14):
 // idle indexes 25/25; slot = 41 <seq> 45 03 {id, int16 big-endian} (id 1..4 = knob 1..4, +1 clockwise).
+// The other frames of the queue go to the battery's reader (battery.hpp take), which picks its answers.
 // Anything that does not look like that is dropped and counted (result); nothing turns the reader off but
 // the stock identity: start(false) keeps it off. Whether the indexes count on or wrap at 128 is unknown:
 // both are read (slot = index % 128).
