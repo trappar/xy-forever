@@ -74,7 +74,7 @@ function Connect({ onClose }: { onClose: () => void }) {
           "Choose your OP-XY in the browser's list."
         ) : (
           <>
-            Switch your <OpXy /> on while holding <PlayKey /> and connect it by USB, then select {FIND_MY_OP_XY}.
+            Hold <PlayKey /> and switch your <OpXy /> on. Connect it by USB, then select {FIND_MY_OP_XY}.
           </>
         )}
       </DialogDescription>

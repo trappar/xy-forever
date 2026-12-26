@@ -186,7 +186,10 @@ const step = (page: Page, n: number): Locator => page.locator(`[data-step="${n}"
 /** Once the step shows that state (done, now, work, bad, todo): a locator check, it waits for the page. */
 const stepIs = (page: Page, n: number, state: string): Promise<void> =>
   expect(step(page, n)).toHaveAttribute('data-state', state);
-const press = (page: Page, name: string): Promise<void> => page.getByRole('button', { name, exact: true }).click();
+const press = (page: Page, name: string | RegExp): Promise<void> =>
+  page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+/** Step 1's button for an OP-XY whose te-boot list has the dev menu already. */
+const SEEN = /^I (already )?see “3\. dev menu”$/;
 type Fakes = {
   usb: { reads: string[]; leave(): void };
   serial: {
@@ -206,9 +209,9 @@ const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads)
 async function handedOff(page: Page, complete: boolean): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
   expect(new URL(page.url()).pathname).toBe('/install/');
-  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '4');
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '5');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
-  expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP-XY on');
+  expect(await page.getByTestId('installed').textContent()).toContain('Next time you want the XY Forever menu');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
   const panel = page.getByTestId('installed').getByTestId('recovery');
   if (complete) {
@@ -569,10 +572,11 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     expect((await status(sim))['rw_open']).toBe(0);
 
     await expect(page.locator('#page-install')).toHaveAttribute('data-current', '1'); // the install starts over
-    await press(page, 'Send XY Forever');
-    await stepIs(page, 2, 'now');
+    await press(page, SEEN);
+    await press(page, 'Install XY Forever');
+    await stepIs(page, 3, 'now');
     expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']);
-    expect(await step(page, 2).textContent()).toContain('This ticks itself when XY Forever answers'); // this browser connected before
+    expect(await step(page, 3).textContent()).toContain('This ticks itself when XY Forever answers'); // this browser connected before
     writeFileSync(file('os.ldr'), candidate); // the test's fake dev-menu MTP copy
     // The simulator always starts XY Forever: its first start (the setup) runs before the writer harness, so the page
     // finds it set up after the power cycle.
@@ -650,29 +654,30 @@ test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follo
   let visible = false; // te-boot and file transfer: no serial port
   const page = await open(running!.relay.url, false, { visible: () => visible });
   await stepIs(page, 1, 'now');
-  await press(page, 'Send XY Forever');
-  await stepIs(page, 2, 'now');
+  await press(page, SEEN);
+  await press(page, 'Install XY Forever');
+  await stepIs(page, 3, 'now');
   expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   await fakes(page, (f) => f.usb.leave()); // 2: leave file transfer
-  await expect(step(page, 2).locator('[data-tick]', { hasText: 'Left file transfer' })).toHaveAttribute(
+  await expect(step(page, 3).locator('[data-tick]', { hasText: 'Left file transfer' })).toHaveAttribute(
     'data-tick',
     'done',
   );
-  expect(await step(page, 2).textContent()).toContain('your browser asks once');
+  expect(await step(page, 3).textContent()).toContain('your browser asks once');
 
   visible = true; // 5 written, switched off and on: the first start opens the menu, its port with it
   await until('the menu', () => listening(sim));
   await page.locator('#serial-connect').click(); // the chooser, from the click
-  await stepIs(page, 2, 'done');
-  await expect(step(page, 2).locator('[data-tick]', { hasText: 'Written and started' })).toHaveAttribute(
+  await stepIs(page, 3, 'done');
+  await expect(step(page, 3).locator('[data-tick]', { hasText: 'Written and started' })).toHaveAttribute(
     'data-tick',
     'done',
   );
-  const bar = step(page, 3).getByRole('status');
+  const bar = step(page, 4).getByRole('status');
   await untilPage(page, 'step 2 on the page', async () =>
     /Adding firmware to the library.*step 2 of 6/.test((await bar.textContent()) ?? ''),
   );
-  await stepIs(page, 3, 'work');
+  await stepIs(page, 4, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
   await doneThenHandedOff(page, sim);
   adopted(sim);
@@ -703,15 +708,16 @@ test('from Open-XY: installs, through a reload in the middle, and continues to O
     'Once it’s installed, you’ll go back to Open-XY to pick your instruments and effects.',
   );
   await expect(page.getByRole('button', { name: 'Connect device' })).toHaveCount(0);
-  await press(page, 'Send XY Forever');
-  await stepIs(page, 2, 'now');
+  await press(page, SEEN);
+  await press(page, 'Install XY Forever');
+  await stepIs(page, 3, 'now');
   await page.reload();
-  await stepIs(page, 2, 'now');
+  await stepIs(page, 3, 'now');
   await expect(page.getByTestId('from')).toBeVisible();
   visible = true;
   await until('the menu', () => listening(sim));
   await page.locator('#serial-connect').click();
-  await stepIs(page, 2, 'done');
+  await stepIs(page, 3, 'done');
   await setupDone(sim);
   await page.clock.runFor(POLL_MS);
   const dialog = page.getByTestId('installed');
@@ -792,11 +798,12 @@ test('Windows: copied by hand; with a grant from before, the page finds XY Forev
     prepare: (tab) => tab.addInitScript(() => localStorage.setItem('xyf.granted', '1')), // this browser connected before
   });
   const download = page.waitForEvent('download');
+  await press(page, SEEN);
   await press(page, 'Download os.ldr');
   await download;
   await press(page, 'I copied it');
-  await stepIs(page, 2, 'now');
-  expect(await step(page, 2).textContent()).toContain('This ticks itself when XY Forever answers');
+  await stepIs(page, 3, 'now');
+  expect(await step(page, 3).textContent()).toContain('This ticks itself when XY Forever answers');
   expect(await page.locator('#serial-connect').isVisible()).toBe(false);
   visible = true;
   await until('the menu', () => listening(sim));
@@ -811,8 +818,8 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
-  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '3'); // jumped ahead from the first step
-  await expect(step(page, 3).getByRole('status')).toContainText(/of 6/);
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '4'); // jumped ahead from the first step
+  await expect(step(page, 4).getByRole('status')).toContainText(/of 6/);
   await control(sim.control, 'set a_slow_ms 0');
   await doneThenHandedOff(page, sim);
   adopted(sim);
@@ -855,7 +862,8 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
       return device;
     };
   });
-  await press(page, 'Send XY Forever');
+  await press(page, SEEN);
+  await press(page, 'Install XY Forever');
   await page.evaluate(() => (window as unknown as { gate: { held: Promise<void> } }).gate.held);
   visible = true; // XY Forever's port appears mid-copy
   await until('the menu', () => listening(sim));
@@ -864,7 +872,7 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   );
   await page.clock.runFor(6_000); // the looks after a port appears (5 s); MTP's timeout is 20 s
   expect(await fakes(page, (f) => f.serial.xyfPorts.every((p) => p.opens === 0))).toBe(true);
-  expect(await page.locator('#page-install').getAttribute('data-current')).toBe('1');
+  expect(await page.locator('#page-install').getAttribute('data-current')).toBe('2');
   await page.evaluate(() => (window as unknown as { gate: { release: () => void } }).gate.release());
   await doneThenHandedOff(page, sim, LOOK_MS);
   expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // read back: the copy finished first

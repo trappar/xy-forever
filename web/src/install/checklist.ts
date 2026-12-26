@@ -1,15 +1,17 @@
-// The Install page's live checklist (../pages/install.tsx shows it): one page with every step, in three groups,
-// each ticked off when the page sees it happen, and help that opens when a step stalls. The owner's presses are those
-// of Open-XY's builder flow (builder/wizard.mjs, https://github.com/etcetc000/open-xy, MIT, see ../vendor/open-xy/LICENSE),
-// with the dev menu assumed on: 3 (dev menu), then 2 (Mac) or 3 (Windows) for file transfer, taken from the browser's
-// platform. Web MIDI is used only behind "I don't see 3. dev menu": te-boot's identity is checked (a 1.2.5 bootloader or
-// unknown firmware is refused, nothing changed), the dev menu switched on (never off), and the owner redraws te-boot
-// (8, then 8). The groups:
-//   1. Open file transfer, then send (Mac: the page verifies the stock os.ldr and the free storage over WebUSB,
-//      copies our os.ldr and reads it back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
-//   2. Write, then restart: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
+// The Install page's live checklist (../pages/install.tsx shows it): one page with every step, in four groups,
+// each ticked off when the page sees it happen or the owner says so, and help that opens when a step stalls. The
+// owner's presses are those of Open-XY's builder flow (builder/wizard.mjs, https://github.com/etcetc000/open-xy, MIT,
+// see ../vendor/open-xy/LICENSE). The groups:
+//   1. Switch on the dev menu: a new OP-XY's te-boot list has no "3. dev menu". Over Web MIDI te-boot's identity is
+//      checked (a 1.2.5 bootloader or unknown firmware is refused, nothing changed) and the dev menu switched on (never
+//      off); te-boot answers nothing, so the owner redraws the list (8, then 8) and says "3. dev menu" is there. Who
+//      sees it already goes straight on, with no MIDI at all.
+//   2. Open file transfer from that list (3, then 2 on a Mac or 3 on Windows, taken from the browser's platform), then
+//      install (Mac: the page verifies the stock os.ldr and the free storage over WebUSB, copies our os.ldr and reads it
+//      back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
+//   3. Finish on the OP-XY: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
 //      cycle starts XY Forever. XY Forever answering ticks "written and started".
-//   3. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
+//   4. XY Forever sets itself up: its first start runs the setup in its menu (finish.ts), followed over
 //      job.status; once it ends the page hands the connection to the app (Manage's Device page) while the OP-XY stays in
 //      its menu.
 // The page looks for XY Forever (a port this browser was given before, never the chooser unasked) on load, when a port
@@ -69,8 +71,9 @@ export interface InstallDeps {
   readonly canary?: () => Promise<ReleasePin | null>;
 }
 
-/** A step's group: 1 copy, 2 write and restart, 3 the setup; 0: above them (finding an installed OP-XY). */
-export type Group = 0 | 1 | 2 | 3;
+/** A step's group: 1 the dev menu, 2 copy, 3 write and restart, 4 the setup; 0: above them (finding an installed
+ * OP-XY). */
+export type Group = 0 | 1 | 2 | 3 | 4;
 
 /** Something the owner must deal with, shown in its group. verdict: a refusal's kind (official links for update and
  * reinstall); final: nothing to retry here. */
@@ -110,13 +113,16 @@ export interface View {
   /** XY Forever answered after the copy: written and started. */
   readonly found: boolean;
   readonly setup: SetupView | null;
-  /** The group the owner is at; 4: every step done (the page shows it once XY Forever is installed and handed over). */
-  readonly current: 1 | 2 | 3 | 4;
+  /** The group the owner is at; 5: every step done (the page shows it once XY Forever is installed and handed over). */
+  readonly current: 1 | 2 | 3 | 4 | 5;
   /** When the current group (or its step) became current: its help opens by itself STALL_MS later. */
   readonly since: number;
   readonly work: Work | null;
-  /** "I don't see 3. dev menu": null (not asked), checking, enabled (redraw te-boot now). */
-  readonly devMenu: null | 'checking' | 'enabled';
+  /** "3. dev menu" in te-boot's list: null (not known), checking (te-boot over MIDI), enabled (switched on: redraw the
+   * list now), seen (the owner says it is there). */
+  readonly devMenu: null | 'checking' | 'enabled' | 'seen';
+  /** Copying again: the OP-XY is no longer at te-boot's list, so opening file transfer starts by going back there. */
+  readonly leftList: boolean;
   readonly problem: Problem | null;
   /** This computer has a serial grant: XY Forever is found without a click. */
   readonly granted: boolean;
@@ -132,9 +138,9 @@ export const POLL_MS = 700,
 /** How long looks may fail in a way the page does not expect (not a refusal, not "nothing found") before it shows the
  * error; it keeps looking meanwhile and after. */
 export const FAIL_MS = 20_000;
-/** An earlier XY Forever boots OS 1.2.1 after its setup: the link then drops. */
-const STARTED =
-  'Your OP-XY added OS 1.2.1 and is starting it. Switch it off, then on while holding PLAY: this page finds it.';
+/** The link dropped during the setup: switched off, or the cable. */
+const DROPPED =
+  'Your OP-XY disconnected. Switch it on again: the setup goes on by itself. It may check its storage first, which can take a while.';
 
 export type InstallFlow = ReturnType<typeof installFlow>;
 
@@ -157,13 +163,15 @@ export function installFlow(deps: InstallDeps) {
   let copied = kept['copied'] === true,
     verifiedStock = kept['verifiedStock'] === true,
     downloaded = kept['downloaded'] === true,
-    leftTransfer = false,
+    leftTransfer = kept['leftTransfer'] === true,
     found = false,
     handed = false;
   let setup: SetupView | null = null;
   let setupBar = 0; // the setup's whole bar so far
   let work: Work | null = null;
-  let devMenu: View['devMenu'] = null;
+  // kept over a reload, which leaves the OP-XY where it was; a check it cut short starts again
+  let devMenu: View['devMenu'] = kept['devMenu'] === 'enabled' || kept['devMenu'] === 'seen' ? kept['devMenu'] : null;
+  let leftList = kept['leftList'] === true;
   let problem: Problem | null = null;
   let granted = false;
   let busy = false;
@@ -177,7 +185,7 @@ export function installFlow(deps: InstallDeps) {
     later = false;
   const teBoot = deps.midi ? new TeBoot(deps.midi) : null;
 
-  const current = (): 1 | 2 | 3 => (found || setup ? 3 : copied ? 2 : 1);
+  const current = (): 1 | 2 | 3 | 4 => (found || setup ? 4 : copied ? 3 : devMenu === 'seen' ? 2 : 1);
   function snapshot(): View {
     return {
       computer,
@@ -194,21 +202,31 @@ export function installFlow(deps: InstallDeps) {
       since,
       work,
       devMenu,
+      leftList,
       problem,
       granted,
       busy,
     };
   }
   const view = create<View>(() => snapshot());
-  /** Renders; a new current group (or step) starts its stall time again. */
+  /** Renders; a new current group (or step), or a setup that moved, starts its stall time again. */
   const render = (): void => {
     const was = view.getState();
-    if (was.current !== current() || was.setup?.step !== setup?.step || was.devMenu !== devMenu) since = Date.now();
+    if (
+      was.current !== current() ||
+      was.setup?.step !== setup?.step ||
+      was.setup?.fraction !== setup?.fraction ||
+      was.devMenu !== devMenu
+    )
+      since = Date.now();
     view.setState(snapshot());
   };
   function save(): void {
     try {
-      sessionStorage.setItem(INSTALL_KEPT, JSON.stringify({ copied, verifiedStock, downloaded, release, chose }));
+      sessionStorage.setItem(
+        INSTALL_KEPT,
+        JSON.stringify({ copied, verifiedStock, leftTransfer, downloaded, release, chose, devMenu, leftList }),
+      );
     } catch {
       /* private mode: kept in this page only */
     }
@@ -258,7 +276,7 @@ export function installFlow(deps: InstallDeps) {
         failure = null;
       } catch (e) {
         if (e instanceof InstallStop) {
-          if (shown) stop(e.verdict, 3);
+          if (shown) stop(e.verdict, 4);
         } else failed(e);
       } finally {
         detecting = null;
@@ -271,7 +289,7 @@ export function installFlow(deps: InstallDeps) {
     if (!shown || Date.now() - failingSince < FAIL_MS) return;
     const message = e instanceof Error ? e.message : String(e);
     problem = failure = {
-      group: 3,
+      group: 4,
       title: "This page can't read your OP-XY",
       detail: `${message.replace(/\.$/, '')}. Switch your OP-XY off and on, then reload this page; if it happens again, report it on GitHub.`,
     };
@@ -302,8 +320,8 @@ export function installFlow(deps: InstallDeps) {
 
   /**
    * XY Forever answered: installed hands the lease to the app; refused shows the device's reason; while it sets up
-   * (or is about to), shows each step and asks again until it ends. An earlier XY Forever boots OS 1.2.1 after its
-   * setup, so the link may drop: then says so, and the looks go on.
+   * (or is about to), shows each step and asks again until it ends. Switched off or unplugged
+   * meanwhile: says so, and the looks go on.
    */
   async function follow(lease: Lease): Promise<void> {
     let kept = false;
@@ -322,7 +340,7 @@ export function installFlow(deps: InstallDeps) {
           state = await installState(lease.client, release!);
         } catch (e) {
           if (setup && !lease.client.connected) {
-            setup = { ...setup, note: STARTED };
+            setup = { ...setup, note: DROPPED };
             render();
             return;
           }
@@ -335,17 +353,17 @@ export function installFlow(deps: InstallDeps) {
           return;
         }
         if (state.kind === 'refused') {
-          stop(state.verdict, 3);
+          stop(state.verdict, 4);
           return;
         }
         found = true;
-        if (problem?.group !== 0 && problem?.group !== 3) problem = null;
+        if (problem?.group !== 0 && problem?.group !== 4) problem = null;
         if (state.kind !== 'waiting') waitingSince = Date.now(); // it runs, or did until just now
         if (state.kind === 'waiting' && Date.now() - waitingSince > WAIT_START_MS) {
-          if (state.other) stop(otherImage(lease.client.info.image, release!), 3);
+          if (state.other) stop(otherImage(lease.client.info.image, release!), 4);
           else
             problem = {
-              group: 3,
+              group: 4,
               title: 'The setup has not started',
               detail: 'XY Forever runs, but has not started adding OS 1.2.1. Switch your OP-XY off and on.',
             };
@@ -356,7 +374,7 @@ export function installFlow(deps: InstallDeps) {
         render();
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
         if (!lease.client.connected) {
-          setup = { ...setup, note: STARTED };
+          setup = { ...setup, note: DROPPED };
           render();
           return;
         }
@@ -380,18 +398,18 @@ export function installFlow(deps: InstallDeps) {
       await probing?.catch(() => {}); // a probe under way ends first: none beside te-boot or MTP
       await task();
     } catch (e) {
-      if (e instanceof InstallStop) stop(e.verdict, devMenu === 'checking' ? 1 : current());
+      if (e instanceof InstallStop) stop(e.verdict, current());
       else {
         const message = e instanceof Error ? e.message : String(e);
         problem =
           e instanceof DOMException && e.name === 'NotFoundError'
             ? {
-                group: 1,
+                group: 2,
                 title: 'No OP-XY in file transfer yet',
-                detail: 'Press 3, then 2, until your OP-XY shows "mtp mode active". Then send again.',
+                detail: 'Press 3, then 2, until your OP-XY shows "mtp mode active". Then try again.',
               }
             : message === BUSY
-              ? { group: 1, title: 'Another app is using your OP-XY', detail: `${message} Nothing was copied.` }
+              ? { group: 2, title: 'Another app is using your OP-XY', detail: `${message} Nothing was copied.` }
               : { group: current(), title: 'That did not work', detail: message };
       }
     } finally {
@@ -440,7 +458,7 @@ export function installFlow(deps: InstallDeps) {
   /** While the owner opens file transfer: the image, unless XY Forever answered or this browser cannot install. */
   async function getAhead(): Promise<void> {
     await Promise.all([detect(), offers]);
-    if (release && deps.serial && shown && current() === 1 && !handed) fetchAhead(release);
+    if (release && deps.serial && shown && current() < 3 && !handed) fetchAhead(release);
   }
 
   /** The Mac copy over WebUSB: checks, copy, read-back; then leaving file transfer ticks on WebUSB's disconnect. */
@@ -458,6 +476,7 @@ export function installFlow(deps: InstallDeps) {
   (deps.usb as Usb)?.addEventListener?.('disconnect', () => {
     if (copied && !leftTransfer && !found) {
       leftTransfer = true;
+      save();
       render();
     }
   });
@@ -468,21 +487,37 @@ export function installFlow(deps: InstallDeps) {
     save();
   }
 
-  /** "I don't see 3. dev menu": te-boot over MIDI, checked, then the dev menu switched on (never off). */
+  /** te-boot over MIDI, checked, then the dev menu switched on (never off). */
   async function switchDevMenuOn(): Promise<void> {
-    if (!teBoot) throw new Error('This browser has no Web MIDI: open this page in Chrome or Edge.');
     devMenu = 'checking';
-    setWork({ label: 'Checking your OP-XY in te-boot', fraction: null });
-    const { verdict } = await teBoot.check().catch(() => {
-      throw new Error(
-        'Your OP-XY did not answer in te-boot. Hold COM while switching it on, connect USB, then try again.',
-      );
-    });
-    if (verdict.kind !== 'ok') throw new InstallStop(verdict);
-    setWork({ label: 'Switching on the dev menu', fraction: null });
-    await teBoot.enableDevMenu();
-    teBoot.close();
+    setWork({ label: 'Checking your OP-XY. Choose Allow if your browser asks about MIDI.', fraction: null });
+    try {
+      const { verdict } = await teBoot!.check();
+      if (verdict.kind !== 'ok') throw new InstallStop(verdict);
+      setWork({ label: 'Switching on the dev menu', fraction: null });
+      await teBoot!.enableDevMenu();
+    } catch (e) {
+      if (e instanceof InstallStop) throw e;
+      const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+      problem = denied
+        ? {
+            group: 1,
+            title: 'Your browser blocked MIDI',
+            detail:
+              'This page needs MIDI to reach your OP-XY. Allow it in your browser’s settings for this site, reload the page, then try again.',
+          }
+        : {
+            group: 1,
+            title: 'Your OP-XY did not answer',
+            detail:
+              'No TE Boot on its screen? Switch it off, then hold COM and switch it on. Use a USB data cable, and quit any music app that may be using your OP-XY. Then try again.',
+          };
+      return;
+    } finally {
+      teBoot!.close();
+    }
     devMenu = 'enabled';
+    save();
   }
 
   /** The owner's click when this computer has no grant: the chooser, then XY Forever's setup. Nothing answering
@@ -497,16 +532,16 @@ export function installFlow(deps: InstallDeps) {
       if (isXyfError(error, 'in_use')) return checkGrant(); // chosen now; the page says who has it (deps.inUse)
       problem = copied
         ? {
-            group: 2,
+            group: 3,
             title: 'No XY Forever answered',
             detail:
-              'If your OP-XY started its usual OS, the write did not happen: hold COM while switching it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
+              'If your OP-XY started its usual OS, the write did not happen: hold COM and switch it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
           }
         : {
             group: 0,
             title: 'No XY Forever found',
             detail:
-              'Hold PLAY while switching your OP-XY on, then find it again. Not installed yet? Follow the steps below.',
+              'Hold PLAY and switch your OP-XY on, then find it again. Not installed yet? Follow the steps below.',
           };
       return;
     }
@@ -518,14 +553,18 @@ export function installFlow(deps: InstallDeps) {
     }));
   }
 
-  function startOver(): void {
+  /** Starts over. Past the dev menu's step, its marker stays on the OP-XY: back to the copy, not to that step (all:
+   * there too, after an uninstall). */
+  function startOver(all = false): void {
     if (busy) return;
+    const past = !all && current() > 1;
+    devMenu = past ? 'seen' : null;
+    leftList = past;
     copied = verifiedStock = downloaded = leftTransfer = found = false;
     chose = false;
     setup = null;
     setupBar = 0;
     problem = null;
-    devMenu = null;
     work = null;
     release = defaultRelease();
     teBoot?.close();
@@ -547,9 +586,19 @@ export function installFlow(deps: InstallDeps) {
       save();
       render();
     },
-    devMenuHelp: () => void act(switchDevMenuOn),
+    /** Null without Web MIDI: only an OP-XY that shows "3. dev menu" already can go on. */
+    switchDevMenuOn: teBoot && (() => void act(switchDevMenuOn)),
+    /** The owner sees "3. dev menu" in te-boot's list (there), or not after all (back to its step). */
+    devMenuSeen: (there: boolean): void => {
+      if (busy || copied) return;
+      devMenu = there ? 'seen' : null;
+      leftList = false;
+      problem = null;
+      save();
+      render();
+    },
     connect: () => void act(connectChosen),
-    startOver,
+    startOver: () => startOver(),
     dismiss: (): void => {
       problem = null;
       render();
@@ -566,7 +615,7 @@ export function installFlow(deps: InstallDeps) {
     /** Resets: an uninstall restored the OS, so the install starts over. */
     reset: (): void => {
       handed = false;
-      startOver();
+      startOver(true);
     },
   };
 }

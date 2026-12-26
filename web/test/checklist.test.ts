@@ -1,7 +1,7 @@
 // The Install page's live checklist (src/install/checklist.ts) in Node: each group ticks itself from what the page
 // sees (the Mac copy and its read-back, WebUSB's disconnect when the owner leaves file transfer, XY Forever answering,
 // the first start's setup in the menu step by step), the help's stall clock, the refusals (Field Kit holding USB, a
-// skipped write, the 1.2.5 bootloader behind "I don't see 3. dev menu", an older image) and the hand-over. Fakes:
+// skipped write, the dev menu step's 1.2.5 bootloader and blocked MIDI, an older image) and the hand-over. Fakes:
 // test/fake-devices.ts (te-boot MIDI, the dev menu's MTP) and a scripted XY Forever over job.status.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
@@ -137,7 +137,7 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(FAIL_MS); // looks every 3 s, the first failed one 3 s in
     expect(v().problem).toBeNull(); // not at once: a restart may cut a look short
     await vi.advanceTimersByTimeAsync(6000);
-    expect(v().problem).toMatchObject({ group: 3, detail: expect.stringContaining('job.status: update XY Forever.') });
+    expect(v().problem).toMatchObject({ group: 4, detail: expect.stringContaining('job.status: update XY Forever.') });
     call.mockRestore();
     device.entry = true; // the setup ended meanwhile
     await vi.advanceTimersByTimeAsync(3000);
@@ -148,17 +148,19 @@ describe('the live checklist', () => {
   it('ticks each group from what it sees: the copy, leaving file transfer, XY Forever answering, its setup', async () => {
     const { flow, usb, device, handed, v, answer } = setup();
     expect([v().current, v().sendsDirectly]).toEqual([1, true]);
+    flow.devMenuSeen(true); // "3. dev menu" is there already
+    expect(v().current).toBe(2);
     flow.send();
     await vi.waitFor(() => expect(v().copied).toBe(true));
     expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
-    expect([v().current, v().busy, v().leftTransfer]).toEqual([2, false, false]);
+    expect([v().current, v().busy, v().leftTransfer]).toEqual([3, false, false]);
     usb.leave(); // 2: exit file transfer
     expect(v().leftTransfer).toBe(true);
 
     device.plan = [2, 4, 'Adding firmware to the library']; // written, power cycled: the first start's setup
     answer();
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
-    expect(v()).toMatchObject({ found: true, current: 3 });
+    expect(v()).toMatchObject({ found: true, current: 4 });
     expect(v().setup).toMatchObject({ step: 2, steps: 4, fraction: 1000 / STOCK_121.bytes, note: '' });
     await vi.advanceTimersByTimeAsync(WAIT_START_MS);
     device.plan = null; // a look between the last job and the record: the setup did start
@@ -191,6 +193,10 @@ describe('the live checklist', () => {
     await at(4, 100, 200);
     await at(4, 0, 100); // another job in the same step
     await at(6, 0, 1);
+    const moved = v().since; // its help opens by itself only once the bar stands still
+    await at(6, 1, 2);
+    expect(v().since).toBeGreaterThan(moved);
+    seen.pop();
     expect(seen.map((f) => Math.round(f * 1000))).toEqual([125, 224, 604, 604, 986]);
   });
 
@@ -208,7 +214,7 @@ describe('the live checklist', () => {
     expect(usb.reads.length).toBe(reads); // nothing asked of file transfer again
   });
 
-  it('fetches one image before Send, which then starts without a download; none once XY Forever answered', async () => {
+  it('fetches one image before Install, which then starts without a download; none once XY Forever answered', async () => {
     const other = Uint8Array.from(IMAGE, (byte) => byte ^ 1);
     const sha256 = await sha256Hex(other);
     const release = { ...PIN, sha256, image: sha256.slice(0, 8) };
@@ -229,25 +235,37 @@ describe('the live checklist', () => {
     got.mockImplementation(async () => new Response(IMAGE.slice()));
   });
 
+  it('keeps having left file transfer over a reload; a new copy unticks it', async () => {
+    const { flow, usb, v } = setup();
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    usb.leave();
+    const again = setup();
+    expect(again.v()).toMatchObject({ current: 3, leftTransfer: true });
+    again.flow.startOver();
+    expect(setup().v().leftTransfer).toBe(false);
+  });
+
   it('restarts the stall clock with each new step', async () => {
     const { flow, v } = setup();
     const first = v().since;
     await vi.advanceTimersByTimeAsync(25_000);
     expect(v().since).toBe(first); // the same step: its help opens by itself (STALL_MS)
     flow.send();
-    await vi.waitFor(() => expect(v().current).toBe(2));
+    await vi.waitFor(() => expect(v().current).toBe(3));
     expect(v().since).toBeGreaterThan(first);
   });
 
-  it('Field Kit holding USB is an error on Send; nothing is copied', async () => {
+  it('Field Kit holding USB is an error on Install; nothing is copied', async () => {
     const { flow, usb, v } = setup();
     usb.held = true;
+    flow.devMenuSeen(true);
     flow.send();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
-    expect(v().problem).toMatchObject({ group: 1, title: 'Another app is using your OP-XY' });
+    expect(v().problem).toMatchObject({ group: 2, title: 'Another app is using your OP-XY' });
     expect(v().problem!.detail).toMatch(/Quit Field Kit.*Nothing was copied/);
     expect(usb.find('os.ldr')).toBeUndefined();
-    expect(v().current).toBe(1);
+    expect(v().current).toBe(2);
   });
 
   it('a skipped write: Connect finds no XY Forever after the copy and says the usual OS means no write', async () => {
@@ -257,19 +275,26 @@ describe('the live checklist', () => {
     expect(v().granted).toBe(false); // so Connect to your OP-XY shows
     flow.connect();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
-    expect(v().problem).toMatchObject({ group: 2, title: 'No XY Forever answered' });
+    expect(v().problem).toMatchObject({ group: 3, title: 'No XY Forever answered' });
     expect(v().problem!.detail).toMatch(/usual OS, the write did not happen.*press 3, then 5/);
   });
 
-  it('"I don\'t see 3. dev menu": te-boot is checked over MIDI; the dev menu is switched on, a 1.2.5 bootloader refused', async () => {
-    const ok = new FakeMidi({ product: 'OP-XY', serial: 'X1', bl_version: '1000.0.20+0', os_version: '1.2.1+0' });
-    let { flow, v } = setup({ midi: ok.requestMIDIAccess });
-    flow.devMenuHelp();
+  it('the dev menu step: te-boot is checked over MIDI and the dev menu switched on; the owner seeing it goes on', async () => {
+    const midi = new FakeMidi({ product: 'OP-XY', serial: 'X1', bl_version: '1000.0.20+0', os_version: '1.2.1+0' });
+    const { flow, v } = setup({ midi: midi.requestMIDIAccess });
+    flow.switchDevMenuOn!();
     await vi.waitFor(() => expect(v().devMenu).toBe('enabled'));
-    expect(ok.sent.at(-1)!.type).toBe(0xac);
+    expect(midi.sent.at(-1)!.type).toBe(0xac);
+    expect(v().current).toBe(1); // te-boot confirms nothing: the owner does
+    expect(setup().v().devMenu).toBe('enabled'); // a reload
+    flow.devMenuSeen(true);
+    expect(v().current).toBe(2);
+  });
+
+  it('the dev menu step refuses a 1.2.5 bootloader and tells blocked MIDI from an OP-XY that does not answer', async () => {
     const old = new FakeMidi({ product: 'OP-XY', serial: 'X1', bl_version: '1000.0.23+0', os_version: '1.2.5+0' });
-    ({ flow, v } = setup({ midi: old.requestMIDIAccess }));
-    flow.devMenuHelp();
+    let { flow, v } = setup({ midi: old.requestMIDIAccess });
+    flow.switchDevMenuOn!();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
     expect(v().problem).toMatchObject({
       group: 1,
@@ -279,6 +304,29 @@ describe('the live checklist', () => {
     });
     expect(old.sent.every((f) => f.type === 0x09)).toBe(true); // nothing but the identity request
     expect(v().devMenu).toBeNull();
+    for (const [error, title] of [
+      [new DOMException('denied', 'NotAllowedError'), 'Your browser blocked MIDI'],
+      [new Error('no OP-XY MIDI output'), 'Your OP-XY did not answer'],
+    ] as const) {
+      ({ flow, v } = setup({ midi: () => Promise.reject(error) }));
+      flow.switchDevMenuOn!();
+      await vi.waitFor(() => expect(v().problem).toMatchObject({ group: 1, title }));
+      expect([v().devMenu, v().busy]).toEqual([null, false]);
+    }
+    expect(setup().flow.switchDevMenuOn).toBeNull(); // no Web MIDI
+  });
+
+  it('copying again skips the dev menu step and starts by going back to te-boot; an uninstall starts at that step', async () => {
+    const { flow, v } = setup();
+    flow.devMenuSeen(true);
+    expect(v().leftList).toBe(false);
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    flow.startOver();
+    expect(v()).toMatchObject({ current: 2, leftList: true });
+    expect(setup().v()).toMatchObject({ current: 2, leftList: true }); // a reload
+    flow.reset();
+    expect(v()).toMatchObject({ current: 1, devMenu: null, leftList: false });
   });
 
   it('an older XY Forever that never starts the setup is named', async () => {
@@ -289,7 +337,7 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(v().found).toBe(true);
     await vi.advanceTimersByTimeAsync(WAIT_START_MS + POLL_MS);
-    expect(v().problem).toMatchObject({ group: 3, title: 'Another XY Forever is running' });
+    expect(v().problem).toMatchObject({ group: 4, title: 'Another XY Forever is running' });
   });
 
   it('selects a preview build by default, allows switching to Stable, and resets to Preview on startOver', async () => {

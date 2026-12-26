@@ -16,14 +16,17 @@
 Open [xy-forever.trappar.com](https://xy-forever.trappar.com) and choose **Install**. The page is one checklist that
 ticks each step as it sees it happen:
 
-1. **Open file transfer.** Hold COM while you power on, then press 3 (dev menu) and 2 (Mac) or 3 (Windows). If you
-   don't see "3. dev menu", the page can switch it on for you.
-2. **Send XY Forever.** On a Mac the page checks the OS files, keeps a copy of your previous firmware and
+1. **Switch on the dev menu.** Connect the OP-XY by USB, hold COM and switch it on: TE Boot appears. If it has
+   no "3. dev menu", choose **Switch on the dev menu**, then press 8 and 8 again on the OP-XY to refresh TE Boot. If your
+   browser asks about MIDI, allow it: that's how the page reaches the OP-XY. Once you see "3. dev menu", say so on the
+   page.
+2. **Open file transfer.** Press 3 (dev menu), then 2 (Mac) or 3 (Windows).
+3. **Install XY Forever.** On a Mac, choose **Install XY Forever**: the page checks the OS files, keeps a copy of your previous firmware and
    verifies each copy. For manual file transfer, first save the top-level `os.ldr` and `previous-os.ldr` on
    your computer if present. Rename the original `os.ldr` to `previous-os.ldr` on the OP-XY, moving an older
    backup to your computer first if necessary. Keep a copy of `upgrade/firmware/blackfin/bin/os.ldr` too if
    present. Leave `upgrade` untouched. Drag the downloaded `os.ldr` to the top level.
-3. **Write, then restart.** Press 2 to leave file transfer, 5 to write, then switch the OP-XY off and on.
+4. **Finish on your OP-XY.** Press 2 to leave file transfer, 5 to write, then switch the OP-XY off and on.
 
 If a step takes a while, the page opens help for it by itself.
 
@@ -45,7 +48,8 @@ files. If anything is missing, choose the original 1.2.1 `.tfw` to make a future
 You can **Skip for now** and supply it later through **Device → Uninstall**. If all the files are already
 there, you won’t see this question.
 
-From then on, a plain power-on starts your firmware as before. **Hold ▶ (PLAY) at power-on** to open the menu.
+From then on, a plain power-on starts your firmware as before. To open the menu, **hold ▶ (PLAY)
+and switch the OP-XY on**.
 
 ## Next
 

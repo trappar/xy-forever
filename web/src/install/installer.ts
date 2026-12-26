@@ -32,6 +32,9 @@ export class InstallStop extends Error {
   }
 }
 
+/** How long the browser's MIDI question may stay open: time to read it. */
+const ACCESS_MS = 120_000;
+
 /** te-boot over Web MIDI: read the identity and judge it; switch the dev menu on only for an accepted device. */
 export class TeBoot {
   private session: Session | null = null;
@@ -44,9 +47,14 @@ export class TeBoot {
   /** Connects (MIDI permission with SysEx), reads te-boot's identity and judges it. Changes nothing. */
   async check(): Promise<{ identity: Identity; verdict: Verdict }> {
     this.close();
-    const session = new Session(this.access, () => {
-      this.session = null;
-    });
+    const session = new Session(
+      this.access,
+      () => {
+        this.session = null;
+      },
+      undefined,
+      { accessTimeout: ACCESS_MS },
+    );
     const identity = await session.connect();
     const verdict = bootVerdict(identity);
     if (verdict.kind === 'ok') {

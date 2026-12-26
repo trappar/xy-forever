@@ -17,7 +17,6 @@ export {
   Trash2,
   Undo2,
   Upload,
-  Usb,
   X,
 } from 'lucide-react';
 

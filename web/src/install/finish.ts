@@ -208,6 +208,6 @@ export function otherImage(image: string | null, release: ReleasePin): Verdict {
   return {
     kind: 'refuse',
     title: 'Another XY Forever is running',
-    detail: `Your OP-XY runs XY Forever image ${image ?? 'unknown'}, not ${release.image} from this page, and its library has no default. Go back to the dev menu step, copy and write this page's XY Forever (Track 5), then switch your OP-XY off and on.`,
+    detail: `Your OP-XY runs XY Forever image ${image ?? 'unknown'}, not ${release.image} from this page, and its library has no default. Start again to copy and write this page's XY Forever, then switch your OP-XY off and on.`,
   };
 }

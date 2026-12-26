@@ -12,7 +12,6 @@ import type { Battery } from 'xy-forever';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
-import { Usb } from '@/components/icons.tsx';
 import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
@@ -235,28 +234,15 @@ function InstalledDialog() {
         className={cn('max-h-[92dvh] gap-6 overflow-y-auto p-8', from ? 'sm:max-w-[620px]' : 'sm:max-w-[540px]')}
       >
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
-        <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
-          <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
-            <PlayKey large />
-            <span>
-              <span className="block">
-                Hold PLAY while switching your <OpXy /> on to open the XY Forever menu.
-              </span>
-              <span className="block text-muted-foreground">Without it, your chosen startup firmware runs.</span>
-            </span>
-          </li>
-          {!from && (
-            <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
-              <Usb role="img" aria-label="USB" size={32} />
-              <span>
-                <span className="block">
-                  To manage it from this site, open the menu, connect USB and select {FIND_MY_OP_XY}.
-                </span>
-                <span className="block text-muted-foreground">It's connected now, so you can start right away.</span>
-              </span>
-            </li>
-          )}
-        </ol>
+        <div className="flex flex-col gap-3">
+          <p className="m-0">
+            {from ? `Next, install ${from.name}.` : 'You’re all set.'} Leave your <OpXy /> on and connected.
+          </p>
+          <p className="m-0 text-muted-foreground">
+            Next time you want the XY Forever menu, hold <PlayKey /> while you switch it on.
+            {!from && ` Then connect USB and select ${FIND_MY_OP_XY} on this site to manage it.`}
+          </p>
+        </div>
         {client && missing ? (
           <div className="border-t border-line pt-5">
             <RecoveryOffer setup client={client} status={missing} close={close} leave={from && <LeaveButton />} />
