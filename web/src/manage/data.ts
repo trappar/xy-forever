@@ -247,18 +247,26 @@ function knownInputs(inputs: PackInputs, packs: Packs, lib: Library | undefined)
   );
 }
 
-/** The page was hidden, so not checked: a pack or firmware can have been marked and deleted with no trace in the inputs. */
+/** The page was hidden, or the OP-XY busy (as while it applies changes), so nothing was checked: a pack or firmware can
+ * have been marked and deleted with no trace in the inputs. */
 let away = false;
 export const pageAway = (): void => void (away = true);
+
+/** How often checkDevice's repeated reads go out, all in one check: folders where a change waits, and the free space (the
+ * OP-XY frees a deleted pack's files later, while its menu is idle). Well over the 10 s without requests that the menu
+ * waits for before it turns the charging around (usb_quiet; it leaves out config.get, settings.get and battery.get). */
+const LOOK_MS = 15_000;
+let lookedAt = 0;
 
 const PACK_IN = { enabled: CONTENT_DLC, found: CONTENT_DLC, retained: `${XYF_ROOT}/packs`, inbox: INBOX } as const;
 
 /**
  * Whether the OP-XY carried changes out without a restart (SHIFT + m4 in its menu): the saved inputs don't say (a
  * delete done looks like its undo, a switch or an import done like one still waiting), so the rows that would have
- * moved are looked for where they were. Only rows with a change waiting or a delete mark gone from now; all after away.
+ * moved are looked for where they were: one whose delete mark is gone from now at once, those with a change waiting when
+ * due, all after away.
  */
-async function rowsMoved(client: Client, now: PackInputs): Promise<boolean> {
+async function rowsMoved(client: Client, now: PackInputs, due: boolean): Promise<boolean> {
   const packs = queryClient.getQueryData<Packs>(['packs']);
   const lib = queryClient.getQueryData<Library>(['firmware']);
   const unmarked = (row: Pick<ContentPack, 'id' | 'source'>, was: PackInputs) =>
@@ -267,11 +275,12 @@ async function rowsMoved(client: Client, now: PackInputs): Promise<boolean> {
   const look = (folder: string, name: string) => names.set(folder, [...(names.get(folder) ?? []), name]);
   for (const pack of packs?.packs ?? []) {
     const was = packs!.saved.packs;
-    if (away || packOn(pack, was) !== onNow(pack) || unmarked(pack, was)) look(PACK_IN[pack.where], pack.id);
+    if (away || (due && packOn(pack, was) !== onNow(pack)) || unmarked(pack, was)) look(PACK_IN[pack.where], pack.id);
   }
   for (const entry of lib?.entries ?? [])
-    if (entry.pending) look(INBOX, entry.source);
-    else if (away || unmarked({ id: entry.id, source: '' }, lib!.saved.packs)) look(LIBRARY_ROOT, entry.id);
+    if (away || (due && entry.pending) || unmarked({ id: entry.id, source: '' }, lib!.saved.packs))
+      if (entry.pending) look(INBOX, entry.source);
+      else look(LIBRARY_ROOT, entry.id);
   for (const [folder, wanted] of names) {
     const there = new Set((await orMissing(client.listDir(folder), [])).map((e) => e.name));
     if (!wanted.every((name) => there.has(name))) return true;
@@ -279,12 +288,8 @@ async function rowsMoved(client: Client, now: PackInputs): Promise<boolean> {
   return false;
 }
 
-/** How old the free space gets before checkDevice reads it again: the OP-XY frees a deleted pack's files while its menu
- * is idle, some time after the pack is gone. */
-const SPACE_MS = 15_000;
 async function checkSpace(client: Client): Promise<void> {
-  const shown = queryClient.getQueryState<Space | null>(['space']);
-  if (!shown?.data || Date.now() - shown.dataUpdatedAt < SPACE_MS) return;
+  if (!queryClient.getQueryData<Space | null>(['space'])) return;
   const space = await readSpace();
   if (useConnection.getState().client === client) queryClient.setQueryData(['space'], space);
 }
@@ -304,18 +309,22 @@ const sameSwitches = (a: ReadonlyMap<string, boolean>, b: ReadonlyMap<string, bo
 export async function checkDevice(): Promise<void> {
   const { client } = useConnection.getState();
   if (!client || checking.has(client) || deviceBusy()) return;
+  const at = Date.now(),
+    due = at - lookedAt >= LOOK_MS;
   let now: SavedInputs, moved: boolean;
   checking.add(client);
   try {
     now = await configGet(client, { readMs: 0 });
-    moved = await rowsMoved(client, now.packs);
-  } catch {
+    moved = await rowsMoved(client, now.packs, due);
+  } catch (error) {
     if (!client.connected && useConnection.getState().client === client) useConnection.setState({ client: null });
+    if (isXyfError(error, 'busy')) away = true;
     return; // busy (a job of its own): the next check
   } finally {
     checking.delete(client);
   }
   if (deviceBusy() || useConnection.getState().client !== client) return; // a change of ours started meanwhile
+  if (due || away || moved) lookedAt = at;
   away = false;
   sayNotSaved('inputs', now.write === 'failed');
   const packs = queryClient.getQueryState<Packs>(['packs']);
@@ -343,7 +352,7 @@ export async function checkDevice(): Promise<void> {
   if (deviceBusy()) return;
   checking.add(client);
   await checkSettings(client)
-    .then(() => checkSpace(client))
+    .then(() => (due ? checkSpace(client) : undefined))
     .catch(() => {}) // busy, or serial off: the next check
     .finally(() => checking.delete(client));
 }

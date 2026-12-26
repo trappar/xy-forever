@@ -60,8 +60,9 @@ The sound packs, whatever firmware boots: `content/dlc` (on now), `xy-forever/pa
 `xy-forever/inbox` (imported at the next start), with their sizes (`clients/ts/src/packs.ts`). Each change is saved at
 once (`config.set`'s pack inputs) and carried out at the next start: on and off, delete and Keep. Changes made while
 one is being saved go together in the next `config.set`, in the order made. What differs from
-what runs now shows in orange. Changes applied in the OP-XY's menu without a restart (SHIFT + m4) show by `checkDevice`: while
-one waits, or once a delete mark is gone, its row is looked for in its folder (`rowsMoved`), as `config.get` can't tell. A `.tfw` sound pack chosen or dropped is sent to the inbox, on; an OS update, another
+what runs now shows in orange. Changes applied in the OP-XY's menu without a restart (SHIFT + m4) show by `checkDevice`: its
+row is looked for in its folder (`rowsMoved`), as `config.get` can't tell: every 15 s while a change waits, at once when a
+delete mark goes, after the page was hidden or after the OP-XY was busy. A `.tfw` sound pack chosen or dropped is sent to the inbox, on; an OS update, another
 file or a name already there is refused before anything is sent; the OP-XY then reads it in a job of its own, which
 every read and write after it waits out (the client's file commands: job.status followed until it ends). The OP-XY holds at most 24 packs, on, off or in the inbox.
 

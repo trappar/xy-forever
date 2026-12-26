@@ -1,6 +1,6 @@
 // checkDevice (src/manage/data.ts): a change made on the OP-XY itself (its Content or Firmware page, an undo in its changes
 // list) shows on the site; a fake connection whose config.get answers the OP-XY's saved inputs.
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
 import type { Client, ContentPack, SavedInputs } from 'xy-forever';
 import { useConnection } from '@/link/connection.ts';
@@ -21,7 +21,12 @@ const DLC = '/yaffs2/content/dlc',
   FIRMWARE = '/yaffs2/xy-forever/firmware';
 /** What the OP-XY's folders hold. */
 let folders: Record<string, string[]>;
-beforeEach(() => (folders = { [DLC]: ['snaps', 'tes'], [FIRMWARE]: ['user-mine'] }));
+let clock = 1_800_000_000_000;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: (clock += 60_000) }); // the repeated reads are due
+  folders = { [DLC]: ['snaps', 'tes'], [FIRMWARE]: ['user-mine'] };
+});
+afterAll(() => void vi.useRealTimers());
 
 /** A connected OP-XY whose config.get answers packs (on), base and saving; the pages show snaps and tes on. */
 function device(packs: string, base = 'opxy-121', saving = 0) {
@@ -257,11 +262,10 @@ it('finds what was marked and deleted while the page was hidden, looking once', 
   expect(everything()).toEqual(ALL);
 });
 
-it('reads the free space again once it is old: a deleted pack frees it later', async () => {
+it('reads the free space again now and then: a deleted pack frees it later', async () => {
   const { call } = device('snaps,tes');
   const free = (n: number) => ({ version: 1, free_low: n, free_high: 0 });
-  const updatedAt = Date.now() - 15_000;
-  queryClient.setQueryData(['space'], { system: 1, user: 1 }, { updatedAt });
+  queryClient.setQueryData(['space'], { system: 1, user: 1 });
   const inputs = await call('config.get_v2');
   call
     .mockResolvedValueOnce(inputs)
@@ -272,4 +276,42 @@ it('reads the free space again once it is old: a deleted pack frees it later', a
   call.mockClear();
   await checkDevice();
   expect(call).toHaveBeenCalledTimes(1);
+});
+
+it('leaves the OP-XY its quiet seconds while a change waits: the repeated reads go out together, 12 s apart or more', async () => {
+  const { call, listDir } = device('tes');
+  shown([snaps, tes], { on: ['tes'], deleted: [] });
+  queryClient.setQueryData(['space'], { system: 1, user: 1 });
+  const inputs = await call('config.get_v2');
+  const at = new Set<number>();
+  call.mockImplementation(async (name: string) => {
+    if (name === 'config.get_v2') return inputs;
+    at.add(Date.now());
+    return { version: 1, free_low: 1, free_high: 0 } as never;
+  });
+  listDir.mockImplementation(async (path: string) => {
+    at.add(Date.now());
+    return (folders[path] ?? []).map((name) => ({ name }));
+  });
+  for (let n = 0; n < 20; n++) {
+    await checkDevice();
+    vi.advanceTimersByTime(3000);
+  }
+  const times = [...at];
+  expect(times).toHaveLength(4);
+  expect(Math.min(...times.slice(1).map((t, i) => t - times[i]!))).toBeGreaterThanOrEqual(12_000);
+  expect(listDir).toHaveBeenCalledTimes(4);
+});
+
+it('looks at once after the OP-XY was busy, as while it applies changes', async () => {
+  const { call } = device('tes');
+  shown([snaps, tes], { on: ['tes'], deleted: [] });
+  await checkDevice(); // the repeated look: still waiting
+  folders[DLC] = ['tes'];
+  await checkDevice();
+  expect(everything()).toEqual(NOTHING);
+  call.mockRejectedValueOnce(new XyfError('busy', 'busy'));
+  await checkDevice();
+  await checkDevice();
+  expect(everything()).toEqual(ALL);
 });
