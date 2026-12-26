@@ -161,6 +161,7 @@ static void settle() {
     sv.fresh = ch_due = 1;
 }
 
+static bool page_wait XYF_DATA = false;
 uint32_t pump() {
     const uint32_t begin = cycles_div1024();
     XYF_LAP(lap_mods_entry);
@@ -180,6 +181,8 @@ uint32_t pump() {
         if (setup_due()) {
             usb_menu::menu_log_event("setup: due:", base ? "it was not finished" : "no OS in the library");
             converge_begin(why_adopt);
+            page_wait = !usb_menu::host_greeted();
+            if (page_wait) usb_menu::menu_log_event("setup: waits for the install page");
             redraw = 1;
         } else {
             usb_menu::menu_log_event("setup: not due:", base ? base : "no OS", "is in the library");
@@ -397,6 +400,11 @@ uint32_t converge_entry() { return sv.why == why_once ? index_of(sv.target) : ~0
 
 const m::Progress& progress() { return run; }
 bool progress_shown() { return converging() && sv.shown; }
+bool page_waits() { return page_wait; }
+void page_wait_end(const char* why) {
+    if (page_wait) usb_menu::menu_log_event("setup: the wait for the page ended:", why);
+    page_wait = false;
+}
 bool booting() { return converging() && !stays(); }
 const m::Progress& progress_now() {
     if (converging()) m::progress(run, xyf::clock::ms_from_units(cycles_div1024() - io.job_units));
@@ -457,6 +465,7 @@ void converge_done() {
 bool setup_ended() {
     const bool ended = sv.ask;
     sv.ask = 0;
+    if (ended && index_of(adopt_id) == ~0u) page_wait_end("no OP-XY 1.2.1 found"); // home's line says so
     return ended;
 }
 

@@ -75,6 +75,7 @@ uint32_t menu_pause_us() {
     if (cleanup_works()) return serial_pause_us;
     return 5000u;
 }
+bool host_greeted() { return home_greeted != 0; }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
 // A host's write: a package transaction (its listing, hashing and renames too), a streamed file with its read-back, a
 // build being staged or installed.

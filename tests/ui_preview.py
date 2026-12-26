@@ -517,6 +517,8 @@ def product_previews(lib, fb, out=None):
     keep('starting.png')
     lib.ui_render_checking(fb, 52)
     keep('checking-storage.png')
+    lib.ui_render_waiting(fb, 52)
+    keep('waiting-for-the-page.png')
     lib.ui_render_ask(fb)
     keep('ask.png')
     lib.ui_render_lines(fb, b"can't start", b'Internal link lost.', b'Turn the OP-XY off and on.', b'', b'')

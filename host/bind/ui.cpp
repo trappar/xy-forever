@@ -118,6 +118,7 @@ void bind_screens(nb::module_ m) {
     m.def("ui_render_starting",
           [](nb::handle fb, CStr what, CStr why) { ui::draw_starting(Frame(fb), what, why.p && *why.p ? why.p : 0); });
     m.def("ui_render_checking", [](nb::handle fb, unsigned step) { ui::draw_checking(Frame(fb), step); });
+    m.def("ui_render_waiting", [](nb::handle fb, unsigned step) { ui::draw_waiting(Frame(fb), step, &bridge_chrome); });
     m.def("ui_render_ask", [](nb::handle fb) {
         namespace st = xyf::settings;
         ui::draw_ask(Frame(fb), st::ask_title, st::ask_line, "", st::ask_no, st::ask_yes);

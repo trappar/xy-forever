@@ -85,6 +85,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     } else if (kind == xs::service) {
         const char* const lines[4] = {service_lines[0], service_lines[1], service_lines[2], service_lines[3]};
         draw_lines(fb, service_title, lines, 4, service_foot, &chrome);
+    } else if (kind == xs::waiting) { // a first start, until the install page connects
+        draw_waiting(fb, xyf::clock::ms() / waiting_ms, &chrome);
     } else if (kind == xs::progress) {                // the progress screen, from the home menu
         const Chrome quiet = {chrome.version, false, 0, false, chrome.image,
                               false,          false, 0, 0}; // no USB mark in a boot

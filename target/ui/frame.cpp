@@ -454,12 +454,24 @@ void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* 
     if (foot && *foot) font::draw(fb, 8, 206, plain(said, sizeof(said), foot), font::small, tone::dim, black, x1 - 12);
 }
 
+namespace {
+void moving_dot(uint16_t* fb, uint32_t step) {
+    const uint32_t across = 40; // as the progress screen's rows
+    while (step >= across) step -= across; // (no division: B links no libgcc)
+    for (uint32_t i = 0; i != across; ++i) ui::dot(fb, 23 + int(i) * 11, 110, i == step ? tone::accent : tone::dark);
+}
+}
 void draw_checking(uint16_t* fb, uint32_t step) {
     const char* const lines[1] = {checking_line};
     draw_lines(fb, "checking storage", lines, 1, 0, 0);
-    const uint32_t across = 40; // as the progress screen's rows
-    while (step >= across) step -= across; // (no division: B links no libgcc)
-    for (uint32_t i = 0; i != across; ++i) dot(fb, 23 + int(i) * 11, 110, i == step ? tone::accent : tone::dark);
+    moving_dot(fb, step);
+}
+
+void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome) {
+    const char* const lines[1] = {waiting_line};
+    draw_lines(fb, "almost there", lines, 1, 0, chrome);
+    moving_dot(fb, step);
+    label_at(fb, 3, waiting_skip, tone::fg);
 }
 
 void draw_starting(uint16_t* fb, const char* what, const char* why) {

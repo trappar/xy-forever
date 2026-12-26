@@ -25,6 +25,13 @@ log names (`setup: step | i/6 | label`):
    constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
    stays.
 
+While no client has said hello since the start, the screen shows "almost there" and sends the owner back to the install
+page in place of the progress (`mods_io.hpp` `page_waits`, `screen.hpp` `waiting`); the steps run the same behind it. It
+ends when a client says hello (the progress, wherever it is, or home once the setup ended), at m4 ("skip connecting"), and
+by itself when home has something to say: a failure, no OP-XY 1.2.1 found, a lost link. After the setup it stays (the
+screen saver comes as on home). Nothing is stored: a setup resumed after a cut waits again, and a page that was
+connected ends that by itself. The menu log has its start and its end with the reason.
+
 It asks nothing: no `settings.json` is written, so Menu at power-on stays PLAY held and Ask before USB control off
 (their defaults). With that setting on (a `settings.json` already there), the computer connected during this boot is
 still not asked "Allow this computer?": its first connection is allowed at once, and once that cable is out the next

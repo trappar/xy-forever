@@ -70,6 +70,7 @@ xyf::screen::Facts screen_facts() {
     f.ask = xy_forever::usb_menu::trust_prompt();
     f.uninstall = xy_forever::usb_menu::uninstall_message() != 0;
     f.saver = saver.on != 0;
+    f.waiting = xy_forever::mods_io::page_waits();
     f.converging = xy_forever::mods_io::converging();
     f.progress = xy_forever::mods_io::progress_shown();
     return f;
@@ -93,6 +94,12 @@ volatile uint32_t presenting XYF_DATA = 0;
 // transfer's pace): the USB mark's turns say it advances (usb_pulse.hpp), at most four frames a second.
 const uint32_t frame_ms = 40;
 bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
+// a frame of a screen that moves by itself is due: a plan's or the uninstall's progress, or the waiting screen's dots
+// (each a whole redraw, so only as often as they step: the setup works meanwhile).
+bool moving_frame_due() {
+    if (xy_forever::mods_io::page_waits()) return frame_due(xyf::ui::waiting_ms);
+    return (xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms);
+}
 // A lost link ends the menu only when nothing can answer: with USB on, B never resets itself; the
 // live menu stays (its status line says so, commands that need A answer link) until a power cycle.
 bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb(); }
@@ -145,6 +152,12 @@ void dispatch_key(uint32_t key, uint32_t pressed) {
 void dispatch(uint32_t key, uint32_t pressed) {
 #endif
     if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return;
+    if (xy_forever::mods_io::page_waits()) { // the waiting screen: m4 alone acts
+        if (key != xyf::menu::key_track1 + 3 || !pressed) return;
+        xy_forever::mods_io::page_wait_end("m4");
+        dirty = 1;
+        return;
+    }
     // m1 stops the progress screen, as STOP.
     if (xy_forever::mods_io::converging()) { // the progress screen (STOP stops the running step)
         const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
@@ -170,7 +183,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
 // Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (knob n turns column n on
 // the redesigned pages; the others read any knob as - / +).
 void turn_knobs(uint32_t now_ms) {
-    const bool job = xy_forever::mods_io::converging();
+    const bool job = xy_forever::mods_io::converging() || xy_forever::mods_io::page_waits();
     const uint32_t frames = xy_forever::knob_input::result.frames;
     int32_t moves[4];
     xy_forever::knob_input::pass(now_ms, !job, moves);
