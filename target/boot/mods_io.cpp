@@ -269,7 +269,7 @@ bool menu_state(xyf::menu::State& a) {
     a.continue_note = io.config_error;
     char next[sizeof(label)];
     next[0] = 0;
-    if (io.config_error) copy(next, "Saved configuration unavailable", sizeof(next));
+    if (io.config_error) copy(next, "Can't read the saved settings", sizeof(next));
     else if (!base && have) copy(next, "choose a firmware", sizeof(next));
     else if (have || waiting) {
         const uint32_t b = index_of(in.startup);
@@ -435,19 +435,18 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
         const uint32_t p = index_of(previous_id), s = index_of(adopt_id);
         xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
         if (p != ~0u) {
-            xg::put(o, "Startup: ");
             xg::put(o, c->items[p].name);
             if (c->items[p].version[0]) xg::put(o, " "), xg::put(o, c->items[p].version);
-            xg::put(o, "; ");
-            xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 in upgrade/.");
-        } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and is the startup firmware.");
-        else { xg::put(o, "Add firmware anytime. Stock recovery is optional."); }
+            xg::put(o, " starts next, ");
+            xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 found.");
+        } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and starts next.");
+        else { xg::put(o, "Add firmware anytime: stock recovery is optional."); }
         *o.at = 0;
         return sv.reason;
     }
-    return sv.adopted == 2 ? "OP-XY 1.2.1 is in the library and is the startup firmware." :
-           sv.adopted == 1 ? "OP-XY 1.2.1 is the startup firmware." :
-           sv.cset == 2    ? "OP-XY 1.2.1's content list is in the library." :
+    return sv.adopted == 2 ? "OP-XY 1.2.1 is in the library and starts next." :
+           sv.adopted == 1 ? "OP-XY 1.2.1 starts next." :
+           sv.cset == 2    ? "OP-XY 1.2.1's content is checked." :
                              "";
 }
 
@@ -455,7 +454,7 @@ void converge_done() {
     // A save never changes settings: Menu at power-on stays as the user set it.
     if (sv.stage == sv_boot && sv.why == why_persist && sv.stay) { // STOP after commit: a note, the host stops
         sv.failed = 1;
-        copy(sv.reason, "Stopped after saving. Check Firmware before booting.", sizeof(sv.reason));
+        copy(sv.reason, "Stopped after saving: check Firmware before booting.", sizeof(sv.reason));
     }
     sv.ask = sv.stage == sv_boot && sv.why == why_adopt; // the setup ended: its record "done" next
     if (sv.stage == sv_boot || sv.stage == sv_failed) sv.stage = sv_idle;
@@ -637,7 +636,7 @@ const char* undo_change(uint32_t row, bool& done) {
     case xch::k_startup: { // the base the last boot started, picked again (saved once quiet, as a pick)
         const char* was = last_startup();
         const uint32_t i = was ? index_of(was) : ~0u;
-        if (i == ~0u) return "Can't find the firmware it was.";
+        if (i == ~0u) return "Can't find the earlier firmware.";
         if (pack_marked(was)) return "It's marked for deletion: undo that first.";
         startup_pick(i);
         break;

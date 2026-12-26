@@ -238,13 +238,13 @@ class PackImport(PackSetup):
         cut short: image; a member damaged: its CRC-32 or its deflate stream)."""
         (self.inbox / 'test.tfw').write_bytes(self.data[:-32] + bytes(32))  # its padding
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
-        self.assertEqual(self.stopped(), 'Failed: Importing a content pack (%d).' % ids.S_IMAGE)
+        self.assertEqual(self.stopped(), "Importing a content pack failed: the .tfw can't be used.")
         sample = zipfile.ZipFile(io.BytesIO(package(ROWS))).getinfo(ROWS[2][0])
         at = 0x380 + 256 + sample.header_offset + 30 + len(ROWS[2][0]) + 16  # in the sample's data, past its header
         damaged = bytearray(self.data)
         damaged[at] ^= 1
         (self.inbox / 'test.tfw').write_bytes(bytes(damaged))
-        self.assertIn(self.stopped(), ['Failed: Importing a content pack (%d).' % c for c in (ids.S_CRC, ids.S_IMAGE)])
+        self.assertIn(self.stopped(), ["Importing a content pack failed: the .tfw can't be used."])
         self.assertFalse(self.retained.exists())
         self.assertFalse(self.live.exists())
 
@@ -254,7 +254,7 @@ class PackImport(PackSetup):
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         self.assertEqual(
             self.stopped(lambda: self.sim.set('fail_write_open', 2)),  # a member's sealed file: A's create fails, and
-            'Failed: Importing a content pack (%d).' % ids.S_STORAGE,  # again after mkdir -p
+            'Importing a content pack failed: storage error.',  # again after mkdir -p
         )
         site, detail = self.stopped_at()
         self.assertEqual(site & 0xFFFF, 2 << 8 | 1)  # extract step, the member's open
@@ -274,7 +274,7 @@ class PackImport(PackSetup):
             with self.subTest(piece=piece):
                 reason = self.stopped(lambda piece=piece: self.sim.set('fail_write', piece))
                 self.assertEqual(self.sim.status()['fail_write'], 0)
-                self.assertEqual(reason, 'Failed: Importing a content pack (%d).' % ids.S_STORAGE)
+                self.assertEqual(reason, 'Importing a content pack failed: storage error.')
                 member = 1 if piece == 1 else 2  # the write's step and its answer, not the close that fails after it
                 self.assertEqual(self.stopped_at(), (2 << 8 | 3, member << 16 | 0x4000 | ids.S_STORAGE))
                 self.assertFalse(self.retained.exists())
@@ -308,7 +308,7 @@ class PackImport(PackSetup):
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         reason = self.stopped(lambda: self.sim.set('fail_dlc_list', 1))  # A's opendir answers EMFILE
         self.sim.set('fail_dlc_list', 0)
-        self.assertEqual(reason, 'Failed: Importing a content pack (%d).' % ids.S_STORAGE)
+        self.assertEqual(reason, 'Importing a content pack failed: storage error.')
         self.assertTrue((self.inbox / 'test.tfw').exists())
         self.assertFalse(self.live.exists())
 

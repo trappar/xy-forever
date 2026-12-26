@@ -398,7 +398,7 @@ class Progress(unittest.TestCase):
                     self.assertAlmostEqual((note[0] + note[-1]) / 2, 240, delta=2)
                     self.assertGreater(note[0] - max(step, default=0), 20)
                     self.assertGreater(count[0] - note[-1], 20)
-            start(1, 12, b'USB: replies are not getting out: reconnect the cable.')
+            start(1, 12, b'USB is stuck: reconnect the cable.')
             step, note, count = spans()
             self.assertGreater(note[0] - step[-1], 10)
             self.assertGreater(count[0] - note[-1], 10)

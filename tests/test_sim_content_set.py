@@ -109,11 +109,11 @@ class ContentSet(CS.Switch, unittest.TestCase):
     @pytest.mark.sim
     def test_a_web_installed_base_gets_its_content_set_at_the_next_start(self):
         """Kept: every OP-XY installed from the earlier web app gets its content set this way, with no upload."""
-        self.until(lambda: self.lines("menu: line: OP-XY 1.2.1's content list is in the library."), 'the set')
+        self.until(lambda: self.lines("menu: line: OP-XY 1.2.1's content is checked."), 'the set')
         # A line only for information goes passing_ms (5 s) after it is first drawn, by the device's clock
         self.until(lambda: self.lines('menu: line gone: '), 'the line gone')
         gone = re.fullmatch(
-            r"OP-XY 1.2.1's content list is in the library\. at (\d+) ms \(shown at (\d+) ms\)",
+            r"OP-XY 1.2.1's content is checked\. at (\d+) ms \(shown at (\d+) ms\)",
             self.lines('menu: line gone: ')[0],
         )
         self.assertTrue(gone, self.lines('menu: line gone: '))

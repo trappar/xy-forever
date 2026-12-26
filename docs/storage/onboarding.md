@@ -40,5 +40,5 @@ one is asked (`usb_menu_entry.cpp`).
 While `onboarding.json` says `running`, A reports `doubt_onboard` again and the menu runs the setup again: each
 step skips what is done (a power cut after the copy goes on at its content set), so a cut setup resumes. An OP-XY updated from an earlier XY Forever has an OS in the library and no
 `onboarding.json`: it starts as it did, and the menu log says `setup: not due: | <base> | is in the library`.
-The line the setup leaves: "Startup: <name> <version>; OP-XY 1.2.1 is on Firmware." (or "no OP-XY 1.2.1 in
-upgrade/."), or "OP-XY 1.2.1 is in the library and is the startup firmware." with no previous OS.
+The line the setup leaves: "<name> <version> starts next, OP-XY 1.2.1 is on Firmware." (or "no OP-XY 1.2.1
+found."), or "OP-XY 1.2.1 is in the library and starts next." with no previous OS.

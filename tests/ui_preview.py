@@ -157,14 +157,15 @@ def main():
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
-def product_previews(lib, fb, out=None):
+def product_previews(lib, fb, out=None, small=None):
     """Every screen of the product build and its states, in the redesigned frame, as PNGs
-    in out (None: none); returns {name: the texts its frame cut or drew past the screen} (the fit check's)."""
-    cuts = {}
-    lib.ui_cuts()
+    in out (None: none); returns {name: the texts its frame cut or drew past the screen} (the fit check's), and in
+    small {name: its lines too long for the body face}. Every message is the firmware's own (test_ui_screens)."""
+    cuts, small = {}, {} if small is None else small
+    lib.ui_cuts(), lib.ui_small()
 
     def keep(name):
-        cuts[name] = lib.ui_cuts()
+        cuts[name], small[name] = lib.ui_cuts(), lib.ui_small()
         if out:
             png(out / name, pixels(fb))
 
@@ -187,6 +188,19 @@ def product_previews(lib, fb, out=None):
         lib.flow_turn(1, index)
         lib.flow_key(KNOB1)
 
+    def with_shift(name):  # SHIFT held
+        lib.flow_hold(SHIFT, 1)
+        save(name)
+        lib.flow_hold(SHIFT, 0)
+
+    def activity(name, line, battery=None):  # the line over every page's own (usb_menu host_activity)
+        lib.ui_chrome(b'v0.1.0', 1, line)
+        if battery:
+            lib.ui_battery(*battery)
+        save(name)
+        lib.ui_battery(-1, False)
+        lib.ui_chrome(b'v0.1.0', 0, b'')
+
     # Home: its rows, a change waiting (the changes row and its count), storage starting and unavailable, a note.
     start()
     save('home.png')
@@ -203,18 +217,58 @@ def product_previews(lib, fb, out=None):
     save('home-storage-checking-blink.png')
     lib.flow_wait_phase(0)
     lib.flow_storage(5)
-    save('home-storage-repairing.png', b'After an unclean shutdown')
+    save('home-storage-repairing.png', b'After a power cut or a crash')
     lib.flow_storage(6)
     save('home-storage-unavailable.png')
+    lib.flow_storage(3)
+    save('home-storage-retry.png', b"Can't open storage: trying again")
+    lib.flow_storage(6)
+    save('home-link-lost.png', b'Storage stopped answering: turn the OP-XY off and on.')
     lib.flow_storage(1)
-    save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the startup firmware.')
-    save('home-recovery-again.png', b'Recovery files not saved. Next start tries again.')
+    save('home-usb-off.png', b"USB is off: this bootloader version isn't supported.")
+    # what the first start did, the start after it, a startup firmware that can't start, a boot that ended early
+    save('home-note.png', b'OP-XY 1.2.1 is in the library and starts next.')
+    save('home-note-previous.png', b'OP-XY 1.2.5 starts next, OP-XY 1.2.1 is on Firmware.')
+    save('home-recovery-again.png', b'Recovery files not saved: the next start tries again.')
     save('home-recovery-error.png', b'Recovery files not saved: storage error.')
+    save('home-cannot-start.png', b"OP-XY 1.2.1 can't start: its file is damaged")
+    save('home-no-tfw.png', b'OP-XY 1.2.6 has a bad or missing file: add its .tfw again.')
+    save('home-import-failed.png', b'Importing OP-XY 1.2.6 failed: not enough space.')
+    lib.flow_undo_offer(True)
+    save('home-source-missing.png', b'Files are missing: m4 goes back to OP-XY 1.2.1.')
+    lib.flow_undo_offer(False)
+    # an install or uninstall that failed: what was there is whole, or no whole version is left (on every page)
+    save('home-install-failed.png', b'Install failed: the version before it stays.')
+    save('home-uninstall-failed.png', b'Uninstall failed: XY Forever is still installed.')
+    install_again = b'Do not turn off: install again.'
+    activity('home-install-again.png', install_again)
+    activity('home-uninstall-again.png', b'Do not turn off: uninstall again.', (61, True, -970))
+    activity('home-usb-stuck.png', b'USB is stuck: reconnect the cable.')
+    lib.flow_storage(6)
+    activity('home-unavailable-install-again.png', install_again)
+    lib.flow_storage(1)
+    # Nothing chosen; the packs to unpack don't fit; no firmware at all.
+    lib.flow_unchosen()
+    save('home-unchosen.png')
+    start(2)
+    no_space = b'Not enough space for the packs: free 120 MiB.'
+    lib.flow_refusal(no_space)
+    save('home-no-space.png')
+    start()
+    lib.flow_library_count(0)
+    lib.flow_home(b'', 0, 0)
+    row(0)
+    save('firmware-empty.png')
     # Firmware: the bases, a check mark beside the startup one, "can't boot" on one that can't.
     start()
     lib.flow_startup(1)
     row(0)
     save('firmware.png')
+    lib.flow_base_marks(0, 1 << 2)
+    lib.flow_turn(1, 1)
+    save('firmware-delete.png')
+    with_shift('firmware-shift.png')
+    activity('firmware-install-again.png', install_again)
     # What the next boot changes: another startup firmware picked, one waiting for its import.
     lib.flow_startup(2)
     save('firmware-picked.png')
@@ -223,6 +277,8 @@ def product_previews(lib, fb, out=None):
     lib.flow_pending(2)
     row(0)
     save('firmware-install.png')
+    lib.flow_startup(2)
+    save('firmware-install-picked.png')
     # A firmware marked for deletion ("delete"; m4 "undo"), and why the one that runs stays.
     start()
     lib.flow_startup(1)
@@ -231,12 +287,12 @@ def product_previews(lib, fb, out=None):
     lib.flow_turn(1, 1)
     save('firmware-marked.png')
     lib.flow_turn(1, -1)
-    lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall needs it.')
+    lib.flow_base_note(b'OP-XY 1.2.1 is kept for recovery.')
     save('firmware-stays.png')
     lib.flow_base_note(b'')
     lib.flow_base_marks(0, 0)
-    # Content: reading, empty, its packs (a pack waiting for the next boot, a file not read yet, one not made for this
-    # firmware), a pack's page, SHIFT's labels, a pack marked for deletion.
+    # Content: reading, empty, its packs (a pack waiting for the next boot, a file not read yet, one whose
+    # record is damaged), a pack's page, SHIFT's labels, a pack marked for deletion.
     start()
     row(1)
     save('content-reading.png')
@@ -254,21 +310,34 @@ def product_previews(lib, fb, out=None):
     save('content.png')
     lib.flow_key(KNOB1)
     save('content-pack.png')
+    with_shift('content-pack-shift.png')
     lib.flow_key(M1)
     lib.flow_turn(1, 3)
     lib.flow_key(KNOB1)
     save('content-pack-unusable.png')
     lib.flow_key(M1)
+    lib.flow_turn(2, 1)
+    save('content-unusable-refused.png')
     lib.flow_turn(1, -3)
-    lib.flow_key(KNOB1)
-    lib.flow_key(M1)
-    lib.flow_hold(SHIFT, 1)
-    save('content-shift.png')
-    lib.flow_hold(SHIFT, 0)
+    lib.flow_turn(1, 1)
+    with_shift('content-shift.png')
     packs[3] = (packs[3][0], PF_OURS | PF_UNAVAILABLE | PF_MARKED | PF_CHANGES)
     lib.flow_packs(packs, facts, b'1,890 MiB free', b'')
     lib.flow_turn(1, 2)
     save('content-marked.png')
+    lib.flow_packs(packs, facts, b'0.0 MiB free', b'')
+    lib.flow_refusal(no_space)
+    save('content-no-space.png')
+    lib.flow_refusal(b'')
+    lib.flow_pack_result(b"Can't save the pack change.")
+    save('content-not-saved.png')
+    lib.flow_pack_result(b'')
+    lib.flow_packs(
+        [(b'Pack %d' % i, PF_OURS | PF_ON * (i % 3 != 2)) for i in range(1, 25)], facts, b'94.5 MiB free', b''
+    )
+    save('content-24-packs.png')
+    lib.flow_turn(1, 30)
+    save('content-24-packs-end.png')
     # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is
     # bad, one switched on for the next boot), one kind, a kind without mods, "on only" with one turned off, a kind's page, SHIFT's
     # labels, a mod's page with why it did not load, turning on a bad file refused, damaged settings, a newer Open-XY's,
@@ -333,8 +402,14 @@ def product_previews(lib, fb, out=None):
     save('mods-newer.png')
     mods_example(lib, held=True)
     save('mods-kept-off.png')
+    mods_example(lib)
+    lib.flow_mods_note(b"Can't save the change.")
+    save('mods-not-saved.png')
+    lib.flow_mods_note(b'')
+    mods_example(lib, held=True)
     lib.flow_key(KNOB2)
     save('mods-kept-off-page.png')
+    with_shift('mods-page-shift.png')
     lib.flow_key(M1)
     lib.flow_key(M1)
     mods_example(lib)
@@ -356,19 +431,37 @@ def product_previews(lib, fb, out=None):
     lib.flow_changes([(b'Douglas Carr', b'on', b' stays off.'), (b'Old pack', b'delete', b' is kept.')])
     row(2)
     save('changes.png')
+    with_shift('changes-shift.png')
+    lib.flow_changes_note(b"It's marked for deletion: undo that first.")
+    save('changes-refused.png')
+    lib.flow_changes_note(b'')
+    lib.flow_changes([])
+    save('changes-none.png')
     # Settings: a section's settings and values, About's facts, a section's page, a setting's page (its values and what
     # the selected one does), the screen saver's.
     start()
     row(3)
     lib.flow_turn(1, 1)
     save('settings.png')
+    with_shift('settings-shift.png')
+    for name, note in (
+        ('newer', b'The settings are from a newer XY Forever.'),
+        ('loading', b'Settings are still being read.'),
+        ('not-saved', b'Settings not saved: change the value again.'),
+        ('no-storage', b"Settings not saved: storage doesn't answer."),
+    ):
+        lib.flow_settings(note)
+        save(f'settings-{name}.png')
+    lib.flow_settings(b'')
     lib.flow_turn(1, 2)
     save('settings-about.png')
     lib.flow_turn(1, -2)
     lib.flow_key(KNOB1)
     save('settings-section.png')
+    with_shift('settings-section-shift.png')
     lib.flow_key(KNOB1)
     save('settings-setting.png')
+    with_shift('settings-setting-shift.png')
     lib.flow_key(M1)
     lib.flow_key(M1)
     lib.flow_turn(1, 1)
@@ -392,6 +485,8 @@ def product_previews(lib, fb, out=None):
     ):
         lib.flow_uninstall_check(state)
         save(f'uninstall-{name}.png')
+        if state == 3:
+            with_shift('uninstall-shift.png')
     lib.flow_uninstall_check(7)
     save('uninstall-error.png')
     lib.flow_uninstall_says(b"The last content change isn't finished.", b'Boot first, then uninstall.')
@@ -439,12 +534,21 @@ def product_previews(lib, fb, out=None):
         ('space', b'', b'Not enough space: free 62.4 MiB.', stays, b''),
         ('link', b'', b"Storage doesn't answer.", b'Turn the OP-XY off and on, then uninstall.', b''),
         ('files', b'', b"Can't restore OP-XY 1.2.1's files.", b'Boot first, then uninstall.', b''),
+        ('content', b'', b"The last content change isn't finished.", b'Boot first, then uninstall.', b''),
+        ('workspace', b'', b"Can't restore the workspace.", stays, b''),
         ('install', b'', b"Can't install OP-XY 1.2.1.", stays, b''),
         ('again', b'', b"The OP-XY can't start as it is.", b'', b'Do not turn off: uninstall again.'),
         (
             'left',
             b'Open-XY 0.0.8 installed',
             b'Some XY Forever files are left.',
+            b'Turn the OP-XY off and on to start it.',
+            b'',
+        ),
+        (
+            'may-be-left',
+            b'OP-XY 1.2.1 installed',
+            b'Some XY Forever files may be left.',
             b'Turn the OP-XY off and on to start it.',
             b'',
         ),
@@ -532,6 +636,14 @@ def product_previews(lib, fb, out=None):
     lib.mods_progress(6000)
     lib.mods_key(M1, 1)
     mods_save('progress-10-stopping.png')
+    # STOP while it installs content or saves: it goes on to the plan's end, then the menu
+    lib.mods_reset()
+    lib.mods_saving(1, 120, 400)
+    lib.mods_progress_title(b'Installing content')
+    lib.mods_plan(2, 3)
+    lib.mods_progress(3000)
+    lib.mods_key(M1, 1)
+    mods_save('progress-10-stopping-later.png')
     # The first start's setup (an OS file's and the content's bytes in MiB; its content packs read: a moment
     # between counts).
     lib.mods_reset()
@@ -566,10 +678,23 @@ def product_previews(lib, fb, out=None):
     keep('waiting-for-the-page.png')
     lib.ui_render_ask(fb)
     keep('ask.png')
-    lib.ui_render_lines(fb, b"can't start", b'Internal link lost.', b'Turn the OP-XY off and on.', b'', b'')
-    keep('fault.png')
-    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)
-    keep('crash.png')
+    cycle, com = b'Turn the OP-XY off and on.', b'To recover, hold COM at power-on.'
+    for name, why, todo in (
+        ('keys', b"The keys don't answer.", cycle),
+        ('link', b"Storage doesn't answer.", cycle),
+        ('copy', b"Can't load the firmware.", cycle),
+        ('none', b'No firmware can start.', cycle),
+        ('recover', b'No firmware can start.', com),  # and no whole XY Forever or OS is installed
+    ):
+        lib.ui_render_lines(fb, b"can't start", why, todo, b'', b'')
+        keep(f'fault-{name}.png')
+    for name, cause, at, caller, where in (
+        ('', 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003),
+        ('-longest', 0x22, 0xFFFFFFFF, 0xDDDDDDDD, 0x000C0000),
+        ('-unknown', 0x3F, 0x8AB03D14, 0x8AB05A20, 0),
+    ):
+        lib.ui_render_crash(fb, cause, at, caller, where)
+        keep(f'crash{name}.png')
     lib.ui_render_saver(fb, 0, 0)
     keep('saver-1-start.png')
     lib.ui_render_saver(fb, 450, 0)
@@ -581,7 +706,7 @@ def product_previews(lib, fb, out=None):
     lib.flow_packs_wait(True)
     save('packs-1-reading.png')
     lib.flow_packs_wait(False)
-    unread = ([], [b'', b'', b''], b'', b"Can't read content packs.")
+    unread = ([], [b'', b'', b''], b'', b"Can't read the content packs.")
     lib.flow_packs(*unread)
     save('packs-2-failed.png')
     row(1)

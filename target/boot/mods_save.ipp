@@ -168,22 +168,27 @@ uint32_t fail(const char* a, const char* b = "", const char* c = "") {
     rec.state = xg::unread; // read again: the record or the default may have changed
     return 1;
 }
-const char* prefix() { return "Failed: "; }
-// A failure's last words: " (code).", in out.
-const char* code_text(char (&out)[16], uint32_t code) {
-    out[0] = ' ';
-    out[1] = '(';
-    copy(out + 2 + m::decimal(out + 2, code), ").", 3);
-    return out;
+// The same, the status or error code in the menu log only.
+uint32_t fail_code(uint32_t code, const char* a, const char* b = "", const char* c = "") {
+    char d[12];
+    m::decimal(d, code);
+    usb_menu::menu_log_event("plan: error", d);
+    return fail(a, b, c);
 }
+static const char unread_content[] = "Can't read the content.",
+                  no_setup[] = "The setup can't start: the next start tries again.",
+                  unsaved_packs[] = "Can't save the content packs.", unsaved_mods[] = "Can't save the mods.",
+                  no_answer[] = "Storage doesn't answer.", no_workspace[] = "Can't switch the workspace.",
+                  unsaved_factory[] = "Can't save the factory content.",
+                  goes_on[] = "Stopped: the next start goes on from here.";
 // STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
 // the next start goes on from there (PLAY on the first row does it now). Before the plan began: nothing changed.
 uint32_t stopped() {
     if (sv.why == why_import) return fail("Stopped: the next start imports it.");
-    if (sv.why == why_free) return fail("Stopped: the next start goes on from here.");
+    if (sv.why == why_free) return fail(goes_on);
     if (!sv.marked) return fail("Stopped: nothing changed.");
     sv.stopping = 1;
-    return fail("Stopped: the next start goes on from here.");
+    return fail(goes_on);
 }
 // The menu log's line of step i of the plan or the setup (what).
 void step_log(const char* what, uint32_t i, uint32_t of, const char* label) {
@@ -234,7 +239,6 @@ void setup_step(uint32_t i, const char* label) {
     run.plan_total = xyf::step_times::before(xyf::step_times::setup_ms, setup_steps, setup_steps);
     step_log("setup: step", i, setup_steps, label);
 }
-const char* again() { return "Boot"; } // m4's label
 // The progress screen's bar as of now, and a redraw (1) on a stage or phase change (the dots' moves between
 // changes are key_ui's frame every frame_ms, the blink's too).
 uint32_t moved(bool phase) {
@@ -275,6 +279,20 @@ bool job_counts(const usb_menu::JobView& v) {
     run.job_total = v.total;
     return phase;
 }
+// An import's status that says the file itself is wrong: it never imports.
+bool unusable(uint32_t status) {
+    namespace P = xyf::usbp;
+    return status == P::s_image || status == P::s_crc || status == P::s_sha || status == P::s_refused ||
+           status == P::s_bad_request;
+}
+// Why a pack step failed, after its label and "failed: ".
+const char* step_why(uint32_t status, bool import = false) {
+    namespace P = xyf::usbp;
+    return status == P::s_too_large   ? "not enough space." :
+           import && unusable(status) ? "the .tfw can't be used." :
+           status == P::s_storage     ? "storage error." :
+                                        "boot to try again.";
+}
 uint32_t adopt(const char* base);
 uint32_t adopt_other(bool upgrade);
 uint32_t found();
@@ -283,7 +301,7 @@ uint32_t content_set();
 uint32_t setup_mark() {
     const uint32_t code = usb_menu::setup_store(false);
     if (code == xyf::usbp::s_busy) return moved(false);
-    if (code != s_ok) return fail(prefix(), "the setup could not start.");
+    if (code != s_ok) return fail_code(code, no_setup);
     return job_begin(sv_setup_marking);
 }
 // base (an official OS 1.2.1 entry whose content is installed, the content state official) has no content.sha256,
@@ -326,10 +344,10 @@ uint32_t factory_save() {
         return content_set();
     }
     // The menu's own replay is over (sv_check's claim): a journal still open waits for the owner.
-    if (usb_menu::content_unfinished()) return fail("An earlier content change is not finished.");
+    if (usb_menu::content_unfinished()) return fail("The last content change isn't finished.");
     const uint32_t status = usb_menu::factory_adopt();
     if (status == xyf::usbp::s_busy) return moved(false);
-    if (status != s_ok) return fail("Could not start saving factory content.");
+    if (status != s_ok) return fail_code(status, unsaved_factory);
     sv.shown = 1;
     static const char title[] = "Saving factory content";
     if (sv.why == why_import) { // the first of two steps, half the dots each (import_scan)
@@ -354,8 +372,7 @@ uint32_t check() {
     const uint32_t code = read_record(bytes, sv.why == why_persist);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (io.config_error) return fail(io.config_error);
-    char d[16];
-    if (code != s_ok) return fail(prefix(), "the settings could not be read", code_text(d, code));
+    if (code != s_ok) return fail_code(code, unread_settings);
     const bool have = rec.state == xg::present;
     if (sv.why == why_adopt && !sv.setup) return setup_mark(); // the setup's first write
     setup_step(1, "Checking the OS");
@@ -367,8 +384,7 @@ uint32_t check() {
     }
     const char* base = config_startup();
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
-        return fail("Complete setup before saving startup firmware.");
+    if (sv.why == why_persist && (!base || !c || c->default_index >= c->count)) return fail("Finish the setup first.");
     if (c && (xyf::catalog::inbox_firmware(*c) || pack_marked(adopt_id)) && !sv.migrated && sv.why != why_tidy &&
         sv.why != why_persist && sv.why != why_adopt && !present(xyf::content::managed_list))
         return factory_save();
@@ -402,7 +418,7 @@ uint32_t check() {
     // Keep the requested base in RAM until the switch succeeds. Do not use startup_pick:
     // its quiet write would change the saved setup before checking the new content.
     if (sv.why == why_persist) {
-        if (!is_base(index_of(sv.target))) return fail("The startup firmware is not available.");
+        if (!is_base(index_of(sv.target))) return fail("The firmware isn't in the library.");
         const char* stock = base_entry();
         if (stock && cset_due(stock)) {
             copy(sv.base, stock, sizeof(sv.base));
@@ -482,7 +498,7 @@ uint32_t import_scan() {
     pk_plan.count = 0;
     for (uint32_t i = 0; i != pk_actual.firmware_count && !pk_plan.count; ++i)
         if (xg::same(pk_actual.firmware[i].source, sv.target)) xpk::add(pk_plan, xpk::op_import, xpk::inbox_first + i);
-    if (!pk_plan.count) return fail(prefix(), "the upload is gone.");
+    if (!pk_plan.count) return fail("The .tfw isn't in the inbox any more.");
     xpk::Pack own;
     plan_ms = pk_ms[0] = xyf::step_times::pack_step_time(xyf::step_times::w_import, true,
                                                          usb_menu::pack_bytes(step_pack(pk_plan.steps[0], own)), 0, 0);
@@ -512,21 +528,20 @@ uint32_t pack_scan_step() {
     }
     const uint32_t code = usb_menu::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
-    char d[16];
-    if (code != s_ok) return fail(prefix(), "the content packs could not be read", code_text(d, code));
+    if (code != s_ok) return fail_code(code, "Can't read the content packs.");
     if (sv.why == why_import) return import_scan();
-    if (pk_actual.overflow) return fail(prefix(), "too many content packs.");
+    if (pk_actual.overflow) return fail("Too many content packs: remove one on the website.");
     const uint32_t boots = index_of(sv.target); // the mods' switches: only for a firmware that loads mods
     if (boots != ~0u && xyf::menu::loads_mods(&xyf_boot::catalog()->items[boots], 0, true)) {
         const uint32_t read = usb_menu::mods_plan(sv.mods);
         if (read == xyf::usbp::s_busy) return moved(false);
-        if (read != s_ok) return fail(prefix(), "the mods could not be read", code_text(d, read));
+        if (read != s_ok) return fail_code(read, "Can't read the mods.");
     }
     if (sv.why == why_persist) {
         // Packs are shared across all bases. Never acknowledge a pending change without applying it.
         saved_pack_plan(pk_actual, pk_plan);
-        if (sv.mods) return fail("Apply pending mod changes first.");
-        if (pack_dirty || *pack_deleted() || pk_plan.count) return fail("Apply pending pack changes first.");
+        if (sv.mods) return fail("Boot first: mod changes are waiting.");
+        if (pack_dirty || *pack_deleted() || pk_plan.count) return fail("Boot first: pack changes are waiting.");
         sv.stage = sv.next;
         return 1;
     }
@@ -578,7 +593,8 @@ uint32_t pack_scan_step() {
     for (uint32_t i = 0; c && i != c->count; ++i)
         if (base_doomed(i)) {
             // Config has one delete list. A name shared by a pack and firmware is ambiguous.
-            if (xpk::names_one(pk_actual, c->items[i].id)) return fail("Pack and firmware share a name. Undo delete.");
+            if (xpk::names_one(pk_actual, c->items[i].id))
+                return fail("A pack and a firmware share a name: undo the delete.");
             if (c->items[i].flags & xyf::catalog::flag_pending) continue;
             if (i == c->default_index && !moving && sv.target[0]) { // boot once keeps the default
                 sv.held = 1;
@@ -594,7 +610,7 @@ uint32_t pack_scan_step() {
             code = usb_menu::image_check(c->items[i].id);
             if (code == xyf::usbp::s_busy) return moved(false);
         }
-        if (code != s_ok) return fail("Can't delete the last remaining firmware!");
+        if (code != s_ok) return fail("Can't delete the last firmware.");
     }
     const bool clear_lists = saved_pack_plan(pk_actual, pk_plan, firmware, sv.why == why_resume);
     // Removing a pending firmware discards its inbox file. For a duplicate marked for deletion,
@@ -604,7 +620,7 @@ uint32_t pack_scan_step() {
         if (row == ~0u) {
             if (firmware) continue; // let the requested deletion run, then admit the overflow at next boot
             if (usb_menu::library_settling()) return moved(false); // copied a moment ago: not listed yet
-            return fail("Firmware library full. Remove a firmware first.");
+            return fail("The firmware library is full: delete one first.");
         }
         if (base_doomed(row)) xpk::add(pk_plan, xpk::op_delete, xpk::inbox_first + i);
         else if (!sv.waiting) xpk::add(pk_plan, xpk::op_import, xpk::inbox_first + i);
@@ -705,6 +721,7 @@ uint32_t pack_scan_step() {
     // a step STOP can stop at once (a pack step) makes the plan resumable: its record first
     sv.stage = pk_plan.count ? sv_plan_mark : sv_pack_step;
     pk_title = run.title;
+    char d[12];
     m::decimal(d, sv.plan_steps);
     usb_menu::menu_log_event("plan: steps", d, sv.base);
     return 1;
@@ -734,7 +751,7 @@ uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
         // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim)
         if (pk_plan.count && usb_menu::page_claim()) return moved(false);
-        if (pk_plan.count && usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
+        if (pk_plan.count && usb_menu::page_serving() != s_ok) return fail(no_answer);
         if (sv.why == why_import || sv.why == why_free) {
             sv.stage = sv_boot; // stays()
             return 1;
@@ -777,7 +794,7 @@ uint32_t pack_step() {
     xpk::Pack own;
     const uint32_t code = usb_menu::pack_job_start(step.op, step_pack(step, own), step.link);
     if (code == xyf::usbp::s_busy) return moved(false);
-    if (code != s_ok) return fail(prefix(), pk_label, " could not start.");
+    if (code != s_ok) return fail_code(code, pk_label, " failed: ", step_why(code));
     if (sv.why == why_import) {
         usb_menu::PackJobView v;
         usb_menu::pack_job_view(v);
@@ -804,7 +821,7 @@ uint32_t mods_step() {
         pack_changed(); // what is left of them, saved
         return fail(why);
     }
-    if (code != s_ok && code != xyf::usbp::s_not_found) return fail(prefix(), "the mods could not be saved.");
+    if (code != s_ok && code != xyf::usbp::s_not_found) return fail_code(code, unsaved_mods);
     plan_step("Switching mods", xyf::step_times::record_ms);
     run.save_stage = 2;
     run.job_done = 0;
@@ -817,19 +834,13 @@ uint32_t mods_step() {
 uint32_t mods_saving() {
     const JobNow job = job_poll();
     if (job == job_runs) return moved(false);
-    if (job != job_done) return fail(prefix(), "the mods could not be saved.");
+    if (job != job_done) return fail(unsaved_mods);
     usb_menu::mods_stored();
     run.job_done = run.job_total;
     moved(false);
     run.save_stage = sv.mods = 0;
     sv.stage = sv.next;
     return 1;
-}
-// An import's status that says the file itself is wrong: it never imports.
-bool unusable(uint32_t status) {
-    namespace P = xyf::usbp;
-    return status == P::s_image || status == P::s_crc || status == P::s_sha || status == P::s_refused ||
-           status == P::s_bad_request;
 }
 // A firmware upload's import failed (status). The startup's stops the plan, unless it is installed: then it starts as it
 // did before. Any other is passed over, so one bad file never keeps the OP-XY from starting. A file that can never import
@@ -899,11 +910,11 @@ uint32_t pack_running() {
         const uint32_t passed = firmware_failed(pk_plan.steps[sv.pack_at], v.status);
         if (passed != ~0u) return passed;
         if (sv.why == why_import) // the host says it as it is (the menu log has the status)
-            return fail(prefix(), v.status == xyf::usbp::s_too_large ? "not enough space." :
-                                  unusable(v.status)                 ? "the .tfw is not usable." :
-                                                                       "the import did not finish.");
-        char d[16];
-        return fail(prefix(), pk_label, code_text(d, v.status));
+            return fail(v.status == xyf::usbp::s_too_large ? "Not enough space for the firmware." :
+                        unusable(v.status)                 ? "The .tfw can't be used: it may be damaged." :
+                                                             "The import didn't finish.");
+        const bool import = pk_plan.steps[sv.pack_at].op == xpk::op_import;
+        return fail_code(v.status, pk_label, " failed: ", step_why(v.status, import));
     }
     run.job_total = v.total ? v.total : 1u; // done, if quicker than any poll of it: its dots lit whole
     run.job_done = run.job_total;
@@ -925,7 +936,8 @@ uint32_t pack_running() {
 // stock updater's own os.ldr (usb_menu adopt_start: hashed, copied, read back, renamed in), or only the stock
 // entry there made the default; then the check again. Once per sequence (sv.adopted: 2 copied, 1 only the default).
 // No catalog (A's library unread): nothing adopted; the adoption itself refuses a library A could not list (e_list).
-static const char unread_library[] = "Failed: the library could not be read.";
+static const char unread_library[] = "Can't read the firmware library.",
+                  no_stock[] = "Can't add OP-XY 1.2.1 to the library.";
 // an OS file's passes: hashed, copied, read back (in the setup: checked in step 1, copied and read back in 2)
 static const uint32_t os_check = 1u << 1, os_copy = 1u << 5 | 1u << 6, os_passes = os_check | os_copy;
 // An OS file's job (adopt, adopt_other) starts: its bytes in MiB, its passes.
@@ -945,10 +957,10 @@ uint32_t os_running(const usb_menu::JobView& v) {
     return moved(phase);
 }
 uint32_t adopt(const char* base) {
-    if (sv.adopted) return fail(prefix(), "no OS in the library.");
+    if (sv.adopted) return fail("There is no firmware in the library.");
     if (!xyf_boot::catalog()) return fail(unread_library);
     if (usb_menu::adopt_start(base ? base : adopt_id, base ? usb_menu::adopt_default : usb_menu::adopt_copy) != s_ok)
-        return fail(prefix(), "OP-XY 1.2.1 could not be added.");
+        return fail(no_stock);
     sv.adopted = base ? 1 : 2;
     sv.shown = 1; // a long job before the plan
     if (sv.why != why_adopt) run.title = "Adding OP-XY 1.2.1";
@@ -969,13 +981,12 @@ uint32_t adopting() {
         sv.stage = sv_check;
         return 1;
     }
-    if (v.error == 4) return fail("No OP-XY 1.2.1 in upgrade/: no OP-XY 1.2.1 entry.");
-    if (v.error == 10) return fail("upgrade/'s OS is not OP-XY 1.2.1: no OP-XY 1.2.1 entry.");
+    if (v.error == 4 || v.error == 10) // nothing in upgrade/, or another OS
+        return fail_code(v.error, "No OP-XY 1.2.1 found: add its .tfw on the website.");
     if (v.error == 17 && v.status == xyf::usbp::s_state)
-        return fail("Failed: library entry ", adopt_id, " is incomplete: remove it.");
+        return fail("OP-XY 1.2.1 is incomplete: delete firmware/", adopt_id, ".");
     if (v.error == 8) return fail(unread_library); // firmware/ID there, but not in A's catalog
-    char d[16];
-    return fail(prefix(), "OP-XY 1.2.1 could not be added to the library", code_text(d, v.error));
+    return fail_code(v.error, no_stock);
 }
 // The first start's other two OS files, each a library entry (usb_menu adopt_previous, adopt_upgrade). None there, or
 // one that needs no entry: the setup goes on.
@@ -984,10 +995,13 @@ uint32_t adopting() {
 // Then upgrade/'s os.ldr when it is not OS 1.2.1: entry "upgrade", never the default (the developer's rule takes every
 // OS file there is). After the previous OS: with no OS 1.2.1 entry and no other OS, that adoption took upgrade/'s os.ldr
 // as the previous entry (its content as found, the default), and this one finds it held.
+const char* not_added(bool upgrade) {
+    return upgrade ? "Can't add the OS from upgrade/." : "Can't add the previous OS.";
+}
 uint32_t adopt_other(bool upgrade) {
     if (usb_menu::adopt_start(upgrade ? upgrade_id : previous_id,
                               upgrade ? usb_menu::adopt_upgrade : usb_menu::adopt_previous) != s_ok)
-        return fail(prefix(), upgrade ? "upgrade/'s OS could not be added." : "the previous OS could not be added.");
+        return fail(not_added(upgrade));
     (upgrade ? sv.upgrade : sv.previous) = 1;
     return os_begin(upgrade ? sv_upgrade : sv_previous);
 }
@@ -1009,15 +1023,12 @@ uint32_t other_adding() {
         sv.stage = sv_check;
         return 1;
     }
-    char d[16];
-    return fail(upgrade ? "Failed: upgrade/'s OS could not be added" : "Failed: the previous OS could not be added",
-                code_text(d, v.error));
+    return fail_code(v.error, not_added(upgrade));
 }
 // what the first start found (usb_menu adopt_found): OS 1.2.1's content set (its files as they are), the
 // previous entry's saved official copies, xy-forever/found.json.
 uint32_t found() {
-    if (usb_menu::adopt_start(adopt_id, usb_menu::adopt_found) != s_ok)
-        return fail(prefix(), "the content could not be read.");
+    if (usb_menu::adopt_start(adopt_id, usb_menu::adopt_found) != s_ok) return fail(unread_content);
     sv.found = 1;
     run.job_phase = run.job_done = run.job_total = 0;
     run.mb = 1;
@@ -1044,8 +1055,7 @@ uint32_t finding() {
         return 1;
     }
     if (run.cancel && v.error == 19) return stopped();
-    char d[16];
-    return fail(prefix(), "the content could not be read", code_text(d, v.error));
+    return fail_code(v.error, unread_content);
 }
 // a switch from the official content needs the stock base's content set (firmware/<base>/content.sha256,
 // firmware.version): an OS 1.2.1 entry the web install adopted has none, so the adoption job's content mode makes it
@@ -1054,7 +1064,7 @@ uint32_t finding() {
 const char* build_title XYF_DATA = 0;
 uint32_t content_set() {
     if (usb_menu::adopt_start(sv.base, usb_menu::adopt_content) != s_ok)
-        return fail(prefix(), "the base's content set could not be checked.");
+        return fail("Can't check OP-XY 1.2.1's content.");
     sv.shown = 1; // a long job before the plan
     build_title = run.title;
     run.job_phase = run.job_done = run.job_total = 0;
@@ -1101,9 +1111,7 @@ uint32_t content_setting() {
         sv.stage = sv_pack_scan; // the content packs first
         return 1;
     }
-    if (v.error == 9) return fail(prefix(), "the base is not OP-XY 1.2.1.");
-    char d[16];
-    return fail(prefix(), "the base's content set could not be written", code_text(d, v.error));
+    return fail_code(v.error, "Can't save OP-XY 1.2.1's content list.");
 }
 // The record the plan writes, into io.buffer (sv.length bytes; 0: fail said why): the base, and the pack inputs.
 uint32_t compose() {
@@ -1113,8 +1121,8 @@ uint32_t compose() {
     uint32_t bytes = 0;
     const uint32_t code = read_record(bytes);
     if (code == xyf::usbp::s_busy) return moved(false);
-    if (code != s_ok) return fail(io.config_error ? io.config_error : "Failed: the settings could not be read.");
-    if (!(sv.length = encode_config(r))) return fail(prefix(), "the settings do not fit.");
+    if (code != s_ok) return fail(io.config_error ? io.config_error : unread_settings);
+    if (!(sv.length = encode_config(r))) return fail("The saved settings don't fit.");
     return 1;
 }
 // a pack_save's (or a base pick's) write at a quiet moment: the record as saved with pack_view, by the config job
@@ -1193,7 +1201,7 @@ uint32_t workspace_step() {
     }
     const uint32_t code = usb_menu::workspace_swap(sv.target);
     if (code == xyf::usbp::s_busy) return moved(false);
-    if (code != s_ok) return fail(prefix(), "the workspace could not be swapped.");
+    if (code != s_ok) return fail_code(code, no_workspace);
     return job_begin(sv_workspace);
 }
 // firmware.version for sv.target, once: os_done at once when it says that already, else sv_version after its job. Written
@@ -1231,14 +1239,14 @@ uint32_t converge_follow() {
     case sv_check: { // a job ends first
         if (run.cancel) return stopped();
         if (usb_menu::page_claim()) return moved(false);
-        if (usb_menu::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
+        if (usb_menu::page_serving() != s_ok) return fail(no_answer);
         if (sv.why == why_import && sv.unsaved && !sv.migrated) return factory_save();
         if (sv.why == why_import || sv.why == why_free) {
             sv.stage = sv_pack_scan;
             return 1;
         }
         const uint32_t packs = packs_pick(true); // a change not written yet first: the plan is of what is saved
-        if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
+        if (packs == 2) return fail(unsaved_packs);
         return packs ? moved(false) : check();
     }
     case sv_recovery:
@@ -1256,11 +1264,11 @@ uint32_t converge_follow() {
             return 1;
         }
         if (job != job_done) { // the imports fail, as in firmware_failed
-            if (sv.why == why_import) return fail("Could not save factory content.");
+            if (sv.why == why_import) return fail(unsaved_factory);
             const char* base = config_startup();
             const uint32_t startup = base ? index_of(base) : ~0u;
             if (startup != ~0u && xyf_boot::catalog()->items[startup].flags & xyf::catalog::flag_pending)
-                return fail("Could not save factory content.");
+                return fail(unsaved_factory);
             usb_menu::menu_log_event("Factory content not saved:", "firmware uploads stay queued");
             sv.waiting = 1;
         }
@@ -1277,7 +1285,7 @@ uint32_t converge_follow() {
     case sv_setup_marking: {
         const JobNow job = job_poll();
         if (job == job_runs) return moved(false);
-        if (job != job_done) return fail(prefix(), "the setup could not start.");
+        if (job != job_done) return fail(no_setup);
         sv.setup = 1;
         sv.stage = sv_check;
         return 1;
@@ -1325,7 +1333,7 @@ uint32_t converge_follow() {
         if (usb_menu::page_claim()) return moved(false);
         if (sv.why == why_once) { // the pack lists its pack steps changed, saved with the default unchanged
             const uint32_t packs = packs_pick(true);
-            if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
+            if (packs == 2) return fail(unsaved_packs);
             if (packs) return moved(false);
         }
         if (!sv.length && (sv.ops & xc::op_record)) {
@@ -1337,11 +1345,11 @@ uint32_t converge_follow() {
             return 1;
         }
         const uint32_t i = index_of(sv.target);
-        if (i == ~0u) return fail(prefix(), "the firmware is not in the library.");
+        if (i == ~0u) return fail("The firmware isn't in the library.");
         // no record follows (a boot once, or no setup saved): the switch ends its own journal.
         const uint32_t started =
             sv.ops & xc::op_record ? usb_menu::content_switch(sv.target) : usb_menu::content_switch_once(sv.target);
-        if (started != s_ok) return fail(prefix(), "installing content could not start.");
+        if (started != s_ok) return fail_code(started, "Can't start installing content.");
         plan_step("Installing content", xyf::step_times::content_ms);
         run.save_stage = 1;
         run.job_done = run.job_total = 0;
@@ -1369,7 +1377,7 @@ uint32_t converge_follow() {
             return 1;
         }
         if (v.id == sv.job && v.error == 15 && v.status == 5) // content_job.hpp r_catalog: again cannot
-            return fail("Installing content failed: another tool changed op1_factory.json.");
+            return fail("Can't install the content: op1_factory.json was changed.");
         if (v.id == sv.job && v.error == 15 && v.status == 6) { // r_stored: an Open-XY build's are OP-XY 1.2.1's
             const uint32_t row = index_of(sv.target);
             char name[32];
@@ -1377,12 +1385,16 @@ uint32_t converge_follow() {
             const char* const of =
                 own ? xyf::menu::firmware_name(name, sizeof(name), xyf_boot::catalog()->items[row]) : "OP-XY 1.2.1";
             if (sv.unrepaired) { // its .tfw is there: as pack_running says it
-                char d[16];
-                return fail("Failed: Importing ", of, code_text(d, sv.unrepaired));
+                char label[48];
+                xg::Out o = {label, label + sizeof(label) - 1, true};
+                xg::put(o, "Importing ");
+                xg::put(o, of);
+                *o.at = 0;
+                return fail_code(sv.unrepaired, label, " failed: ", step_why(sv.unrepaired, true));
             }
-            return fail(of, " has a missing or damaged file. Add its .tfw again.");
+            return fail(of, " has a bad or missing file: add its .tfw again.");
         }
-        return fail("Installing content failed: ", again(), " again repairs it.");
+        return fail("Installing content failed: boot again to repair it.");
     }
     case sv_record: // the record, then the default (the config job)
         if (usb_menu::page_claim()) return moved(false);
@@ -1395,7 +1407,7 @@ uint32_t converge_follow() {
             return 1;
         }
         if (usb_menu::config_store(reinterpret_cast<const char*>(io.buffer), sv.length, sv.target) != s_ok)
-            return fail(prefix(), "storage is busy.");
+            return fail("Storage is busy: try again.");
         plan_step("Saving settings", xyf::step_times::record_ms);
         run.save_stage = 2;
         run.job_done = 0; // the record, one write
@@ -1412,7 +1424,7 @@ uint32_t converge_follow() {
             pack_dirty = 0; // the record carried pack_view
             return 1;
         }
-        return fail("Saving the settings failed: the previous setup is kept.");
+        return fail("Can't save the settings: the earlier setup stays.");
     }
     case sv_once_mark: { // no fingerprint (the default is not converged): a plain power-on converges again
         if (usb_menu::page_claim()) return moved(false);
@@ -1426,7 +1438,7 @@ uint32_t converge_follow() {
     case sv_workspace: { // per-firmware workspace swap for sv.target
         const JobNow job = job_poll();
         if (job == job_runs) return moved(false);
-        if (job != job_done) return fail(prefix(), "the workspace could not be swapped.");
+        if (job != job_done) return fail(no_workspace);
         sv.ws_done = 1;
         sv.stage = sv.why == why_once ? sv_record : sv_mark;
         return 1;

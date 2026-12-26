@@ -137,7 +137,7 @@ const char* power_cycle_text();
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write
 // window: this line instead of the action (null: none runs; injected keys see it too).
 inline const char* menu_busy() {
-    return must_repeat() ? again_text() : page_claim() ? "Busy: a build or content change is running." : nullptr;
+    return must_repeat() ? again_text() : page_claim() ? "Busy: another change is running." : nullptr;
 }
 // b: the content switch (content_job.hpp), a job of B's menu loop. content_line: the menu's status line
 // while a switch runs and once it ended; 0 when unchanged (kind: line_progress while it runs, line_stays its end: blank

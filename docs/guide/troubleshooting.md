@@ -10,14 +10,14 @@ and says why.
 
 ## The menu says something needs repair
 
-- **"… has a missing or damaged file. Add its .tfw again."** Add the same firmware `.tfw` on the website's Firmware
+- **"… has a bad or missing file: add its .tfw again"**: add the same firmware `.tfw` on the website's Firmware
   page (or with `xyf add`), then boot (m4). It puts back what is missing. Your settings, packs and projects stay.
-- **"Installing content failed: Boot again repairs it."** Boot again (m4); the same install repairs it.
-- **"content needs repair"** after a power cut while content was changing: boot again (m4) to finish. If it says
-  "Source missing: m4 undoes …", m4 puts that file back. **"An earlier content change is not finished."** means
-  the same.
+- **"Installing content failed: boot again to repair it"**: boot again (m4); the same install repairs it.
+- **"… can't start: its content needs repair"** after a power cut while content was changing: boot again (m4) to
+  finish. **"The last content change isn't finished"** means the same. If it says "files are missing: m4 goes back
+  to …", m4 returns to that firmware.
 - **"Not enough space for the packs"**: turn a pack off, or delete one, then boot.
-- **"too many content packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
+- **"Too many content packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
   some `.tfw` files from there (the website's Files page, or file transfer), then boot.
 - **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
   added is renamed to end in `.tfw.failed`. Delete it and add the original file again. A file still named `.tfw` is

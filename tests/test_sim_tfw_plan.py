@@ -161,7 +161,7 @@ class Parts(held.Held):
         self.menu_again(startup_ready=True)
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
         self.written('opxy-126')
-        why = 'OP-XY 1.2.6 has a missing or damaged file. Add its .tfw again.'
+        why = 'OP-XY 1.2.6 has a bad or missing file: add its .tfw again.'
         path = 'samples/even.wav'  # one with an official mark: nothing else reads it
         new = self.wanted[path]
         for damage in bytes(len(new)), None:  # of the right size: only its bytes tell
@@ -182,7 +182,7 @@ class Parts(held.Held):
         self.assertIn('repairs it', self.send())
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
             self.sim.set(name, value)
-        self.assertEqual(self.stopped(), 'Failed: Importing OP-XY 1.2.6 (%d).' % ids.S_TOO_LARGE)
+        self.assertEqual(self.stopped(), 'Importing OP-XY 1.2.6 failed: not enough space.')
         self.sim.set('statfs_override', 0)
         # One that is no use is set aside, so adding it again is what helps.
         self.queued.write_bytes(held.archive(self.wanted, damaged=[path]))

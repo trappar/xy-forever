@@ -151,7 +151,7 @@ static const char* const effects[rows][saver_modes] = {
     {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
      "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
      "no screen saver: the screen stays on."},
-    {"all firmwares share one workspace.", "each firmware keeps its own workspace."}};
+    {"every firmware shares one workspace.", "each firmware keeps its own workspace."}};
 // settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its
 // Row, or rows when there is none or value is not one of its values.
 static const uint32_t usb_settings = rows - row_power_on;
@@ -171,11 +171,11 @@ static inline const char* effect(uint32_t row, uint32_t value) {
 static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
 // The pages' notes, and the lines about a save (quiet_ms after the last change, as mods_io.hpp quiet_ms).
 static const uint32_t quiet_ms = 1000;
-XYF_SHARED_CONST char note_newer[] = "settings.json is from a newer XY Forever: kept unchanged.";
+XYF_SHARED_CONST char note_newer[] = "The settings are from a newer XY Forever.";
 XYF_SHARED_CONST char note_loading[] = "Settings are still being read.";
 XYF_SHARED_CONST char note_saved[] = "Settings saved."; // the save's end, never shown (the menu log's line)
-XYF_SHARED_CONST char note_failed[] = "Settings not saved: change the value again, or leave Settings, to try again.";
-XYF_SHARED_CONST char note_link[] = "Settings not saved: storage link lost.";
+XYF_SHARED_CONST char note_failed[] = "Settings not saved: change the value again.";
+XYF_SHARED_CONST char note_link[] = "Settings not saved: storage doesn't answer.";
 
 // The question (usb_menu_entry.cpp): "Allow this computer to control your OP-XY?"; its band, m4 = yes,
 // m1 = no, with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the

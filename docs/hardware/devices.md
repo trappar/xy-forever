@@ -86,7 +86,7 @@ has ended (`wait: W1 took 812 ms`; `uv run xyf-host menu-log`), except the log's
 | W12 | an install log line over USB (200 ms bound) |
 
 When USB stops answering, the screen tells what stopped. Replies that cannot be written into the CDC put
-"USB: replies are not getting out. Reconnect the cable." on the activity line until one gets out (STATUS: USB1
+"USB is stuck: reconnect the cable." on the activity line until one gets out (STATUS: USB1
 `replies_lost`). A screen that does not change and takes no key means B's menu loop itself may have stopped, not
 only USB: when B froze it stayed enumerated on USB, so a device still on the bus does not show B is running.
 Those freezes were the SPI2 window hazard ([boot](boot.md)); the crash screens of that time (`0x26`, `0x2e`: a

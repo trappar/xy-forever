@@ -6,7 +6,7 @@
 #include "records/store.hpp"
 namespace xyf { namespace menu {
 namespace {
-const char* const hint_unavailable = "Turn the OP-XY off and on; if it stays, hold COM at power-on.";
+const char* const hint_unavailable = "Turn the OP-XY off and on, or hold COM at power-on.";
 const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over USB"; // one wording (firmware or a pack)
 // n as decimal, then tail ("3 on"), into out (no divide).
 const char* count_text(char* out, uint32_t n, const char* tail) {
@@ -430,7 +430,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     }
     f.foot = failed            ? 0 :
              stuck             ? "website: device, uninstall, choose firmware file" :
-             s.can_uninstall() ? "hold m4 to uninstall" :
+             s.can_uninstall() ? (s.shift_held ? 0 : "hold m4 to uninstall") :
                                  "checking files...";
     if (s.can_uninstall() && !s.shift_held) f.labels[3] = "uninstall";
     ui::draw_frame(fb, f);

@@ -248,7 +248,7 @@ class ImportNow(held.Held):
         kept = self.blob(self.wanted['samples/even.wav'])
         self.library.chmod(0)
         self.addCleanup(self.library.chmod, 0o755)
-        failed = lambda: self.sim.log.read_text(errors='replace').count('save failed: Failed: Freeing space')
+        failed = lambda: self.sim.log.read_text(errors='replace').count('save failed: Freeing space failed')
         self.sim.until(failed, 'its failure', 60000)
         self.sim.set('statfs_free_blocks', 1)
         self.assertEqual(self.put_small(), 0)
@@ -384,7 +384,7 @@ class ImportNow(held.Held):
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
             self.sim.set(name, value)
         self.assertEqual(self.ask('opxy-126'), ids.S_OK)
-        self.left('Failed: not enough space.')
+        self.left('Not enough space for the firmware.')
 
     def test_a_damaged_upload_is_set_aside_and_a_good_one_follows(self):
         bad = held.archive(self.wanted, damaged=['samples/new00.wav'])
@@ -399,7 +399,7 @@ class ImportNow(held.Held):
 
         with (
             mock.patch.object(device_jobs, 'converge', saved_since),
-            self.assertRaisesRegex(Refused, 'OP-XY 1.2.6 was not added. Failed: the .tfw is not usable.'),
+            self.assertRaisesRegex(Refused, "OP-XY 1.2.6 was not added. The .tfw can't be used: it may be damaged."),
         ):
             firmware_tfw.add_firmware(self.dev, bad, startup=True, out=str)
         self.sim.settle()
@@ -422,7 +422,7 @@ class ImportNow(held.Held):
             firmware_tfw.add_firmware(self.dev, data, out=str)
         self.assertRegex(
             str(said.exception),
-            r'^OP-XY 1\.2\.\d was not added\. Failed: the \.tfw is not usable\. To add it again, remove %s first\.$'
+            r"^OP-XY 1\.2\.\d was not added\. The \.tfw can't be used: it may be damaged\. To add it again, remove %s first\.$"
             % path,
         )
         self.assertTrue((self.inbox / (name + '.tfw')).exists())
@@ -453,7 +453,7 @@ class ImportNow(held.Held):
             self.sim.set(name, value)
         self.assertEqual(
             self.send(),
-            'OP-XY 1.2.6 (opxy-126): queued (Failed: not enough space). The OP-XY unpacks it at the next start.',
+            'OP-XY 1.2.6 (opxy-126): queued (Not enough space for the firmware). The OP-XY unpacks it at the next start.',
         )
         self.assertTrue(self.queued.exists())
 
@@ -603,7 +603,7 @@ class ImportNow(held.Held):
         firmware_tfw.add_firmware(self.dev, self.queued.read_bytes(), out=said.append)
         self.assertEqual(
             said[-1],
-            'OP-XY 1.2.6 (opxy-126): already queued (Could not save factory content). '
+            "OP-XY 1.2.6 (opxy-126): already queued (Can't save the factory content). "
             'The OP-XY unpacks it at the next start.',
         )
         self.assertEqual(self.report()['job'], 0)  # no job of the import's: its file is not to blame

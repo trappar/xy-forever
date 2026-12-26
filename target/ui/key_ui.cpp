@@ -184,7 +184,7 @@ extern "C" void xy_forever_key_ui() {
     r.framebuffer = word(framebuffer);
     r.dma_stat_entry = xyf::smmr::read32(display_dma_stat);
     r.display_entry = byte(smc_dma_active) | uint32_t(byte(frame_pending)) << 8;
-    show(0, "Starting key link...");
+    show(0, "Starting...");
     r.stages |= stage_display;
     if (r.presents && dma_idle(200)) r.stages |= stage_displayed; // first frame finished
     if (r.stages & stage_displayed) crash_on(); // from here a fault shows the crash screen

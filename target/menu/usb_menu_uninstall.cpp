@@ -660,7 +660,7 @@ static void uninstall_step(UninstallJob& u) {
             return uninstall_fail(P::s_storage, "Stock recovery check failed");
         job_kind = uninstall_kind;
         job_state = job_busy;
-        if (file_client::mount_ready(mounted) != P::s_ok) return uninstall_fail(P::s_storage, "Cannot reopen storage");
+        if (file_client::mount_ready(mounted) != P::s_ok) return uninstall_fail(P::s_storage, "Can't reopen storage");
         u.manager = true; // checking can save recovery files, even on an otherwise clean device
         if (recovery_os && recovery_content) look_doubted = false;
         return uninstall_found(u, recovery_os != 0, recovery_content != 0);

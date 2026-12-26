@@ -177,7 +177,10 @@ void menu_start_usb() {
     } // USB kept from the service
     if (menu_usb) return;
     usb_off = identity() ? 1u : file_client::identity() ? 2u : 0u;
-    if (usb_off) return;
+    if (usb_off) {
+        menu_log_event("usb: off: stock code differs:", usb_off == 1u ? "USB" : "storage");
+        return;
+    }
     P::reset(parser, rx);
     result.stock_callback = cdc_callback();
 #if defined(XYF_MTP_USB)
@@ -190,9 +193,7 @@ void menu_start_usb() {
     menu_usb = 2; // 2: started by the menu (1: kept from the service)
 }
 const char* usb_notice() {
-    return usb_off == 1u ? "USB off: stock USB code changed (1)." :
-           usb_off == 2u ? "USB off: stock storage code changed (2)." :
-                           0;
+    return usb_off ? "USB is off: this bootloader version isn't supported." : 0; // (which code: the menu log)
 }
 // file-boot progress, to the log.
 void progress(const char* a, const char* b) { say(a, b); }

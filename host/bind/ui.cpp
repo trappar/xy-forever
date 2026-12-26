@@ -99,6 +99,11 @@ void bind_screens(nb::module_ m) {
         return nb::bytes(ui::plain(out, sizeof(out), s));
     });
     // the texts the frame cut to fit since the last call (the previews' fit check)
+    m.def("ui_width", [](CStr s) { // the bottom line's width in the body face (note_width: what fits there)
+        char out[128];
+        ui::plain(out, sizeof(out), s.p);
+        return ui::font::width(out, ui::font::body);
+    });
     m.def("ui_cuts", [] {
         const unsigned n = ui::font::cuts;
         ui::font::cuts = 0;
@@ -229,6 +234,32 @@ void bind_flow(nb::module_ m) {
     m.def("flow_packs_wait", [](bool wait) { flow_state.packs_wait = wait; }); // storage is there, the packs unread
     m.def("flow_wait_phase", [](unsigned phase) { flow_state.wait_phase = phase; }); // the wait's blink
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
+    // no startup firmware chosen, with a setup saved; the catalog's first n entries only; the disk refusal; the lines a
+    // key's save or refusal leaves on Changes, Mods and Content (as menu_state and the pages set them).
+    m.def("flow_unchosen", [] {
+        flow_state.firmware = nullptr;
+        flow_state.unchosen = true;
+        flow_state.continue_label = "choose a firmware";
+    });
+    m.def("flow_undo_offer", [](bool offer) { flow_state.undo_offer = offer; });
+    m.def("flow_library_count", [](unsigned n) { cat.count = n; });
+    m.def("flow_refusal", [](CStr why) {
+        static std::string text;
+        flow_state.refusal_disk = kept(text, why, false);
+        flow_state.disk_short = flow_state.refusal_disk != nullptr;
+    });
+    m.def("flow_changes_note", [](CStr note) {
+        static std::string text;
+        flow_state.changes_note = kept(text, note, false);
+    });
+    m.def("flow_mods_note", [](CStr note) {
+        static std::string text;
+        flow_state.mods_note = kept(text, note, false);
+    });
+    m.def("flow_pack_result", [](CStr result) {
+        static std::string text;
+        flow_state.pack_result = kept(text, result, false);
+    });
     // home's values and dots as menu_state sets them: the base's name, a bit per menu::MainItem the next boot
     // changes, and the changes count.
     m.def("flow_home", [](CStr firmware, unsigned marks, unsigned changes) {

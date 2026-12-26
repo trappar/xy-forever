@@ -16,6 +16,7 @@ bool startup_applied(const uint8_t* raw, uint32_t length) {
     return n && code == s_ok && xc::mark_same(want, n, stored, got);
 }
 
+static const char unread_settings[] = "Can't read the saved settings.";
 uint32_t read_record(uint32_t& bytes, bool require_applied) {
     namespace P = xyf::usbp;
     auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
@@ -24,7 +25,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
     io.config_error = nullptr;
     if (require_applied && (code == s_ok || code == P::s_not_found) &&
         !startup_applied(work.raw, code == s_ok ? bytes : 0)) {
-        io.config_error = "Boot the saved setup to apply pending changes first.";
+        io.config_error = "Boot first: changes are waiting.";
         return P::s_refused;
     }
     if (code == P::s_not_found) {
@@ -33,7 +34,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
         pack_capture(nullptr);     // no record, no saved pack inputs
         switches_capture(nullptr);
     } else if (code != s_ok) {
-        io.config_error = "Could not read the saved configuration.";
+        io.config_error = unread_settings;
         xg::clear(rec, xg::failed);
         return code;
     } else {
@@ -42,8 +43,8 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
         json::ConfigRecord saved;
         const json::Status status = json::config_read(doc, saved);
         if (status != json::ok) {
-            io.config_error = status == json::version ? "Saved configuration needs a newer XY Forever." :
-                                                        "Invalid saved configuration in config.json or its backup.";
+            io.config_error = status == json::version ? "The saved settings need a newer XY Forever." :
+                                                        "The saved settings are damaged.";
             xg::clear(rec, xg::failed);
             return status == json::version ? P::s_unsupported : P::s_refused;
         }

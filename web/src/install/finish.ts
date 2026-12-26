@@ -86,15 +86,14 @@ function adoptVerdict(error: string, code: number, entry: string): Verdict {
     return {
       kind: 'refuse',
       title: 'The library could not be read',
-      detail:
-        'Your OP-XY says: "Failed: the library could not be read." Nothing was changed. Switch it off and on to try again; if it fails again, report it on GitHub.',
+      detail: `Your OP-XY says: "Can't read the firmware library." Nothing was changed. Switch it off and on to try again; if it fails again, report it on GitHub.`,
     };
   }
   if (error === 'rename' && code === STATUS.state) {
     return {
       kind: 'refuse',
       title: `Library entry ${entry} is incomplete`,
-      detail: `Your OP-XY says: "Failed: library entry ${entry} is incomplete: remove it." Remove ${LIBRARY_ROOT}/${entry} (the Files page), then switch your OP-XY off and on.`,
+      detail: `Its library has an unfinished copy. Remove ${LIBRARY_ROOT}/${entry} (the Files page), then switch your OP-XY off and on.`,
     };
   }
   return {

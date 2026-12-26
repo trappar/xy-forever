@@ -272,7 +272,7 @@ Pass action_effect(Result& r, Menu& m, uint32_t action) {
         return pass_next;
     }
     app.screen = xyf::menu::Screen::main; // show the result line
-    m.status = "Not available in this build.";
+    m.status = "Not available.";
     return pass_on;
 }
 

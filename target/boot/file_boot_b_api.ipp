@@ -118,12 +118,12 @@ const char* status() {
         b_note_write();
         return b_notice;
     }
-    if (b_lost) return "Internal link lost: turn the OP-XY off and on.";   // the menu (USB) stays
+    if (b_lost) return "Storage stopped answering: turn the OP-XY off and on.";   // the menu (USB) stays
     // the header says what storage is doing (menu_view storage_detail); this line only why, when it adds that.
     switch (storage_view()) {
     case xyf::menu::storage_checking: return ""; // a full scan: the header says it all
-    case xyf::menu::storage_repairing: return "After an unclean shutdown";
-    case xyf::menu::storage_starting: return storage_start.phase == 3 ? "Storage did not mount: trying again" : "";
+    case xyf::menu::storage_repairing: return "After a power cut or a crash";
+    case xyf::menu::storage_starting: return storage_start.phase == 3 ? "Can't open storage: trying again" : "";
     case xyf::menu::storage_unavailable: return ""; // the header says it, the foot what to do
     default: return "";
     }

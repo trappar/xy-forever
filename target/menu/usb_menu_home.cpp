@@ -125,7 +125,7 @@ const char* host_activity() {
     if (must_repeat() && !host_installs &&
         !(changing && (host_change == line_install || host_change == line_uninstall)))
         return again_text(); // (while a host repeats it: that)
-    if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // never silent
+    if (result.reply_out_ms) return "USB is stuck: reconnect the cable."; // never silent
     if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
     if (install_line) return host_line(line_install);
     if (job_state == job_busy && job_usb)

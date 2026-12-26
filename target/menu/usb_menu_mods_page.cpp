@@ -80,13 +80,13 @@ void job_view(JobView& v) {                                             // as jo
 bool content_offer() { return recovery_offer == 1; }
 const char* content_undo() {                                             // the menu's PLAY on the first row
     if (recovery_offer != 1) return 0;
-    if (!menu_usb) return "Content switch: needs USB on in the menu.";
+    if (!menu_usb) return "Can't undo: USB is off.";
     // the previous entry back, as the default (a boot once's journal: no default)
     const U32 code = content_begin(recovery_record.previous, true, recovery_record.write_default != 0);
     return code == P::s_ok   ? "Installing content..." :
-           code == P::s_busy ? "Busy: a job is running." :
-           code == P::s_link ? "Storage link lost." :
-                               "Content switch: could not start.";
+           code == P::s_busy ? "Busy: another change is running." :
+           code == P::s_link ? "Storage doesn't answer." :
+                               "Can't undo the change.";
 }
 uint32_t content_switch(const char* id) { return content_begin(id, true, false); }
 uint32_t check_recovery() { return recovery_begin(); }
@@ -337,13 +337,14 @@ const char* content_line(uint32_t& kind) {
     static U32 offer_shown XYF_DATA = 0;
     if (!recovery_offer) offer_shown = 0;
     if (recovery_offer && offer_shown != recovery_offer && !job_running() && !closing) {
-        const char* message = recovery_offer == 3 ? "Content journal: newer version; kept unchanged." :
-                              recovery_offer == 2 ? "Content journal invalid; kept unchanged." :
-                                                    "Source missing: m4 undoes ";
+        const char* message = recovery_offer == 3 ? "An unfinished change needs a newer XY Forever." :
+                              recovery_offer == 2 ? "An unfinished content change can't be read." :
+                                                    "Files are missing: m4 goes back to ";
         char name[64];
         content_text(c, message,
-                     recovery_offer == 1 ? entry_label(name, sizeof(name), recovery_record.previous, "the change") :
-                                           "");
+                     recovery_offer == 1 ?
+                         entry_label(name, sizeof(name), recovery_record.previous, "the earlier firmware") :
+                         "");
         offer_shown = recovery_offer;
         return c.line;
     }

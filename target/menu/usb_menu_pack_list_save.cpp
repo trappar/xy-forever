@@ -187,7 +187,7 @@ bool content_step(xmenu::State& s) {
             if (!page) return changed;
             s.pack_ready = true;
             s.pack_failed = !c.scanned;
-            s.pack_note = "Storage unavailable.";
+            s.pack_note = "Storage doesn't answer.";
             return true;
         }
         if (content_scan(s)) {
