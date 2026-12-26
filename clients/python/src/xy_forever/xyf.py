@@ -10,7 +10,7 @@
                                with its content (if any: Open-XY builds only; any other image boots as given), booted
                                once (dev_entry.py)
   xyf dev --persist BUILD      save the image and its content as the startup firmware, verify it, then boot
-  xyf dev --watch FOLDER       boot each new build once, or save it as the startup firmware with --persist
+  xyf dev --watch FOLDER       boot the newest arrival once, or save it as the startup firmware with --persist
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
                                OS's newest log (its last OS start), and whether that start was the last xyf dev boot;
                                the tail of the XY Forever menu's log (what it showed and did)
@@ -521,7 +521,7 @@ def watch(args, out=print, sleep=time.sleep, run=dev_build):
         out('xyf dev: refused: %s is not a folder' % folder)
         return 2
     action = 'becomes the startup firmware' if getattr(args, 'persist', False) else 'boots once'
-    out('xyf dev: watching %s; each new build %s (Ctrl-C stops)' % (folder, action))
+    out('xyf dev: watching %s; when builds arrive, the newest %s (Ctrl-C stops)' % (folder, action))
     try:
         seen = builds(folder)
         while True:
@@ -862,7 +862,7 @@ def parser():
     d.add_argument(
         '--watch',
         action='store_true',
-        help='boot each new build in FOLDER until Ctrl-C. With --persist each becomes the startup firmware',
+        help='watch FOLDER until Ctrl-C. When builds arrive, boot the newest and, with --persist, save it for startup',
     )
     d.add_argument(
         '--sdk', type=Path, metavar='DIR', help='your Open-XY checkout, for its profile (default: the current folder)'
