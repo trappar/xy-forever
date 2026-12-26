@@ -6,14 +6,13 @@ namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
 // The progress screen (the "E · Dots" design: one layout for every plan, the uninstall's too): the frame's
-// header (what runs; "step n of N" right when the plan has more than one step), a grid of dots for the whole plan
+// header (what runs, the marks at the top right as on every page), a grid of dots for the whole plan
 // (plan_bar: the dots before its position lit, the one at it orange and blinking, so a frozen screen shows), under it
 // at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." or
-// "12 of ..." until its total is known), at the left
-// the bottom line (a note: "stopping", else the USB activity), m1 "stop", the USB marks at the bottom right (where
-// m4's label would be).
+// "12 of ..." until its total is known), at the left "step n of N" (when the plan has more than one step), then the
+// line (a note: "stopping", else the USB activity), m1 "stop".
 const int dots_x = 23, dots_y = 44, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
-          right_x = 458, marks_y = 198;
+          right_x = 458, count_x = right_x - 130, line_gap = 14; // count_x: the count's room; line_gap: step to line
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
 }
@@ -22,12 +21,12 @@ void put_number(char*& at, const char* end, uint32_t v) {
     decimal(d, v);
     put(at, end, d);
 }
-// v with a space between thousands ("1 644"), as the prototype's budget.
+// v with a comma between thousands ("1,644").
 void put_grouped(char*& at, const char* end, uint32_t v) {
     char d[12];
     const uint32_t n = decimal(d, v);
     for (uint32_t i = 0; i != n && at < end; ++i) {
-        if (i && (n - i == 3 || n - i == 6 || n - i == 9) && at + 1 < end) *at++ = ' ';
+        if (i && (n - i == 3 || n - i == 6 || n - i == 9) && at + 1 < end) *at++ = ',';
         *at++ = d[i];
     }
 }
@@ -61,7 +60,7 @@ void step_text(char* out, uint32_t bytes, uint32_t now, uint32_t steps) { // "st
 }
 struct Texts {
     char title[48], step[24], count[32];
-    const char* line; // the bottom line
+    const char* line; // the note right of the step
     bool stop;
 };
 void texts(const Progress& p, Texts& x) {
@@ -101,22 +100,26 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
     if (f.drawn && f.job == p.job && f.title == head && f.done == at && f.blink == blink && f.step == detail)
         return false;
     if (!f.drawn || f.job != p.job || f.title != head) {
-        // the marks and the activity in this screen's own places (the heading's right is the step's): the
-        // marks bottom right, in the keys' row (no m4 here), the activity as the bottom line when there is no note
+        // the frame draws the marks; the activity stands under the dots when there is no note, so not in its bottom line
+        ui::Chrome marks;
+        if (chrome) {
+            marks = *chrome;
+            marks.activity = marks.power = 0;
+        }
         ui::Frame frame;
-        ui::blank_frame(frame, x.title, 0);
-        frame.detail = x.step;
+        ui::blank_frame(frame, x.title, chrome ? &marks : 0);
         if (x.stop) frame.labels[0] = "stop";
         frame.lit = 1;
         ui::draw_frame(fb, frame);
         fill(fb, 0, 26, width, 1, black); // (no divider)
         for (uint32_t i = 0; i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
-        if (const char* line = x.line ? x.line : activity) {
+        int left = ui::font::draw(fb, line_x, count_y, x.step, ui::font::small, ui::tone::label, black);
+        if (left != line_x) left += line_gap;
+        if (const char* line = x.line ? x.line : activity) { // cut before the count
             char said[80];
-            ui::font::draw(fb, line_x, count_y, ui::plain(said, sizeof(said), line), ui::font::small, ui::tone::accent,
-                           black, right_x - line_x - 130);
+            ui::font::draw(fb, left, count_y, ui::plain(said, sizeof(said), line), ui::font::small, ui::tone::accent,
+                           black, count_x - left);
         }
-        if (chrome) ui::marks(fb, right_x, marks_y, *chrome);
         f.drawn = 1;
         f.job = p.job;
         f.title = head;
@@ -136,7 +139,7 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
     }
     if (f.step != detail) { // the count, over its own background: its done in white, the rest grey
         const int w = ui::font::width(x.count, ui::font::small);
-        fill(fb, right_x - 130, count_y - 13, 130, 17, black);
+        fill(fb, count_x, count_y - 13, right_x - count_x, 17, black);
         uint32_t split = 0;
         while (x.count[split] && x.count[split] != ' ') ++split;
         const char rest = x.count[split];

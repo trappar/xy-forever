@@ -166,7 +166,7 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
 // The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. Name, the
 // pack's name as the Content page shows it (its manifest's, a .tfw's from its peek); 0: a folder's own name, a .tfw's
 // not known ("a content pack": a .tfw's file name is not the pack's); "": "a content pack". A label over heading_chars
-// would be cut beside "step n of N" (the screen's heading): "a content pack" then too.
+// could be cut in the screen's heading: "a content pack" then too.
 static inline void label(const Step& s, const Actual& a, char* out, const char* name = 0) {
     const char* verb = s.op == op_delete ?
                            (!is_firmware(s) && a.packs[s.pack].kind == k_archive ? "Removing " : "Deleting ") :

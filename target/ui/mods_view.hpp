@@ -4,12 +4,12 @@
 #include "ui/pages.hpp"
 // draw_progress: the progress screen (the converge sequence's, key_ui shows it in place of any page; one
 // layout, the "E · Dots" design): what runs as the
-// heading, "step n of N" beside it, a grid of 400 dots for the whole plan (plan_bar: lit up to the position, the dot
-// at it orange, blinking), the step's count under it at the right, the bottom line (orange) at the left, m1 "stop".
+// heading, a grid of 400 dots for the whole plan (plan_bar: lit up to the position, the dot
+// at it orange, blinking), under it the step's count at the right, "step n of N" and then a note (orange) at the left, m1 "stop".
 // Frame remembers what the framebuffer holds: while it holds this job's screen with the same texts, a frame draws
 // only the dots that changed (the position's move, the blink) and a changed count over its own background. The caller clears frame.drawn
 // whenever it draws anything else.
-// chrome: the USB marks top right, the activity under the bottom line.
+// chrome: the marks, top right as on every page; its activity stands in the note's place when there is none.
 namespace xyf { namespace mods {
 struct Frame {
     uint32_t drawn, job, title, step, done, blink, moved; // what the framebuffer holds: the job's screen, its texts,

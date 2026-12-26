@@ -9,7 +9,12 @@ import ui_preview as P
 
 M1 = 6  # STOP on the progress screen
 REDRAW = 1  # mods::Effect
-ACCENT, TONE_ACCENT, TONE_FG = 0xFD20, 0xFCC3, 0xF79E  # the progress screen's accent; the frame's (frame tone)
+ACCENT, TONE_ACCENT, TONE_FG, TONE_LABEL = (
+    0xFD20,
+    0xFCC3,
+    0xF79E,
+    0x7BEF,
+)  # the progress screen's accent; the frame's (frame tone)
 
 
 def press(lib, key):
@@ -326,8 +331,8 @@ class Progress(unittest.TestCase):
 
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
-        draws it: the mark in its place at the bottom right, in the keys' row (the heading's right is the step's), the line bottom
-        left, where a note would be."""
+        draws it: the mark at the top right, exactly where every other page has it, and nothing at the bottom right; the
+        line under the dots, right of the step, where a note would be."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
         lib.mods_saving(0, 0, 0)
@@ -346,16 +351,38 @@ class Progress(unittest.TestCase):
             ):
                 lib.ui_chrome(b'build 186', usb, line)
                 lib.mods_update(fb)
-                self.assertEqual(self.pixel(428, 199) == ACCENT, bool(usb))  # (its edge: lit hollow too)
-                self.assertNotEqual(self.pixel(P.WIDTH - 10, 12), ACCENT)  # never beside the step
+                header = [self.pixel(x, y) for x in range(400, P.WIDTH) for y in range(26)]
+                self.assertEqual(ACCENT in header, bool(usb))
+                self.assertFalse(any(self.pixel(x, y) for x in range(328, P.WIDTH) for y in range(188, P.HEIGHT)))
+                left = [self.pixel(x, y) for x in range(23, 80) for y in range(167, 185)]
+                self.assertIn(TONE_LABEL, left)  # "step 2 of 3", grey
+                self.assertNotIn(TONE_ACCENT, left)
                 self.assertEqual(
-                    any(self.pixel(x, y) == TONE_ACCENT for x in range(8, 60) for y in range(174, 190)), bool(line)
+                    any(self.pixel(x, y) == TONE_ACCENT for x in range(80, 328) for y in range(167, 185)), bool(line)
                 )
                 updated = list(fb)
+                lib.ui_render_lines(fb, b'a page', b'', b'', b'', b'')
+                self.assertEqual(header, [self.pixel(x, y) for x in range(400, P.WIDTH) for y in range(26)])
                 lib.mods_draw(fb)
                 self.assertEqual(updated, list(fb), (usb, line))
         finally:
             lib.ui_chrome(b'build 186', 0, b'')
+
+    def test_the_count_groups_thousands_with_a_comma(self):
+        """A count over 999 has commas, and all of what is done is white: "1,234" of "1,234 of 1,816"."""
+        lib, fb = self.lib, self.fb
+        lib.mods_reset()
+        lib.mods_saving(1, 1234, 1816)
+        lib.mods_progress(1000)
+        lib.mods_draw(fb)
+        self.assertEqual(lib.mods_count_text(), b'1,234 of 1,816')
+
+        def columns(tone):
+            return [x for x in range(328, 458) if any(self.pixel(x, y) == tone for y in range(167, 185))]
+
+        white, grey = columns(TONE_FG), columns(TONE_LABEL)
+        self.assertGreater(max(white) - min(white), 20)  # five characters, not the "1" alone
+        self.assertLess(max(white), min(grey))
 
 
 if __name__ == '__main__':
