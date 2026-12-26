@@ -130,7 +130,7 @@ static const uint32_t mods_metadata_bytes = 0x10000u;
 // start until one checks. 0: one is there; else the status that says which to repeat, and its line, which every page
 // shows before any other (host_activity).
 uint32_t must_repeat();
-const char* again_text();
+const char* again_text(bool titled = false); // titled: beside "uninstall failed", which it then leaves out
 // What helps once the menu is gone (a crash, a fault): power off and on, or with no whole version left the bootloader's
 // own recovery.
 const char* power_cycle_text();

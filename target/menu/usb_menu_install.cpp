@@ -228,7 +228,7 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         if (code == P::s_ok) say("Install finished and verified.", "Restart to use it.");
         else
             say(uninstall ? "Uninstall FAILED." : "Install FAILED.",
-                boot_whole ? "The version installed before stays." : again_text());
+                boot_whole ? "The version installed before stays." : again_text(true));
         put_expected = 0;
         beacon(step_verify_done, code | result.verify_partition << 8 | result.verify_mismatch << 16);
     }

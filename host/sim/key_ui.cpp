@@ -204,7 +204,7 @@ void present() {
     static const char* end_logged = nullptr;
     const char *title, *end = nullptr, *next = nullptr;
     if (kind == xyf::screen::uninstall && U::uninstall_end(title, end, next) && end != end_logged)
-        xyf_sim::log("menu: uninstall end: %s | %s | %s", title, end, next ? next : U::again_text());
+        xyf_sim::log("menu: uninstall end: %s | %s | %s", title, end, next ? next : U::again_text(true));
     end_logged = end;
     const uint32_t marks = U::host_marks(); // as key_ui's draw_screen: the marks, the lines, the question
     const bool seen = U::host_seen(), hollow = (marks & 4u) != 0, mtp = (marks & 8u) != 0;

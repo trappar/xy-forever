@@ -113,7 +113,7 @@ it("says a failure in the page's own words, with the OS when certain; else the d
   const late = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
   const again = protocol.STATUS.uninstall_again;
   // by the code: 0.7.0's line and today's differ
-  for (const line of ['Do not turn off. Uninstall agai', 'Do not turn off: uninstall agai']) {
+  for (const line of ['Do not turn off. Uninstall agai', 'Do not turn off, uninstall agai']) {
     late.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, line, again));
     await expect(late.run()).rejects.toThrow(NOT_CHECKED);
   }

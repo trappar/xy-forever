@@ -75,7 +75,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         if (!message) message = ""; // (ended since screen_kind asked)
         const char *title, *lines[2];
         const bool ended = U::uninstall_end(title, lines[0], lines[1]);
-        const char* const again = ended && !lines[1] ? U::again_text() : 0; // no whole version left
+        const char* const again = ended && !lines[1] ? U::again_text(true) : 0; // no whole version left
         const Chrome quiet = {chrome.version, chrome.usb,        again,          chrome.mtp,  chrome.image,
                               chrome.hollow,  chrome.mtp_hollow, chrome.battery, chrome.power}; // its line once
         log_shown(ended ? lines[0] : message);

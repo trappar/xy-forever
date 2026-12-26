@@ -866,7 +866,7 @@ static void uninstall_step(UninstallJob& u) {
         if (code || result.install_written != u.bytes || !result.verify_partition ||
             result.verify_sectors != u.bytes / 512 + 1)
             return must_repeat() ?
-                       uninstall_fail(must_repeat(), again_text()) :
+                       uninstall_fail(must_repeat(), again_text(true)) :
                        uninstall_fail(code ? code : U32(P::s_install), named(u, "", ": boot partition check failed"));
 #endif
         u.os_written = true;

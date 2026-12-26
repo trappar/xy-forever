@@ -27,9 +27,10 @@ and says why.
   Use [stock recovery](website.md#stock-recovery) to provide missing originals for uninstall.
   If an older build stops at “No OS found”, install a build with stock recovery.
 
-## "Do not turn off: install again"
+## "Install failed: do not turn off, install again"
 
-An install or uninstall went wrong after it had replaced the old version, so the OP-XY has nothing whole to start.
+Writing the new version went wrong after the old one was gone, so the OP-XY has nothing whole to start. An uninstall
+can end the same way.
 Leave it on: the menu still works. Install XY Forever again on the website (or uninstall again, if that is what it
 says) until the line goes. **"Install failed: the old version is still installed"** needs no hurry: try again when you like.
 

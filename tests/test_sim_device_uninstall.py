@@ -496,14 +496,13 @@ class PreviousUninstall(UninstallBase):
             self.wait(lambda: self.job()[1]['phase'] == 9, 'the failed check')
             job = self.job()[1]
             self.assertEqual(
-                (job['code'], job['detail'][:29]), (ids.S_UNINSTALL_AGAIN, 'Do not turn off: uninstall ag')
+                (job['code'], job['detail'][:29]), (ids.S_UNINSTALL_AGAIN, 'Do not turn off, uninstall ag')
             )
             self.assertEqual(self.dev.once(ids.REBOOT, struct.pack('<I', 2))[0], ids.S_UNINSTALL_AGAIN)
-        again = 'Do not turn off: uninstall again.'
+        again = 'Uninstall failed: do not turn off, uninstall again.'
         self.wait(lambda: len(self.lines('menu: uninstall end: ')) == 2, 'its end on the screen')
-        self.assertEqual(
-            self.lines('menu: uninstall end: ')[-1], "uninstall failed | The OP-XY can't start as it is. | " + again
-        )
+        said = "uninstall failed | The OP-XY can't start as it is. | Do not turn off, uninstall again."
+        self.assertEqual(self.lines('menu: uninstall end: ')[-1], said)
         self.press(M1)  # back: every page keeps the line
         self.wait(lambda: self.lines('menu: usb line: ')[-1].startswith(again), 'the line on the menu')
         self.sim.set('boot_fault', 0)

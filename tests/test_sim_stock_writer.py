@@ -220,12 +220,12 @@ class StockWriterIntegration(unittest.TestCase):
                 self.assertEqual(dev.stage(data), 0)
                 self.sim.set('boot_fault', fault)
                 self.assertEqual(dev.install(hashlib.sha256(data).digest())[:2], (ids.S_INSTALL, len(data)))
-                self.assertIn('Do not turn off: install again.', dev.menu_log()[5])
+                self.assertIn('Do not turn off, install again.', dev.menu_log()[5])
                 for target in (1, 2):
                     self.assertEqual(dev.once(P.REBOOT, struct.pack('<I', target))[0], ids.S_INSTALL_AGAIN)
         with self.assertRaises(host_trust.DoNotTurnOff) as refused:
             dev.call(P.CONTINUE)
-        self.assertEqual(str(refused.exception), 'Do not turn off: install again.')
+        self.assertEqual(str(refused.exception), 'Install failed: do not turn off, install again.')
         with self.assertRaises(host_trust.DoNotTurnOff):
             device_jobs.converge(dev, device_jobs.SAVED)
         for pressed in (1, 0):  # m4: start
@@ -233,7 +233,7 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(dev.stage(data), 0)  # its own line, "copying files", never takes the warning's place
         self.sim.advance(10000)
         lines = self.usb_lines()
-        again = 'Do not turn off: install again.'
+        again = 'Install failed: do not turn off, install again.'
         self.assertEqual(lines, ['USB: installing XY Forever', again] * len(faults))  # m4 and time change nothing
         self.assertEqual(self.sim.status()['b_boots'], boots)
         self.sim.set('boot_fault', 11)  # only the writer's first read of sector 0 wrong: the image is good

@@ -16,8 +16,10 @@ namespace xy_forever { namespace usb_menu {
 uint32_t must_repeat() {
     return boot_whole ? 0u : uninstall_last ? U32(P::s_uninstall_again) : U32(P::s_install_again);
 }
-const char* again_text() {
-    return uninstall_last ? "Do not turn off: uninstall again." : "Do not turn off: install again.";
+const char* again_text(bool titled) {
+    if (titled) return uninstall_last ? "Do not turn off, uninstall again." : "Do not turn off, install again.";
+    return uninstall_last ? "Uninstall failed: do not turn off, uninstall again." :
+                            "Install failed: do not turn off, install again.";
 }
 const char* power_cycle_text() {
     return boot_whole ? "Turn the OP-XY off and on." : "To recover, hold COM at power-on.";

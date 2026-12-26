@@ -13,8 +13,8 @@ export const NOT_ALLOWED_TEXT =
   "not allowed: Don't allow was chosen on the OP-XY; unplug the USB cable and plug it in again to be asked again";
 export const RETRY_MS = 500;
 /** No whole version is on the OP-XY's flash: as it says it (`install_again`, `uninstall_again`). */
-export const INSTALL_AGAIN_TEXT = 'Do not turn off: install again.';
-export const UNINSTALL_AGAIN_TEXT = 'Do not turn off: uninstall again.';
+export const INSTALL_AGAIN_TEXT = 'Install failed: do not turn off, install again.';
+export const UNINSTALL_AGAIN_TEXT = 'Uninstall failed: do not turn off, uninstall again.';
 /** USB mode MTP (hello serial=off): every command but hello answers `serial_off`; apps show this. */
 export const SERIAL_OFF_TEXT =
   'Serial is off on your OP-XY: its USB mode is MTP. On the OP-XY, set Settings → USB → USB mode to MTP + serial.';
