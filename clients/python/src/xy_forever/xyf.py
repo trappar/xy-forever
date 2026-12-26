@@ -4,7 +4,8 @@
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
   xyf add FILE.tfw [--startup]  add an OP-XY firmware (unpacked at once, else at the next start), optionally as startup
   xyf add ZIP [--name NAME]    import an Open-XY builder .zip (from open-xy.com) into the OP-XY's firmware library,
-                               with automatic content management when switching to or from it (--replace ID to update)
+                               with automatic content management when switching to or from it (--replace ID to update;
+                               a build that loads mods updates the one there)
   xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, an Open-XY .zip, or any
                                other): checked as the device checks library images, pushed as library entry xyf-dev
                                with its content (if any: Open-XY builds only; any other image boots as given), booted
@@ -836,7 +837,7 @@ def parser():
     )
     a.add_argument('archive', type=Path, help='an OP-XY firmware .tfw or Open-XY .zip')
     a.add_argument('--startup', action='store_true', help='also pick this .tfw as the startup firmware')
-    a.add_argument('--name', help='display name in the firmware library (default: Open-XY <version>)')
+    a.add_argument('--name', help='display name for a new firmware (default: Open-XY <version>)')
     a.add_argument(
         '--replace',
         metavar='ID',

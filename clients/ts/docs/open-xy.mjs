@@ -6,7 +6,9 @@ import {
   checkMods,
   configGet,
   connectWebSerial,
+  defaultOpenXyName,
   fileReason,
+  findOpenXy,
   hex,
   installedMods,
   isXyfError,
@@ -20,6 +22,7 @@ import {
   setStartup,
   sha256,
   startFirmware,
+  updateMods,
 } from 'xy-forever';
 
 /** @typedef {import('xy-forever').Client} Client */
@@ -49,14 +52,12 @@ export async function connect(clicked, onAsk) {
  * @param {Client} client
  */
 export async function readDevice(client) {
-  const library = await libraryBases(client);
-  const startup = (await configGet(client)).base;
   const mods = await installedMods(client);
   return {
-    library,
-    /** The Open-XY to replace; its `loader` is 'yes' when it loads mods from files. */
-    openXy: findOpenXy(library, startup),
-    startup,
+    library: await libraryBases(client),
+    /** The Open-XY that a new build updates in place. */
+    openXy: await findOpenXy(client),
+    startup: (await configGet(client)).base,
     mods,
     problems: modProblems(mods),
     /** Open-XY's own file; the client only reads and writes it. */
@@ -65,42 +66,52 @@ export async function readDevice(client) {
 }
 
 /**
- * The Open-XY in the library: the startup firmware when it is one, else one that loads mods from files, else an older
- * all-in-one build. Not a slot of a developer's `xyf dev --persist`.
- * @param {import('xy-forever').BaseEntry[]} library
- * @param {string} startup
- */
-function findOpenXy(library, startup) {
-  const found = library.filter((entry) => entry.kind === 'open-xy' && !entry.source);
-  return found.find(({ id }) => id === startup) ?? found.find(({ loader }) => loader === 'yes') ?? found[0];
-}
-
-/**
  * Puts a build on the OP-XY: its firmware, and its mods, turned on. The first one is added as "Open-XY" and becomes the
- * startup firmware. A later one takes its place: the library keeps one Open-XY, with its name, and the startup firmware,
- * the machine numbers, the options and every mod that isn't in the build stay as they are. When only mods differ, only
- * mods are sent. False: the OP-XY has no original OS 1.2.1 to build from, and nothing was written.
+ * startup firmware. A later or an earlier one takes its place: the library keeps one Open-XY that loads mods, with its
+ * name, and the startup firmware, the machine numbers, the options and every mod that isn't in the build stay as they are.
+ * When only mods differ, only mods are sent. A mod in the build that its owner turned off stays off, unless `chosen` names
+ * it. False: the OP-XY has no original OS 1.2.1 to build from, and nothing was written.
  * @param {Client} client
  * @param {Device} device
  * @param {(stockOs: Uint8Array, device: Device) => Promise<Uint8Array>} build gives the Open-XY .zip
  * @param {(stage: import('xy-forever').FirmwareStage) => void} onStage
+ * @param {Iterable<string>} [chosen] the IDs of the mods chosen on the page this time
  */
-export async function install(client, device, build, onStage) {
+export async function install(client, device, build, onStage, chosen = []) {
   const stockOs = await readStockOs(client);
   if (!stockOs) return false;
   const bundle = await parseOpenXyZip(await build(stockOs, device));
   const { openXy } = device;
-  if (openXy && (await sameFirmware(client, openXy.id, bundle))) {
-    await update(client, { mods: [...bundle.mods.values()] }, (done, total) => onStage({ kind: 'mods', done, total }));
+  if (openXy && settled(device) && (await sameFirmware(client, openXy.id, bundle))) {
+    /** @param {number} done @param {number} total */
+    const onProgress = (done, total) => onStage({ kind: 'mods', done, total });
+    if (!(await updateMods(client, bundle, { turnOn: chosen, onProgress }))) throw new Error(NEWER);
     return true;
   }
-  const target = openXy ? { replace: openXy.id } : { name: 'Open-XY' };
-  const added = await addOpenXyFirmware(client, bundle, target, { onStage });
-  // replacing the firmware that ran last makes it the startup firmware; another choice is put back
-  const startup = (openXy && device.startup) || added.id;
-  if ((await configGet(client)).base !== startup) await setStartup(client, startup);
-  if (added.mods === 'kept') throw new Error(NEWER);
+  const names = device.library.map((entry) => entry.name);
+  const added = await addOpenXyFirmware(
+    client,
+    bundle,
+    { name: defaultOpenXyName(bundle, names) },
+    { onStage, turnOn: chosen },
+  );
+  if (!added.replaced) await setStartup(client, added.id);
   return true;
+}
+
+/**
+ * Whether mods can be sent alone: not while Open-XY keeps some off after a crash, also one that a cut update has yet to
+ * clear. addOpenXyFirmware does.
+ * @param {Device} device
+ */
+function settled({ mods, numbers }) {
+  if (mods.held || mods.settings.state === 'newer') return false;
+  if (!numbers) return true;
+  try {
+    return !Object.keys(JSON.parse(new TextDecoder().decode(numbers)).skipped ?? {}).length;
+  } catch {
+    return false;
+  }
 }
 
 /**

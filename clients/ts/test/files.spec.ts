@@ -16,6 +16,7 @@ import {
   addOpenXyFirmware,
   configGet,
   crc32,
+  findOpenXy,
   isXyfError,
   foundPackBytes,
   listPacks,
@@ -43,7 +44,7 @@ import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 import { installedMods, modProblems } from '../src/open-xy-installed.ts';
 import { enableMods, keepNumbers, removeMods, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
-import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
+import { ldrImage, modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
 
 const sims = inject('sims');
 const sim = countSim(sims.files);
@@ -1279,7 +1280,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(written()).toEqual(['/yaffs2/open-xy/modules/weave.xymod', settings]);
       expect(read()).toEqual({
         ...own,
-        modules: { mine: { enabled: true }, karplus: { enabled: true, pad: 3 }, weave: { enabled: true } },
+        modules: { ...own.modules, weave: { enabled: true } }, // karplus, there and off, stays off
       });
       expect(readFileSync(host('/yaffs2/open-xy/modules/mine.xymod'), 'utf8')).toBe('mine');
       expect(readFileSync(host('/yaffs2/open-xy/state.json'), 'utf8')).toBe('state');
@@ -1312,17 +1313,6 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await keepNumbers(client, new Map([['weave', { pool: 'engine', number: 7, page: 8 }]]), {});
       expect(existsSync(host(state))).toBe(false);
 
-      // A newer version's settings.json stays as it is, and the result says so
-      const newer = '{"schema":"open-xy.settings","schema_version":2}';
-      seed(settings, newer);
-      expect((await addOpenXyFirmware(client, await parse(next), { replace: 'user-loader' })).mods).toBe('kept');
-      expect(readFileSync(host(settings), 'utf8')).toBe(newer);
-
-      // A name that is taken is refused before any mod is sent
-      write.mockClear();
-      await expect(addOpenXyFirmware(client, await parse(loader), { name: 'Loader' })).rejects.toThrow(/already/);
-      expect(write).not.toHaveBeenCalled();
-
       // A package that fails on the way: its name still holds the whole old file, and nothing after it is written
       const old = readFileSync(host('/yaffs2/open-xy/modules/weave.xymod'));
       write.mockClear();
@@ -1346,6 +1336,354 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
       rmSync(host('/yaffs2/xy-forever/firmware/user-loader'), { recursive: true, force: true });
     }
+  });
+
+  describe('one Open-XY that loads mods', () => {
+    const OPEN_XY = '/yaffs2/open-xy';
+    const SETTINGS = `${OPEN_XY}/settings.json`;
+    const STATE = `${OPEN_XY}/state.json`;
+    const NEWER = `${OPEN_XY}/settings.newer.json`;
+    const CRASHES = ['logs/starting.json', 'logs/starting-gui.json', 'crash.json', 'next-start.json'];
+    const id = 'user-open-xy';
+    const folder = (entry = id) => host(`/yaffs2/xy-forever/firmware/${entry}`);
+    const text = (path: string) => readFileSync(host(path), 'utf8');
+    const read = (path: string) => JSON.parse(text(path)) as Record<string, unknown>;
+    const saved = async () => (await configGet(client)).base;
+    const build = (word: number, version: string, more: Parameters<typeof openXyZip>[0] = {}) =>
+      parseOpenXyZip(
+        openXyZip({
+          osLdr: ldrImage(word),
+          version,
+          content: { 'op1_factory.json': `{"build":${word}}\n`, [`display/b${word}.svg`]: '<svg/>' },
+          layout: {
+            format: 'opxy-layout/1',
+            profile: 'opxy-1.2.1',
+            selected: [],
+            machines: { dust: { engine: 191, page: 251 } },
+          },
+          loader: {
+            'modules/dust.xymod': xymod('dust', { version }),
+            'modules/silt.xymod': xymod('silt'),
+            'settings.json': modSettings(['dust', 'silt']),
+          },
+          ...more,
+        }),
+      );
+    /** What an Open-XY can leave behind that would keep an older one's mods off. dust is there and off; silt was deleted,
+     * its entry still off. */
+    const leftovers = () => {
+      rmSync(host(`${OPEN_XY}/modules/silt.xymod`));
+      seed(
+        SETTINGS,
+        JSON.stringify({
+          schema: 'open-xy.settings',
+          schema_version: 2,
+          modules: {
+            dust: { enabled: false },
+            silt: { enabled: false },
+            halo: { enabled: true, new: 1 },
+            moth: { enabled: false },
+            odd: { enabled: 'maybe' },
+          },
+          options: { halo: { tone: [1] } },
+        }),
+      );
+      seed(
+        STATE,
+        JSON.stringify({
+          schema: 'open-xy.state',
+          schema_version: 1,
+          numbers: { halo: { engine: 7, page: 90 }, gone: { effect: 8, page: 91 } },
+          skipped: { halo: { crc32: '0012abcd', reason: 'crashed' } },
+        }),
+      );
+      const newer = { schema: 'x', schema_version: 2 };
+      seed(`${OPEN_XY}/logs/starting.json`, JSON.stringify({ ...newer, attempts: 2 }));
+      seed(`${OPEN_XY}/logs/starting-gui.json`, JSON.stringify({ schema: 'x', schema_version: 1, attempts: 2 }));
+      seed(`${OPEN_XY}/crash.json`, JSON.stringify({ schema: 'x', schema_version: 1, unattributed_in_a_row: 2 }));
+      seed(`${OPEN_XY}/next-start.json`, JSON.stringify(newer));
+    };
+    const numbers = {
+      dust: { engine: 191, page: 251 },
+      gone: { effect: 8, page: 91 },
+      halo: { engine: 7, page: 90 },
+    };
+    /** Everything in place for the mods to load, with nothing lost. */
+    const finished = (wasNewer: string) => {
+      expect(read(STATE)).toMatchObject({ numbers, skipped: {} });
+      for (const path of CRASHES) expect(existsSync(host(`${OPEN_XY}/${path}`)), path).toBe(false);
+      expect(text(NEWER)).toBe(wasNewer);
+      expect(read(SETTINGS)).toEqual({
+        schema: 'open-xy.settings',
+        schema_version: 1,
+        modules: {
+          dust: { enabled: false },
+          halo: { enabled: true },
+          moth: { enabled: false },
+          silt: { enabled: true },
+        },
+        options: {},
+      });
+      expect(existsSync(host(`${OPEN_XY}/modules/silt.xymod`))).toBe(true);
+    };
+    const official = () => {
+      const catalog = readFileSync(host('/yaffs2/content/op1_factory.json'));
+      const list = `${createHash('sha256').update(catalog).digest('hex')}  op1_factory.json\n`;
+      seed('/yaffs2/xy-forever/firmware/opxy-121/content.sha256', list);
+      seed('/yaffs2/xy-forever/firmware/opxy-121/firmware.version', '1.2.1\n');
+    };
+    const tidy = async () => {
+      await makeDefault(client, 'opxy-121');
+      for (const name of readdirSync(host('/yaffs2/xy-forever/firmware')))
+        if (/^(user-|previous$)/.test(name)) rmSync(folder(name), { recursive: true, force: true });
+      rmSync(host(OPEN_XY), { recursive: true, force: true });
+    };
+
+    test('stable to beta and back: the same entry, its name, the startup choice, numbers and other mods; mods can load', async () => {
+      official();
+      try {
+        const beta = await build(2, '0.3.0', { mutateBuild: (b) => void (b['channel'] = 'beta') });
+        const first = await addOpenXyFirmware(client, await build(1, '0.2.0'), { name: 'Open-XY' });
+        expect(first).toEqual({ id, name: 'Open-XY', replaced: false, switched: false, mods: 'on' });
+        await renameFirmware(client, id, 'Mine');
+        await makeDefault(client, id);
+        expect(firmwareName((await findOpenXy(client))!)).toBe('Mine 0.2.0');
+
+        // By the name a site gives: in place, whatever it is, with its content
+        expect(await addOpenXyFirmware(client, beta, { name: 'Open-XY' })).toEqual({
+          id,
+          name: 'Mine',
+          replaced: true,
+          switched: true,
+          mods: 'on',
+        });
+        expect(firmwareName((await findOpenXy(client))!)).toBe('Mine 0.3.0 beta');
+        expect(text('/yaffs2/content/op1_factory.json')).toBe('{"build":2}\n');
+
+        // Back, from settings only the beta reads, a skipped mod and two crashes that name none
+        leftovers();
+        const newer = text(SETTINGS);
+        const back = await addOpenXyFirmware(client, await build(1, '0.2.0'), { name: 'Open-XY' });
+        expect(back).toEqual({ id, name: 'Mine', replaced: true, switched: true, mods: 'on', settingsKept: NEWER });
+        finished(newer);
+        expect(firmwareName((await findOpenXy(client))!)).toBe('Mine 0.2.0');
+        expect(await saved()).toBe(id);
+        expect(existsSync(host('/yaffs2/content/display/b2.svg'))).toBe(false);
+        expect((await installedMods(client)).held).toBeNull();
+
+        // A newer state.json stays byte for byte: the loader reads the numbers in it
+        const state = JSON.stringify({ schema: 'open-xy.state', schema_version: 2, numbers, skipped: {} });
+        seed(STATE, state);
+        await addOpenXyFirmware(client, beta, { name: 'Open-XY' });
+        expect(text(STATE)).toBe(state);
+
+        // Another startup choice stays, though its content was in place; a mark to delete it goes
+        await setStartup(client, 'opxy-121');
+        await savePackChange(client, { id, source: '', where: 'retained' }, 'delete', []);
+        const other = await addOpenXyFirmware(client, await build(1, '0.2.0'), { name: 'Open-XY' });
+        expect(other).toMatchObject({ id, replaced: true, switched: false });
+        const config = await configGet(client);
+        expect(config.base).toBe('opxy-121');
+        expect(packMarked({ id, source: '' }, config.packs)).toBe(false);
+      } finally {
+        await tidy();
+      }
+    });
+
+    test('mods the owner turned off stay off, a switch that waits counted; every other one is turned on, or those asked for', async () => {
+      const loader = (version: string, ids: string[]) => ({
+        loader: {
+          ...Object.fromEntries(ids.map((mod) => [`modules/${mod}.xymod`, xymod(mod, { version })])),
+          'settings.json': modSettings(ids),
+        },
+      });
+      const all = ['off', 'on', 'plain', 'to_off', 'to_on'];
+      const entry = (enabled: boolean) => ({ enabled });
+      const waiting = async () => [...(await configGet(client)).mods].sort();
+      const modules = () => read(SETTINGS)['modules'];
+      try {
+        await addOpenXyFirmware(client, await build(1, '1', loader('1', all)), { name: 'Open-XY' });
+        const kept = { off: entry(false), on: entry(true), to_off: entry(true), to_on: entry(false) };
+        const mods = { ...kept, gone: entry(false) };
+        seed(SETTINGS, JSON.stringify({ schema: 'open-xy.settings', schema_version: 1, modules: mods }));
+        const switches: [string, boolean][] = [
+          ['gone', false],
+          ['to_off', false],
+          ['to_on', true],
+        ];
+        await switchMods(client, new Map(switches));
+        const next = await build(2, '2', loader('2', [...all, 'gone', 'new']));
+        await addOpenXyFirmware(client, next, { name: 'Open-XY' });
+        const on = { gone: entry(true), new: entry(true), plain: entry(true), to_on: entry(true) };
+        expect(modules()).toEqual({ ...mods, ...on });
+        // off at the next boot, as asked for
+        expect((await waiting()).filter(([, enabled]) => !enabled)).toEqual([['to_off', false]]);
+        for (const mod of [...all, 'gone', 'new'])
+          expect(new Uint8Array(readFileSync(host(`${OPEN_XY}/modules/${mod}.xymod`))), mod).toEqual(
+            xymod(mod, { version: '2' }),
+          );
+
+        // Those a page's owner chose, off or about to be; one that isn't in the build is not turned on
+        await addOpenXyFirmware(client, next, { name: 'Open-XY' }, { turnOn: ['to_off', 'other'] });
+        expect(modules()).toEqual({ ...mods, ...on });
+        expect((await waiting()).filter(([, enabled]) => !enabled)).toEqual([]);
+        await addOpenXyFirmware(client, next, { name: 'Open-XY' }, { turnOn: ['off'] });
+        expect(modules()).toEqual({ ...mods, ...on, off: entry(true) });
+      } finally {
+        await tidy();
+      }
+    });
+
+    test('which one: said by its record, else shown by a loader that ran; the startup one of several; others stay apart', async () => {
+      official();
+      try {
+        const loader = await build(1, '0.2.0');
+        const whole = await build(3, '0.0.8', { loader: {} });
+        const entries = async () => (await libraryBases(client)).map((e) => e.id).filter((e) => !e.startsWith('opxy-'));
+        const rewrite = (entry: string, change: (record: string) => string) => {
+          const path = `/yaffs2/xy-forever/firmware/${entry}/manifest.json`;
+          seed(path, change(text(path)));
+        };
+
+        // An all-in-one build is no home for it, nor is an entry that doesn't say while no loader has run
+        await addOpenXyFirmware(client, whole, { name: 'Whole' });
+        await addOpenXyFirmware(client, whole, { name: 'Previous' });
+        rewrite('user-previous', (record) => record.replace(/,?\s*"loader":\s*"no"/, ''));
+        expect(await findOpenXy(client)).toBeUndefined();
+        seed(`${OPEN_XY}/logs/status-audio.json`, '{}');
+        expect(await findOpenXy(client)).toMatchObject({ id: 'user-previous', name: 'Previous' });
+        expect(await addOpenXyFirmware(client, loader, { name: 'New' })).toMatchObject({
+          id: 'user-previous',
+          name: 'Previous',
+          replaced: true,
+        });
+        expect(await findOpenXy(client)).toMatchObject({ id: 'user-previous', loader: 'yes', version: '0.2.0' });
+        expect(await entries()).toEqual(['user-previous', 'user-whole']);
+
+        // Not made a second one by replacing another firmware with it
+        await expect(addOpenXyFirmware(client, loader, { replace: 'user-whole' })).rejects.toThrow(/Previous/);
+
+        // Several: the startup one, else the first. A slot of xyf dev is never it, and can be replaced
+        rewrite('user-whole', (record) => record.replace('"no"', '"yes"'));
+        expect((await findOpenXy(client))!.id).toBe('user-previous');
+        await setStartup(client, 'user-whole');
+        expect((await findOpenXy(client))!.id).toBe('user-whole');
+        await setStartup(client, 'opxy-121');
+        rewrite('user-whole', (record) => record.replace('"name"', '"source": "xyf-persist", "name"'));
+        expect((await findOpenXy(client))!.id).toBe('user-previous');
+        expect(await addOpenXyFirmware(client, loader, { replace: 'user-whole' })).toMatchObject({ id: 'user-whole' });
+      } finally {
+        await tidy();
+      }
+    });
+
+    test('a cut before any change to the OP-XY leaves one that starts, and the same update finishes it', async () => {
+      official();
+      const changes =
+        /^(file\.(write_begin|write_end|delete|rmdir|mkdir|rename)|config\.set|config\.startup|content\.\w+)$/;
+      const real = client.call.bind(client) as (...args: unknown[]) => Promise<unknown>;
+      const builds = [await build(1, '0.2.0'), await build(2, '0.3.0')];
+      try {
+        await addOpenXyFirmware(client, builds[0]!, { name: 'Open-XY' });
+        await makeDefault(client, id);
+        const steps: string[] = [];
+        const lost: string[] = [];
+        // what a power cut leaves: the OP-XY takes a choice at once and writes it later, never during an upload
+        const stored = () => (read('/yaffs2/xy-forever/config.json')['desired'] as { base: string }).base;
+        const lostAtPowerCut: string[] = [];
+        const settled = () => until(sim!.control, 'the choice stored', () => stored() === id);
+        await settled();
+        for (let cut = 0, done = false; !done; cut++) {
+          const next = builds[(cut + 1) % 2]!;
+          leftovers();
+          const newer = text(SETTINGS);
+          let left = cut;
+          const call = vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
+            // as an OP-XY does, which has stored the restored firmware as the choice by then
+            if (name === 'config.startup' && (rest[0] as { prepare: number }).prepare === 0)
+              await until(sim!.control, 'the original OS stored', () => stored() === 'opxy-121');
+            if (changes.test(name) && left-- === 0) {
+              steps.push(name);
+              throw new XyfError('disconnected', 'cut');
+            }
+            return real(name, ...rest);
+          }) as typeof client.call);
+          const result = await addOpenXyFirmware(client, next, { name: 'Open-XY' }).catch((error: unknown) => error);
+          call.mockRestore();
+          done = !(result instanceof Error);
+          if (!done) {
+            expect(String(result), steps.at(-1)).toMatch(/cut/);
+            if (stored() !== id) lostAtPowerCut.push(steps.at(-1)!);
+            await client.call('file.write_end', undefined).catch(() => {}); // ends a write left open
+            // The old build, the new one, or (between its two renames) none: then the menu opens
+            if (existsSync(folder()))
+              expect([ldrImage(1), ldrImage(2)]).toContainEqual(new Uint8Array(readFileSync(join(folder(), 'os.ldr'))));
+            expect(JSON.stringify(read(STATE)['numbers'])).toContain('"gone":');
+            expect(['opxy-121', id]).toContain(await saved());
+            const again = await addOpenXyFirmware(client, next, { name: 'Open-XY' });
+            expect(again).toMatchObject({ id, name: 'Open-XY', mods: 'on' });
+          }
+          expect(new Uint8Array(readFileSync(join(folder(), 'os.ldr')))).toEqual(next.osLdr);
+          finished(newer);
+          if ((await saved()) !== id) lost.push(steps.at(-1)!);
+          rmSync(host(NEWER));
+          await makeDefault(client, id);
+          await settled();
+        }
+        // only the cut that keeps the startup choice from going back leaves the original OS chosen
+        expect(lost).toEqual(['config.startup']);
+        expect(lostAtPowerCut).toEqual(['config.startup']);
+        expect(steps.length).toBeGreaterThan(20);
+      } finally {
+        vi.restoreAllMocks();
+        await tidy();
+      }
+    });
+
+    test('a startup choice that the OP-XY never writes ends the update before anything is replaced', async () => {
+      official();
+      const real = client.call.bind(client) as (...args: unknown[]) => Promise<unknown>;
+      try {
+        await addOpenXyFirmware(client, await build(1, '0.2.0'), { name: 'Open-XY' });
+        await makeDefault(client, id);
+        const next = await build(2, '0.3.0');
+        for (const saving of [1, 2]) {
+          let restored = false;
+          vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
+            const reply = await real(name, ...rest);
+            if (name === 'config.startup' && (rest[0] as { prepare: number }).prepare === 0) restored = true;
+            return restored && name === 'config.get_v2' ? { ...(reply as object), saving } : reply;
+          }) as typeof client.call);
+          await expect(addOpenXyFirmware(client, next, { name: 'Open-XY' })).rejects.toThrow(/nothing was replaced/);
+          vi.restoreAllMocks();
+          expect(new Uint8Array(readFileSync(join(folder(), 'os.ldr')))).toEqual(ldrImage(1));
+          await makeDefault(client, id);
+        }
+      } finally {
+        vi.restoreAllMocks();
+        await tidy();
+      }
+    });
+
+    test('a content switch that was cut is repaired by the update, not refused', async () => {
+      official();
+      try {
+        await addOpenXyFirmware(client, await build(1, '0.2.0'), { name: 'Open-XY' });
+        await makeDefault(client, id);
+        const record = '/yaffs2/xy-forever/content-state.json';
+        const cut = text(record)
+          .replace(/"state":\s*"installed"/, '"state":"switching"')
+          .replace('"entry"', '"target"');
+        expect(cut).toContain('switching');
+        seed(record, cut);
+        const next = await addOpenXyFirmware(client, await build(2, '0.3.0'), { name: 'Open-XY' });
+        expect(next).toMatchObject({ id, replaced: true, switched: true });
+        expect(text('/yaffs2/content/op1_factory.json')).toBe('{"build":2}\n');
+        expect(existsSync(host('/yaffs2/content/display/b1.svg'))).toBe(false);
+      } finally {
+        await tidy();
+      }
+    });
   });
 
   test('Mods on the OP-XY: listed from their first bytes, switched alone, a package that fails leaves the rest', async () => {

@@ -180,11 +180,12 @@ dir = "web"
 run = ["uv run ../scripts/web/web_canary.py dev", "pnpm run dev"]
 
 [tasks.web-test]
-description = "Web app and TypeScript client tests, then their type checks (about 7 s)"
+description = "Web app and TypeScript client tests, then their type checks and the npm package (about 8 s)"
 run = [
   "uv run pnpm --filter xy-forever test",   # uv: syncs the project venv its simulator tests run
   "pnpm --filter xy-forever-web test",
   "pnpm --recursive --parallel run typecheck",
+  "node clients/ts/scripts/pack-check.ts",   # the npm package from outside the repository, as CI checks it
 ]
 
 [tasks.web-test-changed]

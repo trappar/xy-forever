@@ -719,7 +719,8 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
 
   // Picking the startup firmware only saves the pick, as the OP-XY's menu does: no progress, no job, the content as it was; the
   // next start switches it
-  const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
+  const config = join(simRoot, 'xy-forever/config.json'); // not there until something is saved
+  const base = () => existsSync(config) && (JSON.parse(readFileSync(config, 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
     await fw
       .locator('label')
@@ -743,7 +744,7 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   await fw
     .getByLabel('Replace Open-XY 0.0.8 with another .ldr or .zip')
     .setInputFiles({ name: 'open-xy-2.zip', mimeType: 'application/zip', buffer: zip2 });
-  // With the loader's mods, on an OP-XY whose mod settings a newer Open-XY wrote: they stay, and the page says so
+  // With the loader's mods, on an OP-XY whose mod settings a newer Open-XY wrote: kept aside, and the page says so
   await expect(add.getByTestId('bundle-summary')).toContainText('3 content files · 1 mod file');
   const settings = join(simRoot, 'open-xy/settings.json');
   mkdirSync(dirname(settings), { recursive: true });
@@ -751,13 +752,33 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toHaveText(
     'Open-XY 0.0.8 is replaced: your OP-XY starts the new one the next time it starts Open-XY 0.0.8. ' +
-      "Its mods weren't turned on: open-xy/settings.json is from a newer Open-XY and was left as it was.",
+      "The newer Open-XY's mod settings are kept in open-xy/settings.newer.json.",
     { timeout: 20_000 },
   );
+  expect(readFileSync(settings, 'utf8')).toContain('"karplus"');
   expect(existsSync(join(simRoot, 'open-xy/modules/karplus.xymod'))).toBe(true);
   expect(existsSync(join(simRoot, 'content/display/ether.svg'))).toBe(false);
+
+  // Now it loads mods: another build that does updates it, wherever it is dropped
+  const beta = openXyZip({
+    osLdr: image1,
+    version: '0.3.0',
+    loader,
+    mutateBuild: (build) => void (build['channel'] = 'beta'),
+  });
+  await fw
+    .getByTestId('drop-zone')
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'open-xy-beta.zip', mimeType: 'application/zip', buffer: Buffer.from(beta) });
+  await expect(add).toContainText('Replace Open-XY 0.0.8 with open-xy-beta.zip');
+  await expect(add).toContainText('It keeps the name Open-XY 0.0.8 and your other mods. Mods you turned off stay off.');
+  await expect(add.getByLabel('Name it')).toHaveCount(0);
+  await add.getByRole('button', { name: 'Replace' }).click();
+  await expect(status).toContainText('Open-XY 0.0.8 is replaced', { timeout: 20_000 });
+  await expect(fw.locator('[data-firmware=user-open-xy-0-0-8]')).toContainText('0.3.0 beta');
   await pick('OP-XY 1.2.1', 'opxy-121');
   await page.close();
+  rmSync(join(simRoot, 'xy-forever/firmware/user-open-xy-0-0-8'), { recursive: true }); // else the next Open-XY updates it
 });
 
 /** The mods to switch at the next boot, as saved. */

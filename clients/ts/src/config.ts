@@ -119,15 +119,27 @@ export async function configSet(
   options: CallOptions & { readMs?: number; pollMs?: number } = {},
 ): Promise<SavedInputs> {
   await configSend(client, request, options);
-  const pollMs = options.pollMs ?? 200;
+  const saved = await configWritten(client, options);
+  if (!saved)
+    throw new XyfError('timeout', 'config.set: the inputs were not written in time', { command: 'config.set' });
+  return saved;
+}
+
+/** config.get once no change waits to be written (its write is done, or failed); null: one still waits after 30 s. The
+ * OP-XY reports a change (config.set, config.startup) at once, but writes it at a quiet moment, about a second later, and
+ * not while files are uploaded: until then a power cut loses it. */
+export async function configWritten(
+  client: Client,
+  options: CallOptions & { pollMs?: number } = {},
+): Promise<SavedInputs | null> {
+  const { pollMs = 200 } = options;
   for (let waited = 0; ; waited += pollMs) {
     const saved = await configGet(client, { ...options, readMs: 0 }).catch((error: unknown) => {
       if (isXyfError(error, 'busy')) return null;
       throw error;
     });
     if (saved && saved.write !== 'writing') return saved;
-    if (waited > 30000)
-      throw new XyfError('timeout', 'config.set: the inputs were not written in time', { command: 'config.set' });
+    if (waited > 30000) return null;
     await client.pause(pollMs, options.signal);
   }
 }

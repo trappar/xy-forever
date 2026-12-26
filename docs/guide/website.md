@@ -78,8 +78,8 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
     next start. Factory files you changed are kept: in place, or in `xy-forever/edited-121/` if another firmware
     uses that place now or the library had no 1.2.1.
   - An **Open-XY `.zip`** from the open-xy.com builder is added with its content and named from the build
-    ([Open-XY](open-xy.md#install-a-new-open-xy-build)). Its loadable mods, if it has any, are added and turned on too
-    ([loadable mods](open-xy.md#builds-with-loadable-mods)).
+    ([Open-XY](open-xy.md#install-a-new-open-xy-build)). Its loadable mods, if it has any, are added and turned on too, except those you had turned off
+    ([loadable mods](open-xy.md#builds-with-loadable-mods)), and it updates the Open-XY you have that loads mods.
   - A bare **`os.ldr`** is added as a custom firmware: give it a name, read the warning, and it is sent. A custom
     firmware starts exactly as it is, with no content changes.
 - **Replace** or **Rename** an Open-XY build or a custom firmware. To replace it, drop the new file on its row.

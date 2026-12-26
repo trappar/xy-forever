@@ -34,7 +34,7 @@ Choose or drop an OP-XY firmware `.tfw` (protocol 1.49 and later) to send it to 
 The device then imports it at once (`importQueuedFirmware`, protocol 1.54) and the page says it is ready. The first one takes about 20 s longer: the
 device saves the factory files before it, the first half of the bar. An older build leaves the first one to the next start. If it is
 stopped, runs out of space or cannot start, the page says why, the firmware stays queued, and the next start imports it.
-A damaged `.tfw` is not added: the device sets it aside as `inbox/NAME.tfw.failed`, or keeps it if it is the startup firmware's own, and the page says to remove it first. Adding a firmware leaves the startup choice alone. An Open-XY ZIP goes into the library with its content.
+A damaged `.tfw` is not added: the device sets it aside as `inbox/NAME.tfw.failed`, or keeps it if it is the startup firmware's own, and the page says to remove it first. Adding a firmware leaves the startup choice alone. An Open-XY ZIP goes into the library with its content; one that loads mods [replaces the one there](../../docs/operating/one-open-xy.md), wherever it is dropped, and the title and one line say so.
 
 Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
 7,340,032 bytes), name it, read the one warning, and it is sent
@@ -70,7 +70,7 @@ every read and write after it waits out (the client's file commands: job.status 
 
 Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](../../docs/operating/open-xy-zip.md#mod-files);
 `clients/ts/src/open-xy-installed.ts` reads, `open-xy-mods.ts` writes). Nothing is downloaded, and only
-a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, old mod files and a used `*.previous.json` are ever deleted.
+a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, old mod files and a used `*.previous.json` are ever deleted here ([an update](../../docs/operating/one-open-xy.md) clears more).
 
 - **When it is there** (`useModsPage`, `loadsMods`): only while the startup firmware loads mods, by the rule of the menu's
   home row (`loads_mods`): an Open-XY entry whose record says `loader: yes`, or says nothing while there are mod files.

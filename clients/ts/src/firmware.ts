@@ -2,13 +2,14 @@
 // is: no content switch or mod build while it is the selected firmware), or an Open-XY `.zip` added as kind `open-xy`
 // with its own content/ (manifest.json `content: "open-xy"`, switched automatically by the OP-XY whenever you switch
 // to or from it: docs/storage/packages.md). Added under a new name, or replacing an entry added before (here or by
-// `xyf dev --persist`, keeping its name, id and source), and renamed.
+// `xyf dev --persist`, keeping its name, id and source), and renamed. The library keeps one Open-XY that loads mods from
+// files (findOpenXy): a build of it that is added, newer or older, takes its place.
 // One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
 // The rules are xyf's (clients/python/src/xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
 import { retryBusy, whenFree } from './busy.ts';
-import { sequenceReport } from './config.ts';
+import { configGet, configWritten, sequenceReport, setStartup } from './config.ts';
 import { reducedTfw, repairTfw, storedParts } from './tfw-parts.ts';
 import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
@@ -16,13 +17,24 @@ import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
-import { CONTENT_STATE, CONTENT_STATE_OLD, LIBRARY_ROOT, TMP_ROOT } from './paths.ts';
+import { CONTENT_STATE, CONTENT_STATE_OLD, LIBRARY_ROOT, OPEN_XY_ROOT, TMP_ROOT } from './paths.ts';
 import { infoValues, jobStatus, libraryBases, listPaths, makeDefault, pendingFirmware } from './library.ts';
 import type { BaseEntry } from './library.ts';
 import { contentStateHead, nativePackageDocument, nativePackageText } from './native-json.ts';
 import { STOCK_SHA256 } from './open-xy-zip.ts';
 import type { OpenXyBundle } from './open-xy-zip.ts';
-import { checkMods, enableMods, keepNumbers, sendMods } from './open-xy-mods.ts';
+import { forgetStarts } from './open-xy-installed.ts';
+import {
+  SETTINGS_NEWER,
+  checkMods,
+  enableMods,
+  keepNumbers,
+  planMods,
+  sendMods,
+  startSettings,
+} from './open-xy-mods.ts';
+import type { ModPlan } from './open-xy-mods.ts';
+import { packMarked, savePackChange } from './packs.ts';
 import { parseFileList, parseManifest } from './package-manifest.ts';
 import { packageTransaction, withFileSession } from './package-store.ts';
 import { MAX_FIRMWARE, MAX_LIBRARY, TYPE, crc32, encodeMenuConvergeRequest, statusName } from './v1.ts';
@@ -108,6 +120,32 @@ export function nameRefusal(name: string): string | null {
 export const replaceable = (entry: BaseEntry): boolean =>
   (entry.kind === CUSTOM_KIND || entry.kind === 'open-xy') && entry.id !== DEV_ENTRY;
 
+/**
+ * The Open-XY on the OP-XY that loads mods from files, which addOpenXyFirmware updates in place, or undefined: the
+ * startup firmware when there are several, else the first. One whose record doesn't say (set up with XY Forever) counts
+ * when none says so and a loader has left its status. Not a slot of `xyf dev`.
+ */
+export async function findOpenXy(client: Client, options: CallOptions = {}): Promise<BaseEntry | undefined> {
+  return loaderEntry(client, await libraryBases(client, options), options);
+}
+
+async function loaderEntry(client: Client, bases: readonly BaseEntry[], options: CallOptions) {
+  const all = bases.filter((e) => e.kind === OPEN_XY_KIND && replaceable(e) && !e.source && e.loader !== 'no');
+  let found = all.filter((e) => e.loader === 'yes');
+  if (!found.length && all.length) {
+    const logs = await orMissing(client.listDir(`${OPEN_XY_ROOT}/logs`, options), []);
+    if (logs.some(({ name }) => /^status-(audio|gui)\.json$/.test(name))) found = all;
+  }
+  if (found.length < 2) return found[0];
+  const { base } = await configGet(client, options);
+  return found.find(({ id }) => id === base) ?? found[0];
+}
+
+/** Whether replacing entry with a build that loads mods leaves the library with one such Open-XY, own being the one it has
+ * now: own itself, another of several, or a slot of `xyf dev`. */
+export const takesLoader = (entry: BaseEntry, own: BaseEntry | undefined): boolean =>
+  !own || entry.id === own.id || entry.loader === 'yes' || entry.source !== '';
+
 /** A new entry's id from its name: `user-` and the name's letters and digits, made unique among taken. */
 export function userId(name: string, taken: Iterable<string>): string {
   const used = new Set(taken);
@@ -143,8 +181,10 @@ async function entryFiles(
     kind: string;
     content?: string;
     source: string;
+    version?: string | undefined;
     machines?: string | undefined;
     loader?: string;
+    interface?: string | undefined;
   },
   content: ReadonlyMap<string, Uint8Array> = new Map(),
 ): Promise<Map<string, Uint8Array>> {
@@ -152,7 +192,7 @@ async function entryFiles(
   const manifest = nativePackageDocument({
     type: 'firmware',
     name: entry.name,
-    version: entry.kind === CUSTOM_KIND ? digest.slice(0, 12) : undefined,
+    version: entry.kind === CUSTOM_KIND ? digest.slice(0, 12) : entry.version,
     kind: entry.kind,
     bytes: String(osLdr.length),
     crc32: (crc32(osLdr) >>> 0).toString(16).padStart(8, '0'),
@@ -161,6 +201,7 @@ async function entryFiles(
     source: entry.source || undefined,
     machines: entry.machines,
     loader: entry.loader,
+    interface: entry.interface,
   });
   parseManifest(manifest, 'manifest.json');
   const files = new Map<string, Uint8Array>([
@@ -179,11 +220,12 @@ export const firmwareFiles = (data: Uint8Array, name: string, source = ''): Prom
 
 /**
  * The entry's files for an Open-XY builder ZIP: os.ldr, content/..., manifest.json (kind open-xy, content open-xy;
- * source kept on a replace; loader: whether it loads mods from files; machines from layout.json when present) and files.sha256 listing every file. Byte for byte
+ * source kept on a replace; version and interface when the build says them; loader: whether it loads mods from files;
+ * machines from layout.json when present) and files.sha256 listing every file. Byte for byte
  * what clients/python/src/xy_forever/open_xy_zip.py writes for the same bundle and name.
  */
 export async function openXyFirmwareFiles(
-  bundle: Pick<OpenXyBundle, 'osLdr' | 'content' | 'machines' | 'loader'>,
+  bundle: Pick<OpenXyBundle, 'osLdr' | 'content' | 'machines' | 'loader' | 'version' | 'interface'>,
   name: string,
   source = '',
 ): Promise<Map<string, Uint8Array>> {
@@ -193,8 +235,10 @@ export async function openXyFirmwareFiles(
     kind: OPEN_XY_KIND,
     content: OPEN_XY_CONTENT,
     source,
+    version: bundle.version || undefined,
     machines,
     loader: bundle.loader ? 'yes' : 'no',
+    interface: bundle.interface || undefined,
   };
   return entryFiles(bundle.osLdr, entry, bundle.content);
 }
@@ -302,8 +346,10 @@ export interface AddedFirmware {
 export interface AddedOpenXyFirmware extends AddedFirmware {
   /** True when replacing the active firmware re-installed its content automatically. */
   switched: boolean;
-  /** A loader build's mods: turned on, or `kept` when the OP-XY's mod settings are a newer version, left as they are. */
-  mods?: 'on' | 'kept';
+  /** A loader build's mods are turned on, but those that stay off (addOpenXyFirmware). */
+  mods?: 'on';
+  /** The mod settings were a newer Open-XY's: kept in this file, and started afresh with the same mods on or off. */
+  settingsKept?: string;
 }
 export type FirmwareStage =
   | { kind: 'restore-official'; fraction: number | null }
@@ -314,6 +360,10 @@ export type FirmwareStage =
 export interface AddFirmwareOptions extends TransferOptions {
   sender?: FileSender | undefined;
   onStage?: ((stage: FirmwareStage) => void) | undefined;
+}
+export interface AddOpenXyOptions extends AddFirmwareOptions {
+  /** Mods of the build to turn on although the OP-XY's owner turned them off: those just chosen on a page. */
+  turnOn?: Iterable<string> | undefined;
 }
 
 /** Refuses before upload when a bundle's content/ file would replace an official stock file (other than op1_factory.json). */
@@ -332,14 +382,17 @@ async function checkOfficialContent(
 }
 
 interface SwitchPlan {
+  /** The official firmware whose content goes on first. */
   restoreBefore: string | null;
-  activateAfter: boolean;
+  /** The firmware whose content was in place. */
+  installed: boolean;
 }
 
 /**
  * When replacing an entry whose content is currently installed on the OP-XY, overwriting firmware/<id>/ alone would
  * leave stale files in /yaffs2/content/ (content-state.json still names <id>). Plan to switch back to official content
- * first, publish the replacement, then switch back to <id>.
+ * first, publish the replacement, then switch back to <id>. A switch that was cut (an earlier replace of it, perhaps) is
+ * repaired the same way.
  */
 async function activeSwitchPlan(
   client: Client,
@@ -348,25 +401,20 @@ async function activeSwitchPlan(
   options: CallOptions,
 ): Promise<SwitchPlan> {
   const record = await orMissing(client.readFile(CONTENT_STATE, options), null);
-  let head: Record<string, string> | null = null;
-  if (record) {
-    head = contentStateHead(record);
-    if (!head || head['state'] === 'switching')
-      throw new Error('Content needs repair on your OP-XY: repair it before replacing a firmware.');
-  } else {
-    const old = await orMissing(client.readFile(CONTENT_STATE_OLD, options), null);
-    if (old) throw new Error('Content needs repair on your OP-XY: repair it before replacing a firmware.');
-  }
-  const installedHere = head?.['state'] === 'installed' && head['entry'] === id;
+  const head = record && contentStateHead(record);
+  if (record && !head) throw new Error('Content needs repair on your OP-XY: repair it before replacing a firmware.');
+  const cut = head
+    ? head['state'] === 'switching'
+    : (await orMissing(client.readFile(CONTENT_STATE_OLD, options), null)) !== null;
+  const installed = head?.['state'] === 'installed' && head['entry'] === id;
   let restoreBefore: string | null = null;
-  if (installedHere) {
+  if (installed || cut) {
     const official =
       bases.find((e) => !e.pending && e.id === STOCK_ID) ?? bases.find((e) => !e.pending && e.kind === 'official');
     if (!official) throw new Error('Switch to another firmware before replacing this one.');
     restoreBefore = official.id;
   }
-  // Only then: a firmware that is not in place gets its content when it next starts, as a pick saves it
-  return { restoreBefore, activateAfter: installedHere };
+  return { restoreBefore, installed };
 }
 
 /** Uploads and atomically publishes a firmware entry's files (os.ldr via sender when available, else serial). */
@@ -412,6 +460,8 @@ interface EntrySource {
   readonly first?: (call: CallOptions) => Promise<void>;
   /** Progress counts every file's bytes, not the os.ldr's alone. */
   readonly reportAllBytes: boolean;
+  /** It loads mods from files: it takes the place of the one in the library that does. */
+  readonly loader?: boolean;
 }
 
 /** addFirmware and addOpenXyFirmware: every refusal comes before the first write. */
@@ -420,19 +470,26 @@ async function addEntry(
   osLdr: Uint8Array,
   target: FirmwareTarget,
   { sender, onProgress, onStage, ...call }: AddFirmwareOptions,
-  { files: filesOf, check, first, reportAllBytes }: EntrySource,
+  { files: filesOf, check, first, reportAllBytes, loader = false }: EntrySource,
 ): Promise<AddedOpenXyFirmware> {
   const why = firmwareRefusal(osLdr);
   if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
   let id: string,
     name: string,
     source = '';
-  let plan: SwitchPlan = { restoreBefore: null, activateAfter: false };
-  if ('replace' in target) {
-    const bases = await libraryBases(client, call);
-    const entry = bases.find((e) => e.id === target.replace);
-    if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
-    ({ id, name, source } = entry);
+  let plan: SwitchPlan = { restoreBefore: null, installed: false };
+  const bases = loader || 'replace' in target ? await libraryBases(client, call) : [];
+  let entry = 'replace' in target ? bases.find((e) => e.id === target.replace) : undefined;
+  if ('replace' in target && (!entry || !replaceable(entry)))
+    throw new Error('Only a firmware added before can be replaced.');
+  if (loader) {
+    const own = await loaderEntry(client, bases, call);
+    if (entry && !takesLoader(entry, own))
+      throw new Error(`Your OP-XY has an Open-XY that loads mods already, ${own!.name}: replace that one.`);
+    entry ??= own;
+  }
+  if ('replace' in target || entry) {
+    ({ id, name, source } = entry!);
     await check?.(call);
     plan = await activeSwitchPlan(client, id, bases, call);
   } else {
@@ -446,17 +503,37 @@ async function addEntry(
     id = userId(name, folders);
   }
   const files = await filesOf(name, source);
+  const saved = entry && (await configGet(client, call));
+  // none saved: what is in place is what starts
+  const startup = saved?.base || (plan.installed ? id : '');
   await first?.(call);
+  // the next start would delete the new one
+  if (saved && packMarked({ id, source: '' }, saved.packs))
+    await savePackChange(client, { id, source: '', where: 'retained' }, 'keep', [], call);
   const switchTo = (kind: 'restore-official' | 'install-content', entry: string) => {
     onStage?.({ kind, fraction: null });
     return makeDefault(client, entry, {
       onProgress: (s) => onStage?.({ kind, fraction: s.total ? s.done / s.total : null }),
     });
   };
-  if (plan.restoreBefore) await switchTo('restore-official', plan.restoreBefore);
+  if (plan.restoreBefore) {
+    await switchTo('restore-official', plan.restoreBefore);
+    // It is the startup firmware now. The choice goes back at once, so that a cut from here on doesn't lose it; one that
+    // can't be chosen any more (marked for deletion, or gone) doesn't.
+    if (startup && startup !== plan.restoreBefore)
+      await setStartup(client, startup, call).catch((error: unknown) => {
+        if (!isXyfError(error, 'state', 'not_found')) throw error;
+      });
+  }
+  // Both choices (the startup firmware, no delete mark) are stored before the upload, which would hold their write back.
+  if (saved && (await configWritten(client, call))?.write !== 'saved')
+    throw new Error(
+      "Your OP-XY couldn't save its startup firmware, so nothing was replaced. Restart it, then try again.",
+    );
   await publishEntry(client, id, files, osLdr, { sender, onProgress, onStage, reportAllBytes, ...call });
-  const switched = plan.activateAfter && (await switchTo('install-content', id)).switched;
-  return { id, name, replaced: 'replace' in target, switched };
+  // Otherwise it gets its content when it next starts, as a pick saves it
+  const switched = !!plan.restoreBefore && startup === id && (await switchTo('install-content', id)).switched;
+  return { id, name, replaced: !!entry, switched };
 }
 
 /**
@@ -464,7 +541,8 @@ async function addEntry(
  * name and source kept). Refused, before anything is written, for an image that is not one, a name already in the
  * library (case aside: every entry's manifest name, as dev_persist.spare checks) or kept for xyf, a full library, or a
  * replace of an entry that is not replaceable. When replacing an entry whose own content is currently installed,
- * restores official content first and re-selects the entry afterward so no stale files stay in /yaffs2/content/.
+ * restores official content first and re-selects the entry afterward so no stale files stay in /yaffs2/content/. The
+ * startup firmware stays the one chosen.
  * onProgress: the os.ldr's bytes sent. sender: the os.ldr goes that way (MTP), checked by hash, then moved into the
  * package; serial when it fails.
  */
@@ -484,37 +562,52 @@ export async function addFirmware(
 
 /**
  * Adds a checked Open-XY builder ZIP (parseOpenXyZip) to the library with its own content/: under a new name, or
- * replacing an entry added before (`replace`: its id; its name and source kept). When replacing an entry whose content
- * is currently installed, restores official content first, publishes the new package, and switches back to it so its
- * new content is immediately in place; any other entry gets its content when it next starts. A loader build's mod
- * packages go to /yaffs2/open-xy/ before the entry, and are turned on there last (open-xy-mods.ts).
+ * replacing an entry added before (`replace`: its id; its name and source kept). A loader build always updates the
+ * loader build that is there (findOpenXy), newer or older, and `name` is only for the first one; `replaced` says which it
+ * was. The startup firmware stays the one chosen. When replacing an entry whose content is currently installed, restores
+ * official content first, publishes the new package, and, when it is the startup firmware, switches back to it so its
+ * new content is immediately in place; any other entry gets its content when it next starts.
+ *
+ * A loader build's mod packages go to /yaffs2/open-xy/ before the entry. Once it is in place, what would keep its mods off
+ * goes (crash records, mods skipped after a crash, settings only a newer Open-XY reads), and its mods are turned on last.
+ * A mod that is on the OP-XY and off there gets its new file and stays off, unless `turnOn` names it.
+ * After a cut anywhere the OP-XY starts, and the same call again finishes it.
  */
 export async function addOpenXyFirmware(
   client: Client,
   bundle: OpenXyBundle,
   target: FirmwareTarget,
-  options: AddFirmwareOptions = {},
+  { turnOn = [], ...options }: AddOpenXyOptions = {},
 ): Promise<AddedOpenXyFirmware> {
-  const { mods } = bundle;
+  let plan: ModPlan = { on: new Set(), first: new Map(), last: new Map() };
+  const send = async (mods: ModPlan['first'], call: CallOptions): Promise<void> => {
+    if (mods.size)
+      await sendMods(client, mods, {
+        ...call,
+        onProgress: (done, total) => options.onStage?.({ kind: 'mods', done, total }),
+      });
+  };
   const added = await addEntry(client, bundle.osLdr, target, options, {
     files: (name, source) => openXyFirmwareFiles(bundle, name, source),
     check: async (call) => {
       await checkOfficialContent(client, bundle.content, call);
-      if (mods.size) await checkMods(client, mods.keys(), call);
+      if (!bundle.loader) return;
+      plan = await planMods(client, bundle.mods, turnOn, call);
+      await checkMods(client, plan.on, call);
     },
-    first: async (call) => {
-      if (mods.size)
-        await sendMods(client, mods, {
-          ...call,
-          onProgress: (done, total) => options.onStage?.({ kind: 'mods', done, total }),
-        });
-    },
+    first: (call) => send(plan.first, call),
     reportAllBytes: true,
+    loader: bundle.loader,
   });
-  if (!mods.size) return added;
+  if (!bundle.loader) return added;
   const { signal, timeoutMs } = options;
-  await keepNumbers(client, bundle.numbers, { signal, timeoutMs });
-  return { ...added, mods: (await enableMods(client, mods.keys(), { signal, timeoutMs })) ? 'on' : 'kept' };
+  const call = { signal, timeoutMs };
+  await keepNumbers(client, bundle.numbers, call, true);
+  await forgetStarts(client, call);
+  const kept = await startSettings(client, plan.on, call);
+  await enableMods(client, plan.on, call);
+  await send(plan.last, call);
+  return { ...added, mods: 'on', ...(kept && { settingsKept: SETTINGS_NEWER }) };
 }
 
 /** Whether the library's OP-XY 1.2.1 still holds the original OS and content list, hashed on the OP-XY. */

@@ -17,8 +17,9 @@ Part of [XY Forever goals](../GOALS.md). The design in full: [architecture](../A
 - **Official update.** XY Forever opens the official `.tfw` and installs the OS, as a library entry, and
   the content. Native codecs decrypt it with the device's own keys; no keys are shipped.
 - **Updates.** Packages reach the device through MTP or the serial protocol, which the web app uses. XY Forever keeps
-  track of what is installed. A new firmware version is a new library entry, and the old one stays until you remove
-  it, so you can always go back; a build you added can also be replaced in place.
+  track of what is installed. A new official version is a new library entry, and the old one stays until you remove
+  it, so you can always go back. An Open-XY that loads mods is updated in place, to a newer or an older one; another
+  build you added can be replaced too.
 - **Saved projects stay safe.** open-xy writes a small "companion"
   file next to each project, recording which machine each number meant, so
   projects open correctly after the machine set changes.

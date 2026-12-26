@@ -70,6 +70,10 @@ Decided by the maintainer; changing it needs the maintainer.
   Loadable mods are an Open-XY feature (Open-XY owns loading and the on-device contract); XY Forever turns
   them on or off for its next start (website and menu) and takes `.xymod` files a user uploads on the website. It
   never builds mods and never reads Open-XY's catalog: the Open-XY website hosts that.
+- **One Open-XY that loads mods, updated in place:** the library holds at most one. A newer or older one takes its place,
+  from whichever site or ZIP (stable or beta), and going back always works. Mods, their settings and the machine numbers
+  that projects find them by are shared by all firmware, so two of them could not be kept apart. Numbers are never changed
+  or removed, and a mod its owner turned off stays off. Stock, custom firmware, all-in-one Open-XY builds and `xyf dev` slots stay entries of their own.
 - **Not planned:** a fix for projects that use a mod which is off (at most a notice before boot).
 - **open-xy facts** come from a fresh copy of upstream, with its commit cited; a fork or
   working checkout shows only what that fork does.
@@ -86,9 +90,9 @@ Decided by the maintainer; changing it needs the maintainer.
   deleted after install. Stock's `upgrade/` folder is never deleted automatically (showing its size and offering
   removal: not built).
 - **Per-firmware workspaces:** on by default (Settings → start-up → workspaces). When booting another
-  library entry (startup change or Boot Once), XY Forever parks `/fat32/projects/workspace.{xy,oxy}` into
-  `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
-  duplication), journaled cut-safely in `/yaffs2/xy-forever/workspace-state.json`. Only those two workspace
+  library entry (startup change or Boot Once), XY Forever parks `workspace.xy`, `workspace.oxy` and
+  `workspace@players.oxy` from `/fat32/projects/` into `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
+  duplication), journaled cut-safely in `/yaffs2/xy-forever/workspace-state.json`. Only those three workspace
   files and `/fat32/projects` (mkdir) are touched outside `/fat32/xy-forever/`; user projects are never
   modified. Uninstall restores the target OS's workspace into `/fat32/projects/` before deleting
   `/fat32/xy-forever/`.

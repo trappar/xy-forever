@@ -8,11 +8,14 @@ import { hex, sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { configGet, configSend, modSwitchesSupported } from './config.ts';
 import { isXyfError, orMissing } from './errors.ts';
+import type { OpenXyBundle } from './open-xy-zip.ts';
 import { OPEN_XY_ROOT } from './paths.ts';
 import { crc32 } from './v1.ts';
 
 export const MODULES = `${OPEN_XY_ROOT}/modules`;
 const SETTINGS = `${OPEN_XY_ROOT}/settings.json`;
+/** Where a newer Open-XY's settings.json goes when an older one takes its place (startSettings). */
+export const SETTINGS_NEWER = `${OPEN_XY_ROOT}/settings.newer.json`;
 const STATE = `${OPEN_XY_ROOT}/state.json`;
 /** Where the loader puts a damaged state.json: until it is repaired, no number is given out. */
 const STATE_DAMAGED = `${OPEN_XY_ROOT}/state.damaged.json`;
@@ -41,6 +44,8 @@ const MAX_DEPTH = 16;
 const MAX_ENABLED = 256;
 const MAX_HELD = 256;
 const MAX_SKIPPED = 32;
+/** An ID in settings.json or state.json, a machine's or an extension's. */
+const MOD_ID = /^[a-z][a-z0-9_]{0,18}$/;
 
 export type Json = Record<string, unknown>;
 export const isObject = (value: unknown): value is Json =>
@@ -188,6 +193,16 @@ const turnedOn = (ids: Iterable<string>): ReadonlyMap<string, boolean> => new Ma
 export const mergeSettings = (existing: Uint8Array | null, ids: Iterable<string>): Uint8Array | null =>
   changeSettings(existing, turnedOn(ids));
 
+/** settings.json afresh for an Open-XY older than the one that wrote newer: each mod whose entry there says plainly that
+ * it is on or off stays so, and ids are on. What else is in newer (its options too) may mean something else by now. */
+export function olderSettings(newer: Uint8Array, ids: Iterable<string>): Uint8Array {
+  const modules = jsonObject(newer)?.['modules'];
+  const carried = new Map<string, boolean>();
+  for (const [id, entry] of Object.entries(isObject(modules) ? modules : {}))
+    if (MOD_ID.test(id) && isObject(entry) && typeof entry['enabled'] === 'boolean') carried.set(id, entry['enabled']);
+  return changeSettings(null, new Map([...carried, ...turnedOn(ids)]))!;
+}
+
 /** A mod's numbers, which projects name it by: one of its kind's pool, and its page (null: none of its own yet). */
 export interface ModNumbers {
   readonly pool: 'engine' | 'effect' | 'player';
@@ -250,7 +265,7 @@ function readState(data: Uint8Array | null): { numbers: Map<string, ModNumbers>;
   if (value?.['schema'] !== 'open-xy.state' || value['schema_version'] !== 1 || !withinLimits(value)) return null;
   const { numbers: held = {}, skipped = {} } = value;
   if (!isObject(held) || !isObject(skipped)) return null;
-  const known = (id: string): boolean => /^[a-z][a-z0-9_]{0,18}$/.test(id);
+  const known = (id: string): boolean => MOD_ID.test(id);
   const numbers = new Map<string, ModNumbers>();
   for (const [id, entry] of Object.entries(held)) {
     const own = known(id) ? modNumbers(entry) : null;
@@ -271,9 +286,14 @@ function readState(data: Uint8Array | null): { numbers: Map<string, ModNumbers>;
 /**
  * state.json with each mod's numbers in it as well, as the loader writes it, or null: nothing to add, or existing is
  * damaged or a newer version. A mod that has numbers there keeps them. One without a page of its own, or whose page
- * another mod has, gets a free one; one whose number another mod has gets its own from the loader.
+ * another mod has, gets a free one; one whose number another mod has gets its own from the loader. unskip: the mods it
+ * skips after a crash are no longer skipped.
  */
-export function seedState(existing: Uint8Array | null, numbers: ReadonlyMap<string, ModNumbers>): Uint8Array | null {
+export function seedState(
+  existing: Uint8Array | null,
+  numbers: ReadonlyMap<string, ModNumbers>,
+  unskip = false,
+): Uint8Array | null {
   const state = readState(existing);
   if (!state) return null;
   const held = state.numbers;
@@ -289,13 +309,14 @@ export function seedState(existing: Uint8Array | null, numbers: ReadonlyMap<stri
     held.set(id, own);
     for (const slot of taken(own)) used.add(slot);
   }
-  if (held.size === before) return null;
+  const skipped = unskip ? new Map<string, Json>() : state.skipped;
+  if (held.size === before && skipped.size === state.skipped.size) return null;
   const rows = (lines: [string, string][]): string => {
     const sorted = lines.sort(([a], [b]) => order(a, b)).map(([id, text]) => `  "${id}": {${text}}`);
     return sorted.join(',\n') + (sorted.length ? '\n' : '');
   };
   const heldRows = [...held].map(([id, n]): [string, string] => [id, `"${n.pool}": ${n.number}, "page": ${n.page}`]);
-  const skipRows = [...state.skipped].map(([id, skip]): [string, string] => [
+  const skipRows = [...skipped].map(([id, skip]): [string, string] => [
     id,
     `"crc32": "${String(skip['crc32'])}", "reason": "${String(skip['reason'])}"`,
   ]);
@@ -327,16 +348,19 @@ async function writeContract(client: Client, path: string, data: Uint8Array, cop
 }
 
 /** Gives each mod in numbers its numbers from the build's layout, so projects made with it find it: before Open-XY first
- * starts with it, and only where state.json has none. */
+ * starts with it, and only where state.json has none. unskip: as seedState's. No number in state.json is ever changed or
+ * dropped (a project whose machine has none loses that track's sound when it is next saved), and a newer version's file
+ * stays as it is: the loader reads the numbers in it. */
 export async function keepNumbers(
   client: Client,
   numbers: ReadonlyMap<string, ModNumbers>,
   options: CallOptions,
+  unskip = false,
 ): Promise<void> {
-  if (!numbers.size) return;
+  if (!numbers.size && !unskip) return;
   const { stored, from, copied } = await readContract(client, STATE, (data) => readState(data) !== null, options);
   if (!stored && (await readOr(client, STATE_DAMAGED, options))) return;
-  const seeded = seedState(from, numbers);
+  const seeded = seedState(from, numbers, unskip);
   if (seeded) await writeContract(client, STATE, seeded, copied, options);
 }
 
@@ -347,7 +371,59 @@ export const readStored = (client: Client, options: CallOptions) =>
 /** Throws, with nothing written, when Open-XY's mod settings have no room for these mods (IDs) too. sendMods doesn't
  * look: call this first. */
 export async function checkMods(client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<void> {
-  mergeSettings((await readStored(client, options)).from, ids);
+  const on = [...ids];
+  const { from } = await readStored(client, options);
+  if (!mergeSettings(from, on)) olderSettings(from!, on); // a newer Open-XY's: what startSettings would write
+}
+
+/** What a build's mods get (planMods). */
+export interface ModPlan {
+  /** The IDs to turn on. */
+  readonly on: ReadonlySet<string>;
+  /** Their files: those to send before they are turned on, and those to send after. */
+  readonly first: ReadonlyMap<string, Uint8Array>;
+  readonly last: ReadonlyMap<string, Uint8Array>;
+}
+
+/** Which of a build's mods to turn on, asked before any is sent: all but those that are on the OP-XY and off there (a
+ * switch that waits for the next boot counted), which stay off unless turnOn names them. A mod that is off without its
+ * file was deleted, and is turned on. Its file goes last: a cut after it would leave a mod that is there and off. */
+export async function planMods(
+  client: Client,
+  mods: ReadonlyMap<string, Uint8Array>,
+  turnOn: Iterable<string>,
+  options: CallOptions,
+): Promise<ModPlan> {
+  const files = new Set((await orMissing(client.listDir(MODULES, options), [])).map(({ name }) => name));
+  const { value } = parseSettings((await readStored(client, options)).from);
+  const modules = isObject(value?.['modules']) ? value['modules'] : {};
+  const { mods: waiting } = await configGet(client, options);
+  const chosen = new Set(turnOn);
+  const isOff = (id: string): boolean => {
+    const entry = Object.hasOwn(modules, id) ? modules[id] : null;
+    return !(waiting.get(id) ?? !(isObject(entry) && entry['enabled'] === false));
+  };
+  const off = new Set([...mods.keys()].filter(isOff));
+  const there = (id: string): boolean => files.has(`${id}.xymod`);
+  const pick = (test: (id: string) => boolean) => new Map([...mods].filter(([id]) => test(id)));
+  const late = (id: string): boolean => off.has(id) && !there(id);
+  return {
+    on: new Set([...mods.keys()].filter((id) => chosen.has(id) || !off.has(id) || !there(id))),
+    first: pick((id) => !late(id)),
+    last: pick(late),
+  };
+}
+
+/** Before enableMods, for a build that was just put in place: settings.json from a newer Open-XY, from which this one would
+ * turn on nothing, is copied to SETTINGS_NEWER (whole before anything else changes), then replaced by olderSettings.
+ * Whether it was. */
+export async function startSettings(client: Client, ids: Iterable<string>, options: CallOptions): Promise<boolean> {
+  const { from, copied } = await readStored(client, options);
+  if (!from || parseSettings(from).state !== 'newer') return false;
+  const fresh = olderSettings(from, ids);
+  await client.writeFile(SETTINGS_NEWER, from, options);
+  await writeContract(client, SETTINGS, fresh, copied, options);
+  return true;
 }
 
 export interface SendModsOptions extends CallOptions {
@@ -427,6 +503,29 @@ const SWITCHES = 60;
 /** Turns ids on in settings.json, after their packages (setMods). */
 export const enableMods = (client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<boolean> =>
   setMods(client, turnedOn(ids), options);
+
+export interface UpdateModsOptions extends CallOptions {
+  /** Mods to turn on although the OP-XY's owner turned them off: those just chosen on a page. */
+  turnOn?: Iterable<string> | undefined;
+  /** Bytes done, of the packages being sent together. */
+  onProgress?: ((done: number, total: number) => void) | undefined;
+}
+
+/** The mods of a build whose firmware is on the OP-XY already, sent and turned on as addOpenXyFirmware does: one without
+ * machine numbers gets the build's, and one that is there and off stays off, unless turnOn names it. False: as setMods. */
+export async function updateMods(
+  client: Client,
+  bundle: OpenXyBundle,
+  { turnOn = [], onProgress, ...options }: UpdateModsOptions = {},
+): Promise<boolean> {
+  const { on, first, last } = await planMods(client, bundle.mods, turnOn, options);
+  await checkMods(client, on, options);
+  await sendMods(client, first, { ...options, onProgress });
+  await keepNumbers(client, bundle.numbers, options);
+  if (!(await enableMods(client, on, options))) return false;
+  if (last.size) await sendMods(client, last, { ...options, onProgress });
+  return true;
+}
 
 /** Destructive: turns mods (by ID) off now, then deletes their files; one without a file is fine. A cut in between leaves
  * mods that are off: call it again. Their options and the numbers in state.json stay, so old projects find a mod that

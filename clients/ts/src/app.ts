@@ -5,6 +5,7 @@ export { ASK_TEXT, INSTALL_AGAIN_TEXT, SERIAL_OFF_TEXT, UNINSTALL_AGAIN_TEXT } f
 export { RELEASE_FILTERS } from './serial-connect.ts';
 export { orMissing } from './errors.ts';
 export { MAX_XYMOD } from './open-xy-mods.ts';
+export { takesLoader } from './firmware.ts';
 export { loadsMods, onAtLastStart } from './open-xy-installed.ts';
 export { OPEN_XY_ROOT } from './paths.ts';
 export { findOldMods, removeOldMods } from './old-mods.ts';
