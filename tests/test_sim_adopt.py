@@ -46,6 +46,7 @@ STATE_FILE = '/yaffs2/xy-forever/state-a.json'
 SETUP_RUNNING = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'running'})
 SETUP_DONE = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})
 SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/boot/converge.hpp setup_path)
+M1, M4, STOP, PLAY = (host.KEYS[k] for k in ('m1', 'm4', 'stop', 'play'))
 KNOB1_FORWARD = 57  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1)
 STEPS = [  # the menu log's lines (the parts joined with " | ")
     'setup: step | 1/6 | Checking the OS',
@@ -321,8 +322,9 @@ class Onboarding(AdoptBase):
             (root / 'xy-forever').mkdir(exist_ok=True)
             (root / 'xy-forever/settings.json').write_bytes(asking)
 
-        self.start(play=False, seed=seed, ask=True)
+        self.start(play=False, slow_ms=2, seed=seed, ask=True)
         self.connect()  # the installing computer, there from the start
+        self.sim.set('a_slow_ms', 0)
         self.set_up(asking)  # job.status and the reads answered at once
         # The menu log, the setup's record, the OS, A's own for the default; then all the rest in one, up to "done".
         self.assertEqual((self.sim.status()['rw_mounts'], self.sim.status()['rw_open']), (5, 0))
@@ -349,6 +351,106 @@ class Onboarding(AdoptBase):
         self.sim.control('power play')
         self.wait(lambda: self.lines('menu: line: ')[-1:] == UNSAVED[1:], 'the second line, last')
         self.assertEqual([x for x in self.lines('menu: line: ') if 'Recovery' in x], UNSAVED)
+
+    def shown(self):
+        """The screens drawn, in order."""
+        return [line.split(' at ')[0] for line in self.lines('frame: ') if ' at ' in line]
+
+    def real_key(self, key):
+        """The key pressed on the OP-XY: a host's (KEY) would greet the menu first."""
+        for pressed in (1, 0):
+            self.sim.control('realkey %d %d' % (key, pressed))
+        self.sim.settle()
+
+    def waits_set_up(self):
+        """A first start nobody connects to: the setup done behind the waiting screen."""
+        self.start(play=False, seed=seeder({}))
+        self.wait(lambda: self.lines('setup: ended'), 'the setup ended')
+        self.sim.settle()
+        self.assertEqual(self.setup_record(), SETUP_DONE)
+        self.assertEqual((self.shown()[-1], 'progress' in self.shown()), ('waiting', False))
+
+    @pytest.mark.gate
+    def test_the_waiting_screen_gives_way_to_the_progress_once_a_computer_connects(self):
+        self.start(play=False, slow_ms=2, seed=seeder({}))
+        self.wait(lambda: self.lines('frame: waiting'), 'the waiting screen')
+        self.wait((self.root / ENTRY / 'files.sha256').exists, 'the setup works meanwhile', most=5)
+        self.assertEqual(self.shown()[-1], 'waiting')
+        self.connect()
+        self.wait(lambda: self.shown()[-1] == 'progress', 'the progress', most=5)
+        self.assertGreaterEqual(next(self.bar_frames())[0], 2)  # wherever it has got to
+        self.sim.set('a_slow_ms', 0)
+        self.set_up()
+        self.assertEqual(self.shown().count('waiting'), 1)
+        self.assertEqual(self.shown()[-1], 'menu')
+
+    @pytest.mark.gate
+    def test_a_computer_that_connects_after_the_setup_finds_the_menu(self):
+        self.waits_set_up()
+        self.sim.advance(61_000)
+        self.assertEqual(self.shown()[-1], 'saver')  # as on home: the screen is spared
+        self.connect()
+        self.wait(lambda: self.shown()[-1] == 'menu', 'home')
+        note = 'OP-XY 1.2.1 is in the library and is the startup firmware.'
+        self.assertEqual(self.lines('menu: line gone: '), [])  # home's line starts its time only now
+        self.wait(lambda: [x for x in self.lines('menu: line gone: ') if x.startswith(note)], 'the line gone', most=500)
+        self.assertNotIn('progress', self.shown())
+
+    @pytest.mark.gate
+    def test_without_a_computer_m4_alone_goes_on(self):
+        self.waits_set_up()
+        self.sim.control('unplug')  # a cable is no computer
+        for key in (M1, STOP, PLAY):
+            self.real_key(key)
+        self.assertEqual(self.shown()[-1], 'waiting')
+        self.assertFalse(self.in_os())
+        self.real_key(M4)
+        self.assertEqual(self.shown()[-1], 'menu')
+        self.real_key(M4)  # home's: the startup firmware
+        self.wait(self.in_os, 'both in the OS')
+
+    @pytest.mark.gate
+    def test_m4_during_the_setup_shows_its_progress(self):
+        self.start(play=False, slow_ms=2, seed=seeder({}))
+        self.wait(lambda: self.lines('frame: waiting'), 'the waiting screen')
+        for pressed in (1, 0):
+            self.sim.control('realkey %d %d' % (M4, pressed))
+        self.wait(lambda: self.shown()[-1] == 'progress', 'the progress', most=5)
+        self.sim.set('a_slow_ms', 0)
+        self.set_up()
+
+    @pytest.mark.gate
+    def test_a_power_cut_while_waiting_resumes_and_waits_again(self):
+        self.start(play=False, slow_ms=2, seed=seeder({}))
+        self.wait(lambda: (self.root / ENTRY / 'files.sha256').exists(), 'the entry renamed in')
+        self.assertEqual((self.shown()[-1], self.setup_record()), ('waiting', SETUP_RUNNING))
+        cuts = self.sim.status()['power_ons']
+        self.sim.set('a_slow_ms', 0)
+        self.sim.control('power plain')
+        self.wait(lambda: self.sim.status()['power_ons'] > cuts, 'the restart')
+        self.wait(lambda: self.lines('setup: ended'), 'the setup ended')
+        self.assertEqual((self.shown()[-1], 'progress' in self.shown()), ('waiting', False))
+        self.set_up()
+        self.sim.control('power plain')  # set up: a start like any other
+        self.wait(self.in_os, 'both in the OS')
+        self.assertEqual(self.lines('frame: waiting')[2:], [])
+
+    @pytest.mark.gate
+    def test_what_needs_attention_ends_the_wait(self):
+        """A failure while it waits, and a setup that found no OS: home says so at once, with no computer."""
+        for stock, faults, line in (
+            ('stock', {'fail_write': 3}, 'menu: save failed: '),
+            ('missing', None, 'menu: line: Add firmware anytime.'),
+        ):
+            with self.subTest(stock=stock):
+                if self.sim:
+                    self.tearDown()
+                    self.setUp()
+                self.start(stock, play=False, seed=seeder({}), faults=faults)
+                self.wait(lambda line=line: self.lines(line), 'the line')
+                self.sim.settle()
+                self.assertIn('waiting', self.shown())
+                self.assertEqual(self.shown()[-1], 'menu')
 
     @pytest.mark.gate  # the sweep cuts the setup everywhere
     def test_a_power_cut_mid_setup_resumes_at_the_next_start(self):

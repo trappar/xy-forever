@@ -155,8 +155,6 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await expect(left).toHaveAttribute('data-tick', 'open');
   await fakes(page, (f) => f.usb.leave()); // 2 pressed: WebUSB's disconnect
   await expect(left).toHaveAttribute('data-tick', 'done');
-  const written = step(page, 3).locator('[data-tick]', { hasText: 'Written and started' });
-  expect(await written.getAttribute('data-tick')).toBe('open'); // only XY Forever answering ticks it
   expect(await step(page, 3).textContent()).toContain('Leave file transfer.');
 
   await page.reload(); // the copy is kept
@@ -200,6 +198,33 @@ test('Mac: Field Kit holding USB is an error on Install; low storage stops the c
   await expect(page.locator('[data-problem=space]')).toContainText('Not enough free storage');
   await expect(page.locator('[data-problem=space]')).toContainText('1.0 MiB free');
   expect(await fakes(page, (f) => f.usb.find('os.ldr') ?? null)).toBeNull();
+  await page.close();
+});
+
+test('the write, the restart and connecting are steps of their own, one at a time; the way back to the write', async () => {
+  const page = await open('Mac');
+  const turns = async (...states: string[]): Promise<void> => {
+    for (const [i, state] of states.entries()) await stepIs(page, 3 + i, state);
+    await expect(page.getByText('Your turn', { exact: true })).toHaveCount(1);
+  };
+  await press(page, SEEN);
+  await press(page, 'Install XY Forever');
+  await turns('now', 'todo', 'todo', 'todo');
+  await expect(step(page, 3).locator('kbd')).toHaveText(['2', '5', 'COM', '3', '5']); // the last three: the closed help
+  await expect(page.getByRole('button', { name: 'It’s back on' })).toHaveCount(0);
+  await press(page, 'It says “firmware written ok!”');
+  await turns('done', 'now', 'todo', 'todo');
+  await page.reload();
+  await turns('done', 'now', 'todo', 'todo');
+  await press(page, 'It’s back on');
+  await turns('done', 'done', 'now', 'todo');
+
+  const help = step(page, 5).getByTestId('stall-help'); // the usual OS started: maybe never written
+  await page.clock.fastForward(21_000);
+  await expect(help).toHaveJSProperty('open', true);
+  await press(page, 'go back to step 3');
+  await turns('now', 'todo', 'todo', 'todo');
+  await expect(step(page, 3).locator('kbd')).toHaveText(['COM', '3', '5']); // no file transfer to leave
   await page.close();
 });
 
@@ -285,7 +310,7 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
   await press(page, 'I copied it');
   await stepIs(page, 2, 'done');
   expect(await step(page, 2).textContent()).toContain('Copiedyou said so');
-  expect(await step(page, 3).locator('[data-tick]').count()).toBe(1); // no "left file transfer": Explorer copied
+  expect(await step(page, 3).locator('[data-tick]').count()).toBe(0); // no "left file transfer": Explorer copied
   expect(await fakes(page, (f) => f.usb.requested)).toBe(0); // no WebUSB on Windows
   await page.close();
 });

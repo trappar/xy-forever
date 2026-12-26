@@ -3,7 +3,7 @@
 The web app's **Install** page (`src/pages/install.tsx`, `src/install/`), in full; the summary is in
 [the web app's README](../README.md#pages).
 
-It installs XY Forever on a stock OP-XY, with nothing else to install, as one live checklist (`src/install/checklist.ts`): four
+It installs XY Forever on a stock OP-XY, with nothing else to install, as one live checklist (`src/install/checklist.ts`): six
 steps, each ticked when the page sees it happen or the owner says so, with a "Taking a while?" help that opens by itself after 20 s on the
 same step (`src/components/checklist.tsx`). Its wording, MTP FAQ and "start fresh with OS 1.2.1" path come from
 Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) code is Open-XY's `ferret.mjs` and
@@ -23,14 +23,20 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    Android File Transfer holding USB shows as an error there, nothing copied. On Windows the owner checks that stock
    file in Explorer (about 2,318 KB; "missing or another size" stops with the official 1.2.1 download), renames
    another OS's `os.ldr` to `previous-os.ldr`, downloads `os.ldr`, drags it in and says so.
-3. **Finish on the OP-XY: write, then restart.** 2 leaves file transfer (a Mac ticks it from WebUSB's disconnect event), 5 writes, then
-   a power cycle. "Written and started" ticks when XY Forever answers. With a port this browser was granted before
-   (remembered in `localStorage`, since Chrome lists the port only while it is there), the page connects by itself;
-   otherwise **Connect to your OP-XY** opens the chooser. A write that did not happen cannot be seen (the usual OS
-   has no serial port): the step's help says how to tell, and a Connect that finds no XY Forever after the copy says
-   so. A write stuck on "looking for /os.ldr" after file transfer has its own help (closed until asked): off, then COM,
-   3, 5 without file transfer; the looks then find XY Forever as usual.
-4. **XY Forever sets itself up.** Its first start opens its menu and runs [the setup](../../docs/storage/onboarding.md)
+3. **Write XY Forever.** 2 leaves file transfer (a Mac ticks it from WebUSB's disconnect event), 5 writes. The page
+   can't see the write: **It says "firmware written ok!"** goes on. A write stuck on "looking for /os.ldr" after file
+   transfer has its own help (closed until asked): off, then COM, 3, 5 without file transfer.
+4. **Switch your OP-XY off and on.** **It's back on** goes on. No event is taken for the restart: te-boot's MIDI port
+   needs the MIDI permission (step 1 can be passed without it), and it would go away for a pulled cable, or for a
+   switch-off before the write, just the same.
+5. **Connect to your OP-XY.** **Connect** opens the browser's chooser. With a port this browser was granted before
+   (remembered in `localStorage`, since Chrome lists the port only while it is there), the page connects by itself. The
+   help of steps 4 and 5 covers the usual OS starting instead: PLAY at power-on opens a menu that is there, else **go back
+   to step 3**, which then begins with COM at power-on. The OP-XY's waiting screen names this button.
+
+   XY Forever answering ends steps 3 to 5 at once, whichever the owner is at; only the current step shows its
+   instructions, and it scrolls into view.
+6. **XY Forever sets itself up.** Its first start opens its menu and runs [the setup](../../docs/storage/onboarding.md)
    there, asking nothing (the step and the installed notice say to hold PLAY for the menu). The page follows it over `job.status` (`plan_step` of
    `plan_steps`, its label, its job's `done` of `total`; one bar for all six steps, each its expected time's share, as on
    the OP-XY's screen: `src/lib/job-bar.ts`), shows the device's allow question if it asks, and once the setup ended and

@@ -189,7 +189,10 @@ const stepIs = (page: Page, n: number, state: string): Promise<void> =>
 const press = (page: Page, name: string | RegExp): Promise<void> =>
   page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** Step 1's button for an OP-XY whose te-boot list has the dev menu already. */
-const SEEN = /^I (already )?see “3\. dev menu”$/;
+const SEEN = /^I (already )?see “3\. dev menu”$/,
+  /** Steps 3 and 4: what only the owner sees. */
+  WRITTEN = 'It says “firmware written ok!”',
+  BACK_ON = 'It’s back on';
 type Fakes = {
   usb: { reads: string[]; leave(): void };
   serial: {
@@ -209,7 +212,7 @@ const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads)
 async function handedOff(page: Page, complete: boolean): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
   expect(new URL(page.url()).pathname).toBe('/install/');
-  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '5');
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '7');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
   expect(await page.getByTestId('installed').textContent()).toContain('Next time you want the XY Forever menu');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
@@ -570,7 +573,6 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await press(page, 'Install XY Forever');
     await stepIs(page, 3, 'now');
     expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']);
-    expect(await step(page, 3).textContent()).toContain('This ticks itself when XY Forever answers'); // this browser connected before
     writeFileSync(file('os.ldr'), candidate); // the test's fake dev-menu MTP copy
     // The simulator always starts XY Forever: its first start (the setup) runs before the writer harness, so the page
     // finds it set up after the power cycle.
@@ -641,7 +643,7 @@ test('an uninstall that would restore a custom firmware with a long name names i
   }
 });
 
-test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follows the setup step by step and hands over once it ends', async () => {
+test('Mac: sent, then (never granted here) Connect; the page follows the setup step by step and hands over once it ends', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch the setup's steps
@@ -657,21 +659,19 @@ test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follo
     'data-tick',
     'done',
   );
-  expect(await step(page, 3).textContent()).toContain('Then click the button below and choose your OP-XY');
+  await press(page, WRITTEN);
+  await press(page, BACK_ON);
+  await expect(step(page, 5)).toContainText('choose your OP-XY. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.');
 
   visible = true; // 5 written, switched off and on: the first start opens the menu, its port with it
   await until('the menu', () => listening(sim));
   await page.locator('#serial-connect').click(); // the chooser, from the click
-  await stepIs(page, 3, 'done');
-  await expect(step(page, 3).locator('[data-tick]', { hasText: 'Written and started' })).toHaveAttribute(
-    'data-tick',
-    'done',
-  );
-  const bar = step(page, 4).getByRole('status');
+  await stepIs(page, 5, 'done');
+  const bar = step(page, 6).getByRole('status');
   await untilPage(page, 'step 2 on the page', async () =>
     /Adding firmware to the library.*step 2 of 6/.test((await bar.textContent()) ?? ''),
   );
-  await stepIs(page, 4, 'work');
+  await stepIs(page, 6, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
   await doneThenHandedOff(page, sim);
   adopted(sim);
@@ -705,14 +705,15 @@ test('from Open-XY: installs, through a reload in the middle, and continues to O
   await press(page, SEEN);
   await press(page, 'Install XY Forever');
   await stepIs(page, 3, 'now');
+  await press(page, WRITTEN);
   await page.reload();
-  await stepIs(page, 3, 'now');
+  await stepIs(page, 4, 'now');
   await expect(page.getByTestId('from')).toBeVisible();
+  await press(page, BACK_ON);
   visible = true;
   await until('the menu', () => listening(sim));
+  await setupDone(sim); // connected late, the setup done: straight to installed
   await page.locator('#serial-connect').click();
-  await stepIs(page, 3, 'done');
-  await setupDone(sim);
   await page.clock.runFor(POLL_MS);
   const dialog = page.getByTestId('installed');
   await expect(dialog).toContainText('XY Forever is installed');
@@ -823,8 +824,7 @@ test('Windows: copied by hand; with a grant from before, the page finds XY Forev
   await download;
   await press(page, 'I copied it');
   await stepIs(page, 3, 'now');
-  expect(await step(page, 3).textContent()).toContain('This ticks itself when XY Forever answers');
-  expect(await page.locator('#serial-connect').isVisible()).toBe(false);
+  await press(page, WRITTEN); // and no more: XY Forever answering ends the rest
   visible = true;
   await until('the menu', () => listening(sim));
   await doneThenHandedOff(page, sim, LOOK_MS);
@@ -838,8 +838,8 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
-  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '4'); // jumped ahead from the first step
-  await expect(step(page, 4).getByRole('status')).toContainText(/of 6/);
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '6'); // jumped ahead from the first step
+  await expect(step(page, 6).getByRole('status')).toContainText(/of 6/);
   await control(sim.control, 'set a_slow_ms 0');
   await doneThenHandedOff(page, sim);
   adopted(sim);

@@ -139,8 +139,7 @@ void jobs_step(Menu& m) {
             dirty = 1;
         }
     if (xy_forever::mods_io::menu_state(app)) dirty = 1; // pending, the first row
-    if ((xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms))
-        dirty = 1; // the progress screen moves (the uninstall's too)
+    if (moving_frame_due()) dirty = 1;
     XYF_LAP(lap_mods_pump);
     uint32_t kind = 0;
     if (const char* line = xy_forever::usb_menu::content_line(kind)) {
@@ -185,6 +184,7 @@ Pass converge_step(Result& r, Menu& m, bool lost) {
         if (saved == xy_forever::mods_io::converge_failed) XYF_SIM_LOG("menu: save failed: %s", m.status);
         else XYF_SIM_LOG("menu: plan ended, the menu stays: %s", m.status);
         xyf::menu::pass_line(app, passes ? m.status : 0); // a note only for information
+        if (saved == xy_forever::mods_io::converge_failed) xy_forever::mods_io::page_wait_end("it failed");
         xy_forever::mods_io::converge_done();
         dirty = 1;
         // the first start's setup ends: its record "done" (no question)
@@ -335,6 +335,7 @@ void saver_step() {
 
 // home's passing line (pass_line) goes passing_ms after it is first drawn, drawn once more.
 void passing_step(Result& r, Menu& m) {
+    if (xy_forever::mods_io::page_waits()) return; // home does not show yet
     if (app.passing && app.passing != m.status) xyf::menu::pass_line(app, 0); // replaced or gone
     const uint32_t now = ms_since(r.start_cycles);
     if (const char* gone = xyf::menu::passing_step(app, now)) {
@@ -376,6 +377,10 @@ bool menu_pass(Result& r, Menu& m) {
     XYF_LAP(lap_mods_prepare);
     jobs_step(m);
     if (const Pass p = converge_step(r, m, lost)) return p == pass_next;
+    if (xy_forever::mods_io::page_waits() && (lost || xy_forever::usb_menu::host_greeted())) {
+        xy_forever::mods_io::page_wait_end(lost ? "the link is lost" : "a computer connected");
+        dirty = 1;
+    }
     if (app.pressed) { // a key: a failure's or a note's line goes (not a running job's, an offer)
         app.pressed = false;
         if (!m.status_runs && !app.undo_offer && !(m.status[0] == ' ' && !m.status[1])) {
@@ -438,7 +443,7 @@ void job_frame() {
         turn_knobs(ms_since(result.start_cycles));
         if (xyf::key_repeat::due(held, ms_since(result.start_cycles))) dispatch(held.key, 1);
     }
-    const bool moving = (xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms);
+    const bool moving = moving_frame_due();
     const bool pulsing = menu_screen && xy_forever::usb_menu::host_marks() != usb_drawn; // a host's write advances
     const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
     if (dirty) { // the loop's pass still draws its own state at its end (its status line may have changed meanwhile)

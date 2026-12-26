@@ -137,7 +137,7 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(FAIL_MS); // looks every 3 s, the first failed one 3 s in
     expect(v().problem).toBeNull(); // not at once: a restart may cut a look short
     await vi.advanceTimersByTimeAsync(6000);
-    expect(v().problem).toMatchObject({ group: 4, detail: expect.stringContaining('job.status: update XY Forever.') });
+    expect(v().problem).toMatchObject({ group: 6, detail: expect.stringContaining('job.status: update XY Forever.') });
     call.mockRestore();
     device.entry = true; // the setup ended meanwhile
     await vi.advanceTimersByTimeAsync(3000);
@@ -160,7 +160,7 @@ describe('the live checklist', () => {
     device.plan = [2, 4, 'Adding firmware to the library']; // written, power cycled: the first start's setup
     answer();
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
-    expect(v()).toMatchObject({ found: true, current: 4 });
+    expect(v()).toMatchObject({ found: true, current: 6 });
     expect(v().setup).toMatchObject({ step: 2, steps: 4, fraction: 1000 / STOCK_121.bytes, note: '' });
     await vi.advanceTimersByTimeAsync(WAIT_START_MS);
     device.plan = null; // a look between the last job and the record: the setup did start
@@ -246,6 +246,25 @@ describe('the live checklist', () => {
     expect(setup().v().leftTransfer).toBe(false);
   });
 
+  it('takes the write and the restart from the owner, each a step of its own, kept over a reload; a new copy forgets them', async () => {
+    const { flow, v } = setup({ granted: async () => false });
+    flow.writtenOk(); // nothing copied: nothing to say yet
+    expect(v().current).toBe(1);
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    expect(v().current).toBe(3);
+    flow.writtenOk();
+    expect(v().current).toBe(4);
+    expect(setup().v().current).toBe(4);
+    flow.switchedOn();
+    expect(v().current).toBe(5);
+    expect(setup().v().current).toBe(5);
+    flow.startOver();
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    expect(v()).toMatchObject({ current: 3, written: false, switched: false });
+  });
+
   it('restarts the stall clock with each new step', async () => {
     const { flow, v } = setup();
     const first = v().since;
@@ -268,15 +287,21 @@ describe('the live checklist', () => {
     expect(v().current).toBe(2);
   });
 
-  it('a skipped write: Connect finds no XY Forever after the copy and says the usual OS means no write', async () => {
+  it('a skipped write: Connect finds no XY Forever and says what to try; the owner goes back to the write', async () => {
     const { flow, v } = setup({ granted: async () => false });
     flow.send();
     await vi.waitFor(() => expect(v().copied).toBe(true));
-    expect(v().granted).toBe(false); // so Connect to your OP-XY shows
+    expect(v().granted).toBe(false); // so Connect shows
+    flow.writtenOk();
+    flow.switchedOn();
     flow.connect();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
-    expect(v().problem).toMatchObject({ group: 3, title: 'No XY Forever answered' });
-    expect(v().problem!.detail).toMatch(/usual OS, the write did not happen.*press 3, then 5/);
+    expect(v().problem).toMatchObject({ group: 5, title: 'No XY Forever answered' });
+    expect(v().problem!.detail).toMatch(/usual OS started, hold PLAY/);
+    flow.writeAgain();
+    expect(v()).toMatchObject({ current: 3, rewrite: true, problem: null });
+    flow.writtenOk();
+    expect(v().current).toBe(4);
   });
 
   it('the dev menu step: te-boot is checked over MIDI and the dev menu switched on; the owner seeing it goes on', async () => {
@@ -337,7 +362,7 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(v().found).toBe(true);
     await vi.advanceTimersByTimeAsync(WAIT_START_MS + POLL_MS);
-    expect(v().problem).toMatchObject({ group: 4, title: 'Another XY Forever is running' });
+    expect(v().problem).toMatchObject({ group: 6, title: 'Another XY Forever is running' });
   });
 
   it('selects a preview build by default, allows switching to Stable, and resets to Preview on startOver', async () => {

@@ -79,6 +79,12 @@ bool setup_or_plan();
 // firmware step, installing content), or the sequence is a long one before its plan (the setup, a resume, a
 // content set). Converging without it, key_ui draws nothing (screen.hpp held): the screen stays as it was.
 bool progress_shown();
+// the first start's setup began with no client connected this boot: the waiting screen shows in place of its progress
+// (and of home, once it ended) while it works, so the install page and the OP-XY go on together. page_wait_end (why, for
+// the menu log): a client greeted the menu, m4, or something else to see (a failure, no OP-XY 1.2.1 found, a lost link).
+// A setup that a power cut stopped waits the same: a page that connected before does so again by itself.
+bool page_waits();
+void page_wait_end(const char* why);
 // a sequence runs that ends in a boot (not the setup, the start's checks, a resume, a save, a STOP's end): no
 // new USB activity meanwhile (usb_menu boot_running).
 bool booting();
