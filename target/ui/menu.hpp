@@ -148,7 +148,7 @@ struct State {
     // The caller (usb_menu_pack_list.cpp) sets every pass: pack_names (what each row shows),
     // pack_flags (PackFlag below), pack_count (rows), pack_ready (read), pack_note (why they cannot be read), disk_text
     // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
-    // (the selected pack's size, runs on, version, by). The keys set pack_selected, pack_fact (the pack's page's row),
+    // (the selected pack's size, version, by). The keys set pack_selected, pack_fact (the pack's page's row),
     // pack_reload (the page opened: read it again), pack_op (what to save: PackOp; the caller does it and clears it, its
     // line in pack_result) and the hold band (hold: m4 held on the Uninstall page, hold_step fills
     // it).
@@ -215,13 +215,14 @@ struct State {
 };
 // Holding + or - moves through lists.
 // A row's flags (pack_flags): on (saved on for the current base; a pack installed without our records too, until
-// it is turned off: every pack can be turned on or off and deleted), unavailable (not made for the current base: it cannot be turned on), changes (the next boot changes it: the row is
+// it is turned off: every pack can be turned on or off and deleted), unavailable (its record is damaged, so XY Forever doesn't know what it is: it can't be turned on), changes (the next boot changes it: the row is
 // marked), marked (marked for deletion: the next boot deletes it; listed until then, "delete" for its on/off).
 enum PackFlag : uint8_t { pf_on = 1, pf_unavailable = 4, pf_changes = 8, pf_marked = 16 };
 // pack_op: knob 2 on a pack (its on/off), SHIFT + m3 (every pack on, or off when all are on), m4 (the delete mark
 // set, or taken away again: keep).
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete, pack_op_keep };
-static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, version, by; pack_plan.hpp's
+static const uint32_t pack_facts_count = 3, max_packs = 24; // size, version, by; pack_plan.hpp's
+static const char pack_unusable[] = "Its record is damaged: delete it, then add it again."; // pf_unavailable
 // holding m4 uninstalls (the guide's hold band; Changes' undo is a press): hold_ms in all, its fill in
 // hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;

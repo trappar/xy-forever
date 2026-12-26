@@ -229,7 +229,7 @@ Action firmware_key(State& s, uint32_t k) {
 Action pack_toggle(State& s) {
     const uint8_t f = s.pack_flags[s.pack_selected];
     if (f & pf_marked) s.pack_result = "Deleted at the next boot: m4 undoes it.";
-    else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = "Not made for this firmware.";
+    else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = pack_unusable;
     else {
         s.pack_op = pack_op_toggle;
         s.pack_result = 0;

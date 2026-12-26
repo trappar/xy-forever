@@ -116,7 +116,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(header(waits), header(checking))
         self.assertEqual(rows(waits), rows(ready))
         lib.flow_packs_wait(False)
-        facts = [b'', b'', b'', b'']
+        facts = [b'', b'', b'']
         lib.flow_packs([], facts, b'', b'')
         none = drawn()
         lib.flow_packs([], facts, b'', b"Can't read content packs.")
@@ -189,7 +189,7 @@ class UiFlowTest(unittest.TestCase):
             self.assertGreaterEqual(min(text), 236, on)
         lib.flow_storage(1)
         show([])
-        lib.flow_packs([(b'snaps', 3)], [b'', b'', b'', b''], b'1856.0 MiB free', b'')
+        lib.flow_packs([(b'snaps', 3)], [b'', b'', b''], b'1,856 MiB free', b'')
         lib.flow_turn(1, 1)
         lib.flow_key(P.KNOB1)  # Content
         for on in sets:
@@ -364,7 +364,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_start(1)
         self.assertEqual((self.open_row(CONTENT_ROW), self.lib.flow_screen()), (REDRAW, CONTENT))
         save('content-reading.png')
-        self.lib.flow_packs([], [], b'2116.3 MiB free', b'')
+        self.lib.flow_packs([], [], b'2,116 MiB free', b'')
         save('content-empty.png')
         rows = [
             (b'snaps', PF_ON | PF_OURS),
@@ -372,8 +372,8 @@ class UiFlowTest(unittest.TestCase):
             (b'opxy_content_x_1_0_0.tfw', PF_OURS),  # its name not read yet
             (b'Old pack', PF_OURS | PF_UNAVAILABLE),
         ]
-        facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
-        self.lib.flow_packs(rows, facts, b'1856.0 MiB free', b'')
+        facts = [b'34.2 MiB', b'1.0.0', b'TE']
+        self.lib.flow_packs(rows, facts, b'1,856 MiB free', b'')
         self.assertEqual(self.lib.flow_turn(1, 1), REDRAW)
         save('content-list.png')
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, PACK))
@@ -382,9 +382,11 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_pack_state()[1], OP_TOGGLE)
         self.lib.flow_pack_done()
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_turn(1, 2)), (REDRAW, REDRAW))  # the unavailable one
-        self.lib.flow_packs(rows, [b'unknown', b'unknown', b'-', b'-'], b'1856.0 MiB free', b'')
+        self.lib.flow_packs(rows, [b'unknown', b'-', b'-'], b'1,856 MiB free', b'')
         self.assertEqual(self.lib.flow_turn(2, 1), REDRAW)
-        self.assertEqual(self.lib.flow_pack_state()[1:], (OP_NONE, False, b'Not made for this firmware.'))
+        self.assertEqual(
+            self.lib.flow_pack_state()[1:], (OP_NONE, False, b'Its record is damaged: delete it, then add it again.')
+        )
         save('content-refused.png')
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_turn(1, 2)), (REDRAW, REDRAW))
         save('content-pack-unavailable.png')
@@ -399,7 +401,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_pack_state()[1:3], (OP_DELETE, False))
         self.lib.flow_pack_done()
         rows[3] = (rows[3][0], PF_OURS | PF_UNAVAILABLE | PF_MARKED | PF_CHANGES)  # saved: listed as marked
-        self.lib.flow_packs(rows, facts, b'1890.2 MiB free', b'')
+        self.lib.flow_packs(rows, facts, b'1,890 MiB free', b'')
         save('content-marked.png')
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_pack_state()[1]), (REDRAW, OP_KEEP))
         self.lib.flow_pack_done()
@@ -415,17 +417,17 @@ class UiFlowTest(unittest.TestCase):
 
         long = [(b'opxy_content_douglas_carr_1_0_0.tfw', PF_OURS), (b'snaps', PF_OURS | PF_ON)]
         short = [(b'Douglas Carr', PF_OURS), (b'snaps', PF_OURS | PF_ON)]
-        facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
+        facts = [b'34.2 MiB', b'1.0.0', b'TE']
         self.lib.flow_start(1)
         self.assertEqual(self.open_row(CONTENT_ROW), REDRAW)
-        self.lib.flow_packs(long, facts, b'1856.0 MiB free', b'')
+        self.lib.flow_packs(long, facts, b'1,856 MiB free', b'')
         wide = values()
-        self.lib.flow_packs(short, facts, b'1856.0 MiB free', b'')
+        self.lib.flow_packs(short, facts, b'1,856 MiB free', b'')
         self.assertEqual(values(), wide)  # read: the names shorter, the values where they were
         self.lib.flow_key(M1)
         self.assertEqual(self.open_row(CONTENT_ROW), REDRAW)  # opened again: read again, packed to the names
         self.drawn()
-        self.lib.flow_packs(short, facts, b'1856.0 MiB free', b'')
+        self.lib.flow_packs(short, facts, b'1,856 MiB free', b'')
         self.assertNotEqual(values(), wide)
 
     def test_uninstall_page_names_the_os_it_restores(self):
@@ -447,6 +449,30 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_previous_text('Memory layout', '9374afeec8d8', 4), b'Memory layout')
         self.assertEqual(self.lib.flow_previous_text('OP-XY', '1.2.1', 1), b'OP-XY 1.2.1')
         self.assertEqual(self.lib.flow_previous_text('Open-XY', '0.0.8', 2), b'Open-XY 0.0.8')
+
+    def test_firmware_rows_the_next_boot_changes(self):
+        """A firmware picked since the last boot, one waiting for its import and one marked for deletion each add an
+        orange dot (the last two their orange word too); the firmware the last boot started has none."""
+        import test_device_pass
+
+        lib, dp = self.lib, test_device_pass.dp
+
+        def orange():
+            lib.flow_draw(self.fb, b'')
+            return dp.accent_pixels(shot(dp, self.fb), (30, 160))
+
+        lib.flow_start(1)
+        lib.flow_startup(1)
+        self.assertEqual((self.open_row(FIRMWARE), orange()), (REDRAW, 0))
+        lib.flow_startup(2)
+        dot = orange()
+        self.assertGreater(dot, 10)
+        lib.flow_startup(1)
+        lib.flow_base_marks(1 << 2, 0)
+        self.assertGreater(orange(), 2 * dot)
+        lib.flow_base_marks(0, 0)
+        lib.flow_pending(2)
+        self.assertGreater(orange(), 2 * dot)
 
     def test_firmware_delete_mark(self):
         """m4 on a Firmware row asks the caller to mark it for deletion, or to take the mark away (it says why a firmware

@@ -165,7 +165,7 @@ class UiScreensTest(unittest.TestCase):
             self.lib.flow_turn(1, 1)
             self.lib.flow_key(P.KNOB1)  # Content
             packs = [(b'Pack %02d' % i, P.PF_OURS | P.PF_ON) for i in range(12)]
-            self.lib.flow_packs(packs, [b'1 MiB', b'every firmware', b'1.0.0', b'TE'], b'1856.0 MiB free', note)
+            self.lib.flow_packs(packs, [b'1.0 MiB', b'1.0.0', b'TE'], b'1,856 MiB free', note)
             self.lib.flow_turn(1, len(packs))  # the last row
             self.lib.flow_draw(self.fb, b'')
             return {

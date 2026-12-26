@@ -372,6 +372,10 @@ void bind_flow(nb::module_ m) {
         return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
     });
     // the Firmware page: the startup base (a flow_start catalog index).
+    // the last boot's startup firmware (the catalog's default); an entry waiting for its import (as catalog.cpp has it)
+    m.def("flow_default", [](unsigned index) { cat.default_index = index; });
+    m.def("flow_pending",
+          [](unsigned index) { cat.items[index].flags = catalog::flag_pending | catalog::flag_content_missing; });
     m.def("flow_startup", [](unsigned next) { flow_state.firmware = &cat.items[next]; });
     m.def("flow_uninstall_check", [](unsigned check) { flow_state.uninstall_os = check; });
     m.def("flow_uninstall_says", [](CStr why, CStr next) { // a failed check's (state 7)

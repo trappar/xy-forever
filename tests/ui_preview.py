@@ -76,6 +76,7 @@ def web_menu(lib, fb, firmware):
         lib.flow_home(b'Open-XY 0.0.8', 0, 0)
     else:
         lib.flow_example_library()
+        lib.flow_default(firmware)
         lib.flow_startup(firmware)
         lib.flow_base_marks(0, 0b1111)
         lib.flow_key(KNOB1)
@@ -211,9 +212,17 @@ def product_previews(lib, fb, out=None):
     save('home-recovery-error.png', b'Recovery files not saved: storage error.')
     # Firmware: the bases, a check mark beside the startup one, "can't boot" on one that can't.
     start()
-    lib.flow_startup(2)
+    lib.flow_startup(1)
     row(0)
     save('firmware.png')
+    # What the next boot changes: another startup firmware picked, one waiting for its import.
+    lib.flow_startup(2)
+    save('firmware-picked.png')
+    start()
+    lib.flow_startup(1)
+    lib.flow_pending(2)
+    row(0)
+    save('firmware-install.png')
     # A firmware marked for deletion ("delete"; m4 "undo"), and why the one that runs stays.
     start()
     lib.flow_startup(1)
@@ -231,7 +240,7 @@ def product_previews(lib, fb, out=None):
     start()
     row(1)
     save('content-reading.png')
-    lib.flow_packs([], [], b'2116.3 MiB free', b'')
+    lib.flow_packs([], [], b'2,116 MiB free', b'')
     save('content-empty.png')
     packs = [
         (b'snaps', PF_ON | PF_OURS),
@@ -239,18 +248,25 @@ def product_previews(lib, fb, out=None):
         (b'opxy_content_x_1_0_0.tfw', PF_OURS),
         (b'Old pack', PF_OURS | PF_UNAVAILABLE),
     ]
-    facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
-    lib.flow_packs(packs, facts, b'1856.0 MiB free', b'')
+    facts = [b'34.2 MiB', b'1.0.0', b'TE']
+    lib.flow_packs(packs, facts, b'1,856 MiB free', b'')
     lib.flow_turn(1, 1)
     save('content.png')
     lib.flow_key(KNOB1)
     save('content-pack.png')
     lib.flow_key(M1)
+    lib.flow_turn(1, 3)
+    lib.flow_key(KNOB1)
+    save('content-pack-unusable.png')
+    lib.flow_key(M1)
+    lib.flow_turn(1, -3)
+    lib.flow_key(KNOB1)
+    lib.flow_key(M1)
     lib.flow_hold(SHIFT, 1)
     save('content-shift.png')
     lib.flow_hold(SHIFT, 0)
     packs[3] = (packs[3][0], PF_OURS | PF_UNAVAILABLE | PF_MARKED | PF_CHANGES)
-    lib.flow_packs(packs, facts, b'1890.2 MiB free', b'')
+    lib.flow_packs(packs, facts, b'1,890 MiB free', b'')
     lib.flow_turn(1, 2)
     save('content-marked.png')
     # Mods (home's row only while an Open-XY starts next): reading, none, the list (one that did not load, one whose file is
@@ -364,7 +380,7 @@ def product_previews(lib, fb, out=None):
     start()
     row(3)
     lib.flow_turn(1, 3)
-    lib.flow_turn(2, 4)
+    lib.flow_turn(2, 3)
     lib.flow_key(KNOB2)
     for state, name in (
         (1, 'checking'),
@@ -436,7 +452,7 @@ def product_previews(lib, fb, out=None):
         lib.ui_render_end(fb, title or b'uninstall failed', end, next, again)
         keep(f'uninstall-end-{name}.png')
     # A plan's progress screen (the "E - Dots" design): one step (no "step n of N") early, in the middle,
-    # nearly done; a plan's step; the first start's; saving settings (its record: "0 of 1"), alone and as a plan's last
+    # nearly done; a plan's step; the first start's; saving settings (one write: no count), alone and as a plan's last
     # step; an import before it knows its files ("0 of ..."), then counting, then STOP pressed (the orange line).
     for name, title, plan, done, total in (
         ('progress-1-early.png', b'Installing content', 0, 48, 400),
@@ -565,7 +581,7 @@ def product_previews(lib, fb, out=None):
     lib.flow_packs_wait(True)
     save('packs-1-reading.png')
     lib.flow_packs_wait(False)
-    unread = ([], [b'', b'', b'', b''], b'', b"Can't read content packs.")
+    unread = ([], [b'', b'', b''], b'', b"Can't read content packs.")
     lib.flow_packs(*unread)
     save('packs-2-failed.png')
     row(1)
@@ -596,7 +612,7 @@ def product_previews(lib, fb, out=None):
     lib.ui_chrome(b'v0.1.0', 1, b'')
     save('battery-3f-shift-usb.png')
     row(1)
-    lib.flow_packs([(b'snaps', PF_ON | PF_OURS)], [b'', b'', b'', b''], b'1856.0 MiB free', b'')
+    lib.flow_packs([(b'snaps', PF_ON | PF_OURS)], [b'', b'', b''], b'1,856 MiB free', b'')
     save('battery-3g-shift-page.png')
     lib.flow_hold(SHIFT, 0)
     start()

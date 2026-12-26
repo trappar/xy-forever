@@ -342,9 +342,9 @@ void log_menu() {
     snprintf(pack_page.text, sizeof(pack_page.text), "%s", now);
     if (app.pack_result) xyf_sim::log("pack result: %s", app.pack_result);
     for (uint32_t i = 0; i < app.pack_count; ++i)
-        xyf_sim::log("pack row: %s | %u | %s | %s | %s | %s", app.pack_names[i], unsigned(app.pack_flags[i]),
+        xyf_sim::log("pack row: %s | %u | %s | %s | %s", app.pack_names[i], unsigned(app.pack_flags[i]),
                      i == app.pack_selected ? app.pack_facts[0] : "", i == app.pack_selected ? app.pack_facts[1] : "",
-                     i == app.pack_selected ? app.pack_facts[2] : "", i == app.pack_selected ? app.pack_facts[3] : "");
+                     i == app.pack_selected ? app.pack_facts[2] : "");
     xyf_sim::log("pack page: %u rows, %s, %s", app.pack_count, app.disk_text ? app.disk_text : "",
                  app.screen == Screen::pack ? "a pack's page" : "the list");
 }

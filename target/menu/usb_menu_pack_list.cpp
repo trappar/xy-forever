@@ -377,13 +377,11 @@ bool content_rows(xmenu::State& s) {
     if (count) { // the selected pack's facts
         const U32 i = c.shown[s.pack_selected];
         const ContentRow& r = c.rows[i];
-        const xpk::Pack& p = shown_packs().packs[i];
         if (r.bytes) xpk::size_text(c.size, xpk::kib(r.bytes));
         else content_copy(c.size, r.read ? "unknown" : "reading...", sizeof(c.size));
         c.facts[0] = c.size;
-        c.facts[1] = xpk::runs(p) ? "official firmware" : "unknown";
-        c.facts[2] = r.version[0] ? r.version : "-";
-        c.facts[3] = r.author[0] ? r.author : "-";
+        c.facts[1] = r.version[0] ? r.version : "-";
+        c.facts[2] = r.author[0] ? r.author : "-";
     }
     char disk[sizeof(c.disk)]; // "2,087 MiB free" (after the next boot)
     disk[0] = 0;

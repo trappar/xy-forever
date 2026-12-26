@@ -297,7 +297,7 @@ TEST_CASE("the Content page: pack . on/off, a pack's own page, m4 marks one of o
     for (uint32_t k : {menu::key_minus, menu::key_plus, menu::key_play, menu::key_stop})
         REQUIRE((press(s, k) == Action::none && s.screen == Screen::content && s.pack_selected == 2));
     REQUIRE((turn(s, 2, 1) == Action::redraw && !s.pack_op && s.pack_result &&
-             !strcmp(s.pack_result, "Not made for this firmware."))); // unavailable: never on
+             !strcmp(s.pack_result, "Its record is damaged: delete it, then add it again."))); // unavailable: never on
     // SHIFT + m3: every pack
     menu::key(s, menu::key_shift, true);
     REQUIRE((press(s, menu::key_track1 + 2) == Action::redraw && s.pack_op == menu::pack_op_all));

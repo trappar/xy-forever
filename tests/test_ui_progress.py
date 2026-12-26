@@ -268,8 +268,8 @@ class Progress(unittest.TestCase):
 
     def test_one_bar_for_the_plan_each_step_its_count(self):
         """The screen's bar is the whole plan's: the steps before the running one, then the running step's own
-        bar, which starts at 0 and is exactly its count (the content switch's files; saving, its record: "0 of 1"):
-        the bar and "X of Y" agree."""
+        bar, which starts at 0 and is exactly its count (the content switch's files; saving, its record: no
+        count, as "0 of 1" says nothing): the bar and "X of Y" agree."""
         lib = self.lib
         lib.mods_reset()
         lib.mods_saving(1, 0, 0)
@@ -283,11 +283,11 @@ class Progress(unittest.TestCase):
         lib.mods_saving(2, 0, 1)
         lib.mods_plan(3, 3)  # saving settings: its own bar from 0, its record
         self.assertEqual([lib.mods_progress(ms) for ms in (5000, 90000)], [0, 0])
-        self.assertEqual(lib.mods_count_text(), b'0 of 1')
+        self.assertEqual(lib.mods_count_text(), b'')
         self.assertEqual(lib.mods_plan_bar(), 2000000 // 3)  # never back into the step before
         lib.mods_saving(2, 1, 1)
         self.assertEqual(lib.mods_progress(91000), 1000000)
-        self.assertEqual(lib.mods_count_text(), b'1 of 1')
+        self.assertEqual(lib.mods_count_text(), b'')
         lib.mods_plan(0, 0)  # one step (no plan): the step's bar is the screen's
         bar = lib.mods_progress(92000)
         self.assertEqual(lib.mods_plan_bar(), bar)

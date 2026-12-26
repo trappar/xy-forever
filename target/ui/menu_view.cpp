@@ -169,8 +169,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             else if (r == settings::info_image) {
                 v = chrome && chrome->image ? chrome->image : "";
                 if (v[0] == 'i' && v[5] == ' ') v += 6; // "image f458e3cc": the hash
-            } else if (r == settings::info_bootloader) v = "1.2.1";
-            else if (r == settings::info_firmware) {
+            } else if (r == settings::info_firmware) {
                 const catalog::Item* fw = next_startup(s);
                 v = fw ? firmware_name(firmware, sizeof(firmware), *fw) : "none";
             }
@@ -201,18 +200,20 @@ void band(uint16_t* fb, const State& s, const char* title, const char* label) {
     ui::draw_hold(fb, title, "keep holding", label, s.hold_fill, hold_steps);
 }
 // Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
-// list, only on/off turnable). A pack not made for this firmware is grey and shows "-"; an orange dot where the next boot
+// list, only on/off turnable). A pack that can't be turned on is grey and shows "-", why on its page; an orange dot where the next boot
 // changes it; one marked for deletion shows "delete" in accent, m4 then undoes it.
 int content_list_w XYF_DATA = 0; // the Content list's width kept (ui::Frame list_keep)
 void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_packs], values[max_packs]; // (on the stack: assigned one by one, no memset)
-    static const char* const facts[pack_facts_count + 1] = {"on/off", "size", "runs on", "version", "by"};
+    static const char* const facts[pack_facts_count + 1] = {"on/off", "size", "version", "by"};
     const bool page = s.screen == Screen::pack && s.pack_ready && s.pack_selected < s.pack_count;
     const uint32_t count = page                                     ? pack_facts_count + 1 :
                            s.pack_ready && s.pack_count < max_packs ? s.pack_count :
                            s.pack_ready                             ? max_packs :
                                                                       0;
-    bool all = count != 0; // every pack that runs here is on: SHIFT + m3 turns them off
+    ui::Frame f;
+    const char* why = 0;   // a pack's page: why it can't be turned on
+    bool all = count != 0; // every pack that can be on is: SHIFT + m3 turns them off
     for (uint32_t i = 0; i != count; ++i) {
         const uint8_t pf = s.pack_flags[page ? s.pack_selected : i];
         const bool on = (pf & pf_on) != 0, here = on || !(pf & pf_unavailable), marked = (pf & pf_marked) != 0;
@@ -226,13 +227,10 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                          on        ? "on" :
                          here      ? "off" :
                                      "-";
-        values[i].flags = page && i ? (i == 2 && !here ? ui::cell_accent : 0u) :
-                          marked    ? ui::cell_accent :
-                          here      ? ui::cell_turnable :
-                                      ui::cell_dim;
+        values[i].flags = page && i ? 0u : marked ? ui::cell_accent : here ? ui::cell_turnable : ui::cell_dim;
+        if (page && !i && !here && !marked) why = pack_unusable;
     }
     ui::Column columns[2];
-    ui::Frame f;
     page_of(f, columns, names, values, count, page ? s.pack_fact : s.pack_selected,
             page ? s.pack_names[s.pack_selected] : "content",
             s.pack_failed ? "" :
@@ -244,7 +242,7 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     // the list keeps its widest width until read again: no jump as file names give way to the packs' names
     if (!s.pack_ready) content_list_w = 0;
     f.list_keep = page ? 0 : &content_list_w;
-    f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
+    f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : why ? why : s.refusal_disk;
     f.foot = s.pack_ready && !s.pack_failed && !count ? copy_tfw : 0;
     const bool list = !page && count;
     f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";
@@ -439,27 +437,35 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");
 }
 // Firmware: each base by name, its status beside it: a check mark on the one the OP-XY starts (the website's radio),
-// "delete" on a row marked for deletion, "can't boot" on one that can't (dimmed); the line: why m4 or a pick did nothing.
+// "delete" on a row marked for deletion, "install" on one waiting for its import (both accent), "can't boot" on one that
+// can't (dimmed); an orange dot where the next boot changes it, a startup firmware picked since the last boot too. The
+// line: why m4 or a pick did nothing.
 char firmware_texts[max_bases][40] XYF_DATA = {}; // the rows' names (a whole library's: kept off the stack)
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_bases], values[max_bases];
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
-    const catalog::Item* next = next_startup(s);
+    const catalog::Item *next = next_startup(s), *was = 0; // was: what the last boot started, when it is listed
+    for (uint32_t i = 0; i != n; ++i)
+        if (rows[i] == s.catalog->default_index) was = &s.catalog->items[rows[i]];
     for (uint32_t i = 0; i != n; ++i) {
         const catalog::Item& b = s.catalog->items[rows[i]];
         // ready as mods_io's base_entry(): an official image whose content a mod set replaced boots too
         const bool ready = b.flags & (catalog::flag_usable | catalog::flag_content_missing),
-                   marked = s.base_marks >> rows[i] & 1u; // the next boot deletes it
+                   marked = s.base_marks >> rows[i] & 1u, // the next boot deletes it
+            install = (b.flags & catalog::flag_pending) != 0, picked = &b == next && was && was != next;
         names[i].count = values[i].count = 0;
         names[i].text = firmware_name(firmware_texts[i], sizeof(firmware_texts[i]), b);
-        names[i].flags = ready ? 0u : ui::cell_dim;
-        values[i].text = marked                          ? "delete" :
-                         !ready                          ? "can't boot" :
-                         &b == next                      ? ui::check_mark :
-                         b.flags & catalog::flag_pending ? "install" :
-                                                           "";
-        values[i].flags = marked ? ui::cell_accent : ready ? 0u : ui::cell_dim;
+        names[i].flags = (ready ? 0u : ui::cell_dim) | (marked || install || picked ? ui::cell_dot : 0u);
+        values[i].text = marked     ? "delete" :
+                         !ready     ? "can't boot" :
+                         &b == next ? ui::check_mark :
+                         install    ? "install" :
+                                      "";
+        values[i].flags = marked                ? ui::cell_accent :
+                          !ready                ? ui::cell_dim :
+                          install && &b != next ? ui::cell_accent :
+                                                  0u;
     }
     ui::Column columns[2];
     ui::Frame f;

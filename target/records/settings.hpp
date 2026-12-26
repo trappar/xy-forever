@@ -121,7 +121,6 @@ enum Row : uint32_t {
     rows,
     info_version = rows,
     info_image,
-    info_bootloader,
     info_firmware,
     row_uninstall,
     infos
@@ -129,12 +128,12 @@ enum Row : uint32_t {
 enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_about, sections };
 static const char* const section_names[sections] = {"start-up", "USB", "screen", "about"};
 // Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
-XYF_SHARED_CONST uint8_t order[infos] = {row_power_on, row_workspaces, row_usb,         row_confirm,   row_saver,
-                                         info_version, info_image,     info_bootloader, info_firmware, row_uninstall};
+XYF_SHARED_CONST uint8_t order[infos] = {row_power_on, row_workspaces, row_usb,       row_confirm,  row_saver,
+                                         info_version, info_image,     info_firmware, row_uninstall};
 XYF_SHARED_CONST uint8_t section_first[sections + 1] = {0, 2, 4, 5, infos};
 static const char* const row_names[infos] = {
     "menu at power-on", "USB mode", "ask before control", "screen saver", "workspaces",
-    "XY Forever",       "image",    "bootloader",         "firmware",     "uninstall"};
+    "XY Forever",       "image",    "firmware",           "uninstall"};
 // A setting's values in value order (PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces 0 off, 1 on), and the line
 // on what each does.
 static const char* const power_on_options[] = {"play held", "always"};

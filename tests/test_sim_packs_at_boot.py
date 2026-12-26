@@ -260,7 +260,7 @@ class PacksAtBoot(I.PackSetup):
         press(*self.home_row('content'))
         page(
             [
-                'pack row: Fixture Pack | 0 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 0 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(free),
             ]
         )
@@ -271,7 +271,7 @@ class PacksAtBoot(I.PackSetup):
         on_after = free - kib(unpacked) + kib(len(data))
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
@@ -282,7 +282,7 @@ class PacksAtBoot(I.PackSetup):
         press(KNOB1)
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 "pack page: 1 rows, %s free, a pack's page" % size(on_after),
             ]
         )
@@ -313,11 +313,11 @@ class PacksAtBoot(I.PackSetup):
         press(*self.home_row('content'))  # read again
         page(
             [
-                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
-        listed = 'pack row: Fixture Pack | %%d | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked))
+        listed = 'pack row: Fixture Pack | %%d | %s | 1.2.3 | Tester' % size(kib(unpacked))
         marked = [  # no line saying so: the row and the free space after the next boot show it
             listed % 24,  # still listed, marked (and its change), no longer on
             'pack page: 1 rows, %s free, the list' % size(free + kib(len(data))),
