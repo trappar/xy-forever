@@ -265,10 +265,11 @@ def entry_kind(image, content, stock_path, sdk):
     return KIND_CUSTOM
 
 
-def entry_files(image, content, kind, needs_os=None, *, slot=None):
+def entry_files(image, content, kind, needs_os=None, *, slot=None, loader=None):
     """The library entry: os.ldr, content/..., manifest.json and files.sha256. kind is the manifest's (entry_kind):
     only an Open-XY build carries content. With content, an assembled set (its content/ files go over the official
-    set), or with slot the content the save installs; without, a plain firmware entry. Its manifest is the one
+    set), or with slot the content the save installs; without, a plain firmware entry. loader: whether it loads mods from
+    files (yes: XY Forever starts it on its own set of them, dev_mods.py; None: not known). Its manifest is the one
     the website writes for the same image and name (clients/ts/src/firmware.ts firmwareFiles)."""
     if kind not in (KIND_OPEN_XY, KIND_CUSTOM):
         raise ValueError('kind must be open-xy or custom')
@@ -284,6 +285,8 @@ def entry_files(image, content, kind, needs_os=None, *, slot=None):
             fields.update(content='development')
     elif content:
         fields.update(needs_os=needs_os or STOCK_SHA256, generation='dev-' + digest[:12], profile=PROFILE)
+    if loader is not None:
+        fields.update(loader='yes' if loader else 'no')
     files[package_records.NATIVE] = package_records.document(fields)
     try:
         files['files.sha256'] = package_store.list_text(files)

@@ -281,7 +281,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
             return lambda _dev, mods, *_: order.append((name, list(mods))) or (True, '')
 
         def fake_connect(*_args, **_kwargs):
-            dev = SimpleNamespace(t=mock.Mock())
+            dev = SimpleNamespace(t=mock.Mock(), hello_info=SimpleNamespace(proto='1.58'))
             return dev, 'sim', 'XYF1;service=usb;role=b;proto=1.48;version=0.1.0;image=00000000;mode=product'
 
         def fake_run(_dev, files, _out, _detail, content_first=False):
@@ -312,8 +312,9 @@ class TestXyfAddAndDevZip(unittest.TestCase):
             rc = xyf.dev_build(args, archive, out=lines.append, connect=fake_connect, menu=lambda *_: False)
         self.assertEqual(rc, 0, lines)
         self.assertEqual(order, [('send', ['karplus']), ('enable', ['karplus']), 'run'])
+        self.assertIn('stay on after the test. Update XY Forever', lines[0])
         fields = package_records.parse(captured['files']['manifest.json'])
-        self.assertEqual(fields['kind'], dev_entry.KIND_OPEN_XY)
+        self.assertEqual((fields['kind'], fields['loader']), (dev_entry.KIND_OPEN_XY, 'yes'))
         self.assertIn('content/op1_factory.json', captured['files'])
         self.assertIn('content/display/fm2op.svg', captured['files'])
 

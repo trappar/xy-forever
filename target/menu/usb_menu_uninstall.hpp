@@ -68,7 +68,7 @@ struct UninstallJob {
     U32 removed; // XY Forever's files unlinked (of walk.files, counted first)
     U32 mods; // /yaffs2/open-xy/ when the job began: 0 none, else its kind + 1
     int fd;
-    bool manager, root_image, content, dismissed;
+    bool manager, root_image, content, dismissed, own_mods; // own_mods: they are back (un_workspace)
     const char* detail;
     // its end on the screen: the title, what is so, what to do next (0: a line of the caller's). os_written: the OS it
     // restores is installed, so what fails after that is no failed uninstall.

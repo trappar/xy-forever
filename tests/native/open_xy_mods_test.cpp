@@ -361,3 +361,34 @@ TEST_CASE("the switches not made yet, as text and back") {
     put_back(*m, false);
     CHECK(text() == "");
 }
+
+TEST_CASE("state.json after a test build: its numbers, the skips from before it") {
+    const auto back = [](const std::string& test, const std::string& own, uint32_t room = 40960) {
+        std::string out(room, '?');
+        return out.substr(
+            0, own_state(test.data(), uint32_t(test.size()), own.data(), uint32_t(own.size()), &out[0], room));
+    };
+    const auto state = [](const char* rest, const char* version = "1") {
+        return std::string("{\"schema\": \"open-xy.state\", \"schema_version\": ") + version + rest + "}\n";
+    };
+    const char skip[] = "{\"ape\": {\"crc32\": \"00000001\", \"reason\": \"crashed\"}}";
+    const std::string own = state(
+        (",\n\"numbers\": {\"ape\": {\"engine\": 20, \"page\": 40}},\n\"skipped\": " + std::string(skip)).c_str());
+    // the test gave bat a number, moved ape's (it stays moved) and skipped one after a crash
+    const std::string numbers =
+        ",\n\"numbers\": {\"ape\": {\"engine\": 21, \"page\": 40}, \"bat\": {\"engine\": 22, \"page\": 41}}, \"new\": [1.50],\n";
+    const std::string test =
+        state((numbers + "\"skipped\": {\"bat\": {\"crc32\": \"00000002\", \"reason\": \"crashed\"}}").c_str());
+    CHECK(back(test, own) == state((numbers + "\"skipped\": " + skip).c_str()));
+    CHECK(back(test, "") == state((numbers + "\"skipped\": {}").c_str())); // no state.json before it
+    CHECK(back(test, state(",\"numbers\":{}")) == state((numbers + "\"skipped\": {}").c_str()));
+    const std::string bare = numbers.substr(0, numbers.size() - 2); // none skipped by the test
+    CHECK(back(state(bare.c_str()), own) == state((bare + ",\"skipped\": " + skip).c_str()));
+    CHECK(back(state(bare.c_str()), "") == state(bare.c_str()));
+    // the file from before stays: the test's is no record this version reads, or it lacks a number
+    for (const std::string& bad : {std::string(), std::string("{"), state(numbers.c_str()), state(bare.c_str(), "2"),
+                                   state(",\"numbers\": {\"bat\": {\"engine\": 22, \"page\": 41}}"), state("")})
+        CHECK(back(bad, own) == "");
+    for (const std::string& kept : {std::string("{"), state(bare.c_str(), "2")}) CHECK(back(test, kept) == "");
+    CHECK(back(test, own, uint32_t(test.size() / 2)) == ""); // no room
+}

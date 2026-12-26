@@ -171,19 +171,25 @@ uint32_t hex_word(const char* s) {
     if (!xt::hex_bytes(s, xt::length(s), b, 4)) return 0;
     return uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3];
 }
-// The value of name in the object v of j; false: none, or v is no object.
-bool field(const Json& j, const Span& v, const char* name, Span& out) {
+// The value of name (n bytes) in the object v of j; false: none, or v is no object.
+bool field_named(const Json& j, const Span& v, const char* name, uint32_t n, Span& out) {
     if (!j.object(v)) return false;
     Json o(j.s, v.at, v.end);
     Span key, value;
     bool found = false;
     o.open('{');
     while (o.member(key) && o.skip(value))
-        if (o.is(key, name)) {
+        if (key.end - key.at == n) {
+            uint32_t i = 0;
+            while (i != n && j.s[key.at + i] == name[i]) ++i;
+            if (i != n) continue;
             out = value;
             found = true;
         }
     return found && o.ok;
+}
+bool field(const Json& j, const Span& v, const char* name, Span& out) {
+    return field_named(j, v, name, xt::length(name), out);
 }
 bool same_field(const Json& j, const Span& v, const char* name, const char* text) {
     Span f;
@@ -634,6 +640,40 @@ void read_state(Table& t, const char* text, uint32_t n) {
     }
 }
 
+uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, char* out, uint32_t room) {
+    static const char schema[] = "\"open-xy.state\"";
+    Json t(test, 0, n), o(own, 0, m);
+    Span root, before, held, had, key, value, skips, kept = {0, 0};
+    uint32_t version = 0;
+    if (!record(test, n, schema, t, root, version) || version != 1) return 0;
+    if (m) {
+        if (!record(own, m, schema, o, before, version) || version != 1) return 0;
+        if (field(o, before, "numbers", had)) {
+            if (!o.object(had) || !field(t, root, "numbers", held)) return 0;
+            Json each(own, had.at, had.end);
+            each.open('{');
+            while (each.member(key) && each.skip(value))
+                if (!field_named(t, held, own + key.at, key.end - key.at, value)) return 0;
+        }
+        if (!field(o, before, "skipped", kept)) kept.at = kept.end = 0;
+    }
+    Out to = {out, 0, room};
+    const bool some = kept.end != kept.at;
+    if (field(t, root, "skipped", skips)) {
+        to.put(test, 0, skips.at);
+        if (some) to.put(own, kept.at, kept.end);
+        else to.put("{}");
+        to.put(test, skips.end, n);
+    } else {
+        to.put(test, 0, root.end - 1);
+        if (some) {
+            to.put(",\"skipped\": ");
+            to.put(own, kept.at, kept.end);
+        }
+        to.put(test, root.end - 1, n);
+    }
+    return to.n <= room ? to.n : 0;
+}
 bool starts_held(const char* text, uint32_t n) {
     Json j(text, 0, n);
     Span root, v;

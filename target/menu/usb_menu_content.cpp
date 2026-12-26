@@ -1,5 +1,6 @@
 // XY Forever USB service (usb_menu.hpp): The content switch and config jobs; durable content intent (menu/service startup).
 #include "menu/usb_menu_content.hpp"
+#include "menu/usb_menu_workspace.hpp"
 #include "menu/usb_menu_recovery.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "content/stock_recovery.hpp"
@@ -590,8 +591,10 @@ void recovery_turn() {
         recovery_pending = 1;
         recovery_scan = 0;
     }
-    if (!recovery_pending) return;
+    if (!recovery_pending && !test_mods_wait()) return;
     if (closing || uploading() XYF_OR_MTP_BUSY || !menu_link::usb_idle() || view != xyf::menu::storage_ready) return;
+    test_mods_turn(); // the owner's mods first: a host may read and change them once this check ends
+    if (!recovery_pending || job_state == job_busy) return;
     ContentSlot& c = cslot();
     if (!recovery_scan) {
         if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok) return;

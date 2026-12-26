@@ -68,6 +68,7 @@ once. Add `--persist` to save it as the startup firmware. From outside the check
 | `xyf dev BUILD` | Boot once; the next plain power-on returns to your saved setup. |
 | `xyf dev --persist BUILD` | Save it as the firmware that starts, verify it, then boot it ([details](../persistent-boot.md)). |
 | `xyf add open-xy.zip` | Add a builder ZIP from open-xy.com to the library (`--name`, `--replace ID`); one that loads mods updates the one there. |
+| `xyf dev open-xy.zip` | Try a builder ZIP once with only its own mods; the ones on the OP-XY are back at the next start. |
 | `xyf dev path/to/os.ldr` | Any full firmware image. One that isn't an Open-XY build boots as given, with no content changes. |
 | `xyf menu` | Restart the OP-XY into the XY Forever menu. |
 | `xyf logs` | Copy the OS's logs and XY Forever's reports into `./xyf-logs` and print the newest OS log's tail. |

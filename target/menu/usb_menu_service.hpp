@@ -241,6 +241,10 @@ uint32_t setup_store(bool done);
 // workspace_needs_swap checks if workspaces is enabled and workspace-state.json does not match id.
 uint32_t workspace_swap(const char* target);
 bool workspace_needs_swap(const char* id);
+// the mods of a build tried once (usb_menu_test_mods.cpp). test_mods_in: they are in the place of the owner's.
+// test_mods_swap starts the job that puts the owner's back, then with test the test's in; not_found: nothing to do.
+bool test_mods_in();
+uint32_t test_mods_swap(bool test);
 // the boot plan (xyf_mods_io's converge sequence). plan_progress: its step (1-based) of steps and the step's
 // label, which every job.status reply carries (0, 0, "": no plan runs). The pack steps (pack_plan.hpp;
 // usb_menu_pack_plan.cpp): pack_scan reads the packs on the device into a (s_ok, or the failed request's status;

@@ -66,7 +66,8 @@ For both 1.2.1 paths, `adopt_uninstall_tidy` accepts the official state or the i
 for the exact stock entry just restored. It checks the official paths and catalog and removes
 non-official regular files outside protected user and DLC areas. This includes extra files added
 by other tools. It leaves links and removes a folder left or found empty: the factory set has none.
-The target workspace is restored before parked workspaces are removed. The manager tree includes
+The target workspace is restored before parked workspaces are removed, and the owner's mods before the folder that holds
+them during [a test](../architecture/boot/dev-mods.md). The manager tree includes
 other firmware, disabled packs, uploads and recovery. Active packs stay in place with their current
 file modes. The real bootloader is untouched.
 

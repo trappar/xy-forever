@@ -348,16 +348,16 @@ def plan(dev, mods):
     return {i: d for i, d in mods.items() if i not in held}, {i: d for i, d in mods.items() if i not in last}, last
 
 
-def send(dev, mods):
-    """Writes each package ({mod ID: bytes}) that the OP-XY doesn't hold already. (ok, line)."""
-    code, entries = unless_busy(dev, lambda: dev.list_dir(MODULES))
+def send(dev, mods, modules=MODULES):
+    """Writes each package ({mod ID: bytes}) that the OP-XY doesn't hold already in the folder modules. (ok, line)."""
+    code, entries = unless_busy(dev, lambda: dev.list_dir(modules))
     if code and code != P.ids.S_NOT_FOUND:
-        return False, 'open-xy/modules could not be read (%s)' % device_jobs.plain(code)
+        return False, '%s could not be read (%s)' % (modules.removeprefix('/yaffs2/'), device_jobs.plain(code))
     held = {} if code else {raw: size for kind, size, raw in entries if kind == 0}
     sent = 0
     for mod_id, data in sorted(mods.items()):
         name = mod_id + '.xymod'
-        path = MODULES + '/' + name
+        path = modules + '/' + name
         if held.get(name.encode()) == len(data) and host_write.holds(dev, path, data) == (0, True):
             continue
         code = host_write.put(dev, data, path, say=lambda _: None)

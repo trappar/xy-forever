@@ -32,7 +32,8 @@ enum SaveStage : uint32_t {
     sv_workspace, // per-firmware workspace swap for sv.target
     sv_version, // firmware.version says sv.target's
     sv_mods, // Open-XY's mods switched in its settings.json, after the pack steps
-    sv_mods_saving
+    sv_mods_saving,
+    sv_test_mods // the mods swapped for those of the build tried once, or back
 };
 // The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
 // record step (length bytes in io.buffer).
@@ -57,6 +58,7 @@ struct Save {
     uint32_t migrated, verified, waiting; // waiting: no factory set saved, so no firmware import in this plan
     uint32_t unsaved, import_job; // why_import: no factory set saved yet; its import's job (0: not started)
     uint32_t ws_done; // workspace swap completed (or skipped) for this converge sequence
+    uint32_t tm_done; // the same for the mods of a build tried once
     uint32_t os_done, os_marked; // firmware.version the same; a boot once's: no fingerprint while it is another's
     // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
     // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
@@ -179,6 +181,7 @@ static const char unread_content[] = "Can't read the content.",
                   no_setup[] = "The setup can't start: the next start tries again.",
                   unsaved_packs[] = "Can't save the content packs.", unsaved_mods[] = "Can't save the mods.",
                   no_answer[] = "Storage doesn't answer.", no_workspace[] = "Can't switch the workspace.",
+                  no_test_mods[] = "Can't switch to the other mods.",
                   unsaved_factory[] = "Can't save the factory content.",
                   goes_on[] = "Stopped: the next start goes on from here.";
 // STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
@@ -1224,12 +1227,26 @@ uint32_t version_step() {
     } else sv.os_done = 1;
     return code == s_ok ? job_begin(sv_version) : 0u;
 }
+// The mods sv.target starts with, once: a build of xyf dev that loads them has its own set (usb_menu_test_mods.cpp), and
+// whatever else starts has the owner's. Last, so that a plan that ends before its boot rarely has swapped them.
+uint32_t test_mods_step() {
+    const uint32_t i = index_of(sv.target);
+    const bool test = sv.why == why_once && xg::same(sv.target, "xyf-dev") && i != ~0u &&
+                      (xyf_boot::catalog()->items[i].flags & xyf::catalog::flag_loader);
+    const uint32_t code = usb_menu::test_mods_swap(test);
+    if (code == xyf::usbp::s_busy) return moved(false);
+    if (code != s_ok && code != xyf::usbp::s_not_found) return fail_code(code, no_test_mods);
+    sv.tm_done = 1;
+    return code == s_ok ? job_begin(sv_test_mods) : 0u;
+}
 // What a boot of sv.target needs besides its content. False: a step of it runs (draw: as pump).
 bool boot_ready(uint32_t& draw) {
     if (sv.target[0] && !sv.ws_done) draw = workspace_step();
     if (sv.target[0] && !sv.ws_done) return false;
     if (sv.target[0] && !sv.os_done) draw = version_step();
-    return !sv.target[0] || (sv.os_done && sv.stage != sv_version);
+    if (sv.target[0] && (!sv.os_done || sv.stage == sv_version)) return false;
+    if (sv.target[0] && !sv.tm_done) draw = test_mods_step();
+    return !sv.target[0] || (sv.tm_done && sv.stage != sv_test_mods);
 }
 // One step of the converge sequence (as pump; every storage request bounded by the file client, jobs in slices): the
 // plan's operations in order (switch, record with the default), each a job that already skips what is done, on the
@@ -1443,6 +1460,13 @@ uint32_t converge_follow() {
         sv.stage = sv.why == why_once ? sv_record : sv_mark;
         return 1;
     }
+    case sv_test_mods: {
+        const JobNow job = job_poll();
+        if (job == job_runs) return moved(false);
+        if (job != job_done) return fail(no_test_mods);
+        sv.stage = sv.why == why_once ? sv_record : sv_mark;
+        return 1;
+    }
     case sv_version:
         if (job_poll() == job_runs) return moved(false);
         sv.stage = sv.why == why_once ? sv_record : sv_mark;
@@ -1499,6 +1523,7 @@ void window_follow() {
     case sv_once_mark:
     case sv_workspace:
     case sv_version:
+    case sv_test_mods:
     case sv_mark:
     case sv_marking: usb_menu::window_keep(); break;
     default: usb_menu::window_release();

@@ -417,23 +417,23 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
 # -- xyf dev --------------------------------------------------------------------------------------------
 def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     """Check one build (folder, os.ldr, or Open-XY .zip), then try it once or save it as the startup firmware."""
-    from xy_forever import dev_entry, dev_persist, device_jobs, open_xy_mods, open_xy_zip
+    from xy_forever import dev_entry, dev_mods, dev_persist, device_jobs, open_xy_mods, open_xy_zip
 
     persist = getattr(args, 'persist', False)
     watch = getattr(args, 'watch', False)
-    mods, numbers = {}, {}
+    mods, numbers, loader = {}, {}, None
     try:
         if not watch and open_xy_zip.is_zip_path(folder):
             bundle = open_xy_zip.parse_zip(folder)
             image, content, kind = bundle.os_ldr, bundle.content, dev_entry.KIND_OPEN_XY
-            mods, numbers = bundle.mods, bundle.numbers
+            mods, numbers, loader = bundle.mods, bundle.numbers, bundle.loader
         else:
             image, content = dev_entry.read_build(folder, persist=persist, watch=watch)
             dev_entry.check_image(image)
             kind = dev_entry.entry_kind(image, content, args.stock_os or default_stock(), args.sdk or Path.cwd())
         if persist and content and 'op1_factory.json' not in content:
             raise Refused('a persistent build with content requires content/op1_factory.json')
-        files = dev_entry.entry_files(image, content, kind)
+        files = dev_entry.entry_files(image, content, kind, loader=loader)
     except (Refused, OSError) as error:
         out('xyf dev: refused: %s' % error)
         return 2
@@ -443,15 +443,22 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     def work(dev, detail):
         before = os_log_names(dev)
         first = not persist and dev_entry.preflight(dev, kind=kind)
-        if mods:  # before the build, which boots as soon as it is on the OP-XY
+        # The mods before the build, which boots as soon as it is on the OP-XY
+        steps = ()
+        if loader and not persist and dev_mods.apart(dev):
+            data = dev_mods.settings(dev, mods)
+            steps = (
+                lambda: open_xy_mods.send(dev, mods, dev_mods.MODULES),
+                lambda: dev_mods.turn_on(dev, mods, numbers, data),
+            )
+        elif mods:
+            if not persist:
+                out('xyf dev: the mods in this ZIP stay on after the test. %s' % UPDATE_FIRMWARE)
             open_xy_mods.check(dev, mods)
-            phases = device_jobs.Phases(out, 'xyf dev', detail)
-            for step in (
-                lambda: open_xy_mods.send(dev, mods),
-                lambda: open_xy_mods.enable(dev, mods, numbers),
-            ):
-                if not phases.run('mods', step):
-                    return 1
+            steps = (lambda: open_xy_mods.send(dev, mods), lambda: open_xy_mods.enable(dev, mods, numbers))
+        phases = device_jobs.Phases(out, 'xyf dev', detail)
+        if not all(phases.run('mods', step) for step in steps):
+            return 1
         if persist:
             code = dev_persist.run(dev, image, content, kind, out, detail)
         else:

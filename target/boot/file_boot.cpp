@@ -12,6 +12,7 @@
 #include "boot/library.hpp"
 #include "boot/converge.hpp" // the fingerprint a plain power-on compares (a_converge)
 #include "content/workspace.hpp" // per-firmware workspace state
+#include "content/open_xy_mods.hpp" // where the owner's mods are kept during a test
 #include "records/job_journal.hpp"
 #include "records/state_write.hpp"
 #include "link/storage_server.hpp" // a serves b's file requests in this session
@@ -343,6 +344,10 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
         if (lib.entries[i].inbox) doubt |= xc::doubt_firmware;
     if (a_present(storage, xyf::journal::path) || a_present(storage, xyf::journal::old)) doubt |= xc::doubt_job;
     if (lib.content.kind == xyf::content::switching) doubt |= xc::doubt_switching;
+    if (const U32 own = storage.direct_opendir(xyf::open_xy::own_folder)) {
+        doubt |= xc::doubt_mods;
+        storage.direct_closedir(own);
+    }
     const int32_t def = xyf::library::find(lib, lib.state.default_id);
     if (def < 0) doubt |= xc::doubt_default;
     else if (lib.entries[def].content_missing) doubt |= xc::doubt_content; // another entry's content, booted once
