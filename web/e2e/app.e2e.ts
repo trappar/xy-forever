@@ -775,6 +775,8 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
     const mods = page.getByTestId('mods');
     await expect(mods.getByTestId('drop-zone')).toContainText('No mods yet.');
     await expect(mods.getByRole('table')).toHaveCount(0);
+    const zoneHeight = async () => (await mods.getByTestId('drop-zone').boundingBox())!.height;
+    expect(await zoneHeight()).toBeGreaterThan(150);
 
     // after a start of Open-XY that had no room for one of them
     const dust = xymod('dust', { name: 'Dust', version: 'v1.2', kind: 'effect' });
@@ -791,6 +793,7 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
       timeout: 20_000,
     });
     await expect(row('dust')).toContainText('effect');
+    expect(await zoneHeight()).toBeLessThan(70); // with mods, one row
     await expect(row('halo').locator('[data-problem]')).toHaveCount(0);
 
     // a switch: saved alone, the rest of the file kept; what the last start said no longer holds
@@ -808,6 +811,38 @@ test('Mods: listed with why one did not load, switched in settings.json, added s
     await expect(mods.getByRole('switch', { name: 'Silt on' })).toBeChecked();
     expect(readFileSync(join(folder, 'modules/silt.xymod')).equals(silt)).toBe(true);
     expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: false }, silt: { enabled: true } } });
+
+    // the filters: by arrow keys too; "On only" keeps what is switched off there until another is picked
+    const show = mods.getByRole('radiogroup', { name: 'Show' });
+    const ids = () => mods.locator('[data-mod]').evaluateAll((all) => all.map((tr) => tr.getAttribute('data-mod')));
+    const kinds = mods.getByRole('columnheader', { name: 'Kind' });
+    expect(await ids()).toEqual(['halo', 'silt', 'dust']); // a synth, a drum, an effect
+    await expect(kinds).toBeVisible();
+    await show.getByRole('radio', { name: 'Drums' }).click();
+    expect(await ids()).toEqual(['silt']);
+    await expect(kinds).toHaveCount(0); // all one kind
+    await expect(row('silt').locator('td')).toHaveCount(1);
+    await page.keyboard.press('ArrowRight', { delay: 50 }); // (Radix picks while the key is down)
+    await expect(show.getByRole('radio', { name: 'Samplers' })).toBeChecked();
+    await expect(mods.getByTestId('mods-listed')).toHaveText('No mods of this kind.');
+    await expect(mods.getByRole('table')).toHaveCount(0);
+    await show.getByRole('radio', { name: 'On only' }).click();
+    expect(await ids()).toEqual(['silt', 'dust']);
+    await expect(kinds).toBeVisible();
+    await mods.getByRole('switch', { name: 'Silt on' }).click();
+    await expect(mods.getByRole('switch', { name: 'Silt on' })).not.toBeChecked();
+    expect(await ids()).toEqual(['silt', 'dust']);
+    await show.getByRole('radio', { name: 'Synths' }).click();
+    expect(await ids()).toEqual(['halo']);
+    // a file added that the filter would hide brings back All
+    await mods.getByRole('button', { name: 'Close' }).click();
+    await mods
+      .getByTestId('drop-zone')
+      .locator('input[type=file]')
+      .setInputFiles([file('silt.xymod', silt)]);
+    await expect(mods.getByTestId('mods-status')).toHaveText('silt.xymod is on your OP-XY.');
+    await expect(show.getByRole('radio', { name: 'All' })).toBeChecked();
+    await expect(mods.getByRole('switch', { name: 'Silt on' })).toBeChecked();
 
     // two unfinished starts, two crashes, or both keep every mod off: the button deletes what does, and nothing else
     const record = (schema: string, more: object) =>

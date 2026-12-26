@@ -22,6 +22,40 @@ export const useOldMods = (enabled: boolean) =>
     queryFn: async ({ signal }) => findOldMods(device(), await oldModList(), { signal }),
   });
 
+/** What the Mods page can list, in the order and by the names of the menu's Mods page; kind: the manifest's. */
+export const MOD_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'on', label: 'On only' },
+  { id: 'synths', label: 'Synths', kind: 'synth' },
+  { id: 'drums', label: 'Drums', kind: 'drum' },
+  { id: 'samplers', label: 'Samplers', kind: 'sample' },
+  { id: 'effects', label: 'Effects', kind: 'effect' },
+  { id: 'players', label: 'Players', kind: 'player' },
+  { id: 'extensions', label: 'Extensions', kind: 'extension' },
+] as const satisfies readonly { id: string; label: string; kind?: string }[];
+export type ModFilter = (typeof MOD_FILTERS)[number]['id'];
+
+/** Whether filter lists mod. kept: the mods switched off since "on" was picked, which stay until another is. */
+export function modListed(
+  filter: ModFilter,
+  mod: InstalledMods['files'][number],
+  on: ReadonlySet<string>,
+  kept: ReadonlySet<string>,
+): boolean {
+  if (filter === 'on') return on.has(mod.id) || kept.has(mod.id);
+  const chosen = MOD_FILTERS.find(({ id }) => id === filter)!;
+  return !('kind' in chosen) || mod.kind === chosen.kind;
+}
+
+/** The mods by kind, in the filters' order (a kind not known, or a file that can't be read, last), then name. */
+export function modsInOrder(files: InstalledMods['files']): InstalledMods['files'] {
+  const kinds: string[] = MOD_FILTERS.flatMap((filter) => ('kind' in filter ? [filter.kind] : []));
+  const place = (kind: string): number => (kinds.includes(kind) ? kinds.indexOf(kind) : kinds.length);
+  return files.toSorted(
+    (a, b) => place(a.kind) - place(b.kind) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+  );
+}
+
 /** Switches shown and not sent yet, by mod. */
 let unsent = new Map<string, boolean>();
 /** The settings shown before the first switch in unsent: what the OP-XY has once every earlier save is done. */
