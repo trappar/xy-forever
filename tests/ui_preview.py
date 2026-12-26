@@ -531,7 +531,7 @@ def product_previews(lib, fb, out=None, small=None):
         (
             'drive',
             b'',
-            b'A system file or folder is missing or wrong.',
+            b'Some system files are missing or wrong.',
             b'Reinstall OP-XY 1.2.1: hold COM at power-on.',
             b'',
         ),

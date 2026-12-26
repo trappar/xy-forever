@@ -66,7 +66,7 @@ changing anything. If one is damaged, it stops, says so and shows what it can re
   Delete it and try again with a fresh copy.
 - **Not enough space**, or **the last content change isn't finished**: do what the line under it says, then
   open the page again to recheck.
-- **A system file or folder is missing or wrong** means uninstall stopped before changing anything. Reinstall the
+- **Some system files are missing or wrong** means uninstall stopped before changing anything. Reinstall the
   official OS 1.2.1 from [teenage engineering's recovery menu](#the-last-resort) instead.
 - **There is no OS to restore** means uninstall can’t proceed. You can keep using XY Forever
   and [add missing recovery files](website.md#stock-recovery) later.

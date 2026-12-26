@@ -108,7 +108,7 @@ static void content_say(ContentSlot& c, bool force) {
             const bool stored = c.job.error == xc::e_content && c.job.code == xc::r_stored;
             say("Content switch FAILED.", c.job.detail,
                 stored ? "A file is missing or damaged. Add its .tfw again." : "Pick it as startup again to repair.");
-            content_text(c, stored ? "A factory file is bad or missing: add its .tfw again." :
+            content_text(c, stored ? "Factory files are bad or missing: add the .tfw again." :
                                      "Installing content failed: boot again to repair it.");
         }
         return;

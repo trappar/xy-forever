@@ -110,7 +110,7 @@ static void uninstall_says(UninstallJob& u, U32 code) {
             step < un_restore ? "The last content change isn't finished." : end_text(u, "Can't restore ", "'s files.");
         u.said_next = "Boot first, then uninstall.";
     } else if (step < un_check && (code == P::s_refused || code == P::s_not_found)) {
-        u.said_end = "A system file or folder is missing or wrong.";
+        u.said_end = "Some system files are missing or wrong.";
         u.said_next = "Reinstall OP-XY 1.2.1: hold COM at power-on.";
     } else if (step < un_restore && none && code != P::s_storage) {
         u.said_end = u.os ? "OP-XY 1.2.1's factory files are missing." : "There is no OS to restore.";

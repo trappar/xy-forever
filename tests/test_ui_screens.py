@@ -305,6 +305,7 @@ class FitTest(unittest.TestCase):
         whole message fits the bottom line in the body face."""
         wrong = re.compile(
             r'\b(cannot|could not|unable|FAILED|firmwares|OSes|MB)\b|!$|[a-z)]\. [A-Z]|failed: [A-Z][a-z]|Failed: '
+            r'|^A (?!lost)'  # the processor's name to ui::plain: its capital stays
         )
         width = P.build().ui_width
         lines = [s for s in screen_texts() if not self.NOT_A_LINE.search(s)]
