@@ -12,8 +12,8 @@ Part of [XY Forever goals](../GOALS.md).
    ([the shape](decisions.md#shape-and-stock-code)): add, update or remove firmware, mods and
    other files.
 5. **Official updates without losing anything.** Installing an official
-   firmware file such as 1.2.5 updates the OS and the content (the companion chips: planned). XY Forever and the
-   dev menu stay available.
+   firmware file such as 1.2.5 or 1.2.6 updates the OS and the content (the companion chips: planned). It runs on
+   the 1.2.1 bootloader, so XY Forever and the dev menu stay available.
 6. **Everything the stock bootloader does,** including installing content packs (new in 1.2.5).
 7. **Mods,** as [a manager for Open-XY](decisions.md#open-xy-and-mods): the web app lists, adds and switches loadable
    mods; the menu lists and switches them.
