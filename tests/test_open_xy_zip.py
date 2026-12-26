@@ -17,7 +17,7 @@ import pytest
 from sim_base import UNAVAILABLE, stock
 from test_ldr import image
 
-from xy_forever import dev_entry, open_xy_mods, open_xy_zip, package_records, xyf, xyf_entry
+from xy_forever import dev_entry, open_xy_mods, open_xy_zip, package_records, package_store, xyf, xyf_entry
 from xy_forever.common import sha256_hex
 from xy_forever.transport import unless_busy
 from xyf_dev import sim
@@ -217,6 +217,27 @@ def test_the_entry_a_loader_build_updates():
     ran.append(b'status-audio.json')
     assert pick(**others, previous=entry()) == 'previous'
     assert pick(**others, previous=entry(), a=entry('yes')) == 'a'
+
+
+def test_a_choice_is_stored_once_the_op_xy_says_so():
+    replies = []
+
+    class Dev:
+        t = SimpleNamespace(pause=lambda _seconds: None)
+
+        def call(self, _kind, _request):
+            code, saving = replies.pop(0) if len(replies) > 1 else replies[0]
+            return code, struct.pack('<5I', 2, 1, 0, 0, saving) + b'\0\0\0'
+
+    for given, ok in (
+        ([(0, 0)], True),
+        ([(0, 1), (host.P.ids.S_BUSY, 0), (0, 1), (0, 0)], True),
+        ([(0, 1), (0, 2)], False),  # its writes failed
+        ([(0, 1)], False),  # never written
+        ([(host.P.ids.S_BUSY, 0)], False),
+    ):
+        replies[:] = given
+        assert open_xy_zip._stored(Dev())[0] is ok, given
 
 
 class TestXyfAddAndDevZip(unittest.TestCase):
@@ -502,6 +523,98 @@ class TestOpenXyZipSim(unittest.TestCase):
         self.assertEqual(base, 'opxy-121')
         self.assertNotIn(entry_id, packs)
         self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+
+    @pytest.mark.gate
+    def test_a_cut_before_each_step_of_an_update_is_finished_by_the_next(self):
+        """Kept: what the OP-XY has stored when the power goes, which only the menu's own deferred writes show."""
+        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='xyf-cut-sim-'))
+        seeded = sim.seed(Path(tmp) / 'seed')
+        base_dir = seeded / 'xy-forever/firmware/opxy-121'
+        official = hashlib.sha256((seeded / 'content/op1_factory.json').read_bytes()).hexdigest()
+        (base_dir / 'content.sha256').write_text('%s  op1_factory.json\n' % official)
+        (base_dir / 'firmware.version').write_text('1.2.1\n')
+        mods = {'modules/%s.xymod' % i: xymod(i) for i in ('dust', 'silt')}
+        builds = []
+        for word in (b'\1', b'\2'):
+            os_ldr = image([(4, dev_entry.ENTRY_POINT, 4, 0, word + bytes(3))], dev_entry.ENTRY_POINT)
+            loader = {**mods, 'settings.json': mod_settings('dust', 'silt')}
+            data = open_xy_bundle_bytes(os_ldr, {'op1_factory.json': b'{"b":"%x"}\n' % word[0]}, loader=loader)
+            builds.append(open_xy_zip.parse_zip_bytes(data))
+        s = sim.Simulator(seeded, Path(tmp) / 'bootpart.bin', log=Path(tmp) / 'sim.log').start()
+        self.addCleanup(s.stop)
+        dev = host.Device(host.TcpPort(s.address), on_log=None)
+        self.addCleanup(dev.t.close)
+        self.assertEqual(dev.hello()[0], 0)
+        s.settle()
+        entry_id = 'user-open-xy'
+        entry = seeded / 'xy-forever/firmware' / entry_id
+        settings, silt = seeded / 'open-xy/settings.json', seeded / 'open-xy/modules/silt.xymod'
+        self.assertEqual(open_xy_zip.add_bundle(dev, builds[0], out=str), 0)
+        self.assertTrue(open_xy_zip._prepare(dev, entry_id)[0])
+        self.assertTrue(open_xy_zip._stored(dev)[0])
+
+        def cut(owner, name, nth=1):
+            """The link goes before owner.name's nth call."""
+            real, left = getattr(owner, name), [nth]
+
+            def call(*args, **kwargs):
+                left[0] -= 1
+                if left[0] == 0:
+                    raise OSError('cut')
+                return real(*args, **kwargs)
+
+            return mock.patch.object(owner, name, call)
+
+        steps = [
+            (open_xy_mods, 'send'),
+            (open_xy_zip, '_prepare'),
+            (package_store.Session, 'publish'),
+            (package_store.Session, 'rename', 1),
+            (package_store.Session, 'rename', 2),
+            (open_xy_mods, 'keep_numbers'),
+            (open_xy_mods, '_forget_starts'),
+            (open_xy_mods, '_start_settings'),
+            (open_xy_mods, 'enable'),
+            (open_xy_mods, 'send', 2),
+        ]
+        config = seeded / 'xy-forever/config.json'
+        set_startup = dev.set_startup
+
+        def stored():
+            return json.loads(config.read_text())['desired']['base']
+
+        def set_later(chosen, prepare=False):
+            # as an OP-XY does, which has stored the restored firmware as the choice by then
+            if not prepare:
+                s.until(lambda: stored() == 'opxy-121', 'the original OS stored')
+            return set_startup(chosen, prepare)
+
+        dev.set_startup = set_later
+        for n, step in enumerate(steps, 1):
+            with self.subTest(step=step[1:]):
+                bundle = builds[n % 2]
+                # dust is there and off; silt was deleted, its entry still off
+                silt.unlink(missing_ok=True)
+                off = {'schema': 'open-xy.settings', 'schema_version': 1}
+                off['modules'] = {i: {'enabled': False} for i in ('dust', 'silt')}
+                settings.write_text(json.dumps(off))
+                with cut(*step), self.assertRaisesRegex(OSError, 'cut'):
+                    open_xy_zip.add_bundle(dev, bundle, out=str)
+                self.assertEqual(stored(), entry_id, 'what a power cut leaves')
+                self.assertEqual(open_xy_zip.add_bundle(dev, bundle, out=str), 0)
+                self.assertEqual((entry / 'os.ldr').read_bytes(), bundle.os_ldr)
+                self.assertTrue(silt.is_file())
+                on = {i: m['enabled'] for i, m in json.loads(settings.read_text())['modules'].items()}
+                self.assertEqual(on, {'dust': False, 'silt': True})
+                self.assertTrue(open_xy_zip._prepare(dev, entry_id)[0])
+                self.assertTrue(open_xy_zip._stored(dev)[0])
+
+        # one that is never written ends it before anything is replaced
+        lines, before = [], (entry / 'os.ldr').read_bytes()
+        with mock.patch.object(open_xy_zip, '_stored', return_value=(False, 'nothing was replaced')):
+            self.assertEqual(open_xy_zip.add_bundle(dev, builds[1], out=lines.append), 1)
+        self.assertIn('xyf add: nothing was replaced', lines)
+        self.assertEqual((entry / 'os.ldr').read_bytes(), before)
 
 
 if __name__ == '__main__':

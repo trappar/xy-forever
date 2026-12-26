@@ -9,7 +9,7 @@
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { INBOX, firmwareInboxSupported, firmwareTfw, inboxFiles } from './firmware-tfw.ts';
 import { retryBusy, whenFree } from './busy.ts';
-import { configGet, sequenceReport, setStartup } from './config.ts';
+import { configGet, configWritten, sequenceReport, setStartup } from './config.ts';
 import { reducedTfw, repairTfw, storedParts } from './tfw-parts.ts';
 import { asideFolder, sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
@@ -525,6 +525,11 @@ async function addEntry(
         if (!isXyfError(error, 'state', 'not_found')) throw error;
       });
   }
+  // Both choices (the startup firmware, no delete mark) are stored before the upload, which would hold their write back.
+  if (saved && (await configWritten(client, call))?.write !== 'saved')
+    throw new Error(
+      "Your OP-XY couldn't save its startup firmware, so nothing was replaced. Restart it, then try again.",
+    );
   await publishEntry(client, id, files, osLdr, { sender, onProgress, onStage, reportAllBytes, ...call });
   // Otherwise it gets its content when it next starts, as a pick saves it
   const switched = !!plan.restoreBefore && startup === id && (await switchTo('install-content', id)).switched;

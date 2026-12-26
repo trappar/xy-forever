@@ -375,6 +375,24 @@ def _saved(dev):
     return base.decode('ascii'), packs.decode('ascii')
 
 
+def _stored(dev, seconds=30, every=0.2):
+    """Waits until the OP-XY has written its choices (the startup firmware, the delete marks): it takes one at once, but
+    writes it at a quiet moment, about a second later, and not during an upload. Until then a power cut loses it.
+    (ok, line)."""
+    for _ in range(round(seconds / every)):
+        code, body = dev.call(P.ids.CONFIG_GET, struct.pack('<I', 2))
+        if code not in (0, P.ids.S_BUSY):
+            return False, 'the startup firmware could not be read (%s)' % device_jobs.plain(code)
+        saving = 1 if code else struct.unpack_from('<I', body, 16)[0]
+        if saving != 1:
+            break
+        device_jobs.transport.pause(dev.t, every)
+    return (
+        saving == 0,
+        "the OP-XY couldn't save its startup firmware, so nothing was replaced: restart it, then try again",
+    )
+
+
 def _keep(dev, entry_id, base, packs):
     """Takes entry_id's delete mark away: the next start would delete the new build. (ok, line)."""
     kept = []
@@ -539,6 +557,10 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
                 return ok, line
 
             ok = phases.run('restore', restored)
+        if ok and found:
+            ok, line = _stored(dev)
+            if not ok:
+                out('xyf add: ' + line)
         if ok:
 
             def pushed():
