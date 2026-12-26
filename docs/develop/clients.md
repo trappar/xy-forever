@@ -61,6 +61,7 @@ retire one (`mods.apply` at 1.46, `library.set_default` at 1.45, `packs.manage` 
 | 0.4.0 | 1.42 |
 | 0.5.0 | 1.48 |
 | 0.6.0 | 1.56 |
+| 0.7.0 | 1.58 |
 
 ## The protocol
 

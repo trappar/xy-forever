@@ -7,9 +7,9 @@ desktop Chrome or Edge and talks to the OP-XY over USB; nothing is installed on 
 
 ## Connecting
 
-Power on holding ▶ (PLAY) so the XY Forever menu is open, plug in USB, and choose **Connect device**. The first
-time a computer sends a command, the OP-XY asks whether to allow it: press m4 (allow). A browser that has connected
-before connects by itself when the menu opens.
+Power on holding ▶ (PLAY) so the XY Forever menu is open, plug in USB, and choose **Connect device**. If the
+OP-XY asks whether to allow this computer, press m4 (allow). A browser that has connected before connects by itself when
+the menu opens.
 
 While connected, the sidebar shows the pages, the battery, the free space on each of the OP-XY's storages, **system** and
 **user** (named as on [Files](#files)), and **Disconnect**. **Powering your computer** under the battery means the OP-XY
