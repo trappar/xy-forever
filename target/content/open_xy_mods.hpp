@@ -104,6 +104,15 @@ void read_status(Table& t, uint32_t role, const char* text, uint32_t n);
 void status_end(Table& t);
 bool wants_state(const Table& t); // a mod was skipped after a crash and only state.json says which file that was
 void read_state(Table& t, const char* text, uint32_t n);
+// A build tried once (xyf dev) runs on a set of its own in folder, the owner's kept in own_folder meanwhile, its
+// own in test_folder before and after (usb_menu_test_mods.cpp).
+static const char folder[] = "/yaffs2/open-xy", own_folder[] = "/yaffs2/xy-forever/open-xy-own",
+                  test_folder[] = "/yaffs2/xy-forever/open-xy-test";
+// The owner's state.json after that: own's text, with test's entry (test: state.json as the test left it) for each mod
+// that own has no numbers for. One that holds a number of own's (the loader of the test had moved that) is left out, so
+// the owner's loader gives that mod new ones. Bytes in out; 0: own stays as it is (nothing to add; either is damaged or
+// newer; more than Open-XY reads, or than room). m 0: there was none.
+uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, char* out, uint32_t room);
 // Whether the text of logs/starting.json or logs/starting-gui.json (one for each processor; there, n 0: empty) keeps
 // every mod off: two unfinished starts, or a record that can't be read; a newer Open-XY's is not judged. crash.json's:
 // two crashes in a row that Open-XY blames on no mod.

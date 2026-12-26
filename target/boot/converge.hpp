@@ -93,6 +93,7 @@ static inline uint32_t os_version_line(const char* text, char (&line)[os_version
 // the first start, or an older install's menu start: mods_save.ipp cset_due). B converges
 // (Actual::catalog_changed): the switch to the same target runs again. User firmware and the previous OS (their content
 // as found) are never checked; a read that fails is no doubt.
+// doubt_mods: the mods of a build tried once are in the place of the owner's (usb_menu_test_mods.cpp). B swaps them back.
 XYF_SHARED_CONST char mark_path[] = "/yaffs2/xy-forever/converged.json";
 XYF_SHARED_CONST char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
 XYF_SHARED_CONST char mark_schema[] = "xy-forever.converged";
@@ -107,7 +108,8 @@ enum Doubt : uint32_t {
     doubt_content_set = 128,
     doubt_catalog = 256,
     doubt_workspace = 512,
-    doubt_firmware = 1024
+    doubt_firmware = 1024,
+    doubt_mods = 2048
 };
 // the first start's setup (onboarding). Its first write is setup_path with state "running"; its last, after
 // power_on is in settings.json, state "done". Written by the config job as config.json is (a cut leaves the

@@ -243,6 +243,7 @@ void menu_log_jobs() {
                                          "workspace swap"};
     const char* kind = kinds[job_kind < 5 ? job_kind : 0];
     if (job_kind == 1 && cslot().verify_stock) kind = "stock recovery";
+    if (job_kind == 4 && wslot().mods) kind = "mods swap";
     JobView v;
     job_view(v);
     char id[12];

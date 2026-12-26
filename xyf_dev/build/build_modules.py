@@ -17,6 +17,7 @@ USB_MENU_MODULES = (
     'usb_menu_job_slot',
     'usb_menu_content',
     'usb_menu_workspace',
+    'usb_menu_test_mods',
     'usb_menu_adopt',
     'usb_menu_adopt_content',
     'usb_menu_adopt_step',

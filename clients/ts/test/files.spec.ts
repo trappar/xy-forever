@@ -1307,6 +1307,19 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       seed(copy(settings), '{"schema":"open-xy.settings","schema_version":1,"modules":{"stale":{"enabled":true}}}');
       expect(await enableMods(client, ['karplus'], {})).toBe(true);
       expect(read()['modules']).not.toHaveProperty('stale');
+      // A state.json with an entry this client doesn't know, or a newer version's, is whole: an old copy says nothing
+      const seven = new Map([['weave', { pool: 'engine', number: 7, page: 8 } as const]]);
+      for (const [version, later] of [
+        [1, '"later": {"bank": 1}, "weave": {"engine": 4, "page": 9}'],
+        [2, '"later": 1'],
+      ] as const) {
+        const whole = `{"schema":"open-xy.state","schema_version":${version},"numbers":{${later}}}`;
+        seed(state, whole);
+        seed(copy(state), held);
+        await keepNumbers(client, seven, {});
+        expect(readFileSync(host(state), 'utf8')).toBe(whole);
+      }
+      rmSync(host(copy(state)));
       // A state.json the loader set aside as damaged: no number is given out
       rmSync(host(state));
       seed('/yaffs2/open-xy/state.damaged.json', '{');

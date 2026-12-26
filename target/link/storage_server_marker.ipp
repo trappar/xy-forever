@@ -159,6 +159,7 @@ __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marke
 // power cut deletes the old one; then the old one is unlinked (88a01696). Old or new, never neither.
 const U32 yaffs_error = 0x8806f940u;                                  // 889f998c / 889f9982
 const U32 error_noent = 2, error_io = 5, error_exist = 17, error_isdir = 21, error_inval = 22;
+volatile U32 owners_mods_away XYF_DATA = 0; // (crash_moved)
 // outside: as reaches_protected's, for both names.
 U32 rename_now(char* to, bool over, bool outside = false) {
     const char* from = rename_source;
@@ -186,5 +187,6 @@ U32 rename_now(char* to, bool over, bool outside = false) {
         if (!error || error > 0xffffu) error = error_io;
     }
     if (marker && !stat_into(marker_path, marker_record[1])) restore_marker(0x21);
+    if (!error) xyf::open_xy::crash_moved(from, to, owners_mods_away);
     return error;
 }

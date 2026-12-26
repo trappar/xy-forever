@@ -322,8 +322,8 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.verified = sv.migrated = sv.waiting = sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
-    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.os_done = sv.os_marked = sv.late = sv.held = sv.freed =
-        sv.followed = sv.unrepaired = sv.fresh = sv.settle_units = 0;
+    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.tm_done = sv.os_done = sv.os_marked = sv.late = sv.held =
+        sv.freed = sv.followed = sv.unrepaired = sv.fresh = sv.settle_units = 0;
     sv.plan_steps = sv.step_now = 0; // the last sequence's: factory_save counts a step before any scan sets them
     sv.mods = 0;
     // the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in

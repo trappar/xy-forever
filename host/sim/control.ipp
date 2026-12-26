@@ -92,6 +92,14 @@ std::string command(const std::string& line, bool& quit, int client) {
         snprintf(text, sizeof(text), "{\"ok\": true, \"words\": [%u, %u, %u, %u]}", w[0], w[1], w[2], w[3]);
         return text;
     }
+    if (n == 3 && !strcmp(verb, "poke") && (!strcmp(name, "a") || !strcmp(name, "b"))) { // poke a|b ADDR WORD: SDRAM
+        unsigned word = 0;
+        const long long at = value - 0x80000000ll;
+        if (at < 0 || at > 0x10000000ll - 4 || sscanf(line.c_str(), "poke %*s %*d %u", &word) != 1)
+            return "{\"ok\": false, \"error\": \"poke: SDRAM ADDR WORD\"}";
+        memcpy(sdram_view[name[0] == 'b'] + at, &word, 4);
+        return "{\"ok\": true}";
+    }
     if (n == 1 && !strcmp(verb, "partition")) return partition_json(); // the active boot partition, opened (boot.cpp)
     if (n == 1 && !strcmp(verb, "unplug")) { // the cable out and in: a bus reset (host/sim/stock.cpp)
         shared->usb_bus_resets.fetch_add(1);

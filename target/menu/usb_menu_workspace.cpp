@@ -8,7 +8,8 @@
 #include "menu/usb_menu_stream.hpp"
 namespace usb_service {
 // Pure rename(..., over=false) swaps of the workspace files (xw::file_names) between /fat32/projects/ and
-// /fat32/xy-forever/workspaces/<id>/, journaled in /yaffs2/xy-forever/workspace-state.json.
+// /fat32/xy-forever/workspaces/<id>/, journaled in /yaffs2/xy-forever/workspace-state.json. The same job swaps the mods of
+// a build tried once (ws_mods: usb_menu_test_mods.cpp).
 
 const U32 ws_kind = 4;
 static_assert(sizeof(WorkspaceSlot) < 0x10000u, "workspace swapper fits in config slot region");
@@ -21,6 +22,7 @@ enum WorkspaceStep : U32 {
     ws_park_file,
     ws_restore_dir,
     ws_restore_file,
+    ws_mods,
     ws_close,
     ws_closing,
     ws_ended
@@ -76,8 +78,7 @@ static int ws_rename(ContentIo& io, const char* from, const char* to) {
         return -1;
     return io.rename(from, to, false);
 }
-// 0 present, 1 ENOENT, -1 error.
-static int ws_stat_present(ContentIo& io, const char* p) {
+int ws_there(ContentIo& io, const char* p) {
     if (io.link || !storage_server::valid_path(p)) return -1;
     uint8_t record[file_client::record_bytes];
     const file_client::Reply r = file_client::stat(p, record);
@@ -93,11 +94,10 @@ static void workspace_finish_now(WorkspaceSlot& w, U32 error, U32 code) {
     job_finish(w.ended_ms);
 }
 
-U32 workspace_begin(const char* target, bool only_if_exists) {
+static U32 ws_begin(const char* target) {
     stop_idle_gc();
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (!a_serving()) return P::s_link;
-    if (!xw::valid_id(target)) return P::s_bad_request;
     const U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok) return code;
     WorkspaceSlot& w = wslot();
@@ -105,7 +105,7 @@ U32 workspace_begin(const char* target, bool only_if_exists) {
     w.put.step = 0;
     w.step = ws_read;
     w.length = w.error = w.code = w.which = 0;
-    w.only_if_exists = only_if_exists ? 1u : 0u;
+    w.only_if_exists = w.mods = w.swap = w.to_test = 0;
     w.write_next = ws_close;
     xw::copy_id(w.target, target);
     w.from[0] = w.to[0] = w.text[0] = 0;
@@ -115,6 +115,22 @@ U32 workspace_begin(const char* target, bool only_if_exists) {
     job_state = job_busy;
     job_usb = 0;
     return P::s_ok;
+}
+U32 workspace_begin(const char* target, bool only_if_exists) {
+    if (!xw::valid_id(target)) return P::s_bad_request;
+    const U32 code = ws_begin(target);
+    if (code == P::s_ok) wslot().only_if_exists = only_if_exists ? 1u : 0u;
+    return code;
+}
+U32 test_mods_begin(bool test) {
+    const U32 code = ws_begin(test ? "test-mods" : "own-mods");
+    if (code != P::s_ok) return code;
+    WorkspaceSlot& w = wslot();
+    w.mods = 1;
+    w.to_test = test ? 1u : 0u;
+    w.write_next = ws_mods;
+    w.step = ws_enter_write;
+    return code;
 }
 
 static void workspace_step(WorkspaceSlot& w) {
@@ -236,7 +252,7 @@ static void workspace_step(WorkspaceSlot& w) {
             break;
         }
         const char* live = xw::live_files[w.which];
-        const int st = ws_stat_present(w.io, live);
+        const int st = ws_there(w.io, live);
         if (st < 0) break;
         if (st == 1) { // ENOENT: normal, skip
             ++w.which;
@@ -267,7 +283,7 @@ static void workspace_step(WorkspaceSlot& w) {
         }
         char parked[file_engine::max_path];
         if (!xw::parked_file(parked, sizeof(parked), w.to, w.which)) break;
-        const int st = ws_stat_present(w.io, parked);
+        const int st = ws_there(w.io, parked);
         if (st < 0) break;
         if (st == 1) { // ENOENT: normal, skip
             ++w.which;
@@ -278,6 +294,12 @@ static void workspace_step(WorkspaceSlot& w) {
             ++w.which;
             return;
         }
+        break;
+    }
+    case ws_mods: {
+        const int r = test_mods_step(w);
+        if (!r) return;
+        if (r > 0) w.step = ws_close;
         break;
     }
     case ws_close:

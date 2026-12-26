@@ -84,4 +84,5 @@ Same on A and B (separate SDRAM). Evidence for the free gap and the hand-off: [a
 | `0x8ac08000..0x8ac10000`, `0x8ac40000..0x8b000000` | unused | |
 | `0x8b000000..0x8b800000` | B's job region: 64 KiB state, then the jobs' work; the menu log and the MTP session's state (64 KiB) at the top | `cold_layout.hpp`, `usb_menu_job_slot.hpp`, `check_memory_map` |
 | `0x8b800000..0x8c000000` | our scratch, catalog, USB frames, staging (B 7 MiB image buffer), reboot marker `0x8bfff000` | |
+| `0x8bfff800`, `0x800c1000` | not ours: Open-XY's crash record (standard, full memory), kept over a reset for its next start; cleared after [a test](../architecture/boot/dev-mods.md) | `content/open_xy_crash.hpp` |
 | `0x8c000000..0x8c03c000` | B's framebuffer | |

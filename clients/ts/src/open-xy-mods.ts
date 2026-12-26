@@ -218,14 +218,26 @@ const STOCK_PAGES = new Set([2, 7, 21]);
 const FIRST_PAGE = 84;
 const PAGES = 119;
 
+type Fields = Readonly<Record<string, (value: unknown) => boolean>>;
+const isHeld = (n: unknown): boolean => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 255;
+const NUMBER_FIELDS: Fields = { engine: isHeld, effect: isHeld, player: isHeld, page: isHeld };
+const SKIP_FIELDS: Fields = {
+  crc32: (value) => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value),
+  reason: (value) => typeof value === 'string' && /^[a-z0-9-]{1,23}$/.test(value),
+};
+/** The names of an entry's fields that this client knows; null: one has a value it can't have. */
+function knownFields(entry: unknown, fields: Fields): string[] | null {
+  const names = isObject(entry) ? Object.keys(fields).filter((name) => Object.hasOwn(entry, name)) : [];
+  return names.every((name) => fields[name]!((entry as Json)[name])) ? names : null;
+}
+
 /** An entry of state.json's or layout.json's numbers, or null. */
 function modNumbers(entry: unknown): ModNumbers | null {
-  if (!isObject(entry)) return null;
-  const [pool, ...more] = POOLS.filter((name) => Object.hasOwn(entry, name));
-  if (!pool || more.length) return null;
-  const { [pool]: number, page } = entry;
-  const valid = [number, page].every((n) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 255);
-  return valid ? { pool, number: number as number, page: page as number } : null;
+  const names = knownFields(entry, NUMBER_FIELDS);
+  const pool = POOLS.find((name) => name === names?.[0]);
+  if (!pool || names?.length !== 2 || names[1] !== 'page') return null;
+  const { [pool]: number, page } = entry as Record<string, number>;
+  return { pool, number: number!, page: page! };
 }
 
 /** The numbers a build's layout.json (its machines) has for the mods ids. */
@@ -258,36 +270,108 @@ function freePage(id: string, used: ReadonlySet<string>): number | null {
   return null;
 }
 
-/** state.json, whole and of this version (a missing one: empty); null: damaged, or newer. */
-function readState(data: Uint8Array | null): { numbers: Map<string, ModNumbers>; skipped: Map<string, Json> } | null {
-  if (!data) return { numbers: new Map(), skipped: new Map() };
+/** A field of an object in a JSON text: its name, where it starts, where its value does, and its end. */
+interface TextRow {
+  readonly name: string;
+  readonly at: number;
+  readonly from: number;
+  readonly end: number;
+}
+/** The fields of the object at text[at] (text is JSON). */
+function textRows(text: string, at: number): TextRow[] {
+  const token = /"(?:[^"\\]|\\.)*"|[[\]{},:]|[^[\]{},:"\s]+/g;
+  token.lastIndex = at;
+  const rows: TextRow[] = [];
+  let row: { name: string; at: number; from: number; end: number } | null = null;
+  let depth = 0;
+  for (let found = token.exec(text); found; found = token.exec(text)) {
+    const [word] = found;
+    if (word === '}' || word === ']') depth--;
+    if ((depth === 0 && word === '}') || (depth === 1 && word === ',')) {
+      if (row) rows.push(row);
+      row = null;
+      if (depth === 0) break;
+    } else if (depth && row && word !== ':') {
+      row.from ||= found.index;
+      row.end = token.lastIndex;
+    } else if (depth && !row) {
+      row = { name: JSON.parse(word) as string, at: found.index, from: 0, end: 0 };
+    }
+    if (word === '{' || word === '[') depth++;
+  }
+  return rows;
+}
+
+/** Every number from 1 to 255 in a JSON value, at any depth. */
+function wholeNumbers(value: unknown): number[] {
+  if (value !== null && typeof value === 'object') return Object.values(value).flatMap(wholeNumbers);
+  return isHeld(value) ? [value as number] : [];
+}
+
+/** state.json as readState takes it. */
+interface ModState {
+  readonly text: string;
+  /** The fields of the file, of its numbers and of its skipped. */
+  readonly root: readonly TextRow[];
+  readonly numbers: readonly TextRow[];
+  readonly skipped: readonly TextRow[];
+  /** What no other mod may have (taken). */
+  readonly used: Set<string>;
+  /** The mods it skips. */
+  readonly skips: ReadonlySet<string>;
+}
+const NO_STATE = '{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n},\n"skipped": {\n}}\n';
+
+/** state.json, whole and of this version (a missing one: empty); null: damaged, or newer. A later version may add fields
+ * and entries of another form (Open-XY's docs/loadable-standard.md): any of the numbers there may be held, in every pool.
+ * A value that a known field can't have is damage. */
+function readState(existing: Uint8Array | null): ModState | null {
+  const data = existing ?? new TextEncoder().encode(NO_STATE);
   const value = data.length <= MAX_SETTINGS ? jsonObject(data) : null;
   if (value?.['schema'] !== 'open-xy.state' || value['schema_version'] !== 1 || !withinLimits(value)) return null;
-  const { numbers: held = {}, skipped = {} } = value;
-  if (!isObject(held) || !isObject(skipped)) return null;
-  const known = (id: string): boolean => MOD_ID.test(id);
-  const numbers = new Map<string, ModNumbers>();
+  const { numbers: held = {}, skipped: skipping = {} } = value;
+  if (!isObject(held) || !isObject(skipping)) return null;
+  const text = new TextDecoder().decode(data);
+  const root = textRows(text, text.indexOf('{'));
+  const part = (name: string): TextRow[] => {
+    const row = root.find((field) => field.name === name);
+    return row ? textRows(text, row.from) : [];
+  };
+  const [numbers, skipped] = [part('numbers'), part('skipped')];
+  const once = (rows: TextRow[], object: Json): boolean => rows.length === Object.keys(object).length;
+  if (!once(root, value) || !once(numbers, held) || !once(skipped, skipping)) return null; // a name given twice
+  const slots: string[] = [];
+  const others: number[] = [];
   for (const [id, entry] of Object.entries(held)) {
-    const own = known(id) ? modNumbers(entry) : null;
-    if (!own) return null;
-    numbers.set(id, own);
+    if (!knownFields(entry, NUMBER_FIELDS)) return null;
+    const own = MOD_ID.test(id) ? modNumbers(entry) : null;
+    if (own) slots.push(...taken(own));
+    const rest = own ? Object.entries(entry as Json).filter(([name]) => !Object.hasOwn(NUMBER_FIELDS, name)) : entry;
+    others.push(...wholeNumbers(rest));
   }
-  const skips = new Map<string, Json>();
-  for (const [id, skip] of Object.entries(skipped)) {
-    const whole = known(id) && isObject(skip) && /^[0-9a-f]{8}$/.test(String(skip['crc32']));
-    if (!whole || !/^[a-z0-9-]{1,23}$/.test(String(skip['reason']))) return null;
-    skips.set(id, skip);
+  const skips = new Set<string>();
+  for (const [id, skip] of Object.entries(skipping)) {
+    const known = knownFields(skip, SKIP_FIELDS);
+    if (!known) return null;
+    if (known.length === 2 && MOD_ID.test(id)) skips.add(id);
   }
-  const all = [...numbers.values()].flatMap(taken);
-  if (numbers.size > MAX_HELD || skips.size > MAX_SKIPPED || new Set(all).size !== all.length) return null;
-  return { numbers, skipped: skips };
+  if (slots.length > 2 * MAX_HELD || skips.size > MAX_SKIPPED || new Set(slots).size !== slots.length) return null;
+  const used = new Set([...slots, ...others.flatMap((n) => [`engine ${n}`, `player ${n}`, `page ${n}`])]);
+  return { text, root, numbers, skipped, used, skips };
+}
+
+/** Whether data is state.json whole, of this version or a newer one. */
+function stateWhole(data: Uint8Array): boolean {
+  const value = jsonObject(data);
+  const version = value?.['schema'] === 'open-xy.state' ? value['schema_version'] : undefined;
+  return (Number.isInteger(version) && (version as number) > 1) || readState(data) !== null;
 }
 
 /**
- * state.json with each mod's numbers in it as well, as the loader writes it, or null: nothing to add, or existing is
- * damaged or a newer version. A mod that has numbers there keeps them. One without a page of its own, or whose page
- * another mod has, gets a free one; one whose number another mod has gets its own from the loader. unskip: the mods it
- * skips after a crash are no longer skipped.
+ * state.json with each mod's numbers in it as well, or null: nothing to add, or existing is damaged or a newer version.
+ * The rest of its text stays as it stands. A mod that has an entry there keeps it. One without a page of its own, or
+ * whose page another mod has, gets a free one; one whose number another mod has gets its own from the loader, as all do
+ * when the file would be more than Open-XY reads. unskip: the mods it skips after a crash are no longer skipped.
  */
 export function seedState(
   existing: Uint8Array | null,
@@ -296,45 +380,49 @@ export function seedState(
 ): Uint8Array | null {
   const state = readState(existing);
   if (!state) return null;
-  const held = state.numbers;
-  const used = new Set([...held.values()].flatMap(taken));
-  const before = held.size;
+  const { root, used, skips } = state;
+  const held = new Set(state.numbers.map(({ name }) => name));
+  const added: string[] = [];
   // pages of their own first, so that none of them is given away
   const pageless = ({ page }: ModNumbers): number => Number(page === null);
   for (const [id, asked] of [...numbers].sort(([a, m], [b, n]) => pageless(m) - pageless(n) || order(a, b))) {
     const free = asked.page !== null && !used.has(`page ${asked.page}`);
     const own = free ? asked : { ...asked, page: freePage(id, used) };
-    if (own.page === null || held.has(id) || held.size >= MAX_HELD || taken(own).some((slot) => used.has(slot)))
-      continue;
-    held.set(id, own);
+    const full = held.size + added.length >= MAX_HELD;
+    if (own.page === null || held.has(id) || full || taken(own).some((slot) => used.has(slot))) continue;
+    added.push(`  "${id}": {"${own.pool}": ${own.number}, "page": ${own.page}}`);
     for (const slot of taken(own)) used.add(slot);
   }
-  const skipped = unskip ? new Map<string, Json>() : state.skipped;
-  if (held.size === before && skipped.size === state.skipped.size) return null;
-  const rows = (lines: [string, string][]): string => {
-    const sorted = lines.sort(([a], [b]) => order(a, b)).map(([id, text]) => `  "${id}": {${text}}`);
-    return sorted.join(',\n') + (sorted.length ? '\n' : '');
-  };
-  const heldRows = [...held].map(([id, n]): [string, string] => [id, `"${n.pool}": ${n.number}, "page": ${n.page}`]);
-  const skipRows = [...skipped].map(([id, skip]): [string, string] => [
-    id,
-    `"crc32": "${String(skip['crc32'])}", "reason": "${String(skip['reason'])}"`,
-  ]);
-  return new TextEncoder().encode(
-    `{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n${rows(heldRows)}},\n"skipped": {\n${rows(skipRows)}}}\n`,
-  );
+  const unskips = unskip && skips.size > 0;
+  if (!added.length && !unskips) return null;
+  const edits: { at: number; end: number; text: string }[] = [];
+  const place = (name: string): TextRow | undefined => root.find((row) => row.name === name);
+  if (unskips) {
+    const left = state.skipped.filter(({ name }) => !skips.has(name));
+    const rows = left.map(({ at, end }) => `  ${state.text.slice(at, end)}`).join(',\n');
+    const { from, end } = place('skipped')!;
+    edits.push({ at: from, end, text: `{\n${rows}${left.length ? '\n' : ''}}` });
+  }
+  if (added.length) {
+    const rows = added.sort(order).join(',\n');
+    const last = state.numbers.at(-1);
+    const all = place('numbers');
+    if (last) edits.push({ at: last.end, end: last.end, text: `,\n${rows}` });
+    else if (all) edits.push({ at: all.from, end: all.end, text: `{\n${rows}\n}` });
+    else edits.push({ at: root.at(-1)!.end, end: root.at(-1)!.end, text: `,\n"numbers": {\n${rows}\n}` });
+  }
+  let { text } = state;
+  for (const edit of edits.sort((a, b) => b.at - a.at))
+    text = text.slice(0, edit.at) + edit.text + text.slice(edit.end);
+  const data = new TextEncoder().encode(text);
+  return added.length && !readState(data) ? seedState(existing, new Map(), unskip) : data;
 }
 
 const readOr = (client: Client, path: string, options: CallOptions): Promise<Uint8Array | null> =>
   orMissing(client.readFile(path, options), null);
 
 /** The file at path, and what to go on from: itself, or the copy left of it (`copied`) when it is missing or damaged. */
-async function readContract(
-  client: Client,
-  path: string,
-  whole: (data: Uint8Array | null) => boolean,
-  options: CallOptions,
-) {
+async function readContract(client: Client, path: string, whole: (data: Uint8Array) => boolean, options: CallOptions) {
   const stored = await readOr(client, path, options);
   if (stored && whole(stored)) return { stored, from: stored, copied: false };
   const copy = await readOr(client, previousOf(path), options);
@@ -358,7 +446,7 @@ export async function keepNumbers(
   unskip = false,
 ): Promise<void> {
   if (!numbers.size && !unskip) return;
-  const { stored, from, copied } = await readContract(client, STATE, (data) => readState(data) !== null, options);
+  const { stored, from, copied } = await readContract(client, STATE, stateWhole, options);
   if (!stored && (await readOr(client, STATE_DAMAGED, options))) return;
   const seeded = seedState(from, numbers, unskip);
   if (seeded) await writeContract(client, STATE, seeded, copied, options);

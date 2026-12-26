@@ -143,6 +143,12 @@ def spare(session):
     return active, slot, state
 
 
+def check(dev):
+    """Refuses, before anything is written, what stage() would refuse."""
+    with package_store.Session(dev, sweep=False) as session:
+        spare(session)
+
+
 def stage(dev, image, content, kind):
     """Keep the current selection intact. Fully stage and verify every file, even on a repeated push."""
     with package_store.Session(dev) as session:

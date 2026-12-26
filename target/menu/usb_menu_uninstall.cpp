@@ -167,7 +167,7 @@ U32 uninstall_begin(bool preview, U32 token, bool look) {
     u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = u.bytes = u.steps = u.mods = u.removed = 0;
     u.stock = true;
     u.stock_id = xa::stock_id;
-    u.manager = u.root_image = u.content = u.dismissed = u.os_written = false;
+    u.manager = u.root_image = u.content = u.dismissed = u.own_mods = u.os_written = false;
     u.said_title = u.said_end = u.said_next = 0;
     u.name[0] = 0;
     uninstall_close_failed = false;
@@ -777,7 +777,10 @@ static void uninstall_step(UninstallJob& u) {
     case un_workspace: { // restore u.from's workspace if workspace-state.json exists (even if workspaces is off)
         const char* target = uninstall_workspace_id(u);
         job_state = job_ended;
-        const U32 code = workspace_begin(target, true);
+        // The owner's mods first, should a test's still be in their place: xy-forever/, which holds them, goes next
+        U32 code = u.own_mods ? U32(P::s_not_found) : xy_forever::usb_menu::test_mods_swap(false);
+        u.own_mods = true;
+        if (code == P::s_not_found) code = workspace_begin(target, true);
         if (code) return uninstall_fail(code, named(u, "Can't restore ", " workspace"));
         u.step = un_workspacing;
         return;
@@ -790,6 +793,10 @@ static void uninstall_step(UninstallJob& u) {
                                   named(u, "", " workspace: restore failed"));
         job_kind = uninstall_kind;
         job_state = job_busy;
+        if (wslot().mods) {
+            u.step = un_workspace;
+            return;
+        }
         uninstall_stage(un_root_check, named(u, "Checking os.ldr for "));
         return;
     case un_root_check:

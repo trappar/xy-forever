@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / 'clients' / 'python'
 PACKAGE = PROJECT / 'src' / 'xy_forever'
 TAG = 'xyf-v'
-WHEEL_LIMIT = 150 * 1024  # bytes: the wheel is source only (about 90 KB)
+WHEEL_LIMIT = 200 * 1024  # bytes: the wheel is source only (about 150 KB)
 ZERO = '0' * 40  # no commit
 PYPI = 'https://pypi.org/pypi/xy-forever/json'
 

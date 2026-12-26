@@ -1,5 +1,5 @@
 #include "content/tfw_device_check.hpp"
-#include "content/open_xy_mods.hpp"
+#include "content/open_xy_crash.hpp"
 #include "platform/hw.hpp"
 #include "spans/span_check.hpp"
 #include "link/storage_server.hpp"

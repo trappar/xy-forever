@@ -43,6 +43,8 @@ convergence swaps `/fat32/projects/`'s `workspace.xy`, `workspace.oxy` and `work
 `custom`-kind firmwares), skipping gracefully if `/fat32` is absent or unmountable; `Action::continue_boot` in
 the menu promotes to converge when the active workspace does not match the default.
 
+**A build tried once** that loads mods has [a set of them of its own](dev-mods.md): `doubt_mods` while it is in place.
+
 **The version the OS shows** (`converge.hpp` `os_version`): every OS reads `/yaffs2/firmware.version` at its start and shows
 it on its boot screen, in its log and as its MTP device version. Nothing else uses it: the bootloader only writes it, after
 an official update, and compares its own records of the versions. So the last step before a boot (`mods_save.ipp`

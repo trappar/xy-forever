@@ -340,6 +340,7 @@ class ModsPage(I.PackSetup):
         self.page(10, 3)
         self.assertEqual(self.shown()[2], 'glass')  # the selection stays on its mod
         self.press(ON, M1)
+        self.changes('Changes: 1: Glass Bell=on')  # SHIFT + m4 is offered once this is known, past the writes above
         self.apply()
         self.mods_saved([*STARTED, 'glass'])
         self.assertEqual(json.loads(self.settings.read_bytes())['theirs'], 1)

@@ -361,3 +361,59 @@ TEST_CASE("the switches not made yet, as text and back") {
     put_back(*m, false);
     CHECK(text() == "");
 }
+
+TEST_CASE("state.json after a test build: as it was, with the numbers of the mods it did not have") {
+    const auto back = [](const std::string& test, const std::string& own, uint32_t room = 40960) {
+        std::string out(room, '?');
+        return out.substr(
+            0, own_state(test.data(), uint32_t(test.size()), own.data(), uint32_t(own.size()), &out[0], room));
+    };
+    const auto state = [](const std::string& rest, const char* version = "1") {
+        return std::string("{\"schema\": \"open-xy.state\", \"schema_version\": ") + version + rest + "}\n";
+    };
+    const auto numbers = [&](const std::string& entries) { return state(", \"numbers\": {" + entries + "}"); };
+    // what a later loader may add stays as it is: in the file, in an entry, and an entry of another form
+    const std::string held = "\n  \"ape\": {\"engine\": 20, \"page\": 40, \"x\": [1.50]},\n  \"cat\": {\"bank\": [90]}";
+    const std::string rest =
+        "\n},\n\"skipped\": {\"ape\": {\"crc32\": \"00000001\", \"reason\": \"crashed\"}}, \"new\": {\"a\": 1.50}";
+    const std::string own = state(",\n\"numbers\": {" + held + rest);
+    const auto with = [&](const std::string& added) { return state(",\n\"numbers\": {" + held + added + rest); };
+    const std::string bat = "\"bat\": {\"engine\": 22, \"page\": 41, \"y\": {\"z\": \"}\"}}";
+    // the test moved ape and cat, dropped nothing, skipped one: only bat is new
+    const std::string moved = "\"ape\": {\"engine\": 21, \"page\": 42}, \"cat\": {\"bank\": [91]}";
+    const std::string test =
+        state(", \"numbers\": {" + moved + ", " + bat + "}, \"skipped\": {\"bat\": 1}, \"other\": 2");
+    CHECK(back(test, own) == with(", " + bat));
+    CHECK(back(test, with(", " + bat)) == ""); // again, after a cut: nothing to add
+    CHECK(back(numbers(bat), own) == with(", " + bat)); // the test lacks what was there: it stays
+    CHECK(back(numbers(moved), own) == "");
+    // a number that one of the owner's holds: the mod is left for the loader to number anew
+    for (const char* taken :
+         {"{\"engine\": 20, \"page\": 41}", "{\"effect\": 20, \"page\": 41}", "{\"engine\": 22, \"page\": 40}",
+          "{\"player\": 7, \"page\": 40}", "{\"engine\": 90, \"page\": 41}", "{\"player\": 90, \"page\": 41}",
+          "{\"engine\": 22, \"page\": 90}", "{\"bank\": [20]}", "[40]"})
+        CHECK(back(numbers("\"bat\": " + std::string(taken)), own) == "");
+    const std::string player = "\"eel\": {\"player\": 20, \"page\": 43}"; // players are numbered apart
+    CHECK(back(numbers("\"bat\": {\"engine\": 20, \"page\": 41}, " + player), own) == with(", " + player));
+    CHECK(back(numbers(player), numbers("\"fox\": {\"player\": 20, \"page\": 50}")) == "");
+    const std::string shape = "\"gnu\": \"later\""; // of another form, no number in it
+    CHECK(back(numbers(shape), own) == with(", " + shape));
+    // none there before it: only the numbers
+    const std::string fresh =
+        "{\"schema\": \"open-xy.state\", \"schema_version\": 1, \"numbers\": {" + bat + "}, \"skipped\": {}}\n";
+    CHECK(back(state(", \"numbers\": {" + bat + "}, \"skipped\": {\"bat\": 1}, \"other\": 2"), "") == fresh);
+    CHECK(back(numbers(bat), numbers("")) == numbers(bat));
+    CHECK(back(numbers(bat), state("")) == numbers(bat));
+    // the file from before stays: either is no record this version reads, or the two are too much for Open-XY
+    for (const std::string& bad : {std::string(), std::string("{"), state(", \"numbers\": {" + bat + "}", "2"),
+                                   state(""), state(", \"numbers\": [1]")})
+        CHECK(back(bad, own) == "");
+    for (const std::string& kept : {std::string("{"), state("", "2"), state(", \"numbers\": [1]")})
+        CHECK(back(test, kept) == "");
+    CHECK(back(test, own, uint32_t(own.size())) == "");
+    std::string many;
+    for (int k = 0; k != 255; ++k) many += (k ? ", \"m" : "\"m") + std::to_string(k) + "\": \"\"";
+    CHECK(back(numbers("\"n\": \"\""), numbers(many)) == numbers(many + ", \"n\": \"\""));
+    CHECK(back(numbers("\"n\": \"\", \"o\": \"\""), numbers(many)) == ""); // more mods than Open-XY reads
+    CHECK(back(numbers(bat), numbers("\"m\": \"" + std::string(max_settings - 100, 'x') + "\"")) == "");
+}

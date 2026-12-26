@@ -279,6 +279,29 @@ class TestXyfAddAndDevZip(unittest.TestCase):
         self.assertIn('not a ZIP', lines[-1])
         connect.assert_not_called()
 
+    def test_state_json_keeps_what_a_later_open_xy_added(self):
+        """The rest of the rule, the same in both clients: clients/ts/test/open-xy-mods.spec.ts."""
+        was = (
+            '{"schema": "open-xy.state", "schema_version": 1, "new": [1.50],\n'
+            '"numbers": {"ape": {"engine": 20, "page": 40, "x": 21}, "cat": {"bank": 22}%s},\n'
+            '"skipped": {%s"dog": "later"}}\n'
+        )
+        skip = '"ape": {"crc32": "00000001", "reason": "crashed"}, '
+        numbers = {
+            'bat': ('engine', 23, 41),
+            'eel': ('engine', 21, 42),
+            'fox': ('player', 22, 43),
+            'cat': ('engine', 24, 44),
+        }
+        self.assertEqual(
+            open_xy_mods.seed_state((was % ('', skip)).encode(), numbers).decode(),
+            was % (',\n  "bat": {"engine": 23, "page": 41}', skip),
+        )
+        self.assertEqual(
+            open_xy_mods.seed_state((was % ('', skip)).encode(), {}, unskip=True).decode(),
+            (was % ('', '')).replace('{"dog": "later"}', '{\n  "dog": "later"\n}'),
+        )
+
     def test_xyf_dev_accepts_open_xy_zip_without_sdk_or_stock(self):
         archive = self.tmp / 'open-xy.zip'
         loader = {'modules/karplus.xymod': xymod('karplus'), 'settings.json': mod_settings('karplus')}
@@ -291,7 +314,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
             return lambda _dev, mods, *_: order.append((name, list(mods))) or (True, '')
 
         def fake_connect(*_args, **_kwargs):
-            dev = SimpleNamespace(t=mock.Mock())
+            dev = SimpleNamespace(t=mock.Mock(), hello_info=SimpleNamespace(proto='1.58'))
             return dev, 'sim', 'XYF1;service=usb;role=b;proto=1.48;version=0.1.0;image=00000000;mode=product'
 
         def fake_run(_dev, files, _out, _detail, content_first=False):
@@ -322,8 +345,9 @@ class TestXyfAddAndDevZip(unittest.TestCase):
             rc = xyf.dev_build(args, archive, out=lines.append, connect=fake_connect, menu=lambda *_: False)
         self.assertEqual(rc, 0, lines)
         self.assertEqual(order, [('send', ['karplus']), ('enable', ['karplus']), 'run'])
+        self.assertIn('stay on after the test. Update XY Forever', lines[0])
         fields = package_records.parse(captured['files']['manifest.json'])
-        self.assertEqual(fields['kind'], dev_entry.KIND_OPEN_XY)
+        self.assertEqual((fields['kind'], fields['loader']), (dev_entry.KIND_OPEN_XY, 'yes'))
         self.assertIn('content/op1_factory.json', captured['files'])
         self.assertIn('content/display/fm2op.svg', captured['files'])
 
@@ -418,6 +442,17 @@ class TestOpenXyZipSim(unittest.TestCase):
         self.assertEqual(sorted(json.loads(state.read_text())['numbers']), ['karplus', 'weave'])
         self.assertEqual(sorted(json.loads(settings.read_text())['modules']), ['karplus', 'mine', 'weave'])
         self.assertEqual(list((seeded / 'open-xy').glob('*.previous.json')), [])
+        # An entry this client doesn't know, or a newer version's file: whole, so an old copy says nothing
+        held, copy = state.read_bytes(), state.with_suffix('.previous.json')
+        old = open_xy_mods.seed_state(None, {'karplus': ('engine', 191, 251)})
+        for version, later in ((1, b'"later": {"bank": 1}, "weave": {"engine": 4, "page": 9}'), (2, b'"later": 1')):
+            whole = b'{"schema":"open-xy.state","schema_version":%d,"numbers":{%s}}' % (version, later)
+            state.write_bytes(whole)
+            copy.write_bytes(old)
+            self.assertEqual(open_xy_mods.keep_numbers(dev, {'weave': ('engine', 7, 8)}), (True, ''))
+            self.assertEqual(state.read_bytes(), whole)
+        copy.unlink()
+        state.write_bytes(held)
         settings.write_bytes(mod_settings(version=2))  # a newer Open-XY's: left alone, and said so
         self.assertEqual(open_xy_mods.enable(dev, bundle.mods, bundle.numbers), (True, open_xy_mods.KEPT))
         self.assertEqual(settings.read_bytes(), mod_settings(version=2))
