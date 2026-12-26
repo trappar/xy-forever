@@ -442,9 +442,8 @@ Action home_key(State& s, uint32_t k) {
 
 Action key(State& s, uint32_t k, bool pressed) {
     if (k == key_shift) {
-        // home labels m1-m4 with what SHIFT does, so its press and release show at once
-        const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::content ||
-                                                       s.screen == Screen::pack || on_mods(s.screen));
+        // every page has the SHIFT mark and labels m1-m4 with what SHIFT does: its press and release show at once
+        const bool shown = s.shift_held != pressed;
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
     }

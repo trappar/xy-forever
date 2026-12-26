@@ -49,7 +49,8 @@ class UiFlowTest(unittest.TestCase):
         lib.flow_turn(1, -9)
         for row in range(4):
             lib.flow_draw(self.fb, b'')
-            self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(shot(dp, self.fb), r)], [row])
+            rows = shot(dp, self.fb)
+            self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(rows, r)], [row])
             lib.flow_turn(1, 1)
         lib.flow_turn(1, -9)
         lib.flow_draw(self.fb, b'')
@@ -217,6 +218,49 @@ class UiFlowTest(unittest.TestCase):
         self.drawn()
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
         self.lib.flow_home(b'', 0, 0)
+
+    def test_shift_shows_on_every_page(self):
+        """SHIFT's press and release each draw the page: its mark, and only the labels of what it does (none on
+        Firmware, Changes, Settings and Uninstall, whose m4 does nothing with SHIFT held)."""
+        lib = self.lib
+
+        def labels():
+            lib.flow_draw(self.fb, b'')
+            rows = P.pixels(self.fb)
+            return any(any(row) for row in rows[196:]), sum(
+                rows[y][x] for y in range(6, 20) for x in range(3 * 430, 3 * 476)
+            )
+
+        def firmware():
+            lib.flow_startup(1)
+            lib.flow_base_marks(0, 1 << 1)
+            self.open_row(FIRMWARE)
+
+        def changes():
+            lib.flow_changes([(b'power-on', b'show menu', b'boot firmware')])
+            self.open_row(2)
+
+        def uninstall():
+            self.open_row(2)
+            lib.flow_turn(1, 9)
+            lib.flow_turn(2, 9)
+            lib.flow_key(KNOB2)
+            lib.flow_uninstall_check(2)
+
+        settings = lambda: self.open_row(2)
+        section = lambda: (settings(), lib.flow_key(KNOB1))
+        setting = lambda: (section(), lib.flow_key(KNOB1))
+        for page in (firmware, changes, settings, section, setting, uninstall):
+            with self.subTest(page=page):
+                lib.flow_start(1)
+                page()
+                plain = labels()
+                self.assertTrue(plain[0])
+                self.assertEqual(lib.flow_hold(SHIFT, 1), REDRAW)
+                held = labels()
+                self.assertEqual((held[0], held[1] > plain[1]), (False, True))
+                self.assertEqual((lib.flow_hold(SHIFT, 0), labels()), (REDRAW, plain))
+                lib.flow_changes([])
 
     def test_home_and_settings_rows(self):
         """Home is firmware, content, mods (only while an Open-XY starts next), settings, Settings has no mods section,

@@ -197,7 +197,8 @@ void bind_flow(nb::module_ m) {
         menu::key(flow_state, key, false);
         return a;
     });
-    m.def("flow_hold", [](unsigned key, unsigned pressed) { menu::key(flow_state, key, pressed != 0); });
+    m.def("flow_hold",
+          [](unsigned key, unsigned pressed) { return unsigned(menu::key(flow_state, key, pressed != 0)); });
     // the Settings page's line, as key_ui sets it.
     m.def("flow_settings", [](CStr note) { flow_state.settings_note = kept(flow_note, note, false); });
     // the settings.txt settings' values (usb_menu settings_view): Menu at power-on, USB mode, a newer record;

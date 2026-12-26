@@ -37,7 +37,8 @@ const char* storage_detail(uint32_t storage) {
     }
 }
 // A page of two columns into f and c: a list (names) and its values, count rows, selected; its title, what an empty list
-// says, m1 back and no other label, no line (the caller's fields after this).
+// says, m1 back and no other label, no line (the caller's fields after this). SHIFT held: only the labels of what it
+// does, white (every page).
 __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Cell* names, const ui::Cell* values,
                                        uint32_t count, uint32_t selected, const char* title, const char* empty,
                                        const State& s, const ui::Chrome* chrome) {
@@ -52,7 +53,8 @@ __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Ce
     f.columns = c;
     f.column_count = 2;
     f.empty = empty;
-    f.labels[0] = "back";
+    f.labels[0] = s.shift_held ? "" : "back";
+    f.lit = s.shift_held ? 15u : 8u; // an action's label white, back grey
 }
 // home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
 // changes, the changes count; m4 boots, SHIFT + m4 applies the changes.
@@ -114,7 +116,6 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     f.labels[0] = "";
     if (s.shift_held) f.labels[3] = !down && applies(s) ? "apply" : "";
     else f.labels[3] = down ? "" : s.undo_offer ? "undo" : "boot";
-    f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);
     if (waits) // it blinks one dot (the Dots design's) 8 px left of the header's text
         ui::dot(fb, ui::detail_right(f) - said - 8 - ui::dot_px, 20,
@@ -191,7 +192,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.column_count = c;
     f.empty = "checking";
     f.line = s.settings_note;
-    f.labels[0] = "back";
+    f.labels[0] = s.shift_held ? "" : "back";
     ui::draw_frame(fb, f);
 }
 // Holding m4 (hold): the band over the page drawn, its title and "keep holding" under it (what it does is on the
@@ -246,12 +247,10 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
     f.foot = s.pack_ready && !s.pack_failed && !count ? copy_tfw : 0;
     const bool list = !page && count;
-    if (s.shift_held) f.labels[0] = "";
     f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";
     f.labels[3] = !s.shift_held && list && pack_deletable(s) ?
                       (s.pack_flags[s.pack_selected] & pf_marked ? "undo" : "delete") :
                       "";
-    f.lit = s.shift_held ? 15u : 8u; // an action's label white, back grey (as every page)
     ui::draw_frame(fb, f);
 }
 // Mods (kind . name . on/off), a kind's own page (name . on/off) and a mod's (its facts as one list, only on/off
@@ -327,9 +326,7 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     }
     if (s.shift_held) {
         const AllMods all = mod ? AllMods::none : all_mods(s);
-        f.labels[0] = "";
         f.labels[2] = all == AllMods::on ? "all on" : all == AllMods::off ? "all off" : "";
-        f.lit = 15;
     }
     f.detail = !mod && t && t->more ? "some files not shown" : 0;
     f.line = s.mods_line                       ? s.mods_line :
@@ -361,8 +358,7 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     page_of(f, columns, names, values, count, at, "changes", "nothing to change", s, chrome);
     f.line = s.changes_note;
     f.foot = !count ? "boot starts the OP-XY at once." : 0;
-    f.labels[3] = undo ? "undo" : "";
-    f.lit = 8;
+    f.labels[3] = undo && !s.shift_held ? "undo" : "";
     ui::draw_frame(fb, f);
 }
 static bool same_id(const char* a, const char* b) {
@@ -426,10 +422,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
              s.uninstall_os == 7                        ? "reopen to check again" :
              s.can_uninstall()                          ? "hold m4 to uninstall" :
                                                           "checking files...";
-    if (s.can_uninstall()) {
-        f.labels[3] = "uninstall";
-        f.lit = 8;
-    }
+    if (s.can_uninstall() && !s.shift_held) f.labels[3] = "uninstall";
     ui::draw_frame(fb, f);
     if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");
 }
@@ -462,8 +455,10 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.line = s.base_note;
     if (!n) f.foot = copy_tfw;
     const uint32_t at = s.base_selected < n ? rows[s.base_selected] : 32u;
-    f.labels[3] = at == 32u ? "" : s.base_marks >> at & 1u ? "undo" : s.base_deletable >> at & 1u ? "delete" : "";
-    f.lit = 8u;
+    f.labels[3] = at == 32u || s.shift_held   ? "" :
+                  s.base_marks >> at & 1u     ? "undo" :
+                  s.base_deletable >> at & 1u ? "delete" :
+                                                "";
     ui::draw_frame(fb, f);
 }
 }
