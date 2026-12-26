@@ -1,5 +1,5 @@
 // The app's routes (TanStack Router), Home (/), Install (/install/) and Manage (/manage/ the OP-XY itself,
-// /manage/firmware/, /manage/content/, /manage/files/, /manage/settings/), always with a
+// /manage/firmware/, /manage/content/, /manage/mods/, /manage/files/, /manage/settings/), always with a
 // trailing slash so that each is a directory index on static hosting. ?sim=PORT is kept across navigation; Files has
 // its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never ?sim=%227391%22). Components load
 // lazily: vite.config.ts reads the paths it emits from this router in Node (staticPaths).
@@ -81,6 +81,12 @@ const content = createRoute({
   staticData: { title: 'Content' },
   component: lazyRouteComponent(() => import('@/pages/content.tsx')),
 });
+const mods = createRoute({
+  getParentRoute: () => manage,
+  path: 'mods',
+  staticData: { title: 'Mods' },
+  component: lazyRouteComponent(() => import('@/pages/mods.tsx')),
+});
 const settings = createRoute({
   getParentRoute: () => manage,
   path: 'settings',
@@ -97,7 +103,7 @@ const installIndex = createRoute({
 const routeTree = root.addChildren([
   home,
   install.addChildren([installIndex]),
-  manage.addChildren([device, firmware, content, files, settings]),
+  manage.addChildren([device, firmware, content, mods, files, settings]),
 ]);
 
 export const router = createRouter({

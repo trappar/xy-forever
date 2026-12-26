@@ -1,0 +1,262 @@
+// Mods: Open-XY's loadable mods (.xymod files in open-xy/modules/), shared by every Open-XY build that loads them. A
+// switch is saved to open-xy/settings.json at once and Open-XY reads it at its next start; files added here are
+// checked, sent and turned on. A mod that is on and did not load at the last start says why (modProblems).
+import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { isZipData } from 'xy-forever';
+import {
+  MAX_XYMOD,
+  checkMods,
+  enableMods,
+  letModsLoad,
+  loaderMissing,
+  modProblems,
+  onAtLastStart,
+  readXymod,
+  sendMods,
+} from 'xy-forever/app';
+import { Button } from '@/components/ui/button.tsx';
+import {
+  ChooseFile,
+  DropZone,
+  PageTitle,
+  ProgressPanel,
+  Reading,
+  Refused,
+  Switch,
+  useFileDrop,
+} from '@/components/kit.tsx';
+import { useSending } from '@/lib/use-sending.ts';
+import { useLibrary } from '@/manage/data.ts';
+import { switchMod, useMods } from '@/manage/mods.ts';
+import { reread } from '@/manage/shown.ts';
+import { device, errorText, linkLost, useAction } from '@/link/device.ts';
+
+interface Refusal {
+  file: string;
+  why: string;
+}
+
+const KINDS: Record<string, string> = { sample: 'sampler' };
+const sentence = (text: string): string => `${text[0]!.toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
+
+/** The mods in files by ID, each checked, and the files that are none. */
+async function checkFiles(files: readonly File[]) {
+  const mods = new Map<string, { file: string; data: Uint8Array }>();
+  const refused: Refusal[] = [];
+  for (const file of files) {
+    const refuse = (why: string): void => void refused.push({ file: file.name, why: sentence(why) });
+    const start = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (isZipData(start)) refuse('add an Open-XY .zip on the Firmware page');
+    else if (file.size > MAX_XYMOD) refuse('it is too large');
+    else {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const read = readXymod(data);
+      if ('why' in read) refuse(read.why);
+      else if (mods.has(read.id)) refuse(`it is the same mod as ${mods.get(read.id)!.file}`);
+      else mods.set(read.id, { file: file.name, data });
+    }
+  }
+  return { mods, refused };
+}
+
+export default function ModsPage() {
+  const modsQuery = useMods();
+  const { data } = modsQuery;
+  const library = useLibrary().data;
+  const { sending, sendingAt, sent } = useSending();
+  const [refused, setRefused] = useState<Refusal[]>([]);
+  const [done, setDone] = useState('');
+
+  const add = useAction(async (files: File[]) => {
+    setRefused([]);
+    setDone('');
+    const { mods, refused } = await checkFiles(files);
+    const packages = new Map([...mods].map(([id, { data }]) => [id, data]));
+    const client = device();
+    const title = mods.size === 1 ? `Sending ${[...mods.values()][0]!.file}` : `Sending ${mods.size} mods`;
+    try {
+      if (!mods.size) return;
+      sendingAt(title, 0);
+      await checkMods(client, packages.keys());
+      await sendMods(
+        client,
+        packages,
+        {},
+        (done, total) => sendingAt(title, done / total),
+        (id, error) => {
+          refused.push({ file: mods.get(id)!.file, why: sentence(errorText(error)) });
+          packages.delete(id);
+        },
+      );
+      if (!packages.size) return;
+      const on = await enableMods(client, packages.keys());
+      const names = packages.size === 1 ? mods.get([...packages.keys()][0]!)!.file : `${packages.size} mods`;
+      setDone(
+        `${names} ${packages.size === 1 ? 'is' : 'are'} on your OP-XY${on ? '.' : ', but not turned on: its mod settings are from a newer Open-XY.'}`,
+      );
+    } catch (error) {
+      throw linkLost(client, error, 'adding mods') ?? error;
+    } finally {
+      setRefused(refused);
+      if (mods.size && client.connected) await reread('mods', 'space', 'files');
+      sent();
+    }
+  });
+  const letLoad = useAction(async () => {
+    setDone('');
+    await letModsLoad(device());
+    await reread('mods', 'files');
+    setDone('Mods load again the next time Open-XY starts.');
+  });
+  const working = add.isPending || letLoad.isPending;
+  const take = (_first: File, files: File[]): void => add.mutate(files);
+  const drop = useFileDrop(take, !working);
+  if (!data)
+    return (
+      <>
+        <PageTitle>Mods</PageTitle>
+        <Reading query={modsQuery} what="the mods" />
+      </>
+    );
+
+  const { settings } = data;
+  const problems = modProblems(data);
+  const before = onAtLastStart(data);
+  const newer = settings.state === 'newer';
+  const files = data.files.toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  const changed = (id: string): boolean => !newer && settings.on.has(id) !== (before?.has(id) ?? false);
+  const noLoader = library && loaderMissing(library.entries, before !== null);
+
+  return (
+    <div {...drop.handlers} className="relative flex-1" data-testid="mods">
+      <PageTitle>Mods</PageTitle>
+      <div className="flex max-w-[920px] flex-col gap-8">
+        {sending ? (
+          <ProgressPanel title={sending.title} fraction={sending.fraction} />
+        ) : refused.length ? (
+          <Refused
+            title={
+              refused.length === 1 ? `${refused[0]!.file} can't be added` : `${refused.length} files can't be added`
+            }
+            actions={
+              <>
+                <ChooseFile label="Choose other files" accept=".xymod" multiple onFile={take} />
+                <Button variant="ghost" onClick={() => setRefused([])}>
+                  Close
+                </Button>
+              </>
+            }
+          >
+            {refused.length === 1
+              ? refused[0]!.why
+              : refused.map(({ file, why }, i) => (
+                  <span key={i} className="block">
+                    {file}: {why}
+                  </span>
+                ))}
+          </Refused>
+        ) : (
+          <DropZone
+            over={drop.over}
+            label="Add mods"
+            accept=".xymod"
+            multiple
+            onFile={take}
+            disabled={working}
+            text={
+              files.length ? 'Drop mods (.xymod) here to add them' : 'No mods yet. Drop some (.xymod) here to add them.'
+            }
+          />
+        )}
+        <p role="status" data-testid="mods-status" className="m-0 empty:hidden">
+          {done}
+        </p>
+        {noLoader && (
+          <p className="m-0 text-muted-foreground">
+            Mods need an Open-XY build that can load them. Add one on the{' '}
+            <Link to="/manage/firmware/" className="text-primary underline">
+              Firmware
+            </Link>{' '}
+            page.
+          </p>
+        )}
+        {data.held && files.length > 0 && (
+          <div data-testid="mods-held" className="flex flex-col items-start gap-3">
+            <p className="m-0">
+              {data.held === 'starts'
+                ? "Open-XY didn't finish its last two starts, so its next one loads no mods. Turn off any mod you suspect first."
+                : data.held === 'marker'
+                  ? "Open-XY can't read its record of unfinished starts, so its next start loads no mods."
+                  : 'Open-XY crashed twice with mods on, so it keeps every mod off. Turn off any mod you suspect first.'}
+            </p>
+            <Button disabled={working} onClick={() => letLoad.mutate()}>
+              Let mods load again
+            </Button>
+          </div>
+        )}
+        {newer ? (
+          <p className="m-0 text-muted-foreground">
+            These settings are from a newer Open-XY, so mods can't be switched here.
+          </p>
+        ) : settings.state === 'damaged' ? (
+          <p className="m-0 text-muted-foreground">
+            Open-XY's mod settings are damaged, so every mod is off. Turning one on starts them afresh.
+          </p>
+        ) : (
+          // always there: a line that came with the first switch would move the switches under the pointer
+          files.length > 0 && (
+            <p className="m-0 text-muted-foreground">
+              Changes are saved at once and show in <span className="text-primary">orange</span> until the next time
+              Open-XY starts.
+            </p>
+          )
+        )}
+        {files.length > 0 && (
+          <table className="t w-full">
+            <thead>
+              <tr>
+                <th scope="col" className="w-16 md:w-24">
+                  On
+                </th>
+                <th scope="col">Mod</th>
+                <th scope="col" className="w-[22%]">
+                  Kind
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {files.map((mod) => {
+                const on = settings.on.has(mod.id);
+                const problem = problems.get(mod.id);
+                return (
+                  <tr key={mod.id} data-mod={mod.id}>
+                    <td className="py-2.5">
+                      <Switch
+                        on={on}
+                        changed={changed(mod.id)}
+                        label={`${mod.name} on`}
+                        disabled={working || newer || (!on && mod.problem !== null)}
+                        onChange={(next) => switchMod(mod.id, next)}
+                      />
+                    </td>
+                    <th scope="row" className="py-2.5 pr-3 text-left font-normal">
+                      <span className="text-xl break-words text-soft">{mod.name}</span>
+                      {mod.version && <span className="ml-3 text-sm text-muted-foreground">{mod.version}</span>}
+                      {problem && (
+                        <span data-problem className="block text-sm text-destructive">
+                          {problem}
+                        </span>
+                      )}
+                    </th>
+                    <td className="py-2.5 text-muted-foreground">{KINDS[mod.kind] ?? mod.kind}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}

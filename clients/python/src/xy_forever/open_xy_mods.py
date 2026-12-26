@@ -63,11 +63,11 @@ def package_refusal(data, mod_id):
         return 'it is too large'
     form, head, size, crc = struct.unpack_from('<HHII', data, 4)
     if form != FORMAT:
-        return 'its package format is %d, not %d' % (form, FORMAT)
+        return 'it was made for another version of Open-XY (package format %d, not %d)' % (form, FORMAT)
     if size != len(data):
-        return 'its size is wrong'
+        return 'it is damaged (wrong size)'
     if zlib.crc32(data[:12] + bytes(4) + data[16:]) != crc:  # the checksum's own word reads as zero
-        return 'its checksum is wrong'
+        return 'it is damaged (wrong checksum)'
     sections, _, at, length, word = struct.unpack_from('<HHIII', data, 16)
     fits = head == HEADER and len(data) % 4 == 0 and sections <= MAX_SECTIONS
     fits = (
@@ -75,11 +75,11 @@ def package_refusal(data, mod_id):
     )
     manifest = _json_object(data[at : at + length]) if fits else None
     if manifest is None or manifest.get('schema') != 'open-xy.module' or manifest.get('schema_version') != 1:
-        return 'its manifest is unreadable'
+        return 'it is damaged (unreadable manifest)'
     if manifest.get('device') != 'op-xy':
         return 'it was not made for the OP-XY'
     if word not in KIND_WORDS.get(str(manifest.get('kind')), (word,)):
-        return 'its header names another kind'
+        return 'it is damaged (its header names another kind)'
     # At most 15 characters for a machine, 19 for an extension
     valid = r'[a-z][a-z0-9_]{0,18}' if manifest.get('kind') == 'extension' else r'[a-z][a-z0-9_]{0,14}'
     own = manifest.get('id')

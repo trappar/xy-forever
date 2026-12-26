@@ -1,7 +1,7 @@
 # The Device page
 
-The web app's **Device**, **Firmware**, **Content** and **Settings** pages (`src/pages/device.tsx`, `firmware.tsx`,
-`content.tsx`, `settings.tsx`), in full; the summary is in [the web app's README](../README.md#pages). Device shows the startup firmware (its full name with its version, on one line, scaled down to fit) and
+The web app's **Device**, **Firmware**, **Content**, **Mods** and **Settings** pages (`src/pages/device.tsx`,
+`firmware.tsx`, `content.tsx`, `mods.tsx`, `settings.tsx`), in full; the summary is in [the web app's README](../README.md#pages). Device shows the startup firmware (its full name with its version, on one line, scaled down to fit) and
 the XY Forever build over an animated dot figure (one still frame with reduced motion), the content state only when it
 needs repair, the Update offer and Uninstall.
 
@@ -63,6 +63,32 @@ one is being saved go together in the next `config.set`, in the order made. What
 what runs now shows in orange. A `.tfw` sound pack chosen or dropped is sent to the inbox, on; an OS update, another
 file or a name already there is refused before anything is sent; the OP-XY then reads it in a job of its own, which
 every read and write after it waits out (the client's file commands: job.status followed until it ends). The OP-XY holds at most 24 packs, on, off or in the inbox.
+
+## Mods
+
+Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](../../docs/operating/open-xy-zip.md#mod-files);
+`clients/ts/src/open-xy-installed.ts` reads, `open-xy-mods.ts` writes). Nothing is downloaded, and only
+`logs/starting.json`, `logs/starting-gui.json`, `crash.json` and a used `*.previous.json` are ever deleted.
+
+- **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
+  manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
+- **A switch** shows at once and is saved to `settings.json` (`switchMod` in `src/manage/mods.ts`): the file is read
+  again, that mod's `enabled` changed and everything else kept. Switches made while one is saved go together in the
+  next write. Orange is what differs from the last start (`logs/status-audio.json`). A missing or damaged file starts
+  afresh with the first switch; one from a newer Open-XY turns the switches off.
+- **Adding** checks each file as the ZIP import does and names it by the ID in its manifest. `settings.json` comes last,
+  with the mods that were stored.
+- **Why a mod did not load** (`modProblems`) comes from both processors' status files, only for a mod that is on, refused
+  or skipped, or left out because Open-XY started without mods or its mod numbers are damaged. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
+  other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote
+  them, so a reason stays after a switch to another Open-XY build until that one has started.
+- **No build to load them** (`loaderMissing`): the page asks for one while no Open-XY entry's record says `loader: yes`, unless
+  the last start left a status and a record that says nothing may be that build's.
+- **Every mod kept off** (`modsHeld`): `logs/starting.json` or `logs/starting-gui.json` (one for each processor) counts
+  two unfinished starts or is damaged, or `crash.json` counts two crashes blamed on no mod. The first two end by
+  themselves: once a start without mods has finished, the next one tries them. The button reads all three again and
+  deletes only what keeps mods off (`letModsLoad`); for `crash.json` that is the contract's acknowledgement. One start
+  without mods (`next-start.json`, or a single crash) shows nothing.
 
 ## Faster uploads (MTP)
 

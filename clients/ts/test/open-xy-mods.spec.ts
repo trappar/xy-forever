@@ -3,7 +3,14 @@
 import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import { crc32 } from '../src/index.ts';
-import { layoutNumbers, mergeSettings, seedState, xymodRefusal } from '../src/open-xy-mods.ts';
+import {
+  changeSettings,
+  layoutNumbers,
+  mergeSettings,
+  readSettings,
+  seedState,
+  xymodRefusal,
+} from '../src/open-xy-mods.ts';
 import { modSettings, utf8, xymod } from './open-xy-build.ts';
 import { PYTHON, REPO } from './simulators.ts';
 
@@ -43,18 +50,22 @@ test('a package: magic, format, size, checksum, manifest, and the ID its file is
     ['weave', xymod('karplus'), 'it holds the mod karplus'],
     ['karplus', utf8('XYMD'), 'it is not a mod package'],
     ['karplus', new Uint8Array(64), 'it is not a mod package'],
-    ['karplus', xymod('karplus').slice(0, -16), 'its size is wrong'],
-    ['karplus', flipped, 'its checksum is wrong'],
-    ['karplus', edited((v) => v.setUint16(4, 5, true)), 'its package format is 5, not 4'],
-    ['karplus', edited((v) => v.setUint32(20, 0xfffffff0, true)), 'its manifest is unreadable'],
-    ['karplus', xymod('karplus', { schema: 'other' }), 'its manifest is unreadable'],
+    ['karplus', xymod('karplus').slice(0, -16), 'it is damaged (wrong size)'],
+    ['karplus', flipped, 'it is damaged (wrong checksum)'],
+    [
+      'karplus',
+      edited((v) => v.setUint16(4, 5, true)),
+      'it was made for another version of Open-XY (package format 5, not 4)',
+    ],
+    ['karplus', edited((v) => v.setUint32(20, 0xfffffff0, true)), 'it is damaged (unreadable manifest)'],
+    ['karplus', xymod('karplus', { schema: 'other' }), 'it is damaged (unreadable manifest)'],
     // what the loader refuses on any OP-XY
-    ['karplus', edited((v) => v.setUint16(6, 36, true)), 'its manifest is unreadable'],
-    ['karplus', edited((v) => v.setUint16(16, 33, true)), 'its manifest is unreadable'],
-    ['karplus', edited((v) => v.setUint16(16, 1, true)), 'its manifest is unreadable'],
-    ['karplus', xymod('karplus', { schema_version: 2 }), 'its manifest is unreadable'],
+    ['karplus', edited((v) => v.setUint16(6, 36, true)), 'it is damaged (unreadable manifest)'],
+    ['karplus', edited((v) => v.setUint16(16, 33, true)), 'it is damaged (unreadable manifest)'],
+    ['karplus', edited((v) => v.setUint16(16, 1, true)), 'it is damaged (unreadable manifest)'],
+    ['karplus', xymod('karplus', { schema_version: 2 }), 'it is damaged (unreadable manifest)'],
     ['karplus', xymod('karplus', { device: 'op-1' }), 'it was not made for the OP-XY'],
-    ['karplus', edited((v) => v.setUint32(28, 3, true)), 'its header names another kind'],
+    ['karplus', edited((v) => v.setUint32(28, 3, true)), 'it is damaged (its header names another kind)'],
     ['karplus', edited((v) => v.setUint32(28, 16, true)), null],
     ['core', xymod('core', { kind: 'core' }), null],
   ];
@@ -119,6 +130,10 @@ test('settings.json: the mods on, everything else kept; a newer version left alo
   ];
   for (const existing of over) expect(() => mergeSettings(existing, ids)).toThrow(/Too many mods/);
 
+  // turning mods off always works, the way back under those limits
+  const off = changeSettings(over[0]!, new Map([['m0', false]]))!;
+  expect(readSettings(off).on.size).toBe(254);
+
   const theirs = python(
     'def merge(h):\n' +
       ' try: d = m.merge_settings(None if h is None else bytes.fromhex(h), ["weave", "karplus"])\n' +
@@ -174,4 +189,16 @@ test('state.json: numbers from the layout only for mods without any, in the text
     { machines, ids, cases: cases.map(([existing]) => existing && toHex(existing)) },
   );
   expect(theirs).toEqual(mine);
+});
+
+test('settings.json read: the mods on; missing, damaged, newer', () => {
+  const read = (data: Uint8Array | null) => {
+    const { state, on } = readSettings(data);
+    return [state, [...on]];
+  };
+  expect(read(modSettings(['karplus', 'weave']))).toEqual(['ok', ['karplus', 'weave']]);
+  expect(read(null)).toEqual(['ok', []]);
+  expect(read(utf8('{"schema":'))).toEqual(['damaged', []]);
+  expect(read(modSettings(['karplus'], { options: null }))).toEqual(['damaged', []]);
+  expect(read(modSettings(['karplus'], { schema_version: 2 }))).toEqual(['newer', ['karplus']]);
 });

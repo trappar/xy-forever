@@ -3,6 +3,7 @@
 // change saved from here shows at once (shown.ts, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
 import { shownEntry } from '@/manage/startup.ts';
+import { OPEN_XY_ROOT } from 'xy-forever/app';
 import { useEffect } from 'react';
 import { MutationObserver, useQueries, useQuery } from '@tanstack/react-query';
 import {
@@ -103,13 +104,14 @@ const FIRMWARE_IN = [LIBRARY_ROOT, INBOX];
 /** A pack's own files, which its row does not show (its manifest has its name). */
 const IN_PACK = new RegExp(`^${CONTENT_DLC}/[^/]+/(?!manifest\\.json$)`);
 
-/** The Files page changed paths: its folders and the free space are read again, the packs and the firmware only when
+/** The Files page changed paths: its folders and the free space are read again, the packs, the firmware and the mods only when
  * one of paths is where they are listed from. Resolves once the folders are. */
 export function filesChanged(...paths: string[]): Promise<void[]> {
   const isIn = (path: string, places: readonly string[]) => places.some((place) => touches(path, place));
   void reread('space');
   if (paths.some((path) => !IN_PACK.test(path) && isIn(path, PACKS_IN))) void reread('packs');
   if (paths.some((path) => isIn(path, FIRMWARE_IN))) void reread('firmware');
+  if (paths.some((path) => isIn(path, [OPEN_XY_ROOT]))) void reread('mods');
   return reread('files');
 }
 

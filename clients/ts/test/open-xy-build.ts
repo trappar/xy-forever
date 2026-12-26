@@ -135,11 +135,11 @@ export function openXyZip(spec: BundleSpec = {}): Uint8Array {
 }
 
 const KINDS = ['synth', 'drum', 'sample', 'effect', 'player', 'extension'];
-/** A .xymod package holding only its header and manifest (format 4). */
-export function xymod(id: string, manifest: Record<string, unknown> = {}): Uint8Array {
+/** A .xymod package holding only its header and manifest (format 4). pad: that many bytes of filler after them. */
+export function xymod(id: string, manifest: Record<string, unknown> = {}, pad = 0): Uint8Array {
   const full = { schema: 'open-xy.module', schema_version: 1, id, kind: 'synth', device: 'op-xy', ...manifest };
   const body = utf8(JSON.stringify(full));
-  const data = new Uint8Array(Math.ceil((32 + body.length) / 16) * 16);
+  const data = new Uint8Array(Math.ceil((32 + body.length + pad) / 16) * 16);
   const view = new DataView(data.buffer);
   data.set(utf8('XYMD'));
   view.setUint16(4, 4, true);
@@ -167,4 +167,33 @@ export const modSettings = (ids: string[], more: Record<string, unknown> = {}): 
       null,
       1,
     )}\n`,
+  );
+
+/** A package's CRC-32 as Open-XY's status files write it. */
+export const xymodCrc = (data: Uint8Array): string =>
+  new DataView(data.buffer, data.byteOffset).getUint32(12, true).toString(16).padStart(8, '0');
+
+/** One processor's status file: rows by mod ID as [reason, why, crc32], the state as the loader names it. */
+export const modStatusFile = (
+  rows: Record<string, [reason: number, why?: string, crc32?: string]>,
+  offers = '0.6',
+): Uint8Array =>
+  utf8(
+    JSON.stringify({
+      schema: 'open-xy.status',
+      schema_version: 1,
+      imports: { 'open-xy': offers },
+      modules: Object.fromEntries(
+        Object.entries(rows).map(([id, [reason, why = '', crc32 = '00000000']]) => {
+          const state = !reason
+            ? 'loaded'
+            : [22, 25, 26].includes(reason)
+              ? 'off'
+              : reason === 24
+                ? 'skipped'
+                : 'refused';
+          return [id, { state, reason, why, crc32 }];
+        }),
+      ),
+    }),
   );

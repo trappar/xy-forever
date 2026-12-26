@@ -5,12 +5,12 @@
 // private folder of xyf_dev/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
 import { advance, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
-import { modSettings, openXyZip, xymod } from 'xy-forever/test/open-xy-build.ts';
+import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from 'xy-forever/test/open-xy-build.ts';
 import { protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
 import * as files from '../scripts/files-steps.ts';
@@ -265,7 +265,6 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await expect(crumbs).toHaveText('OP-XY/system');
   await page.goBack();
   await expect(crumbs).toHaveText('OP-XY');
-  await expect(nav(page, 'Mods')).toHaveCount(0); // no Mods page
   // Disconnect leads Home, which stays: no look without a click
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
@@ -723,6 +722,111 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   expect(existsSync(join(simRoot, 'content/display/ether.svg'))).toBe(false);
   await pick('OP-XY 1.2.1', 'opxy-121');
   await page.close();
+});
+
+test('Mods: listed with why one did not load, switched in settings.json, added several at once', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const folder = join(simRoot, 'open-xy');
+  const settings = join(folder, 'settings.json');
+  const saved = () => JSON.parse(readFileSync(settings, 'utf8')) as Record<string, unknown>;
+  const put = (path: string, data: Uint8Array) => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), data);
+  };
+  const file = (name: string, data: Uint8Array) => ({ name, mimeType: '', buffer: Buffer.from(data) });
+  rmSync(folder, { recursive: true, force: true });
+  const page = await newPage();
+  try {
+    await page.goto(appUrl(`?sim=${simPort}`));
+    await nav(page, 'Mods').click({ timeout: 20_000 });
+    const mods = page.getByTestId('mods');
+    await expect(mods.getByTestId('drop-zone')).toContainText('No mods yet.');
+    await expect(mods.getByRole('table')).toHaveCount(0);
+
+    // after a start of Open-XY that had no room for one of them
+    const dust = xymod('dust', { name: 'Dust', version: 'v1.2', kind: 'effect' });
+    const halo = xymod('halo', { name: 'Halo' });
+    const own = { note: 'keep', options: { dust: { tone: 4 } } };
+    put('modules/dust.xymod', dust);
+    put('modules/halo.xymod', halo);
+    put('settings.json', modSettings(['dust', 'halo'], own));
+    const status = modStatusFile({ dust: [28, 'heap-budget', xymodCrc(dust)], halo: [0, '', xymodCrc(halo)] });
+    for (const role of ['audio', 'gui']) put(`logs/status-${role}.json`, status);
+    await page.reload();
+    const row = (id: string) => mods.locator(`[data-mod=${id}]`);
+    await expect(row('dust')).toContainText('Dustv1.2There was not enough memory beside the other mods.', {
+      timeout: 20_000,
+    });
+    await expect(row('dust')).toContainText('effect');
+    await expect(row('halo').locator('[data-problem]')).toHaveCount(0);
+
+    // a switch: saved alone, the rest of the file kept; what the last start said no longer holds
+    await mods.getByRole('switch', { name: 'Halo on' }).click();
+    await expect(mods.getByRole('switch', { name: 'Halo on' })).not.toBeChecked();
+    await expect(row('dust').locator('[data-problem]')).toHaveCount(0);
+    await expect.poll(saved).toMatchObject({ ...own, modules: { dust: { enabled: true }, halo: { enabled: false } } });
+
+    // several files at once: the refused one says why, the others are added and on
+    const silt = xymod('silt', { name: 'Silt', kind: 'drum' });
+    const files = [file('notes.xymod', Buffer.from('notes')), file('silt (1).xymod', silt), file('b.xymod', dust)];
+    await mods.getByTestId('drop-zone').locator('input[type=file]').setInputFiles(files);
+    await expect(mods.getByRole('alert')).toContainText("notes.xymod can't be addedIt is not a mod package.");
+    await expect(mods.getByTestId('mods-status')).toHaveText('2 mods are on your OP-XY.');
+    await expect(mods.getByRole('switch', { name: 'Silt on' })).toBeChecked();
+    expect(readFileSync(join(folder, 'modules/silt.xymod')).equals(silt)).toBe(true);
+    expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: false }, silt: { enabled: true } } });
+
+    // two unfinished starts, two crashes, or both keep every mod off: the button deletes what does, and nothing else
+    const record = (schema: string, more: object) =>
+      Buffer.from(JSON.stringify({ schema: `open-xy.${schema}`, schema_version: 1, ...more }));
+    const listed = () => readdirSync(folder, { recursive: true }).map(String).sort();
+    const held = mods.getByTestId('mods-held');
+    const letLoad = async (says: string, gone: string[]) => {
+      await page.reload();
+      await expect(held).toContainText(says, { timeout: 20_000 });
+      const before = listed();
+      await held.getByRole('button', { name: 'Let mods load again' }).click();
+      await expect(mods.getByTestId('mods-status')).toHaveText('Mods load again the next time Open-XY starts.');
+      await expect(held).toHaveCount(0);
+      expect(listed()).toEqual(before.filter((path) => !gone.includes(path)));
+    };
+    await expect(held).toHaveCount(0);
+    put('logs/starting.json', record('starting', { attempts: 2 }));
+    put('crash.json', record('crash', { unattributed_in_a_row: 1 })); // one crash holds nothing: kept
+    await letLoad("didn't finish its last two starts", ['logs/starting.json']);
+    put('logs/starting.json', record('starting', { attempts: 1 })); // nor does one unfinished start
+    put('crash.json', record('crash', { unattributed_in_a_row: 2 }));
+    await letLoad('crashed twice with mods on', ['crash.json']);
+    put('logs/starting.json', record('starting', { attempts: 2 }));
+    put('logs/starting-gui.json', record('starting', { attempts: 2 })); // the other processor's
+    put('crash.json', record('crash', { unattributed_in_a_row: 2 }));
+    const all = ['logs/starting.json', 'logs/starting-gui.json', 'crash.json'];
+    await letLoad("didn't finish its last two starts", all);
+
+    // settings from a newer Open-XY: shown, never changed
+    const newer = modSettings(['halo'], { schema_version: 2 });
+    put('settings.json', newer);
+    await page.reload();
+    const halos = mods.getByRole('switch', { name: 'Halo on' });
+    await expect(halos).toBeChecked({ timeout: 20_000 });
+    await expect(halos).toBeDisabled();
+    // dropped anywhere on the page
+    const data = await page.evaluateHandle(
+      (bytes) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array(bytes)], 'moth.xymod'));
+        return transfer;
+      },
+      [...xymod('moth', { name: 'Moth' })],
+    );
+    await mods.dispatchEvent('drop', { dataTransfer: data });
+    await expect(mods.getByTestId('mods-status')).toContainText('moth.xymod is on your OP-XY, but not turned on');
+    await expect(row('moth')).toBeVisible();
+    expect(readFileSync(settings).equals(newer)).toBe(true);
+  } finally {
+    await page.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 interface Config {

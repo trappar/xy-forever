@@ -35,7 +35,7 @@ from a click.
 - `pages/`: one component per page; `components/`: the shared pieces (`components/ui`: shadcn/ui); `lib/`: helpers.
 
 Each page has its own path (TanStack Router, `src/app/routing.ts`). **Home** (`/`) introduces XY Forever and links to
-**Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/firmware/`, `/manage/content/`, `/manage/files/`,
+**Install** (`/install/`) and **Manage** (`/manage` for the Device page, `/manage/firmware/`, `/manage/content/`, `/manage/mods/`, `/manage/files/`,
 `/manage/settings/`). An OP-XY whose XY Forever is older than the site has only the Device page, with its update.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
@@ -54,6 +54,8 @@ header: [Home and the site's flow](docs/site.md).
   deletion: [the Firmware page](docs/device.md#firmware).
 - **Content**: the sound packs, on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
   [the Content page](docs/device.md#content).
+- **Mods**: Open-XY's `.xymod` files, each on or off, why one did not load, and new ones added:
+  [the Mods page](docs/device.md#mods).
 - **Files**: browse the two storages, named as MTP names them: `system` (`/yaffs2`) and `user` (`/fat32`, the OS's
   user files) under OP-XY in the breadcrumbs (the folder shown is `?dir=`, `system/content`; a folder's chevron unfolds
   it in place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.

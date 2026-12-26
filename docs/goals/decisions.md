@@ -67,8 +67,8 @@ Decided by the maintainer; changing it needs the maintainer.
 ## Open-XY and mods
 
 - **A manager for Open-XY, never a mod builder:** XY Forever installs and boots Open-XY like any firmware.
-  Loadable mods are an Open-XY feature (Open-XY owns loading and the on-device contract); XY Forever will turn
-  them on or off for the next boot and take `.xymod` files a user uploads on the website (planned). It
+  Loadable mods are an Open-XY feature (Open-XY owns loading and the on-device contract); XY Forever turns
+  them on or off for the next boot and takes `.xymod` files a user uploads, on the website (in the menu: planned). It
   never builds mods and never reads Open-XY's catalog: the Open-XY website hosts that.
 - **Not planned:** a fix for projects that use a mod which is off (at most a notice before boot).
 - **open-xy facts** come from a fresh copy of upstream, with its commit cited; a fork or

@@ -132,12 +132,12 @@ export function ChooseFile({
   disabled,
   multiple,
 }: {
-  label?: string;
+  label?: string | undefined;
   accept?: string | undefined;
   /** files: every one chosen (multiple). */
   onFile: (file: File, files: File[]) => void;
   disabled?: boolean | undefined;
-  multiple?: boolean;
+  multiple?: boolean | undefined;
 }) {
   const pick = (event: ChangeEvent<HTMLInputElement>): void => {
     const files = [...(event.target.files ?? [])];
@@ -165,14 +165,17 @@ export function DropZone({
   accept,
   onFile,
   disabled,
+  multiple,
   over = false,
   extra,
 }: {
   label: string;
   text: string;
   accept?: string | undefined;
-  onFile: (file: File) => void;
+  /** files: every one chosen (multiple). */
+  onFile: (file: File, files: File[]) => void;
   disabled?: boolean | undefined;
+  multiple?: boolean;
   over?: boolean;
   /** Below the button: one small line at most. */
   extra?: ReactNode;
@@ -189,7 +192,13 @@ export function DropZone({
     >
       <Upload aria-hidden size={28} />
       <p className="m-0 text-lg">{text}</p>
-      <ChooseFile accept={accept} onFile={onFile} disabled={disabled} />
+      <ChooseFile
+        label={multiple ? 'Choose files' : undefined}
+        accept={accept}
+        onFile={onFile}
+        disabled={disabled}
+        multiple={multiple}
+      />
       {extra}
     </section>
   );
@@ -199,9 +208,9 @@ const hasFiles = (e: DragEvent): boolean => [...e.dataTransfer.types].includes('
 
 /**
  * Dropping a file anywhere on a page: the handlers for its main element, and whether a file is over it now (its drop
- * zone shows it). A drop while off (work under way) does nothing.
+ * zone shows it). files: every file dropped. A drop while off (work under way) does nothing.
  */
-export function useFileDrop(onFile: (file: File) => void, on: boolean) {
+export function useFileDrop(onFile: (file: File, files: File[]) => void, on: boolean) {
   const [over, setOver] = useState(false);
   const depth = useRef(0);
   const handlers = {
@@ -226,8 +235,8 @@ export function useFileDrop(onFile: (file: File) => void, on: boolean) {
       e.preventDefault();
       depth.current = 0;
       setOver(false);
-      const file = e.dataTransfer.files[0];
-      if (on && file) onFile(file);
+      const files = [...e.dataTransfer.files];
+      if (on && files[0]) onFile(files[0], files);
     },
   };
   const reset = (): void => {
