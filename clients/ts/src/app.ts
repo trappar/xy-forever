@@ -2,7 +2,7 @@
 // errors and connect flow use the same values. Workspace only: the published package leaves it out (package.json
 // publishConfig.exports), so it promises nothing to other apps.
 export { ASK_TEXT, INSTALL_AGAIN_TEXT, SERIAL_OFF_TEXT, UNINSTALL_AGAIN_TEXT } from './trust.ts';
-export { CHOOSE_TEXT, RELEASE_FILTERS } from './serial-connect.ts';
+export { RELEASE_FILTERS } from './serial-connect.ts';
 export { orMissing } from './errors.ts';
 export { MAX_XYMOD } from './open-xy-mods.ts';
 export { loaderMissing, onAtLastStart } from './open-xy-installed.ts';

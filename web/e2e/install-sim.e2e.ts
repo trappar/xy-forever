@@ -657,7 +657,7 @@ test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follo
     'data-tick',
     'done',
   );
-  expect(await step(page, 3).textContent()).toContain('your browser asks once');
+  expect(await step(page, 3).textContent()).toContain('Then click the button below and choose your OP-XY');
 
   visible = true; // 5 written, switched off and on: the first start opens the menu, its port with it
   await until('the menu', () => listening(sim));
