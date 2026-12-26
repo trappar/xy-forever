@@ -712,7 +712,8 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   await expect(add.getByTestId('bundle-summary')).toHaveText(
     'Open-XY 0.0.8 · 2 machines · 1 extension · 3 content files',
   );
-  await expect(add.getByLabel('Name it')).toHaveValue('Open-XY 0.0.8');
+  await expect(add.getByLabel('Name it')).toHaveValue('Open-XY');
+  await add.getByLabel('Name it').fill('Open-XY 0.0.8'); // as an older version named it
   await add.getByRole('button', { name: 'Add' }).click();
   const status = fw.getByTestId('firmware-status');
   await expect(status).toHaveText('Open-XY 0.0.8 is on your OP-XY.', { timeout: 20_000 });
@@ -746,12 +747,13 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
     .setInputFiles({ name: 'open-xy-2.zip', mimeType: 'application/zip', buffer: zip2 });
   // With the loader's mods, on an OP-XY whose mod settings a newer Open-XY wrote: kept aside, and the page says so
   await expect(add.getByTestId('bundle-summary')).toContainText('3 content files · 1 mod file');
+  await expect(add).toContainText('It gets the name Open-XY and keeps your other mods. Mods you turned off stay off.');
   const settings = join(simRoot, 'open-xy/settings.json');
   mkdirSync(dirname(settings), { recursive: true });
   writeFileSync(settings, '{"schema":"open-xy.settings","schema_version":2}');
   await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toHaveText(
-    'Open-XY 0.0.8 is replaced: your OP-XY starts the new one the next time it starts Open-XY 0.0.8. ' +
+    'Open-XY is replaced: your OP-XY starts the new one the next time it starts Open-XY. ' +
       "The newer Open-XY's mod settings are kept in open-xy/settings.newer.json.",
     { timeout: 20_000 },
   );
@@ -771,10 +773,10 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
     .locator('input[type=file]')
     .setInputFiles({ name: 'open-xy-beta.zip', mimeType: 'application/zip', buffer: Buffer.from(beta) });
   await expect(add).toContainText('Replace Open-XY 0.0.8 with open-xy-beta.zip');
-  await expect(add).toContainText('It keeps the name Open-XY 0.0.8 and your other mods. Mods you turned off stay off.');
+  await expect(add).toContainText('It keeps the name Open-XY and your other mods. Mods you turned off stay off.');
   await expect(add.getByLabel('Name it')).toHaveCount(0);
   await add.getByRole('button', { name: 'Replace' }).click();
-  await expect(status).toContainText('Open-XY 0.0.8 is replaced', { timeout: 20_000 });
+  await expect(status).toContainText('Open-XY is replaced', { timeout: 20_000 });
   await expect(fw.locator('[data-firmware=user-open-xy-0-0-8]')).toContainText('0.3.0 beta');
   await pick('OP-XY 1.2.1', 'opxy-121');
   await page.close();

@@ -837,11 +837,11 @@ def parser():
     )
     a.add_argument('archive', type=Path, help='an OP-XY firmware .tfw or Open-XY .zip')
     a.add_argument('--startup', action='store_true', help='also pick this .tfw as the startup firmware')
-    a.add_argument('--name', help='display name for a new firmware (default: Open-XY <version>)')
+    a.add_argument('--name', help='display name for a new firmware (default: Open-XY)')
     a.add_argument(
         '--replace',
         metavar='ID',
-        help='replace an existing added firmware entry in place (keeps its name; re-switches content if active)',
+        help='replace an existing added firmware entry in place (keeps the name you gave it; re-switches content if active)',
     )
     d = sub.add_parser(
         'dev',

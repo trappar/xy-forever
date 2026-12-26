@@ -6,14 +6,14 @@ Part of [Operating the device](../OPERATING.md).
 
 ## Website
 
-On the **Firmware** page, drop or choose an Open-XY `.zip` (or drop it on an existing added firmware row to replace it). XY Forever checks the archive before uploading, prefills the name (`Open-XY <version>`; `Open-XY` for a build with the loader), and installs it into the firmware library. A build with the loader [updates the one there](one-open-xy.md). Select it under **Startup** (or pick it in the OP-XY's Firmware menu): the next start switches `/yaffs2/content/` to it.
+On the **Firmware** page, drop or choose an Open-XY `.zip` (or drop it on an existing added firmware row to replace it). XY Forever checks the archive before uploading, prefills the name (`Open-XY`, or `Open-XY 2` and so on when another has it), and installs it into the firmware library. A build with the loader [updates the one there](one-open-xy.md). Select it under **Startup** (or pick it in the OP-XY's Firmware menu): the next start switches `/yaffs2/content/` to it.
 
 ## Command line (`xyf`)
 
 ```sh
 xyf add open-xy.zip                     # add to the firmware library, or update the Open-XY that loads mods
 xyf add open-xy.zip --name "Live Set"   # add under a custom name
-xyf add open-xy.zip --replace ID        # update an added entry in place (keeps its name)
+xyf add open-xy.zip --replace ID        # update an added entry in place (keeps the name you gave it)
 xyf dev open-xy.zip                     # try once; next plain power-on returns to saved setup
 xyf dev --persist open-xy.zip           # save as startup firmware, verify, and boot
 ```

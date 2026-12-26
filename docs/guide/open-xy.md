@@ -26,7 +26,8 @@ Once XY Forever is installed, add new Open-XY builds through XY Forever, not wit
 
 XY Forever checks the build, adds it to the library, and installs its content whenever it boots. Pick it under
 **Startup** to start it. A build that [loads mods](#builds-with-loadable-mods) updates the one you have. To replace another
-build you added before, drop the new ZIP on its row: it keeps its name. Older builds can be removed from the same page.
+build you added before, drop the new ZIP on its row: it keeps the name you gave it. Older builds can be
+removed from the same page.
 
 Keep the ZIP as it is: XY Forever checks every file in it against the build's own list.
 

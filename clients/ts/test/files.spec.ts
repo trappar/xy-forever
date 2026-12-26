@@ -1577,12 +1577,30 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       }
     });
 
+    test('a name that is only Open-XY and a version is a default one again after an update', async () => {
+      official();
+      try {
+        const whole = await build(3, '0.0.8', { loader: {} });
+        await addOpenXyFirmware(client, whole, { name: 'Open-XY' });
+        const old = await addOpenXyFirmware(client, whole, { name: 'Open-XY 0.0.9' });
+        const next = await build(1, '0.0.10');
+        const names = async () => (await libraryBases(client)).filter((e) => e.kind === 'open-xy').map(firmwareName);
+        for (const target of [{ replace: old.id }, { name: 'Open-XY 3' }]) {
+          expect(await addOpenXyFirmware(client, next, target)).toMatchObject({ id: old.id, name: 'Open-XY 2' });
+          expect(await names()).toEqual(['Open-XY 0.0.8', 'Open-XY 2 0.0.10']);
+        }
+      } finally {
+        await tidy();
+      }
+    });
+
     test('a cut before any change to the OP-XY leaves one that starts, and the same update finishes it', async () => {
       official();
       const changes =
         /^(file\.(write_begin|write_end|delete|rmdir|mkdir|rename)|config\.set|config\.startup|content\.\w+)$/;
       const real = client.call.bind(client) as (...args: unknown[]) => Promise<unknown>;
       const builds = [await build(1, '0.2.0'), await build(2, '0.3.0')];
+      const manifest = `/yaffs2/xy-forever/firmware/${id}/manifest.json`;
       try {
         await addOpenXyFirmware(client, builds[0]!, { name: 'Open-XY' });
         await makeDefault(client, id);
@@ -1597,6 +1615,8 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
           const next = builds[(cut + 1) % 2]!;
           leftovers();
           const newer = text(SETTINGS);
+          seed(manifest, text(manifest).replace('"Open-XY"', '"Open-XY 0.0.9"')); // as an older version named it
+          expect(text(manifest)).toContain('"Open-XY 0.0.9"');
           let left = cut;
           const call = vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
             // as an OP-XY does, which has stored the restored firmware as the choice by then
@@ -1624,6 +1644,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
             expect(again).toMatchObject({ id, name: 'Open-XY', mods: 'on' });
           }
           expect(new Uint8Array(readFileSync(join(folder(), 'os.ldr')))).toEqual(next.osLdr);
+          expect(read(manifest)['name']).toBe('Open-XY');
           finished(newer);
           if ((await saved()) !== id) lost.push(steps.at(-1)!);
           rmSync(host(NEWER));

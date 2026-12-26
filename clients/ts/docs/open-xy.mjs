@@ -67,10 +67,10 @@ export async function readDevice(client) {
 
 /**
  * Puts a build on the OP-XY: its firmware, and its mods, turned on. The first one is added as "Open-XY" and becomes the
- * startup firmware. A later or an earlier one takes its place: the library keeps one Open-XY that loads mods, with its
- * name, and the startup firmware, the machine numbers, the options and every mod that isn't in the build stay as they are.
- * When only mods differ, only mods are sent. A mod in the build that its owner turned off stays off, unless `chosen` names
- * it. False: the OP-XY has no original OS 1.2.1 to build from, and nothing was written.
+ * startup firmware. A later or an earlier one takes its place: the library keeps one Open-XY that loads mods, with the
+ * name its owner gave it, and the startup firmware, the machine numbers, the options and every mod that isn't in the build
+ * stay as they are. When only mods differ, only mods are sent. A mod in the build that its owner turned off stays off,
+ * unless `chosen` names it. False: the OP-XY has no original OS 1.2.1 to build from, and nothing was written.
  * @param {Client} client
  * @param {Device} device
  * @param {(stockOs: Uint8Array, device: Device) => Promise<Uint8Array>} build gives the Open-XY .zip

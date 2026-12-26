@@ -114,7 +114,17 @@ class TestOpenXyZip(unittest.TestCase):
                 sorted(bundle.content),
                 ['aux_presets/conductor/init.json', 'display/fm2op.svg', 'op1_factory.json'],
             )
-            self.assertEqual(open_xy_zip.default_name(bundle), 'Open-XY 0.0.8')
+
+    def test_a_default_name_has_no_version_and_the_owners_own_stays(self):
+        """The table of clients/ts/test/open-xy-zip.spec.ts."""
+        self.assertEqual(open_xy_zip.default_name(), 'Open-XY')
+        self.assertEqual(open_xy_zip.default_name(['open-xy', 'Mine', 'Open-XY 3']), 'Open-XY 2')
+        self.assertEqual(open_xy_zip.default_name(['Open-XY', 'OPEN-XY 2']), 'Open-XY 3')
+        for name in ('Open-XY 0.0.9', 'Open-XY 0.0.9 beta', 'Open-XY 0.3.0-beta.2', 'Open-XY beta'):
+            self.assertEqual(open_xy_zip.updated_name(name, ['Mine']), 'Open-XY')
+            self.assertEqual(open_xy_zip.updated_name(name, ['Open-XY']), 'Open-XY 2')
+        for name in ('Open-XY', 'Open-XY 2', 'Open-XY 0.0.9 live', 'My Open-XY 0.0.9', 'Mine 0.0.9', 'Open-XY Live'):
+            self.assertEqual(open_xy_zip.updated_name(name, ['Open-XY']), name)
 
     def test_refuses_invalid_zips(self):
         cases = [
@@ -598,11 +608,15 @@ class TestOpenXyZipSim(unittest.TestCase):
                 off = {'schema': 'open-xy.settings', 'schema_version': 1}
                 off['modules'] = {i: {'enabled': False} for i in ('dust', 'silt')}
                 settings.write_text(json.dumps(off))
+                manifest = entry / 'manifest.json'  # as an older version named it
+                manifest.write_text(manifest.read_text().replace('"Open-XY"', '"Open-XY 0.0.8"'))
+                self.assertIn('"Open-XY 0.0.8"', manifest.read_text())
                 with cut(*step), self.assertRaisesRegex(OSError, 'cut'):
                     open_xy_zip.add_bundle(dev, bundle, out=str)
                 self.assertEqual(stored(), entry_id, 'what a power cut leaves')
                 self.assertEqual(open_xy_zip.add_bundle(dev, bundle, out=str), 0)
                 self.assertEqual((entry / 'os.ldr').read_bytes(), bundle.os_ldr)
+                self.assertEqual(json.loads(manifest.read_text())['name'], 'Open-XY')
                 self.assertTrue(silt.is_file())
                 on = {i: m['enabled'] for i, m in json.loads(settings.read_text())['modules'].items()}
                 self.assertEqual(on, {'dust': False, 'silt': True})
