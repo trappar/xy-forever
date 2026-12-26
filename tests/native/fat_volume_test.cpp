@@ -83,15 +83,16 @@ std::string get(const char* path) {
 }
 
 TEST_CASE("fat: the workspace convergence allowlist") {
-    for (const char* ok :
-         {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy", "/fat32/PROJECTS/Workspace.XY",
-          "/fat32/xy-forever/workspaces/opxy-121", "/fat32/xy-forever/workspaces/a/workspace.xy"})
+    for (const char* ok : {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy",
+                           "/fat32/PROJECTS/Workspace.XY", "/fat32/projects/workspace@players.oxy",
+                           "/fat32/xy-forever/workspaces/opxy-121", "/fat32/xy-forever/workspaces/a/workspace.xy"})
         CHECK_MESSAGE(fat::convergence_path(ok), ok);
-    for (const char* no : {"/fat32", "/fat32/projects", "/fat32/projects/workspace.xyz", "/fat32/projects/workspace.",
-                           "/fat32/projects/song.xy", "/fat32//projects/workspace.xy", "/fat32/xy-forever/workspaces/",
-                           "/fat32/xy-forever/workspaces//a", "/fat32/xy-forever/workspaces/../projects/a",
-                           "/fat32/xy-forever/workspace", "/fat320/projects/workspace.xy",
-                           "/yaffs2/projects/workspace.xy", "", "/fat32/samples/a.wav"})
+    for (const char* no :
+         {"/fat32", "/fat32/projects", "/fat32/projects/workspace.xyz", "/fat32/projects/workspace.",
+          "/fat32/projects/workspace@players.xy", "/fat32/projects/workspace@players.oxy2", "/fat32/projects/song.xy",
+          "/fat32//projects/workspace.xy", "/fat32/xy-forever/workspaces/", "/fat32/xy-forever/workspaces//a",
+          "/fat32/xy-forever/workspaces/../projects/a", "/fat32/xy-forever/workspace", "/fat320/projects/workspace.xy",
+          "/yaffs2/projects/workspace.xy", "", "/fat32/samples/a.wav"})
         CHECK_MESSAGE(!fat::convergence_path(no), no);
 }
 

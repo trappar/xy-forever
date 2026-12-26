@@ -48,7 +48,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   settings.json             device settings (the Settings page; target/records/settings.hpp): power_on, usb, confirm (Ask before USB control), saver, workspaces (per-firmware workspace swapping, default true); written by the device only: the menu's Settings pages, or `settings.set` over USB (the website, `xyf settings`), each saved a moment after the last change; a file written over it is never read back; absent, unreadable or a missing field: the defaults; a newer schema version: the defaults, never rewritten
   workspace-state.json      per-firmware workspace state (target/content/workspace.hpp): active|parking|restoring
 /fat32/xy-forever/
-  workspaces/<id>/          parked workspace.xy and workspace.oxy for library entry <id> (same /fat32 volume as /fat32/projects/ for instant rename)
+  workspaces/<id>/          parked workspace.xy, workspace.oxy and workspace@players.oxy for library entry <id> (same /fat32 volume as /fat32/projects/ for instant rename)
 ```
 
 Every record is JSON, replaced in one rename (state slots alternate instead):

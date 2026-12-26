@@ -133,10 +133,10 @@ uint32_t starts(const char* rest, const char* text) {
 bool convergence_path(const char* path) {
     const char* rest = 0;
     if (!local_path(path, rest)) return false;
-    uint32_t n = starts(rest, "/projects/workspace.");
+    uint32_t n = starts(rest, "/projects/workspace");
     if (n) {
-        const uint32_t x = starts(rest + n, "xy"), o = starts(rest + n, "oxy");
-        return (x && !rest[n + x]) || (o && !rest[n + o]);
+        const uint32_t x = starts(rest + n, ".xy"), p = starts(rest + n, "@players"), o = starts(rest + n + p, ".oxy");
+        return (x && !rest[n + x]) || (o && !rest[n + p + o]);
     }
     n = starts(rest, "/xy-forever/workspaces/");
     return n && rest[n] && rest[n] != '/';

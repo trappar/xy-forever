@@ -106,8 +106,9 @@ uint32_t write_root(const char* path);
 // And /yaffs2/firmware.version alone (converge.hpp os_version). The root's length (19, 16 or 8), else 0.
 uint32_t own_area(const char* path);
 // Narrow allowlist for workspace swapping: permits only /fat32/projects (mkdir),
-// /fat32/projects/workspace.{xy,oxy}, /fat32/xy-forever (mkdir/rmdir), /fat32/xy-forever/workspaces (mkdir/rmdir),
-// and /fat32/xy-forever/workspaces/<id> (mkdir/rmdir + workspace.{xy,oxy}).
+// the workspace files (workspace.hpp file_names) in it, /fat32/xy-forever (mkdir/rmdir),
+// /fat32/xy-forever/workspaces (mkdir/rmdir),
+// and /fat32/xy-forever/workspaces/<id> (mkdir/rmdir + the same files).
 bool workspace_mkdir_allowed(const char* path);
 bool workspace_rmdir_allowed(const char* path);
 bool workspace_file_allowed(const char* path);

@@ -2,7 +2,7 @@
 
 Scans every file `git ls-files` lists (binaries skipped) and fails, naming file:line, on:
 
-- email addresses, except EMAILS_OK (generic) and any address at an example domain;
+- email addresses, except EMAILS_OK (generic), any address at an example domain and Open-XY's `<song>@players.oxy` files;
 - home paths `/Users/<name>`, `/home/<name>`, `C:\\Users\\<name>` (placeholders such as `/Users/<you>/`,
   `~/` and `/Users/Shared` are fine);
 - the maintainer's evidence: `xy-forever/{sessions,analysis,reports}/<name>` for a concrete <name> other than
@@ -40,6 +40,7 @@ EMAILS_OK = {
     'paulo.barreto@terra.com.br',
 }
 EXAMPLE_DOMAINS = re.compile(r'@(.+\.)?example\.(com|org|net)$', re.I)
+PLAYERS_PART = re.compile(r'@players\.o?xy$')  # a file name (docs/hardware/fat32.md); neither ending is a domain
 HOME = re.compile(r'(?:/Users|/home)/(?!<|Shared\b)[A-Za-z0-9._-]+|[A-Za-z]:\\+Users\\+(?!<)[A-Za-z0-9._-]+')
 EVIDENCE = re.compile(r'xy-forever/(sessions|analysis|reports)/([^\s/`\'"<>)]+)')
 TOOL_FOLDERS = {
@@ -97,7 +98,9 @@ def line_leaks(line, known, private):
         found += [
             ('email', m.group(0))
             for m in EMAIL.finditer(line)
-            if m.group(0) not in EMAILS_OK and not EXAMPLE_DOMAINS.search(m.group(0))
+            if m.group(0) not in EMAILS_OK
+            and not EXAMPLE_DOMAINS.search(m.group(0))
+            and not PLAYERS_PART.search(m.group(0))
         ]
     if 'Users' in line or '/home' in line:
         found += [('home path', m.group(0)) for m in HOME.finditer(line)]

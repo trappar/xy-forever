@@ -13,7 +13,8 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`), and A's
   disk's end. The volume: "MSDOS5.0", 32 KiB clusters, 959 reserved sectors, 2 FATs of 2049 sectors, root at
   cluster 2, FSINFO at 1 (valid, a free count kept), backup boot sector at 6 (it matches). 8 GiB.
 - Its root holds `projects`, `samples`, `presets`, `autosave`, `tmp` and `how_to_import.txt`. The OS's open
-  workspace is `/fat32/projects/workspace.xy` with `workspace.oxy` next to it.
+  workspace is `/fat32/projects/workspace.xy` with Open-XY's `workspace.oxy` next to it, and `workspace@players.oxy`
+  when its players don't fit in that.
 - The OS writes every timestamp as 2025-01-01 (no clock), and opening a project may rewrite `workspace.xy`.
 
 ## How XY Forever reaches it
@@ -38,7 +39,7 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`), and A's
 - `storage.space`'s user storage: B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
   from FSINFO's free count once read).
 - A's own code: the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
-  `.oxy` and anything below `xy-forever/workspaces/`.
+  `workspace.oxy`, `workspace@players.oxy` and anything below `xy-forever/workspaces/`.
 
 ## Rules (binding, with docs/SAFETY.md)
 

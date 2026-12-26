@@ -90,7 +90,9 @@ TEST_CASE("workspace: narrow path allowlist and path builders") {
            std::strcmp(p, "/fat32/xy-forever/workspaces/opxy-121/workspace.xy") == 0));
     CHECK((parked_file(p, sizeof(p), "opxy-121", 1) &&
            std::strcmp(p, "/fat32/xy-forever/workspaces/opxy-121/workspace.oxy") == 0));
-    CHECK(!parked_file(p, sizeof(p), "opxy-121", 2));
+    CHECK((parked_file(p, sizeof(p), "opxy-121", 2) &&
+           std::strcmp(p, "/fat32/xy-forever/workspaces/opxy-121/workspace@players.oxy") == 0));
+    CHECK(!parked_file(p, sizeof(p), "opxy-121", 3));
     CHECK(!parked_dir(p, sizeof(p), "../bad"));
 
     // mkdir allowlist
@@ -122,6 +124,10 @@ TEST_CASE("workspace: narrow path allowlist and path builders") {
     CHECK(file_allowed("/fat32/projects/workspace.oxy"));
     CHECK(file_allowed("/fat32/xy-forever/workspaces/opxy-121/workspace.xy"));
     CHECK(file_allowed("/fat32/xy-forever/workspaces/opxy-121/workspace.oxy"));
+    CHECK(file_allowed("/fat32/projects/workspace@players.oxy"));
+    CHECK(file_allowed("/fat32/xy-forever/workspaces/opxy-121/workspace@players.oxy"));
+    CHECK(!file_allowed("/fat32/projects/workspace@players.xy"));
+    CHECK(!file_allowed("/fat32/projects/song@players.oxy"));
     CHECK(!file_allowed("/fat32/projects"));
     CHECK(!file_allowed("/fat32/projects/other.xy"));
     CHECK(!file_allowed("/fat32/projects/song/workspace.xy"));

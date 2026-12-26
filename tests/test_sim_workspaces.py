@@ -28,6 +28,7 @@ WS_STATE = 'xy-forever/workspace-state.json'
 FAT_PROJECTS = '/fat32/projects'
 FAT_WS = '/fat32/xy-forever/workspaces'
 M4 = xyf_host.KEYS['track4']
+FILES = ('workspace.xy', 'workspace.oxy', 'workspace@players.oxy')
 
 
 def ws_record(**fields):
@@ -49,6 +50,18 @@ class FatHelpers:
     def fat_read(self, path):
         code, data = self.dev.read_file(path)
         return data if code == ids.S_OK else None
+
+    def fat_put(self, folder, files):
+        """The workspace files in folder: {name: bytes}, the others absent."""
+        for name in FILES:
+            if name in files:
+                self.fat_write(folder + '/' + name, files[name])
+            else:
+                self.fat_unlink(folder + '/' + name)
+
+    def fat_files(self, folder):
+        found = {name: self.fat_read(folder + '/' + name) for name in FILES}
+        return {name: data for name, data in found.items() if data is not None}
 
     def fat_unlink(self, path):
         code, _ = self.dev.change(ids.DELETE_FILE, path)
@@ -156,6 +169,54 @@ class WorkspacesSim(FatHelpers, Driver, unittest.TestCase):
         self.menu_again()
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
+
+    def test_the_players_part_follows_the_workspace(self):
+        stock = dict(zip(FILES, (b'stock-xy-v1', b'stock-oxy-v1', b'stock-players')))
+        self.fat_put(FAT_PROJECTS, stock)
+        (self.root / WS_STATE).write_bytes(ws_record(state='active', entry=BASE))
+        self.boot_once(MINE)
+        self.menu_again()
+        self.assertEqual((self.fat_files(FAT_PROJECTS), self.fat_files(f'{FAT_WS}/{BASE}')), ({}, stock))
+        mine = {FILES[0]: b'mine-xy', FILES[2]: b''}  # emptied by a save whose players fit in the companion
+        self.fat_put(FAT_PROJECTS, mine)
+        self.power_plain()
+        self.menu_again()
+        self.assertEqual((self.fat_files(FAT_PROJECTS), self.fat_files(f'{FAT_WS}/{MINE}')), (stock, mine))
+
+    def test_a_power_cut_at_every_step_of_a_swap_loses_no_file(self):
+        """From MINE to BASE, cut after each rename of either phase; then as 0.7.1 left a restore: the players part of the
+        firmware before still live, which no firmware's own part replaces or takes over."""
+        self.power_plain()
+        mine, base = ({name: who + name.encode() for name in FILES} for who in (b'mine ', b'base '))
+        for phase in ('parking', 'restoring'):
+            for done in range(len(FILES) + 1):
+                with self.subTest(phase=phase, done=done):
+                    self.menu_again()
+                    moved, left = FILES[:done], FILES[done:]
+                    parking = phase == 'parking'
+                    live = {n: mine[n] for n in left} if parking else {n: base[n] for n in moved}
+                    self.fat_put(FAT_PROJECTS, live)
+                    self.fat_put(f'{FAT_WS}/{MINE}', {n: mine[n] for n in moved} if parking else mine)
+                    self.fat_put(f'{FAT_WS}/{BASE}', base if parking else {n: base[n] for n in left})
+                    self.recover(phase)
+                    self.assertEqual(self.fat_files(FAT_PROJECTS), base)
+                    self.assertEqual(self.fat_files(f'{FAT_WS}/{MINE}'), mine)
+                    self.assertEqual(self.fat_files(f'{FAT_WS}/{BASE}'), {})
+
+        pair = {n: base[n] for n in FILES[:2]}
+        self.fat_put(FAT_PROJECTS, {FILES[0]: base[FILES[0]], FILES[2]: mine[FILES[2]]})
+        self.fat_put(f'{FAT_WS}/{MINE}', {n: mine[n] for n in FILES[:2]})
+        self.fat_put(f'{FAT_WS}/{BASE}', {FILES[1]: base[FILES[1]]})
+        self.recover('restoring')
+        self.assertEqual(self.fat_files(FAT_PROJECTS), {**pair, FILES[2]: mine[FILES[2]]})
+
+    def recover(self, phase):
+        """A plain power-on that finds a swap from MINE to BASE cut in phase, then the menu."""
+        (self.root / WS_STATE).write_bytes(ws_record(state=phase, **{'from': MINE, 'to': BASE}))
+        self.power_plain()
+        state = json.loads((self.root / WS_STATE).read_bytes())
+        self.assertEqual((state['state'], state['entry']), ('active', BASE))
+        self.menu_again()
 
     def test_shift_m4_applies_everything_and_stays_then_the_boot_does_nothing(self):
         """SHIFT + m4 on Home: the workspace alone (after a boot once), then a firmware pick with a pack turned on, then
@@ -274,6 +335,7 @@ class WorkspacesSim(FatHelpers, Driver, unittest.TestCase):
         self.fat_unlink(FAT_PROJECTS + '/workspace.oxy')
         self.fat_unlink(f'{FAT_WS}/{MINE}/workspace.xy')
         self.fat_write(f'{FAT_WS}/{MINE}/workspace.oxy', b'mine-oxy-kept')
+        self.fat_write(f'{FAT_WS}/{MINE}/workspace@players.oxy', b'mine-players-kept')
         (self.root / WS_STATE).write_bytes(ws_record(state='restoring', **{'from': BASE, 'to': MINE}))
         self.power_plain()
 
@@ -282,6 +344,7 @@ class WorkspacesSim(FatHelpers, Driver, unittest.TestCase):
         self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'base-oxy-3')
         self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.xy'), b'mine-xy-partial')
         self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.oxy'), b'mine-oxy-kept')
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace@players.oxy'), b'mine-players-kept')
 
         # Case D: newer schema_version > 1 is never overwritten and does not trigger doubt_workspace.
         newer = b'{"schema":"xy-forever.workspace-state","schema_version":2,"state":"active","entry":"other"}\n'
@@ -318,6 +381,7 @@ class WorkspacesSim(FatHelpers, Driver, unittest.TestCase):
         self.menu_again()
         for entry_id in (OLD, MINE):
             self.fat_write(f'{FAT_WS}/{entry_id}/workspace.xy', entry_id.encode())
+            self.fat_write(f'{FAT_WS}/{entry_id}/workspace@players.oxy', b'players')
         # On-device delete of OLD via delete mark + boot.
         self.save('delete', OLD, (None, OLD))
         self.boot()
@@ -340,6 +404,7 @@ class WorkspacesUninstall(FatHelpers, U.UninstallBase):
         self.fat_write(FAT_PROJECTS + '/workspace.oxy', b'other-live-oxy')
         self.fat_write(f'{FAT_WS}/opxy-121/workspace.xy', b'stock-parked-xy')
         self.fat_write(f'{FAT_WS}/opxy-121/workspace.oxy', b'stock-parked-oxy')
+        self.fat_write(FAT_PROJECTS + '/workspace@players.oxy', b'other-live-players')
         (self.root / WS_STATE).write_bytes(ws_record(state='active', entry='other'))
         (self.root / 'xy-forever/settings.json').write_bytes(settings_record(workspaces=False))
 
@@ -362,6 +427,7 @@ class WorkspacesUninstall(FatHelpers, U.UninstallBase):
         self.assertEqual(
             self.unbusy(self.dev.read_file, FAT_PROJECTS + '/workspace.oxy'), (ids.S_OK, b'stock-parked-oxy')
         )
+        self.assertEqual(self.unbusy(self.dev.read_file, FAT_PROJECTS + '/workspace@players.oxy')[0], ids.S_NOT_FOUND)
         self.assertEqual(self.unbusy(self.dev.list_dir, '/fat32/xy-forever')[0], ids.S_NOT_FOUND)
 
     def unbusy(self, call, path):
