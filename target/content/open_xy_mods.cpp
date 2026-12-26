@@ -245,7 +245,7 @@ struct Out {
 }
 
 void clear(Table& t) {
-    t.count = t.settings = t.has_status = t.offers[0] = t.offers[1] = t.files = 0;
+    t.count = t.settings = t.has_status = t.offers[0] = t.offers[1] = t.files = t.filter = t.shown = 0;
     t.more = t.held = false;
 }
 
@@ -261,6 +261,7 @@ uint32_t row_of(Table& t, const char* id, uint32_t n, bool make) {
     r.crc = r.size = r.needs = r.last_crc[0] = r.last_crc[1] = 0;
     r.other[0] = r.other[1] = no_row;
     r.reason[0] = r.reason[1] = r.refused = r.listed = r.flags = r.problem = 0;
+    r.kept = false;
     return t.count++;
 }
 
@@ -285,7 +286,10 @@ void list_end(Table& t) {
     for (uint32_t i = 0; i != t.count; ++i) {
         Row& r = t.rows[i];
         if (r.flags & f_seen) r.flags |= f_file;
-        else r.flags &= uint8_t(~(f_file | f_crc));
+        else {
+            r.flags &= uint8_t(~(f_file | f_crc));
+            r.kept = false;
+        }
     }
 }
 
@@ -686,9 +690,34 @@ const char* problem(const Table& t, uint32_t i, bool same, char* out) {
     }
 }
 
+namespace {
+uint32_t kind_filter(const Row& r) { // the filter of r's kind; filters: none has it
+    static const char* const kinds[filters - filter_kinds] = {"synth",  "drum",   "sampler",
+                                                              "effect", "player", "extension"};
+    uint32_t i = 0;
+    while (i != filters - filter_kinds && !xt::same(r.kind, kinds[i])) ++i;
+    return filter_kinds + i;
+}
+}
+bool lists(const Row& r, uint32_t filter) {
+    return filter == filter_all || (filter == filter_on ? on(r) || r.kept : kind_filter(r) == filter);
+}
+void show(Table& t, uint32_t filter, bool fresh) {
+    t.filter = filter;
+    t.shown = 0;
+    for (uint32_t i = 0; i != t.files; ++i) {
+        Row& r = t.rows[t.order[i]];
+        if (fresh) r.kept = false;
+        if (!lists(r, filter)) continue;
+        r.kept = filter == filter_on;
+        t.list[t.shown++] = t.order[i];
+    }
+}
 void sort(Table& t) {
     t.files = 0;
     const auto after = [&t](uint32_t a, uint32_t b) { // row a sorts after row b
+        const uint32_t k = kind_filter(t.rows[a]), l = kind_filter(t.rows[b]);
+        if (k != l) return k > l;
         const char *x = t.rows[a].name, *y = t.rows[b].name;
         while (*x && xt::lower(*x) == xt::lower(*y)) ++x, ++y;
         const int d = int(xt::lower(*x)) - int(xt::lower(*y));
@@ -698,11 +727,12 @@ void sort(Table& t) {
         if (!(t.rows[i].flags & f_file)) continue;
         if (t.files == max_files) {
             t.more = true;
-            return;
+            break;
         }
         uint32_t at = t.files++;
         for (; at && after(t.order[at - 1], i); --at) t.order[at] = t.order[at - 1];
         t.order[at] = uint16_t(i);
     }
+    show(t, t.filter, false);
 }
 }}

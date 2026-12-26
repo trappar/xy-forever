@@ -254,21 +254,23 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.lit = s.shift_held ? 15u : 8u; // an action's label white, back grey (as every page)
     ui::draw_frame(fb, f);
 }
-// Mods (name . on/off . kind) and a mod's own page (its facts as one list, only on/off turnable). A mod that did not load
-// at Open-XY's last start, or whose file is bad, says so in accent in place of its kind, and why on its page.
+// Mods (kind . name . on/off), a kind's own page (name . on/off) and a mod's (its facts as one list, only on/off
+// turnable). A mod that did not load at Open-XY's last start, or whose file is bad, says so in accent in a last column,
+// there only while a mod listed has something to say, and why on its page. A kind has a dot while a mod it lists has one.
 void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const open_xy::Table* const t = s.mods;
     const open_xy::Row* const mod = s.screen == Screen::mod ? selected_mod(s) : 0;
     static const char* const facts[mod_facts] = {"on/off", "kind", "version"};
     char text[open_xy::problem_bytes];
-    ui::Cell own[2 * mod_facts];
-    const uint32_t count = mod ? mod_rows(s) : t && s.mods_cells ? t->files : 0;
+    ui::Cell own[2 * mod_facts], kinds[open_xy::filters];
+    const uint32_t count = mod ? mod_rows(s) : t && s.mods_cells ? t->shown : 0;
     ui::Cell *const names = mod ? own : static_cast<ui::Cell*>(s.mods_cells), *const values = names + count,
-                    *const kinds = values + count;
+                    *const wrong = values + count;
     const bool same = t && open_xy::unchanged(*t), fixed = t && open_xy::fixed(*t);
     const char* why = 0;
+    bool any_wrong = false;
     for (uint32_t i = 0; i != count; ++i) {
-        const uint32_t row = t->order[mod ? s.mods_selected : i];
+        const uint32_t row = t->list[mod ? s.mods_selected : i];
         const open_xy::Row& r = t->rows[row];
         const bool on = open_xy::on(r), here = on || !r.problem;
         const char* const bad = mod && i ? 0 : open_xy::problem(*t, row, same, text);
@@ -280,35 +282,66 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         values[i].flags = mod && i ? 0u : !here ? ui::cell_dim : fixed ? 0u : ui::cell_turnable;
         names[i].count = values[i].count = 0;
         if (mod) continue;
-        kinds[i].text = !bad                         ? r.kind :
-                        r.problem != open_xy::p_none ? "bad file" :
-                        t->held                      ? "kept off" :
-                                                       "didn't load";
-        kinds[i].flags = bad ? ui::cell_accent : ui::cell_dim;
-        kinds[i].count = 0;
+        wrong[i].text = !bad ? "" : r.problem != open_xy::p_none ? "bad file" : t->held ? "kept off" : "didn't load";
+        wrong[i].flags = ui::cell_accent;
+        wrong[i].count = 0;
+        any_wrong = any_wrong || bad;
     }
-    ui::Column columns[mods_columns];
+    ui::Column columns[1 + mods_columns];
     ui::Frame f;
-    page_of(f, columns, names, values, count, mod ? s.mod_fact : s.mods_selected, mod ? mod->name : "mods",
-            t ? "no mods yet" : "reading", s, chrome);
-    if (!mod && count) {
-        columns[2].cells = kinds;
-        columns[2].count = count;
-        columns[2].selected = s.mods_selected;
-        columns[2].list = false;
-        f.column_count = mods_columns;
+    uint32_t c = 0;
+    if (s.screen == Screen::mods && t && t->files) {
+        for (uint32_t i = 0; i != open_xy::filters; ++i) {
+            kinds[i].text = open_xy::filter_names[i];
+            kinds[i].flags = kinds[i].count = 0;
+        }
+        for (uint32_t i = 0; i != t->files; ++i) {
+            const open_xy::Row& r = t->rows[t->order[i]];
+            if (!mod_changes(s, r)) continue;
+            for (uint32_t k = 0; k != open_xy::filters; ++k)
+                if (open_xy::lists(r, k)) kinds[k].flags = ui::cell_dot;
+        }
+        columns[0].cells = kinds;
+        columns[0].count = open_xy::filters;
+        columns[0].selected = t->filter;
+        columns[0].list = true;
+        c = 1;
+    }
+    page_of(f, columns + c, names, values, count, mod ? s.mod_fact : s.mods_selected,
+            mod                               ? mod->name :
+            s.screen == Screen::mod_kind && t ? open_xy::filter_names[t->filter] :
+                                                "mods",
+            !t                              ? "reading" :
+            !t->files                       ? "no mods yet" :
+            t->filter == open_xy::filter_on ? "no mods are on" :
+                                              "no mods of this kind",
+            s, chrome);
+    f.columns = columns;
+    f.column_count = c + 2;
+    if (!mod && any_wrong) {
+        ui::Column& last = columns[f.column_count++];
+        last.cells = wrong;
+        last.count = count;
+        last.selected = s.mods_selected;
+        last.list = false;
+    }
+    if (s.shift_held) {
+        const AllMods all = mod ? AllMods::none : all_mods(s);
+        f.labels[0] = "";
+        f.labels[2] = all == AllMods::on ? "all on" : all == AllMods::off ? "all off" : "";
+        f.lit = 15;
     }
     f.detail = !mod && t && t->more ? "some files not shown" : 0;
     f.line = s.mods_line                       ? s.mods_line :
              s.mods_note                       ? s.mods_note :
              why                               ? why :
              !t || mod                         ? 0 :
-             t->held && count                  ? open_xy::held_line :
+             t->held && t->files               ? open_xy::held_line :
              t->settings == open_xy::s_newer   ? "Open-XY's settings are from a newer version." :
              t->settings == open_xy::s_unread  ? "Open-XY's settings can't be read." :
              t->settings == open_xy::s_damaged ? "Open-XY's settings are damaged: every mod is off." :
                                                  0;
-    f.foot = !mod && t && !count ? "copy .xymod files to open-xy/modules/ over USB" : 0;
+    f.foot = t && !t->files ? "copy .xymod files to open-xy/modules/ over USB" : 0;
     ui::draw_frame(fb, f);
 }
 // Changes (change . its new value, in accent; m4 undoes the selected one).
@@ -443,6 +476,7 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     case Screen::pack:
     case Screen::content: draw_content(fb, s, chrome); return;
     case Screen::mods:
+    case Screen::mod_kind:
     case Screen::mod: draw_mods(fb, s, chrome); return;
     case Screen::changes: draw_changes(fb, s, chrome); return;
     case Screen::firmware: draw_firmware(fb, s, chrome); return;

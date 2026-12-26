@@ -40,7 +40,12 @@ struct Row {
     uint8_t refused;           // bit per processor: refused, skipped or not loaded there (reasons 25, 26)
     uint8_t listed;            // bit per processor: its status names the mod
     uint8_t flags, problem;
+    bool kept;                 // listed under filter_on since it was on: stays there once turned off
 };
+// What the Mods page lists: all, the mods that are on, or one kind (filter_kinds + its place in the order below).
+enum Filter : uint32_t { filter_all = 0, filter_on = 1, filter_kinds = 2, filters = 8 };
+static const char* const filter_names[filters] = {"all",      "on only", "synths",  "drums",
+                                                  "samplers", "effects", "players", "extensions"};
 // s_unread: it can't be read, or is far over the size Open-XY takes (nothing is changed then, as for s_newer).
 enum SettingsState : uint32_t { s_ok = 0, s_damaged, s_newer, s_unread };
 struct Table {
@@ -48,8 +53,10 @@ struct Table {
     uint32_t has_status;       // bit per processor: its status file was read
     bool held;                 // Open-XY keeps every mod off at its next start (starts_held, crashes_held)
     uint32_t offers[2];        // the interface each offers (version_word)
-    uint32_t files;            // the files listed, and their rows by name (sort)
+    uint32_t files;            // the files listed, and their rows by kind, then name (sort)
     uint16_t order[max_files];
+    uint32_t filter, shown;    // Filter, and the rows of order it lists (show)
+    uint16_t list[max_files];
     bool more;                 // files past max_files: not listed
     Row rows[max_rows];
 };
@@ -103,7 +110,11 @@ bool unchanged(const Table& t);
 // nothing. out: room for a text with a name in it.
 static const uint32_t problem_bytes = 72;
 const char* problem(const Table& t, uint32_t i, bool unchanged, char* out);
-// The listed files' rows by name (A to Z, capitals aside) into order and files.
+// The listed files' rows by kind (the filters' order; another or none last), then name (A to Z, capitals aside), into
+// order and files; then list and shown, as show does with nothing fresh.
 void sort(Table& t);
+// The rows filter lists, into list and shown. fresh: filter_on lists what is on now; else what it listed stays too.
+void show(Table& t, uint32_t filter, bool fresh);
+bool lists(const Row& r, uint32_t filter); // whether filter lists r
 }}
 #endif

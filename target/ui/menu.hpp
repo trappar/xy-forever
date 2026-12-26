@@ -38,7 +38,7 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // setting's own page (Screen::setting); settings.hpp. Every build has them.
 // content: the Content page (the content packs); pack: a pack's own page. changes: what the
 // next boot changes (changes.hpp), a row each. firmware: the bases (base switching). uninstall: About's Uninstall
-// row's own page (a Settings page). mods: Open-XY's mods; mod: a mod's own page. The simulator's log gives the numbers
+// row's own page (a Settings page). mods: Open-XY's mods; mod_kind: one kind's own page; mod: a mod's own page. The simulator's log gives the numbers
 // (its tests read them).
 enum class Screen : uint32_t {
     main = 0,
@@ -51,7 +51,8 @@ enum class Screen : uint32_t {
     firmware,
     uninstall,
     mods,
-    mod
+    mod,
+    mod_kind
 };
 enum class Action : uint32_t {
     none,
@@ -162,17 +163,21 @@ struct State {
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
     bool pack_failed; // the packs could not be read: how many there are is not known
     bool packs_wait; // storage is there, the packs still being read: home goes on saying "checking storage"
-    // the Mods page (Screen::mods: Open-XY's mods, name . on/off . kind) and a mod's own page (Screen::mod: its facts).
+    // the Mods page (Screen::mods: Open-XY's mods, kind . name . on/off . what is wrong), a kind's own page
+    // (Screen::mod_kind, without the first column) and a mod's own page (Screen::mod: its facts; m1 goes to mods_back).
     // The caller (usb_menu_open_xy.cpp) sets every pass: mods (0 until they are read), mods_cells (room to draw the
     // rows: too many for the stack), mods_note (a save's line). The keys turn a mod in the table itself, so no click is
     // lost while storage works, and set mods_edited (the caller saves the change and clears it) and mods_line (why a
-    // mod can't be turned on).
+    // mod can't be turned on). mods_selected: of the rows the filter lists (open_xy::show); mods_rows: each filter's, while
+    // the pages are open.
     open_xy::Table* mods;
     void* mods_cells;
     const char* mods_note;
     const char* mods_line;
     char mods_text[open_xy::problem_bytes];
     uint32_t mods_selected, mod_fact;
+    uint16_t mods_rows[open_xy::filters];
+    Screen mods_back;
     bool mods_edited;
     // what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
     // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
@@ -220,12 +225,21 @@ static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, ve
 static const uint32_t hold_ms = 1200, hold_steps = 12;
 // the most bases listed: the whole library (the page scrolls).
 static const uint32_t max_bases = catalog::max_entries;
-// the most mods listed, in three columns; a mod's own page: on/off, kind, version.
+// the Mods page's columns of a cell for each mod (name, on/off, what is wrong; the kinds come before them); a mod's own
+// page: on/off, kind, version.
 static const uint32_t mods_columns = 3, mod_facts = 3;
+inline bool on_mods(Screen screen) {
+    return screen == Screen::mods || screen == Screen::mod_kind || screen == Screen::mod;
+}
 // The selected mod (0: none, or not read yet).
 inline open_xy::Row* selected_mod(const State& s) {
-    return s.mods && s.mods_selected < s.mods->files ? &s.mods->rows[s.mods->order[s.mods_selected]] : 0;
+    return s.mods && s.mods_selected < s.mods->shown ? &s.mods->rows[s.mods->list[s.mods_selected]] : 0;
 }
+// What SHIFT + m3 does on the Mods page to the mods listed: on, those whose file is not bad; off, once all of them are.
+enum class AllMods : uint32_t { none, on, off };
+AllMods all_mods(const State& s);
+// The filter chosen: what it lists now, its own row selected.
+void show_mods(State& s, uint32_t filter);
 // A mod's page: on/off, kind, and its version when it has one.
 inline uint32_t mod_rows(const State& s) {
     const open_xy::Row* r = selected_mod(s);

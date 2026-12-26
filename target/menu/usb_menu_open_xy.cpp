@@ -99,15 +99,16 @@ bool read_head(ox::Row& r) {
     ox::unread(r);
     return true;
 }
-// Every file read: the rows by name, the selection kept on its mod.
+// Every file read: the rows sorted and filtered, the selection kept on its mod.
 void publish(xmenu::State& s) {
     ox::Table& t = table();
-    const U32 was = page.ready && s.mods_selected < t.files ? t.order[s.mods_selected] : ox::no_row;
+    const U32 was = page.ready && s.mods_selected < t.shown ? t.list[s.mods_selected] : ox::no_row;
     ox::sort(t);
     U32 at = 0;
-    while (at != t.files && t.order[at] != was) ++at;
-    s.mods_selected = at != t.files ? at : 0;
-    if (at == t.files && s.screen == xmenu::Screen::mod) s.screen = xmenu::Screen::mods; // its file is gone
+    while (at != t.shown && t.list[at] != was) ++at;
+    s.mods_selected = at != t.shown ? at : 0;
+    if (at == t.shown && s.screen == xmenu::Screen::mod) s.screen = s.mods_back; // its file is gone, or of another kind
+    if (!t.files && s.screen == xmenu::Screen::mod_kind) s.screen = xmenu::Screen::mods;
     s.mod_fact = 0; // (its version row may be gone)
     page.ready = 1;
     menu_log_event("mods: read");
@@ -228,7 +229,7 @@ bool open_xy_step(xmenu::State& s, const char*& line) {
         ox::clear(table());
         page.begun = 1;
     }
-    const bool on_page = s.screen == xmenu::Screen::mods || s.screen == xmenu::Screen::mod;
+    const bool on_page = xmenu::on_mods(s.screen);
     const bool left = page.on_page && !on_page;
     page.on_page = on_page;
     bool changed = false;

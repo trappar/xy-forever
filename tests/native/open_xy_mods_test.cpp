@@ -91,7 +91,7 @@ TEST_CASE("the list: names, kinds, order, damaged and misnamed files") {
     REQUIRE(m->files == 7);
     std::string names;
     for (uint32_t i = 0; i != m->files; ++i) names += std::string(m->rows[m->order[i]].name) + "|";
-    CHECK(names == "apple pie|Bumble \"B\" ?|dog|later|short|size|text|");
+    CHECK(names == "apple pie|dog|Bumble \"B\" ?|later|short|size|text|"); // two synths, a sampler, no kind known
     CHECK(
         (std::string(m["zed"].version) == "1.2.0" && !m["bee"].version[0] && std::string(m["bee"].kind) == "sampler"));
     CHECK((m["zed"].crc == 0x11223344 && m["zed"].needs == 5));

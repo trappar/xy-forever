@@ -314,6 +314,17 @@ void bind_flow(nb::module_ m) {
             flow_state.mods_edited = false;
         },
         nb::arg(), nb::arg(), nb::arg(), nb::arg(), nb::arg("held") = false);
+    // the filter chosen and the mods it lists, by ID
+    m.def("flow_mods_list", [] {
+        nb::list ids;
+        const open_xy::Table& t = *flow_state.mods;
+        for (uint32_t i = 0; i != t.shown; ++i) {
+            const char* id = t.rows[t.list[i]].id;
+            ids.append(nb::bytes(id, std::strlen(id)));
+        }
+        return nb::make_tuple(nb::bytes(open_xy::filter_names[t.filter], std::strlen(open_xy::filter_names[t.filter])),
+                              ids);
+    });
     m.def("flow_mods_state", [] {
         nb::list on;
         for (uint32_t i = 0; flow_state.mods && i != flow_state.mods->files; ++i) {

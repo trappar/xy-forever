@@ -330,11 +330,17 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         font::draw(fb, right - said_w, base, f.detail, font::small, f.detail_bad ? tone::accent : tone::dim, black);
     fill(fb, 0, line, frame_w, 1, tone::divider);
     // The columns, packed to the left.
-    int x = x0;
-    uint32_t used = 0;
+    int x = x0, widths[max_columns], over = x0 - gap - x1;
+    uint32_t used = 0, last = 0;
+    for (uint32_t c = 0; c != f.column_count && c != max_columns; ++c) {
+        widths[c] = column_width(f, c, rows);
+        over += widths[c] + gap;
+        if (f.columns[c].list) last = c;
+    }
+    if (over > 0) widths[last] -= over; // too wide together: the last list's names are cut, its values stay on screen
     for (uint32_t c = 0; c != f.column_count && c != max_columns; ++c) {
         const Column& col = f.columns[c];
-        const int w = column_width(f, c, rows);
+        const int w = widths[c];
         if (col.list && !col.count) {
             if (f.empty) font::draw(fb, x + 6, top + 18, f.empty, font::body, tone::dim, black, x1 - x - 10);
             used = 3;
