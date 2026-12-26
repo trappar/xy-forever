@@ -504,7 +504,10 @@ export async function addOpenXyFirmware(
     },
     first: async (call) => {
       if (mods.size)
-        await sendMods(client, mods, call, (done, total) => options.onStage?.({ kind: 'mods', done, total }));
+        await sendMods(client, mods, {
+          ...call,
+          onProgress: (done, total) => options.onStage?.({ kind: 'mods', done, total }),
+        });
     },
     reportAllBytes: true,
   });

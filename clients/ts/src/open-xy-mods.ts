@@ -63,7 +63,7 @@ export function manifestId(manifest: Json): string | null {
   return typeof id === 'string' && valid.test(id) ? id : null;
 }
 
-/** The ID of the mod in data, or why data is not a .xymod package: its header, size, CRC-32 and manifest. */
+/** The ID of the mod in data (a .xymod file), checked whole, or why data is not a mod's package. */
 export function readXymod(data: Uint8Array): { id: string } | { why: string } {
   if (data.length < HEADER || String.fromCharCode(...data.subarray(0, 4)) !== 'XYMD')
     return { why: 'it is not a mod package' };
@@ -119,10 +119,11 @@ function withinLimits(value: unknown): boolean {
   return count <= MAX_VALUES;
 }
 
-/** settings.json as the loader takes it: read (a missing one too), damaged (it turns nothing on) or from a newer
- * version. on: the mods it turns on. */
+/** Open-XY's mod settings (settings.json) as its loader takes them. */
 export interface ModSettings {
+  /** ok: read, or there are none yet; damaged: no mod is on; newer: from a newer Open-XY, not to be changed here. */
   readonly state: 'ok' | 'damaged' | 'newer';
+  /** The IDs turned on, whether or not their files are there. */
   readonly on: ReadonlySet<string>;
 }
 
@@ -310,19 +311,26 @@ export async function keepNumbers(
 export const readStored = (client: Client, options: CallOptions) =>
   readContract(client, SETTINGS, (data) => parseSettings(data).state !== 'damaged', options);
 
-/** Refuses, before anything is written, mods that settings.json has no room for. */
+/** Throws, with nothing written, when Open-XY's mod settings have no room for these mods (IDs) too. sendMods doesn't
+ * look: call this first. */
 export async function checkMods(client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<void> {
   mergeSettings((await readStored(client, options)).from, ids);
 }
 
-/** Writes each package (by mod ID) that the OP-XY doesn't hold already. onFailed: a package that can't be written goes
- * there and the rest are still sent (a lost link or a cancel ends it all); without it the first failure is thrown. */
+export interface SendModsOptions extends CallOptions {
+  /** Bytes done, of every package's together. */
+  onProgress?: ((done: number, total: number) => void) | undefined;
+  /** A package that can't be written goes here and the rest are still sent (a lost link or a cancel ends it all).
+   * Without it the first failure is thrown. */
+  onFailed?: ((id: string, error: unknown) => void) | undefined;
+}
+
+/** Writes each package (by the ID readXymod gives) that the OP-XY doesn't hold already, whole or not at all. A new mod
+ * stays off until setMods turns it on. */
 export async function sendMods(
   client: Client,
   mods: ReadonlyMap<string, Uint8Array>,
-  options: CallOptions,
-  onProgress?: (done: number, total: number) => void,
-  onFailed?: (id: string, error: unknown) => void,
+  { onProgress, onFailed, ...options }: SendModsOptions = {},
 ): Promise<void> {
   const held = new Map(
     (await orMissing(client.listDir(MODULES, options), []))
@@ -348,8 +356,8 @@ export async function sendMods(
   }
 }
 
-/** Turns mods on or off in settings.json (read afresh, so nothing else in it is lost). False: it is a newer version,
- * left as it is. */
+/** Turns mods (by ID) on or off for Open-XY's next start, after their packages are there; every other mod and option
+ * stays as it is. False: the settings are from a newer Open-XY and were left alone. */
 export async function setMods(
   client: Client,
   changes: ReadonlyMap<string, boolean>,

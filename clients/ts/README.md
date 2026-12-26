@@ -13,7 +13,7 @@ npm install xy-forever
 
 | Import | Holds |
 |---|---|
-| `xy-forever` | Browser and Node: `connectWebSerial`, `Client` (the call layer), `XyfError`/`isXyfError`, files, firmware, packs, settings, the device's jobs, `protocol` (the generated module) |
+| `xy-forever` | Browser and Node: `connectWebSerial`, `Client` (the call layer), `XyfError`/`isXyfError`, files, firmware, Open-XY's mods, packs, settings, the device's jobs, `protocol` (the generated module) |
 | `xy-forever/node` | Everything above, plus `tcpOpener` (TCP: the simulator). Node 22.4 or later; its types need `@types/node` |
 | `xy-forever/dev` | **Unstable**, outside the version rules below: the raw link, developer commands, the WebSocket transport (the simulator through the development relay; needs Node 22.4 or later) |
 
@@ -83,6 +83,13 @@ saved, reported by `configGet` at once; the next start switches to it, its conte
 it picks it and gets it ready now: its content is installed at once, still at the menu, so the next start boots
 straight in (a content switch answers `started`; follow it with `job.status`).
 
+Starting it: `await startFirmware(client)` resolves once the OP-XY has left the menu, or throws the OP-XY's reason for
+staying in it.
+
+Open-XY and its mods, from a page of your own: [Open-XY from a web page](docs/open-xy.md), with an
+[example](docs/open-xy.mjs). Without a bundler: `dist/xy-forever.mjs` in the package is all of `xy-forever` in one browser
+module.
+
 A call's `timeoutMs` and `signal` bound it. Read-only commands such as `file.read` and `file.list` retry once after
 `RESEND_MS` (3 s). Streamed downloads and pipelined uploads can resume at the missing byte in smaller pieces, up to
 four times without progress. The final attempt gets the full request timeout. Writes, deletes and
@@ -114,7 +121,8 @@ If `recoverySupported(client)`, `await checkRecovery(client)` returns the verifi
 independently. Pass `{ refresh: true }` to check and preserve current files again. With the owner’s chosen bytes,
 `await supplyRecovery(client, data)` accepts the exact 1.2.1 archive (queued until restart) or OS-only backup
 (checked immediately). Pass `{ archiveOnly: true }` if you need the factory files. `await backupStockOs(client)`
-returns verified OS bytes. Retain the original archive for
+returns verified OS bytes; `await readStockOs(client)` gives the same from the recovery copy or the library, on any menu,
+or `null`. Retain the original archive for
 the factory files.
 
 Before uninstall on protocol 1.51 or later, `await previewRestore(client)` verifies the restore target.

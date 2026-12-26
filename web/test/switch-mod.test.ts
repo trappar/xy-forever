@@ -3,7 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
 import type { Client } from 'xy-forever';
-import type { InstalledMods } from 'xy-forever/app';
+import type { InstalledMods } from 'xy-forever';
 import { modSettings } from 'xy-forever/test/open-xy-build.ts';
 import { useConnection } from '@/link/connection.ts';
 import { queryClient } from '@/link/device.ts';

@@ -1,6 +1,13 @@
 import { expect, test, vi } from 'vitest';
 import type { Client } from '../src/client.ts';
-import { backupStockOs, checkRecovery, previewRestore, recoverySupported, supplyRecovery } from '../src/recovery.ts';
+import {
+  backupStockOs,
+  checkRecovery,
+  previewRestore,
+  readStockOs,
+  recoverySupported,
+  supplyRecovery,
+} from '../src/recovery.ts';
 import { STOCK_ARCHIVE_SHA256, STOCK_LIST_SHA256, addFirmwareTfw } from '../src/firmware.ts';
 import * as library from '../src/library.ts';
 import { STOCK_SHA256 } from '../src/open-xy-zip.ts';
@@ -48,6 +55,18 @@ test('a failed check, unknown result or corrupt backup never implies readiness',
   await expect(checkRecovery(client, { refresh: true })).rejects.toThrow(/unfinished/);
   c.readFile.mockReturnValueOnce(new Uint8Array(1024));
   await expect(backupStockOs(client)).rejects.toThrow(/did not verify/);
+});
+
+test('OS 1.2.1 is never a file that is another one: both places are tried, then null', async () => {
+  const c = peer();
+  c.readFile.mockRejectedValueOnce(new XyfError('not_found', 'none')).mockResolvedValueOnce(new Uint8Array(1024));
+  expect(await readStockOs(c as unknown as Client)).toBeNull();
+  expect(c.readFile.mock.calls.map(([path]) => path)).toEqual([
+    '/yaffs2/xy-forever/recovery/os.ldr',
+    '/yaffs2/xy-forever/firmware/opxy-121/os.ldr',
+  ]);
+  c.readFile.mockRejectedValueOnce(new XyfError('disconnected', 'cut'));
+  await expect(readStockOs(c as unknown as Client)).rejects.toMatchObject({ code: 'disconnected' });
 });
 
 test('rejects a wrong file before any transfer, even with a plausible firmware header', async () => {
