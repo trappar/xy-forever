@@ -17,7 +17,8 @@ npm install xy-forever
 | `xy-forever/node` | Everything above, plus `tcpOpener` (TCP: the simulator). Node 22.4 or later; its types need `@types/node` |
 | `xy-forever/dev` | **Unstable**, outside the version rules below: the raw link, developer commands, the WebSocket transport (the simulator through the development relay; needs Node 22.4 or later) |
 
-Web Serial needs a desktop Chromium browser (Chrome, Edge, Opera). TypeScript: `moduleResolution` `bundler`,
+Web Serial needs a desktop Chromium browser (Chrome, Edge, Opera), and gives a port to one page or app at a time: while
+another has the OP-XY's open, `connectWebSerial` throws `in_use`. TypeScript: `moduleResolution` `bundler`,
 `node16` or `nodenext`.
 
 ## Use

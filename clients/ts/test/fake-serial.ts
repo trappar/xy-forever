@@ -25,8 +25,10 @@
 // - A stale entry (options.stale: an install's chooser showed two): a port with XY Forever's USB ids that
 //   opens but never answers (bytes written to it are dropped), granted or only attached; listed before the live one.
 //   The chooser takes options.pick ('stale': as if the owner clicked that entry), and records each call's filters.
+// - takenElsewhere (off unless a test sets it): another tab or app has XY Forever's port open. It is listed and can be
+//   chosen, but open() fails with NetworkError.
 // Not modelled: setSignals/getSignals (DTR), the 'connect' event's timing, read errors that leave
-// the port usable (break, framing, parity, overrun), exclusive opening against other programs.
+// the port usable (break, framing, parity, overrun).
 import { USB_FILTERS, protocol } from '../src/index.ts';
 import { macTty } from './tty.ts';
 
@@ -125,7 +127,8 @@ export class FakePort extends EventTarget {
       this.opens++;
       return;
     }
-    if (this.isLost || !this.relay) throw new DOMException('Failed to open serial port.', 'NetworkError');
+    if (this.isLost || !this.relay || this.owner.takenElsewhere)
+      throw new DOMException('Failed to open serial port.', 'NetworkError');
     const other = this.partner();
     if (other?.socket && other.state === 'open') {
       // the same tty, already open: share its stream
@@ -307,6 +310,8 @@ export class FakePort extends EventTarget {
 }
 
 export class FakeSerial extends EventTarget {
+  /** Another tab or app has XY Forever's port open. */
+  takenElsewhere = false;
   /** How many times the chooser was shown, and the filters it was given each time. */
   chooser = 0;
   readonly filtersShown: Filter[][] = [];

@@ -18,6 +18,7 @@
 // your OP-XY" (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
 // after STALL_MS on the same step. What the page knows is kept in sessionStorage for a reload; the release chosen
 // (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
+import { isXyfError } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { create } from 'zustand';
 import type { Computer, Verdict } from '@/install/checks.ts';
@@ -59,6 +60,8 @@ export interface InstallDeps {
   readonly find?: () => Promise<Lease | null>;
   /** Whether this computer has a serial grant for the OP-XY (the simulator: always). */
   readonly granted?: () => Promise<boolean>;
+  /** Another tab or app has the OP-XY's port: the page says so and looks until that ends. */
+  readonly inUse?: () => boolean;
   /** Calls back when a serial port appears (Web Serial's connect event). */
   readonly onPort?: (listener: () => void) => void;
   /** The stable release (default: the pin), and the site's canary, if any (default: siteCanary). */
@@ -279,7 +282,7 @@ export function installFlow(deps: InstallDeps) {
     for (const ms of AFTER_PORT_MS) setTimeout(() => void detect(), ms);
   });
   setInterval(() => {
-    if ((copied || failingSince !== null) && !handed) void detect();
+    if ((copied || failingSince !== null || deps.inUse?.()) && !handed) void detect();
   }, LOOK_MS);
 
   /** The setup as the page shows it: one bar for all its steps, which never goes back. An older XY Forever's setup has
@@ -490,7 +493,8 @@ export function installFlow(deps: InstallDeps) {
     let lease: Lease;
     try {
       lease = await deps.connect();
-    } catch {
+    } catch (error) {
+      if (isXyfError(error, 'in_use')) return checkGrant(); // chosen now; the page says who has it (deps.inUse)
       problem = copied
         ? {
             group: 2,

@@ -92,7 +92,8 @@ export function linkLost(client: Client, error: unknown, doing: string): Error |
 export const canConnect = (): boolean => simPort() !== null || webSerial() !== null;
 
 /** The simulator, else Web Serial: a granted port that answers, the chooser (only from a click) when none does
- * (serial-connect.ts). filters: the install's release image has only the stock pair (RELEASE_FILTERS). */
+ * (serial-connect.ts). filters: the install's release image has only the stock pair (RELEASE_FILTERS). Whether another
+ * tab or app has the port is kept for the pages (inUse). */
 export async function openDevice(
   options: Pick<SerialConnectOptions, 'filters' | 'choose' | 'timeoutMs'> = {},
 ): Promise<Client> {
@@ -104,7 +105,15 @@ export async function openDevice(
       ),
       { timeoutMs: 10_000 },
     );
-  return connectWebSerial({ timeoutMs: 10_000, ...options });
+  let inUse = false;
+  try {
+    return await connectWebSerial({ timeoutMs: 10_000, ...options });
+  } catch (error) {
+    inUse = isXyfError(error, 'in_use');
+    throw error;
+  } finally {
+    useConnection.setState({ inUse });
+  }
 }
 
 /** The OP-XY asks to allow this computer (asking), or no longer: the notice says so. */
