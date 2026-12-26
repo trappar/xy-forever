@@ -147,7 +147,7 @@ export function ChooseFile({
   return (
     <label
       className={cn(
-        'flex min-h-11 cursor-pointer items-center border border-input px-[18px] text-[15px] hover:border-foreground',
+        'flex min-h-11 shrink-0 cursor-pointer items-center border border-input px-[18px] text-[15px] hover:border-foreground',
         disabled && 'pointer-events-none opacity-45',
       )}
     >
@@ -167,6 +167,7 @@ export function DropZone({
   disabled,
   multiple,
   over = false,
+  compact = false,
   extra,
 }: {
   label: string;
@@ -177,6 +178,8 @@ export function DropZone({
   disabled?: boolean | undefined;
   multiple?: boolean;
   over?: boolean;
+  /** One row: the icon (not on a phone, which has no room for it), the text and the button side by side. */
+  compact?: boolean;
   /** Below the button: one small line at most. */
   extra?: ReactNode;
 }) {
@@ -186,12 +189,13 @@ export function DropZone({
       data-testid="drop-zone"
       data-over={over || undefined}
       className={cn(
-        'flex flex-col items-center gap-3.5 border border-dashed px-8 py-9 text-center',
+        'flex items-center border border-dashed',
+        compact ? 'gap-4 py-2.5 pr-2.5 pl-4' : 'flex-col gap-3.5 px-8 py-9 text-center',
         over ? 'border-primary bg-[#1a1206] text-primary' : 'border-input',
       )}
     >
-      <Upload aria-hidden size={28} />
-      <p className="m-0 text-lg">{text}</p>
+      <Upload aria-hidden size={compact ? 20 : 28} className={cn('shrink-0', compact && 'max-md:hidden')} />
+      <p className={cn('m-0', compact ? 'flex-1' : 'text-lg')}>{text}</p>
       <ChooseFile
         label={multiple ? 'Choose files' : undefined}
         accept={accept}

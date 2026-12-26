@@ -72,6 +72,11 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
 
 - **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
   manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
+- **The filters** (`MOD_FILTERS`) are the menu's, in its order and by its names. **On only** keeps a mod switched off
+  there until another filter is picked, as the menu does. Files added that the filter would hide bring back **All**. A kind
+  the page doesn't know is listed under All and On only, last: the list is by kind in that order, then name
+  (`modsInOrder`). Only those two have the Kind column.
+- **The drop area** is one row once there are mods (`DropZone`'s `compact`); a drop works anywhere on the page.
 - **A switch** shows at once and is saved to `settings.json` (`switchMod` in `src/manage/mods.ts`): the file is read
   again, that mod's `enabled` changed and everything else kept. Switches made while one is saved go together in the
   next write. Orange (`modChanged`) is what differs from the last start (`logs/status-audio.json`); before

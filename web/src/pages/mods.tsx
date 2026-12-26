@@ -16,8 +16,9 @@ import {
   removeOldMods,
   sendMods,
 } from 'xy-forever/app';
-import type { OldMods } from 'xy-forever/app';
+import type { InstalledMods, OldMods } from 'xy-forever/app';
 import { Button } from '@/components/ui/button.tsx';
+import { RadioGroup, RadioGroupPrimitive } from '@/components/ui/radio-group.tsx';
 import {
   ChooseFile,
   DropZone,
@@ -30,10 +31,21 @@ import {
 } from '@/components/kit.tsx';
 import { useSending } from '@/lib/use-sending.ts';
 import { useLibrary } from '@/manage/data.ts';
-import { modChanged, modsAdded, oldModList, switchMod, useMods, useOldMods } from '@/manage/mods.ts';
+import {
+  MOD_FILTERS,
+  modChanged,
+  modListed,
+  modsAdded,
+  modsInOrder,
+  oldModList,
+  switchMod,
+  useMods,
+  useOldMods,
+} from '@/manage/mods.ts';
+import type { ModFilter } from '@/manage/mods.ts';
 import { reread } from '@/manage/shown.ts';
 import { useConnection } from '@/link/connection.ts';
-import { device, errorText, linkLost, useAction } from '@/link/device.ts';
+import { device, errorText, linkLost, queryClient, useAction } from '@/link/device.ts';
 
 interface Refusal {
   file: string;
@@ -68,6 +80,28 @@ async function checkFiles(files: readonly File[]) {
   return { mods, refused };
 }
 
+/** The filters, one always picked (arrow keys move through them). */
+function Filters({ value, onPick }: { value: ModFilter; onPick: (filter: ModFilter) => void }) {
+  return (
+    <RadioGroup
+      aria-label="Show"
+      value={value}
+      onValueChange={(id) => onPick(id as ModFilter)}
+      className="-mx-2.5 flex flex-wrap gap-1"
+    >
+      {MOD_FILTERS.map(({ id, label }) => (
+        <RadioGroupPrimitive.Item
+          key={id}
+          value={id}
+          className="min-h-11 cursor-pointer border border-transparent bg-transparent px-2.5 text-[15px] text-soft hover:text-foreground data-[state=checked]:border-foreground data-[state=checked]:text-foreground"
+        >
+          {label}
+        </RadioGroupPrimitive.Item>
+      ))}
+    </RadioGroup>
+  );
+}
+
 export default function ModsPage() {
   const modsQuery = useMods();
   const { data } = modsQuery;
@@ -76,6 +110,12 @@ export default function ModsPage() {
   const { sending, sendingAt, sent } = useSending();
   const [refused, setRefused] = useState<Refusal[]>([]);
   const [done, setDone] = useState('');
+  const [filter, setFilter] = useState<ModFilter>('all');
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set()); // switched off under "On only" (modListed)
+  const pick = (id: ModFilter): void => {
+    setFilter(id);
+    setKept(new Set());
+  };
 
   const add = useAction(async (files: File[]) => {
     setRefused([]);
@@ -110,6 +150,9 @@ export default function ModsPage() {
     } finally {
       setRefused(refused);
       if (mods.size && client.connected) await reread('mods', 'space', 'files');
+      const now = queryClient.getQueryData<InstalledMods>(['mods']);
+      const hidden = now?.files.some((mod) => packages.has(mod.id) && !modListed(filter, mod, now.settings.on, kept));
+      if (hidden) pick('all'); // what was just added shows
       sent();
     }
   });
@@ -154,7 +197,9 @@ export default function ModsPage() {
   const problems = modProblems(data);
   const before = onAtLastStart(data);
   const newer = settings.state === 'newer';
-  const files = data.files.toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  const files = modsInOrder(data.files);
+  const listed = files.filter((mod) => modListed(filter, mod, settings.on, kept));
+  const kinds = filter === 'all' || filter === 'on'; // the Kind column: a kind's own list is all one
   const noLoader = library && loaderMissing(library.entries, before !== null);
 
   return (
@@ -191,6 +236,7 @@ export default function ModsPage() {
             label="Add mods"
             accept=".xymod"
             multiple
+            compact={files.length > 0}
             onFile={take}
             disabled={working}
             text={
@@ -242,6 +288,22 @@ export default function ModsPage() {
           )
         )}
         {files.length > 0 && (
+          <div className="flex flex-col gap-4">
+            <Filters value={filter} onPick={pick} />
+            <p
+              role="status"
+              data-testid="mods-listed"
+              className={listed.length ? 'sr-only' : 'm-0 text-muted-foreground'}
+            >
+              {listed.length
+                ? count(listed.length, 'mod')
+                : filter === 'on'
+                  ? 'No mods are on.'
+                  : 'No mods of this kind.'}
+            </p>
+          </div>
+        )}
+        {listed.length > 0 && (
           <table className="t w-full">
             <thead>
               <tr>
@@ -249,13 +311,15 @@ export default function ModsPage() {
                   On
                 </th>
                 <th scope="col">Mod</th>
-                <th scope="col" className="w-[22%]">
-                  Kind
-                </th>
+                {kinds && (
+                  <th scope="col" className="w-[22%]">
+                    Kind
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
-              {files.map((mod) => {
+              {listed.map((mod) => {
                 const on = settings.on.has(mod.id);
                 const problem = problems.get(mod.id);
                 return (
@@ -266,7 +330,10 @@ export default function ModsPage() {
                         changed={modChanged(client, data, mod.id)}
                         label={`${mod.name} on`}
                         disabled={working || newer || (!on && mod.problem !== null)}
-                        onChange={(next) => switchMod(mod.id, next)}
+                        onChange={(next) => {
+                          if (!next && filter === 'on') setKept((ids) => new Set(ids).add(mod.id));
+                          switchMod(mod.id, next);
+                        }}
                       />
                     </td>
                     <th scope="row" className="py-2.5 pr-3 text-left font-normal">
@@ -278,7 +345,7 @@ export default function ModsPage() {
                         </span>
                       )}
                     </th>
-                    <td className="py-2.5 text-muted-foreground">{KINDS[mod.kind] ?? mod.kind}</td>
+                    {kinds && <td className="py-2.5 text-muted-foreground">{KINDS[mod.kind] ?? mod.kind}</td>}
                   </tr>
                 );
               })}
