@@ -234,12 +234,21 @@ class ModsPage(I.PackSetup):
             self.press(M1)
             self.sim.settle()
             cuts = self.sim.status()['cuts']
+            ended = lambda: len(self.lines('menu: plan ended, the menu stays'))
+            before = ended()
             self.sim.set('cut_after', step)
             self.key(SHIFT, 1)
-            self.press(M4)
-            self.key(SHIFT, 0)
-            ended = lambda: self.lines('menu: plan ended, the menu stays')
-            self.until(lambda: self.sim.status()['cuts'] > cuts or ended(), 'the cut or the end', 100)
+            try:
+                self.press(M4)
+                self.key(SHIFT, 0)
+            except OSError as error:
+                # An early cut can close the simulator's USB socket before a key reply (reset or EOF).
+                closed = isinstance(error, ConnectionError) or str(error).startswith(
+                    'the simulator closed the connection'
+                )
+                if not closed or self.sim.status()['cuts'] != cuts + 1:
+                    raise
+            self.until(lambda: self.sim.status()['cuts'] > cuts or ended() > before, 'the cut or the end', 100)
             cut = self.sim.status()['cuts'] > cuts
             self.sim.set('cut_after', 0)
             now = sorted(self.on()) if self.settings.exists() else was
