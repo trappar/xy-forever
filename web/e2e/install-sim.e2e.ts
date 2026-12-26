@@ -186,9 +186,10 @@ const step = (page: Page, n: number): Locator => page.locator(`[data-step="${n}"
 /** Once the step shows that state (done, now, work, bad, todo): a locator check, it waits for the page. */
 const stepIs = (page: Page, n: number, state: string): Promise<void> =>
   expect(step(page, n)).toHaveAttribute('data-state', state);
-const press = (page: Page, name: string): Promise<void> => page.getByRole('button', { name, exact: true }).click();
+const press = (page: Page, name: string | RegExp): Promise<void> =>
+  page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** Step 1's button for an OP-XY whose te-boot list has the dev menu already. */
-const SEEN = 'I see “3. dev menu”';
+const SEEN = /^I (already )?see “3\. dev menu”$/;
 type Fakes = {
   usb: { reads: string[]; leave(): void };
   serial: {

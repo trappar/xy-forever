@@ -101,7 +101,7 @@ const press = (page: Page, name: string | RegExp): Promise<void> =>
   page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** Step 1's buttons: the dev menu switched on from the page, and its owner seeing it in te-boot's list. */
 const SWITCH_ON = 'Switch on the dev menu',
-  SEEN = 'I see “3. dev menu”';
+  SEEN = /^I (already )?see “3\. dev menu”$/;
 type Fakes = {
   midi: { sent: { type: number; payload: Uint8Array }[] };
   usb: {
@@ -206,7 +206,7 @@ test('Mac: Field Kit holding USB is an error on Install; low storage stops the c
 test('a new OP-XY: the page switches the dev menu on (never off), the owner redraws the list and goes on; kept over a reload', async () => {
   const page = await open('Mac');
   await stepIs(page, 1, 'now');
-  await expect(step(page, 1)).toContainText('A list appears.');
+  await expect(step(page, 1)).toContainText('TE Boot appears.');
   expect(await sent(page)).toEqual([]); // no MIDI unasked
   await press(page, SWITCH_ON);
   await expect(page.getByTestId('dev-menu')).toContainText('The dev menu is on.');

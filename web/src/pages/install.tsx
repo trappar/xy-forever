@@ -252,8 +252,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           help={help(
             1,
             <p className="m-0">
-              No list? Switch your <OpXy /> off, then hold COM and switch it on. Keep holding until the list shows. Use
-              a data cable, not a charge-only one.
+              No TE Boot? Switch your <OpXy /> off, then hold COM and switch it on. Keep holding until it shows. Use a
+              data cable, not a charge-only one.
             </p>,
           )}
         />
@@ -337,8 +337,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           )}
           {v.current === 2 && (
             <p data-testid="list-again" className="m-0 text-sm text-muted-foreground">
-              {!v.leftList && 'Switched off? Hold COM and switch it on to see the list again. '}
-              No “3. dev menu” in the list?{' '}
+              {!v.leftList && 'Switched off? Hold COM and switch it on to get back to TE Boot. '}
+              No “3. dev menu”?{' '}
               <button
                 type="button"
                 disabled={v.busy}
@@ -354,7 +354,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             <>
               <p className="m-0">
                 {mac
-                  ? 'No “mtp mode active”? Use a data cable, not a charge-only one, and hold COM until te-boot shows. Field Kit, OpenMTP or Android File Transfer open? Quit them.'
+                  ? 'No “mtp mode active”? Use a data cable, not a charge-only one, and hold COM until TE Boot shows. Field Kit, OpenMTP or Android File Transfer open? Quit them.'
                   : 'No OP-XY in File Explorer? Use a data cable, and press 3 in the dev menu, not 2.'}
               </p>
               {!mac && (
@@ -364,7 +364,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               )}
               <p data-testid="mtp-faq" className="m-0">
                 The copy keeps failing? Quit other file apps and try again. Still failing: back up your files, press 5
-                “format drive” in te-boot, reinstall OS 1.2.1, then install again.
+                “format drive” in TE Boot, reinstall OS 1.2.1, then install again.
               </p>
             </>,
           )}
@@ -492,11 +492,11 @@ function DevMenuStep({ v, f, help }: { v: View; f: InstallFlow; help: ReactNode 
           {enabled ? (
             <>
               <p data-testid="dev-menu" className="m-0">
-                The dev menu is on. Now refresh the list on your <OpXy />:
+                The dev menu is on. Now refresh TE Boot on your <OpXy />:
               </p>
               <Dos>
                 <Do k="8">Open the system menu.</Do>
-                <Do k="8">Go back. “3. dev menu” is now in the list.</Do>
+                <Do k="8">Go back. “3. dev menu” is there now.</Do>
               </Dos>
             </>
           ) : (
@@ -505,13 +505,11 @@ function DevMenuStep({ v, f, help }: { v: View; f: InstallFlow; help: ReactNode 
                 Connect your <OpXy /> to this computer via USB.
               </Do>
               <Do k="COM">
-                Hold it and switch your <OpXy /> on. A list appears.
+                Hold it and switch your <OpXy /> on. TE Boot appears.
               </Do>
-              <Do>
-                {f.switchDevMenuOn
-                  ? 'No “3. dev menu” in the list? Switch it on here.'
-                  : 'No “3. dev menu” in the list? This browser can’t switch it on: open this page in Chrome or Edge.'}
-              </Do>
+              {!f.switchDevMenuOn && (
+                <Do>No “3. dev menu”? This browser can’t switch it on: open this page in Chrome or Edge.</Do>
+              )}
             </Dos>
           )}
           {v.work && <Bar label={v.work.label} fraction={v.work.fraction} />}
@@ -529,7 +527,7 @@ function DevMenuStep({ v, f, help }: { v: View; f: InstallFlow; help: ReactNode 
                 disabled={v.busy}
                 onClick={() => f.devMenuSeen(true)}
               >
-                I see “3. dev menu”
+                {enabled ? 'I see “3. dev menu”' : 'I already see “3. dev menu”'}
               </Button>
               {f.switchDevMenuOn && enabled && (
                 <Button id="dev-menu-again" variant="outline" disabled={v.busy} onClick={() => f.devMenuSeen(false)}>

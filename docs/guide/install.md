@@ -16,8 +16,8 @@
 Open [xy-forever.trappar.com](https://xy-forever.trappar.com) and choose **Install**. The page is one checklist that
 ticks each step as it sees it happen:
 
-1. **Switch on the dev menu.** Connect the OP-XY by USB, hold COM and switch it on: a list appears. If "3. dev menu"
-   isn't in it, choose **Switch on the dev menu**, then press 8 and 8 again on the OP-XY to refresh the list. If your
+1. **Switch on the dev menu.** Connect the OP-XY by USB, hold COM and switch it on: TE Boot appears. If it has
+   no "3. dev menu", choose **Switch on the dev menu**, then press 8 and 8 again on the OP-XY to refresh TE Boot. If your
    browser asks about MIDI, allow it: that's how the page reaches the OP-XY. Once you see "3. dev menu", say so on the
    page.
 2. **Open file transfer.** Press 3 (dev menu), then 2 (Mac) or 3 (Windows).

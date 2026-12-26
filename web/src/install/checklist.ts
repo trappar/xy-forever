@@ -503,7 +503,7 @@ export function installFlow(deps: InstallDeps) {
             group: 1,
             title: 'Your OP-XY did not answer',
             detail:
-              'No list on its screen? Switch it off, then hold COM and switch it on. Use a USB data cable, and quit any music app that may be using your OP-XY. Then try again.',
+              'No TE Boot on its screen? Switch it off, then hold COM and switch it on. Use a USB data cable, and quit any music app that may be using your OP-XY. Then try again.',
           };
       return;
     } finally {
