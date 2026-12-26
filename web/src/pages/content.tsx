@@ -23,13 +23,10 @@ import { OpXy } from '@/components/op-xy.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { useSending } from '@/lib/use-sending.ts';
 import { cn } from '@/lib/utils.ts';
-import { savePack, stopFoundSizes, useFoundSizes, usePacks } from '@/manage/data.ts';
+import { onNow, savePack, stopFoundSizes, useFoundSizes, usePacks } from '@/manage/data.ts';
 import { reread } from '@/manage/shown.ts';
 import { device, errorText, linkLost, useAction } from '@/link/device.ts';
 import { uploadSender, useUsbGrant } from '@/link/fast-upload.ts';
-
-/** What runs now: a pack in content/dlc is on now; the rest are off until the next start imports or moves them. */
-const onNow = (pack: ContentPack): boolean => pack.where === 'enabled' || pack.where === 'found';
 
 export default function ContentPage() {
   const packsQuery = usePacks();

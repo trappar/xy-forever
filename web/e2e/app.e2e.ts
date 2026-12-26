@@ -1536,6 +1536,49 @@ test('Content: a .tfw a pack on the OP-XY came from is refused before it is sent
   }
 });
 
+test('Content: a pack deleted on the OP-XY without a restart leaves the page', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const [live, records] = ['content/dlc/gone', 'xy-forever/pack-records/gone'].map((path) => join(simRoot, path));
+  const record = { schema: 'xy-forever.pack', schema_version: 1, source: 'gone.tfw', runs_on: 'official', bytes: 1 };
+  for (const path of [live!, records!]) mkdirSync(path, { recursive: true });
+  writeFileSync(join(live!, 'manifest.json'), JSON.stringify({ name: 'Gone Pack' }));
+  writeFileSync(join(records!, 'xyf-pack.json'), JSON.stringify(record));
+  const page = await newPage();
+  try {
+    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    const row = page.locator('[data-pack=gone]');
+    await row.getByRole('button', { name: 'Delete' }).click({ timeout: 20_000 });
+    const config = join(simRoot, 'xy-forever/config.json');
+    const marked = () => existsSync(config) && readFileSync(config, 'utf8').includes('"deleted":["gone"]');
+    await expect.poll(async () => (await advance(simControl, 500), marked()), { intervals: [20] }).toBe(true);
+    const [SHIFT, M4] = [55, 9]; // apply, the menu stays
+    for (const [key, pressed] of [
+      [SHIFT, 1],
+      [M4, 1],
+      [M4, 0],
+      [SHIFT, 0],
+    ]) {
+      expect((await control(simControl, `realkey ${key} ${pressed}`))['ok']).toBe(true);
+      await advance(simControl, 100);
+    }
+    await expect.poll(async () => (await advance(simControl, 500), existsSync(live!)), { intervals: [20] }).toBe(false);
+    // the page's next look, at once
+    await expect
+      .poll(
+        async () => {
+          await advance(simControl, 500);
+          await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+          return row.count();
+        },
+        { intervals: [50] },
+      )
+      .toBe(0);
+  } finally {
+    for (const path of [live!, records!]) rmSync(path, { recursive: true, force: true });
+    await page.close();
+  }
+});
+
 test("device-browser-test.ts's steps: the Files page to system/xy-forever, a file up, down and deleted, then Disconnect", async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
