@@ -430,7 +430,9 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         else:
             image, content = dev_entry.read_build(folder, persist=persist, watch=watch)
             dev_entry.check_image(image)
-            kind = dev_entry.entry_kind(image, content, args.stock_os or default_stock(), args.sdk or Path.cwd())
+            kind = dev_entry.entry_kind(
+                image, content, args.stock_os or default_stock(), args.sdk or Path.cwd(), folder
+            )
         if persist and content and 'op1_factory.json' not in content:
             raise Refused('a persistent build with content requires content/op1_factory.json')
         files = dev_entry.entry_files(image, content, kind, loader=loader)

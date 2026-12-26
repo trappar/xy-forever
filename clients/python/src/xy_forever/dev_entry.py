@@ -122,6 +122,25 @@ def check_sdk_build(folder, image, content):
         raise Refused('Open-XY manifest does not match the candidate image and content')
 
 
+def sdk_build_lists(folder, image, content):
+    """True when folder is an `sdk.py build` output whose manifest.json, for stock OS 1.2.1, lists exactly this image and
+    content. A build with full memory or fast memory moves and adds boot records, so it can't be compared with stock record
+    by record (open_xy_build); its own list says what it is, as build.json does for a builder ZIP (open_xy_zip)."""
+    folder = Path(folder)
+    if folder.is_file():
+        return False
+    try:
+        manifest = json.loads((folder / 'manifest.json').read_bytes())
+    except (OSError, ValueError, RecursionError):
+        return False
+    if not isinstance(manifest, dict) or manifest.get('schema') != 1 or manifest.get('target') != PROFILE:
+        return False
+    files = manifest.get('files')
+    expected = {'candidate/os.ldr': sha256_hex(image)}
+    expected.update(('candidate/content/' + name, sha256_hex(data)) for name, data in content.items())
+    return isinstance(files, dict) and {k: v for k, v in files.items() if k.startswith('candidate/')} == expected
+
+
 def refuse_chained_folder(path):
     """One shortcut has two visible ends. A second can hide an intermediate SDK candidate and its records."""
 
@@ -247,11 +266,12 @@ def which(image, stock_path, sdk):
     return OPEN_XY if open_xy_build(image, stock, profile) else OTHER
 
 
-def entry_kind(image, content, stock_path, sdk):
+def entry_kind(image, content, stock_path, sdk, folder=None):
     """The manifest kind of an added firmware: KIND_OPEN_XY for an Open-XY build, else KIND_CUSTOM (it boots as given),
-    or Refused for content/ shipped with an image that is not Open-XY or that can't be told."""
+    or Refused for content/ shipped with an image that is not Open-XY or that can't be told. folder: the build folder
+    given, whose own list tells a build that the comparison with stock can't (sdk_build_lists)."""
     found = which(image, stock_path, sdk)
-    if found == OPEN_XY:
+    if found == OPEN_XY or (folder is not None and sdk_build_lists(folder, image, content)):
         return KIND_OPEN_XY
     if content and found == OTHER:
         raise Refused(

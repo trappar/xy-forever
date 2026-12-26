@@ -181,6 +181,38 @@ class CheckTest(Synthetic, unittest.TestCase):
                     with self.assertRaisesRegex(dev_entry.Refused, kind):
                         dev_entry.entry_kind(data, given, *where)
 
+    def test_a_build_the_comparison_cannot_tell_is_known_by_its_own_list(self):
+        """Full memory and fast memory move and add boot records; sdk.py build's manifest.json lists what it wrote."""
+        assets, where = {'display/mine.svg': b'<svg/>', 'op1_factory.json': b'{}'}, (self.stock_path, self.sdk)
+        other, changed = self.stock, bytearray(self.stock)  # images the comparison calls another one
+        changed[112 + 0x90] ^= 1
+        files = {'candidate/os.ldr': sha256_hex(other), 'analysis/module.elf': '0' * 64}
+        files.update(('candidate/content/' + n, sha256_hex(d)) for n, d in assets.items())
+        good = {'schema': 1, 'target': 'opxy-1.2.1', 'files': files}
+        build = self.tmp / 'full-memory'
+        build.mkdir()
+
+        def kind(manifest, data=other, content=assets):
+            (build / 'manifest.json').write_text(manifest if isinstance(manifest, str) else json.dumps(manifest))
+            return dev_entry.entry_kind(data, content, *where, build)
+
+        self.assertEqual(kind(good), 'open-xy')
+        for name, args in {
+            'another target': ({**good, 'target': 'opxy-1.2.0'},),
+            'another schema': ({**good, 'schema': 2},),
+            'no list': ({**good, 'files': None},),
+            'another image': (good, changed),
+            'another content file': (good, other, {**assets, 'op1_factory.json': b'[]'}),
+            'a file it does not list': (good, other, {**assets, 'display/more.svg': b'<svg/>'}),
+            'a file missing': (good, other, {'op1_factory.json': b'{}'}),
+            'not JSON': ('{',),
+        }.items():
+            with self.subTest(name), self.assertRaisesRegex(dev_entry.Refused, 'remove content/'):
+                kind(*args)
+        (build / 'manifest.json').unlink()
+        with self.assertRaisesRegex(dev_entry.Refused, 'remove content/'):
+            dev_entry.entry_kind(other, assets, *where, build)
+
     def test_the_build_and_the_entry(self):
         image, content = dev_entry.read_build(self.build())
         self.assertEqual((image, sorted(content)), (self.image, ['display/mine.svg', 'op1_factory.json']))

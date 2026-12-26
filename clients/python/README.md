@@ -59,8 +59,8 @@ With `--watch --persist`, the chosen build becomes the startup firmware.
 
 Any other firmware works too: `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip` (the build
 runs with only the ZIP's mods, and the mods on your OP-XY are back at the next start; `--persist` adds them to yours). The push line says
-`open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile):
-only it may ship `content/`, and without it boots with the official content. Any other image is `custom`: it boots as
+`open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile, or,
+for a build with full or fast memory, listed in the `manifest.json` that `sdk.py build` wrote beside it): only it may ship `content/`, and without it boots with the official content. Any other image is `custom`: it boots as
 given (no content, packs or mods), and `content/` beside it is refused, as it is when `xyf` can't tell. `xyf logs` copies the OS's logs and XY Forever's reports of the last boot into `./xyf-logs` and prints the newest OS log's tail ([what it prints](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-logs)). On macOS and Windows (with `python-rtmidi`), `xyf menu` and `xyf dev` can restart OP-XY 1.2.1
 and Open-XY builds into the menu over USB MIDI. See [automatic restart](https://github.com/trappar/xy-forever/blob/main/docs/operating/menu-restart.md).
 
