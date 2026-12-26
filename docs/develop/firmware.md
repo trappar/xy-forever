@@ -57,8 +57,9 @@ xyf dev ../builds/mine-002
 ```
 
 `xyf dev` prints one line per step (`xyf dev: pushed ...`, then `xyf dev: ... started once`; `--verbose` adds each
-step's time) and exits 0 only when the build booted; a refusal says why. `xyf dev --watch ../builds` boots each new build that appears in that folder until
-Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
+step's time) and exits 0 only when the build booted; a refusal says why. `xyf dev --watch ../builds` boots each new
+build once until you press Ctrl-C. Add `--persist` to save each new build as the startup firmware.
+From outside the checkout, add `--sdk OPEN_XY`.
 
 ## Other ways to boot a build
 

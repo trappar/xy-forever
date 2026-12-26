@@ -699,6 +699,9 @@ class WatchTest(Synthetic, unittest.TestCase):
         args = dev_args(folder=build, persist=True, watch=True, stock_os=self.stock_path, sdk=self.sdk)
         with mock.patch.object(device_client, 'connect', side_effect=xyf.Incompatible('connection reached')) as connect:
             self.assertEqual(xyf.watch(args, lines.append, sleep), xyf.STOPPED)
+        self.assertEqual(
+            lines[0], f'xyf dev: watching {build}; each new build becomes the startup firmware (Ctrl-C stops)'
+        )
         self.assertTrue(any('verification does not match' in line for line in lines), lines)
         connect.assert_called_once()
 
