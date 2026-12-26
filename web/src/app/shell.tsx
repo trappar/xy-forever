@@ -232,7 +232,7 @@ function InstalledDialog() {
       <DialogContent
         data-testid="installed"
         aria-describedby={undefined}
-        className="max-h-[92dvh] gap-6 overflow-y-auto p-8 sm:max-w-[540px]"
+        className={cn('max-h-[92dvh] gap-6 overflow-y-auto p-8', from ? 'sm:max-w-[620px]' : 'sm:max-w-[540px]')}
       >
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
@@ -262,9 +262,9 @@ function InstalledDialog() {
             <RecoveryOffer setup client={client} status={missing} close={close} leave={from && <LeaveButton />} />
           </div>
         ) : (
-          <div className={cn('flex justify-end gap-2', from && 'max-sm:flex-col')}>
+          <div className={cn('flex flex-wrap justify-end gap-2', from && 'max-sm:flex-col')}>
             <Button variant={from ? 'outline' : 'default'} onClick={close}>
-              {check.isFetching && !from ? 'Skip for now' : 'Open Device'}
+              {from ? 'Manage device with XY Forever' : check.isFetching ? 'Skip for now' : 'Manage device'}
             </Button>
             <LeaveButton />
           </div>

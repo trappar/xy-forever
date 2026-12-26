@@ -201,7 +201,7 @@ const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
   page.evaluate(`(${read.toString()})(window.fakes)`) as Promise<T>;
 const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads);
 
-/** The page handed the owner to the app: every step done and the installed notice over Install, whose Open Device leads
+/** The page handed the owner to the app: every step done and the installed notice over Install, whose Manage device leads
  * to Manage's Device page, connected. */
 async function handedOff(page: Page, complete: boolean): Promise<void> {
   await page.getByTestId('installed').waitFor(); // over the Install page, every step done
@@ -212,9 +212,9 @@ async function handedOff(page: Page, complete: boolean): Promise<void> {
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
   const panel = page.getByTestId('installed').getByTestId('recovery');
   if (complete) {
-    await expect(page.getByRole('button', { name: 'Open Device' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Manage device' })).toBeVisible();
     await expect(panel).toHaveCount(0);
-    await press(page, 'Open Device');
+    await press(page, 'Manage device');
   } else {
     await untilPage(page, 'optional original firmware during setup', () => panel.isVisible());
     await expect(panel).toContainText('Want to be able to go back to stock?');
@@ -688,7 +688,7 @@ async function backToOpenXy(page: Page, home: string): Promise<void> {
   await page.route(/^https:\/\/(beta\.)?open-xy\.com\//, (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Open-XY</title>' }),
   );
-  await press(page, 'Continue to Open-XY');
+  await press(page, 'Configure and install Open-XY');
   await page.waitForURL(home);
   await page.goto(process.env['XYF_E2E_URL']!); // this site's storage again: what the page wrote as it left
   expect(await page.evaluate(() => localStorage.getItem('ports-open'))).toBe('0');
@@ -730,7 +730,7 @@ test('from Open-XY with XY Forever there already: straight to the way back, also
   await press(page, 'Find my OP-XY');
   const dialog = page.getByTestId('ready');
   await expect(dialog).toContainText('XY Forever is already installed');
-  await press(page, 'Open Device');
+  await press(page, 'Manage device with XY Forever');
   await foundInstalled(page);
   await expect(page.getByRole('button', { name: 'Back to Open-XY' })).toBeVisible();
   await page.goto(`${process.env['XYF_E2E_URL']}install/?from=open-xy-beta`); // sent here again: found without a click

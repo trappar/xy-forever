@@ -31,7 +31,7 @@ async function leaveFor(home: string): Promise<void> {
   location.assign(home);
 }
 
-/** "Continue to Open-XY", or "Back to Open-XY" beside the Manage pages; nothing for any other visitor. */
+/** "Configure and install Open-XY", or "Back to Open-XY" beside the Manage pages; nothing for any other visitor. */
 export function LeaveButton({ back = false }: { back?: boolean }) {
   const site = useFrom();
   const working = useIsMutating() > 0;
@@ -46,7 +46,7 @@ export function LeaveButton({ back = false }: { back?: boolean }) {
         void leaveFor(site.home);
       }}
     >
-      {back ? 'Back' : 'Continue'} to {site.name}
+      {back ? 'Back to' : 'Configure and install'} {site.name}
     </Button>
   );
 }
@@ -60,12 +60,12 @@ export function ReadyDialog() {
   };
   return (
     <Dialog open={ready !== null} onOpenChange={(open) => !open && close()}>
-      <DialogContent data-testid="ready" aria-describedby={undefined} className="gap-6 p-8 sm:max-w-[540px]">
+      <DialogContent data-testid="ready" aria-describedby={undefined} className="gap-6 p-8 sm:max-w-[620px]">
         <DialogTitle className="text-[26px]">
           {ready === 'updated' ? 'XY Forever is updated' : 'XY Forever is already installed'}
         </DialogTitle>
-        <div className="flex justify-end gap-2 max-sm:flex-col">
-          {ready !== 'updated' && <Button onClick={close}>Open Device</Button>}
+        <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col">
+          {ready !== 'updated' && <Button onClick={close}>Manage device with XY Forever</Button>}
           <LeaveButton />
         </div>
       </DialogContent>

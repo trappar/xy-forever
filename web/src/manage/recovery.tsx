@@ -124,7 +124,7 @@ export function RecoveryOffer(props: Props) {
       <div className={cn('flex flex-wrap justify-end gap-2', leave ? 'max-sm:flex-col' : 'items-center')}>
         {!leave && (
           <Button variant={done && (setup || queued) ? 'default' : 'ghost'} disabled={busy} onClick={close}>
-            {setup ? (done ? 'Open Device' : 'Skip for now') : queued ? 'Done' : 'Cancel'}
+            {setup ? (done ? 'Manage device' : 'Skip for now') : queued ? 'Done' : 'Cancel'}
           </Button>
         )}
         {!setup && saved && !queued && (

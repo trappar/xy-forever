@@ -1081,7 +1081,7 @@ test('from Open-XY with an XY Forever older than the site: its update, then the 
     const dialog = page.getByTestId('ready');
     await expect(dialog).toContainText('XY Forever is updated', { timeout: 30_000 });
     await page.route('https://open-xy.com/', (route) => route.fulfill({ contentType: 'text/html', body: 'Open-XY' }));
-    await dialog.getByRole('button', { name: 'Continue to Open-XY' }).click();
+    await dialog.getByRole('button', { name: 'Configure and install Open-XY' }).click();
     await page.waitForURL('https://open-xy.com/#connect');
   } finally {
     await page.close();

@@ -37,7 +37,7 @@ The first start opens the XY Forever menu and sets itself up there, asking nothi
 - your sound packs are found and kept.
 
 When setup ends, the menu stays open and the website shows “XY Forever is installed”. If Open-XY’s site sent you here,
-**Continue to Open-XY** takes you back to it. If you have no firmware yet, use [Firmware](website.md#firmware) to add one and choose it for
+**Configure and install Open-XY** takes you back to it. If you have no firmware yet, use [Firmware](website.md#firmware) to add one and choose it for
 startup.
 
 On builds with [stock recovery](website.md#stock-recovery), setup also checks for OS 1.2.1 and its factory
