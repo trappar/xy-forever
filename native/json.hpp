@@ -71,6 +71,7 @@ struct ConfigRecord {
     const json_t* packs;
     const json_t* deleted;
     const json_t* off;
+    const json_t* mod_switches; // the mods to turn on or off (Config's, in pieces)
 };
 // The record's fields budget: every field as a name=value line, LF, plus format=1, at most this many bytes.
 static const uint32_t config_budget = 2048;
@@ -95,6 +96,9 @@ struct Config {
     const char* packs;
     const char* deleted;
     const char* off;
+    // Open-XY's mods to turn on or off at the next boot, "+halo,-dust" (content/open_xy_mods.hpp switches): an array of
+    // pieces of it, each a value's bytes at most. Not in the fields budget. 0 or "": none.
+    const char* mod_switches;
 };
 Status config_document(const Config& config, char* out, uint32_t capacity, uint32_t& bytes);
 const char* message(Status status);

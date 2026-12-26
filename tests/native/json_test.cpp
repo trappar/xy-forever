@@ -86,7 +86,8 @@ TEST_CASE("json: config_document writes the packs and the delete marks; config_r
     static j::Workspace workspace;
     const char lines[] = "format=1\nbase=opxy-121\npacks:opxy-125=old\npacks=snaps,opxy_content_dc_1_0_0.tfw\n"
                          "deleted=old pack\nmods=\n"; // a packs:<base>= line of before: skipped
-    const j::Config c = {"opxy-121", "", "", false, false, false, "", nullptr, lines, "old pack\nmods=\n", "theirs\n"};
+    const j::Config c = {"opxy-121",          "",         "", false, false, false, "", nullptr, lines,
+                         "old pack\nmods=\n", "theirs\n", ""};
     uint32_t bytes = 0;
     REQUIRE(j::config_document(c, out, sizeof out, bytes) == j::ok);
     CHECK(std::string(out, bytes) ==
@@ -106,11 +107,39 @@ TEST_CASE("json: config_document writes the packs and the delete marks; config_r
     CHECK(names(record.packs) == "snaps,opxy_content_dc_1_0_0.tfw");
     CHECK(names(record.deleted) == "old pack");
     CHECK(names(record.off) == "theirs");
-    const j::Config bad = {"opxy-121", "", "", false, false, false, "", nullptr, "packs=a/b\n", "", ""};
+    const j::Config bad = {"opxy-121", "", "", false, false, false, "", nullptr, "packs=a/b\n", "", "", ""};
     CHECK(j::config_document(bad, out, sizeof out, bytes) == j::value);
-    const j::Config none = {"opxy-121", "", "", false, false, false, "", nullptr, nullptr, nullptr, nullptr};
+    const j::Config none = {"opxy-121", "", "", false, false, false, "", nullptr, nullptr, nullptr, nullptr, nullptr};
     REQUIRE(j::config_document(none, out, sizeof out, bytes) == j::ok);
     CHECK(std::string(out, bytes).find("packs") == std::string::npos);
     REQUIRE(j::config_read(j::parse(out, bytes, workspace, j::config_schema), record) == j::ok);
     CHECK((record.packs == nullptr && record.deleted == nullptr && record.off == nullptr));
+    CHECK(record.mod_switches == nullptr);
+}
+
+TEST_CASE("json: config_document writes the mods to switch in pieces every reader takes") {
+    static char out[j::document_bytes];
+    static j::Workspace workspace;
+    const auto round = [&](const std::string& switches) {
+        const j::Config c = {"opxy-121", "",      "",         false, false, false,
+                             "",         nullptr, "packs=\n", "",    "",    switches.c_str()};
+        uint32_t bytes = 0;
+        if (j::config_document(c, out, sizeof out, bytes) != j::ok) return std::string("refused");
+        j::ConfigRecord record = {};
+        REQUIRE(j::config_read(j::parse(out, bytes, workspace, j::config_schema), record) == j::ok);
+        std::string joined;
+        for (const json_t* p = record.mod_switches ? record.mod_switches->u.c.child : nullptr; p; p = p->sibling) {
+            CHECK(std::string(p->u.value).size() <= 127);
+            joined += (joined.empty() ? "" : ",") + std::string(p->u.value);
+        }
+        return joined;
+    };
+    CHECK(round("") == "");
+    CHECK(std::string(out).find("mod_switches") == std::string::npos);
+    CHECK(round("+halo,-dust") == "+halo,-dust");
+    std::string all; // the longest text (open_xy_mods.hpp switches_bytes), long IDs and short
+    for (int i = 0; all.size() < 2000; ++i) all += (i ? ",+" : "+") + std::string(i % 3 ? 31 : 1, char('a' + i % 26));
+    CHECK(round(all) == all);
+    CHECK(round("+" + std::string(126, 'a') + ",-b") == "+" + std::string(126, 'a') + ",-b"); // a piece full to its end
+    CHECK(round("+" + std::string(127, 'a')) == "refused");
 }
