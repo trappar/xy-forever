@@ -56,6 +56,12 @@ int y_sync(U32 device) {
 }
 bool handle_open = false;
 int y_busy(U32) { return handle_open; }
+std::vector<int> scan_ends; // a read-write mount's last steps, called alone
+void y_strip_deleted(U32 device) {
+    REQUIRE((!media_guarded(device) && word(device + 0xe8) == 0));
+    scan_ends.push_back(1);
+}
+void y_fix_hanging(U32) { scan_ends.push_back(2); }
 namespace cold_storage {
 enum class Result { ok, lifecycle, write_refused, identity, unmount, mount, remount };
 enum class Stage { mounted, failed };
@@ -119,6 +125,7 @@ U32 held_files() { return held; }
 void reset() {
     memory.clear();
     mounts.clear();
+    scan_ends.clear();
     syncs = 0;
     handle_open = checkpoints = false;
     last_page = true;
@@ -131,7 +138,23 @@ void reset() {
 }
 }  // namespace
 
-TEST_CASE("write window: a volume with its checkpoint changes in place, any other is mounted again") {
+TEST_CASE("write window: a volume scanned read-only is not scanned again") {
+    using cold_storage::Result;
+    using cold_storage::Stock121ReadOnlySession;
+    reset();
+    checkpoints = true;
+    Stock121ReadOnlySession s; // (+0xec 0: no checkpoint)
+    REQUIRE((open_window(s) && !s.ready() && word(s.device_ + 0xe8) == 0));
+    CHECK((mounts.empty() && scan_ends == std::vector<int>{1, 2} && word(s.device_ + 0x9c) == 0x88a0310c));
+    close_engine(s);
+    CHECK((mounts.empty() && syncs == 1 && s.ready() && word(s.device_ + 0xec) == 1)); // its checkpoint saved
+    reset();
+    Stock121ReadOnlySession denied_since; // a write was tried behind the gates: never opened
+    denied = 1;
+    CHECK((!open_window(denied_since) && scan_ends.empty() && media_guarded(denied_since.device_)));
+}
+
+TEST_CASE("write window: a volume with its checkpoint changes in place, or is mounted again") {
     using cold_storage::Result;
     using cold_storage::Stock121ReadOnlySession;
     const auto with_checkpoint = [](U32 device) {
@@ -184,8 +207,10 @@ TEST_CASE("write window: a volume with its checkpoint changes in place, any othe
 TEST_CASE("write window: success and fault paths") {
     using cold_storage::Result;
     using cold_storage::Stock121ReadOnlySession;
+    const auto mounts_again = [](Stock121ReadOnlySession& s) { word(s.device_ + 0x38) = 1; }; // not in place
     reset();
     Stock121ReadOnlySession good;
+    mounts_again(good);
     for (int i = 0; i < 2; ++i) {
         REQUIRE((open_window(good) && window_open && !good.ready()));
         close_engine(good);
@@ -198,6 +223,7 @@ TEST_CASE("write window: success and fault paths") {
 
     reset();
     Stock121ReadOnlySession rw_failed;
+    mounts_again(rw_failed);
     fail_rw = true;
     REQUIRE(!open_window(rw_failed));
     REQUIRE((rw_failed.ready() && !mounted && !window_open));
@@ -226,12 +252,14 @@ TEST_CASE("write window: success and fault paths") {
 
     reset();
     Stock121ReadOnlySession ro_unmount_failed;
+    mounts_again(ro_unmount_failed);
     fail_unmount = true;
     REQUIRE(!open_window(ro_unmount_failed));
     REQUIRE((mounts.empty() && media_guarded(ro_unmount_failed.device_)));
 
     reset();
     Stock121ReadOnlySession close_failed;
+    mounts_again(close_failed);
     REQUIRE(open_window(close_failed));
     fail_unmount = true;
     close_engine(close_failed);
@@ -244,6 +272,7 @@ TEST_CASE("write window: success and fault paths") {
     for (bool partial : {false, true}) {
         reset();
         Stock121ReadOnlySession remount_failed;
+        mounts_again(remount_failed);
         REQUIRE(open_window(remount_failed));
         fail_ro = true;
         partial_ro = partial;
@@ -255,6 +284,7 @@ TEST_CASE("write window: success and fault paths") {
     }
     reset();
     Stock121ReadOnlySession both_failed;
+    mounts_again(both_failed);
     fail_rw = fail_ro = true;
     REQUIRE(!open_window(both_failed));
     REQUIRE(window_result == U32(Result::remount));

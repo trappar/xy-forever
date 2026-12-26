@@ -207,14 +207,14 @@ uint32_t construct(uint32_t name) {
 }
 // The folders of unlinked and deleted objects (+0xdbc, +0xdc0): empty.
 const uint32_t empty_folders = 0x8aa5a000u;
-void rw_mount_time() {
-    std::atomic<int32_t>& slow = shared->rw_mount_ms;
+void mount_time(std::atomic<int32_t>& slow, const char* what) {
     if (const int32_t ms = slow.load()) { // ends early once the fault is cleared
-        log("fault: the read-write mount takes %d ms", ms);
+        log("fault: the %s takes %d ms", what, ms);
         for (const uint64_t end = device_cycles() + uint64_t(ms) * 400000u; device_cycles() < end && slow.load();)
             idle_pause(end);
     }
 }
+void rw_mount_time() { mount_time(shared->rw_mount_ms, "read-write mount"); }
 // XY Forever asks it before a change between read-only and read-write in place: the last stock call it sees of one to
 // read-write, so that takes rw_mount_ms and counts as a mount here; an armed fail_mount leaves it to the real mount.
 int busy() {
@@ -241,10 +241,12 @@ int mount(uint32_t device, int read_only_mount) {
         return fail(5);
     }
     if (!read_only_mount) media_change("read-write mount");
-    const bool unclean = shared->rw_open.exchange(0);
+    if (shared->rw_open.exchange(0)) shared->unsaved = 1;
+    const bool unclean = shared->unsaved.load() != 0;
     if (unclean) {
         ++shared->unclean_mounts;
         log("yaffs: the last read-write mount was never unmounted (no checkpoint): a full scan on the device");
+        mount_time(shared->scan_ms, "scan");
     }
     if (!read_only_mount) {
         shared->rw_open = 1;
@@ -285,12 +287,20 @@ bool checkpoint(uint32_t device) {
             return true;
         }
         media_change("read-write unmount (checkpoint)");
-        shared->rw_open = 0;
+        shared->rw_open = shared->unsaved = 0;
         if (shared->needs_repair.exchange(0)) log("yaffs: repaired; the checkpoint is written");
         w32(device + 0xec, 1);
         w32(device + 0x10c, 16); // its last page is written
     }
     return true;
+}
+// The end of a read-write mount's scan, called alone after a read-only one's. Its folders are always empty here.
+int scan_end(uint32_t device, const char* what) {
+    if (device != yaffs_device || !r32(device + 0xe4) || read_only() || r32(device + 0xec))
+        crash("yaffs: the end of a read-write scan on a volume not scanned, or read-only");
+    if (r32(device + 0x80) != media_write) crash("yaffs: the end of a read-write scan behind a deny gate");
+    media_change(what);
+    return 0;
 }
 int sync(uint32_t device, int with_checkpoint) {
     if (device != yaffs_device || !r32(device + 0xe4)) return fail(22);
@@ -594,6 +604,8 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889fae2eu: return uint64_t(int64_t(mount(u(0), int(u(2)))));
     case 0x889faf3cu: return uint64_t(int64_t(sync(u(0), int(u(2)))));
     case 0x889faffau: return uint64_t(int64_t(busy()));
+    case 0x88a00c90u: return uint64_t(int64_t(scan_end(u(0), "deleted objects' end")));
+    case 0x88a00d00u: return uint64_t(int64_t(scan_end(u(0), "hanging objects' move")));
     case 0x889fb02cu: return uint64_t(int64_t(unmount(u(0))));
     case 0x889fbfe6u: {
         const uint32_t f = u(1); // yaffs flags: 1 write, 2 read-write, 0x40 create, 0x200 trunc

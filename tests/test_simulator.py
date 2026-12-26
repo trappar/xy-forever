@@ -605,11 +605,16 @@ class SimulatorTest(Driver, unittest.TestCase):
         new = b'new\n' * 300
         self.assertEqual(self.write(dev, new, BASE + 'log/w/cut.txt')[0], 0)
         self.assertEqual(self.sim.status()['rw_open'], 1)
+        self.sim.set('scan_ms', 12000)
         self.sim.control('power')
-        status = self.wait(lambda s: s['listening'], what='menu with USB after the power cut')
-        self.assertEqual(status['unclean_mounts'], 1)
+        self.wait(lambda s: s['listening'], what='menu with USB after the power cut')
         dev = self.connect()
+        self.storage_phase(dev, 'up', advance=1000)
         self.assertEqual(dev.read_file(BASE + 'log/w/cut.txt'), (0, new))
+        # the first write after it scans no more: the menu's log here, then its checkpoint
+        self.assertEqual(self.write(dev, b'after\n', BASE + 'log/w/after.txt')[0], 0)
+        self.sim.advance(self.SETTLE_MS + 1000)
+        self.assertEqual(self.wait(lambda s: s['rw_open'] == 0, what='the window closed')['unclean_mounts'], 1)
         self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
 
     # -- fault hooks ----------------------------------------------------------------------------

@@ -272,7 +272,9 @@ bool write_identity() {
         {0x88a0310cu, 0xb8u, 0x6d4ff08fu},  // tags marshall write (dev +0x9c after mount)
         {0x88a030fau, 0x12u, 0xc80f666du},  // tags marshall mark-bad (dev +0xa8 after mount)
         {0x889faf3cu, 0xaau, 0xe24dfb9bu},  // yaffs_sync (flush, checkpoint; the volume stays mounted)
-        {0x889faffau, 0x32u, 0x8158d19du}   // whether a handle is open on the device
+        {0x889faffau, 0x32u, 0x8158d19du},  // whether a handle is open on the device
+        {0x88a00c90u, 0x70u, 0x2fb5c784u},  // a mount's end: delete what the unlinked and deleted folders hold
+        {0x88a00d00u, 0x102u, 0xfebfc5d6u}  // then: objects no folder leads to, into lost+found
     };
     return !xyf::spans::mismatch(spans);
 }
@@ -292,21 +294,38 @@ __attribute__((noinline)) int y_sync(U32 device) {
     return call<int(U32, const char*, int)>(0x889faf3cu)(device, "/yaffs2", 1);
 }
 __attribute__((noinline)) int y_busy(U32 device) { return call<int(U32)>(0x889faffau)(device); }
-// Between read-only and read-write without an unmount and a mount (each reads the whole checkpoint back, 160-200 ms):
-// yaffs's own remount (upstream yaffs_remount) only changes the flag, a read-only one after saving the checkpoint.
-// The checkpoint is what the next mount would read, so what is in memory already is what that mount would give.
+// Counted as a mount: what it deletes or moves ends pointers into yaffs's memory.
+__attribute__((noinline)) void y_strip_deleted(U32 device) {
+    ++mounts;
+    call<void(U32)>(0x88a00c90u)(device);
+}
+__attribute__((noinline)) void y_fix_hanging(U32 device) { call<void(U32)>(0x88a00d00u)(device); }
+// Between read-only and read-write without an unmount and a mount (each reads the whole checkpoint back, 160-200 ms,
+// or without one scans the volume, 4.5-17 s): yaffs's own remount (upstream yaffs_remount) only changes the flag, a
+// read-only one after saving the checkpoint. The checkpoint is what the next mount would read, so what is in memory
+// already is what that mount would give. Without a checkpoint the read-only mount scanned the volume, to its end and
+// without wanting a write (mount_guarded fails on one denied). A read-write mount runs the same scan (88a020aa); the
+// flag only decides whether it ends with y_strip_deleted and y_fix_hanging: called here instead, in its order.
 const U32 dev_mounted = 0xe4, dev_read_only = 0xe8, dev_checkpointed = 0xec, dev_unlinked = 0xdbc, dev_deleted = 0xdc0,
-          dev_checkpoint_at = 0x10c, dev_page_writes = 0xe34, object_children = 0x68;
+          dev_checkpoint_at = 0x10c, dev_page_writes = 0xe34, object_children = 0x68, dev_empty_lost = 0x38;
 // A read-write mount also deletes what these folders still hold (88a00c90, skipped read-only): then it is needed.
 bool nothing_left(U32 folder) { return folder && word(folder + object_children) == folder + object_children; }
 bool writable_in_place(U32 device, const U32 (&saved)[5]) {
-    if (word(device + dev_mounted) != 1 || word(device + dev_read_only) != 1 || !word(device + dev_checkpointed) ||
-        !nothing_left(word(device + dev_unlinked)) || !nothing_left(word(device + dev_deleted)) || y_busy(device))
+    const bool scanned = !word(device + dev_checkpointed);
+    // (a volume set to empty lost+found does so after y_fix_hanging: stock's is not)
+    const bool as_mounted = scanned ?
+                                !word(device + dev_empty_lost) :
+                                nothing_left(word(device + dev_unlinked)) && nothing_left(word(device + dev_deleted));
+    if (word(device + dev_mounted) != 1 || word(device + dev_read_only) != 1 || !as_mounted || y_busy(device))
         return false;
     const U32 tags[5] = {0, 0, 0, 0x88a0310cu, 0x88a030fau}; // what a mount puts in the empty slots
     for (U32 i = 0; i != 5; ++i) word(device + slots[i]) = saved[i] ? saved[i] : tags[i];
     word(device + dev_read_only) = 0;
     XYF_SSYNC();
+    if (scanned) {
+        y_strip_deleted(device);
+        y_fix_hanging(device);
+    }
     return true;
 }
 // What unmount does up to its checkpoint (889fb092..889fb0ac). False: nothing given up, unmount it as before.

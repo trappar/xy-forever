@@ -81,8 +81,9 @@ struct Shared {
     // device they would land on that boot partition).
     std::atomic<int32_t> partition, boot_writes;
     // yaffs's own record across restarts and power cuts: a read-write mount not yet unmounted (no
-    // checkpoint written), and the mounts that found one (on the device: a full scan, a slow boot).
-    std::atomic<int32_t> rw_open, unclean_mounts;
+    // checkpoint written), whether the volume still has none, and the mounts that found it so (on the device: a full
+    // scan each, scan_ms MS more of device time here).
+    std::atomic<int32_t> rw_open, unsaved, unclean_mounts, scan_ms;
     std::atomic<int32_t> object_stats; // stats A answered from a blob's object (its table of blobs)
     std::atomic<int32_t> rw_mounts; // read-write mounts since the simulator started (window opens)
     // Test hook (control "swap PATH"): the next path or query executor on A finds PATH in the stock

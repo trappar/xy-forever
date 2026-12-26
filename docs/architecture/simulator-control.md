@@ -7,7 +7,7 @@ The control port (its own setting, never derived from the endpoint's: `--control
 ## Status
 
 `status` reports A's `partition`; `boot_writes`, yaffs changes on a boot partition; `rw_open`/`unclean_mounts`,
-read-write mounts never unmounted; `to_a`, link messages relayed to A; `held`, `steps`, `work`, `idle`:
+read-write mounts never unmounted, and mounts without a checkpoint (each a full scan on the device); `to_a`, link messages relayed to A; `held`, `steps`, `work`, `idle`:
 the clock's state; `pid`: the board's; `led`: the side LED's last colour (r << 16 | g << 8 | b; -1: none sent).
 
 `partition` opens the one active boot partition as the stock reader does and gives its `slot`, `size`, header `crc`
@@ -38,7 +38,7 @@ the OP-XY take power (0: none does); each one is a bus reset. Tests: `tests/test
   there instead, status `hold_after` -1, any `advance` answered at once, the disk as a cut leaves it, until it is set again), `fail_select` (switches, then fails),
   `fail_unmount` (while set), `fail_dlc_list` (content/dlc's
   opendir: EMFILE), `full_path` (240 B, no NUL).
-- **Delays**, in device time: `rw_mount_ms`, `unmount_ms`, `a_stall_now`.
+- **Delays**, in device time: `rw_mount_ms`, `scan_ms` (a mount without a checkpoint), `unmount_ms`, `a_stall_now`.
 - **Ask before USB control:** `set ask 1` (or `--ask`: the setting as settings.json says, or as `settings.set`
   changes it, so requests answer `not_ready` until settings.json is read; else it reads Off, and hosts here
   wait on it at most `XYF_ASK_LIMIT_S`).
