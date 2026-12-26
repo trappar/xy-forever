@@ -1,5 +1,6 @@
 // The app's frame. Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
-// Firmware, Content with its packs on, Mods, Files, Settings) and the OP-XY's status (the battery, free
+// Firmware with how many there are, Content with its packs on, Mods with those on while the startup firmware loads them,
+// Files, Settings) and the OP-XY's status (the battery, free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the
@@ -21,7 +22,8 @@ import { AskDialog } from '@/app/ask.tsx';
 import { LeaveButton, ReadyDialog, useFrom } from '@/app/back.tsx';
 import { useConnection } from '@/link/connection.ts';
 import { RecoveryOffer } from '@/manage/recovery.tsx';
-import { useBattery, useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
+import { useBattery, useDeviceCheck, useFreeSpace, useLibrary, usePacksOn } from '@/manage/data.ts';
+import { modsOn, useMods, useModsPage } from '@/manage/mods.ts';
 import { disconnect, useAction } from '@/link/device.ts';
 import { openManage } from '@/link/detect.ts';
 import { navigatePath } from '@/app/routing.ts';
@@ -37,8 +39,9 @@ const PAGES = [
   ['/manage/files/', 'Files', 'manage/files'],
   ['/manage/settings/', 'Settings', 'manage/settings'],
 ] as const;
-/** The pages now (an outdated OP-XY: Device alone). */
-const pages = (outdated: boolean) => PAGES.filter(([to]) => !outdated || to === '/manage/');
+/** The pages now (an outdated OP-XY: Device alone). mods: the startup firmware loads mods. */
+const pages = (outdated: boolean, mods: boolean) =>
+  PAGES.filter(([to]) => (outdated ? to === '/manage/' : mods || to !== '/manage/mods/'));
 
 export function AppShell() {
   const connected = useConnection((s) => s.client !== null);
@@ -114,12 +117,30 @@ function Sidebar({ children }: { children: ReactNode }) {
   );
 }
 
+/** A page's count in the sidebar, once read: how many there are, or how many are on of them. */
+function Count({ on, total, label }: { on?: number; total: number; label: string }) {
+  return (
+    <span aria-label={label} className="text-muted-foreground tabular-nums">
+      {on !== undefined && (
+        <>
+          <span className="text-primary">{on}</span>/
+        </>
+      )}
+      {total}
+    </span>
+  );
+}
+
 function Pages() {
   const outdated = useConnection((s) => s.outdated);
+  const firmware = useLibrary(!outdated).data?.entries.length;
   const packs = usePacksOn(!outdated);
+  const loadsMods = useModsPage(!outdated) === true;
+  const installed = useMods(loadsMods).data;
+  const mods = installed && modsOn(installed);
   return (
     <nav aria-label="Pages" className="flex flex-col gap-1 text-lg max-md:mb-4">
-      {pages(outdated).map(([to, name, page]) => (
+      {pages(outdated, loadsMods).map(([to, name, page]) => (
         <Link
           key={to}
           to={to}
@@ -128,11 +149,11 @@ function Pages() {
           className="flex justify-between border border-transparent px-2.5 py-1.5 text-foreground no-underline hover:text-foreground data-[status=active]:border-foreground"
         >
           <span>{name}</span>
-          {to === '/manage/content/' && packs && (
-            <span aria-label={`${packs.on} of ${packs.total} packs on`} className="text-muted-foreground tabular-nums">
-              <span className="text-primary">{packs.on}</span>/{packs.total}
-            </span>
+          {to === '/manage/firmware/' && firmware !== undefined && (
+            <Count total={firmware} label={firmware === 1 ? '1 firmware' : `${firmware} firmwares`} />
           )}
+          {to === '/manage/content/' && packs && <Count {...packs} label={`${packs.on} of ${packs.total} packs on`} />}
+          {to === '/manage/mods/' && mods && <Count {...mods} label={`${mods.on} of ${mods.total} mods on`} />}
         </Link>
       ))}
     </nav>

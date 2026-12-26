@@ -2,9 +2,8 @@
 // switch waits for the next boot, or apply in the menu; files added here are
 // checked, sent and turned on; one deleted goes at once, so it asks first. A mod that is on and did not load at the last start says why (modProblems).
 import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
 import { checkMods, isZipData, letModsLoad, modProblems, readXymod, sendMods, setMods } from 'xy-forever';
-import { MAX_XYMOD, loaderMissing, onAtLastStart, removeOldMods } from 'xy-forever/app';
+import { MAX_XYMOD, removeOldMods } from 'xy-forever/app';
 import type { InstalledMods, ModFile } from 'xy-forever';
 import type { OldMods } from 'xy-forever/app';
 import { confirmAction } from '@/app/ask.tsx';
@@ -34,6 +33,7 @@ import {
   oldModList,
   switchMod,
   useMods,
+  useModsPage,
   useOldMods,
 } from '@/manage/mods.ts';
 import type { ModFilter } from '@/manage/mods.ts';
@@ -96,9 +96,10 @@ function Filters({ value, onPick }: { value: ModFilter; onPick: (filter: ModFilt
 }
 
 export default function ModsPage() {
-  const modsQuery = useMods();
+  const library = useLibrary();
+  const shown = useModsPage(); // false: on its way to the Device page (pages/manage.tsx)
+  const modsQuery = useMods(shown === true);
   const { data } = modsQuery;
-  const library = useLibrary().data;
   const client = useConnection((s) => s.client);
   const { sending, sendingAt, sent } = useSending();
   const [refused, setRefused] = useState<Refusal[]>([]);
@@ -184,26 +185,28 @@ export default function ModsPage() {
     setDone('');
     remove.mutate(mod);
   };
-  const old = useOldMods(!!data).data;
+  const old = useOldMods(!!data && !!shown).data;
   const working = add.isPending || letLoad.isPending || removeOld.isPending || remove.isPending;
   const take = (_first: File, files: File[]): void => add.mutate(files);
   const drop = useFileDrop(take, !working);
-  if (!data)
+  if (!data || !shown)
     return (
       <>
         <PageTitle>Mods</PageTitle>
-        <Reading query={modsQuery} what="the mods" />
+        {library.data ? (
+          <Reading query={modsQuery} what="the mods" />
+        ) : (
+          <Reading query={library} what="the firmware library" />
+        )}
       </>
     );
 
   const { settings } = data;
   const problems = modProblems(data);
-  const before = onAtLastStart(data);
   const newer = settings.state === 'newer';
   const files = modsInOrder(data.files);
   const listed = files.filter((mod) => modListed(filter, mod, settings.on, kept));
   const kinds = filter === 'all' || filter === 'on'; // the Kind column: a kind's own list is all one
-  const noLoader = library && loaderMissing(library.entries, before !== null);
 
   return (
     <div {...drop.handlers} className="relative flex-1" data-testid="mods">
@@ -250,15 +253,6 @@ export default function ModsPage() {
         <p role="status" data-testid="mods-status" className="m-0 empty:hidden">
           {done}
         </p>
-        {noLoader && (
-          <p className="m-0 text-muted-foreground">
-            Mods need an Open-XY build that can load them. Add one on the{' '}
-            <Link to="/manage/firmware/" className="text-primary underline">
-              Firmware
-            </Link>{' '}
-            page.
-          </p>
-        )}
         {data.held && files.length > 0 && (
           <div data-testid="mods-held" className="flex flex-col items-start gap-3">
             <p className="m-0">

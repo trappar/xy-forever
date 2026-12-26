@@ -11,8 +11,9 @@ Power on holding ▶ (PLAY) so the XY Forever menu is open, plug in USB, and cho
 OP-XY asks whether to allow this computer, press m4 (allow). A browser that has connected before connects by itself when
 the menu opens.
 
-While connected, the sidebar shows the pages, the battery, the free space on each of the OP-XY's storages, **system** and
-**user** (named as on [Files](#files)), and **Disconnect**. **Powering your computer** under the battery means the OP-XY
+While connected, the sidebar shows the pages, with how many firmwares you have and how many packs and mods are on, the
+battery, the free space on each of the OP-XY's storages, **system** and **user** (named as on [Files](#files)), and
+**Disconnect**. **Powering your computer** under the battery means the OP-XY
 is charging your computer and emptying itself: unplug USB and plug it in again.
 
 An OP-XY on XY Forever 0.4.0 or older shows only the Device page, with **Update**: update it first. Its menu's
@@ -109,8 +110,9 @@ imported; the page says when it is full.
 
 The mods Open-XY loads from files of their own (`.xymod`), whatever build of it you start
 ([builds with loadable mods](open-xy.md#builds-with-loadable-mods)). The website has no mods to download: bring your
-own files. Until your OP-XY has an Open-XY build that can load mods, the page says that it needs one; you can add
-mods first.
+own files. The page is there only while the firmware picked under **Startup** is an Open-XY build that can load mods; your
+mods and their settings stay as they are meanwhile. For a build added before XY Forever noted that, it shows once you have
+mods.
 
 - **Add mods:** drop or choose one or more `.xymod` files. Each is checked, sent and turned on. A file that can't be
   used says why, and the others are still added. A mod you have already is replaced.

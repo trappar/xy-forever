@@ -53,7 +53,8 @@ header: [Home and the site's flow](docs/site.md).
   deletion: [the Firmware page](docs/device.md#firmware).
 - **Content**: the sound packs, on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
   [the Content page](docs/device.md#content).
-- **Mods**: Open-XY's `.xymod` files, each on or off, why one did not load, new ones added, and one deleted:
+- **Mods** (only while the startup firmware loads them): Open-XY's `.xymod` files, each on or off, why one did not load,
+  new ones added, and one deleted:
   [the Mods page](docs/device.md#mods).
 - **Files**: browse the two storages, named as MTP names them: `system` (`/yaffs2`) and `user` (`/fat32`, the OS's
   user files) under OP-XY in the breadcrumbs (the folder shown is `?dir=`, `system/content`; a folder's chevron unfolds
@@ -64,7 +65,8 @@ header: [Home and the site's flow](docs/site.md).
 - **Settings**: the OP-XY's settings, each value with what it does, applied at once:
   [the Settings page](docs/device.md#settings).
 
-File and package removals ask first in plain words. The sidebar shows the pages, the battery
+File and package removals ask first in plain words. The sidebar shows the pages (with the
+firmwares counted, and the packs and mods on), the battery
 (`battery.get`, `readBattery`; hidden with an XY Forever that has none), the free space on system and
 user (`storage.space`, `freeSpace`) and the link with Disconnect; the Device page links to Firmware and Content.
 

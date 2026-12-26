@@ -1,7 +1,7 @@
 // What the website's Mods page says of the mods on the OP-XY (src/open-xy-installed.ts): a package by its first bytes,
 // and why one that is on did not load, left out once it is out of date. Reading them from the OP-XY: files.spec.ts.
 import { expect, test } from 'vitest';
-import { loaderMissing, modFile, modProblems, modStatus, modsHeld, onAtLastStart } from '../src/open-xy-installed.ts';
+import { loadsMods, modFile, modProblems, modStatus, modsHeld, onAtLastStart } from '../src/open-xy-installed.ts';
 import type { InstalledMods } from '../src/open-xy-installed.ts';
 import { readSettings } from '../src/open-xy-mods.ts';
 import { modSettings, modStatusFile, utf8, xymod, xymodCrc } from './open-xy-build.ts';
@@ -105,15 +105,14 @@ test('the mods on at the last start; no status, or one from a newer Open-XY, is 
   expect(modStatus(utf8('{"schema":'))).toBeNull();
 });
 
-test('no build that loads mods: said until one is known to, or has started', () => {
-  const builds = (...loaders: string[]) => loaders.map((loader) => ({ kind: 'open-xy', loader }));
-  const official = { kind: 'official', loader: '' };
-  expect(loaderMissing([official], false)).toBe(true);
-  expect(loaderMissing([official], true)).toBe(false); // a bare os.ldr that started
-  expect(loaderMissing(builds('no', 'yes'), false)).toBe(false);
-  expect(loaderMissing(builds('no'), true)).toBe(true); // it replaced the one that started
-  expect(loaderMissing(builds('no', ''), true)).toBe(false);
-  expect(loaderMissing(builds(''), false)).toBe(true);
+test('a firmware loads mods: an Open-XY that says so, or that says nothing while there are mod files', () => {
+  const openXy = (loader: string) => ({ kind: 'open-xy', loader });
+  for (const files of [undefined, 0, 2]) {
+    expect(loadsMods(openXy('yes'), files)).toBe(true);
+    for (const other of [undefined, openXy('no'), { kind: 'official', loader: '' }, { kind: 'custom', loader: '' }])
+      expect(loadsMods(other, files)).toBe(false);
+  }
+  expect([undefined, 0, 2].map((files) => loadsMods(openXy(''), files))).toEqual([undefined, false, true]);
 });
 
 test('every mod kept off: two unfinished starts, a damaged record of them, or two crashes', () => {
