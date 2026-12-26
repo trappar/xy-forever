@@ -2,7 +2,14 @@
 // plus byte-for-byte parity with Python (clients/python/src/xy_forever/open_xy_zip.py).
 import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
-import { defaultOpenXyName, isZipData, nameRefusal, openXyFirmwareFiles, parseOpenXyZip } from '../src/node.ts';
+import {
+  defaultOpenXyName,
+  isZipData,
+  nameRefusal,
+  openXyFirmwareFiles,
+  parseOpenXyZip,
+  updatedOpenXyName,
+} from '../src/node.ts';
 import { userId } from '../src/firmware.ts';
 import { ldrImage, makeZip, modSettings, openXyZip, utf8, xymod } from './open-xy-build.ts';
 import { PYTHON, REPO } from './simulators.ts';
@@ -31,7 +38,7 @@ test('parses STORED and DEFLATE Open-XY ZIPs and extracts metadata, image and so
       'display/fm2op.svg',
       'op1_factory.json',
     ]);
-    expect(defaultOpenXyName(bundle)).toBe('Open-XY 0.0.8');
+    expect(defaultOpenXyName(bundle)).toBe('Open-XY');
   }
   const noLayout = await parseOpenXyZip(openXyZip({ layout: null, version: null }));
   expect(noLayout.version).toBe('');
@@ -162,49 +169,72 @@ test('openXyFirmwareFiles matches Python open_xy_zip.entry_files byte for byte (
   });
   expect(manifest['version']).toBe('0.0.8');
 
-  // The version, channel and interface that build.json names, and the name a build gets, as Python reads them
+  // The version, channel and interface that build.json names, as Python reads them
   const long = '1.2.3-rc.1+build.20261226.42';
-  const builds: [Record<string, unknown>, boolean, string[]][] = [
-    [{}, true, []],
-    [{}, true, ['open-xy']],
-    [{}, false, []],
-    [{ channel: 'stable', interface: '1.1' }, true, []],
-    [{ channel: 'beta', interface: '1.12' }, true, ['Open-XY']],
-    [{ channel: 'beta', version: '0.3.0-beta.2' }, true, ['Open-XY']],
-    [{ channel: 'beta', version: undefined }, true, ['Open-XY']],
-    [{ channel: 'beta', version: long }, false, []],
-    [{ channel: 7, interface: 'v1' }, true, []],
+  const builds: [Record<string, unknown>, boolean][] = [
+    [{}, true],
+    [{}, false],
+    [{ channel: 'stable', interface: '1.1' }, true],
+    [{ channel: 'beta', interface: '1.12' }, true],
+    [{ channel: 'beta', version: '0.3.0-beta.2' }, true],
+    [{ channel: 'beta', version: undefined }, true],
+    [{ channel: 'beta', version: long }, false],
+    [{ channel: 7, interface: 'v1' }, true],
   ];
   const zips = builds.map(([more, loader]) =>
     openXyZip({ ...(loader && { loader: LOADER }), mutateBuild: (build) => void Object.assign(build, more) }),
   );
   const mine = await Promise.all(
-    zips.map(async (data, i) => {
+    zips.map(async (data) => {
       const read = await parseOpenXyZip(data);
       const record = (await openXyFirmwareFiles(read, 'A')).get('manifest.json')!;
-      return [read.version, read.interface, defaultOpenXyName(read, builds[i]![2]), new TextDecoder().decode(record)];
+      return [read.version, read.interface, new TextDecoder().decode(record)];
     }),
   );
-  expect(mine.map((row) => row.slice(0, 3))).toEqual([
-    ['0.0.8', '', 'Open-XY'],
-    ['0.0.8', '', 'Open-XY 0.0.8'],
-    ['0.0.8', '', 'Open-XY 0.0.8'],
-    ['0.0.8', '1.1', 'Open-XY'],
-    ['0.0.8 beta', '1.12', 'Open-XY 0.0.8 beta'],
-    ['0.3.0-beta.2', '', 'Open-XY 0.3.0-beta.2'],
-    ['beta', '', 'Open-XY beta'],
-    [long, '', `Open-XY ${long}`],
-    ['0.0.8', '', 'Open-XY'],
+  expect(mine.map((row) => row.slice(0, 2))).toEqual([
+    ['0.0.8', ''],
+    ['0.0.8', ''],
+    ['0.0.8', '1.1'],
+    ['0.0.8 beta', '1.12'],
+    ['0.3.0-beta.2', ''],
+    ['beta', ''],
+    [long, ''],
+    ['0.0.8', ''],
   ]);
   const theirs = python<string[][]>(
-    'def row(z, taken):\n' +
+    'def row(z):\n' +
       ' b = open_xy_zip.parse_zip_bytes(bytes.fromhex(z))\n' +
       ' record = open_xy_zip.entry_files(b, "A")["manifest.json"].decode()\n' +
-      ' return [b.version, b.interface, open_xy_zip.default_name(b, taken), record]\n' +
-      'print(json.dumps([row(*r) for r in json.load(sys.stdin)]))',
-    zips.map((data, i) => [Buffer.from(data).toString('hex'), builds[i]![2]]),
+      ' return [b.version, b.interface, record]\n' +
+      'print(json.dumps([row(z) for z in json.load(sys.stdin)]))',
+    zips.map((data) => Buffer.from(data).toString('hex')),
   );
   expect(theirs).toEqual(mine);
+
+  // The name a new entry gets, and what an update makes of an entry's name
+  const table: [string, string[], string][] = [
+    ['Open-XY 0.0.9', ['Mine'], 'Open-XY'],
+    ['Open-XY 0.0.9', ['open-xy'], 'Open-XY 2'],
+    ['Open-XY 0.0.9 beta', ['Open-XY', 'OPEN-XY 2'], 'Open-XY 3'],
+    ['Open-XY 0.3.0-beta.2', ['Open-XY 2'], 'Open-XY'],
+    ['Open-XY beta', [], 'Open-XY'],
+    [`Open-XY ${long}`, [], 'Open-XY'],
+    ...['Open-XY', 'Open-XY 2', 'Open-XY 0.0.9 live', 'My Open-XY 0.0.9', 'Mine 0.0.9', 'Open-XY Live'].map(
+      (own): [string, string[], string] => [own, ['Open-XY'], own],
+    ),
+  ];
+  const given = table.map(([name, taken]) => [
+    defaultOpenXyName({ version: '0.0.9', loader: true }, taken),
+    updatedOpenXyName(name, taken),
+  ]);
+  expect(given.map(([, updated]) => updated)).toEqual(table.map(([, , want]) => want));
+  expect(given.slice(0, 3).map(([added]) => added)).toEqual(['Open-XY', 'Open-XY 2', 'Open-XY 3']);
+  const pyNames = python(
+    'names = [[open_xy_zip.default_name(t), open_xy_zip.updated_name(n, t)] for n, t, _ in json.load(sys.stdin)]\n' +
+      'print(json.dumps(names))',
+    table,
+  );
+  expect(pyNames).toEqual(given);
 
   const names = ['Open-XY 0.0.8', '  ', 'a=b', 'Development A', 'x'.repeat(48), 'My Build'];
   const pyHelpers = python<{ refusals: (string | null)[]; ids: string[] }>(

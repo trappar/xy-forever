@@ -59,8 +59,9 @@ new `os.ldr`:
    the OP-XY gets its new file and stays off. Mods that aren't in the build stay as they are. Name the ones the person just
    chose on your page, `{ turnOn: ids }`, and they are turned on in any case.
 3. `addOpenXyFirmware(client, bundle, { name })` puts it in place of the old one, whichever site either came from. The
-   entry keeps its `id` and name, so there is one Open-XY that loads mods in the library. The startup firmware, machine
-   numbers, mod options and the mods that aren't in the build are kept too. `replaced` in the result says it was an update.
+   entry keeps its `id` and the name its owner gave it (one like "Open-XY 0.0.9" becomes "Open-XY"), so there is one
+   Open-XY that loads mods in the library. The startup firmware, machine numbers, mod options and the mods that aren't in
+   the build are kept too. `replaced` in the result says it was an update.
 
 - **Older, or from stable to beta and back:** the same call. What would keep the mods off is cleared once the new build is in
   place: crash records, and mods skipped after a crash. Mod settings that only a newer Open-XY reads are kept in

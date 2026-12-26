@@ -32,6 +32,7 @@ MAX_META_BYTES = 256 * 1024
 MAX_CONTENT_FILE = 4 * 1024 * 1024
 MAX_LIST_PATH = 160
 HEX64 = re.compile(r'[0-9a-f]{64}\Z')
+VERSION_NAME = re.compile(r'Open-XY ([0-9]+(\.[0-9]+)+([-+][0-9A-Za-z.+-]+)?( beta)?|beta)')
 INTERFACE = re.compile(r'[0-9]{1,3}\.[0-9]{1,3}')
 PRINTABLE = re.compile(r'[\x20-\x7e]+\Z')
 RESERVED_NAMES = ('development a', 'development b', 'development c')
@@ -272,12 +273,22 @@ def parse_zip(path):
     return parse_zip_bytes(data)
 
 
-def default_name(bundle, taken=()):
-    """Suggested display name for an Open-XY bundle (at most 47 characters): with its version, but for a build with the
-    loader, which later versions update in place, only when one of the names taken is Open-XY."""
-    plain = bundle.loader and 'open-xy' not in (name.lower() for name in taken)
-    suggested = 'Open-XY %s' % bundle.version if bundle.version and not plain else 'Open-XY'
-    return suggested[:47].strip()
+def default_name(taken=()):
+    """Suggested name for a new Open-XY entry: "Open-XY", or "Open-XY 2" and so on when names taken have it. Never with
+    the version, which the menu and the website show after the name (matches defaultOpenXyName)."""
+    used = {name.lower() for name in taken}
+    name, n = 'Open-XY', 1
+    while name.lower() in used:
+        n += 1
+        name = 'Open-XY %d' % n
+    return name
+
+
+def updated_name(name, taken):
+    """The name an entry has once a build is put in its place, taken being the other entries' names: its own, but one that
+    is only Open-XY and a version (what a new entry was called before) becomes the default name (matches
+    updatedOpenXyName)."""
+    return default_name(taken) if VERSION_NAME.fullmatch(name) else name
 
 
 def name_refusal(name):
@@ -507,13 +518,14 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         found = found or own
     if found:
         entry_id = found[0]
-        target_name = found[1].get('name') or entry_id
+        old_name = found[1].get('name') or entry_id
+        target_name = updated_name(old_name, [f.get('name', '') for eid, f in entries if eid != entry_id])
         source = found[1].get('source', '')
         restore_before, installed = _active_switch_plan(dev, entry_id, entries)
         base, packs = _saved(dev)
         startup = base or (entry_id if installed else '')  # none saved: what is in place is what starts
     else:
-        target_name = default_name(bundle, [f.get('name', '') for _, f in entries]) if name is None else name
+        target_name = default_name([f.get('name', '') for _, f in entries]) if name is None else name
         why = name_refusal(target_name)
         if why:
             raise Refused(why)
@@ -534,7 +546,8 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         open_xy_mods.check(dev, turn_on)
     if found and not replace:
         was = found[1].get('version')
-        out('xyf add: updates %s%s in place, keeping its name' % (target_name, ' (%s)' % was if was else ''))
+        named = 'keeping its name' if target_name == old_name else 'now named %s' % target_name
+        out('xyf add: updates %s%s in place, %s' % (old_name, ' (%s)' % was if was else '', named))
     phases = device_jobs.Phases(out, 'xyf add', detail)
     ok = True
     try:
