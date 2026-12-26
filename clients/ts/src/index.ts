@@ -45,6 +45,7 @@ export {
   addFirmware,
   addFirmwareTfw,
   addOpenXyFirmware,
+  findOpenXy,
   firmwareRefusal,
   importQueuedFirmware,
   nameRefusal,

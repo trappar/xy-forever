@@ -19,7 +19,11 @@ from .transport import unless_busy
 ROOT = '/yaffs2/open-xy'
 MODULES = ROOT + '/modules'
 SETTINGS = ROOT + '/settings.json'
+SETTINGS_NEWER = ROOT + '/settings.newer.json'  # a newer Open-XY's, when an older one takes its place
 STATE = ROOT + '/state.json'
+# What an Open-XY leaves of its crashes and unfinished starts, each processor's own
+STARTS = (ROOT + '/logs/starting.json', ROOT + '/logs/starting-gui.json', ROOT + '/crash.json')
+NEXT_START = ROOT + '/next-start.json'
 STATE_DAMAGED = ROOT + '/state.damaged.json'  # the loader's: until it is repaired, no number is given out
 SCHEMA = 'open-xy.settings'
 FORMAT = 4
@@ -36,6 +40,7 @@ MAX_DEPTH = 16
 MAX_ENABLED = 256
 MAX_HELD = 256
 MAX_SKIPPED = 32
+MOD_ID = re.compile(r'[a-z][a-z0-9_]{0,18}')  # in settings.json or state.json, a machine's or an extension's
 POOLS = ('engine', 'effect', 'player')
 # Pages the OS has of its own (2 and 7: samplers, 21: effects): a machine built into the firmware there has no page of
 # its own, which its file needs
@@ -113,6 +118,21 @@ def _within_limits(value):
         elif isinstance(item, list):
             pending += [(child, depth + 1) for child in item]
     return count <= MAX_VALUES
+
+
+def older_settings(newer, ids):
+    """settings.json afresh for an Open-XY older than the one that wrote newer: each mod whose entry there says plainly
+    that it is on or off stays so, and ids are on. What else is in newer (its options too) may mean something else by
+    now."""
+    modules = _json_object(newer).get('modules')
+    on = {
+        i: entry['enabled']
+        for i, entry in (modules.items() if isinstance(modules, dict) else ())
+        if MOD_ID.fullmatch(i) and isinstance(entry, dict) and type(entry.get('enabled')) is bool
+    }
+    on.update(dict.fromkeys(ids, True))
+    fresh = {'schema': SCHEMA, 'schema_version': 1, 'modules': {i: {'enabled': on[i]} for i in sorted(on)}}
+    return merge_settings(json.dumps(fresh).encode(), ids)
 
 
 def merge_settings(existing, ids):
@@ -194,7 +214,7 @@ def _read_state(data):
     held, skipped = value.get('numbers', {}), value.get('skipped', {})
     if not _within_limits(value) or not isinstance(held, dict) or not isinstance(skipped, dict):
         return None
-    if not all(re.fullmatch(r'[a-z][a-z0-9_]{0,18}', i) for i in (*held, *skipped)):
+    if not all(MOD_ID.fullmatch(i) for i in (*held, *skipped)):
         return None
     numbers = {i: _numbers(entry) for i, entry in held.items()}
     for skip in skipped.values():
@@ -208,10 +228,11 @@ def _read_state(data):
     return (numbers, skipped) if len(set(slots)) == len(slots) else None
 
 
-def seed_state(existing, numbers):
+def seed_state(existing, numbers, unskip=False):
     """state.json with each mod's numbers in it as well, as the loader writes it, or None: nothing to add, or existing is
     damaged or a newer version. A mod that has numbers there keeps them. One without a page of its own, or whose page
-    another mod has, gets a free one; one whose number another mod has gets its own from the loader."""
+    another mod has, gets a free one; one whose number another mod has gets its own from the loader. unskip: the mods it
+    skips after a crash are no longer skipped."""
     state = _read_state(existing)
     if state is None:
         return None
@@ -225,8 +246,10 @@ def seed_state(existing, numbers):
         if own[2] and mod_id not in held and len(held) < MAX_HELD and not used.intersection(_taken(own)):
             held[mod_id] = own
             used.update(_taken(own))
-    if len(held) == before:
+    if len(held) == before and not (unskip and skipped):
         return None
+    if unskip:
+        skipped = {}
     rows = ['  "%s": {"%s": %d, "page": %d}' % (i, *n) for i, n in sorted(held.items())]
     skips = [
         '  "%s": {"crc32": "%s", "reason": "%s"}' % (i, s['crc32'], s['reason']) for i, s in sorted(skipped.items())
@@ -268,14 +291,16 @@ def _write_contract(dev, path, data, copied):
     return not code, '%s could not be written (%s)' % (name, device_jobs.plain(code)) if code else ''
 
 
-def keep_numbers(dev, numbers):
+def keep_numbers(dev, numbers, unskip=False):
     """Gives each mod its numbers from the build's layout, so projects made with it find it: before Open-XY first starts
-    with it, and only where state.json has none. (ok, line)."""
-    if numbers:
+    with it, and only where state.json has none. unskip: as seed_state's. No number in state.json is ever changed or
+    dropped (a project whose machine has none loses that track's sound when it is next saved), and a newer version's file
+    stays as it is: the loader reads the numbers in it. (ok, line)."""
+    if numbers or unskip:
         stored, base, copied = _contract(dev, STATE, lambda data: _read_state(data) is not None)
         if stored is None and _read(dev, STATE_DAMAGED) is not None:
             return True, ''
-        seeded = seed_state(base, numbers)
+        seeded = seed_state(base, numbers, unskip)
         if seeded is not None:
             return _write_contract(dev, STATE, seeded, copied)
     return True, ''
@@ -290,7 +315,9 @@ def _merged(dev, ids):
 
 def check(dev, mods):
     """Refuses, before anything is written, mods that settings.json has no room for."""
-    _merged(dev, mods)
+    _, base, _ = _contract(dev, SETTINGS, _settings_whole)
+    if merge_settings(base, mods) is None:
+        older_settings(base, mods)  # a newer Open-XY's: what _start_settings would write
 
 
 def send(dev, mods):
@@ -323,6 +350,53 @@ def _drop_switches(dev, ids):
         request += hashlib.sha256(request).digest()
         code, _ = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_SET, request))
     return not code, 'the mods could not be turned on (%s)' % device_jobs.plain(code) if code else ''
+
+
+def _forget_starts(dev):
+    """Deletes what an Open-XY that was just replaced left of its crashes and unfinished starts: the new one would count
+    them as its own, or keep every mod off for a record from a newer version. So would a newer version's request for one
+    start without mods, which an older loader follows at every start. (ok, line)."""
+    gone = list(STARTS)
+    request = _json_object(_read(dev, NEXT_START) or b'')
+    version = request.get('schema_version') if request else None
+    if type(version) is int and version > 1:
+        gone.append(NEXT_START)
+    for path in gone:
+        code, _ = unless_busy(dev, lambda path=path: dev.change(P.ids.DELETE_FILE, path))
+        if code and code != P.ids.S_NOT_FOUND:
+            return False, '%s could not be deleted (%s)' % (path.removeprefix('/yaffs2/'), device_jobs.plain(code))
+    return True, ''
+
+
+def _start_settings(dev, mods):
+    """settings.json from a newer Open-XY, from which the build just put in place would turn on nothing, is copied to
+    SETTINGS_NEWER (whole before anything else changes), then replaced by older_settings. (ok, line): what was kept."""
+    _, base, copied = _contract(dev, SETTINGS, _settings_whole)
+    if base is None or merge_settings(base, ()) is not None:
+        return True, ''
+    fresh = older_settings(base, mods)
+    for path, data, last in ((SETTINGS_NEWER, base, False), (SETTINGS, fresh, copied)):
+        ok, line = _write_contract(dev, path, data, last)
+        if not ok:
+            return ok, line
+    return True, "; the newer Open-XY's mod settings are kept in %s" % SETTINGS_NEWER.removeprefix('/yaffs2/')
+
+
+def take_over(dev, mods, numbers):
+    """Once a build with the loader is in place: what would keep its mods off goes (crash records, mods skipped after a
+    crash, settings only a newer Open-XY reads), and its mods are turned on last. As addOpenXyFirmware does
+    (clients/ts/src/firmware.ts). (ok, line)."""
+    kept = ''
+    for step in (
+        lambda: keep_numbers(dev, numbers, unskip=True),
+        lambda: _forget_starts(dev),
+        lambda: _start_settings(dev, mods),
+    ):
+        ok, kept = step()
+        if not ok:
+            return ok, kept
+    ok, line = enable(dev, mods, {})
+    return ok, line + kept if ok else line
 
 
 def enable(dev, mods, numbers):

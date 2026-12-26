@@ -6,9 +6,11 @@ Checked on the computer before anything goes to the OP-XY; the same rules and en
 `xyf dev [--persist] open-xy.zip`.
 """
 
+import hashlib
 import io
 import json
 import re
+import struct
 import zipfile
 import zlib
 from dataclasses import dataclass, field
@@ -30,6 +32,7 @@ MAX_META_BYTES = 256 * 1024
 MAX_CONTENT_FILE = 4 * 1024 * 1024
 MAX_LIST_PATH = 160
 HEX64 = re.compile(r'[0-9a-f]{64}\Z')
+INTERFACE = re.compile(r'[0-9]{1,3}\.[0-9]{1,3}')
 PRINTABLE = re.compile(r'[\x20-\x7e]+\Z')
 RESERVED_NAMES = ('development a', 'development b', 'development c')
 STOCK_ID = 'opxy-121'
@@ -42,7 +45,7 @@ MOD_SETTINGS = 'open-xy/settings.json'
 class OpenXyBundle:
     """A checked Open-XY builder ZIP ready to install as a library entry with its own content/."""
 
-    version: str
+    version: str  # with ' beta' after it when build.json's channel is beta
     os_ldr: bytes
     content: dict[str, bytes]
     machines: tuple[str, ...]
@@ -50,6 +53,7 @@ class OpenXyBundle:
     loader: bool = False  # it loads mods from files: its ZIP has files for open-xy/
     mods: dict[str, bytes] = field(default_factory=dict)  # by mod ID; empty without the loader
     numbers: dict[str, tuple] = field(default_factory=dict)  # the numbers layout.json has for them
+    interface: str = ''  # the interface it offers mods (build.json's interface), '1.1'
 
 
 def is_zip_data(data):
@@ -181,6 +185,9 @@ def parse_zip_bytes(data):
         ):
             raise Refused('build.json has an invalid version.')
         version = raw_version.strip()
+    if build.get('channel') == 'beta' and 'beta' not in version.lower() and len(version) <= 26:
+        version = ('%s beta' % version).strip()
+    offers = build.get('interface')
 
     files_obj = build.get('files')
     if not isinstance(files_obj, dict):
@@ -252,6 +259,7 @@ def parse_zip_bytes(data):
         loader=any(path.startswith('open-xy/') for path in expected),
         mods=mods,
         numbers=numbers,
+        interface=offers if isinstance(offers, str) and INTERFACE.fullmatch(offers) else '',
     )
 
 
@@ -264,9 +272,11 @@ def parse_zip(path):
     return parse_zip_bytes(data)
 
 
-def default_name(bundle):
-    """Suggested display name for an Open-XY bundle (at most 47 characters)."""
-    suggested = 'Open-XY %s' % bundle.version if bundle.version else 'Open-XY'
+def default_name(bundle, taken=()):
+    """Suggested display name for an Open-XY bundle (at most 47 characters): with its version, but for a build with the
+    loader, which later versions update in place, only when one of the names taken is Open-XY."""
+    plain = bundle.loader and 'open-xy' not in (name.lower() for name in taken)
+    suggested = 'Open-XY %s' % bundle.version if bundle.version and not plain else 'Open-XY'
     return suggested[:47].strip()
 
 
@@ -300,14 +310,16 @@ def user_id(name, taken):
 def entry_files(bundle, name, source=''):
     """The library entry files for an Open-XY bundle (matches clients/ts/src/firmware.ts openXyFirmwareFiles)."""
     fields = dict(
-        firmware_fields(name, None, dev_entry.KIND_OPEN_XY, bundle.os_ldr),
+        firmware_fields(name, bundle.version, dev_entry.KIND_OPEN_XY, bundle.os_ldr),
         content=OPEN_XY_CONTENT,
         source=source or None,
         machines=len(bundle.machines) if bundle.machines else None,
         loader='yes' if bundle.loader else 'no',
     )
     files = {
-        package_records.NATIVE: package_records.document(fields),
+        package_records.NATIVE: package_records.document(
+            fields, [('interface', bundle.interface)] if bundle.interface else ()
+        ),
         'os.ldr': bundle.os_ldr,
         **{'content/' + rel: data for rel, data in bundle.content.items()},
     }
@@ -354,6 +366,56 @@ def library_entries(dev):
     return found
 
 
+def _saved(dev):
+    """(the startup firmware's id, '' when none is saved; the saved packs text, which has the delete marks)."""
+    code, body = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_GET, struct.pack('<I', 2)))
+    if code:
+        raise Refused('the startup firmware could not be read (%s)' % device_jobs.plain(code))
+    base, _, _, packs = body[20:].split(b'\0')[:4]
+    return base.decode('ascii'), packs.decode('ascii')
+
+
+def _keep(dev, entry_id, base, packs):
+    """Takes entry_id's delete mark away: the next start would delete the new build. (ok, line)."""
+    kept = []
+    for line in packs.splitlines():
+        key, _, names = line.partition('=')
+        if key == 'deleted':
+            line = 'deleted=' + ','.join(name for name in names.split(',') if name != entry_id)
+        kept.append(line + '\n')
+    text = ''.join(kept)
+    if text == packs:
+        return True, ''
+    request = struct.pack('<II', 2, 0) + b'\0'.join([base.encode('ascii'), b'', text.encode('ascii'), b''])
+    request += hashlib.sha256(request).digest()
+    code, _ = unless_busy(dev, lambda: dev.call(P.ids.CONFIG_SET, request))
+    return not code, '%s is marked for deletion and could not be kept (%s)' % (entry_id, device_jobs.plain(code))
+
+
+def find_open_xy(dev, entries):
+    """The (id, fields) of entries that loads mods from files, which a new build with the loader updates in place, or None:
+    the startup firmware when there are several, else the first. One whose record doesn't say (set up with XY Forever)
+    counts when none says so and a loader has left its status. Not a slot of `xyf dev`. The same rule as findOpenXy
+    (clients/ts/src/firmware.ts)."""
+    open_xy = [
+        (eid, f)
+        for eid, f in entries
+        if f.get('kind') == dev_entry.KIND_OPEN_XY
+        and _replaceable(eid, f['kind'])
+        and not (f.get('source') or f.get('generation'))
+        and f.get('loader') != 'no'
+    ]
+    found = [entry for entry in open_xy if entry[1].get('loader') == 'yes']
+    if not found and open_xy:
+        code, logs = unless_busy(dev, lambda: dev.list_dir(open_xy_mods.ROOT + '/logs'))
+        if not code and {b'status-audio.json', b'status-gui.json'} & {raw for _, _, raw in logs}:
+            found = open_xy
+    if len(found) < 2:
+        return found[0] if found else None
+    base, _ = _saved(dev)
+    return next((entry for entry in found if entry[0] == base), found[0])
+
+
 def _check_official_content(dev, content):
     code, data = _read_all(dev, '%s/%s/content.sha256' % (package_store.LIBRARY, STOCK_ID), limit=1 << 20)
     if code == P.ids.S_NOT_FOUND:
@@ -367,34 +429,31 @@ def _check_official_content(dev, content):
 
 
 def _active_switch_plan(dev, entry_id, entries):
-    """(restore_before_id_or_None, activate_after_bool) when replacing entry_id."""
+    """(the official firmware whose content goes on first, or None; whether entry_id's is in place) when replacing
+    entry_id. A switch that was cut (an earlier replace of it, perhaps) is repaired the same way."""
     code, record = _read_all(dev, dev_entry.CONTENT_STATE, limit=1 << 20)
-    head = None
+    head, cut = None, False
     if code == 0:
         head = native_json.content_state_head(record)
-        if not head or head.get('state') == 'switching':
+        if not head:
             raise Refused('content needs repair on your OP-XY: repair it before replacing a firmware')
+        cut = head.get('state') == 'switching'
     elif code == P.ids.S_NOT_FOUND:
         old_code, _ = dev.read_file(dev_entry.CONTENT_STATE + '.old', 0, 16)
-        if old_code == 0:
-            raise Refused('content needs repair on your OP-XY: repair it before replacing a firmware')
+        cut = old_code == 0
     else:
         raise Refused('could not read content state (%s)' % device_jobs.plain(code))
 
     installed_here = bool(head and head.get('state') == 'installed' and head.get('entry') == entry_id)
     restore_before = None
-    if installed_here:
+    if installed_here or cut:
         official = next((eid for eid, _ in entries if eid == STOCK_ID), None) or next(
             (eid for eid, f in entries if f.get('kind') == 'official'), None
         )
         if official is None:
             raise Refused('switch to another firmware before replacing this one')
         restore_before = official
-
-    # Only then: a firmware not in place gets its content when it next starts, as a pick saves it (the web app's
-    # rule, clients/ts/src/firmware.ts activeSwitchPlan)
-    activate_after = installed_here
-    return restore_before, activate_after
+    return restore_before, installed_here
 
 
 def _prepare(dev, entry_id, detail=lambda line: None):
@@ -413,22 +472,30 @@ def _prepare(dev, entry_id, detail=lambda line: None):
 
 
 def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda line: None):
-    """Add or replace an Open-XY bundle in the OP-XY's library. Returns exit code (0 ok, 1 failed, 2 refused)."""
+    """Add or replace an Open-XY bundle in the OP-XY's library. A build with the loader always updates the one there
+    (find_open_xy), newer or older. Returns exit code (0 ok, 1 failed, 2 refused)."""
     entries = library_entries(dev)
     _check_official_content(dev, bundle.content)
 
-    source = ''
-    restore_before, activate_after = None, False
+    source, startup, restore_before, found = '', '', None, None
     if replace:
         found = next(((eid, f) for eid, f in entries if eid == replace), None)
         if found is None or not _replaceable(found[0], found[1].get('kind', '')):
             raise Refused('only a firmware added before can be replaced (%s)' % replace)
+    if bundle.loader:
+        own = find_open_xy(dev, entries)
+        if found and own and found[0] != own[0] and found[1].get('loader') != 'yes' and not found[1].get('source'):
+            raise Refused('your OP-XY has an Open-XY that loads mods already: --replace %s' % own[0])
+        found = found or own
+    if found:
         entry_id = found[0]
         target_name = found[1].get('name') or entry_id
         source = found[1].get('source', '')
-        restore_before, activate_after = _active_switch_plan(dev, entry_id, entries)
+        restore_before, installed = _active_switch_plan(dev, entry_id, entries)
+        base, packs = _saved(dev)
+        startup = base or (entry_id if installed else '')  # none saved: what is in place is what starts
     else:
-        target_name = default_name(bundle) if name is None else name
+        target_name = default_name(bundle, [f.get('name', '') for _, f in entries]) if name is None else name
         why = name_refusal(target_name)
         if why:
             raise Refused(why)
@@ -444,15 +511,33 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
         entry_id = user_id(target_name, [eid for eid, _ in entries])
 
     files = entry_files(bundle, target_name, source)
-    if bundle.mods:
+    if bundle.loader:
         open_xy_mods.check(dev, bundle.mods)
+    if found and not replace:
+        was = found[1].get('version')
+        out('xyf add: updates %s%s in place, keeping its name' % (target_name, ' (%s)' % was if was else ''))
     phases = device_jobs.Phases(out, 'xyf add', detail)
     ok = True
     try:
         if bundle.mods:
             ok = phases.run('mods', lambda: open_xy_mods.send(dev, bundle.mods))
+        if ok and found:
+            ok, line = _keep(dev, entry_id, base, packs)
+            if not ok:
+                out('xyf add: ' + line)
         if ok and restore_before:
-            ok = phases.run('restore', lambda: _prepare(dev, restore_before, detail))
+
+            def restored():
+                ok, line = _prepare(dev, restore_before, detail)
+                # It is the startup firmware now. The choice goes back at once, so that a cut from here on doesn't lose
+                # it; one that can't be chosen any more (marked for deletion, or gone) doesn't
+                if ok and startup and startup != restore_before:
+                    code = dev.set_startup(startup)
+                    if code not in (0, P.ids.S_STATE, P.ids.S_NOT_FOUND):
+                        return False, 'the startup firmware could not be saved (%s)' % device_jobs.plain(code)
+                return ok, line
+
+            ok = phases.run('restore', restored)
         if ok:
 
             def pushed():
@@ -471,10 +556,11 @@ def add_bundle(dev, bundle, *, name=None, replace=None, out=print, detail=lambda
                 )
 
             ok = phases.run('push', pushed)
-        if ok and activate_after:
+        # Otherwise it gets its content when it next starts, as a pick saves it
+        if ok and restore_before and startup == entry_id:
             ok = phases.run('content', lambda: _prepare(dev, entry_id, detail))
-        if ok and bundle.mods:
-            ok = phases.run('settings', lambda: open_xy_mods.enable(dev, bundle.mods, bundle.numbers))
+        if ok and bundle.loader:
+            ok = phases.run('settings', lambda: open_xy_mods.take_over(dev, bundle.mods, bundle.numbers))
     finally:
         phases.total()
     return 0 if ok else 1

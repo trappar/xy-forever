@@ -1,7 +1,7 @@
 // Firmware: the OP-XY's firmware library. The startup pick is saved as the OP-XY's own Firmware page saves it
 // (setStartup: the next start switches to it, its content included); a firmware added here
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
-// on its row) and renamed. Firmware .tfw files are queued unchanged. Firmware other than the protected 1.2.1 entry can be marked for
+// on its row; an Open-XY that loads mods replaces the one there wherever it is dropped) and renamed. Firmware .tfw files are queued unchanged. Firmware other than the protected 1.2.1 entry can be marked for
 // deletion (the one that ran too: the next start switches first, then deletes it), saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
 import { useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
@@ -9,6 +9,7 @@ import {
   addFirmware,
   addFirmwareTfw,
   importQueuedFirmware,
+  findOpenXy,
   firmwareInboxSupported,
   firmwareTfw,
   addOpenXyFirmware,
@@ -25,6 +26,7 @@ import {
   STOCK_ID,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
+import { takesLoader } from 'xy-forever/app';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { ArrowRightLeft } from '@/components/icons.tsx';
@@ -110,12 +112,22 @@ export default function FirmwarePage() {
   const [dropRow, setDropRow] = useState<string | null>(null);
   const [done, setDone] = useState('');
 
-  const take = async (file: File, replace: FirmwareRow | null = null): Promise<void> => {
+  const defaultName = (bundle: OpenXyBundle): string =>
+    defaultOpenXyName(
+      bundle,
+      lib?.entries.map((row) => row.name),
+    );
+  const take = async (file: File, row: FirmwareRow | null = null): Promise<void> => {
     const data = new Uint8Array(await file.arrayBuffer());
     const { bundle, refusal } = await inspectFile(file.name, data);
+    let replace = row;
+    if (bundle?.loader) {
+      const own = await findOpenXy(device()).catch(() => undefined); // a lost link: Add says so
+      if (own && !(row && takesLoader(row, own))) replace = lib?.entries.find(({ id }) => id === own.id) ?? null;
+    }
     setDone('');
     const preview = firmwareTfw(data);
-    setName(preview?.name ?? (!replace && bundle ? defaultOpenXyName(bundle) : ''));
+    setName(preview?.name ?? (!replace && bundle ? defaultName(bundle) : ''));
     setChosen({
       file: file.name,
       data,
@@ -183,9 +195,7 @@ export default function FirmwarePage() {
           : await addFirmware(client, data, target, { sender, onStage });
         setChosen(null);
         const kept =
-          'mods' in result && result.mods === 'kept'
-            ? " Its mods weren't turned on: open-xy/settings.json is from a newer Open-XY and was left as it was."
-            : '';
+          'settingsKept' in result ? " The newer Open-XY's mod settings are kept in open-xy/settings.newer.json." : '';
         setDone(
           (result.replaced
             ? 'switched' in result && result.switched
@@ -473,7 +483,7 @@ export default function FirmwarePage() {
           >
             <div className="flex flex-col gap-1">
               <h2 id="fw-add" className="m-0 text-[22px] font-normal">
-                {chosen.replace ? `Replace ${chosen.replace.name} with ${chosen.file}` : `Add ${chosen.file}`}
+                {chosen.replace ? `Replace ${firmwareName(chosen.replace)} with ${chosen.file}` : `Add ${chosen.file}`}
               </h2>
               {chosen.bundle && (
                 <p className="m-0 text-sm text-muted-foreground" data-testid="bundle-summary">
@@ -487,7 +497,7 @@ export default function FirmwarePage() {
                 <span className="text-sm text-muted-foreground">Name it</span>
                 <Input
                   value={name}
-                  placeholder={chosen.bundle ? defaultOpenXyName(chosen.bundle) : 'My build'}
+                  placeholder={chosen.bundle ? defaultName(chosen.bundle) : 'My build'}
                   maxLength={NAME_MAX}
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -495,7 +505,8 @@ export default function FirmwarePage() {
             )}
             {nameWhy && <p className="m-0 text-destructive">{nameWhy}</p>}
             <p className="m-0 max-w-[620px] text-pretty text-soft">
-              {chosen.replace ? `It keeps the name ${chosen.replace.name}. ` : ''}
+              {chosen.replace &&
+                `It keeps the name ${chosen.replace.name}${chosen.bundle?.loader ? ' and your other mods' : ''}. `}
               {chosen.official
                 ? 'Your OP-XY checks and unpacks the firmware and its factory content. '
                 : chosen.bundle

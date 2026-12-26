@@ -7,6 +7,7 @@ import {
   changeSettings,
   layoutNumbers,
   mergeSettings,
+  olderSettings,
   readSettings,
   seedState,
   xymodRefusal,
@@ -145,6 +146,35 @@ test('settings.json: the mods on, everything else kept; a newer version left alo
   expect(theirs).toEqual([...mine, ...over.map(() => 'refused')]);
 });
 
+test('settings.json from a newer version: afresh, with what it says plainly of each mod', () => {
+  const newer = (modules: unknown) =>
+    utf8(JSON.stringify({ schema: 'open-xy.settings', schema_version: 3, modules, options: { zed: { tone: 1 } } }));
+  const cases = [
+    newer({
+      zed: { enabled: true, why: 'new' },
+      weave: { enabled: false },
+      off: { enabled: false },
+      odd: { enabled: 1 },
+      list: [true],
+      'Not an ID': { enabled: true },
+    }),
+    newer(['zed']),
+    newer(undefined),
+  ];
+  const text = (data: Uint8Array) => new TextDecoder().decode(data);
+  const mine = cases.map((data) => text(olderSettings(data, ['weave', 'karplus'])));
+  expect(mine.map((written) => (JSON.parse(written) as { modules: unknown }).modules)).toEqual([
+    { karplus: { enabled: true }, off: { enabled: false }, weave: { enabled: true }, zed: { enabled: true } },
+    { karplus: { enabled: true }, weave: { enabled: true } },
+    { karplus: { enabled: true }, weave: { enabled: true } },
+  ]);
+  const theirs = python(
+    'print(json.dumps([m.older_settings(bytes.fromhex(h), ["weave", "karplus"]).decode() for h in json.load(sys.stdin)]))',
+    cases.map(toHex),
+  );
+  expect(theirs).toEqual(mine);
+});
+
 test('state.json: numbers from the layout only for mods without any, in the text the loader writes', () => {
   const machines = {
     karplus: { engine: 191, page: 251 },
@@ -199,6 +229,10 @@ test('state.json: numbers from the layout only for mods without any, in the text
   const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
   const mine = cases.map(([existing]) => text(seedState(existing, layoutNumbers(machines, ids))));
   expect(mine).toEqual(cases.map(([, want]) => text(want)));
+  // After an update: the mods skipped after a crash are not, every number stays
+  const again = cases.map(([existing]) => text(seedState(existing, new Map(), true)));
+  const unskipped = state('  "karplus": {"engine": 7, "page": 84}\n');
+  expect(again).toEqual(cases.map((_, i) => (i === 1 ? text(unskipped) : null)));
   const theirs = python(
     'd = json.load(sys.stdin)\n' +
       'def seed(h):\n' +
@@ -208,6 +242,11 @@ test('state.json: numbers from the layout only for mods without any, in the text
     { machines, ids, cases: cases.map(([existing]) => existing && toHex(existing)) },
   );
   expect(theirs).toEqual(mine);
+  const unskip = python(
+    'print(json.dumps([(s := m.seed_state(h and bytes.fromhex(h), {}, True)) and s.decode() for h in json.load(sys.stdin)]))',
+    cases.map(([existing]) => existing && toHex(existing)),
+  );
+  expect(unskip).toEqual(again);
 });
 
 test('settings.json read: the mods on; missing, damaged, newer', () => {

@@ -153,6 +153,7 @@ class TestOpenXyZip(unittest.TestCase):
         bundle = open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes())
         files = open_xy_zip.entry_files(bundle, 'Open-XY 0.0.8')
         fields = package_records.parse(files['manifest.json'])
+        self.assertEqual(fields['version'], '0.0.8')
         self.assertEqual(fields['kind'], 'open-xy')
         self.assertEqual(fields['content'], 'open-xy')
         self.assertEqual(fields['name'], 'Open-XY 0.0.8')
@@ -162,7 +163,6 @@ class TestOpenXyZip(unittest.TestCase):
         bundle = open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes(loader={'settings.json': mod_settings()}))
         with_loader = open_xy_zip.entry_files(bundle, 'Open-XY 0.0.8')
         self.assertEqual(package_records.parse(with_loader['manifest.json'])['loader'], 'yes')
-        self.assertNotIn('version', fields)
         self.assertIn('content/aux_presets/conductor/init.json', files)
         self.assertIn('files.sha256', files)
 
@@ -181,6 +181,41 @@ class TestOpenXyZip(unittest.TestCase):
         kinds = {i: f['kind'] for i, f in open_xy_zip.library_entries(Dev())}
         self.assertEqual(kinds, {'previous': 'unverified', 'upgrade': 'unverified', 'user-a': 'custom'})
         self.assertEqual([i for i in kinds if open_xy_zip._replaceable(i, kinds[i])], ['user-a'])
+
+
+def test_the_entry_a_loader_build_updates():
+    """As findOpenXy picks it (clients/ts/test/files.spec.ts)."""
+    ran, base = [], ''
+
+    class Dev:
+        def list_dir(self, path):
+            return 0, [(0, 9, name) for name in ran]
+
+        def call(self, _kind, _request):
+            return 0, bytes(20) + base.encode() + b'\0\0\0packs=\n\0'
+
+    def entry(loader=None, kind='open-xy', **more):
+        return {'kind': kind, **({'loader': loader} if loader else {}), **more}
+
+    def pick(**entries):
+        found = open_xy_zip.find_open_xy(Dev(), list(entries.items()))
+        return found and found[0]
+
+    others = {
+        'stock': entry(kind='official'),
+        'mine': entry(kind='custom'),
+        'whole': entry('no'),
+        'slot': entry('yes', source='xyf-persist'),
+        'xyf-dev': entry('yes'),
+    }
+    assert pick(**others) is None
+    assert pick(**others, previous=entry()) is None
+    assert pick(**others, previous=entry(), a=entry('yes'), b=entry('yes')) == 'a'
+    base = 'b'
+    assert pick(**others, a=entry('yes'), b=entry('yes')) == 'b'
+    ran.append(b'status-audio.json')
+    assert pick(**others, previous=entry()) == 'previous'
+    assert pick(**others, previous=entry(), a=entry('yes')) == 'a'
 
 
 class TestXyfAddAndDevZip(unittest.TestCase):
@@ -323,7 +358,7 @@ class TestOpenXyZipSim(unittest.TestCase):
             lines = []
             rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), out=lines.append)
             self.assertEqual(rc, 0, lines)
-            entry_id = 'user-open-xy-0-0-8'
+            entry_id = 'user-open-xy'
             entry_dir = seeded / 'xy-forever/firmware' / entry_id
             self.assertTrue((entry_dir / 'os.ldr').is_file())
             self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
@@ -353,6 +388,35 @@ class TestOpenXyZipSim(unittest.TestCase):
             settings.write_bytes(mod_settings(version=2))  # a newer Open-XY's: left alone, and said so
             self.assertEqual(open_xy_mods.enable(dev, bundle.mods, bundle.numbers), (True, open_xy_mods.KEPT))
             self.assertEqual(settings.read_bytes(), mod_settings(version=2))
+
+            # The same build again, after two crashes that name no mod: in place, and its mods can load
+            (seeded / 'open-xy/logs').mkdir()
+            crash = seeded / 'open-xy/crash.json'
+            crash.write_text('{"schema":"open-xy.crash","schema_version":1,"unattributed_in_a_row":2}')
+            next_start = seeded / 'open-xy/next-start.json'
+            next_start.write_text('{"schema":"open-xy.next-start","schema_version":2}')
+            for name in ('starting.json', 'starting-gui.json'):
+                (seeded / 'open-xy/logs' / name).write_text('{"attempts":2}')
+            held = json.loads(state.read_text())
+            skipped = {'weave': {'crc32': '0012abcd', 'reason': 'crashed'}}
+            state.write_text(json.dumps({**held, 'skipped': skipped}))
+            newer = {'schema': 'open-xy.settings', 'schema_version': 2, 'modules': {'mine': {'enabled': False}}}
+            settings.write_text(json.dumps(newer))
+            lines.clear()
+            self.assertEqual(open_xy_zip.add_bundle(dev, bundle, name='Other', out=lines.append), 0, lines)
+            self.assertEqual(lines[0], 'xyf add: updates Open-XY (0.0.8) in place, keeping its name')
+            self.assertEqual(
+                lines[-1],
+                "xyf add: mods turned on: 1; the newer Open-XY's mod settings are kept in open-xy/settings.newer.json",
+            )
+            self.assertEqual([i for i, _ in open_xy_zip.library_entries(dev) if i.startswith('user-')], [entry_id])
+            self.assertEqual(json.loads(state.read_text()), {**held, 'skipped': {}})
+            self.assertEqual(json.loads((seeded / 'open-xy/settings.newer.json').read_text()), newer)
+            self.assertEqual(
+                json.loads(settings.read_text())['modules'], {'karplus': {'enabled': True}, 'mine': {'enabled': False}}
+            )
+            self.assertFalse(crash.exists() or next_start.exists())
+            self.assertEqual(list((seeded / 'open-xy/logs').iterdir()), [])
 
             # Switch to it: automatic content switch installs its files
             ok, note = open_xy_zip._prepare(dev, entry_id)
@@ -386,7 +450,22 @@ class TestOpenXyZipSim(unittest.TestCase):
             self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
             self.assertFalse((seeded / 'content/display/fm2op.svg').exists())
             self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+            self.assertEqual(open_xy_zip._saved(dev)[0], entry_id)
             self.assertEqual(dev.set_startup('opxy-121'), 0)
+
+            # In place while another firmware is the startup one: that choice stays. A mark to delete the entry goes
+            self.assertTrue(open_xy_zip._prepare(dev, entry_id)[0])
+            self.assertEqual(dev.set_startup('opxy-121'), 0)
+            packs = 'packs=\ndeleted=%s\noff=\n' % entry_id
+            request = struct.pack('<II', 2, 0) + b'opxy-121\0\0' + packs.encode() + b'\0'
+            code, _ = dev.call(host.P.ids.CONFIG_SET, request + hashlib.sha256(request).digest())
+            self.assertEqual(code, 0)
+            self.assertIn(entry_id, open_xy_zip._saved(dev)[1])
+            self.assertEqual(open_xy_zip.add_bundle(dev, bundle, out=lines.append), 0, lines)
+            base, packs = open_xy_zip._saved(dev)
+            self.assertEqual(base, 'opxy-121')
+            self.assertNotIn(entry_id, packs)
+            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
 
 
 if __name__ == '__main__':

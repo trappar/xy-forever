@@ -37,8 +37,11 @@ export function isZipData(data: Uint8Array): boolean {
 
 /** A checked Open-XY builder ZIP ready to upload as a library entry with its own content/. */
 export interface OpenXyBundle {
-  /** Open-XY kit version from build.json (e.g. '0.0.8'), or '' if absent. */
+  /** Open-XY's version from build.json (e.g. '0.0.8'), with ' beta' after it when build.json's channel is beta; '' if
+   * absent. */
   readonly version: string;
+  /** The interface it offers mods (build.json's interface, e.g. '1.1'), or '' if absent. */
+  readonly interface: string;
   readonly osLdr: Uint8Array;
   /** Content files relative to /yaffs2/content/ (e.g. 'op1_factory.json', 'display/fm2op.svg'), sorted bytewise. */
   readonly content: ReadonlyMap<string, Uint8Array>;
@@ -234,6 +237,8 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
       fail('build.json has an invalid version.');
     version = build['version'].trim();
   }
+  if (build['channel'] === 'beta' && !/beta/i.test(version) && version.length <= 26) version = `${version} beta`.trim();
+  const offers = build['interface'];
 
   const filesObj = asObject(build['files'], 'build.json files');
   const expected = new Map<string, string>();
@@ -305,6 +310,7 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
 
   return {
     version,
+    interface: typeof offers === 'string' && /^\d{1,3}\.\d{1,3}$/.test(offers) ? offers : '',
     osLdr,
     content,
     loader: [...expected.keys()].some((path) => path.startsWith('open-xy/')),
@@ -317,8 +323,13 @@ export async function parseOpenXyZip(data: Uint8Array): Promise<OpenXyBundle> {
   };
 }
 
-/** Suggested library entry name for an Open-XY bundle (fits manifest.json's 47-character limit). */
-export function defaultOpenXyName(bundle: Pick<OpenXyBundle, 'version'>): string {
-  const suggested = bundle.version ? `Open-XY ${bundle.version}` : 'Open-XY';
+/** Suggested library entry name for an Open-XY bundle (fits manifest.json's 47-character limit): with its version, but for
+ * a build with the loader, which later versions update in place, only when one of the names taken is Open-XY. */
+export function defaultOpenXyName(
+  bundle: Pick<OpenXyBundle, 'version' | 'loader'>,
+  taken: Iterable<string> = [],
+): string {
+  const plain = bundle.loader && ![...taken].some((name) => name.toLowerCase() === 'open-xy');
+  const suggested = bundle.version && !plain ? `Open-XY ${bundle.version}` : 'Open-XY';
   return suggested.slice(0, 47).trim();
 }

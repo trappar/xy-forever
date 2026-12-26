@@ -1,6 +1,6 @@
 // The mods on the OP-XY as its files say, for the website's Mods page: each .xymod in open-xy/modules/ by its header and
 // manifest (about 1 to 2 KB of it, never the whole package), settings.json, and why a mod did not load at Open-XY's
-// last start (logs/status-audio.json and logs/status-gui.json). Reads only, but for letModsLoad; Open-XY owns
+// last start (logs/status-audio.json and logs/status-gui.json). Reads only, but for letModsLoad and forgetStarts; Open-XY owns
 // the formats (its docs/loadable-standard.md, docs/loadable.md for the reasons).
 import type { CallOptions, Client } from './client.ts';
 import { configGet, modSwitchesSupported } from './config.ts';
@@ -77,6 +77,7 @@ export type ModsHeld = 'starts' | 'marker' | 'crashes';
 /** Each processor's record of its unfinished starts, the audio one's first: either keeps every mod off on both. */
 const STARTING = ['starting', 'starting-gui'].map((name) => `${OPEN_XY_ROOT}/logs/${name}.json`);
 const CRASH = `${OPEN_XY_ROOT}/crash.json`;
+const NEXT_START = `${OPEN_XY_ROOT}/next-start.json`;
 const DAMAGED = 'The file is damaged.';
 const NO_CRC = '00000000';
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -199,6 +200,16 @@ export async function letModsLoad(client: Client, options: CallOptions = {}): Pr
   const remove = (path: string) => orMissing(client.deleteFile(path, options), undefined);
   for (const path of STARTING) if (startsHeld(await read(path))) await remove(path);
   if (crashesHeld(await read(CRASH))) await remove(CRASH);
+}
+
+/** Deletes what an Open-XY that was just replaced left of its crashes and unfinished starts: the new one would count them
+ * as its own, or keep every mod off for a record from a newer version. So would a newer version's request for one start
+ * without mods, which an older loader follows at every start. */
+export async function forgetStarts(client: Client, options: CallOptions): Promise<void> {
+  const remove = (path: string) => orMissing(client.deleteFile(path, options), undefined);
+  for (const path of [...STARTING, CRASH]) await remove(path);
+  const request = await orMissing(client.readFile(NEXT_START, options), null);
+  if (request && Number(jsonObject(request)?.['schema_version']) > 1) await remove(NEXT_START);
 }
 
 /** The mods on the OP-XY, whether they are on, and what Open-XY's last start said of them. Quick: one short read or two a

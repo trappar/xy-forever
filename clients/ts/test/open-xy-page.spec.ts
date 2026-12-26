@@ -34,16 +34,18 @@ describe.skipIf(!sim)(`an Open-XY installer page${sim ? '' : ` (skipped: ${sims.
   });
 
   /** Open-XY's builder: the firmware of a version, and the mods chosen, as a ZIP. Its stages go to stages. */
-  const put = async (firmware: number, mods: Record<string, Uint8Array>) => {
+  const put = async (firmware: number, mods: Record<string, Uint8Array>, version = '0.0.8') => {
     const stages: string[] = [];
     const device = await readDevice(client);
     const build = async (stockOs: Uint8Array) => {
       expect(hex(await sha256(stockOs))).toBe(STOCK_SHA256);
       const files = Object.entries(mods).map(([id, data]): [string, Uint8Array] => [`modules/${id}.xymod`, data]);
       const loader = { ...Object.fromEntries(files), 'settings.json': modSettings(Object.keys(mods)) };
-      const machines = Object.fromEntries(Object.keys(mods).map((id, i) => [id, { engine: 40 + i, page: 60 + i }]));
+      const machines = Object.fromEntries(
+        Object.keys(mods).map((id) => [id, { engine: id.charCodeAt(0), page: id.charCodeAt(0) }]),
+      );
       const layout = { format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected: Object.keys(mods), machines };
-      return openXyZip({ osLdr: ldrImage(firmware), loader, layout });
+      return openXyZip({ osLdr: ldrImage(firmware), loader, layout, version });
     };
     const onStage = ({ kind }: { kind: string }) => void (stages.at(-1) !== kind && stages.push(kind));
     expect(await install(client, device, build, onStage)).toBe(true);
@@ -90,7 +92,6 @@ describe.skipIf(!sim)(`an Open-XY installer page${sim ? '' : ` (skipped: ${sims.
       'mods',
       'restore-official',
       'upload',
-      'install-content',
     ]);
 
     const after = await readDevice(client);
@@ -103,6 +104,19 @@ describe.skipIf(!sim)(`an Open-XY installer page${sim ? '' : ` (skipped: ${sims.
       (JSON.parse(new TextDecoder().decode(data!)) as { numbers: Record<string, unknown> }).numbers;
     expect(numbers(after.numbers)).toMatchObject(numbers(before.numbers));
     await setStartup(client, 'user-open-xy');
+  });
+
+  test('a cut update of the same firmware is finished, not taken for one that only mods differ from', async () => {
+    const state = '/yaffs2/open-xy/state.json';
+    const all = { dust: v('dust', '2.0'), silt: v('silt', '1.0') };
+    expect(await put(2, all)).toEqual(['mods']);
+    const held = JSON.parse(new TextDecoder().decode((await readDevice(client)).numbers!)) as Record<string, unknown>;
+    // cut before its last steps: a mod still skipped after the old build's crash
+    const skipped = { dust: { crc32: '1234abcd', reason: 'crashed' } };
+    await client.writeFile(state, new TextEncoder().encode(JSON.stringify({ ...held, skipped })));
+    expect(await put(2, all)).toEqual(['mods', 'upload']);
+    expect(JSON.parse(new TextDecoder().decode((await readDevice(client)).numbers!))).toEqual({ ...held, skipped: {} });
+    expect((await readDevice(client)).startup).toBe('user-open-xy');
   });
 
   test('Start: its content put in place, then the OP-XY leaves the menu', async () => {
