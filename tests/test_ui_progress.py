@@ -332,7 +332,7 @@ class Progress(unittest.TestCase):
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
         draws it: the mark at the top right, exactly where every other page has it, and nothing at the bottom right; the
-        line under the dots, right of the step, where a note would be."""
+        line under the dots, between the step and the count, where a note would be."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
         lib.mods_saving(0, 0, 0)
@@ -367,6 +367,43 @@ class Progress(unittest.TestCase):
                 self.assertEqual(updated, list(fb), (usb, line))
         finally:
             lib.ui_chrome(b'build 186', 0, b'')
+
+    def test_a_note_stands_in_the_middle(self):
+        """ "stopping" is centred under the dots, with a step or without; the longest note too, clear of the widest step
+        and count; a USB line too long for that starts after the step and ends before the count."""
+        lib, fb = self.lib, self.fb
+
+        def spans():  # the step's, the note's and the count's columns
+            lib.mods_draw(fb)
+            tones = [{self.pixel(x, y) for y in range(167, 185)} - {0} for x in range(P.WIDTH)]
+            note = [x for x in range(P.WIDTH) if TONE_ACCENT in tones[x]]
+            step = [x for x in range(note[0]) if TONE_LABEL in tones[x]]
+            return step, note, [x for x in range(note[-1], P.WIDTH) if TONE_FG in tones[x]]
+
+        def start(stage, plan, line=b''):
+            lib.mods_reset()
+            lib.mods_saving(stage, 0, 0)
+            lib.mods_plan(plan, 14 if plan else 0)
+            lib.mods_count(4888, 4888, 0, 0)
+            lib.mods_progress(1000)
+            lib.ui_chrome(b'v0.1.0', 1, line)
+
+        try:
+            for stage in 0, 1:  # "stopping", "stopping after the changes"
+                for plan in 0, 12:
+                    start(stage, plan)
+                    press(lib, M1)
+                    step, note, count = spans()
+                    self.assertEqual(bool(step), bool(plan))
+                    self.assertAlmostEqual((note[0] + note[-1]) / 2, 240, delta=2)
+                    self.assertGreater(note[0] - max(step, default=0), 20)
+                    self.assertGreater(count[0] - note[-1], 20)
+            start(1, 12, b'USB: replies are not getting out: reconnect the cable.')
+            step, note, count = spans()
+            self.assertGreater(note[0] - step[-1], 10)
+            self.assertGreater(count[0] - note[-1], 10)
+        finally:
+            lib.ui_chrome(b'v0.1.0', 0, b'')
 
     def test_the_count_groups_thousands_with_a_comma(self):
         """A count over 999 has commas, and all of what is done is white: "1,234" of "1,234 of 1,816"."""

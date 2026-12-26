@@ -9,10 +9,10 @@ using namespace gfx;
 // header (what runs, the marks at the top right as on every page), a grid of dots for the whole plan
 // (plan_bar: the dots before its position lit, the one at it orange and blinking, so a frozen screen shows), under it
 // at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." or
-// "12 of ..." until its total is known), at the left "step n of N" (when the plan has more than one step), then the
-// line (a note: "stopping", else the USB activity), m1 "stop".
+// "12 of ..." until its total is known), at the left "step n of N" (when the plan has more than one step), in the
+// middle the line (a note: "stopping", else the USB activity), m1 "stop".
 const int dots_x = 23, dots_y = 44, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
-          right_x = 458, count_x = right_x - 130, line_gap = 14; // count_x: the count's room; line_gap: step to line
+          right_x = 458, count_x = right_x - 130, line_gap = 14; // count_x: the count's room; line_gap: after the step
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
 }
@@ -60,7 +60,7 @@ void step_text(char* out, uint32_t bytes, uint32_t now, uint32_t steps) { // "st
 }
 struct Texts {
     char title[48], step[24], count[32];
-    const char* line; // the note right of the step
+    const char* line; // the note between the step and the count
     bool stop;
 };
 void texts(const Progress& p, Texts& x) {
@@ -115,10 +115,12 @@ bool draw_progress(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Fr
         for (uint32_t i = 0; i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
         int left = ui::font::draw(fb, line_x, count_y, x.step, ui::font::small, ui::tone::label, black);
         if (left != line_x) left += line_gap;
-        if (const char* line = x.line ? x.line : activity) { // cut before the count
+        if (const char* line = x.line ? x.line : activity) { // a long one from the step on, cut before the count
             char said[80];
-            ui::font::draw(fb, left, count_y, ui::plain(said, sizeof(said), line), ui::font::small, ui::tone::accent,
-                           black, count_x - left);
+            ui::plain(said, sizeof(said), line);
+            const int w = ui::font::width(said, ui::font::small), centred = (dots_x + right_x - w) >> 1;
+            if (centred >= left && centred + w <= count_x) left = centred;
+            ui::font::draw(fb, left, count_y, said, ui::font::small, ui::tone::accent, black, count_x - left);
         }
         f.drawn = 1;
         f.job = p.job;
