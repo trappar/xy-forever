@@ -186,8 +186,8 @@ U32 uninstall_at(uint32_t& done, uint32_t& total, uint32_t& unit) {
         done = v.done;
         total = v.total;
         unit = 2;
-    } else if (u.step == un_count || u.step == un_remove) { // XY Forever's files: listed, then removed
-        done = u.step == un_remove ? u.removed : 0;
+    } else if (u.step == un_fat_remove || u.step == un_count || u.step == un_remove) { // XY Forever's files
+        done = u.removed;                                      // (the user drive's before the count)
         total = u.step == un_remove ? u.walk.files : 0;
         unit = 1;
     } else if (u.step == un_publish || u.step == un_sync || u.step == un_done) done = total = 1; // the stage's end
@@ -654,6 +654,7 @@ static void uninstall_step(UninstallJob& u) {
         // The stock writer switches partitions; reopen the user filesystem afterwards.
         mounted = 0;
         if (!a_serving()) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+        u.removed = 0;
         uninstall_stage(un_fat_remove, "Removing XY Forever files");
         return;
     }
@@ -681,7 +682,7 @@ static void uninstall_step(UninstallJob& u) {
             }
         }
         if (u.at == 1) {
-            const U32 step = tree_step(u.tree, files, true);
+            const U32 step = tree_step(u.tree, files, true, &u.removed);
             if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
             if (step == tree_done) u.at = 2;
             return;
@@ -697,7 +698,6 @@ static void uninstall_step(UninstallJob& u) {
         join(u.tree.path, xa::root, "");
         u.tree.root = xt::length(xa::root);
         walk_begin(u.walk, xa::root);
-        u.removed = 0;
         if (u.manager) {
             u.step = un_count;
         } else {
@@ -710,9 +710,10 @@ static void uninstall_step(UninstallJob& u) {
         return;
     }
     case un_count: { // the files listed first, for the count (a list that fails: removed without one)
-        const U32 step = walk_step(u.walk, files, 0x4000u);
-        if (step == tree_failed) u.walk.files = 0;
-        if (step != tree_more) u.step = un_remove;
+        const U32 step = walk_step(u.walk, files, 0, true);
+        if (step == tree_more) return;
+        u.walk.files = step == tree_failed ? 0 : u.walk.files + u.removed;
+        u.step = un_remove;
         return;
     }
     case un_remove: {

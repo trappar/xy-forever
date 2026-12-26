@@ -461,18 +461,41 @@ U32 tree_step(Tree& t, uint8_t* page, bool uninstall, U32* files, U32 kept) { //
 void walk_begin(Walk& w, const char* root) {
     join(w.path, root, "");
     w.root = xt::length(w.path);
-    w.depth = w.files = w.skip[0] = 0;
+    w.depth = w.files = w.skip[0] = w.dir = w.pass = 0;
 }
-U32 walk_step(Walk& w, uint8_t* page, U32 room) {
+static bool walk_close(Walk& w) {
+    const U32 dir = w.dir;
+    w.dir = 0;
+    return !dir || !file_client::closedir(dir).outcome;
+}
+// The next page of w.path, its folder left open while there is more.
+static U32 walk_page(Walk& w, uint8_t* page, uint32_t& count, uint32_t& more, uint32_t& bytes) {
+    if (!w.dir) {
+        ContentIo io = {};
+        if (io.open_dir(w.path, w.dir) != 1) return P::s_storage;
+        w.pass = w.skip[w.depth];
+    }
+    const U32 code = file_client::list_more(w.dir, w.path, page, read_range_max, count, more, bytes, mounted);
+    if (code == P::s_link) w.dir = 0; // (nothing more is sent)
+    if (code != P::s_ok || !more) walk_close(w);
+    return code;
+}
+U32 walk_step(Walk& w, uint8_t* page, U32 room, bool kept) {
     uint32_t count = 0, more = 0, bytes = 0;
-    if (file_client::list(w.path, w.skip[w.depth], page, room, count, more, bytes, mounted) != P::s_ok)
-        return tree_failed;
+    const U32 code = kept ? walk_page(w, page, count, more, bytes) :
+                            file_client::list(w.path, w.skip[w.depth], page, room, count, more, bytes, mounted);
+    if (code != P::s_ok) return tree_failed;
     for (U32 i = 0, at = 0; i != count; ++i, at += 6 + page[at + 5]) {
+        if (kept && w.pass) { // seen before a folder of this one was walked
+            --w.pass;
+            continue;
+        }
         ++w.skip[w.depth];
         if (page[at] != 1) { // a file (or a link: tree_step unlinks it as one)
             ++w.files;
             continue;
         }
+        if (!walk_close(w)) return tree_failed;
         const U32 n = xt::length(w.path), name = page[at + 5];
         if (w.depth + 1 == walk_depth || n + 1 + name + 1 > file_engine::max_path) return tree_failed;
         w.path[n] = '/';
