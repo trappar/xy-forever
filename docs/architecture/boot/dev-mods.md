@@ -21,18 +21,31 @@ there says how far it got, so nothing records it and every step can run again af
   every other boot (`mods_save.ipp` `test_mods_step`); before an uninstall removes `xy-forever/`. At a plain power-on A
   sets `doubt_mods` when `open-xy-own/` is there, so B converges first. A test that fails to start is taken back at once.
 
-## What both sets share
+## What the owner's set takes from a test
 
-Projects name a mod by its number in `state.json`, so [no number is dropped](../../operating/open-xy-zip.md#mod-files): on
-the way back the test's `state.json` takes the place of the owner's, with the owner's `skipped` in it (`open_xy::own_state`).
-The owner's own file stays when the test's is damaged, newer or lacks a number the owner's has. Everything else of the test
-(its crash records, unfinished starts, settings) stays in its set, and `xyf` clears the records before the next run.
+`state.json` comes back as it was, unknown fields included, but for the mods it has no entry for
+(`open_xy::own_state`): theirs are copied from the test's, since [projects name a mod by its number](../../operating/open-xy-zip.md#mod-files).
+A mod the owner's file holds keeps the owner's numbers, whatever the test did: Open-XY's loader moves a mod whose number
+the build's own firmware uses. An entry with a number of the owner's (one the test had freed that way) is not copied: the
+owner's loader gives that mod new numbers once it is installed. The file stays as it is when either one is damaged or
+newer, when both together are more than Open-XY reads, or when there is no room to write it.
+
+A project saved in the test may then hold other numbers than the owner's. Its `.oxy` file says which mod each one meant,
+so Open-XY finds synths, drums and effects by their ID ([companions](https://github.com/etcetc000/open-xy/blob/595be63b/docs/projects.md),
+read at `595be63b`). Not note players, which that file doesn't list there: a track with one opens whichever player has its
+number. Nor a project without its `.oxy`.
+
+Everything else of the test (settings, logs, unfinished starts, skipped mods) stays in its set, and `xyf` clears its
+records before the next run. A crash is in neither yet: Open-XY keeps it in SDRAM, and its next start writes
+`crash.json`, then skips the mod it blames or keeps all off. That start is the owner's, so each processor clears its
+record as the owner's set comes back (`target/content/open_xy_crash.hpp`). A record from before the test is the owner's
+and stays when the test did not start; when it did, the test's start has read it.
 
 ## Limits
 
-- A build whose own firmware uses a number that a mod has makes Open-XY's loader move that mod. The moved number stays.
-- Open-XY writes `crash.json` at the start after a crash, so a crash of the test can be recorded in the owner's set. A
-  crash it blames on a mod skips only that file of it; one it can't place keeps the mods off for a start.
 - A project opened in the test finds only the ZIP's mods.
 - A build folder, an `os.ldr` and `--persist` have no set of their own: they run on, and `--persist` adds to, the owner's.
 - Before protocol 1.59 the ZIP's mods are added to the owner's and stay; `xyf` says so.
+- An older XY Forever put on the OP-XY while `open-xy-own/` is there doesn't know it: every firmware starts with the
+  test's mods, and an uninstall deletes the owner's. A newer one's menu brings them back. Open the menu before going back
+  to an older version.

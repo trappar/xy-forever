@@ -19,7 +19,8 @@ and the image's `sha256`; neither the key nor the image leaves the simulator.
 cable out and in: the connection closes and the bus-reset count that ends a connection's `trust` moves); `reset a|b`; `os reboot`
 (both processors in the OS restart, SDRAM kept: the OS's own reboot); `os greet` (a host's greet: the greet flag B's
 marker names set; every OS start clears it); `set a_boot_ms|a_stall_now`. `peek a|b ADDR` (decimal): four SDRAM
-words of that processor (the reboot marker after the OS started).
+words of that processor (the reboot marker after the OS started); `poke a|b ADDR WORD` (decimal) sets one, as a crash
+handler leaves its record.
 
 `battery PERCENT MA [SUPPLIES [LIMIT_MA]]` sets what the PSoC answers about the battery (MA: into it, negative while it
 empties; SUPPLIES 1: the OP-XY powers the computer) and says USB changed, so the menu reads it within half a second;

@@ -640,39 +640,102 @@ void read_state(Table& t, const char* text, uint32_t n) {
     }
 }
 
-uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, char* out, uint32_t room) {
-    static const char schema[] = "\"open-xy.state\"";
-    Json t(test, 0, n), o(own, 0, m);
-    Span root, before, held, had, key, value, skips, kept = {0, 0};
-    uint32_t version = 0;
-    if (!record(test, n, schema, t, root, version) || version != 1) return 0;
-    if (m) {
-        if (!record(own, m, schema, o, before, version) || version != 1) return 0;
-        if (field(o, before, "numbers", had)) {
-            if (!o.object(had) || !field(t, root, "numbers", held)) return 0;
-            Json each(own, had.at, had.end);
-            each.open('{');
-            while (each.member(key) && each.skip(value))
-                if (!field_named(t, held, own + key.at, key.end - key.at, value)) return 0;
+namespace {
+// The numbers that entries of state.json hold, a bit each. The loader gives them from three pools: engines with effects,
+// players, pages. One in a field that this version doesn't know is held in all three, as an older loader takes it.
+struct Numbers {
+    uint32_t held[3][8];
+};
+// Every whole number from 1 to 255 in v, at any depth, in pools (a bit each): added to held, or (add false) whether one is
+// held already.
+bool take_numbers(const Json& j, const Span& v, uint32_t pools, Numbers& t, bool add) {
+    for (uint32_t at = v.at; at < v.end; ++at) {
+        const char c = j.s[at];
+        if (c == '"') {
+            while (j.s[++at] != '"') at += j.s[at] == '\\';
+            continue;
         }
-        if (!field(o, before, "skipped", kept)) kept.at = kept.end = 0;
+        if (c != '-' && (c < '0' || c > '9')) continue;
+        const uint32_t from = at;
+        while (at + 1 < v.end && j.s[at + 1] != ',' && j.s[at + 1] != ']' && j.s[at + 1] != '}' && j.s[at + 1] > ' ')
+            ++at;
+        const uint32_t n = decimal(j.s + from, at + 1 - from);
+        if (!n || n > 255) continue;
+        for (uint32_t p = 0; p != 3; ++p) {
+            uint32_t& word = t.held[p][n / 32];
+            if (!(pools >> p & 1u)) continue;
+            if (add) word |= 1u << n % 32;
+            else if (word >> n % 32 & 1u) return true;
+        }
+    }
+    return false;
+}
+bool entry_numbers(const Json& j, const Span& entry, Numbers& t, bool add) {
+    if (!j.object(entry)) return take_numbers(j, entry, 7, t, add);
+    Json o(j.s, entry.at, entry.end);
+    Span key, value;
+    o.open('{');
+    while (o.member(key) && o.skip(value)) {
+        const uint32_t pools = o.is(key, "engine") || o.is(key, "effect") ? 1 :
+                               o.is(key, "player")                        ? 2 :
+                               o.is(key, "page")                          ? 4 :
+                                                                            7;
+        if (take_numbers(j, value, pools, t, add)) return true;
+    }
+    return false;
+}
+}
+uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, char* out, uint32_t room) {
+    static const char schema[] = "\"open-xy.state\"",
+                      none[] =
+                          "{\"schema\": \"open-xy.state\", \"schema_version\": 1, \"numbers\": {}, \"skipped\": {}}\n";
+    if (!m) {
+        own = none;
+        m = sizeof(none) - 1;
+    }
+    Json t(test, 0, n), o(own, 0, m);
+    Span root, before, found, had, key, value;
+    uint32_t version = 0, mods = 0, added = 0;
+    if (!record(test, n, schema, t, root, version) || version != 1 || !field(t, root, "numbers", found) ||
+        !t.object(found))
+        return 0;
+    if (!record(own, m, schema, o, before, version) || version != 1) return 0;
+    const bool some = field(o, before, "numbers", had);
+    if (some && !o.object(had)) return 0;
+    Numbers held;
+    for (uint32_t i = 0; i != 24; ++i) held.held[i / 8][i % 8] = 0;
+    uint32_t at = some ? had.at + 1 : before.end - 1; // where the entries go: after the last one there
+    if (some) {
+        Json each(own, had.at, had.end);
+        each.open('{');
+        while (each.member(key) && each.skip(value)) {
+            entry_numbers(o, value, held, true);
+            at = value.end;
+            ++mods;
+        }
     }
     Out to = {out, 0, room};
-    const bool some = kept.end != kept.at;
-    if (field(t, root, "skipped", skips)) {
-        to.put(test, 0, skips.at);
-        if (some) to.put(own, kept.at, kept.end);
-        else to.put("{}");
-        to.put(test, skips.end, n);
-    } else {
-        to.put(test, 0, root.end - 1);
-        if (some) {
-            to.put(",\"skipped\": ");
-            to.put(own, kept.at, kept.end);
-        }
-        to.put(test, root.end - 1, n);
+    to.put(own, 0, at);
+    Json each(test, found.at, found.end);
+    each.open('{');
+    while (each.member(key) && each.skip(value)) {
+        Span there;
+        if ((some && field_named(o, had, test + key.at, key.end - key.at, there)) ||
+            entry_numbers(t, value, held, false))
+            continue;
+        if (!some && !added) to.put(", \"numbers\": {");
+        if (mods) to.put(", ");
+        to.put(test, key.at - 1, value.end);
+        ++mods;
+        ++added;
     }
-    return to.n <= room ? to.n : 0;
+    if (!some) to.put('}');
+    to.put(own, at, m);
+    if (!added || to.n > room || to.n > max_settings || mods > max_enabled) return 0;
+    Json whole(out, 0, to.n); // what Open-XY reads of a file at most
+    return record(out, to.n, schema, whole, root, version) && whole.values <= max_values && whole.deepest <= max_depth ?
+               to.n :
+               0;
 }
 bool starts_held(const char* text, uint32_t n) {
     Json j(text, 0, n);

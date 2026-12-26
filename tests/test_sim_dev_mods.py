@@ -1,6 +1,6 @@
 """An Open-XY ZIP tried with `xyf dev` leaves the mods as they were (target/menu/usb_menu_test_mods.cpp): its own set takes
 the place of /yaffs2/open-xy for the one start, and goes back at the next start of the menu or the OS, whatever ended the
-test. Only the numbers a test gave stay, in state.json. A cut after every rename, and each state a cut can leave between
+test. Of the test only the numbers of mods that had none stay, in state.json. A cut after every rename, and each state a cut can leave between
 them, both ways. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import json
@@ -17,13 +17,15 @@ from sim_base import UNAVAILABLE, tree
 from test_open_xy_zip import open_xy_bundle_bytes, xymod
 from test_sim_content_switch import Switch
 
-from xy_forever import dev_entry, dev_persist, device_jobs, host_write, open_xy_mods, xyf
+from xy_forever import dev_entry, dev_persist, device_jobs, host_write, native_json, open_xy_mods, xyf
 from xy_forever.usb_proto import ids
 from xyf_dev.host import xyf_host
 
 OWN, TEST = 'xy-forever/open-xy-own', 'xy-forever/open-xy-test'
 M4 = xyf_host.KEYS['track4']
 STATES = ('state.json', 'state.previous.json', 'state.damaged.json')
+CRASH_AT = 0x8BFFF800, 0x800C1000  # where Open-XY's crash handler leaves its record: standard and full memory
+CRASH = 0x52435850, 0xFFFFFFFF ^ 0x52435850  # its first two words
 
 
 def settings(options=None, **on):
@@ -122,9 +124,11 @@ class DevMods(Switch, unittest.TestCase):
         return lines
 
     def loads(self, **more):
-        """What the build's loader leaves: a number for a mod, a skipped one, a crash, its logs."""
+        """What the build's loader leaves: a number for a mod, one of the owner's moved and its old number given to
+        another, a skipped one, a crash, its logs. The numbers the owner's state.json has after it."""
         found = self.state()
-        found['numbers'] |= {'echo': {'engine': 50, 'page': 70}}
+        numbers = found['numbers'] | {'echo': {'engine': 50, 'page': 70}}
+        found['numbers'] = numbers | {'nova': {'engine': 90, 'page': 91}, 'foxt': numbers['nova']}
         found['skipped'] = {'nova': {'crc32': '00000009', 'reason': 'crashed'}}
         for name, data in {
             'state.json': json.dumps(found | more).encode(),
@@ -133,7 +137,20 @@ class DevMods(Switch, unittest.TestCase):
         }.items():
             (self.live / name).parent.mkdir(exist_ok=True)
             (self.live / name).write_bytes(data)
-        return found['numbers']
+        return numbers
+
+    def crashed(self):
+        """An exception on each processor, in either memory layout: Open-XY's handler leaves its record in SDRAM."""
+        for side in 'ab':
+            for at in CRASH_AT:
+                for k, word in enumerate(CRASH):
+                    self.assertTrue(self.sim.control('poke %s %d %d' % (side, at + 4 * k, word))['ok'])
+
+    def crash_records(self):
+        """How many of them the next start of the OS would find."""
+        return sum(
+            self.sim.control('peek %s %d' % (side, at))['words'][:2] == list(CRASH) for side in 'ab' for at in CRASH_AT
+        )
 
     def plain(self):
         previous = self.sim.status()['power_ons']
@@ -211,13 +228,48 @@ class DevMods(Switch, unittest.TestCase):
         owned = self.owned()
         self.trial()
         numbers = self.loads()
+        self.crashed()
         self.sim.control('os reboot')  # its watchdog's reset: no power cycle
         self.reconnect()
         self.sim.settle()
         self.back(owned, numbers)
+        self.assertEqual(self.crash_records(), 0)  # Open-XY would lay it on the owner's mods
         self.press(M4)
         self.os_runs()
         self.back(owned, numbers)
+
+    def test_a_full_drive_keeps_the_owners_state_as_it_was(self):
+        owned, held = self.owned(), self.state()['numbers']
+        self.trial()
+        self.loads()
+        self.sim.set('space', 0)
+        self.sim.control('os reboot')
+        self.reconnect()
+        self.sim.settle()
+        self.back(owned, held | {'nova': {'engine': 40, 'page': 60}})
+        self.sim.set('space', -1)
+        self.press(M4)
+        self.os_runs()
+
+    def test_state_files_the_swap_must_not_replace(self):
+        self.trial()
+        self.loads()
+        self.menu_again()
+        numbers = {'echo': {'engine': 50, 'page': 70}}
+        whole = state(dust=30)
+        for name, files, kept in (
+            ('more than Open-XY reads', {'state.json': whole + b' ' * 40000}, None),
+            ('damaged', {'state.json': b'{'}, None),
+            ('only the copy left of it', {'state.previous.json': whole}, json.loads(whole)['numbers'] | numbers),
+        ):
+            with self.subTest(name):
+                self.place({'state.json': state(dust=90, echo=50)}, files, None)
+                self.plain()
+                if kept is None:
+                    self.assertEqual({n: d for n, d in tree(self.live).items() if n in STATES}, files)
+                else:
+                    self.assertEqual(self.state()['numbers'], kept)
+                self.assertFalse((self.root / OWN).exists())
 
     def test_a_first_test_with_no_folder(self):
         self.assertFalse(self.live.exists())
@@ -233,6 +285,7 @@ class DevMods(Switch, unittest.TestCase):
         owned = self.owned()
         self.sim.set('rename_fault_kind', 1)
         for nth in range(1, 40):  # each rename of the plan refused in turn: the content's first, the mods' last
+            self.crashed()  # the owner's Open-XY did, and has not read its record yet
             self.sim.set('rename_fault', nth)
             once = self.taken(lambda: device_jobs.converge(self.dev, device_jobs.ONCE, dev_entry.ENTRY)[0])
             self.assertEqual(once, ids.S_OK)
@@ -243,6 +296,7 @@ class DevMods(Switch, unittest.TestCase):
             if ended == 'menu':
                 self.sim.settle()
                 self.back(owned, numbers)
+                self.assertEqual(self.crash_records(), 4)  # it still will
             self.plain()  # what else failed is repaired
             self.back(owned, numbers)
             self.menu_again()
@@ -322,9 +376,7 @@ class DevMods(Switch, unittest.TestCase):
         numbers = self.loads()
         test = tree(self.live)
         bare = {name: data for name, data in test.items() if name not in STATES}
-        merged = before | {
-            'state.json': json.dumps(self.state() | {'skipped': json.loads(before['state.json'])['skipped']}).encode()
-        }
+        merged = before | {'state.json': json.dumps(json.loads(before['state.json']) | {'numbers': numbers}).encode()}
         held = json.loads(before['state.json'])['numbers']
         half = bare | {'state.json': before['state.json']}
         for what, live, own, parked, kept in (
@@ -379,7 +431,14 @@ class DevMods(Switch, unittest.TestCase):
         self.assertEqual(tree(self.live), live)
         self.assertFalse((self.root / OWN).exists())
         self.menu_again()
+        mark = self.root / 'xy-forever/converged.json'
+        waits = native_json.record(native_json.CONVERGED_SCHEMA, {'inputs': '0' * 64, 'default': self.base})
+        mark.write_bytes(waits)  # a startup change does
+        live = tree(self.live)
         with mock.patch.object(dev_persist, 'check_target'):
+            self.assertIn('boot the saved setup', self.dev_run(persist=True, code=2)[-1])
+            self.assertEqual(tree(self.live), live)  # refused before a mod is sent
+            mark.unlink()
             self.dev_run(persist=True)
         self.wait_os()
         self.assertFalse((self.root / OWN).exists())

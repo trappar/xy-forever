@@ -455,6 +455,8 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
             if not persist:
                 out('xyf dev: the mods in this ZIP stay on after the test. %s' % UPDATE_FIRMWARE)
             open_xy_mods.check(dev, mods)
+            if persist:
+                dev_persist.check(dev)
             steps = (lambda: open_xy_mods.send(dev, mods), lambda: open_xy_mods.enable(dev, mods, numbers))
         phases = device_jobs.Phases(out, 'xyf dev', detail)
         if not all(phases.run('mods', step) for step in steps):
