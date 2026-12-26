@@ -299,9 +299,9 @@ void stock_bootloader(); // after a reset: the stock bootloader's side of the bo
 bool hardlink_name(const char* file, const char* name); // from the root: name becomes a yaffs hardlink of file
 void power_on_image(); // B at power-on: the image its bootloader read (boot.cpp)
 std::string partition_json(); // control "partition" (boot.cpp)
-// (host/sim/devices.cpp): the stock OS's greet flag in B's SDRAM (usb_menu.hpp greet_sites); os_loaded: B, as the OS
-// starts: its image's data sets the flag to 0, as every OS load does on the device.
-uint32_t greet_flag_address();
+// (host/sim/devices.cpp): the running OS's greet flag in B's SDRAM (usb_menu.hpp greet_sites): the one B's marker names,
+// else stock's; os_loaded: B, as the OS starts: its image's data sets the flag to 0, as every OS load does on the device.
+uint32_t greet_flag_address(const uint8_t* b_sdram);
 void os_loaded();
 void a_boot_request(uint32_t request); // A's bootloader: answer one pool request (host/sim/stock.cpp)
 }

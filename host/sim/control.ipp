@@ -79,7 +79,7 @@ std::string command(const std::string& line, bool& quit, int client) {
     }
     if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "greet")) { // a host's greet (TE SysEx command 1)
         if (procs[1].state != "os") return "{\"ok\": false, \"error\": \"not in the OS\"}";
-        sdram_view[1][greet_flag_address() - 0x80000000u] = 1;
+        sdram_view[1][greet_flag_address(sdram_view[1]) - 0x80000000u] = 1;
         log("control: a host greets the OS (its greet flag set)");
         return "{\"ok\": true}";
     }

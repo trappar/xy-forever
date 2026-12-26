@@ -126,6 +126,32 @@ class SettingsOverUsb(T.Driver, unittest.TestCase):
         self.assertEqual(self.stored().get('saver'), '10')
 
     @pytest.mark.sim
+    def test_a_change_survives_a_restart_asked_for_at_once(self):
+        """A change still waiting for its quiet moment is saved before device.reboot and before a dry run, also when an
+        upload was cut short. Before, the restart lost a change the tool had said was made."""
+        staging = P.ids.PUT_BEGIN, struct.pack('<II', 4096, 0) + bytes(32)
+        streamed = P.ids.WRITE_BEGIN, b'/yaffs2/cut.bin\0' + struct.pack('<II', 4096, 0) + bytes(32)
+        for word, kind, payload, upload in (
+            ('10', P.ids.REBOOT, 1, staging),
+            ('5', P.ids.REBOOT, 2, streamed),
+            ('2', P.ids.CONTINUE, 1, None),
+        ):
+            with self.subTest(word):
+                dev = self.connect(startup_ready=True)
+                if upload:
+                    self.assertEqual(dev.call(*upload)[0], P.ids.S_OK)
+                ds.change(dev, 'saver', word)
+                self.assertEqual(ds.read(dev)[1]['saving'], 1)  # not written yet
+                boots = self.sim.status()['b_boots']
+                self.assertEqual(dev.call(kind, struct.pack('<I', payload))[0], P.ids.S_OK)
+                self.wait(lambda s, boots=boots: s['b_boots'] > boots, 'the restart')
+                self.assertEqual(self.stored().get('saver'), word)
+                if kind == P.ids.REBOOT and payload == 1:
+                    self.wait(lambda s: s['a'] == s['b'] == 'os', 'the OS')
+                    self.sim.control('power play')
+                self.wait(lambda s: s['listening'], 'the menu')
+
+    @pytest.mark.sim
     def test_a_save_that_fails_is_written_again_then_reported_failed(self):
         """Kept: a change whose write fails (no room left on A: space 0) is written again at the next quiet moment, so
         one that failed once is saved, never reported failed; one whose writes keep failing stops after three, reported

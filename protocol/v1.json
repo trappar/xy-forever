@@ -495,7 +495,7 @@
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["bad_request", "install_again", "uninstall_again"],
-      "doc": "The reply comes first; the device restarts about 50 ms later and the USB port goes away. Wait for the port to come back, then send `hello`. Targets 0 and 2 behave the same today. A target above 2 is `bad_request`; a payload that is neither empty nor 4 bytes counts as no target."
+      "doc": "The reply comes first; a `settings.set` change not saved yet is written, then the device restarts about 50 ms later and the USB port goes away. Wait for the port to come back, then send `hello`. Targets 0 and 2 behave the same today. A target above 2 is `bad_request`; a payload that is neither empty nor 4 bytes counts as no target."
     },
     {
       "type": "0x31", "name": "menu.continue", "symbol": "continue", "class": "product", "since": "1.0", "switch": null,

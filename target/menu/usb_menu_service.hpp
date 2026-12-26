@@ -328,6 +328,8 @@ bool settings_view(xyf::menu::State& state, const char*& line);
 // next menu pass starts it, as when the page is left) and waits for it (page_finishing), so it is part of that boot.
 bool settings_waiting();
 void settings_now();
+// The same before a restart, which leaves no pass for it: written before this returns.
+void settings_flush();
 // The Mods page (usb_menu_open_xy.cpp): Open-XY's mods as read (0 until then); mod_undo: row's on/off as an undo puts it,
 // saved as a turn of its knob (0, or why not); mods_switch: a computer's (config.set), s_busy until they are read, or s_refused and why.
 const xyf::open_xy::Table* open_xy_mods();
