@@ -29,7 +29,7 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 }
 
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
- * (installed), the Install page shows every step done and the "installed" dialog, whose Open Device leads on. A visitor
+ * (installed), the Install page shows every step done and the "installed" dialog, whose Manage device leads on. A visitor
  * from another site gets the way back at once when XY Forever was there already, else its update first. */
 export function toManage(found: Client, installed: boolean): void {
   if (useConnection.getState().client !== found) adopt(found);
@@ -54,7 +54,7 @@ export function enterManage(): void {
   else navigatePath(sentHere() ? '/install' : '/manage');
 }
 
-/** The installed dialog's Open Device: Manage's Device page. */
+/** The installed dialog's Manage device: Manage's Device page. */
 export function openManage(): void {
   navigatePath('/manage');
 }

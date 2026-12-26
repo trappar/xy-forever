@@ -141,7 +141,7 @@ describe('Install', () => {
     await vi.advanceTimersByTimeAsync(0);
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
   });
-  it('after an install, Install stays with the installed notice; Open Device leads on', async () => {
+  it('after an install, Install stays with the installed notice; Manage device leads on', async () => {
     kept.set('xyf.install', JSON.stringify({ copied: true })); // the copy done, before a reload
     const device = (app.answering = installed());
     install();

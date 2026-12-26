@@ -204,17 +204,17 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
     ) : null;
   return (
     <section id="page-install" data-current={v.current} aria-busy={v.busy} className="flex flex-col gap-8">
-      {from && (
-        <p data-testid="from" className="m-0 border border-line px-6 py-4 text-soft">
-          Installing for {from.name}. You’ll go back there when this is done.
-        </p>
-      )}
       <header className="flex flex-col gap-4">
         <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
         <p className="m-0 max-w-[640px] text-lg text-pretty text-soft">
           For an <OpXy /> with teenage engineering’s OS 1.2.1. You need this page in Chrome or Edge on a Mac or Windows
           computer, and a USB-C data cable: no other apps.
         </p>
+        {from && (
+          <p data-testid="from" className="m-0 max-w-[640px] text-lg text-pretty">
+            Once it’s installed, you’ll go back to {from.name} to pick your instruments and effects.
+          </p>
+        )}
       </header>
       <StockRestoredNotice />
       {!v.release && (

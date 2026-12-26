@@ -26,7 +26,7 @@ holds the only addresses this site leads back to; any other name is dropped. It 
 and reloads, and changes this, in the same tab:
 
 - Install says so at the top, without the Stable/Canary choice and the header's Connect device.
-- "XY Forever is installed" has **Continue to Open-XY** (also beside the offer of original firmware, in place of Skip
+- "XY Forever is installed" has **Configure and install Open-XY** (also beside the offer of original firmware, in place of Skip
   for now). XY Forever there already: a dialog with the same button at once. Older than this site: the Device page's
   update, then the button.
 - Manage has **Back to Open-XY** in its sidebar.

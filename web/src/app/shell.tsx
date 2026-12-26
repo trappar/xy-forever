@@ -76,7 +76,7 @@ function Column({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
-      <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(32px,6vw,72px)] pb-20 md:px-0">
+      <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(8px,2vw,24px)] pb-20 md:px-0">
         {children}
       </main>
       <SiteFooter />
@@ -232,7 +232,7 @@ function InstalledDialog() {
       <DialogContent
         data-testid="installed"
         aria-describedby={undefined}
-        className="max-h-[92dvh] gap-6 overflow-y-auto p-8 sm:max-w-[540px]"
+        className={cn('max-h-[92dvh] gap-6 overflow-y-auto p-8', from ? 'sm:max-w-[620px]' : 'sm:max-w-[540px]')}
       >
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
@@ -262,9 +262,9 @@ function InstalledDialog() {
             <RecoveryOffer setup client={client} status={missing} close={close} leave={from && <LeaveButton />} />
           </div>
         ) : (
-          <div className={cn('flex justify-end gap-2', from && 'max-sm:flex-col')}>
+          <div className={cn('flex flex-wrap justify-end gap-2', from && 'max-sm:flex-col')}>
             <Button variant={from ? 'outline' : 'default'} onClick={close}>
-              {check.isFetching && !from ? 'Skip for now' : 'Open Device'}
+              {from ? 'Manage device with XY Forever' : check.isFetching ? 'Skip for now' : 'Manage device'}
             </Button>
             <LeaveButton />
           </div>
