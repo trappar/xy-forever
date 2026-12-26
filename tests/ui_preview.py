@@ -242,7 +242,7 @@ def product_previews(lib, fb, out=None, small=None):
     save('home-source-missing.png', b'Files are missing: m4 goes back to OP-XY 1.2.1.')
     lib.flow_undo_offer(False)
     # an install or uninstall that failed: what was there is whole, or no whole version is left (on every page)
-    save('home-install-failed.png', b'Install failed: the version before it stays.')
+    save('home-install-failed.png', b'Install failed: the old version is still installed.')
     save('home-uninstall-failed.png', b'Uninstall failed: XY Forever is still installed.')
     install_again = b'Do not turn off: install again.'
     activity('home-install-again.png', install_again)
@@ -531,8 +531,8 @@ def product_previews(lib, fb, out=None, small=None):
         (
             'drive',
             b'',
-            b"The system drive isn't as it should be.",
-            b'Nothing changed: XY Forever is still installed.',
+            b'A system file or folder is missing or wrong.',
+            b'Reinstall OP-XY 1.2.1: hold COM at power-on.',
             b'',
         ),
         ('space', b'', b'Not enough space: free 62.4 MiB.', stays, b''),

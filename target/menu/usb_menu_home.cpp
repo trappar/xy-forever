@@ -178,7 +178,7 @@ const char* home_why() {
 }
 static const char* failed_line(bool uninstall) {
     return uninstall ? "Uninstall failed: XY Forever is still installed." :
-                       "Install failed: the version before it stays.";
+                       "Install failed: the old version is still installed.";
 }
 const char* install_note() {
     const U32 failed = install_failed;

@@ -956,6 +956,9 @@ class DeviceUninstall(UninstallBase):
         self.start_job()
         self.wait(lambda: self.job()[1]['phase'] == 9, 'root link refusal')
         self.assertEqual(self.job()[1]['detail'], 'Invalid content folder')
+        self.wait(lambda: self.lines('menu: uninstall end: '), 'its end on the screen')
+        said = 'uninstall failed | A system file or folder is missing or wrong. | Reinstall OP-XY 1.2.1: hold COM at power-on.'
+        self.assertEqual(self.lines('menu: uninstall end: ')[-1], said)
         self.assertEqual((source / 'keep').read_text(), 'owner file')
 
     @pytest.mark.sweep

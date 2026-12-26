@@ -222,7 +222,7 @@ enum PackFlag : uint8_t { pf_on = 1, pf_unavailable = 4, pf_changes = 8, pf_mark
 // set, or taken away again: keep).
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete, pack_op_keep };
 static const uint32_t pack_facts_count = 3, max_packs = 24; // size, version, by; pack_plan.hpp's
-static const char pack_unusable[] = "Its record is damaged: delete it, then add it again."; // pf_unavailable
+static const char pack_unusable[] = "Can't read this pack: delete it, then add it again."; // pf_unavailable
 // holding m4 uninstalls (the guide's hold band; Changes' undo is a press): hold_ms in all, its fill in
 // hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;

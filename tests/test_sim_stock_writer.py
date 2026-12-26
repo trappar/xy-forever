@@ -129,7 +129,7 @@ class StockWriterIntegration(unittest.TestCase):
                     self.assertEqual(kept.count('restart: install refused'), refused)
         log = (self.dir / 'log.txt').read_text(errors='replace')
         self.assertEqual(log.count('resets with boot partition'), 1)  # the power cut's; a refusal selects 0 first
-        self.assertEqual(log.count('menu: line: Install failed: the version before it stays.'), refused)
+        self.assertEqual(log.count('menu: line: Install failed: the old version is still installed.'), refused)
 
     @pytest.mark.sim
     def test_an_install_that_wrote_nothing_leaves_the_version_before(self):
@@ -225,7 +225,7 @@ class StockWriterIntegration(unittest.TestCase):
                     self.assertEqual(dev.once(P.REBOOT, struct.pack('<I', target))[0], ids.S_INSTALL_AGAIN)
         with self.assertRaises(host_trust.DoNotTurnOff) as refused:
             dev.call(P.CONTINUE)
-        self.assertEqual(str(refused.exception), 'Do not turn off. Install again.')
+        self.assertEqual(str(refused.exception), 'Do not turn off: install again.')
         with self.assertRaises(host_trust.DoNotTurnOff):
             device_jobs.converge(dev, device_jobs.SAVED)
         for pressed in (1, 0):  # m4: start
@@ -293,7 +293,7 @@ class StockWriterIntegration(unittest.TestCase):
         self.sim.advance(2500)
         self.assertEqual(dev.call(P.STATUS)[0], 0)  # the host still there
         self.wait(lambda _: self.usb_lines() == [line, 'none'], 'a failed install: the line gone')
-        failed = 'Install failed: the version before it stays.'
+        failed = 'Install failed: the old version is still installed.'
         self.assertEqual(log().count('menu: line: ' + failed), 1)
         self.assertNotIn('menu: line gone: ' + failed, log())  # until a key
         for pressed in (1, 0):

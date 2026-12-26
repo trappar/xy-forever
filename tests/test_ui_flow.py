@@ -385,7 +385,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_packs(rows, [b'unknown', b'-', b'-'], b'1,856 MiB free', b'')
         self.assertEqual(self.lib.flow_turn(2, 1), REDRAW)
         self.assertEqual(
-            self.lib.flow_pack_state()[1:], (OP_NONE, False, b'Its record is damaged: delete it, then add it again.')
+            self.lib.flow_pack_state()[1:], (OP_NONE, False, b"Can't read this pack: delete it, then add it again.")
         )
         save('content-refused.png')
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_turn(1, 2)), (REDRAW, REDRAW))
