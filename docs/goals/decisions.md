@@ -70,6 +70,8 @@ Decided by the maintainer; changing it needs the maintainer.
   Loadable mods are an Open-XY feature (Open-XY owns loading and the on-device contract); XY Forever turns
   them on or off for its next start (website and menu) and takes `.xymod` files a user uploads on the website. It
   never builds mods and never reads Open-XY's catalog: the Open-XY website hosts that.
+- **Testing inside the running OS is not XY Forever's job:** it boots the OS and does nothing inside it. Open-XY's
+  developer tools (`extensions/dev`) make a build testable over USB; `opxy-dev` is a command line for them.
 - **One Open-XY that loads mods, updated in place:** the library holds at most one. A newer or older one takes its place,
   from whichever site or ZIP (stable or beta), and going back always works. Mods, their settings and the machine numbers
   that projects find them by are shared by all firmware, so two of them could not be kept apart. Numbers are never changed

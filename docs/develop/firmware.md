@@ -80,24 +80,23 @@ Try unfamiliar firmware once before you persist it. Every flag and output line:
 ## Live testing with opxy-dev
 
 [`opxy-dev`](https://github.com/trappar/opxy-dev) drives the OP-XY's running OS from your computer, so you can check
-a build without touching the device. It has two parts: a command line, and a dev mod (an Open-XY extension) you build
-into your firmware.
+a build without touching the device. `screenshot`, `state`, `pattern` and `key` need Open-XY's
+[developer tools](https://github.com/etcetc000/open-xy/blob/staging/docs/dev-tools.md) in the build: add
+`--extension extensions/dev`, from an Open-XY checkout on `staging`. `synth` and `note` work on any OS 1.2.1.
 
 ```sh
 uv tool install git+https://github.com/trappar/opxy-dev
-git clone https://github.com/trappar/opxy-dev ../opxy-dev    # the dev mod's source, beside your Open-XY checkout
-python sdk.py build --machine ../mymachine --extension ../opxy-dev/extension --stock-os "STOCK" --out ../builds/mine-003
+python sdk.py build --machine ../mymachine --extension extensions/dev --stock-os "STOCK" --out ../builds/mine-003
 xyf dev ../builds/mine-003
 opxy-dev synth --track 1 --engine organ     # pick a track's synth engine
 opxy-dev note --channel 1 --note 60         # play a note
 opxy-dev key --key KSeq --key KStep3        # press keys
-opxy-dev screenshot shot.png                # the screen as a 480 x 216 PNG
+opxy-dev screenshot shot.png                # save the screen as a PNG
 opxy-dev state                              # the OS's UI state
 ```
 
-`synth`, `note` and `key` work on any OP-XY OS; `screenshot`, `state` and `pattern` need the dev mod in the build.
-The dev mod needs an Open-XY SDK with the `host_message` event (see its README). Put together, `xyf dev` then
-`opxy-dev` gives a build, boot, play and look loop that a script or a coding agent can run end to end.
+In the Open-XY checkout, `python sdk.py dev` has the same commands. Put together, `xyf dev` then `opxy-dev` gives a
+build, boot, play and look loop that a script or a coding agent can run end to end.
 
 ## Limits
 
