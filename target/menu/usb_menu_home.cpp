@@ -46,6 +46,19 @@ bool transfer_type(U32 type) {
 }
 bool serial_traffic() { return serial_ms && now() - (serial_ms & ~1u) <= serial_recent_ms; }
 bool host_requested() { return host_framed && now() - host_frame_ms < host_activity_ms; }
+volatile U32 host_used_ms XYF_DATA = 0; // the end of the last request usb_quiet counts, | 1 (0: none)
+bool usb_quiet() {
+    const U32 t = now();
+#if defined(XYF_MTP_USB)
+    if (last_commands && t - mtp_ms < host_quiet_ms) return false;
+#endif
+    if ((host_used_ms && t - (host_used_ms & ~1u) < host_quiet_ms) ||
+        (mtp_files_ms && t - (mtp_files_ms & ~1u) < host_quiet_ms))
+        return false;
+    return !page_busy() && !job_running() && !uploading() && !uninstall_active() && !host_installs && !pack_taking &&
+           !writes_due && !window_held() && !content_holds() && !settings_waiting() && !startup_busy() &&
+           !xy_forever::mods_io::converging() && !boot_running() && !trust_prompt();
+}
 #if defined(XYF_FRAME_LOG)
 uint32_t clock_ms() { return now(); }
 #endif
@@ -581,6 +594,8 @@ static U32 home_receive_chunk() {
         } // stage 2's types (stage2.info)
         else
             status_only(type, seq, P::s_unsupported);
+        if (type != P::t_battery_get && type != P::t_config_get && type != P::t_settings_get)
+            host_used_ms = now() | 1u; // (usb_quiet)
         const U32 leave = home_leave;
         home_leave = 0;
         if (package_file) {

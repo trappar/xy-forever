@@ -23,7 +23,8 @@ words of that processor (the reboot marker after the OS started).
 
 `battery PERCENT MA [SUPPLIES [LIMIT_MA]]` sets what the PSoC answers about the battery (MA: into it, negative while it
 empties; SUPPLIES 1: the OP-XY powers the computer) and says USB changed, so the menu reads it within half a second;
-`battery none`: it answers no more. At the start: `82 640 0 1200`. Tests: `tests/test_sim_battery.py`.
+`battery none`: it answers no more. At the start: `82 640 0 1200`. `set battery_turns N`: the Nth `0x96` from now makes
+the OP-XY take power (0: none does); each one is a bus reset. Tests: `tests/test_sim_battery.py`.
 
 ## Faults
 

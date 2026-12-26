@@ -212,8 +212,10 @@ struct Shared {
     uint32_t real_key[real_keys];
     std::atomic<uint32_t> real_head, real_tail;
     // The battery as the PSoC tells it (control "battery"): battery_silent: it answers nothing; led: the side LED's
-    // colour as B's last message set it (r << 16 | g << 8 | b; status led; -1: none).
-    std::atomic<int32_t> battery_silent, battery_percent, battery_ma, battery_supplies, battery_limit_ma, led;
+    // colour as B's last message set it (r << 16 | g << 8 | b; status led; -1: none). battery_turns (control "set"): the
+    // 0x96 after which the OP-XY takes power (0: it never does).
+    std::atomic<int32_t> battery_silent, battery_percent, battery_ma, battery_supplies, battery_limit_ma, battery_turns,
+        led;
     uint8_t otp_field[16][64];
     uint8_t otp_length[16];
     char swap_path[240];

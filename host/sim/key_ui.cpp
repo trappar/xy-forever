@@ -403,14 +403,31 @@ extern "C" void xy_forever_key_ui() {
 }
 
 namespace xyf_sim {
+// The PSoC says USB changed: B reads the battery again.
+void usb_changed() {
+    const uint32_t head = shared->knob_head.load();
+    const uint8_t bytes[Shared::knob_frame_bytes] = {0x41, 0, uint8_t(xyf::battery::says_usb)};
+    memcpy(shared->knob_frame[head % Shared::knob_frames], bytes, sizeof(bytes));
+    shared->knob_head.store(head + 1);
+}
 // A message B sent to the PSoC: its two battery questions are answered into the stock receive queue as the stock UART
-// handler stores a frame (and the stock poll pops it); the LED's colour is kept for status.
+// handler stores a frame (and the stock poll pops it); the LED's colour is kept for status; 0x96 drops USB.
 void psoc_message(uint32_t type, const uint8_t* payload, uint32_t length) {
     namespace B = xyf::battery;
     using namespace xy_forever::knob_input;
     if (type == B::ask_led && length == 4 && payload[0] == 3) {
         const int32_t led = payload[1] << 16 | payload[2] << 8 | payload[3];
         if (shared->led.exchange(led) != led) log("led: %06x", unsigned(led));
+        return;
+    }
+    if (type == B::ask_roles && !length) {
+        if (shared->battery_turns && !--shared->battery_turns) {
+            shared->battery_supplies = 0;
+            shared->battery_ma = 640;
+        }
+        log("PSoC: 0x96: %s at %u ms", shared->battery_supplies ? "supplies" : "takes power", device_ms());
+        shared->usb_bus_resets.fetch_add(1); // as control "unplug"
+        usb_changed();
         return;
     }
     if ((type != B::ask_battery && type != B::ask_power) || length) crash("PSoC message %02x is not simulated", type);
@@ -468,10 +485,7 @@ std::string input_command(const std::string& line, const char* verb) {
             shared->battery_supplies = supplies != 0;
             shared->battery_limit_ma = limit;
         }
-        const uint32_t head = shared->knob_head.load(); // the PSoC says so itself: B reads it again
-        const uint8_t bytes[Shared::knob_frame_bytes] = {0x41, 0, uint8_t(xyf::battery::says_usb)};
-        memcpy(shared->knob_frame[head % Shared::knob_frames], bytes, sizeof(bytes));
-        shared->knob_head.store(head + 1);
+        usb_changed();
         return "{\"ok\": true}";
     }
     if (!strcmp(verb, "realkey")) { // realkey K P

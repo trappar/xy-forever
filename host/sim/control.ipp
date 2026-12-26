@@ -164,7 +164,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"fail_dlc_list", &shared->fail_dlc_list},
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"log_open_passes", &shared->log_open_passes},
-                      {"ask", &shared->ask}};
+                      {"ask", &shared->ask},
+                      {"battery_turns", &shared->battery_turns}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {
                 *f.field = int32_t(value);

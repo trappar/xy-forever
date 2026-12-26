@@ -117,3 +117,57 @@ TEST_CASE("battery: a burst of bus resets asks at most every gap_ms") {
     }
     CHECK(asked == 2000 / battery::gap_ms);
 }
+
+// A device on the port, a pass every 100 ms: after `right` 0x96 (0: never) the OP-XY takes power. Each 0x96 changes USB
+// at once and again 1.3 s later. The 0x96 sent up to `until`.
+struct Port {
+    battery::State s = {};
+    uint32_t now = 0, bus = 0, sent = 0, right = 0, back = 0;
+    bool supplies = true, quiet = true;
+    explicit Port(uint32_t turns) : right(turns) { battery::changed(s, 0); }
+    uint32_t run(uint32_t until) {
+        const uint32_t before = sent;
+        for (; now < until; now += 100) {
+            if (back && now >= back) {
+                ++bus;
+                back = 0;
+            }
+            if (battery::due(s, now, bus)) reading(s, 60, supplies ? -300 : 600, supplies, now);
+            if (!battery::correct(s, now, quiet)) continue;
+            if (++sent == right) supplies = false;
+            battery::frame(s, battery::says_usb, nullptr, 0, now);
+            back = now + 1300;
+        }
+        return sent - before;
+    }
+};
+
+TEST_CASE("battery: 0x96 until the OP-XY takes power, at most 3 for a connection, none while USB is used") {
+    CHECK(Port(1).run(600000) == 1);
+    CHECK(Port(3).run(600000) == 3);
+    Port right(0);
+    right.supplies = false;
+    CHECK(right.run(600000) == 0);
+
+    Port never(0);
+    CHECK(never.run(battery::settle_ms) == 0); // not before the port has settled
+    CHECK(never.run(600000) == 3); // its own USB changes give no new tries
+    CHECK(never.s.supplies == 1);
+    ++never.bus; // replugged
+    CHECK(never.run(1200000) == 3);
+
+    Port used(1);
+    used.quiet = false;
+    CHECK(used.run(600000) == 0);
+    used.quiet = true;
+    CHECK(used.run(600200) == 1);
+}
+
+TEST_CASE("battery: no 0x96 without a fresh reading") {
+    battery::State s = {};
+    CHECK(!battery::correct(s, 50000, true));
+    reading(s, 60, -300, true, 50000);
+    CHECK(!battery::correct(s, 50000 + battery::stale_ms, true));
+    CHECK(battery::correct(s, 50001, true));
+    CHECK(!battery::correct(s, 60000, true)); // not on the reading before it
+}

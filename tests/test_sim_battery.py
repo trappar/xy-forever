@@ -2,8 +2,10 @@
 OP-XY powers the computer, as its PSoC answers (control battery). Needs clang++ and the private stock 1.2.1 images
 (skipped without them). No device access."""
 
+import hashlib
 import struct
 import unittest
+import zlib
 
 import pytest
 import test_simulator as T
@@ -19,7 +21,7 @@ class BatteryTest(T.Driver, unittest.TestCase):
     setUpClass = classmethod(T.SimulatorTest.setUpClass.__func__)
     tearDownClass = classmethod(T.SimulatorTest.tearDownClass.__func__)
     setUp, tearDown = T.SimulatorTest.setUp, T.SimulatorTest.tearDown
-    connect, wait = T.SimulatorTest.connect, T.SimulatorTest.wait
+    connect, wait, file = T.SimulatorTest.connect, T.SimulatorTest.wait, T.SimulatorTest.file
 
     def battery(self, dev):
         """(known, percent, mA, supplies, limit mA)"""
@@ -75,3 +77,79 @@ class BatteryTest(T.Driver, unittest.TestCase):
         self.assertEqual(self.log().count('saver: on at '), 1)
         self.assertEqual(dev.call(P.STATUS)[0], 0)  # another request ends it
         self.sim.until(lambda: 'busy after' in self.log().split('saver: on at ')[1], 'the saver ended', 1000)
+
+    def sent(self):
+        """The 0x96 the PSoC got, by how each ended."""
+        return [line.split('0x96: ')[1].split(' at ')[0] for line in self.log().splitlines() if 'PSoC: 0x96: ' in line]
+
+    def supplying(self, turns):
+        """The OP-XY powers the computer until the turns-th 0x96 (0: for good)."""
+        self.assertTrue(self.sim.control('set battery_turns %d' % turns).get('ok'))
+        self.told(61, -300, 1)
+
+    def shown(self):
+        """The battery's line on screen."""
+        return [line for line in self.log().splitlines() if 'menu: battery: ' in line][-1].split('battery: ')[1]
+
+    @pytest.mark.sim
+    def test_the_direction_is_corrected(self):
+        """At the first and the third try; never: 3 tries, the warning stays, and a replug gives 3 more."""
+        self.supplying(1)
+        self.assertEqual(self.shown(), '4 of 6: ' + WARNING)
+        self.sim.advance(60000)
+        self.assertEqual(self.sent(), ['takes power'])
+        self.assertEqual(self.shown(), '4 of 6 charging')
+        self.supplying(3)
+        self.sim.advance(60000)
+        self.assertEqual(self.sent()[1:], ['supplies', 'supplies', 'takes power'])
+        self.assertEqual(self.shown(), '4 of 6 charging')
+        self.supplying(0)
+        self.sim.advance(300000)
+        self.assertEqual(self.sent()[4:], ['supplies'] * 3)
+        self.assertEqual(self.shown(), '4 of 6: ' + WARNING)
+        self.assertEqual(self.sim.status()['led'], GREEN)
+        self.assertTrue(self.sim.control('unplug').get('ok'))
+        self.sim.advance(300000)
+        self.assertEqual(self.sent()[7:], ['supplies'] * 3)
+
+    @pytest.mark.sim
+    def test_the_direction_waits_for_a_transfer(self):
+        """An upload with pauses, then the quiet time; the file arrives whole."""
+        dev = self.connect(startup_ready=True)
+        self.supplying(1)
+        data = bytes(range(256)) * 48
+        head = (
+            b'/yaffs2/direction.bin\0' + struct.pack('<II', len(data), zlib.crc32(data)) + hashlib.sha256(data).digest()
+        )
+        self.assertEqual(dev.call(P.ids.WRITE_BEGIN, head, timeout=30.0)[0], 0)
+        for at in range(0, len(data), 4096):
+            self.sim.advance(4000)
+            piece = struct.pack('<I', at) + data[at : at + 4096]
+            self.assertEqual(dev.call(P.ids.WRITE_DATA, piece, timeout=30.0)[0], 0)
+        self.assertEqual(dev.call(P.ids.WRITE_END, timeout=60.0)[0], 0)
+        self.sim.advance(9000)
+        self.assertEqual(self.sent(), [])
+        self.assertEqual(self.file('/yaffs2/direction.bin'), data)
+        self.sim.advance(20000)
+        self.assertEqual(self.sent(), ['takes power'])
+        self.assertEqual(self.sim.status()['rw_open'], 0)
+
+    @pytest.mark.sim
+    def test_the_direction_does_not_wait_for_an_open_website(self):
+        """Its page in front reads the battery, the saved inputs and the settings for as long as it is open; a tool
+        that asks for the status every few seconds is at work."""
+        dev = self.connect(startup_ready=True)
+        self.supplying(1)
+        for _ in range(10):
+            self.assertEqual(dev.call(P.STATUS)[0], 0)
+            self.sim.advance(3000)
+        self.assertEqual(self.sent(), [])
+        for _ in range(3):
+            self.assertEqual(self.battery(dev)[3], 1)
+            self.assertEqual(dev.call(P.ids.CONFIG_GET, struct.pack('<I', 2))[0], 0)
+            self.assertEqual(dev.call(P.ids.SETTINGS_GET, struct.pack('<I', 1))[0], 0)
+            self.assertEqual(self.sent(), [])
+            self.sim.advance(3000)
+        self.sim.advance(3000)
+        self.assertEqual(self.sent(), ['takes power'])
+        self.assertEqual(self.battery(self.connect())[3], 0)
