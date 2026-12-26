@@ -177,6 +177,35 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.dev.call(ids.CONFIG_GET, struct.pack('<I', 3))[0], ids.S_UNSUPPORTED)
         self.assertEqual(packs.saved(self.dev)[1]['on'], on)  # unchanged
 
+    def test_a_pack_deleted_without_a_restart_leaves_the_content_page(self):
+        """A pack marked for deletion on Content, then SHIFT + m4 on home: the menu stays, and home's count and the
+        Content page, opened again, no longer have it."""
+        changes = lambda want: self.until(lambda: self.lines('] menu: changes ')[-1:] == [want], want, 100)
+        home_content = lambda want: self.until(lambda: self.lines('] menu: home content: ')[-1:] == [want], want, 100)
+        page = lambda: [line for line in self.lines('] pack ') if line.startswith(('row:', 'page:'))]
+
+        def apply():
+            for name, pressed in ('shift', 1), ('m4', 1), ('m4', 0), ('shift', 0):
+                self.key(xyf_host.KEYS[name], pressed)
+            changes('No changes:')
+
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        changes('Changes: 1: test.tfw=on')
+        apply()
+        self.assertTrue(self.live.exists())
+        home_content('1 on')
+        self.press(*self.home_row('content'))
+        self.until(lambda: page()[-1].startswith('page: 1 rows'), 'the pack listed', 100)
+        self.press(M4, M1)
+        changes('Changes: 1: fixture=delete')
+        apply()
+        self.assertFalse(self.live.exists() or self.records.exists())
+        home_content('0 on')
+        seen = len(page())
+        self.press(*self.home_row('content'))
+        self.until(lambda: len(page()) > seen and page()[-1].startswith('page: 0 rows'), 'no pack listed', 100)
+        self.assertFalse([line for line in page()[seen:] if line.startswith('row:')])
+
     @pytest.mark.gate  # the menu driven key by key
     def test_the_content_page_reads_toggles_and_deletes(self):
         """The Content page, beside Mods: a .tfw shows its pack's name, size, version and author a moment after

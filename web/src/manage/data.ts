@@ -3,7 +3,7 @@
 // change saved from here shows at once (shown.ts, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
 import { shownEntry } from '@/manage/startup.ts';
-import { OPEN_XY_ROOT } from 'xy-forever/app';
+import { OPEN_XY_ROOT, orMissing } from 'xy-forever/app';
 import { useEffect } from 'react';
 import { MutationObserver, useQueries, useQuery } from '@tanstack/react-query';
 import {
@@ -17,6 +17,7 @@ import {
   freeSpace,
   isXyfError,
   libraryBases,
+  packMarked,
   packOn,
   readBattery,
   readPacks,
@@ -123,6 +124,9 @@ export function foundPacksChanged(path?: string): void {
     predicate: ({ queryKey }) => path === undefined || touches(path, `${CONTENT_DLC}/${String(queryKey[1])}`),
   });
 }
+
+/** What runs now: a pack in content/dlc is on now; the rest are off until the OP-XY imports or moves them. */
+export const onNow = (pack: ContentPack): boolean => pack.where === 'enabled' || pack.where === 'found';
 
 const INBOX = `${XYF_ROOT}/inbox`;
 /** Where readPacks and libraryBases look. */
@@ -243,6 +247,48 @@ function knownInputs(inputs: PackInputs, packs: Packs, lib: Library | undefined)
   );
 }
 
+/** The page was hidden, so not checked: a pack or firmware can have been marked and deleted with no trace in the inputs. */
+let away = false;
+export const pageAway = (): void => void (away = true);
+
+const PACK_IN = { enabled: CONTENT_DLC, found: CONTENT_DLC, retained: `${XYF_ROOT}/packs`, inbox: INBOX } as const;
+
+/**
+ * Whether the OP-XY carried changes out without a restart (SHIFT + m4 in its menu): the saved inputs don't say (a
+ * delete done looks like its undo, a switch or an import done like one still waiting), so the rows that would have
+ * moved are looked for where they were. Only rows with a change waiting or a delete mark gone from now; all after away.
+ */
+async function rowsMoved(client: Client, now: PackInputs): Promise<boolean> {
+  const packs = queryClient.getQueryData<Packs>(['packs']);
+  const lib = queryClient.getQueryData<Library>(['firmware']);
+  const unmarked = (row: Pick<ContentPack, 'id' | 'source'>, was: PackInputs) =>
+    packMarked(row, was) && !packMarked(row, now);
+  const names = new Map<string, string[]>();
+  const look = (folder: string, name: string) => names.set(folder, [...(names.get(folder) ?? []), name]);
+  for (const pack of packs?.packs ?? []) {
+    const was = packs!.saved.packs;
+    if (away || packOn(pack, was) !== onNow(pack) || unmarked(pack, was)) look(PACK_IN[pack.where], pack.id);
+  }
+  for (const entry of lib?.entries ?? [])
+    if (entry.pending) look(INBOX, entry.source);
+    else if (away || unmarked({ id: entry.id, source: '' }, lib!.saved.packs)) look(LIBRARY_ROOT, entry.id);
+  for (const [folder, wanted] of names) {
+    const there = new Set((await orMissing(client.listDir(folder), [])).map((e) => e.name));
+    if (!wanted.every((name) => there.has(name))) return true;
+  }
+  return false;
+}
+
+/** How old the free space gets before checkDevice reads it again: the OP-XY frees a deleted pack's files while its menu
+ * is idle, some time after the pack is gone. */
+const SPACE_MS = 15_000;
+async function checkSpace(client: Client): Promise<void> {
+  const shown = queryClient.getQueryState<Space | null>(['space']);
+  if (!shown?.data || Date.now() - shown.dataUpdatedAt < SPACE_MS) return;
+  const space = await readSpace();
+  if (useConnection.getState().client === client) queryClient.setQueryData(['space'], space);
+}
+
 // Focus, visibility and the timer can fire together. A new connection can poll while an old one settles.
 const checking = new WeakSet<Client>();
 
@@ -251,17 +297,18 @@ const sameSwitches = (a: ReadonlyMap<string, boolean>, b: ReadonlyMap<string, bo
 
 /**
  * Whether the OP-XY's saved inputs (config.get: one small request) still match what the pages show; a change made on
- * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again; then its settings, once
- * the Settings page has read them (settings.get). Skipped while this app
- * works with the OP-XY: its own changes show already.
+ * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again, and so is what it carried
+ * out without a restart (rowsMoved); then its settings, once the Settings page has read them (settings.get), and now and
+ * then the free space. Skipped while this app works with the OP-XY: its own changes show already.
  */
 export async function checkDevice(): Promise<void> {
   const { client } = useConnection.getState();
   if (!client || checking.has(client) || deviceBusy()) return;
-  let now: SavedInputs;
+  let now: SavedInputs, moved: boolean;
   checking.add(client);
   try {
     now = await configGet(client, { readMs: 0 });
+    moved = await rowsMoved(client, now.packs);
   } catch {
     if (!client.connected && useConnection.getState().client === client) useConnection.setState({ client: null });
     return; // busy (a job of its own): the next check
@@ -269,6 +316,7 @@ export async function checkDevice(): Promise<void> {
     checking.delete(client);
   }
   if (deviceBusy() || useConnection.getState().client !== client) return; // a change of ours started meanwhile
+  away = false;
   sayNotSaved('inputs', now.write === 'failed');
   const packs = queryClient.getQueryState<Packs>(['packs']);
   const lib = queryClient.getQueryState<Library>(['firmware']);
@@ -276,7 +324,8 @@ export async function checkDevice(): Promise<void> {
   const packsChanged = packs?.data && packsPrint(packs.data.saved.packs) !== print;
   const marksChanged = lib?.data && packsPrint(lib.data.saved.packs) !== print;
   const baseChanged = lib?.data && lib.data.saved.base !== now.base;
-  if (
+  if (moved) void reread('packs', 'firmware', 'space', 'files');
+  else if (
     (packsChanged || marksChanged) &&
     !baseChanged &&
     packs?.data &&
@@ -294,6 +343,7 @@ export async function checkDevice(): Promise<void> {
   if (deviceBusy()) return;
   checking.add(client);
   await checkSettings(client)
+    .then(() => checkSpace(client))
     .catch(() => {}) // busy, or serial off: the next check
     .finally(() => checking.delete(client));
 }
@@ -307,6 +357,7 @@ export function useDeviceCheck(connected: boolean): void {
     if (!connected) return;
     const check = (): void => {
       if (document.visibilityState === 'visible') void checkDevice();
+      else pageAway();
     };
     const timer = setInterval(check, CHECK_MS);
     window.addEventListener('focus', check);
