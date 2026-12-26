@@ -40,8 +40,10 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host boot ID --yes-boot           boot library entry ID once (leaves XY Forever)
   uv run xyf-host continue --dry-run           the whole boot path without starting the OS, then back
   uv run xyf-host hold on|off                  stay in the service across reboots
-  uv run xyf-host uninstall STOCK_OS_LDR       DRY RUN: only the exact stock 1.2.1 os.ldr
-  uv run xyf-host uninstall STOCK_OS_LDR --yes-uninstall
+  uv run xyf-host uninstall                    DRY RUN: what the OP-XY can restore and what goes
+  uv run xyf-host uninstall --yes-uninstall    the OP-XY's own uninstall, as Settings and the website start it
+  uv run xyf-host write-stock-os STOCK_OS_LDR [--yes-write]   recovery: stock 1.2.1 into the boot partition
+                                               alone; XY Forever's files and the content stay as they are
   uv run xyf-host --sim 127.0.0.1:7341,7342 status   the device simulator instead of the USB port: its USB
                                                endpoint and control port, as it prints them
                                                (or XYF_SIM=127.0.0.1:7341,7342; same commands, same checks)
@@ -55,7 +57,7 @@ partition back. Default is a dry run.
 
 Protocol (docs/PROTOCOL.md): the HELLO reply's `cmds` lists the commands the device
 answers; the tool refuses to send any other. An XY Forever before 0.5.0 (protocol 1.48)
-has to be updated first: only wait, status, install, uninstall and reboot work with it.
+has to be updated first: only wait, status, install, write-stock-os and reboot work with it.
 """
 
 import argparse
@@ -104,7 +106,7 @@ from xy_forever.host_write import AREA_TEXT, in_write_area
 from xy_forever.ldr import MAX_IMAGE, inspect_ldr  # noqa: F401
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address  # noqa: F401
 from xy_forever.xyf_entry import ID, ID_RULE
-from xyf_dev.host import host_inventory, host_probe, host_read, library_add, pack_change, tfw_check_cli
+from xyf_dev.host import host_inventory, host_probe, host_read, host_uninstall, library_add, pack_change, tfw_check_cli
 from xyf_dev.host.host_install import (  # noqa: F401 (re-exported: scripts and tests use host.load_build, ...)
     DESCRIPTOR,
     IMAGE_CAPACITY,
@@ -343,9 +345,10 @@ def build_parser():
     keyp.add_argument('--hold', action='store_true', help='press only (no release)')
     hold = sub.add_parser('hold', help='device stays in the service across reboots (until continue/power-off/unplug)')
     hold.add_argument('state', choices=('on', 'off'))
-    uninst = sub.add_parser('uninstall')
-    uninst.add_argument('stock_os_ldr')
-    uninst.add_argument('--yes-uninstall', action='store_true')
+    sub.add_parser('uninstall').add_argument('--yes-uninstall', action='store_true')
+    stock_os = sub.add_parser('write-stock-os')
+    stock_os.add_argument('stock_os_ldr')
+    stock_os.add_argument('--yes-write', action='store_true')
     return parser
 
 
@@ -367,7 +370,7 @@ WAIT_BUSY = frozenset(
 
 
 # What an XY Forever before usb_proto.OLDEST_PROTOCOL still takes: its update, and the ways back to stock.
-OUTDATED_TOO = frozenset(('wait', 'status', 'install', 'uninstall', 'reboot'))
+OUTDATED_TOO = frozenset(('wait', 'status', 'install', 'write-stock-os', 'reboot'))
 
 
 class Session:
@@ -456,8 +459,8 @@ def cmd_content(args, session):
     return host_inventory.content_status(dev)
 
 
-def write_boot(session, data, command, done):
-    """install's or uninstall's device side, its plan confirmed: data staged, then written to the boot partition."""
+def write_boot(session, data, command, done, again):
+    """install's or write-stock-os's device side, its plan confirmed: data staged, then written to the boot partition."""
     dev, _ = session.connect()
     code = dev.stage(data, stage_progress)
     print()
@@ -473,7 +476,7 @@ def write_boot(session, data, command, done):
         print(progress_summary(dev.progress))
     # The whole image written, then its check failed: no other version is left. An early refusal wrote 0.
     if code == P.ids.S_INSTALL and written == len(data):
-        print("Don't restart the OP-XY. Run the %s again." % command)
+        print("Don't restart the OP-XY. Run %s again." % again)
     return code
 
 
@@ -485,10 +488,21 @@ def cmd_install(args, session):
     print('      and reads the active partition back sector by sector.')
     if dry_run(args.yes_install, '--yes-install', 'install'):
         return 0
-    return write_boot(session, data, 'install', 'installed')
+    return write_boot(session, data, 'install', 'installed', 'the install')
 
 
 def cmd_uninstall(args, session):
+    from xy_forever.common import Refused
+
+    dev, _ = session.connect()
+    try:
+        return host_uninstall.run(dev, args.yes_uninstall)
+    except (Refused, OSError) as error:
+        print('uninstall: %s' % error)
+        return 1
+
+
+def cmd_write_stock_os(args, session):
     try:
         data, notes = load_stock(args.stock_os_ldr)
     except ValueError as error:
@@ -497,13 +511,13 @@ def cmd_uninstall(args, session):
     print('\n'.join(notes))
     print('Plan: stage the stock 1.2.1 os.ldr on processor b, then the device checks its exact size and')
     print('      SHA-256, writes the NAND boot partition with the stock commit-last writer (88a06a7e, as')
-    print('      dev-menu Track 5 does) and reads it back. Afterwards the OP-XY boots stock 1.2.1 and this')
-    print('      USB service is gone; /yaffs2/xy-forever/ stays. The SPI bootloader is not touched.')
-    if dry_run(args.yes_uninstall, '--yes-uninstall', 'uninstall'):
+    print('      dev-menu Track 5 does) and reads it back. This is not an uninstall: /yaffs2/xy-forever/, the')
+    print('      content and Open-XY files stay. The SPI bootloader is not touched.')
+    if dry_run(args.yes_write, '--yes-write', 'write it'):
         return 0
-    code = write_boot(session, data, 'uninstall', 'written')
+    code = write_boot(session, data, 'uninstall', 'written', 'write-stock-os')
     if code == 0:
-        print('Power-cycle the OP-XY: it now boots stock 1.2.1.')
+        print("Power-cycle the OP-XY: it now boots stock 1.2.1. XY Forever's files are still on it.")
     return code
 
 
@@ -868,6 +882,7 @@ COMMANDS = {
     'key': cmd_key,
     'hold': cmd_hold,
     'uninstall': cmd_uninstall,
+    'write-stock-os': cmd_write_stock_os,
 }
 
 

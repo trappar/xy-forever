@@ -45,11 +45,11 @@ def load_build(target):
 
 
 def load_stock(target):
-    """UNINSTALL image: only the exact stock 1.2.1 os.ldr (the dev-menu restore
+    """write-stock-os image: only the exact stock 1.2.1 os.ldr (the dev-menu restore
     image). Returns (bytes, notes); raises ValueError on any difference."""
     path = Path(target)
     if not path.is_file():
-        raise ValueError('uninstall needs the stock os.ldr file: %s' % path)
+        raise ValueError('write-stock-os needs the stock os.ldr file: %s' % path)
     data = path.read_bytes()
     sha = sha256_hex(data)
     if len(data) != P.STOCK_OS_LDR_BYTES or sha != P.STOCK_OS_LDR_SHA256:

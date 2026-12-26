@@ -460,7 +460,7 @@ class HostToolTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.host.load_build(plain)  # bare file, even with a descriptor
 
-    def test_uninstall_refuses_other_files_and_defaults_to_dry_run(self):
+    def test_write_stock_os_refuses_other_files_and_defaults_to_dry_run(self):
         called = []
         original = self.host.connect
         self.host.connect = lambda timeout: called.append(1)
@@ -468,20 +468,20 @@ class HostToolTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 other = Path(tmp) / 'os.ldr'
                 other.write_bytes(bytes(P.STOCK_OS_LDR_BYTES))
-                self.assertEqual(self.host.main(['uninstall', str(other), '--yes-uninstall']), 2)  # wrong SHA
-                self.assertEqual(self.host.main(['uninstall', tmp, '--yes-uninstall']), 2)  # not a file
+                self.assertEqual(self.host.main(['write-stock-os', str(other), '--yes-write']), 2)  # wrong SHA
+                self.assertEqual(self.host.main(['write-stock-os', tmp, '--yes-write']), 2)  # not a file
                 with self.assertRaises(ValueError):
                     self.host.load_stock(other)
             restore = STOCK_121 / 'os.ldr'
             if restore.exists():
-                self.assertEqual(self.host.main(['uninstall', str(restore)]), 0)  # dry run
+                self.assertEqual(self.host.main(['write-stock-os', str(restore)]), 0)  # dry run
                 with self.assertRaises(ValueError):
                     self.host.load_build(restore)  # never via install
         finally:
             self.host.connect = original
         self.assertEqual(called, [])
 
-    def test_uninstall_on_fake_device(self):
+    def test_write_stock_os_on_fake_device(self):
         restore = STOCK_121 / 'os.ldr'
         if not restore.exists():
             self.skipTest('private stock 1.2.1 os.ldr absent')
