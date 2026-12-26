@@ -83,7 +83,7 @@ testpaths = ["tests"]
 pythonpath = ["scripts/dev", "scripts/device", "scripts/gen", "scripts/web"]
 python_files = ["test_*.py"]
 python_classes = ["Test"]             # unittest.TestCase subclasses only: a helper named Test* is no test
-python_functions = []
+python_functions = ["test_"]          # one outside a class runs too: it is never left out in silence
 addopts = ["-q", "-rfE", "--strict-markers"]
 # pytest-timeout's timeout: bounds.TEST_S, set by tests/conftest.py. tests/xyf_bounds.py replaces its timer with its
 # own thread (pytest_timeout_set_timer), so no timeout_method applies: a hung ctypes call cannot stop it.
