@@ -170,16 +170,32 @@ def _settings_whole(data):
     return all(isinstance(value.get(key, {}), dict) for key in ('modules', 'options'))
 
 
+def _known(entry, fields):
+    """The fields of an entry that this client knows, in order; None: one has a value it can't have. fields: {name:
+    whether a value is one}."""
+    known = {name: entry[name] for name in fields if name in entry} if isinstance(entry, dict) else {}
+    return known if all(fields[name](value) for name, value in known.items()) else None
+
+
+def _held(value):
+    return type(value) is int and 1 <= value <= 255
+
+
+NUMBER_FIELDS = dict.fromkeys((*POOLS, 'page'), _held)
+SKIP_FIELDS = {
+    'crc32': lambda value: isinstance(value, str) and re.fullmatch(r'[0-9a-f]{8}', value),
+    'reason': lambda value: isinstance(value, str) and re.fullmatch(r'[a-z0-9-]{1,23}', value),
+}
+
+
 def _numbers(entry):
     """An entry of state.json's or layout.json's numbers, which projects name a mod by, as (pool, number, page): one of
     its kind's pool, and its page. None when it isn't one."""
-    pools = [pool for pool in POOLS if pool in entry] if isinstance(entry, dict) else []
-    if len(pools) != 1:
+    known = _known(entry, NUMBER_FIELDS) or {}
+    if len(known) != 2 or 'page' not in known:
         return None
-    number, page = entry[pools[0]], entry.get('page')
-    if not all(type(n) is int and 1 <= n <= 255 for n in (number, page)):
-        return None
-    return pools[0], number, page
+    pool, page = known
+    return pool, known[pool], known[page]
 
 
 def layout_numbers(machines, ids):
@@ -204,58 +220,118 @@ def _free_page(mod_id, used):
     return next((page for page in pages if ('page', page) not in used), None)
 
 
+_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[][{},:]|[^][{},:"\s]+')
+
+
+def _rows(text, at):
+    """The fields of the object at text[at] (text is JSON): [(name, where the field starts, where its value does, its
+    end)]."""
+    rows, row, depth = [], None, 0
+    for token in _TOKEN.finditer(text, at):
+        word = token[0]
+        depth -= word in '}]'
+        if (depth == 0 and word == '}') or (depth == 1 and word == ','):
+            rows += [tuple(row)] if row else []
+            row = None
+            if depth == 0:
+                break
+        elif depth and row and word != ':':
+            row[2:] = [row[2] or token.start(), token.end()]
+        elif depth and not row:
+            row = [json.loads(word), token.start(), 0, 0]
+        depth += word in '{['
+    return rows
+
+
+def _whole_numbers(value):
+    """Every number from 1 to 255 in a JSON value, at any depth."""
+    if isinstance(value, (dict, list)):
+        return {n for v in (value.values() if isinstance(value, dict) else value) for n in _whole_numbers(v)}
+    return {int(value)} if type(value) in (int, float) and 1 <= value <= 255 and value == int(value) else set()
+
+
 def _read_state(data):
-    """(numbers, skipped) of state.json, whole and of this version (a missing one: empty); None: damaged, or newer."""
+    """state.json, whole and of this version (a missing one: empty), as (its text, {part: [_rows]} of the file (None) and
+    of its numbers and skipped, the slots that no other mod may have, the mods it skips); None: damaged, or newer. A
+    later version may add fields and entries of another form (Open-XY's docs/loadable-standard.md): any of the numbers
+    there may be held, in every pool. A value that a known field can't have is damage."""
     if data is None:
-        return {}, {}
+        data = b'{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n},\n"skipped": {\n}}\n'
     value = _json_object(data) if len(data) <= MAX_SETTINGS else None
     if value is None or value.get('schema') != 'open-xy.state' or value.get('schema_version') != 1:
         return None
     held, skipped = value.get('numbers', {}), value.get('skipped', {})
     if not _within_limits(value) or not isinstance(held, dict) or not isinstance(skipped, dict):
         return None
-    if not all(MOD_ID.fullmatch(i) for i in (*held, *skipped)):
+    text = data.decode('utf-8-sig')
+    rows = {None: _rows(text, text.index('{')), 'numbers': [], 'skipped': []}
+    rows |= {name: _rows(text, at) for name, _, at, _ in rows[None] if name in rows}
+    if [len(value), len(held), len(skipped)] != [len(fields) for fields in rows.values()]:  # a name given twice
         return None
-    numbers = {i: _numbers(entry) for i, entry in held.items()}
-    for skip in skipped.values():
-        if not isinstance(skip, dict) or not re.fullmatch(r'[0-9a-f]{8}', str(skip.get('crc32'))):
+    slots, others, skips = [], set(), set()
+    for mod_id, entry in held.items():
+        if _known(entry, NUMBER_FIELDS) is None:
             return None
-        if not re.fullmatch(r'[a-z0-9-]{1,23}', str(skip.get('reason'))):
+        numbers = _numbers(entry) if MOD_ID.fullmatch(mod_id) else None
+        slots += _taken(numbers) if numbers else ()
+        others |= _whole_numbers({k: v for k, v in entry.items() if k not in NUMBER_FIELDS} if numbers else entry)
+    for mod_id, skip in skipped.items():
+        known = _known(skip, SKIP_FIELDS)
+        if known is None:
             return None
-    if None in numbers.values() or len(numbers) > MAX_HELD or len(skipped) > MAX_SKIPPED:
+        if len(known) == len(SKIP_FIELDS) and MOD_ID.fullmatch(mod_id):
+            skips.add(mod_id)
+    if len(slots) > 2 * MAX_HELD or len(skips) > MAX_SKIPPED or len(set(slots)) != len(slots):
         return None
-    slots = [slot for n in numbers.values() for slot in _taken(n)]
-    return (numbers, skipped) if len(set(slots)) == len(slots) else None
+    return text, rows, {*slots, *((pool, n) for pool in ('engine', 'player', 'page') for n in others)}, skips
+
+
+def _state_whole(data):
+    """Whether data is state.json whole, of this version or a newer one."""
+    value = _json_object(data)
+    version = value.get('schema_version') if value and value.get('schema') == 'open-xy.state' else None
+    return (type(version) is int and version > 1) or _read_state(data) is not None
 
 
 def seed_state(existing, numbers, unskip=False):
-    """state.json with each mod's numbers in it as well, as the loader writes it, or None: nothing to add, or existing is
-    damaged or a newer version. A mod that has numbers there keeps them. One without a page of its own, or whose page
-    another mod has, gets a free one; one whose number another mod has gets its own from the loader. unskip: the mods it
-    skips after a crash are no longer skipped."""
+    """state.json with each mod's numbers in it as well, or None: nothing to add, or existing is damaged or a newer
+    version. The rest of its text stays as it stands. A mod that has an entry there keeps it. One without a page of its
+    own, or whose page another mod has, gets a free one; one whose number another mod has gets its own from the loader,
+    as all do when the file would be more than Open-XY reads. unskip: the mods it skips after a crash are no longer
+    skipped."""
     state = _read_state(existing)
     if state is None:
         return None
-    held, skipped = state
-    used = {slot for n in held.values() for slot in _taken(n)}
-    before = len(held)
+    text, rows, used, skips = state
+    held = {name for name, *_ in rows['numbers']}
+    added = []
     # Pages of their own first, so that none of them is given away
     for mod_id, own in sorted(numbers.items(), key=lambda item: (item[1][2] is None, item[0])):
         if own[2] is None or ('page', own[2]) in used:
             own = (*own[:2], _free_page(mod_id, used))
-        if own[2] and mod_id not in held and len(held) < MAX_HELD and not used.intersection(_taken(own)):
-            held[mod_id] = own
+        if own[2] and mod_id not in held and len(held) + len(added) < MAX_HELD and not used.intersection(_taken(own)):
+            added.append('  "%s": {"%s": %d, "page": %d}' % (mod_id, *own))
             used.update(_taken(own))
-    if len(held) == before and not (unskip and skipped):
+    if not added and not (unskip and skips):
         return None
-    if unskip:
-        skipped = {}
-    rows = ['  "%s": {"%s": %d, "page": %d}' % (i, *n) for i, n in sorted(held.items())]
-    skips = [
-        '  "%s": {"crc32": "%s", "reason": "%s"}' % (i, s['crc32'], s['reason']) for i, s in sorted(skipped.items())
-    ]
-    text = '{"schema": "open-xy.state", "schema_version": 1,\n"numbers": {\n%s},\n"skipped": {\n%s}}\n'
-    return (text % tuple(',\n'.join(lines) + '\n' * bool(lines) for lines in (rows, skips))).encode()
+    at = {name: (start, end) for name, _, start, end in rows[None]}
+    edits = []  # (from, to, what takes its place)
+    if unskip and skips:
+        left = ['  ' + text[start:end] for name, start, _, end in rows['skipped'] if name not in skips]
+        edits.append((*at['skipped'], '{\n' + ',\n'.join(left) + '\n' * bool(left) + '}'))
+    lines = ',\n'.join(sorted(added))
+    if added and rows['numbers']:
+        edits.append((rows['numbers'][-1][3],) * 2 + (',\n' + lines,))
+    elif added and 'numbers' in at:
+        edits.append((*at['numbers'], '{\n' + lines + '\n}'))
+    elif added:
+        edits.append((rows[None][-1][3],) * 2 + (',\n"numbers": {\n' + lines + '\n}',))
+    for start, end, new in sorted(edits, reverse=True):
+        text = text[:start] + new + text[end:]
+    data = text.encode()
+    if added and _read_state(data) is None:
+        return seed_state(existing, {}, unskip)
+    return data
 
 
 def _previous(path):
@@ -297,7 +373,7 @@ def keep_numbers(dev, numbers, unskip=False):
     dropped (a project whose machine has none loses that track's sound when it is next saved), and a newer version's file
     stays as it is: the loader reads the numbers in it. (ok, line)."""
     if numbers or unskip:
-        stored, base, copied = _contract(dev, STATE, lambda data: _read_state(data) is not None)
+        stored, base, copied = _contract(dev, STATE, _state_whole)
         if stored is None and _read(dev, STATE_DAMAGED) is not None:
             return True, ''
         seeded = seed_state(base, numbers, unskip)

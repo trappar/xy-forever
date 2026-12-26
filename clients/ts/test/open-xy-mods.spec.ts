@@ -204,7 +204,7 @@ test('state.json: numbers from the layout only for mods without any, in the text
     [
       state('  "karplus": {"engine": 7, "page": 84}\n', skip),
       state(
-        `${chords},\n${grit},\n${halo},\n  "karplus": {"engine": 7, "page": 84},\n${pingpong},\n` +
+        `  "karplus": {"engine": 7, "page": 84},\n${chords},\n${grit},\n${halo},\n${pingpong},\n` +
           `  "sift": {"engine": 255, "page": 158},\n${zed}\n`,
         skip,
       ),
@@ -247,6 +247,60 @@ test('state.json: numbers from the layout only for mods without any, in the text
     cases.map(([existing]) => existing && toHex(existing)),
   );
   expect(unskip).toEqual(again);
+});
+
+test('state.json with what a later Open-XY may add: written back as it stands, its numbers given to no mod', () => {
+  const machines = {
+    ape: { engine: 30, page: 100 }, // there, of another form
+    bat: { engine: 31, page: 101 },
+    cat: { engine: 90, page: 102 }, // a number of an entry of another form
+    dog: { player: 91, page: 103 }, // of a field that is not known
+    eel: { effect: 32, page: 92 }, // its page is: a free one
+  };
+  const ids = Object.keys(machines);
+  const held =
+    '{ "ape" : {"bank": [90, {"x": 92}]},\n "karplus": {"engine": 7, "page": 84, "later": {"n": 91, "s": "}\\", 31"}},' +
+    '"Not an ID": 1.50, "two": {"engine": 8, "effect": 9, "page": 85}, "bare": {"player": 3}';
+  const skips = '"mine": "always", "part": {"reason": "old", "z": 1e2}';
+  const file = (numbers: string, skipped: string) =>
+    `{"note": 12345678901234567890, "schema_version": 1, "schema": "open-xy.state",\t"numbers": ${numbers} },\n` +
+    `"skipped": {${skipped}} , "more": {"numbers": {"bat": 1}, "list": [ 1.0,2 ]}}\n\n`;
+  const crash = '"moth": {"crc32": "0012abcd", "reason": "too-old", "at": 5}, ';
+  const added = ',\n  "bat": {"engine": 31, "page": 101},\n  "eel": {"effect": 32, "page": 103}';
+  const plain = (rest: string) => `{"schema": "open-xy.state", "schema_version": 1${rest}}`;
+  const wide = `, "numbers": {}, "text": "${'x'.repeat(32 * 1024 - 240)}"`;
+  const cases: [string, string | null, string | null][] = [
+    [file(held, crash + skips), file(held + added, crash + skips), file(held, `\n  ${skips.replace(', ', ',\n  ')}\n`)],
+    [file(held + added, skips), null, null],
+    [plain(''), plain(`,\n"numbers": {\n${added.slice(2)}\n}`), null],
+    // more than Open-XY reads: no number is added, and what it skips can still go
+    [plain(wide), null, null],
+    [plain(`${wide}, "skipped": {${crash.slice(0, -2)}}`), null, plain(`${wide}, "skipped": {\n}`)],
+    // a value that a known field can't have is damage
+    ...['{"engine": 0, "later": 1}', '{"page": "84"}', '{"engine": 7, "player": 256, "page": 84}'].map(
+      (entry): [string, null, null] => [plain(`, "numbers": {"a": ${entry}}`), null, null],
+    ),
+    [plain(', "skipped": {"a": {"crc32": 5}}'), null, null],
+    [plain(', "numbers": {"a": {"x": 1}, "a": {"x": 2}}'), null, null],
+  ];
+  // (cat and dog get no number: the loader gives them theirs; the third case has nothing in the way)
+  cases[2]![1] = plain(
+    `,\n"numbers": {\n${Object.entries(machines)
+      .map(([id, n]) => `  "${id}": ${JSON.stringify(n).replaceAll(':', ': ').replaceAll(',', ', ')}`)
+      .join(',\n')}\n}`,
+  );
+  const text = (data: Uint8Array | null) => data && new TextDecoder().decode(data);
+  const numbers = layoutNumbers(machines, ids);
+  const mine = cases.map(([was]) => [text(seedState(utf8(was), numbers)), text(seedState(utf8(was), new Map(), true))]);
+  expect(mine).toEqual(cases.map(([, seeded, unskipped]) => [seeded, unskipped]));
+  const theirs = python(
+    'd = json.load(sys.stdin)\n' +
+      'n = m.layout_numbers(d["machines"], d["ids"])\n' +
+      'text = lambda s: s and s.decode()\n' +
+      'print(json.dumps([[text(m.seed_state(c.encode(), n)), text(m.seed_state(c.encode(), {}, True))] for c in d["cases"]]))',
+    { machines, ids, cases: cases.map(([was]) => was) },
+  );
+  expect(theirs).toEqual(mine);
 });
 
 test('settings.json read: the mods on; missing, damaged, newer', () => {

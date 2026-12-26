@@ -108,7 +108,8 @@ function settled({ mods, numbers }) {
   if (mods.held || mods.settings.state === 'newer') return false;
   if (!numbers) return true;
   try {
-    return !Object.keys(JSON.parse(new TextDecoder().decode(numbers)).skipped ?? {}).length;
+    const { skipped = {} } = JSON.parse(new TextDecoder().decode(numbers));
+    return !Object.values(skipped).some((skip) => skip?.crc32 && skip.reason); // (a later version's own stay)
   } catch {
     return false;
   }
