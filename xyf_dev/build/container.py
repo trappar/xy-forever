@@ -27,7 +27,9 @@ PRIVATE = '/tmp/private'
 OUT = PRIVATE + '/out'
 CACHE = 'xyf-uv-cache'
 PASSED = ('XYF_NO_DEVICE',)  # the environment a run inside keeps from the host (the rest is the image's)
-SYNC = 'uv sync --locked --no-group native --quiet && exec uv run --no-sync "$@"'
+# One sync at a time in a checkout: two first runs at once would share a half-made venv, which uv refuses. The lock is
+# beside the venv, never in it: uv makes a venv only in an empty folder.
+SYNC = 'flock build/container-venv.lock uv sync --locked --no-group native --quiet && exec uv run --no-sync "$@"'
 PULL = 'Docker could not pull the build image %s: check your network, then run the command again.'
 
 
