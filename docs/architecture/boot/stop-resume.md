@@ -2,8 +2,8 @@
 
 Part of [boot architecture](../boot.md).
 
-The boot plan ([convergence](convergence.md)) runs its steps in order: the content pack steps, the
-content switch, the record and the fingerprint. STOP (or m1) on the progress screen stops the running step at once and the
+The boot plan ([convergence](convergence.md)) runs its steps in order: the content pack steps, the mods to switch
+(Open-XY's `settings.json`, one write), the content switch, the record and the fingerprint. STOP (or m1) on the progress screen stops the running step at once and the
 menu stays. What is done stays done.
 
 ## The plan's record
@@ -38,7 +38,7 @@ menu start does not resume it, and a plain power-on converges the default as usu
   failure the delete marks are still saved: a marked pack with records and no folder is deleted on; one whose
   `.tfw` was turned on and is used up is the new copy, and stays.
 - **The content set** (a base's `content.sha256`): its reading ends, and the next plan reads it again (one pass).
-- **Installing content, saving**: these go on to the plan's end. Then the menu stays, with no boot. The bottom line says so.
+- **Switching mods, installing content, saving**: these go on to the plan's end. Then the menu stays, with no boot. The bottom line says so.
 
 The startup sweep keeps `tmp/pkg-r-*` (with its records) only while the plan's record says
 running, and skips the idle blob collector on that start. Every other start removes them as leftovers.

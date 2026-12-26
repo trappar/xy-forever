@@ -8,11 +8,11 @@
 #include "menu/usb_menu_open_xy.hpp"
 namespace usb_service {
 // the saved inputs over USB (mods_io config_view, config_set); a build without the menu's state: unsupported.
-// There are no mods: CONFIG_GET reports none, and CONFIG_SET takes an empty selection only. CONFIG_GET: u32 version. Reply: u32 status, version, record, count, flags, saving, base NUL,
-// generation NUL, the mods= line. CONFIG_SET: u32 version, u32 flags, mods NUL, SHA-256 of every byte before it.
+// Version 1 has no mods: CONFIG_GET reports none, and CONFIG_SET takes an empty selection only. CONFIG_GET: u32
+// version. Reply: u32 status, version, record, count, flags, saving, base NUL, generation NUL, the mods= line. CONFIG_SET: u32 version, u32 flags, mods NUL, SHA-256 of every byte before it.
 // Reply: u32 status, u32 version, the reason (refused). Version 2: CONFIG_GET's mods line ends
-// in NUL and the pack inputs follow (the record's packs= and deleted= lines); CONFIG_SET has base NUL before
-// mods and packs NUL after it (config_set_packs).
+// in NUL (Open-XY's mods to switch at the next boot: mods_io mod_switches) and the pack inputs follow (the record's
+// packs= and deleted= lines); CONFIG_SET has base NUL before mods and packs NUL after it (config_set_packs), or mods alone, packs empty (config_set_mods).
 void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 version = length == 4 ? P::get32(payload) : 0;
     U32 code = length != 4 ? P::s_bad_request : version != 1 && version != 2 ? P::s_unsupported : P::s_ok;
@@ -33,9 +33,8 @@ void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
         for (U32 i = 0; texts[k][i] && i != 31; ++i) p[at++] = uint8_t(texts[k][i]);
         p[at++] = 0;
     }
-    const U32 mods_max = version == 2 ? 2047u : 2048u;
-    for (U32 i = 0; i != v.mods_bytes && i != mods_max; ++i) p[at++] = uint8_t(v.mods[i]);
-    if (version == 2) {
+    if (version == 2) { // (version 1 had the mods XY Forever built)
+        for (U32 i = 0; i != v.mods_bytes && i != 2047; ++i) p[at++] = uint8_t(v.mods[i]);
         p[at++] = 0;
         for (U32 i = 0; v.packs[i] && i != 1023; ++i) p[at++] = uint8_t(v.packs[i]);
     }
@@ -71,6 +70,9 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     const char* const text = reinterpret_cast<const char*>(payload);
     if (code == P::s_ok && version == 1)
         code = xy_forever::mods_io::config_set(P::get32(payload + 4), text + mods, reason);
+    else if (code == P::s_ok && text[mods]) // Open-XY's mods switched: the packs stay as saved
+        code = text[packs] ? U32(P::s_bad_request) :
+                             xy_forever::mods_io::config_set_mods(P::get32(payload + 4), text + mods, reason);
     else if (code == P::s_ok)
         code = xy_forever::mods_io::config_set_packs(P::get32(payload + 4), text + base, text + mods, text + packs,
                                                      reason);
@@ -339,11 +341,8 @@ uint32_t settings_saving() {
     if (settings_job || (settings_due == 1 && settings_marks())) return 1;
     return settings_due == 2 ? 2u : 0u;
 }
-bool settings_waiting() { return (settings_due == 1 && !settings_job && settings_marks()) || open_xy_waiting(); }
-void settings_now() {
-    settings_left = 1;
-    open_xy_now();
-}
+bool settings_waiting() { return settings_due == 1 && !settings_job && settings_marks(); }
+void settings_now() { settings_left = 1; }
 bool settings_view(xyf::menu::State& s, const char*& line) {
     using xyf::menu::Screen;
     settings_load(); // once A serves (one bounded read)

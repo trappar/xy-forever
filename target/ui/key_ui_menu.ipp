@@ -277,6 +277,7 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
     // action runs here, or the active workspace or firmware.version does not match the default: converge first
     if (action == uint32_t(Action::continue_boot) &&
         (xy_forever::mods_io::unsaved() || xy_forever::usb_menu::content_reading() || // (saved pack changes not known)
+         (*xy_forever::mods_io::mod_switches() && !xy_forever::usb_menu::open_xy_mods()) || // (nor the mods')
          xy_forever::mods_io::workspace_mismatch() || xy_forever::mods_io::version_mismatch()))
         action = uint32_t(Action::apply);
     const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::apply) ||
@@ -295,6 +296,10 @@ Pass action_step(Result& r, Menu& m, bool lost, uint32_t action) {
                 XYF_SIM_LOG("menu: boot waits for a save");
                 boot_waits = action;
             } else m.status = busy;
+            return pass_next;
+        }
+        if (app.mods_edited) { // a mod turned in this pass: its switch saved first (settings_step)
+            boot_waits = action;
             return pass_next;
         }
         if (xy_forever::usb_menu::settings_waiting()) { // a setting saved now, in this boot

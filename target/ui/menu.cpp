@@ -284,9 +284,7 @@ Action content_key(State& s, uint32_t k) {
 // The selected mod turned on or off, or why not. Its file's own problem stops turning it on only.
 Action mod_turn(State& s, open_xy::Row& r, bool to) {
     s.mods_line = 0;
-    if (open_xy::fixed(*s.mods))
-        s.mods_line = s.mods->settings == open_xy::s_newer ? "Open-XY's settings are from a newer version." :
-                                                             "Open-XY's settings can't be read.";
+    if (open_xy::fixed(*s.mods)) s.mods_line = mods_fixed_line(*s.mods);
     else if (to && r.problem)
         s.mods_line = open_xy::problem(*s.mods, s.mods->list[s.mods_selected], false, s.mods_text);
     else {
@@ -349,7 +347,7 @@ namespace {
 Action boot(State& s) {
     if (s.shift_held && !applies(s)) return Action::none;
     if (s.undo_offer) return Action::undo; // the status line's offer comes first
-    if (!s.shift_held && !s.pending && !s.unchosen) return Action::continue_boot;
+    if (!s.shift_held && !s.pending && !s.unchosen && !s.mods_edited) return Action::continue_boot;
     s.note = s.refusal_disk; // refused up front, nothing starts
     return s.note ? Action::redraw : s.shift_held ? Action::apply_stay : Action::apply;
 }

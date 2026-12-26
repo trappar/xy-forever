@@ -43,7 +43,7 @@ What `/yaffs2/content/` holds (`content-state.json`) and how a content switch ch
 inputs: the base and the content packs. Readers take `config.json`, else the `config.json.old` a cut in 0.5.0 left. An
 unreadable or unsupported selected record stops convergence and saving.
 
-A pick on the Firmware page or a pack change saves at a quiet moment. The USB `config.set` and
+A pick on the Firmware page, a pack change or a mod switched saves at a quiet moment. The USB `config.set` and
 `config.startup` commands save the same inputs. A write that fails is tried again at the next quiet moment, three
 writes in all; then `config.get` reports it failed until the next change or a boot writes it (settings.json the same:
 `settings.get`). One rename [replaces the record](native-json/device-records.md#replacement).
@@ -52,13 +52,14 @@ Continue converges to the saved inputs (`target/boot/converge.hpp`, run by `mods
 switches content if it differs. After the switch it publishes the record and commits the default via
 `config_store`. First it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
 (`target/content/pack_plan.hpp`, run by `usb_menu_pack_plan.cpp`): delete, free space, take over (a pack in
-`desired.off`), unlink, link, import.
+`desired.off`), unlink, link, import. Then, when the firmware it starts loads mods, it makes the switches in
+`desired.mod_switches` in Open-XY's `settings.json` ([mod files](../operating/open-xy-zip.md#mod-files)).
 `job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
 has a `plan:` line per step.
 
 The menu's changes list (`target/boot/changes.hpp`) compares the saved base with the library's default (a
 firmware change is its own row), and the saved pack inputs with the packs on the device (the boot plan's own pack
-steps). Anything else the plan of the saved inputs would do (a content switch, say) is one "other changes: apply"
+steps), and the mods to switch while such a firmware is the startup one. Anything else the plan of the saved inputs would do (a content switch, say) is one "other changes: apply"
 row.
 
 Convergence writes `converged.json` when its fingerprint differs. A plain power-on that finds the same

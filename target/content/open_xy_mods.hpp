@@ -20,9 +20,9 @@ static const uint32_t no_row = 0xffffu;
 enum Flag : uint8_t {
     f_file = 1,     // a file in modules/ (else a row only the records name: never listed)
     f_on = 2,       // on, as the page shows it
-    f_saved = 4,    // on in settings.json as last read or written
+    f_saved = 4,    // on in settings.json as last read or written; f_on differs: a switch for the next boot
     f_sent = 8,     // on in the text being written
-    f_was = 16,     // on at Open-XY's last start; before its first, on in settings.json as a computer last left it
+    f_was = 16,     // on at Open-XY's last start
     f_crc = 32,     // crc is known
     f_seen = 64,    // met by the listing that runs
     f_head = 128    // its header and manifest are read
@@ -79,8 +79,8 @@ void list_end(Table& t);
 bool head(Row& r, const uint8_t* data, uint32_t n, uint32_t& at, uint32_t& bytes);
 void manifest(Row& r, const char* text, uint32_t n);
 void unread(Row& r); // the file can't be read
-// settings.json's text (n 0: missing). Changes not saved yet stay. With no status
-// read, a mod it has turned since the last read (all of them, the first time) was as it says: no change to show. settings_unread: it can't be read (every change goes).
+// settings.json's text (n 0: missing). Switches not made in it yet stay, but in a newer one. settings_unread: it can't be
+// read (every switch goes).
 void read_settings(Table& t, const char* text, uint32_t n);
 void settings_unread(Table& t);
 bool settings_whole(const char* text, uint32_t n); // settings to go by: neither missing nor damaged
@@ -91,6 +91,12 @@ uint32_t edit_settings(Table& t, const char* text, uint32_t n, char* out, uint32
 void saved(Table& t); // the text edit_settings made is written
 // The changes not saved yet put back (additions: only the mods turned on).
 void put_back(Table& t, bool additions);
+// The switches not made in settings.json yet as text, "+halo,-dust" (on, off): how config.json and USB have them.
+// switches: t's, into out; false: they don't fit, or an ID can't be in the text. A mod without a file has none (its
+// switch goes). switch_mods: the mods text names switched, any other as it is.
+static const uint32_t switches_bytes = 2048; // the text and its NUL
+bool switches(Table& t, char* out);
+void switch_mods(Table& t, const char* text);
 bool unsaved(const Table& t);
 uint32_t count_on(const Table& t); // the listed mods that are on
 // status-audio.json (role 0) or status-gui.json (1); n 0: none. status_end after both: what was on.

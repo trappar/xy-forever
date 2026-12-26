@@ -254,7 +254,7 @@ TEST_CASE("the last start: what was on, why a mod did not load") {
     const std::string all = wrap("{\"ape\":{\"enabled\":true},\"bat\":{\"enabled\":true}}");
     m.settings(all);
     statuses(m, "");
-    CHECK((!m->has_status && !unchanged(*m) && was(m["ape"]) && m.told("ape").empty()));
+    CHECK((!m->has_status && !unchanged(*m) && !was(m["ape"]) && m.told("ape").empty()));
     const std::string crc = ",\"crc32\":\"11223344\"", none = ",\"crc32\":\"00000000\"",
                       other = ",\"crc32\":\"99999999\"";
     const auto row = [](const char* id, const std::string& rest) {
@@ -331,35 +331,33 @@ TEST_CASE("the records that keep every mod off") {
     CHECK(m.told("ape") == held_line);
 }
 
-TEST_CASE("before Open-XY's first start a change is what the menu turned") {
+TEST_CASE("the switches not made yet, as text and back") {
     Mods m;
     for (const char* id : {"ape", "bat", "cow"}) file(m, id, package(manifest(id)));
     list_end(*m);
-    const auto changed = [&] {
-        std::string ids;
-        for (uint32_t i = 0; i != m->count; ++i)
-            if (on(m->rows[i]) != was(m->rows[i])) ids += m->rows[i].id[0];
-        return ids;
-    };
-    std::string now = wrap("{\"ape\":{\"enabled\":true},\"bat\":{\"enabled\":true}}");
+    const std::string now = wrap("{\"ape\":{\"enabled\":true},\"bat\":{\"enabled\":true},\"gone\":{\"enabled\":true}}");
     m.settings(now);
-    statuses(m, "");
-    CHECK(changed().empty()); // installed, no more
-    turn(m["ape"], false);
-    turn(m["cow"], true);
-    CHECK(changed() == "ac");
-    m.settings(now); // read again to save
-    now = m.edit(now);
-    saved(*m);
-    CHECK(changed() == "ac");
-    m.settings(now); // read again after a computer added a file: the menu's changes stay
-    statuses(m, "");
-    CHECK(changed() == "ac");
-    m.settings(wrap("{\"cow\":{\"enabled\":true},\"dog\":{\"enabled\":true}}")); // a computer turned bat off, dog on
-    CHECK(changed() == "ac");
-    CHECK((!was(m["bat"]) && was(m["dog"]) && was(m["ape"])));
-    statuses(m, status("\"bat\":{\"state\":\"active\",\"reason\":0}")); // a start: compared with that from now on
-    CHECK(changed() == "bcd");
-    m.settings(wrap("{}"));
-    CHECK(changed() == "b");
+    static char out[switches_bytes];
+    const auto text = [&] { return switches(*m, out) ? std::string(out) : std::string("none fits"); };
+    CHECK(text() == "");
+    switch_mods(*m, "-ape,+cow,+bat,-gone,+never,,x,+"); // bat is on; gone and never have no file
+    CHECK((!on(m["ape"]) && on(m["cow"]) && on(m["bat"])));
+    CHECK(text() == "-ape,+cow");
+    m.settings(now); // read again: they stay
+    CHECK(text() == "-ape,+cow");
+    m.settings(wrap("{\"bat\":{\"enabled\":true}}")); // a computer turned ape off: no switch any more
+    CHECK(text() == "+cow");
+    turn(m["cow"], false);
+    CHECK((text() == "" && !unsaved(*m)));
+    switch_mods(*m, "+ape");
+    m.settings(wrap("{}", ",\"schema_version\":2")); // damaged: starts afresh, the switch stays
+    file(m, "a,b", package(manifest("a,b")));
+    list_end(*m);
+    if (row_of(*m, "a,b", 3, false) != no_row) {
+        turn(m["a,b"], true);
+        CHECK(text() == "none fits");
+        turn(m["a,b"], false);
+    }
+    put_back(*m, false);
+    CHECK(text() == "");
 }

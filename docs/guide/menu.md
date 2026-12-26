@@ -101,8 +101,9 @@ are meanwhile. For a build added before XY Forever noted that, the row shows onc
 On a kind's own page, the mods are on knob 1 and their switches on knob 2. A mod you turn off under **on only** stays
 listed until you pick another kind.
 
-A change is saved by itself and nothing restarts: Open-XY loads it the next time it starts. Until then the mod has an
-orange dot, its kind too, and a row on **changes**. Mods added before Open-XY's first start don't count as changes.
+A switch waits for the next boot, as a pack's does: until then the mod has an orange dot, its kind too, and a row on
+**changes**, where you can undo it; turning the mod back does the same. If the startup firmware can't load mods, the
+switch waits until one that can starts.
 
 A mod that is on but wasn't loaded the last time Open-XY started says **didn't load**, and a damaged or misnamed file
 says **bad file**; the mod's page says why. A bad file can't be turned on.
