@@ -9,13 +9,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
-import { advance, control, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
+import { advance, control, findSimulator, simOpener, startAll } from 'xy-forever/test/simulators.ts';
+import type { SimInfo } from 'xy-forever/test/simulators.ts';
 import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from 'xy-forever/test/open-xy-build.ts';
-import { protocol as v1 } from 'xy-forever';
+import { Client, addOpenXyFirmware, parseOpenXyZip, sendMods, setStartup, protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
 import * as files from '../scripts/files-steps.ts';
 
-/** A page's link; Content's name goes on with its packs on ("Content 0 of 0 packs on"). */
+/** A page's link; the name of one with a count goes on with it ("Content 0 of 0 packs on"). */
 const nav = (page: Page, name: string): Locator =>
   page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: new RegExp(`^${name}\\b`) });
 
@@ -25,6 +26,7 @@ const state = process.env['XYF_SIM_STATE'] ?? join(found.sessions, `web-e2e-${pr
 let stopSim: (() => Promise<void>) | undefined;
 let simPort = 0; // the simulator's USB endpoint: a port it holds (simulators.ts)
 let simRoot = ''; // its /yaffs2 folder
+let sim: SimInfo;
 let simControl = 0; // its control port: its clock moved on (advance)
 let browser: Browser | undefined; // the project's Chrome (playwright.config.ts: no real Web Serial)
 
@@ -33,6 +35,7 @@ test.beforeAll(async ({ browser: projectBrowser }) => {
   if (found.why) return;
   const started = await startAll(state, [['web', []]]);
   stopSim = started.stopAll;
+  sim = started.infos['web']!;
   simPort = started.infos['web']!.port;
   simRoot = started.infos['web']!.root;
   simControl = started.infos['web']!.control;
@@ -766,6 +769,75 @@ async function waitingSwitches(): Promise<string[]> {
   return desired.mod_switches ?? [];
 }
 
+/** Runs work on the simulator over a connection of its own, before a page has the link. */
+async function onDevice(work: (client: Client) => Promise<unknown>): Promise<void> {
+  const client = await Client.connect(simOpener(sim));
+  try {
+    await work(client);
+  } finally {
+    await client.close();
+  }
+}
+
+/** Adds an Open-XY that loads mods, which the site needs as the startup firmware to show Mods. */
+const LOADER = 'user-loader';
+const addLoader = (startup: boolean): Promise<void> =>
+  onDevice(async (client) => {
+    const loader = { 'settings.json': modSettings([]) };
+    const zip = openXyZip({ content: { 'op1_factory.json': '{"web":3}\n' }, loader });
+    await addOpenXyFirmware(client, await parseOpenXyZip(zip), { name: 'Loader' });
+    if (startup) await setStartup(client, LOADER);
+  });
+async function removeLoader(): Promise<void> {
+  await onDevice((client) => setStartup(client, 'opxy-121'));
+  rmSync(join(simRoot, 'xy-forever/firmware', LOADER), { recursive: true, force: true });
+}
+
+test('the sidebar counts the firmware and the mods on, and has Mods only while the startup firmware loads them', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const folder = join(simRoot, 'open-xy');
+  rmSync(folder, { recursive: true, force: true });
+  await addLoader(false);
+  await onDevice(async (client) => {
+    await sendMods(client, new Map(['dust', 'halo'].map((id) => [id, xymod(id, { name: id })])));
+    // one on without a file isn't counted
+    await client.writeFile('/yaffs2/open-xy/settings.json', modSettings(['dust', 'gone']));
+  });
+  const page = await newPage();
+  try {
+    // its address while OP-XY 1.2.1 starts: the Device page
+    await page.goto(appUrl(`manage/mods/?sim=${simPort}`));
+    await expect(page.getByTestId('startup')).toContainText('OP-XY 1.2.1', { timeout: 20_000 });
+    expect(new URL(page.url()).pathname).toBe('/manage/');
+    await expect(nav(page, 'Mods')).toHaveCount(0);
+
+    await nav(page, 'Firmware').click();
+    await expect(page.locator(`[data-firmware=${LOADER}]`)).toBeVisible();
+    const rows = await page.locator('[data-firmware]').count();
+    expect(rows).toBeGreaterThan(1);
+    await expect(nav(page, 'Firmware')).toHaveAccessibleName(`Firmware ${rows} firmwares`);
+    await expect(nav(page, 'Firmware')).toHaveText(`Firmware${rows}`);
+    const pick = (id: string) => page.locator(`[data-firmware="${id}"] label`).first().click();
+    await pick(LOADER);
+    await expect(nav(page, 'Mods')).toHaveAccessibleName('Mods 1 of 2 mods on');
+    await nav(page, 'Mods').click();
+    await page.getByRole('switch', { name: 'halo on' }).click(); // waits for the next boot
+    await expect(nav(page, 'Mods')).toHaveText('Mods2/2');
+    await expect.poll(waitingSwitches).toEqual(['+halo']);
+
+    await nav(page, 'Firmware').click();
+    await pick('opxy-121');
+    await expect(nav(page, 'Mods')).toHaveCount(0);
+    await page.goBack(); // to the Mods page
+    await expect(page.getByTestId('startup')).toBeVisible();
+    await expect(page.getByTestId('mods')).toHaveCount(0);
+  } finally {
+    await page.close();
+    await removeLoader();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('Mods: listed with why one did not load, switched for the next boot, added several at once', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const folder = join(simRoot, 'open-xy');
@@ -777,6 +849,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
   };
   const file = (name: string, data: Uint8Array) => ({ name, mimeType: '', buffer: Buffer.from(data) });
   rmSync(folder, { recursive: true, force: true });
+  await addLoader(true);
   const page = await newPage();
   try {
     await page.goto(appUrl(`?sim=${simPort}`));
@@ -909,6 +982,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     expect(readFileSync(settings).equals(newer)).toBe(true);
   } finally {
     await page.close();
+    await removeLoader();
     rmSync(folder, { recursive: true, force: true });
   }
 });
@@ -928,6 +1002,7 @@ test('Mods: one deleted, on or damaged, asks first and goes with its setting; a 
   const own = { note: 'keep', options: { dust: { tone: 4 } } };
   writeFileSync(join(folder, 'settings.json'), modSettings(['dust', 'halo'], own));
   writeFileSync(join(folder, 'state.json'), 'numbers');
+  await addLoader(true);
   const page = await newPage();
   try {
     await page.goto(appUrl(`?sim=${simPort}`));
@@ -979,6 +1054,7 @@ test('Mods: one deleted, on or damaged, asks first and goes with its setting; a 
     expect(readFileSync(join(folder, 'state.json'), 'utf8')).toBe('numbers');
   } finally {
     await page.close();
+    await removeLoader();
     rmSync(folder, { recursive: true, force: true });
   }
 });
@@ -1018,6 +1094,7 @@ test('Mods: the files an older Open-XY left in content/ are offered and removed,
   mkdirSync(aside, { recursive: true });
   for (const id of others) renameSync(join(library, id), join(aside, id));
   for (const [path, data] of Object.entries({ ...old, ...kept })) put(path, data);
+  await addLoader(true);
   const page = await newPage();
   try {
     await page.goto(appUrl(`?sim=${simPort}`));
@@ -1033,6 +1110,7 @@ test('Mods: the files an older Open-XY left in content/ are offered and removed,
     expect(existsSync(at('aux_presets/conductor'))).toBe(false);
   } finally {
     await page.close();
+    await removeLoader();
     for (const id of others) renameSync(join(aside, id), join(library, id));
     rmSync(aside, { recursive: true, force: true });
     for (const folder of ['aux_presets', 'presets/fm2op', 'dlc/a-pack', 'user/aux_presets'])

@@ -4,13 +4,29 @@
 import { MutationObserver, useQuery } from '@tanstack/react-query';
 import { installedMods, isXyfError, switchMods } from 'xy-forever';
 import type { Client, InstalledMods } from 'xy-forever';
-import { findOldMods, onAtLastStart } from 'xy-forever/app';
+import { findOldMods, loadsMods, onAtLastStart } from 'xy-forever/app';
 import type { OldModList } from 'xy-forever/app';
 import { device, queryClient } from '@/link/device.ts';
+import { useLibrary } from '@/manage/data.ts';
 import { reread, rereadStopped, showChange } from '@/manage/shown.ts';
 
-export const useMods = () =>
-  useQuery({ queryKey: ['mods'], queryFn: ({ signal }) => installedMods(device(), { signal }) });
+export const useMods = (enabled = true) =>
+  useQuery({ queryKey: ['mods'], enabled, queryFn: ({ signal }) => installedMods(device(), { signal }) });
+
+/** Whether the site has the Mods page: only while the startup firmware loads mods, as the menu's home has its row.
+ * undefined until that is read. */
+export function useModsPage(enabled = true): boolean | undefined {
+  const lib = useLibrary(enabled).data;
+  const startup = lib?.entries.find(({ id }) => id === lib.saved.base);
+  const mods = useMods(enabled && loadsMods(startup, undefined) !== false).data;
+  return lib && loadsMods(startup, mods?.files.length);
+}
+
+/** How many mods are on, of how many (the sidebar's count): the Mods page's switches, those waiting for the next boot too. */
+export const modsOn = ({ files, settings }: Pick<InstalledMods, 'files' | 'settings'>) => ({
+  on: files.filter(({ id }) => settings.on.has(id)).length,
+  total: files.length,
+});
 
 /** What Open-XY's old installs copied into content/: loaded only on the Mods page, after the mods. */
 export const oldModList = async (): Promise<OldModList> =>

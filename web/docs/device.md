@@ -72,6 +72,10 @@ Open-XY's loadable mods, from its own files in `/yaffs2/open-xy/` ([mod files](.
 `clients/ts/src/open-xy-installed.ts` reads, `open-xy-mods.ts` writes). Nothing is downloaded, and only
 a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, old mod files and a used `*.previous.json` are ever deleted.
 
+- **When it is there** (`useModsPage`, `loadsMods`): only while the startup firmware loads mods, by the rule of the menu's
+  home row (`loads_mods`): an Open-XY entry whose record says `loader: yes`, or says nothing while there are mod files.
+  It follows a new pick at once; its address leads to the Device page meanwhile. The sidebar counts the switches that are
+  on, of all (`modsOn`).
 - **The list** reads each package's header and manifest alone: one `file.read_stream` of 1 KiB, a second one when the
   manifest is longer. Names, kinds and versions are the manifest's; `0.0.0` is no version.
 - **The filters** (`MOD_FILTERS`) are the menu's, in its order and by its names. **On only** keeps a mod switched off
@@ -95,8 +99,6 @@ a mod you delete, `logs/starting.json`, `logs/starting-gui.json`, `crash.json`, 
   or skipped, or left out because Open-XY started without mods or its mod numbers are damaged. It is left out once the file's CRC-32 differs from the status's, and, for a reason that depends on the
   other mods (memory, a conflict), once any mod was switched or replaced. The status files don't say which build wrote
   them, so a reason stays after a switch to another Open-XY build until that one has started.
-- **No build to load them** (`loaderMissing`): the page asks for one while no Open-XY entry's record says `loader: yes`, unless
-  the last start left a status and a record that says nothing may be that build's.
 - **Every mod kept off** (`modsHeld`): `logs/starting.json` or `logs/starting-gui.json` (one for each processor) counts
   two unfinished starts or is damaged, or `crash.json` counts two crashes blamed on no mod. The first two end by
   themselves: once a start without mods has finished, the next one tries them. The button reads all three again and

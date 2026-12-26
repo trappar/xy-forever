@@ -1,7 +1,7 @@
 // The Mods page's filters (src/manage/mods.ts): the menu's names in its order, and what each lists.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MOD_FILTERS, modListed, modsInOrder } from '@/manage/mods.ts';
+import { MOD_FILTERS, modListed, modsInOrder, modsOn } from '@/manage/mods.ts';
 import type { ModFilter } from '@/manage/mods.ts';
 
 type Mod = Parameters<typeof modListed>[1];
@@ -34,6 +34,12 @@ it('sorted by kind as the filters are, then name; a kind not known and a file no
     ['drum', 'f'],
   ].map(([kind, name]) => ({ id: name, kind, name }) as Mod);
   expect(modsInOrder(files).map(({ name }) => name)).toEqual(['Y', 'z', 'f', 'd', 'c', 'e', 'b', 'a', 'B']);
+});
+
+it("the sidebar's count: the files whose switch is on, of all of them", () => {
+  const settings = { state: 'ok', on: new Set(['a_drum', 'a_synth', 'no_file']) } as const;
+  expect(modsOn({ files: mods, settings })).toEqual({ on: 2, total: mods.length });
+  expect(modsOn({ files: [], settings })).toEqual({ on: 0, total: 0 });
 });
 
 it("the names and their order are the menu's", () => {

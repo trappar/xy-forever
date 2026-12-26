@@ -245,12 +245,15 @@ export function onAtLastStart({ audio, gui }: Pick<InstalledMods, 'audio' | 'gui
   return rows ? new Set([...rows].filter(([, row]) => row.reason !== 22).map(([id]) => id)) : null;
 }
 
-/** Whether no firmware on the OP-XY is one that loads mods. started: a loader has left its status. An entry that doesn't
- * say (added before its record could, or as a bare os.ldr) may be the one that did. */
-export function loaderMissing(bases: readonly Pick<BaseEntry, 'kind' | 'loader'>[], started: boolean): boolean {
-  const loaders = bases.filter(({ kind }) => kind === 'open-xy').map(({ loader }) => loader);
-  if (loaders.includes('yes')) return false;
-  return !started || (loaders.length > 0 && loaders.every((loader) => loader === 'no'));
+/** Whether firmware loads mods from files, by the menu's rule (target/ui/menu.hpp loads_mods): an Open-XY whose record
+ * says so; one whose record doesn't say (added before it could, or by xyf dev) while there are mod files. files: how
+ * many; undefined, not read yet, leaves that one undefined. */
+export function loadsMods(
+  firmware: Pick<BaseEntry, 'kind' | 'loader'> | undefined,
+  files: number | undefined,
+): boolean | undefined {
+  if (firmware?.kind !== 'open-xy' || firmware.loader === 'no') return false;
+  return firmware.loader === 'yes' || (files === undefined ? undefined : files > 0);
 }
 
 /** The loader's reasons for a damaged file. */
