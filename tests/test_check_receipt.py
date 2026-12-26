@@ -195,6 +195,48 @@ class CheckReceiptTests(unittest.TestCase):
         self.assertEqual(steps[0]['cmd'][1:], ['run', '--quiet', 'web-test'])
         self.assertEqual(C.js_steps(C.argparse.Namespace(js=False), self.root), [])  # unchanged on main
 
+    def check_web_steps(self, *flags):
+        # Run the gate with just the web steps, stubbed, keeping the receipt lookup and log local.
+        def steps(args, root, tree):
+            return [ok(s['name']) for s in C.js_steps(args, root) + C.e2e_steps(args, root)]
+
+        with (
+            mock.patch.object(C, 'standard_steps', steps),
+            mock.patch.object(C.paths, 'SESSIONS', self.log.parent),
+            mock.patch.object(C.clean, 'prune_builds'),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(C.main(list(flags), self.root, self.checks), 0)
+        return out.getvalue()
+
+    def test_js_needs_both_web_steps_in_the_receipt(self):
+        (self.root / 'web').mkdir()
+        for previous in (ok('tests'), ok('web-e2e'), ok('web-test')):
+            self.run_check(previous)
+            self.assertIn('already passed', self.check_web_steps())  # unchanged, no --js
+            self.assertNotIn('already passed', self.check_web_steps('--js'))
+            status, text = self.confirm()
+            self.assertEqual(status, 0)
+            self.assertIn('web-test', text)
+            self.assertIn('web-e2e', text)
+        self.assertIn('already passed', self.check_web_steps('--js'))
+
+    def test_js_only_requires_the_web_steps_available_in_this_tree(self):
+        self.run_check(ok('tests'))
+        self.assertIn('already passed', self.check_web_steps('--js'))
+        (self.root / 'clients/ts').mkdir(parents=True)
+        self.run_check(ok('web-test'))
+        self.assertIn('already passed', self.check_web_steps('--js'))
+
+    def test_a_different_merge_base_can_require_more_steps_for_the_same_tree(self):
+        base = self.git('rev-parse', 'HEAD')
+        self.commit('web/a.ts', 'change on main')
+        self.run_check(ok('tests'))
+        self.assertIn('already passed', self.check_web_steps())
+        self.git('update-ref', 'refs/remotes/origin/main', base)
+        self.assertNotIn('already passed', self.check_web_steps())
+        self.assertIn('already passed', self.check_web_steps())
+
     def test_a_fresh_worktree_installs_node_modules_first(self):
         (self.root / 'pnpm-lock.yaml').write_text('lockfileVersion: 9\n')
         self.assertEqual(dev_tools.js_install(self.root)[1:], ['install', '--frozen-lockfile'])  # none installed
