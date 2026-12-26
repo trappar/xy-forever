@@ -1,5 +1,5 @@
 // Mods: Open-XY's loadable mods (.xymod files in open-xy/modules/), shared by every Open-XY build that loads them. A
-// switch is saved to open-xy/settings.json at once and Open-XY reads it at its next start; files added here are
+// switch waits for the next boot, or apply in the menu; files added here are
 // checked, sent and turned on; one deleted goes at once, so it asks first. A mod that is on and did not load at the last start says why (modProblems).
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -285,7 +285,7 @@ export default function ModsPage() {
           // always there: a line that came with the first switch would move the switches under the pointer
           files.length > 0 && (
             <p className="m-0 text-muted-foreground">
-              Changes are saved at once and show in <span className="text-primary">orange</span> until the next time
+              A changed switch shows in <span className="text-primary">orange</span> and takes effect the next time
               Open-XY starts.
             </p>
           )
