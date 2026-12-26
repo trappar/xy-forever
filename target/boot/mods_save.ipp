@@ -594,7 +594,7 @@ uint32_t pack_scan_step() {
         if (base_doomed(i)) {
             // Config has one delete list. A name shared by a pack and firmware is ambiguous.
             if (xpk::names_one(pk_actual, c->items[i].id))
-                return fail("A pack and a firmware share a name: undo the delete.");
+                return fail("Pack and firmware share a name: undo the delete.");
             if (c->items[i].flags & xyf::catalog::flag_pending) continue;
             if (i == c->default_index && !moving && sv.target[0]) { // boot once keeps the default
                 sv.held = 1;

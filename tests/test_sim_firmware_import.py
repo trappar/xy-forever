@@ -252,7 +252,7 @@ class FirmwareInbox(packs.PackSetup):
         (pack / 'manifest.json').write_text('{"folder":"opxy-126","name":"Unrelated"}')
         self.menu_again(startup_ready=True)
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
-        self.assertIn('A pack and a firmware share a name', self.stopped())
+        self.assertIn('Pack and firmware share a name', self.stopped())
         self.assertTrue((pack / 'manifest.json').exists())
         self.assertTrue(self.file.exists())
 
