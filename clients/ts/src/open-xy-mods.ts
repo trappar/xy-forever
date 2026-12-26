@@ -173,6 +173,16 @@ export function changeSettings(existing: Uint8Array | null, changes: ReadonlyMap
   return data;
 }
 
+/** existing without the entries of these mods (which turns them off); the rest, their options too, is kept. null: it has
+ * none of them. */
+function dropEntries(existing: Uint8Array | null, ids: readonly string[]): Uint8Array | null {
+  const { value } = parseSettings(existing);
+  const modules = value?.['modules'];
+  if (!isObject(modules) || !ids.some((id) => Object.hasOwn(modules, id))) return null;
+  const left = Object.fromEntries(Object.entries(modules).filter(([id]) => !ids.includes(id)));
+  return new TextEncoder().encode(`${JSON.stringify({ ...value, modules: left }, null, 1)}\n`);
+}
+
 const turnedOn = (ids: Iterable<string>): ReadonlyMap<string, boolean> => new Map([...ids].map((id) => [id, true]));
 /** changeSettings with every mod in ids turned on. */
 export const mergeSettings = (existing: Uint8Array | null, ids: Iterable<string>): Uint8Array | null =>
@@ -395,3 +405,21 @@ const SWITCHES = 60;
 /** Turns ids on in settings.json, after their packages (setMods). */
 export const enableMods = (client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<boolean> =>
   setMods(client, turnedOn(ids), options);
+
+/** Destructive: turns mods (by ID) off now, then deletes their files; one without a file is fine. A cut in between leaves
+ * mods that are off: call it again. Their options and the numbers in state.json stay, so old projects find a mod that
+ * comes back. Damaged settings turn no mod on and stay as they are. False: the settings are from a newer Open-XY and
+ * nothing was changed. */
+export async function removeMods(client: Client, ids: Iterable<string>, options: CallOptions = {}): Promise<boolean> {
+  const gone = [...ids];
+  const { from, copied } = await readStored(client, options);
+  if (parseSettings(from).state === 'newer') return false;
+  // a switch that waits to turn one on goes first: a file that comes back before the next boot would find it
+  const { mods: waiting } = await configGet(client, options);
+  const switched = gone.filter((id) => waiting.get(id));
+  if (switched.length) await switchMods(client, new Map(switched.map((id) => [id, false])), options);
+  const left = dropEntries(from, gone);
+  if (left) await writeContract(client, SETTINGS, left, copied, options);
+  for (const id of gone) await orMissing(client.deleteFile(`${MODULES}/${id}.xymod`, options), undefined);
+  return true;
+}

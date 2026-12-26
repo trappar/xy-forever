@@ -757,6 +757,15 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   await page.close();
 });
 
+/** The mods to switch at the next boot, as saved. */
+async function waitingSwitches(): Promise<string[]> {
+  await advance(simControl, 500); // the clock stands still
+  const config = join(simRoot, 'xy-forever/config.json');
+  if (!existsSync(config)) return []; // nothing saved yet
+  const { desired } = JSON.parse(readFileSync(config, 'utf8')) as { desired: { mod_switches?: string[] } };
+  return desired.mod_switches ?? [];
+}
+
 test('Mods: listed with why one did not load, switched for the next boot, added several at once', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const folder = join(simRoot, 'open-xy');
@@ -799,12 +808,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     await mods.getByRole('switch', { name: 'Halo on' }).click();
     await expect(mods.getByRole('switch', { name: 'Halo on' })).not.toBeChecked();
     await expect(row('dust').locator('[data-problem]')).toHaveCount(0);
-    const waiting = async () => {
-      await advance(simControl, 500); // the clock stands still
-      const config = readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8');
-      return (JSON.parse(config) as { desired: { mod_switches?: string[] } }).desired.mod_switches;
-    };
-    await expect.poll(waiting).toEqual(['-halo']);
+    await expect.poll(waitingSwitches).toEqual(['-halo']);
     expect(saved()).toMatchObject({ ...own, modules: { dust: { enabled: true }, halo: { enabled: true } } });
 
     // several files at once: the refused one says why, the others are added and on
@@ -826,7 +830,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     await show.getByRole('radio', { name: 'Drums' }).click();
     expect(await ids()).toEqual(['silt']);
     await expect(kinds).toHaveCount(0); // all one kind
-    await expect(row('silt').locator('td')).toHaveCount(1);
+    await expect(row('silt').locator('td')).toHaveCount(2); // the switch and Delete
     await page.keyboard.press('ArrowRight', { delay: 50 }); // (Radix picks while the key is down)
     await expect(show.getByRole('radio', { name: 'Samplers' })).toBeChecked();
     await expect(mods.getByTestId('mods-listed')).toHaveText('No mods of this kind.');
@@ -845,7 +849,13 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
       .getByTestId('drop-zone')
       .locator('input[type=file]')
       .setInputFiles([file('silt.xymod', silt)]);
-    await expect(mods.getByTestId('mods-status')).toHaveText('silt.xymod is on your OP-XY.');
+    // the OP-XY reads its mods again at a quiet moment before the switch that waited goes
+    await expect
+      .poll(async () => {
+        await advance(simControl, 500);
+        return mods.getByTestId('mods-status').textContent();
+      })
+      .toBe('silt.xymod is on your OP-XY.');
     await expect(show.getByRole('radio', { name: 'All' })).toBeChecked();
     await expect(mods.getByRole('switch', { name: 'Silt on' })).toBeChecked();
 
@@ -883,6 +893,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     const halos = mods.getByRole('switch', { name: 'Halo on' });
     await expect(halos).toBeChecked({ timeout: 20_000 });
     await expect(halos).toBeDisabled();
+    await expect(mods.getByRole('button', { name: 'Delete Halo' })).toBeDisabled();
     // dropped anywhere on the page
     const data = await page.evaluateHandle(
       (bytes) => {
@@ -896,6 +907,76 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     await expect(mods.getByTestId('mods-status')).toContainText('moth.xymod is on your OP-XY, but not turned on');
     await expect(row('moth')).toBeVisible();
     expect(readFileSync(settings).equals(newer)).toBe(true);
+  } finally {
+    await page.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('Mods: one deleted, on or damaged, asks first and goes with its setting; a failure says what is left', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const folder = join(simRoot, 'open-xy');
+  const at = (id: string) => join(folder, `modules/${id}.xymod`);
+  const saved = () => JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8')) as Record<string, unknown>;
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(join(folder, 'modules'), { recursive: true });
+  const dust = xymod('dust', { name: 'Dust', kind: 'effect' });
+  writeFileSync(at('dust'), dust);
+  writeFileSync(at('halo'), xymod('halo', { name: 'Halo' }));
+  writeFileSync(at('dust (1)'), dust); // misnamed: Dust too
+  writeFileSync(at('torn'), dust.slice(0, -16));
+  const own = { note: 'keep', options: { dust: { tone: 4 } } };
+  writeFileSync(join(folder, 'settings.json'), modSettings(['dust', 'halo'], own));
+  writeFileSync(join(folder, 'state.json'), 'numbers');
+  const page = await newPage();
+  try {
+    await page.goto(appUrl(`?sim=${simPort}`));
+    await nav(page, 'Mods').click({ timeout: 20_000 });
+    const mods = page.getByTestId('mods');
+    const ids = () => mods.locator('[data-mod]').evaluateAll((all) => all.map((tr) => tr.getAttribute('data-mod')));
+    const ask = page.getByRole('alertdialog');
+    const press = (name: string) => mods.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
+    await press('Dust');
+    await expect(ask).toContainText("Delete Dust?It's removed from your OP-XY. This can't be undone.");
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    expect(existsSync(at('dust'))).toBe(true);
+    await press('Dust');
+    await ask.getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(ids).toEqual(['halo', 'dust (1)', 'torn']);
+    expect(existsSync(at('dust'))).toBe(false);
+    expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: true } } });
+    expect(saved()['modules']).not.toHaveProperty('dust');
+    for (const [id, left] of [
+      ['dust (1)', ['halo', 'torn']],
+      ['torn', ['halo']],
+    ] as const) {
+      await expect(mods.getByRole('switch', { name: id === 'torn' ? 'torn on' : 'Dust on' })).toBeDisabled();
+      await press(`${id}.xymod`);
+      await expect(ask).toContainText(`Delete ${id}.xymod?`);
+      await ask.getByRole('button', { name: 'Delete' }).click();
+      await expect.poll(ids).toEqual(left);
+    }
+
+    // a switch that waits for the next boot goes with its mod
+    writeFileSync(at('dust'), dust);
+    await page.reload();
+    await mods.getByRole('switch', { name: 'Dust on' }).click({ timeout: 20_000 });
+    await expect.poll(waitingSwitches).toEqual(['+dust']);
+    await press('Dust');
+    await ask.getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(ids).toEqual(['halo']);
+    await expect.poll(waitingSwitches).toEqual([]);
+
+    // its file can't go (a folder has its name by now): off, still there, and the notice says both
+    rmSync(at('halo'));
+    mkdirSync(at('halo'));
+    await press('Halo');
+    await ask.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByTestId('notice')).toContainText(
+      "Halo is off, but couldn't be deleted. A folder, not a file.",
+    );
+    expect(saved()['modules']).toEqual({});
+    expect(readFileSync(join(folder, 'state.json'), 'utf8')).toBe('numbers');
   } finally {
     await page.close();
     rmSync(folder, { recursive: true, force: true });

@@ -112,8 +112,8 @@ After two starts it didn't finish, Open-XY starts once without mods; after two c
 off. The page says so, and mods that are on say **kept off**. Turn off any mod you suspect, then let the rest load again on the
 [website](website.md#mods).
 
-To add mods, use the [website](website.md#mods), or copy the files into `open-xy/modules/` on the OP-XY. The menu never
-deletes one. If a newer Open-XY wrote the mod settings, the page shows them but changes nothing.
+To add or delete mods, use the [website](website.md#mods); you can also copy files into `open-xy/modules/` on the OP-XY.
+The menu never deletes one. If a newer Open-XY wrote the mod settings, the page shows them but changes nothing.
 
 ## Changes
 

@@ -42,7 +42,7 @@ import { supplyRecovery } from '../src/recovery.ts';
 import { control, simOpener, until } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 import { installedMods, modProblems } from '../src/open-xy-installed.ts';
-import { enableMods, keepNumbers, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
+import { enableMods, keepNumbers, removeMods, sendMods, setMods, switchMods } from '../src/open-xy-mods.ts';
 import { modSettings, modStatusFile, openXyZip, xymod, xymodCrc } from './open-xy-build.ts';
 
 const sims = inject('sims');
@@ -1428,6 +1428,65 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await switchMods(client, new Map([['dust', false]]));
       expect((await installedMods(client)).waiting).toEqual(new Map());
     } finally {
+      rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
+    }
+  });
+
+  test('A mod removed: off with its entry gone, then its file; cut in between it is off; newer or damaged settings stay', async () => {
+    const at = (id: string) => `/yaffs2/open-xy/modules/${id}.xymod`;
+    const settings = '/yaffs2/open-xy/settings.json';
+    const saved = () => JSON.parse(readFileSync(host(settings), 'utf8')) as Record<string, unknown>;
+    const own = { note: 'keep', options: { dust: { tone: 4 } } };
+    try {
+      for (const id of ['dust', 'halo', 'silt']) seed(at(id), xymod(id));
+      seed(settings, modSettings(['dust', 'gone', 'halo'], own));
+      seed('/yaffs2/open-xy/state.json', 'numbers');
+
+      const drop = vi.spyOn(client, 'deleteFile').mockRejectedValueOnce(new XyfError('disconnected', 'the cable'));
+      await expect(removeMods(client, ['dust'])).rejects.toMatchObject({ code: 'disconnected' });
+      drop.mockRestore();
+      expect(existsSync(host(at('dust')))).toBe(true);
+      const left = { gone: { enabled: true }, halo: { enabled: true } };
+      expect(saved()).toEqual({ schema: 'open-xy.settings', schema_version: 1, ...own, modules: left });
+
+      // again: nothing to write; one without a file, and one the settings don't name
+      const write = vi.spyOn(client, 'writeFile');
+      expect(await removeMods(client, ['dust', 'silt'])).toBe(true);
+      expect(write).not.toHaveBeenCalled();
+      expect(await removeMods(client, ['gone'])).toBe(true);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(saved()['modules']).toEqual({ halo: { enabled: true } });
+      expect(readdirSync(host('/yaffs2/open-xy/modules'))).toEqual(['halo.xymod']);
+      expect(readFileSync(host('/yaffs2/open-xy/state.json'), 'utf8')).toBe('numbers');
+
+      write.mockRestore();
+      // switches that wait for the next boot go too: a file that comes back before it stays off
+      const waiting = async () => (await installedMods(client)).waiting;
+      for (const on of [true, false]) {
+        await client.writeFile(at('moth'), xymod('moth'));
+        await setMods(client, new Map([['moth', !on]]));
+        await switchMods(client, new Map([['moth', on]]));
+        expect(await waiting()).toEqual(new Map([['moth', on]]));
+        await removeMods(client, ['moth']);
+        await client.writeFile(at('moth'), xymod('moth'));
+        await switchMods(client, new Map([['halo', true]])); // no change: answered once the menu has read the mods again
+        const now = await installedMods(client);
+        expect([[...now.settings.on], now.waiting]).toEqual([['halo'], new Map()]);
+        expect(saved()['modules']).toEqual({ halo: { enabled: true } });
+      }
+      await removeMods(client, ['moth']);
+
+      const later = vi.spyOn(client, 'writeFile');
+      seed(settings, modSettings(['halo'], { schema_version: 2 }));
+      expect(await removeMods(client, ['halo'])).toBe(false);
+      expect(existsSync(host(at('halo')))).toBe(true);
+      seed(settings, '{"schema":');
+      expect(await removeMods(client, ['halo'])).toBe(true);
+      expect(existsSync(host(at('halo')))).toBe(false);
+      expect(later).not.toHaveBeenCalled();
+      expect(readFileSync(host(settings), 'utf8')).toBe('{"schema":');
+    } finally {
+      vi.restoreAllMocks();
       rmSync(host('/yaffs2/open-xy'), { recursive: true, force: true });
     }
   });

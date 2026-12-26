@@ -1,17 +1,19 @@
 // Mods: Open-XY's loadable mods (.xymod files in open-xy/modules/), shared by every Open-XY build that loads them. A
-// switch is saved to open-xy/settings.json at once and Open-XY reads it at its next start; files added here are
-// checked, sent and turned on. A mod that is on and did not load at the last start says why (modProblems).
+// switch waits for the next boot, or apply in the menu; files added here are
+// checked, sent and turned on; one deleted goes at once, so it asks first. A mod that is on and did not load at the last start says why (modProblems).
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { checkMods, isZipData, letModsLoad, modProblems, readXymod, sendMods, setMods } from 'xy-forever';
 import { MAX_XYMOD, loaderMissing, onAtLastStart, removeOldMods } from 'xy-forever/app';
-import type { InstalledMods } from 'xy-forever';
+import type { InstalledMods, ModFile } from 'xy-forever';
 import type { OldMods } from 'xy-forever/app';
+import { confirmAction } from '@/app/ask.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { RadioGroup, RadioGroupPrimitive } from '@/components/ui/radio-group.tsx';
 import {
   ChooseFile,
   DropZone,
+  IconButton,
   PageTitle,
   ProgressPanel,
   Reading,
@@ -20,7 +22,9 @@ import {
   useFileDrop,
 } from '@/components/kit.tsx';
 import { useSending } from '@/lib/use-sending.ts';
+import { cn, sentence } from '@/lib/utils.ts';
 import { useLibrary } from '@/manage/data.ts';
+import { deleteMod, deletedName } from '@/manage/delete-mod.ts';
 import {
   MOD_FILTERS,
   modChanged,
@@ -43,7 +47,6 @@ interface Refusal {
 }
 
 const KINDS: Record<string, string> = { sample: 'sampler' };
-const sentence = (text: string): string => `${text[0]!.toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
 
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 /** What an older Open-XY left: its files, or the empty folders of a removal cut short. */
@@ -168,8 +171,21 @@ export default function ModsPage() {
       sent();
     }
   });
+  const remove = useAction(deleteMod);
+  const askRemove = async (mod: ModFile): Promise<void> => {
+    if (
+      !(await confirmAction(
+        `Delete ${deletedName(mod)}?`,
+        "It's removed from your OP-XY. This can't be undone.",
+        'Delete',
+      ))
+    )
+      return;
+    setDone('');
+    remove.mutate(mod);
+  };
   const old = useOldMods(!!data).data;
-  const working = add.isPending || letLoad.isPending || removeOld.isPending;
+  const working = add.isPending || letLoad.isPending || removeOld.isPending || remove.isPending;
   const take = (_first: File, files: File[]): void => add.mutate(files);
   const drop = useFileDrop(take, !working);
   if (!data)
@@ -259,7 +275,7 @@ export default function ModsPage() {
         )}
         {newer ? (
           <p className="m-0 text-muted-foreground">
-            These settings are from a newer Open-XY, so mods can't be switched here.
+            These settings are from a newer Open-XY, so mods can't be switched or deleted here.
           </p>
         ) : settings.state === 'damaged' ? (
           <p className="m-0 text-muted-foreground">
@@ -269,7 +285,7 @@ export default function ModsPage() {
           // always there: a line that came with the first switch would move the switches under the pointer
           files.length > 0 && (
             <p className="m-0 text-muted-foreground">
-              Changes are saved at once and show in <span className="text-primary">orange</span> until the next time
+              A changed switch shows in <span className="text-primary">orange</span> and takes effect the next time
               Open-XY starts.
             </p>
           )
@@ -303,12 +319,16 @@ export default function ModsPage() {
                     Kind
                   </th>
                 )}
+                <th scope="col" className="w-12">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {listed.map((mod) => {
                 const on = settings.on.has(mod.id);
                 const problem = problems.get(mod.id);
+                const deleting = remove.isPending && remove.variables.id === mod.id;
                 return (
                   <tr key={mod.id} data-mod={mod.id}>
                     <td className="py-2.5">
@@ -324,7 +344,14 @@ export default function ModsPage() {
                       />
                     </td>
                     <th scope="row" className="py-2.5 pr-3 text-left font-normal">
-                      <span className="text-xl break-words text-soft">{mod.name}</span>
+                      <span
+                        className={cn(
+                          'text-xl wrap-anywhere',
+                          deleting ? 'text-muted-foreground line-through decoration-primary' : 'text-soft',
+                        )}
+                      >
+                        {mod.name}
+                      </span>
                       {mod.version && <span className="ml-3 text-sm text-muted-foreground">{mod.version}</span>}
                       {problem && (
                         <span data-problem className="block text-sm text-destructive">
@@ -333,6 +360,17 @@ export default function ModsPage() {
                       )}
                     </th>
                     {kinds && <td className="py-2.5 text-muted-foreground">{KINDS[mod.kind] ?? mod.kind}</td>}
+                    <td className="py-2.5">
+                      <div className="flex justify-end">
+                        <IconButton
+                          icon="remove"
+                          tone="del"
+                          label={`Delete ${deletedName(mod)}`}
+                          disabled={working || newer}
+                          onClick={() => void askRemove(mod)}
+                        />
+                      </div>
+                    </td>
                   </tr>
                 );
               })}

@@ -53,7 +53,7 @@ header: [Home and the site's flow](docs/site.md).
   deletion: [the Firmware page](docs/device.md#firmware).
 - **Content**: the sound packs, on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
   [the Content page](docs/device.md#content).
-- **Mods**: Open-XY's `.xymod` files, each on or off, why one did not load, and new ones added:
+- **Mods**: Open-XY's `.xymod` files, each on or off, why one did not load, new ones added, and one deleted:
   [the Mods page](docs/device.md#mods).
 - **Files**: browse the two storages, named as MTP names them: `system` (`/yaffs2`) and `user` (`/fat32`, the OS's
   user files) under OP-XY in the breadcrumbs (the folder shown is `?dir=`, `system/content`; a folder's chevron unfolds
