@@ -2,11 +2,9 @@
 // source (as icons on phones), the link's state, and one button to the OP-XY: "Open my OP-XY" once this browser has
 // connected to it (or is now), else "Connect device". Connected, it leads to Manage; else it connects in place: an
 // OP-XY this browser was given that answers, otherwise the connect dialog (Find my OP-XY: the browser's chooser).
-import { useCallback, useState } from 'react';
 import { Link, useMatch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import { useFrom } from '@/app/back.tsx';
-import { ConnectDialog } from '@/components/connect-dialog.tsx';
 import { ExternalLink } from '@/components/external-link.tsx';
 import { BookOpen, GitHubMark } from '@/components/icons.tsx';
 import { Logo } from '@/components/logo.tsx';
@@ -62,9 +60,7 @@ const BUTTON =
 function OpenButton() {
   const connected = useConnection((s) => s.client !== null);
   const known = connected || remembered();
-  const [looking, setLooking] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const close = useCallback(() => setAsking(false), []);
+  const looking = useConnection((s) => s.connecting === 'looking');
   const label = known ? (
     <>
       <span className="max-sm:hidden">Open my</span>
@@ -82,21 +78,23 @@ function OpenButton() {
       </Link>
     );
   const open = async () => {
-    useConnection.setState({ held: false }); // a click: after Disconnect, looks are allowed again (link/detect.ts)
-    setLooking(true);
+    // a click: after Disconnect, looks are allowed again (link/detect.ts)
+    useConnection.setState({ held: false, connecting: 'looking' });
     const found = await findDevice();
-    setLooking(false);
-    if (!found) return setAsking(true);
+    const { client, connecting } = useConnection.getState();
+    if (!found) {
+      // gone to another page meanwhile, or connected by the page's own look: nothing to ask
+      if (connecting === 'looking') useConnection.setState({ connecting: client ? null : 'asking' });
+      return;
+    }
+    useConnection.setState({ connecting: null });
     adopt(found);
     enterManage();
   };
   return (
-    <>
-      <button type="button" className={BUTTON} disabled={looking} onClick={() => void open()}>
-        {label}
-      </button>
-      <ConnectDialog open={asking} onClose={close} />
-    </>
+    <button type="button" className={BUTTON} disabled={looking} onClick={() => void open()}>
+      {label}
+    </button>
   );
 }
 

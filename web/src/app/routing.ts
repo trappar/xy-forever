@@ -123,6 +123,11 @@ export const router = createRouter({
   stringifySearch: stringifySearchWith(String),
 });
 
+// to another page, back and forward too: the connect dialog closes
+router.subscribe('onBeforeNavigate', ({ pathChanged }) => {
+  if (pathChanged) useConnection.setState({ connecting: null });
+});
+
 router.subscribe('onResolved', () => {
   const { matches } = router.state;
   // no route but the root: an address the site does not have (its Page not found)

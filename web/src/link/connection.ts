@@ -21,6 +21,9 @@ interface Connection {
   inUse: boolean;
   /** The owner disconnected: no look without a click (detect.ts) until the next connection or a reload. */
   held: boolean;
+  /** The header's Connect device click: a look for a granted OP-XY, then the connect dialog. Here, not in the header:
+   * a page that was still loading at the click brings its own header. Going to another page ends it (routing.ts). */
+  connecting: 'looking' | 'asking' | null;
   /** The Manage address that sent a visitor without a connection Home: connecting leads back to it (detect.ts). */
   next: string | null;
 }
@@ -35,6 +38,7 @@ const store = () =>
     restoredOs: null,
     inUse: false,
     held: false,
+    connecting: null,
     next: null,
   }));
 export const useConnection: ReturnType<typeof store> = import.meta.hot?.data.connection ?? store();
