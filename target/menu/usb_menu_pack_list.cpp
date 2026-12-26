@@ -254,6 +254,10 @@ bool content_read_tfw(U32 i) {
             r.read = 2;
             return true;
         }
+        if (file_client::mount_ready(mounted) != P::s_ok) { // (stat is a raw request) after a write: again later
+            c.peek_ms = now();
+            return false;
+        }
         const file_client::Reply st = file_client::stat(path, record);
         if (st.outcome || st.value ||
             file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) {
