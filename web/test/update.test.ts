@@ -88,7 +88,7 @@ describe('web update', () => {
     expect(updateOffer(device(null), release, release)).toBe(null);
     expect(updateOffer({ ...device('0.1.12'), serial: false }, release, release)).toBe(null);
     // an OP-XY older than the site with nothing newer to offer: no "Up to date"
-    expect(upToDateNote({ ...device('0.4.0'), outdated: true }, release, release)).toBe('No update available yet');
+    expect(upToDateNote({ ...device('0.4.0'), outdated: true }, release, release)).toBe('No update is available');
   });
 
   it('tells canaries and previews of one version apart by image, and names channel switches', () => {
@@ -126,7 +126,7 @@ describe('web update', () => {
     expect(steps.filter((s) => s.step === 2 && s.fraction !== null).map((s) => [s.fraction, s.detail])).toEqual([
       [0, 'Written 0 of 3 sectors'],
       [0.5, 'Written 3 of 3 sectors'],
-      [1, 'Read back 3 of 3 sectors'],
+      [1, 'Checked 3 of 3 sectors'],
     ]);
     expect(signs).toBeGreaterThanOrEqual(4);
   });
@@ -175,7 +175,7 @@ describe('web update', () => {
   it('stops before restarting if read-back was incomplete', async () => {
     const { client, get } = fixture();
     client.bootInstall.mockResolvedValueOnce({ written: image.length, partition: 1, sectors: 0 });
-    await expect(updateXyf(client, release, release, () => {}, get)).rejects.toThrow(/complete read-back/);
+    await expect(updateXyf(client, release, release, () => {}, get)).rejects.toThrow(/finish the check of the update/);
     expect(client.reboot).not.toHaveBeenCalled();
   });
 
@@ -201,7 +201,7 @@ describe('web update', () => {
     const target = { ...canary(4), image: release.image, sha256 }; // same bytes as the fixture's download
     client.info = device('0.2.0', canary(1).image);
     client.reconnect.mockResolvedValueOnce(device('0.2.0', canary(1).image));
-    await expect(updateXyf(client, target, release, () => {}, get)).rejects.toThrow(/did not report Canary/);
+    await expect(updateXyf(client, target, release, () => {}, get)).rejects.toThrow(/didn't report Canary/);
     client.info = device('0.2.0', canary(1).image);
     await expect(updateXyf(client, target, null, () => {}, get)).resolves.toBeTruthy();
   });
@@ -209,6 +209,6 @@ describe('web update', () => {
   it('requires the pinned image after reconnecting', async () => {
     const { client, get } = fixture();
     client.reconnect.mockResolvedValueOnce(device(release.version, 'bad00000'));
-    await expect(updateXyf(client, release, release, () => {}, get)).rejects.toThrow(/did not report/);
+    await expect(updateXyf(client, release, release, () => {}, get)).rejects.toThrow(/didn't report/);
   });
 });

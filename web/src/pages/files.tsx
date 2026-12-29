@@ -117,7 +117,11 @@ export default function FilesPage() {
     const replaced = files.filter((f) => existing.has(f.name)).map((f) => f.name);
     if (
       replaced.length &&
-      !(await confirmAction('Replace files?', `These are replaced on the OP-XY:\n${replaced.join('\n')}`, 'Replace'))
+      !(await confirmAction(
+        'Replace files?',
+        `This replaces these files on your OP-XY:\n${replaced.join('\n')}`,
+        'Replace',
+      ))
     )
       return;
     const client = device();
@@ -176,8 +180,8 @@ export default function FilesPage() {
   });
   const remove = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
     if (e.kind === 'folder' && (await device().listDir(path)).length)
-      throw new Error(`${e.name} is not empty: delete what it holds first.`);
-    if (!(await confirmAction(`Delete ${e.name}?`, "It's removed from your OP-XY. This can't be undone.", 'Delete')))
+      throw new Error(`${e.name} isn't empty. First, delete the files in it.`);
+    if (!(await confirmAction(`Delete ${e.name}?`, "This deletes it from your OP-XY. You can't undo this.", 'Delete')))
       return;
     if (e.kind === 'folder') await device().removeDir(path);
     else await device().deleteFile(path);
@@ -215,7 +219,7 @@ export default function FilesPage() {
           <span
             className="text-muted-foreground"
             data-testid="files-rules"
-            title={`Changes are allowed ${WRITE_RULE}.`}
+            title={`You can make changes ${WRITE_RULE}.`}
           >
             Read-only folder
           </span>

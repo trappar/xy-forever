@@ -111,7 +111,7 @@ export function nameRefusal(name: string): string | null {
   if (name.length > 47) return 'A name has at most 47 characters.';
   if (!/^[\x20-\x7e]+$/.test(name) || name.includes('=')) return 'A name holds plain letters, digits and signs (no =).';
   if (name !== name.trim()) return 'A name does not start or end with a space.';
-  if (RESERVED.includes(name.toLowerCase())) return `${name} is kept for xyf dev --persist: choose another name.`;
+  if (RESERVED.includes(name.toLowerCase())) return `${name} is reserved for xyf dev --persist. Select another name.`;
   return null;
 }
 
@@ -250,7 +250,7 @@ async function libraryNames(client: Client, options: CallOptions): Promise<Map<s
  * --persist checks its slot's (dev_persist.spare).
  */
 async function freeName(client: Client, name: string, self: string, options: CallOptions) {
-  const instead = self ? 'choose another name' : 'replace it, or choose another name';
+  const instead = self ? 'select another name' : 'replace it, or select another name';
   const refused = nameRefusal(name);
   if (refused) throw new Error(refused);
   const library = await libraryNames(client, options);
@@ -681,7 +681,7 @@ export async function addFirmwareTfw(
   options: TransferOptions & { sender?: FileSender | undefined } = {},
 ) {
   const entry = firmwareTfw(data);
-  if (!entry) throw new Error('Choose an OP-XY firmware .tfw file. Add sound packs on the Content page.');
+  if (!entry) throw new Error('Select an OP-XY firmware .tfw file. Add sound packs on the Content page.');
   if (!firmwareInboxSupported(client)) throw new Error('Update XY Forever to add firmware .tfw files.');
   const { sender, ...transfer } = options;
   const { onProgress: _progress, onCheck: _check, ...call } = transfer;
@@ -702,7 +702,7 @@ export async function addFirmwareTfw(
   }
   const repair = replaces || !!mended;
   if (existing && !repair) {
-    if (existing.kind !== 'official') throw new Error(`${entry.id} is in use. Remove it before adding ${entry.name}.`);
+    if (existing.kind !== 'official') throw new Error(`${entry.id} is in use. Delete it before you add ${entry.name}.`);
     if (!existing.pending) return { ...entry, outcome: 'installed' as const };
     transfer.onCheck?.();
     const path = `${INBOX}/${existing.source}`;
@@ -714,7 +714,7 @@ export async function addFirmwareTfw(
     ]);
     if (hex(stored) !== hex(expected))
       throw new Error(
-        `A different file is queued for ${entry.name}. To replace it, remove ${existing.source} from system/xy-forever/inbox in Files, then add this file again.`,
+        `A different file is queued for ${entry.name}. To replace it, delete ${existing.source} from system/xy-forever/inbox in Files. Then add this file again.`,
       );
     if (parts) {
       // Sent again when this OP-XY needs other parts by now.

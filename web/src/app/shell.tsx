@@ -150,7 +150,7 @@ function Pages() {
         >
           <span>{name}</span>
           {to === '/manage/firmware/' && firmware !== undefined && (
-            <Count total={firmware} label={firmware === 1 ? '1 firmware' : `${firmware} firmwares`} />
+            <Count total={firmware} label={firmware === 1 ? '1 firmware version' : `${firmware} firmware versions`} />
           )}
           {to === '/manage/content/' && packs && <Count {...packs} label={`${packs.on} of ${packs.total} packs on`} />}
           {to === '/manage/mods/' && mods && <Count {...mods} label={`${mods.on} of ${mods.total} mods on`} />}
@@ -175,7 +175,7 @@ function BatteryRow({ battery }: { battery: Battery }) {
       </div>
       {battery.powersComputer && (
         <p role="status" className="m-0 pl-3 text-primary">
-          Powering your computer: replug USB
+          Powering your computer: disconnect USB, then connect it again
         </p>
       )}
     </div>
@@ -260,11 +260,11 @@ function InstalledDialog() {
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <div className="flex flex-col gap-3">
           <p className="m-0">
-            {from ? `Next, install ${from.name}.` : 'You’re all set.'} Leave your <OpXy /> on and connected.
+            {from ? `Next, install ${from.name}.` : 'You can use your OP-XY now.'} Keep it on and connected.
           </p>
           <p className="m-0 text-muted-foreground">
-            Next time you want the XY Forever menu, hold <PlayKey /> while you switch it on.
-            {!from && ` Then connect USB and select ${FIND_MY_OP_XY} on this site to manage it.`}
+            To open the XY Forever menu later, hold <PlayKey /> while you turn on your <OpXy />.
+            {!from && ` To manage it here, connect USB. Then select ${FIND_MY_OP_XY}.`}
           </p>
         </div>
         {client && missing ? (

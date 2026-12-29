@@ -33,7 +33,7 @@ export function updateOffer(
 /** The row's words when nothing is offered (the OP-XY has what the site offers, or something newer; outdated: the site
  * has no release for it yet), else null. */
 export const upToDateNote = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): string | null =>
-  updateOffer(info, target, stable) !== null ? null : info.outdated ? 'No update available yet' : 'Up to date';
+  updateOffer(info, target, stable) !== null ? null : info.outdated ? 'No update is available' : 'Up to date';
 
 type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | 'reconnect' | 'onLog' | 'onProgress'>;
 
@@ -41,7 +41,7 @@ type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | '
 export const UPDATE_STEPS = [
   'Downloading and checking',
   'Sending to your OP-XY',
-  'Writing and reading back',
+  'Writing and checking',
   'Restarting into the XY Forever menu',
   'Checking the version',
 ] as const;
@@ -58,10 +58,10 @@ export interface UpdateStep {
 /** How long the restart is waited for before the owner is asked to switch on holding PLAY; each later try's bound. */
 const RESTART_MS = 20_000;
 export const NOT_BACK =
-  'Your OP-XY did not come back by itself. The update is written and checked. Switch your OP-XY off, then hold PLAY and switch it on: this page reconnects by itself.';
+  "The update is written and checked, but your OP-XY didn't restart. Turn off your OP-XY. Then hold PLAY and turn it on. This page connects again automatically.";
 
 export const NOT_CHECKED =
-  "The update was written but did not check. Don't switch your OP-XY off or restart it. Install the update again.";
+  "Don't turn off or restart your OP-XY. The update was written, but the check failed. Install the update again.";
 
 /**
  * Installs the chosen release (Stable or Canary) and confirms its image from HELLO after a restart into the menu.
@@ -78,7 +78,7 @@ export async function updateXyf(
   options: { alive?: () => void; signal?: AbortSignal } = {},
 ): Promise<DeviceInfo> {
   if (updateOffer(client.info, release, stable) === null)
-    throw new Error('This update is unavailable for the connected OP-XY.');
+    throw new Error("This update isn't available for the connected OP-XY.");
   const alive = options.alive ?? (() => {});
   report({ step: 0, fraction: null, detail: '' });
   const image = await (get ? fetchRelease(release, get) : releaseImage(release));
@@ -90,7 +90,7 @@ export async function updateXyf(
       report({ step: 1, fraction: done / image.length, detail: '' });
     },
   });
-  report({ step: 2, fraction: null, detail: 'Keep your OP-XY powered and connected.' });
+  report({ step: 2, fraction: null, detail: 'Keep your OP-XY on and connected.' });
   alive();
   const stopLog = client.onLog(alive);
   const stopProgress = client.onProgress(({ phase, done, total }) => {
@@ -100,7 +100,7 @@ export async function updateXyf(
     report({
       step: 2,
       fraction: phase === 'written' ? part / 2 : 0.5 + part / 2,
-      detail: `${phase === 'written' ? 'Written' : 'Read back'} ${done} of ${total} sectors`,
+      detail: `${phase === 'written' ? 'Written' : 'Checked'} ${done} of ${total} sectors`,
     });
   });
   let reply;
@@ -120,7 +120,7 @@ export async function updateXyf(
     (partition !== 1 && partition !== 2) ||
     sectors !== Math.floor(image.length / 512) + 1
   ) {
-    throw new Error('The OP-XY did not confirm a complete read-back of the update.');
+    throw new Error("Your OP-XY didn't finish the check of the update.");
   }
 
   report({ step: 3, fraction: null, detail: '' });
@@ -133,9 +133,7 @@ export async function updateXyf(
     report({ step: 3, fraction: null, detail: '', waiting: NOT_BACK });
     for (;;) {
       if (options.signal?.aborted)
-        throw new Error(
-          'The update was written and checked. Connect to your OP-XY again to check which version is running.',
-        );
+        throw new Error('The update was written and checked. To see which version runs, connect to your OP-XY again.');
       const tried = Date.now();
       try {
         info = await client.reconnect({ timeoutMs: RESTART_MS, ...(options.signal ? { signal: options.signal } : {}) });
@@ -148,7 +146,7 @@ export async function updateXyf(
   }
   report({ step: 4, fraction: null, detail: '' });
   if (info.image !== release.image || info.version !== release.version) {
-    throw new Error(`The OP-XY restarted, but did not report ${releaseName(release)} (image ${release.image}).`);
+    throw new Error(`Your OP-XY restarted, but it didn't report ${releaseName(release)} (image ${release.image}).`);
   }
   return info;
 }

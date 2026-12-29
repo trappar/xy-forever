@@ -50,11 +50,11 @@ test('a failed check, unknown result or corrupt backup never implies readiness',
   const c = peer();
   const client = c as unknown as Client;
   c.call.mockReturnValueOnce({ job: 8 }).mockReturnValueOnce({ job: 8, phase: 9, detail: new Uint8Array(32) });
-  await expect(checkRecovery(client, { refresh: true })).rejects.toThrow(/could not check/);
+  await expect(checkRecovery(client, { refresh: true })).rejects.toThrow(/can’t check/);
   c.call.mockReturnValueOnce({ job: 0, checked: 0, os: 1, content: 1 });
   await expect(checkRecovery(client, { refresh: true })).rejects.toThrow(/unfinished/);
   c.readFile.mockReturnValueOnce(new Uint8Array(1024));
-  await expect(backupStockOs(client)).rejects.toThrow(/did not verify/);
+  await expect(backupStockOs(client)).rejects.toThrow(/failed its check/);
 });
 
 test('OS 1.2.1 is never a file that is another one: both places are tried, then null', async () => {
@@ -82,7 +82,7 @@ test('rejects a wrong file before any transfer, even with a plausible firmware h
     expect(c.writeFile).not.toHaveBeenCalled();
     if (enabled) {
       await expect(supplyRecovery(client, pack, { archiveOnly: true })).rejects.toThrow(
-        'Choose the original OP-XY 1.2.1 .tfw file. Nothing was sent.',
+        'Select the original OP-XY 1.2.1 .tfw file. Nothing was sent.',
       );
       expect(c.writeFile).not.toHaveBeenCalled();
     }
@@ -157,7 +157,7 @@ test('verifies the restore target from the device before confirmation and never 
   await expect(previewRestore(client)).rejects.toMatchObject({
     os: false,
     content: true,
-    message: expect.stringContaining('No verified OS'),
+    message: expect.stringContaining('no checked OS'),
   });
   c.call.mockResolvedValueOnce({ ...result, target: 0, os: 1, content: 0, token: 0 });
   await expect(previewRestore(client)).rejects.toMatchObject({
@@ -169,7 +169,7 @@ test('verifies the restore target from the device before confirmation and never 
   await expect(previewRestore(client)).resolves.toMatchObject({ target: 'previous', os: true, content: false });
   for (const bad of [{ token: 0 }, { checked: 0 }, { target: 4 }, { target: 1 }, { label: new Uint8Array(96) }]) {
     c.call.mockResolvedValueOnce({ ...result, ...bad });
-    await expect(previewRestore(client)).rejects.toThrow('Could not verify');
+    await expect(previewRestore(client)).rejects.toThrow('Can’t check what the uninstall would restore');
   }
   // A version without the look: its whole check.
   c.call.mockClear();
@@ -187,7 +187,7 @@ test('verifies the restore target from the device before confirmation and never 
     .mockResolvedValueOnce({ ...result, checked: 0, target: 0, token: 0 })
     .mockResolvedValueOnce(failed);
   await expect(previewRestore(client)).rejects.toThrow(
-    'Uninstall can’t start: Free 62.4 MiB for stock files. Then choose Uninstall again.',
+    'Uninstall can’t start: Free 62.4 MiB for stock files. Then select Uninstall again.',
   );
   expect(c.call).toHaveBeenLastCalledWith('job.status', { job: 23 }, {});
   const old = peer();

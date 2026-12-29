@@ -2,7 +2,7 @@
 // each ticked off when the page sees it happen or the owner says so, and help that opens when a step stalls. The
 // owner's presses are those of Open-XY's builder flow (builder/wizard.mjs, https://github.com/etcetc000/open-xy, MIT,
 // see ../vendor/open-xy/LICENSE). The groups:
-//   1. Switch on the dev menu: a new OP-XY's te-boot list has no "3. dev menu". Over Web MIDI te-boot's identity is
+//   1. Turn on the dev menu: a new OP-XY's te-boot list has no "3. dev menu". Over Web MIDI te-boot's identity is
 //      checked (a 1.2.5 bootloader or unknown firmware is refused, nothing changed) and the dev menu switched on (never
 //      off); te-boot answers nothing, so the owner redraws the list (8, then 8) and says "3. dev menu" is there. Who
 //      sees it already goes straight on, with no MIDI at all.
@@ -150,7 +150,7 @@ export const POLL_MS = 700,
 export const FAIL_MS = 20_000;
 /** The link dropped during the setup: switched off, or the cable. */
 const DROPPED =
-  'Your OP-XY disconnected. Switch it on again: the setup goes on by itself. It may check its storage first, which can take a while.';
+  'Your OP-XY disconnected. Turn it on again. The setup continues automatically, but your OP-XY may check its storage first.';
 
 export type InstallFlow = ReturnType<typeof installFlow>;
 
@@ -323,7 +323,7 @@ export function installFlow(deps: InstallDeps) {
     problem = failure = {
       group: 6,
       title: "This page can't read your OP-XY",
-      detail: `${message.replace(/\.$/, '')}. Switch your OP-XY off and on, then reload this page; if it happens again, report it on GitHub.`,
+      detail: `${message.replace(/\.$/, '')}. Turn your OP-XY off, then on. Then reload this page. If this occurs again, report it on GitHub.`,
     };
     render();
   }
@@ -345,7 +345,8 @@ export function installFlow(deps: InstallDeps) {
         fraction = setupBar = Math.max(setupBar, barFraction(SETUP_MS, step - 1, done, total));
       return { step, steps, label, fraction, note: '' };
     }
-    const label = state.kind === 'adopting' ? 'Adding firmware to the library' : 'About to add firmware to the library';
+    const label =
+      state.kind === 'adopting' ? 'Adding firmware to the library' : 'Preparing to add firmware to the library';
     const fraction = state.kind === 'adopting' && state.total > 0 ? state.done / state.total : null;
     return { step: 0, steps: 0, label, fraction, note: '' };
   }
@@ -396,8 +397,8 @@ export function installFlow(deps: InstallDeps) {
           else
             problem = {
               group: 6,
-              title: 'The setup has not started',
-              detail: 'XY Forever runs, but has not started adding OS 1.2.1. Switch your OP-XY off and on.',
+              title: 'The setup didn’t start',
+              detail: 'XY Forever runs, but it didn’t start to add OS 1.2.1. Turn your OP-XY off, then on.',
             };
           render();
           return;
@@ -437,12 +438,12 @@ export function installFlow(deps: InstallDeps) {
           e instanceof DOMException && e.name === 'NotFoundError'
             ? {
                 group: 2,
-                title: 'No OP-XY in file transfer yet',
-                detail: 'Press 3, then 2, until your OP-XY shows "mtp mode active". Then try again.',
+                title: 'Your OP-XY isn’t in file transfer',
+                detail: 'On your OP-XY, press 3, then 2. Wait for “mtp mode active”. Then try again.',
               }
             : message === BUSY
               ? { group: 2, title: 'Another app is using your OP-XY', detail: `${message} Nothing was copied.` }
-              : { group: current(), title: 'That did not work', detail: message };
+              : { group: current(), title: 'This step failed', detail: message };
       }
     } finally {
       busy = false;
@@ -497,7 +498,7 @@ export function installFlow(deps: InstallDeps) {
   async function send(): Promise<void> {
     setWork({ label: 'Getting XY Forever', fraction: null });
     const data = await releaseImage(release!);
-    setWork({ label: 'Choose your OP-XY when your browser asks', fraction: undefined });
+    setWork({ label: 'Select your OP-XY when your browser asks', fraction: undefined });
     verifiedStock = await copyOverMtp(deps.usb, data, (text, f) =>
       setWork({ label: text.replace(/\.\.\.$/, ''), fraction: f ?? null }),
     );
@@ -522,11 +523,11 @@ export function installFlow(deps: InstallDeps) {
   /** te-boot over MIDI, checked, then the dev menu switched on (never off). */
   async function switchDevMenuOn(): Promise<void> {
     devMenu = 'checking';
-    setWork({ label: 'Checking your OP-XY. Choose Allow if your browser asks about MIDI.', fraction: null });
+    setWork({ label: 'Checking your OP-XY. If your browser asks about MIDI, select Allow.', fraction: null });
     try {
       const { verdict } = await teBoot!.check();
       if (verdict.kind !== 'ok') throw new InstallStop(verdict);
-      setWork({ label: 'Switching on the dev menu', fraction: null });
+      setWork({ label: 'Turning on the dev menu', fraction: null });
       await teBoot!.enableDevMenu();
     } catch (e) {
       if (e instanceof InstallStop) throw e;
@@ -536,13 +537,13 @@ export function installFlow(deps: InstallDeps) {
             group: 1,
             title: 'Your browser blocked MIDI',
             detail:
-              'This page needs MIDI to reach your OP-XY. Allow it in your browser’s settings for this site, reload the page, then try again.',
+              'This page needs MIDI to turn on the dev menu. Allow MIDI for this site in your browser’s settings. Then reload the page and try again.',
           }
         : {
             group: 1,
-            title: 'Your OP-XY did not answer',
+            title: 'Your OP-XY didn’t answer',
             detail:
-              'No TE Boot on its screen? Switch it off, then hold COM and switch it on. Use a USB data cable, and quit any music app that may be using your OP-XY. Then try again.',
+              'If your OP-XY doesn’t show TE Boot, turn it off. Then hold COM and turn it on. Use a USB data cable. Close music apps that may use your OP-XY. Then try again.',
           };
       return;
     } finally {
@@ -565,15 +566,15 @@ export function installFlow(deps: InstallDeps) {
       problem = copied
         ? {
             group: 5,
-            title: 'No XY Forever answered',
+            title: 'XY Forever didn’t answer',
             detail:
-              'Nothing on its screen yet? Wait for XY Forever, then connect again. If your usual OS started, hold PLAY and switch your OP-XY on, then connect again.',
+              'If the screen is empty, wait for XY Forever. If your usual OS started, turn off your OP-XY. Then hold PLAY and turn it on. Then connect again.',
           }
         : {
             group: 0,
-            title: 'No XY Forever found',
+            title: 'XY Forever not found',
             detail:
-              'Hold PLAY and switch your OP-XY on, then find it again. Not installed yet? Follow the steps below.',
+              'Hold PLAY and turn on your OP-XY. Then find it again. If XY Forever isn’t installed, follow the steps below.',
           };
       return;
     }

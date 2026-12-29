@@ -17,20 +17,20 @@ const FS_ERRORS: Record<number, string> = {
 
 /** A `busy` answer by its cause (busy.ts asks job.status; `unknown`: not asked). */
 const BUSY: Record<string, string> = {
-  job: 'the OP-XY is running a job (changing content); try again when it ends',
+  job: 'the OP-XY is running a job (changing content). Try again when it ends',
   session:
-    "a package session holds the OP-XY's storage; file.copy and " +
-    'other commands outside the session wait for it: try again when it ends (an abandoned one ends after 10 s)',
-  closing: 'the OP-XY is still closing its last write (it can take up to half a minute); try again',
+    "a package session holds the OP-XY's storage. file.copy and " +
+    'other commands outside the session wait for it. Try again when it ends (an abandoned one ends after 10 s)',
+  closing: 'the OP-XY is still closing its last write (this can take up to half a minute). Try again',
   unknown:
-    'the OP-XY is busy: a job or a package change is running, or it is still closing its last write; try again shortly',
+    'the OP-XY is busy: a job or a package change is running, or it is still closing its last write. Try again soon',
 };
 
 /** A file command's device error in plain words (the status and the file system's error number). */
 export function fileReason(error: XyfError): string {
   const reason = plainReason(error);
   return error.command === 'file.copy' && error.fields?.['partial'] === 1
-    ? `${reason}; a partial target may remain`
+    ? `${reason}. A partial target may remain`
     : reason;
 }
 
@@ -57,7 +57,7 @@ function plainReason(error: XyfError): string {
               : 'no such file';
     case 'state':
       return error.command === 'file.rmdir'
-        ? 'the folder is not empty: remove what it holds first'
+        ? 'the folder is not empty: delete the files in it first'
         : error.command === 'file.rename' || error.command === 'file.copy'
           ? 'the target exists already (nothing replaced)'
           : error.command === 'file.write_staged'
@@ -68,7 +68,7 @@ function plainReason(error: XyfError): string {
     case 'bad_request':
       return 'a malformed path (too long, or an empty, "." or ".." part)';
     case 'link':
-      return 'processor A did not answer; try again, or restart the OP-XY';
+      return 'processor A did not answer. Try again, or restart the OP-XY';
     case 'busy':
       return BUSY[String(error.fields?.['busy'])] ?? BUSY['unknown']!;
     case 'crc':

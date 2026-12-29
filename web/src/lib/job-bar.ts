@@ -15,7 +15,7 @@ export function uninstallStage(last: number, phase: string, detail: string): num
   if (phase === 'inputs') at = says('Checking device files') ? 0 : says('Checking stock recovery') ? 1 : 2;
   else if (phase === 'content') at = says('Checking') ? 4 : last < 4 ? 3 : 5;
   else if (phase === 'finish') {
-    if (says('Removing', 'Restarting')) at = 10;
+    if (says('Deleting', 'Removing', 'Restarting')) at = 10; // Removing: XY Forever 0.7.1 and older
     else if (says('Installing')) at = 9;
     else if (says('Checking staged', 'Preparing')) at = 8;
     else at = says('Verifying', 'Publishing') ? 7 : 6;

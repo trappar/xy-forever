@@ -27,9 +27,9 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   const stale = staleCode(error);
   return (
     <section role="alert" className="flex flex-col gap-6" data-testid="route-error">
-      <h1 className={COLUMN_TITLE}>{stale ? 'XY Forever was updated' : 'This page stopped'}</h1>
+      <h1 className={COLUMN_TITLE}>{stale ? 'XY Forever was updated' : 'This page has an error'}</h1>
       <p className="m-0 max-w-[640px] text-lg text-soft">
-        {stale ? 'Reload to get the new version.' : error instanceof Error ? error.message : String(error)}
+        {stale ? 'Reload this page to get the new version.' : error instanceof Error ? error.message : String(error)}
       </p>
       <div>
         <Button variant="default" onClick={stale ? () => window.location.reload() : reset}>

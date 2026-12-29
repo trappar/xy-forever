@@ -168,7 +168,7 @@ function Recovery() {
       <div
         role="img"
         className="recovery-diagram"
-        aria-label="TE Boot's dev menu MTP fails; XY Forever's MTP and files on this site work"
+        aria-label="TE Boot's dev menu MTP fails. XY Forever's MTP and the files on this site work."
       >
         <div className="box te">TE Boot</div>
         <div className="box xyf">XY Forever</div>
@@ -192,41 +192,41 @@ function Recovery() {
 const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'firmware',
-    title: 'Choose what boots',
+    title: 'Select what starts',
     line: (
       <>
-        Your favorite firmware starts automatically.{' '}
+        Your startup firmware starts automatically. To select another,{' '}
         <NoBreak>
-          Hold <PlayKey />
+          hold <PlayKey />
         </NoBreak>{' '}
-        at power-on to choose another.
+        while you turn on your <OpXy />.
       </>
     ),
   },
   {
     motif: 'packs',
     title: 'Manage sound packs',
-    line: 'Drop a pack on this site and press m4. Turn packs on or off whenever you like; every firmware shares them.',
+    line: 'Drop a pack on this site. Then press m4 on your OP-XY. You can turn packs on or off at any time, and all firmware shares them.',
   },
   {
     motif: 'workspace',
-    title: 'Pick up where you left off',
-    line: 'Each firmware keeps its own work in progress. Your saved projects are shared by all of them.',
+    title: 'Continue your work',
+    line: 'Each firmware opens the project that you last used with it. All firmware shares your saved projects.',
   },
   {
     motif: 'storages',
-    title: 'Access all your files',
-    line: 'Browse, upload, and download files from both system and user storage, directly in your browser.',
+    title: 'Use all your files',
+    line: 'Browse, upload, and download files in your browser. You can use both the system storage and the user storage.',
   },
   {
     motif: 'undo',
-    title: 'Change your mind',
-    line: 'Review upcoming changes and undo them individually, or apply them all without booting.',
+    title: 'Undo a change',
+    line: 'See each change before your OP-XY makes it. Undo one, or apply them all without starting the firmware.',
   },
   {
     motif: 'stock',
     title: 'Go back to stock',
-    line: 'XY Forever keeps a checked copy of 1.2.1 and shows what comes back before you uninstall. If anything is missing, we’ll let you know.',
+    line: 'XY Forever keeps a checked copy of OS 1.2.1. Before you uninstall, it shows what it will restore and tells you if a file is missing.',
   },
 ];
 
@@ -259,7 +259,7 @@ function CopyPip() {
       await navigator.clipboard.writeText(PIP);
       setStatus('Copied');
     } catch {
-      setStatus('Copy failed');
+      setStatus('Can’t copy');
     }
   }
   return (
@@ -280,8 +280,8 @@ function Developers() {
           <h2 className="eyebrow">For developers</h2>
           <p className="lead">Test a build from your terminal.</p>
           <CopyPip />
-          <p className="note">No dev menu, no button presses: each new build boots by itself.</p>
-          <p className="note">Python 3.11 or later.</p>
+          <p className="note">Each new build starts automatically. You don’t use the dev menu or press a button.</p>
+          <p className="note">You need Python 3.11 or later.</p>
           <nav aria-label="Developer docs" className="links">
             <Reference href={doc('clients/python/README.md')}>CLI</Reference>
             <Reference href={doc('docs/protocol/transport.md')}>Serial</Reference>
@@ -339,17 +339,17 @@ export default function HomePage() {
               Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              Keep official releases, <NoBreak>Open-XY</NoBreak>, and your own builds side by side on your <OpXy />.
-              Switch between them whenever you like.
+              Keep official releases, <NoBreak>Open-XY</NoBreak>, and your own builds on one <OpXy />. Select which one
+              starts.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
               <Reference href={SOURCE}>View source</Reference>
             </div>
             <p className="requirements">
-              Installing XY Forever requires OS 1.2.1 and desktop Chrome or Edge.
+              You need OS 1.2.1, and Chrome or Edge on a Mac or Windows computer.
               {!firmwareInboxSupported(pinned()?.protocol ?? '') && (
-                <span>Firmware import is available in Preview or Canary.</span>
+                <span>You can import firmware with Preview or Canary.</span>
               )}
             </p>
           </div>
@@ -357,22 +357,23 @@ export default function HomePage() {
         <section id="firmware" className="split">
           <div>
             <h2>
-              Official firmware. Without the <NoBreak>lock-in.</NoBreak>
+              Try new official firmware. <NoBreak>Go back at any time.</NoBreak>
             </h2>
             <p>
-              Drop a newer official .tfw on this site to add it next to your other firmware. Switch back to 1.2.1,{' '}
-              <NoBreak>Open-XY</NoBreak>, or your own builds whenever you like. Updating to 1.2.5 or later with TE Boot
-              can’t be undone.
+              Drop a newer official .tfw file on this site. XY Forever adds it to your other firmware, and you can go
+              back to 1.2.1, <NoBreak>Open-XY</NoBreak>, or your own build. If you update to 1.2.5 or later with TE Boot
+              instead, you can’t undo it.
             </p>
           </div>
           <BootSequence />
         </section>
         <section id="recovery" className="split">
           <div>
-            <h2>A way back in.</h2>
+            <h2>Get to your files when TE Boot can’t.</h2>
             <p>
-              TE Boot's dev menu MTP can crash and leave no way to reach your files. XY Forever's menu has its own MTP
-              for both storages, and this site can browse and fix files too. The bootloader is never written.
+              File transfer (MTP) in TE Boot’s dev menu can crash and leave no way to get to your files. XY Forever has
+              its own MTP for both storages. You can also open and repair files on this site. XY Forever never writes to
+              the bootloader.
             </p>
           </div>
           <Recovery />
@@ -400,7 +401,9 @@ export default function HomePage() {
             <h2>
               Install on <OpXy /> 1.2.1
             </h2>
-            <p>Back up your projects first. You’ll need a USB data cable and desktop Chrome or Edge.</p>
+            <p>
+              Back up your projects first. You need a USB data cable, and Chrome or Edge on a Mac or Windows computer.
+            </p>
             <div className="mt-7">
               <InstallLink />
             </div>

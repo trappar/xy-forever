@@ -126,7 +126,7 @@ export function ProgressPanel({
 
 /** A file input behind a label styled as a button ("Choose a file"). */
 export function ChooseFile({
-  label = 'Choose a file',
+  label = 'Select a file',
   accept,
   onFile,
   disabled,
@@ -197,7 +197,7 @@ export function DropZone({
       <Upload aria-hidden size={compact ? 20 : 28} className={cn('shrink-0', compact && 'max-md:hidden')} />
       <p className={cn('m-0', compact ? 'flex-1' : 'text-lg')}>{text}</p>
       <ChooseFile
-        label={multiple ? 'Choose files' : undefined}
+        label={multiple ? 'Select files' : undefined}
         accept={accept}
         onFile={onFile}
         disabled={disabled}

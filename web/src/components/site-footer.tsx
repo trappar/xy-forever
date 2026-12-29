@@ -11,10 +11,12 @@ export const SiteFooter = ({ className = SITE_GUTTER }: { className?: string }) 
       className,
     )}
   >
-    <p className="m-0">XY Forever is an independent project, not made or endorsed by teenage engineering.</p>
+    <p className="m-0">
+      XY Forever is an independent project. teenage engineering did not make it and does not endorse it.
+    </p>
     <p className="m-0 flex flex-wrap gap-x-6 gap-y-1">
       <ExternalLink href={`${SOURCE}/blob/main/LICENSE`} className="hover:text-foreground">
-        MIT licence
+        MIT license
       </ExternalLink>
       <ExternalLink href={SOURCE} className="hover:text-foreground">
         GitHub

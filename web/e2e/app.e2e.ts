@@ -113,34 +113,32 @@ test('Home says what it does and explains when to use Preview or Canary', async 
   const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
   await serveRelease(page, { ...stable, protocol: '1.48' });
   await page.goto(appUrl());
-  const subtitle = page.getByText(/^Keep official releases, Open-XY, and your own builds side by side/);
+  const subtitle = page.getByText(/^Keep official releases, Open-XY, and your own builds on one/);
   await expect(subtitle).toBeInViewport();
   await expect(page).toHaveTitle('XY Forever: a firmware manager for the OP-XY');
-  await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
+  await expect(page.getByText(/need OS 1.2.1, and Chrome or Edge/)).toBeVisible();
   const cards = page.locator('#owners article');
   await expect(cards.locator('h3')).toHaveText([
-    'Choose what boots',
+    'Select what starts',
     'Manage sound packs',
-    'Pick up where you left off',
-    'Access all your files',
-    'Change your mind',
+    'Continue your work',
+    'Use all your files',
+    'Undo a change',
     'Go back to stock',
   ]);
   await expect(cards.first().getByRole('img', { name: 'PLAY' })).toBeVisible();
-  await expect(cards.nth(1)).toContainText('Drop a pack on this site and press m4');
-  await expect(cards.last()).toContainText(
-    'keeps a checked copy of 1.2.1 and shows what comes back before you uninstall',
-  );
-  const channel = page.getByText(/available in Preview or Canary/);
+  await expect(cards.nth(1)).toContainText('Drop a pack on this site. Then press m4 on your OP-XY.');
+  await expect(cards.last()).toContainText('Before you uninstall, it shows what it will restore');
+  const channel = page.getByText(/import firmware with Preview or Canary/);
   await expect(channel).toBeVisible();
   await page.locator('#firmware').scrollIntoViewIfNeeded();
-  await expect(page.getByRole('heading', { name: 'Official firmware. Without the lock-in.' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Try new official firmware. Go back at any time.' })).toBeInViewport();
   const section = page.locator('#firmware');
   await expect(section.getByRole('img', { name: /Bootloader/ })).toBeInViewport();
   await expect(section).toContainText(
-    'add it next to your other firmware. Switch back to 1.2.1, Open-XY, or your own builds',
+    'XY Forever adds it to your other firmware, and you can go back to 1.2.1, Open-XY, or your own build',
   );
-  await expect(section).toContainText('Updating to 1.2.5 or later with TE Boot can’t be undone.');
+  await expect(section).toContainText('If you update to 1.2.5 or later with TE Boot instead, you can’t undo it.');
   await serveRelease(page, { ...stable, protocol: '1.49' });
   await page.reload();
   await expect(subtitle).toBeVisible();
@@ -247,7 +245,7 @@ test('the sidebar shows the battery, and says when the OP-XY powers the computer
     ['82 640', 'Battery82% charging'],
     ['100 0', 'Battery100% full'],
     ['95 0', 'Battery95% not charging'],
-    ['61 -970 1', 'Battery61%Powering your computer: replug USB'],
+    ['61 -970 1', 'Battery61%Powering your computer: disconnect USB, then connect it again'],
   ] as const) {
     expect((await control(simControl, `battery ${state}`))['ok']).toBe(true);
     await advance(simControl, 600); // the menu read it
@@ -336,7 +334,7 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
   await expect(saver.getByRole('radio', { name: '1 min', exact: true })).toBeChecked(); // the seed: the defaults
   const usb = settings.getByRole('radiogroup', { name: 'USB mode' });
   await expect(usb.getByRole('radio', { name: 'MTP', exact: true })).toHaveAccessibleDescription(
-    "files only; web app and xyf can't connect",
+    "files only: the website and xyf can't connect",
   );
   const workspaces = settings.getByRole('radiogroup', { name: 'Workspaces' });
   await expect(workspaces.getByRole('radio').first()).toHaveAccessibleName('On'); // On first (the device: Off first)
@@ -345,7 +343,7 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
     'each firmware reopens the project you left it on',
   );
   await expect(settings.locator('[data-setting=workspaces]')).toContainText(
-    'The project your OP-XY has open, saved as you work.',
+    'The project that is open now. It is saved as you work.',
   );
   await expect(settings.locator('[data-setting=usb] p')).toHaveCount(0); // no line under the other names
   await saver.getByRole('radio', { name: 'Off', exact: true }).click();
@@ -359,7 +357,7 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
     .toBe('off');
   // MTP only asks first (the app would lose its connection); Cancel leaves it
   await usb.getByRole('radio', { name: 'MTP', exact: true }).click();
-  await expect(page.getByRole('alertdialog')).toContainText('stops answering this site');
+  await expect(page.getByRole('alertdialog')).toContainText("this site and xyf can't connect to your OP-XY");
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(usb.getByRole('radio', { name: 'MTP + serial', exact: true })).toBeChecked();
   await saver.getByRole('radio', { name: '1 min', exact: true }).click(); // as the seed had it, for the tests after
@@ -469,7 +467,7 @@ test('Firmware: queue a .tfw with its own name without changing startup, and sho
     tfw.set([0xba, 0xbe, 0xca, 0xfe]);
     tfw.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
     tfw.set([1, 0, 2, 0, 6], 8);
-    for (const status of ['will install', 'already queued']) {
+    for (const status of ['will install', 'already in the queue']) {
       await fw
         .getByTestId('drop-zone')
         .locator('input[type=file]')
@@ -527,7 +525,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   const tfw = Buffer.alloc(400);
   tfw.set([0xba, 0xbe, 0xca, 0xfe]);
   await refusal.locator('input[type=file]').setInputFiles({ name: 'update.tfw', mimeType: '', buffer: tfw });
-  await expect(refusal).toContainText('Choose an OP-XY firmware .tfw file.');
+  await expect(refusal).toContainText('Select an OP-XY firmware .tfw file.');
   const image = readFileSync(found.fixtures['stock_os_ldr']!);
   await refusal.locator('input[type=file]').setInputFiles({ name: 'os.ldr', mimeType: '', buffer: image });
   const add = fw.getByTestId('add-firmware');
@@ -547,7 +545,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
     .setInputFiles({ name: 'os.ldr', mimeType: '', buffer: newer });
   await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toHaveText(
-    'Stand-in is replaced: your OP-XY starts the new one the next time it starts Stand-in.',
+    'Stand-in is replaced. Your OP-XY uses the new one the next time it starts Stand-in.',
     { timeout: 20_000 },
   );
   expect(readFileSync(join(folder, 'os.ldr')).equals(newer)).toBe(true);
@@ -606,7 +604,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   const wasId = (await before.locator('xpath=ancestor::tr').getAttribute('data-firmware'))!;
   await pick(LONG, 'user-stand-in');
   await fw.getByRole('button', { name: `Delete ${LONG}` }).click();
-  await expect(fw).toContainText('Choose another startup firmware');
+  await expect(fw).toContainText('Select another startup firmware');
   await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
   // the Device page names the startup firmware in full, on one line however long (scaled down to fit)
   await nav(page, 'Device').click();
@@ -753,7 +751,7 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
   writeFileSync(settings, '{"schema":"open-xy.settings","schema_version":2}');
   await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toHaveText(
-    'Open-XY is replaced: your OP-XY starts the new one the next time it starts Open-XY. ' +
+    'Open-XY is replaced. Your OP-XY uses the new one the next time it starts Open-XY. ' +
       "The newer Open-XY's mod settings are kept in open-xy/settings.newer.json.",
     { timeout: 20_000 },
   );
@@ -838,7 +836,7 @@ test('the sidebar counts the firmware and the mods on, and has Mods only while t
     await expect(page.locator(`[data-firmware=${LOADER}]`)).toBeVisible();
     const rows = await page.locator('[data-firmware]').count();
     expect(rows).toBeGreaterThan(1);
-    await expect(nav(page, 'Firmware')).toHaveAccessibleName(`Firmware ${rows} firmwares`);
+    await expect(nav(page, 'Firmware')).toHaveAccessibleName(`Firmware ${rows} firmware versions`);
     await expect(nav(page, 'Firmware')).toHaveText(`Firmware${rows}`);
     const pick = (id: string) => page.locator(`[data-firmware="${id}"] label`).first().click();
     await pick(LOADER);
@@ -917,7 +915,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
     expect(readFileSync(join(folder, 'modules/silt.xymod')).equals(silt)).toBe(true);
     expect(saved()).toMatchObject({ ...own, modules: { halo: { enabled: true }, silt: { enabled: true } } });
 
-    // the filters: by arrow keys too; "On only" keeps what is switched off there until another is picked
+    // the filters: by arrow keys too; "On only" keeps what is turned off there until another is picked
     const show = mods.getByRole('radiogroup', { name: 'Show' });
     const ids = () => mods.locator('[data-mod]').evaluateAll((all) => all.map((tr) => tr.getAttribute('data-mod')));
     const kinds = mods.getByRole('columnheader', { name: 'Kind' });
@@ -965,7 +963,7 @@ test('Mods: listed with why one did not load, switched for the next boot, added 
       await expect(held).toContainText(says, { timeout: 20_000 });
       const before = listed();
       await held.getByRole('button', { name: 'Let mods load again' }).click();
-      await expect(mods.getByTestId('mods-status')).toHaveText('Mods load again the next time Open-XY starts.');
+      await expect(mods.getByTestId('mods-status')).toHaveText('Open-XY loads mods again the next time it starts.');
       await expect(held).toHaveCount(0);
       expect(listed()).toEqual(before.filter((path) => !gone.includes(path)));
     };
@@ -1035,7 +1033,7 @@ test('Mods: one deleted, on or damaged, asks first and goes with its setting; a 
     const ask = page.getByRole('alertdialog');
     const press = (name: string) => mods.getByRole('button', { name: `Delete ${name}`, exact: true }).click();
     await press('Dust');
-    await expect(ask).toContainText("Delete Dust?It's removed from your OP-XY. This can't be undone.");
+    await expect(ask).toContainText("Delete Dust?This deletes it from your OP-XY. You can't undo this.");
     await ask.getByRole('button', { name: 'Cancel' }).click();
     expect(existsSync(at('dust'))).toBe(true);
     await press('Dust');
@@ -1123,9 +1121,9 @@ test('Mods: the files an older Open-XY left in content/ are offered and removed,
     await page.goto(appUrl(`?sim=${simPort}`));
     await nav(page, 'Mods').click({ timeout: 20_000 });
     const line = page.getByTestId('old-mods');
-    await expect(line).toContainText('An older Open-XY left 4 mod files that nothing uses.', { timeout: 20_000 });
-    await line.getByRole('button', { name: 'Remove' }).click();
-    await expect(page.getByTestId('mods-status')).toHaveText('Removed 4 mod files. 1 changed file stayed in place.', {
+    await expect(line).toContainText('An older Open-XY left 4 mod files. Nothing uses them now.', { timeout: 20_000 });
+    await line.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByTestId('mods-status')).toHaveText('Deleted 4 mod files. 1 changed file stayed in place.', {
       timeout: 20_000,
     });
     await expect(line).toHaveCount(0);
@@ -1196,7 +1194,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
         const { phase } = v1.decodeProgressEvent(frame.payload);
         if (phases.has(phase)) return undefined;
         phases.add(phase);
-        return barShows(phase === 2 ? 'Read back \\d+ of \\d+ sectors' : 'Written \\d+ of \\d+ sectors');
+        return barShows(phase === 2 ? 'Checked \\d+ of \\d+ sectors' : 'Written \\d+ of \\d+ sectors');
       },
     );
     await page.addInitScript(() => {
@@ -1229,7 +1227,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
     );
     await page.unroute('**/release/os.ldr', page404);
     await update.click();
-    await expect(page.getByTestId('update-status')).toHaveText(`XY Forever ${version} is running in the menu.`, {
+    await expect(page.getByTestId('update-status')).toHaveText(`XY Forever ${version} now runs on your OP-XY.`, {
       timeout: 30_000,
     });
     expect(restart()).toBe(2);
@@ -1237,7 +1235,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
     expect(await page.getByTestId('work').count()).toBe(0); // the bar gone with the update
     const bar = await page.evaluate(() => (window as unknown as { barTexts: string[] }).barTexts);
     expect(bar.some((t) => /Written \d+ of \d+ sectors/.test(t))).toBe(true);
-    expect(bar.some((t) => /Read back \d+ of \d+ sectors/.test(t))).toBe(true);
+    expect(bar.some((t) => /Checked \d+ of \d+ sectors/.test(t))).toBe(true);
     expect(await update.count()).toBe(0);
     expect(new URL(page.url()).pathname).toBe('/manage/'); // the restart's drop kept the page
     await expect(page.getByTestId('outdated')).toHaveCount(0); // the current protocol: every page back
@@ -1262,7 +1260,7 @@ test('from Open-XY with an XY Forever older than the site: its update, then the 
     );
     await page.goto(appUrl(`install/?from=open-xy&sim=${simPort}`));
     await expect(page.getByTestId('outdated')).toHaveText(
-      'Your OP-XY needs a newer XY Forever for Open-XY. You’ll go back there when it’s updated.',
+      'Open-XY needs a newer XY Forever. After the update, you go back to Open-XY.',
     );
     await page.getByRole('button', { name: 'Update', exact: true }).click();
     const dialog = page.getByTestId('ready');
@@ -1317,7 +1315,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     await expect(offer).toHaveText(`Canary ${stable.version} (0123456) ready`);
     await expect(page.getByTestId('running-build')).toHaveCount(0); // the stable release: its version says it all
     await go.click();
-    await expect(status).toHaveText(`${canaryName} is running in the menu.`, { timeout: 30_000 });
+    await expect(status).toHaveText(`${canaryName} now runs on your OP-XY.`, { timeout: 30_000 });
     expect(restart()).toBe(2);
     await runs(canary.image); // read again from the restarted OP-XY
     await expect(none).toHaveText('Up to date');
@@ -1376,7 +1374,7 @@ test('selects the preview build by default on preview deployments, and lets the 
     // Toggling back on and updating installs the preview build and names it as preview
     await previewSwitch.click();
     await page.getByRole('button', { name: 'Update', exact: true }).click();
-    await expect(page.getByTestId('update-status')).toHaveText('Preview 2026-11-23 (0123456) is running in the menu.', {
+    await expect(page.getByTestId('update-status')).toHaveText('Preview 2026-11-23 (0123456) now runs on your OP-XY.', {
       timeout: 30_000,
     });
     await previewSwitch.click();
@@ -1495,7 +1493,7 @@ test('Files: protected system entries are read-only, including in a multi-file u
     expect(readFileSync(join(simRoot, sibling))).toEqual(replacement);
     await expect(page.getByTestId('notice')).toHaveCount(0);
     await picker.setInputFiles(file(marker)); // even an exact match must not offer Replace
-    await expect(page.getByTestId('notice')).toContainText('never changed by hand');
+    await expect(page.getByTestId('notice')).toContainText("can't be changed");
     await expect(button('Replace')).toHaveCount(0);
   } finally {
     await page.close();
@@ -1610,7 +1608,7 @@ test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no 
       .locator('input[type=file]')
       .first()
       .setInputFiles({ name: 'next.tfw', mimeType: '', buffer: tfw(98) });
-    await expect(page.getByTestId('content-status')).toHaveText('next.tfw was uploaded and verified.');
+    await expect(page.getByTestId('content-status')).toHaveText('next.tfw was uploaded and checked.');
     await expect(page.getByTestId('drop-zone')).toBeVisible();
     expect(readFileSync(join(inbox, 'next.tfw'))).toEqual(tfw(98));
     await page
@@ -1626,7 +1624,7 @@ test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no 
         },
         { intervals: [50] },
       )
-      .toContain('last.tfw is on your OP-XY: it is imported');
+      .toContain('last.tfw is on your OP-XY. Your OP-XY imports it');
     // full: no drop zone, why instead
     await expect(page.getByTestId('content-full')).toHaveText(
       '24 sound packs are on your OP-XY: the most it holds. To add another, delete one: it goes the next time your OP-XY starts.',
@@ -1636,7 +1634,7 @@ test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no 
     writeFileSync(join(inbox, 'hand.tfw'), tfw(100));
     await page.reload();
     const over = page.getByRole('alert', { name: 'Too many sound packs' });
-    await expect(over).toContainText('25 sound packs are on your OP-XY, more than the 24 it holds', {
+    await expect(over).toContainText('25 sound packs are on your OP-XY, more than the 24 it can hold', {
       timeout: 20_000,
     });
     await over.getByRole('link', { name: 'Files' }).click();

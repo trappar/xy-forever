@@ -92,10 +92,10 @@ export default function ContentPage() {
   const done = !upload
     ? ''
     : made?.outcome === 'already'
-      ? `${upload.name} is ${made.name ? `${made.name}, ` : 'a sound pack '}on your OP-XY already.`
+      ? `${upload.name} is ${made.name ? `${made.name}, ` : 'a sound pack '}already on your OP-XY.`
       : made?.outcome === 'new'
-        ? `${upload.name} is on your OP-XY: it is imported the next time your OP-XY starts.`
-        : `${upload.name} was uploaded and verified.`;
+        ? `${upload.name} is on your OP-XY. Your OP-XY imports it the next time it starts.`
+        : `${upload.name} was uploaded and checked.`;
   const usb = useUsbGrant();
   const working = send.isPending;
   const foundSizes = useFoundSizes(data?.packs ?? [], !working);
@@ -203,7 +203,7 @@ export default function ContentPage() {
         )}
         {pending && (
           <p className="-mt-4 m-0 text-muted-foreground">
-            Changes in <span className="text-primary">orange</span> are saved and happen the next time your <OpXy />{' '}
+            Changes in <span className="text-primary">orange</span> are saved. Your <OpXy /> makes them the next time it
             starts.
           </p>
         )}
@@ -217,8 +217,8 @@ export default function ContentPage() {
               </Button>
             }
           >
-            {held} sound packs are on your <OpXy />, more than the {MAX_PACKS} it holds, so it starts no firmware.
-            Remove some on the{' '}
+            {held} sound packs are on your <OpXy />, more than the {MAX_PACKS} it can hold, so it can’t start firmware.
+            Delete some on the{' '}
             <Link
               to="/manage/files/"
               search={(prev) => ({ ...prev, dir: 'system/xy-forever/inbox' })}
@@ -226,7 +226,7 @@ export default function ContentPage() {
             >
               Files
             </Link>{' '}
-            page: packs waiting to be imported are in xy-forever/inbox.
+            page. The packs that wait for import are in xy-forever/inbox.
           </Refused>
         ) : sending ? (
           <ProgressPanel title={sending.title} fraction={sending.fraction} />
@@ -235,7 +235,7 @@ export default function ContentPage() {
             title={`${refused.file} can't be added`}
             actions={
               <>
-                <ChooseFile label="Choose another file" accept=".tfw" onFile={(f) => send.mutate(f)} />
+                <ChooseFile label="Select another file" accept=".tfw" onFile={(f) => send.mutate(f)} />
                 <Button variant="ghost" onClick={() => setRefused(null)}>
                   Cancel
                 </Button>
@@ -265,7 +265,7 @@ export default function ContentPage() {
             text={
               packs.length
                 ? 'Drop a sound pack (.tfw) here to add it'
-                : 'No sound packs yet. Drop one (.tfw) here to add it.'
+                : 'No sound packs yet. Drop a sound pack (.tfw) here to add it.'
             }
           />
         )}

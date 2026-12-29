@@ -36,7 +36,7 @@ test('names as manifest.json holds them, never one xyf dev --persist gives; ids 
   expect(nameRefusal('a'.repeat(48))).toMatch(/47/);
   expect(nameRefusal('a=b')).toMatch(/no =/);
   expect(nameRefusal('café')).toMatch(/plain/);
-  expect(nameRefusal('development B')).toBe('development B is kept for xyf dev --persist: choose another name.');
+  expect(nameRefusal('development B')).toBe('development B is reserved for xyf dev --persist. Select another name.');
   expect(nameRefusal('Development D')).toBeNull();
   expect(userId('My Firmware 2.0', ['opxy-121'])).toBe('user-my-firmware-2-0');
   expect(userId('My Firmware', ['user-my-firmware', 'user-my-firmware-2'])).toBe('user-my-firmware-3');

@@ -73,8 +73,8 @@ export default function DevicePage() {
               {outdated ? (
                 <p data-testid="outdated" className="m-0 max-w-[640px] text-xl">
                   {from
-                    ? `Your OP-XY needs a newer XY Forever for ${from.name}. You’ll go back there when it’s updated.`
-                    : 'This site needs a newer XY Forever than your OP-XY runs. Update it to manage your OP-XY here.'}
+                    ? `${from.name} needs a newer XY Forever. After the update, you go back to ${from.name}.`
+                    : 'Your OP-XY has an older XY Forever than this site needs. To manage your OP-XY here, update XY Forever.'}
                 </p>
               ) : (
                 <div data-testid="startup" className="flex flex-col gap-1">
@@ -182,7 +182,7 @@ function pendingUpdate(): ReleasePin | null {
 const stepLine = (step: UpdateStep, silentMs: number): string =>
   step.waiting ??
   (silentMs > 2000
-    ? `Your OP-XY stopped answering ${Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.`
+    ? `Your OP-XY stopped answering ${Math.floor(silentMs / 1000)} s ago. Keep it connected. This page waits for it.`
     : `${UPDATE_STEPS[Math.min(step.step, UPDATE_STEPS.length - 1)]}${step.detail ? `: ${step.detail}` : ''}`);
 
 const workOf = (release: ReleasePin, step: UpdateStep, silentMs: number): Work => ({
@@ -202,8 +202,8 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
     const pending = pendingUpdate();
     if (!pending) return '';
     return info.image === pending.image
-      ? `${releaseName(pending)} is running in the menu.`
-      : `The update to ${releaseName(pending)} (image ${pending.image}) did not finish: your OP-XY runs image ${info.image ?? 'unknown'}.`;
+      ? `${releaseName(pending)} now runs on your OP-XY.`
+      : `The update to ${releaseName(pending)} (image ${pending.image}) didn't finish. Your OP-XY runs image ${info.image ?? 'unknown'}.`;
   });
   // Push progress straight to DevicePage (like UninstallButton) instead of bouncing through a step state + useEffect,
   // which could trip React's nested-update limit when rapid stage/bootInstall progress frames arrive back-to-back.
@@ -250,7 +250,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
     useConnection.setState({ outdated: running.outdated });
     foundPacksChanged();
     await reread('device', 'firmware', 'packs', 'space', 'files');
-    setResult(`${releaseName(release)} is running in the menu.`);
+    setResult(`${releaseName(release)} now runs on your OP-XY.`);
     if (outdated && sentHere()) useConnection.setState({ ready: 'updated' }); // what the other site needed
   });
   const offered = canary ? channelOf(canary) : null;
@@ -325,8 +325,8 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       {useOffered && canary && (
         <p className="m-0 max-w-[640px] text-sm text-muted-foreground">
           {isPreview
-            ? 'Preview is the build included with this preview deployment, not the tip of main. Choose Stable for everyday use.'
-            : 'Canary is a build of the latest change to XY Forever’s main branch. It has passed the automated checks but not a release review. Choose Stable for everyday use.'}
+            ? 'Preview is the build in this preview deployment, not the tip of main. For normal use, select Stable.'
+            : 'Canary is a build of the latest change to XY Forever’s main branch. It passed the automatic checks, but nobody reviewed it for release. For normal use, select Stable.'}
         </p>
       )}
       <p role="status" data-testid="update-status" className="m-0 text-muted-foreground empty:hidden">
@@ -347,7 +347,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
     let choice = resume?.choice ?? null;
     if (!choice) {
       const waiting = setTimeout(
-        () => notice('Checking what your OP-XY can restore. This may take a few minutes.', 'busy'),
+        () => notice('Checking what your OP-XY can restore. This can take a few minutes.', 'busy'),
         1000,
       );
       try {
@@ -367,7 +367,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
     }
     const warning = uninstallWarning(choice, leavesNothing(client.info.proto));
     if (device() !== client || !(await confirmAction('Uninstall XY Forever?', warning, 'Uninstall'))) return;
-    if (device() !== client) throw new Error('Your OP-XY connection changed. Choose Uninstall again to recheck.');
+    if (device() !== client) throw new Error('The connection to your OP-XY changed. To check again, select Uninstall.');
     useConnection.setState({ uninstalling: true });
     let restoredOs: string | null;
     try {
@@ -378,10 +378,10 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
       );
       const restarted = await confirmStockBoot(serial, () =>
         confirmAction(
-          `Has your OP-XY restarted into ${os ?? 'the OS it restored'}?`,
+          `Did your OP-XY start ${os ?? 'the OS that it restored'}?`,
           completed
-            ? 'The device finished restoring its firmware. Confirm when its usual instrument screen appears.'
-            : 'The browser lost contact during uninstall. Follow the OP-XY’s progress and confirm once it finishes, restarts, and shows its usual instrument screen.',
+            ? 'Your OP-XY restored its firmware. Continue when you see its usual instrument screen.'
+            : 'The browser lost the connection during the uninstall. Look at the progress on your OP-XY. It finishes and restarts. Continue when you see its usual instrument screen.',
           'Its OS is running',
         ),
       );
@@ -403,7 +403,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
         disabled={uninstall.isPending || checking}
         onClick={() => uninstall.mutate(null)}
       >
-        {uninstall.isPending ? 'Checking restore…' : 'Uninstall'}
+        {uninstall.isPending ? 'Checking files…' : 'Uninstall'}
       </Button>
       {offer && (
         <Dialog open onOpenChange={(open) => !open && !busy && setOffer(null)}>

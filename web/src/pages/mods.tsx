@@ -151,22 +151,22 @@ export default function ModsPage() {
     setDone('');
     await letModsLoad(device());
     await reread('mods', 'files');
-    setDone('Mods load again the next time Open-XY starts.');
+    setDone('Open-XY loads mods again the next time it starts.');
   });
   const removeOld = useAction(async () => {
     setDone('');
     const client = device();
-    const title = 'Removing old mod files';
+    const title = 'Deleting old mod files';
     sendingAt(title, 0);
     try {
       const gone = await removeOldMods(client, await oldModList(), {
         onProgress: (done, total) => sendingAt(title, done / total),
       });
       setDone(
-        `Removed ${oldCount(gone)}.${gone.changed ? ` ${count(gone.changed, 'changed file')} stayed in place.` : ''}`,
+        `Deleted ${oldCount(gone)}.${gone.changed ? ` ${count(gone.changed, 'changed file')} stayed in place.` : ''}`,
       );
     } catch (error) {
-      throw linkLost(client, error, 'removing old mod files') ?? error;
+      throw linkLost(client, error, 'deleting old mod files') ?? error;
     } finally {
       if (client.connected) await reread('old-mods', 'space', 'files');
       sent();
@@ -177,7 +177,7 @@ export default function ModsPage() {
     if (
       !(await confirmAction(
         `Delete ${deletedName(mod)}?`,
-        "It's removed from your OP-XY. This can't be undone.",
+        "This deletes it from your OP-XY. You can't undo this.",
         'Delete',
       ))
     )
@@ -221,7 +221,7 @@ export default function ModsPage() {
             }
             actions={
               <>
-                <ChooseFile label="Choose other files" accept=".xymod" multiple onFile={take} />
+                <ChooseFile label="Select other files" accept=".xymod" multiple onFile={take} />
                 <Button variant="ghost" onClick={() => setRefused([])}>
                   Close
                 </Button>
@@ -246,7 +246,7 @@ export default function ModsPage() {
             onFile={take}
             disabled={working}
             text={
-              files.length ? 'Drop mods (.xymod) here to add them' : 'No mods yet. Drop some (.xymod) here to add them.'
+              files.length ? 'Drop mods (.xymod) here to add them' : 'No mods yet. Drop mods (.xymod) here to add them.'
             }
           />
         )}
@@ -257,10 +257,10 @@ export default function ModsPage() {
           <div data-testid="mods-held" className="flex flex-col items-start gap-3">
             <p className="m-0">
               {data.held === 'starts'
-                ? "Open-XY didn't finish its last two starts, so its next one loads no mods. Turn off any mod you suspect first."
+                ? "Open-XY didn't finish its last two starts, so its next start loads no mods. First, turn off the mods that may cause this."
                 : data.held === 'marker'
                   ? "Open-XY can't read its record of unfinished starts, so its next start loads no mods."
-                  : 'Open-XY crashed twice with mods on, so it keeps every mod off. Turn off any mod you suspect first.'}
+                  : 'Open-XY crashed twice with mods on, so it keeps all mods off. First, turn off the mods that may cause this.'}
             </p>
             <Button disabled={working} onClick={() => letLoad.mutate()}>
               Let mods load again
@@ -269,18 +269,19 @@ export default function ModsPage() {
         )}
         {newer ? (
           <p className="m-0 text-muted-foreground">
-            These settings are from a newer Open-XY, so mods can't be switched or deleted here.
+            These settings are from a newer Open-XY, so you can't change or delete mods here.
           </p>
         ) : settings.state === 'damaged' ? (
           <p className="m-0 text-muted-foreground">
-            Open-XY's mod settings are damaged, so every mod is off. Turning one on starts them afresh.
+            Open-XY's mod settings are damaged, so all mods are off. If you turn on a mod, XY Forever makes new
+            settings.
           </p>
         ) : (
           // always there: a line that came with the first switch would move the switches under the pointer
           files.length > 0 && (
             <p className="m-0 text-muted-foreground">
-              A changed switch shows in <span className="text-primary">orange</span> and takes effect the next time
-              Open-XY starts.
+              Changes in <span className="text-primary">orange</span> are saved. Open-XY uses them the next time it
+              starts.
             </p>
           )
         )}
@@ -374,9 +375,9 @@ export default function ModsPage() {
         {old && old.files.length + old.folders.length > 0 && (
           // last: it comes after the mods are read and must not move them
           <div data-testid="old-mods" className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <p className="m-0">An older Open-XY left {oldCount(old)} that nothing uses.</p>
+            <p className="m-0">An older Open-XY left {oldCount(old)}. Nothing uses them now.</p>
             <Button disabled={working} onClick={() => removeOld.mutate()}>
-              Remove
+              Delete
             </Button>
           </div>
         )}

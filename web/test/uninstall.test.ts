@@ -59,7 +59,7 @@ it("fills one bar over the whole job by each stage's time, never back", async ()
   at(4, 'Restoring OP-XY 1.2.1 content', 0, 0);
   at(4, 'Restoring OP-XY 1.2.1 content', 1, 2);
   at(4, 'Restoring OP-XY 1.2.1 content', 0, 0);
-  at(7, 'Removing XY Forever files', 0, 0);
+  at(7, 'Deleting XY Forever files', 0, 0);
   call.mockResolvedValueOnce(status(8, 'Complete'));
   await run();
   const bar = step.mock.calls.slice(1, -1).map(([, fraction]) => fraction as number);
@@ -103,12 +103,12 @@ it("says a failure in the page's own words, with the OS when certain; else the d
   await expect(named.run()).rejects.toThrow(`Uninstall failed: ${name}: boot partition check failed.`);
   const unsure = fixture([UPGRADE, entry('previous')], { previous: { name: 'Open-XY', version: '0.0.8' } });
   unsure.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Storage close failed', 7));
-  await expect(unsure.run()).rejects.toThrow('Uninstall failed: Your OP-XY could not read or write its storage.');
+  await expect(unsure.run()).rejects.toThrow("Uninstall failed: Your OP-XY can't read or write its storage.");
   const full = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
   const tooLarge = protocol.STATUS.too_large;
   full.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Free 62.4 MiB for stock files', tooLarge));
   await expect(full.run()).rejects.toThrow(
-    'Uninstall failed: Not enough free space. Free 62.4 MiB for stock files, then choose Uninstall again.',
+    'Uninstall failed: Not enough free space. Free 62.4 MiB for stock files. Then select Uninstall again.',
   );
   const late = fixture([entry('opxy-121')], { 'opxy-121': { name: 'OP-XY', version: '1.2.1' } });
   const again = protocol.STATUS.uninstall_again;
@@ -129,7 +129,7 @@ it('says the OS is installed when only the clean-up after it failed, whatever th
     stock.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, detail, code));
     return stock.run().catch((e: Error) => e.message);
   };
-  const next = 'left. Switch your OP-XY off and on to start it.';
+  const next = 'left. To start it, turn your OP-XY off, then on.';
   expect(await ends('OP-XY 1.2.1 written; cleanup fa', storage)).toBe(
     `OP-XY 1.2.1 is installed, but some XY Forever files are ${next}`,
   );
@@ -138,7 +138,7 @@ it('says the OS is installed when only the clean-up after it failed, whatever th
   const long = fixture([entry('previous')], { previous: { name: 'My long custom firmware build', version: '2' } });
   long.call
     .mockResolvedValueOnce(receipt)
-    .mockResolvedValueOnce(status(7, 'Removing XY Forever files'))
+    .mockResolvedValueOnce(status(7, 'Deleting XY Forever files'))
     .mockResolvedValueOnce(status(9, 'My long custom firmware build 2', storage));
   await expect(long.run()).rejects.toThrow(
     `My long custom firmware build 2 is installed, but some XY Forever files are`,
@@ -157,7 +157,7 @@ it('surfaces a refusal or job failure without retrying the uninstall', async () 
 it('sends no second start when the acknowledgement is lost', async () => {
   const { call, run } = fixture();
   call.mockRejectedValueOnce(new XyfError('timeout', 'reply lost'));
-  await expect(run()).rejects.toThrow('before your OP-XY acknowledged');
+  await expect(run()).rejects.toThrow('before your OP-XY answered');
   expect(call).toHaveBeenCalledTimes(1);
 });
 
@@ -182,13 +182,13 @@ it('matches the stock OS USB identity and serial of the unit that accepted the u
 it('uses the exact choice and its token, with no fallback or automatic retry on a stale confirmation', async () => {
   const choice: RestoreChoice = { target: 'upgrade', label: 'Custom OS', os: false, content: true, token: 42 };
   expect(uninstallWarning(choice)).toContain('upgrade folder, Custom OS');
-  expect(uninstallWarning(choice)).toContain('won’t return it to stock');
+  expect(uninstallWarning(choice)).toContain('doesn’t restore stock');
   expect(uninstallWarning({ ...choice, os: true, content: false })).toContain('needs its factory files');
-  expect(uninstallWarning(null)).toContain('can’t preview');
+  expect(uninstallWarning(null)).toContain('can’t show the result first');
   expect(uninstallWarning(choice)).toContain('developer menu setting stays the same');
   expect(uninstallWarning(choice)).not.toContain('mods');
   const stock = { ...choice, target: 'stock', os: true, content: true } as const;
-  expect(uninstallWarning(stock)).toContain('developer menu is switched off');
+  expect(uninstallWarning(stock)).toContain('developer menu is turned off');
   expect(uninstallWarning(stock)).toContain('mods and their settings, and the logs');
   expect(uninstallWarning({ ...stock, content: false })).toContain('developer menu setting stays the same');
   expect(uninstallWarning(stock, leavesNothing('1.56'))).not.toContain('mods');
@@ -197,8 +197,8 @@ it('uses the exact choice and its token, with no fallback or automatic retry on 
   await expect(run(choice)).resolves.toMatchObject({ os: 'Custom OS' });
   expect(call.mock.calls[0]).toEqual(['boot.uninstall_start', { confirm: 1, token: 42 }]);
   call.mockRejectedValueOnce(new XyfError('refused', 'stale token'));
-  await expect(run(choice)).rejects.toThrow('Choose Uninstall again');
+  await expect(run(choice)).rejects.toThrow('To check again, select Uninstall.');
   call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Restore changed', protocol.STATUS.refused));
-  await expect(run(choice)).rejects.toThrow('Choose Uninstall again');
+  await expect(run(choice)).rejects.toThrow('To check again, select Uninstall.');
   expect(call.mock.calls.filter(([name]) => name === 'boot.uninstall_start')).toHaveLength(3);
 });

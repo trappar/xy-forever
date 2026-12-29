@@ -38,7 +38,7 @@ export async function checkRecovery(
       await follow(client, result.job, options);
     } catch (error) {
       if (!(error instanceof JobError)) throw error;
-      throw new Error(error.status.detail || 'The OP-XY could not check its recovery files.', { cause: error });
+      throw new Error(error.status.detail || 'Your OP-XY can’t check its recovery files.', { cause: error });
     }
     result = await request(0);
   }
@@ -57,9 +57,9 @@ export async function supplyRecovery(
   if (!recoverySupported(client)) throw new Error('Update XY Forever to add recovery files.');
   const hash = hex(await sha256(data));
   if (hash !== STOCK_ARCHIVE_SHA256 && options.archiveOnly)
-    throw new Error('Choose the original OP-XY 1.2.1 .tfw file. Nothing was sent.');
+    throw new Error('Select the original OP-XY 1.2.1 .tfw file. Nothing was sent.');
   if (hash !== STOCK_ARCHIVE_SHA256 && hash !== STOCK_SHA256)
-    throw new Error('Choose the original OP-XY 1.2.1 .tfw or a verified OS 1.2.1 .ldr backup. Nothing was sent.');
+    throw new Error('Select the original OP-XY 1.2.1 .tfw or a checked OS 1.2.1 .ldr backup. Nothing was sent.');
   const { sender, archiveOnly: _archiveOnly, ...transfer } = options;
   if (hash === STOCK_ARCHIVE_SHA256) {
     const { onProgress: _progress, onCheck, ...call } = transfer;
@@ -72,7 +72,7 @@ export async function supplyRecovery(
         hex(await client.fileSha256(`${INBOX}/${queued.name}`, data.length, call)) !== hash
       )
         throw new Error(
-          `A different ${queued.name} is queued. To replace it, remove it from system/xy-forever/inbox in Files, then add this file again. Nothing was sent.`,
+          `A different ${queued.name} is queued. To replace it, delete it from system/xy-forever/inbox in Files. Then add this file again. Nothing was sent.`,
         );
       return { queued: true as const };
     }
@@ -86,7 +86,7 @@ export async function supplyRecovery(
 /** Read and recheck the preserved OS. This backup does not include the factory files. */
 export async function backupStockOs(client: Client, options: TransferOptions = {}): Promise<Uint8Array> {
   const data = await client.readFile(`${RECOVERY}/os.ldr`, options);
-  if (hex(await sha256(data)) !== STOCK_SHA256) throw new Error('OS 1.2.1 did not verify. Check recovery again.');
+  if (hex(await sha256(data)) !== STOCK_SHA256) throw new Error('OS 1.2.1 failed its check. Check recovery again.');
   return data;
 }
 
@@ -117,8 +117,8 @@ export class RestoreUnavailable extends Error {
   constructor(os: boolean, content: boolean) {
     super(
       os
-        ? 'OS 1.2.1 needs its factory files. Supply the original 1.2.1 .tfw and restart before uninstalling.'
-        : 'No verified OS to restore. Supply the original 1.2.1 .tfw and restart before uninstalling.',
+        ? 'OS 1.2.1 needs its factory files. Add the original 1.2.1 .tfw and restart. Then uninstall.'
+        : 'There is no checked OS to restore. Add the original 1.2.1 .tfw and restart. Then uninstall.',
     );
     this.os = os;
     this.content = content;
@@ -139,7 +139,7 @@ export async function previewRestore(client: Client): Promise<RestoreChoice | nu
   const { job } = result;
   // This check ends without an uninstall job. Only mode 0 holds the choice, even for "no OS".
   for (let waited = 0; result.job; waited += 250) {
-    if (waited >= 900_000) throw new Error('Restore check timed out. Choose Uninstall again to recheck.');
+    if (waited >= 900_000) throw new Error('The restore check took too long. To check again, select Uninstall.');
     await client.pause(250);
     try {
       result = await client.call('boot.restore_status', { mode: 0 });
@@ -151,12 +151,12 @@ export async function previewRestore(client: Client): Promise<RestoreChoice | nu
     // The check could not finish: its job says why (space to free, a content switch to finish or undo).
     const status = await orMissing(jobStatus(client, job), null); // null: another job has run since
     if (status?.phase === 'failed' && status.detail)
-      throw new Error(`Uninstall can’t start: ${status.detail}. Then choose Uninstall again.`);
+      throw new Error(`Uninstall can’t start: ${status.detail}. Then select Uninstall again.`);
   }
   if (result.checked === 1 && result.target === 0) throw new RestoreUnavailable(result.os === 1, result.content === 1);
   const target = ([undefined, 'stock', 'previous', 'upgrade'] as const)[result.target];
   const label = new TextDecoder().decode(result.label).split('\0')[0]?.trim();
   if (!target || !label || !result.token || result.checked !== 1 || (target === 'stock' && result.os !== 1))
-    throw new Error('Could not verify what uninstall would restore. Choose Uninstall again to recheck.');
+    throw new Error('Can’t check what the uninstall would restore. To check again, select Uninstall.');
   return { target, label, os: result.os === 1, content: result.content === 1, token: result.token };
 }

@@ -359,7 +359,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       const stalled = await failure(client.listDir('/yaffs2'));
       expect(stalled).toMatchObject({ code: 'busy', fields: { busy: 'job' } });
       expect(stalled.message).toBe(
-        'file.list /yaffs2: the OP-XY is running a job (changing content); try again when it ends',
+        'file.list /yaffs2: the OP-XY is running a job (changing content). Try again when it ends',
       );
     } finally {
       call.mockRestore();
@@ -487,7 +487,9 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(replaceable(legacy)).toBe(false);
     await expect(addFirmware(client, stock, { name: 'my firmware' })).rejects.toThrow(/already: replace it/);
     await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added before/);
-    await expect(addFirmware(client, stock, { name: 'Development A' })).rejects.toThrow(/kept for xyf dev --persist/);
+    await expect(addFirmware(client, stock, { name: 'Development A' })).rejects.toThrow(
+      /reserved for xyf dev --persist/,
+    );
     await expect(addFirmware(client, stock.slice(0, 100), { name: 'Cut' })).rejects.toThrow(/Not an OP-XY firmware/);
     const newer = otherBuild(stock);
     const sent: number[] = [];
@@ -500,7 +502,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(sent.at(-1)).toBe(newer.length); // the image's bytes only
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
     // renamed: the manifest's name and files.sha256's line for it, published together; the image copied on the device
-    await expect(renameFirmware(client, added.id, 'OP-XY 1.2.1')).rejects.toThrow(/already: choose another name/);
+    await expect(renameFirmware(client, added.id, 'OP-XY 1.2.1')).rejects.toThrow(/already: select another name/);
     await expect(renameFirmware(client, 'opxy-121', 'Mine')).rejects.toThrow(/Only a firmware added before/);
     // what an older website's cut upload and a cut rename left: swept after a package session
     const tmp = '/yaffs2/xy-forever/tmp';

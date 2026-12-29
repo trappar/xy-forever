@@ -9,8 +9,8 @@ same step (`src/components/checklist.tsx`). Its wording, MTP FAQ and "start fres
 Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) code is Open-XY's `ferret.mjs` and
 `mtp.mjs` (`src/vendor/open-xy/`, MIT, notices kept; the Ferret copy has no disable command).
 
-1. **Switch on the dev menu.** COM held at power-on shows te-boot's list, which has no "3. dev menu" on a new OP-XY.
-   **Switch on the dev menu** reads te-boot's identity over Web MIDI (a 1.2.5 bootloader or unknown firmware is
+1. **Turn on the dev menu.** COM held at power-on shows te-boot's list, which has no "3. dev menu" on a new OP-XY.
+   **Turn on the dev menu** reads te-boot's identity over Web MIDI (a 1.2.5 bootloader or unknown firmware is
    refused; older than 1.2.1: the official 1.2.1 update, named exactly) and switches the dev menu on (never off).
    te-boot confirms nothing, so the owner redraws the list (8 "system menu", 8 "back") and says whether it is there.
    **I see "3. dev menu"** also goes straight on for an OP-XY that has it already, with no MIDI: the only way on in a

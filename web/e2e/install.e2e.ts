@@ -100,7 +100,7 @@ const stepIs = (page: Page, n: number, state: string): Promise<void> =>
 const press = (page: Page, name: string | RegExp): Promise<void> =>
   page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** Step 1's buttons: the dev menu switched on from the page, and its owner seeing it in te-boot's list. */
-const SWITCH_ON = 'Switch on the dev menu',
+const SWITCH_ON = 'Turn on the dev menu',
   SEEN = /^I (already )?see “3\. dev menu”$/;
 type Fakes = {
   midi: { sent: { type: number; payload: Uint8Array }[] };
@@ -126,17 +126,17 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await stepIs(page, 2, 'now');
   await stepIs(page, 3, 'todo');
   expect(await step(page, 2).textContent()).toContain('Open file transfer (Mac).');
-  expect(await step(page, 2).textContent()).not.toContain('Switch your OP-XY off.'); // it is at the list already
+  expect(await step(page, 2).textContent()).not.toContain('Turn off your OP-XY.'); // it is at the list already
   const help = step(page, 2).getByTestId('stall-help');
   await expect(help).toHaveJSProperty('open', false);
   await page.clock.fastForward(21_000); // 20 s on one step: its help opens by itself
   await expect(help).toHaveJSProperty('open', true);
-  expect(await help.textContent()).toContain('The copy keeps failing?');
+  expect(await help.textContent()).toContain('If the copy fails, close other file apps');
 
   await press(page, 'Install XY Forever');
   await stepIs(page, 2, 'done');
   await stepIs(page, 3, 'now');
-  expect(await step(page, 2).textContent()).toContain('Copied and read back');
+  expect(await step(page, 2).textContent()).toContain('Copied and checked');
   expect(
     await step(page, 3)
       .getByTestId('stall-help')
@@ -151,11 +151,11 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   expect(copy.reads).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   expect(await sent(page)).toEqual([]); // the dev menu was there: no MIDI at all
 
-  const left = step(page, 3).locator('[data-tick]', { hasText: 'Left file transfer' });
+  const left = step(page, 3).locator('[data-tick]', { hasText: 'File transfer closed' });
   await expect(left).toHaveAttribute('data-tick', 'open');
   await fakes(page, (f) => f.usb.leave()); // 2 pressed: WebUSB's disconnect
   await expect(left).toHaveAttribute('data-tick', 'done');
-  expect(await step(page, 3).textContent()).toContain('Leave file transfer.');
+  expect(await step(page, 3).textContent()).toContain('Close file transfer.');
 
   await page.reload(); // the copy is kept
   await stepIs(page, 2, 'done');
@@ -165,7 +165,7 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await press(page, 'Copy it again'); // not the dev menu again; the OP-XY has left its list
   await stepIs(page, 1, 'done');
   await stepIs(page, 2, 'now');
-  await expect(step(page, 2)).toContainText('Switch your OP-XY off.');
+  await expect(step(page, 2)).toContainText('Turn off your OP-XY.');
   await page.close();
 });
 
@@ -188,7 +188,7 @@ test('Mac: Field Kit holding USB is an error on Install; low storage stops the c
   await press(page, SEEN);
   await press(page, 'Install XY Forever');
   await stepIs(page, 3, 'now');
-  await expect(step(page, 3)).toContainText('No verified copy of OS 1.2.1 found');
+  await expect(step(page, 3)).toContainText('didn’t find OS 1.2.1 on your OP-XY');
   await expect(step(page, 3)).toContainText('You can continue');
   await page.close();
 
@@ -240,7 +240,7 @@ test('a new OP-XY: the page switches the dev menu on (never off), the owner redr
   expect([types[0], types.at(-1)]).toEqual([0x09, 0xac]);
   expect(await fakes(page, (f) => [...f.midi.sent.at(-1)!.payload.slice(-2)])).toEqual([0xba, 0xa7]); // on, never off
   expect(await page.locator('a[href*="bagofwaffles.github.io"]').count()).toBe(0); // the hosted Ferret can switch it off
-  await press(page, 'It’s not there'); // back to the switch
+  await press(page, 'I don’t see it'); // back to the switch
   await press(page, SWITCH_ON);
   await expect(page.getByTestId('dev-menu')).toBeVisible();
 
@@ -251,7 +251,7 @@ test('a new OP-XY: the page switches the dev menu on (never off), the owner redr
   await stepIs(page, 2, 'now');
   await page.reload();
   await stepIs(page, 2, 'now');
-  await press(page, 'Go back to step 1'); // not in the list after all
+  await press(page, 'go back to step 1'); // not in the list after all
   await stepIs(page, 1, 'now');
   await stepIs(page, 2, 'todo');
   await page.close();
@@ -280,7 +280,7 @@ test('the dev menu step refuses a 1.2.5 bootloader, guides an older OS, and says
   await page.close();
 
   page = await open('Mac', OK_121, undefined, undefined, false, 'missing');
-  await expect(step(page, 1)).toContainText('This browser can’t switch it on');
+  await expect(step(page, 1)).toContainText('This browser can’t turn it on');
   await expect(page.getByRole('button', { name: SWITCH_ON })).toHaveCount(0);
   await press(page, SEEN); // who has the dev menu can still go on
   await stepIs(page, 2, 'now');
@@ -291,8 +291,8 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
   let page = await open('Windows');
   const first = (await step(page, 2).textContent()) ?? '';
   expect(first).toContain('Open file transfer (Windows).');
-  expect(first).toContain('save copies of os.ldr and previous-os.ldr');
-  expect(first).toContain('upgrade › firmware › blackfin › bin › os.ldr if present');
+  expect(first).toContain('If previous-os.ldr is there, move it to your computer.');
+  expect(first).toContain('upgrade › firmware › blackfin › bin › os.ldr is there, copy it to your computer too');
   await page.close();
 
   page = await open('Windows');

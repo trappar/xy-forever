@@ -21,8 +21,8 @@ declare module '@tanstack/react-query' {
 
 /** What went wrong, in the app's words. */
 export function errorText(error: unknown): string {
-  if (error instanceof JobError) return `The content switch stopped: ${error.message}`;
-  if (isXyfError(error, 'busy')) return 'The OP-XY is busy. Wait for it to finish, then try again.';
+  if (error instanceof JobError) return `The content change stopped: ${error.message}`;
+  if (isXyfError(error, 'busy')) return 'The OP-XY is busy. Wait until it finishes. Then try again.';
   if (isXyfError(error, 'install_again')) return INSTALL_AGAIN_TEXT;
   if (isXyfError(error, 'uninstall_again')) return UNINSTALL_AGAIN_TEXT;
   if (isXyfError(error, 'booting')) return 'Not saved: your OP-XY was already starting up.';
@@ -118,7 +118,7 @@ export async function openDevice(
 
 /** The OP-XY asks to allow this computer (asking), or no longer: the notice says so. */
 export const askNotice = (asking: boolean): void =>
-  notice(asking ? `${ASK_TEXT}: it asks to allow this computer (m4 allows).` : '', 'busy');
+  notice(asking ? `${ASK_TEXT}: press m4 to allow this computer.` : '', 'busy');
 
 /** Makes found this app's connection; this browser now has the grant (remembered). */
 export function adopt(found: Client): void {

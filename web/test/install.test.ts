@@ -54,7 +54,7 @@ describe('te-boot identity', () => {
     const v = bootVerdict(id('1000.0.23+0', '1.2.5+0'));
     expect(v.kind).toBe('refuse');
     expect(v.title).toContain('1.2.5 bootloader');
-    expect(v.detail).toMatch(/cannot be taken back/);
+    expect(v.detail).toMatch(/can't go back to 1\.2\.1/);
   });
   it('refuses a newer or unknown bootloader', () => {
     expect(kinds(bootVerdict(id('1000.0.21+0', '1.2.1')))).toBe('refuse');
@@ -65,7 +65,7 @@ describe('te-boot identity', () => {
     for (const v of [bootVerdict(id('1000.0.20+0', '1.1.33+0')), bootVerdict(id('1000.0.15+0', '1.0.9'))]) {
       expect(v.kind).toBe('update');
       expect(v.detail).toContain('1.2.1');
-      expect(v.detail).toMatch(/not the newest update.*1\.2\.5 cannot be undone/);
+      expect(v.detail).toMatch(/Don't use the newest update.*can't undo 1\.2\.5/);
     }
     expect(OFFICIAL_121_TFW).toBe('https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw');
   });
@@ -114,8 +114,8 @@ describe('the release pin', () => {
     expect(await fetchRelease(pin, get(IMAGE))).toEqual(IMAGE);
     const other = IMAGE.slice();
     other[5]! ^= 1;
-    await expect(fetchRelease(pin, get(other))).rejects.toThrow(/not the pinned one\. Nothing was copied/);
-    await expect(fetchRelease(pin, get(IMAGE.slice(1)))).rejects.toThrow(/not the pinned one/);
+    await expect(fetchRelease(pin, get(other))).rejects.toThrow(/not the correct one\. Nothing was copied/);
+    await expect(fetchRelease(pin, get(IMAGE.slice(1)))).rejects.toThrow(/not the correct one/);
     await expect(fetchRelease(pin, get(IMAGE, 404))).rejects.toThrow(/HTTP 404/);
     const page = async () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
     await expect(fetchRelease(pin, page)).rejects.toThrow('This site has no copy of XY Forever 0.1.0 to send.');
@@ -256,7 +256,7 @@ describe('the Mac copy over WebUSB MTP', () => {
     expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
     expect(usb.find('os.ldr')!.data).toEqual(OLDER_XYF);
     expect(usb.reads).toEqual(['os.ldr', PREVIOUS_PATH, 'os.ldr']);
-    expect(steps).toContain('Keeping your current OS...');
+    expect(steps).toContain('Saving your current OS...');
     // installing again over our own os.ldr: the OS kept earlier stays, and still stands in for the stock file
     await copyOverMtp(usb, OLDER_XYF);
     expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
@@ -296,7 +296,7 @@ describe('the Mac copy over WebUSB MTP', () => {
   });
   it('leaves conflicting custom OS copies alone', async () => {
     const usb = new FakeUsb({ 'os.ldr': OTHER_OS, [PREVIOUS_PATH]: IMAGE }, ROOMY);
-    await expect(copyOverMtp(usb, OLDER_XYF)).rejects.toThrow(/Two different/);
+    await expect(copyOverMtp(usb, OLDER_XYF)).rejects.toThrow(/two different/);
     expect(usb.find('os.ldr')!.data).toBe(OTHER_OS);
     expect(usb.find(PREVIOUS_PATH)!.data).toBe(IMAGE);
   });
@@ -497,21 +497,21 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     };
     expect(await refused(17, STATUS.state)).toMatchObject({
       kind: 'refuse',
-      detail: expect.stringContaining('/firmware/opxy-121 (the Files page)'),
+      detail: expect.stringContaining('On the Files page, delete /yaffs2/xy-forever/firmware/opxy-121.'),
     });
-    expect((await refused(17, STATUS.storage)).detail).not.toMatch(/remove/i); // a failed rename: never "remove the entry"
+    expect((await refused(17, STATUS.storage)).detail).not.toMatch(/remove|delete/i); // a failed rename: never "remove the entry"
     const unread = await refused(8, STATUS.storage); // the library could not be read: no removal advice
     expect(unread).toMatchObject({
       kind: 'refuse',
-      title: 'The library could not be read',
+      title: "Your OP-XY can't read its library",
       detail: expect.stringContaining(`"Can't read the firmware library."`),
     });
-    expect(unread.detail).not.toMatch(/remove/i);
-    expect(await refused(16)).toMatchObject({ kind: 'refuse', title: 'OS 1.2.1 could not be added to the library' });
+    expect(unread.detail).not.toMatch(/remove|delete/i);
+    expect(await refused(16)).toMatchObject({ kind: 'refuse', title: "Your OP-XY can't add OS 1.2.1 to the library" });
     expect(await refused(16, 0, PREVIOUS_DETAIL)).toMatchObject({
-      title: 'Your previous OS could not be added to the library',
+      title: "Your OP-XY can't add your previous OS to the library",
     });
-    expect((await refused(17, STATUS.state, PREVIOUS_DETAIL)).detail).toContain('/firmware/previous (the Files page)');
+    expect((await refused(17, STATUS.state, PREVIOUS_DETAIL)).detail).toContain('/firmware/previous. Then turn');
   });
   it('waiting while the setup has not started, saying whether another image runs (an older one never starts it)', async () => {
     const c = new FakeClient();

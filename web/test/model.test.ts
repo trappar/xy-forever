@@ -8,7 +8,7 @@ describe('content state', () => {
     expect(contentText(record({ state: 'installed', entry: 'lib3' }, [['a.svg', 'f'.repeat(64)]]), false)).toBe(
       'Content installed for lib3.',
     );
-    expect(contentText(record({ state: 'switching', target: 'lib4' }), false)).toMatch(/lib4 did not finish/);
+    expect(contentText(record({ state: 'switching', target: 'lib4' }), false)).toMatch(/lib4 didn't finish/);
     expect(contentText(record({ state: 'official' }), false)).toBe('Official content.');
     expect(contentText('state=official\n', false)).toMatch(/Unknown content state/);
   });
@@ -27,11 +27,11 @@ describe('path rules', () => {
     expect(changeRefusal('/yaffs2/xy-forever/notes.txt')).toBeNull();
     expect(changeRefusal('/yaffs2/firmware.version')).toBeNull();
     expect(changeRefusal('/yaffs2/xy-forever/Bootloader.ldr')).toBeNull();
-    expect(changeRefusal('/etc/passwd')).toMatch(/Only files under \/yaffs2\//);
-    expect(changeRefusal('/yaffs2/content/../x')).toMatch(/not allowed/);
-    expect(changeRefusal('/yaffs2/BootLoader.dev')).toMatch(/never changed by hand/);
-    expect(changeRefusal('/yaffs2/upgrade/x.tfw')).toMatch(/never changed by hand/);
-    expect(changeRefusal('/yaffs2/UPGRADE')).toMatch(/never changed by hand/);
+    expect(changeRefusal('/etc/passwd')).toMatch(/only files under \/yaffs2\//);
+    expect(changeRefusal('/yaffs2/content/../x')).toMatch(/can't use that name/);
+    expect(changeRefusal('/yaffs2/BootLoader.dev')).toMatch(/can't be changed/);
+    expect(changeRefusal('/yaffs2/upgrade/x.tfw')).toMatch(/can't be changed/);
+    expect(changeRefusal('/yaffs2/UPGRADE')).toMatch(/can't be changed/);
     expect(changeRefusal('/yaffs2/xy-forever/wt/a/b/c/d/x.txt')).toBeNull(); // 6 folders: the depth limit
     expect(changeRefusal('/yaffs2/xy-forever/wt/a/b/c/d/e/x.txt')).toMatch(/more than 6 folders/);
     expect(changeRefusal('/yaffs2/xy-forever/wt/a/b/c/d', true)).toBeNull();
@@ -58,7 +58,7 @@ describe('path rules', () => {
   it('allows changes anywhere in /fat32, at any depth, never above the storages', () => {
     expect(changeRefusal('/fat32/projects/workspace.xy')).toBeNull();
     expect(changeRefusal('/fat32/upgrade/a/b/c/d/e/f/g/x.wav')).toBeNull();
-    expect(changeRefusal('/fat32/a/../x')).toMatch(/not allowed/);
+    expect(changeRefusal('/fat32/a/../x')).toMatch(/can't use that name/);
     expect(folderWritable('/fat32')).toBe(true);
     expect(folderWritable(TOP)).toBe(false);
   });

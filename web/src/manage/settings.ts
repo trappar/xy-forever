@@ -26,8 +26,8 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
     serialOff &&
     !(await confirmAction(
       'Turn serial off?',
-      'With USB mode MTP your OP-XY stops answering this site and xyf. To connect again, pick MTP + serial in ' +
-        'Settings → USB → USB mode on the OP-XY itself.',
+      "If you select MTP, this site and xyf can't connect to your OP-XY. To connect again, select MTP + serial in " +
+        'Settings → USB → USB mode on your OP-XY.',
       'Turn serial off',
     ))
   )
@@ -59,7 +59,7 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
 const notSaved = new Set<'inputs' | 'settings'>();
 export function sayNotSaved(what: 'inputs' | 'settings', failed: boolean): void {
   if (failed && !notSaved.has(what))
-    notice('Not saved: your OP-XY could not write the change. Change it again to try again.', 'error');
+    notice("Not saved: your OP-XY can't write the change. To try again, change it again.", 'error');
   if (failed) notSaved.add(what);
   else notSaved.delete(what);
 }

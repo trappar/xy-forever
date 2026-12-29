@@ -52,7 +52,7 @@ import { uploadSender } from '@/link/fast-upload.ts';
 
 /** The most characters a name field takes (a firmware's name: 47 bytes). */
 const NAME_MAX = 47;
-const WARNING = "XY Forever doesn't check what this firmware does. Only install firmware from someone you trust.";
+const WARNING = "XY Forever doesn't check what this firmware does. Install firmware only from a person that you trust.";
 
 /** A file chosen or dropped: to add (replace: null) or to put in place of an added firmware's image. */
 interface Chosen {
@@ -87,7 +87,7 @@ async function inspectFile(
     return {
       bundle: null,
       refusal: !firmwareTfw(data)
-        ? 'Choose an OP-XY firmware .tfw file. Add sound packs on the Content page.'
+        ? 'Select an OP-XY firmware .tfw file. Add sound packs on the Content page.'
         : !firmwareInboxSupported(device())
           ? 'Update XY Forever to add firmware .tfw files.'
           : null,
@@ -100,7 +100,7 @@ async function inspectFile(
     }
   }
   const why = firmwareRefusal(data);
-  return { bundle: null, refusal: why && `It isn't an OP-XY firmware: ${why}` };
+  return { bundle: null, refusal: why && `This file isn't OP-XY firmware: ${why}` };
 }
 
 export default function FirmwarePage() {
@@ -155,7 +155,7 @@ export default function FirmwarePage() {
       const label = replace?.name ?? name;
       const onStage = (stage: FirmwareStage): void => {
         if (stage.kind === 'restore-official') sendingAt('Restoring official content', stage.fraction);
-        else if (stage.kind === 'install-content') sendingAt(`Putting ${label}'s content in place`, stage.fraction);
+        else if (stage.kind === 'install-content') sendingAt(`Installing the content of ${label}`, stage.fraction);
         else if (stage.kind === 'mods') sendingAt(`Sending ${label}'s mods`, stage.done / stage.total);
         else sendingAt(`Sending ${label}`, stage.total ? stage.done / stage.total : 0);
       };
@@ -181,12 +181,12 @@ export default function FirmwarePage() {
               : result.outcome === 'repair'
                 ? `${result.name} has missing or damaged files. The next start repairs it.`
                 : left?.ready
-                  ? `${result.name} is ready. Select it under Startup to boot it.`
+                  ? `${result.name} is ready. To start it, select it under Startup.`
                   : left?.reason
-                    ? `${result.name} was not ${left.queued ? 'unpacked' : 'added'}. ${left.reason}${left.remove ? ` To add it again, remove ${left.remove} from system/xy-forever/inbox in Files first.` : ''}`
+                    ? `${result.name} was not ${left.queued ? 'unpacked' : 'added'}. ${left.reason}${left.remove ? ` To add it again, first delete ${left.remove} from system/xy-forever/inbox in Files.` : ''}`
                     : result.outcome === 'pending'
-                      ? `${result.name} is already queued for the next start.`
-                      : `${result.name} will install at the next start. Select it under Startup to boot it then.`,
+                      ? `${result.name} is already in the queue for the next start.`
+                      : `${result.name} will install at the next start. To start it then, select it under Startup.`,
           );
           return;
         }
@@ -200,8 +200,8 @@ export default function FirmwarePage() {
         setDone(
           (result.replaced
             ? 'switched' in result && result.switched
-              ? `${result.name} is replaced and its content is in place.`
-              : `${result.name} is replaced: your OP-XY starts the new one the next time it starts ${result.name}.`
+              ? `${result.name} is replaced, and its content is installed.`
+              : `${result.name} is replaced. Your OP-XY uses the new one the next time it starts ${result.name}.`
             : `${result.name} is on your OP-XY.`) + kept,
         );
       } catch (error) {
@@ -338,7 +338,7 @@ export default function FirmwarePage() {
                 >
                   <td className="py-2.5">
                     <label
-                      title={deleting ? 'Marked for deletion: keep it to pick it.' : undefined}
+                      title={deleting ? 'Marked for deletion. To select it, keep it first.' : undefined}
                       className={cn(
                         'group flex min-h-11 min-w-11 cursor-pointer items-center justify-center focus-within:outline-none',
                         'has-disabled:cursor-default has-disabled:not-has-checked:opacity-35',
@@ -453,11 +453,11 @@ export default function FirmwarePage() {
         </table>
         {lib.entries.some(marked) && (
           <p className="-mt-4 m-0 text-muted-foreground">
-            Firmware marked <span className="text-primary">delete</span> is deleted the next time your <OpXy /> starts.
+            Your <OpXy /> deletes firmware marked <span className="text-primary">delete</span> the next time it starts.
             {lib.entries.some((row) => row.id === lib.saved.base && marked(row)) &&
-              ' Choose another startup firmware or your OP-XY will open the menu.'}
+              ' Select another startup firmware, or your OP-XY opens the menu.'}
             {lib.entries.some((row) => row.id === STOCK_ID && marked(row)) &&
-              ' You may need to add the OP-XY 1.2.1 .tfw again before uninstalling XY Forever.'}
+              ' You may need to add the OP-XY 1.2.1 .tfw again before you uninstall XY Forever.'}
           </p>
         )}
 
@@ -469,7 +469,7 @@ export default function FirmwarePage() {
             actions={
               <>
                 <ChooseFile
-                  label="Choose another file"
+                  label="Select another file"
                   accept={chosen.replace ? '.ldr,.zip' : '.tfw,.ldr,.zip'}
                   onFile={(f) => void take(f, chosen.replace)}
                 />
@@ -516,7 +516,7 @@ export default function FirmwarePage() {
               {chosen.official
                 ? 'Your OP-XY checks and unpacks the firmware and its factory content. '
                 : chosen.bundle
-                  ? 'XY Forever manages its content automatically when you switch to or from it. '
+                  ? 'XY Forever changes the content automatically when you change to or from this firmware. '
                   : !chosen.replace
                     ? 'XY Forever starts it exactly as it is. '
                     : ''}
@@ -549,8 +549,8 @@ export default function FirmwarePage() {
             disabled={working}
             text={
               supportsInbox
-                ? 'Drop an OP-XY .tfw, Open-XY .zip or .ldr file here to add it'
-                : 'Drop an Open-XY .zip or .ldr file here to add it'
+                ? 'Drop an OP-XY .tfw, an Open-XY .zip, or an .ldr file here to add it'
+                : 'Drop an Open-XY .zip or an .ldr file here to add it'
             }
           />
         )}

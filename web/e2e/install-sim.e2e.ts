@@ -214,7 +214,7 @@ async function handedOff(page: Page, complete: boolean): Promise<void> {
   expect(new URL(page.url()).pathname).toBe('/install/');
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '7');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
-  expect(await page.getByTestId('installed').textContent()).toContain('Next time you want the XY Forever menu');
+  expect(await page.getByTestId('installed').textContent()).toContain('To open the XY Forever menu later');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
   const panel = page.getByTestId('installed').getByTestId('recovery');
   if (complete) {
@@ -223,15 +223,15 @@ async function handedOff(page: Page, complete: boolean): Promise<void> {
     await press(page, 'Manage device');
   } else {
     await untilPage(page, 'optional original firmware during setup', () => panel.isVisible());
-    await expect(panel).toContainText('Want to be able to go back to stock?');
-    await expect(panel).toContainText('If you uninstall XY Forever later');
-    await expect(panel.getByRole('button', { name: 'Choose firmware file' })).toBeVisible();
+    await expect(panel).toContainText('Add the files to go back to stock');
+    await expect(panel).toContainText('To restore stock when you uninstall XY Forever, you need');
+    await expect(panel.getByRole('button', { name: 'Select firmware file' })).toBeVisible();
     // Short windows can still scroll the installed dialog to skip or supply the file.
     await page.setViewportSize({ width: 850, height: 475 });
     const skip = panel.getByRole('button', { name: 'Skip for now' });
     await skip.scrollIntoViewIfNeeded();
     await expect(skip).toBeInViewport({ ratio: 1 });
-    await expect(panel.getByRole('button', { name: 'Choose firmware file' })).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('button', { name: 'Select firmware file' })).toBeInViewport({ ratio: 1 });
     await skip.click();
   }
   await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'attached' });
@@ -310,7 +310,7 @@ test('a verified 1.2.1 OS and complete factory set need no additional file', asy
   await foundInstalled(page);
   await expect(page.getByTestId('recovery')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Uninstall XY Forever' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Back up OS|Check again|Choose firmware file/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Back up OS|Check again|Select firmware file/ })).toHaveCount(0);
   await expect(page.locator('[data-fact=boots]')).toHaveText('OP-XY 1.2.1');
   expect(requests).not.toContain(wire.TYPE['boot.recovery']);
   expect(requests).not.toContain(wire.TYPE['boot.restore_status']);
@@ -520,7 +520,7 @@ async function openOffer(page: Page, action = 'Uninstall XY Forever'): Promise<L
   await press(page, action);
   const offer = page.getByRole('dialog');
   await untilPage(page, 'offer original firmware', () => offer.isVisible());
-  await expect(offer).toHaveAccessibleName('Restore your OP-XY to stock?');
+  await expect(offer).toHaveAccessibleName('Add the files to restore stock');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(offer.getByRole('link', { name: 'Download 1.2.1 from teenage engineering' })).toHaveAttribute(
     'href',
@@ -536,7 +536,7 @@ async function previewUninstall(page: Page, fallback = false): Promise<void> {
   } else await press(page, 'Uninstall XY Forever');
   const dialog = page.getByRole('alertdialog');
   await untilPage(page, 'restore target before uninstall', () => dialog.isVisible());
-  for (const phrase of ['parked workspaces', 'disabled sound packs', 'queued uploads', 'active sound packs'])
+  for (const phrase of ['saved workspaces', 'sound packs that are off', 'queued uploads', 'active sound packs'])
     await expect(dialog).toContainText(phrase);
 }
 
@@ -549,8 +549,8 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await nav(page, 'Device').click();
     await previewUninstall(page);
     await expect(page.getByRole('alertdialog')).toContainText('OP-XY 1.2.1 and its original factory files');
-    await expect(page.getByRole('alertdialog')).toContainText('Edits and extra files');
-    await expect(page.getByRole('alertdialog')).toContainText('The developer menu is switched off');
+    await expect(page.getByRole('alertdialog')).toContainText('You lose your edits and extra files');
+    await expect(page.getByRole('alertdialog')).toContainText('The developer menu is turned off');
     await press(page, 'Uninstall');
     // The fake MTP endpoint has no stock-OS grant. Wait for the device job before confirming the screen.
     const failure = page.locator('[data-testid=notice][data-type=error]');
@@ -629,7 +629,7 @@ test('an uninstall that would restore a custom firmware with a long name names i
     await nav(page, 'Device').click();
     await previewUninstall(page, true);
     await expect(page.getByRole('alertdialog')).toContainText(`previous OS, ${name} 0.0.8`);
-    await expect(page.getByRole('alertdialog')).toContainText('won’t return it to stock');
+    await expect(page.getByRole('alertdialog')).toContainText('doesn’t restore stock');
     await press(page, 'Uninstall');
     await expect(page.locator('[data-testid=notice][data-type=error]')).toHaveText(
       `Uninstall failed: ${name} 0.0.8: boot partition check failed.`,
@@ -655,13 +655,15 @@ test('Mac: sent, then (never granted here) Connect; the page follows the setup s
   await stepIs(page, 3, 'now');
   expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   await fakes(page, (f) => f.usb.leave()); // 2: leave file transfer
-  await expect(step(page, 3).locator('[data-tick]', { hasText: 'Left file transfer' })).toHaveAttribute(
+  await expect(step(page, 3).locator('[data-tick]', { hasText: 'File transfer closed' })).toHaveAttribute(
     'data-tick',
     'done',
   );
   await press(page, WRITTEN);
   await press(page, BACK_ON);
-  await expect(step(page, 5)).toContainText('choose your OP-XY. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.');
+  await expect(step(page, 5)).toContainText(
+    'select your OP-XY in the browser’s list. Its name is “OP-XY (XY Forever)” or “OP-XY Boot”.',
+  );
 
   visible = true; // 5 written, switched off and on: the first start opens the menu, its port with it
   await until('the menu', () => listening(sim));
@@ -699,7 +701,7 @@ test('from Open-XY: installs, through a reload in the middle, and continues to O
   let visible = false;
   const page = await open(running!.relay.url, false, { visible: () => visible, arrive: '/install/?from=open-xy' });
   await expect(page.getByTestId('from')).toHaveText(
-    'Once it’s installed, you’ll go back to Open-XY to pick your instruments and effects.',
+    'After the installation, you go back to Open-XY to select your instruments and effects.',
   );
   await expect(page.getByRole('button', { name: 'Connect device' })).toHaveCount(0);
   await press(page, SEEN);
@@ -751,14 +753,14 @@ test('the OP-XY open in another tab: Install and the connect dialog say so, and 
   await press(page, 'Find my OP-XY');
   await page.clock.runFor(500); // its second try
   await expect(page.getByTestId('in-use')).toHaveText(
-    'Your OP-XY is in use in another tab or app. Close it there: this page then goes on by itself.',
+    'Your OP-XY is in use in another tab or app. Close it there. Then this page continues automatically.',
   );
   await expect(page.locator('[data-problem]')).toHaveCount(0);
   await page.getByRole('link', { name: 'XY Forever' }).first().click();
   await press(page, 'Connect device');
   await page.clock.runFor(500);
   const dialog = page.getByRole('dialog', { name: 'Your OP-XY is in use in another tab or app' });
-  await expect(dialog).toContainText('Close it there. This page then connects by itself.');
+  await expect(dialog).toContainText('Close it there. Then this page connects automatically.');
   expect(await fakes(page, (f) => f.serial.chooser)).toBe(1);
   await fakes(page, (f) => (f.serial.takenElsewhere = false));
   await page.clock.runFor(2000); // its next look
@@ -925,7 +927,7 @@ test('a verified official archive queues for restart without confirming uninstal
   const panel = await openOffer(page);
   await panel.locator('input[type=file]').setInputFiles(archive!);
   await expect(panel).toContainText('Restart your OP-XY', { timeout: 45_000 });
-  await expect(panel).toContainText('Device → Uninstall again');
+  await expect(panel).toContainText('select Device → Uninstall');
   await expect(panel.getByRole('button', { name: /Continue without restoring/ })).toHaveCount(0);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(existsSync(join(sim.root, 'xy-forever/inbox/recovery-121.tfw'))).toBe(true);
@@ -937,7 +939,7 @@ test('a verified official archive queues for restart without confirming uninstal
 test('an empty library allows use without recovery, rejects wrong files and accepts an OS backup later', async () => {
   const { page, sim } = await emptyDevice();
   const panel = await openOffer(page);
-  await expect(panel).toContainText('provide it before you can uninstall');
+  await expect(panel).toContainText('add it before you can uninstall');
   await expect(panel.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: /Continue without restoring/ })).toHaveCount(0);
   await press(page, 'Cancel');
@@ -953,11 +955,11 @@ test('an empty library allows use without recovery, rejects wrong files and acce
   await expect(panel).toContainText('original factory files');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(readFileSync(join(sim.root, 'xy-forever/recovery/os.ldr')).equals(stock)).toBe(true);
-  await openOffer(page, 'Review uninstall');
+  await openOffer(page, 'Continue to uninstall');
   await expect(panel.getByRole('button', { name: 'Continue without restoring to stock' })).toBeVisible();
   await press(page, 'Continue without restoring to stock');
   const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toContainText('without a verified factory set');
+  await expect(dialog).toContainText('without a checked set of factory files');
   await page.setViewportSize({ width: 850, height: 475 });
   await dialog.evaluate((e) => {
     e.scrollTop = e.scrollHeight;

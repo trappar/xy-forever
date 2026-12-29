@@ -22,8 +22,8 @@ it('labels unmeasured work without announcing completion', () => {
 });
 
 it("shows the words alone while it is the owner's turn", () => {
-  const html = renderToStaticMarkup(createElement(Bar, { label: 'Choose your OP-XY', fraction: undefined }));
-  expect(html).toContain('Choose your OP-XY');
+  const html = renderToStaticMarkup(createElement(Bar, { label: 'Select your OP-XY', fraction: undefined }));
+  expect(html).toContain('Select your OP-XY');
   expect(html).not.toContain('role="progressbar"');
 });
 

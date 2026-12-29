@@ -52,7 +52,7 @@ function Connect() {
       <>
         <DialogTitle className="text-[26px]">Use Chrome or Edge on a computer</DialogTitle>
         <DialogDescription className="m-0 text-soft" data-refusal="browser">
-          XY Forever talks to your <OpXy /> over USB with Web Serial, and this browser doesn't have it.
+          XY Forever connects to your <OpXy /> with Web Serial. This browser doesn’t have Web Serial.
         </DialogDescription>
         <div className="flex justify-end">
           <Button onClick={onClose}>Close</Button>
@@ -64,7 +64,7 @@ function Connect() {
       <>
         <DialogTitle className="text-[26px]">{IN_USE}</DialogTitle>
         <DialogDescription className="m-0 text-soft" data-testid="in-use">
-          Close it there. This page then connects by itself.
+          Close it there. Then this page connects automatically.
         </DialogDescription>
       </>
     );
@@ -75,16 +75,16 @@ function Connect() {
       </DialogTitle>
       <DialogDescription className="m-0 text-soft">
         {find.isPending ? (
-          "Choose your OP-XY in the browser's list."
+          'Select your OP-XY in the browser’s list.'
         ) : (
           <>
-            Hold <PlayKey /> and switch your <OpXy /> on. Connect it by USB, then select {FIND_MY_OP_XY}.
+            Hold <PlayKey /> and turn on your <OpXy />. Connect it by USB. Then select {FIND_MY_OP_XY}.
           </>
         )}
       </DialogDescription>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <span className="text-muted-foreground">
-          Not installed yet?{' '}
+          XY Forever isn’t installed?{' '}
           <Link to="/install/" onClick={onClose} className="text-primary underline">
             Install XY Forever
           </Link>

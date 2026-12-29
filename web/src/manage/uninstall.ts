@@ -60,22 +60,22 @@ async function restoredOs(client: Client): Promise<string | null> {
 }
 
 export const NOT_CHECKED =
-  "The OS was written but did not check. Don't switch your OP-XY off or restart it. Choose Uninstall again.";
+  "Don't turn off or restart your OP-XY. The OS was written, but the check failed. Select Uninstall again.";
 
 /** The page's own words for a failed uninstall's status code (job.status code; protocol statuses), with the OS it
  * restores when that is known; the OP-XY's own line (at most 31 characters over USB) only for a code not here. */
 const FAILURES: Record<number, (os: string | null, detail: string) => string> = {
-  [STATUS.sha]: () => 'An OS copy on your OP-XY did not verify',
-  [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
+  [STATUS.sha]: () => 'An OS copy on your OP-XY failed its check',
+  [STATUS.storage]: () => "Your OP-XY can't read or write its storage",
   [STATUS.not_found]: () =>
-    'A file needed to uninstall is missing. Choose Uninstall again to supply the original 1.2.1 .tfw, then restart',
+    'A file for the uninstall is missing. Select Uninstall again and add the original 1.2.1 .tfw. Then restart',
   // the OP-XY's line has the amount: "Free 62.4 MiB for stock files"
   [STATUS.too_large]: (os, detail) =>
-    `Not enough free space. ${/^Free \d/.test(detail) ? detail : `Free some space for ${os ?? 'the OS to restore'}`}, then choose Uninstall again`,
+    `Not enough free space. ${/^Free \d/.test(detail) ? detail : `Free some space for ${os ?? 'the OS to restore'}`}. Then select Uninstall again`,
   [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
   [STATUS.install]: (os) => (os ? `${os}: boot partition check failed` : 'Boot partition check failed'),
   [STATUS.link]: () => 'Your OP-XY lost the link to its storage',
-  [STATUS.refused]: () => 'Files on your OP-XY are not as the uninstall expects',
+  [STATUS.refused]: () => 'The uninstall found unexpected files on your OP-XY',
 };
 
 /** An uninstall that ended after the OS was written did its work: only the clean-up or the last save failed. stage: the
@@ -84,7 +84,7 @@ const FAILURES: Record<number, (os: string | null, detail: string) => string> = 
 function writtenNote(os: string | null, stage: number, detail: string): string | null {
   if (stage < 10 && !detail.includes(' written;')) return null;
   const left = detail.includes(' written; close') ? 'may be' : 'are';
-  return `${os ?? 'The OS'} is installed, but some XY Forever files ${left} left. Switch your OP-XY off and on to start it.`;
+  return `${os ?? 'The OS'} is installed, but some XY Forever files ${left} left. To start it, turn your OP-XY off, then on.`;
 }
 
 /** Whether its uninstall leaves the system drive as before XY Forever (protocol 1.57): the ones before keep the dev menu,
@@ -96,28 +96,28 @@ export function uninstallWarning(choice: RestoreChoice | null, all = true): stri
   let restore: string;
   if (!choice) {
     restore =
-      'This version of XY Forever can’t preview the result. It tries OS 1.2.1, then a previous OS. Update XY Forever first to verify what it can restore.';
+      'This version of XY Forever can’t show the result first. It tries OS 1.2.1, then a previous OS. To check what it can restore, update XY Forever first.';
   } else if (choice.target !== 'stock') {
     const source = choice.target === 'previous' ? 'previous OS' : 'OS saved from the upgrade folder';
-    const reason = choice.os ? 'OS 1.2.1 needs its factory files.' : 'Stock OS 1.2.1 is unavailable.';
-    restore = `${reason} Your OP-XY will restore the ${source}, ${choice.label}. This won’t return it to stock.`;
+    const reason = choice.os ? 'OS 1.2.1 needs its factory files.' : 'OS 1.2.1 isn’t available.';
+    restore = `${reason} Your OP-XY will restore the ${source}, ${choice.label}. This doesn’t restore stock.`;
   } else if (!choice.content) {
-    restore = `Your OP-XY will restore ${choice.label} without a verified factory set. Edits may remain and missing files could stop uninstall.`;
+    restore = `Your OP-XY will restore ${choice.label} without a checked set of factory files. Your edits may stay, and missing files could stop the uninstall.`;
   } else {
-    restore = `Your OP-XY will restore ${choice.label} and its original factory files. Edits and extra files in the factory area will be lost.`;
+    restore = `Your OP-XY will restore ${choice.label} and its original factory files. You lose your edits and extra files in the factory area.`;
   }
   const stock = all && choice?.target === 'stock';
   return [
     restore,
-    'Back up anything you want to keep. Uninstall removes other firmware, parked workspaces, disabled sound packs, queued uploads and XY Forever settings.',
-    ...(stock ? ['It also removes Open-XY’s mods and their settings, and the logs.'] : []),
+    'First, back up the files that you want to keep. The uninstall deletes other firmware, saved workspaces, sound packs that are off, queued uploads, and XY Forever settings.',
+    ...(stock ? ['It also deletes Open-XY’s mods and their settings, and the logs.'] : []),
     `Your projects and active sound packs stay. The developer menu ${
-      stock && choice.content ? 'is switched off' : 'setting stays the same'
+      stock && choice.content ? 'is turned off' : 'setting stays the same'
     }. Keep your OP-XY powered until it restarts.`,
   ].join('\n\n');
 }
 
-const changed = 'The restore check is no longer valid. Choose Uninstall again to check what your OP-XY can restore.';
+const changed = 'The restore check is no longer valid. To check again, select Uninstall.';
 
 /** Starts the OP-XY's job once, after confirmation. USB only carries its receipt and progress: step gets what the
  * OP-XY does now and how far (null: no measure). os: the OS it restored, when certain (restoredOs). */
@@ -134,12 +134,12 @@ export async function uninstallXyf(
     if (choice && isXyfError(error, 'refused')) throw new Error(changed, { cause: error });
     if (isXyfError(error, 'disconnected', 'timeout'))
       throw new Error(
-        'The browser lost contact before your OP-XY acknowledged the uninstall. Check its screen to see whether it started.',
+        'The browser lost the connection before your OP-XY answered. Look at its screen to see if the uninstall started.',
         { cause: error },
       );
     throw error;
   });
-  if (!job) throw new Error('The OP-XY did not return an uninstall job.');
+  if (!job) throw new Error('Your OP-XY didn’t start the uninstall.');
   const unit = new TextDecoder().decode(serial).replace(/\0+$/, '');
   let stage = 0,
     bar = 0; // of the whole uninstall, never back
@@ -150,10 +150,10 @@ export async function uninstallXyf(
       throw error;
     });
     if (!status) {
-      step('The OP-XY is handling the uninstall. Follow its screen while the browser waits for it to restart.', null);
+      step('Your OP-XY continues the uninstall. Look at its screen. The browser waits for the restart.', null);
       return { serial: unit, completed: false, os };
     }
-    if (status.job !== job) throw new Error('The OP-XY returned progress for another job.');
+    if (status.job !== job) throw new Error('Your OP-XY sent the progress of a different job.');
     if (status.phase === 'done') {
       step(os ? `Waiting for your OP-XY to start ${os}…` : 'Waiting for your OP-XY to restart…', 1);
       return { serial: unit, completed: true, os };

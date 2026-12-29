@@ -122,8 +122,8 @@ describe('the live checklist', () => {
     flow.send();
     await vi.waitFor(() => expect(v().copied).toBe(true));
     expect(usb.requested).toBe(1);
-    const choose = shown.findIndex((s) => (s as string[])[0] === 'Choose your OP-XY when your browser asks');
-    expect(shown[choose]).toEqual(['Choose your OP-XY when your browser asks', undefined]);
+    const choose = shown.findIndex((s) => (s as string[])[0] === 'Select your OP-XY when your browser asks');
+    expect(shown[choose]).toEqual(['Select your OP-XY when your browser asks', undefined]);
     expect(shown[choose + 1]).toEqual(['Checking your OP-XY', null]);
   });
 
@@ -296,8 +296,8 @@ describe('the live checklist', () => {
     flow.switchedOn();
     flow.connect();
     await vi.waitFor(() => expect(v().problem).not.toBeNull());
-    expect(v().problem).toMatchObject({ group: 5, title: 'No XY Forever answered' });
-    expect(v().problem!.detail).toMatch(/usual OS started, hold PLAY/);
+    expect(v().problem).toMatchObject({ group: 5, title: 'XY Forever didn’t answer' });
+    expect(v().problem!.detail).toMatch(/usual OS started, turn off your OP-XY\. Then hold PLAY/);
     flow.writeAgain();
     expect(v()).toMatchObject({ current: 3, rewrite: true, problem: null });
     flow.writtenOk();
@@ -331,7 +331,7 @@ describe('the live checklist', () => {
     expect(v().devMenu).toBeNull();
     for (const [error, title] of [
       [new DOMException('denied', 'NotAllowedError'), 'Your browser blocked MIDI'],
-      [new Error('no OP-XY MIDI output'), 'Your OP-XY did not answer'],
+      [new Error('no OP-XY MIDI output'), 'Your OP-XY didn’t answer'],
     ] as const) {
       ({ flow, v } = setup({ midi: () => Promise.reject(error) }));
       flow.switchDevMenuOn!();

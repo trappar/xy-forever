@@ -93,7 +93,8 @@ async function preflight(device: Device) {
   async function read(path: string) {
     const size = await device.size(path);
     if (!size) return new Uint8Array();
-    if (size > OS_MAX_BYTES) throw new Error(`Back up and move ${path} before continuing. It is too large to check.`);
+    if (size > OS_MAX_BYTES)
+      throw new Error(`${path} is too large to check. Move it to your computer. Then try again.`);
     return device.read(path, { maxBytes: OS_MAX_BYTES });
   }
   const root = await read('os.ldr');
@@ -109,7 +110,7 @@ async function preflight(device: Device) {
     if (prior === 'other') {
       if ((await sha256Hex(root)) !== (await sha256Hex(kept)))
         throw new Error(
-          'Two different OS files are present. Save previous-os.ldr on your computer and move it off your OP-XY before trying again.',
+          'There are two different OS files. Move previous-os.ldr from your OP-XY to your computer. Then try again.',
         );
     } else {
       if (prior === 'stock' && !upgrade) backup = kept;
@@ -123,7 +124,7 @@ async function preflight(device: Device) {
     const saved = await topOs(await read(BACKUP_PATH));
     if (saved === 'stock') backup = null;
     else if (saved !== 'none')
-      throw new Error(`Move ${BACKUP_PATH} to your computer before trying again. It contains a different file.`);
+      throw new Error(`${BACKUP_PATH} has a different file in it. Move it to your computer. Then try again.`);
   }
   return { root, kept, stock, previous, backup };
 }
@@ -149,14 +150,14 @@ export async function copyOverMtp(
     );
     if (space.kind !== 'ok') throw new InstallStop(space);
     async function preserve(path: string, bytes: Uint8Array) {
-      progress('Keeping your current OS...', 0);
+      progress('Saving your current OS...', 0);
       await device.send(path, bytes, {
         replace: async () => true,
-        onProgress: (f) => progress('Keeping your current OS...', f),
+        onProgress: (f) => progress('Saving your current OS...', f),
       });
       const back = await device.read(path, { maxBytes: bytes.length });
       if ((await sha256Hex(back)) !== (await sha256Hex(bytes)))
-        throw new Error('The copy of your current OS differs from it. Try again.');
+        throw new Error('The copy of your current OS is different from the original. Try again.');
     }
     if (backup) await preserve(BACKUP_PATH, backup);
     if (previous) await preserve(PREVIOUS_PATH, previous);
@@ -171,7 +172,7 @@ export async function copyOverMtp(
       onProgress: (f) => progress('Checking the copy...', f),
     });
     if ((await sha256Hex(back)) !== (await sha256Hex(image)))
-      throw new Error("The copy on your OP-XY differs from XY Forever's file. Try again.");
+      throw new Error("The copy on your OP-XY is different from XY Forever's file. Try again.");
     return stock;
   } finally {
     await device.close();

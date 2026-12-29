@@ -10,12 +10,11 @@ const head = (text: string): Record<string, string> | null => contentStateHead(n
 
 /** content-state.json in plain words: no file or official, installed, switching (a cut switch). */
 export function contentText(text: string | null, oldExists: boolean): string {
-  if (text === null) return oldExists ? 'Needs repair: a content switch did not finish.' : 'Official content.';
+  if (text === null) return oldExists ? "Needs repair: a content change didn't finish." : 'Official content.';
   const s = head(text);
   if (s === null) return 'Unknown content state (not a content-state record).';
   if (s['state'] === 'installed') return `Content installed for ${s['entry'] ?? 'an unknown entry'}.`;
-  if (s['state'] === 'switching')
-    return `Needs repair: the switch to ${s['target'] ?? 'another entry'} did not finish.`;
+  if (s['state'] === 'switching') return `Needs repair: the change to ${s['target'] ?? 'another entry'} didn't finish.`;
   if (s['state'] === 'official' || !s['state']) return 'Official content.';
   return `Unknown content state "${s['state']}".`;
 }
@@ -59,19 +58,19 @@ export function changeRefusal(path: string, folder = false): string | null {
   if (inWriteArea(path)) {
     return foldersOf(path, folder) <= MAX_FOLDERS
       ? null
-      : `That is more than ${MAX_FOLDERS} folders below /yaffs2: deeper hangs the dev menu's file transfer.`;
+      : `That is more than ${MAX_FOLDERS} folders below /yaffs2: a deeper folder stops the dev menu's file transfer.`;
   }
   if (!WRITE_ROOTS.some((r) => path.startsWith(r)))
-    return `Only files under ${WRITE_ROOTS.join(' and ')} can be changed.`;
+    return `You can change only files under ${WRITE_ROOTS.join(' and ')}.`;
   if (inWriteArea(path.replace(/^\/yaffs2\//, '/yaffs2/x/')))
-    return `${PROTECTED_NAMES.join(' and ')} (and what is inside it) are never changed by hand.`;
-  return 'That name is not allowed (empty, "." or "..").';
+    return `${PROTECTED_NAMES.join(' and ')} (and the files inside it) can't be changed.`;
+  return 'You can\'t use that name (empty, "." or "..").';
 }
 
 /** A name typed by the user for a new file or folder: one path part, no slash. */
 export function nameProblem(name: string): string | null {
   if (!name.trim()) return 'Type a name.';
-  if (name.includes('/')) return 'A name cannot contain "/".';
-  if (name === '.' || name === '..') return 'That name is not allowed.';
+  if (name.includes('/')) return 'A name can\'t contain "/".';
+  if (name === '.' || name === '..') return "You can't use that name.";
   return null;
 }

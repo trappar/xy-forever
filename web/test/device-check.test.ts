@@ -161,7 +161,7 @@ it('says once that the OP-XY could not write a change, until a write of it works
   device('snaps,tes', 'opxy-121', 2);
   await checkDevice();
   await checkDevice();
-  expect(failures()).toEqual(['Not saved: your OP-XY could not write the change. Change it again to try again.']);
+  expect(failures()).toEqual(["Not saved: your OP-XY can't write the change. To try again, change it again."]);
   device('snaps,tes');
   await checkDevice();
   device('snaps,tes', 'opxy-121', 2);

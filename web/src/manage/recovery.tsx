@@ -46,7 +46,7 @@ export function RecoveryOffer(props: Props) {
       });
       if (result.queued) setQueued(true);
       else if (result.status.os) setSaved(result.status);
-      else setError('Your OP-XY could not keep this backup. Try the original 1.2.1 .tfw.');
+      else setError("Your OP-XY can't use this backup. Try the original 1.2.1 .tfw.");
       await reread('space', 'firmware', 'files');
     } catch (cause) {
       if (!client.connected) throw cause;
@@ -62,8 +62,8 @@ export function RecoveryOffer(props: Props) {
     : done
       ? 'Ready to restore'
       : setup
-        ? 'Want to be able to go back to stock?'
-        : 'Restore your OP-XY to stock?';
+        ? 'Add the files to go back to stock'
+        : 'Add the files to restore stock';
   return (
     <section data-testid="recovery" className="flex flex-col gap-4">
       {setup ? <h3 className="m-0 text-xl">{heading}</h3> : <DialogTitle>{heading}</DialogTitle>}
@@ -71,23 +71,23 @@ export function RecoveryOffer(props: Props) {
         <p className="m-0 text-soft" role="status">
           {queued ? (
             <>
-              Switch your OP-XY off and back on to unpack firmware 1.2.1. Your startup choice stays the same.{' '}
+              Turn your OP-XY off, then on. It then unpacks firmware 1.2.1. Your startup firmware stays the same.{' '}
               {!setup &&
-                'Then reconnect to XY Forever and choose Device → Uninstall again. Nothing is uninstalled automatically.'}
+                'Then connect to XY Forever again and select Device → Uninstall. XY Forever doesn’t uninstall itself automatically.'}
             </>
           ) : (
-            'Your OP-XY now has OS 1.2.1 and its factory files. Your startup choice stays the same.'
+            'Your OP-XY now has OS 1.2.1 and its factory files. Your startup firmware stays the same.'
           )}
         </p>
       ) : (
         <>
           <p className="m-0 text-soft">
             {saved
-              ? 'OS 1.2.1 saved. You still need the original factory files for a full stock restore.'
+              ? 'OS 1.2.1 saved. To restore stock fully, you also need the original factory files.'
               : setup
-                ? 'If you uninstall XY Forever later, you’ll need a copy of the official 1.2.1 firmware to restore your OP-XY to stock. You can add it now or when you uninstall.'
-                : 'To restore your OP-XY to stock, XY Forever needs a copy of the official 1.2.1 firmware.'}
-            {!setup && !props.choice && !saved && ' You’ll need to provide it before you can uninstall XY Forever.'}
+                ? 'To restore stock when you uninstall XY Forever, you need a copy of the official 1.2.1 firmware. You can add it now or when you uninstall.'
+                : 'To restore stock, XY Forever needs a copy of the official 1.2.1 firmware.'}
+            {!setup && !props.choice && !saved && ' You must add it before you can uninstall XY Forever.'}
           </p>
           <ExternalLink
             className="self-start text-primary underline underline-offset-4 hover:text-foreground"
@@ -129,12 +129,12 @@ export function RecoveryOffer(props: Props) {
         )}
         {!setup && saved && !queued && (
           <Button disabled={busy} onClick={() => props.review(null)}>
-            Review uninstall
+            Continue to uninstall
           </Button>
         )}
         {!done && (
           <Button variant={leave ? 'outline' : 'default'} disabled={busy} onClick={() => input.current?.click()}>
-            Choose firmware file
+            Select firmware file
           </Button>
         )}
         {leave}

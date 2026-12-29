@@ -103,14 +103,14 @@ const CONNECT = 'Connect';
 const WriteFromTheStart = () => (
   <Dos>
     <Do>
-      Switch your <OpXy /> off.
+      Turn off your <OpXy />.
     </Do>
     <Do k="COM">
-      Hold it and switch your <OpXy /> on.
+      Hold it and turn on your <OpXy />.
     </Do>
     <Do k="3">Open the dev menu.</Do>
     <Do k="5">
-      Write, and wait for “firmware written ok!”. Don’t open file transfer this time: os.ldr is already there.
+      Write. Wait for “firmware written ok!”. Don’t open file transfer this time, because os.ldr is already there.
     </Do>
   </Dos>
 );
@@ -118,8 +118,8 @@ const WriteFromTheStart = () => (
 /** The usual OS after the restart: XY Forever is there and already set up (PLAY opens it), or was never written. */
 const UsualOs = ({ f }: { f: InstallFlow }) => (
   <p className="m-0">
-    Your usual OS started instead? Hold <PlayKey /> and switch your <OpXy /> on. No XY Forever menu? Then it wasn’t
-    written:{' '}
+    If your usual OS started, turn off your <OpXy />. Then hold <PlayKey /> and turn it on. If the XY Forever menu
+    doesn’t open, XY Forever isn’t written:{' '}
     <button type="button" className="text-primary underline" onClick={f.writeAgain}>
       go back to step 3
     </button>
@@ -133,7 +133,7 @@ const Official = () => (
     <ExternalLink href={OFFICIAL_121_TFW} newTab className="text-primary underline">
       Download official OS 1.2.1 (.tfw)
     </ExternalLink>{' '}
-    <span className="text-primary">Never install 1.2.5: it can’t be undone, and XY Forever can’t run on it.</span>
+    <span className="text-primary">Never install 1.2.5. You can’t undo it, and XY Forever can’t run on it.</span>
   </p>
 );
 
@@ -171,7 +171,7 @@ function stateOf(v: View, group: StepNumber): StepState {
 /** Another tab or app has the OP-XY: in place of how to connect it. */
 const InUse = () => (
   <p role="status" data-testid="in-use" className="m-0 border-l-2 border-primary pl-4 text-soft">
-    {IN_USE}. Close it there: this page then goes on by itself.
+    {IN_USE}. Close it there. Then this page continues automatically.
   </p>
 );
 
@@ -243,24 +243,25 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
       <header className="flex flex-col gap-4">
         <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
         <p className="m-0 max-w-[640px] text-lg text-pretty text-soft">
-          For an <OpXy /> with teenage engineering’s OS 1.2.1. You need Chrome or Edge on a Mac or Windows computer, and
-          a USB-C data cable.
+          You need an <OpXy /> with teenage engineering’s OS 1.2.1, a USB-C data cable, and Chrome or Edge on a Mac or
+          Windows computer.
         </p>
         {from && (
           <p data-testid="from" className="m-0 max-w-[640px] text-lg text-pretty">
-            Once it’s installed, you’ll go back to {from.name} to pick your instruments and effects.
+            After the installation, you go back to {from.name} to select your instruments and effects.
           </p>
         )}
       </header>
       <StockRestoredNotice />
       {!v.release && (
         <p role="alert" data-refusal="no-release" className="m-0 border border-destructive px-6 py-4">
-          This copy of the web app has no XY Forever release to install.
+          This copy of the site has no XY Forever release to install.
         </p>
       )}
       {missing.length > 0 && (
         <p role="alert" data-refusal="browser" className="m-0 border border-destructive px-6 py-4">
-          This browser lacks {missing.join(' and ')}. Open this page in Chrome or Edge on a Mac or Windows computer.
+          This browser doesn’t have {missing.join(' and ')}. Open this page in Chrome or Edge on a Mac or Windows
+          computer.
         </p>
       )}
       {inUse && v.current < 3 && <InUse />}
@@ -271,8 +272,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border border-line px-6 py-5"
         >
           <p className="m-0 flex-[1_1_420px]">
-            Already have XY Forever? Hold <PlayKey /> and switch your <OpXy /> on. Connect it by USB
-            {v.granted || !deps.serial ? ': this page finds it.' : `, then select ${FIND_MY_OP_XY}.`}
+            Already have XY Forever? Hold <PlayKey /> and turn on your <OpXy />. Connect it by USB.
+            {v.granted || !deps.serial ? ' This page finds it.' : ` Then select ${FIND_MY_OP_XY}.`}
           </p>
           {deps.serial && !v.granted && v.release && (
             <Button id="serial-find" disabled={v.busy} onClick={f.connect}>
@@ -290,8 +291,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           help={help(
             1,
             <p className="m-0">
-              No TE Boot? Switch your <OpXy /> off, then hold COM and switch it on. Keep holding until it shows. Use a
-              data cable, not a charge-only one.
+              If TE Boot doesn’t appear, turn off your <OpXy />. Then hold COM and turn it on. Hold COM until TE Boot
+              appears. Use a USB data cable. Some cables only charge.
             </p>,
           )}
         />
@@ -305,10 +306,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               {v.leftList && (
                 <>
                   <Do>
-                    Switch your <OpXy /> off.
+                    Turn off your <OpXy />.
                   </Do>
                   <Do k="COM">
-                    Hold it and switch your <OpXy /> on.
+                    Hold it and turn on your <OpXy />.
                   </Do>
                 </>
               )}
@@ -317,15 +318,16 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               {!v.sendsDirectly && (
                 <>
                   <Do>
-                    Before replacing anything, save copies of os.ldr and previous-os.ldr from the top folder on your
-                    computer if present. Rename the old os.ldr to previous-os.ldr on your <OpXy />. If that name is
-                    taken, move the earlier backup to your computer first.
+                    In the top folder on your <OpXy />, find os.ldr. If it is there, copy it to your computer. If
+                    previous-os.ldr is there, move it to your computer. Then rename the old os.ldr on your <OpXy /> to
+                    previous-os.ldr.
                   </Do>
                   <Do>
-                    Also keep a copy of {STOCK_PATH.split('/').join(' › ')} if present. Leave the original in place.
+                    If {STOCK_PATH.split('/').join(' › ')} is there, copy it to your computer too. Don’t move the
+                    original.
                   </Do>
                   <Do>
-                    Drag the downloaded os.ldr to the top folder. Check that the copy shows{' '}
+                    Drag the downloaded os.ldr to the top folder. Make sure that the copy shows{' '}
                     {v.release ? `about ${explorerSize(v.release.bytes)}` : 'more than 0 KB'}.
                   </Do>
                 </>
@@ -334,14 +336,14 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           )}
           {v.current === 2 && v.sendsDirectly && (
             <p className="m-0 text-sm text-muted-foreground">
-              When your <OpXy /> shows “mtp mode active”, install XY Forever. Your current OS file is saved first. Step
-              3 writes it.
+              When your <OpXy /> shows “mtp mode active”, select Install XY Forever. This page saves your current OS
+              file first. You write XY Forever in step 3.
             </p>
           )}
           {v.copied && !installed && (
             <Ticks>
               <Tick ok note={v.sendsDirectly ? undefined : 'you said so'}>
-                {v.sendsDirectly ? 'Copied and read back' : 'Copied'}
+                {v.sendsDirectly ? 'Copied and checked' : 'Copied'}
               </Tick>
             </Ticks>
           )}
@@ -377,15 +379,15 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           )}
           {v.current === 2 && (
             <p data-testid="list-again" className="m-0 text-sm text-muted-foreground">
-              {!v.leftList && 'Switched off? Hold COM and switch it on to get back to TE Boot. '}
-              No “3. dev menu”?{' '}
+              {!v.leftList && 'If your OP-XY is off, hold COM and turn it on to open TE Boot. '}
+              If you don’t see “3. dev menu”,{' '}
               <button
                 type="button"
                 disabled={v.busy}
                 className="text-primary underline disabled:opacity-50"
                 onClick={() => f.devMenuSeen(false)}
               >
-                Go back to step 1
+                go back to step 1
               </button>
             </p>
           )}
@@ -394,17 +396,17 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             <>
               <p className="m-0">
                 {mac
-                  ? 'No “mtp mode active”? Use a data cable, not a charge-only one, and hold COM until TE Boot shows. Field Kit, OpenMTP or Android File Transfer open? Quit them.'
-                  : 'No OP-XY in File Explorer? Use a data cable, and press 3 in the dev menu, not 2.'}
+                  ? 'If you don’t see “mtp mode active”, use a USB data cable and hold COM until TE Boot appears. Close Field Kit, OpenMTP, and Android File Transfer.'
+                  : 'If File Explorer doesn’t show your OP-XY, use a USB data cable. In the dev menu, press 3, not 2.'}
               </p>
               {!mac && (
                 <p className="m-0">
-                  os.ldr goes in the top folder. Leave upgrade alone. The write (5) installs XY Forever.
+                  Put os.ldr in the top folder. Don’t change the upgrade folder. Step 3 installs XY Forever.
                 </p>
               )}
               <p data-testid="mtp-faq" className="m-0">
-                The copy keeps failing? Quit other file apps and try again. Still failing: back up your files, press 5
-                “format drive” in TE Boot, reinstall OS 1.2.1, then install again.
+                If the copy fails, close other file apps and try again. If it fails again, back up your files first.
+                Then press 5 “format drive” in TE Boot, reinstall OS 1.2.1, and install XY Forever again.
               </p>
             </>,
           )}
@@ -414,23 +416,25 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             <>
               {!v.verifiedStock && (
                 <p role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
-                  {v.sendsDirectly ? 'No verified copy of OS 1.2.1 found.' : 'This page can’t verify a manual copy.'}{' '}
-                  You can continue. Without a saved OS, your <OpXy /> will open the menu until you add firmware.
-                  Uninstall needs OS 1.2.1 and its factory files to restore stock operation. Keep the original 1.2.1
-                  .tfw if you have it.
+                  {v.sendsDirectly
+                    ? 'This page didn’t find OS 1.2.1 on your OP-XY.'
+                    : 'This page can’t check a manual copy.'}{' '}
+                  You can continue. If there is no saved OS, your <OpXy /> opens the menu until you add firmware. To
+                  restore stock when you uninstall, XY Forever needs OS 1.2.1 and its factory files. Keep the original
+                  1.2.1 .tfw if you have it.
                 </p>
               )}
               {v.rewrite ? (
                 <WriteFromTheStart />
               ) : (
                 <Dos>
-                  <Do k="2">Leave file transfer.</Do>
-                  <Do k="5">Write, and wait for “firmware written ok!”.</Do>
+                  <Do k="2">Close file transfer.</Do>
+                  <Do k="5">Write. Wait for “firmware written ok!”.</Do>
                 </Dos>
               )}
               {v.sendsDirectly && !v.rewrite && (
                 <Ticks>
-                  <Tick ok={v.leftTransfer}>Left file transfer</Tick>
+                  <Tick ok={v.leftTransfer}>File transfer closed</Tick>
                 </Ticks>
               )}
               <div>
@@ -440,7 +444,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               </div>
               {inUse && <InUse />}
               {!v.rewrite && (
-                <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
+                <Disclosure summary="Does it stay on “looking for /os.ldr”?" testId="stuck-help">
                   <WriteFromTheStart />
                 </Disclosure>
               )}
@@ -450,7 +454,9 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {help(
             3,
             <>
-              <p className="m-0">Once it writes, never switch off before “firmware written ok!”.</p>
+              <p className="m-0">
+                Don’t turn off your <OpXy /> while it writes. Wait for “firmware written ok!”.
+              </p>
               {v.current === 3 && (
                 <div>
                   <button type="button" className="text-primary underline" onClick={f.startOver}>
@@ -466,7 +472,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           state={stateOf(v, 4)}
           title={
             <>
-              Switch your <OpXy /> off and on
+              Turn your <OpXy /> off, then on
             </>
           }
         >
@@ -493,12 +499,15 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           }
         >
           {v.current === 5 && !deps.serial && (
-            <p className="m-0 text-sm">This browser has no Web Serial: open this page in Chrome or Edge to go on.</p>
+            <p className="m-0 text-sm">
+              This browser doesn’t have Web Serial. To continue, open this page in Chrome or Edge.
+            </p>
           )}
           {connects && (
             <>
               <p className="m-0">
-                Click Connect, then choose your <OpXy />. It’s called “OP-XY (XY Forever)” or “OP-XY Boot”.
+                Select Connect. Then select your <OpXy /> in the browser’s list. Its name is “OP-XY (XY Forever)” or
+                “OP-XY Boot”.
               </p>
               <div>
                 <Button id="serial-connect" variant="default" disabled={v.busy} onClick={f.connect}>
@@ -508,7 +517,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </>
           )}
           {v.current === 5 && v.granted && !inUse && (
-            <p className="m-0">This page connects by itself. It can take a few seconds.</p>
+            <p className="m-0">This page connects automatically. This can take a few seconds.</p>
           )}
           {v.current === 5 && inUse && <InUse />}
           {bar(5)}
@@ -547,9 +556,9 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {help(
             6,
             <p className="m-0">
-              The setup takes a few minutes. While it moves, leave your <OpXy /> on. If it really stops, switch your{' '}
-              <OpXy /> off and on. You don’t need to hold anything: the setup goes on by itself. It may check its
-              storage first, which can take a while.
+              The setup takes a few minutes. Keep your <OpXy /> on while the progress changes. If the progress stops,
+              turn your <OpXy /> off, then on. Don’t hold a key. The setup continues automatically, but your <OpXy />{' '}
+              may check its storage first.
             </p>,
           )}
         </Step>
@@ -564,29 +573,31 @@ function DevMenuStep({ v, f, help }: { v: View; f: InstallFlow; help: ReactNode 
   const enabled = v.devMenu === 'enabled';
   const refused = v.problem?.group === 1 && v.problem.final;
   return (
-    <Step n={1} state={stateOf(v, 1)} title="Switch on the dev menu">
+    <Step n={1} state={stateOf(v, 1)} title="Turn on the dev menu">
       {v.current === 1 && (
         <>
           {enabled ? (
             <>
               <p data-testid="dev-menu" className="m-0">
-                The dev menu is on. Now refresh TE Boot on your <OpXy />:
+                The dev menu is on. To see it, refresh TE Boot on your <OpXy />:
               </p>
               <Dos>
                 <Do k="8">Open the system menu.</Do>
-                <Do k="8">Go back. “3. dev menu” is there now.</Do>
+                <Do k="8">Go back. TE Boot now shows “3. dev menu”.</Do>
               </Dos>
             </>
           ) : (
             <Dos>
               <Do>
-                Connect your <OpXy /> to this computer via USB.
+                Connect your <OpXy /> to this computer by USB.
               </Do>
               <Do k="COM">
-                Hold it and switch your <OpXy /> on. TE Boot appears.
+                Hold it and turn on your <OpXy />. TE Boot appears.
               </Do>
               {!f.switchDevMenuOn && (
-                <Do>No “3. dev menu”? This browser can’t switch it on: open this page in Chrome or Edge.</Do>
+                <Do>
+                  If you don’t see “3. dev menu”, open this page in Chrome or Edge. This browser can’t turn it on.
+                </Do>
               )}
             </Dos>
           )}
@@ -596,7 +607,7 @@ function DevMenuStep({ v, f, help }: { v: View; f: InstallFlow; help: ReactNode 
             <div className="flex flex-wrap items-center gap-3">
               {f.switchDevMenuOn && !enabled && (
                 <Button id="dev-menu-on" variant="default" disabled={v.busy} onClick={f.switchDevMenuOn}>
-                  Switch on the dev menu
+                  Turn on the dev menu
                 </Button>
               )}
               <Button
@@ -609,7 +620,7 @@ function DevMenuStep({ v, f, help }: { v: View; f: InstallFlow; help: ReactNode 
               </Button>
               {f.switchDevMenuOn && enabled && (
                 <Button id="dev-menu-again" variant="outline" disabled={v.busy} onClick={() => f.devMenuSeen(false)}>
-                  It’s not there
+                  I don’t see it
                 </Button>
               )}
             </div>

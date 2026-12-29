@@ -71,9 +71,9 @@ const NO_OS: Verdict = {
   title: 'No OS found',
   detail:
     'Your OP-XY has no OS to add to its library: its upgrade/firmware/blackfin/bin/os.ldr ' +
-    "is missing or not teenage engineering's OS 1.2.1, and no other OS was kept. Reinstall OS 1.2.1 with its own updater " +
-    '(te-boot\'s "1. upload firmware"), then start again here. Use exactly this 1.2.1 file, not the newest update on ' +
-    "teenage engineering's site: 1.2.5 cannot be undone.",
+    "is missing or not teenage engineering's OS 1.2.1, and no other OS was kept. Reinstall OS 1.2.1 with teenage engineering's updater " +
+    '(TE Boot\'s "1. upload firmware"). Then start again here. Use only this 1.2.1 file, not the newest update on ' +
+    "teenage engineering's site. You can't undo 1.2.5.",
 };
 
 /**
@@ -81,25 +81,25 @@ const NO_OS: Verdict = {
  * entry is advised only when the device says it is incomplete (rename with code state: an entry its library lists).
  */
 function adoptVerdict(error: string, code: number, entry: string): Verdict {
-  const what = entry === ENTRY ? 'OS 1.2.1' : 'Your previous OS';
+  const what = entry === ENTRY ? 'OS 1.2.1' : 'your previous OS';
   if (error === 'list') {
     return {
       kind: 'refuse',
-      title: 'The library could not be read',
-      detail: `Your OP-XY says: "Can't read the firmware library." Nothing was changed. Switch it off and on to try again; if it fails again, report it on GitHub.`,
+      title: "Your OP-XY can't read its library",
+      detail: `Your OP-XY says: "Can't read the firmware library." Nothing changed. To try again, turn it off, then on. If it fails again, report it on GitHub.`,
     };
   }
   if (error === 'rename' && code === STATUS.state) {
     return {
       kind: 'refuse',
       title: `Library entry ${entry} is incomplete`,
-      detail: `Its library has an unfinished copy. Remove ${LIBRARY_ROOT}/${entry} (the Files page), then switch your OP-XY off and on.`,
+      detail: `The library has an incomplete copy. On the Files page, delete ${LIBRARY_ROOT}/${entry}. Then turn your OP-XY off, then on.`,
     };
   }
   return {
     kind: 'refuse',
-    title: `${what} could not be added to the library`,
-    detail: `Your OP-XY could not add ${entry === ENTRY ? what : 'your previous OS'} to its library (${error}). Switch it off and on to try again; if it fails again, report it on GitHub.`,
+    title: `Your OP-XY can't add ${what} to the library`,
+    detail: `The reason: ${error}. To try again, turn your OP-XY off, then on. If it fails again, report it on GitHub.`,
   };
 }
 
@@ -107,7 +107,7 @@ function adoptVerdict(error: string, code: number, entry: string): Verdict {
 const stoppedVerdict = (reason: string): Verdict => ({
   kind: 'refuse',
   title: 'The setup stopped',
-  detail: `Your OP-XY says: "${reason}" Switch it off and on to try again; if it fails again, report it on GitHub.`,
+  detail: `Your OP-XY says: "${reason}" To try again, turn it off, then on. If it fails again, report it on GitHub.`,
 });
 
 /** The setup's own record: 'running' from its first write, 'done' once it ended, null before it began. */
@@ -133,7 +133,7 @@ async function checkEntry(client: Client): Promise<void> {
     throw new InstallStop({
       kind: 'refuse',
       title: `Library entry ${ENTRY} is not the stock OS 1.2.1`,
-      detail: `Your OP-XY already has a library entry named ${ENTRY} holding other firmware. Nothing was changed.`,
+      detail: `Your OP-XY already has a library entry named ${ENTRY} with other firmware in it. Nothing changed.`,
     });
   }
 }
@@ -207,6 +207,6 @@ export function otherImage(image: string | null, release: ReleasePin): Verdict {
   return {
     kind: 'refuse',
     title: 'Another XY Forever is running',
-    detail: `Your OP-XY runs XY Forever image ${image ?? 'unknown'}, not ${release.image} from this page, and its library has no default. Start again to copy and write this page's XY Forever, then switch your OP-XY off and on.`,
+    detail: `Your OP-XY runs XY Forever image ${image ?? 'unknown'}, not ${release.image} from this page, and its library has no startup firmware. Start again to copy and write this page's XY Forever. Then turn your OP-XY off, then on.`,
   };
 }

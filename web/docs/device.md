@@ -30,13 +30,13 @@ The library's firmware, one per row. **Startup** shows the selection from `confi
 saves it as the OP-XY's own Firmware page does (`config.startup`, `setStartup`; written to `config.json`
 at a quiet moment). Nothing else changes then: the next start switches to it, its content included.
 
-Choose or drop an OP-XY firmware `.tfw` (protocol 1.49 and later) to send it to the device inbox.
+Select or drop an OP-XY firmware `.tfw` (protocol 1.49 and later) to send it to the device inbox.
 The device then imports it at once (`importQueuedFirmware`, protocol 1.54) and the page says it is ready. The first one takes about 20 s longer: the
 device saves the factory files before it, the first half of the bar. An older build leaves the first one to the next start. If it is
 stopped, runs out of space or cannot start, the page says why, the firmware stays queued, and the next start imports it.
 A damaged `.tfw` is not added: the device sets it aside as `inbox/NAME.tfw.failed`, or keeps it if it is the startup firmware's own, and the page says to remove it first. Adding a firmware leaves the startup choice alone. An Open-XY ZIP goes into the library with its content; one that loads mods [replaces the one there](../../docs/operating/one-open-xy.md), wherever it is dropped, and the title and one line say so.
 
-Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
+Select or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
 7,340,032 bytes), name it, read the one warning, and it is sent
 as a library entry of kind `custom` (`clients/ts/src/firmware.ts`). A new name is refused when another firmware has it,
 case aside, or it is Development A, B or C (`xyf dev --persist`'s), and a new firmware when the library holds 16. A

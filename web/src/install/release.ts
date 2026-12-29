@@ -89,10 +89,10 @@ export async function fetchRelease(
   try {
     response = await get(url);
   } catch {
-    throw new Error('Could not download XY Forever from this site. Check your connection and try again.');
+    throw new Error("Can't download XY Forever from this site. Check your internet connection. Then try again.");
   }
   if (!response.ok)
-    throw new Error(`Could not download XY Forever from this site (HTTP ${response.status}). Try again later.`);
+    throw new Error(`Can't download XY Forever from this site (HTTP ${response.status}). Try again later.`);
   // a server without the file answers with the app's page (a dev server, a deploy without the release staged)
   if (response.headers.get('content-type')?.startsWith('text/html'))
     throw new Error(`This site has no copy of ${releaseName(release)} to send.`);
@@ -101,7 +101,7 @@ export async function fetchRelease(
   if (data.length !== release.bytes || digest !== release.sha256) {
     throw new Error(
       `The XY Forever file this site sent is not ${releaseName(release)} (image ${release.image}): its SHA-256 is ${digest.slice(0, 12)}..., ` +
-        'not the pinned one. Nothing was copied. Reload the page and try again.',
+        'not the correct one. Nothing was copied. Reload the page and try again.',
     );
   }
   return data;

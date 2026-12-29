@@ -53,9 +53,9 @@ export interface Verdict {
 }
 
 const ok = (title: string, detail = ''): Verdict => ({ kind: 'ok', title, detail });
-const NOTHING = 'Nothing on your OP-XY was changed.';
+const NOTHING = 'Nothing on your OP-XY changed.';
 const NOT_125 =
-  "Use exactly this 1.2.1 file, not the newest update on teenage engineering's site: 1.2.5 cannot be undone, and XY Forever cannot run on it.";
+  "Use only this 1.2.1 file. Don't use the newest update on teenage engineering's site. You can't undo 1.2.5, and XY Forever can't run on it.";
 
 /** major.minor.patch from a version text such as 1.2.1+0@483bb625 or 1000.0.20+0; null when there is none. */
 function versionParts(text: string | undefined): [number, number, number] | null {
@@ -79,14 +79,14 @@ export function bootVerdict(identity: Readonly<Record<string, string>>): Verdict
     return {
       kind: 'refuse',
       title: 'Unknown bootloader',
-      detail: `This OP-XY reports bootloader version ${blText}, which XY Forever does not know. ${NOTHING}`,
+      detail: `This OP-XY reports bootloader version ${blText}, which XY Forever doesn't know. ${NOTHING}`,
     };
   }
   if (bl[2] === BOOTLOADER_125) {
     return {
       kind: 'refuse',
       title: 'This OP-XY has the 1.2.5 bootloader',
-      detail: `XY Forever cannot run on it: the 1.2.5 bootloader has no dev menu, and it cannot be taken back to 1.2.1. ${NOTHING}`,
+      detail: `XY Forever can't run on it. The 1.2.5 bootloader has no dev menu, and you can't go back to 1.2.1. ${NOTHING}`,
     };
   }
   if (bl[2] > BOOTLOADER_121) {
@@ -102,7 +102,7 @@ export function bootVerdict(identity: Readonly<Record<string, string>>): Verdict
     return {
       kind: 'update',
       title: 'Update to official OS 1.2.1 first',
-      detail: `This OP-XY runs ${os ? os.join('.') : 'an OS'} older than 1.2.1. Install teenage engineering's OS 1.2.1 with its own updater, then start again here. ${NOT_125}`,
+      detail: `This OP-XY runs ${os ? os.join('.') : 'an OS'} older than 1.2.1. Install OS 1.2.1 with teenage engineering's updater. Then start again here. ${NOT_125}`,
     };
   }
   if (!os || compare(os, [1, 2, 1]) !== 0) {
@@ -134,7 +134,7 @@ export function spaceVerdict(free: number, need: number): Verdict {
   return {
     kind: 'space',
     title: 'Not enough free storage',
-    detail: `${reason} Remove files you added there (an earlier mod install, for example), then try again. ${NOTHING}`,
+    detail: `${reason} Delete files that you added there, for example from an earlier mod install. Then try again. ${NOTHING}`,
   };
 }
 

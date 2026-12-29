@@ -19,7 +19,7 @@ export const RELEASE_FILTERS: readonly Filter[] = [USB_FILTERS[1]];
  * when first chosen: "OP-XY (XY Forever)", or "OP-XY Boot" (the stock recovery menu's port, or XY Forever's
  * stock-CDC fallback). Only XY Forever answers on it (docs/hardware/usb-identity.md). */
 export const CHOOSE_TEXT =
-  'Chrome may name your OP-XY "OP-XY (XY Forever)" or "OP-XY Boot": choose it either way, with the OP-XY in the XY Forever menu.';
+  'Chrome may name your OP-XY "OP-XY (XY Forever)" or "OP-XY Boot". Select it while the XY Forever menu is open on the OP-XY.';
 
 export interface SerialConnectOptions extends ConnectOptions {
   serial?: SerialLike | null | undefined;
@@ -65,7 +65,7 @@ export async function connectWebSerial(options: SerialConnectOptions = {}): Prom
     if (!isXyfError(error, 'timeout')) throw error;
     throw new XyfError(
       'timeout',
-      `The chosen port did not answer as XY Forever. Is your OP-XY in the XY Forever menu? ${CHOOSE_TEXT}`,
+      `The selected port did not answer as XY Forever. Is your OP-XY in the XY Forever menu? ${CHOOSE_TEXT}`,
       { cause: error },
     );
   }
