@@ -33,10 +33,9 @@ Look in `xy-forever/inbox/` on the OP-XY.
 
 ### There is no startup firmware
 
-Add firmware on the [Firmware page](website.md#firmware). The first one becomes the startup firmware. If original files are
-missing for an uninstall, add them with [stock recovery](website.md#stock-recovery).
-
-If an older build stops at “No OS found”, install a build with stock recovery.
+If the library has firmware, select one on the menu's Firmware page. If the library is empty, add one on the website's
+[Firmware page](website.md#firmware). It becomes the startup firmware. If original files are missing for an uninstall,
+add them with [stock recovery](website.md#stock-recovery).
 
 ## "Install failed: do not turn off, install again"
 
@@ -68,12 +67,12 @@ end the same way.
 |---|---|
 | your projects | other firmware |
 | the sound packs that are on | the sound packs that are off |
-| the workspace of the restored OS | the saved workspaces of other firmware |
+| the project that is open in the restored OS | the project that is open in each other firmware |
 | | queued uploads |
 | | edited factory files in `xy-forever/edited-121/` |
 
-To back up the saved workspaces, copy `xy-forever/workspaces/` from the user storage. Use Files on the website, or MTP from
-the menu.
+To back up those open projects, copy `xy-forever/workspaces/` from the user storage. Use Files on the website, or MTP
+from the menu.
 
 1. Open **Settings → about → uninstall** on the OP-XY, or **Device → Uninstall** on the website.
 2. Look at the name of the OS that the OP-XY will restore.

@@ -38,15 +38,10 @@ The CLI uses three library entries in turn: **Development A**, **B**, and **C**.
 before it asks the device to save it. If a second package session starts, or a file changes over USB or MTP, the save request
 is no longer valid. Upload again to check the files again.
 
-XY Forever refuses to save while configuration or pack changes wait. Packs apply to every base. Boot the saved setup first to
-apply your changes.
+XY Forever refuses to save while configuration or pack changes wait. Boot the saved setup first to apply your changes.
 
-XY Forever then does these steps:
-
-1. It uses its content journal and saves the base.
-2. It sets the startup firmware and records the configuration fingerprint.
-3. It stays in the menu while the CLI checks the saved selection, image, and live content.
-4. The CLI requests a boot, only after these checks.
+XY Forever then saves the build, makes it the startup firmware, and stays in the menu while the CLI checks the saved
+selection, image, and live content. Only then does the CLI ask for a boot.
 
 A successful request can't show that the running OS is stable. Boot unfamiliar firmware once before you save it.
 
@@ -55,13 +50,13 @@ A successful request can't show that the running OS is stable. Boot unfamiliar f
 - **To go back to the previous build:** hold PLAY while you turn on the OP-XY and open **Firmware**. Turn knob 1 to the
   previous entry, push it to select it as the startup firmware, and press m4. The menu reinstalls the content of that entry.
   The CLI prints the previous selection during the upload.
-- **To delete a saved build:** open **Firmware**, turn knob 1 to the build, and press m4. The menu shows **delete**, and the
-  next boot deletes the build and frees its space. To keep it, press m4 again, or press m4 on its **Changes** row. You can't
-  delete the startup firmware or OP-XY 1.2.1, and m4 shows the reason. A later `xyf dev --persist` uses the free entry.
+- **To delete a saved build:** open **Firmware**, turn knob 1 to the build, and press m4. The menu shows **delete**, and
+  the next boot deletes the build and frees its space. To keep it, press m4 again, or press m4 on its **Changes** row.
+  You can't delete OP-XY 1.2.1. A later `xyf dev --persist` uses the free entry.
 - **To try another build once:** run `xyf dev ../builds/mine-002` without `--persist`. The next power-on without a key
   restores your saved build and its content.
-- **With `--watch --persist`,** new builds become the startup firmware. If more than one build finishes between checks, the
-  CLI saves and boots only the newest. Don't use these flags to test one image once.
+- **With `--watch --persist`,** new builds become the startup firmware. If more than one build finishes between checks,
+  the CLI saves and boots only the newest.
 
 Keep important build folders on your computer, because later saves use the older entries again.
 
@@ -74,9 +69,9 @@ These conditions can prevent a save:
 
 - Changes wait. Apply or undo them first.
 - The library is full.
-- An unrelated entry uses the free entry's place.
-- Another firmware has the same name as the entry.
+- Another firmware already uses the next Development entry.
+- Another firmware has that entry's name, for example **Development B**. Rename or delete it.
 - The saved configuration isn't valid.
 
-The website's Firmware page can replace the image of a saved entry. The entry keeps its name, so a later save can still use
-it.
+The website's Firmware page can replace the image of a saved entry. The entry keeps its name, so a later save can
+overwrite it.

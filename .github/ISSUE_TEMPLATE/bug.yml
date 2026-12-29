@@ -30,7 +30,7 @@ body:
     id: steps
     attributes:
       label: Steps
-      description: What you did, what you expected, and what occurred.
+      description: What you did, what you expected, and what happened instead.
       placeholder: |
         1.
         2.

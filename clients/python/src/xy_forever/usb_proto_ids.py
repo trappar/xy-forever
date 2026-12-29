@@ -578,7 +578,7 @@ SETTINGS = (
     )),
     dict(name='usb', section='USB', label='USB mode', doc='What a computer can do with your OP-XY over USB while the XY Forever menu runs.', note='', values=(
         dict(word='mtp_serial', label='MTP + serial', doc='files and control'),
-        dict(word='mtp_only', label='MTP', doc="files only: the website and xyf can't connect"),
+        dict(word='mtp_only', label='MTP', doc="files only: the website can't connect"),
         dict(word='serial', label='serial', doc='control only: uploads are slower'),
     )),
     dict(name='confirm', section='USB', label='ask before control', doc='Whether your OP-XY asks you before a computer can control it over USB.', note='', values=(
@@ -592,7 +592,7 @@ SETTINGS = (
         dict(word='10', label='10 min', doc=''),
         dict(word='off', label='off', doc=''),
     )),
-    dict(name='workspaces', section='start-up', label='workspaces', doc='Whether each firmware in your library reopens its own project when you switch firmware.', note='The project that is open now. It is saved as you work.', values=(
+    dict(name='workspaces', section='start-up', label='workspaces', doc='Whether each firmware in your library reopens its own project when you switch firmware.', note='A workspace is the project that you have open.', values=(
         dict(word='off', label='off', doc='every firmware opens the same project'),
         dict(word='on', label='on', doc='each firmware reopens the project you left it on'),
     )),

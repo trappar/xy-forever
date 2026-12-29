@@ -277,7 +277,7 @@ class FirstStart(A.AdoptBase):
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is in the library.',
             ),
             'stock file changed and deleted; root os.ldr stock': (  # previous-os.ldr: stock 1.2.1, not kept
                 self.seed(
@@ -295,21 +295,21 @@ class FirstStart(A.AdoptBase):
                 ('Previous OS', None, 'unverified'),
                 True,
                 False,
-                'Previous OS starts next, OP-XY 1.2.1 is on Firmware.',
+                'Previous OS starts next, OP-XY 1.2.1 is in the library.',
             ),
             'cut after moving the previous os.ldr in': (
                 self.seed('open-xy', extras=OPEN_XY, catalog=open_xy(), moved=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is in the library.',
             ),
             "nearly full: no room for a copy of the previous OS's files": (
                 self.seed('open-xy', extras={**OPEN_XY, **BIG}, catalog=open_xy()),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 starts next, OP-XY 1.2.1 is in the library.',
             ),
             'upgrade os.ldr changed': (
                 self.seed('open-xy', upgrade=self.image[:-1] + bytes([self.image[-1] ^ 1]), extras=OPEN_XY),
@@ -337,7 +337,7 @@ class FirstStart(A.AdoptBase):
                 None,
                 False,
                 None,
-                'Add firmware at any time: stock recovery is optional.',
+                'No firmware yet: add one on the website.',
             ),
         }
         upgrade_entry = {'upgrade os.ldr changed'}  # upgrade/'s OS, not OS 1.2.1 nor the previous one, kept too

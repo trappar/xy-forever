@@ -76,7 +76,7 @@ TEST_CASE("record, page and gate") {
            std::strcmp(option_text(row_usb, usb_mtp_only), "MTP") == 0 &&
            std::strcmp(option_text(row_usb, usb_serial), "serial") == 0));
     CHECK((std::strcmp(option_text(row_confirm, 1), "on") == 0 && *option_text(row_confirm, 2) == 0));
-    CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "files only: the website and xyf can't connect.") == 0 &&
+    CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "files only: the website can't connect.") == 0 &&
            !*effect(rows, 0)));
     for (uint32_t r = 0; r != rows; ++r)
         for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));

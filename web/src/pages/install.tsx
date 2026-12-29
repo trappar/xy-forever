@@ -110,7 +110,8 @@ const WriteFromTheStart = () => (
     </Do>
     <Do k="3">Open the dev menu.</Do>
     <Do k="5">
-      Write. Wait for “firmware written ok!”. Don’t open file transfer this time, because os.ldr is already there.
+      Write XY Forever. Wait for “firmware written ok!”. Don’t open file transfer this time: the copy is already on your{' '}
+      <OpXy />.
     </Do>
   </Dos>
 );
@@ -119,7 +120,7 @@ const WriteFromTheStart = () => (
 const UsualOs = ({ f }: { f: InstallFlow }) => (
   <p className="m-0">
     If your usual OS started, turn off your <OpXy />. Then hold <PlayKey /> and turn it on. If the XY Forever menu
-    doesn’t open, XY Forever isn’t written:{' '}
+    doesn’t open, XY Forever wasn’t written:{' '}
     <button type="button" className="text-primary underline" onClick={f.writeAgain}>
       go back to step 3
     </button>
@@ -133,7 +134,10 @@ const Official = () => (
     <ExternalLink href={OFFICIAL_121_TFW} newTab className="text-primary underline">
       Download official OS 1.2.1 (.tfw)
     </ExternalLink>{' '}
-    <span className="text-primary">Never install 1.2.5. You can’t undo it, and XY Forever can’t run on it.</span>
+    <span className="text-primary">
+      Don’t install 1.2.5 or later with teenage engineering’s updater. You can’t undo it, and you can’t install XY
+      Forever after it.
+    </span>
   </p>
 );
 
@@ -327,7 +331,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                     original.
                   </Do>
                   <Do>
-                    Drag the downloaded os.ldr to the top folder. Make sure that the copy shows{' '}
+                    Select Download os.ldr below. Then drag that file to the top folder. Make sure that the copy shows{' '}
                     {v.release ? `about ${explorerSize(v.release.bytes)}` : 'more than 0 KB'}.
                   </Do>
                 </>
@@ -337,14 +341,12 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {v.current === 2 && v.sendsDirectly && (
             <p className="m-0 text-sm text-muted-foreground">
               When your <OpXy /> shows “mtp mode active”, select Install XY Forever. This page saves your current OS
-              file first. You write XY Forever in step 3.
+              file first.
             </p>
           )}
           {v.copied && !installed && (
             <Ticks>
-              <Tick ok note={v.sendsDirectly ? undefined : 'you said so'}>
-                {v.sendsDirectly ? 'Copied and checked' : 'Copied'}
-              </Tick>
+              <Tick ok>{v.sendsDirectly ? 'Copied and checked' : 'Copied'}</Tick>
             </Ticks>
           )}
           {bar(2)}
@@ -399,14 +401,11 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                   ? 'If you don’t see “mtp mode active”, use a USB data cable and hold COM until TE Boot appears. Close Field Kit, OpenMTP, and Android File Transfer.'
                   : 'If File Explorer doesn’t show your OP-XY, use a USB data cable. In the dev menu, press 3, not 2.'}
               </p>
-              {!mac && (
-                <p className="m-0">
-                  Put os.ldr in the top folder. Don’t change the upgrade folder. Step 3 installs XY Forever.
-                </p>
-              )}
+              {!mac && <p className="m-0">Put os.ldr in the top folder. Don’t change the upgrade folder.</p>}
               <p data-testid="mtp-faq" className="m-0">
-                If the copy fails, close other file apps and try again. If it fails again, back up your files first.
-                Then press 5 “format drive” in TE Boot, reinstall OS 1.2.1, and install XY Forever again.
+                If the copy fails, close other file apps and try again. If it fails again, back up your files. Then
+                press 5 “format drive” in TE Boot, which deletes everything on the drive. Reinstall OS 1.2.1, and
+                install XY Forever again.
               </p>
             </>,
           )}
@@ -419,9 +418,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                   {v.sendsDirectly
                     ? 'This page didn’t find OS 1.2.1 on your OP-XY.'
                     : 'This page can’t check a manual copy.'}{' '}
-                  You can continue. If there is no saved OS, your <OpXy /> opens the menu until you add firmware. To
-                  restore stock when you uninstall, XY Forever needs OS 1.2.1 and its factory files. Keep the original
-                  1.2.1 .tfw if you have it.
+                  You can continue. If your <OpXy /> has no OS, it opens the XY Forever menu until you add firmware. To
+                  go back to stock later, you may need the original 1.2.1 .tfw, so keep it if you have it.
                 </p>
               )}
               {v.rewrite ? (
@@ -429,7 +427,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               ) : (
                 <Dos>
                   <Do k="2">Close file transfer.</Do>
-                  <Do k="5">Write. Wait for “firmware written ok!”.</Do>
+                  <Do k="5">Write XY Forever. Wait for “firmware written ok!”.</Do>
                 </Dos>
               )}
               {v.sendsDirectly && !v.rewrite && (
@@ -444,7 +442,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               </div>
               {inUse && <InUse />}
               {!v.rewrite && (
-                <Disclosure summary="Does it stay on “looking for /os.ldr”?" testId="stuck-help">
+                <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
                   <WriteFromTheStart />
                 </Disclosure>
               )}
@@ -557,8 +555,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             6,
             <p className="m-0">
               The setup takes a few minutes. Keep your <OpXy /> on while the progress changes. If the progress stops,
-              turn your <OpXy /> off, then on. Don’t hold a key. The setup continues automatically, but your <OpXy />{' '}
-              may check its storage first.
+              turn your <OpXy /> off, then on. Don’t hold a key. The setup continues automatically. Your <OpXy /> may
+              check its storage first, which can take a while.
             </p>,
           )}
         </Step>

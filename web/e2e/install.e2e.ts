@@ -271,7 +271,9 @@ test('the dev menu step refuses a 1.2.5 bootloader, guides an older OS, and says
   page = await open('Windows', 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.1.33+0');
   await press(page, SWITCH_ON);
   await expect(page.locator('[data-problem=update]')).toContainText('older than 1.2.1');
-  expect(await page.locator('[data-problem=update] [data-official]').textContent()).toContain('Never install 1.2.5');
+  expect(await page.locator('[data-problem=update] [data-official]').textContent()).toContain(
+    'Don’t install 1.2.5 or later',
+  );
   await page.close();
 
   page = await open('Mac', OK_121, undefined, undefined, false, 'blocked');
@@ -309,7 +311,7 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
   expect(readFileSync((await file.path())!).equals(IMAGE)).toBe(true);
   await press(page, 'I copied it');
   await stepIs(page, 2, 'done');
-  expect(await step(page, 2).textContent()).toContain('Copiedyou said so');
+  expect(await step(page, 2).textContent()).toContain('Copied');
   expect(await step(page, 3).locator('[data-tick]').count()).toBe(0); // no "left file transfer": Explorer copied
   expect(await fakes(page, (f) => f.usb.requested)).toBe(0); // no WebUSB on Windows
   await page.close();

@@ -32,7 +32,7 @@ If your OP-XY has XY Forever 0.4.0 or older, the website shows only the Device p
 This page shows the startup firmware and the version of XY Forever.
 
 - **Update:** the page offers a newer XY Forever when there is one. The update writes the new version, restarts into the
-  menu, and checks the version. One progress bar shows all the steps.
+  menu, and checks the version.
 - **Uninstall:** the page checks which OS your OP-XY can restore, and shows its name before you confirm. Before you
   uninstall, read [what you keep and what you lose](troubleshooting.md#uninstall).
 
@@ -48,18 +48,18 @@ To add the original firmware:
 
 1. Use your own copy of the official 1.2.1 `.tfw`, or select **Download 1.2.1 from teenage engineering**. Keep a copy on
    your computer. You don't need teenage engineering's updater.
-2. Select **Select firmware file** and open the `.tfw`. The website checks the file on your computer, then sends it
-   directly to your OP-XY over USB.
+2. Use **Select firmware file** to open the `.tfw`. The website checks the file on your computer, then sends it directly
+   to your OP-XY over USB.
 3. Turn your OP-XY off, then on, to unpack the file. This adds OP-XY 1.2.1 to your firmware library if it was missing.
    Your startup firmware and an existing 1.2.1 entry stay the same.
 
-XY Forever doesn't uninstall itself automatically. To continue with the uninstall:
+To continue with the uninstall:
 
 1. Go back to the XY Forever menu. If your usual firmware started, turn off the OP-XY. Then hold **PLAY** while you turn
    it on.
 2. Connect to the website again and select **Device → Uninstall**.
-3. If files are still missing, look in `xy-forever/inbox/`. It has the name of
-   [a damaged or waiting file](troubleshooting.md#the-menu-says-something-needs-repair).
+3. If files are still missing, look in `xy-forever/inbox/` for
+   [a damaged or waiting file](troubleshooting.md#a-firmware-that-you-added-isnt-in-the-list).
 
 If you select **Continue without restoring to stock**, look at the OS and the files that the OP-XY can restore before you
 confirm. This option shows only if the OP-XY has an OS that it can use instead. If it has none, you can cancel and add the
@@ -68,8 +68,8 @@ original firmware later.
 If only the OS is missing, **Select firmware file** also accepts a checked OS 1.2.1 `.ldr` backup. The OP-XY saves this OS
 for recovery immediately. The backup doesn't add a firmware that you can start, and it has no factory files.
 
-Older versions can't show what the uninstall will restore, but they still offer uninstall. To check it before you confirm,
-update XY Forever to a build with protocol 1.51 or later.
+Older versions can't show what the uninstall will restore, but they still offer uninstall. To check it before you
+confirm, update XY Forever first.
 
 ## Firmware
 
@@ -77,7 +77,7 @@ update XY Forever to a build with protocol 1.51 or later.
 ability to run custom firmware.
 
 Keep official OS versions, Open-XY, and custom builds together in your library. Select one under **Startup**, and your
-OP-XY uses it the next time it starts. The 1.2.1 bootloader stays in place for all versions.
+OP-XY uses it the next time it starts.
 
 The library holds up to 16 firmware versions. If the website asks you to update XY Forever, do that first.
 
@@ -96,14 +96,13 @@ version. When the page says that it is ready, select it under **Startup** to sta
 - The first version takes about 20 seconds longer, because the OP-XY saves its factory files first.
 - If the OP-XY can't unpack the file yet, the page shows it as **queued**, and the OP-XY unpacks it at the next start. This
   occurs if the OP-XY is busy, or if the file is the original 1.2.1.
-- The OP-XY deletes the upload after a successful installation.
-- If the version is already installed, the page tells you.
+
 - If an installed version has missing or damaged files, add its `.tfw` again. The OP-XY repairs it at the next start.
 - If your OP-XY 1.2.1 entry is damaged or changed, add the original 1.2.1 `.tfw` here. The OP-XY replaces the entry at the
   next start.
 
-XY Forever keeps factory files that you changed. They stay in place, or go to `xy-forever/edited-121/`. They go there if
-another firmware uses that place now, or if the library had no 1.2.1.
+XY Forever keeps factory files that you changed. If another firmware uses their place now, or the library had no 1.2.1,
+they are in `xy-forever/edited-121/`.
 
 **An Open-XY `.zip`** from the open-xy.com builder. XY Forever adds it with its content and gets its name from the build
 ([Open-XY](open-xy.md#install-a-new-open-xy-build)). If the build has loadable mods, XY Forever adds them and turns them
@@ -120,22 +119,21 @@ it. A custom firmware starts exactly as it is, with no content changes.
 - **Delete** marks a firmware for deletion. The OP-XY deletes it at its next start. **Keep** clears the mark.
 - You can't select a firmware that is marked for deletion. If you delete the startup firmware and don't select another
   one, the OP-XY opens the menu.
-- On builds with stock recovery, the installed OP-XY 1.2.1 entry stays available for recovery.
+- You can't delete OP-XY 1.2.1. XY Forever keeps it so that you can go back to stock.
 
 ## Content
 
-This page shows your sound packs, on or off, with their sizes. All firmware shares the packs.
+This page shows your sound packs, on or off, with their sizes.
 
 - **Add a pack:** drop its `.tfw` file on the page, or select it. The website sends it, and the OP-XY unpacks it at its
-  next start. The OP-XY doesn't add a pack that it already has. After the website checks the upload, you can add another
-  pack while the OP-XY looks for duplicates.
+  next start. The OP-XY doesn't add a pack that it already has.
 - **Faster uploads:** on a Mac, select **Allow faster uploads** once. Files then use the OP-XY's file transfer connection,
   which is about four times faster. The website asks for the same permission when you add or replace a firmware.
 - **On or off:** a pack that is off stays on the OP-XY, and you can turn it on again.
 - **Delete** deletes a pack at the next start. **Keep** undoes that.
 
 Changes for the next start are orange. The OP-XY holds up to 24 packs. This includes packs that are off and packs that
-wait for import. The page tells you when the OP-XY is full.
+wait for import.
 
 ## Mods
 
@@ -143,8 +141,8 @@ This page shows the mods that Open-XY loads from separate files (`.xymod`), for 
 ([builds with loadable mods](open-xy.md#builds-with-loadable-mods)). The website has no mods to download. Use your own
 files.
 
-The page shows only while the firmware under **Startup** is an Open-XY build that can load mods. At other times, your mods
-and their settings don't change. If you added the build before XY Forever recorded this, the page shows when you have mods.
+The page shows only while the firmware under **Startup** is an Open-XY build that can load mods. At other times, your
+mods and their settings don't change.
 
 - **Add mods:** drop one or more `.xymod` files on the page, or select them. The website checks each file and sends it, and
   the mod is on. If the website can't use a file, it shows the reason and adds the others. If you already have the mod, the
@@ -157,10 +155,10 @@ and their settings don't change. If you added the build before XY Forever record
   file. If you add the mod again, the projects that use it find it.
 
 If a mod is on but Open-XY didn't load it at its last start, the page shows the reason. For example, there may not be
-enough memory for it with the other mods. The reason disappears after you replace the file or change the cause.
+enough memory for it with the other mods.
 
 If Open-XY doesn't finish two starts, its next start loads no mods. If it crashes twice with mods on, it keeps all mods
-off. The page tells you this. Turn off the mods that may cause it, then select **Let mods load again**.
+off. Turn off the mods that may cause it, then select **Let mods load again**.
 
 If a newer Open-XY wrote the mod settings, you can't change or delete mods here. Mods that you add stay off.
 

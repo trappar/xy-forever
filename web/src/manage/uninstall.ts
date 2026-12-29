@@ -68,7 +68,7 @@ const FAILURES: Record<number, (os: string | null, detail: string) => string> = 
   [STATUS.sha]: () => 'An OS copy on your OP-XY failed its check',
   [STATUS.storage]: () => "Your OP-XY can't read or write its storage",
   [STATUS.not_found]: () =>
-    'A file for the uninstall is missing. Select Uninstall again and add the original 1.2.1 .tfw. Then restart',
+    'A file for the uninstall is missing. Select Uninstall again and add the original 1.2.1 .tfw. Then turn your OP-XY off, then on',
   // the OP-XY's line has the amount: "Free 62.4 MiB for stock files"
   [STATUS.too_large]: (os, detail) =>
     `Not enough free space. ${/^Free \d/.test(detail) ? detail : `Free some space for ${os ?? 'the OS to restore'}`}. Then select Uninstall again`,
@@ -102,14 +102,14 @@ export function uninstallWarning(choice: RestoreChoice | null, all = true): stri
     const reason = choice.os ? 'OS 1.2.1 needs its factory files.' : 'OS 1.2.1 isn’t available.';
     restore = `${reason} Your OP-XY will restore the ${source}, ${choice.label}. This doesn’t restore stock.`;
   } else if (!choice.content) {
-    restore = `Your OP-XY will restore ${choice.label} without a checked set of factory files. Your edits may stay, and missing files could stop the uninstall.`;
+    restore = `Your OP-XY will restore ${choice.label} with the factory files that it has now, which may not be original. Your edits may stay, and a missing file could stop the uninstall.`;
   } else {
     restore = `Your OP-XY will restore ${choice.label} and its original factory files. You lose your edits and extra files in the factory area.`;
   }
   const stock = all && choice?.target === 'stock';
   return [
     restore,
-    'First, back up the files that you want to keep. The uninstall deletes other firmware, saved workspaces, sound packs that are off, queued uploads, and XY Forever settings.',
+    'First, back up the files that you want to keep. The uninstall deletes your other firmware and the project that is open in each one, sound packs that are off, queued uploads, and XY Forever settings.',
     ...(stock ? ['It also deletes Open-XY’s mods and their settings, and the logs.'] : []),
     `Your projects and active sound packs stay. The developer menu ${
       stock && choice.content ? 'is turned off' : 'setting stays the same'

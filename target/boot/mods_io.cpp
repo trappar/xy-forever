@@ -438,9 +438,9 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
             xg::put(o, c->items[p].name);
             if (c->items[p].version[0]) xg::put(o, " "), xg::put(o, c->items[p].version);
             xg::put(o, " starts next, ");
-            xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 found.");
+            xg::put(o, s != ~0u ? "OP-XY 1.2.1 is in the library." : "no OP-XY 1.2.1 found.");
         } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and starts next.");
-        else { xg::put(o, "Add firmware at any time: stock recovery is optional."); }
+        else { xg::put(o, "No firmware yet: add one on the website."); }
         *o.at = 0;
         return sv.reason;
     }
@@ -641,7 +641,7 @@ const char* undo_change(uint32_t row, bool& done) {
         startup_pick(i);
         break;
     }
-    default: return "Nothing to undo: the next start applies it.";
+    default: return "This can't be undone here: the next start applies it.";
     }
     done = true;
     return undo_say(r);

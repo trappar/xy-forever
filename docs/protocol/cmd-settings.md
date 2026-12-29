@@ -62,7 +62,7 @@ all). The device keeps its own copy of the names (target/records/settings.hpp, c
 | 0 `power_on` | menu at power-on (start-up) When the XY Forever menu opens as your OP-XY switches on. | 0 `play` | play held | hold PLAY at power-on to open it |
 |  |  | 1 `always` | always | opens at every power-on |
 | 1 `usb` | USB mode (USB) What a computer can do with your OP-XY over USB while the XY Forever menu runs. | 0 `mtp_serial` | MTP + serial | files and control |
-|  |  | 1 `mtp_only` | MTP | files only: the website and xyf can't connect |
+|  |  | 1 `mtp_only` | MTP | files only: the website can't connect |
 |  |  | 2 `serial` | serial | control only: uploads are slower |
 | 2 `confirm` | ask before control (USB) Whether your OP-XY asks you before a computer can control it over USB. | 0 `off` | off | any computer controls it at once |
 |  |  | 1 `on` | on | asks before a computer takes control |
@@ -71,5 +71,5 @@ all). The device keeps its own copy of the names (target/records/settings.hpp, c
 |  |  | 2 `5` | 5 min |  |
 |  |  | 3 `10` | 10 min |  |
 |  |  | 4 `off` | off |  |
-| 4 `workspaces` | workspaces (start-up) Whether each firmware in your library reopens its own project when you switch firmware. The project that is open now. It is saved as you work. | 0 `off` | off | every firmware opens the same project |
+| 4 `workspaces` | workspaces (start-up) Whether each firmware in your library reopens its own project when you switch firmware. A workspace is the project that you have open. | 0 `off` | off | every firmware opens the same project |
 |  |  | 1 `on` | on | each firmware reopens the project you left it on |

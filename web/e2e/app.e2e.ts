@@ -122,12 +122,12 @@ test('Home says what it does and explains when to use Preview or Canary', async 
     'Select what starts',
     'Manage sound packs',
     'Continue your work',
-    'Use all your files',
+    'Manage your files',
     'Undo a change',
     'Go back to stock',
   ]);
   await expect(cards.first().getByRole('img', { name: 'PLAY' })).toBeVisible();
-  await expect(cards.nth(1)).toContainText('Drop a pack on this site. Then press m4 on your OP-XY.');
+  await expect(cards.nth(1)).toContainText('Add packs in your browser.');
   await expect(cards.last()).toContainText('Before you uninstall, it shows what it will restore');
   const channel = page.getByText(/import firmware with Preview or Canary/);
   await expect(channel).toBeVisible();
@@ -136,9 +136,11 @@ test('Home says what it does and explains when to use Preview or Canary', async 
   const section = page.locator('#firmware');
   await expect(section.getByRole('img', { name: /Bootloader/ })).toBeInViewport();
   await expect(section).toContainText(
-    'XY Forever adds it to your other firmware, and you can go back to 1.2.1, Open-XY, or your own build',
+    'XY Forever keeps it next to your other firmware, and you can go back to 1.2.1, Open-XY, or your own build',
   );
-  await expect(section).toContainText('If you update to 1.2.5 or later with TE Boot instead, you can’t undo it.');
+  await expect(section).toContainText(
+    'If you update to 1.2.5 or later with teenage engineering’s own updater instead, you can’t undo it.',
+  );
   await serveRelease(page, { ...stable, protocol: '1.49' });
   await page.reload();
   await expect(subtitle).toBeVisible();
@@ -334,7 +336,7 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
   await expect(saver.getByRole('radio', { name: '1 min', exact: true })).toBeChecked(); // the seed: the defaults
   const usb = settings.getByRole('radiogroup', { name: 'USB mode' });
   await expect(usb.getByRole('radio', { name: 'MTP', exact: true })).toHaveAccessibleDescription(
-    "files only: the website and xyf can't connect",
+    "files only: the website can't connect",
   );
   const workspaces = settings.getByRole('radiogroup', { name: 'Workspaces' });
   await expect(workspaces.getByRole('radio').first()).toHaveAccessibleName('On'); // On first (the device: Off first)
@@ -343,7 +345,7 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
     'each firmware reopens the project you left it on',
   );
   await expect(settings.locator('[data-setting=workspaces]')).toContainText(
-    'The project that is open now. It is saved as you work.',
+    'A workspace is the project that you have open.',
   );
   await expect(settings.locator('[data-setting=usb] p')).toHaveCount(0); // no line under the other names
   await saver.getByRole('radio', { name: 'Off', exact: true }).click();
@@ -357,7 +359,7 @@ test('Settings: the device menu settings, a few words on each value; a pick is s
     .toBe('off');
   // MTP only asks first (the app would lose its connection); Cancel leaves it
   await usb.getByRole('radio', { name: 'MTP', exact: true }).click();
-  await expect(page.getByRole('alertdialog')).toContainText("this site and xyf can't connect to your OP-XY");
+  await expect(page.getByRole('alertdialog')).toContainText("this site can't connect to your OP-XY");
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(usb.getByRole('radio', { name: 'MTP + serial', exact: true })).toBeChecked();
   await saver.getByRole('radio', { name: '1 min', exact: true }).click(); // as the seed had it, for the tests after
@@ -1121,7 +1123,7 @@ test('Mods: the files an older Open-XY left in content/ are offered and removed,
     await page.goto(appUrl(`?sim=${simPort}`));
     await nav(page, 'Mods').click({ timeout: 20_000 });
     const line = page.getByTestId('old-mods');
-    await expect(line).toContainText('An older Open-XY left 4 mod files. Nothing uses them now.', { timeout: 20_000 });
+    await expect(line).toContainText('An older Open-XY left 4 mod files that nothing uses.', { timeout: 20_000 });
     await line.getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByTestId('mods-status')).toHaveText('Deleted 4 mod files. 1 changed file stayed in place.', {
       timeout: 20_000,

@@ -440,7 +440,7 @@ class Onboarding(AdoptBase):
         """A failure while it waits, and a setup that found no OS: home says so at once, with no computer."""
         for stock, faults, line in (
             ('stock', {'fail_write': 3}, 'menu: save failed: '),
-            ('missing', None, 'menu: line: Add firmware at any time: '),
+            ('missing', None, 'menu: line: No firmware yet: '),
         ):
             with self.subTest(stock=stock):
                 if self.sim:

@@ -223,7 +223,7 @@ async function handedOff(page: Page, complete: boolean): Promise<void> {
     await press(page, 'Manage device');
   } else {
     await untilPage(page, 'optional original firmware during setup', () => panel.isVisible());
-    await expect(panel).toContainText('Add the files to go back to stock');
+    await expect(panel).toContainText('Keep a way back to stock');
     await expect(panel).toContainText('To restore stock when you uninstall XY Forever, you need');
     await expect(panel.getByRole('button', { name: 'Select firmware file' })).toBeVisible();
     // Short windows can still scroll the installed dialog to skip or supply the file.
@@ -536,7 +536,12 @@ async function previewUninstall(page: Page, fallback = false): Promise<void> {
   } else await press(page, 'Uninstall XY Forever');
   const dialog = page.getByRole('alertdialog');
   await untilPage(page, 'restore target before uninstall', () => dialog.isVisible());
-  for (const phrase of ['saved workspaces', 'sound packs that are off', 'queued uploads', 'active sound packs'])
+  for (const phrase of [
+    'the project that is open in each one',
+    'sound packs that are off',
+    'queued uploads',
+    'active sound packs',
+  ])
     await expect(dialog).toContainText(phrase);
 }
 
@@ -959,7 +964,7 @@ test('an empty library allows use without recovery, rejects wrong files and acce
   await expect(panel.getByRole('button', { name: 'Continue without restoring to stock' })).toBeVisible();
   await press(page, 'Continue without restoring to stock');
   const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toContainText('without a checked set of factory files');
+  await expect(dialog).toContainText('which may not be original');
   await page.setViewportSize({ width: 850, height: 475 });
   await dialog.evaluate((e) => {
     e.scrollTop = e.scrollHeight;

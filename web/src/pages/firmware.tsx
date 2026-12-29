@@ -52,7 +52,7 @@ import { uploadSender } from '@/link/fast-upload.ts';
 
 /** The most characters a name field takes (a firmware's name: 47 bytes). */
 const NAME_MAX = 47;
-const WARNING = "XY Forever doesn't check what this firmware does. Install firmware only from a person that you trust.";
+const WARNING = "XY Forever doesn't check what this firmware does. Install firmware only from someone you trust.";
 
 /** A file chosen or dropped: to add (replace: null) or to put in place of an added firmware's image. */
 interface Chosen {
@@ -338,7 +338,7 @@ export default function FirmwarePage() {
                 >
                   <td className="py-2.5">
                     <label
-                      title={deleting ? 'Marked for deletion. To select it, keep it first.' : undefined}
+                      title={deleting ? 'Marked for deletion. To select it, select Keep first.' : undefined}
                       className={cn(
                         'group flex min-h-11 min-w-11 cursor-pointer items-center justify-center focus-within:outline-none',
                         'has-disabled:cursor-default has-disabled:not-has-checked:opacity-35',
@@ -513,13 +513,6 @@ export default function FirmwarePage() {
             <p className="m-0 max-w-[620px] text-pretty text-soft">
               {chosen.replace &&
                 `It ${sameName ? 'keeps' : 'gets'} the name ${nextName}${chosen.bundle?.loader ? ` and${sameName ? '' : ' keeps'} your other mods. Mods you turned off stay off` : ''}. `}
-              {chosen.official
-                ? 'Your OP-XY checks and unpacks the firmware and its factory content. '
-                : chosen.bundle
-                  ? 'XY Forever changes the content automatically when you change to or from this firmware. '
-                  : !chosen.replace
-                    ? 'XY Forever starts it exactly as it is. '
-                    : ''}
               {WARNING}
             </p>
             <div className="flex gap-3">

@@ -346,7 +346,7 @@ class ModsPage(I.PackSetup):
         self.assertEqual(json.loads(self.settings.read_bytes())['theirs'], 1)
 
     def test_mods_kept_off_say_so_until_the_record_goes(self):
-        line = 'Mods are kept off: let them load on the website.'
+        line = 'Mods are kept off: allow them on the website.'
         self.open_mods()
         self.page(9, 3, 'glass', 'Glass Bell', 'synth', 'off', '', '')
         starting = b'{"schema":"open-xy.starting","schema_version":1,"attempts":%d}'

@@ -58,7 +58,7 @@ export interface UpdateStep {
 /** How long the restart is waited for before the owner is asked to switch on holding PLAY; each later try's bound. */
 const RESTART_MS = 20_000;
 export const NOT_BACK =
-  "The update is written and checked, but your OP-XY didn't restart. Turn off your OP-XY. Then hold PLAY and turn it on. This page connects again automatically.";
+  "The update is written and checked, but your OP-XY didn't reconnect. Turn off your OP-XY. Then hold PLAY and turn it on. This page connects again automatically.";
 
 export const NOT_CHECKED =
   "Don't turn off or restart your OP-XY. The update was written, but the check failed. Install the update again.";

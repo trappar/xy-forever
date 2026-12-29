@@ -62,7 +62,7 @@ export function RecoveryOffer(props: Props) {
     : done
       ? 'Ready to restore'
       : setup
-        ? 'Add the files to go back to stock'
+        ? 'Keep a way back to stock'
         : 'Add the files to restore stock';
   return (
     <section data-testid="recovery" className="flex flex-col gap-4">
@@ -72,8 +72,7 @@ export function RecoveryOffer(props: Props) {
           {queued ? (
             <>
               Turn your OP-XY off, then on. It then unpacks firmware 1.2.1. Your startup firmware stays the same.{' '}
-              {!setup &&
-                'Then connect to XY Forever again and select Device → Uninstall. XY Forever doesn’t uninstall itself automatically.'}
+              {!setup && 'Then hold PLAY while you turn on your OP-XY, connect again, and select Device → Uninstall.'}
             </>
           ) : (
             'Your OP-XY now has OS 1.2.1 and its factory files. Your startup firmware stays the same.'

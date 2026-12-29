@@ -118,7 +118,7 @@ uint32_t own_state(const char* test, uint32_t n, const char* own, uint32_t m, ch
 // two crashes in a row that Open-XY blames on no mod.
 bool starts_held(const char* text, uint32_t n);
 bool crashes_held(const char* text, uint32_t n);
-static const char held_line[] = "Mods are kept off: let them load on the website.";
+static const char held_line[] = "Mods are kept off: allow them on the website.";
 // Whether nothing was switched or replaced since the last start: what a reason that depends on the other mods needs.
 bool unchanged(const Table& t);
 // What to say of mod i: its file's own problem, or, for one that is on, that mods are held or why it did not load at the last start; 0:

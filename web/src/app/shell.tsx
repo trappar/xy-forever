@@ -14,7 +14,7 @@ import type { Battery } from 'xy-forever';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
-import { FIND_MY_OP_XY, OpXy } from '@/components/op-xy.tsx';
+import { OpXy } from '@/components/op-xy.tsx';
 import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
@@ -259,12 +259,10 @@ function InstalledDialog() {
       >
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <div className="flex flex-col gap-3">
-          <p className="m-0">
-            {from ? `Next, install ${from.name}.` : 'You can use your OP-XY now.'} Keep it on and connected.
-          </p>
+          {from && <p className="m-0">Next, install {from.name}. Keep your OP-XY on and connected.</p>}
           <p className="m-0 text-muted-foreground">
             To open the XY Forever menu later, hold <PlayKey /> while you turn on your <OpXy />.
-            {!from && ` To manage it here, connect USB. Then select ${FIND_MY_OP_XY}.`}
+            {!from && ' To manage it from this site, do that with USB connected.'}
           </p>
         </div>
         {client && missing ? (

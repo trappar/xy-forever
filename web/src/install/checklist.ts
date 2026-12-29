@@ -150,7 +150,7 @@ export const POLL_MS = 700,
 export const FAIL_MS = 20_000;
 /** The link dropped during the setup: switched off, or the cable. */
 const DROPPED =
-  'Your OP-XY disconnected. Turn it on again. The setup continues automatically, but your OP-XY may check its storage first.';
+  'Your OP-XY disconnected. Turn it on again. The setup continues automatically. Your OP-XY may check its storage first, which can take a while.';
 
 export type InstallFlow = ReturnType<typeof installFlow>;
 
@@ -398,7 +398,7 @@ export function installFlow(deps: InstallDeps) {
             problem = {
               group: 6,
               title: 'The setup didn’t start',
-              detail: 'XY Forever runs, but it didn’t start to add OS 1.2.1. Turn your OP-XY off, then on.',
+              detail: 'Turn your OP-XY off, then on.',
             };
           render();
           return;

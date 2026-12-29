@@ -231,7 +231,7 @@ def product_previews(lib, fb, out=None, small=None):
     # what the first start did, the start after it, a startup firmware that can't start, a boot that ended early
     save('home-note.png', b'OP-XY 1.2.1 is in the library and starts next.')
     lib.flow_home(b'OP-XY 1.2.5', 0, 0)
-    save('home-note-previous.png', b'OP-XY 1.2.5 starts next, OP-XY 1.2.1 is on Firmware.')
+    save('home-note-previous.png', b'OP-XY 1.2.5 starts next, OP-XY 1.2.1 is in the library.')
     lib.flow_home(b'OP-XY 1.2.1', 0, 0)
     save('home-recovery-again.png', b'Recovery files not saved: the next start tries again.')
     save('home-recovery-error.png', b'Recovery files not saved: storage error.')

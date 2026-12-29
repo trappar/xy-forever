@@ -39,7 +39,7 @@ take the same version.
 | Send only the mods of a build whose firmware is there | `updateMods(client, bundle)`: it sends them and turns them on by the same rule. A new mod gets the machine number of the build |
 | Send only mods | `readXymod(file)` for the ID, `checkMods(client, ids)`, `sendMods(client, files)`, then `setMods` |
 | Turn mods on or off | `switchMods(client, new Map([[id, true]]))`: this applies at the next boot, and the person can undo it in the OP-XY's menu. `setMods` has the same arguments and applies now. `false` means that the settings are from a newer Open-XY and didn't change |
-| Delete mods | `removeMods(client, ids)`, after you ask the person. It turns the mods off, cancels a change that waits, then deletes their files. Their options and machine numbers stay, so you can add the mods again. `false` means that the settings are from a newer Open-XY and nothing changed |
+| Delete mods | `removeMods(client, ids)`, after you ask the person. It turns the mods off, cancels a change that waits, then deletes their files. Their options and machine numbers stay for when you add the mods again. `false` means that the settings are from a newer Open-XY and nothing changed |
 | Load mods again after crashes | `installedMods(client).held` shows that Open-XY keeps them off. `letModsLoad(client)` ends this |
 | Select the startup firmware, and start it | `setStartup(client, id)`, `startFirmware(client)` |
 

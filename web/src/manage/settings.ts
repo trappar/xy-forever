@@ -26,7 +26,7 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
     serialOff &&
     !(await confirmAction(
       'Turn serial off?',
-      "If you select MTP, this site and xyf can't connect to your OP-XY. To connect again, select MTP + serial in " +
+      "If you select MTP, this site can't connect to your OP-XY. To connect again, select MTP + serial in " +
         'Settings → USB → USB mode on your OP-XY.',
       'Turn serial off',
     ))

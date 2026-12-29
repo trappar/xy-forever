@@ -32,12 +32,12 @@
 
 XY Forever is a firmware manager for the teenage engineering OP-XY. It keeps a library of firmware on the device, and
 you select which one starts. You can add an official OS from a `.tfw` file, an [Open-XY](https://open-xy.com) build, or
-your own image. Each firmware gets the content that it needs. Your sound packs stay installed for all of them.
+your own image.
 
-- **Your OP-XY starts as usual.** Turn it on, and your startup firmware starts at close to stock speed. To open the
-  menu, hold ▶ (PLAY) while you turn it on.
-- **XY Forever never changes the bootloader.** The OP-XY's own 1.2.1 bootloader loads XY Forever. If you hold COM at
-  power-on, teenage engineering's recovery menu still opens.
+- **It stays out of the way.** Your OP-XY starts at close to stock speed. To open the menu, hold ▶ (PLAY) while you turn
+  it on.
+- **XY Forever never changes the bootloader.** If you hold COM at power-on, teenage engineering's recovery menu still
+  opens.
 - **You manage it from your browser.** The [website](https://xy-forever.trappar.com) installs, updates, and uninstalls
   XY Forever. It also adds and deletes firmware, and turns sound packs and Open-XY's mods on or off.
 - **It has tools for developers.** `xyf` sends a firmware build from your terminal to the OP-XY and starts it. You don't
@@ -51,7 +51,7 @@ your own image. Each firmware gets the content that it needs. Your sound packs s
 | [The menu](docs/guide/menu.md) | Keys and knobs, firmware, sound packs, mods, and settings |
 | [The website](docs/guide/website.md) | Firmware, content, mods, files, updates, and uninstall from your browser |
 | [Open-XY](docs/guide/open-xy.md) | How to use XY Forever with Open-XY, and how to install new Open-XY builds |
-| [Troubleshooting](docs/guide/troubleshooting.md) | How to repair a problem, go back to stock, uninstall, and report a problem |
+| [Troubleshooting](docs/guide/troubleshooting.md) | How to fix a problem, go back to stock, uninstall, and report a problem |
 
 ## For developers
 

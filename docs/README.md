@@ -10,7 +10,7 @@
 | [The menu](guide/menu.md) | Keys and knobs, firmware, sound packs, mods, and settings |
 | [The website](guide/website.md) | Firmware, content, mods, files, updates, and uninstall from your browser |
 | [Open-XY](guide/open-xy.md) | How to use XY Forever with Open-XY, and how to install new Open-XY builds |
-| [Troubleshooting](guide/troubleshooting.md) | How to repair a problem, go back to stock, uninstall, and report a problem |
+| [Troubleshooting](guide/troubleshooting.md) | How to fix a problem, go back to stock, uninstall, and report a problem |
 
 ## For firmware and tool developers
 

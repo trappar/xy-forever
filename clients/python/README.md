@@ -5,20 +5,21 @@ Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other fu
 content, and boots it once by default.
 
 To make a build the startup firmware, use `xyf dev --persist BUILD`. To add a ZIP from open-xy.com to the library, use
-`xyf add open-xy.zip`. To go back, hold PLAY while you turn on the OP-XY, and select another firmware in Firmware.
+`xyf add open-xy.zip`. To go back, hold PLAY while you turn on the OP-XY, and select another firmware on the menu's
+Firmware page.
 
 ## Add OP-XY firmware
 
-Run `xyf add opxy_firmware_1_2_6.tfw` to add an official firmware file. If the menu is ready, the OP-XY checks the file and
-unpacks it immediately. If not, it does this at the next start. To select the firmware for that start, add `--startup`. You
-can also select it later in Firmware.
+Run `xyf add opxy_firmware_1_2_6.tfw` to add an official firmware file. If the menu is ready, the OP-XY checks the file
+and unpacks it immediately. If not, it does this at the next start. To select the firmware for that start, add
+`--startup`. You can also select it later on the menu's Firmware page.
 
-To add more versions, run the command again with another file. This needs XY Forever protocol 1.49 or later. The file sets its
-own name, so `--name` and `--replace` apply only to ZIPs.
+This needs XY Forever 0.6.0 or later. The file sets its own name, so `--name` and `--replace` apply only to ZIPs.
 
 ## Stock recovery
 
-On protocol 1.50 and later, `xyf recovery` checks OS 1.2.1 and its factory files separately, and keeps a copy of each.
+`xyf recovery` checks the OS 1.2.1 and the factory files that an uninstall needs to go back to stock, and keeps a copy
+of each. It needs XY Forever 0.6.0 or later.
 
 To add missing files:
 

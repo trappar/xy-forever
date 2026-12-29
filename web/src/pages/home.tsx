@@ -195,33 +195,32 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
     title: 'Select what starts',
     line: (
       <>
-        Your startup firmware starts automatically. To select another,{' '}
         <NoBreak>
-          hold <PlayKey />
+          Hold <PlayKey />
         </NoBreak>{' '}
-        while you turn on your <OpXy />.
+        while you turn on your <OpXy />. Then select a firmware from the menu.
       </>
     ),
   },
   {
     motif: 'packs',
     title: 'Manage sound packs',
-    line: 'Drop a pack on this site. Then press m4 on your OP-XY. You can turn packs on or off at any time, and all firmware shares them.',
+    line: 'Add packs in your browser. Turn them on or off there, or on your OP-XY.',
   },
   {
     motif: 'workspace',
     title: 'Continue your work',
-    line: 'Each firmware opens the project that you last used with it. All firmware shares your saved projects.',
+    line: 'Change to another firmware and back. The project that you had open is still there.',
   },
   {
     motif: 'storages',
-    title: 'Use all your files',
-    line: 'Browse, upload, and download files in your browser. You can use both the system storage and the user storage.',
+    title: 'Manage your files',
+    line: 'Browse, upload, and download the files on your OP-XY from your browser.',
   },
   {
     motif: 'undo',
     title: 'Undo a change',
-    line: 'See each change before your OP-XY makes it. Undo one, or apply them all without starting the firmware.',
+    line: 'See each change before your OP-XY makes it, and undo the ones that you don’t want.',
   },
   {
     motif: 'stock',
@@ -280,7 +279,7 @@ function Developers() {
           <h2 className="eyebrow">For developers</h2>
           <p className="lead">Test a build from your terminal.</p>
           <CopyPip />
-          <p className="note">Each new build starts automatically. You don’t use the dev menu or press a button.</p>
+          <p className="note">Each new build starts without the dev menu or a key press.</p>
           <p className="note">You need Python 3.11 or later.</p>
           <nav aria-label="Developer docs" className="links">
             <Reference href={doc('clients/python/README.md')}>CLI</Reference>
@@ -360,20 +359,19 @@ export default function HomePage() {
               Try new official firmware. <NoBreak>Go back at any time.</NoBreak>
             </h2>
             <p>
-              Drop a newer official .tfw file on this site. XY Forever adds it to your other firmware, and you can go
-              back to 1.2.1, <NoBreak>Open-XY</NoBreak>, or your own build. If you update to 1.2.5 or later with TE Boot
-              instead, you can’t undo it.
+              Drop a newer official .tfw file on this site. XY Forever keeps it next to your other firmware, and you can
+              go back to 1.2.1, <NoBreak>Open-XY</NoBreak>, or your own build. If you update to 1.2.5 or later with
+              teenage engineering’s own updater instead, you can’t undo it.
             </p>
           </div>
           <BootSequence />
         </section>
         <section id="recovery" className="split">
           <div>
-            <h2>Get to your files when TE Boot can’t.</h2>
+            <h2>Get to your files when the OP-XY’s recovery menu can’t.</h2>
             <p>
-              File transfer (MTP) in TE Boot’s dev menu can crash and leave no way to get to your files. XY Forever has
-              its own MTP for both storages. You can also open and repair files on this site. XY Forever never writes to
-              the bootloader.
+              File transfer (MTP) in TE Boot, the OP-XY’s own recovery menu, can crash and leave no way to get to your
+              files. XY Forever has its own file transfer, and you can also open and replace files on this site.
             </p>
           </div>
           <Recovery />
@@ -403,7 +401,8 @@ export default function HomePage() {
             </h2>
             <p>
               Back up your projects first. You need a USB data cable, and Chrome or Edge on a Mac or Windows computer.
-            </p>
+              XY Forever never changes the bootloader.{' '}
+            </p>{' '}
             <div className="mt-7">
               <InstallLink />
             </div>

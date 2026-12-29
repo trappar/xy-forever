@@ -93,8 +93,8 @@ export const Ticks = ({ children }: { children: ReactNode }) => (
   <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">{children}</ul>
 );
 
-/** A tick the page sets itself; note: how it knows. */
-export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode; note?: string | undefined }) => (
+/** A tick the page sets itself. */
+export const Tick = ({ ok, children }: { ok: boolean; children: ReactNode }) => (
   <li data-tick={ok ? 'done' : 'open'} className={cn('flex items-baseline gap-2', !ok && 'text-muted-foreground')}>
     <span
       aria-hidden
@@ -105,10 +105,7 @@ export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode;
     >
       {ok ? '\u2713' : ''}
     </span>
-    <span>
-      {children}
-      {note && <i className="ml-1 text-xs text-muted-foreground not-italic">{note}</i>}
-    </span>
+    <span>{children}</span>
   </li>
 );
 

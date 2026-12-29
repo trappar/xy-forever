@@ -257,10 +257,10 @@ export default function ModsPage() {
           <div data-testid="mods-held" className="flex flex-col items-start gap-3">
             <p className="m-0">
               {data.held === 'starts'
-                ? "Open-XY didn't finish its last two starts, so its next start loads no mods. First, turn off the mods that may cause this."
+                ? "Open-XY didn't finish its last two starts, so its next start loads no mods. Turn off the mods that may cause this. Then select the button below."
                 : data.held === 'marker'
                   ? "Open-XY can't read its record of unfinished starts, so its next start loads no mods."
-                  : 'Open-XY crashed twice with mods on, so it keeps all mods off. First, turn off the mods that may cause this.'}
+                  : 'Open-XY crashed twice with mods on, so it keeps all mods off. Turn off the mods that may cause this. Then select the button below.'}
             </p>
             <Button disabled={working} onClick={() => letLoad.mutate()}>
               Let mods load again
@@ -375,7 +375,7 @@ export default function ModsPage() {
         {old && old.files.length + old.folders.length > 0 && (
           // last: it comes after the mods are read and must not move them
           <div data-testid="old-mods" className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <p className="m-0">An older Open-XY left {oldCount(old)}. Nothing uses them now.</p>
+            <p className="m-0">An older Open-XY left {oldCount(old)} that nothing uses.</p>
             <Button disabled={working} onClick={() => removeOld.mutate()}>
               Delete
             </Button>

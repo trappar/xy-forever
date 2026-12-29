@@ -353,7 +353,7 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Frame f;
     page_of(f, columns, names, values, count, at, "changes", "no changes", s, chrome);
     f.line = s.changes_note;
-    f.foot = !count ? "boot starts the firmware immediately." : 0;
+
     f.labels[3] = undo && !s.shift_held ? "undo" : "";
     ui::draw_frame(fb, f);
 }
@@ -394,8 +394,8 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                                           other   ? "OP-XY 1.2.1 files are missing or damaged" :
                                                     nullptr},
                                      {"keeps", "projects, active packs"},
-                                     {"deletes", "XY Forever, other firmware"},
-                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : "saved workspaces"},
+                                     {"deletes", "other firmware and its open projects"},
+                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : nullptr},
                                      {"", full ? "dev menu, packs that are off" : "packs that are off"}};
     ui::Cell names[6], values[6];
     uint32_t count = 0;

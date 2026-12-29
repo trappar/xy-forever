@@ -325,8 +325,8 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       {useOffered && canary && (
         <p className="m-0 max-w-[640px] text-sm text-muted-foreground">
           {isPreview
-            ? 'Preview is the build in this preview deployment, not the tip of main. For normal use, select Stable.'
-            : 'Canary is a build of the latest change to XY Forever’s main branch. It passed the automatic checks, but nobody reviewed it for release. For normal use, select Stable.'}
+            ? 'Preview is the build in this preview deployment, not the tip of main. For normal use, turn this off.'
+            : 'Canary is a build of the latest change to XY Forever’s main branch. It passed the automatic checks, but nobody reviewed it for release. For normal use, turn this off.'}
         </p>
       )}
       <p role="status" data-testid="update-status" className="m-0 text-muted-foreground empty:hidden">
@@ -381,7 +381,7 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
           `Did your OP-XY start ${os ?? 'the OS that it restored'}?`,
           completed
             ? 'Your OP-XY restored its firmware. Continue when you see its usual instrument screen.'
-            : 'The browser lost the connection during the uninstall. Look at the progress on your OP-XY. It finishes and restarts. Continue when you see its usual instrument screen.',
+            : 'The browser lost the connection during the uninstall. Follow the progress on your OP-XY. Continue when it has restarted and shows its usual instrument screen.',
           'Its OS is running',
         ),
       );

@@ -2240,7 +2240,7 @@ export const SETTINGS: readonly SettingSpec[] = [
   ] },
   { name: "usb", section: "USB", label: "USB mode", doc: "What a computer can do with your OP-XY over USB while the XY Forever menu runs.", note: "", values: [
     { word: "mtp_serial", label: "MTP + serial", doc: "files and control" },
-    { word: "mtp_only", label: "MTP", doc: "files only: the website and xyf can't connect" },
+    { word: "mtp_only", label: "MTP", doc: "files only: the website can't connect" },
     { word: "serial", label: "serial", doc: "control only: uploads are slower" },
   ] },
   { name: "confirm", section: "USB", label: "ask before control", doc: "Whether your OP-XY asks you before a computer can control it over USB.", note: "", values: [
@@ -2254,7 +2254,7 @@ export const SETTINGS: readonly SettingSpec[] = [
     { word: "10", label: "10 min", doc: "" },
     { word: "off", label: "off", doc: "" },
   ] },
-  { name: "workspaces", section: "start-up", label: "workspaces", doc: "Whether each firmware in your library reopens its own project when you switch firmware.", note: "The project that is open now. It is saved as you work.", values: [
+  { name: "workspaces", section: "start-up", label: "workspaces", doc: "Whether each firmware in your library reopens its own project when you switch firmware.", note: "A workspace is the project that you have open.", values: [
     { word: "off", label: "off", doc: "every firmware opens the same project" },
     { word: "on", label: "on", doc: "each firmware reopens the project you left it on" },
   ] },

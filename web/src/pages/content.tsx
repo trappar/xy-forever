@@ -166,7 +166,7 @@ export default function ContentPage() {
                       {pack.where === 'inbox' && (
                         <span className="ml-3 text-sm text-muted-foreground">
                           {upload?.name === pack.id && made?.outcome !== 'new'
-                            ? 'in the inbox'
+                            ? 'checking'
                             : 'imported at the next start'}
                         </span>
                       )}
