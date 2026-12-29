@@ -1,32 +1,43 @@
 # xy-forever
 
-Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other full firmware image, on an OP-XY running
-[XY Forever](https://xy-forever.trappar.com), without cloning XY Forever. `xyf` checks the image for the
-library, uploads it with its content and boots it once by default. Use `xyf add open-xy.zip` (from open-xy.com) or `xyf dev --persist BUILD` to make a build the startup
-firmware; hold PLAY at power-on to switch back in Firmware.
+Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other full firmware image, on an OP-XY with
+[XY Forever](https://xy-forever.trappar.com). You don't need to clone XY Forever. `xyf` checks the image, uploads it with its
+content, and boots it once by default.
+
+To make a build the startup firmware, use `xyf dev --persist BUILD`. To add a ZIP from open-xy.com to the library, use
+`xyf add open-xy.zip`. To go back, hold PLAY while you turn on the OP-XY, and select another firmware in Firmware.
 
 ## Add OP-XY firmware
 
-Run `xyf add opxy_firmware_1_2_6.tfw` to add an official firmware file. The OP-XY checks and unpacks it at
-once at the menu, else at the next start. Add `--startup` to pick it for that start, or choose it later in Firmware. Run the command
-again with another file to add more versions. This needs XY Forever protocol 1.49 or later. The
-package sets its own name, so `--name` and `--replace` apply only to ZIPs.
+Run `xyf add opxy_firmware_1_2_6.tfw` to add an official firmware file. If the menu is ready, the OP-XY checks the file and
+unpacks it immediately. If not, it does this at the next start. To select the firmware for that start, add `--startup`. You
+can also select it later in Firmware.
+
+To add more versions, run the command again with another file. This needs XY Forever protocol 1.49 or later. The file sets its
+own name, so `--name` and `--replace` apply only to ZIPs.
 
 ## Stock recovery
 
-On protocol 1.50 and later, `xyf recovery` checks and preserves OS 1.2.1 and its factory files independently.
-To supply missing files, run `xyf recovery opxy_firmware_1_2_1.tfw`, restart the OP-XY and run `xyf recovery`
-again. `xyf stock-os backup.ldr` saves the verified OS alone. Supply it with `xyf recovery backup.ldr`.
-Keep the original archive for its factory files. Neither action changes the startup choice.
+On protocol 1.50 and later, `xyf recovery` checks OS 1.2.1 and its factory files separately, and keeps a copy of each.
 
-## Needs
+To add missing files:
 
-- An OP-XY running XY Forever 0.5.0 or later, connected over USB (to update: **Connect device** on
-  https://xy-forever.trappar.com, then **Update**).
-- macOS, Linux or Windows, and Python 3.11 or later in a virtual environment (a stock Mac has only `python3` 3.9 and
-  no `python`; [uv](https://docs.astral.sh/uv/) brings its own Python).
-- An Open-XY checkout with its toolchain (`python sdk.py toolchain fetch`) and your machine (`python sdk.py new`).
-  Open-XY's `sdk.py` runs in the same environment.
+1. Run `xyf recovery opxy_firmware_1_2_1.tfw`.
+2. Restart the OP-XY.
+3. Run `xyf recovery` again.
+
+`xyf stock-os backup.ldr` saves only the checked OS. To add that backup, run `xyf recovery backup.ldr`. Keep the original
+`.tfw` for its factory files. These commands don't change the startup firmware.
+
+## What you need
+
+- An OP-XY with XY Forever 0.5.0 or later, connected over USB. To update it, go to https://xy-forever.trappar.com and select
+  **Connect device**, then **Update**.
+- macOS, Linux, or Windows.
+- Python 3.11 or later in a virtual environment. A stock Mac has only `python3` 3.9 and no `python`, but
+  [uv](https://docs.astral.sh/uv/) installs its own Python.
+- An Open-XY checkout with its toolchain (`python sdk.py toolchain fetch`) and your machine (`python sdk.py new`). Open-XY's
+  `sdk.py` runs in the same environment.
 
 ## Install
 
@@ -37,11 +48,12 @@ uv venv --python 3.12 .venv && source .venv/bin/activate    # or: python3.11 -m 
 uv pip install xy-forever                                    # with python3.11 -m venv: pip install xy-forever; the command is xyf
 ```
 
-Or without installing: `uvx xy-forever dev BUILD` (or `pipx run xy-forever …`) runs `xyf` as `xy-forever`.
+You can also run it without an installation: `uvx xy-forever dev BUILD` (or `pipx run xy-forever …`). The command is then
+`xy-forever`, not `xyf`.
 
 ## The loop
 
-In the checkout, with that environment active:
+In the checkout, with the environment active:
 
 ```sh
 xyf stock-os            # once: prints "xyf stock-os: STOCK (2373336 bytes, SHA-256 checked, ...)"
@@ -49,71 +61,108 @@ python sdk.py build --machine ../mymachine --stock-os "STOCK" --out ../builds/mi
 xyf dev ../builds/mine-001
 ```
 
-`STOCK` is the path `xyf stock-os` printed: the os.ldr itself, under Open-XY's private folder
-(`~/Library/Application Support/OPXY-SDK/private/stock-1.2.1/os.ldr` on macOS, the same under `~/.local/share/` on
-Linux and `%LOCALAPPDATA%` on Windows); quote it. After an edit, build into a new folder with the last build's machine
-numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --stock-os "STOCK" --layout
-../builds/mine-001/layout.json --out ../builds/mine-002`, then `xyf dev ../builds/mine-002`. Or leave `xyf dev --watch
-../builds` running to boot new builds once. If several finish between checks, only the newest boots.
-With `--watch --persist`, the chosen build becomes the startup firmware.
+`STOCK` is the path that `xyf stock-os` printed. It is the os.ldr itself, in Open-XY's private folder. Put the path in
+quotation marks. The folder is:
 
-Any other firmware works too: `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip` (the build
-runs with only the ZIP's mods, and the mods on your OP-XY are back at the next start; `--persist` adds them to yours). The push line says
-`open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile, or,
-for a build with full or fast memory, listed in the `manifest.json` that `sdk.py build` wrote beside it): only it may ship `content/`, and without it boots with the official content. Any other image is `custom`: it boots as
-given (no content, packs or mods), and `content/` beside it is refused, as it is when `xyf` can't tell. `xyf logs` copies the OS's logs and XY Forever's reports of the last boot into `./xyf-logs` and prints the newest OS log's tail ([what it prints](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-logs)). On macOS and Windows (with `python-rtmidi`), `xyf menu` and `xyf dev` can restart OP-XY 1.2.1
-and Open-XY builds into the menu over USB MIDI. See [automatic restart](https://github.com/trappar/xy-forever/blob/main/docs/operating/menu-restart.md).
+- macOS: `~/Library/Application Support/OPXY-SDK/private/stock-1.2.1/os.ldr`
+- Linux: the same path under `~/.local/share/`
+- Windows: the same path under `%LOCALAPPDATA%`
+
+After an edit, build into a new folder. Open-XY's build needs the machine numbers of the last build:
+
+```sh
+python sdk.py build --machine ../mymachine --stock-os "STOCK" --layout ../builds/mine-001/layout.json \
+    --out ../builds/mine-002
+xyf dev ../builds/mine-002
+```
+
+You can also keep `xyf dev --watch ../builds` running, which boots each new build once. If more than one build finishes
+between checks, only the newest boots. With `--watch --persist`, that build becomes the startup firmware.
+
+### Other firmware
+
+You can also use `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip`. A ZIP runs with only its own mods. The
+next start uses the mods on your OP-XY again. With `--persist`, `xyf` adds the ZIP's mods to yours.
+
+The line that starts with `xyf dev: pushed` shows the type of the image:
+
+- **`open-xy`** is an exact Open-XY build on the stock OS. `xyf` compares it with the stock os.ldr and your checkout's
+  profile. A build with full or fast memory must be in the `manifest.json` that `sdk.py build` wrote next to it. Only an
+  `open-xy` image may have a `content/` folder. Without that folder, it boots with the official content.
+- **`custom`** is any other image. It boots as it is, with no content, packs, or mods. `xyf` refuses a `content/` folder next
+  to it. `xyf` also refuses the folder if it can't tell what the image is.
+
+### Logs and restart
+
+`xyf logs` copies the OS's logs and XY Forever's reports of the last boot to `./xyf-logs`. It prints the end of the newest OS
+log ([what it prints](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-logs)).
+
+On macOS and Windows (with `python-rtmidi`), `xyf menu` and `xyf dev` can restart OP-XY 1.2.1 and Open-XY builds into the menu
+over USB MIDI. See [automatic restart](https://github.com/trappar/xy-forever/blob/main/docs/operating/menu-restart.md).
 
 ## Settings
 
-`xyf settings` lists the OP-XY's settings and what each value does; `xyf settings set saver off` changes one at once.
-`usb mtp_only` needs `--yes`: it turns serial off until changed back on the OP-XY.
-[Every line](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-settings).
+`xyf settings` lists the OP-XY's settings and what each value does. `xyf settings set saver off` changes one immediately.
+`usb mtp_only` needs `--yes`, because it turns serial off until you change it back on the OP-XY.
+[All output lines](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-settings).
 
 ## For AI agents
 
-Run every step in a terminal and read its output; only the power cycle needs the person at the OP-XY.
+Run every step in a terminal and read its output. Only the power cycle needs the person at the OP-XY.
 
-The loop, in the Open-XY checkout with its Python 3.11+ environment active: edit the machine → `python sdk.py build
---machine M --stock-os "STOCK" --layout LAST/layout.json --out NEW_FOLDER` (no `--layout` the first time) → `xyf dev
-NEW_FOLDER` → if it prints the power line, ask the person to do exactly that → read the result → `xyf menu` → `xyf
-logs` to read what the OS logged during that run. Run `xyf stock-os` once first; `STOCK` is the path it prints. Each command waits up to
-`--wait` (600 s) for the menu: leave it at that, the power cycle takes the person a while.
+Run `xyf stock-os` once first. `STOCK` is the path that it prints. Then repeat these steps in the Open-XY checkout, with its
+Python 3.11+ environment active:
 
-What each line means:
+1. Edit the machine.
+2. Run `python sdk.py build --machine M --stock-os "STOCK" --layout LAST/layout.json --out NEW_FOLDER`. Don't use `--layout`
+   the first time.
+3. Run `xyf dev NEW_FOLDER`.
+4. If it prints the power line, ask the person to do exactly that.
+5. Read the result.
+6. Run `xyf menu`, then `xyf logs`, to read what the OS logged during that run.
+
+Each command waits up to `--wait` (600 s) for the menu. Don't make this shorter, because the person needs time for the power
+cycle.
+
+Output lines:
 
 | Line | Meaning |
 |---|---|
-| `xyf menu: the OP-XY is booting its startup firmware: waiting for its OS` | A boot started in the menu is still running: `xyf` waits for the OS, then restarts it into the menu. |
-| `xyf menu: looking for the OP-XY's OS on USB MIDI` | The OS is still starting, or the OP-XY is off: the power line after 15 s. |
-| `xyf dev: power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
-| `xyf dev: restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If the OS starts again (not 1.2.1 or Open-XY), or nothing answers, it ends with the power line. |
+| `xyf menu: the OP-XY is booting its startup firmware: waiting for its OS` | A boot that started in the menu is still running. `xyf` waits for the OS, then restarts it into the menu. |
+| `xyf menu: looking for the OP-XY's OS on USB MIDI` | The OS is still starting, or the OP-XY is off. The power line follows after 15 s. |
+| `xyf dev: power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this. `xyf` waits up to `--wait` (600 s). |
+| `xyf dev: restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart, and waits for the menu. If the OS starts again (not 1.2.1 or Open-XY), or nothing answers, the power line follows. |
 | `xyf dev: pushed xyf-dev: open-xy, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (`the official content` when it has none; `custom, os.ldr ... KB, boots as given: no content, packs or mods` for another image). |
-| `xyf dev: recorded the 1.2.1 content (once)` | Only once on an OP-XY: it read its content, as found (the OP-XY shows "Reading OS 1.2.1 content"). |
-| `xyf dev: xyf-dev started once; ...` | Its content is installed and it is starting: try it now. Exit code 0 only when the build booted. |
+| `xyf dev: recorded the 1.2.1 content (once)` | This occurs only once on an OP-XY. The OP-XY read its content as it was, and showed "Reading OS 1.2.1 content". |
+| `xyf dev: xyf-dev started once; ...` | The content is installed and the build is starting. Try it now. The exit code is 0 only if the build booted. |
 
-What to do on each failure (`--verbose` adds each step's time):
+Failures (`--verbose` adds the time of each step):
 
-| Output | Do |
+| Output | What to do |
 |---|---|
-| `refused: ... holds no candidate/os.ldr or os.ldr` | Give the folder `sdk.py build --out` wrote, or an os.ldr. |
-| `refused: the os.ldr is ...` (not an OS image, its size, where it starts or writes) | XY Forever would not boot it either: fix the build. |
-| `custom` (or a refusal of `content/`) where you expected `open-xy` | Run `xyf stock-os` and run from the Open-XY checkout (or add `--sdk DIR`) so it can be compared. |
-| `the OP-XY speaks XY Forever protocol X; xyf needs Y ... Update XY Forever at ...` | Ask the person to update XY Forever as the line says (or, when it says so, update xyf). |
-| `the XY Forever menu did not answer within N s (--wait)` (or `XY Forever USB service not found ...`) | The menu never answered in time: check the USB cable, ask for the power cycle holding PLAY again and run it again. |
-| `failed: ...` | The OP-XY refused a step of the copy (the reason follows). Run it again; if it repeats, report it. |
-| `refused: ...` when booting, or `the OP-XY stayed in its menu: ...` | The build did not start; the reason follows (a content file that would replace an official one, say). Run `xyf logs`. |
-| `No OS log since the xyf dev boot of ...` | That build never got as far as the OS's log (it opens once storage mounts): it crashed or hung early. |
-| `..., the OS's newest log (a later start than the xyf dev boot ...)` | The OP-XY started again after your dev boot (a plain power-on, say); the dev boot's own log is named and copied. |
+| `refused: ... holds no candidate/os.ldr or os.ldr` | Use the folder that `sdk.py build --out` wrote, or an os.ldr. |
+| `refused: the os.ldr is ...` (not an OS image, its size, where it starts or writes) | XY Forever can't boot this image. Correct the build. |
+| `custom` (or a refusal of `content/`) where you expected `open-xy` | Run `xyf stock-os`. Then run `xyf dev` in the Open-XY checkout, or add `--sdk DIR`, so that `xyf` can compare the image. |
+| `the OP-XY speaks XY Forever protocol X; xyf needs Y ... Update XY Forever at ...` | Ask the person to update XY Forever as the line says. If the line says to update xyf, update xyf. |
+| `the XY Forever menu did not answer within N s (--wait)` (or `XY Forever USB service not found ...`) | The menu didn't answer in time. Check the USB cable. Ask the person to turn the OP-XY off, then on while they hold PLAY. Then run the command again. |
+| `failed: ...` | The OP-XY refused a step of the copy. The reason follows. Run the command again. If it fails again, report it. |
+| `refused: ...` when booting, or `the OP-XY stayed in its menu: ...` | The build didn't start. The reason follows, for example a content file that would replace an official one. Run `xyf logs`. |
+| `No OS log since the xyf dev boot of ...` | The build stopped before the OS's log opened, which occurs when the storage mounts. It crashed or hung early. |
+| `..., the OS's newest log (a later start than the xyf dev boot ...)` | The OP-XY started again after your dev boot, for example at a power-on without a key. `xyf` also names and copies the log of the dev boot. |
 | `connection lost (...)` | Run the same command again. |
-| `stopped` (exit 130) | Ctrl-C. |
+| `stopped` (exit 130) | Someone pressed Ctrl-C. |
 
-If the build crashes the OP-XY or does not start, ask for the power cycle holding PLAY (the XY Forever menu opens,
-whatever was booted), then run `xyf logs` and read what it printed and saved. A plain power-on boots the saved setup
-again.
+If the build crashes the OP-XY or doesn't start:
+
+1. Ask the person to turn off the OP-XY, then hold PLAY while they turn it on. The XY Forever menu always opens.
+2. Run `xyf logs`. Read its output and the files that it saved.
+
+At the next power-on without a key, the OP-XY boots the saved setup.
 
 ## Compatibility
 
-Every command needs XY Forever 0.5.0 (protocol 1.48) or later; on an older one it asks you to update XY
-Forever from the website first. `xyf --version` names the protocol version. The package has separate versions. Use `pip install xy-forever` for a release or
-`pip install --pre xy-forever` for a development build.
+All commands need XY Forever 0.5.0 (protocol 1.48) or later. If your version is older, `xyf` asks you to update XY Forever on
+the website first. `xyf --version` shows the protocol version.
+
+The package and XY Forever have separate version numbers. For a release, use `pip install xy-forever`. For a development build,
+use `pip install --pre xy-forever`.

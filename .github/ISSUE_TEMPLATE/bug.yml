@@ -1,25 +1,25 @@
 name: Bug report
-description: Something on the OP-XY, the website or xyf doesn't work as it should
+description: Something on the OP-XY, the website, or xyf doesn't work correctly
 body:
   - type: input
     id: version
     attributes:
       label: XY Forever version
-      description: On the OP-XY, Settings → about → XY Forever. The website's Device page shows it too.
-      placeholder: "0.4.0"
+      description: On the OP-XY, Settings → about → XY Forever. The website's Device page also shows it.
+      placeholder: "0.7.1"
     validations:
       required: true
   - type: input
     id: firmware
     attributes:
-      label: Firmware that was booted
-      description: As the menu's Firmware page names it, or "none" if it happened in the menu.
+      label: Firmware that ran
+      description: Use the name on the menu's Firmware page. If the problem occurred in the menu, write "none".
       placeholder: "OP-XY 1.2.1, Open-XY 0.0.8, ..."
   - type: input
     id: browser
     attributes:
       label: Browser and operating system
-      description: Only if it happened on the website or with xyf.
+      description: Only if the problem occurred on the website or with xyf.
       placeholder: "Chrome 143, macOS 26"
   - type: textarea
     id: screen
@@ -30,7 +30,7 @@ body:
     id: steps
     attributes:
       label: Steps
-      description: What you did, what you expected, and what happened instead.
+      description: What you did, what you expected, and what occurred.
       placeholder: |
         1.
         2.
@@ -41,5 +41,5 @@ body:
     id: logs
     attributes:
       label: xyf logs output
-      description: If you have xyf, power on holding ▶ (PLAY), run `xyf logs` and paste what it printed.
+      description: If you have xyf, hold ▶ (PLAY) while you turn on the OP-XY. Then run `xyf logs` and paste its output.
       render: text

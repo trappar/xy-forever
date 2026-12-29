@@ -6,31 +6,31 @@
 
 | | |
 |---|---|
-| [Install](guide/install.md) | What you need, installing from the website, and what the first start does |
-| [The menu](guide/menu.md) | Keys and knobs, picking firmware, sound packs, settings |
-| [The website](guide/website.md) | Firmware, content, files, updates and uninstall from your browser |
-| [Open-XY](guide/open-xy.md) | Using XY Forever alongside Open-XY, and installing new Open-XY builds |
-| [Troubleshooting](guide/troubleshooting.md) | When something goes wrong, going back to stock, uninstalling, reporting a problem |
+| [Install](guide/install.md) | What you need, how to install from the website, and what the first start does |
+| [The menu](guide/menu.md) | Keys and knobs, firmware, sound packs, mods, and settings |
+| [The website](guide/website.md) | Firmware, content, mods, files, updates, and uninstall from your browser |
+| [Open-XY](guide/open-xy.md) | How to use XY Forever with Open-XY, and how to install new Open-XY builds |
+| [Troubleshooting](guide/troubleshooting.md) | How to repair a problem, go back to stock, uninstall, and report a problem |
 
 ## For firmware and tool developers
 
 | | |
 |---|---|
-| [Firmware development](develop/firmware.md) | Build Open-XY or your own firmware and boot it with `xyf`; live testing with `opxy-dev` |
+| [Firmware development](develop/firmware.md) | How to build Open-XY or your own firmware, start it with `xyf`, and test it live with `opxy-dev` |
 | [Talking to XY Forever](develop/clients.md) | The `xyf` command line, the Python and TypeScript clients, and the serial protocol |
-| [Keep a development build](persistent-boot.md) | `xyf dev --persist`: a build that starts by itself |
+| [Keep a development build](persistent-boot.md) | `xyf dev --persist`: a build that starts at each power-on |
 
 ## For contributors
 
-[Contributing](../CONTRIBUTING.md) is the place to start. The rest of this folder is the reference, written for
-contributors and their coding agents; [AGENTS.md](../AGENTS.md) is the agents' entry point.
+Start with [Contributing](../CONTRIBUTING.md). The rest of this folder is the reference for contributors and their coding
+agents. Agents start with [AGENTS.md](../AGENTS.md).
 
 | | |
 |---|---|
-| [Architecture](ARCHITECTURE.md) | Design, the boot flows, where code lives |
-| [Hardware](HARDWARE.md) | Stock addresses, keys, display, storage, `.tfw`, reverse-engineering tools |
+| [Architecture](ARCHITECTURE.md) | Design, the boot flows, and where the code is |
+| [Hardware](HARDWARE.md) | Stock addresses, keys, display, storage, `.tfw`, and reverse-engineering tools |
 | [Storage](STORAGE.md) | The files XY Forever keeps on the OP-XY, and their formats |
 | [Protocol](PROTOCOL.md) | The serial protocol, command by command |
 | [Safety](SAFETY.md) | The rules for anything that touches a device |
-| [Operating](OPERATING.md) | Tools, checks, device sessions and installs |
+| [Operating](OPERATING.md) | Tools, checks, device sessions, and installs |
 | [Goals](GOALS.md) | Product scope and decisions |

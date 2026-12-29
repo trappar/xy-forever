@@ -1,14 +1,14 @@
 # Open-XY from a web page
 
-How a page finds an OP-XY in the XY Forever menu and puts Open-XY and its mods on it. [open-xy.mjs](open-xy.mjs)
-is the whole way from Connect to a started Open-XY in code; it runs in this repository's tests. XY Forever's own site uses
-the same functions.
+This guide explains how a page finds an OP-XY in the XY Forever menu, and how it installs Open-XY and its mods.
+[open-xy.mjs](open-xy.mjs) has the code for all the steps, from Connect to a started Open-XY. This repository's tests run that
+code, and XY Forever's own site uses the same functions.
 
 ## One file, no bundler
 
-The npm package holds `dist/xy-forever.mjs`: all of `xy-forever` in one readable browser module (about 340 KB, 86 KB
-gzipped), with its version and the licence at its top. It imports nothing and loads nothing. Copy it from an exact version
-beside your page, and load it when it is needed:
+The npm package has `dist/xy-forever.mjs`: all of `xy-forever` in one readable browser module (about 340 KB, 86 KB gzipped). Its
+version and the license are at the top. It imports nothing and loads nothing. Copy it from an exact version to the folder of
+your page, and load it when you need it:
 
 ```sh
 npm pack xy-forever@X.Y.Z && tar xzf xy-forever-X.Y.Z.tgz package/dist/xy-forever.mjs
@@ -18,85 +18,95 @@ npm pack xy-forever@X.Y.Z && tar xzf xy-forever-X.Y.Z.tgz package/dist/xy-foreve
 const { connectWebSerial } = await import('./xy-forever.mjs');
 ```
 
-`script-src 'self'` is enough for it. It needs a secure page (https or localhost) for Web Serial and SHA-256, and Web
-Serial has to be allowed there (`Permissions-Policy: serial=(self)`, the browsers' default). Types: `npm install
-xy-forever`, whose `.d.ts` files are the same version's.
+The module needs only `script-src 'self'`. The page must be secure (https or localhost) for Web Serial and SHA-256. It must also
+allow Web Serial (`Permissions-Policy: serial=(self)`, the default in browsers). For types, use `npm install xy-forever`, and
+take the same version.
 
 ## What to call
 
-| For | Call |
+| Task | Call |
 |---|---|
-| Finding the OP-XY | `connectWebSerial({ choose: false })` when the page opens, `connectWebSerial()` from a click |
-| "Allow this computer?" on the OP-XY | `client.onAsk(listener)`: the call that made it ask waits for the answer |
-| The library, and what starts | `libraryBases(client)`; `(await configGet(client)).base` is the startup firmware's `id` |
-| The Open-XY in it | `findOpenXy(client)`: the one that loads mods from files, or `undefined`. Its `version` is the build's, with ` beta` for a beta. Older all-in-one builds (`loader` is `no`) are firmwares of their own |
-| Mods, which are on, and why one didn't load | `installedMods(client)`, `modProblems(mods)` |
-| Machine numbers, or any file | `client.readFile(path)`, `client.writeFile(path, data)` |
-| Free space | `freeSpace(client)` |
-| The original OS 1.2.1 | `readStockOs(client)`: checked by SHA-256; `null`: the OP-XY has none |
-| Putting OS 1.2.1 on it | `addFirmwareTfw(client, tfw)`: unpacked while the OP-XY starts its OS, not in the menu. Start it (`startFirmware`), ask the person to come back to the menu, and read again |
-| A whole build | `parseOpenXyZip(zip)`, `addOpenXyFirmware(client, bundle, { name: defaultOpenXyName(bundle) })`: the firmware and its mods, turned on. It updates the Open-XY that is there; `name` is for the first one |
-| The mods of a build whose firmware is there | `updateMods(client, bundle)`: sent and turned on by the same rule. A new one gets the build's machine number |
-| Only mods | `readXymod(file)` for the ID, `checkMods(client, ids)`, `sendMods(client, files)`, then `setMods` |
-| Turning mods on or off | `switchMods(client, new Map([[id, true]]))`: at the next boot, as in the OP-XY's own menu, where it can be undone. `setMods`, the same call: now. `false`: the settings are from a newer Open-XY and stay as they are |
-| Removing mods | `removeMods(client, ids)`, after asking: turned off (a switch that waits goes too), then their files deleted. Their options and machine numbers stay for when they come back. `false`: the settings are from a newer Open-XY, and nothing was changed |
-| Mods that Open-XY keeps off after crashes | `installedMods(client).held` says so, `letModsLoad(client)` ends it |
-| What starts next, and starting it | `setStartup(client, id)`, `startFirmware(client)` |
+| Find the OP-XY | `connectWebSerial({ choose: false })` when the page opens, `connectWebSerial()` from a click |
+| "Allow this computer?" on the OP-XY | `client.onAsk(listener)`: the call that caused the question waits for the answer |
+| Get the library and the startup firmware | `libraryBases(client)`. `(await configGet(client)).base` is the `id` of the startup firmware |
+| Find Open-XY in the library | `findOpenXy(client)`: the one that loads mods from files, or `undefined`. Its `version` is the version of the build, with ` beta` for a beta. Older all-in-one builds (`loader` is `no`) are separate firmware |
+| Get the mods, which ones are on, and why one didn't load | `installedMods(client)`, `modProblems(mods)` |
+| Read or write machine numbers, or any file | `client.readFile(path)`, `client.writeFile(path, data)` |
+| Get the free space | `freeSpace(client)` |
+| Get the original OS 1.2.1 | `readStockOs(client)`: it checks the OS by SHA-256. `null` means that the OP-XY has none |
+| Add OS 1.2.1 | `addFirmwareTfw(client, tfw)`: the OP-XY unpacks it while it starts its OS, not in the menu. Start it (`startFirmware`), ask the person to go back to the menu, and read again |
+| Add a full build | `parseOpenXyZip(zip)`, `addOpenXyFirmware(client, bundle, { name: defaultOpenXyName(bundle) })`: adds the firmware and its mods, and turns the mods on. It updates the Open-XY that is there. `name` is only for the first one |
+| Send only the mods of a build whose firmware is there | `updateMods(client, bundle)`: it sends them and turns them on by the same rule. A new mod gets the machine number of the build |
+| Send only mods | `readXymod(file)` for the ID, `checkMods(client, ids)`, `sendMods(client, files)`, then `setMods` |
+| Turn mods on or off | `switchMods(client, new Map([[id, true]]))`: this applies at the next boot, and the person can undo it in the OP-XY's menu. `setMods` has the same arguments and applies now. `false` means that the settings are from a newer Open-XY and didn't change |
+| Delete mods | `removeMods(client, ids)`, after you ask the person. It turns the mods off, cancels a change that waits, then deletes their files. Their options and machine numbers stay, so you can add the mods again. `false` means that the settings are from a newer Open-XY and nothing changed |
+| Load mods again after crashes | `installedMods(client).held` shows that Open-XY keeps them off. `letModsLoad(client)` ends this |
+| Select the startup firmware, and start it | `setStartup(client, id)`, `startFirmware(client)` |
 
-Mods before `setMods`: so nothing is on before its file is there. Each file is replaced whole, so after a pulled cable the
-OP-XY holds the old one or the new one: read again, and send what is left. Mods that the OP-XY has already aren't sent
-again. `removeMods` goes the other way round, so a cut leaves mods that are off with their files there: call it again.
+Send the mods before you call `setMods`, so that no mod is on before its file is there. The OP-XY replaces each file completely.
+If the cable disconnects, the OP-XY has the old file or the new file. Read again, and send the files that are left. The client
+doesn't send mods that the OP-XY already has.
 
-After `startFirmware` the OP-XY has left the menu and the client is closed.
+`removeMods` works in the opposite order. If the connection stops, the mods are off but some files may still be there. Call it
+again.
+
+After `startFirmware`, the OP-XY isn't in the menu and the client is closed.
 
 ## Updating Open-XY
 
-Open-XY is one firmware, `os.ldr`, made in the page from the owner's OS 1.2.1, and mod files beside it. A new Open-XY is a
-new `os.ldr`:
+Open-XY is one firmware file, `os.ldr`, and separate mod files. The page makes `os.ldr` from the owner's OS 1.2.1. A new Open-XY
+is a new `os.ldr`:
 
-1. `readStockOs(client)` gives the OS to build from, so nobody has to find that file again.
-2. Build with the mods that are there (`installedMods(client)`). Those in the build are turned on, but one that is off on
-   the OP-XY gets its new file and stays off. Mods that aren't in the build stay as they are. Name the ones the person just
-   chose on your page, `{ turnOn: ids }`, and they are turned on in any case.
-3. `addOpenXyFirmware(client, bundle, { name })` puts it in place of the old one, whichever site either came from. The
-   entry keeps its `id` and the name its owner gave it (one like "Open-XY 0.0.9" becomes "Open-XY"), so there is one
-   Open-XY that loads mods in the library. The startup firmware, machine numbers, mod options and the mods that aren't in
-   the build are kept too. `replaced` in the result says it was an update.
+1. Call `readStockOs(client)` to get the OS for the build. The person doesn't need to find that file again.
+2. Build with the mods that are there (`installedMods(client)`). The mods in the build are on after the update. If a mod is off on
+   the OP-XY, it gets its new file and stays off. Mods that aren't in the build don't change. To turn on the mods that the person
+   selected on your page, pass their IDs as `{ turnOn: ids }`.
+3. Call `addOpenXyFirmware(client, bundle, { name })`. It replaces the old Open-XY, from your site or another one. The result has
+   `replaced` if it was an update.
 
-- **Older, or from stable to beta and back:** the same call. What would keep the mods off is cleared once the new build is in
-  place: crash records, and mods skipped after a crash. Mod settings that only a newer Open-XY reads are kept in
-  `/yaffs2/open-xy/settings.newer.json` (`settingsKept` in the result), and new ones start with the same mods on or off,
-  without their options. Machine numbers are never changed or removed.
-- **A pulled cable** leaves an OP-XY that starts. Call it again with the same build to finish.
-- **What starts** stays as chosen. When Open-XY ran last, updating it needs an original firmware in the library: that one's
-  content goes on first.
-- **Only mods changed:** the same build gives the same `os.ldr` whichever mods are chosen. `install` compares it with the
-  entry's `files.sha256` and then sends the mods alone.
-- **Numbers for mods sent alone:** Open-XY gives a new mod its machine number at its next start. To give it one you already
-  have for it, so projects made with it elsewhere find it, add it to `/yaffs2/open-xy/state.json` yourself
-  (`client.writeFile`). `addOpenXyFirmware` does that from `layout.json`.
-- **An older all-in-one build** (`loader` is `no`) stays beside it. Its machines have no numbers in `state.json`: build with
-  the `layout.json` its owner saved, or the numbers the page remembers, and the client puts them there.
-- **Space:** a build needs room for all of itself (`bundle.totalBytes`) and its mods, also when it replaces one. The library
-  holds `protocol.MAX_LIBRARY` firmwares.
+The library has only one Open-XY that loads mods. The entry keeps its `id` and the name that its owner gave it, but a name such as
+"Open-XY 0.0.9" becomes "Open-XY". These things also stay: the startup firmware, machine numbers, mod options, and the mods that
+aren't in the build.
+
+- **An older version, or a change between stable and beta:** use the same call. After the new build is in place, the client clears
+  the crash records and the list of mods that Open-XY skipped after a crash. If only a newer Open-XY can read the mod settings,
+  the client keeps them in `/yaffs2/open-xy/settings.newer.json` (`settingsKept` in the result). It then makes new settings with
+  the same mods on or off, without their options. It never changes or deletes machine numbers.
+- **The cable disconnects:** the OP-XY can still start. To finish, call it again with the same build.
+- **The startup firmware** doesn't change. If Open-XY ran last, the update needs an original firmware in the library, because the
+  OP-XY installs the content of that firmware first.
+- **Only the mods changed:** the same build gives the same `os.ldr` for all selections of mods. `install` compares it with the
+  entry's `files.sha256`, then sends only the mods.
+- **Machine numbers for mods that you send separately:** Open-XY gives a new mod its machine number at its next start. If you
+  already have a number for it, add it to `/yaffs2/open-xy/state.json` yourself (`client.writeFile`). Projects from another device
+  can then find the mod. `addOpenXyFirmware` does this from `layout.json`.
+- **An older all-in-one build** (`loader` is `no`) stays in the library too. Its machines have no numbers in `state.json`. Build
+  with the `layout.json` that its owner saved, or with the numbers that the page remembers. The client then adds them.
+- **Space:** a build needs space for all its files (`bundle.totalBytes`) and its mods, even if it replaces another build. The
+  library holds `protocol.MAX_LIBRARY` firmware versions.
 
 ## Errors
 
-- An `XyfError` is the OP-XY's or the connection's. Its `code` tells them apart: `timeout` (nothing answered as XY
-  Forever), `disconnected`, `in_use` (open in another tab or app), `declined` (not allowed on the OP-XY), `update_required`, `storage` (full, or failing) and the
-  protocol's other status names. `fileReason(error)` puts a file error in plain words.
-- Any other `Error` has its reason in plain words as its message. From `addOpenXyFirmware`, `checkMods` and
-  `parseOpenXyZip` it is a refusal, and nothing was written; from `startFirmware`, why the OP-XY stayed in its menu.
-- A `JobError` is content that could not be put in place while a firmware was updated: send the build again.
-- Closing the browser's chooser is the browser's own `NotFoundError`.
-- `readXymod` doesn't throw: for a file that can't be used it gives `{ why }`.
+- An `XyfError` comes from the OP-XY or the connection. Its `code` is one of these, or another status name from the protocol:
+  - `timeout`: nothing answered as XY Forever.
+  - `disconnected`
+  - `in_use`: another tab or app uses the OP-XY.
+  - `declined`: the person didn't allow this on the OP-XY.
+  - `update_required`
+  - `storage`: the storage is full, or it fails.
+- `fileReason(error)` gives a file error in plain words.
+- All other `Error` messages have the reason in plain words. From `addOpenXyFirmware`, `checkMods`, and `parseOpenXyZip`, the error
+  is a refusal, and nothing was written. From `startFirmware`, it is the reason why the OP-XY stayed in its menu.
+- A `JobError` means that the OP-XY couldn't install content during a firmware update. Send the build again.
+- If the person closes the browser's chooser, the browser throws its own `NotFoundError`.
+- `readXymod` doesn't throw. If you can't use a file, it gives `{ why }`.
 
 ## Which XY Forever
 
 | On the OP-XY | What works |
 |---|---|
 | 0.6.0 (protocol 1.56) and later | Everything |
-| 0.5.0 (1.48) | Everything, but `addFirmwareTfw` refuses: it asks for an update of XY Forever |
-| Older | `connectWebSerial` connects, `client.info.outdated` is true, and every other call throws `update_required`. Send people to XY Forever's site to update |
+| 0.5.0 (1.48) | Everything except `addFirmwareTfw`, which refuses and asks for an update of XY Forever |
+| Older | `connectWebSerial` connects, and `client.info.outdated` is true. All other calls throw `update_required`. Send the person to XY Forever's site for the update |
 
-A command that a menu doesn't have throws `update_required` too, before anything is sent.
+If a menu doesn't have a command, that command also throws `update_required`, and the client sends nothing.
