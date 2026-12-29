@@ -22,7 +22,7 @@ const char* again_text(bool titled) {
                             "Install failed: do not turn off, install again.";
 }
 const char* power_cycle_text() {
-    return boot_whole ? "Turn the OP-XY off and on." : "To recover, hold COM at power-on.";
+    return boot_whole ? "Turn the OP-XY off, then on." : "To recover, hold COM at power-on.";
 }
 U32 check_id XYF_DATA = 0;
 const char* menu_uninstall() {
@@ -33,7 +33,7 @@ const char* menu_uninstall() {
     }
     return code == P::s_ok   ? "Checking the files to restore..." :
            code == P::s_busy ? "Busy: try again." :
-                               "Open this page again to check again.";
+                               "Open this page again to repeat the check.";
 }
 uint32_t uninstall_check(bool shown) {
     if (!shown) {
@@ -51,7 +51,7 @@ uint32_t uninstall_check(bool shown) {
     return code == P::s_ok || code == P::s_busy ? 1u : 7u;
 }
 const char* uninstall_check_note() {
-    return check_id && uninstall_reoffered(check_id) ? "Damaged files found, nothing changed." : nullptr;
+    return check_id && uninstall_reoffered(check_id) ? "Files are damaged: nothing changed." : nullptr;
 }
 const char* uninstall_check_end(const char*& next) {
     const auto& u = uninstall_job;
@@ -149,7 +149,7 @@ void dry_run_finish(const void* block, uint32_t bytes) {
     if (result.role == 1) {
         // The session already ended; a link not shown closed halts b (never the OS).
         if (!b_link_closed(false)) {
-            say("Internal link lost.", "Turn the OP-XY off and on.");
+            say("Internal link lost.", "Turn the OP-XY off, then on.");
             for (;;) {}
         }
         menu_release(); // USB off (already off after the boot's release)

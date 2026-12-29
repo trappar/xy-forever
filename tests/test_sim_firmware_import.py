@@ -86,7 +86,7 @@ class FirmwareInbox(packs.PackSetup):
         (self.library / 'mine/manifest.json').write_bytes(firmware_document('Mine', '60358afdaa9b', 'custom', GOOD_OS))
         self.menu_again(startup_ready=True)
         self.boot()  # installed: it starts as it did before
-        self.assertIn('Firmware import failed, file set aside | renamed.tfw | %d\n' % ids.S_SHA, self.events())
+        self.assertIn('Firmware import failed: file renamed | renamed.tfw | %d\n' % ids.S_SHA, self.events())
         self.assertFalse(self.file.exists())
         self.assertTrue((self.inbox / 'renamed.tfw.failed').exists())
         self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
@@ -207,7 +207,7 @@ class FirmwareInbox(packs.PackSetup):
         for name, (data, status) in bad.items():
             self.assertFalse((self.inbox / name).exists(), name)
             self.assertEqual((self.inbox / (name + '.failed')).read_bytes(), data, name)
-            self.assertIn('Firmware import failed, file set aside | %s | %d\n' % (name, status), events)
+            self.assertIn('Firmware import failed: file renamed | %s | %d\n' % (name, status), events)
         self.assertEqual({p.name for p in self.library.iterdir()}, before | {'opxy-126'})
         self.assertFalse((self.root / 'content/dlc/test').exists() or (self.root / 'content/user/forbidden').exists())
 
@@ -221,7 +221,7 @@ class FirmwareInbox(packs.PackSetup):
         self.menu_again(startup_ready=True)
         self.sim.set('space', 100000)
         self.boot()
-        self.assertIn('Firmware import failed, file kept | later.tfw | %d\n' % ids.S_TOO_LARGE, self.events())
+        self.assertIn('Firmware import failed: file kept | later.tfw | %d\n' % ids.S_TOO_LARGE, self.events())
         self.assertTrue(later.exists())
         self.assertFalse((self.library / 'opxy-125').exists())
 

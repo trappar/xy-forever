@@ -127,7 +127,7 @@ class UiFlowTest(unittest.TestCase):
         failed = drawn()
         lib.flow_packs([], facts, b'', b'Another line')
         self.assertFalse(list_rows(failed))
-        self.assertTrue(list_rows(drawn()))  # "no content packs yet"
+        self.assertTrue(list_rows(drawn()))  # "no sound packs yet"
 
     def test_the_marks_stack_to_the_left_in_every_header(self):
         """Battery, USB, MTP, SHIFT, from the right: one that is off leaves no gap, on home and on a page, each centred in the
@@ -490,7 +490,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_base_marks(1 << 2, 0)  # marked: the next boot deletes it
         self.drawn()
         self.assertEqual(self.lib.flow_key(KNOB2), REDRAW)  # not picked
-        self.assertEqual(self.lib.flow_base_note_now(), b'Deleted at the next boot: m4 undoes it.')
+        self.assertEqual(self.lib.flow_base_note_now(), b'The next start deletes it: m4 undoes this.')
         self.assertEqual(self.lib.flow_key(KNOB1), REDRAW)  # nor by knob 1's push
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 2))  # the undo
         self.lib.flow_base_marks(0, 1 << 2)

@@ -98,7 +98,7 @@ static const char checking_line[] = "This can take a moment after a power cut or
 // power of two), m4's way on without a computer. The page's button has that name (web/src/pages/install.tsx CONNECT).
 void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome);
 static const uint32_t waiting_ms = 256;
-static const char waiting_line[] = "Go back to the install page and click Connect.", waiting_skip[] = "skip connecting";
+static const char waiting_line[] = "On the install page, select Connect.", waiting_skip[] = "skip connecting";
 // the screen B leaves for the OS: the logo, "starting <what>" centred under it, a grey line under that (why).
 void draw_starting(uint16_t* fb, const char* what, const char* why);
 // the Dots design's dot, 6 x 6 px with its corners cut, top left at x, y: the progress screen's grid, and what

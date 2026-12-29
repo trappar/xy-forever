@@ -1017,7 +1017,7 @@ class LogsTest(unittest.TestCase):
     def test_the_menu_log_tail_then_what_ram_holds(self):
         """The file's last lines, then this boot's lines past what it holds, from diag.menu_log (as the device
         sends them: a reply ends mid-line, and older lines may have left RAM)."""
-        ram = '1.000 start: XY Forever | v0.1.0\n2.500 screen: | Content switch FAILED.\n3.000 job | 4 | done\n'
+        ram = '1.000 start: XY Forever | v0.1.0\n2.500 screen: | Content switch failed.\n3.000 job | 4 | done\n'
 
         class Live(FakeDevice):
             def menu_log(self, start):
@@ -1034,7 +1034,7 @@ class LogsTest(unittest.TestCase):
             lines[41:],
             [
                 'Not written to the OP-XY yet (this boot, from RAM):',
-                '  b3 2.500 screen: | Content switch FAILED.',
+                '  b3 2.500 screen: | Content switch failed.',
                 '  b3 3.000 job | 4 | done',
             ],
         )

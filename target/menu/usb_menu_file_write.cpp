@@ -118,7 +118,7 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
         sweep_yield_to(to);
         put_expected = 0;
         result.put_ok = 0;                             // the staging holds the copy now
-        say("Copying a file...", to, "Do not unplug or power off.");
+        say("Copying a file...", to, "Do not unplug or turn off the OP-XY.");
         code = file_client::read_file(from, 0, false, staged, image_capacity, bytes, mounted);
         if (code == P::s_ok && (code = enter_writes()) == P::s_ok) {
             code =
@@ -126,7 +126,7 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
             if (code != P::s_ok) partial = file_client::remove_partial(to, mounted);
             writes_ms = now();
         }
-        say(code == P::s_ok ? "File copied and verified." : "File copy FAILED.", to);
+        say(code == P::s_ok ? "File copied and checked." : "File copy failed.", to);
     }
     uint8_t p[16];
     P::put32(p, code);
@@ -157,12 +157,12 @@ void file_write(uint8_t seq, const uint8_t* payload, U32 length) {
     // (op 9: A closes b's files and its window), after A proved it runs XY Forever (enter_writes).
     else if ((code = enter_writes()) != P::s_ok) {
     } else {
-        say("Writing a library file...", path, "Do not unplug or power off.");
+        say("Writing a library file...", path, "Do not unplug or turn off the OP-XY.");
         // Every request bounded. A's
         // window stays open for the next write; settle_writes closes it.
         code = file_client::write_file(path, staged, put_expected, result.put_crc, written, back, mounted);
         writes_ms = now();
-        say(code == P::s_ok ? "Library file written and verified." : "Library file write FAILED.", path);
+        say(code == P::s_ok ? "Library file written and checked." : "Library file write failed.", path);
     }
     uint8_t p[12];
     P::put32(p, code);

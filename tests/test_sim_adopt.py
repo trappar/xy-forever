@@ -53,7 +53,7 @@ STEPS = [  # the menu log's lines (the parts joined with " | ")
     'setup: step | 2/6 | Adding firmware to the library',
     'setup: step | 3/6 | Reading content',
     'setup: step | 4/6 | Saving stock recovery files',
-    'setup: step | 5/6 | Reading content packs',
+    'setup: step | 5/6 | Reading sound packs',
     'setup: step | 6/6 | Saving settings',
 ]
 OFFICIAL = {  # the simulator's official content (XYF_SIM_OFFICIAL_CONTENT: test_sim_content_set)
@@ -440,7 +440,7 @@ class Onboarding(AdoptBase):
         """A failure while it waits, and a setup that found no OS: home says so at once, with no computer."""
         for stock, faults, line in (
             ('stock', {'fail_write': 3}, 'menu: save failed: '),
-            ('missing', None, 'menu: line: Add firmware anytime: '),
+            ('missing', None, 'menu: line: Add firmware at any time: '),
         ):
             with self.subTest(stock=stock):
                 if self.sim:

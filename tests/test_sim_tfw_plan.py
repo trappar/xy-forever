@@ -80,7 +80,7 @@ class Parts(held.Held):
                 self.blob(self.files[path]).unlink()
         self.start()
         self.assertFalse((self.library / 'opxy-126').exists())
-        self.assertRegex(self.events(), r'file set aside \| opxy-126.tfw \| %d\n' % ids.S_IMAGE)
+        self.assertRegex(self.events(), r'file renamed \| opxy-126.tfw \| %d\n' % ids.S_IMAGE)
         self.assertIn('ready', self.send())  # imported at once
         self.entry('opxy-126', self.wanted)
 
@@ -259,7 +259,7 @@ class Parts(held.Held):
         for name, value in ('statfs_block_bytes', 4096), ('statfs_free_blocks', 1), ('statfs_override', 1):
             self.sim.set(name, value)
         self.start()  # the OS starts
-        self.assertIn('Firmware import failed, file kept | opxy-126.tfw | %d\n' % ids.S_TOO_LARGE, self.events())
+        self.assertIn('Firmware import failed: file kept | opxy-126.tfw | %d\n' % ids.S_TOO_LARGE, self.events())
         self.assertTrue(self.queued.exists())
         self.sim.set('statfs_override', 0)
         self.start()

@@ -302,7 +302,7 @@ def name_refusal(name):
     if name != name.strip():
         return 'A name does not start or end with a space.'
     if name.lower() in RESERVED_NAMES:
-        return '%s is kept for xyf dev --persist: choose another name.' % name
+        return '%s is reserved for xyf dev --persist. Select another name.' % name
     return None
 
 

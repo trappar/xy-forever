@@ -463,7 +463,7 @@ void draw_checking(uint16_t* fb, uint32_t step) {
 
 void draw_waiting(uint16_t* fb, uint32_t step, const Chrome* chrome) {
     const char* const lines[1] = {waiting_line};
-    draw_lines(fb, "almost there", lines, 1, 0, chrome);
+    draw_lines(fb, "waiting to connect", lines, 1, 0, chrome);
     moving_dot(fb, step);
     label_at(fb, 3, waiting_skip, tone::fg);
 }

@@ -179,11 +179,11 @@ uint32_t fail_code(uint32_t code, const char* a, const char* b = "", const char*
 }
 static const char unread_content[] = "Can't read the content.",
                   no_setup[] = "The setup can't start: the next start tries again.",
-                  unsaved_packs[] = "Can't save the content packs.", unsaved_mods[] = "Can't save the mods.",
+                  unsaved_packs[] = "Can't save the sound packs.", unsaved_mods[] = "Can't save the mods.",
                   no_answer[] = "Storage doesn't answer.", no_workspace[] = "Can't switch the workspace.",
                   no_test_mods[] = "Can't switch to the other mods.",
                   unsaved_factory[] = "Can't save the factory content.",
-                  goes_on[] = "Stopped: the next start goes on from here.";
+                  goes_on[] = "Stopped: the next start continues from here.";
 // STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
 // the next start goes on from there (PLAY on the first row does it now). Before the plan began: nothing changed.
 uint32_t stopped() {
@@ -410,7 +410,7 @@ uint32_t check() {
         // desired.base survives cuts, library rescans and a later import with the same id as the deleted image.
         sv.stay = sv.why != why_adopt;
         if ((sv.why == why_apply || sv.why == why_power_on) && !base) // no startup firmware saved: why no boot
-            copy(sv.reason, "Choose a startup firmware first.", sizeof(sv.reason));
+            copy(sv.reason, "Select a startup firmware first.", sizeof(sv.reason));
         sv.base[0] = sv.target[0] = 0;
         sv.ops = !have || rec.base[0] ? uint32_t(xc::op_record) : 0u;
         sv.next = sv.ops ? sv_switch : sv_mark;
@@ -464,7 +464,7 @@ uint32_t check() {
     // nothing differs: it boots (the fingerprint written if it differs). The pack steps first, in every case.
     sv.next = !sv.ops ? sv_mark : sv_switch;
     sv.stage = sv_pack_scan;
-    setup_step(5, "Reading content packs");
+    setup_step(5, "Reading sound packs");
     return 1;
 }
 // the packs on the device and the pack steps the saved inputs need (pack_plan.hpp); then the plan's size.
@@ -501,7 +501,7 @@ uint32_t import_scan() {
     pk_plan.count = 0;
     for (uint32_t i = 0; i != pk_actual.firmware_count && !pk_plan.count; ++i)
         if (xg::same(pk_actual.firmware[i].source, sv.target)) xpk::add(pk_plan, xpk::op_import, xpk::inbox_first + i);
-    if (!pk_plan.count) return fail("The .tfw isn't in the inbox any more.");
+    if (!pk_plan.count) return fail("The .tfw isn't in the inbox.");
     xpk::Pack own;
     plan_ms = pk_ms[0] = xyf::step_times::pack_step_time(xyf::step_times::w_import, true,
                                                          usb_menu::pack_bytes(step_pack(pk_plan.steps[0], own)), 0, 0);
@@ -531,9 +531,9 @@ uint32_t pack_scan_step() {
     }
     const uint32_t code = usb_menu::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
-    if (code != s_ok) return fail_code(code, "Can't read the content packs.");
+    if (code != s_ok) return fail_code(code, "Can't read the sound packs.");
     if (sv.why == why_import) return import_scan();
-    if (pk_actual.overflow) return fail("Too many content packs: remove one on the website.");
+    if (pk_actual.overflow) return fail("Too many sound packs: delete one on the website.");
     const uint32_t boots = index_of(sv.target); // the mods' switches: only for a firmware that loads mods
     if (boots != ~0u && xyf::menu::loads_mods(&xyf_boot::catalog()->items[boots], 0, true)) {
         const uint32_t read = usb_menu::mods_plan(sv.mods);
@@ -730,7 +730,7 @@ uint32_t pack_scan_step() {
     return 1;
 }
 // the step's label (pk_label, the screen's heading): the pack's name as the Content page shows it (usb_menu
-// pack_title: a .tfw's once the page has read it), else "a content pack" (xpk::label: also where it would be cut).
+// pack_title: a .tfw's once the page has read it), else "a sound pack" (xpk::label: also where it would be cut).
 void pack_heading(const xpk::Step& step) {
     char known[32];
     if (xpk::is_inbox(step)) {
@@ -870,7 +870,7 @@ uint32_t firmware_failed(const xpk::Step& step, uint32_t status) {
     char d[12];
     m::decimal(d, status);
     usb_menu::menu_log_event(
-        aside == s_ok ? "Firmware import failed, file set aside" : "Firmware import failed, file kept", upload.id, d);
+        aside == s_ok ? "Firmware import failed: file renamed" : "Firmware import failed: file kept", upload.id, d);
     if (startup) return ~0u;
     if (aside != s_ok && xg::same(upload.source, sv.target)) sv.unrepaired = status;
     if (sv.followed && xg::same(upload.source, sv.base)) { // nothing took its place: no switch follows

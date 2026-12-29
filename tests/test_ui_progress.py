@@ -239,9 +239,9 @@ class Progress(unittest.TestCase):
         self.assertEqual(lib.mods_count_text(), b'200 of 400')
         self.assertEqual(lib.mods_uninstall(b'Restoring Open-XY content', 4, 0, 0, 0, 0), 500000)  # holds
         self.assertEqual(lib.mods_count_text(), b'')
-        self.assertEqual(lib.mods_uninstall(b'Removing XY Forever files', 11, 0, 0, 1, 0), 0)  # listing
+        self.assertEqual(lib.mods_uninstall(b'Deleting XY Forever files', 11, 0, 0, 1, 0), 0)  # listing
         self.assertEqual(lib.mods_count_text(), b'0 of \x7f')
-        self.assertEqual(lib.mods_uninstall(b'Removing XY Forever files', 11, 53, 212, 1, 0), 250000)
+        self.assertEqual(lib.mods_uninstall(b'Deleting XY Forever files', 11, 53, 212, 1, 0), 250000)
         lib.mods_update(fb)
         updated = list(fb)
         lib.mods_draw(fb)

@@ -20,12 +20,12 @@ log names (`setup: step | i/6 | label`):
    step so its MiB count has its own bar.
 4. "Saving stock recovery files": the [stock recovery](stock-recovery.md) check, which saves OS 1.2.1 and its
    factory files (almost two minutes, most of the setup). Missing files do not prevent setup from finishing.
-5. "Reading content packs": the content packs on the device (the boot plan's pack scan).
+5. "Reading sound packs": the content packs on the device (the boot plan's pack scan).
 6. "Saving settings": `config.json` with the default as its base (read back from the record, never a
    constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
    stays.
 
-While no client has said hello since the start, the screen shows "almost there" and sends the owner back to the install
+While no client has said hello since the start, the screen shows "waiting to connect" and sends the owner back to the install
 page in place of the progress (`mods_io.hpp` `page_waits`, `screen.hpp` `waiting`); the steps run the same behind it. It
 ends when a client says hello (the progress, wherever it is, or home once the setup ended), at m4 ("skip connecting"), and
 by itself when home has something to say: a failure, no OP-XY 1.2.1 found, a lost link. After the setup it stays (the

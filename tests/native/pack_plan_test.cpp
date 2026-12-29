@@ -58,10 +58,10 @@ TEST_CASE("pack plan: each input's steps, in order") {
     put(a, xp::k_firmware, "opxy_firmware_1_2_5.tfw");
     CHECK(planned("", "", a) == "Turning off kick");
     CHECK(planned("kick", "", a) == "");
-    CHECK(planned("kick,snaps.tfw", "", a) == "Importing a content pack (link)");
+    CHECK(planned("kick,snaps.tfw", "", a) == "Importing a sound pack (link)");
     CHECK(planned("kick,dc.tfw", "", a) == "Turning on dc");                    // named by its .tfw
     CHECK(planned("kick,dc", "dc", a) == "Deleting dc; Freeing space");
-    CHECK(planned("", "snaps.tfw,kick.tfw", a) == "Removing a content pack; Deleting kick; Freeing space");
+    CHECK(planned("", "snaps.tfw,kick.tfw", a) == "Deleting a sound pack; Deleting kick; Freeing space");
     CHECK(planned("opxy_firmware_1_2_5.tfw", "opxy_firmware_1_2_5.tfw", a) == "Turning off kick"); // never a pack
 }
 
@@ -91,20 +91,19 @@ TEST_CASE("pack plan: a .tfw left after its import is no step (the menu removes 
     put(a, xp::k_enabled, "snaps", "snaps.tfw");
     CHECK(planned("snaps.tfw", "", a) == "");
     CHECK(planned("", "", a) == "Turning off snaps");
-    CHECK(planned("", "snaps.tfw", a) ==
-          "Removing a content pack; Deleting snaps; Freeing space"); // a delete asked for
+    CHECK(planned("", "snaps.tfw", a) == "Deleting a sound pack; Deleting snaps; Freeing space"); // a delete asked for
     // the pack marked for deletion, then its .tfw put in the inbox again and turned on: the new copy replaces it
-    CHECK(planned("snaps,snaps.tfw", "snaps", a) == "Deleting snaps; Freeing space; Importing a content pack (link)");
+    CHECK(planned("snaps,snaps.tfw", "snaps", a) == "Deleting snaps; Freeing space; Importing a sound pack (link)");
 }
 
 TEST_CASE("pack plan: one pack, one row: a .tfw of a pack on the device is a duplicate") {
     xp::Actual a = {};
-    put(a, xp::k_archive, "dc.tfw");            // dc, read
-    put(a, xp::k_archive, "snaps copy.tfw");    // snaps, read
-    put(a, xp::k_archive, "fresh.tfw");         // fresh, read
-    put(a, xp::k_archive, "again.tfw");         // fresh, read
-    put(a, xp::k_archive, "unread.tfw");        // not read yet
-    put(a, xp::k_archive, "kick.tfw");          // not read yet, imported
+    put(a, xp::k_archive, "dc.tfw"); // dc, read
+    put(a, xp::k_archive, "snaps copy.tfw"); // snaps, read
+    put(a, xp::k_archive, "fresh.tfw"); // fresh, read
+    put(a, xp::k_archive, "again.tfw"); // fresh, read
+    put(a, xp::k_archive, "unread.tfw"); // not read yet
+    put(a, xp::k_archive, "kick.tfw"); // not read yet, imported
     put(a, xp::k_retained, "snaps", "snaps.tfw");
     put(a, xp::k_foreign, "dc");
     put(a, xp::k_enabled, "kick", "kick.tfw");
@@ -127,8 +126,8 @@ TEST_CASE("pack plan: a .tfw's identity is the ciphertext SHA-256 its header dec
     REQUIRE(xp::tfw_identity(head, sizeof(head), digest));
     CHECK(digest[0] == 1);
     CHECK(digest[31] == 32);
-    CHECK(!xp::tfw_identity(head, sizeof(head) - 1, digest));   // cut
-    memcpy(head, inner, 4);                                       // a bare beefcafe: the header at 0x40
+    CHECK(!xp::tfw_identity(head, sizeof(head) - 1, digest)); // cut
+    memcpy(head, inner, 4); // a bare beefcafe: the header at 0x40
     for (uint32_t i = 0; i != 32; ++i) head[0x40 + 0x9c + i] = uint8_t(100 + i);
     REQUIRE(xp::tfw_identity(head, 0x40 + 0x9c + 32, digest));
     CHECK(digest[0] == 100);
@@ -146,13 +145,13 @@ TEST_CASE("pack plan: a label fits the progress screen") {
     REQUIRE(p.count == 1);
     char label[xp::label_bytes];
     xp::label(p.steps[0], a, label);
-    CHECK(std::string(label) == "Importing a content pack");
+    CHECK(std::string(label) == "Importing a sound pack");
     xp::label(p.steps[0], a, label, "Douglas Carr");
     CHECK(std::string(label) == "Importing Douglas Carr");
     xp::label(p.steps[0], a, label, "A pack whose name is far too long");
-    CHECK(std::string(label) == "Importing a content pack");
+    CHECK(std::string(label) == "Importing a sound pack");
     xp::label(p.steps[0], a, label, "");
-    CHECK(std::string(label) == "Importing a content pack");
+    CHECK(std::string(label) == "Importing a sound pack");
 }
 
 TEST_CASE("pack plan: running the plan leaves nothing to do") {
@@ -198,7 +197,7 @@ TEST_CASE("pack plan: official firmware .tfw by its header") {
     head[0x44] = 6;
     CHECK(xp::tfw_kind(head, sizeof(head)) == xp::k_archive);
     head[0x44] = 1;
-    CHECK(xp::tfw_kind(head, 0x44) == xp::k_archive);   // too short to tell: the import decides
+    CHECK(xp::tfw_kind(head, 0x44) == xp::k_archive); // too short to tell: the import decides
 }
 
 TEST_CASE("the saved pack inputs config.set version 2 takes") {
@@ -207,17 +206,17 @@ TEST_CASE("the saved pack inputs config.set version 2 takes") {
     CHECK(ok("packs=snaps,opxy_content_dc_1_0_0.tfw\n"));
     CHECK(ok("packs=\ndeleted=old,older.tfw\n"));
     CHECK(ok("deleted=\n"));
-    CHECK(!ok("packs=snaps"));                      // no LF
-    CHECK(ok("packs=a\noff=b,c\n"));                // the packs without our records turned off
-    CHECK(ok("packs=a\noff=b\ndeleted=c\n"));        // after packs=, in either order
+    CHECK(!ok("packs=snaps")); // no LF
+    CHECK(ok("packs=a\noff=b,c\n")); // the packs without our records turned off
+    CHECK(ok("packs=a\noff=b\ndeleted=c\n")); // after packs=, in either order
     CHECK(ok("deleted=c\noff=b\n"));
     CHECK(!ok("off=a\noff=b\n"));
-    CHECK(!ok("off=a\npacks=b\n"));                 // packs= comes first
+    CHECK(!ok("off=a\npacks=b\n")); // packs= comes first
     CHECK(!ok("deleted=a\npacks=b\n"));
-    CHECK(!ok("packs=a\npacks=b\n"));               // twice
+    CHECK(!ok("packs=a\npacks=b\n")); // twice
     CHECK(!ok("deleted=a\ndeleted=b\n"));
-    CHECK(!ok("packs:opxy-121=a\n"));               // one list for every base, no base's own
-    CHECK(!ok("packs=a,a\n"));                      // a name twice
+    CHECK(!ok("packs:opxy-121=a\n")); // one list for every base, no base's own
+    CHECK(!ok("packs=a,a\n")); // a name twice
     CHECK(!ok("packs=a,\n"));
     CHECK(!ok("packs=a/b\n"));
     CHECK(!ok("packs=trailing.\n"));
@@ -229,10 +228,10 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     const uint32_t n = sizeof(json) - 1;
     char out[12];
     CHECK(xp::manifest_text(json, n, "name", out, sizeof(out)));
-    CHECK(std::string(out) == "Douglas \"DC");   // escapes kept as the character, cut to the room
+    CHECK(std::string(out) == "Douglas \"DC"); // escapes kept as the character, cut to the room
     CHECK(xp::manifest_text(json, n, "version", out, sizeof(out)));
     CHECK(std::string(out) == "1.0.0");
-    CHECK(!xp::manifest_text(json, n, "n", out, sizeof(out)));   // not a string
+    CHECK(!xp::manifest_text(json, n, "n", out, sizeof(out))); // not a string
     CHECK(!xp::manifest_text(json, n, "author", out, sizeof(out)));
     CHECK(out[0] == 0);
 
@@ -240,21 +239,21 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     CHECK(xp::kib(1) == 1);
     CHECK(xp::kib(2048) == 2);
     const xp::Cost costs[] = {
-        {xp::k_archive, true, false, 35814138, 28424544},   // Snaps turned on: unpacked less its .tfw
-        {xp::k_archive, false, false, 1 << 20, 1 << 19},    // off: nothing
-        {xp::k_archive, true, false, 0, 1 << 19},           // not read yet: nothing
-        {xp::k_retained, true, false, 1 << 20, 0},          // imported: links only
-        {xp::k_enabled, false, true, 3 << 20, 0},           // marked: its unpacked size freed
-        {xp::k_archive, false, true, 1 << 20, 1 << 19},     // a marked .tfw: its own size
+        {xp::k_archive, true, false, 35814138, 28424544}, // Snaps turned on: unpacked less its .tfw
+        {xp::k_archive, false, false, 1 << 20, 1 << 19}, // off: nothing
+        {xp::k_archive, true, false, 0, 1 << 19}, // not read yet: nothing
+        {xp::k_retained, true, false, 1 << 20, 0}, // imported: links only
+        {xp::k_enabled, false, true, 3 << 20, 0}, // marked: its unpacked size freed
+        {xp::k_archive, false, true, 1 << 20, 1 << 19}, // a marked .tfw: its own size
     };
     CHECK(xp::disk_after(1000000, costs, 6) == 1000000 - xp::kib(35814138) + xp::kib(28424544) + 3072 + 512);
-    CHECK(xp::disk_after(10, costs, 1) == 0);                 // never below nothing
+    CHECK(xp::disk_after(10, costs, 1) == 0); // never below nothing
     CHECK(xp::disk_after(0xfffffff0u, costs + 4, 1) == 0xffffffffu);
     // what the imports do not fit by: Snaps unpacks next to its .tfw, after the deletes freed theirs
     const uint32_t need = xp::kib(35814138), freed = 3072 + 512;
     CHECK(xp::disk_short(need - freed, costs, 6) == 0);
     CHECK(xp::disk_short(need - freed - 1, costs, 6) == 1);
-    CHECK(xp::disk_short(0, costs + 1, 3) == 0);              // nothing to unpack (off, not read yet, imported)
+    CHECK(xp::disk_short(0, costs + 1, 3) == 0); // nothing to unpack (off, not read yet, imported)
 
     char text[16];
     xp::size_text(text, 812);
@@ -269,7 +268,7 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     CHECK(std::string(text) == "99.9 MiB");
     xp::size_text(text, 0xffffffffu);
     CHECK(std::string(text) == "4,194,303 MiB");
-    xp::size_text_up(text, 1023);  // what is missing: never less than it is
+    xp::size_text_up(text, 1023); // what is missing: never less than it is
     CHECK(std::string(text) == "1,023 KiB");
     xp::size_text_up(text, xp::kib(35814138));
     CHECK(std::string(text) == "34.2 MiB");

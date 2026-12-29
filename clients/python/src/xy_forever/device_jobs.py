@@ -137,7 +137,7 @@ READY_S = 120.0  # how long to wait for its storage (the start's recovery scan; 
 PLAIN = {  # the device's refusals, in plain words
     'busy': 'the OP-XY is busy (a content change or a saved change runs, or its menu asks to repair content):'
     ' try again when its menu is idle',
-    'link': 'XY Forever has lost its storage link: turn the OP-XY off and on again',
+    'link': 'XY Forever has lost its storage link: turn the OP-XY off, then on again',
     'not_found': 'the entry is not in the library',
     'state': 'the entry is incomplete (no os.ldr) or marked for deletion',
     'unsupported': 'this XY Forever is too old for this: update it',

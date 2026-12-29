@@ -180,7 +180,7 @@ class ModsPage(I.PackSetup):
         self.press(ON, M1)
         self.changes('Changes: 2: test.tfw=on; Glass Bell=on')
         self.assertEqual(
-            self.boot(), [(1, 3, 'Importing a content pack'), (2, 3, 'Switching mods'), (3, 3, 'Saving settings')]
+            self.boot(), [(1, 3, 'Importing a sound pack'), (2, 3, 'Switching mods'), (3, 3, 'Saving settings')]
         )
         self.mods_saved([*STARTED, 'glass'])
         self.waits()

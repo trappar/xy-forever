@@ -90,16 +90,16 @@ static void uninstall_says(UninstallJob& u, U32 code) {
     const bool none = u.from == uninstall_source_count;
     u.said_title = "uninstall failed";
     u.said_next =
-        u.preview ? "Open this page again to check again." : "XY Forever is still installed: uninstall again.";
+        u.preview ? "Open this page again to repeat the check." : "XY Forever is still installed: uninstall again.";
     if (u.os_written) {
         u.said_title = end_text(u, "", " installed");
         u.said_end = step == un_sync ? "Some XY Forever files may be left." : "Some XY Forever files are left.";
-        u.said_next = "Turn the OP-XY off and on to start it.";
+        u.said_next = "To start it, turn the OP-XY off, then on.";
         return;
     }
     if (code == P::s_link) {
         u.said_end = "Storage doesn't answer.";
-        u.said_next = "Turn the OP-XY off and on, then uninstall.";
+        u.said_next = "Turn the OP-XY off, then on, then uninstall.";
     } else if (code == P::s_too_large) {
         char size[16];
         xyf::packs::size_text_up(size, xyf::packs::kib(restore_short));
@@ -470,7 +470,7 @@ bool uninstall_reoffered(U32 id) {
 // is no OS to restore (or that the stock copy there differs).
 static void uninstall_next_source(UninstallJob& u, bool differs) {
     u.differs |= differs;
-    if (u.stock) return uninstall_fail(P::s_sha, "Stock OS changed; check again");
+    if (u.stock) return uninstall_fail(P::s_sha, "Stock OS changed: check again");
     if (++u.from == uninstall_source_count) {
         const U32 code = !u.os && u.differs ? P::s_sha : P::s_not_found;
         const char* const why = u.os      ? "Add 1.2.1 .tfw for factory files" :
@@ -735,7 +735,7 @@ static void uninstall_step(UninstallJob& u) {
             }
             if (u.token && (target != choice.target || U32(u.complete) != choice.content || U32(u.os) != choice.os ||
                             !sha_equal(u.sha, choice.sha) || !xt::same(u.name, choice.label)))
-                return uninstall_reoffer(u, target, P::s_refused, "Restore changed; check again");
+                return uninstall_reoffer(u, target, P::s_refused, "Restore changed: check again");
             uninstall_stage(un_restore, named(u, "Restoring ", " content"));
         } else if (u.step == un_root_read) {
             uninstall_stage(match ? un_close : un_make, match ? "Preparing boot writer" : named(u, "Restoring "));
@@ -881,7 +881,7 @@ static void uninstall_step(UninstallJob& u) {
         mounted = 0;
         if (!a_serving()) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
         u.removed = 0;
-        uninstall_stage(un_fat_remove, "Removing XY Forever files");
+        uninstall_stage(un_fat_remove, "Deleting XY Forever files");
         return;
     }
     case un_fat_remove: { // remove /fat32/xy-forever/workspaces/ (and /fat32/xy-forever/ if empty) first

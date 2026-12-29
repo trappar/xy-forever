@@ -76,7 +76,7 @@ class UserFirmware(I.PackSetup):
     def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))  # a pack turned on, not imported yet
         self.pick(MINE, 'knob2-')
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])  # no switch
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])  # no switch
         self.assertEqual(self.default(), MINE)
         self.assertTrue(self.live.exists())
         self.assertEqual(self.extra.read_bytes(), ONLY_MINE)

@@ -223,9 +223,9 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_storage(7)
     save('home-storage-retry.png')
     lib.flow_storage(6)
-    unavailable = b'Turn the OP-XY off and on, or hold COM at power-on.'
+    unavailable = b'Turn the OP-XY off, then on, or hold COM at power-on.'
     save('home-storage-unavailable.png', unavailable)
-    save('home-link-lost.png', b'Turn the OP-XY off and on.')
+    save('home-link-lost.png', b'Turn the OP-XY off, then on.')
     lib.flow_storage(1)
     save('home-usb-off.png', b"USB is off: this bootloader version isn't supported.")
     # what the first start did, the start after it, a startup firmware that can't start, a boot that ended early
@@ -498,7 +498,7 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_uninstall_says(b"The last content change isn't finished.", b'Boot first, then uninstall.')
     save('uninstall-error-switch.png')
     lib.flow_uninstall_check(3)  # back from a confirmed uninstall whose check found damaged files
-    lib.flow_uninstall_note(b'Damaged files found, nothing changed.')
+    lib.flow_uninstall_note(b'Files are damaged: nothing changed.')
     save('uninstall-damaged.png')
     lib.flow_uninstall_note(b'')
     lib.flow_uninstall_check(2)
@@ -518,8 +518,8 @@ def product_previews(lib, fb, out=None, small=None):
         ('uninstall-3-publish.png', b'Publishing OP-XY 1.2.1', 8, 1, 1, 0),
         ('uninstall-4-write.png', b'Installing OP-XY 1.2.1', 10, 1 * MIB, 2_373_336, 2),
         ('uninstall-4-verify.png', b'Verifying OP-XY 1.2.1', 10, 1 * MIB, 2_373_336, 2),
-        ('uninstall-5-list.png', b'Removing XY Forever files', 11, 0, 0, 1),
-        ('uninstall-5-remove.png', b'Removing XY Forever files', 11, 84, 212, 1),
+        ('uninstall-5-list.png', b'Deleting XY Forever files', 11, 0, 0, 1),
+        ('uninstall-5-remove.png', b'Deleting XY Forever files', 11, 84, 212, 1),
         ('uninstall-5-restart.png', b'Restarting into OP-XY 1.2.1', 11, 1, 1, 0),
     ):
         lib.mods_uninstall(line, stage, done, total, unit, 0)
@@ -538,7 +538,7 @@ def product_previews(lib, fb, out=None, small=None):
             b'',
         ),
         ('space', b'', b'Not enough space: free 62.4 MiB.', stays, b''),
-        ('link', b'', b"Storage doesn't answer.", b'Turn the OP-XY off and on, then uninstall.', b''),
+        ('link', b'', b"Storage doesn't answer.", b'Turn the OP-XY off, then on, then uninstall.', b''),
         ('files', b'', b"Can't restore OP-XY 1.2.1's files.", b'Boot first, then uninstall.', b''),
         ('content', b'', b"The last content change isn't finished.", b'Boot first, then uninstall.', b''),
         ('workspace', b'', b"Can't restore the workspace.", stays, b''),
@@ -548,14 +548,14 @@ def product_previews(lib, fb, out=None, small=None):
             'left',
             b'Open-XY 0.0.8 installed',
             b'Some XY Forever files are left.',
-            b'Turn the OP-XY off and on to start it.',
+            b'To start it, turn the OP-XY off, then on.',
             b'',
         ),
         (
             'may-be-left',
             b'OP-XY 1.2.1 installed',
             b'Some XY Forever files may be left.',
-            b'Turn the OP-XY off and on to start it.',
+            b'To start it, turn the OP-XY off, then on.',
             b'',
         ),
     ):
@@ -608,7 +608,7 @@ def product_previews(lib, fb, out=None, small=None):
     def weights(step, times):
         lib.mods_plan_weights(sum(times[: step - 1]), times[step - 1], sum(times))
 
-    lib.mods_progress_title(b'Importing a content pack')
+    lib.mods_progress_title(b'Importing a sound pack')
     lib.mods_plan_step(1, 3, 0, 0)
     weights(1, dc)
     lib.mods_progress(3000)
@@ -659,7 +659,7 @@ def product_previews(lib, fb, out=None, small=None):
         (2, b'Adding firmware to the library', (2 * MIB, 2_700_000, 1, 5), 'first-start-2.png'),
         (3, b'Reading content', (52 * MIB, 125_791_215, 1, 1), 'first-start-3.png'),
         (4, b'Saving stock recovery files', (52 * MIB, 128_490_852, 1, 1), 'first-start-4.png'),
-        (5, b'Reading content packs', (0, 0, 0, 0), 'first-start-5.png'),
+        (5, b'Reading sound packs', (0, 0, 0, 0), 'first-start-5.png'),
     ):
         lib.mods_progress_title(title)
         lib.mods_plan(step, 6)
@@ -684,7 +684,7 @@ def product_previews(lib, fb, out=None, small=None):
     keep('waiting-for-the-page.png')
     lib.ui_render_ask(fb)
     keep('ask.png')
-    cycle, com = b'Turn the OP-XY off and on.', b'To recover, hold COM at power-on.'
+    cycle, com = b'Turn the OP-XY off, then on.', b'To recover, hold COM at power-on.'
     for name, why, todo in (
         ('keys', b"The keys don't answer.", cycle),
         ('link', b"Storage doesn't answer.", cycle),
@@ -712,7 +712,7 @@ def product_previews(lib, fb, out=None, small=None):
     lib.flow_packs_wait(True)
     save('packs-1-reading.png')
     lib.flow_packs_wait(False)
-    unread = ([], [b'', b'', b''], b'', b"Can't read the content packs.")
+    unread = ([], [b'', b'', b''], b'', b"Can't read the sound packs.")
     lib.flow_packs(*unread)
     save('packs-2-failed.png')
     row(1)

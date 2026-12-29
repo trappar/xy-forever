@@ -113,7 +113,7 @@ export const STATUSES: readonly StatusInfo[] = [
   { code: 14, name: "refused", class: "policy", since: "1.1", doc: "well formed, but forbidden by the device's safety policy (a path the file engine refuses, or, for a change, outside the write area: since 1.13 all of `/yaffs2/` except `/yaffs2/bootloader.dev` and `/yaffs2/upgrade` with all below it; since 1.16 also a folder made, or a file written, copied or moved, more than 6 folders below `/yaffs2`, the stock dev-menu MTP's limit: docs/SAFETY.md; all of `/fat32/` is writable too, with no depth rule, but a rename between `/yaffs2` and `/fat32` is refused)" },
   { code: 15, name: "busy", class: "job", since: "1.10", doc: "the OP-XY is busy (the rule `busy`: a job, a file hash, the write window closing after a write); nothing was done: retry later" },
   { code: 16, name: "cancelled", class: "job", since: "1.1", doc: "the job was cancelled (not sent by any command yet)" },
-  { code: 17, name: "no_content", class: "order", since: "1.10", doc: "the library entry's content is not installed in `/yaffs2/content/` (any entry while another one's content is installed): it is listed but does not boot as it is; pick it as startup to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one" },
+  { code: 17, name: "no_content", class: "order", since: "1.10", doc: "the library entry's content is not installed in `/yaffs2/content/` (any entry while another one's content is installed): it is listed but does not boot as it is; select it as startup to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one" },
   { code: 18, name: "started", class: "job", since: "1.10", doc: "the request started a job (`config.startup` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result" },
   { code: 19, name: "declined", class: "policy", since: "1.11", doc: "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)" },
   { code: 20, name: "waiting", class: "policy", since: "1.23", doc: "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry" },
@@ -2240,8 +2240,8 @@ export const SETTINGS: readonly SettingSpec[] = [
   ] },
   { name: "usb", section: "USB", label: "USB mode", doc: "What a computer can do with your OP-XY over USB while the XY Forever menu runs.", note: "", values: [
     { word: "mtp_serial", label: "MTP + serial", doc: "files and control" },
-    { word: "mtp_only", label: "MTP", doc: "files only; web app and xyf can't connect" },
-    { word: "serial", label: "serial", doc: "control only; slower uploads" },
+    { word: "mtp_only", label: "MTP", doc: "files only: the website and xyf can't connect" },
+    { word: "serial", label: "serial", doc: "control only: uploads are slower" },
   ] },
   { name: "confirm", section: "USB", label: "ask before control", doc: "Whether your OP-XY asks you before a computer can control it over USB.", note: "", values: [
     { word: "off", label: "off", doc: "any computer controls it at once" },
@@ -2254,7 +2254,7 @@ export const SETTINGS: readonly SettingSpec[] = [
     { word: "10", label: "10 min", doc: "" },
     { word: "off", label: "off", doc: "" },
   ] },
-  { name: "workspaces", section: "start-up", label: "workspaces", doc: "Whether each firmware in your library reopens its own project when you switch firmware.", note: "The project your OP-XY has open, saved as you work.", values: [
+  { name: "workspaces", section: "start-up", label: "workspaces", doc: "Whether each firmware in your library reopens its own project when you switch firmware.", note: "The project that is open now. It is saved as you work.", values: [
     { word: "off", label: "off", doc: "every firmware opens the same project" },
     { word: "on", label: "on", doc: "each firmware reopens the project you left it on" },
   ] },

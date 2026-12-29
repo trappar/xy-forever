@@ -100,7 +100,7 @@ class Untouched(Tree):
     def test_from_the_menu(self):
         self.uninstall_page()
         self.hold_m4()
-        self.wait(lambda: self.lines('menu: usb line: Removing XY Forever files'), 'the clean-up')
+        self.wait(lambda: self.lines('menu: usb line: Deleting XY Forever files'), 'the clean-up')
         self.sim.set('a_slow_ms', 10)  # so the screen shows each file go
         self.as_untouched()
         counts = [(done, total) for step, _, done, total, _ in self.bar_frames() if step == 5 and total > 1]
@@ -142,7 +142,7 @@ class Untouched(Tree):
     def test_a_cut_before_the_marker_goes_keeps_stock_and_the_dev_menu(self):
         """The clean-up fails after the boot write: stock 1.2.1 is in the boot partition, the way back is there."""
         self.start_job(self.preview()[3])
-        self.wait(lambda: self.lines('menu: usb line: Removing XY Forever files'), 'the clean-up')
+        self.wait(lambda: self.lines('menu: usb line: Deleting XY Forever files'), 'the clean-up')
         self.sim.set('a_slow_ms', 20)  # a look (every 20 ms) meets each change
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the files removed')
         self.sim.set('cut_after', 1)

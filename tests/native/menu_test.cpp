@@ -318,7 +318,7 @@ TEST_CASE("the Content page: pack . on/off, a pack's own page, m4 marks one of o
     static const uint8_t marked[3] = {menu::pf_marked | menu::pf_changes, 0, menu::pf_unavailable};
     s.pack_flags = marked; // the caller: saved, listed as marked
     REQUIRE((turn(s, 2, 1) == Action::redraw && !s.pack_op &&
-             !strcmp(s.pack_result, "Deleted at the next boot: m4 undoes it.")));
+             !strcmp(s.pack_result, "The next start deletes it: m4 undoes this.")));
     REQUIRE((press(s, m4) == Action::redraw && s.pack_op == menu::pack_op_keep));
     menu::rescan(s, &cat); // a rescan keeps the rows (read again meanwhile: no frame without them) and the save
     REQUIRE((s.screen == Screen::content && s.pack_reload && s.pack_ready && s.pack_count == 3 &&
@@ -392,7 +392,7 @@ TEST_CASE("Changes: home's count, the list, holding m4 undoes a row, refusals be
     s.note = 0;
     REQUIRE(menu::main_note(s) == s.refusal_disk); // it stands while it holds
     REQUIRE(press(s, m4) == Action::redraw);
-    s.pending = false; // nothing to change: it boots as it is
+    s.pending = false; // no changes: it boots as it is
     REQUIRE(press(s, m4) == Action::continue_boot);
 }
 

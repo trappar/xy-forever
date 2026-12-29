@@ -270,7 +270,7 @@ bool menu_state(xyf::menu::State& a) {
     char next[sizeof(label)];
     next[0] = 0;
     if (io.config_error) copy(next, "Can't read the saved settings", sizeof(next));
-    else if (!base && have) copy(next, "choose a firmware", sizeof(next));
+    else if (!base && have) copy(next, "select a firmware", sizeof(next));
     else if (have || waiting) {
         const uint32_t b = index_of(in.startup);
         xg::Out o = {next, next + sizeof(next) - 1, true};
@@ -346,7 +346,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     r.title = why == why_power_on ? "Checking the saved setup" :
               why == why_adopt    ? "First start" :
               why == why_tidy     ? "Checking OP-XY 1.2.1 content" :
-              why == why_once     ? "Booting once" :
+              why == why_once     ? "Starting once" :
               why == why_persist  ? "Saving startup firmware" :
               why == why_resume   ? "Finishing stopped changes" :
               why == why_import   ? "Importing firmware" :
@@ -440,7 +440,7 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
             xg::put(o, " starts next, ");
             xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 found.");
         } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and starts next.");
-        else { xg::put(o, "Add firmware anytime: stock recovery is optional."); }
+        else { xg::put(o, "Add firmware at any time: stock recovery is optional."); }
         *o.at = 0;
         return sv.reason;
     }
@@ -611,7 +611,7 @@ const char* undo_change(uint32_t row, bool& done) {
     case xch::k_delete: {
         const char* const* names = 0;
         const xpk::Actual* a = usb_menu::content_packs(names);
-        if (!a || r.ref >= a->count) return "Content packs: not read yet.";
+        if (!a || r.ref >= a->count) return "The sound packs are not read yet.";
         const xpk::Pack& k = a->packs[r.ref];
         uint32_t code = s_ok;
         if (r.kind == xch::k_delete) { // unmarked (by either name): its on or off as saved before
@@ -641,7 +641,7 @@ const char* undo_change(uint32_t row, bool& done) {
         startup_pick(i);
         break;
     }
-    default: return "Nothing to undo: the next boot applies it.";
+    default: return "Nothing to undo: the next start applies it.";
     }
     done = true;
     return undo_say(r);

@@ -495,7 +495,8 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
             code = xy_forever::mods_io::converge_request(2, id, false); // its content is installed: no switch
             chosen = 0; // the sequence boots it (key_ui), not home_pump
         }
-        if (code == P::s_no_content) say("Its content is not installed:", "pick it as startup to install its content.");
+        if (code == P::s_no_content)
+            say("Its content is not installed:", "select it as startup to install its content.");
     }
     result.last_status = code;
     status_only(P::t_library_boot, seq, code);

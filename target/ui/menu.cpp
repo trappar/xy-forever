@@ -217,7 +217,7 @@ Action firmware_key(State& s, uint32_t k) {
     if (s.base_selected < n && (k == key_knob1 || k == key_knob1 + 1 || ((k & key_turn) && turn_knob(k) == 2)) &&
         (s.catalog->items[rows[s.base_selected]].flags & (catalog::flag_usable | catalog::flag_content_missing))) {
         if (s.base_marks >> rows[s.base_selected] & 1u) {
-            s.base_note = "Deleted at the next boot: m4 undoes it.";
+            s.base_note = "The next start deletes it: m4 undoes this.";
             return Action::redraw;
         }
         return pick(s, rows[s.base_selected]);
@@ -228,7 +228,7 @@ Action firmware_key(State& s, uint32_t k) {
 // a pack's on/off (knob 2) saved by the caller, or why not.
 Action pack_toggle(State& s) {
     const uint8_t f = s.pack_flags[s.pack_selected];
-    if (f & pf_marked) s.pack_result = "Deleted at the next boot: m4 undoes it.";
+    if (f & pf_marked) s.pack_result = "The next start deletes it: m4 undoes this.";
     else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = pack_unusable;
     else {
         s.pack_op = pack_op_toggle;

@@ -337,7 +337,7 @@ class FirstStart(A.AdoptBase):
                 None,
                 False,
                 None,
-                'Add firmware anytime: stock recovery is optional.',
+                'Add firmware at any time: stock recovery is optional.',
             ),
         }
         upgrade_entry = {'upgrade os.ldr changed'}  # upgrade/'s OS, not OS 1.2.1 nor the previous one, kept too
@@ -356,7 +356,7 @@ class FirstStart(A.AdoptBase):
                 self.assertEqual(self.lines('menu: save failed: '), [], name)
                 self.assertIn(note, self.lines('menu: line: '))
                 self.sim.advance(5100)
-                gone = [line.split(' at ', 1)[0] for line in self.lines('menu: line gone: ')]
+                gone = [line.rsplit(' at ', 2)[0] for line in self.lines('menu: line gone: ')]
                 self.assertEqual(gone, [note])
                 log = (self.dir / 'log.txt').read_text(errors='replace').lower()
                 self.assertNotIn('not official', log)

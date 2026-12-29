@@ -17,7 +17,7 @@ crash_command (the trigger's own calls are tail jumps). With --install or --buil
 build's module.asm. 0x90000000 lies just above the 256 MiB of SDRAM; no stock data CPLB covers it (table at L2
 0x0803c0b4: L2, boot ROM, SDRAM 0x80000000..0x90000000, 0x40000000..0x48000000, 4 KiB at 0x70000000 and 0x38000000),
 and neither PEEK nor any MMR rule allows it. "SEQSTAT 0x...": the cause in the low 6 bits; bit 13 (0x2000, a soft
-reset since power-on) may be set. The whole screen: "crashed", "turn the OP-XY off and on", "cause 0x..: ...",
+reset since power-on) may be set. The whole screen: "crashed", "turn the OP-XY off, then on", "cause 0x..: ...",
 "at 0x..., called from 0x...", "SEQSTAT 0x..., waiting in W<n>", "image <8 hex>".
 Another cause, other addresses, a restart of B or a frozen menu without the screen: report it.
 

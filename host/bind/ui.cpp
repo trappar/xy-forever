@@ -122,7 +122,7 @@ void bind_screens(nb::module_ m) {
         crash::describe(record, where, text);
         const ui::Chrome still = {
             bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false, 0, nullptr};
-        crash::draw(Frame(fb), text, "Turn the OP-XY off and on.", &still);
+        crash::draw(Frame(fb), text, "Turn the OP-XY off, then on.", &still);
     });
     // the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
     m.def("ui_render_starting",
@@ -239,7 +239,7 @@ void bind_flow(nb::module_ m) {
     m.def("flow_unchosen", [] {
         flow_state.firmware = nullptr;
         flow_state.unchosen = true;
-        flow_state.continue_label = "choose a firmware";
+        flow_state.continue_label = "select a firmware";
     });
     m.def("flow_undo_offer", [](bool offer) { flow_state.undo_offer = offer; });
     m.def("flow_library_count", [](unsigned n) { cat.count = n; });

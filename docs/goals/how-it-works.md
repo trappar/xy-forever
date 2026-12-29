@@ -7,7 +7,7 @@ Part of [XY Forever goals](../GOALS.md). The design in full: [architecture](../A
   `/yaffs2/xy-forever/`.
 - **Booting a firmware.** A reads and checks the chosen file and sends it to
   B, then both processors start it.
-  - **No needless wear.** A start with nothing to change only reads. Storage is written when you
+  - **No needless wear.** A start with no changes only reads. Storage is written when you
     install, update or change something, and when a start finishes such a change.
   - **Boot time close to stock.** A full OS file (2.4 MB) has been read in
     about 0.5–0.7 s. The stock bootloader already sends the OS from A to B

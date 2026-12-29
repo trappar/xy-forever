@@ -140,7 +140,7 @@ class PackTakeOver(I.PackSetup):
         self.until(lambda: self.taking(), 'the take-over step')
         self.press(STOP)
         self.until(lambda: device_jobs.converge(self.dev, 0)[1].get('state') == 2, 'the plan stopped')
-        self.assertEqual(device_jobs.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start goes on from here.')
+        self.assertEqual(device_jobs.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start continues from here.')
 
     def taking(self):
         code, f = device_jobs.job_status(self.dev)

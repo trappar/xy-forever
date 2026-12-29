@@ -117,7 +117,7 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
         if (!stream_fat) file_engine::upload_name(stream_tmp, stream_size, stream_crc);
         else if (!file_client::fat_temp_path(path, fat_temp, stream_tmp)) code = P::s_refused;
         if (code == P::s_ok) {
-            say("Writing a file...", path, "Do not unplug or power off.");
+            say("Writing a file...", path, "Do not unplug or turn off the OP-XY.");
             code = file_client::open_write(stream_tmp, stream_fd, mounted); // op 8, mkdir -p, open "wb"
         }
         if (code == P::s_ok && (code = file_client::make_folders(path, mounted)) != P::s_ok) {
@@ -229,7 +229,7 @@ void write_end(uint8_t seq) {
         stream_ending = 0;
         writes_due = 1;
         writes_ms = now();
-        say(code == P::s_ok ? "File written and verified." : "File write FAILED.", stream_target);
+        say(code == P::s_ok ? "File written and checked." : "File write failed.", stream_target);
     }
     uint8_t p[48];
     P::put32(p, code);

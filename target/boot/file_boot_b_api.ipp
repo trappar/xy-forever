@@ -115,8 +115,9 @@ uint32_t storage_view() {
 // Home's bottom line: only what the owner has to do or know beside storage's state, which the header says whole
 // (menu_view storage_detail).
 const char* status() {
-    if (b_lost) return "Turn the OP-XY off and on."; // the menu (USB) stays
-    if (storage_view() == xyf::menu::storage_unavailable) return "Turn the OP-XY off and on, or hold COM at power-on.";
+    if (b_lost) return "Turn the OP-XY off, then on."; // the menu (USB) stays
+    if (storage_view() == xyf::menu::storage_unavailable)
+        return "Turn the OP-XY off, then on, or hold COM at power-on.";
     if (const char* off = usb_menu::usb_notice()) return off;    // 097: the menu came up without USB
     if (b_notice[0]) { // why the menu opened (the firmware by name once the catalog is read)
         b_note_write();

@@ -1,4 +1,4 @@
-"""A firmware deleted from the library, as a content pack is: m4 on the Firmware page saves its delete mark (its id among
+"""A firmware deleted from the library, as a sound pack is: m4 on the Firmware page saves its delete mark (its id among
 config.json's desired.deleted), m4 again or the Changes row's m4 takes it away, and the next boot's plan deletes it
 (its files counted), frees its space and clears the mark. The OP-XY 1.2.1 recovery entry stays. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 

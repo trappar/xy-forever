@@ -140,7 +140,7 @@ static void install_refuse(bool untouched) {
     unhook_logs();
     for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
     result.install_status = P::s_install;
-    say(uninstall_last ? "Uninstall FAILED." : "Install FAILED.", "The version installed before stays.");
+    say(uninstall_last ? "Uninstall failed." : "Install failed.", "The version installed before stays.");
     if (install_reply) {
         uint8_t p[16] = {};
         P::put32(p, P::s_install);
@@ -149,7 +149,7 @@ static void install_refuse(bool untouched) {
     menu_log_restart("restart: install refused, the image on the flash is wrong", "the version installed before stays");
     install_failed = uninstall_last ? 2 : 1; // the next menu's line
     home_reboot(reboot_menu);
-    say("Internal link lost.", "Turn the OP-XY off and on."); // home_reboot came back
+    say("Internal link lost.", "Turn the OP-XY off, then on."); // home_reboot came back
     for (;;) {}
 }
 
@@ -191,7 +191,7 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         say(previous  ? "Restoring your previous OS..." :
             uninstall ? "Restoring OP-XY 1.2.1..." :
                         "Installing XY Forever...",
-            "Do not unplug or power off.");
+            "Do not unplug or turn off the OP-XY.");
         beacon(step_writer, put_expected);
         progress_total = (put_expected >> 9) + 1;   // the sectors the writer writes and verify reads (88a07240)
         install_progress(1, 0, progress_total);
@@ -225,9 +225,9 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
         result.install_written = code == P::s_ok || !boot_whole ? put_expected : 0;
         // Back to the user partition, or a's engine refuses all storage until a restarts.
         for (U32 tries = 0; tries != 8 && select_partition(0) != 0; ++tries) {}
-        if (code == P::s_ok) say("Install finished and verified.", "Restart to use it.");
+        if (code == P::s_ok) say("Install finished and checked.", "Restart to use it.");
         else
-            say(uninstall ? "Uninstall FAILED." : "Install FAILED.",
+            say(uninstall ? "Uninstall failed." : "Install failed.",
                 boot_whole ? "The version installed before stays." : again_text(true));
         put_expected = 0;
         beacon(step_verify_done, code | result.verify_partition << 8 | result.verify_mismatch << 16);

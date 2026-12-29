@@ -31,7 +31,7 @@ TEST_CASE("menu log repeats: once per text and 30 s, digits ignored") {
     Log& l = fresh();
     CHECK(!repeated(l, key_of("Installing 1/20"), 1000));
     CHECK(repeated(l, key_of("Installing 7/20"), 5000));
-    CHECK(!repeated(l, key_of("Install FAILED."), 5000));
+    CHECK(!repeated(l, key_of("Install failed."), 5000));
     CHECK(!repeated(l, key_of("Installing 9/20"), 31000));
 }
 

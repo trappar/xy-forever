@@ -187,7 +187,7 @@ class Held(OfficialSetup):
         self.add(archive({**self.files, 'samples/new.wav': b'new' * 99}, damaged=['samples/new.wav']))
         self.assertFalse((self.library / 'opxy-126').exists())
         self.assertTrue((self.inbox / 'new.tfw.failed').exists())
-        self.assertRegex(self.events(), r'file set aside \| new.tfw \| (%d|%d)\n' % (ids.S_CRC, ids.S_IMAGE))
+        self.assertRegex(self.events(), r'file renamed \| new.tfw \| (%d|%d)\n' % (ids.S_CRC, ids.S_IMAGE))
 
 
 @pytest.mark.sim

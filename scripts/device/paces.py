@@ -403,7 +403,7 @@ class Paces:
         self.change_pack('enable', name)
         row = self.plan('pack import (boot plan)', name)
         lines = self.menu_lines()
-        # The step's label names the pack (its name once known, else "a content pack"), never the .tfw
+        # The step's label names the pack (its name once known, else "a sound pack"), never the .tfw
         began = [line_ms(x) for x in lines if ' plan: step | ' in x and '| Importing ' in x]
         ended = [line_ms(x) for x in lines if ' plan: done | Importing ' in x]
         if began and ended:

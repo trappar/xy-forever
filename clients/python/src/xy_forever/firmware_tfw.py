@@ -94,7 +94,7 @@ def _queue(store, entry, data, parts, progress, damaged=None):
             and any(not kind and name == b'os.ldr' for kind, _, name in store.entries(path))
         ):
             return 'already installed'
-        raise Refused(f'{entry.id} is in use. Remove it before adding {entry.name}.')
+        raise Refused(f'{entry.id} is in use. Delete it before you add {entry.name}.')
     for kind, size, raw in store.entries(INBOX):
         if (
             kind

@@ -681,10 +681,10 @@ class Look(UninstallBase):
         self.uninstall_page()
         self.hold_m4()
         self.wait(lambda: self.restores()[-1:] == ['3'], 'the page again, with the previous OS')
-        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'Damaged files found, nothing changed.')
+        self.assertEqual(self.lines('menu: uninstall check: ')[-1], 'Files are damaged: nothing changed.')
         self.sim.settle()
         self.assertEqual(self.files(), before)
-        self.assertEqual(self.job()[1]['detail'], 'Restore changed; check again')
+        self.assertEqual(self.job()[1]['detail'], 'Restore changed: check again')
         raw = self.dir / 'bootpart.bin'
         self.assertFalse(raw.exists() and any(raw.read_bytes()))
         # The page again: still the previous OS, never the damaged one. So for a client.
@@ -784,7 +784,7 @@ class DeviceUninstall(UninstallBase):
         self.wait(lambda: not self.sim.status()['rw_open'], 'the storage closed')
         self.uninstall_page()
         self.wait(lambda: self.lines('menu: uninstall restores: 7'), 'the page refuses')
-        said = r'^Not enough space: free \d+\.\d MiB\. \| Open this page again to check again\.$'
+        said = r'^Not enough space: free \d+\.\d MiB\. \| Open this page again to repeat the check\.$'
         self.assertRegex(self.lines('menu: uninstall check: ')[-1], said)
         self.press(M4)
         self.assertFalse(self.lines('menu: hold 1 of '))
@@ -938,12 +938,12 @@ class DeviceUninstall(UninstallBase):
     def test_a_failure_after_the_os_was_written_says_that_it_is_installed(self):
         """Kept: that end read "uninstall failed", with the OS in place."""
         self.start_job()
-        self.wait(lambda: self.lines('menu: usb line: Removing XY Forever files'), 'the OS written')
+        self.wait(lambda: self.lines('menu: usb line: Deleting XY Forever files'), 'the OS written')
         self.sim.set('fail_unmount', 1)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
         self.assertEqual(self.job()[1]['detail'], 'OP-XY 1.2.1 written; close fail'[:31])
         self.wait(lambda: self.lines('menu: uninstall end: '), 'its end on the screen')
-        said = 'OP-XY 1.2.1 installed | Some XY Forever files may be left. | Turn the OP-XY off and on to start it.'
+        said = 'OP-XY 1.2.1 installed | Some XY Forever files may be left. | To start it, turn the OP-XY off, then on.'
         self.assertEqual(self.lines('menu: uninstall end: ')[-1], said)
 
     @pytest.mark.gate

@@ -145,8 +145,9 @@ static const char* const* const options[rows] = {power_on_options, usb_options, 
                                                  workspaces_options};
 XYF_SHARED_CONST uint8_t option_counts[rows] = {2, usb_modes, 2, saver_modes, 2};
 static const char* const effects[rows][saver_modes] = {
-    {"the OS starts; hold PLAY at power-on for this menu.", "this menu opens at every power-on."},
-    {"files and control over USB.", "files only: no web app or host tools.", "control only: no file transfers."},
+    {"hold PLAY at power-on to open this menu.", "this menu opens at every power-on."},
+    {"files and control over USB.", "files only: the website and xyf can't connect.",
+     "control only: no file transfers."},
     {"a computer takes control without asking.", "the OP-XY asks before a computer takes control."},
     {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
      "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",

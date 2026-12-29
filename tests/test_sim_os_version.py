@@ -1,6 +1,6 @@
 """/yaffs2/firmware.version, which the OS shows at its start, in the simulator: it says the version of the firmware that
 starts there, for a switch, a boot once and the way back, a custom firmware and a file that was wrong or gone; a power-on
-with nothing to change writes nothing; a power cut anywhere. No device access."""
+with no changes writes nothing; a power cut anywhere. No device access."""
 
 import tempfile
 import unittest

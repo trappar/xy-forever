@@ -251,7 +251,7 @@ bool role1_menu_boot(U32& bytes) {
         usb_menu::progress(reason == reason_ok ? "Startup firmware checked." :
                            b_lost              ? "Storage link lost." :
                                                  b_notice,
-                           boot_item ? "Booting it..." : "Opening the menu...");
+                           boot_item ? "Starting it..." : "Opening the menu...");
         r.menu.refused = reason | b_status().index << 8 | (reason == reason_ok ? 0u : 0x10000u);
         usb_menu::menu_log_event(b_lost     ? "boot: storage link lost" :
                                  b_onboard  ? "boot: the menu: the first start's setup is due" :

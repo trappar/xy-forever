@@ -63,7 +63,7 @@ class PacksAtBoot(I.PackSetup):
         # on: saved by its .tfw name; nothing imported yet
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.assertFalse(self.retained.exists() or self.live.exists())
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
         self.assertFalse((self.inbox / 'test.tfw').exists())
         record = native_json.parse((self.records / 'xyf-pack.json').read_bytes(), native_json.PACK_SCHEMA)
@@ -72,8 +72,8 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.saved(), ('fixture', None))  # one identity: the folder from now on
         self.assertEqual(self.listed('fixture')[0]['state'], 'active')
         lines = self.plan_lines()
-        self.assertIn('plan: step | 1/2 | Importing a content pack', lines)
-        self.assertIn('plan: done | Importing a content pack | 2', lines)  # the members it extracted
+        self.assertIn('plan: step | 1/2 | Importing a sound pack', lines)
+        self.assertIn('plan: done | Importing a sound pack | 2', lines)  # the members it extracted
         # off: unlinked at the next boot, its files kept
         self.save('disable', 'fixture', ('', None))
         self.assertEqual(self.boot(), [(1, 1, 'Turning off fixture')])
@@ -120,13 +120,13 @@ class PacksAtBoot(I.PackSetup):
         """The pack marked for deletion, then its .tfw put in the inbox again and turned on (the web app's upload): the
         next start deletes the old copy and imports the new one, in one start."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.save('delete', 'fixture', ('fixture', 'fixture'))
         (self.inbox / 'test.tfw').write_bytes(self.data)
         self.save('enable', 'test.tfw', ('fixture,test.tfw', 'fixture'))
         self.assertEqual(
             [label for _, _, label in self.boot()],
-            ['Deleting fixture', 'Freeing space', 'Importing a content pack', 'Saving settings'],
+            ['Deleting fixture', 'Freeing space', 'Importing a sound pack', 'Saving settings'],
         )
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
@@ -343,7 +343,7 @@ class PacksAtBoot(I.PackSetup):
         page([listed % 9, 'pack page: 1 rows, %s free, the list' % size(on_after)])
         press(M4)
         saved(('test.tfw', 'test.tfw'))
-        self.assertEqual(self.boot(), [(1, 2, 'Removing Fixture Pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Deleting Fixture Pack'), (2, 2, 'Saving settings')])
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.assertEqual(self.saved(), ('', None))
 
@@ -353,7 +353,7 @@ class PacksAtBoot(I.PackSetup):
         once, on the other base and back. The packs are one choice for every base: turned off on the other base,
         it stays off back on the first (no base turns it on again)."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
 
         def installed():
             self.assertTrue((self.live / 'manifest.json').exists() and (self.records / 'xyf-pack.json').exists())
@@ -405,7 +405,7 @@ class PacksAtBoot(I.PackSetup):
         theirs.parent.mkdir(parents=True)
         theirs.write_bytes(b'theirs')
         self.save('enable', 'test.tfw', ('fixture,test.tfw', None))  # the first save: the packs on stay on
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.assertEqual(
             [p.relative_to(self.live).as_posix() for p in self.live.rglob('*')], ['samples', 'samples/theirs.wav']
@@ -424,7 +424,7 @@ class PacksAtBoot(I.PackSetup):
         second boot plans nothing, each pack is still one row, and no .tfw is read again (inbox-packs.json). The
         new one turned on, its import step has its pack's name."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])  # fixture: on
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])  # fixture: on
         theirs = self.root / 'content/dlc/theirs'
         (theirs / 'samples').mkdir(parents=True)
         (theirs / 'manifest.json').write_bytes(b'{"folder":"theirs","name":"Theirs"}')
@@ -482,7 +482,7 @@ class PacksAtBoot(I.PackSetup):
         removes the .tfw as a duplicate and the name saved on becomes the pack's, so the next start turns it on.
         A name that names no pack (one left by an older build) is forgotten at that start."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a sound pack'), (2, 2, 'Saving settings')])
         self.assertEqual(self.change('disable', 'fixture'), ids.S_OK)
         self.assertEqual([label for _, _, label in self.boot(shown=False)], ['Turning off fixture'])
         self.save('enable', 'gone.tfw', ('gone.tfw', None))
@@ -602,7 +602,7 @@ class PacksAtBoot(I.PackSetup):
         )
         self.menu_again()
         self.assertEqual(
-            self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a content pack']
+            self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a sound pack']
         )
 
     def test_three_quick_pack_saves_then_boot_at_once_boot_with_all_three(self):
@@ -641,7 +641,7 @@ class PacksAtBoot(I.PackSetup):
         self.assertTrue(self.live.exists())
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.menu_again()
-        self.assertIn('plan: step | 1/2 | Importing a content pack', self.plan_lines())
+        self.assertIn('plan: step | 1/2 | Importing a sound pack', self.plan_lines())
         self.assertEqual(self.saved(), ('fixture', None))
 
     def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):

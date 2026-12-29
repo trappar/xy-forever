@@ -107,8 +107,9 @@ static void content_say(ContentSlot& c, bool force) {
             content_text(c, " ");
         } else {
             const bool stored = c.job.error == xc::e_content && c.job.code == xc::r_stored;
-            say("Content switch FAILED.", c.job.detail,
-                stored ? "A file is missing or damaged. Add its .tfw again." : "Pick it as startup again to repair.");
+            say("Content switch failed.", c.job.detail,
+                stored ? "A file is missing or damaged. Add its .tfw again." :
+                         "Select it as startup again to repair it.");
             content_text(c, stored ? "Factory files are bad or missing: add the .tfw again." :
                                      "Installing content failed: boot again to repair it.");
         }
@@ -118,7 +119,7 @@ static void content_say(ContentSlot& c, bool force) {
     c.said_phase = ph;
     c.said_ms = t;
     if (c.stage == cs_opening) {
-        say("Opening storage for writing...", c.job.target, "", "Do not unplug or power off.");
+        say("Opening storage for writing...", c.job.target, "", "Do not unplug or turn off the OP-XY.");
         content_text(c, "Preparing storage...");
         return;
     }
@@ -131,7 +132,7 @@ static void content_say(ContentSlot& c, bool force) {
         content_text(c, "Checking stock ", c.progress);
         return;
     }
-    say("Installing content...", c.job.target, c.progress, "Do not unplug or power off.");
+    say("Installing content...", c.job.target, c.progress, "Do not unplug or turn off the OP-XY.");
     content_text(c, "Installing content ", c.progress);
 }
 // The slot's job for library entry id, not running yet. False: a bad id.

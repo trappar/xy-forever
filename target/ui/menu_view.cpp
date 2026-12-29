@@ -29,7 +29,7 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
 const char* storage_detail(uint32_t storage) {
     switch (storage) {
     case storage_starting: return "storage is starting";
-    case storage_checking: return "checking storage, one moment"; // beside the logo: nothing longer fits
+    case storage_checking: return "checking storage"; // beside the logo: nothing longer fits
     case storage_repairing: return "repairing storage";
     case storage_retrying: return "can't open storage, trying again";
     case storage_unavailable: return "storage unavailable";
@@ -232,7 +232,7 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     page_of(f, columns, names, values, count, page ? s.pack_fact : s.pack_selected,
             page ? s.pack_names[s.pack_selected] : "content",
             s.pack_failed ? "" :
-            s.pack_ready  ? "no content packs yet" :
+            s.pack_ready  ? "no sound packs yet" :
                             "reading",
             s, chrome);
     f.detail = page ? 0 : s.disk_text;
@@ -324,7 +324,7 @@ void draw_mods(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         const AllMods all = mod ? AllMods::none : all_mods(s);
         f.labels[2] = all == AllMods::on ? "all on" : all == AllMods::off ? "all off" : "";
     }
-    f.detail = !mod && t && t->more ? "some files not shown" : 0;
+    f.detail = !mod && t && t->more ? "some files are not shown" : 0;
     f.line = s.mods_line                       ? s.mods_line :
              s.mods_note                       ? s.mods_note :
              why                               ? why :
@@ -351,9 +351,9 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const bool undo = at < count && s.change_keeps && s.change_keeps[at];
     ui::Column columns[2];
     ui::Frame f;
-    page_of(f, columns, names, values, count, at, "changes", "nothing to change", s, chrome);
+    page_of(f, columns, names, values, count, at, "changes", "no changes", s, chrome);
     f.line = s.changes_note;
-    f.foot = !count ? "boot starts the OP-XY at once." : 0;
+    f.foot = !count ? "boot starts the firmware immediately." : 0;
     f.labels[3] = undo && !s.shift_held ? "undo" : "";
     ui::draw_frame(fb, f);
 }
@@ -391,12 +391,12 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const bool stuck = at == 4 || at == 7 || at == 8, failed = at == 7;
     const char* const facts[6][2] = {{"restores", restores},
                                      {"", at == 6 ? "some factory files may not be original" :
-                                          other   ? "OP-XY 1.2.1 files missing or damaged" :
+                                          other   ? "OP-XY 1.2.1 files are missing or damaged" :
                                                     nullptr},
                                      {"keeps", "projects, active packs"},
-                                     {"removes", "XY Forever, other firmware"},
-                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : "parked workspaces"},
-                                     {"", full ? "dev menu, disabled packs" : "disabled packs"}};
+                                     {"deletes", "XY Forever, other firmware"},
+                                     {"", full || at == 6 ? "Open-XY mods, OS logs" : "saved workspaces"},
+                                     {"", full ? "dev menu, packs that are off" : "packs that are off"}};
     ui::Cell names[6], values[6];
     uint32_t count = 0;
     if (stuck) {
@@ -406,7 +406,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                                                   "Can't check the files to restore.";
         const char* const next = !failed         ? "Add OP-XY 1.2.1's .tfw on the website." :
                                  s.uninstall_why ? s.uninstall_next :
-                                                   "Open this page again to check again.";
+                                                   "Open this page again to repeat the check.";
         lines[0] = why;
         lines[1] = next; // (0: nothing)
     }
@@ -427,7 +427,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         f.line_count = 2;
     }
     f.foot = failed            ? 0 :
-             stuck             ? "website: device, uninstall, choose firmware file" :
+             stuck             ? "website: device, uninstall, select firmware file" :
              s.can_uninstall() ? (s.shift_held ? 0 : "hold m4 to uninstall") :
                                  "checking files...";
     if (s.can_uninstall() && !s.shift_held) f.labels[3] = "uninstall";

@@ -56,7 +56,7 @@ class MenuLog(unittest.TestCase):
         self.assertRegex(lines[0], r'^b1 [0-9.]+ start: XY Forever \| v[0-9]+\.[0-9]+\.[0-9]+$')
         self.assertEqual(self.write(dev, b'logged', '/yaffs2/xy-forever/log/x.txt')[0], 0)
         lines = self.durable(dev)
-        self.assertTrue(any('Library file written and verified.' in line for line in lines), lines)
+        self.assertTrue(any('Library file written and checked.' in line for line in lines), lines)
         self.assertEqual(self.stored().splitlines(), lines)  # the file: the same lines
         boots = self.sim.status()['b_boots']
         self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
