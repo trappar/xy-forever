@@ -18,7 +18,8 @@ TEST_CASE("catalog round trip and corruption") {
     strcpy(lib.entries[0].info.name, "open-xy: granular");
     lib.entries[0].info.kind = store::kind_open_xy;
     lib.entries[0].usable = true;
-    lib.entries[0].machines = 6;
+    lib.entries[0].has_info = lib.entries[0].image_present = true;
+    lib.entries[0].info.bytes = 2373336;
     strcpy(lib.entries[1].id, "noimage");
     strcpy(lib.entries[1].info.name, "noimage");
     strcpy(lib.entries[2].id, "opxy-121");
@@ -32,12 +33,23 @@ TEST_CASE("catalog round trip and corruption") {
     const uint32_t n = catalog::encode(lib, buffer, sizeof(buffer));
     REQUIRE(n == catalog::header_bytes + 3 * sizeof(catalog::Item) + 4);
     REQUIRE((catalog::decode(buffer, n, cat) && cat.count == 3 && cat.default_index == 2));
-    REQUIRE((!strcmp(cat.items[0].name, "open-xy: granular") && cat.items[0].machines == 6 && cat.items[0].flags == 1));
-    REQUIRE((!strcmp(cat.items[2].version, "1.2.1+0") && cat.items[2].kind == store::kind_official));
-    // Native counts use the existing field; zero/unknown carries no invented selection.
-    lib.entries[0].machines = 256;
     REQUIRE(
-        (catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) && cat.items[0].machines == 256));
+        (!strcmp(cat.items[0].name, "open-xy: granular") && cat.items[0].image_kib == 2318 && cat.items[0].flags == 1));
+    REQUIRE((!strcmp(cat.items[2].version, "1.2.1+0") && cat.items[2].kind == store::kind_official));
+    // The image's size: rounded up, 0 when it is not known or does not fit (never wrapped).
+    REQUIRE((cat.items[1].image_kib == 0 && cat.items[2].image_kib == 0));
+    for (const auto& [bytes, kib] :
+         {std::pair(0u, 0u), std::pair(1u, 1u), std::pair(65535u << 10, 65535u), std::pair((65535u << 10) + 1, 0u),
+          std::pair(65537u << 10, 0u), std::pair(0xffffffffu, 0u)}) {
+        lib.entries[0].info.bytes = bytes;
+        REQUIRE((catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) &&
+                 cat.items[0].image_kib == kib));
+    }
+    lib.entries[0].info.bytes = 2373336;
+    lib.entries[0].image_present = false; // no os.ldr: its manifest's size is no file's
+    REQUIRE(
+        (catalog::decode(buffer, catalog::encode(lib, buffer, sizeof(buffer)), cat) && cat.items[0].image_kib == 0));
+    lib.entries[0].image_present = true;
     // Whether an Open-XY loads mods from files: yes, no or not known.
     for (const auto& [loader, flag] :
          {std::pair(store::loader_yes, catalog::flag_loader), std::pair(store::loader_no, catalog::flag_no_loader),

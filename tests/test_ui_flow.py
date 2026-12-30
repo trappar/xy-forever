@@ -474,6 +474,29 @@ class UiFlowTest(unittest.TestCase):
         lib.flow_pending(2)
         self.assertGreater(orange(), 2 * dot)
 
+    def test_the_firmware_header_shows_the_selected_ones_size(self):
+        """Right of the title, as Content's header draws the same text; nothing when it is not known."""
+        lib = self.lib
+
+        def header():
+            lib.flow_draw(self.fb, b'')
+            return [line[3 * 200 :] for line in P.pixels(self.fb)[:26]]
+
+        lib.flow_start(1)
+        self.open_row(FIRMWARE)
+        shown = {}
+        for kib, text in (2318, b'2.2 MiB'), (812, b'812 KiB'), (65535, b'63.9 MiB'), (0, b''):
+            lib.flow_image(1, kib)
+            shown[text] = header()
+        lib.flow_image(2, 812)
+        lib.flow_turn(1, 1)
+        self.assertEqual(header(), shown[b'812 KiB'])
+        lib.flow_start(1)
+        self.open_row(CONTENT_ROW)
+        for text, drawn in shown.items():
+            lib.flow_packs([], [], text, b'')
+            self.assertEqual(header(), drawn, text)
+
     def test_firmware_delete_mark(self):
         """m4 on a Firmware row asks the caller to mark it for deletion, or to take the mark away (it says why a firmware
         stays); a marked row shows "delete" and m4 "undo", and neither knob picks it."""

@@ -76,7 +76,6 @@ void apply_state(Library& out, state::Source source, uint8_t* text, uint32_t len
     out.has_state = true;
 }
 void finish(Library& out, Entry& e) {
-    e.machines = e.has_info && e.info.has_machines ? e.info.machines : 0;
     e.usable = e.image_present && !e.content_missing && !e.invalid_record;
     if (!e.usable) ++out.skipped;
     if (!e.has_info || !e.info.name[0]) copy(e.info.name, sizeof(e.info.name), e.id);

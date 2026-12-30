@@ -7,7 +7,7 @@
 // menu. Fixed-size little-endian records with a CRC-32 trailer; decode()
 // rejects anything malformed (magic, counts, unterminated strings, CRC).
 namespace xyf { namespace catalog {
-static const uint32_t magic = 0x32435958u; // "XYC2"
+static const uint32_t magic = 0x33435958u; // "XYC3"
 static const uint32_t max_entries = library::max_entries;
 static const uint8_t flag_usable = 1, flag_pending = 2, flag_duplicate = 4, flag_content_missing = 8,
                      flag_invalid_record = 16;
@@ -17,7 +17,8 @@ struct Item {
     char id[32], name[48], version[32];
     uint8_t kind, flags;                             // flags: 1 usable, 8 content not installed, 16 bad metadata,
                                                      // 32 an assembled mod set; 2 pending, 4 duplicate in inbox
-    uint16_t machines;
+    uint16_t image_kib;                              // os.ldr as its manifest.json has it, in KiB rounded up; 0: not
+                                                     // known, no os.ldr, or 64 MiB and more
 };
 static_assert(sizeof(Item) == 116, "Item layout");
 struct Catalog {
@@ -39,7 +40,5 @@ bool decode(const uint8_t* data, uint32_t length, Catalog& out);
 inline uint32_t reserved(const uint8_t* data) {
     return data[12] | uint32_t(data[13]) << 8 | uint32_t(data[14]) << 16 | uint32_t(data[15]) << 24;
 }
-// Detail text for a menu row ("official", "open-xy, 6 machines", ...), at most 23 chars.
-void describe(const Item& item, char* out, uint32_t capacity);
 }}
 #endif

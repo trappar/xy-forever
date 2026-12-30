@@ -444,7 +444,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 // Firmware: each base by name, its status beside it: a check mark on the one the OP-XY starts (the website's radio),
 // "delete" on a row marked for deletion, "install" on one waiting for its import (both accent), "can't boot" on one that
 // can't (dimmed); an orange dot where the next boot changes it, a startup firmware picked since the last boot too. The
-// line: why m4 or a pick did nothing.
+// line: why m4 or a pick did nothing. The header: the selected one's image size, when it is known.
 char firmware_texts[max_bases][40] XYF_DATA = {}; // the rows' names (a whole library's: kept off the stack)
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_bases], values[max_bases];
@@ -472,12 +472,17 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                           install && &b != next ? ui::cell_accent :
                                                   0u;
     }
+    char size[16];
     ui::Column columns[2];
     ui::Frame f;
     page_of(f, columns, names, values, n, s.base_selected, "firmware", "no firmware yet", s, chrome);
     f.line = s.base_note;
     if (!n) f.foot = copy_tfw;
     const uint32_t at = s.base_selected < n ? rows[s.base_selected] : 32u;
+    if (at != 32u && s.catalog->items[at].image_kib) {
+        packs::size_text(size, s.catalog->items[at].image_kib);
+        f.detail = size;
+    }
     f.labels[3] = at == 32u || s.shift_held   ? "" :
                   s.base_marks >> at & 1u     ? "undo" :
                   s.base_deletable >> at & 1u ? "delete" :

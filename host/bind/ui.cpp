@@ -190,7 +190,7 @@ void bind_flow(nb::module_ m) {
             cat.items[i].kind = kinds[i];
             cat.items[i].flags = flags[i];
         }
-        cat.items[0].machines = 6;
+        cat.items[1].image_kib = cat.items[2].image_kib = 2318;
         menu::start(flow_state, library ? &cat : 0);
     });
     // The public site's sample library, in Firmware page order. Every entry can boot on its own.
@@ -405,8 +405,11 @@ void bind_flow(nb::module_ m) {
     // the Firmware page: the startup base (a flow_start catalog index).
     // the last boot's startup firmware (the catalog's default); an entry waiting for its import (as catalog.cpp has it)
     m.def("flow_default", [](unsigned index) { cat.default_index = index; });
-    m.def("flow_pending",
-          [](unsigned index) { cat.items[index].flags = catalog::flag_pending | catalog::flag_content_missing; });
+    m.def("flow_pending", [](unsigned index) {
+        cat.items[index].flags = catalog::flag_pending | catalog::flag_content_missing;
+        cat.items[index].image_kib = 0;
+    });
+    m.def("flow_image", [](unsigned index, unsigned kib) { cat.items[index].image_kib = uint16_t(kib); });
     m.def("flow_startup", [](unsigned next) { flow_state.firmware = &cat.items[next]; });
     m.def("flow_uninstall_check", [](unsigned check) { flow_state.uninstall_os = check; });
     m.def("flow_uninstall_says", [](CStr why, CStr next) { // a failed check's (state 7)

@@ -276,6 +276,27 @@ def product_previews(lib, fb, out=None, small=None):
     save('firmware-delete.png')
     with_shift('firmware-shift.png')
     activity('firmware-install-again.png', install_again)
+    # The header's size (the widest, none on one that waits for its import or can't boot) beside every mark, SHIFT held.
+    lib.ui_chrome(b'v0.1.0', 3, b'')
+    lib.ui_battery(82, False, 640)
+    for state in ('startup', 'delete', 'install', 'cannot-boot'):
+        start()
+        lib.flow_startup(1)
+        lib.flow_image(1, 65535)
+        lib.flow_image(2, 65535)
+        if state == 'install':
+            lib.flow_pending(2)
+        lib.flow_base_marks((state == 'delete') << 2, 1 << 2)
+        row(0)
+        lib.flow_turn(1, {'startup': 0, 'cannot-boot': 2}.get(state, 1))
+        save('firmware-marks-%s.png' % state)
+        with_shift('firmware-marks-%s-shift.png' % state)
+    lib.ui_battery(-1, False)
+    lib.ui_chrome(b'v0.1.0', 0, b'')
+    start()
+    lib.flow_base_marks(0, 1 << 2)
+    row(0)
+    lib.flow_turn(1, 1)
     # What the next boot changes: another startup firmware picked, one waiting for its import.
     lib.flow_startup(2)
     save('firmware-picked.png')

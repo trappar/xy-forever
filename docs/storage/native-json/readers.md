@@ -10,7 +10,8 @@ invalid metadata before any content write.
 
 The manifest never enters the content file list. Strict host admission still checks every file.
 
-The internal A-to-B catalog is XYC2 (same record sizes), with flag 16 for invalid
+The internal A-to-B catalog is XYC3 (116-byte records), with each `os.ldr`'s size from the manifest's `bytes` (KiB,
+16 bits; 0: not known, no `os.ldr`, or 64 MiB and more: the Firmware page shows none) and flag 16 for invalid
 native metadata and a menu detail `invalid manifest.json`; unknown catalog versions refuse. Package-session
 and USB protocol versions do not change.
 

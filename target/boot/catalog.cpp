@@ -1,4 +1,5 @@
 #include "boot/catalog.hpp"
+#include "content/pack_plan.hpp"
 #include "platform/crc32.hpp"
 #include "../../native/text.hpp"
 namespace xyf { namespace catalog {
@@ -52,9 +53,10 @@ uint32_t encode(const library::Library& library, uint8_t* out, uint32_t capacity
                          (e.info.loader == store::loader_yes ? flag_loader :
                           e.info.loader == store::loader_no  ? flag_no_loader :
                                                                0));
-        const uint32_t machines = e.machines > 0xffffu ? 0xffffu : e.machines;
-        r[114] = uint8_t(machines);
-        r[115] = uint8_t(machines >> 8);
+        const uint32_t kib = e.has_info && e.image_present ? packs::kib(e.info.bytes) : 0u;
+        const uint32_t image_kib = kib > 0xffffu ? 0u : kib;
+        r[114] = uint8_t(image_kib);
+        r[115] = uint8_t(image_kib >> 8);
     }
     put32(out + bytes - 4, crc32(out, bytes - 4));
     return bytes;
@@ -74,7 +76,7 @@ bool decode(const uint8_t* data, uint32_t length, Catalog& out) {
         for (uint32_t k = 0; k != 112; ++k) reinterpret_cast<uint8_t*>(item.id)[k] = r[k];   // id, name, version
         item.kind = r[112];
         item.flags = r[113];
-        item.machines = uint16_t(r[114] | r[115] << 8);
+        item.image_kib = uint16_t(r[114] | r[115] << 8);
         if (!terminated(item.id, 32) || !terminated(item.name, 48) || !terminated(item.version, 32) ||
             !store::valid_id(item.id) || item.kind > store::kind_custom)
             return false;

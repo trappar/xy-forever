@@ -149,7 +149,7 @@ TEST_CASE("scan and boot choice") {
     REQUIRE((!strcmp(lib.entries[0].id, "broken") && !strcmp(lib.entries[1].id, "granular")));
     REQUIRE((!strcmp(lib.entries[2].id, "noimage") && !strcmp(lib.entries[3].id, "opxy-121")));
     REQUIRE((lib.entries[0].usable && lib.entries[0].info.has_bytes && lib.entries[0].info.bytes == 10));
-    REQUIRE((lib.entries[1].usable && lib.entries[1].machines == 0 && !fs.opened_layout));
+    REQUIRE((lib.entries[1].usable && lib.entries[1].info.machines == 0 && !fs.opened_layout));
     REQUIRE(!strcmp(lib.entries[1].info.name, "granular"));   // no manifest.json -> id as name
     REQUIRE((!lib.entries[2].usable && !lib.entries[2].image_present));
     REQUIRE((lib.entries[3].usable && lib.entries[3].info.kind == store::kind_official &&
@@ -236,7 +236,7 @@ TEST_CASE("scan and boot choice") {
         "\"name\":\"Native granular\",\"kind\":\"unverified\",\"bytes\":10,\"crc32\":\"00000000\","
         "\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"machines\":3}"};
     REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
-    REQUIRE((lib.entries[1].usable && lib.entries[1].has_info && lib.entries[1].machines == 3 &&
+    REQUIRE((lib.entries[1].usable && lib.entries[1].has_info && lib.entries[1].info.machines == 3 &&
              !strcmp(lib.entries[1].info.name, "Native granular") && !lib.entries[1].invalid_record));
     // A firmware the user added (kind custom) boots on whatever content/ holds: another entry's content, or a switch
     // left unfinished. The same goes for an unverified image unless it has its own content (the previous OS).
@@ -294,7 +294,7 @@ TEST_CASE("scan and boot choice") {
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && lib.entries[1].invalid_record));
     --fs.file_count;
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && lib.entries[1].usable &&
-             !lib.entries[1].invalid_record && lib.entries[1].machines == 0));
+             !lib.entries[1].invalid_record && lib.entries[1].info.machines == 0));
     fs.dir_count = 0;                                          // no firmware folder: empty library, not an error
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && lib.count == 0));
     REQUIRE(library::boot_choice(lib, index) == library::Choice::menu);

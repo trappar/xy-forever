@@ -696,7 +696,7 @@ def file_boot(regions, dump):
 
 # The menu's catalog as B holds it (target/boot/catalog.hpp; B's copy at xyf_boot catalog_buffer,
 # read with PEEK): None when the bytes are not a whole, CRC-checked catalog.
-CATALOG_MAGIC, CATALOG_ADDRESS, CATALOG_ITEM = 0x32435958, 0x8B810000, 116
+CATALOG_MAGIC, CATALOG_ADDRESS, CATALOG_ITEM = 0x33435958, 0x8B810000, 116
 CATALOG_KINDS = {1: 'official', 2: 'open-xy', 3: 'unverified', 4: 'custom'}  # target/records/store.hpp Kind
 
 

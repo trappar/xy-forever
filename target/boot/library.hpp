@@ -35,7 +35,6 @@ struct Entry {
     store::Info info;
     bool has_info, image_present, pending, inbox;
     bool invalid_record;        // selected JSON exists but cannot be used; no legacy fallback
-    uint32_t machines;         // optional native manifest.json count; no inference from external layout history
     bool content_missing;      // its content is not installed in /yaffs2/content/ (content_installed)
     bool usable;               // os.ldr present and content installed (size/CRC checked at load)
 };
