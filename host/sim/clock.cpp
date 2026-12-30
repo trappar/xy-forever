@@ -4,7 +4,8 @@
 //  - The last processor to be idle steps it (clock_turn(); or the board, after an event of its own), only while both
 //    are: no link message in flight either way, and each
 //    main thread either waits in idle_pause() (B's stock request, a bootloader's wait, the menu loop's pause,
-//    a fault's delay) or has read the clock idle_reads times running with nothing done in between (the
+//    a fault's delay) or has read the clock idle_reads times running (A after a step that
+//    brought it nothing: step_reads) with nothing done in between (the
 //    device's polling loops).
 //  - Even then, only while something is due: a control "advance MS" not yet answered (answered once the
 //    clock is there and both processors are idle again); a board event (a reset delay, a delayed link
@@ -49,6 +50,9 @@
 namespace xyf_sim {
 namespace {
 const uint32_t idle_reads = 32; // clock reads with nothing done between them: a polling loop, idle
+// Processor A idle before a clock step that brought it nothing: so many reads tell it is idle again (every step wakes
+// it, and this is most of what a step costs).
+const uint32_t step_reads = 8;
 const uint64_t read_ns = 1000, link_ns = 20000, link_byte_ns = 200; // ~5 MB/s link (docs/hardware/devices.md)
 const uint64_t min_step = 1000000, quiet_limit = 60000000000ull; // 60 s of device time with nothing done: hung
 // A step's most: B's own timers fire at most that late. Waiting away from rest (B's own time-outs, polled) 10 ms;
@@ -57,7 +61,7 @@ const uint64_t max_step = 10000000, max_rest_step = 100000000;
 const uint64_t rest_limit = 1000000000ull; // work at rest runs the clock 1 s past the last news from outside
 uint64_t start_ns = 0; // this processor's clock at its first read (its counter's zero)
 bool started = false;
-uint32_t seen_work = 0, seen_steps = 0, spin = 0;
+uint32_t seen_work = 0, seen_steps = 0, spin = 0, enough = idle_reads;
 bool charging = false;
 int usb_fd = -1, usb_bytes = 0;
 uint32_t usb_conn = 0;
@@ -199,12 +203,13 @@ void cycles(uint32_t& low, uint32_t& high) {
         const uint32_t work = shared->work[role].load(), steps = shared->steps.load();
         if (work != seen_work || steps != seen_steps) {
             charging = charging || work != seen_work; // activity, not a step: busy reads cost time
+            enough = role == 0 && work == seen_work && spin == enough ? step_reads : idle_reads;
             seen_work = work;
             seen_steps = steps;
             spin = 0;
         }
-        if (spin < idle_reads) {
-            if (++spin == idle_reads) {
+        if (spin < enough) {
+            if (++spin == enough) {
                 charging = false;
                 if (role == 0 || !usb_check(false)) publish(work, steps, 0, false);
             } else if (charging) shared->clock_ns += read_ns;
