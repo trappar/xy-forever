@@ -1109,11 +1109,13 @@ class SimulatorTest(Driver, unittest.TestCase):
     def test_usb_mark_stays_hollow_while_the_device_scans_its_own_content(self):
         """Only the host's own transfers turn the USB mark: an upload stuck after its first data stays hollow (no turn by
         time alone, none while the home page's content scan, the device's own storage requests, runs), solid once it
-        ends."""
+        ends. The clock is held: at the host's pace the first data can come a turn (250 ms) after the upload began."""
+        self.sim.set('hold_clock', 1)
         self.sim.set('a_slow_ms', 20)  # the packs are still being read once the upload runs
         self.sim.control('power play')
         self.wait(lambda s: s['power_ons'] == 2 and s['listening'], what='the menu again')
-        dev = self.connect()
+        dev = self.dev = self.connect(hello=False)
+        self.assertEqual(self.held(dev.hello)[0], 0)
         data = bytes(3000)
         log = lambda: (self.dir / 'log.txt').read_text(errors='replace').splitlines()
         marks = lambda: [
@@ -1122,14 +1124,16 @@ class SimulatorTest(Driver, unittest.TestCase):
         self.assertEqual(marks(), [])  # hello and status: no turn
         begin = raw_path(BASE + 'log/stuck.bin') + struct.pack('<II', len(data), zlib.crc32(data))
         begin += hashlib.sha256(data).digest()
-        self.sim.until(lambda: dev.call(P.ids.WRITE_BEGIN, begin)[0] == 0, 'the upload taken', most=100)
-        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000])[0], 0)
+        self.sim.until(
+            lambda: self.held(lambda: dev.call(P.ids.WRITE_BEGIN, begin))[0] == 0, 'the upload taken', most=100
+        )
+        self.assertEqual(self.held(lambda: dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000]))[0], 0)
         start = len(log())
         self.sim.until(lambda: any('menu: home content:' in line for line in log()[start:]), 'the content scan', 3000)
         self.sim.advance(2000)
         self.assertEqual(marks(), ['hollow'])  # since the data, no turn
-        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 1000) + data[1000:])[0], 0)
-        self.assertEqual(dev.call(P.ids.WRITE_END)[0], 0)
+        self.assertEqual(self.held(lambda: dev.call(P.ids.WRITE_DATA, struct.pack('<I', 1000) + data[1000:]))[0], 0)
+        self.assertEqual(self.held(lambda: dev.call(P.ids.WRITE_END))[0], 0)
         self.sim.until(lambda: marks()[-1] == 'solid', 'the mark solid again', 1000)
 
     @pytest.mark.sim
